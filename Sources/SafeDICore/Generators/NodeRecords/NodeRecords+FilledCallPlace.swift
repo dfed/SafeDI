@@ -22,10 +22,22 @@ extension NodeRecords {
 	/// The claim of `declaration` as `builtByInitializer` where it fills a place of the seam its parent calls, once a test
 	/// turns on records of filled calls (`NodeRecordsObservation.recordsFilledCalls`): its place is the body of its fill's
 	/// function, which the call's record declares (`filledSeamCallRecord`), built as its type's initializer builds it. A fill's
-	/// node that calls a seam is claimed as that call above it (`seamCallClaim(of:in:)`).
-	static func fillClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> NodeRecordClaim? {
+	/// node that calls a seam is claimed as that call above it (`seamCallClaim(of:in:)`). In a mock root's world it also
+	/// discharges `uncoveredDependency` where it binds every place it instantiates from a builder (`fillPlaceDischarges(of:in:)`).
+	static func fillClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> NodeRecordClaim? {
 		guard NodeRecordsObservation.recordsFilledCalls, world.construction(of: declaration) == .fill else { return nil }
-		return NodeRecordClaim(kind: .builtByInitializer, discharges: wrapperRefusalsDischarged(of: declaration, in: world).union([.construction]))
+		return NodeRecordClaim(kind: .builtByInitializer, discharges: wrapperRefusalsDischarged(of: declaration, in: world).union([.construction]).union(fillPlaceDischarges(of: declaration, in: world)))
+	}
+
+	/// `uncoveredDependency` where `declaration`, a fill or a node of a fill's tree in a mock root's world, instantiates
+	/// places of an internal mock's builders (`ScopeGenerator.FillPlace`) and binds each from its builder at the top of its
+	/// function, as the walk does (`FillPlaceBindings`, `mockPlaceBuilderBindings(of:in:)`); empty otherwise. A place the
+	/// mock also takes a flat parameter for outside its fills has no binding (`MockRootNames.placeBuilderBinding(of:)`), nor
+	/// does a node built in or beneath a `@Sendable` function, so such a node keeps the refusal.
+	static func fillPlaceDischarges(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Set<NodeRecordRefusal> {
+		let uncoveredDependencies = world.scope(of: declaration).instantiatedDependenciesNotGenerated
+		guard !uncoveredDependencies.isEmpty, mockPlaceBuilderBindings(of: declaration, in: world).count == uncoveredDependencies.count else { return [] }
+		return [.uncoveredDependency]
 	}
 
 	/// The claim of `declaration` as `builtByInitializer` where only the trees of fills build it in a mock root's world,
@@ -34,10 +46,10 @@ extension NodeRecords {
 	/// (`fillTreeHandWrittenMock(of:in:)`), as the fill above it is (`fillClaim(of:in:)`). Only a fill whose whole tree is
 	/// so built has its call's record made (`NodeRecords.buildsTreeRecordsMake(_:in:filledCalls:)`); any other root keeps
 	/// the walk.
-	static func insideFillClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordClaim? {
+	static func insideFillClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordClaim? {
 		guard NodeRecordsObservation.recordsFilledCalls, filledCalls.isBuiltBeneathFill(declaration, in: world) else { return nil }
 		let builtWithMock: Set<NodeRecordRefusal> = world.construction(of: declaration) == .handWrittenMock ? [.construction] : []
-		return NodeRecordClaim(kind: .builtByInitializer, discharges: wrapperRefusalsDischarged(of: declaration, in: world).union(builtWithMock))
+		return NodeRecordClaim(kind: .builtByInitializer, discharges: wrapperRefusalsDischarged(of: declaration, in: world).union(builtWithMock).union(fillPlaceDischarges(of: declaration, in: world)))
 	}
 
 	/// The hand-written mock that builds `declaration`, a fill in a mock root's world or a node a fill's tree builds there,
@@ -80,7 +92,7 @@ extension NodeRecords {
 		typesDeclaredEscaping: Set<TypeDescription>,
 		childPlaces: [(declaration: DeclarationID, place: GeneratedCode)],
 		typesDeclaredEscapingOf: (DeclarationID) -> Set<TypeDescription>,
-	) throws -> AliasPlaceRecord {
+	) throws(NodeRecordRefusal) -> AliasPlaceRecord {
 		guard !isInSeamTree, case let .success(records) = filledCallRecords else { throw NodeRecordRefusal.fill }
 		let scope = world.scope(of: declaration)
 		let construction = try builtByInitializerRecord(of: declaration, variant: variant, in: world, lazilyInstantiatedInstanceProperties: lazilyInstantiatedInstanceProperties, alwaysDeclaresFunction: true, typesDeclaredEscaping: typesDeclaredEscaping, children: [])
@@ -161,9 +173,11 @@ extension NodeRecords {
 
 extension FilledCallRecords.Fill {
 	/// The declarations around the fill's body: what the fill binds of its case and takes as a function's parameters, and
-	/// what it reads of the caller's scope and takes no parameter of, which it captures as the caller declares it.
+	/// what it reads of the caller's scope and takes no parameter of, which it captures as the caller declares it. A field
+	/// bound or taken as a deferred parameter's memo is declared as the memo, whose instance the body reads.
 	var outerDeclarations: [Property] {
-		let taken = signature.bound.map(\.field.property) + signature.fieldsTakenUnbound.map(\.property) + signature.parameters.map(\.property)
+		let bound = signature.bound.map { $0.bindsMemo ? $0.field.bindingItsMemo.memoProperty : $0.field.property }
+		let taken = bound + (signature.fieldsTakenUnbound + signature.parameters).map { $0.bindsMemo ? $0.memoProperty : $0.property }
 		let takenLabels = Set(taken.map(\.label))
 		let captured = callerDeclarations.filter { !takenLabels.contains($0.label) }
 		let capturedLabels = Set(captured.map(\.label))

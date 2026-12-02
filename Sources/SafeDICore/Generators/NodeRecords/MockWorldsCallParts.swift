@@ -47,6 +47,25 @@ struct MockWorldsCallParts: Sendable {
 		partsByKey[key] = part
 	}
 
+	/// The key of the call `scope` makes of another module's public mock, `nil` where it makes none: the one the driver stored
+	/// for the call's record (`store(key:ofCallWithRecord:)`), else made from the scope. A key spells every site of the call's
+	/// places, so a root that asks for it at each of the call's records reads it, rather than making it each time.
+	func key(ofCallOf scope: ConstructionScope) -> PublicMockCallKey? {
+		if let stored = keysByCall[ObjectIdentifier(scope.identity)] {
+			stored.key
+		} else {
+			PublicMockCallKey(callOf: scope)
+		}
+	}
+
+	/// Stores `key` for the call of `record`, which every world's declaration of the call shares. The record is held, so no
+	/// other record takes its address while the store lives. Called only in the driver's serial phase. Memory: one key per
+	/// call record of the mock worlds' table, held as long as the mock worlds' graph.
+	mutating func store(key: PublicMockCallKey, ofCallWithRecord record: ScopeRecord) {
+		guard keysByCall[ObjectIdentifier(record)] == nil else { return }
+		keysByCall[ObjectIdentifier(record)] = (record, key)
+	}
+
 	/// The functions the fills of a call spell (`FilledCallRecords.Fill.functionCode(place:typesDeclaredEscaping:namesInScope:)`)
 	/// where the call's root spelled them with `call`'s inputs, by each fill's own inputs; empty where no root did yet. A
 	/// root reads them once per call, so the call's key and its names in scope, which are large to hash, are hashed once
@@ -103,15 +122,82 @@ struct MockWorldsCallParts: Sendable {
 		filledFamiliesByCall[FilledFamiliesKey(record: ObjectIdentifier(record), isInsideSendableFunction: isInsideSendableFunction)] = (record, builders)
 	}
 
+	/// The record of a shared call's place where a root made it with `key`'s inputs, or `nil` where no root did yet
+	/// (`NodeRecords.publicMockFilledCallRecord`). A root that reads it makes no record of the call: its work for the call's
+	/// place is its key and one look-up.
+	func placeRecord(of key: FilledCallPlaceKey) -> AliasPlaceRecord? {
+		placeRecordsByKey[key]
+	}
+
+	/// Stores the record of a shared call's place that a root made with `key`'s inputs, which every other root that makes
+	/// the call with those inputs reads. Called only in the driver's serial phase. Memory: one record per shared call and
+	/// set of inputs, which holds the statements `closedStatements(of:)` holds for it, held as long as the mock worlds'
+	/// graph.
+	mutating func store(placeRecord record: AliasPlaceRecord, for key: FilledCallPlaceKey) {
+		placeRecordsByKey[key] = record
+	}
+
+	/// The labels of the builders a shared call passes up (`PublicMockCall.passedUpBuilders`), where a root claimed a call of
+	/// `key` already, or `nil` where none did yet. They read only the called mock's builders and routes and the places the
+	/// call fills, which the key holds: the called type, which fixes the called mock's plan, and each argument's site and
+	/// whether the call fills it.
+	func passedUpBuilderLabels(of key: PublicMockCallKey) -> Set<String>? {
+		passedUpBuilderLabelsByKey[key]
+	}
+
+	/// Stores the labels of the builders a call of `key` passes up. Called only in the driver's serial phase. Memory: one
+	/// set of labels per shared call, held as long as the mock worlds' graph.
+	mutating func store(passedUpBuilderLabels labels: Set<String>, for key: PublicMockCallKey) {
+		passedUpBuilderLabelsByKey[key] = labels
+	}
+
 	private struct FilledFamiliesKey: Hashable {
 		let record: ObjectIdentifier
 		let isInsideSendableFunction: Bool
 	}
 
 	private var filledFamiliesByCall = [FilledFamiliesKey: (record: ScopeRecord, builders: SharedFilledCallBuilders)]()
+	private var keysByCall = [ObjectIdentifier: (record: ScopeRecord, key: PublicMockCallKey)]()
 	private var partsByKey = [PublicMockCallKey: Part]()
 	private var spelledFillsByCall = [SpelledCallKey: [SpelledFillKey: GeneratedCode]]()
 	private var closedStatementsByCall = [ClosedCallKey: [GeneratedCode]]()
+	private var placeRecordsByKey = [FilledCallPlaceKey: AliasPlaceRecord]()
+	private var passedUpBuilderLabelsByKey = [PublicMockCallKey: Set<String>]()
+}
+
+/// Everything the record of a shared call's place reads of the root it is made in
+/// (`NodeRecords.publicMockFilledCallRecord`): the statements' key (`ClosedCallKey`: the call's key, the names in scope
+/// where the call declares its fills, the call's record), what the call's own record reads of the root
+/// (`PublicMockCallInputs.Key`: its property, the override it reads and its `@Sendable` form, the builders it passes up,
+/// its erasure and the types it declares `@escaping`), and what the call hands each builder it fills (the call of the
+/// root level function, the builder `mock()` takes for the places, and the fill the override closure is handed a
+/// function over), and what its function reads of the caller's scope. An explicit projection: each property by its
+/// label and spelling.
+struct FilledCallPlaceKey: Hashable, Sendable {
+	/// The key of the call the module's roots share.
+	let sharedCall: PublicMockCallKey
+	/// The names a fill's body sees where the call declares it, in the order the call's records give them: the call's
+	/// function, its level functions and its fills. They decide the call's `SpelledCallKey`, whose set of them a hit need
+	/// not build, and the call's record, in `call`, decides its `ClosedCallKey`.
+	let functionNames: [String]
+	let call: PublicMockCallInputs.Key
+	let filledBuilders: [String: FilledBuilder]
+	let callerReads: [String]
+
+	/// What a call hands one builder it fills.
+	struct FilledBuilder: Hashable, Sendable {
+		/// The call of the root level function the fills make.
+		let rootCall: String
+		/// The name and optionality of the builder `mock()` takes for the places, where it takes one.
+		let builderName: String?
+		let builderIsOptional: Bool?
+		/// The fill an override closure is handed a function over, where the call has one: its function's name, the
+		/// labels it takes, and whether it returns a wrapper's builder and forwards nothing.
+		let overrideFillFunctionName: String?
+		let overrideFillParameterLabels: [String]?
+		let overrideFillReturnsWrapperBuilder: Bool?
+		let overrideFillForwardsNothing: Bool?
+	}
 }
 
 /// What the statements a shared call declares before its guard read when a root spells them: the call's `SpelledCallKey`
@@ -176,10 +262,13 @@ struct SpelledFillKey: Hashable, Sendable {
 /// The functions the fills of the first root of each shared call spell, which the driver collects in its serial phase
 /// and stores (`MockWorldsCallParts.store(fillFunctionCode:for:of:)`): set only while those roots are lowered.
 enum SpelledFillRecording {
-	/// One thing a first root spelled: a fill's function, or every statement its call declares before its guard.
+	/// One thing a first root spelled: a fill's function, every statement its call declares before its guard, or the record
+	/// of its call's place.
 	enum Spelling: Sendable {
 		case fill(call: SpelledCallKey, fill: SpelledFillKey, code: GeneratedCode)
 		case closedCall(ClosedCallKey, statements: [GeneratedCode])
+		case placeRecord(FilledCallPlaceKey, record: AliasPlaceRecord)
+		case passedUpBuilderLabels(PublicMockCallKey, labels: Set<String>)
 	}
 
 	@TaskLocal static var continuation: AsyncStream<Spelling>.Continuation?
@@ -193,6 +282,10 @@ extension MockWorldsCallParts {
 			store(fillFunctionCode: code, for: fill, of: call)
 		case let .closedCall(call, statements):
 			store(closedStatements: statements, for: call)
+		case let .placeRecord(key, record):
+			store(placeRecord: record, for: key)
+		case let .passedUpBuilderLabels(key, labels):
+			store(passedUpBuilderLabels: labels, for: key)
 		}
 	}
 }
@@ -207,6 +300,7 @@ struct PublicMockCallKey: Hashable, Sendable {
 	/// The key of `scope`'s call, or `nil` for a scope that calls no public mock.
 	init?(callOf scope: ConstructionScope) {
 		guard let call = scope.publicMockCall else { return nil }
+		GenerationWork.record(scope.holeArguments.count, by: .makingPublicMockCallKey)
 		calledType = call.type.asSource
 		fillArguments = scope.holeArguments.map { argument in
 			switch argument {

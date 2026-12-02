@@ -33,11 +33,11 @@ extension NodeRecords {
 	static func cycleRecord(
 		of declaration: DeclarationID,
 		variant: VariantID,
-		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCycleFacts,
+		in world: some NodeRecordVariantFacts,
 		lazilyInstantiatedInstanceProperties: Set<Property>,
 		typesDeclaredEscaping: Set<TypeDescription>,
 		children: [GeneratedCode],
-	) throws -> BuiltPlaceRecord {
+	) throws(NodeRecordRefusal) -> BuiltPlaceRecord {
 		try builtByInitializerRecord(
 			of: declaration,
 			variant: variant,
@@ -46,21 +46,6 @@ extension NodeRecords {
 			typesDeclaredEscaping: typesDeclaredEscaping,
 			children: children,
 		)
-	}
-
-	/// Whether two variants of the world, of two declarations, build one concrete type.
-	static func variantsShareConcreteType(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts) -> Bool {
-		var declarationByConcreteType = [TypeDescription: DeclarationID]()
-		for variant in 0..<VariantID(world.variantCount) {
-			let declaration = world.declaration(of: variant)
-			let concreteType = world.scope(of: declaration).instantiable.concreteInstantiable
-			if let seen = declarationByConcreteType[concreteType], seen != declaration {
-				return true
-			} else {
-				declarationByConcreteType[concreteType] = declaration
-			}
-		}
-		return false
 	}
 
 	/// Whether a cycle of the world builds one cycle identity lazily at one declaration and by value at another.
@@ -80,7 +65,7 @@ extension NodeRecords {
 	}
 
 	/// Whether `declaration` is built in a `@Sendable` function of its own.
-	static func buildsInSendableFunction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCycleFacts) -> Bool {
+	static func buildsInSendableFunction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> Bool {
 		switch world.kind(of: declaration) {
 		case .sendableInstantiator, .sendableErasedInstantiator, .sendableLazy:
 			true
@@ -178,7 +163,7 @@ extension NodeRecords {
 	/// `SendableLazilyInstantiated` declaration of one label and type on each other (`ScopeGenerator.closedOnDeclaration`),
 	/// where the facts' variants hold two nodes: a twin, which the walk refuses (`cycleVariantsPartitionApart`) where a
 	/// place of one is built beneath a place of the other.
-	struct TwinsOnPath<World: NodeRecordSources> {
+	struct TwinsOnPath<World: NodeRecordWholeWorld> {
 		init(world: World, holdsCycle: Bool) {
 			self.world = world
 			self.holdsCycle = holdsCycle
@@ -283,7 +268,7 @@ extension NodeRecords {
 		///   - entries: What each variant's body holds (`BodyEntry`), by variant.
 		///   - variantsClosedOn: The variants above each variant's place that a call in its tree closes a cycle on, by
 		///     variant.
-		init(entries: [[BodyEntry]], variantsClosedOn: [Set<VariantID>], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCycleFacts) throws(NodeRecordRefusal) {
+		init(entries: [[BodyEntry]], variantsClosedOn: [Set<VariantID>], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCycleFacts & NodeRecordRootBody) throws(NodeRecordRefusal) {
 			functionNames = Array(repeating: nil, count: world.variantCount)
 			enclosingFunctionNames = Array(repeating: [:], count: world.variantCount)
 			var isNamed = [Bool](repeating: false, count: world.variantCount)
@@ -300,7 +285,7 @@ extension NodeRecords {
 			// The name a place's function takes before any body renames it: a child of the mock root's level that the mock
 			// names apart is built in a function named after that name (`mockConstructionRecord`).
 			func unrenamedFunctionName(of declaration: DeclarationID, property: Property) -> String {
-				let nameApart = isMockWorld && world.edges(from: world.rootDeclaration).contains(declaration) ? world.mockRootNames.nameApart(of: property) : nil
+				let nameApart = isMockWorld && world.edges(from: world.rootDeclaration).contains(declaration) ? world.rootLevelNames.nameApart(of: property) : nil
 				return ScopeGenerator.functionName(toBuildPropertyNamed: nameApart ?? property.label)
 			}
 			func callee(of entry: BodyEntry) -> VariantID {

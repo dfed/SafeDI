@@ -110,7 +110,7 @@ struct MockWorldsRows: Sendable {
 	}
 
 	/// - Parameters:
-	///   - shared: The module's mock worlds' shared graph.
+	///   - shared: The module's mock worlds' shared graph, with every world added (`MockWorldsSharedGraph.init(everyWorldOf:recordFacts:)`).
 	///   - namesByWorld: The names of each world's mock root, in the order of the table's worlds; `nil` for a world whose
 	///     records are not made, which takes no row.
 	///   - rootBindingsByWorld: What each world's mock root binds before its nodes, in the order of the table's worlds, which a
@@ -175,11 +175,18 @@ struct MockWorldsRows: Sendable {
 			GenerationWork.record(variantCount, by: .findingMockWorldsRowArrivals)
 		}
 
-		/// Adds each of `worlds`, indices of the table's worlds not added yet, to the shared graph as one round
-		/// (`MockWorldsSharedGraph.addWorlds(_:)`), then walks each in the order given, making the rows each takes that no
-		/// world added before made: one walk per world, counted in `GenerationWork.Step.walkingMockWorldsForRows`.
+		/// Adds the worlds of `worlds` to the shared graph alone, as one round (`MockWorldsSharedGraph.addWorlds(_:)`), which
+		/// makes the top graph of each that no reader made, the batch at once, before their roots are named from their top
+		/// graphs; `addWorlds(_:)` then walks them to their rows.
+		mutating func addWorldsToSharedGraph(_ worlds: [Int]) async {
+			await shared.addWorlds(worlds)
+		}
+
+		/// Walks each of `worlds`, indices of the table's worlds a round of the shared graph added
+		/// (`addWorldsToSharedGraph(_:)`, or the rounds the shared graph was handed with), in the order given, making the rows
+		/// each takes that no world walked before made: one walk per world, counted in
+		/// `GenerationWork.Step.walkingMockWorldsForRows`. A world no round added takes no rows.
 		mutating func addWorlds(_ worlds: [Int]) {
-			shared.addWorlds(worlds)
 			extendVariantColumns()
 			GenerationWork.record(worlds.count, by: .walkingMockWorldsForRows)
 			let graph = shared.graph
@@ -420,33 +427,29 @@ struct MockWorldsRows: Sendable {
 		let declaration = world.declaration(of: variant)
 		let instantiable = world.scope(of: declaration).instantiable
 		guard labelsReadApart(by: instantiable, in: world).isEmpty else { return (.failure(NoRowError(reason: .readsNameMockRootBindsApart)), []) }
-		let kind: NodeRecordKind
+		// One refusal ends the row wherever it is found: the declaration's kind, the answers of its reads only if available, or
+		// its record, which keeps the refusal of each. No test nor corpus graph makes a row's record refuse once its kind and
+		// answers are found: the shared graph holds no root (`MockWorldsTable`'s `isShareable`, MockWorldsTable.swift:113, so no `noInitializer`), no
+		// fill, hole or call of another module's public mock, and no reader only if available of a label declared lazily
+		// (`MockWorldsTable.exclusions(of:nodesByComponent:worldRoots:)`, MockWorldsTable.swift:176), and the answers are found before the record. So the
+		// record's refusal is caught where the two that are reached are, with no catch of its own.
 		do {
-			kind = try NodeRecords.sharedDeclarationKind(of: declaration, in: world)
-		} catch {
-			return (.failure(NoRowError(reason: .refused(error))), [])
-		}
-		let onlyIfAvailableAnswers: OnlyIfAvailableAnswers
-		do {
-			onlyIfAvailableAnswers = try Self.onlyIfAvailableAnswers(of: variant, declaration: declaration, in: world)
-		} catch {
-			return (.failure(NoRowError(reason: .refused(error))), [])
-		}
-		var filledCalls = FilledCallRecordsMemo()
-		let maker = NodeRecords.VariantRecordMaker(
-			world: world,
-			seamCallRoutes: SeamCallRoutes(),
-			mockNamesReadApart: noNamesReadApart,
-			onlyIfAvailableAnswers: onlyIfAvailableAnswers,
-			mockLoopLevels: mockLoopLevels,
-			enteredSlots: nil,
-			// The table shares no fill (`MockWorldsTable`), so no row holds a call that fills a place: a constant of every row.
-			refusesFilledCalls: true,
-			// Only a seam's own root binds a rename from a deferred parameter's autoclosure, and no mock world is one.
-			autoclosureCallByLabel: [:],
-			hasConfigurationByDeclaration: nil,
-		)
-		do {
+			let kind = try NodeRecords.sharedDeclarationKind(of: declaration, in: world)
+			let onlyIfAvailableAnswers = try Self.onlyIfAvailableAnswers(of: variant, declaration: declaration, in: world)
+			var filledCalls = FilledCallRecordsMemo()
+			let maker = NodeRecords.VariantRecordMaker(
+				world: world,
+				seamCallRoutes: SeamCallRoutes(),
+				mockNamesReadApart: noNamesReadApart,
+				onlyIfAvailableAnswers: onlyIfAvailableAnswers,
+				mockLoopLevels: mockLoopLevels,
+				enteredSlots: nil,
+				// The table shares no fill (`MockWorldsTable`), so no row holds a call that fills a place: a constant of every row.
+				refusesFilledCalls: true,
+				// Only a seam's own root binds a rename from a deferred parameter's autoclosure, and no mock world is one.
+				autoclosureCallByLabel: [:],
+				hasConfigurationByDeclaration: nil,
+			)
 			let made = try maker.record(
 				of: variant,
 				declaration: declaration,
@@ -471,10 +474,8 @@ struct MockWorldsRows: Sendable {
 				filledCalls: &filledCalls,
 			)
 			return (.success(made.record), reads(of: variant, in: world.graph, arrivals: arrivals, answers: onlyIfAvailableAnswers, rootBindings: world.rootBindings(ofLabel:)))
-		} catch let refusal as NodeRecordRefusal {
-			return (.failure(NoRowError(reason: .refused(refusal))), [])
 		} catch {
-			return (.failure(NoRowError(reason: .refused(.recordsThrew))), [])
+			return (.failure(NoRowError(reason: .refused(error))), [])
 		}
 	}
 
@@ -570,7 +571,7 @@ struct MockWorldsRows: Sendable {
 				if case let .aliased(fulfillingProperty, _, onlyIfAvailable: true) = dependency.source {
 					renameBinding = try world.renameBinding(of: declaration, fulfilledBy: fulfillingProperty).map {
 						// Only a seam's root holds a wrapper whose instance a rename reads, and no mock world is one: a constant.
-						.bound(fulfillingBindingIsOptional: $0.typeDescription.isOptional, readsRootWrappersInstance: false)
+						.bound(fulfillingBindingIsOptional: $0.typeDescription.isOptional, fulfillingBindingIsLazyWrapper: $0.asLazilyInstantiatedInstanceProperty != nil, readsRootWrappersInstance: false)
 					} ?? .boundToNil
 				}
 			}
@@ -651,23 +652,30 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		nil
 	}
 
+	/// A row is no whole world: it is a mock world's, so no production kind claims its nodes, and the table shares no
+	/// fill and no call of another module's public mock (`MockWorldsTable`), so it asks nothing only a whole world
+	/// answers (`NodeRecordWholeWorldFacts`). `TypeFactsGraph` names the type only because `Never` is no world.
+	var wholeWorld: TypeFactsGraph? {
+		nil
+	}
+
 	func isSentToActor(_ declaration: DeclarationID) -> Bool {
-		parents.map { logged(.isSentToActor(declaration), in: $0) { $0.isSentToActor(declaration) } } ?? graph.isSentToActor(declaration)
+		parents.map { logged(.isSentToActor(declaration), constant: $0.fold.constantIsSentToActor(of: declaration), in: $0) { $0.isSentToActor(declaration) } } ?? graph.isSentToActor(declaration)
 	}
 
 	func hasExactlyOneParent(_ declaration: DeclarationID) -> Bool {
-		parents.map { logged(.hasExactlyOneParent(declaration), in: $0) { $0.hasExactlyOneParent(declaration) } } ?? graph.hasExactlyOneParent(declaration)
+		parents.map { logged(.hasExactlyOneParent(declaration), constant: $0.fold.constantHasExactlyOneParent(of: declaration), in: $0) { $0.hasExactlyOneParent(declaration) } } ?? graph.hasExactlyOneParent(declaration)
 	}
 
 	func firstParentCapturesOverridesLocal(_ declaration: DeclarationID) -> Bool {
-		parents.map { logged(.firstParentCapturesOverridesLocal(declaration), in: $0) { $0.firstParentCapturesOverridesLocal(declaration) } } ?? graph.firstParentCapturesOverridesLocal(declaration)
+		parents.map { logged(.firstParentCapturesOverridesLocal(declaration), constant: $0.fold.constantFirstParentCapturesOverridesLocal(of: declaration), in: $0) { $0.firstParentCapturesOverridesLocal(declaration) } } ?? graph.firstParentCapturesOverridesLocal(declaration)
 	}
 
-	/// The answer `parents` give `question`: a constant of the shared graph's fold, which every world that reaches the
-	/// declaration gives, so it is asked of no world and logged in no row (`MockWorldParents.constantAnswer(of:)`), or the
-	/// world's own, logged.
-	private func logged(_ question: MockWorldParentsQuestion, in parents: MockWorldParents, answer: (MockWorldParents) -> Bool) -> Bool {
-		if let constant = parents.constantAnswer(of: question) {
+	/// The answer `parents` give `question`: `constant`, the shared graph's fold's answer, which every world that reaches
+	/// the declaration gives, so it is asked of no world and logged in no row (`MockWorldParents.fold`), or, where the
+	/// fold holds none, the world's own, logged.
+	private func logged(_ question: MockWorldParentsQuestion, constant: Bool?, in parents: MockWorldParents, answer: (MockWorldParents) -> Bool) -> Bool {
+		if let constant {
 			return constant
 		}
 		let answer = answer(parents)
@@ -709,9 +717,13 @@ struct MockWorldsRowWorld: NodeRecordSources {
 	/// The declaration a read of `property` is handed among `answers`, what it finds on each path: the first a nearer
 	/// declaration provides, else, where a path reaches the mock root's level, the first of the root's bindings of the
 	/// label that provides a form it reads, asked of the world and logged; `nil` where none does.
-	/// - Throws: `onlyIfAvailableAnsweredApart` where the answers say the world's calls answer the label apart.
+	/// - Throws: `onlyIfAvailableAnsweredApart` where the answers say the world's calls answer the label apart, or where the
+	///   world's parents find no path above the declaration: one the world keeps top, whose shared reads find no parent
+	///   (`MockWorldsSharedParents.parents(ofShared:)`), is built both by the world's root, which may see none of the label,
+	///   and beneath the shared declaration the row is made for, which may see one (corpus seed 29887: `M0`'s home built
+	///   `R0(x0: nil)` while it handed its own `x0` to `R1` and `R2`).
 	private func binding(readBy property: Property, among answers: [MockWorldAnswerAbove]) throws(NodeRecordRefusal) -> Property? {
-		guard !answers.contains(.answeredApart) else { throw .onlyIfAvailableAnsweredApart }
+		guard !answers.contains(.answeredApart), parents == nil || !answers.isEmpty else { throw .onlyIfAvailableAnsweredApart }
 		for answer in answers {
 			if case let .value(declared) = answer {
 				return declared
@@ -733,16 +745,18 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		names
 	}
 
+	/// None: a row is at no root's level (`NodeRecordVariantFacts.rootLevelNames`). Read where a record asks whether a node
+	/// names its children apart (`NodeRecords.refusalOfNamingApart(_:in:)`), which asks the root's level only of the root.
+	var rootLevelNames: MockRootNames {
+		MockRootNames()
+	}
+
 	var isMockWorld: Bool {
 		graph.isMockWorld
 	}
 
 	var rootDeclaration: DeclarationID {
 		graph.rootDeclaration
-	}
-
-	var rootVariant: VariantID {
-		graph.rootVariant
 	}
 
 	func isBuiltByRootAlone(_ declaration: DeclarationID) -> Bool {
@@ -757,10 +771,6 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		graph.loopMembersSharedApart
 	}
 
-	var rootCount: Int {
-		graph.rootCount
-	}
-
 	var variantCount: Int {
 		graph.variantCount
 	}
@@ -773,32 +783,8 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		graph.construction(of: declaration)
 	}
 
-	func propertyID(of declaration: DeclarationID) -> Int32 {
-		graph.propertyID(of: declaration)
-	}
-
-	func builtType(of declaration: DeclarationID) -> TypeID {
-		graph.builtType(of: declaration)
-	}
-
-	func cycle(of declaration: DeclarationID) -> CycleID {
-		graph.cycle(of: declaration)
-	}
-
-	func placeCycleParameters(in cycleFacts: TypeFactsCycleFacts) -> TypeFactsVariantCycleParameters {
-		graph.placeCycleParameters(in: cycleFacts)
-	}
-
-	func component(of declaration: DeclarationID) -> ComponentID {
-		graph.component(of: declaration)
-	}
-
 	func isOnCycle(_ declaration: DeclarationID) -> Bool {
 		graph.isOnCycle(declaration)
-	}
-
-	func firstRoute(to declaration: DeclarationID) -> [DeclarationID] {
-		graph.firstRoute(to: declaration)
 	}
 
 	/// The shared graph has no root, so the root the records ask of (`TypeFactsGraph.noRoot`) builds nothing.
@@ -810,6 +796,10 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		graph.madeAgain(from: declaration)
 	}
 
+	var hasLoopOfBuilders: Bool {
+		graph.hasLoopOfBuilders
+	}
+
 	func madeAgain(of variant: VariantID) -> ArraySlice<Int32> {
 		graph.madeAgain(of: variant)
 	}
@@ -818,32 +808,12 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		graph.madeAgainProperties(of: variant)
 	}
 
-	func madeAgainLabels(from declaration: DeclarationID) -> ArraySlice<WorldLabelID> {
-		graph.madeAgainLabels(from: declaration)
-	}
-
 	func edgeFacts(from declaration: DeclarationID) -> ArraySlice<TypeFactsEdge> {
 		declaration == TypeFactsGraph.noRoot ? [] : graph.edgeFacts(from: declaration)
 	}
 
-	func bindings(of declaration: DeclarationID) -> ArraySlice<TypeFactsBinding> {
-		graph.bindings(of: declaration)
-	}
-
 	func parents(of declaration: DeclarationID) -> ArraySlice<TypeFactsParent> {
 		graph.parents(of: declaration)
-	}
-
-	func hole(_ declaration: DeclarationID) -> TypeFactsHole? {
-		graph.hole(declaration)
-	}
-
-	func received(by declaration: DeclarationID) -> ArraySlice<TypeFactsReceived> {
-		graph.received(by: declaration)
-	}
-
-	func receives(of declaration: DeclarationID) -> ArraySlice<TypeFactsReceive> {
-		graph.receives(of: declaration)
 	}
 
 	func reads(of declaration: DeclarationID) -> ArraySlice<ReadID> {
@@ -854,129 +824,16 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		graph.read(read)
 	}
 
-	func labels(of declaration: DeclarationID) -> ArraySlice<WorldLabelID> {
-		graph.labels(of: declaration)
-	}
-
-	func rootVariant(_ root: Int) -> VariantID {
-		graph.rootVariant(root)
-	}
-
 	func declaration(of variant: VariantID) -> DeclarationID {
 		graph.declaration(of: variant)
-	}
-
-	func family(of variant: VariantID) -> VariantFamily {
-		graph.family(of: variant)
-	}
-
-	func buildsInSendableFunction(_ variant: VariantID) -> Bool {
-		graph.buildsInSendableFunction(variant)
 	}
 
 	func keys(of variant: VariantID) -> ArraySlice<AnswerID> {
 		graph.keys(of: variant)
 	}
 
-	func answer(_ answer: AnswerID) -> TypeFactsAnswer {
-		graph.answer(answer)
-	}
-
-	func forms(of answer: AnswerID) -> ArraySlice<PropertyID> {
-		graph.forms(of: answer)
-	}
-
-	func calls(of variant: VariantID) -> ArraySlice<VariantID> {
-		graph.calls(of: variant)
-	}
-
-	func sources(ofCall edgeIndex: Int, of variant: VariantID) -> ArraySlice<AnswerSource> {
-		graph.sources(ofCall: edgeIndex, of: variant)
-	}
-
-	func madeAgainCalls(of variant: VariantID) -> ArraySlice<VariantID> {
-		graph.madeAgainCalls(of: variant)
-	}
-
-	func sources(ofMadeAgainCall index: Int, of variant: VariantID) -> ArraySlice<AnswerSource> {
-		graph.sources(ofMadeAgainCall: index, of: variant)
-	}
-
-	func isCalledOnce(_ variant: VariantID) -> Bool {
-		graph.isCalledOnce(variant)
-	}
-
 	func outcomes(of variant: VariantID) -> ArraySlice<TypeFactsOutcome> {
 		graph.outcomes(of: variant)
-	}
-
-	func boundBefore(of variant: VariantID) -> ArraySlice<Int32> {
-		graph.boundBefore(of: variant)
-	}
-
-	func owedFacts(of declaration: DeclarationID) -> TypeFactsOwedFacts {
-		graph.owedFacts(of: declaration)
-	}
-
-	func providesFormRead(by answer: AnswerID, _ read: ReadID, beneath declaration: DeclarationID) -> Bool {
-		graph.providesFormRead(by: answer, read, beneath: declaration)
-	}
-
-	func parameterOrder(of declaration: DeclarationID, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID] {
-		graph.parameterOrder(of: declaration, in: cycleFacts)
-	}
-
-	func parameterOrder(of declaration: DeclarationID, among labels: Set<WorldLabelID>, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID] {
-		graph.parameterOrder(of: declaration, among: labels, in: cycleFacts)
-	}
-
-	func parameterOrder(of declaration: DeclarationID, among labels: Set<WorldLabelID>, joining joined: Set<WorldLabelID>, in cycleFacts: TypeFactsCycleFacts) -> [WorldLabelID] {
-		graph.parameterOrder(of: declaration, among: labels, joining: joined, in: cycleFacts)
-	}
-
-	func labelID(spelled text: String) -> WorldLabelID? {
-		graph.labelID(spelled: text)
-	}
-
-	func parameterType(of variant: VariantID, _ read: ReadID, arrivals: TypeFactsReadArrivals) -> TypeFactsParameter? {
-		graph.parameterType(of: variant, read, arrivals: arrivals)
-	}
-
-	func parameters(of variant: VariantID, arrivals: TypeFactsReadArrivals, in cycleFacts: TypeFactsCycleFacts) -> [TypeFactsParameter] {
-		graph.parameters(of: variant, arrivals: arrivals, in: cycleFacts)
-	}
-
-	/// The shared graph's, which holds no cycle (`MockWorldsTable`): the same for every world.
-	var cycleFacts: TypeFactsCycleFacts? {
-		graph.cycleFacts
-	}
-
-	/// The table shares no fill (`MockWorldsTable`), so the shared graph's fills are none, the same for every world.
-	var fillCount: Int {
-		graph.fillCount
-	}
-
-	func fill(_ index: Int) -> TypeFactsFill {
-		graph.fill(index)
-	}
-
-	func fields(ofFill index: Int) -> ArraySlice<TypeFactsFillField> {
-		graph.fields(ofFill: index)
-	}
-
-	/// A filled seam call's records read its callers from the world's parents, which differ by world; the table shares
-	/// no fill (`MockWorldsTable`), so no row holds such a call, and a row refuses one rather than read them unlogged.
-	func filledCallRecords(of _: DeclarationID) -> Result<FilledCallRecords, NodeRecordRefusal> {
-		.failure(.fill)
-	}
-
-	/// The table shares no call of another module's public mock (`MockWorldsTable`), so no row holds one.
-	func publicMockFilledCallRecords(of _: DeclarationID) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal> {
-		.failure(.publicMockCallFills)
-	}
-
-	var rootReadArrivals: TypeFactsArrivals {
-		graph.rootReadArrivals
 	}
 
 	func declaredProperty(ofKey key: AnswerID) -> Property? {
@@ -1031,6 +888,7 @@ extension MockWorldsRows {
 	/// - Parameter worldsBuiltWhole: Each world's graph and records built whole, in the order of the table's worlds.
 	func differences(fromWorldsBuiltWhole worldsBuiltWhole: [MockWorldBuiltWhole?]) -> [String] {
 		var differences = [String]()
+		let mutation = MockWorldsOracleMutation.current
 		for ((world, rowOfVariant), builtWhole) in zip(zip(shared.worldSlots, rowOfVariantByWorld), worldsBuiltWhole) {
 			// A world no round added takes no row.
 			guard let world, let builtWhole, let records = builtWhole.records else { continue }
@@ -1049,7 +907,7 @@ extension MockWorldsRows {
 			var isPaired = [Bool](repeating: false, count: shared.graph.variantCount)
 			var pending = [(shared: Int32, whole: Int32)]()
 			for call in world.frontierCalls {
-				let matching = wholeVariantsBySeed[world.topGraph.seed(of: Int(call.frontierVariant)).projection] ?? []
+				let matching = mutation == .unpairsFrontierCalls ? [] : wholeVariantsBySeed[world.topGraph.seed(of: Int(call.frontierVariant)).projection] ?? []
 				guard matching.count == 1, let wholeVariant = matching.first else {
 					differences.append("\(name): the call of v\(call.sharedVariant) matches \(matching.count) variants of the world built whole")
 					continue
@@ -1068,7 +926,7 @@ extension MockWorldsRows {
 			let wholeRootBindings = NodeRecords.mockRootBindings(outerDeclarations: builtWhole.outerDeclarations, in: whole)
 			for (sharedVariant, wholeVariant) in pending {
 				guard let rowID = rowOfVariant.row(of: sharedVariant), case .success = rows[Int(rowID)].content else { continue }
-				let rowReads = rows[Int(rowID)].reads.map(Self.spelling(of:)).sorted()
+				let rowReads = Array(rows[Int(rowID)].reads.map(Self.spelling(of:)).sorted().dropLast(mutation == .dropsRowsLastRead ? 1 : 0))
 				let wholeReads = Self.reads(of: wholeVariant, in: whole, arrivals: wholeArrivals, answers: records.onlyIfAvailableAnswers, rootBindings: { label in wholeRootBindings.filter { $0.label == label } }).map(Self.spelling(of:)).sorted()
 				if rowReads != wholeReads {
 					differences.append("\(name): row \(rowID) (v\(sharedVariant)): reads \(rowReads) in the row, \(wholeReads) built whole")
@@ -1081,17 +939,18 @@ extension MockWorldsRows {
 					pending.append((sharedCallee, wholeCallee))
 				}
 				guard let rowID = rowOfVariant.row(of: sharedVariant), case let .success(rowRecord) = rows[Int(rowID)].content else { continue }
+				let comparedRowRecord = mutation.map { Self.record(rowRecord, changedBy: $0) } ?? rowRecord
 				let row = rows[Int(rowID)]
 				let wholeDeclaration = whole.declaration(of: wholeVariant)
 				let label = "\(name): row \(rowID) (v\(sharedVariant))"
-				guard let parent = whole.parents(of: wholeDeclaration).first?.parent, let wholeRecord = records.record(of: wholeDeclaration, variant: wholeVariant) else {
+				guard let parent = whole.parents(of: wholeDeclaration).first?.parent, mutation != .dropsRecordsBuiltWhole, let wholeRecord = records.record(of: wholeDeclaration, variant: wholeVariant) else {
 					differences.append("\(label): the world built whole has no parent or no record of v\(wholeVariant)")
 					continue
 				}
 				let overrides = NodeRecords.mockOverridesOfChildren(of: parent, in: whole, slots: nil)
-				differences += Self.differences(between: rowRecord, and: wholeRecord, resolvedTo: overrides).map { "\(label): \($0)" }
+				differences += Self.differences(between: comparedRowRecord, and: wholeRecord, resolvedTo: overrides).map { "\(label): \($0)" }
 				// The row's callees, by declaration, beside the places the world's body of the variant holds.
-				let rowCallees = row.callees.map { shared.graph.graph.nodes[Int(shared.graph.declaration(of: rows[Int($0)].sharedVariant))] }
+				let rowCallees = row.callees.dropLast(mutation == .dropsRowsLastCallee ? 1 : 0).map { shared.graph.graph.nodes[Int(shared.graph.declaration(of: rows[Int($0)].sharedVariant))] }
 				// A world with no cycle closes none on a place above, so its bodies hold places only.
 				let wholeCallees = records.bodyEntries[Int(wholeVariant)].compactMap { entry -> TypeFactsDeclaration? in
 					guard case let .place(callee) = entry else { return nil }
@@ -1103,6 +962,19 @@ extension MockWorldsRows {
 			}
 		}
 		return differences
+	}
+
+	/// `record` as `mutation` changes it for the oracle to compare: a test's alone (`MockWorldsOracleMutation`).
+	private static func record(_ record: PlaceRecord, changedBy mutation: MockWorldsOracleMutation) -> PlaceRecord {
+		switch (mutation, record) {
+		case var (.retypesRowsFunction, .built(built)):
+			built.functionReturnType = .simple(name: "Never", generics: [])
+			return .built(built)
+		case (.makesRowsClosers, _):
+			return .closer(ClosingPlaceRecord(property: record.boundProperty, isErased: false, isExtension: false, closedOnFunctionName: "", forwardedProperties: [], cycleArguments: []))
+		case (.retypesRowsFunction, .alias), (.retypesRowsFunction, .closer), (.unpairsFrontierCalls, _), (.dropsRowsLastRead, _), (.dropsRecordsBuiltWhole, _), (.dropsRowsLastCallee, _), (.dropsLastRowAfterLowering, _), (.dropsCleanLoweringsCode, _):
+			return record
+		}
 	}
 
 	/// The fields of `row` that differ from `whole`'s, each resolved to `overrides`, children aside: every value a record
@@ -1122,7 +994,7 @@ extension MockWorldsRows {
 			compare("constructionValue", "\(String(describing: rowResolved.constructionValue))", "\(String(describing: wholeResolved.constructionValue))")
 			compare("alternatives", "\(rowResolved.alternatives)", "\(wholeResolved.alternatives)")
 			compare("argumentValues", "\(rowResolved.argumentValues.sorted { $0.key < $1.key })", "\(wholeResolved.argumentValues.sorted { $0.key < $1.key })")
-			compare("functionReturnType", "\(String(describing: rowResolved.functionReturnType))", "\(String(describing: wholeResolved.functionReturnType))")
+			compare("functionReturnType", rowResolved.functionReturnType?.asSource ?? "nil", wholeResolved.functionReturnType?.asSource ?? "nil")
 			compare("returnsPropertyType", "\(rowResolved.returnsPropertyType)", "\(wholeResolved.returnsPropertyType)")
 			compare("functionAlwaysWritesReturn", "\(rowResolved.functionAlwaysWritesReturn)", "\(wholeResolved.functionAlwaysWritesReturn)")
 			compare("wrapsCallOnOneLine", "\(rowResolved.wrapsCallOnOneLine)", "\(wholeResolved.wrapsCallOnOneLine)")
@@ -1147,11 +1019,12 @@ extension MockWorldsRows {
 	func differences(fromRowsAfterLowering afterLowering: MockWorldsRows, mockedTypes: [String]) -> [String] {
 		let prePassReport = report(mockedTypes: mockedTypes, differences: [])
 		let afterLoweringReport = afterLowering.report(mockedTypes: mockedTypes, differences: [])
+		let afterLoweringRows = afterLoweringReport.rows.dropLast(MockWorldsOracleMutation.current == .dropsLastRowAfterLowering ? 1 : 0)
 		var differences = [String]()
-		if prePassReport.rows.count != afterLoweringReport.rows.count {
-			differences.append("the pre-pass made \(prePassReport.rows.count) rows, \(afterLoweringReport.rows.count) after the roots are lowered")
+		if prePassReport.rows.count != afterLoweringRows.count {
+			differences.append("the pre-pass made \(prePassReport.rows.count) rows, \(afterLoweringRows.count) after the roots are lowered")
 		}
-		for (prePassRow, afterLoweringRow) in zip(prePassReport.rows, afterLoweringReport.rows) where prePassRow != afterLoweringRow {
+		for (prePassRow, afterLoweringRow) in zip(prePassReport.rows, afterLoweringRows) where prePassRow != afterLoweringRow {
 			differences.append("row \(prePassRow.id): \(prePassRow) in the pre-pass, \(afterLoweringRow) after the roots are lowered")
 		}
 		for (prePassWorld, afterLoweringWorld) in zip(prePassReport.worlds, afterLoweringReport.worlds) where prePassWorld != afterLoweringWorld {
@@ -1213,6 +1086,32 @@ public enum MockWorldsRowsObservation {
 	/// Handed each mock root's world built whole as the mock root is lowered (`ScopeGenerator.nodeRecordsMockStatements`),
 	/// where `observer` is set: set by the generator around the module's lowering.
 	@TaskLocal static var recordsWorldBuiltWhole: TaskLocalFunction<@Sendable (TypeDescription, MockWorldBuiltWhole) -> Void>?
+}
+
+/// A change a test makes to what the mock worlds' oracles compare, so that each kind of difference they report is seen
+/// reported: `MockWorldsRows.differences(fromWorldsBuiltWhole:)`, `MockWorldsRows.differences(fromRowsAfterLowering:mockedTypes:)`,
+/// and the clean lowering's (`DependencyTreeGenerator.settlingCleanConfigurations(of:mockedTypes:configurations:handWrittenMockDefaultParameters:)`).
+/// Each case is named for what it changes.
+public enum MockWorldsOracleMutation: Sendable {
+	/// Pairs no frontier call with a variant of the world built whole.
+	case unpairsFrontierCalls
+	/// Drops the last of each frontier row's reads.
+	case dropsRowsLastRead
+	/// Drops the record the world built whole makes of each row's variant.
+	case dropsRecordsBuiltWhole
+	/// Drops the last of each row's callees.
+	case dropsRowsLastCallee
+	/// Makes the function of each row built by one return `Never`.
+	case retypesRowsFunction
+	/// Makes each row's record a closer.
+	case makesRowsClosers
+	/// Drops the last row made after the roots are lowered.
+	case dropsLastRowAfterLowering
+	/// Drops the code of each clean lowering the oracle compares.
+	case dropsCleanLoweringsCode
+
+	/// The change the oracles inside compare; `nil`, as outside a test, changes nothing. Only a test sets it.
+	@TaskLocal public static var current: MockWorldsOracleMutation?
 }
 
 /// The rows of a module's mock worlds' shared graph (`MockWorldsRowsObservation`).

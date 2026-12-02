@@ -96,7 +96,7 @@ struct DeclarationsAnsweringReads: Sendable {
 	///     `mock()`'s parameter, where none does (`readsNonSendableWrapper(receiving:among:)`).
 	///   - step: The step whose work this check counts (`GenerationWork`): each declaration it scans for a lazily
 	///     instantiated property or a `@Sendable` function, and each variant it visits; `nil` where it counts none.
-	init(world: some NodeRecordSources, rootLazilyInstantiatedInstanceProperties: Set<Property> = [], rootNonSendableWrapperLabels: Set<String> = [], rootParameterLabels: Set<String> = [], mockRoot: MockRoot? = nil, countingWorkAs step: GenerationWork.Step? = nil) {
+	init(world: some NodeRecordWholeWorld, rootLazilyInstantiatedInstanceProperties: Set<Property> = [], rootNonSendableWrapperLabels: Set<String> = [], rootParameterLabels: Set<String> = [], mockRoot: MockRoot? = nil, countingWorkAs step: GenerationWork.Step? = nil) {
 		// A world that declares no lazily instantiated property, whose root is handed none, that opens no `@Sendable`
 		// function, and whose seam calls defer no parameter `@Sendable` and omit none reads no wrapper's instance, captures
 		// nothing and omits nothing.
@@ -202,7 +202,7 @@ struct DeclarationsAnsweringReads: Sendable {
 						}
 						seamCallOmitsProvidedValue = seamCallOmitsProvidedValue || isAnswered
 					}
-					guard opensSendableFunction || sendableDeferredLabels.contains(label) else { continue }
+					guard opensSendableFunction || sendableDeferredLabels.contains(label), Self.readsValue(read.channel) else { continue }
 					let readsNonSendableWrapper: Bool
 					if let mockRoot {
 						// The root's declarations of the label replace what `mock()` declares above the tree, as any scope's
@@ -311,6 +311,18 @@ struct DeclarationsAnsweringReads: Sendable {
 		case .optional, .optionalValue:
 			true
 		case .value, .alias, .madeAgain, .mock, .carrier, .fill, .family, .override:
+			false
+		}
+	}
+
+	/// Whether a read of `channel` reads a value a `@Sendable` function would capture. What a mock root binds or pins for a
+	/// label (`.mock`) only asks whether a receive only if available is passed `nil`, and captures nothing: where no
+	/// declaration answers it, it is no read of what the root binds.
+	private static func readsValue(_ channel: ReadChannel) -> Bool {
+		switch channel {
+		case .value, .optional, .optionalValue, .alias, .madeAgain, .carrier, .fill, .family, .override:
+			true
+		case .mock:
 			false
 		}
 	}

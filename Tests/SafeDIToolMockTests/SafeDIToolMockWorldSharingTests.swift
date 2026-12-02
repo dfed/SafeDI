@@ -285,7 +285,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 			#expect(work.topGraphDeclarationsVisitedForNames == 7 * k)
 			// Known debt, quadratic: each root's names read every shared declaration strictly beneath its frontier again
 			// (`MockWorldsTreeNameListReader`), so they grow with the roots times the shared subtree. Each root's imports
-			// visit the rows its file spells (`MockWorldsSharing.imports(ofCleanMockedType:calledHomeRows:homes:rowsVisited:)`),
+			// visit the rows its file spells (`MockWorldsSharing.imports(ofCleanMockedType:calledHomeRows:homes:rowsDeclaration:rowsVisited:)`),
 			// which with no homes are every row beneath its frontier, as its text is; with homes they are its level alone
 			// (`generate_collectsImportsOfEachRootFromItsOwnLevel_whenEachOfKRootsCallsHomeOfSharedChainOfKLinks`).
 			#expect(work.sharedDeclarationsReadForNames == k * (k - 1))
@@ -612,7 +612,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		}
 		// `panel` is each root's own child, which the table keeps in the world's graph. `tileBuilder`, the declaration the
 		// worlds call first, is built in a `@Sendable` function of its own, a record only where exactly one body builds it
-		// (`NodeRecords.mockSendableRefusals(of:in:)`): the shared graph gives it no parent, so each world answers from the
+		// (`NodeRecords.mockSendableRefusals(of:in:filledCalls:)`): the shared graph gives it no parent, so each world answers from the
 		// parents it reaches it through, and the row logs the answer.
 		#expect(report.printed == """
 		rows:
@@ -3051,6 +3051,311 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(report.differences == [])
 	}
 
+	/// `section`, the row each world reads beneath its own `panel`, starts as each world's own `mainSection`, a `Section`
+	/// too, so the world built whole could lay the two out as one class, which a leaf would hide: each world walks
+	/// `section` instead of reading it as a leaf, and lays out as the world built whole.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_walksLeafRow_whenLeafStartsAsWorldsOwnPlaceOfSameType() async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": """
+				@Instantiable(generateMock: true)
+				public struct Screen0: Instantiable {
+				    public init(mainSection: Section, panel: Panel) {
+				        self.mainSection = mainSection
+				        self.panel = panel
+				    }
+
+				    @Instantiated let mainSection: Section
+				    @Instantiated let panel: Panel
+				}
+
+				@Instantiable(generateMock: true)
+				public struct Screen1: Instantiable {
+				    public init(mainSection: Section, panel: Panel) {
+				        self.mainSection = mainSection
+				        self.panel = panel
+				    }
+
+				    @Instantiated let mainSection: Section
+				    @Instantiated let panel: Panel
+				}
+
+				@Instantiable
+				public struct Panel: Instantiable {
+				    public init(section: Section) {
+				        self.section = section
+				    }
+
+				    @Instantiated let section: Section
+				}
+
+				@Instantiable
+				public struct Section: Instantiable {
+				    public init(badge: Badge) {
+				        self.badge = badge
+				    }
+
+				    @Instantiated let badge: Badge
+				}
+
+				@Instantiable
+				public struct Badge: Instantiable {
+				    public init() {}
+				}
+				"""],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.printed == """
+		rows:
+		0: badge: Badge, reading sendableConfigurationTypeNames(): []
+		1: section: Section, reading firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
+		worlds:
+		Screen0: clean, own 2, shared 2, built whole 4
+		Screen1: clean, own 2, shared 2, built whole 4
+		differences:
+		""")
+		#expect(report.worldsReadingRowsAsLeavesCount == 0)
+		#expect(report.worldsLaidOutAgainWholeCount == 0)
+		#expect(report.differences == [])
+	}
+
+	/// Each world walks `section`, since `source`, beneath its row `consumer`, builds `Service` as each world's own
+	/// `service` does. Walking `consumer` makes `extra`, a row it builds, a leaf, which `hub`, the leaf each world reaches
+	/// through its own `other`, reaches too: two leaves of one row would each declare its function, so `hub` is walked
+	/// as well, in the layout that walks `section` rather than one after it (`closingRowsToWalk`), and each world lays out
+	/// as the world built whole.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_walksLeafInLayoutThatWalksChain_whenLeafReachesRowWalkingChainMakesLeaf() async throws {
+		var layoutCounts = [Int]()
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			let (output, layoutCount) = try await Self.countingTypeKeyLayouts {
+				try await executeSafeDIToolTest(
+					swiftFileContent: [],
+					swiftFileContentByFilePath: ["Screens.swift": """
+					@Instantiable(generateMock: true)
+					public struct Screen0: Instantiable {
+					    public init(service: Service, panel: Panel, other: Other) {
+					        self.service = service
+					        self.panel = panel
+					        self.other = other
+					    }
+
+					    @Instantiated let service: Service
+					    @Instantiated let panel: Panel
+					    @Instantiated let other: Other
+					}
+
+					@Instantiable(generateMock: true)
+					public struct Screen1: Instantiable {
+					    public init(service: Service, panel: Panel, other: Other) {
+					        self.service = service
+					        self.panel = panel
+					        self.other = other
+					    }
+
+					    @Instantiated let service: Service
+					    @Instantiated let panel: Panel
+					    @Instantiated let other: Other
+					}
+
+					@Instantiable
+					public struct Panel: Instantiable {
+					    public init(section: Section) {
+					        self.section = section
+					    }
+
+					    @Instantiated let section: Section
+					}
+
+					@Instantiable
+					public struct Section: Instantiable {
+					    public init(consumer: Consumer) {
+					        self.consumer = consumer
+					    }
+
+					    @Instantiated let consumer: Consumer
+					}
+
+					@Instantiable
+					public struct Consumer: Instantiable {
+					    public init(extra: Extra, source: Service) {
+					        self.extra = extra
+					        self.source = source
+					    }
+
+					    @Instantiated let extra: Extra
+					    @Received(fulfilledByDependencyNamed: "service", ofType: Service.self) let source: Service
+					}
+
+					@Instantiable
+					public struct Extra: Instantiable {
+					    public init(dot: Dot) {
+					        self.dot = dot
+					    }
+
+					    @Instantiated let dot: Dot
+					}
+
+					@Instantiable
+					public struct Dot: Instantiable {
+					    public init() {}
+					}
+
+					@Instantiable
+					public struct Other: Instantiable {
+					    public init(hub: Hub) {
+					        self.hub = hub
+					    }
+
+					    @Instantiated let hub: Hub
+					}
+
+					@Instantiable
+					public struct Hub: Instantiable {
+					    public init(extra: Extra) {
+					        self.extra = extra
+					    }
+
+					    @Instantiated let extra: Extra
+					}
+
+					@Instantiable
+					public struct Service: Instantiable {
+					    public init() {}
+					}
+					"""],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+				)
+			}
+			layoutCounts.append(layoutCount)
+			return output
+		}
+		#expect(report.printed == """
+		rows:
+		0: section: Section, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
+		1: consumer: Consumer, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
+		2: extra: Extra, reading firstParentCapturesOverridesLocal(d2): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
+		3: dot: Dot, reading sendableConfigurationTypeNames(): []
+		4: source: Service, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): []
+		5: hub: Hub, reading firstParentCapturesOverridesLocal(d5): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
+		worlds:
+		Screen0: clean, own 3, shared 2, built whole 9
+		Screen1: clean, own 3, shared 2, built whole 9
+		differences:
+		""")
+		#expect(report.worldsReadingRowsAsLeavesCount == 0)
+		#expect(report.worldsLaidOutAgainWholeCount == 0)
+		#expect(report.differences == [])
+		// The type key's layouts of the run with sharing, whose report reads the worlds from the rows, then of the run
+		// without: walking `hub` one layout later would lay the worlds' readings of the rows out again, 20 layouts in all.
+		#expect(layoutCounts == [16, 2])
+	}
+
+	/// `A` builds `token` spelled `any TokenProtocol` and `B` spelled `TokenProtocol`, and each builds `Panel`, which
+	/// receives it: the pass lays `panel`, one row, out in two classes, each world meets both, and each lays out as the
+	/// world built whole.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutWorldsBuiltWhole_whenOneReceiveIsFulfilledThroughTwoSpellingsOfItsType() async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": """
+				@Instantiable(generateMock: true)
+				public struct Screen0: Instantiable {
+				    public init(a: A, b: B) {
+				        self.a = a
+				        self.b = b
+				    }
+
+				    @Instantiated let a: A
+				    @Instantiated let b: B
+				}
+
+				@Instantiable(generateMock: true)
+				public struct Screen1: Instantiable {
+				    public init(a: A, b: B) {
+				        self.a = a
+				        self.b = b
+				    }
+
+				    @Instantiated let a: A
+				    @Instantiated let b: B
+				}
+
+				@Instantiable
+				public struct A: Instantiable {
+				    public init(token: any TokenProtocol, panel: Panel) {
+				        self.token = token
+				        self.panel = panel
+				    }
+
+				    @Instantiated(fulfilledByType: "TokenImpl") let token: any TokenProtocol
+				    @Instantiated let panel: Panel
+				}
+
+				@Instantiable
+				public struct B: Instantiable {
+				    public init(token: TokenProtocol, panel: Panel) {
+				        self.token = token
+				        self.panel = panel
+				    }
+
+				    @Instantiated(fulfilledByType: "TokenImpl") let token: TokenProtocol
+				    @Instantiated let panel: Panel
+				}
+
+				@Instantiable
+				public struct Panel: Instantiable {
+				    public init(section: Section, token: any TokenProtocol) {
+				        self.section = section
+				        self.token = token
+				    }
+
+				    @Instantiated let section: Section
+				    @Received let token: any TokenProtocol
+				}
+
+				@Instantiable
+				public struct Section: Instantiable {
+				    public init() {}
+				}
+
+				public protocol TokenProtocol {}
+
+				@Instantiable
+				public struct TokenImpl: Instantiable, TokenProtocol {
+				    public init() {}
+				}
+				"""],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.printed == """
+		rows:
+		0: token: any TokenProtocol, reading sendableConfigurationTypeNames(): []
+		1: panel: Panel, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
+		2: section: Section, reading sendableConfigurationTypeNames(): []
+		3: token: TokenProtocol, reading sendableConfigurationTypeNames(): []
+		1: panel: Panel, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): [], firstParentCapturesOverridesLocal(d1): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
+		worlds:
+		Screen0: clean, own 2, shared 4, built whole 7
+		Screen1: clean, own 2, shared 4, built whole 7
+		differences:
+		""")
+		#expect(report.worldsReadingRowsAsLeavesCount == 0)
+		#expect(report.worldsLaidOutAgainWholeCount == 2)
+		#expect(report.differences == [])
+	}
+
 	/// Each feature builds `leaf0Builder` and `leaf1Builder` and the builder of the next feature, so each world reaches the
 	/// leaves' rows both as its own and beneath the next feature's row: the world built whole declares each leaf's function
 	/// once, so a world walks every row that would declare one a second time and reads the others as leaves.
@@ -3474,6 +3779,247 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(report.cleanWorldsLoweredCount == rootCount)
 		#expect(report.worldsWalkedForImports == 0)
 		#expect(report.sharedDeclarationsVisitedForImports == 5 * rootCount)
+	}
+
+	/// `GammaScreen` builds `gaugeBuilder: SendableInstantiator<Gauge>` itself and through `deck`, whose shared `Panel`
+	/// builds it too. Its clean world keeps its own `gaugeBuilder` in its top graph, and asks whether only the root builds
+	/// that declaration, which decides where its `@Sendable` function reads its override, of every parent the world reaches
+	/// it through, the shared `Panel` included (`TypeFactsGraph.isBuiltByRootAlone(_:)`), as the world built whole asks it.
+	/// The clean world's records still refuse the world, which is built whole, and both roots generate as they do with
+	/// sharing off.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsWorldWholeAsWithSharingOff_whenSharedDeclarationAlsoBuildsRootsOwnSendableChild() async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public struct AlphaScreen: Instantiable {
+					    public init(deck: Deck) {
+					        self.deck = deck
+					    }
+
+					    @Instantiated let deck: Deck
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public struct GammaScreen: Instantiable {
+					    public init(gaugeBuilder: SendableInstantiator<Gauge>, deck: Deck) {
+					        self.gaugeBuilder = gaugeBuilder
+					        self.deck = deck
+					    }
+
+					    @Instantiated let gaugeBuilder: SendableInstantiator<Gauge>
+					    @Instantiated let deck: Deck
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Deck: Instantiable {
+					    public init(panel: Panel) {
+					        self.panel = panel
+					    }
+
+					    @Instantiated let panel: Panel
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Panel: Instantiable {
+					    public init(gaugeBuilder: SendableInstantiator<Gauge>) {
+					        self.gaugeBuilder = gaugeBuilder
+					    }
+
+					    @Instantiated let gaugeBuilder: SendableInstantiator<Gauge>
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Gauge: Instantiable {
+					    public init(meter: Meter) {
+					        self.meter = meter
+					    }
+
+					    @Instantiated let meter: Meter
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Meter: Instantiable {
+					    public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.printed == """
+		rows:
+		0: panel: Panel, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [Gauge], edgesConfigurationsLeaveOut(): []
+		1: gaugeBuilder: SendableInstantiator<Gauge>, reading hasExactlyOneParent(d1): true, hasExactlyOneParent(d2): true, sendableConfigurationTypeNames(): [Gauge], edgesConfigurationsLeaveOut(): []
+		2: meter: Meter, reading sendableConfigurationTypeNames(): [Gauge]
+		0: panel: Panel, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [Gauge], edgesConfigurationsLeaveOut(): []
+		worlds:
+		AlphaScreen: clean, own 1, shared 1, built whole 4
+		GammaScreen: built whole (recordsRefused), own 4, shared 0, built whole 4
+		differences:
+		""")
+	}
+
+	/// `AlphaScreen`'s own `hub` renames the `panel` it builds, and `Panel` is shared with `BetaScreen`. The rename `shown`
+	/// is a row, which `AlphaScreen`'s clean world takes at its frontier; the report compares each of the clean world's
+	/// records with the world built whole's, and a rename's record resolves to itself, since it hands its children no
+	/// overrides (`PlaceRecord.resolvingBuiltRecordsHandedToChildren(to:)`): no difference.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_findsNoDifferenceInRenameOfCleanWorld_whenRootsOwnChildRenamesSharedDeclaration() async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public struct AlphaScreen: Instantiable {
+					    public init(hub: Hub) {
+					        self.hub = hub
+					    }
+
+					    @Instantiated let hub: Hub
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public struct BetaScreen: Instantiable {
+					    public init(panel: Panel) {
+					        self.panel = panel
+					    }
+
+					    @Instantiated let panel: Panel
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Hub: Instantiable {
+					    public init(panel: Panel, shown: Panel) {
+					        self.panel = panel
+					        self.shown = shown
+					    }
+
+					    @Instantiated let panel: Panel
+					    @Received(fulfilledByDependencyNamed: "panel", ofType: Panel.self) let shown: Panel
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Panel: Instantiable {
+					    public init(gauge: Gauge) {
+					        self.gauge = gauge
+					    }
+
+					    @Instantiated let gauge: Gauge
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Gauge: Instantiable {
+					    public init() {}
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(report.printed == """
+		rows:
+		0: panel: Panel, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
+		1: gauge: Gauge, reading sendableConfigurationTypeNames(): []
+		2: shown: Panel, reading namesBoundAgain(): [], wrapperBindingNames(): [], labelsOfUncoveredParametersNamedApart(): []
+		worlds:
+		AlphaScreen: clean, own 1, shared 2, built whole 4
+		BetaScreen: clean, own 1, shared 1, built whole 2
+		differences:
+		""")
+	}
+
+	/// `Icon`, which both worlds build beneath their own `banner`, builds `screen` with a call of `Feed`'s public mock. The
+	/// table shares no declaration that reaches such a call (`MockWorldsTable`), so each world keeps `icon` and `screen` in
+	/// its own top graph and the module has no row: no row's configuration has a member for such a call, so the module's
+	/// configuration step makes every entry a clean world asks for.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_sharesNoRow_whenDeclarationBothWorldsBuildCallsAnotherModulesPublicMock() async throws {
+		let modules = [
+			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": """
+			import SafeDI
+
+			@Instantiable
+			public final class Analytics: Instantiable {
+			    public init() {}
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(analytics: Analytics) {
+			        self.analytics = analytics
+			    }
+
+			    @Instantiated let analytics: Analytics
+			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": """
+			import Feed
+			import SafeDI
+
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(banner: Banner) {
+			        self.banner = banner
+			    }
+
+			    @Instantiated let banner: Banner
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Sidebar: Instantiable {
+			    public init(banner: Banner) {
+			        self.banner = banner
+			    }
+
+			    @Instantiated let banner: Banner
+			}
+
+			@Instantiable
+			public final class Banner: Instantiable {
+			    public init(icon: Icon) {
+			        self.icon = icon
+			    }
+
+			    @Instantiated let icon: Icon
+			}
+
+			@Instantiable
+			public final class Icon: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+			"""], dependencies: ["Feed"]),
+		]
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+		#expect(report.printed == """
+		rows:
+		worlds:
+		Root: clean, own 3, shared 0, built whole 3
+		Sidebar: clean, own 3, shared 0, built whole 3
+		differences:
+		""")
 	}
 
 	// MARK: Private
@@ -3906,7 +4452,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 
 	/// `Tile` is a frontier of each world, built by `Worker`, which a `@Sendable` function builds, and by `Frame`, which the
 	/// shared graph builds: the world built whole lays out `Worker`'s function, whose child has two parents (approved mock
-	/// difference 41), and the clean world, which takes rows, keeps refusing it (`NodeRecords.mockSendableRefusals(of:in:)`,
+	/// difference 41), and the clean world, which takes rows, keeps refusing it (`NodeRecords.mockSendableRefusals(of:in:filledCalls:)`,
 	/// a deliberate gap: rows answer parents from the shared graph, which no world logs), so it falls back.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -3971,7 +4517,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 
 	/// `workerBuilder` is each root's own child, which the world keeps in its top graph, and a child of `Frame`, which the
 	/// shared graph builds: the world built whole refuses its `@Sendable` function, built by two parents
-	/// (`NodeRecords.mockSendableRefusals(of:in:)`), and so does the row of the shared variant beneath `frame`, which asks
+	/// (`NodeRecords.mockSendableRefusals(of:in:filledCalls:)`), and so does the row of the shared variant beneath `frame`, which asks
 	/// every parent the world reaches it through (`MockWorldParents`), so no world is decided clean.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -4593,6 +5139,21 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		""",
 	]
 
+	/// What `body` returns, and how many times the type key laid a body out while it ran
+	/// (`GenerationWork.Step.layingOutTypeKeyViews`).
+	private static func countingTypeKeyLayouts<Output>(_ body: () async throws -> Output) async throws -> (Output, Int) {
+		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		let output = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await body()
+		}
+		continuation.finish()
+		var layoutCount = 0
+		for await work in stream where work.step == .layingOutTypeKeyViews {
+			layoutCount += 1
+		}
+		return (output, layoutCount)
+	}
+
 	/// The one sharing report the module's mock generation hands the observer while `body` runs, with mock roots laid out
 	/// from their records and sharing on. `body` runs again with sharing off, and every file it generates must be the
 	/// same bytes with sharing on: a root whose world the pre-pass decides clean is laid out from its top graph and its
@@ -4711,8 +5272,10 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		for rootCount in [2, 4, 8] {
 			let work = try await outWorldWork(of: Self.outWorldRootsFixture(rootCount: rootCount))
 			// Every `Root<i>` is laid out and `Feature`, beneath them all, is out: the rounds add the `n` laid-out worlds and
-			// seed one frontier call each, while the stand-in makes a top graph for every world and stands in for `Feature`'s.
-			#expect(work.description == "laid out \(rootCount), round seeds \(rootCount), top graphs \(rootCount + 1), out 1", "n = \(rootCount)")
+			// seed one frontier call each, and a top graph is made only for each of those worlds, none for `Feature`'s, which
+			// nothing stands in for. Before names only the laid-out roots read their top graphs: `Feature`'s candidacy reads
+			// the rows graph.
+			#expect(work.description == "laid out \(rootCount), round seeds \(rootCount), top graphs \(rootCount), out 0, read before names \(rootCount)", "n = \(rootCount)")
 		}
 	}
 
@@ -4721,9 +5284,21 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 	mutating func generate_addsOnlyLaidOutWorldsToSharedGraph_whenRootBuildsChainOfKMockedLinks() async throws {
 		for linkCount in [4, 8, 16] {
 			let work = try await outWorldWork(of: Self.outWorldChainFixture(linkCount: linkCount))
-			// `Root` is laid out and each of the `k` links, beneath it, is out: the rounds add one world, seeded once.
-			#expect(work.description == "laid out 1, round seeds 1, top graphs \(linkCount + 1), out \(linkCount)", "k = \(linkCount)")
+			// `Root` is laid out and each of the `k` links, beneath it, is out: the rounds add one world, seeded once, only
+			// `Root`'s top graph is made, nothing stands in for a link's, and only `Root` reads its top graph before names.
+			#expect(work.description == "laid out 1, round seeds 1, top graphs 1, out 0, read before names 1", "k = \(linkCount)")
 		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsTopGraphInputsAgainForEachStandIn_whenLastRoundDroppedThem() async throws {
+		// What a top graph is built from is dropped after the last round, so the stand-ins the test's oracles make after it,
+		// for the worlds no round added, each build it again; generation makes none.
+		let work = try await outWorldWork(of: Self.outWorldRootsFixture(rootCount: 4))
+		#expect(work.standingIn == 0)
+		#expect(work.standingInForTests > 0)
+		#expect(work.rebuiltInputs == work.standingInForTests)
 	}
 
 	/// What the shared graph of mock worlds counts for worlds laid out and worlds left out.
@@ -4732,9 +5307,15 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		var roundSeeds = 0
 		var topGraphs = 0
 		var standingIn = 0
+		/// The top graphs a test's oracle or report stood in for (`MockWorldsSharedGraph.standsInForTests`).
+		var standingInForTests = 0
+		/// The times what top graphs are built from was made again for a stand-in, after the last round dropped it.
+		var rebuiltInputs = 0
+		/// The top graphs read before the roots are named (`MockWorldsTopGraphNaming`): none for a world left out.
+		var readBeforeNames = 0
 
 		var description: String {
-			"laid out \(laidOut), round seeds \(roundSeeds), top graphs \(topGraphs), out \(standingIn)"
+			"laid out \(laidOut), round seeds \(roundSeeds), top graphs \(topGraphs), out \(standingIn), read before names \(readBeforeNames)"
 		}
 	}
 
@@ -4760,6 +5341,9 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 			case .addingRoundToSharedGraph: work.roundSeeds += counted.elementCount
 			case .makingMockWorldTopGraphs: work.topGraphs += counted.elementCount
 			case .standingInForWorldsNotAdded: work.standingIn += counted.elementCount
+			case .standingInForTests: work.standingInForTests += counted.elementCount
+			case .rebuildingTopGraphInputs: work.rebuiltInputs += counted.elementCount
+			case .readingTopGraphsBeforeNames: work.readBeforeNames += counted.elementCount
 			default: break
 			}
 		}

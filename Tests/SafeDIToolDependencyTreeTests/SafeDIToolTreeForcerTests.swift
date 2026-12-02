@@ -381,6 +381,56 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 		""")
 	}
 
+	@Test(arguments: [3, 4, 5, 6, 7])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsNoTree_whenLayersThatEachBuildTheLayerAboveAgainReachSendableBuilder(depth: Int) async throws {
+		// Two screens a layer, each building both screens of the layer beneath it and, below the top, an `Instantiator` of
+		// the first screen of the layer above; the last layer builds a `SendableInstantiator` of `Leaf`. The facts' fold of
+		// closing calls meets a variant again on a path that lacks the place it closed on, so node records once refused the
+		// world (`closingOfVariantMetAgainDropped`): the root then built its tree, which holds a place per path up to the
+		// tree limit, at several times 2.4.5's work (the growth sweep's back draws). The records lay the root out at every
+		// depth, as 2.4.5 did, so no root builds a tree.
+		let (forcers, _) = try await treeForcers(of: [Self.layersBuildingTheLayerAboveAgain(depth: depth)])
+		#expect(forcers == """
+		Layer0_0\tnone
+		roots that built a tree: 0 of 1
+
+		""")
+	}
+
+	/// `depth` layers of two screens, `Layer0_0` the root: each screen builds both screens of the next layer and, below the
+	/// top, `upBuilder`, an `Instantiator` of the first screen of the layer above; each screen of the last layer builds
+	/// `leafBuilder`, a `SendableInstantiator` of `Leaf`.
+	private static func layersBuildingTheLayerAboveAgain(depth: Int) -> String {
+		var declarations = [
+			"""
+			@Instantiable public final class Leaf: Instantiable, Sendable {
+			    public init() {}
+			}
+			""",
+		]
+		for layer in 0..<depth {
+			for screen in 0..<2 {
+				var dependencies = layer + 1 < depth
+					? [("next0", "Layer\(layer + 1)_0"), ("next1", "Layer\(layer + 1)_1")]
+					: [("leafBuilder", "SendableInstantiator<Leaf>")]
+				if layer > 0 {
+					dependencies.append(("upBuilder", "Instantiator<Layer\(layer - 1)_0>"))
+				}
+				let attribute = layer == 0 && screen == 0 ? "@Instantiable(isRoot: true)" : "@Instantiable"
+				declarations.append("""
+				\(attribute) public final class Layer\(layer)_\(screen): Instantiable {
+				\(dependencies.map { "    @Instantiated let \($0.0): \($0.1)" }.joined(separator: "\n"))
+				    public init(\(dependencies.map { "\($0.0): \($0.1)" }.joined(separator: ", "))) {
+				\(dependencies.map { "        self.\($0.0) = \($0.0)" }.joined(separator: "\n"))
+				    }
+				}
+				""")
+			}
+		}
+		return declarations.joined(separator: "\n\n")
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutRoot_whenCycleMemberIsBuiltBeneathTwoScreensThroughSendableBuilder() async throws {

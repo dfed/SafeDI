@@ -216,7 +216,8 @@ struct SafeDIToolNodeRecordsPublicMockLoopTests: ~Copyable {
 		}
 		// A consumer's fill of a public mock's place is laid out from node records only where records of filled calls are on;
 		// with nothing to fill, `Root`'s mock takes the place's builder and is laid out. The public mocks `Inner` and `Outer`
-		// hold forms their records do not lay out yet, a loop and a place, so each keeps the walk's body.
+		// hold forms their records do not lay out in 2.4.6, a place and a loop, so each keeps the walk's body; once 2.4.7 turns
+		// on `NodeRecordsObservation.laysOutPublicMockPlaces`, `Inner`, which builds its place by value at its root, is laid out.
 		#expect(reports.map(\.root) == ["Inner", "Outer", "Root"])
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [false, false, !consumerFillsPlace || NodeRecordsChecks.recordsFilledCalls])
 		let passed = "Root.mock(gadgetBuilder: { marked(Stub(), \"passed\") })"

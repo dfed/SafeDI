@@ -60,6 +60,14 @@ public enum NodeRecordsObservation {
 	/// with the raw values of the refusals the claim discharges. Only a test sets it.
 	@TaskLocal public static var claimsForTesting = [String: [String]]()
 
+	/// Whether a public mock root that builds a place, as its builder's site, is laid out from its node records where they
+	/// write the place as the walk does (`NodeRecords.isPlaceLaidOutAsWalkWritesIt(_:in:)`), rather than keeping the walk's
+	/// body. Off in 2.4.6, where a public mock that holds a place keeps the walk: laid out, each such root builds its
+	/// places' sites and its type-key layout from its own world, which cost the module that generates a public mock with
+	/// 160 places 1.4 times 2.4.5's. 2.4.7 turns it on with the places as per-type facts (debt row 47); until
+	/// then only a test turns it on.
+	@TaskLocal public static var laysOutPublicMockPlaces = false
+
 	/// Whether a mock root whose world node records accept has the statements that build its nodes laid out from them,
 	/// rather than written by the mock's walk, whether or not `observer` is set, which only records. Off unless a test turns
 	/// it on: the two write other text for a node beneath a function, which is handed its override where the walk's
@@ -477,4 +485,7 @@ public struct NodeRecordsComparedTexts: Sendable {
 struct MockWorldRoot: Sendable {
 	let scope: ConstructionScope
 	let receivesPassedNil: MockReceivesPassedNil
+	/// The world built whole that the mock worlds' pre-pass named the root from, where the root keeps its tree, which its
+	/// walk lays it out from (`DependencyTreeGenerator.generateMockCode`); `nil` for every other root.
+	var worldBuiltWhole: TypeFactsGraph?
 }

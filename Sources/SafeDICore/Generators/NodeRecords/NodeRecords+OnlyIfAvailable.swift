@@ -51,7 +51,7 @@ extension NodeRecords {
 		lazilyInstantiatedInstanceProperties: Set<Property>,
 		typesDeclaredEscaping: Set<TypeDescription>,
 		children: [GeneratedCode],
-	) throws -> BuiltPlaceRecord {
+	) throws(NodeRecordRefusal) -> BuiltPlaceRecord {
 		// A member of a cycle reads a label its function takes as a cycle parameter from that parameter, which each call
 		// passes as it sees it.
 		try builtByInitializerRecord(
@@ -101,7 +101,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 	///     the declarations above it bind (`NodeRecords.MockNamesReadApart.receivesPassedNil`), unless a sibling built
 	///     before it declares the property or its unwrapped form, which it then reads, as the walk does
 	///     (`ScopeGenerator.unavailableProperties(isGeneratedBefore:propertiesGeneratedLater:)`); empty for any other root.
-	init(world: some NodeRecordSources, rootParameters: [Property] = [], rootLazilyInstantiatedInstanceProperties: Set<Property> = [], receivesPassedNil: [Set<Property>] = []) throws(NodeRecordRefusal) {
+	init(world: some NodeRecordWholeWorld, rootParameters: [Property] = [], rootLazilyInstantiatedInstanceProperties: Set<Property> = [], receivesPassedNil: [Set<Property>] = []) throws(NodeRecordRefusal) {
 		var labels = Set<String>()
 		// The labels a rename only if available is fulfilled by.
 		var renamedLabels = Set<String>()
@@ -163,13 +163,16 @@ struct OnlyIfAvailableAnswers: Sendable {
 		var pinsByVariant = [[String: Set<Set<Pin>>]](repeating: [:], count: world.variantCount)
 		// By variant, the receives only if available that only some calls of it are beneath a pin of, each with those pins.
 		var pinsOfReceiveByVariant = [[Property: Set<Pin>]](repeating: [:], count: world.variantCount)
-		let pinnedLabels = world.isMockWorld ? labels.filter { world.mockRootNames.pinsFromAbove(label: $0) } : []
+		let pinnedLabels = world.isMockWorld ? labels.filter { world.rootLevelNames.pinsFromAbove(label: $0) } : []
 		for label in pinnedLabels {
 			pinsByVariant[Int(world.rootVariant)][label] = [[]]
 		}
 		// By variant, the receives only if available of the types above it, by label, that no type between declares again:
 		// what the nearest declaration of a label is where the walk reaches a rename beneath them.
 		var onlyIfAvailableReceivesAboveByVariant = [[String: Set<Property>]](repeating: [:], count: world.variantCount)
+		// By variant, in a mock's world, for each followed label, the callers whose calls see it only hidden (`true`) and
+		// those whose calls see it (`false`) (`isHidden(atOneCallOf:_:)`).
+		var callersByHiddenByVariant = [[String: [Bool: Set<VariantID>]]](repeating: [:], count: world.isMockWorld ? world.variantCount : 0)
 		var variantsToVisit = [world.rootVariant]
 		while let variant = variantsToVisit.popLast() {
 			let declaration = world.declaration(of: variant)
@@ -260,7 +263,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 					let declaredLabels = bindsLevelBesideParameters ? [] : Set(edges.compactMap { world.property(of: $0)?.label })
 						.union(scope.instantiable.dependencies.filter { $0.source == .forwarded }.map(\.property.label))
 						.union(scope.instantiatedDependenciesNotGenerated.map(\.property.label))
-					let pinsNothing = variant == world.rootVariant && (world.property(of: world.declaration(of: callee)).map { world.mockRootNames.promotes($0) } ?? false)
+					let pinsNothing = variant == world.rootVariant && (world.property(of: world.declaration(of: callee)).map { world.rootLevelNames.promotes($0) } ?? false)
 					let requiredReceives = pinsNothing ? [] : DependencyTreeGenerator.propertiesReadByRequiredReceivesFromAbove(of: scope.instantiable, publicMockCall: scope.publicMockCall)
 					for (label, pinsOfCalls) in pinsByVariant[Int(variant)] where !declaredLabels.contains(label) {
 						for var pinsAbove in pinsOfCalls {
@@ -298,13 +301,39 @@ struct OnlyIfAvailableAnswers: Sendable {
 						calleeContext[property.label] = [Binding(property: property, state: .available)]
 					}
 				}
+				// Two variants of one type the type key lays out as one function, which makes one call of the callee for both: where
+				// one sees the label only hidden and the other sees it, that call cannot answer each apart.
+				if world.isMockWorld, !world.isOnCycle(declaration), !world.isOnCycle(world.declaration(of: callee)) {
+					let callerType = scope.instantiable.concreteInstantiable
+					for (label, bindings) in calleeContext {
+						let isHidden = Self.isHidden(bindings)
+						callersByHiddenByVariant[Int(callee)][label, default: [:]][isHidden, default: []].insert(variant)
+						guard !(callersByHiddenByVariant[Int(callee)][label]?[!isHidden] ?? []).contains(where: { $0 != variant && world.scope(of: world.declaration(of: $0)).instantiable.concreteInstantiable == callerType }) else {
+							throw .onlyIfAvailableAnsweredApart
+						}
+					}
+				}
 				if let existingContext = contextByVariant[Int(callee)] {
 					var labelsOneCallAnswers = Set(existingContext.keys).symmetricDifference(calleeContext.keys)
 					// In a mock's world, a call that sees a declaration of a label only hidden by a child its caller builds after
 					// it, or by the one it builds, sees none, which it is passed as `nil` (`context(merging:with:…)`).
 					if world.isMockWorld {
+						var labelsSeenHiddenAtOneCall = Set<String>()
 						for (label, bindings) in existingContext where calleeContext[label].map({ Self.isHidden(bindings) != Self.isHidden($0) }) ?? false {
 							labelsOneCallAnswers.insert(label)
+							let hiddenBindings = Self.isHidden(bindings) ? bindings : calleeContext[label] ?? []
+							if hiddenBindings.contains(where: \.isHiddenByScopeBeingBuilt) {
+								labelsSeenHiddenAtOneCall.insert(label)
+							}
+						}
+						// The variant's one function is declared where the call that sees the label is made, and every other call
+						// of it calls that function, so a read beneath it would find the declaration that a scope still being built
+						// around the other call hides from the walk's copy, which passes `nil` there (corpus seed 21, where the
+						// callers are of two types). A declaration a later sibling hides the layout passes `nil` for
+						// (`hidesDeclarationsAboveLaterOnes`). Unless the function, or the caller's function it is called in, takes
+						// each such label from its calls as a parameter, the world is refused.
+						guard labelsSeenHiddenAtOneCall.allSatisfy({ Self.takesAsParameter($0, callee, in: world) || Self.takesAsParameter($0, variant, in: world) }) else {
+							throw .onlyIfAvailableAnsweredApart
 						}
 					}
 					// A rename only if available is bound where its scope is built, to the declaration or to `nil`, by one
@@ -395,7 +424,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 						binding = Self.declaration(reading: fulfillingProperty, in: renameContext)
 					}
 					if let binding {
-						renameBindingByVariant[Int(callee)] = .bound(fulfillingBindingIsOptional: binding.property.typeDescription.isOptional, readsRootWrappersInstance: try binding.readsRootWrappersInstance(fulfillingProperty))
+						renameBindingByVariant[Int(callee)] = .bound(fulfillingBindingIsOptional: binding.property.typeDescription.isOptional, fulfillingBindingIsLazyWrapper: binding.property.asLazilyInstantiatedInstanceProperty != nil, readsRootWrappersInstance: try binding.readsRootWrappersInstance(fulfillingProperty))
 					} else {
 						renameBindingByVariant[Int(callee)] = .boundToNil
 						unavailablePropertiesByVariant[Int(variant)].insert(fulfillingProperty)
@@ -437,7 +466,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// Whether the call of `callee` that `caller` makes closes a cycle on a member its tree enters from off the cycle: the
 	/// mock's walk writes that member's function where the cycle is entered and every closing call reuses it, so what the
 	/// cycle's required receives pin reaches nothing beneath the call, and the call is read as the entering one.
-	private static func reusesFunctionOfCycleEntry(_ callee: VariantID, from caller: DeclarationID, in world: some NodeRecordSources) -> Bool {
+	private static func reusesFunctionOfCycleEntry(_ callee: VariantID, from caller: DeclarationID, in world: some NodeRecordWholeWorld) -> Bool {
 		let calleeDeclaration = world.declaration(of: callee)
 		guard world.isOnCycle(caller), world.isOnCycle(calleeDeclaration) else { return false }
 		let component = world.component(of: calleeDeclaration)
@@ -453,13 +482,20 @@ struct OnlyIfAvailableAnswers: Sendable {
 		}
 	}
 
+	/// Whether the function of `variant` reads `label` and takes it from its calls as a parameter
+	/// (`TypeFactsOutcome.parameter`) at each read of it.
+	private static func takesAsParameter(_ label: String, _ variant: VariantID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordLoopFacts) -> Bool {
+		let outcomes = zip(world.reads(of: world.declaration(of: variant)), world.outcomes(of: variant)).filter { read, _ in world.text(ofLabel: world.read(read).label) == label }.map(\.1)
+		return !outcomes.isEmpty && outcomes.allSatisfy { $0 == .parameter }
+	}
+
 	/// How a rename only if available is bound where its scope is built.
 	enum RenameBinding: Equatable {
 		/// To `nil`: no declaration it reads is available.
 		case boundToNil
-		/// From the declaration it reads, which may be optional, and may be a parameter a seam's root holds in a
-		/// `LazilyInstantiated`, whose instance it reads.
-		case bound(fulfillingBindingIsOptional: Bool, readsRootWrappersInstance: Bool)
+		/// From the declaration it reads, which may be optional, may be a lazy wrapper, and may be a parameter a seam's root
+		/// holds in a `LazilyInstantiated`, whose instance it reads.
+		case bound(fulfillingBindingIsOptional: Bool, fulfillingBindingIsLazyWrapper: Bool, readsRootWrappersInstance: Bool)
 	}
 
 	/// How `variant`, a rename, is bound: `nil` for a required rename, bound from its fulfilling property.
@@ -499,7 +535,13 @@ struct OnlyIfAvailableAnswers: Sendable {
 	private static func nearestBindings(_ bindings: [Binding], shadowing shadowed: [Binding]?, keepsInstantiatorsBuiltLater: Bool) -> [Binding]? {
 		var nearest = bindings.filter { $0.state == .available || (keepsInstantiatorsBuiltLater && $0.property.propertyType.isInstantiator) }
 		if !nearest.contains(where: { $0.state == .available }), let hidden = shadowed?.first(where: { $0.state == .available || $0.state == .hiddenAvailable }) {
-			nearest.append(Binding(property: hidden.property, state: .hiddenAvailable, rootWrappersInstance: hidden.rootWrappersInstance, readsRootWrappersInstanceAtSomeCalls: hidden.readsRootWrappersInstanceAtSomeCalls))
+			nearest.append(Binding(
+				property: hidden.property,
+				state: .hiddenAvailable,
+				rootWrappersInstance: hidden.rootWrappersInstance,
+				readsRootWrappersInstanceAtSomeCalls: hidden.readsRootWrappersInstanceAtSomeCalls,
+				isHiddenByScopeBeingBuilt: hidden.isHiddenByScopeBeingBuilt || bindings.contains { $0.state == .beingBuilt },
+			))
 		}
 		return nearest.isEmpty ? nil : nearest
 	}
@@ -543,6 +585,18 @@ struct OnlyIfAvailableAnswers: Sendable {
 		}
 	}
 
+	/// Whether one of two calls of a variant sees a label only hidden by a child of its caller, where the other sees a
+	/// declaration of it. Each call answers the variant apart, `nil` beneath the hiding child, where the two calls are
+	/// written in two functions. Where two variants of one type make them, off a cycle, the type key lays both out as one
+	/// function, which makes one call for both: declared where the declaration the other call sees is in scope, it hands
+	/// that declaration to the call beneath the hiding child too, where the walk's copy there passes `nil` (corpus seeds
+	/// 2288 and 4746). Until that function takes the label from each of its callers, such a world is refused
+	/// (`onlyIfAvailableAnsweredApart`) and keeps the walk, in the world built whole and in a row of the shared mock worlds
+	/// (`MockWorldParents`) alike.
+	static func isHidden(atOneCallOf bindings: [Binding], _ otherBindings: [Binding]) -> Bool {
+		isHidden(bindings) != isHidden(otherBindings)
+	}
+
 	/// Whether a call that sees `bindings` of a label sees only a declaration children of its caller hide
 	/// (`nearestBindings`), which gives a read nothing.
 	private static func isHidden(_ bindings: [Binding]) -> Bool {
@@ -564,13 +618,17 @@ struct OnlyIfAvailableAnswers: Sendable {
 		let onlyOneCallSees = existing.filter { !otherProperties.contains($0.property.asUnwrappedProperty) }
 			+ other.filter { !existingProperties.contains($0.property.asUnwrappedProperty) }
 		let lazilyInstantiatedInstanceTypes = Set((existing + other).compactMap(\.property.typeDescription.unwrapped.lazilyInstantiatedInstanceType))
-		guard existingShared.map(\.unwrapped) == otherShared.map(\.unwrapped),
+		guard existingShared.map(\.unwrapped.comparedForMerging) == otherShared.map(\.unwrapped.comparedForMerging),
 		      onlyOneCallSees.isEmpty || (mergesDeclarationsOneCallLacks && onlyOneCallSees.allSatisfy { binding in
 		      	let type = binding.property.typeDescription.unwrapped
 		      	return binding.property.propertyType.isInstantiator || (type.lazilyInstantiatedInstanceType == nil && !lazilyInstantiatedInstanceTypes.contains(type))
 		      })
 		else { throw .onlyIfAvailableAnsweredApart }
-		return zip(existingShared, otherShared).map { $0.property.typeDescription.isOptional ? $0 : $1 } + onlyOneCallSees
+		return zip(existingShared, otherShared).map { existingBinding, otherBinding in
+			var binding = existingBinding.property.typeDescription.isOptional ? existingBinding : otherBinding
+			binding.isHiddenByScopeBeingBuilt = existingBinding.isHiddenByScopeBeingBuilt || otherBinding.isHiddenByScopeBeingBuilt
+			return binding
+		} + onlyOneCallSees
 	}
 
 	/// The declaration in `context` a read only if available of `property` is passed, or `nil` where none is available.
@@ -667,6 +725,18 @@ struct OnlyIfAvailableAnswers: Sendable {
 		/// read of the instance, which the tree reads through the root's wrapper at those calls and as a value at the others,
 		/// is one the variant's one function cannot write.
 		var readsRootWrappersInstanceAtSomeCalls = false
+		/// Whether, for a declaration a call sees only hidden (`hiddenAvailable`), a scope that hides it is still being built
+		/// around the call, rather than built after it: the type key's layout passes `nil` for a declaration a later sibling
+		/// hides (`hidesDeclarationsAboveLaterOnes`), and has no such rule for one a scope being built hides.
+		var isHiddenByScopeBeingBuilt = false
+
+		/// This declaration as two calls' declarations are compared when they merge: why a declaration is hidden is no part
+		/// of what a call sees, and a merge keeps it if either call's declaration has it.
+		var comparedForMerging: Binding {
+			var binding = self
+			binding.isHiddenByScopeBeingBuilt = false
+			return binding
+		}
 
 		/// Whether a read of `property` is of the instance of the wrapper a seam's root holds.
 		/// - Throws: `lazy` where only some of the calls that see this declaration see that wrapper.
@@ -678,7 +748,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 
 		/// The declaration of the unwrapped form of the property, built as this one is.
 		var unwrapped: Binding {
-			Binding(property: property.asUnwrappedProperty, state: state, rootWrappersInstance: rootWrappersInstance, readsRootWrappersInstanceAtSomeCalls: readsRootWrappersInstanceAtSomeCalls)
+			Binding(property: property.asUnwrappedProperty, state: state, rootWrappersInstance: rootWrappersInstance, readsRootWrappersInstanceAtSomeCalls: readsRootWrappersInstanceAtSomeCalls, isHiddenByScopeBeingBuilt: isHiddenByScopeBeingBuilt)
 		}
 	}
 

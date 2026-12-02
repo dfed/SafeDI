@@ -948,6 +948,52 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		}
 	}
 
+	/// A mocked type that builds itself again through a child's builder, and declares another child before or after that
+	/// child, lazily instantiated, held in an instantiator or by value: the other child's one function serves the root,
+	/// which hands it the override, and every lap, which hands it `nil`, so the root reads the override wherever the walk
+	/// enters the other child first. A public mock's
+	/// module-level configuration of the type keeps every field the walk's has, the child built again included.
+	@Test(arguments: [".public", "true"], [(false, "LazilyInstantiated", ".instance"), (true, "LazilyInstantiated", ".instance"), (false, "Instantiator", ".instantiate()"), (true, "Instantiator", ".instantiate()"), (false, "", "")])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_readsChildsOverrideAtRootAndBuildsTheWalksValuesOnEachLap_whenMockedTypeIsBuiltAgainThroughEarlierChild(generateMock: String, child: (declaredFirst: Bool, wrapper: String, read: String)) async throws {
+		let fixture = Self.childOfReenteredTypeFixture(generateMock: generateMock, declaresLazyChildFirst: child.declaredFirst, wrapper: child.wrapper)
+		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		// The members of every configuration, the module-level ones of a public mock included, are the walk's.
+		func members(of text: String?) -> [String] {
+			(text ?? "").split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { $0.hasPrefix("public var ") }
+		}
+		let mockFile = "Widget+SafeDIMock.swift"
+		#expect(members(of: output.mockFiles[mockFile]) == members(of: walkOutput.mockFiles[mockFile]))
+		let overridden = """
+		Widget.mock(safeDIOverrides: .init(widgetPart: { marked(WidgetPart(), "part") }))
+		"""
+		let laps = [
+			"",
+			".widgetStep.widgetBuilder.instantiate()",
+			".widgetStep.widgetBuilder.instantiate().widgetStep.widgetBuilder.instantiate()",
+		]
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: laps.enumerated().flatMap { lap, path in
+				[
+					DifferentialValueProbe(name: "lap \(lap)", expression: "Widget.mock()\(path).widgetPart\(child.read)"),
+					DifferentialValueProbe(name: "overridden lap \(lap)", expression: "\(overridden)\(path).widgetPart\(child.read)"),
+				]
+			},
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// The root read the override: it marks the value its closure built.
+		#expect(comparison.featureDescription.contains("\"part\""), "No value is marked part:\n\(comparison.featureDescription)")
+	}
+
 	/// `A` builds `B` in a `@Sendable` function, which builds `A` again: both functions take the places, declared in
 	/// their `Sendable` form, and the closure that calls `B`'s function captures the places `A`'s was handed.
 	@Test
@@ -3097,6 +3143,47 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		}
 		""",
 	]
+
+	/// `Widget`, mocked as `generateMock` says, declares `widgetStep`, whose type builds `Widget` again, and `widgetPart`,
+	/// held in `wrapper` where it names one, in the order `declaresLazyChildFirst` says.
+	private static func childOfReenteredTypeFixture(generateMock: String, declaresLazyChildFirst: Bool, wrapper: String) -> [String: String] {
+		let partType = wrapper.isEmpty ? "WidgetPart" : "\(wrapper)<WidgetPart>"
+		let step = "    @Instantiated let widgetStep: WidgetStep"
+		let part = "    @Instantiated let widgetPart: \(partType)"
+		return [
+			"Marked.swift": markedFile,
+			"WidgetPart.swift": """
+			@Instantiable
+			public final class WidgetPart: Instantiable, Marked, @unchecked Sendable {
+			    public init() {}
+
+			    public var marker = ""
+			}
+			""",
+			"WidgetStep.swift": """
+			@Instantiable
+			public final class WidgetStep: Instantiable, @unchecked Sendable {
+			    public init(widgetBuilder: Instantiator<Widget>) {
+			        self.widgetBuilder = widgetBuilder
+			    }
+
+			    @Instantiated let widgetBuilder: Instantiator<Widget>
+			}
+			""",
+			"Widget.swift": """
+			@Instantiable(generateMock: \(generateMock))
+			public final class Widget: Instantiable, @unchecked Sendable {
+			    init(widgetStep: WidgetStep, widgetPart: \(partType)) {
+			        self.widgetStep = widgetStep
+			        self.widgetPart = widgetPart
+			    }
+
+			\(declaresLazyChildFirst ? part : step)
+			\(declaresLazyChildFirst ? step : part)
+			}
+			""",
+		]
+	}
 
 	private static let markedFile = """
 	public protocol Marked: AnyObject {

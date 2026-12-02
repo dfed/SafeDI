@@ -27,7 +27,8 @@ import Testing
 /// `DenseRoot` opens `Dense0`, and the `DenseEntry` it builds opens another member, so a mock root's world meets a member
 /// again off the path and lays each member out from the per-type plan, built two ways. The long run lays mock roots out
 /// only under `SAFEDI_GRAPH_FUZZER_LAYS_OUT_MOCK_ROOTS`, so the named seeds here lay `DenseRoot`'s mock out and compare
-/// its values with the walk's on every run.
+/// its values with the walk's on every run. The corpora draw no `DenseRoot` (`drawsMockRootEnteringDenseCycleTwice`), so
+/// these tests switch the draw on.
 struct SafeDIToolGraphFuzzerDenseCycleDrawTests {
 	@Test
 	func baseCorpus_drawsMockRootEnteringDenseCycleTwice_inPinnedNumberOfGraphs() {
@@ -35,7 +36,9 @@ struct SafeDIToolGraphFuzzerDenseCycleDrawTests {
 		var drawn = 0
 		var sendable = 0
 		for seed in 0..<UInt64(SafeDIToolGraphFuzzerTests.corpusSeedCount) {
-			let source = GraphFuzzerGenerator.fixture(forSeed: seed).swiftFileContent.joined(separator: "\n")
+			let source = GraphFuzzerGenerator.$drawsMockRootEnteringDenseCycleTwice.withValue(true) {
+				GraphFuzzerGenerator.fixture(forSeed: seed).swiftFileContent.joined(separator: "\n")
+			}
 			guard source.contains("_DenseRoot") else { continue }
 			drawn += 1
 			if source.contains("SendableInstantiator<S\(seed)_Dense") {
@@ -53,7 +56,7 @@ struct SafeDIToolGraphFuzzerDenseCycleDrawTests {
 		// cycle from a body that takes no places read the configuration from a local that body binds. Each mock compiles,
 		// is laid out from node records, and builds the walk's values; refused, it keeps the walk, and the second
 		// expectation fails.
-		let fixture = GraphFuzzerGenerator.fixture(forSeed: seed, storingEveryParameter: true)
+		let fixture = GraphFuzzerGenerator.$drawsMockRootEnteringDenseCycleTwice.withValue(true) { GraphFuzzerGenerator.fixture(forSeed: seed, storingEveryParameter: true) }
 		var files = [String: String]()
 		for (index, content) in fixture.swiftFileContent.enumerated() {
 			files[String(format: "F%03d.swift", index)] = content
