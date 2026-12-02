@@ -1788,4 +1788,125 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 		}
 		return reports
 	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func treeNames_equalTreesNames_whenEveryCycleOfComponentPassesSendableInstantiator() async throws {
+		// `B` builds `A` again, which closes the cycle on `A` from inside `B`'s `SendableInstantiator` builder function, so
+		// `A`'s own builder function is `@Sendable` though its wrapper is not: `A`'s `engine` is instantiated inside a
+		// `@Sendable` function, and its `radio`, which nothing fulfills, is bound to `nil` only inside one.
+		let report = try await report(of: "Root", in: Self.sendableCycleDeclarations(rootBuilds: "aBuilder: Instantiator<A>"))
+		#expect(report.refusal == nil)
+		#expect(report.differences == [])
+		#expect(report.worldValue(of: "uncoveredDependencies") == "engine: Engine instantiates Engine hidden: false sendable: true creatingTypes: [A]")
+		#expect(report.worldValue(of: "unavailableDependencyProperties") == "")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func treeNames_equalTreesNames_whenCreatorBeneathSendableCycleIsAlsoReachedOutsideIt() async throws {
+		// `Gauge` is built beneath the cycle, inside a `@Sendable` function, and by the root directly, outside every one:
+		// its `engine` is instantiated inside a `@Sendable` function on one path, and its `radio` bound to `nil` outside
+		// one on the other.
+		let report = try await report(of: "Root", in: Self.sendableCycleDeclarations(rootBuilds: "aBuilder: Instantiator<A>, gauge: Gauge", aBuildsGauge: true))
+		#expect(report.refusal == nil)
+		#expect(report.differences == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func treeNames_equalTreesNames_whenRootEntersSendableCycleAtSendableInstantiatorsType() async throws {
+		// The root builds `B` by value, outside the cycle, and enters the cycle at the `A` that `B` builds: the cycle closes
+		// on that `A` from inside the `SendableInstantiator` of the `B` beneath it, so `A`'s builder function is `@Sendable`.
+		let report = try await report(of: "Root", in: Self.sendableCycleDeclarations(rootBuilds: "b: B"))
+		#expect(report.refusal == nil)
+		#expect(report.differences == [])
+		#expect(report.worldValue(of: "uncoveredDependencies") == "engine: Engine instantiates Engine hidden: false sendable: true creatingTypes: [A]")
+		#expect(report.worldValue(of: "unavailableDependencyProperties") == "")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func treeNames_refuses_whenComponentHoldsCycleWithoutSendableInstantiator() async throws {
+		// `A` and `C` build each other with no `Sendable` wrapper between them, beside the cycle through `B`'s
+		// `SendableInstantiator`: whether `A`'s builder function is `@Sendable` depends on the path into the component.
+		let report = try await report(of: "Root", in: Self.sendableCycleDeclarations(rootBuilds: "cBuilder: Instantiator<C>", aBuildsC: true))
+		#expect(report.refusal == "sendableCycle")
+	}
+
+	/// The report of the mock root `root` of the module of `fixture`, which must be reported once.
+	/// `Root`, which builds `rootBuilds`; `A`, which builds `B` in a `SendableInstantiator` and instantiates an `Engine` and
+	/// a `Radio?` nothing builds; `B`, which builds `A` again; `C`, which builds `A`; and `Gauge`, which instantiates an
+	/// `Engine` and a `Radio?` too. `aBuildsC` adds a `C` to `A`'s children, closing a cycle with no `Sendable` wrapper;
+	/// `aBuildsGauge` adds a `Gauge`.
+	private static func sendableCycleDeclarations(rootBuilds: String, aBuildsC: Bool = false, aBuildsGauge: Bool = false) -> [String] {
+		let rootProperties = rootBuilds.split(separator: ",").map { "    @Instantiated let \($0.trimmingCharacters(in: .whitespaces))" }.joined(separator: "\n")
+		var aChildren = ["bBuilder: SendableInstantiator<B>"]
+		if aBuildsC {
+			aChildren.append("cBuilder: Instantiator<C>")
+		}
+		if aBuildsGauge {
+			aChildren.append("gauge: Gauge")
+		}
+		let aProperties = aChildren.map { "    @Instantiated let \($0)" }.joined(separator: "\n")
+		return [
+			"""
+			public final class Engine: Sendable {}
+
+			public final class Radio: Sendable {}
+
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(\(rootBuilds)) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			\(rootProperties)
+			}
+			""",
+			"""
+			@Instantiable
+			public final class A: Instantiable {
+			    public init(\(aChildren.joined(separator: ", ")), engine: Engine, radio: Radio?) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			\(aProperties)
+			    @Instantiated let engine: Engine
+			    @Instantiated(onlyIfAvailable: true) let radio: Radio?
+			}
+			""",
+			"""
+			@Instantiable
+			public final class B: Instantiable {
+			    public init(aBuilder: Instantiator<A>) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let aBuilder: Instantiator<A>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class C: Instantiable {
+			    public init(aBuilder: Instantiator<A>) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let aBuilder: Instantiator<A>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Gauge: Instantiable {
+			    public init(engine: Engine, radio: Radio?) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let engine: Engine
+			    @Instantiated(onlyIfAvailable: true) let radio: Radio?
+			}
+			""",
+		]
+	}
 }
