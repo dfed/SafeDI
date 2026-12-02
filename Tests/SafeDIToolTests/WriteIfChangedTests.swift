@@ -84,7 +84,7 @@ struct WriteIfChangedTests {
 
 	/// `count` bytes that repeat no chunk, so a comparison that read a chunk twice or skipped one would differ.
 	private static func bytes(count: Int) -> Data {
-		Data((0 ..< count).map { UInt8(truncatingIfNeeded: $0 &* 31 &+ $0 / 251) })
+		Data((0..<count).map { UInt8(truncatingIfNeeded: $0 &* 31 &+ $0 / 251) })
 	}
 
 	/// A file that holds `bytes`, dated in the past so that a rewrite moves its modification date.

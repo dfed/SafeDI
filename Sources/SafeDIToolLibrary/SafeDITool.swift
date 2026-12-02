@@ -92,7 +92,7 @@ extension Data {
 		var offset = startIndex
 		while let chunk = try file.read(upToCount: Self.comparedChunkSize), !chunk.isEmpty {
 			let end = Swift.min(offset + chunk.count, endIndex)
-			guard end - offset == chunk.count, self[offset ..< end] == chunk else { return false }
+			guard end - offset == chunk.count, self[offset..<end] == chunk else { return false }
 			offset = end
 		}
 		return offset == endIndex
