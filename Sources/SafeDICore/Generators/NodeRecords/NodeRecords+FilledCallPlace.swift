@@ -21,19 +21,51 @@
 extension NodeRecords {
 	/// The claim of `declaration` as `builtByInitializer` where it fills a place of the seam its parent calls, once a test
 	/// turns on records of filled calls (`NodeRecordsObservation.recordsFilledCalls`): its place is the body of its fill's
-	/// function, which the call's record declares (`filledSeamCallRecord`), built as its type's initializer builds it.
-	static func fillClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> NodeRecordClaim? {
+	/// function, which the call's record declares (`filledSeamCallRecord`), built as its type's initializer builds it. A fill's
+	/// node that calls a seam is claimed as that call above it (`seamCallClaim(of:in:)`). In a mock root's world it also
+	/// discharges `uncoveredDependency` where it binds every place it instantiates from a builder (`fillPlaceDischarges(of:in:)`).
+	static func fillClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> NodeRecordClaim? {
 		guard NodeRecordsObservation.recordsFilledCalls, world.construction(of: declaration) == .fill else { return nil }
-		return NodeRecordClaim(kind: .builtByInitializer, discharges: wrapperRefusalsDischarged(of: declaration, in: world).union([.construction]))
+		return NodeRecordClaim(kind: .builtByInitializer, discharges: wrapperRefusalsDischarged(of: declaration, in: world).union([.construction]).union(fillPlaceDischarges(of: declaration, in: world)))
+	}
+
+	/// `uncoveredDependency` where `declaration`, a fill or a node of a fill's tree in a mock root's world, instantiates
+	/// places of an internal mock's builders (`ScopeGenerator.FillPlace`) and binds each from its builder at the top of its
+	/// function, as the walk does (`FillPlaceBindings`, `mockPlaceBuilderBindings(of:in:)`); empty otherwise. A place the
+	/// mock also takes a flat parameter for outside its fills has no binding (`MockRootNames.placeBuilderBinding(of:)`), nor
+	/// does a node built in or beneath a `@Sendable` function, so such a node keeps the refusal.
+	static func fillPlaceDischarges(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Set<NodeRecordRefusal> {
+		let uncoveredDependencies = world.scope(of: declaration).instantiatedDependenciesNotGenerated
+		guard !uncoveredDependencies.isEmpty, mockPlaceBuilderBindings(of: declaration, in: world).count == uncoveredDependencies.count else { return [] }
+		return [.uncoveredDependency]
 	}
 
 	/// The claim of `declaration` as `builtByInitializer` where only the trees of fills build it in a mock root's world,
-	/// once a test turns on records of filled calls: no override reaches a fill's tree, so the node is built as its type's
-	/// initializer builds it, as the fill above it is (`fillClaim(of:in:)`). Only a fill whose whole tree is so built has
-	/// its call's record made (`NodeRecords.buildsTreeRecordsMake(_:in:filledCalls:)`); any other root keeps the walk.
-	static func insideFillClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordClaim? {
+	/// once a test turns on records of filled calls: no override reaches a fill's tree, so the node is built as production
+	/// builds it, wrapper and erasure included, but with its type's hand-written mock where the walk builds it so
+	/// (`fillTreeHandWrittenMock(of:in:)`), as the fill above it is (`fillClaim(of:in:)`). Only a fill whose whole tree is
+	/// so built has its call's record made (`NodeRecords.buildsTreeRecordsMake(_:in:filledCalls:)`); any other root keeps
+	/// the walk.
+	static func insideFillClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordClaim? {
 		guard NodeRecordsObservation.recordsFilledCalls, filledCalls.isBuiltBeneathFill(declaration, in: world) else { return nil }
-		return NodeRecordClaim(kind: .builtByInitializer, discharges: [])
+		let builtWithMock: Set<NodeRecordRefusal> = world.construction(of: declaration) == .handWrittenMock ? [.construction] : []
+		return NodeRecordClaim(kind: .builtByInitializer, discharges: wrapperRefusalsDischarged(of: declaration, in: world).union(builtWithMock).union(fillPlaceDischarges(of: declaration, in: world)))
+	}
+
+	/// The hand-written mock that builds `declaration`, a fill in a mock root's world or a node a fill's tree builds there,
+	/// where the walk builds it with its type's mock (`ScopeGenerator.constructsWithHandWrittenMock`): a node of a fill's
+	/// tree the world says so of (`TypeFactsConstruction.handWrittenMock`), and a fill whose type's mock returns the type of
+	/// the property it fills, as the world decides for every other node of a mock. `nil` where its initializer builds it.
+	/// No override reaches a fill's tree, so the mock is handed only what its construction takes and leaves every default
+	/// to the mock's own.
+	static func fillTreeHandWrittenMock(of declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> (function: Initializer, target: ConstructionTarget)? {
+		let instantiable = world.scope(of: declaration).instantiable
+		guard world.isMockWorld, let mockInitializer = instantiable.mockInitializer else { return nil }
+		let construction = world.construction(of: declaration)
+		let isBuiltWithMock = construction == .handWrittenMock
+			|| construction == .fill && world.property(of: declaration).map { instantiable.mockReturnTypeIsCompatible(withPropertyType: $0.typeDescription.asInstantiatedType) } == true
+		guard isBuiltWithMock else { return nil }
+		return (mockInitializer, .mock(instantiable.concreteInstantiable, name: instantiable.customMockName ?? InstantiableVisitor.mockMethodName))
 	}
 
 	/// The record of `declaration`'s place where its call fills places of the seam it calls (`FilledCallRecords`): a call the
@@ -60,7 +92,7 @@ extension NodeRecords {
 		typesDeclaredEscaping: Set<TypeDescription>,
 		childPlaces: [(declaration: DeclarationID, place: GeneratedCode)],
 		typesDeclaredEscapingOf: (DeclarationID) -> Set<TypeDescription>,
-	) throws -> AliasPlaceRecord {
+	) throws(NodeRecordRefusal) -> AliasPlaceRecord {
 		guard !isInSeamTree, case let .success(records) = filledCallRecords else { throw NodeRecordRefusal.fill }
 		let scope = world.scope(of: declaration)
 		let construction = try builtByInitializerRecord(of: declaration, variant: variant, in: world, lazilyInstantiatedInstanceProperties: lazilyInstantiatedInstanceProperties, alwaysDeclaresFunction: true, typesDeclaredEscaping: typesDeclaredEscaping, children: [])
@@ -116,7 +148,7 @@ extension NodeRecords {
 			isExtension: construction.isExtension,
 			target: .initializer(construction.concreteType),
 			arguments: arguments,
-			forwardedProperties: [],
+			forwardedProperties: construction.forwardedProperties,
 			cycleParameters: [],
 			callCycleArguments: [],
 			functionName: construction.functionName,
@@ -129,8 +161,9 @@ extension NodeRecords {
 		)
 		record.argumentValues = argumentValues
 		record.callFields = CallFields(leadingStatement: scope.seamCall?.callGuard(for: construction.concreteType), closureArguments: records.closureArguments, builtClosures: records.builtClosures)
-		// What the root dispatcher hands of the caller's scope, which the call's function captures.
-		let reads = construction.arguments + records.callerReads
+		// What the root dispatcher hands of the caller's scope, which the call's function captures. A value the call is
+		// forwarded is its function's parameter, which no declaration outside it answers.
+		let reads = construction.arguments.filter { read in !construction.forwardedProperties.contains { $0.label == read.label } } + records.callerReads
 		var alias = AliasPlaceRecord(property: construction.property, fulfillingProperty: nil, text: "", reads: reads)
 		alias.declaredFunctionNames = [construction.functionName]
 		alias.call = InPlaceCall(record: record, statementsBeforeLeadingStatement: [], statementsAfterLeadingStatement: statements)
@@ -140,9 +173,11 @@ extension NodeRecords {
 
 extension FilledCallRecords.Fill {
 	/// The declarations around the fill's body: what the fill binds of its case and takes as a function's parameters, and
-	/// what it reads of the caller's scope and takes no parameter of, which it captures as the caller declares it.
+	/// what it reads of the caller's scope and takes no parameter of, which it captures as the caller declares it. A field
+	/// bound or taken as a deferred parameter's memo is declared as the memo, whose instance the body reads.
 	var outerDeclarations: [Property] {
-		let taken = signature.bound.map(\.field.property) + signature.fieldsTakenUnbound.map(\.property) + signature.parameters.map(\.property)
+		let bound = signature.bound.map { $0.bindsMemo ? $0.field.bindingItsMemo.memoProperty : $0.field.property }
+		let taken = bound + (signature.fieldsTakenUnbound + signature.parameters).map { $0.bindsMemo ? $0.memoProperty : $0.property }
 		let takenLabels = Set(taken.map(\.label))
 		let captured = callerDeclarations.filter { !takenLabels.contains($0.label) }
 		let capturedLabels = Set(captured.map(\.label))
@@ -159,6 +194,20 @@ extension FilledCallRecords.Fill {
 	func functionCode(place: GeneratedCode, typesDeclaredEscaping: Set<TypeDescription>, namesInScope: Set<String>) throws(NodeRecordRefusal) -> GeneratedCode {
 		let (outerDeclarations, names) = bodyDeclarations(namesInScope: namesInScope)
 		guard let body = TypeKeyBody.statements(ofBodyHolding: place, outerDeclarations: outerDeclarations, namesInScope: names) else { throw .notLaidOut }
+		return functionCode(body: body, typesDeclaredEscaping: typesDeclaredEscaping)
+	}
+
+	/// `functionCode(place:typesDeclaredEscaping:namesInScope:)`, and the root functions `place` holds, which the root
+	/// declares at its top as the tree declares a nested call's, and which the function's body leaves out
+	/// (`TypeKeyBody.statementsAndRootFunctions(ofBodyHolding:outerDeclarations:namesInScope:)`).
+	func functionCodeAndRootFunctions(place: GeneratedCode, typesDeclaredEscaping: Set<TypeDescription>, namesInScope: Set<String>) throws(NodeRecordRefusal) -> (code: GeneratedCode, rootFunctions: [GeneratedCode]) {
+		let (outerDeclarations, names) = bodyDeclarations(namesInScope: namesInScope)
+		guard let (body, rootFunctions) = TypeKeyBody.statementsAndRootFunctions(ofBodyHolding: place, outerDeclarations: outerDeclarations, namesInScope: names) else { throw .notLaidOut }
+		return (functionCode(body: body, typesDeclaredEscaping: typesDeclaredEscaping), rootFunctions)
+	}
+
+	/// The fill's function whose body is `body`.
+	private func functionCode(body: [GeneratedCode], typesDeclaredEscaping: Set<TypeDescription>) -> GeneratedCode {
 		let indent = ScopeGenerator.standardIndent
 		var lines = [GeneratedCode]()
 		for line in signature.spelledSignature(functionName: functionName, scopeParameterName: scopeParameterName, indent: indent, typesDeclaredEscaping: typesDeclaredEscaping) {
@@ -201,7 +250,9 @@ extension FilledCallRecords.Fill {
 	/// A fill of a call no fill encloses names no other fill or dispatcher of its call (`FillReferences`).
 	/// - Throws: `NodeRecordRefusal.notLaidOut` where the engine cannot lay the place out.
 	func rootFunctionRecord(place: GeneratedCode, typesDeclaredEscaping: Set<TypeDescription>, namesInScope: Set<String>, indent: String) throws(NodeRecordRefusal) -> RootFunctionRecord {
-		try .sharedFill(code: functionCode(place: place, typesDeclaredEscaping: typesDeclaredEscaping, namesInScope: namesInScope), name: functionName, calledSeam: facts.hole.scopeSeamType, level: facts.key, isSendable: signature.isSendable, calls: [], inPlaceIndentation: indent)
+		// The root functions of a call inside the fill's tree are held after the fill, where the root finds and declares them.
+		let (code, rootFunctions) = try functionCodeAndRootFunctions(place: place, typesDeclaredEscaping: typesDeclaredEscaping, namesInScope: namesInScope)
+		return .sharedFill(code: rootFunctions.isEmpty ? code : .lines([code] + rootFunctions), name: functionName, calledSeam: facts.hole.scopeSeamType, level: facts.key, isSendable: signature.isSendable, calls: [], inPlaceIndentation: indent)
 	}
 }
 
@@ -229,6 +280,11 @@ extension FilledCallRecords {
 			)
 			guard asRootFunction else { return .text(text) }
 			let targetKeys = dispatcher.dispatcher.cases.compactMap(\.target?.key)
+			// The functions the dispatcher's cases call, which its key holds as the tree's does: two calls of one level can hand a
+			// case to fills of two names.
+			let calledFunctionNames = dispatcher.dispatcher.cases.compactMap { dispatcherCase in
+				dispatcherCase.target.flatMap { inlinedFills[$0.key] == nil ? $0.name : nil }
+			}
 			return .rootFunction(RootFunctionRecord(
 				key: RootFunctionKey(
 					calledSeam: dispatcher.dispatcher.seamType,
@@ -238,15 +294,14 @@ extension FilledCallRecords {
 					fillsTakingPayloadFields: fillsTakingPayloadFields.intersection(targetKeys),
 					typesDeclaredEscaping: typesDeclaredEscaping,
 					labelsHiddenByReenteringCalls: [],
+					calledFunctionNames: calledFunctionNames,
 					indentation: indent,
 				),
 				name: dispatcherNames[dispatcher.key] ?? "",
 				// The declaration after its indentation and the attributes it is spelled with (`RootFunctionRecord.spelled`).
 				declaration: .text(String(text.dropFirst(indent.count + LocalFunctionInlining.attribute.count))),
 				isSendable: dispatcher.isSendable,
-				calls: dispatcher.dispatcher.cases.compactMap { dispatcherCase in
-					dispatcherCase.target.flatMap { inlinedFills[$0.key] == nil ? $0.name : nil }
-				},
+				calls: calledFunctionNames,
 			))
 		}
 	}

@@ -219,7 +219,7 @@ struct SourceRuleTests {
 	])
 	func sourceRuleCheck_findsTypeFactsRootedInitializer_whenAReaderBuildsFromARoot(source: String) {
 		#expect(findings(in: source, at: "Sources/SafeDICore/Generators/Fixture.swift") == [
-			"Sources/SafeDICore/Generators/Fixture.swift:1: typeFactsRootedInitializer: a reader builds no facts, records or world from a root: it reads the root’s view of the module’s set (`TypeFactsModuleSet.facts(of:forMockGeneration:)`), which the driver builds once",
+			"Sources/SafeDICore/Generators/Fixture.swift:1: typeFactsRootedInitializer: a reader builds no facts, records or world from a root: it reads the root’s view of the module’s set (`TypeFactsModuleSet.facts(of:forMockGeneration:readBy:)`), which the driver builds once",
 		])
 	}
 
@@ -230,6 +230,34 @@ struct SourceRuleTests {
 		#expect(findings(in: source, at: "Sources/SafeDICore/Generators/MockRootTreeFacts.swift") == [])
 		#expect(findings(in: "// TypeFactsWalk(root: scope)\n\t// freezing(rootScope:)", at: "Sources/SafeDICore/Generators/Fixture.swift") == [])
 		#expect(findings(in: source, at: "Tests/Fixture.swift") == [])
+	}
+
+	@Test
+	func sourceRuleCheck_findsNoTypeFactsRootedInitializer_whenAnInitializerHandsOnToItsOwnType() {
+		let source = """
+		struct NodeRecords {
+			init(world: World) throws {
+				self = try Inlining.$isOn.withValue(true) {
+					try NodeRecords(world: world, frontierRows: nil)
+				}
+			}
+		}
+		"""
+		#expect(findings(in: source, at: "Sources/SafeDICore/Generators/Fixture.swift") == [])
+	}
+
+	@Test
+	func sourceRuleCheck_findsTypeFactsRootedInitializer_whenAnInitializerAssignsSelfAValueBuiltFromAnotherTypesRoot() {
+		let source = """
+		struct Report {
+			init(scope: Scope) {
+				self = Report(walk: TypeFactsWalk(root: scope))
+			}
+		}
+		"""
+		#expect(findings(in: source, at: "Sources/SafeDICore/Generators/Fixture.swift") == [
+			"Sources/SafeDICore/Generators/Fixture.swift:3: typeFactsRootedInitializer: a reader builds no facts, records or world from a root: it reads the root’s view of the module’s set (`TypeFactsModuleSet.facts(of:forMockGeneration:readBy:)`), which the driver builds once",
+		])
 	}
 
 	@Test
@@ -414,7 +442,7 @@ struct SourceRuleTests {
 	@Test
 	func generatorActor_assignsNoStoredPropertyInAnAsyncFunction() throws {
 		let files = try Self.checkedFiles.get().map(\.file)
-		#expect(ActorStateRuleCheck.coveredActors(in: files).keys.sorted() == ["DependencyTreeGenerator"])
+		#expect(ActorStateRuleCheck.coveredActors(in: files).keys.sorted() == ["DependencyTreeGenerator", "TypeFactsModuleSet"])
 		#expect(ActorStateRuleCheck.findings(in: files) == [])
 	}
 

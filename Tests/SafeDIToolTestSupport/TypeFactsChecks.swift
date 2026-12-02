@@ -121,8 +121,9 @@ enum TypeFactsChecks {
 		var check10ExemptedPairs = 0
 		/// Variants check 34 sets aside by shape: inside only by another variant's closing place, or a fill a fill's chain marks.
 		var check34ExemptedVariants = 0
-		/// Worlds whose fold of closing calls dropped a closing of a variant met again, which check 38 leaves out: the records
-		/// refuse them (`NodeRecordRefusal.closingOfVariantMetAgainDropped`).
+		/// Worlds whose fold of closing calls dropped a closing of a variant met again, which check 38 leaves out: the tree
+		/// builds that node again where the shared variant is met, so no place of the variant says the mark. The records
+		/// read no closing-call mark: a member met again so is built two ways, from the per-type plan.
 		var check38RefusedWorlds = 0
 		/// Check 38's variants of a twin group one of whose twins its own `Sendable` wrapper makes `@Sendable`.
 		var check38ExemptedTwins = 0

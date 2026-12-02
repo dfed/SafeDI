@@ -1,0 +1,68 @@
+#if DEBUG
+extension Root {
+    /// Overrides for the mock dependency tree.
+    struct SafeDIOverrides {
+        init(
+            store: Store.SafeDIMockConfiguration = .init(),
+            left: Left.SafeDIMockConfiguration = .init()
+        ) {
+            __safeDI_storage = __safeDI_Storage(
+                store: store,
+                left: left
+            )
+        }
+
+        var store: Store.SafeDIMockConfiguration { __safeDI_storage.store }
+        var left: Left.SafeDIMockConfiguration { __safeDI_storage.left }
+
+        private let __safeDI_storage: __safeDI_Storage
+
+        private final class __safeDI_Storage {
+            init(
+                store: Store.SafeDIMockConfiguration,
+                left: Left.SafeDIMockConfiguration
+            ) {
+                self.store = store
+                self.left = left
+            }
+
+            let store: Store.SafeDIMockConfiguration
+            let left: Left.SafeDIMockConfiguration
+        }
+    }
+
+    static func mock(
+        safeDIOverrides: SafeDIOverrides = .init()
+    ) -> Root {
+        func __safeDI_store() -> Store {
+            let __safeDI_worker__store_safeDIBuilder = safeDIOverrides.store.safeDIBuilder
+            let __safeDI_worker__overrides = safeDIOverrides.store.worker
+            func __safeDI_worker() -> Worker {
+                func __safeDI_storeBuilder() -> Store {
+                    let worker: Worker = __safeDI_worker()
+                    return if let safeDIBuilder = __safeDI_worker__store_safeDIBuilder { safeDIBuilder(worker) } else { Store(worker: worker) }
+                }
+                let storeBuilder = Instantiator<Store>(__safeDI_storeBuilder)
+                return if let safeDIBuilder = __safeDI_worker__overrides.safeDIBuilder { safeDIBuilder(storeBuilder) } else { Worker(storeBuilder: storeBuilder) }
+            }
+            let worker: Worker = __safeDI_worker()
+            return if let safeDIBuilder = safeDIOverrides.store.safeDIBuilder { safeDIBuilder(worker) } else { Store(worker: worker) }
+        }
+        let store: Store = __safeDI_store()
+        func __safeDI_left() -> Left {
+            func __safeDI_rightBuilder() -> Right {
+                func __safeDI_leftBuilder() -> Left {
+                    let rightBuilder = Instantiator<Right>(__safeDI_rightBuilder)
+                    return if let safeDIBuilder = safeDIOverrides.left.safeDIBuilder { safeDIBuilder(rightBuilder) } else { Left(rightBuilder: rightBuilder) }
+                }
+                let leftBuilder = Instantiator<Left>(__safeDI_leftBuilder)
+                return if let safeDIBuilder = safeDIOverrides.left.rightBuilder.safeDIBuilder { safeDIBuilder(leftBuilder) } else { Right(leftBuilder: leftBuilder) }
+            }
+            let rightBuilder = Instantiator<Right>(__safeDI_rightBuilder)
+            return if let safeDIBuilder = safeDIOverrides.left.safeDIBuilder { safeDIBuilder(rightBuilder) } else { Left(rightBuilder: rightBuilder) }
+        }
+        let left: Left = __safeDI_left()
+        return Root(store: store, left: left)
+    }
+}
+#endif

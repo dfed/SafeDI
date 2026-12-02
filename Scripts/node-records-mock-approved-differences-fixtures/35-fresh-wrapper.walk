@@ -1,0 +1,64 @@
+#if DEBUG
+extension S3224_TwinRoot {
+    /// Overrides for the mock dependency tree.
+    struct SafeDIOverrides {
+        init(
+            twinFirstBuilder: S3224_TwinFirst.SafeDIMockConfiguration = .init()
+        ) {
+            __safeDI_storage = __safeDI_Storage(
+                twinFirstBuilder: twinFirstBuilder
+            )
+        }
+
+        var twinFirstBuilder: S3224_TwinFirst.SafeDIMockConfiguration { __safeDI_storage.twinFirstBuilder }
+
+        private let __safeDI_storage: __safeDI_Storage
+
+        private final class __safeDI_Storage {
+            init(
+                twinFirstBuilder: S3224_TwinFirst.SafeDIMockConfiguration
+            ) {
+                self.twinFirstBuilder = twinFirstBuilder
+            }
+
+            let twinFirstBuilder: S3224_TwinFirst.SafeDIMockConfiguration
+        }
+    }
+
+    static func mock(
+        safeDIOverrides: SafeDIOverrides = .init()
+    ) -> S3224_TwinRoot {
+        func __safeDI_twinFirstBuilder() -> S3224_TwinFirst {
+            let twinTheme = if let safeDIBuilder = safeDIOverrides.twinFirstBuilder.twinTheme { safeDIBuilder() } else { S3224_TwinTheme() }
+            func __safeDI_twinModel(twinTheme: S3224_TwinTheme) -> S3224_TwinModel {
+                func __safeDI_twinSecondBuilder() -> S3224_TwinSecond {
+                    func __safeDI_twinTheme() -> S3224_TwinTheme {
+                        if let safeDIBuilder = safeDIOverrides.twinFirstBuilder.twinModel.twinSecondBuilder.twinTheme { safeDIBuilder() } else { S3224_TwinTheme() }
+                    }
+                    let twinTheme = LazilyInstantiated<S3224_TwinTheme>(__safeDI_twinTheme)
+                    let twinModel = LazilyInstantiated<S3224_TwinModel> {
+                        __safeDI_twinModel(twinTheme: twinTheme.instance)
+                    }
+                    func __safeDI_twinScreen() -> S3224_TwinScreen {
+                        let twinPanel = if let safeDIBuilder = safeDIOverrides.twinFirstBuilder.twinModel.twinSecondBuilder.twinScreen.twinPanel { safeDIBuilder(twinModel.instance) } else { S3224_TwinPanel(twinModel: twinModel.instance) }
+                        return if let safeDIBuilder = safeDIOverrides.twinFirstBuilder.twinModel.twinSecondBuilder.twinScreen.safeDIBuilder { safeDIBuilder(twinPanel, twinModel.instance) } else { S3224_TwinScreen(twinPanel: twinPanel, twinModel: twinModel.instance) }
+                    }
+                    let twinScreen: S3224_TwinScreen = __safeDI_twinScreen()
+                    return if let safeDIBuilder = safeDIOverrides.twinFirstBuilder.twinModel.twinSecondBuilder.safeDIBuilder { safeDIBuilder(twinTheme, twinScreen, twinModel) } else { S3224_TwinSecond(twinTheme: twinTheme, twinScreen: twinScreen, twinModel: twinModel) }
+                }
+                let twinSecondBuilder = Instantiator<S3224_TwinSecond>(__safeDI_twinSecondBuilder)
+                return if let safeDIBuilder = safeDIOverrides.twinFirstBuilder.twinModel.safeDIBuilder { safeDIBuilder(twinSecondBuilder, twinTheme) } else { S3224_TwinModel(twinSecondBuilder: twinSecondBuilder, twinTheme: twinTheme) }
+            }
+            let twinModel: S3224_TwinModel = __safeDI_twinModel(twinTheme: twinTheme)
+            func __safeDI_twinScreen() -> S3224_TwinScreen {
+                let twinPanel = if let safeDIBuilder = safeDIOverrides.twinFirstBuilder.twinScreen.twinPanel { safeDIBuilder(twinModel) } else { S3224_TwinPanel(twinModel: twinModel) }
+                return if let safeDIBuilder = safeDIOverrides.twinFirstBuilder.twinScreen.safeDIBuilder { safeDIBuilder(twinPanel, twinModel) } else { S3224_TwinScreen(twinPanel: twinPanel, twinModel: twinModel) }
+            }
+            let twinScreen: S3224_TwinScreen = __safeDI_twinScreen()
+            return if let safeDIBuilder = safeDIOverrides.twinFirstBuilder.safeDIBuilder { safeDIBuilder(twinTheme, twinScreen, twinModel) } else { S3224_TwinFirst(twinTheme: twinTheme, twinScreen: twinScreen, twinModel: twinModel) }
+        }
+        let twinFirstBuilder = Instantiator<S3224_TwinFirst>(__safeDI_twinFirstBuilder)
+        return S3224_TwinRoot(twinFirstBuilder: twinFirstBuilder)
+    }
+}
+#endif

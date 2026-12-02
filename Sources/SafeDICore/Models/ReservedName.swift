@@ -73,6 +73,9 @@ public enum ReservedName: Hashable, Sendable {
 	/// The name of the parameter through which a generated `mock()` takes its overrides. Callers of a generated
 	/// `mock()` spell it, so it never changes.
 	public static let mockOverridesParameterName = "safeDIOverrides"
+	/// The name of the `static func` a mocked type's extension declares that builds the type as every `mock()` of its
+	/// module builds it, which each of those mocks calls (`MockHomes`): its home.
+	static let mockBuilderFunctionName = "__safeDI_mockBuilder"
 	/// The name of the argument through which a function on a cycle of a generated mock's tree takes its configuration
 	/// with the places the functions above it entered, and of the value `mock()` binds with none entered.
 	public static let mockEnteredPlacesParameterName = "__safeDI_entered"
@@ -185,7 +188,7 @@ public enum ReservedName: Hashable, Sendable {
 	static let fillBodyFunctionNamePrefix = "\(builderFunctionNamePrefix)fillBody_"
 
 	/// The start of the name of each private final class a seam declares beside its initializers when its tree holds a
-	/// loop's levels in one box, which the hash of what the class holds follows (`ScopeGenerator.LoopLevelsType`).
+	/// loop's levels in one box, which the hash of what the class holds follows (`LoopLevelsType`).
 	static let loopLevelsTypeName = "\(builderFunctionNamePrefix)LoopLevels"
 	/// The name of the class a generated `mock()` whose tree holds a cycle declares: a place a function on a path has
 	/// entered, which points at the one above it (`MockEnteredSlot.mockEnteredPlacesDeclaration`).
@@ -195,6 +198,14 @@ public enum ReservedName: Hashable, Sendable {
 	/// The name of the struct such a `mock()` declares beside it, generic over a configuration: what a function on a
 	/// cycle is handed, its configuration with the nearest place entered.
 	static let mockEnteredTypeName = "\(builderFunctionNamePrefix)Entered"
+	/// The names of the `Sendable` twins of those three types, which such a `mock()` declares beside them where the
+	/// places of some of its cycles take their `Sendable` form and the places of others do not
+	/// (`MockEnteredPlacesDeclarationForm.sendableBesidePlain`).
+	static let mockEnteredSendablePlaceTypeName = "\(builderFunctionNamePrefix)SendablePlace"
+	static let mockEnteredSendableConfiguredTypeName = "\(builderFunctionNamePrefix)SendableConfigured"
+	static let mockEnteredSendableTypeName = "\(builderFunctionNamePrefix)SendableEntered"
+	/// The value of the `Sendable` twin with none entered, which such a `mock()` binds beside `__safeDI_entered`.
+	static let mockEnteredSendablePlacesName = "\(builderFunctionNamePrefix)enteredSendable"
 	/// The member of that struct that holds the configuration.
 	static let mockEnteredConfigurationMemberName = "configuration"
 	/// The function of that struct a call of a function a path can close on hands the function its value with: the place

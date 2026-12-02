@@ -110,7 +110,10 @@ struct SafeDIToolSeamFillSendabilityFactsTests: ~Copyable {
 		// 13 visits per call: the two graphs that hold every call visit five per call, and three graphs per call that hold
 		// one call visit one each. `Root`'s world passes a fill, so it goes to its tree with no graph of its own while records
 		// of filled calls are off (`DependencyTreeGenerator.seamWorldRootLayout(of:constructionScope:declaredTypeNames:readersOfEveryTree:)`).
-		#expect(work == [104, 416])
+		// Where they are on, records judge that world too, so `Root`'s graph is a third that holds every call: 18 per call.
+		// That third build of `Root`'s world is match-the-tree debt row 39, due at the latest when filled calls turn on: one
+		// world per root, read by both the fill judge and the layout.
+		#expect(work == (NodeRecordsChecks.recordsFilledCalls ? [144, 576] : [104, 416]))
 	}
 
 	@Test
@@ -153,7 +156,8 @@ struct SafeDIToolSeamFillSendabilityFactsTests: ~Copyable {
 			seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let credential: Credential", "@Instantiated let alphaBuilder: Instantiator<Alpha>"]),
 		]
 		let report = try await Self.report(ofRoot: "Root") {
-			try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			// A root laid out from its node records builds no tree; the DOT graph reads every root's tree.
+			try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, buildDOTFileOutput: true, filesToDelete: &filesToDelete)
 		}
 
 		#expect(Self.nodeSendability(of: report) == [
@@ -182,13 +186,16 @@ struct SafeDIToolSeamFillSendabilityFactsTests: ~Copyable {
 				types.append(seamFixtureType(named: "Link\(index)", isFinalClass: true, declarations: declarations))
 			}
 			types.append(seamFixtureType(named: "Tail", isFinalClass: true, declarations: ["@Instantiated let link\(length - 1)Builder: Instantiator<Link\(length - 1)>"]))
+			// The run's own work, with no tree: a root laid out from its node records builds none.
 			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			let report = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				try await Self.report(ofRoot: "Root") {
-					try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: length != 8)
-				}
+			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
 			}
 			continuation.finish()
+			// The tree's decisions, beside the column: the DOT graph reads every root's tree.
+			let report = try await Self.report(ofRoot: "Root") {
+				try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, buildDOTFileOutput: true, filesToDelete: &filesToDelete, skipCompileVerification: length != 8)
+			}
 			var count = 0
 			for await step in stream where step.step == .foldingFillSendability {
 				count += step.elementCount

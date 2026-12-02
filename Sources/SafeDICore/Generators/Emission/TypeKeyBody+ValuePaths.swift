@@ -189,7 +189,6 @@ extension PassedArgument {
 			type: type.asSource,
 			value: parts.id(of: value),
 			staysOutsideSendableFunctions: staysOutsideSendableFunctions,
-			bindsBeforeCall: bindsBeforeCall,
 		)
 	}
 
@@ -200,7 +199,7 @@ extension PassedArgument {
 	func closerPart(parts: inout StructuralKeyParts) -> StructuralKeyParts.Part {
 		switch value {
 		case let .read(read):
-			.passedRead(parameterName: parameterName, type: type.asSource, label: read.label, bindsBeforeCall: bindsBeforeCall)
+			.passedRead(parameterName: parameterName, type: type.asSource, label: read.label)
 		case .rootDeclaration,
 		     .passedArgument,
 		     .memberRead,
@@ -224,7 +223,8 @@ extension TypeKeyLayout {
 		case let .closer(record, _):
 			record.passedArguments
 		case .inline,
-		     .alias:
+		     .alias,
+		     .function:
 			[]
 		}
 	}
@@ -233,7 +233,7 @@ extension TypeKeyLayout {
 	/// `rootPassedArgumentNames`, and each ordinary read in a path reads in the type key's code what it reads in the path
 	/// key's.
 	func checkValuePaths() -> Bool {
-		for body in bodies.indices {
+		for body in bodies.indices where skeletonsByBody[body] == nil {
 			let owner = classByBody[body]
 			let takenNames = owner == 0 ? rootPassedArgumentNames : Set(representative(of: owner)?.passedArguments.map(\.parameterName) ?? [])
 			let statements = bodies[body].statements
@@ -278,10 +278,11 @@ extension TypeKeyLayout {
 	func checkSendableMarks() -> Bool {
 		for owner in membersByClass.indices.dropFirst() where isDecorated[owner] {
 			for member in membersByClass[owner] {
-				guard let record = bodies[member].record,
-				      !record.constructionReads.contains(where: \.staysOutsideSendableFunctions),
-				      // A value bound before the call is read where the call is made, outside this function.
-				      !record.passedArguments.contains(where: { $0.staysOutsideSendableFunctions && !$0.bindsBeforeCall })
+				// A function written as text reads only what its statements read, which the loop below checks.
+				guard bodies[member].record.map({ record in
+					!record.constructionReads.contains(where: \.staysOutsideSendableFunctions)
+						&& !record.passedArguments.contains(where: \.staysOutsideSendableFunctions)
+				}) ?? (bodies[member].callingFunction != nil)
 				else { return false }
 				for (index, statement) in bodies[member].statements.enumerated() {
 					let reads: [PlaceRead] = switch statement {
@@ -294,6 +295,8 @@ extension TypeKeyLayout {
 					case .alias:
 						// A place written as text reads what the layout's text reads list (another lane's).
 						[]
+					case let .function(record, _):
+						record.listedReads
 					}
 					let passed = passedArguments(ofStatementAt: index, inBody: member)
 					guard !reads.contains(where: \.staysOutsideSendableFunctions),
@@ -401,6 +404,8 @@ extension TypeKeyLayout {
 				"\(callee)(\(calledWith.joined(separator: ", ")))"
 			case .calledWithNoArguments:
 				"\(callee)()"
+			case .boundValue:
+				callee
 			case let .wrapped(wrapperType):
 				"\(wrapperType.spelledForConstruction)(\(callee))"
 			}
@@ -441,11 +446,18 @@ struct StructuralKeyParts {
 		case parameter(name: String, type: String)
 		/// A parameter a variant of the per-type plan takes for a label its body's answers declare.
 		case variantParameter(String)
-		/// A call of a built place's function or a closer's, and the rename a closer rebinds of a loop member, if any.
-		case call(property: String, isErased: Bool, isExtension: Bool, rebindsRenameAs: String?)
+		/// A call of a built place's function or a closer's, and the rename a closer rebinds of a loop member, if any; for a
+		/// built place that declares only its function (`BuiltPlaceRecord.declaresOnlyItsFunction`), its declaration, which
+		/// binds nothing.
+		case call(property: String, isErased: Bool, isExtension: Bool, rebindsRenameAs: String?, declaresOnlyItsFunction: Bool)
+		/// A function a place written as text declares before its binding (`AliasPlaceRecord.function`): what its
+		/// declaration spells besides its statements and its call, which the body's own parts hold.
+		case callingFunction(name: String, isSendable: Bool, parameters: [String], typesDeclaredEscaping: [String], returnType: String)
+		/// The statement of a place written as text that declares such a function: its binding and the function's name.
+		case functionStatement(property: String, functionName: String, reads: [String], binding: String)
 		case passedArgumentCount(Int)
-		case passed(parameterName: String, type: String, value: Int, staysOutsideSendableFunctions: Bool, bindsBeforeCall: Bool)
-		case passedRead(parameterName: String, type: String, label: String, bindsBeforeCall: Bool)
+		case passed(parameterName: String, type: String, value: Int, staysOutsideSendableFunctions: Bool)
+		case passedRead(parameterName: String, type: String, label: String)
 	}
 
 	/// The id of `part`.

@@ -1571,6 +1571,19 @@ jobs:
           ) &
           sampler=$!
           status=0
+          # The test bundle first, then the rest: SwiftPM compiles SafeDICore
+          # twice, in the form the tests link and in the form the SafeDITool
+          # product links, and `--build-tests` runs the two compiles side by
+          # side. One compile holds 5.5 to 6.6 GB and this runner has 7 GB:
+          # side by side they swapped (up to 1.2 GB of swap in use) and took
+          # 42.5 and 43.6 minutes of this step's 55 in runs 46782400275 and
+          # 46767555731, against 20.2 without swap in main's run 46726447301.
+          # Building the test product alone compiles the first form only, and
+          # the second command then finds it built and compiles the other. A
+          # compiler that refuses to build the test product by name leaves
+          # the whole build to the second command, as before.
+          # shellcheck disable=SC2086 # The arguments are words to split.
+          xcrun swift build $SWIFT_TEST_ARGUMENTS --product SafeDIPackageTests || echo "::warning::Building the test product alone failed, so SafeDICore's two compiles run side by side in the build below."
           # shellcheck disable=SC2086 # The arguments are words to split.
           xcrun swift build --build-tests $SWIFT_TEST_ARGUMENTS || status=$?
           kill "$sampler" 2>/dev/null || true
@@ -2801,8 +2814,52 @@ jobs:
           "$RUNNER_TEMP/main/Scripts/release-checks/written-calls.sh" --keep-going \
             --tool "$products/SafeDITool" --output "$RUNNER_TEMP/written-calls"
 
+  # Holds every generator function's stack frame in the test bundle to
+  # 64 KB, and the deepest path of direct calls beneath the lowering of a
+  # mock root to half of a task thread's 512 KB stack
+  # (Scripts/async-frame-check.py with
+  # Scripts/stack-frame-ceilings-coverage.txt). The bundle is the release
+  # build with coverage, where a frame is about three times its size in the
+  # plain release build: a 280 KB frame there killed the test process with
+  # signal 11 on a task group's thread while the plain tool ran. It reuses
+  # the bundle "Build Tests on Linux" uploads, so it builds nothing, and it
+  # is a job of its own so that a frame that grew does not keep the tests
+  # from running.
+  stack-frames:
+    name: Check Stack Frame Sizes of the Tests on Linux
+    needs: [changes, linux-build, stack-position]
+    if: ${{ !cancelled() && needs.stack-position.outputs.stacked-under == '' && needs.changes.outputs.source != 'false' && needs.linux-build.result == 'success' }}
+    runs-on: ubuntu-latest
+    container: swift:6.2
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v7
+      # Retried for the reason "Install curl for Codecov" gives.
+      - name: Install Python
+        uses: ./.github/actions/retry
+        with:
+          command: command -v python3 >/dev/null || { apt-get update && apt-get install -y --no-install-recommends python3; }
+      - name: Download Test Bundle
+        uses: ./.github/actions/download-artifact
+        with:
+          name: graph-fuzzer-test-bundle
+      - name: Unpack Test Bundle
+        run: tar -xzf graph-fuzzer-test-bundle.tar.gz
+      # Reading 72,554 functions' frames and the bundle's direct calls took
+      # 83 seconds on a 4-core Linux machine; the limit is three times that.
+      - name: Check Stack Frame Sizes
+        timeout-minutes: 4
+        run: |
+          python3 -I Scripts/async-frame-check.py --summary "$GITHUB_STEP_SUMMARY" \
+            .build/x86_64-unknown-linux-gnu/release/SafeDIPackageTests.xctest Scripts/stack-frame-ceilings-coverage.txt
+
   linux-repeat-pass:
-    name: Repeat Tests on Linux (pass ${{ matrix.pass }})
+    name: Repeat Tests on Linux (pass ${{ matrix.pass }}, ${{ matrix.half }})
     # On main it skips when a pull request's run passed the four passes on the same tree ("Find Builds a Pull
     # Request Passed on This Tree").
     needs: [changes, linux-build, passed-on-this-tree, stack-position]
@@ -2813,8 +2870,20 @@ jobs:
       contents: read
     strategy:
       fail-fast: false
+      # Each pass is two jobs, because every test starts when its process
+      # does and shares four cores, so a pass takes its work over its
+      # cores: the graph fuzzer's suite, whose seam smoke tests ended every
+      # pass, and every other test. One pattern selects the first and is
+      # skipped by the second, so no test is left out or run in both, and
+      # each test still runs once in each of the four passes.
       matrix:
         pass: [1, 2, 3, 4]
+        half: [fuzzer, others]
+        include:
+          - half: fuzzer
+            selection: --filter ^SafeDIToolFuzzerTests\.SafeDIToolGraphFuzzerTests/
+          - half: others
+            selection: --skip ^SafeDIToolFuzzerTests\.SafeDIToolGraphFuzzerTests/
     steps:
       - name: Checkout Repo
         uses: actions/checkout@v7
@@ -2842,13 +2911,20 @@ jobs:
       # test failed; over the nine runs before it a pass took 17.1 to 32.0.
       # The limit is twice 36. Every test starts when the pass does, and the
       # seam smoke tests end it: they took 1,923 of that 32.3 minute pass's
-      # 1,932 seconds.
+      # 1,932 seconds. With 9,782 tests a pass in one job took 36 to 70
+      # minutes on one commit (run 46742648025), and 59 in run 46794023888,
+      # whose pass 3 the limit cut off with those smoke tests still running
+      # and every test a third slower than in the pass beside it; the pass
+      # was then split in two ("matrix" above), and this comment carries the
+      # halves' times once a run has measured them.
       - name: Run Tests
         timeout-minutes: 72
         env:
           SAFEDI_SKIP_COMPILE_CHECK: 1
           LLVM_PROFILE_FILE: ${{ runner.temp }}/repeat-tests-%p.profraw
-        run: .build/x86_64-unknown-linux-gnu/release/SafeDIPackageTests.xctest --testing-library swift-testing
+          SELECTION: ${{ matrix.selection }}
+        # shellcheck disable=SC2086 # The selection is words to split.
+        run: .build/x86_64-unknown-linux-gnu/release/SafeDIPackageTests.xctest --testing-library swift-testing $SELECTION
 
   # Reports the four passes under the name the one job that ran them had. It
   # only reads their result, so it needs no container. It fails when a pass
@@ -2866,7 +2942,7 @@ jobs:
         env:
           PASSES_RESULT: ${{ needs.linux-repeat-pass.result }}
         run: |
-          echo "Repeat Tests on Linux (pass 1 to 4): $PASSES_RESULT"
+          echo "Repeat Tests on Linux (pass 1 to 4, both halves): $PASSES_RESULT"
           test "$PASSES_RESULT" = success
 
   # Builds SafeDITool exactly as publish.yml's Linux jobs build the release
@@ -3155,12 +3231,20 @@ jobs:
       # Scripts/async-frame-ceilings.txt (Scripts/async-frame-check.py): a
       # frame that grew from 5.2 to 13.7 KB held 8 MB more at the peak of
       # 1,200 seams, and a byte-identical change passes every other check.
-      # It reads symbols only, so it needs no limit of more than a minute.
+      # Its `stack ` lines hold the stack frames of mock lowering, which runs
+      # on a task group's smaller stacks: one of 192 KB crashed a 150-root
+      # mock module. It also holds every generator function's stack frame to
+      # 64 KB and the deepest path of direct calls beneath the lowering of a
+      # mock root to half of a task thread's stack, which reads every
+      # function's prologue and the tool's direct calls: about 13 seconds on
+      # a 4-core Linux machine, so the self-test, which compiles a small
+      # program, is a step of its own and neither needs more than a minute.
+      - name: Test the Frame Size Check
+        timeout-minutes: 1
+        run: python3 -I Scripts/async-frame-check.py --self-test "$RUNNER_TEMP/async-frame-self-test"
       - name: Check Async Frame Sizes
         timeout-minutes: 1
-        run: |
-          python3 -I Scripts/async-frame-check.py --self-test "$RUNNER_TEMP/async-frame-self-test"
-          python3 -I Scripts/async-frame-check.py --summary "$GITHUB_STEP_SUMMARY" .generate-time/head/SafeDITool
+        run: python3 -I Scripts/async-frame-check.py --summary "$GITHUB_STEP_SUMMARY" .generate-time/head/SafeDITool
       # The comparison of every shape took 5.6 minutes in this container
       # (run 44968921336, comparing a tool with itself). Before the four
       # large-memory shapes it took 3.9 minutes for eight shapes (probe run
@@ -4429,6 +4513,14 @@ jobs:
       - name: Check the Step Limits Script Against Its Fixtures
         if: ${{ !cancelled() }}
         run: python3 -I .claude/skills/ci-step-limits/step-limits.py --self-test
+      # Scripts/node-records-mock-approved-differences.py rewrites the mock
+      # differences approved between node records and the walk, so it proves
+      # on its fixtures that each rewrite makes its real pair equal and that a
+      # hand edit after it makes the pair differ again. It goes when the tree's
+      # deletion removes the walk it compares with.
+      - name: Check the Approved Mock Differences Script Against Its Fixtures
+        if: ${{ !cancelled() }}
+        run: TMPDIR="$RUNNER_TEMP" python3 -I Scripts/node-records-mock-approved-differences-self-test.py
       # This job has no container, so it does not run as the superuser, and
       # the script's read-only file case runs here.
       - name: Check the Edit Script Against Its Fixtures
