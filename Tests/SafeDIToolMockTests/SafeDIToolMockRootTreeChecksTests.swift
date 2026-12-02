@@ -287,12 +287,13 @@ struct SafeDIToolMockRootTreeChecksTests: ~Copyable {
 		}
 	}
 
-	@Test
-	mutating func mock_needsTreeForCycleLabels_whenLazyCycleRedeclaresLabelItsFunctionReceivesInTwoForms() async throws {
+	@Test(arguments: MockLayout.allCases)
+	mutating func mock_needsNoTreeForCycleLabels_whenLazyCycleRedeclaresLabelItsFunctionReceivesInFormsOneParameterPasses(layout: MockLayout) async throws {
 		// `A` requires `x: X` and `B` beneath it receives `x: X?`, and `S` declares `x` again on the cycle that closes on
-		// `A`: the world may hold a label no one parameter passes, so the tree's walk judges it, and finds `x: X` passes
-		// both forms.
-		let findings = try await cycleLabelFindingByRoot(of: """
+		// `A`. The world counts two forms, so it may hold a label no one parameter passes, but the scopes judge the forms:
+		// whatever a function's body receives of them, one parameter passes it (`x: X` passes both), so no check needs
+		// the tree, and the tree's walk finds none.
+		let findings = try await cycleLabelFindingByRoot(layout: layout, of: """
 		@Instantiable(generateMock: true) public final class Root: Instantiable {
 		    @Instantiated let x: X
 		    @Instantiated let aBuilder: Instantiator<A>
@@ -319,16 +320,23 @@ struct SafeDIToolMockRootTreeChecksTests: ~Copyable {
 		    public init(x: X, aBuilder: Instantiator<A>) { self.x = x; self.aBuilder = aBuilder }
 		}
 		""")
-		#expect(findings == ["Root": CycleLabelFinding(needsTree: true, world: true, tree: false)])
+		switch layout {
+		case .byTheWalk:
+			#expect(findings == ["Root": CycleLabelFinding(needsTree: false, world: true, tree: false)])
+		case .laidOut:
+			// A root laid out from node records compares no tree check.
+			#expect(findings == [:])
+		}
 	}
 
-	@Test
-	mutating func mock_needsTreeForCycleLabels_whenTwinClosesCycleAroundLabelItsFunctionReceivesInTwoForms() async throws {
+	@Test(arguments: MockLayout.allCases)
+	mutating func mock_needsNoTreeForCycleLabels_whenTwinClosesCycleAroundLabelItsFunctionReceivesInFormsOneParameterPasses(layout: MockLayout) async throws {
 		// `M`, built through an instantiator inside `A`, builds `a: A`, which the tree closes on the lazy `a` above it, its
-		// twin. `M` declares `x` again between, and `A`'s tree receives `x: X` and `x: X?`: the world may hold a label no
-		// one parameter passes, so the tree's walk judges it, and finds `x: X` passes both forms. A mock rejects the
+		// twin. `M` declares `x` again between, and `A`'s tree receives `x: X` and `x: X?`. The world, which holds a twin,
+		// may hold a label no one parameter passes, but the scopes judge the forms: one parameter passes whatever a
+		// function's body receives of them, so no check needs the tree, and the tree's walk finds none. A mock rejects the
 		// unpassable forms of this shape as hidden before any tree is checked.
-		let findings = try await cycleLabelFindingByRoot(of: """
+		let findings = try await cycleLabelFindingByRoot(layout: layout, of: """
 		@Instantiable(generateMock: true) public final class Root: Instantiable {
 		    @Instantiated let x: X
 		    @Instantiated let a: LazilyInstantiated<A>
@@ -355,7 +363,97 @@ struct SafeDIToolMockRootTreeChecksTests: ~Copyable {
 		    public init(x: X, a: A) { self.x = x; self.a = a }
 		}
 		""")
-		#expect(findings == ["Root": CycleLabelFinding(needsTree: true, world: true, tree: false)])
+		switch layout {
+		case .byTheWalk:
+			#expect(findings == ["Root": CycleLabelFinding(needsTree: false, world: true, tree: false)])
+		case .laidOut:
+			// A root laid out from node records compares no tree check.
+			#expect(findings == [:])
+		}
+	}
+
+	@Test
+	mutating func mock_needsTreeForCycleLabels_whenLazyCycleRedeclaresLabelItsFunctionReceivesInFormsNoOneParameterPasses() async throws {
+		// `B` requires `x: X` and `C` receives `x: LazilyInstantiated<X>?` only if available, and `S` declares `x` again on
+		// the cycle that closes on `A`: a parameter `x: X` cannot carry the wrapper `C` would get from `S`'s declaration,
+		// so the scopes keep the tree for the check, which reports the label.
+		let findings = try await cycleLabelFindingByRoot(of: """
+		@Instantiable(generateMock: true) public final class Root: Instantiable {
+		    @Instantiated let x: LazilyInstantiated<X>
+		    @Instantiated let aBuilder: Instantiator<A>
+		    public init(x: LazilyInstantiated<X>, aBuilder: Instantiator<A>) { self.x = x; self.aBuilder = aBuilder }
+		}
+
+		@Instantiable public final class X: Instantiable { public init() {} }
+
+		@Instantiable public final class A: Instantiable {
+		    @Instantiated let b: B
+		    @Instantiated let c: C
+		    @Instantiated let sBuilder: Instantiator<S>
+		    public init(b: B, c: C, sBuilder: Instantiator<S>) { self.b = b; self.c = c; self.sBuilder = sBuilder }
+		}
+
+		@Instantiable public final class B: Instantiable {
+		    @Received let x: X
+		    public init(x: X) { self.x = x }
+		}
+
+		@Instantiable public final class C: Instantiable {
+		    @Received(onlyIfAvailable: true) let x: LazilyInstantiated<X>?
+		    public init(x: LazilyInstantiated<X>?) { self.x = x }
+		}
+
+		@Instantiable public final class S: Instantiable {
+		    @Instantiated let x: LazilyInstantiated<X>
+		    @Instantiated let aBuilder: Instantiator<A>
+		    public init(x: LazilyInstantiated<X>, aBuilder: Instantiator<A>) { self.x = x; self.aBuilder = aBuilder }
+		}
+		""", throwsError: true)
+		#expect(findings == ["Root": CycleLabelFinding(needsTree: true, world: true, tree: true)])
+	}
+
+	@Test(arguments: MockLayout.allCases)
+	mutating func mock_needsNoTreeForCycleLabels_whenTreeReceivesLabelInMoreFormsThanAreJudgedOnNoCycle(layout: MockLayout) async throws {
+		// Five panels each declare `x` in a type of their own, which a child receives: ten forms with their optional ones,
+		// more than the scopes judge (`CycleParameter.maximumJudgedFormCount`), so the scopes may find the label
+		// unpassable unjudged; no cycle closes around a declaration, so the world clears the check.
+		let panels = (1...5).map { index in
+			"""
+			@Instantiable public final class Panel\(index): Instantiable {
+			    @Instantiated let x: X\(index)
+			    @Instantiated let reader: Reader\(index)
+			    public init(x: X\(index), reader: Reader\(index)) { self.x = x; self.reader = reader }
+			}
+
+			@Instantiable public final class X\(index): Instantiable { public init() {} }
+
+			@Instantiable public final class Reader\(index): Instantiable {
+			    @Received let x: X\(index)
+			    public init(x: X\(index)) { self.x = x }
+			}
+			"""
+		}
+		let findings = try await cycleLabelFindingByRoot(layout: layout, of: """
+		@Instantiable(generateMock: true) public final class Screen: Instantiable {
+		    @Instantiated let panel1: Panel1
+		    @Instantiated let panel2: Panel2
+		    @Instantiated let panel3: Panel3
+		    @Instantiated let panel4: Panel4
+		    @Instantiated let panel5: Panel5
+		    public init(panel1: Panel1, panel2: Panel2, panel3: Panel3, panel4: Panel4, panel5: Panel5) {
+		        self.panel1 = panel1; self.panel2 = panel2; self.panel3 = panel3; self.panel4 = panel4; self.panel5 = panel5
+		    }
+		}
+
+		\(panels.joined(separator: "\n\n"))
+		""")
+		switch layout {
+		case .byTheWalk:
+			#expect(findings == ["Screen": CycleLabelFinding(needsTree: false, world: false, tree: false)])
+		case .laidOut:
+			// A root laid out from node records compares no tree check.
+			#expect(findings == [:])
+		}
 	}
 
 	// MARK: Private

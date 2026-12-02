@@ -125,6 +125,53 @@ struct CycleParameter: Hashable, Sendable {
 		return (property, passedForms)
 	}
 
+	/// Whether the body of some function a lazy cycle closes on, inside a tree that receives `receivedForms` of one label,
+	/// may receive forms of it that no one parameter can pass (`property(passing:requiredForms:)`), judged from the forms
+	/// alone, so that a tree or a record's subtree whose label is received in forms one parameter always passes – such as
+	/// `x: X` beside `x: X?` – is not kept for its generators to learn that.
+	///
+	/// A function's body receives only some of the tree's forms, some of them required, and the judge is not monotone –
+	/// `x: X?` and `x: Instantiator<X>?` are unpassable alone, yet passable beside a required `x: X` – so every choice is
+	/// judged: each form left out, received only if available, or required. A parameter made optional takes the optional
+	/// form of a form the tree receives, which a call of its function receives in turn, so each form's optional form is
+	/// judged too. A label of more than `maximumJudgedFormCount` forms, whose choices grow as three to that power, may be
+	/// unpassable unjudged. The answer is `true` wherever the tree's own judge could find the label unpassable.
+	static func mayLeaveUnpassable(_ receivedForms: some Collection<Property>) -> Bool {
+		var forms = Set(receivedForms)
+		guard forms.count > 1 else { return false }
+		for form in receivedForms where !form.typeDescription.isOptional {
+			forms.insert(form.asOptionalProperty)
+		}
+		guard forms.count <= maximumJudgedFormCount else { return true }
+		let sortedForms = forms.sorted()
+		var choiceCount = 1
+		for _ in sortedForms {
+			choiceCount *= 3
+		}
+		for choice in 0..<choiceCount {
+			var bodyForms = Set<Property>()
+			var requiredForms = Set<Property>()
+			var remainingChoice = choice
+			for form in sortedForms {
+				switch remainingChoice % 3 {
+				case 1:
+					bodyForms.insert(form)
+				case 2:
+					bodyForms.insert(form)
+					requiredForms.insert(form)
+				default:
+					break
+				}
+				remainingChoice /= 3
+			}
+			guard bodyForms.count < 2 || property(passing: bodyForms, requiredForms: requiredForms) != nil else { return true }
+		}
+		return false
+	}
+
+	/// The most forms of one label `mayLeaveUnpassable(_:)` judges.
+	static let maximumJudgedFormCount = 8
+
 	/// The parameters of the builder function of a scope whose tree receives `receivedProperties` from the scopes
 	/// enclosing it, for each label of `firstReceives` – those a scope between it and one of its cycle-closing scopes
 	/// declares that the tree receives, each with its first receive and that declaration – in that order, and the labels
