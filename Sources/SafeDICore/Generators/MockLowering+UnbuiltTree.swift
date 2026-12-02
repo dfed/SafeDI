@@ -63,8 +63,12 @@ struct UnbuiltMockRoot: Sendable {
 	/// tree's names are none, and its signature takes nothing beside its overrides, until its world is laid out and it is
 	/// named.
 	var isNamed: Bool {
-		namedFrom != nil
+		namedFrom != nil || releasedTopGraph
 	}
+
+	/// Whether the root was named from its world's top graph and has since released it (`releasingTopGraph()`): its
+	/// `namedFrom` is then `nil`, and its names are the pre-pass's (`MockWorldsSharing.names(ofMockedType:)`).
+	private(set) var releasedTopGraph = false
 
 	/// The graph a root left unbuilt is named from.
 	enum NamingGraph: Sendable {
@@ -73,17 +77,11 @@ struct UnbuiltMockRoot: Sendable {
 		/// Its world's top graph (`MockWorldsSharedGraph.World.topGraph`), which holds the root's level as the world built
 		/// whole does, each frontier answering for its shared subtree.
 		case topGraph(TypeFactsGraph)
-		/// Its world's top graph, released once the pre-pass holds the root's complete names
-		/// (`MockWorldsSharing.names(ofMockedType:)`), which its lowering reads instead (`releasingTopGraph()`).
-		case topGraphReleased
 
-		/// The graph, `nil` once released.
-		var graph: TypeFactsGraph? {
+		var graph: TypeFactsGraph {
 			switch self {
 			case let .worldBuiltWhole(graph), let .topGraph(graph):
 				graph
-			case .topGraphReleased:
-				nil
 			}
 		}
 	}
@@ -94,7 +92,8 @@ struct UnbuiltMockRoot: Sendable {
 	/// lowering reads its records from it.
 	mutating func releasingTopGraph() {
 		if case .topGraph = namedFrom {
-			namedFrom = .topGraphReleased
+			namedFrom = nil
+			releasedTopGraph = true
 		}
 	}
 
@@ -120,7 +119,7 @@ struct UnbuiltMockRoot: Sendable {
 		switch namedFrom {
 		case let .worldBuiltWhole(world):
 			return world
-		case .topGraph, .topGraphReleased, nil:
+		case .topGraph, nil:
 			// Counted as the naming's is (`namedFromWorld`), so a root named from its top graph, or not named, that is then
 			// lowered from its world built whole shows as a world built.
 			let world = Self.worldBuiltWhole(of: worldRoot.scope, recordFacts: &recordFacts)
@@ -280,7 +279,7 @@ struct UnbuiltMockRoot: Sendable {
 		nameListReader: inout MockWorldsTreeNameListReader?,
 		answersPublicMockRoot: Bool = false,
 	) -> UnbuiltMockRoot? {
-		guard let world = graph.graph else { return nil }
+		let world = graph.graph
 		GenerationWork.record(1, by: .namingMockRoots)
 		guard case let .names(names) = MockTreeNamesFromWorld.treeNames(of: instantiable, world: world, declarationVisits: &declarationVisits, nameListReader: &nameListReader, answersPublicMockRoot: answersPublicMockRoot) else { return nil }
 		let rootInputs = MockTreeNamesFromWorld.rootInputs(ofWorld: world, spelledAs: allReceived)
@@ -382,7 +381,7 @@ extension UnbuiltMockRoot {
 	/// named, which the root's lowering reads too, so a row made from these names reads what its world built whole reads.
 	/// `nil` for a root made before its names, which has none until its world's top graph names it.
 	func completeNames(of instantiable: Instantiable, cycleEdges: Set<ScopeGenerator.CycleEdge>, sendableConfigurationTypeNames: Set<String>) -> UnbuiltMockRootNames? {
-		namedFrom?.graph.map { Self.completeNames(of: instantiable, signature: signature, rootLevelNodes: rootLevelNodes, loopMembersBoundNowhere: loopMembersBoundNowhere, receivesPassedNil: worldRoot.receivesPassedNil, inWorld: $0, cycleEdges: cycleEdges, sendableConfigurationTypeNames: sendableConfigurationTypeNames) }
+		namedFrom.map { Self.completeNames(of: instantiable, signature: signature, rootLevelNodes: rootLevelNodes, loopMembersBoundNowhere: loopMembersBoundNowhere, receivesPassedNil: worldRoot.receivesPassedNil, inWorld: $0.graph, cycleEdges: cycleEdges, sendableConfigurationTypeNames: sendableConfigurationTypeNames) }
 	}
 
 	/// The complete names of the mock root of `instantiable` whose `mock()` takes `signature`, read from `world`: the root's
