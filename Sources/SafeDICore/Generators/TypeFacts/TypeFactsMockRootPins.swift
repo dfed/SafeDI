@@ -70,9 +70,10 @@ struct TypeFactsMockRootPins: Sendable {
 				declaredLabelsByNode.append([])
 				continue
 			}
-			requiredByNode.append(DependencyTreeGenerator.propertiesReadByRequiredReceivesFromAbove(of: node.scope.instantiable, publicMockCall: node.scope.publicMockCall).map { ($0.label, pinSets.id(of: $0.propertiesRead)) })
-			onlyIfAvailableByNode.append(DependencyTreeGenerator.onlyIfAvailableReceivesFromAbove(of: node.scope))
-			declaredLabelsByNode.append(DependencyTreeGenerator.labelsDeclared(by: node.scope))
+			let reads = DependencyTreeGenerator.mockRootPinReads(of: node.scope)
+			requiredByNode.append(reads.required.map { ($0.label, pinSets.id(of: $0.propertiesRead)) })
+			onlyIfAvailableByNode.append(reads.onlyIfAvailable)
+			declaredLabelsByNode.append(reads.declaredLabels)
 		}
 
 		// A label is pinnable where some required receive of it in the world pins some receive of it only if available.

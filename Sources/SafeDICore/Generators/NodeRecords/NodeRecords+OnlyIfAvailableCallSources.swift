@@ -45,7 +45,7 @@ struct OnlyIfAvailableCallSources: Sendable {
 	///   - receives: The properties the world's types receive only if available.
 	///   - rootParameters: What the root's body is declared inside, each the nearest declaration of its label wherever a
 	///     read of the label passes through to the root: a seam's parameters; empty for a production root.
-	init(world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordLoopFacts, receives: Set<Property>, rootParameters: [Property]) {
+	init(world: some NodeRecordWholeWorld, receives: Set<Property>, rootParameters: [Property]) {
 		var receivesByLabel = [String: [Property]]()
 		for receive in receives {
 			receivesByLabel[receive.label, default: []].append(receive)

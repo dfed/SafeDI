@@ -53,7 +53,7 @@ extension NodeRecords {
 		lazilyInstantiatedInstanceProperties: Set<Property>,
 		typesDeclaredEscaping: Set<TypeDescription>,
 		children: [GeneratedCode],
-	) throws -> BuiltPlaceRecord {
+	) throws(NodeRecordRefusal) -> BuiltPlaceRecord {
 		let unavailableProperties: Set<Property>
 		// A member of a cycle reads a label its function takes as a cycle parameter from that parameter, which the call that
 		// sees the root's wrapper passes the instance of (`cycleArguments`), so the body reads no wrapper's instance for it.
@@ -118,7 +118,7 @@ extension NodeRecords {
 	///   only if available of its type reads in different forms, or one does and the other does not: the call lays the node
 	///   out once for all of them (`filledSeamCallRecord`), where the tree writes each fill's own. `NodeRecordRefusal.fill`
 	///   where a fill of the call reads a value the call's parent builds after the call.
-	static func fillDeclarations(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts, filledCalls: inout FilledCallRecordsMemo) throws(NodeRecordRefusal) -> [Property]? {
+	static func fillDeclarations(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts & NodeRecordWholeWorldFacts, filledCalls: inout FilledCallRecordsMemo) throws(NodeRecordRefusal) -> [Property]? {
 		guard world.construction(of: declaration) == .fill else { return nil }
 		let labelsRead = Set(world.scope(of: declaration).instantiable.dependencies.filter { $0.source == .received(onlyIfAvailable: true) }.map(\.property.label))
 		var declarationsOfEachFill = [[Property]]()
@@ -186,7 +186,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 	///     the declarations above it bind (`NodeRecords.MockNamesReadApart.receivesPassedNil`), unless a sibling built
 	///     before it declares the property or its unwrapped form, which it then reads, as the walk does
 	///     (`ScopeGenerator.unavailableProperties(isGeneratedBefore:propertiesGeneratedLater:)`); empty for any other root.
-	init(world: some NodeRecordSources, rootParameters: [Property] = [], rootLazilyInstantiatedInstanceProperties: Set<Property> = [], receivesPassedNil: [Set<Property>] = []) throws(NodeRecordRefusal) {
+	init(world: some NodeRecordWholeWorld, rootParameters: [Property] = [], rootLazilyInstantiatedInstanceProperties: Set<Property> = [], receivesPassedNil: [Set<Property>] = []) throws(NodeRecordRefusal) {
 		var labels = Set<String>()
 		// By label, the properties receives only if available read, which the facts' reads do not list: each call hands
 		// such a receive the declaration it finds, so calls that differ there are compared whatever the outcomes say.
@@ -261,7 +261,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 		var pinsByVariant = [[String: Set<Set<Pin>>]](repeating: [:], count: world.variantCount)
 		// By variant, the receives only if available that only some calls of it are beneath a pin of, each with those pins.
 		var pinsOfReceiveByVariant = [[Property: Set<Pin>]](repeating: [:], count: world.variantCount)
-		let pinnedLabels = world.isMockWorld ? labels.filter { world.mockRootNames.pinsFromAbove(label: $0) } : []
+		let pinnedLabels = world.isMockWorld ? labels.filter { world.rootLevelNames.pinsFromAbove(label: $0) } : []
 		for label in pinnedLabels {
 			pinsByVariant[Int(world.rootVariant)][label] = [[]]
 		}
@@ -366,7 +366,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 					let declaredLabels = bindsLevelBesideParameters ? [] : Set(edges.compactMap { world.property(of: $0)?.label })
 						.union(scope.instantiable.dependencies.filter { $0.source == .forwarded }.map(\.property.label))
 						.union(scope.instantiatedDependenciesNotGenerated.map(\.property.label))
-					let pinsNothing = variant == world.rootVariant && (world.property(of: world.declaration(of: callee)).map { world.mockRootNames.promotes($0) } ?? false)
+					let pinsNothing = variant == world.rootVariant && (world.property(of: world.declaration(of: callee)).map { world.rootLevelNames.promotes($0) } ?? false)
 					let requiredReceives = pinsNothing ? [] : DependencyTreeGenerator.propertiesReadByRequiredReceivesFromAbove(of: scope.instantiable, publicMockCall: scope.publicMockCall)
 					for (label, pinsOfCalls) in pinsByVariant[Int(variant)] where !declaredLabels.contains(label) {
 						for var pinsAbove in pinsOfCalls {
@@ -590,7 +590,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// Whether the call of `callee` that `caller` makes closes a cycle on a member its tree enters from off the cycle: the
 	/// mock's walk writes that member's function where the cycle is entered and every closing call reuses it, so what the
 	/// cycle's required receives pin reaches nothing beneath the call, and the call is read as the entering one.
-	private static func reusesFunctionOfCycleEntry(_ callee: VariantID, from caller: DeclarationID, in world: some NodeRecordSources) -> Bool {
+	private static func reusesFunctionOfCycleEntry(_ callee: VariantID, from caller: DeclarationID, in world: some NodeRecordWholeWorld) -> Bool {
 		let calleeDeclaration = world.declaration(of: callee)
 		guard world.isOnCycle(caller), world.isOnCycle(calleeDeclaration) else { return false }
 		let component = world.component(of: calleeDeclaration)

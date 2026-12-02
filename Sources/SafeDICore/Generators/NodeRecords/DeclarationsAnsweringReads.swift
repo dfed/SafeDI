@@ -96,7 +96,7 @@ struct DeclarationsAnsweringReads: Sendable {
 	///     `mock()`'s parameter, where none does (`readsNonSendableWrapper(receiving:among:)`).
 	///   - step: The step whose work this check counts (`GenerationWork`): each declaration it scans for a lazily
 	///     instantiated property or a `@Sendable` function, and each variant it visits; `nil` where it counts none.
-	init(world: some NodeRecordSources, rootLazilyInstantiatedInstanceProperties: Set<Property> = [], rootNonSendableWrapperLabels: Set<String> = [], rootParameterLabels: Set<String> = [], mockRoot: MockRoot? = nil, countingWorkAs step: GenerationWork.Step? = nil) {
+	init(world: some NodeRecordWholeWorld, rootLazilyInstantiatedInstanceProperties: Set<Property> = [], rootNonSendableWrapperLabels: Set<String> = [], rootParameterLabels: Set<String> = [], mockRoot: MockRoot? = nil, countingWorkAs step: GenerationWork.Step? = nil) {
 		// A world that declares no lazily instantiated property, whose root is handed none, that opens no `@Sendable`
 		// function, and whose seam calls defer no parameter `@Sendable` and omit none reads no wrapper's instance, captures
 		// nothing and omits nothing.

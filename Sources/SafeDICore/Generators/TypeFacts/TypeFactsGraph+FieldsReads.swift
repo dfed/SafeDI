@@ -66,7 +66,10 @@ extension TypeFactsGraph {
 			ownFormsByNode.append(ownForms.map { formInterner.id(of: $0) })
 			return reads
 		}
-		let own = BitRows(rowCount: nodes.count, columnCount: ids.readValues.count) { index, insert in
+		// The folds' columns are the module's reads this world touches, numbered once for the world, so no fold is as wide as
+		// the module's reads.
+		let readSpace = BitColumnSpace(ids: ids.readsGiven)
+		let own = BitRows(rowCount: nodes.count, space: readSpace) { index, insert in
 			ownReadsByNode[index].forEach(insert)
 		}
 		// By the module's label ID: as many entries as the world reads labels.
@@ -77,7 +80,7 @@ extension TypeFactsGraph {
 		}
 		// A fill builds its place's property: its tree beneath it reads that label as still being built, and its own read is
 		// the caller's (`Scope`'s fill, which builds the property past the caller's declarations).
-		let hidden = BitRows(rowCount: nodes.count, columnCount: ids.readValues.count) { index, insert in
+		let hidden = BitRows(rowCount: nodes.count, space: readSpace) { index, insert in
 			for binding in bindings[Int(bindingOffsets[index])..<Int(bindingOffsets[index + 1])] where frontiers[index] == nil {
 				readsByLabel[binding.label]?.forEach(insert)
 			}
@@ -90,7 +93,7 @@ extension TypeFactsGraph {
 		for (index, fill) in fills.enumerated() {
 			fillIndexByEdge[fill.edge] = index
 		}
-		let hiddenAtEdge = BitRows(rowCount: graph.edgeCount, columnCount: ids.readValues.count) { edge, insert in
+		let hiddenAtEdge = BitRows(rowCount: graph.edgeCount, space: readSpace) { edge, insert in
 			guard let fill = fillIndexByEdge[Int32(edge)].map({ fills[$0] }) else { return }
 			for field in fillFields[Int(fill.fieldStart)..<Int(fill.fieldStart + fill.fieldCount)] {
 				readsByLabel[field.label]?.forEach(insert)
@@ -105,7 +108,7 @@ extension TypeFactsGraph {
 		let madeAgain = hasLoop ? MadeAgainEdges(
 			graph: graph,
 			setsByEdge: madeAgainByEdge.map { $0.map { ($0.node, $0.label, $0.parentEdge, $0.reboundDeclaration, $0.memberLabel) } },
-			readCount: ids.readValues.count,
+			readSpace: readSpace,
 			answeredAtParentEdge: { member, parentEdge in
 				var answeredLabels = [Int32]()
 				for target in madeAgainByEdge[Int(parentEdge)] {
@@ -120,6 +123,7 @@ extension TypeFactsGraph {
 				return answeredLabels.flatMap { readsByLabel[$0] ?? [] }
 			},
 		) : nil
+		GenerationWork.record(readSpace.entryCount + own.columnCount + hidden.columnCount + hiddenAtEdge.columnCount + (madeAgain?.answered.columnCount ?? 0), by: .sizingWorldFoldColumns)
 		return ReadColumns(formInterner: formInterner, ownFormsByNode: ownFormsByNode, own: own, hidden: hidden, hiddenAtEdge: hiddenAtEdge, madeAgain: madeAgain)
 	}
 }

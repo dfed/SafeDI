@@ -1,0 +1,84 @@
+#if DEBUG
+extension S4748_Root0 {
+    /// Overrides for the mock dependency tree.
+    struct SafeDIOverrides {
+        init(
+            t2: ((S4748_T5?) -> S4748_T2)? = nil,
+            anyT1Builder: S4748_T1.SafeDIMockConfiguration = .init(),
+            t5: ((ErasedInstantiator<S4748_T4, S4748_AnyT1>) -> S4748_T5)? = nil,
+            t0Builder: S4748_T0.SafeDIMockConfiguration = .init()
+        ) {
+            __safeDI_storage = __safeDI_Storage(
+                t2: t2,
+                anyT1Builder: anyT1Builder,
+                t5: t5,
+                t0Builder: t0Builder
+            )
+        }
+
+        var t2: ((S4748_T5?) -> S4748_T2)? { __safeDI_storage.t2 }
+        var anyT1Builder: S4748_T1.SafeDIMockConfiguration { __safeDI_storage.anyT1Builder }
+        var t5: ((ErasedInstantiator<S4748_T4, S4748_AnyT1>) -> S4748_T5)? { __safeDI_storage.t5 }
+        var t0Builder: S4748_T0.SafeDIMockConfiguration { __safeDI_storage.t0Builder }
+
+        private let __safeDI_storage: __safeDI_Storage
+
+        private final class __safeDI_Storage {
+            init(
+                t2: ((S4748_T5?) -> S4748_T2)?,
+                anyT1Builder: S4748_T1.SafeDIMockConfiguration,
+                t5: ((ErasedInstantiator<S4748_T4, S4748_AnyT1>) -> S4748_T5)?,
+                t0Builder: S4748_T0.SafeDIMockConfiguration
+            ) {
+                self.t2 = t2
+                self.anyT1Builder = anyT1Builder
+                self.t5 = t5
+                self.t0Builder = t0Builder
+            }
+
+            let t2: ((S4748_T5?) -> S4748_T2)?
+            let anyT1Builder: S4748_T1.SafeDIMockConfiguration
+            let t5: ((ErasedInstantiator<S4748_T4, S4748_AnyT1>) -> S4748_T5)?
+            let t0Builder: S4748_T0.SafeDIMockConfiguration
+        }
+    }
+
+    static func mock(
+        safeDIOverrides: SafeDIOverrides = .init()
+    ) -> S4748_Root0 {
+        func __safeDI_anyT1Builder(t4: S4748_T4) -> S4748_AnyT1 {
+            let t1Builder = Instantiator<S4748_T1> {
+                __safeDI_t1Builder(t4: $0)
+            }
+            return if let safeDIBuilder = safeDIOverrides.anyT1Builder.safeDIBuilder { S4748_AnyT1(safeDIBuilder(t4, t1Builder, t2)) } else { S4748_AnyT1(S4748_T1(t4: t4, t1Builder: t1Builder, t2: t2)) }
+        }
+        func __safeDI_anyT2Builder() -> S4748_AnyT2 {
+            if let safeDIBuilder = safeDIOverrides.t0Builder.t3Builder.anyT2Builder { safeDIBuilder(t5) } else { S4748_AnyT2(S4748_T2(t5: t5)) }
+        }
+        func __safeDI_t0Builder(t1: S4748_T1) -> S4748_T0 {
+            let t3Builder = Instantiator<S4748_T3>(__safeDI_t3Builder)
+            return if let safeDIBuilder = safeDIOverrides.t0Builder.safeDIBuilder { safeDIBuilder(t1, t3Builder) } else { S4748_T0(t1: t1, t3Builder: t3Builder) }
+        }
+        func __safeDI_t1Builder(t4: S4748_T4) -> S4748_T1 {
+            let t1Builder = Instantiator<S4748_T1> {
+                __safeDI_t1Builder(t4: $0)
+            }
+            return if let safeDIBuilder = safeDIOverrides.anyT1Builder.safeDIBuilder { safeDIBuilder(t4, t1Builder, t2) } else { S4748_T1(t4: t4, t1Builder: t1Builder, t2: t2) }
+        }
+        func __safeDI_t3Builder() -> S4748_T3 {
+            let t5_S4748_T5 = if let safeDIBuilder = safeDIOverrides.t0Builder.t3Builder.t5_S4748_T5 { safeDIBuilder() } else { S4748_Leaf() }
+            let anyT2Builder = ErasedInstantiator<(), S4748_AnyT2>(__safeDI_anyT2Builder)
+            return if let safeDIBuilder = safeDIOverrides.t0Builder.t3Builder.safeDIBuilder { safeDIBuilder(t5_S4748_T5, anyT2Builder) } else { S4748_T3(t5_S4748_T5: t5_S4748_T5, anyT2Builder: anyT2Builder) }
+        }
+        let t2 = if let safeDIBuilder = safeDIOverrides.t2 { safeDIBuilder(nil) } else { S4748_T2(t5: nil) }
+        let anyT1Builder = ErasedInstantiator<S4748_T4, S4748_AnyT1> {
+            __safeDI_anyT1Builder(t4: $0)
+        }
+        let t5 = if let safeDIBuilder = safeDIOverrides.t5 { safeDIBuilder(anyT1Builder) } else { S4748_T5(anyT1Builder: anyT1Builder) }
+        let t0Builder = Instantiator<S4748_T0> {
+            __safeDI_t0Builder(t1: $0)
+        }
+        return S4748_Root0(t2: t2, t5: t5, anyT1Builder: anyT1Builder, t0Builder: t0Builder)
+    }
+}
+#endif

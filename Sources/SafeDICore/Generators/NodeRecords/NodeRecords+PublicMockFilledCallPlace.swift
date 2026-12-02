@@ -35,43 +35,101 @@ extension NodeRecords {
 	static func publicMockFilledCallRecord(
 		of declaration: DeclarationID,
 		variant: VariantID,
-		in world: some NodeRecordSources,
+		in world: some NodeRecordSources & NodeRecordCallSources & NodeRecordRootBody,
 		records: Result<PublicMockFilledCallRecords, NodeRecordRefusal>,
 		receivesBoundAgain: [MockReceiveBoundAgain],
 		enteredSlots: MockEnteredSlots?,
 		typesDeclaredEscaping: Set<TypeDescription>,
 		childPlaces: [(declaration: DeclarationID, place: GeneratedCode)],
 		typesDeclaredEscapingOf: (DeclarationID) -> Set<TypeDescription>,
-	) throws -> AliasPlaceRecord {
+	) throws(NodeRecordRefusal) -> AliasPlaceRecord {
 		let scope = world.scope(of: declaration)
 		guard let call = scope.publicMockCall, case let .success(records) = records else { throw NodeRecordRefusal.publicMockCallFills }
 		// A receive the call binds again under its label is declared in the call's function, which a call spelled in place
 		// does not hold yet: such a root keeps the walk.
 		guard receivesBoundAgain.isEmpty else { throw NodeRecordRefusal.publicMockCallFills }
+		// The builder `mock()` takes for the places of each builder the call fills, where it takes one, which a test passes in
+		// place of the fills.
+		var builders = [String: MockFilledCallBuilder]()
+		for label in records.rootCallsByLabel.keys {
+			let family = call.builders.first { $0.label == label }.map { MockFilledCallBuilder.Family(holeType: $0.enumKey.holeType, isSendable: $0.enumKey.isSendable) }
+			builders[label] = family.flatMap { world.rootLevelNames.filledCallBuilder(of: $0) }
+		}
+		let inputs = try publicMockCallInputs(
+			of: declaration,
+			variant: variant,
+			in: world,
+			receivesBoundAgain: [],
+			enteredSlots: enteredSlots,
+			typesDeclaredEscaping: typesDeclaredEscaping,
+			filledLabels: Set(records.rootCallsByLabel.keys),
+			takesOverrideFills: records.rootCallsByLabel.keys.contains { builders[$0] != nil && records.overrideFillsByLabel[$0] != nil },
+			isSpelledInPlace: true,
+		)
+		// The names a fill's body sees where the call declares it, which a function laid out inside it is named apart from:
+		// the call's function, its level functions and its fills.
+		var functionNames = [ScopeGenerator.functionName(toBuildPropertyNamed: inputs.property.label)]
+		functionNames.append(contentsOf: records.levelFunctions.functionNames)
+		functionNames.append(contentsOf: records.fills.map(\.functionName))
+		// The key of a call whose part the module's roots share, whose fills' functions one root spells for every root.
+		let sharedCall = world.publicMockCallParts.key(ofCallOf: scope).flatMap { world.publicMockCallParts.isShared($0) ? $0 : nil }
+		// The record of the call's place, read whole where the first root of the call's key made it with equal inputs: this
+		// root then makes no record of the call, and builds neither the set of names nor the keys of the call's statements.
+		let placeKey = sharedCall.flatMap { sharedCall in
+			inputs.key.map { callKey in
+				FilledCallPlaceKey(
+					sharedCall: sharedCall,
+					functionNames: functionNames,
+					call: callKey,
+					filledBuilders: records.rootCallsByLabel.reduce(into: [:]) { filledBuilders, entry in
+						let builder = builders[entry.key]
+						let overrideFill = builder == nil ? nil : records.overrideFillsByLabel[entry.key]
+						filledBuilders[entry.key] = FilledCallPlaceKey.FilledBuilder(
+							rootCall: entry.value,
+							builderName: builder?.name,
+							builderIsOptional: builder?.isOptional,
+							overrideFillFunctionName: overrideFill?.functionName,
+							overrideFillParameterLabels: overrideFill?.parameterLabels,
+							overrideFillReturnsWrapperBuilder: overrideFill?.returnsWrapperBuilder,
+							overrideFillForwardsNothing: overrideFill?.forwardsNothing,
+						)
+					},
+					callerReads: records.callerReadDeclarations.map { "\($0.label): \($0.typeDescription.asSource)" },
+				)
+			}
+		}
+		let namesInScope: Set<String>
+		let spelledCall: SpelledCallKey?
+		if let placeKey, let stored = world.publicMockCallParts.placeRecord(of: placeKey) {
+			if let observer = ClosedCallStatementsObservation.observer {
+				let namesInScope = Set(functionNames)
+				let spelledCall = SpelledCallKey(call: placeKey.sharedCall, namesInScope: namesInScope)
+				try observer.function(ClosedCallStatementsObservation.Reading(stored: stored.call?.statementsBeforeLeadingStatement ?? [], spelledByReader: statementsBeforeGuard(of: records, spelledCall: spelledCall, namesInScope: namesInScope, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf, in: world)))
+			}
+			return stored.withPlanNodeOfItsOwn
+		} else {
+			namesInScope = Set(functionNames)
+			spelledCall = sharedCall.map { SpelledCallKey(call: $0, namesInScope: namesInScope) }
+		}
+		// The statements the store holds for the call.
+		let closedCall = spelledCall.map { ClosedCallKey(spelledCall: $0, callRecord: scope.identity) }
+		GenerationWork.record(1, by: .makingFilledCallPlaceRecord)
 		// What the call hands each builder it fills: the struct its root level function returns, unless `mock()` takes a
 		// builder for the places of the builder's family, which a test passes in place of the fills.
 		var filledBuilderValues = [String: String]()
 		// What the call's override closure is handed for each builder it fills, where it has one.
 		var overrideFills = [String: MockOverrideFill]()
 		for (label, rootCall) in records.rootCallsByLabel {
-			let family = call.builders.first { $0.label == label }.map { MockFilledCallBuilder.Family(holeType: $0.enumKey.holeType, isSendable: $0.enumKey.isSendable) }
-			let builder = family.flatMap { world.mockRootNames.filledCallBuilder(of: $0) }
+			let builder = builders[label]
 			filledBuilderValues[label] = builder?.structValue(fillsStruct: rootCall) ?? rootCall
 			if let builder, let fill = records.overrideFillsByLabel[label] {
 				overrideFills[label] = MockOverrideFill(fill: fill, builder: builder)
 			}
 		}
-		var record = try publicMockCallRecord(of: declaration, variant: variant, in: world, receivesBoundAgain: [], enteredSlots: enteredSlots, typesDeclaredEscaping: typesDeclaredEscaping, children: [], filledBuilderValues: filledBuilderValues, overrideFills: overrideFills, isSpelledInPlace: true)
+		var record = publicMockCallRecord(from: inputs, filledBuilderValues: filledBuilderValues, overrideFills: overrideFills)
 		let calledType = record.concreteType
-		// The names a fill's body sees where the call declares it, which a function laid out inside it is named apart from:
-		// the call's function, its level functions and its fills.
-		let namesInScope = Set([record.functionName] + records.levelFunctions.functionNames + records.fills.map(\.functionName))
-		// The key of a call whose part the module's roots share, whose fills' functions one root spells for every root, and
-		// the statements the store holds for it.
-		let spelledCall = world.publicMockCallParts.key(ofCallOf: scope).flatMap { world.publicMockCallParts.isShared($0) ? SpelledCallKey(call: $0, namesInScope: namesInScope) : nil }
 		// The statements the call declares before its guard, read whole where the first root of the call's key stored them:
 		// this root then lays out no fill and spells no level function.
-		let closedCall = spelledCall.map { ClosedCallKey(spelledCall: $0, callRecord: scope.identity) }
 		let statements: [GeneratedCode]
 		if let closedCall, let stored = world.publicMockCallParts.closedStatements(of: closedCall) {
 			if let observer = ClosedCallStatementsObservation.observer {
@@ -98,6 +156,9 @@ extension NodeRecords {
 		var alias = AliasPlaceRecord(property: record.property, fulfillingProperty: nil, text: "", reads: reads)
 		alias.declaredFunctionNames = [record.functionName]
 		alias.call = InPlaceCall(record: record, statementsBeforeLeadingStatement: statements, statementsAfterLeadingStatement: [])
+		if let placeKey {
+			SpelledFillRecording.continuation?.yield(.placeRecord(placeKey, record: alias))
+		}
 		return alias
 	}
 
@@ -111,7 +172,7 @@ extension NodeRecords {
 		childPlaces: [(declaration: DeclarationID, place: GeneratedCode)],
 		typesDeclaredEscapingOf: (DeclarationID) -> Set<TypeDescription>,
 		in world: some NodeRecordSources,
-	) throws -> [GeneratedCode] {
+	) throws(NodeRecordRefusal) -> [GeneratedCode] {
 		GenerationWork.record(1, by: .spellingFilledCallStatements)
 		let indent = ScopeGenerator.standardIndent
 		let fillsByDeclaration = Dictionary(grouping: records.fills, by: \.facts.declaration)
@@ -157,5 +218,19 @@ extension NodeRecords {
 			SpelledFillRecording.continuation?.yield(.fill(call: spelledCall, fill: key, code: code))
 			return code
 		}
+	}
+}
+
+extension AliasPlaceRecord {
+	/// This record of a call spelled in place, with a node of the plan of its own (`BuiltPlaceRecord.node`): a root that
+	/// reads a record another root made (`MockWorldsCallParts.placeRecord(of:)`) places it as a node of its own plan,
+	/// which no other place of that plan shares.
+	fileprivate var withPlanNodeOfItsOwn: AliasPlaceRecord {
+		guard let call else { return self }
+		var record = call.record
+		record.node = PlanNode()
+		var copy = self
+		copy.call = InPlaceCall(record: record, statementsBeforeLeadingStatement: call.statementsBeforeLeadingStatement, statementsAfterLeadingStatement: call.statementsAfterLeadingStatement)
+		return copy
 	}
 }

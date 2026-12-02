@@ -1174,9 +1174,15 @@ extension GraphFuzzerMockMirrorModel {
 		for child in mockRoot.children {
 			switch child {
 			case let .instantiated(property, scopeTypeName, isErased):
-				// A promoted optional form is built as its non-optional value.
+				// A promoted optional form is built as its non-optional value. A property the mocked type fulfills by another
+				// type than it declares, without erasing it to a concrete existential (`ErasedInstantiator<(), any Api>`), names
+				// that type as the mocked type does.
+				let namesFulfillingType = mockedType.dependencies.contains { dependency in
+					guard dependency.property.label == property.label, case .instantiated(_?, false) = dependency.source else { return false }
+					return true
+				}
 				declarations.append(GraphFuzzerMockMirror.Declaration(
-					attribute: isErased ? "@Instantiated(fulfilledByType: \"\(scopeTypeName)\", erasedToConcreteExistential: true)" : "@Instantiated",
+					attribute: isErased ? "@Instantiated(fulfilledByType: \"\(scopeTypeName)\", erasedToConcreteExistential: true)" : namesFulfillingType ? "@Instantiated(fulfilledByType: \"\(scopeTypeName)\")" : "@Instantiated",
 					property: property.unwrapped,
 					builtTypeName: scopeTypeName,
 				))

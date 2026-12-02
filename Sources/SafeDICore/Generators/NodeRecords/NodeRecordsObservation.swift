@@ -60,6 +60,14 @@ public enum NodeRecordsObservation {
 	/// with the raw values of the refusals the claim discharges. Only a test sets it.
 	@TaskLocal public static var claimsForTesting = [String: [String]]()
 
+	/// Whether a public mock root that builds a place, as its builder's site, is laid out from its node records where they
+	/// write the place as the walk does (`NodeRecords.isPlaceLaidOutAsWalkWritesIt(_:in:)`), rather than keeping the walk's
+	/// body. On in 2.4.7, which keeps the public mock holes' lift (2.4.6 turns it off, where a public mock that holds a
+	/// place keeps the walk: laid out, each such root builds its places' sites and its type-key layout from its own world,
+	/// which cost the module that generates a public mock with 160 places 1.4 times 2.4.5's; the places as per-type facts
+	/// are debt row 47). A test turns it off to compare with the walk.
+	@TaskLocal public static var laysOutPublicMockPlaces = true
+
 	/// Whether a mock root whose world node records accept has the statements that build its nodes laid out from them,
 	/// rather than written by the mock's walk, whether or not `observer` is set, which only records. Off unless a test turns
 	/// it on: the two write other text for a node beneath a function, which is handed its override where the walk's
