@@ -77,15 +77,55 @@ extension NodeRecords {
 	/// tree the world says so of (`TypeFactsConstruction.handWrittenMock`), and a fill whose type's mock returns the type of
 	/// the property it fills, as the world decides for every other node of a mock. `nil` where its initializer builds it.
 	/// No override reaches a fill's tree, so the mock is handed only what its construction takes and leaves every default
-	/// to the mock's own.
-	static func fillTreeHandWrittenMock(of declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> (function: Initializer, target: ConstructionTarget)? {
+	/// to the mock's own. An argument without a default that no dependency of the type is passed to (one only an `#if`
+	/// clause the build does not select declares, in a build that compiles no generated mock) is passed the value of its own
+	/// name, as the walk passes it (`Initializer.createHandWrittenMockArgumentList`): the mock is called without it, and
+	/// the record reads it at its place among the arguments the call passes (`argumentsFulfilledByNone`).
+	static func fillTreeHandWrittenMock(of declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> FillTreeHandWrittenMock? {
 		let instantiable = world.scope(of: declaration).instantiable
 		guard world.isMockWorld, let mockInitializer = instantiable.mockInitializer else { return nil }
 		let construction = world.construction(of: declaration)
 		let isBuiltWithMock = construction == .handWrittenMock
 			|| construction == .fill && world.property(of: declaration).map { instantiable.mockReturnTypeIsCompatible(withPropertyType: $0.typeDescription.asInstantiatedType) } == true
 		guard isBuiltWithMock else { return nil }
-		return (mockInitializer, .mock(instantiable.concreteInstantiable, name: instantiable.customMockName ?? InstantiableVisitor.mockMethodName))
+		// Each argument's place among those the call passes: those a dependency is passed to and those passed their own name,
+		// since an argument with a default no dependency is passed to keeps its default and is left out.
+		var argumentsFulfilledByNone = [(position: Int, argument: Initializer.Argument)]()
+		var argumentsKept = [Initializer.Argument]()
+		var passedCount = 0
+		for argument in mockInitializer.arguments {
+			if instantiable.dependencies.contains(where: argument.isFulfilled(by:)) {
+				argumentsKept.append(argument)
+				passedCount += 1
+			} else if argument.hasDefaultValue {
+				argumentsKept.append(argument)
+			} else {
+				argumentsFulfilledByNone.append((position: passedCount, argument: argument))
+				passedCount += 1
+			}
+		}
+		let function = Initializer(
+			access: mockInitializer.access,
+			isOptional: mockInitializer.isOptional,
+			isAsync: mockInitializer.isAsync,
+			doesThrow: mockInitializer.doesThrow,
+			hasGenericParameter: mockInitializer.hasGenericParameter,
+			hasGenericWhereClause: mockInitializer.hasGenericWhereClause,
+			arguments: argumentsKept,
+			spelledAttributes: mockInitializer.spelledAttributes,
+		)
+		return FillTreeHandWrittenMock(
+			construction: (function, .mock(instantiable.concreteInstantiable, name: instantiable.customMockName ?? InstantiableVisitor.mockMethodName)),
+			argumentsFulfilledByNone: argumentsFulfilledByNone,
+		)
+	}
+
+	/// How a fill's tree builds a node with its type's hand-written mock (`fillTreeHandWrittenMock(of:in:)`).
+	struct FillTreeHandWrittenMock {
+		/// The mock, without the arguments no dependency is passed to, and the target its call names.
+		let construction: (function: Initializer, target: ConstructionTarget)
+		/// Each argument without a default that no dependency is passed to, with its place among the arguments the call passes.
+		let argumentsFulfilledByNone: [(position: Int, argument: Initializer.Argument)]
 	}
 
 	/// The record of `declaration`'s place where its call fills places of the seam it calls (`FilledCallRecords`): a call the
