@@ -232,15 +232,6 @@ extension FilledCallRecords.Fill {
 		return functionCode(body: body, typesDeclaredEscaping: typesDeclaredEscaping)
 	}
 
-	/// `functionCode(place:typesDeclaredEscaping:namesInScope:)`, and the root functions `place` holds, which the root
-	/// declares at its top as the tree declares a nested call's, and which the function's body leaves out
-	/// (`TypeKeyBody.statementsAndRootFunctions(ofBodyHolding:outerDeclarations:namesInScope:)`).
-	func functionCodeAndRootFunctions(place: GeneratedCode, typesDeclaredEscaping: Set<TypeDescription>, namesInScope: Set<String>) throws(NodeRecordRefusal) -> (code: GeneratedCode, rootFunctions: [GeneratedCode]) {
-		let (outerDeclarations, names) = bodyDeclarations(namesInScope: namesInScope)
-		guard let (body, rootFunctions) = TypeKeyBody.statementsAndRootFunctions(ofBodyHolding: place, outerDeclarations: outerDeclarations, namesInScope: names) else { throw .notLaidOut }
-		return (functionCode(body: body, typesDeclaredEscaping: typesDeclaredEscaping), rootFunctions)
-	}
-
 	/// The fill's function whose body is `body`.
 	private func functionCode(body: [GeneratedCode], typesDeclaredEscaping: Set<TypeDescription>) -> GeneratedCode {
 		let indent = ScopeGenerator.standardIndent
@@ -281,14 +272,18 @@ extension FilledCallRecords.Fill {
 
 extension FilledCallRecords.Fill {
 	/// The fill's function as a root function the root declares once for every call
-	/// (`FillEmissionDecisions.rootFunctionFillKeys`), written in place after `indent` where the root does not declare it.
-	/// A fill of a call no fill encloses names no other fill or dispatcher of its call (`FillReferences`).
+	/// (`FillEmissionDecisions.rootFunctionFillKeys`), written in place after `indent` where the root does not declare it:
+	/// a call of its shared body, which takes what the fill binds and holds its place laid out
+	/// (`FillSignature.sharedBodyFunction`), as the tree writes every such fill. A fill of a call no fill encloses names no
+	/// other fill or dispatcher of its call (`FillReferences`).
 	/// - Throws: `NodeRecordRefusal.notLaidOut` where the engine cannot lay the place out.
 	func rootFunctionRecord(place: GeneratedCode, typesDeclaredEscaping: Set<TypeDescription>, namesInScope: Set<String>, indent: String) throws(NodeRecordRefusal) -> RootFunctionRecord {
-		// The root functions of a call inside the fill's tree are held after the fill, where the root finds and declares them.
-		let (code, rootFunctions) = try functionCodeAndRootFunctions(place: place, typesDeclaredEscaping: typesDeclaredEscaping, namesInScope: namesInScope)
+		// The root functions of a call inside the fill's tree are held after its body, where the root finds and declares them.
+		let (outerDeclarations, names) = bodyDeclarations(namesInScope: namesInScope)
+		guard let (body, rootFunctions) = TypeKeyBody.statementsAndRootFunctions(ofBodyHolding: place, outerDeclarations: outerDeclarations, namesInScope: names) else { throw .notLaidOut }
+		let code = signature.sharedBodyFunction(functionName: functionName, scopeParameterName: scopeParameterName, indent: indent, typesDeclaredEscaping: typesDeclaredEscaping, place: place, tree: body, rootFunctions: rootFunctions)
 		// Its code's root functions are listed, so a call around the fill's call reads them once.
-		return RootFunctionRecord.sharedFill(code: rootFunctions.isEmpty ? code : .lines([code] + rootFunctions), name: functionName, calledSeam: facts.hole.scopeSeamType, level: facts.key, isSendable: signature.isSendable, calls: [], inPlaceIndentation: indent).listingRootFunctionsOfItsCode
+		return RootFunctionRecord.sharedFill(code: code, name: functionName, calledSeam: facts.hole.scopeSeamType, level: facts.key, isSendable: signature.isSendable, calls: [], inPlaceIndentation: indent).listingRootFunctionsOfItsCode
 	}
 }
 
