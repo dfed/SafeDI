@@ -3828,6 +3828,48 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRootFromNodeRecords_whenRootsCallFillsNoPlaceAndHandsPlaceOnlyIfAvailableNilLevels() async throws {
+		// `Screen`'s only hole, `tracker`, is optional and nothing fills it, so the root's call fills no place and, having no
+		// builder to pass up, hands the levels built from a builder that returns `nil`, which the records spell as the tree does.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolMultiModuleTest(modules: [
+				ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+					"public protocol Tracker {}",
+					seamFixtureType(named: "Screen", isSeam: true, isFinalClass: true, declarations: ["@Instantiated(onlyIfAvailable: true) public let tracker: (any Tracker)?"]),
+				], dependencies: []),
+				ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [
+					"import Feature\n\n" + seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let screen: Screen"]),
+				], dependencies: ["Feature"]),
+			], integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
+		}
+		#expect(output.modules["App"]?.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_screen() -> Screen {
+		            _ = Screen.__safeDI_Screen_991040AB0ACD0127.self // If this line does not compile, add the SafeDI plugin to the target that declares Screen.
+		            return Screen(__safeDI_trackerOptionalBuilder: {
+		                @Sendable nonisolated func __safeDI_noScope_Screen_SafeDICarrierScope_TrackerOptional<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Screen.__safeDI_TrackerOptionalCarrier<__safeDI_Built> {
+		                    .init(tracker: { __safeDI_builder() })
+		                }
+		                return __safeDI_noScope_Screen_SafeDICarrierScope_TrackerOptional({ nil })
+		            }())
+		        }
+		        let screen: Screen = __safeDI_screen()
+		        self.init(screen: screen)
+		    }
+		}
+		"""])
+		let rootReports = reports.filter { $0.root == "Root" }
+		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(rootReports.map(\.refusal) == [nil])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutRootFromNodeRecords_whenAFilledCallPassesABuilderOfAPlaceOnlyIfAvailableNoFillReaches() async throws {
 		// `Screen`'s hole `tracker` is optional and nothing fills it, so the call hands its builder the levels built from a
 		// builder that returns `nil`, which the records spell as the tree does (`LevelsWithoutScope.passingNil`).

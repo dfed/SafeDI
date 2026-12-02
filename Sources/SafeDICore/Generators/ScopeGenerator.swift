@@ -2100,6 +2100,12 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		/// built from one that returns `nil`, for places only if available that nothing fulfills (`LevelsWithoutScope`).
 		let levelFunctionNames: [String]
 
+		/// Whether `value` is the levels of a builder built from one that returns `nil` (`levelFunctionNames`), which a record
+		/// spells as the tree does (`LevelsWithoutScope.passingNil`).
+		var passesNilLevels: Bool {
+			!levelFunctionNames.isEmpty
+		}
+
 		/// The builder or level struct a seam's call passing places up calls its member on, by the name the caller's tree binds
 		/// it under and its type there, and the member read: of the call's own case.
 		struct PassedUpStruct: Sendable {
@@ -7661,7 +7667,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		      cycleParameters.isEmpty,
 		      inlinePlaceBuilder == nil,
 		      builderCallArguments.contains(where: { $0.builtCall != nil }),
-		      builderCallArguments.allSatisfy({ $0.builtCall != nil || $0.passedUpStruct != nil || !$0.levelFunctionNames.isEmpty }),
+		      builderCallArguments.allSatisfy({ $0.builtCall != nil || $0.passedUpStruct != nil || $0.passesNilLevels }),
 		      let argumentReads = try initializerArgumentReads(of: instantiable, unavailableProperties: unavailableProperties)
 		else { return }
 		var closureArguments = [ClosureArgumentEntry]()
@@ -7767,7 +7773,8 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		// dispatchers read what no record of it lists (`SeamCallBody.readsWhatNoRecordLists`).
 		guard !seamCallBody.readsWhatNoRecordLists else { return nil }
 		var fillsAPlace = false
-		for builderCallArgument in builderCallArguments {
+		// The levels of a builder whose places only if available nothing fulfills fill no place: the record spells them.
+		for builderCallArgument in builderCallArguments where !builderCallArgument.passesNilLevels {
 			guard let passedUpStruct = builderCallArgument.passedUpStruct else {
 				guard !builderCallArgument.passesPlacesUp, builderCallArgument.enclosingFill == nil, builderCallArgument.builderStruct == nil else { return nil }
 				fillsAPlace = true
@@ -7852,16 +7859,22 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		// member of the struct it passes up. A call that fills a place keeps its text, whose dispatchers the record does not
 		// hold, and so does a call whose text keeps functions in place (`keptFunctionNames`): the level functions a builder
 		// argument's closure declares, which no closure argument of the record spells.
-		if let inPlaceStatements, !fillsAPlace, rootFunctionNames.isEmpty, keptFunctionNames.isEmpty, reboundProperties.isEmpty, let declaredFunctionName {
+		// The levels a builder argument built from one that returns `nil` declares are spelled by the record's argument, as the
+		// tree spells them (`LevelsWithoutScope.passingNil`), so they keep no call's text.
+		if let inPlaceStatements, !fillsAPlace, rootFunctionNames.isEmpty, seamCallBody.keptFunctionNames.isEmpty, reboundProperties.isEmpty, let declaredFunctionName {
 			var arguments = argumentReads
 			var argumentValues = [Int: ValuePath]()
 			var closureArguments = [ClosureArgumentEntry]()
-			// Every builder argument passes a struct up (the guard above and `fillsAPlace`), in the order the seam's builders
-			// are taken.
-			let passedUpStructs = zip(seamCall.calledBuilders.builders, builderCallArguments).compactMap { builder, builderCallArgument in
-				builderCallArgument.passedUpStruct.map { (builder: builder, label: builderCallArgument.label, passedUpStruct: $0) }
-			}
-			for (builder, label, passedUpStruct) in passedUpStructs {
+			// Every builder argument passes a struct up or hands the levels built from a builder that returns `nil` (the guard
+			// above and `fillsAPlace`), in the order the seam's builders are taken.
+			for (builder, builderCallArgument) in zip(seamCall.calledBuilders.builders, builderCallArguments) {
+				let label = builderCallArgument.label
+				guard let passedUpStruct = builderCallArgument.passedUpStruct else {
+					argumentValues[arguments.count] = .spliced([.text(builderCallArgument.value)])
+					arguments.append(PlaceRead(argumentLabel: label, label: label, property: Property(label: label, typeDescription: .void(.tuple)), source: .spelledArgument(label), staysOutsideSendableFunctions: true))
+					closureArguments.append(ClosureArgumentEntry(label: label, value: .passingNil(builder.enumKey)))
+					continue
+				}
 				let structRead = PlaceRead(
 					argumentLabel: label,
 					label: passedUpStruct.name,
