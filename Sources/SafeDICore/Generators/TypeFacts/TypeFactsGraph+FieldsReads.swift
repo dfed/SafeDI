@@ -68,15 +68,6 @@ extension TypeFactsGraph {
 		// The forms each node's own receives only if available declare, by label and kind, as columns of their own.
 		var formInterner = TypeFactsInterner<OnlyIfAvailableForm>()
 		var ownFormsByNode = [[Int32]]()
-		// The members of a cycle and the renames their functions bind: a rename only if available there reads what the
-		// function is handed (`ownReads(of:forMockGeneration:isBuiltInCycleFunction:…)`).
-		var isBuiltInCycleFunction = [Bool](repeating: false, count: nodes.count)
-		for index in nodes.indices where graph.isOnCycle(index) {
-			isBuiltInCycleFunction[index] = true
-			for child in graph.edges(from: index) where nodes[Int(child)].key.leaf == .alias {
-				isBuiltInCycleFunction[Int(child)] = true
-			}
-		}
 		let foldsServedNodesAgain = served != nil && TypeFactsModuleReadsObservation.observer != nil
 		var ownReadsOfServedNodes = [Int: [Read]]()
 		let ownReadsByNode = zip(nodes, frontiers).enumerated().map { index, nodeAndFrontier in
@@ -86,7 +77,7 @@ extension TypeFactsGraph {
 				return frontier.reads.map { read in ids.id(of: read.label.map { Read(read.channel, label: ids.id(ofLabel: $0)) } ?? Read(read.channel)) }
 			}
 			var ownForms = [OnlyIfAvailableForm]()
-			let reads = TypeFactsGraph.ownReads(of: node, forMockGeneration: forMockGeneration, isBuiltInCycleFunction: isBuiltInCycleFunction[index], ids: &ids, recordFacts: recordFacts(of:), formsReadOnlyIfAvailable: &ownForms)
+			let reads = TypeFactsGraph.ownReads(of: node, forMockGeneration: forMockGeneration, ids: &ids, recordFacts: recordFacts(of:), formsReadOnlyIfAvailable: &ownForms)
 			ownFormsByNode.append(ownForms.map { formInterner.id(of: $0) })
 			guard served?.row(ofNode: index) == nil else {
 				if foldsServedNodesAgain {
