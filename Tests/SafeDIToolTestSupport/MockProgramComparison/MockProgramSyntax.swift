@@ -284,7 +284,7 @@ struct MockProgramText {
 		}
 		let utf8 = Array(production.utf8)
 		func text(_ start: AbsolutePosition, _ end: AbsolutePosition) -> String {
-			String(decoding: utf8[start.utf8Offset ..< end.utf8Offset], as: UTF8.self)
+			String(decoding: utf8[start.utf8Offset..<end.utf8Offset], as: UTF8.self)
 		}
 		let signatureStart = initializer.modifiers.first?.positionAfterSkippingLeadingTrivia ?? initializer.initKeyword.positionAfterSkippingLeadingTrivia
 		return text(AbsolutePosition(utf8Offset: 0), signatureStart)
