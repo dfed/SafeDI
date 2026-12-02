@@ -1360,13 +1360,10 @@ struct NodeRecords: Sendable {
 		// (`loopRebindings(of:functionName:cycleParameters:in:mockLoopLevels:ownFunctionArguments:enteredSlots:)`).
 		var receivedFunctionNames = [VariantID: [DeclarationID: String]]()
 		var parentByVariant = [VariantID: VariantID]()
-		// Every function a place of the world declares, and every `_received` name: the tree names a `_received` function
-		// apart from one of them, which these records do not.
-		var claimedFunctionNames = Set<String>()
 		// The names the seam's initializer binds for its builders and deferred parameters, which no name the tree gives a
 		// loop may hide (`ScopeGenerator.namesReceivedFunctionsAvoid`).
 		let namesBoundBySeam = seamHoles.map { GenerationWork.taking($0.namesBoundBySeam, by: nil) } ?? []
-		// `name`, with underscores appended while the seam binds it, as the tree's allocator names it apart (`LoopMemberNames`).
+		// `name`, with underscores appended while the seam binds it.
 		func nameApart(fromNamesBoundBySeam name: String) -> String {
 			var name = name
 			while namesBoundBySeam.contains(name) {
@@ -1374,10 +1371,63 @@ struct NodeRecords: Sendable {
 			}
 			return name
 		}
-		for variant in postOrder where !world.isMockWorld {
-			if let property = world.property(of: world.declaration(of: variant)) {
-				claimedFunctionNames.insert(functionNames?.functionName(of: variant) ?? ScopeGenerator.functionName(toBuildPropertyNamed: property.label))
+		// The property of a place that declares a builder function where a body holds it, as the tree's child does
+		// (`ScopeGenerator.declaresBuilderFunction`): every property but an alias's, and a hole's only where it is not constant.
+		func propertyDeclaringFunction(of variant: VariantID) -> Property? {
+			let declaration = world.declaration(of: variant)
+			guard let property = world.property(of: declaration) else { return nil }
+			switch world.kind(of: declaration) {
+			case .constant, .instantiator, .sendableInstantiator, .erasedInstantiator, .sendableErasedInstantiator, .lazy, .sendableLazy:
+				return property
+			case .hole:
+				return property.propertyType.isConstant ? nil : property
+			case .alias:
+				return nil
 			}
+		}
+		// Each body's names for its `_received` functions and a boxed loop's box, claimed with underscores appended while a
+		// name is taken, member by member in the order the body builds them, from every name in scope where they are declared
+		// or read, as the tree's allocator does (`LoopMemberNames`, `ScopeGenerator.namesReceivedFunctionsAvoid`): the names
+		// the seam binds, the builder functions the body's places declare, the enclosing functions a call beneath them closes
+		// a cycle on, and the builder functions each loop member's places declare, with their `_received` names.
+		var namesByBody = [VariantID: GeneratedNameAllocator]()
+		func namesAvoided(inBodyOf body: VariantID) -> Set<String> {
+			let loopMembers = Set(world.edgeFacts(from: world.declaration(of: body)).filter { $0.loop >= 0 }.map(\.child))
+			var names = Set(namesBoundBySeam)
+			var variantsClosedOnBeneath = Set<VariantID>()
+			for entry in entries[Int(body)] {
+				switch entry {
+				case let .closer(closingOn: callee, _):
+					variantsClosedOnBeneath.insert(callee)
+				case let .place(callee):
+					variantsClosedOnBeneath.formUnion(variantsClosedOn[Int(callee)])
+					if let property = propertyDeclaringFunction(of: callee) {
+						names.insert(functionNames?.functionName(of: callee) ?? ScopeGenerator.functionName(toBuildPropertyNamed: property.label))
+					}
+					guard loopMembers.contains(world.declaration(of: callee)) else { continue }
+					for case let .place(memberPlace) in entries[Int(callee)] {
+						guard let property = propertyDeclaringFunction(of: memberPlace) else { continue }
+						let functionName = ScopeGenerator.functionName(toBuildPropertyNamed: property.label)
+						names.insert(functionName)
+						names.insert(ReservedName.receivedBuilderFunctionName(of: functionName))
+					}
+				}
+			}
+			for variant in variantsClosedOnBeneath {
+				guard let property = world.property(of: world.declaration(of: variant)) else { continue }
+				names.insert(functionNames?.closedOnFunctionName(of: variant, inBodyOf: body) ?? ScopeGenerator.functionName(toBuildPropertyNamed: property.label))
+			}
+			return names
+		}
+		// A fill's function that a call inside the fill refers to by name is avoided too, which these records do not collect:
+		// in a world that holds a fill, a name the allocator moves past what the seam binds keeps the tree.
+		let holdsFill = (0..<DeclarationID(world.declarationCount)).contains { world.construction(of: $0) == .fill }
+		func claimName(_ base: String, inBodyOf body: VariantID) -> String? {
+			var names = namesByBody[body] ?? GeneratedNameAllocator(reserving: namesAvoided(inBodyOf: body))
+			let name = names.claim(base)
+			namesByBody[body] = names
+			guard !holdsFill || name == nameApart(fromNamesBoundBySeam: base) else { return nil }
+			return name
 		}
 		for parent in [world.rootVariant] + postOrder where !world.isMockWorld {
 			let loopEdges = world.edgeFacts(from: world.declaration(of: parent)).filter { $0.loop >= 0 }
@@ -1396,14 +1446,13 @@ struct NodeRecords: Sendable {
 				      !cycleParameters(of: placed).isEmpty,
 				      let property = world.property(of: declaration)
 				else { continue }
-				let name = nameApart(fromNamesBoundBySeam: ReservedName.receivedBuilderFunctionName(of: functionNames?.functionName(of: placed) ?? ScopeGenerator.functionName(toBuildPropertyNamed: property.label)))
 				// A member reached twice in one body, or a world built two ways, whose functions take no parameters, keeps its tree,
 				// as does a member with mates: the tree's `_received` function makes its mates again, and the type key engine
 				// declares the functions of its cycle together where the tree nests each in the body that builds it.
 				guard !isBuiltTwoWays,
 				      !membersWithMates.contains(declaration),
 				      receivedFunctionNames[parent]?[declaration] == nil,
-				      claimedFunctionNames.insert(name).inserted
+				      let name = claimName(ReservedName.receivedBuilderFunctionName(of: functionNames?.functionName(of: placed) ?? ScopeGenerator.functionName(toBuildPropertyNamed: property.label)), inBodyOf: parent)
 				else {
 					throw NodeRecordRefusal.builderLoopTakesCycleParameters
 				}
@@ -1420,9 +1469,8 @@ struct NodeRecords: Sendable {
 				functionName: { variant in
 					functionNames?.functionName(of: variant) ?? world.property(of: world.declaration(of: variant)).map { ScopeGenerator.functionName(toBuildPropertyNamed: $0.label) } ?? ""
 				},
-				claimingName: { name in
-					let name = nameApart(fromNamesBoundBySeam: name)
-					return claimedFunctionNames.insert(name).inserted ? name : nil
+				claimingName: { body, name in
+					claimName(name, inBodyOf: body)
 				},
 			)
 		}
