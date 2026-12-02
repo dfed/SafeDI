@@ -338,10 +338,13 @@ jobs:
       STARTING_SEED: ${{ inputs.starting_seed || '0' }}
       FEATURES: ${{ inputs.features || '' }}
     steps:
+      # The report reads its scripts, and the download is a local action.
       - name: Checkout Repo
         uses: actions/checkout@v7
         with:
-          sparse-checkout: Scripts
+          sparse-checkout: |
+            Scripts
+            .github/actions
       - name: Download the Shards' Reports
         uses: ./.github/actions/download-artifact
         with:
