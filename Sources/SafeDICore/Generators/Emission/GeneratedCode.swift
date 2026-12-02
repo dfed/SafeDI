@@ -201,9 +201,16 @@ struct GeneratedCode: Sendable {
 		case .sequence, .lines, .indented, .place, .rootFunction, .sendableFunction, .omittingRootFunctions:
 			break
 		}
-		var writer = GeneratedCodeWriter()
-		writer.write(self)
-		return writer.text
+		// The plan is walked twice, first to count its bytes and then to write them into a string of that capacity, so the
+		// text is allocated once: grown by doubling, as an array of bytes, every mock world freed a run of buffers of a
+		// kilobyte or more while 80 worlds ran at once, and the allocator kept their regions dirty.
+		var counter = GeneratedCodeWriter(output: GeneratedCodeByteCount())
+		counter.write(self)
+		return String(unsafeUninitializedCapacity: counter.output.count) { buffer in
+			var writer = GeneratedCodeWriter(output: GeneratedCodeBytes(buffer: buffer))
+			writer.write(self)
+			return writer.output.count
+		}
 	}
 
 	private enum Storage: Sendable {
@@ -286,11 +293,48 @@ struct PlacePlan: Sendable {
 	}
 }
 
+/// Where a `GeneratedCodeWriter` writes a plan's text: a count of its bytes, or the bytes themselves.
+private protocol GeneratedCodeOutput {
+	/// The number of bytes written.
+	var count: Int { get }
+	/// The last byte written, or `nil` before the first.
+	var lastByte: UInt8? { get }
+	mutating func append(_ run: UnsafeBufferPointer<UInt8>)
+}
+
+/// Counts the bytes of a plan's text, keeping the last, which decides how a line feed after it is written.
+private struct GeneratedCodeByteCount: GeneratedCodeOutput {
+	private(set) var count = 0
+	private(set) var lastByte: UInt8?
+
+	mutating func append(_ run: UnsafeBufferPointer<UInt8>) {
+		count += run.count
+		lastByte = run.last ?? lastByte
+	}
+}
+
+/// Writes the bytes of a plan's text into a buffer `GeneratedCodeByteCount` sized: the same plan writes the same bytes
+/// on each walk, so they fit; a run past the end would be cut rather than written outside the buffer.
+private struct GeneratedCodeBytes: GeneratedCodeOutput {
+	let buffer: UnsafeMutableBufferPointer<UInt8>
+	private(set) var count = 0
+
+	var lastByte: UInt8? {
+		count > 0 ? buffer[count - 1] : nil
+	}
+
+	mutating func append(_ run: UnsafeBufferPointer<UInt8>) {
+		let written = Swift.min(run.count, buffer.count - count)
+		_ = UnsafeMutableBufferPointer(rebasing: buffer[count..<(count + written)]).update(fromContentsOf: run.prefix(written))
+		count += written
+	}
+}
+
 /// Writes a plan's text, keeping for each level around the current piece whether its current line has begun, so each line
 /// is written once, after the indentation of every level around it, and no level's text is written again.
-private struct GeneratedCodeWriter {
-	private static let lineFeed = UInt8(ascii: "\n")
-	private static let carriageReturn = UInt8(ascii: "\r")
+private struct GeneratedCodeWriter<Output: GeneratedCodeOutput> {
+	private static var lineFeed: UInt8 { UInt8(ascii: "\n") }
+	private static var carriageReturn: UInt8 { UInt8(ascii: "\r") }
 
 	/// A level that indents its code's lines.
 	private struct Level {
@@ -313,15 +357,15 @@ private struct GeneratedCodeWriter {
 		case endOfOmission
 	}
 
-	private var bytes = [UInt8]()
+	private(set) var output: Output
 	private var levels = [Level]()
 	/// The indentation of every level, outermost first, so that the indentations a line begins with are one run of it.
 	private var indentations = [UInt8]()
 	/// The names of the root functions the root declares at its top, which are not written where they are reached.
 	private var omittedRootFunctionNames = [Set<String>]()
 
-	var text: String {
-		String(decoding: bytes, as: UTF8.self)
+	init(output: Output) {
+		self.output = output
 	}
 
 	mutating func write(_ code: GeneratedCode) {
@@ -425,20 +469,20 @@ private struct GeneratedCodeWriter {
 		}
 		if outermostBeginning <= level {
 			let start = outermostBeginning == 0 ? 0 : levels[outermostBeginning - 1].indentationEnd
-			bytes.append(contentsOf: indentations[start..<levels[level].indentationEnd])
+			indentations[start..<levels[level].indentationEnd].withUnsafeBufferPointer { output.append($0) }
 		}
-		bytes.append(contentsOf: run)
+		output.append(run)
 	}
 
 	/// Writes a line feed of the text of the level at `level`, or of the plan's text where `level` is negative.
 	private mutating func writeLineFeed(ofLevelAt level: Int) {
 		var level = level
 		// A line feed after a carriage return continues the line, as a line feed of the level around it.
-		while level >= 0, levels[level].lineHasBegun, bytes.last == Self.carriageReturn {
+		while level >= 0, levels[level].lineHasBegun, output.lastByte == Self.carriageReturn {
 			level -= 1
 		}
 		if level < 0 {
-			bytes.append(Self.lineFeed)
+			withUnsafeBytes(of: Self.lineFeed) { output.append($0.bindMemory(to: UInt8.self)) }
 		} else {
 			// A line ends. An empty one is left out.
 			levels[level].lineHasBegun = false
