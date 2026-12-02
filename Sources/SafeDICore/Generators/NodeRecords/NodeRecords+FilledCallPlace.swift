@@ -157,8 +157,8 @@ extension NodeRecords {
 		// dispatcher's declaration reads.
 		var arguments = construction.arguments
 		var argumentValues = [Int: ValuePath]()
-		for (argument, closure) in zip(records.closureArguments, records.builtClosures) {
-			argumentValues[arguments.count] = .spliced([.text(closure.spelled(dispatcherName: records.dispatcherNames[closure.rootDispatcherKey] ?? "", structNames: []))])
+		for (argument, (closure, structNames)) in zip(records.closureArguments, zip(records.builtClosures, records.carriedStructNames)) {
+			argumentValues[arguments.count] = .spliced([.text(closure.spelled(dispatcherName: records.dispatcherNames[closure.rootDispatcherKey] ?? "", structNames: structNames))])
 			arguments.append(PlaceRead(argumentLabel: argument.label, label: argument.label, property: Property(label: argument.label, typeDescription: .void(.tuple)), source: .spelledArgument(argument.label), staysOutsideSendableFunctions: true))
 		}
 		var record = BuiltPlaceRecord(
