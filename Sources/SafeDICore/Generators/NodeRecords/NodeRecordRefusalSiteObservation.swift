@@ -22,11 +22,10 @@
 /// refusal kind apart (`NodeRecordRefusalSiteObservation`). The kinds three of them share (`NodeRecordRefusal`) say what
 /// the records lack; the site says which shape lacks it.
 ///
-/// Two sites of `mockOverrideNotParentField` are not named, since no test meets them and a site's name is a changed line
-/// a test must run: two children of one label under a node other than the root, or not both named apart, and a root
-/// child named apart under a label pinned from above, built ahead of an earlier child
-/// (`NodeRecords.refusalOfNamingApart(_:in:)`, `refusalOfOrderingRootChildren(in:)`). The plan of the refusal lifts
-/// calls them `A3` and `A4`; a refusal there is observed at no site.
+/// One site of `mockOverrideNotParentField` is not named, since no test meets it and a site's name is a changed line a
+/// test must run: two children of one label under a node other than the root, or not both named apart
+/// (`NodeRecords.refusalOfNamingApart(_:in:)`). The plan of the refusal lifts calls it `A3`; a refusal there is observed
+/// at no site.
 public enum NodeRecordRefusalSite: String, Sendable, CaseIterable {
 	/// A child of the mock root, named apart there, that another parent builds too, other than by a call.
 	case childNamedApartBuiltByAnotherParent = "A2"
