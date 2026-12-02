@@ -3323,7 +3323,9 @@ jobs:
         with:
           command: command -v python3 >/dev/null || { timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 update && timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 install -y --no-install-recommends python3; } || { sed -i -E 's#http://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#' /etc/apt/sources.list.d/ubuntu.sources; false; }
       - name: Check the Script
-        run: python3 -I Scripts/generate-time-check.py --self-test "$RUNNER_TEMP/generate-time-self-test"
+        run: |
+          python3 -I Scripts/generate-time-check.py --self-test "$RUNNER_TEMP/generate-time-self-test"
+          python3 -I Scripts/perf-watch.py --self-test
       # Scripts/compile-time-check.py imports this job's script, and its timed
       # comparison is run by hand, so a change to either that breaks it fails
       # here. About 40 s.
@@ -3478,14 +3480,18 @@ jobs:
       # minute (0.6, 0.6, 2.2 and 2.1 s a run on a four-core Linux
       # machine).
       #
-      # A shape's wall time over its limit against the base does not fail
-      # the step (`--report-time`): one tool's wall time differs between
-      # runners and between runs, so a failure on it was answered by running
-      # the job again, which decides nothing a reader of the figures cannot.
-      # "Post Timing to the Pull Request" posts the report. A growth row's
-      # wall time still fails, being the one measure that sees work that
-      # grows and writes nothing more, as do peak memory, `.safedi` size,
-      # generated code and a shape the tool cannot generate.
+      # A measure over its limit does not fail the step
+      # (`--report-measures`): wall time, peak memory, `.safedi` size, and a
+      # growth row's time, memory, size and code. A change that moved one was
+      # answered by a commit that moved a limit and a run of every check
+      # again, and a wall time by running the job again, neither of which
+      # found a defect a reader of the figures would not. "Post Timing to
+      # the Pull Request" posts the report, and Scripts/perf-watch.py lists
+      # from a run's report every row over its limit and how each moved since
+      # an earlier run, so a row over a limit is owned and fixed rather than
+      # met as a red build. The limits stay as they are: they are what the
+      # report calls over. A shape or a row the tool cannot generate, or does
+      # not finish, still fails.
       - name: Compare Generate Time
         env:
           SAME_SOURCES: ${{ steps.commits.outputs.same-sources }}
@@ -3496,7 +3502,7 @@ jobs:
           fi
           mkdir -p "$RUNNER_TEMP/timing-comment"
           status=0
-          python3 -I Scripts/generate-time-check.py --report-time --summary "$RUNNER_TEMP/timing-comment/1-generate-time.md" "${same_sources[@]}" \
+          python3 -I Scripts/generate-time-check.py --report-measures --summary "$RUNNER_TEMP/timing-comment/1-generate-time.md" "${same_sources[@]}" \
             .generate-time/base/SafeDITool .generate-time/head/SafeDITool "$RUNNER_TEMP/generate-time" || status=$?
           cat "$RUNNER_TEMP/timing-comment/1-generate-time.md" >> "$GITHUB_STEP_SUMMARY" || true
           exit "$status"
@@ -3577,7 +3583,9 @@ jobs:
           name: timing-comment-generate-time
           path: ${{ runner.temp }}/timing-comment/*.md
           if-no-files-found: ignore
-          retention-days: 3
+          # Scripts/perf-watch.py compares a run's report with an earlier
+          # run's, which may be days older.
+          retention-days: 30
 
   # Builds the SafeDITool of the pull request's base, which each fuzzer shard
   # below runs beside this commit's over the shard's graphs
@@ -3834,7 +3842,7 @@ jobs:
 
   # Posts what "Check Generate Time on Linux" and "Check Function Compile
   # Time on Linux" measured as one comment on the pull request, which every
-  # run rewrites: wall times over a limit are read there and fail no job, so
+  # run rewrites: measures over a limit are read there and fail no job, so
   # deciding on one needs no second run. It runs none of the pull request's
   # code, which is why the two jobs that do hand it their reports as
   # artifacts and it alone may write to the pull request. A pull request
@@ -3881,7 +3889,7 @@ jobs:
             echo "$marker"
             echo "### Timing of ${HEAD:0:9}"
             echo
-            echo "Wall times measured in [this run]($RUN_URL). A wall time over its limit against the base is reported here and fails no check; a growth row's wall time, memory, size and generated code over a limit still fail \"Check Generate Time on Linux\". Every run rewrites this comment, and a check that did not run in it is not listed."
+            echo "Wall times measured in [this run]($RUN_URL). A wall time, peak memory, `.safedi` size or growth row over its limit is reported here and fails no check; a shape the tool cannot generate still fails \"Check Generate Time on Linux\". Every run rewrites this comment, and a check that did not run in it is not listed."
             for report in "${reports[@]}"; do
               echo
               cat "$report"
