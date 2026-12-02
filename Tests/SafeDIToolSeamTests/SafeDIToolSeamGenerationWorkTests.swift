@@ -523,13 +523,17 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 				dependencies: libraryModule.map { [$0.name] } ?? [],
 			)
 			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				_ = try await executeSafeDIToolMultiModuleTest(
-					modules: (libraryModule.map { [$0] } ?? []) + [feature],
-					integration: .moduleInfo,
-					compileVerification: layerCount == 4 ? .recordingIssues : .skipped,
-					filesToDelete: &filesToDelete,
-				)
+			// No screen's tree holds a place, so each seam's signature would be read from its facts, building no tree: these
+			// tests measure the walks of the trees that seams holding places still build.
+			try await SeamSignatureObservation.$readsEverySignatureFromItsTree.withValue(true) {
+				try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					_ = try await executeSafeDIToolMultiModuleTest(
+						modules: (libraryModule.map { [$0] } ?? []) + [feature],
+						integration: .moduleInfo,
+						compileVerification: layerCount == 4 ? .recordingIssues : .skipped,
+						filesToDelete: &filesToDelete,
+					)
+				}
 			}
 			continuation.finish()
 			let countedSteps: [GenerationWork.Step] = [.collectingBuilderFunctionNames, .findingSeamReceivers, .findingSeamTierOmissions, .judgingSeamTierOmissionsFromPlaces]

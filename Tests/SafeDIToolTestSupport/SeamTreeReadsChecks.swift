@@ -24,8 +24,10 @@ import Testing
 
 /// The oracle of a seam signature read from the per-type facts: on every signature pass of every seam, the fields the
 /// facts of the seam's tree produce must equal what the tree holds (`SeamTreeReadsObservation`), on every test and fuzzer
-/// graph. With a field emptied (`SeamTreeReadsObservation.perturbsFactsField`), `SafeDIToolSeamTreeReadsTests`'
-/// `generate_reportsDifference_whenFactsFieldIsPerturbed` cells fail here.
+/// graph, and where a pass read a seam's signature from the facts alone, building no tree, the signatures `seamRoot` reads
+/// from each must encode alike. With a field emptied (`SeamTreeReadsObservation.perturbsFactsField`),
+/// `SafeDIToolSeamTreeReadsTests`' `generate_reportsDifference_whenFactsFieldIsPerturbed` cells fail here, and its
+/// `generate_reportsSignatureDifference_whenReceiversOfPlacelessSeamsFactsArePerturbed` cells on the signature.
 enum SeamTreeReadsChecks {
 	/// Runs `operation` while comparing the reads of every seam it computes, handing each comparison to
 	/// `enclosingObserver` too, and records an issue for each comparison that holds a difference, also where `operation`
@@ -44,12 +46,38 @@ enum SeamTreeReadsChecks {
 			result = .failure(error)
 		}
 		continuation.finish()
-		for await comparison in comparisons where !comparison.differences.isEmpty {
-			Issue.record(Comment(rawValue: """
-			The facts of \(comparison.seam)’s signature tree differ from the tree:
-			\(comparison.differences.map { "\($0.field): tree \($0.tree), facts \($0.facts)" }.joined(separator: "\n"))
-			"""))
+		for await comparison in comparisons {
+			if !comparison.differences.isEmpty {
+				Issue.record(Comment(rawValue: """
+				The facts of \(comparison.seam)’s signature tree differ from the tree:
+				\(comparison.differences.map { "\($0.field): tree \($0.tree), facts \($0.facts)" }.joined(separator: "\n"))
+				"""))
+			}
+			if let signatures = comparison.signatures, spelling(of: signatures.tree) != spelling(of: signatures.facts) {
+				Issue.record(Comment(rawValue: """
+				The signature of \(comparison.seam) read from its facts differs from the one read from its tree:
+				tree:  \(spelling(of: signatures.tree))
+				facts: \(spelling(of: signatures.facts))
+				"""))
+			}
 		}
 		return try result.get()
+	}
+
+	/// What `seamRoot` read, as the comparison compares it: a signature encoded with sorted keys, as the skipped confirming
+	/// pass's oracle encodes one, `nil` included, or the messages of the diagnostics it threw, at their locations.
+	static func spelling(of outcome: SeamTreeReadsComparison.Signatures.Outcome) -> String {
+		switch outcome {
+		case let .signature(signature):
+			let encoder = JSONEncoder()
+			encoder.outputFormatting = [.sortedKeys]
+			// A signature encodes whatever it holds; an encoding failure is itself a difference worth seeing.
+			guard let data = try? encoder.encode(signature) else { return "(unencodable)" }
+			return String(decoding: data, as: UTF8.self)
+		case let .threw(diagnostics):
+			return "threw " + diagnostics.map { diagnostic in
+				"\(diagnostic.severity.rawValue) at \(diagnostic.location.map { "\($0)" } ?? "no location"): \(diagnostic.message)"
+			}.joined(separator: "; ")
+		}
 	}
 }

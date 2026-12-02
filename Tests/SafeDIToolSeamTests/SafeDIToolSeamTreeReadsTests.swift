@@ -124,6 +124,48 @@ struct SafeDIToolSeamTreeReadsTests: ~Copyable {
 
 	@Test(arguments: MultiModuleIntegration.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsSignatureFromFactsAlone_whenSeamsTreeHoldsNoPlace(integration: MultiModuleIntegration) async throws {
+		// `Screen` and `Panel` hold no place, so every pass reads their signatures from the facts and builds no tree, but the
+		// one this oracle builds beside them; the signatures read from each encode alike.
+		let comparisons = try await observedComparisons(under: integration)
+		#expect(Set(comparisons.map(\.seam)) == ["Panel", "Screen"])
+		for comparison in comparisons {
+			let signatures = try #require(comparison.signatures)
+			#expect(SeamTreeReadsChecks.spelling(of: signatures.tree) == SeamTreeReadsChecks.spelling(of: signatures.facts))
+		}
+	}
+
+	@Test(arguments: MultiModuleIntegration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsSignatureFromTree_whenSeamsTreeHoldsHoleSiteOrCallThatPassesBuilders(integration: MultiModuleIntegration) async throws {
+		// `Inner` builds a hole site, and `Top` calls `Inner`, which passes it a builder: both read their trees.
+		let comparisons = try await observedComparisons(of: Self.holeAndFillModules, under: integration)
+		#expect(Set(comparisons.map(\.seam)) == ["Inner", "Top"])
+		#expect(comparisons.allSatisfy { $0.signatures == nil })
+	}
+
+	@Test(arguments: MultiModuleIntegration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_reportsSignatureDifference_whenReceiversOfPlacelessSeamsFactsArePerturbed(integration: MultiModuleIntegration) async throws {
+		// The harness records an issue for each signature that differs, which is what this test makes happen: emptied, the
+		// facts' receivers give `Screen` no pass-through.
+		var comparisons = [SeamTreeReadsComparison]()
+		try await withKnownIssue {
+			comparisons = try await SeamTreeReadsObservation.$perturbsFactsField.withValue(.receivers) {
+				try await observedComparisons(under: integration)
+			}
+		}
+		let screenComparisons = comparisons.filter { $0.seam == "Screen" }
+		#expect(!screenComparisons.isEmpty)
+		for comparison in screenComparisons {
+			let signatures = try #require(comparison.signatures)
+			#expect(SeamTreeReadsChecks.spelling(of: signatures.tree).contains("\"config\""))
+			#expect(!SeamTreeReadsChecks.spelling(of: signatures.facts).contains("\"config\""))
+		}
+	}
+
+	@Test(arguments: MultiModuleIntegration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_reportsNoDifference_whenSeamsTreeHoldsHoleSiteAndFillOfSeamCall(integration: MultiModuleIntegration) async throws {
 		let comparisons = try await observedComparisons(of: Self.holeAndFillModules, under: integration)
 		#expect(Set(comparisons.map(\.seam)) == ["Inner", "Top"])

@@ -1217,6 +1217,32 @@ extension DependencyTreeGenerator {
 				// a change to the trees of the module's other seams can make it a seam after all.
 				let previousSeamRoot = seamRoots[seam.concreteInstantiable] ?? nil
 				do {
+					// A seam whose tree holds no place is read from its facts alone, and builds no tree: its signature reads of a
+					// tree only what the facts give (`SeamTreeReads`), the holes and builders it reads of a generator being none.
+					if !SeamSignatureObservation.readsEverySignatureFromItsTree, let placelessTree = Self.placelessTree(of: rootScope, declaredTypeNames: declaredTypeNames) {
+						let seamRoot = try Self.seamRootFromFacts(
+							of: seam,
+							rootScope: rootScope,
+							in: construction.signaturePass(over: frozenScopeMap),
+							treeSeamRoot: previousSeamRoot ?? initialSeamRoot(of: seam),
+							proof: proof,
+							instantiables: instantiables,
+							ownScopeEnums: ownScopeEnums,
+							generatesPlainInitializers: seams.generatesPlainDependencyTreeInitializers,
+							declaredTypeNames: declaredTypeNames,
+						)
+						if seamRoot?.signature.settledContent != previousSeamRoot?.signature.settledContent {
+							changed = true
+						}
+						// The facts read nothing of the seam's own root, which the tree reads its parameters from, so a second pass
+						// finds the same signature wherever it calls no seam (the guard `confirmingPassFindsNothingNew` keeps). No
+						// tree is kept for emission, which builds the seam's tree from its final signature.
+						if isFirstPass, maySkipConfirmingPass {
+							skipsConfirmingPass = !placelessTree.callsSeam
+						}
+						seamRoots[seam.concreteInstantiable] = seamRoot
+						continue
+					}
 					let tree = try Self.seamRootGenerator(
 						rootScope: rootScope,
 						in: construction.signaturePass(over: frozenScopeMap),
@@ -1830,6 +1856,97 @@ extension DependencyTreeGenerator {
 		)
 	}
 
+	/// Whether a seam's tree holds no place, read from the scopes `rootScope` reaches: no hole site, no call of another module's
+	/// public mock, and no seam call that passes builders, whose fills and passed-up places a seam's builders reach; nor an
+	/// erased instantiator whose first generic argument building the tree would reject, so that the tree's error is the one
+	/// reported. Then the seam's signature reads no tree (`seamRootFromFacts`): `seamRoot` reads of a generator only the
+	/// holes and builders of its places. `nil` where the tree holds one. Each scope is visited once, in a set that dies with
+	/// the walk.
+	private static func placelessTree(of rootScope: Scope, declaredTypeNames: DeclaredTypeNames) -> PlacelessTree? {
+		var callsSeam = false
+		var visited: Set<ObjectIdentifier> = [ObjectIdentifier(rootScope)]
+		var scopesToVisit = [rootScope]
+		while let scope = scopesToVisit.popLast() {
+			// A seam call that passes no builder holds no place: its builders reach none (`SeamCall.holes`).
+			guard scope.publicMockCall == nil, scope.seamCall?.holes.isEmpty ?? true, scope.holeArguments.isEmpty else { return nil }
+			callsSeam = callsSeam || scope.seamCall != nil
+			for propertyToGenerate in scope.propertiesToGenerate {
+				switch propertyToGenerate {
+				case let .instantiated(property, childScope, _):
+					guard property.firstGenericMatchesForwardedProperties(of: childScope.instantiable, declaringModuleNames: [], declaredTypeNames: declaredTypeNames) else { return nil }
+					if visited.insert(ObjectIdentifier(childScope)).inserted {
+						scopesToVisit.append(childScope)
+					}
+				case .hole:
+					return nil
+				case .aliased:
+					continue
+				}
+			}
+		}
+		return PlacelessTree(callsSeam: callsSeam)
+	}
+
+	/// A seam's tree that holds no place (`placelessTree(of:declaredTypeNames:)`).
+	private struct PlacelessTree {
+		/// Whether the tree calls a seam, which keeps a component's confirming pass (`confirmingPassFindsNothingNew`'s guard).
+		let callsSeam: Bool
+	}
+
+	/// `seam`'s root, read from the facts of its tree rooted at `rootScope` in `world`, a tree that holds no place
+	/// (`placelessTree(of:declaredTypeNames:)`), building no tree. Where a test compares the facts with the tree
+	/// (`SeamTreeReadsObservation.comparesFacts`), the tree is built beside them from `treeSeamRoot`, as the pass would have
+	/// built it, and the comparison holds both reads and the signatures `seamRoot` reads from each.
+	private static func seamRootFromFacts(
+		of seam: Instantiable,
+		rootScope: Scope,
+		in world: SeamTreeWorld,
+		treeSeamRoot: ScopeGenerator.SeamRoot,
+		proof: TypeAccessProof,
+		instantiables: [TypeDescription: Instantiable],
+		ownScopeEnums: [SeamSignature.ScopeEnum.Key: SeamSignature.ScopeEnum],
+		generatesPlainInitializers: Bool,
+		declaredTypeNames: DeclaredTypeNames,
+	) throws -> ScopeGenerator.SeamRoot? {
+		let (table, record) = world.frozenScopeMap.freezing(rootScope: rootScope)
+		let constructionScope = ConstructionScope(table: table, record: record)
+		let graph = TypeFactsGraph(root: constructionScope, forMockGeneration: false)
+		let reads = SeamTreeReads(facts: graph, instantiables: instantiables, workObserver: GenerationWork.observer)
+		func signature(reading reads: SeamTreeReads, generator: ScopeGenerator?, rootScope: ConstructionScope) -> Result<ScopeGenerator.SeamRoot?, any Error> {
+			Result {
+				try seamRoot(of: seam, reads: reads, generator: generator, rootScope: rootScope, proof: proof, instantiables: instantiables, ownScopeEnums: ownScopeEnums, generatesPlainInitializers: generatesPlainInitializers, declaredTypeNames: declaredTypeNames)
+			}
+		}
+		let fromFacts = signature(reading: reads, generator: nil, rootScope: constructionScope)
+		if let observer = SeamTreeReadsObservation.comparesFacts {
+			// The tree, and the reads and signature of it, are made only for a test, so they count no work of the run's.
+			try GenerationWork.$observer.withValue(nil) {
+				func outcome(_ result: Result<ScopeGenerator.SeamRoot?, any Error>) -> SeamTreeReadsComparison.Signatures.Outcome {
+					switch result {
+					case let .success(seamRoot):
+						.signature(StoredSeamSignature(seamType: seam.concreteInstantiable, signature: seamRoot?.signature))
+					case let .failure(error):
+						.threw((error as? any SourceLocatedError)?.sourceDiagnostics ?? [])
+					}
+				}
+				let tree = try seamRootGenerator(rootScope: rootScope, in: world, seamRoot: treeSeamRoot, declaredTypeNames: declaredTypeNames)
+				let treeReads = SeamTreeReads(tree: tree.generator, of: seam, instantiables: instantiables)
+				let comparedFromFacts = SeamTreeReadsObservation.perturbsFactsField.map { signature(reading: reads.emptying($0), generator: nil, rootScope: constructionScope) } ?? fromFacts
+				observer(comparison(
+					of: seam,
+					treeReads: treeReads,
+					factsReads: reads,
+					drawnFills: drawnFillKeys(of: tree.generator, world: graph),
+					signatures: SeamTreeReadsComparison.Signatures(
+						tree: outcome(signature(reading: treeReads, generator: tree.generator, rootScope: tree.rootScope)),
+						facts: outcome(comparedFromFacts),
+					),
+				))
+			}
+		}
+		return try fromFacts.get()
+	}
+
 	/// What a seam's root is handed (`seamRootGenerator`): its parameters, as the nearest declarations of their labels, and
 	/// the instances of `LazilyInstantiated` properties among them, a deferred parameter's memo included; and, for the
 	/// seam's node records, the labels of those held in a wrapper that is not `Sendable`.
@@ -2231,7 +2348,8 @@ extension DependencyTreeGenerator {
 	}
 
 	/// What `seam`'s root generator emits, read from `reads`, what its tree holds for its parameters, builder function names
-	/// and escaping types, and from `generator`, the generator of its tree, for its holes and builders: its signature, with the
+	/// and escaping types, and from `generator`, the generator of its tree, for its holes and builders, or `nil` for a tree
+	/// that holds no place, whose signature is read from its facts alone (`seamRootFromFacts`): its signature, with the
 	/// seam's own `@Received` and `@Forwarded` properties first, in declaration order, then the pass-throughs in label
 	/// order – each form of a label the tree receives that no parameter provides, as `formsProvided(by:)` decides:
 	/// a required non-optional wrapper provides every by-value form and the optional form of its kind, a by-value
@@ -2241,7 +2359,7 @@ extension DependencyTreeGenerator {
 	///   them: what `shapedBuilders` reads an enum the seam's builders reach from, never a copy another seam carries.
 	/// - Parameter generatesPlainInitializers: Whether the seam's tiers have plain initializers, which a hand-written
 	///   initializer callable with their labels would collide with: the module's `SeamResolution.generatesPlainDependencyTreeInitializers`.
-	private static func seamRoot(of seam: Instantiable, reads: SeamTreeReads, generator: ScopeGenerator, rootScope: ConstructionScope? = nil, proof: TypeAccessProof, instantiables: [TypeDescription: Instantiable], ownScopeEnums: [SeamSignature.ScopeEnum.Key: SeamSignature.ScopeEnum], generatesPlainInitializers: Bool, declaredTypeNames: DeclaredTypeNames) throws -> ScopeGenerator.SeamRoot? {
+	private static func seamRoot(of seam: Instantiable, reads: SeamTreeReads, generator: ScopeGenerator?, rootScope: ConstructionScope? = nil, proof: TypeAccessProof, instantiables: [TypeDescription: Instantiable], ownScopeEnums: [SeamSignature.ScopeEnum.Key: SeamSignature.ScopeEnum], generatesPlainInitializers: Bool, declaredTypeNames: DeclaredTypeNames) throws -> ScopeGenerator.SeamRoot? {
 		let ownParameters = ownParameters(of: seam, proof: proof)
 		// The seam's own properties are parameters as declared, and provide forms as any parameter does.
 		var ownLabels = Set<String>()
@@ -2440,7 +2558,7 @@ extension DependencyTreeGenerator {
 		// saves only once it replaces the tree's. The facts world is the root's own until the seam world reads the module's
 		// set. It is handed to `holes(of:)`, never stored: the readers of a signature's places read the walk's graph, whose
 		// cases carry the additions the facts do not give yet.
-		let factsView: SeamFactsView? = if SeamPlaceLevels.observer != nil, generator.containsBuildSite || generator.passesUpBuilder, let rootScope {
+		let factsView: SeamFactsView? = if SeamPlaceLevels.observer != nil, let generator, generator.containsBuildSite || generator.passesUpBuilder, let rootScope {
 			// The work of building it is no run's, so the tests that count a run's work count none of it.
 			GenerationWork.$observer.withValue(nil) {
 				SeamFactsView(ofSeamWorld: TypeFactsGraph(root: rootScope, forMockGeneration: false))
@@ -2453,24 +2571,33 @@ extension DependencyTreeGenerator {
 				SeamPlacesDrafts(world: factsView.world).assembledPlaces(parameters: parameters, access: SeamPlacesFieldAccess(proof: proof, seam: seam, instantiables: instantiables))
 			}
 		}
-		var holesAndPlaces = Self.holes(of: seam, generator: generator, parameters: parameters, assembledPlaces: assembledPlaces, factsView: factsView, proof: proof, instantiables: instantiables)
+		// A seam whose signature is read from its facts (`placelessTree(of:declaredTypeNames:)`) has no tree, and holds no place.
+		var holesAndPlaces = if let generator {
+			Self.holes(of: seam, generator: generator, parameters: parameters, assembledPlaces: assembledPlaces, factsView: factsView, proof: proof, instantiables: instantiables)
+		} else {
+			HolesAndPlaces()
+		}
 		// Where a test turns the switch on, the place graph is the one the facts drafts assemble, presented as outside the
 		// observation: the laps of a place are one case, which reads what differs between them through the cycle parameter.
 		if let (places, caseIndexBySite) = holesAndPlaces.assembledBesideWalk {
 			holesAndPlaces.places = places
 			holesAndPlaces.caseIndexBySite = caseIndexBySite
 		}
-		let shapedBuilders = Self.shapedBuilders(
-			of: seam,
-			generator: generator,
-			holesAndPlaces: holesAndPlaces,
-			parameters: parameters,
-			treeFunctionNames: reads.builderFunctionNames(includingHoleSites: false),
-			proof: proof,
-			instantiables: instantiables,
-			ownScopeEnums: ownScopeEnums,
-			factsView: factsView,
-		)
+		let shapedBuilders = if let generator {
+			Self.shapedBuilders(
+				of: seam,
+				generator: generator,
+				holesAndPlaces: holesAndPlaces,
+				parameters: parameters,
+				treeFunctionNames: reads.builderFunctionNames(includingHoleSites: false),
+				proof: proof,
+				instantiables: instantiables,
+				ownScopeEnums: ownScopeEnums,
+				factsView: factsView,
+			)
+		} else {
+			ShapedBuilders(holes: [], builders: [], scopeEnums: [], builderBySite: [:])
+		}
 		holesAndPlaces.handOnObservedPlaceLevels(with: shapedBuilders, isPublicMock: false)
 		let holes = shapedBuilders.holes
 		let tiers = Self.tiers(of: seam, parameters: parameters)
@@ -2800,6 +2927,10 @@ public enum SeamSignatureObservation {
 	@TaskLocal public static var width: Int?
 	/// Called, when set, for each level of a module's seam components, in level order, with how many tasks settle it.
 	@TaskLocal public static var observesLevels: TaskLocalFunction<@Sendable (SeamSignatureLevel) -> Void>?
+
+	/// When set, every seam's signature is read from its tree, as a seam's whose tree holds a place is, so that a test
+	/// measures the walks of a seam's tree (`GenerationWork`) on trees that hold none.
+	@TaskLocal public static var readsEverySignatureFromItsTree = false
 }
 
 /// One level of a module's seam components, as `seamSignatures` settles it.
