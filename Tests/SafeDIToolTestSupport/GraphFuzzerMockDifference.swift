@@ -96,7 +96,7 @@ struct GraphFuzzerMockDifference: Sendable {
 			let collector = MockMethodCollector(viewMode: .sourceAccurate)
 			collector.walk(file)
 			var rendering = Rendering(fields: fields, droppedFields: droppedFields, mockMethods: collector, sortsParametersAndFields: sorted, breaksLabelTiesByText: renaming?.changesOrderOfTypeNames == true, movableLists: movableLists)
-			rendering.functionsEnteredOnlyWithNewConfigurations = rendering.functionsEnteredOnlyWithNewConfigurations(in: file)
+			(rendering.functionsHandedOnlyNewConfigurations, rendering.functionsEnteredOnlyWithNewConfigurations) = rendering.functionsEnteredOnlyWithNewConfigurations(in: file)
 			return GraphFuzzerExtensionOrder.sortingExtensionsWithinTheirPlaces(in: rendering.text(of: Syntax(file), in: Rendering.Scope()))
 		}
 		let sortsParametersAndFields = renaming.map { $0.reversesLabels || $0.changesOrderOfTypeNames } ?? false
@@ -474,6 +474,9 @@ private struct Rendering {
 	/// each dropped field reads as a new configuration, and that a dropped field reaches
 	/// (`functionsEnteredOnlyWithNewConfigurations(in:)`).
 	var functionsEnteredOnlyWithNewConfigurations = Set<String>()
+	/// The functions of a mock laid out from node records that no configuration able to set an override reaches once each
+	/// dropped field reads as a new configuration, whether or not a dropped field reaches them.
+	var functionsHandedOnlyNewConfigurations = Set<String>()
 
 	func text(of node: Syntax, in outerScope: Scope) -> String {
 		let scope = innerScope(of: node, in: outerScope)
@@ -662,9 +665,13 @@ private struct Rendering {
 			          read.endsIn(label == mockOverridesParameterName ? nil : label)
 			{
 				label == Self.overrideBuilderName ? Place(text: "\(label): nil", sortedAs: nil) : nil
-			} else if argument.label == nil, handsConfigurationToEnteredPlaces(list), let field = droppedFieldOfHandedConfiguration(readBy: argument.expression) {
-				// The other outcome's configuration has no such field, so its function hands the places a new configuration
-				// of the field's type.
+			} else if argument.label?.text == Self.overrideBuilderName, readsOverrideNoConfigurationReaches(argument.expression) {
+				// A public mock's construction is handed its override, which the other outcome, whose function has no
+				// configuration to read it from, hands as `nil`.
+				Place(text: "\(Self.overrideBuilderName): nil", sortedAs: nil)
+			} else if argument.label == nil, handsConfigurationToEnteredPlaces(list), let field = droppedFieldOfHandedConfiguration(readBy: argument.expression) ?? fieldOfConfigurationNoneReaches(readBy: argument.expression) {
+				// The other outcome's configuration has no such field, or its function no configuration to read it from, so
+				// its function hands the places a new configuration of the field's type.
 				Place(text: "\(field.type)()", sortedAs: nil)
 			} else {
 				Place(text: elementText(of: argument, in: scope, omittingTrailingComma: argument.trailingComma), sortedAs: nameSortedBy(argument: argument, of: list, in: scope).map { ($0, .argumentsOfNarrowerTier) })
@@ -723,7 +730,7 @@ private struct Rendering {
 	func leftOutEntryOfDroppedField(_ call: FunctionCallExprSyntax) -> (slot: String, field: GraphFuzzerMockDifference.ConfigurationField, entersNearestOfType: Bool)? {
 		let arguments = Array(call.arguments)
 		// A call may also enter the nearest place of its type, `nearestOfType: true`, which both outcomes pass.
-		let entersNearestOfType = arguments.count == 3 && arguments[2].label?.text == Self.nearestOfTypeArgumentLabel && arguments[2].expression.trimmedDescription == "true"
+		let entersNearestOfType = Self.entersNearestOfType(call.arguments)
 		guard let callee = call.calledExpression.as(MemberAccessExprSyntax.self),
 		      callee.base?.as(DeclReferenceExprSyntax.self)?.baseName.text == Self.enteredPlacesParameterName,
 		      callee.declName.baseName.text == Self.enteringFunctionName,
@@ -734,6 +741,13 @@ private struct Rendering {
 		      let field = droppedFieldHandedWhereNotLeftOut(by: arguments[1].expression)
 		else { return nil }
 		return (arguments[0].expression.trimmedDescription, field, entersNearestOfType)
+	}
+
+	/// Whether `arguments`, those of `__safeDI_entered.entering`, enter the nearest place of its type: a slot, the handed
+	/// configuration and `nearestOfType: true`.
+	private static func entersNearestOfType(_ arguments: LabeledExprListSyntax) -> Bool {
+		let arguments = Array(arguments)
+		return arguments.count == 3 && arguments[2].label?.text == nearestOfTypeArgumentLabel && arguments[2].expression.trimmedDescription == "true"
 	}
 
 	/// Whether the mock method around `position` may leave a place out: its own places entered declare `leavingOut`
@@ -886,22 +900,55 @@ private struct Rendering {
 	/// configuration reaches that function's node, so its function builds the node with no override to read
 	/// (`MockEnteredSlots.hasConfigurationByDeclaration`); here every configuration it is handed is a new one, whose
 	/// builder is `nil`, so what the `if` discards is only an override that is never set, and both build the same value.
+	/// The same holds for the override of a child the function builds with no configuration of its own, a field of the
+	/// handed configuration (`if let safeDIBuilder = __safeDI_entered.configuration.<label> { … } else { … }`), whose
+	/// value in a new configuration is `nil` too, in any function handed only new configurations
+	/// (`functionsHandedOnlyNewConfigurations`): which of those a dropped field reaches differs between the outcomes where
+	/// the other's dropped field is on another path, and each reads as the generator writes a node with no configuration.
 	/// This goes, with the rest of a dropped field's forgiveness, once `computeCycleEdges` no longer follows names.
 	private func elseStatementsOfOverrideNoConfigurationReaches(_ expression: IfExprSyntax) -> CodeBlockItemListSyntax? {
 		guard expression.conditions.count == 1,
 		      case let .optionalBinding(condition) = expression.conditions.first?.condition,
 		      condition.pattern.as(IdentifierPatternSyntax.self)?.identifier.text == Self.overrideBuilderName,
 		      let read = condition.initializer?.value.as(MemberAccessExprSyntax.self),
-		      read.declName.baseName.text == Self.overrideBuilderName,
 		      Self.isHandedConfiguration(read.base),
 		      case let .codeBlock(elseBody) = expression.elseBody,
-		      let function = Self.functionReturning(expression),
-		      functionsEnteredOnlyWithNewConfigurations.contains(function.name.text),
 		      let call = onlyCall(in: expression.body.statements),
-		      let construction = onlyCall(in: elseBody.statements),
-		      callsBuilderAs(call, construction: construction, namedByAStructNode: true)
+		      let construction = onlyCall(in: elseBody.statements)
+		else { return nil }
+		let readsOwnOverride = read.declName.baseName.text == Self.overrideBuilderName
+		let function = readsOwnOverride ? Self.functionReturning(expression)?.name.text : Self.functionTakingEnteredPlaces(around: Syntax(expression))
+		guard let function,
+		      (readsOwnOverride ? functionsEnteredOnlyWithNewConfigurations : functionsHandedOnlyNewConfigurations).contains(function),
+		      callsBuilderAs(call, construction: construction, namedByAStructNode: readsOwnOverride)
 		else { return nil }
 		return elseBody.statements
+	}
+
+	/// The field `expression` reads, when it is `__safeDI_entered.configuration.<label>` in a function that no configuration
+	/// able to set an override reaches, whether or not a dropped field reaches it (`functionsHandedOnlyNewConfigurations`):
+	/// the field of a new configuration, whose own default is a new configuration of the field's type. A function the
+	/// generator gives no configuration hands that, where in the other outcome a configuration reaches it.
+	private func fieldOfConfigurationNoneReaches(readBy expression: ExprSyntax) -> GraphFuzzerMockDifference.ConfigurationField? {
+		guard let read = expression.as(MemberAccessExprSyntax.self),
+		      Self.isHandedConfiguration(read.base),
+		      let function = Self.functionTakingEnteredPlaces(around: Syntax(expression)),
+		      functionsHandedOnlyNewConfigurations.contains(function),
+		      let owner = configurationHandedToFunction(around: Syntax(expression))
+		else { return nil }
+		return fields[owner]?[read.declName.baseName.text]
+	}
+
+	/// Whether `expression` is `__safeDI_entered.configuration.safeDIBuilder` in a function that no configuration able to
+	/// set an override reaches, whether or not a dropped field reaches it (`functionsHandedOnlyNewConfigurations`), where it
+	/// is always `nil`.
+	private func readsOverrideNoConfigurationReaches(_ expression: ExprSyntax) -> Bool {
+		guard let read = expression.as(MemberAccessExprSyntax.self),
+		      read.declName.baseName.text == Self.overrideBuilderName,
+		      Self.isHandedConfiguration(read.base),
+		      let function = Self.functionTakingEnteredPlaces(around: Syntax(expression))
+		else { return false }
+		return functionsHandedOnlyNewConfigurations.contains(function)
 	}
 
 	/// Whether `expression` is `__safeDI_entered.configuration`, the configuration a function is handed with the places
@@ -936,9 +983,15 @@ private struct Rendering {
 	/// could set an override, once each dropped field reads as a new configuration: every call hands
 	/// `__safeDI_entered.entering` a new configuration of the function's type, a dropped field of that type, or a field
 	/// of the configuration handed to a function that is itself one of these; and a dropped field reaches the function,
-	/// directly or through such a function. In the other outcome no field reaches its node, and so no configuration.
+	/// directly or through such a function, or reaches another function of its configuration. In the other outcome no field
+	/// reaches its node, and so no configuration.
+	/// A call that enters the nearest place of its type (`nearestOfType: true`) takes that place's configuration where
+	/// there is one, which a call of a function of that configuration entered: it hands only a new configuration where
+	/// every function of that configuration is one of these, as the generator gives a node no configuration where no
+	/// node of its configuration has one (`MockEnteredSlots.hasConfigurationByDeclaration`).
 	/// A function declared twice with different configurations, called any other way, or referred to uncalled is not one.
-	func functionsEnteredOnlyWithNewConfigurations(in file: SourceFileSyntax) -> Set<String> {
+	/// Returns the functions handed only new configurations so, and of them those a dropped field reaches.
+	func functionsEnteredOnlyWithNewConfigurations(in file: SourceFileSyntax) -> (handedOnlyNewConfigurations: Set<String>, reachedByDroppedField: Set<String>) {
 		let collector = EnteredFunctionCollector(viewMode: .sourceAccurate)
 		collector.walk(file)
 		var candidates = Set(collector.configurationsByFunction.keys)
@@ -949,6 +1002,8 @@ private struct Rendering {
 		var handsDroppedField = Set<String>()
 		// The functions whose handed configuration each candidate is handed a field of.
 		var handedFieldsOfFunctions = [String: Set<String>]()
+		// The candidates a call enters as the nearest place of their type.
+		var enteredAsNearestOfType = Set<String>()
 		for call in collector.calls {
 			guard let name = call.calledExpression.as(DeclReferenceExprSyntax.self)?.baseName.text,
 			      let configuration = collector.configurationsByFunction[name]?.first
@@ -957,13 +1012,14 @@ private struct Rendering {
 			      let callee = handed.calledExpression.as(MemberAccessExprSyntax.self),
 			      Self.isEnteredPlaces(callee.base),
 			      callee.declName.baseName.text == Self.enteringFunctionName,
-			      // A call that enters the nearest place of its type takes that place's configuration where there is one,
-			      // which may set an override, whatever configuration it hands.
-			      handed.arguments.count == 2,
+			      handed.arguments.count == 2 || Self.entersNearestOfType(handed.arguments),
 			      let handedConfiguration = handed.arguments.dropFirst().first, handedConfiguration.label == nil
 			else {
 				candidates.remove(name)
 				continue
+			}
+			if handed.arguments.count == 3 {
+				enteredAsNearestOfType.insert(name)
 			}
 			if let field = droppedFieldOfHandedConfiguration(readBy: handedConfiguration.expression) ?? leftOutEntryOfDroppedField(handed)?.field, field.type == configuration {
 				handsDroppedField.insert(name)
@@ -975,26 +1031,38 @@ private struct Rendering {
 				candidates.remove(name)
 			}
 		}
-		// A candidate handed a field of a function that is not one is not one either.
+		// A candidate handed a field of a function that is not one is not one either, nor is one entered as the nearest
+		// place of its type where a function of its configuration is not one: that function's place may be the nearest.
+		var functionsByConfiguration = [String: Set<String>]()
+		for (name, configurations) in collector.configurationsByFunction {
+			for configuration in configurations {
+				functionsByConfiguration[configuration, default: []].insert(name)
+			}
+		}
 		var changed = true
 		while changed {
 			changed = false
-			for name in candidates where !(handedFieldsOfFunctions[name] ?? []).isSubset(of: candidates) {
+			for name in candidates where !(handedFieldsOfFunctions[name] ?? []).isSubset(of: candidates)
+				|| (enteredAsNearestOfType.contains(name) && !(collector.configurationsByFunction[name] ?? []).allSatisfy { functionsByConfiguration[$0, default: []].isSubset(of: candidates) })
+			{
 				candidates.remove(name)
 				changed = true
 			}
 		}
-		// Of those, the ones a dropped field reaches.
+		// Of those, the ones a dropped field reaches, and the others of a configuration one of them has: the generator gives
+		// each node of a configuration one where any node of it has one.
 		var reached = handsDroppedField.intersection(candidates)
 		changed = true
 		while changed {
 			changed = false
-			for name in candidates.subtracting(reached) where !(handedFieldsOfFunctions[name] ?? []).isDisjoint(with: reached) {
+			for name in candidates.subtracting(reached) where !(handedFieldsOfFunctions[name] ?? []).isDisjoint(with: reached)
+				|| (collector.configurationsByFunction[name] ?? []).contains(where: { !functionsByConfiguration[$0, default: []].isDisjoint(with: reached) })
+			{
 				reached.insert(name)
 				changed = true
 			}
 		}
-		return reached
+		return (candidates, reached)
 	}
 
 	/// The name of the nearest function around `position` that takes the places entered.
