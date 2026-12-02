@@ -194,31 +194,38 @@ final class MockWorldParents {
 		// through parents of one type, which one function holds, where one sees the label only hidden and another sees it,
 		// are refused (`OnlyIfAvailableAnswers.isHidden(atOneCallOf:_:)`).
 		var seenByParentType = [TypeDescription: [OnlyIfAvailableAnswers.Binding]]()
-		for step in walkSteps(beneath: node) {
-			let (graph, parent) = graphAndDeclaration(of: step.parent)
-			let parentType = graph.scope(of: parent).instantiable.concreteInstantiable
-			for parentSeen in table[NodeLabel(node: step.parent, label: label)] ?? [] {
-				let seen = seenByCall(at: step, label: label, parentSeen: parentSeen)
-				guard !seen.isEmpty else { continue }
-				guard let first = seenByParentType[parentType] else {
-					seenByParentType[parentType] = seen
+		// Either refusal answers apart, in one catch. No test nor corpus graph makes the fold below throw: in a mock's world a
+		// call sees its caller's children built before it, or the one declaration they hide (`OnlyIfAvailableAnswers`'
+		// `nearestBindings`, NodeRecords+OnlyIfAvailable.swift:514, which keeps no `Instantiator` built later there), all available, so two calls' declarations differ
+		// only in a declaration one of them lacks, which merges unless it is held lazily, and the table shares no reader only
+		// if available of a label declared lazily (`MockWorldsTable.exclusions(of:nodesByComponent:worldRoots:)`, MockWorldsTable.swift:176). The fixtures
+		// tried, `Panel` forwarded the label beside `Dock` building it after, or building the reader inside it, merge or build
+		// both worlds whole.
+		do {
+			for step in walkSteps(beneath: node) {
+				let (graph, parent) = graphAndDeclaration(of: step.parent)
+				let parentType = graph.scope(of: parent).instantiable.concreteInstantiable
+				for parentSeen in table[NodeLabel(node: step.parent, label: label)] ?? [] {
+					let seen = seenByCall(at: step, label: label, parentSeen: parentSeen)
+					guard !seen.isEmpty else { continue }
+					guard let first = seenByParentType[parentType] else {
+						seenByParentType[parentType] = seen
+						continue
+					}
+					guard !OnlyIfAvailableAnswers.isHidden(atOneCallOf: first, seen) else { throw NodeRecordRefusal.onlyIfAvailableAnsweredApart }
+				}
+			}
+			for seen in seenByEveryCall where !seen.isEmpty {
+				guard let existing = merged else {
+					merged = seen
 					continue
 				}
-				guard !OnlyIfAvailableAnswers.isHidden(atOneCallOf: first, seen) else { return true }
-			}
-		}
-		for seen in seenByEveryCall where !seen.isEmpty {
-			guard let existing = merged else {
-				merged = seen
-				continue
-			}
-			do {
 				merged = try OnlyIfAvailableAnswers.bindings(merging: existing, with: seen, isMockWorld: true)
-			} catch {
-				return true
 			}
+			return false
+		} catch {
+			return true
 		}
-		return false
 	}
 
 	/// What each call by which the world reaches `node` sees of `label`, as `OnlyIfAvailableAnswers` finds what a variant's

@@ -47,39 +47,66 @@ struct TypeFactsDeclaration: Hashable, Sendable {
 	}
 
 	init(scope: ConstructionScope, property: Property?, propertyID: PropertyID?, erasedToConcreteExistential: Bool, isFill: Bool) {
-		self.scope = scope
-		self.property = property
-		self.propertyID = propertyID
-		alias = nil
-		isOnlyIfAvailableAlias = false
+		payload = Payload(scope: scope, property: property, propertyID: propertyID, alias: nil, isOnlyIfAvailableAlias: false)
 		key = Key(record: ObjectIdentifier(scope.identity), property: propertyID?.raw ?? -1, erasedToConcreteExistential: erasedToConcreteExistential, isFill: isFill, leaf: .none, leafIndex: -1)
 	}
 
 	/// A leaf `scope` declares: an alias of `fulfillingProperty`, or a hole where that is `nil`.
 	init(leafOf scope: ConstructionScope, property: Property, at index: Int, erasedToConcreteExistential: Bool, aliasOf fulfillingProperty: Property?, onlyIfAvailable: Bool) {
-		self.scope = scope
-		self.property = property
-		propertyID = nil
-		alias = fulfillingProperty.map { Alias(property: property, fulfillingProperty: $0) }
-		isOnlyIfAvailableAlias = onlyIfAvailable
+		payload = Payload(scope: scope, property: property, propertyID: nil, alias: fulfillingProperty.map { Alias(property: property, fulfillingProperty: $0) }, isOnlyIfAvailableAlias: onlyIfAvailable)
 		key = Key(record: ObjectIdentifier(scope.identity), property: -1, erasedToConcreteExistential: erasedToConcreteExistential, isFill: false, leaf: fulfillingProperty == nil ? .hole : .alias, leafIndex: Int32(index))
 	}
 
 	let key: Key
 	/// The scope built, or the scope that declares a leaf, which only the graph's build and text read.
-	let scope: ConstructionScope
+	var scope: ConstructionScope {
+		payload.scope
+	}
+
 	/// The property built, `nil` for a world's root, which only the graph's build and text read.
-	let property: Property?
+	var property: Property? {
+		payload.property
+	}
+
 	/// The run's ID of the property built, `nil` for a world's root and a leaf, whose property the world reads by value.
-	let propertyID: PropertyID?
+	var propertyID: PropertyID? {
+		payload.propertyID
+	}
+
 	/// For an alias, its own property and the property it is fulfilled by.
-	let alias: Alias?
+	var alias: Alias? {
+		payload.alias
+	}
+
 	/// For an alias, the property it is fulfilled by.
 	var aliasFulfillingProperty: Property? {
 		alias?.fulfillingProperty
 	}
 
-	let isOnlyIfAvailableAlias: Bool
+	var isOnlyIfAvailableAlias: Bool {
+		payload.isOnlyIfAvailableAlias
+	}
+
+	/// What the declaration builds beside its key, held once behind a reference: a world's graph, and each walk of it,
+	/// holds a declaration per node, and a copy of the payload in each would cost every copy of the node its size.
+	/// Nothing compares it, since a declaration's identity is its key; it lives as long as the last node that holds it.
+	private final class Payload: Sendable {
+		init(scope: ConstructionScope, property: Property?, propertyID: PropertyID?, alias: Alias?, isOnlyIfAvailableAlias: Bool) {
+			self.scope = scope
+			self.property = property
+			self.propertyID = propertyID
+			self.alias = alias
+			self.isOnlyIfAvailableAlias = isOnlyIfAvailableAlias
+		}
+
+		let scope: ConstructionScope
+		let property: Property?
+		let propertyID: PropertyID?
+		let alias: Alias?
+		let isOnlyIfAvailableAlias: Bool
+	}
+
+	private let payload: Payload
 
 	/// An alias leaf's two properties, which every alias has.
 	struct Alias {
