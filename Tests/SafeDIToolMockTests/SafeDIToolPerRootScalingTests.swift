@@ -83,7 +83,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"foldingFillSendability": 36, // fill sendability folded per world, until the content split
 			"givingWorldIDs": 36, // IDs given per world, until module-wide IDs
 			"hashingWorldValues": 234, // world values hashed per world, until the content split
-			"holdingReadColumns": 135, // read columns each world owns, until mock roots' worlds are built on the module's set (facts core)
+			"holdingReadColumns": 135, // read columns each world owns, until mock roots' worlds are built on the module's set
 			"holdingWorldFacts": 729, // variants, outcomes and answers held per world, until they are made once per module
 			"makingModulePropertyFacts": 18, // a mock world built off the module's set makes its properties' facts again, until mock worlds number on the module set (facts core, part 1)
 			"sizingWorldFoldColumns": 45, // fold columns per mock world, until mock worlds number on the module set
@@ -134,7 +134,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"foldingFillSendability": 36, // fill sendability folded per world, until the content split
 			"givingWorldIDs": 45, // IDs given per world, until module-wide IDs
 			"hashingWorldValues": 243, // world values hashed per world, until the content split
-			"holdingReadColumns": 135, // read columns each world owns, until mock roots' worlds are built on the module's set (facts core)
+			"holdingReadColumns": 135, // read columns each world owns, until mock roots' worlds are built on the module's set
 			"holdingWorldFacts": 738, // variants, outcomes and answers held per world, until they are made once per module
 			"makingModulePropertyFacts": 18, // a mock world built off the module's set makes its properties' facts again, until mock worlds number on the module set (facts core, part 1)
 			"sizingWorldFoldColumns": 45, // fold columns per mock world, until mock worlds number on the module set
