@@ -300,64 +300,64 @@ struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 		let (_, sites) = try await NodeRecordRefusalSiteChecks.layingOutMockRoots(recordsFilledCalls: true, filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolMultiModuleTest(
 				modules: [
-				ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["F.swift": """
-				import SafeDI
+					ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["F.swift": """
+					import SafeDI
 
-				public protocol Api: Sendable {}
+					public protocol Api: Sendable {}
 
-				@Instantiable(generateMock: .public)
-				public struct F: Instantiable, Sendable {
-				    init(api: any Api) {
-				        self.api = api
-				    }
+					@Instantiable(generateMock: .public)
+					public struct F: Instantiable, Sendable {
+					    init(api: any Api) {
+					        self.api = api
+					    }
 
-				    @Instantiated public let api: any Api
-				}
-				"""]),
-				ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Roots.swift": """
-				import Feed
-				import SafeDI
+					    @Instantiated public let api: any Api
+					}
+					"""]),
+					ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Roots.swift": """
+					import Feed
+					import SafeDI
 
-				@Instantiable(fulfillingAdditionalTypes: [Api.self])
-				public struct Live: Api, Instantiable, Sendable {
-				    public init() {}
-				}
+					@Instantiable(fulfillingAdditionalTypes: [Api.self])
+					public struct Live: Api, Instantiable, Sendable {
+					    public init() {}
+					}
 
-				@Instantiable
-				public struct Hub: Instantiable, Sendable {
-				    public init(f: F) {
-				        self.f = f
-				    }
+					@Instantiable
+					public struct Hub: Instantiable, Sendable {
+					    public init(f: F) {
+					        self.f = f
+					    }
 
-				    @Instantiated public let f: F
-				}
+					    @Instantiated public let f: F
+					}
 
-				@Instantiable(generateMock: true)
-				public struct First: Instantiable {
-				    public init(hub: Hub) {
-				        self.hub = hub
-				    }
+					@Instantiable(generateMock: true)
+					public struct First: Instantiable {
+					    public init(hub: Hub) {
+					        self.hub = hub
+					    }
 
-				    @Instantiated public let hub: Hub
-				}
+					    @Instantiated public let hub: Hub
+					}
 
-				@Instantiable(generateMock: true)
-				public struct Second: Instantiable {
-				    public init(hubBuilder: SendableInstantiator<Hub>, apiSendableBuilder: Gadget) {
-				        self.hubBuilder = hubBuilder
-				        self.apiSendableBuilder = apiSendableBuilder
-				    }
+					@Instantiable(generateMock: true)
+					public struct Second: Instantiable {
+					    public init(hubBuilder: SendableInstantiator<Hub>, apiSendableBuilder: Gadget) {
+					        self.hubBuilder = hubBuilder
+					        self.apiSendableBuilder = apiSendableBuilder
+					    }
 
-				    @Instantiated public let hubBuilder: SendableInstantiator<Hub>
-				    @Instantiated public let apiSendableBuilder: Gadget
-				}
+					    @Instantiated public let hubBuilder: SendableInstantiator<Hub>
+					    @Instantiated public let apiSendableBuilder: Gadget
+					}
 
-				@Instantiable
-				public struct Gadget: Instantiable, Sendable {
-				    public init() {}
-				}
-				"""], dependencies: ["Feed"]),
-			],
+					@Instantiable
+					public struct Gadget: Instantiable, Sendable {
+					    public init() {}
+					}
+					"""], dependencies: ["Feed"]),
+				],
 				integration: .moduleInfo,
 				filesToDelete: &filesToDelete,
 			)
