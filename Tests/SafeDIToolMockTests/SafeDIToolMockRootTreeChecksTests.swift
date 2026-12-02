@@ -42,7 +42,7 @@ struct SafeDIToolMockRootTreeChecksTests: ~Copyable {
 
 	// MARK: Tests
 
-	@Test
+	@Test(.mocksByTheWalk)
 	mutating func mock_needsNoTreeForAnyCheck_whenEveryTypeOfRingOfInstantiatorsIsMocked() async throws {
 		let needingTreeByRoot = try await needingTreeByRoot(of: [
 			Self.ringType(named: "RingA", building: "RingB"),
@@ -162,7 +162,7 @@ struct SafeDIToolMockRootTreeChecksTests: ~Copyable {
 		#expect(needingTreeByRoot == ["Screen": []])
 	}
 
-	@Test
+	@Test(.mocksByTheWalk)
 	mutating func mock_needsNoTreeForCycleLabels_whenLazyCycleReceivesInTwoFormsLabelDeclaredAboveIt() async throws {
 		// `Root` declares `token` above a lazy cycle of `S1` and `S2`, which receive it as `Token` and as `Token?`: the cycle
 		// declares only its builders, so its functions pass `token` from above whatever its forms.

@@ -853,11 +853,12 @@ struct SafeDIToolMockConfigurationStorageTests: ~Copyable {
 			verificationCompilerSettings: VerificationCompilerSettings(memoryLimitInMegabytes: Self.chainedSeamsMemoryLimitInMegabytes),
 		)
 
-		// The mock is thousands of lines long, so its count of builder functions stands in for it: one for each path from
-		// the root to a seam, four in the first layer and three times as many in each layer after it.
+		// The mock's count of builder functions stands in for its text: laid out from node records, it declares one function
+		// per seam, four in each layer. (The walk declared one for each path from the root to a seam, four in the first layer
+		// and three times as many in each layer after it.)
 		let mock = try #require(output.generatedFiles?["Root+SafeDIMock.swift"])
 		let builderFunctionCount = mock.split(separator: "\n").count { $0.trimmingCharacters(in: .whitespaces).hasPrefix("func __safeDI_screen") }
-		#expect(builderFunctionCount == (0..<layerCount).reduce(into: (count: 0, layerPathCount: 4)) { result, _ in result = (result.count + result.layerPathCount, result.layerPathCount * 3) }.count)
+		#expect(builderFunctionCount == layerCount * 4)
 	}
 
 	// MARK: Private
