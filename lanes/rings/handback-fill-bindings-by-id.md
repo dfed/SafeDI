@@ -28,7 +28,7 @@ verify-touched lists: every SafeDITool test target (a SafeDICore change); handba
 suites run: SafeDIToolPerRootScalingTests, SourceRuleTests, and with --also SafeDIToolNodeRecordsPublicMock*, SafeDIToolPublicMock*, SafeDIToolCallingMock*, SafeDIToolGraphFuzzerPublicMockTests: 963 tests in 53 suites on d82f8c9b1, all pass but one
 compile checks on, 689 run, 0 skipped
 runs stopped: yes
-- The one red is inherited, checked: `SafeDIToolGraphFuzzerPublicMockTests.publicMockSmokeSeeds_produceNoUnknownFailures_whenRunThroughToolAndCompiler`, seed 836 (rename oracle, `S836_TwinHome+SafeDIMock.swift`). It fails the same way on 8e8aaf0cf alone (`SAFEDI_GRAPH_FUZZER_FEATURES=generateMockPublic SAFEDI_GRAPH_FUZZER_STARTING_SEED=836`, run on both). It needs an owner on the line.
+- The one red is inherited, checked: `SafeDIToolGraphFuzzerPublicMockTests.publicMockSmokeSeeds_produceNoUnknownFailures_whenRunThroughToolAndCompiler`, seed 836 (rename oracle, `S836_TwinHome+SafeDIMock.swift`). It fails the same way on 8e8aaf0cf alone (`SAFEDI_GRAPH_FUZZER_FEATURES=generateMockPublic SAFEDI_GRAPH_FUZZER_STARTING_SEED=836`, run on both). Owner: lane 7, one of the 18 public name-order seeds settled on #1209 (coordinator, 13:48Z).
 - On the pre-merge head 3830230df, the same suites passed: 958 tests, 2 known issues.
 - lint: `./CLI/lint.sh` clean, no changes.
 - slice: mocks mode only (one-mode rule: the change is on the public mock call's records path). Debug tool. `--known` is the line head 8e8aaf0cf's own hand-back slice (37 differing graphs, 13:41Z). Those 37 are the same graphs on this head, with the same outputs; only the scratch paths in the warnings differ.
