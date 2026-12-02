@@ -90,13 +90,17 @@ def gen(seed, reverse=False, mocks=False, wide=False, three=False):
     if r.random() < 0.3: part.append(("@Received(onlyIfAvailable: true)", "session", "Session?")); drawn.append("widgetPartReadsSession")
     cls("Lib", "WidgetPart", part)
     widget = [form("widgetPart", "WidgetPart", ["val", "val", "inst", "lazy"])]
-    gadget = r.random() < 0.5 or three  # the draw is made either way, so `r` reads the same values
-    if gadget:
-        widget.append(("@Instantiated", "gadget", "any GadgetApi")); drawn.append("widgetHoldsPlace")
+    gadget_drawn = r.random() < 0.5  # drawn whether or not `t` is on, so `r` reads the same values as without `t`
+    gadget = gadget_drawn or three
+    gadget_place = ("@Instantiated", "gadget", "any GadgetApi")
+    if gadget: drawn.append("widgetHoldsPlace")
+    if gadget_drawn: widget.append(gadget_place)
     if r.random() < 0.4:
         token = ("@Instantiated", "token", "Token")
         if wide and wr.random() < 0.5: token = ("@Instantiated", "token", f"{wrappers[1]}<Token>"); drawn.append("widgetTokenLazy")
         widget.insert(r.randrange(len(widget) + 1), token); drawn.append("widgetDeclaresToken")
+    # A place `t` adds goes in after the token's position is drawn, which reads `widget`'s length, so `r` draws as without `t`.
+    if gadget and not gadget_drawn: widget.append(gadget_place)
     if r.random() < 0.25:
         widget.append(("@Instantiated", "widgetStep", "WidgetStep")); drawn.append("widgetBuildsItselfAgain")
         step_wrapper = wrappers[0]
@@ -113,8 +117,10 @@ def gen(seed, reverse=False, mocks=False, wide=False, three=False):
     kit_part_filled = False
     if three:
         modules["Kit"].append("public protocol KitPartApi: Sendable {}")
-        kind = tr.choice(["val", "val", "val", "inst", "lazy"])  # from `tr`, as every Kit draw, so App's draws read `r` as without `t`
-        kit = [("@Instantiated", "kitPart", "any KitPartApi") if kind == "val" else ("@Instantiated", "kitPartBuilder", f"{wrappers[0]}<any KitPartApi>") if kind == "inst" else ("@Instantiated", "kitPart", f"{wrappers[1]}<any KitPartApi>")]
+        # From `tr`, as every Kit draw, so App's draws read `r` as without `t`. No instantiator: `Instantiator<any KitPartApi>`
+        # does not compile, since a protocol has no `ForwardedProperties`.
+        kind = tr.choice(["val", "val", "val", "lazy"])
+        kit = [("@Instantiated", "kitPart", "any KitPartApi") if kind == "val" else ("@Instantiated", "kitPart", f"{wrappers[1]}<any KitPartApi>")]
         drawn.append("kitPart:" + ("value" if kit[0][2] == "any KitPartApi" else kit[0][2].split("<")[0]))
         if tr.random() < 0.4:
             kit.insert(tr.randrange(2), ("@Received(onlyIfAvailable: true)", "token", "Token?")); drawn.append("kitGadgetReadsToken")
@@ -131,7 +137,8 @@ def gen(seed, reverse=False, mocks=False, wide=False, three=False):
     elif hole_reads == "token": fill.append(("@Received(onlyIfAvailable: true)", "token", "Token?"))
     drawn.append("holeFillReads:" + hole_reads)
     cls("App", "HoleImpl", fill, attrs="(fulfillingAdditionalTypes: [HoleApi.self])", conformances=", HoleApi")
-    gadget_filled = gadget and r.random() < 0.6 and not three  # under `t`, Kit's `KitGadget` fulfills `GadgetApi`
+    # Draws from `r` exactly when the graph without `t` does; under `t`, Kit's `KitGadget` fulfills `GadgetApi` instead.
+    gadget_filled = gadget_drawn and r.random() < 0.6 and not three
     if three and kit_part_filled:
         cls("App", "KitPartImpl", [], attrs="(fulfillingAdditionalTypes: [KitPartApi.self])", conformances=", KitPartApi")
     if gadget_filled:
