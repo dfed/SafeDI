@@ -10289,7 +10289,7 @@ struct SafeDIToolGraphFuzzerTests {
 
 	/// Why a laid-out mock's code changes under a renaming beyond its configuration's fields: which back-edge of a lazy
 	/// cycle `computeCycleEdges` keeps follows the order of type names. Under one naming the mock leaves a place out that the
-	/// other walks (2553, 2669, 3577), or a function is reached only through the nearest place of its type within a function
+	/// other walks (2553, 2669), or a function is reached only through the nearest place of its type within a function
 	/// entered only with new configurations, so it reads no override that the other naming reads (the others). The
 	/// executed values of both namings are equal, as the value oracle shows when it runs each naming of these seeds'
 	/// value-oracle fixtures with every mock root laid out.
@@ -10299,8 +10299,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// mock root laid out. Most are listed under another shape too, which the run without layout shows alone. The change that
 	/// stops choosing a cycle edge by name deletes this list.
 	static let cycleEdgeChosenByNameSeeds: [UInt64] = [
-		24, 168, 204, 1_677, 1_970, 2_518, 2_553, 2_669, 3_049, 3_577, 3_579, 3_894, 4_206, 4_428, 4_640, 4_717,
-		4_781, 4_786,
+		24, 168, 204, 1_677, 1_970, 2_518, 2_553, 2_669, 3_049, 3_579, 3_894, 4_206, 4_428, 4_640, 4_781, 4_786,
 	]
 
 	/// Why a laid-out mock's configuration file changes under a renaming beyond its fields, in the seeds listed by seed
@@ -10451,7 +10450,7 @@ struct SafeDIToolGraphFuzzerTests {
 				2_430, 2_432, 2_437, 2_444, 2_456, 2_529, 2_555, 2_577, 2_630, 2_633, 2_637, 2_669, 2_682, 2_732, 2_808,
 				2_835, 2_845, 2_874, 2_914, 2_972, 3_004, 3_064, 3_074, 3_075, 3_091, 3_134, 3_180, 3_183, 3_196, 3_215,
 				3_221, 3_232, 3_241, 3_250, 3_252, 3_298, 3_306, 3_329, 3_344, 3_345, 3_359, 3_361, 3_430, 3_504, 3_506,
-				3_522, 3_526, 3_533, 3_541, 3_567, 3_579, 3_582, 3_584, 3_588, 3_594, 3_596, 3_602, 3_648, 3_699,
+				3_522, 3_526, 3_533, 3_541, 3_567, 3_577, 3_579, 3_582, 3_584, 3_588, 3_594, 3_596, 3_602, 3_648, 3_699,
 				3_707, 3_715, 3_723, 3_741, 3_750, 3_775, 3_776, 3_805, 3_820, 3_823, 3_826, 3_832, 3_850, 3_858, 3_879,
 				3_885, 3_894, 3_915, 4_044, 4_068, 4_102, 4_107, 4_110, 4_117, 4_122, 4_125, 4_156, 4_177, 4_206, 4_213,
 				4_215, 4_217, 4_227, 4_254, 4_260, 4_266, 4_281, 4_304, 4_344, 4_358, 4_371, 4_396, 4_404, 4_420, 4_428,
