@@ -10223,9 +10223,12 @@ struct SafeDIToolGraphFuzzerTests {
 	/// built afresh, and the renaming swaps them; 991's `T4` and `T6` likewise, in the cycle through `AnyT6`. 595's `T4`
 	/// enters `T3` with a configuration built afresh under one naming, so `T3`'s function reads neither its own override
 	/// nor its child `seamLink`'s, which the other naming reads; 1145's `T0`, entered as the nearest place of its type,
-	/// likewise reads no override of its own under one naming. Each also shows `lazyCycleConfigurationFieldReason` without
-	/// layout, in both namings, and is listed there too.
-	static let seamCycleEdgeChosenByNameSeeds: [UInt64] = [595]
+	/// likewise reads no override of its own under one naming. 869's `T2` mock leaves out `t2Builder`'s place, entered as
+	/// the nearest of its type, under one naming and `t1Builder`'s under the other, so its overrides hold `t1Builder` under
+	/// one naming only; Kinds found 2.4.5's mocks change the same way under the same renamings and the values both namings
+	/// build equal (lead, 2026-12-02). Each also shows `lazyCycleConfigurationFieldReason` without layout, in both namings,
+	/// and is listed there too.
+	static let seamCycleEdgeChosenByNameSeeds: [UInt64] = [595, 869]
 
 	/// Why a seam corpus graph's hole build creates a hole's fill, or a value beside it, at another point than its visible
 	/// build and its inline build: a seam's body builds a hole's fill once every value the hole's builder is handed exists, after its later
@@ -10376,7 +10379,7 @@ struct SafeDIToolGraphFuzzerTests {
 				2_430, 2_432, 2_437, 2_444, 2_456, 2_529, 2_555, 2_577, 2_630, 2_633, 2_637, 2_669, 2_682, 2_732, 2_808,
 				2_835, 2_845, 2_874, 2_914, 2_972, 3_004, 3_064, 3_074, 3_075, 3_091, 3_134, 3_180, 3_183, 3_196, 3_215,
 				3_221, 3_232, 3_241, 3_250, 3_252, 3_298, 3_306, 3_329, 3_344, 3_345, 3_359, 3_361, 3_430, 3_504, 3_506,
-				3_522, 3_526, 3_533, 3_541, 3_567, 3_579, 3_582, 3_584, 3_588, 3_594, 3_596, 3_602, 3_648, 3_699,
+				3_522, 3_526, 3_533, 3_541, 3_567, 3_577, 3_579, 3_582, 3_584, 3_588, 3_594, 3_596, 3_602, 3_648, 3_699,
 				3_707, 3_715, 3_723, 3_741, 3_750, 3_775, 3_776, 3_805, 3_820, 3_823, 3_826, 3_832, 3_850, 3_858, 3_879,
 				3_885, 3_894, 3_915, 4_044, 4_068, 4_102, 4_107, 4_110, 4_117, 4_122, 4_125, 4_156, 4_177, 4_206, 4_213,
 				4_215, 4_217, 4_227, 4_254, 4_260, 4_266, 4_281, 4_304, 4_344, 4_358, 4_371, 4_396, 4_404, 4_420, 4_428,
