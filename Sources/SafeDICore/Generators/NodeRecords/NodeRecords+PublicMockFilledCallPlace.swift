@@ -35,7 +35,7 @@ extension NodeRecords {
 	static func publicMockFilledCallRecord(
 		of declaration: DeclarationID,
 		variant: VariantID,
-		in world: some NodeRecordSources & NodeRecordCallSources,
+		in world: some NodeRecordSources & NodeRecordCallSources & NodeRecordVariantCount,
 		records: Result<PublicMockFilledCallRecords, NodeRecordRefusal>,
 		receivesBoundAgain: [MockReceiveBoundAgain],
 		enteredSlots: MockEnteredSlots?,

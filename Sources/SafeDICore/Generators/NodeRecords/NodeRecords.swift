@@ -223,9 +223,15 @@ protocol NodeRecordVariantFacts {
 	var rootLevelNames: MockRootNames { get }
 }
 
-/// How many declarations and variants a world holds, for a walk that visits every one of them.
+/// How many declarations a world holds, for a walk that visits every one of them. A row of the mock worlds' shared graph
+/// is asked only of the variants it reaches, so how many variants a world holds only a whole world answers
+/// (`NodeRecordVariantCount`).
 protocol NodeRecordWorldCounts {
 	var declarationCount: Int { get }
+}
+
+/// How many variants a whole world holds, for a walk that visits every one of them (`NodeRecordWorldCounts`).
+protocol NodeRecordVariantCount {
 	var variantCount: Int { get }
 }
 
