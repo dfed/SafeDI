@@ -99,6 +99,11 @@ jobs:
         uses: ./.github/actions/retry
         with:
           command: xcrun xcodebuild -resolvePackageDependencies -skipPackagePluginValidation -skipMacroValidation -scheme SafeDI-Package -clonedSourcePackagesDirPath "$RUNNER_TEMP/xcode-packages"
+      # ci.yml builds the test product before the rest, so that SafeDICore's
+      # two compiles do not share a runner's memory. This workflow keeps the
+      # one command: it answers whether everything builds, and has no test
+      # run waiting on its time.
+      # Only in this workflow.
       - name: Build Framework and Tests
         timeout-minutes: 55
         run: |

@@ -522,7 +522,7 @@ extension TypeKeyLayout {
 		var arguments = [String]()
 		for label in reads[membersByClass[callee][0]] where outcomes[callee][label] == .passed {
 			guard let parameterType = parameterTypes[callee][label],
-			      let value = spelledArgument(label, passing: passedDeclaration(label, toParameterOf: callee, inClass: owner, before: index), to: parameterType)
+			      let value = spelledArgument(label, passing: typeLookUp(label, inClass: owner, before: index), to: parameterType)
 			else { return nil }
 			arguments.append("\(label.spelledAsArgumentLabel): \(value)")
 		}
@@ -619,7 +619,7 @@ extension TypeKeyLayout {
 	}
 
 	/// What a call passes a parameter `label` of type `parameterType` where it passes `declaration`
-	/// (`passedDeclaration(_:toParameterOf:inClass:before:)`): the declaration, `nil`, or a wrapper made of a value where
+	/// (its nearest declaration of the label, `typeLookUp(_:inClass:before:)`): the declaration, `nil`, or a wrapper made of a value where
 	/// the parameter takes a wrapper.
 	func spelledArgument(_ label: String, passing declaration: TypeDeclaration, to parameterType: TypeDescription) -> String? {
 		guard let declaredType = type(of: declaration, label: label) else {
