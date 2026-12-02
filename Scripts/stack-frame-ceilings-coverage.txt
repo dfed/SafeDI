@@ -5,7 +5,5 @@
 # up to a multiple of 512 bytes, and such a ceiling only falls. The plain release build's lines are in
 # async-frame-ceilings.txt.
 #
-# Seeding the facts graph's rounds: 74,936 bytes.
-75264 stack SafeDICore.TypeFactsGraph.SeededRounds.add(
 # The deepest path of direct calls beneath the lowering of a mock root, at half of a task thread's stack.
 262144 deepest SafeDICore.ScopeGenerator.lowerMockRoot

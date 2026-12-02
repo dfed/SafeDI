@@ -301,6 +301,9 @@ enum GraphFuzzerBaseComparison {
 			return steps
 		}
 
+		/// The extensions of the files a flow writes that are caches of a run, not what a build ships.
+		private static let uncomparedExtensions: Set<String> = ["safediScanCache", "safediGenerateRecord"]
+
 		/// A step of a flow, and where it writes the DOT graph when it is run again with it: `nil` for `scan`.
 		private struct Command {
 			let name: String
@@ -308,12 +311,14 @@ enum GraphFuzzerBaseComparison {
 			let dotFile: String?
 		}
 
-		/// Every file under `directory` but a scan cache, by its path relative to `directory`.
+		/// Every file under `directory` but a scan cache or a skip record, by its path relative to `directory`. A skip
+		/// record (`GenerateSkip.Record`) holds a digest of the build of the tool that wrote it, so two tools never write
+		/// the same one, and no build reads it but the next `generate` of the same tool.
 		private static func files(in directory: URL) throws -> [String: Data] {
 			var files = [String: Data]()
 			guard let enumerator = FileManager.default.enumerator(at: directory, includingPropertiesForKeys: [.isRegularFileKey]) else { return files }
 			let prefix = directory.resolvingSymlinksInPath().path + "/"
-			for case let file as URL in enumerator where file.pathExtension != "safediScanCache" {
+			for case let file as URL in enumerator where !Self.uncomparedExtensions.contains(file.pathExtension) {
 				guard try file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true else { continue }
 				let path = file.resolvingSymlinksInPath().path
 				files[path.hasPrefix(prefix) ? String(path.dropFirst(prefix.count)) : path] = try Data(contentsOf: file)
