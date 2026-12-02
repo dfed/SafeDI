@@ -693,6 +693,56 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
+	mutating func mock_leavesPublicMockUnbuilt_whenItsCallOfAnotherModulesPublicMockFillsNothingAndPassesNothingUp() async throws {
+		let modules = [
+			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": """
+			import SafeDI
+
+			@Instantiable
+			public final class Analytics: Instantiable {
+			    public init() {}
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(analytics: Analytics) {
+			        self.analytics = analytics
+			    }
+
+			    @Instantiated let analytics: Analytics
+			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Panel.swift": """
+			import Feed
+			import SafeDI
+
+			@Instantiable(generateMock: .public)
+			public final class Panel: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+			"""], dependencies: ["Feed"]),
+		]
+		func generate(leavesTreesUnbuilt: Bool) async throws -> ([String: String], [MockRootTreeSkipReport]) {
+			try await observingSkipReports(leavesTreesUnbuilt: leavesTreesUnbuilt) { filesToDelete in
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete).modules["App"]?.generatedFiles ?? [:]
+			}
+		}
+		let (mockFiles, reports) = try await generate(leavesTreesUnbuilt: true)
+		// `Panel`'s public mock calls `Screen`'s with no builder to fill or pass up and every parameter of the mock its tier
+		// takes: its world names the call as a leaf, so the public mock is left unbuilt, as an internal mock that makes the
+		// call is, and generates what its tree generates.
+		#expect(reports == [
+			MockRootTreeSkipReport(root: "Screen", outcome: MockRootTreeSkipReport.leftUnbuilt),
+			MockRootTreeSkipReport(root: "Panel", outcome: MockRootTreeSkipReport.leftUnbuilt),
+		])
+		#expect(try await mockFiles == generate(leavesTreesUnbuilt: false).0)
+	}
+
+	@Test
 	mutating func mock_leavesRootUnbuilt_whenItsCallOfAnotherModulesPublicMockFillsBuilderWithConstant() async throws {
 		let modules = [
 			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": """
