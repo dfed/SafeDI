@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Usage: mock-proof-shipped.py [--jobs N] [--seeds FIRST-LAST|N,N…] FIXTURES ON_TOOL OFF_TOOL OUT
 
-Generates each graph of a graph fuzzer run that SafeDITool accepted with two release builds of one head, and pairs the
-mocks they write for the mock proof to compare: ON_TOOL is the head with the mock gate's switches on (lay-out-mocks.sh
-all), OFF_TOOL the head as committed. FIXTURES is the directory the run wrote with SAFEDI_GRAPH_FUZZER_ACCEPTED_FIXTURES
+Generates each graph of a graph fuzzer run that SafeDITool accepted with two release builds, and pairs the mocks they
+write for the mock proof to compare: ON_TOOL is the head with the mock gate's switches on (lay-out-mocks.sh all),
+OFF_TOOL SafeDI 2.4.5 as released (graph-fuzzer.yml's MOCK_PROOF_OFF_COMMIT). FIXTURES is the directory the run wrote with SAFEDI_GRAPH_FUZZER_ACCEPTED_FIXTURES
 (`GraphFuzzerAcceptedFixtures`): one JSON file per accepted graph, `<seed>-<UUID>.json`.
 
 Each graph's modules are written under OUT/work and run as Bazel runs them: one `generate` per module, in order, with

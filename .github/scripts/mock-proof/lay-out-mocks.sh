@@ -15,7 +15,7 @@
 # Nothing else is to be set by hand: a tool with fewer of them on (mock layout and shared worlds alone, say) is not the
 # gate's tool, and its differences are not the gate's. A switch that already reads `true` is left as it is. `layout`
 # turns on mock layout alone, to find which of the others a difference comes from; its result is never a gate result.
-# graph-fuzzer.yml's `mock_proof` builds its ON tool with `all`, and its OFF tool from the same commit without the edits.
+# graph-fuzzer.yml's `mock_proof` builds its ON tool with `all`, and its OFF tool from release 2.4.5, without the edits.
 set -u
 root=$1
 switches=${2:-all}

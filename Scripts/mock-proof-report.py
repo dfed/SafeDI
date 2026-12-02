@@ -6,7 +6,8 @@ Scripts/mock-proof-shipped.py output: its graphs.tsv, and pairs.verdicts.tsv, wh
 pairs. Every seed FIRST…LAST must have an accepted graph in some shard, no graph may be rejected by either tool, and
 every pair must be EQUAL. Writes the counts, each seed with no accepted graph, each rejected graph and each pair that is
 not EQUAL to SUMMARY (Markdown, for the job summary) and to standard output, and exits 1 when any is listed: nothing is
-skipped without a line.
+skipped without a line. As a canary that ON and OFF are different tools, it also fails when the two wrote the same mocks
+for every graph both generated.
 
 An existing entry may allow a pair that is DIFFERENT only where the proof itself shows that the mock's events come in
 production's order for that root (the lead, 12-02): Scripts/mock-proof-allowances.tsv lists each pair an entry is
@@ -89,6 +90,11 @@ def main():
         f' {len(missing)} seeds with no accepted graph.',
         '',
     ]
+    # The canary: a run whose two tools write the same mocks for every graph compared nothing, as when both sides were
+    # built from one source.
+    generated = [row for row in graphs if not row[2].startswith('rejected')]
+    if generated and not any(row[2].startswith('pairs') for row in generated):
+        faults.append(f'ON and OFF wrote the same mocks for every one of the {len(generated)} graphs both generated, so the two tools are not different builds and the proof compared nothing')
     lines += [f'- harness: {fault}' for fault in faults]
     lines += [f'- no accepted graph: seed {seed}' for seed in missing]
     lines += [f'- {row[2]}: seed {row[0]} ({row[1]}): {row[3] if len(row) > 3 else ""}' for row in rejected]

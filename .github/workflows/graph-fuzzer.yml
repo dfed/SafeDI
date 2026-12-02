@@ -84,7 +84,7 @@ on:
         required: false
         default: ''
       mock_proof:
-        description: Also prove the mocks two release builds of the commit ship alike, the one built with .github/scripts/mock-proof/lay-out-mocks.sh's edits (ON) and the one as committed (OFF), for every graph of the run the tool accepts. Run it with `switches` naming the four mock layout switches, so the fuzzer judges the same graphs. Fails on a seed with no accepted graph, a graph either tool rejects, or a pair the mock program comparison does not find EQUAL, unless Scripts/mock-proof-allowances.tsv claims an entry for it and its mock's events come in production's order.
+        description: Also prove the mocks the commit ships alike to those SafeDI 2.4.5 ships, for every graph of the run the tool accepts. ON is a release build of the commit with .github/scripts/mock-proof/lay-out-mocks.sh's edits, OFF a release build of 2.4.5 (the `mock-proof-tools` job's MOCK_PROOF_OFF_COMMIT), the tool adopters have. Run it with `switches` naming the four mock layout switches, so the fuzzer judges the same graphs. Fails on a seed with no accepted graph, a graph either tool rejects, or a pair the mock program comparison does not find EQUAL, unless Scripts/mock-proof-allowances.tsv claims an entry for it and its mock's events come in production's order; and, as a canary that the two sides are different tools, when the two builds are the same binary or write the same mocks for every graph of the run.
         type: boolean
         default: false
   # From verify.yml, in whose run the jobs below then run: they read the
@@ -234,6 +234,11 @@ jobs:
             test -f "$tools/mock-proof-tool-$side/SafeDITool" || { echo "::error::The $side tool was not downloaded."; exit 1; }
           done
           chmod +x "$tools"/mock-proof-tool-on/SafeDITool "$tools"/mock-proof-tool-off/SafeDITool
+          # The canary: two tools built alike would prove nothing.
+          if cmp -s "$tools/mock-proof-tool-on/SafeDITool" "$tools/mock-proof-tool-off/SafeDITool"; then
+            echo "::error::The ON and OFF tools are the same binary, so the proof would compare a tool with itself."
+            exit 1
+          fi
           status=0
           python3 -I Scripts/mock-proof-shipped.py "$SAFEDI_GRAPH_FUZZER_ACCEPTED_FIXTURES" "$tools/mock-proof-tool-on/SafeDITool" "$tools/mock-proof-tool-off/SafeDITool" "$MOCK_PROOF" || status=$?
           rm -rf "$MOCK_PROOF/work"
@@ -261,10 +266,12 @@ jobs:
           if-no-files-found: ignore
 
   # With `mock_proof`, the two release tools the shards' proof generates
-  # with: ON with .github/scripts/mock-proof/lay-out-mocks.sh's edits, the
-  # mock gate's four switches, and OFF as committed. Both are the commit the
-  # run is dispatched on, built as a release is, and nothing reads or saves
-  # a cache.
+  # with: ON, the commit the run is dispatched on with
+  # .github/scripts/mock-proof/lay-out-mocks.sh's edits, the mock gate's four
+  # switches; and OFF, SafeDI 2.4.5 as released, the tool adopters have. OFF
+  # is not the commit as committed: once the commit's own switches default to
+  # on, that build is ON's, and the proof would compare a tool with itself.
+  # Both are built as a release is, and nothing reads or saves a cache.
   mock-proof-tools:
     name: Build the Shipped Mock Proof's SafeDITool on Linux (${{ matrix.side }})
     if: ${{ inputs.mock_proof && !inputs.coverage && !inputs.release_acceptance }}
@@ -280,9 +287,14 @@ jobs:
     defaults:
       run:
         shell: bash
+    env:
+      # Release 2.4.5's commit, the OFF side's tool.
+      MOCK_PROOF_OFF_COMMIT: ae642c3f5d49c86b32afde775f72ebe0d3a9100a
     steps:
       - name: Checkout Repo
         uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.side == 'off' && env.MOCK_PROOF_OFF_COMMIT || '' }}
       - name: Lay Mocks Out From Node Records
         if: ${{ matrix.side == 'on' }}
         run: |
