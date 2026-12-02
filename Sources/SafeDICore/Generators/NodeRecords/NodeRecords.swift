@@ -1558,7 +1558,11 @@ struct NodeRecords: Sendable {
 					let placeOnPath = placesOnPath[callee] ?? places[Int(callee)]
 					var place = enteredSlots != nil || world.isMockWorld ? Self.mockPlace(placeOnPath, record: records[Int(callee)], of: world.declaration(of: callee), builtBy: world.declaration(of: variant), in: world, slots: enteredSlots) : placeOnPath
 					if nearestDeclarations[.enteredCall(inBodyOf: variant, entry: entryIndex)] != nil {
-						let parameterLabels: Set<String> = if case let .built(built) = records[Int(callee)] { Set(built.cycleParameters.map(\.label)) } else { [] }
+						let parameterLabels: Set<String> = if case let .built(built) = records[Int(callee)] {
+							Set(built.cycleParameters.map(\.label))
+						} else {
+							[]
+						}
 						// A label the function takes no parameter of is read where its first call built it.
 						if enteredCallsReadingApart.contains(callee), !Set(followedLabelsReceived[Int(callee)].keys).isSubset(of: parameterLabels) {
 							throw NodeRecordRefusal.onlyIfAvailableAnsweredApart
