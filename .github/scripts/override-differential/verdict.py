@@ -26,9 +26,11 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--expect", default="", help="override kinds that must be probed, beyond the base kinds")
     parser.add_argument("--stamps", default="serial", help="stamp kinds that must be printed: serial, creation")
+    parser.add_argument("--unstamped", action="store_true", help="a run without stamp.py: no defaultStamp kinds expected")
     parser.add_argument("directories", nargs="+")
     options = parser.parse_args()
-    expected = BASE_KINDS + [k for k in options.expect.split(",") if k]
+    base = [k for k in BASE_KINDS if not (options.unstamped and "defaultStamp" in k)]
+    expected = base + [k for k in options.expect.split(",") if k]
     stamps = [s for s in options.stamps.split(",") if s]
     red = []
 

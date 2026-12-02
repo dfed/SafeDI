@@ -7,6 +7,11 @@ import os
 # With DRAWER_CREATION_STEPS=1, every stamped type also stores `creationStep`, the order its initializer ran in, which the
 # describer prints, so a value built at another step (a lazy value read early) differs.
 creation = os.environ.get("DRAWER_CREATION_STEPS") == "1"
+# STAMP_MODE=none leaves the graph as it is, and STAMP_MODE=leaves stamps only types that instantiate something. A stamp
+# gives every type an override field, so no type's configuration is ever its bare builder closure: a leaf's override
+# handed on as `isLeftOut ? nil : nil` (#1209 on LPB's F1, 2026-12-02) read green under every stamped run.
+mode = os.environ.get("STAMP_MODE", "all")
+if mode == "none": sys.exit(0)
 out, state, count, declared = [], 0, 0, no_decl
 decl = ["public enum DefaultStampCount { nonisolated(unsafe) public static var value = 0 }",
         "public enum CreationStepCount { nonisolated(unsafe) static var value = 0; public static func next() -> Int { value += 1; return value } }",
@@ -16,6 +21,10 @@ i = 0
 while i < len(text):
     line = text[i]
     if line.lstrip().startswith("@Instantiable"):
+        if mode == "leaves":  # a type that instantiates nothing keeps its bare configuration: left unstamped
+            end = next((j for j in range(i + 1, len(text)) if text[j].lstrip().startswith("@Instantiable")), len(text))
+            if not any("@Instantiated" in text[j] for j in range(i, end)):
+                out.append(line); i += 1; state = 0; continue
         # `@Instantiable public final class X: ...` on one line (gen2's graphs) is the type itself: its init is next.
         # Read as an attribute line alone, every gen2 graph went unstamped.
         state = 2 if re.search(r"\b(?:class|struct|actor) \w", line) else 1

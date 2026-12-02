@@ -268,6 +268,11 @@ def field_paths(struct_name, structs, seen, maker, path):
         argument = value if positional else f"{label}: {value}"
         name = label.split()[-1]
         kind = "override " + (name if name in ("safeDIBuilder", "defaultStamp") else parameter_kind(type_text) + " field")
+        shape = closure_shape(type_text)
+        if name not in ("safeDIBuilder", "defaultStamp") and shape and strip_attributes(shape[1]).rstrip("?") in maker.classes:
+            # a child whose configuration is its bare builder (a type with nothing to configure beneath it): the shape
+            # stamps hid, and #1209 handed on as `isLeftOut ? nil : nil` in an entered place
+            kind = "override leaf builder" + (" (@Sendable)" if "@Sendable" in type_text else "")
         yield tag, argument, [], argument, kind + (", override nested field" if path else "")
 
 
