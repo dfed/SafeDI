@@ -309,7 +309,8 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 			comparisons.append(comparison)
 		}
 		#expect(comparisons.map(\.root) == ["Holder"])
-		#expect(comparisons.map(\.approvedEntries) == [["48"]])
+		// The mock proof judges the whole text, so no approved difference is read to make the two texts equal.
+		#expect(comparisons.map(\.approvedEntries) == [[]])
 		#expect(comparisons.map(\.differences) == [[]])
 		let texts = try #require(comparisons.first?.texts)
 		#expect(texts.tree != texts.nodeRecords)
