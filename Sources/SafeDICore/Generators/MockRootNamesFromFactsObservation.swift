@@ -383,7 +383,7 @@ extension MockRootNamesFromFactsReport {
 			// `nil` where that world refuses the tree names its top graph gave production.
 			let namedWhole: UnbuiltMockRoot? = switch unbuilt.namedFrom {
 			case .worldBuiltWhole: unbuilt
-			case .topGraph, nil: Self.namedFromWorldBuiltWhole(of: instantiable, root: unbuilt, promotedReceived: promotedReceived, naming: topGraphNaming)
+			case .topGraph, .topGraphReleased, nil: Self.namedFromWorldBuiltWhole(of: instantiable, root: unbuilt, promotedReceived: promotedReceived, naming: topGraphNaming)
 			}
 			let today = namedWhole.flatMap { root in root.completeNames(of: instantiable, cycleEdges: topGraphNaming.cycleEdges, sendableConfigurationTypeNames: topGraphNaming.sendableConfigurationTypeNames).map { MockRootNamesProjection(namesOf: root, names: $0) } }
 			let importsToday = GenerationWork.$observer.withValue(nil) {

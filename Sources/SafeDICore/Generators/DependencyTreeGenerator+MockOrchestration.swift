@@ -678,6 +678,11 @@ extension DependencyTreeGenerator {
 		if handedOutWorlds != nil {
 			// The graphs the roots were named from share the top graphs made before the rounds, which they read no more.
 			mockWorldsGraphs?.droppingTopGraphs()
+			// A root the pre-pass holds the complete names of is lowered from those names, so the top graph it was named from
+			// is released here, rather than held by every root until the last is lowered.
+			for index in unbuiltMockRoots.indices where unbuiltMockRoots[index].instantiable.generateMock != .public && sharing?.names(ofMockedType: unbuiltMockRoots[index].instantiable.concreteInstantiable) != nil {
+				unbuiltMockRoots[index].unbuilt.releasingTopGraph()
+			}
 		}
 		let lowerings = { (roots: [(instantiable: Instantiable, unbuilt: UnbuiltMockRoot)], context: ScopeGenerator.MockContext, sharing: MockWorldsSharing?, prelaidRows: PrelaidRows?, cleanLoweringOracle: CleanLoweringOracle?) in
 			try await MockWorldsRowsObservation.$recordsWorldBuiltWhole.withValue(recordsWorldBuiltWhole) {
