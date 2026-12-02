@@ -105,11 +105,11 @@ extension NodeRecords {
 	/// evaluates a default, a nested configuration's included: a default-valued field the initializer takes as a value, not
 	/// an `@autoclosure`. Along such an edge, and from a place beneath it that may be entered left out, a call hands a
 	/// configuration made by its initializer that takes no argument (`mockArgumentsHanded(to:labeled:by:in:slots:)`), on
-	/// every lap of the cycle, where the walk evaluates each default once. Every place beneath the edge is counted, so the
+	/// every lap of a cycle of the world, where the walk evaluates each default once. Every place beneath the edge is counted, so the
 	/// answer holds wherever such a call is placed.
 	static func mockLeftOutEdgeEvaluatesDefault(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
-		// Nearly every mock's module has no such edge.
-		guard !world.mockRootNames.edgesConfigurationsLeaveOut.isEmpty else { return false }
+		// Nearly every mock's module has no such edge, and a world with no cycle makes each call once, as the walk does.
+		guard !world.mockRootNames.edgesConfigurationsLeaveOut.isEmpty, (0..<Int32(world.declarationCount)).contains(where: world.isOnCycle) else { return false }
 		let sendableTypeNames = world.mockRootNames.sendableConfigurationTypeNames
 		func evaluatesOwnDefault(_ declaration: DeclarationID) -> Bool {
 			let instantiable = world.scope(of: declaration).instantiable

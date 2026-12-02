@@ -2386,7 +2386,7 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsTheWalksValues_whenTypeBuiltAlongEdgeConfigurationsLeaveOutTakesDefaultValuedParameter() async throws {
+	mutating func mock_keepsTheWalk_whenTypeBuiltAlongEdgeConfigurationsLeaveOutTakesDefaultValuedParameter() async throws {
 		// `Parent`’s configuration has no field for its child, so the walk builds each `Child` of the ring with its
 		// initializer’s own default, a new `State` each time, and no override reaches one.
 		try await expectWalksValues(
@@ -2437,12 +2437,13 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 				DifferentialValueProbe(name: "overridden", expression: #"Root.mock(safeDIOverrides: .init(parentBuilder: .init({ marked(Parent(childBuilder: $0), "parent") })))"#),
 			],
 			markers: ["parent"],
+			keptWalkRefusals: ["mockLeftOutEdgeEvaluatesDefault"],
 		)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsTheWalksValues_whenTypesBeneathEdgeConfigurationsLeaveOutTakeDefaultValuedParameters() async throws {
+	mutating func mock_keepsTheWalk_whenTypesBeneathEdgeConfigurationsLeaveOutTakeDefaultValuedParameters() async throws {
 		// `Leaf`, `Bud` and `Twig` are off the cycle and built only beneath `Child`, which the configurations leave out: the
 		// walk builds each with its initializer’s own default, a new `State` for each one an instantiator builds.
 		try await expectWalksValues(
@@ -2528,6 +2529,7 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 				DifferentialValueProbe(name: "overridden", expression: #"Root.mock(safeDIOverrides: .init(parentBuilder: .init({ marked(Parent(childBuilder: $0), "parent") })))"#),
 			],
 			markers: ["parent"],
+			keptWalkRefusals: ["mockLeftOutEdgeEvaluatesDefault"],
 		)
 	}
 
@@ -2536,10 +2538,11 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 	/// hand an empty one, whose fields hold the initializer’s defaults.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsTheWalksValues_whenTypeBuiltAlongEdgeConfigurationsLeaveOutAndByRootTakesDefaultValuedParameter() async throws {
+	mutating func mock_keepsTheWalk_whenTypeBuiltAlongEdgeConfigurationsLeaveOutAndByRootTakesDefaultValuedParameter() async throws {
 		// `Root` and `Parent` build one `childBuilder`. The root’s is built of the root’s configuration, whose one `State` every
 		// `Child` a path from it closes on shares; the one `Parent` builds beneath the root’s `parentBuilder` is left out, and
-		// takes a `State` of its own.
+		// takes a `State` of its own. The call along that edge hands a new configuration, whose initializer evaluates the
+		// `State` default on every lap, so the mock keeps the walk’s statements (`NodeRecordRefusal.mockLeftOutEdgeEvaluatesDefault`).
 		try await expectWalksValues(
 			fixture: [
 				"Root.swift": """
@@ -2589,12 +2592,13 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 				DifferentialValueProbe(name: "overridden", expression: #"Root.mock(safeDIOverrides: .init(parentBuilder: .init({ marked(Parent(childBuilder: $0), "parent") }), childBuilder: .init(parentBuilder: .init({ marked(Parent(childBuilder: $0), "child.parent") }))))"#),
 			],
 			markers: ["parent", "child.parent"],
+			keptWalkRefusals: ["mockLeftOutEdgeEvaluatesDefault"],
 		)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsTheWalksValues_whenCycleClosesOnTypeBuiltAlongEdgeConfigurationsLeaveOut() async throws {
+	mutating func mock_keepsTheWalk_whenCycleClosesOnTypeBuiltAlongEdgeConfigurationsLeaveOut() async throws {
 		// `Child` and `Bridge` build each other beneath `Parent`, whose configuration has no field for its child, and
 		// `Child`’s has none for its bridge. The `Child` a `Bridge` builds closes the cycle on the place of the `Child` above
 		// it, which was entered with no configuration: the walk builds it with a new `State` too.
@@ -2658,12 +2662,13 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 				DifferentialValueProbe(name: "overridden", expression: #"Root.mock(safeDIOverrides: .init(parentBuilder: .init({ marked(Parent(childBuilder: $0), "parent") })))"#),
 			],
 			markers: ["parent"],
+			keptWalkRefusals: ["mockLeftOutEdgeEvaluatesDefault"],
 		)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsTheWalksValues_whenRootBuildsTypeEdgeConfigurationsLeaveOutClosesOn() async throws {
+	mutating func mock_keepsTheWalk_whenRootBuildsTypeEdgeConfigurationsLeaveOutClosesOn() async throws {
 		// `Root` builds the `Child` that `Parent`’s configuration has no field for, so the edge the configurations leave out
 		// only ever closes the cycle on the root’s place: every `Child` reads the root’s configuration, and its one `State`.
 		try await expectWalksValues(
@@ -2713,12 +2718,13 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 				DifferentialValueProbe(name: "overridden", expression: #"Root.mock(safeDIOverrides: .init(childBuilder: .init(parentBuilder: .init({ marked(Parent(childBuilder: $0), "child.parent") }))))"#),
 			],
 			markers: ["child.parent"],
+			keptWalkRefusals: ["mockLeftOutEdgeEvaluatesDefault"],
 		)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsTheWalksValues_whenTypeBeneathEdgeConfigurationsLeaveOutBuildsCyclesTypeThroughAnotherProperty() async throws {
+	mutating func mock_keepsTheWalk_whenTypeBeneathEdgeConfigurationsLeaveOutBuildsCyclesTypeThroughAnotherProperty() async throws {
 		// `Child`, which the configurations leave out, builds `Parent` through `spareBuilder` too, a second property of the
 		// type `Root`’s `parentBuilder` builds: the walk’s function for the spare `Parent` reads the overrides of the
 		// `Parent` above it, so both hold that configuration’s `state` and its override builds both.
@@ -2772,12 +2778,13 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 				DifferentialValueProbe(name: "the spare parent is the overridden one too", expression: #"Root.mock(safeDIOverrides: .init(parentBuilder: .init({ marked(Parent(childBuilder: $0, state: $1), "parent") }))).parentBuilder.instantiate().childBuilder.instantiate().spareBuilder.instantiate()"#),
 			],
 			markers: ["parent"],
+			keptWalkRefusals: ["mockLeftOutEdgeEvaluatesDefault"],
 		)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsTheWalksValues_whenTypeBeneathEdgeConfigurationsLeaveOutHoldsCyclesTypeByValue() async throws {
+	mutating func mock_keepsTheWalk_whenTypeBeneathEdgeConfigurationsLeaveOutHoldsCyclesTypeByValue() async throws {
 		// `Holder`, beneath the `Child` the configurations leave out, holds a `Parent` by value, of the type `Root`’s
 		// `parentBuilder` builds: the walk builds `Holder` with no override, and its `Parent` and that `Parent`’s `Twig`s
 		// with the overrides of the `Parent` above, so every `Twig` holds that configuration’s one `State`.
@@ -2851,12 +2858,13 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 				DifferentialValueProbe(name: "the held parent is the overridden one too", expression: #"Root.mock(safeDIOverrides: .init(parentBuilder: .init(twigBuilder: .init({ marked(Twig(state: $0), "twig") }), { marked(Parent(childBuilder: $0, twigBuilder: $1), "parent") }))).parentBuilder.instantiate().childBuilder.instantiate().holder"#),
 			],
 			markers: ["parent", "twig"],
+			keptWalkRefusals: ["mockLeftOutEdgeEvaluatesDefault"],
 		)
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsTheWalksValues_whenTypeBeneathEdgeConfigurationsLeaveOutEntersAnotherCycle() async throws {
+	mutating func mock_keepsTheWalk_whenTypeBeneathEdgeConfigurationsLeaveOutEntersAnotherCycle() async throws {
 		// `Child`, which the configurations leave out, holds a `Ring` by value, and `Ring` and `Link` are a cycle of their
 		// own beneath it: no `Ring` above was entered with a configuration, so the walk builds each `Ring` a `Link`
 		// instantiates with its initializer’s own default, a new `State` each time.
@@ -2930,6 +2938,7 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 				DifferentialValueProbe(name: "overridden", expression: #"Root.mock(safeDIOverrides: .init(parentBuilder: .init({ marked(Parent(childBuilder: $0), "parent") })))"#),
 			],
 			markers: ["parent"],
+			keptWalkRefusals: ["mockLeftOutEdgeEvaluatesDefault"],
 		)
 	}
 
@@ -3039,14 +3048,21 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 	"""
 
 	/// Generates `fixture` with the walk and with the mock roots laid out from node records, expects the mock root to be
-	/// laid out from them, and compares what each probe builds in the two.
+	/// laid out from them, and compares what each probe builds in the two. Where `keptWalkRefusals` are given, expects each
+	/// mock root to keep the walk's statements for those refusals instead, and the code to be the walk's.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private mutating func expectWalksValues(fixture: [String: String], probes: [DifferentialValueProbe], markers: [String], mockRootCount: Int = 1) async throws {
+	private mutating func expectWalksValues(fixture: [String: String], probes: [DifferentialValueProbe], markers: [String], mockRootCount: Int = 1, keptWalkRefusals: [String] = []) async throws {
 		var fixtureFiles = fixture
 		fixtureFiles["Marked.swift"] = Self.markedFile
 		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		guard keptWalkRefusals.isEmpty else {
+			#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == Array(repeating: keptWalkRefusals, count: mockRootCount))
+			#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == Array(repeating: false, count: mockRootCount))
+			#expect(output.generatedFiles == walkOutput.generatedFiles)
+			return
 		}
 		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == Array(repeating: [], count: mockRootCount))
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == Array(repeating: true, count: mockRootCount))
