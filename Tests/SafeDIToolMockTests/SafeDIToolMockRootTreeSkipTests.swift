@@ -2692,10 +2692,93 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		let shared = try await worldsBuilt(sharesMockWorlds: true)
 		let unshared = try await worldsBuilt(sharesMockWorlds: false)
 		// `Screen` keeps its tree, and its walk lays it out from its world's records. Where the module shares its mock worlds,
-		// the pre-pass builds that world whole to name the root, and refuses it; the walk lays the root out from that world,
-		// so sharing builds no world more.
+		// the pre-pass builds that world whole to name the root, and refuses it; the tree's checks and the walk read that
+		// world, so sharing builds one world where the run without it builds one for the tree's checks and one for the walk.
 		#expect(shared.reports == [MockRootTreeSkipReport(root: "Screen", outcome: "treeCheck")])
-		#expect(shared.worlds == unshared.worlds)
+		#expect(shared.worlds == 1)
+		#expect(unshared.worlds == 2)
+	}
+
+	@Test
+	mutating func mock_buildsTreeRootsWorldOnce_whenRootCallsPublicMockWhoseFillsNeedTree() async throws {
+		let modules = [
+			ModuleFixture(name: "Feat", packageName: "featpkg", swiftFileContentByFilePath: ["Home.swift": """
+			import SafeDI
+
+			public protocol Api: AnyObject {}
+
+			#SafeDIConfiguration(generatePlainDependencyTreeInitializers: true)
+
+			@Instantiable
+			public final class Service: Instantiable {
+			    public init() {}
+			}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class Home: Instantiable {
+			    init(screenBuilder: Instantiator<Screen>) {
+			        self.screenBuilder = screenBuilder
+			    }
+
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			}
+
+			@Instantiable
+			final class Screen: Instantiable {
+			    init(id: Int, service: Service, api: any Api) {
+			        self.id = id
+			        self.service = service
+			        self.api = api
+			    }
+
+			    @Forwarded let id: Int
+			    @Received let service: Service
+			    @Instantiated let api: any Api
+			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": """
+			import Feat
+			import SafeDI
+
+			@Instantiable(fulfillingAdditionalTypes: [(any Api).self])
+			public final class LiveApi: Instantiable, Api {
+			    public init(id: Int, service: Service) {
+			        self.id = id
+			        self.service = service
+			    }
+
+			    @Received public let id: Int
+			    @Received public let service: Service
+			}
+
+			@Instantiable(isRoot: true, generateMock: true)
+			public final class Root: Instantiable {
+			    public init(service: Service, home: Home) {
+			        self.service = service
+			        self.home = home
+			    }
+
+			    @Instantiated public let service: Service
+			    @Instantiated public let home: Home
+			}
+			"""], dependencies: ["Feat"]),
+		]
+		let (workStream, workContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		let (_, reports) = try await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
+			try await observingSkipReports(leavesTreesUnbuilt: true, sharesMockWorlds: true) { filesToDelete in
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete).modules["App"]?.generatedFiles ?? [:]
+			}
+		}
+		workContinuation.finish()
+		var worldsBuilt = 0
+		for await work in workStream where work.step == .buildingMockRootWorld {
+			worldsBuilt += 1
+		}
+		// `Root` calls `Home`'s public mock, which fills `any Api` with `LiveApi`: its scopes keep its tree whatever its world
+		// answers, so no world is built to answer its checks before it is named. Its tree's checks then read the world built
+		// whole that names it and lays it out from its records, so each root's world is built once: `Home`'s and `Root`'s.
+		#expect(reports == [MockRootTreeSkipReport(root: "Home", outcome: "treeCheck"), MockRootTreeSkipReport(root: "Root", outcome: "treeCheck")])
+		#expect(worldsBuilt == 2)
 	}
 
 	// MARK: Private
