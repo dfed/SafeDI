@@ -238,6 +238,29 @@ struct MockProgramComparisonTests {
 	}
 
 	@Test
+	func compare_isEqual_whenOneSidesFunctionDeclaresAParameterOptionalThatEveryCallHandsAValue() {
+		#expect(MockProgramComparison.compare(records: (Self.optionalParameterRecords, []), walk: (Self.optionalParameterWalk, [])) == .equal)
+	}
+
+	@Test
+	func compare_isDifferent_whenACallHandsNilToAParameterOneSideDeclaresOptional() {
+		let walk = Self.edited(Self.optionalParameterWalk, replacing: "            __safeDI_t0Builder(lazyT0: lazyT0)\n        }\n        return S1402_T3", with: "            __safeDI_t0Builder(lazyT0: nil)\n        }\n        return S1402_T3")
+		#expect(Self.isDifferent(MockProgramComparison.compare(records: (Self.optionalParameterRecords, []), walk: (walk, []))))
+	}
+
+	@Test
+	func compare_isDifferent_whenOneSidesMockDeclaresAParameterOptional() {
+		let walk = Self.edited(Self.optionalParameterWalk, replacing: "        lazyT0: SendableLazilyInstantiated<S1402_T0>,", with: "        lazyT0: SendableLazilyInstantiated<S1402_T0>?,")
+		#expect(Self.isDifferent(MockProgramComparison.compare(records: (Self.optionalParameterRecords, []), walk: (walk, []))))
+	}
+
+	@Test
+	func compare_isDifferent_whenAFunctionDeclaringAParameterOptionalIsUsedAsAValue() {
+		let walk = Self.edited(Self.optionalParameterWalk, replacing: "        let t0Builder = SendableInstantiator<S1402_T0> {\n            __safeDI_t0Builder(lazyT0: lazyT0)\n        }\n        return S1402_T3", with: "        let storedBuilder = __safeDI_t0Builder\n        let t0Builder = SendableInstantiator<S1402_T0> {\n            __safeDI_t0Builder(lazyT0: lazyT0)\n        }\n        return S1402_T3")
+		#expect(Self.isDifferent(MockProgramComparison.compare(records: (Self.optionalParameterRecords, []), walk: (walk, []))))
+	}
+
+	@Test
 	func compare_isEqual_whenTheRecordsBuildAnInstantiatorsValueInAFunctionThatDropsSendableAndNonisolated() {
 		#expect(MockProgramComparison.compare(records: (Self.instantiatorRecords, []), walk: (Self.instantiatorWalk, [])) == .equal)
 	}
@@ -1435,6 +1458,283 @@ struct MockProgramComparisonTests {
 	    }
 	}
 	#endif
+	"""
+
+	/// A mock whose records declare the parameter `lazyT0` of a cycle's builder function `SendableLazilyInstantiated<S1402_T0>`.
+	private static let optionalParameterRecords = """
+	extension S1402_T3 {
+	    /// Overrides for the mock dependency tree.
+	    struct SafeDIOverrides {
+	        init(
+	            service: (() -> S1402_Service)? = nil,
+	            t0Builder: S1402_T0.SafeDIMockConfiguration = .init()
+	        ) {
+	            __safeDI_storage = __safeDI_Storage(
+	                service: service,
+	                t0Builder: t0Builder
+	            )
+	        }
+
+	        var service: (() -> S1402_Service)? { __safeDI_storage.service }
+	        var t0Builder: S1402_T0.SafeDIMockConfiguration { __safeDI_storage.t0Builder }
+
+	        private let __safeDI_storage: __safeDI_Storage
+
+	        private final class __safeDI_Storage {
+	            init(
+	                service: (() -> S1402_Service)?,
+	                t0Builder: S1402_T0.SafeDIMockConfiguration
+	            ) {
+	                self.service = service
+	                self.t0Builder = t0Builder
+	            }
+
+	            let service: (() -> S1402_Service)?
+	            let t0Builder: S1402_T0.SafeDIMockConfiguration
+	        }
+	    }
+
+	    static func mock(
+	        lazyT0: SendableLazilyInstantiated<S1402_T0>,
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> S1402_T3 {
+	        nonisolated struct __safeDI_Configured<Configuration: Sendable>: Sendable {
+	            let configuration: Configuration
+	        }
+	        nonisolated final class __safeDI_Place: Sendable {
+	            let slot: Int?
+	            let isNearestOfType: Bool
+	            let configured: any Sendable
+	            let above: __safeDI_Place?
+	            let jump: __safeDI_Place?
+	            let nearestOfTypeAbove: __safeDI_Place?
+	            let configuredType: ObjectIdentifier
+	            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+	            let depth: Int
+	            let entered0: UInt64
+	            init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, above: __safeDI_Place?) {
+	                self.slot = slot
+	                self.isNearestOfType = isNearestOfType
+	                self.configured = configured
+	                self.above = above
+	                let depthAbove = above?.depth ?? 0
+	                let near = above?.jump
+	                let nearDepth = near?.depth ?? 0
+	                depth = depthAbove + 1
+	                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+	                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+	                nearestOfTypeAbove = nearestAbove
+	                configuredType = ObjectIdentifier(type(of: configured))
+	                if isNearestOfType, let nearestAbove {
+	                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+	                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+	                    nearestOfEachTypeAbove = nearestOfEachType
+	                } else {
+	                    nearestOfEachTypeAbove = [:]
+	                }
+	                let word = slot.map { $0 >> 6 } ?? -1
+	                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+	                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+	            }
+	            func has(_ slot: Int) -> Bool {
+	                let bit: UInt64 = 1 << UInt64(slot & 63)
+	                switch slot >> 6 {
+	                case 0: return entered0 & bit != 0
+	                default: return false
+	                }
+	            }
+	        }
+	        nonisolated struct __safeDI_Entered<Configuration: Sendable>: Sendable {
+	            let configuration: Configuration
+	            var top: __safeDI_Place?
+	            func nearest<Handed: Sendable>(_: Handed.Type) -> Handed? {
+	                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+	                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+	                if let candidate = place, candidate.configuredType != type {
+	                    place = candidate.nearestOfEachTypeAbove[type]
+	                }
+	                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
+	                return found.configuration
+	            }
+	            func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+	                if var place = top, place.has(slot) {
+	                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+	                        place = next
+	                    }
+	                    if let found = place.configured as? __safeDI_Configured<Handed> {
+	                        return .init(configuration: found.configuration, top: place)
+	                    }
+	                }
+	                if nearestOfType, let nearest = nearest(Handed.self) {
+	                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), above: top))
+	                }
+	                let configuration = handed()
+	                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), above: top))
+	            }
+	        }
+	        let __safeDI_entered = __safeDI_Entered(configuration: ())
+	        let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { S1402_Service.mock() }
+	        let __safeDI_t0Builder__overrides = safeDIOverrides.t0Builder
+	        @Sendable nonisolated func __safeDI_t0Builder(lazyT0: SendableLazilyInstantiated<S1402_T0>, __safeDI_entered: __safeDI_Entered<S1402_T0.SafeDIMockConfiguration>) -> S1402_T0 {
+	            let t3Builder = Instantiator<S1402_T3> { __safeDI_t3Builder(lazyT0: $0, __safeDI_entered: __safeDI_entered.entering(1, S1402_T3.SafeDIMockConfiguration(), nearestOfType: true)) }
+	            let anyT3Builder = SendableErasedInstantiator<SendableLazilyInstantiated<S1402_T0>, S1402_AnyT3> { __safeDI_anyT3Builder(lazyT0: $0, __safeDI_entered: __safeDI_entered.entering(2, S1402_T3.SafeDIMockConfiguration(), nearestOfType: true)) }
+	            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t3Builder, anyT3Builder, lazyT0, service) } else { S1402_T0(t3Builder: t3Builder, anyT3Builder: anyT3Builder, lazyT0: lazyT0, service: service) }
+	        }
+	        @Sendable nonisolated func __safeDI_t3Builder(lazyT0: SendableLazilyInstantiated<S1402_T0>, __safeDI_entered: __safeDI_Entered<S1402_T3.SafeDIMockConfiguration>) -> S1402_T3 {
+	            let t0Builder = SendableInstantiator<S1402_T0> {
+	                __safeDI_t0Builder(lazyT0: lazyT0, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.t0Builder))
+	            }
+	            return S1402_T3(lazyT0: lazyT0, t0Builder: t0Builder)
+	        }
+	        @Sendable nonisolated func __safeDI_anyT3Builder(lazyT0: SendableLazilyInstantiated<S1402_T0>, __safeDI_entered: __safeDI_Entered<S1402_T3.SafeDIMockConfiguration>) -> S1402_AnyT3 {
+	            let t0Builder = SendableInstantiator<S1402_T0> {
+	                __safeDI_t0Builder(lazyT0: lazyT0, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.t0Builder))
+	            }
+	            return S1402_AnyT3(S1402_T3(lazyT0: lazyT0, t0Builder: t0Builder))
+	        }
+	        let t0Builder = SendableInstantiator<S1402_T0> {
+	            __safeDI_t0Builder(lazyT0: lazyT0, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_t0Builder__overrides))
+	        }
+	        return S1402_T3(lazyT0: lazyT0, t0Builder: t0Builder)
+	    }
+	}
+
+	extension S1402_T3 {
+	    /// Configuration for how this type is constructed within a mock tree.
+	    nonisolated struct SafeDIMockConfiguration: Sendable {
+	        init(
+	            t0Builder: S1402_T0.SafeDIMockConfiguration = .init(),
+	            _ safeDIBuilder: (@Sendable (SendableLazilyInstantiated<S1402_T0>, SendableInstantiator<S1402_T0>) -> S1402_T3)? = nil
+	        ) {
+	            __safeDI_storage = __safeDI_Storage(
+	                t0Builder: t0Builder,
+	                safeDIBuilder: safeDIBuilder
+	            )
+	        }
+
+	        var t0Builder: S1402_T0.SafeDIMockConfiguration { __safeDI_storage.t0Builder }
+	        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+	        var safeDIBuilder: (@Sendable (SendableLazilyInstantiated<S1402_T0>, SendableInstantiator<S1402_T0>) -> S1402_T3)? { __safeDI_storage.safeDIBuilder }
+
+	        private let __safeDI_storage: __safeDI_Storage
+
+	        private final class __safeDI_Storage: Sendable {
+	            init(
+	                t0Builder: S1402_T0.SafeDIMockConfiguration,
+	                safeDIBuilder: (@Sendable (SendableLazilyInstantiated<S1402_T0>, SendableInstantiator<S1402_T0>) -> S1402_T3)?
+	            ) {
+	                self.t0Builder = t0Builder
+	                self.safeDIBuilder = safeDIBuilder
+	            }
+
+	            let t0Builder: S1402_T0.SafeDIMockConfiguration
+	            let safeDIBuilder: (@Sendable (SendableLazilyInstantiated<S1402_T0>, SendableInstantiator<S1402_T0>) -> S1402_T3)?
+	        }
+	    }
+	}
+	"""
+
+	/// The walk of `optionalParameterRecords`' mock, whose builder function declares `lazyT0` Optional, and is only called, with the mock's own `lazyT0`.
+	private static let optionalParameterWalk = """
+	extension S1402_T3 {
+	    /// Overrides for the mock dependency tree.
+	    struct SafeDIOverrides {
+	        init(
+	            service: (() -> S1402_Service)? = nil,
+	            t0Builder: S1402_T0.SafeDIMockConfiguration = .init()
+	        ) {
+	            __safeDI_storage = __safeDI_Storage(
+	                service: service,
+	                t0Builder: t0Builder
+	            )
+	        }
+
+	        var service: (() -> S1402_Service)? { __safeDI_storage.service }
+	        var t0Builder: S1402_T0.SafeDIMockConfiguration { __safeDI_storage.t0Builder }
+
+	        private let __safeDI_storage: __safeDI_Storage
+
+	        private final class __safeDI_Storage {
+	            init(
+	                service: (() -> S1402_Service)?,
+	                t0Builder: S1402_T0.SafeDIMockConfiguration
+	            ) {
+	                self.service = service
+	                self.t0Builder = t0Builder
+	            }
+
+	            let service: (() -> S1402_Service)?
+	            let t0Builder: S1402_T0.SafeDIMockConfiguration
+	        }
+	    }
+
+	    static func mock(
+	        lazyT0: SendableLazilyInstantiated<S1402_T0>,
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> S1402_T3 {
+	        let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { S1402_Service.mock() }
+	        let __safeDI_t0Builder__overrides = safeDIOverrides.t0Builder
+	        @Sendable nonisolated func __safeDI_t0Builder(lazyT0: SendableLazilyInstantiated<S1402_T0>?) -> S1402_T0 {
+	            func __safeDI_t3Builder(lazyT0: SendableLazilyInstantiated<S1402_T0>) -> S1402_T3 {
+	                let t0Builder = SendableInstantiator<S1402_T0> {
+	                    __safeDI_t0Builder(lazyT0: lazyT0)
+	                }
+	                return S1402_T3(lazyT0: lazyT0, t0Builder: t0Builder)
+	            }
+	            let t3Builder = Instantiator<S1402_T3> {
+	                __safeDI_t3Builder(lazyT0: $0)
+	            }
+	            @Sendable nonisolated func __safeDI_anyT3Builder(lazyT0: SendableLazilyInstantiated<S1402_T0>) -> S1402_AnyT3 {
+	                let t0Builder = SendableInstantiator<S1402_T0> {
+	                    __safeDI_t0Builder(lazyT0: lazyT0)
+	                }
+	                return S1402_AnyT3(S1402_T3(lazyT0: lazyT0, t0Builder: t0Builder))
+	            }
+	            let anyT3Builder = SendableErasedInstantiator<SendableLazilyInstantiated<S1402_T0>, S1402_AnyT3> {
+	                __safeDI_anyT3Builder(lazyT0: $0)
+	            }
+	            return if let safeDIBuilder = __safeDI_t0Builder__overrides.safeDIBuilder { safeDIBuilder(t3Builder, anyT3Builder, lazyT0, service) } else { S1402_T0(t3Builder: t3Builder, anyT3Builder: anyT3Builder, lazyT0: lazyT0, service: service) }
+	        }
+	        let t0Builder = SendableInstantiator<S1402_T0> {
+	            __safeDI_t0Builder(lazyT0: lazyT0)
+	        }
+	        return S1402_T3(lazyT0: lazyT0, t0Builder: t0Builder)
+	    }
+	}
+
+	extension S1402_T3 {
+	    /// Configuration for how this type is constructed within a mock tree.
+	    nonisolated struct SafeDIMockConfiguration: Sendable {
+	        init(
+	            t0Builder: S1402_T0.SafeDIMockConfiguration = .init(),
+	            _ safeDIBuilder: (@Sendable (SendableLazilyInstantiated<S1402_T0>, SendableInstantiator<S1402_T0>) -> S1402_T3)? = nil
+	        ) {
+	            __safeDI_storage = __safeDI_Storage(
+	                t0Builder: t0Builder,
+	                safeDIBuilder: safeDIBuilder
+	            )
+	        }
+
+	        var t0Builder: S1402_T0.SafeDIMockConfiguration { __safeDI_storage.t0Builder }
+	        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+	        var safeDIBuilder: (@Sendable (SendableLazilyInstantiated<S1402_T0>, SendableInstantiator<S1402_T0>) -> S1402_T3)? { __safeDI_storage.safeDIBuilder }
+
+	        private let __safeDI_storage: __safeDI_Storage
+
+	        private final class __safeDI_Storage: Sendable {
+	            init(
+	                t0Builder: S1402_T0.SafeDIMockConfiguration,
+	                safeDIBuilder: (@Sendable (SendableLazilyInstantiated<S1402_T0>, SendableInstantiator<S1402_T0>) -> S1402_T3)?
+	            ) {
+	                self.t0Builder = t0Builder
+	                self.safeDIBuilder = safeDIBuilder
+	            }
+
+	            let t0Builder: S1402_T0.SafeDIMockConfiguration
+	            let safeDIBuilder: (@Sendable (SendableLazilyInstantiated<S1402_T0>, SendableInstantiator<S1402_T0>) -> S1402_T3)?
+	        }
+	    }
+	}
 	"""
 
 	/// A mock whose cycle function takes a lazy cell that a node beneath receives only if available: the records hand

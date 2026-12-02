@@ -54,6 +54,8 @@ final class MockProgramFunction {
 	/// keeps it on the isolation it is made in: where a function that states no `@Sendable` or `nonisolated` stays
 	/// callable as it was.
 	var escapesOnlyIntoInstantiators = false
+	/// Whether the function's name is only ever called, inside closures or not, and never used as a value.
+	var isOnlyCalled = true
 	/// Whether the root's file declares the function, rather than a home's file: what a report of the root's functions a
 	/// run called names by line.
 	let isInRootFile: Bool
@@ -459,6 +461,8 @@ struct MockProgramText {
 			var escapingNames = Set<String>()
 			/// The names that escape anywhere other than into a non-`Sendable` `Instantiator<T>`.
 			var namesEscapingElsewhere = Set<String>()
+			/// The names used as a value somewhere, rather than called.
+			var namesUsedAsValues = Set<String>()
 			override func visit(_ node: DeclReferenceExprSyntax) -> SyntaxVisitorContinueKind {
 				var callee = Syntax(node)
 				if let member = node.parent?.as(MemberAccessExprSyntax.self), member.declName.id == node.id {
@@ -473,6 +477,9 @@ struct MockProgramText {
 						break
 					}
 					ancestor = current.parent
+				}
+				if !isCalled {
+					namesUsedAsValues.insert(node.baseName.unescapedText)
 				}
 				if !isCalled || closure != nil {
 					escapingNames.insert(node.baseName.unescapedText)
@@ -498,15 +505,18 @@ struct MockProgramText {
 			}
 		}
 		var namesEscapingElsewhere = Set<String>()
+		var namesUsedAsValues = Set<String>()
 		for syntax in [Syntax(body)] + homeFiles.map(Syntax.init) {
 			let visitor = EscapeVisitor(viewMode: .sourceAccurate)
 			visitor.walk(syntax)
 			escapingNames.formUnion(visitor.escapingNames)
 			namesEscapingElsewhere.formUnion(visitor.namesEscapingElsewhere)
+			namesUsedAsValues.formUnion(visitor.namesUsedAsValues)
 		}
 		for function in reader.functions {
 			function.escapes = escapingNames.contains(function.name)
 			function.escapesOnlyIntoInstantiators = function.escapes && !namesEscapingElsewhere.contains(function.name)
+			function.isOnlyCalled = !namesUsedAsValues.contains(function.name)
 		}
 		declarationTexts += reader.localStructureTexts
 		declarationTexts += reader.guardTexts.sorted()
