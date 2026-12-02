@@ -14,7 +14,7 @@ what:
 - User CPU, median of 15 runs, three interleaved rounds at 4 cores: facts core alone 0.723 / 0.730 / 0.784 s; both 0.536 / 0.612 / 0.573 s. Wall: 0.315 / 0.329 / 0.331 s against 0.266 / 0.298 / 0.286 s.
 - 1 core: facts core alone user 0.499 s, wall 0.540 s; both user 0.472 s, wall 0.501 s.
 - Contention (user CPU from 1 core to 4): facts core alone +45%, both about +21%.
-- 10 cores: asked of the Mac through the coordinator (12:58Z), for ffe9385d7, facts core alone, and both. Pending.
+- 10 cores (the Mac, 14:16Z; contention = cycles at ten cores over one thread, LIBDISPATCH_COOPERATIVE_POOL_STRICT=1; medians of 15): ffe9385d7 3.9x (user 1.80 s, wall 0.26 s); facts core 774c1d099 alone 1.57x (0.44 s, 0.12 s); both 1.28x (0.32 s, 0.11 s), instructions 4269M against 4581M. Footprint unchanged.
 
 ## Tests
 - The counted test is `SafeDIToolPerRootScalingTests`: `hashingWorldValues` falls 234 -> 144 (mock roots calling a public mock) and 243 -> 153 (sharing a chain and calling it). The pins are updated with a comment. Reverting the change fails both.
