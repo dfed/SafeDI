@@ -378,14 +378,6 @@ protocol NodeRecordRootBody {
 typealias NodeRecordWholeWorld = NodeRecordCycleParameterSources & NodeRecordSources & NodeRecordWholeWorldFacts & TypeFactsWorld
 
 extension NodeRecordSources {
-	func isSentToActor(_ declaration: DeclarationID) -> Bool {
-		parents(of: declaration).contains { NodeRecords.isActorBuiltWithInitializer($0.parent, in: self) }
-	}
-
-	func hasExactlyOneParent(_ declaration: DeclarationID) -> Bool {
-		parents(of: declaration).count == 1
-	}
-
 	func buildsMockChildWithOverride(_ declaration: DeclarationID) -> Bool {
 		NodeRecords.buildsMockChildWithOverride(amongEdgesOf: declaration, in: self)
 	}

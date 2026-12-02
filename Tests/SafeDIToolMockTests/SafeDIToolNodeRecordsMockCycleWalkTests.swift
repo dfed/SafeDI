@@ -510,6 +510,83 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 		)
 	}
 
+	/// `A`'s body names `Leaf`'s `aBuilder` apart as `__safeDI_aBuilder_Leaf`, and `Other`'s body, inside `A`'s function,
+	/// names the same variant's function apart again, past its own `aBuilder_Leaf`: two names apart that one place cannot
+	/// take (`cycleBuilderNameShared`), so the walk writes the mock.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_isWrittenByTheWalk_whenTwoBodiesNameOneVariantsFunctionApartDifferently() async throws {
+		let fixture = [
+			"Marked.swift": Self.markedFile,
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable, Marked {
+			    public init(aBuilder: Instantiator<A>) { self.aBuilder = aBuilder }
+			    @Instantiated let aBuilder: Instantiator<A>
+			    public var marker = ""
+			}
+			""",
+			"A.swift": """
+			@Instantiable
+			public final class A: Instantiable, Marked {
+			    public init(bBuilder: Instantiator<B>, other: Other, aBuilder: Instantiator<Leaf>) {
+			        self.bBuilder = bBuilder
+			        self.other = other
+			        self.aBuilder = aBuilder
+			    }
+			    @Instantiated let bBuilder: Instantiator<B>
+			    @Instantiated let other: Other
+			    @Instantiated let aBuilder: Instantiator<Leaf>
+			    public var marker = ""
+			}
+			""",
+			"B.swift": """
+			@Instantiable
+			public final class B: Instantiable, Marked {
+			    public init(aBuilder: Instantiator<A>) { self.aBuilder = aBuilder }
+			    @Instantiated let aBuilder: Instantiator<A>
+			    public var marker = ""
+			}
+			""",
+			"C.swift": """
+			@Instantiable
+			public final class C: Instantiable, Marked {
+			    public init(aBuilder: Instantiator<A>) { self.aBuilder = aBuilder }
+			    @Instantiated let aBuilder: Instantiator<A>
+			    public var marker = ""
+			}
+			""",
+			"Other.swift": """
+			@Instantiable
+			public final class Other: Instantiable, Marked {
+			    public init(cBuilder: Instantiator<C>, aBuilder: Instantiator<Leaf>, aBuilder_Leaf: Instantiator<Leaf>) {
+			        self.cBuilder = cBuilder
+			        self.aBuilder = aBuilder
+			        self.aBuilder_Leaf = aBuilder_Leaf
+			    }
+			    @Instantiated let cBuilder: Instantiator<C>
+			    @Instantiated let aBuilder: Instantiator<Leaf>
+			    @Instantiated let aBuilder_Leaf: Instantiator<Leaf>
+			    public var marker = ""
+			}
+			""",
+			"Leaf.swift": """
+			@Instantiable
+			public final class Leaf: Instantiable, Marked {
+			    public init() {}
+			    public var marker = ""
+			}
+			""",
+		]
+		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { [fixture] filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == [["cycleBuilderNameShared"]])
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [false])
+		#expect(output.generatedFiles == walkOutput.generatedFiles)
+	}
+
 	/// `Screen`'s function, a member of the loop of `screenBuilder` and `Detail`'s received `screenBuilder`, takes `session`,
 	/// which `Step` declares again before the call that closes the cycle: where the mock enters the cycle's places, `Root`
 	/// calls the function in a closure that hands them, where the walk binds a `_received` function, and `Step`'s call hands
