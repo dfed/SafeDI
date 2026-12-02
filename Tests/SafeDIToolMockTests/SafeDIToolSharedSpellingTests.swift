@@ -27,6 +27,8 @@ import Testing
 /// Roots of one module that spell one protocol apart (`Service` and `any Service`), which `==` equates, above a subtree
 /// they share that spells it `any Service`: each root's generated code spells it as the root's own declarations do, whatever the other roots spell and in whichever order the
 /// module's files come, as it does when the root is the module's only one.
+/// Whether a root's mock calls the home of a type the roots share (`MockHomes`) depends on which roots the module has, so
+/// the comparison with a root alone runs without homes, and with homes the roots' output is the same in every order.
 struct SafeDIToolSharedSpellingTests: ~Copyable {
 	// MARK: Initialization
 
@@ -48,7 +50,7 @@ struct SafeDIToolSharedSpellingTests: ~Copyable {
 		let rootCount = 6
 		var alone = [String: String]()
 		for root in 0..<rootCount {
-			let (output, namesDifferences) = try await Self.generate(files: Self.sharedFiles + Self.files(ofRoot: root), laysOutMockRoots: laysOutMockRoots, filesToDelete: &filesToDelete)
+			let (output, namesDifferences) = try await Self.generate(files: Self.sharedFiles + Self.files(ofRoot: root), laysOutMockRoots: laysOutMockRoots, writesHomes: false, filesToDelete: &filesToDelete)
 			#expect(namesDifferences == [], "root \(root) alone")
 			for (name, text) in output where name.hasPrefix("Root\(root)") {
 				alone[name] = text
@@ -57,10 +59,27 @@ struct SafeDIToolSharedSpellingTests: ~Copyable {
 		// Every root's files, in the six rotations of the roots' order, so that each spelling is met first by some run.
 		for rotation in 0..<rootCount {
 			let roots = (0..<rootCount).map { ($0 + rotation) % rootCount }
-			let (output, namesDifferences) = try await Self.generate(files: Self.sharedFiles + roots.flatMap(Self.files(ofRoot:)), laysOutMockRoots: laysOutMockRoots, filesToDelete: &filesToDelete)
+			let (output, namesDifferences) = try await Self.generate(files: Self.sharedFiles + roots.flatMap(Self.files(ofRoot:)), laysOutMockRoots: laysOutMockRoots, writesHomes: false, filesToDelete: &filesToDelete)
 			#expect(namesDifferences == [], "rotation \(rotation)")
 			let together = output.filter { name, _ in name.hasPrefix("Root") }
 			#expect(together == alone, "rotation \(rotation)")
+		}
+	}
+
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesTheSameCodeInEachOrder_whenSixRootsSpellTheirServiceApartAndMocksCallHomes(laysOutMockRoots: Bool) async throws {
+		let rootCount = 6
+		var firstRotation: [String: String]?
+		for rotation in 0..<rootCount {
+			let roots = (0..<rootCount).map { ($0 + rotation) % rootCount }
+			let (output, namesDifferences) = try await Self.generate(files: Self.sharedFiles + roots.flatMap(Self.files(ofRoot:)), laysOutMockRoots: laysOutMockRoots, writesHomes: true, filesToDelete: &filesToDelete)
+			#expect(namesDifferences == [], "rotation \(rotation)")
+			if let firstRotation {
+				#expect(output == firstRotation, "rotation \(rotation)")
+			} else {
+				firstRotation = output
+			}
 		}
 	}
 
@@ -140,25 +159,27 @@ struct SafeDIToolSharedSpellingTests: ~Copyable {
 	/// Every file `generate` wrote for `files`, by name: dependency trees and mocks; and, for each mock root the module's
 	/// mock worlds name from facts, each way its names from its world's top graph differ from today's, which spell each
 	/// property as the root's own declarations do.
-	private static func generate(files: [String], laysOutMockRoots: Bool, filesToDelete: inout [URL]) async throws -> (files: [String: String], namesDifferences: [String]) {
+	private static func generate(files: [String], laysOutMockRoots: Bool, writesHomes: Bool, filesToDelete: inout [URL]) async throws -> (files: [String: String], namesDifferences: [String]) {
 		let (stream, continuation) = AsyncStream.makeStream(of: MockRootNamesFromFactsReport.self)
-		let files = try await NodeRecordsObservation.$laysOutMockRoots.withValue(laysOutMockRoots) {
-			try await NodeRecordsObservation.$recordsFilledCalls.withValue(laysOutMockRoots) {
-				try await NodeRecordsObservation.$sharesMockWorlds.withValue(laysOutMockRoots) {
-					try await MockRootNamesFromFactsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-						let output = try await executeSafeDIToolTest(
-							swiftFileContent: files,
-							buildSwiftOutputDirectory: true,
-							filesToDelete: &filesToDelete,
-						)
-						var files = [String: String]()
-						for (name, text) in output.dependencyTreeFiles {
-							files[name] = text
+		let files = try await MockBuilderHomesObservation.$writesHomes.withValue(writesHomes) {
+			try await NodeRecordsObservation.$laysOutMockRoots.withValue(laysOutMockRoots) {
+				try await NodeRecordsObservation.$recordsFilledCalls.withValue(laysOutMockRoots) {
+					try await NodeRecordsObservation.$sharesMockWorlds.withValue(laysOutMockRoots) {
+						try await MockRootNamesFromFactsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+							let output = try await executeSafeDIToolTest(
+								swiftFileContent: files,
+								buildSwiftOutputDirectory: true,
+								filesToDelete: &filesToDelete,
+							)
+							var files = [String: String]()
+							for (name, text) in output.dependencyTreeFiles {
+								files[name] = text
+							}
+							for (name, text) in output.mockFiles {
+								files[name] = text
+							}
+							return files
 						}
-						for (name, text) in output.mockFiles {
-							files[name] = text
-						}
-						return files
 					}
 				}
 			}
