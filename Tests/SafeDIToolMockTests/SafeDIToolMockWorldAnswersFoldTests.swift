@@ -91,7 +91,9 @@ struct SafeDIToolMockWorldAnswersFoldTests: ~Copyable {
 	@Test
 	mutating func mock_clearsSendableCapture_whenSendableFunctionReadsOnlyIfAvailableWrapperStillBeingBuilt() async throws {
 		// The worker built in a `@Sendable` function inside `Helper`'s tree receives, only if available, the
-		// `LazilyInstantiated<Helper>` its root is building around it, which it is passed `nil`: no capture.
+		// `LazilyInstantiated<Helper>` its root is building around it, which it is passed `nil`: no capture, which the tree
+		// confirms by generating. The world's scan does not see that the wrapper is being built and finds one; the fold, which
+		// does, clears it. A label received while it is being built leaves the cycle-label question open, as the world does.
 		let clearances = try await clearanceByRoot(of: [
 			"""
 			@Instantiable(generateMock: true)
@@ -124,13 +126,14 @@ struct SafeDIToolMockWorldAnswersFoldTests: ~Copyable {
 			}
 			""",
 		])
-		#expect(clearances == ["Screen": Clearance(sendableCapture: (foldClears: true, worldFinds: false), cycleLabel: (foldClears: true, worldFinds: false))])
+		#expect(clearances == ["Screen": Clearance(sendableCapture: (foldClears: true, worldFinds: true), cycleLabel: (foldClears: false, worldFinds: false))])
 	}
 
 	@Test
 	mutating func mock_clearsSendableCapture_whenSendableFunctionReadsSendableWrapperBesideOtherKindItsRootBinds() async throws {
 		// The mock binds both wrapper kinds of `clock` at its root; the worker built in a `@Sendable` function reads the
 		// `SendableLazilyInstantiated`, which the root declares beside the `LazilyInstantiated` the reader reads: no capture.
+		// `clock` is received in two forms, so the world answers yes to the cycle-label question and the fold leaves it open.
 		let clearances = try await clearanceByRoot(of: [
 			"""
 			@Instantiable(generateMock: true)
@@ -157,7 +160,7 @@ struct SafeDIToolMockWorldAnswersFoldTests: ~Copyable {
 			Self.worker(receiving: "clock: SendableLazilyInstantiated<Clock>"),
 			Self.leaf(named: "Clock", conformingToSendable: true),
 		])
-		#expect(clearances == ["Screen": Clearance(sendableCapture: (foldClears: true, worldFinds: false), cycleLabel: (foldClears: true, worldFinds: false))])
+		#expect(clearances == ["Screen": Clearance(sendableCapture: (foldClears: true, worldFinds: false), cycleLabel: (foldClears: false, worldFinds: true))])
 	}
 
 	@Test
