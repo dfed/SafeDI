@@ -378,28 +378,12 @@ enum NodeRecordsChecks {
 		return result
 	}
 
-	/// Whether `env` finds python3, asked once a process. Without it `env` exits with its own message for every mock’s
-	/// text, which reads as a difference of each mock; with this, each such test fails with one line that names the cause.
-	private static let findsPython3: Bool = {
-		let process = Process()
-		process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-		process.arguments = ["python3", "-c", "pass"]
-		process.standardOutput = FileHandle.nullDevice
-		process.standardError = FileHandle.nullDevice
-		do {
-			try process.run()
-		} catch {
-			return false
-		}
-		process.waitUntilExit()
-		return process.terminationStatus == 0
-	}()
-
 	/// `outcome(of:)`, with the entries named as text, except for a mock root's whole text laid out from its records
-	/// (`DependencyTreeGenerator.reportMockTextDifferences`): that text either equals the walk's, or equals it once the
-	/// approved mock differences are rewritten out of it by `Scripts/node-records-mock-approved-differences.py`, whose
-	/// entries then account for every difference. Otherwise each difference fails, and so does the first line the
-	/// rewritten texts differ on.
+	/// (`DependencyTreeGenerator.reportMockTextDifferences`): that text either equals the walk's, or the mock proof
+	/// (`MockProgramComparison`) runs the two, the records' with the homes of its module, and finds them EQUAL: the same
+	/// values, identities and creation order under every override. The proof reads the shipped texts as they are and takes
+	/// nothing from their differences as text. Otherwise each difference fails, and so does the proof's verdict, a
+	/// harness fault as hard as a difference.
 	static func outcomeJudgingMockText(of report: NodeRecordsReport) -> (differences: [String], approvedEntries: [String]) {
 		guard report.comparesWholeMockText, let texts = report.comparedTexts else {
 			let outcome = outcome(of: report)
@@ -411,38 +395,12 @@ enum NodeRecordsChecks {
 		guard unreadOverrides.isEmpty else {
 			return (report.differences + unreadOverrides.map { "\($0) declares \(ReservedName.mockOverridesParameterName) and never reads it" }, [])
 		}
-		guard findsPython3 else {
-			return (report.differences + ["python3 not found: Scripts/node-records-mock-approved-differences.py judges a mock’s text, so install python3"], [])
+		guard texts.nodeRecords != texts.tree else { return ([], []) }
+		let verdict = MockProgramComparison.compare(records: (texts.nodeRecords, report.homesToRestore?.homeDeclarations ?? []), walk: (texts.tree, []))
+		guard verdict == .equal else {
+			return (report.differences + ["the mock proof: \(verdict)"], [])
 		}
-		let directory = TestTemporaryDirectory.uniquePath(prefix: "safedi-mock-text-")
-		defer { try? FileManager.default.removeItem(at: directory) }
-		let recordsFile = directory.appendingPathComponent("records.swift")
-		let walkFile = directory.appendingPathComponent("walk.swift")
-		let process = Process()
-		let output = Pipe()
-		let compared = report.homesToRestore.map { homesRestored(in: texts, of: report.root, by: $0) } ?? texts
-		// A root whose homes put back read as its walk's text holds no difference to approve.
-		guard compared.nodeRecords != compared.tree else { return ([], []) }
-		do {
-			try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-			try compared.nodeRecords.write(to: recordsFile, atomically: true, encoding: .utf8)
-			try compared.tree.write(to: walkFile, atomically: true, encoding: .utf8)
-			process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-			process.arguments = ["python3", mockApprovedDifferencesScript.path, recordsFile.path, walkFile.path]
-			process.standardOutput = output
-			process.standardError = output
-			try process.run()
-		} catch {
-			return (report.differences + ["the approved mock differences could not be judged: \(error)"], [])
-		}
-		let printed = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-		process.waitUntilExit()
-		let approvedPrefix = "equal after rewrite (entries: "
-		guard process.terminationStatus == 0, printed.hasPrefix(approvedPrefix), printed.hasSuffix(")") else {
-			return (report.differences + ["after the approved mock differences: \(printed)"], [])
-		}
-		let entries = printed.dropFirst(approvedPrefix.count).dropLast()
-		return ([], entries == "none" ? [] : entries.components(separatedBy: ", "))
+		return ([], [])
 	}
 
 	/// The functions of `text`, a mock's, that declare a parameter of overrides their body never reads, by name, in order.
@@ -866,13 +824,6 @@ enum NodeRecordsChecks {
 	}
 
 	private static let overridesRead = expression(#"(?<![\w.])safeDIOverrides(?![\w:])"#)
-
-	/// The script that rewrites the approved mock differences, in this checkout.
-	private static let mockApprovedDifferencesScript = URL(fileURLWithPath: #filePath)
-		.deletingLastPathComponent()
-		.deletingLastPathComponent()
-		.deletingLastPathComponent()
-		.appendingPathComponent("Scripts/node-records-mock-approved-differences.py")
 
 	/// The differences of `report` that fail its test, and the entries of the approved differences that account for the
 	/// rest. A root's differences are approved only together: the code laid out from its records, each approved
