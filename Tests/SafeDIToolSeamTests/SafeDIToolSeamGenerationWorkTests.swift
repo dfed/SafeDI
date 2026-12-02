@@ -239,6 +239,54 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_findsRootFunctionsInWorkLinearInDepth_whenRecordsLayOutFillsThatNestDeep() async throws {
+		// The shape above, laid out from node records. A filled call's record lists the root functions its statements hold,
+		// and the record of a fill the root declares lists those of its code, so a fill around the call reads the lists, not
+		// the calls nested in it again: each level adds the same work.
+		var work = [Int]()
+		for depth in [32, 64, 128] {
+			var feature = [String]()
+			var app = [seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let home0: Home0"])]
+			for index in 0..<depth {
+				feature.append("public protocol Held\(index) {}")
+				feature.append(seamFixtureType(named: "Home\(index)", isSeam: true, declarations: ["@Instantiated let held\(index): any Held\(index)"]))
+				let declarations = index + 1 < depth ? ["@Instantiated let home\(index + 1): Home\(index + 1)"] : []
+				app.append(SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "Fill\(index)", fulfilling: "Held\(index)", declarations: declarations))
+			}
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			let (reports, reportsContinuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+			try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+				try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
+					try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { reportsContinuation.yield($0) }) {
+						try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+							_ = try await executeSafeDIToolMultiModuleTest(
+								modules: SafeDIToolSeamBuilderParameterTests.modules(feature: feature, app: app),
+								integration: .moduleInfo,
+								compileVerification: .skipped,
+								filesToDelete: &filesToDelete,
+							)
+						}
+					}
+				}
+			}
+			continuation.finish()
+			reportsContinuation.finish()
+			var count = 0
+			for await generationWork in stream where generationWork.step == .findingRootFunctions {
+				count += generationWork.elementCount
+			}
+			work.append(count)
+			var rootReports = [NodeRecordsReport]()
+			for await report in reports where report.root == "Root" {
+				rootReports.append(report)
+			}
+			#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
+		}
+		#expect(work == [1_841, 3_729, 7_505])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_looksUpStandingFillOncePerCaseInEachPass_whenCallsCasesGrowWithThreePlacesEach() async throws {
 		// `Home` builds n holders of a place of `Api`, a case each, beneath three parents each. The call holds one place
 		// per case, so no fill stands for another place, and the walk for captured wrappers, which `Root`'s `Instantiator`
