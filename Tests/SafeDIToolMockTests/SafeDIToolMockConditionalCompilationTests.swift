@@ -2062,6 +2062,108 @@ struct SafeDIToolMockConditionalCompilationTests: ~Copyable {
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [false])
 	}
 
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutAsWalkDoes_whenFillsFulfillerIsPublicMockWithHandWrittenMockTakingDependencyOnlyInactiveClauseDeclares(isReleaseConfiguration: Bool) async throws {
+		// The neighbour of the cell above whose fill's fulfiller, `DefaultUserService` of another package, is a public mock
+		// type that also has a hand-written `customMock` taking `analytics`, which only its inactive `#if FEATURE` clause
+		// declares. The records skip the hand-written mock's refusal only for a fill's node that is a call of another module's
+		// public mock: in a release build of `App`, which compiles no generated mock, and in a debug one, the records' text
+		// is the walk's.
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		let walked = try await executeSafeDIToolMultiModuleTest(
+			modules: Self.publicMockFulfillerFillModules(isReleaseConfiguration: isReleaseConfiguration),
+			integration: .moduleInfo,
+			filesToDelete: &filesMade,
+		)
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		let laidOut = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+			try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await executeSafeDIToolMultiModuleTest(
+						modules: Self.publicMockFulfillerFillModules(isReleaseConfiguration: isReleaseConfiguration),
+						integration: .moduleInfo,
+						filesToDelete: &filesMade,
+					)
+				}
+			}
+		}
+		continuation.finish()
+		var reports = [NodeRecordsReport]()
+		for await report in stream where report.isMockRoot && report.root == "Screen" {
+			reports.append(report)
+		}
+		#expect(laidOut.modules["App"]?.generatedFiles == walked.modules["App"]?.generatedFiles)
+		#expect(laidOut.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Core)
+		import Core
+		#endif
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		#if DEBUG
+		extension Screen {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            analytics: (() -> Analytics)? = nil,
+		            service: Service.SafeDIOverrides = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                analytics: analytics,
+		                service: service
+		            )
+		        }
+
+		        var analytics: (() -> Analytics)? { __safeDI_storage.analytics }
+		        var service: Service.SafeDIOverrides { __safeDI_storage.service }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                analytics: (() -> Analytics)?,
+		                service: Service.SafeDIOverrides
+		            ) {
+		                self.analytics = analytics
+		                self.service = service
+		            }
+
+		            let analytics: (() -> Analytics)?
+		            let service: Service.SafeDIOverrides
+		        }
+		    }
+
+		    static func mock(
+		        defaultUserService_AnyUserServiceBuilder: (() -> AnyUserService)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Screen {
+		        let analytics = if let safeDIBuilder = safeDIOverrides.analytics { safeDIBuilder() } else { Analytics() }
+		        func __safeDI_service() -> Service {
+		            func __safeDI_defaultUserService_AnyUserServiceBuilder_Service() -> Service.SafeDIMockScope_DefaultUserService_AnyUserService.__safeDI_Builder<AnyUserService> {
+		                .init(userService: { _ in
+		                    let userService = AnyUserService(DefaultUserService.customMock(analytics: analytics))
+		                    return userService
+		                })
+		            }
+		            _ = Service.__safeDI_Service_mock_040B79113D51A243.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Service.__safeDI_mock(defaultUserService_AnyUserServiceBuilder: defaultUserService_AnyUserServiceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_defaultUserService_AnyUserServiceBuilder_Service(), analytics: analytics, safeDIOverrides: safeDIOverrides.service)
+		        }
+		        let service: Service = __safeDI_service()
+		        return Screen(analytics: analytics, service: service)
+		    }
+		}
+		#endif
+		"""])
+		// `App` can build `DefaultUserService` with its hand-written mock, so the fill builds it inline rather than calling
+		// its public mock (`DependencyTreeGenerator.publicMockCalls(in:)`): the node is no call, the records' refusal of the
+		// hand-written mock stands, and the root keeps the walk.
+		#expect(reports.map(\.refusal) == ["construction"])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [false])
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsErrorAtInactiveClauseInDeclaringModule_whenCallingModuleComputesCalledPublicMockWithoutClausesCondition() async {
@@ -2524,6 +2626,60 @@ struct SafeDIToolMockConditionalCompilationTests: ~Copyable {
 			], swiftFileContentByFilePath: [
 				"DefaultUserService.swift": defaultUserService(prefix: "import Core\n\n", conformances: "UserService, Instantiable"),
 			], dependencies: ["Core"], activeCompilationConditions: activeCompilationConditions, isReleaseConfiguration: isReleaseConfiguration),
+		]
+	}
+
+	/// `fillModules`, but with `DefaultUserService` in `Feature`, of another package: a public mock type whose initializer
+	/// `App` cannot call, with a hand-written `customMock` that takes `analytics`, which only its `#if FEATURE` clause
+	/// declares. `Feature` is built for release, so its own public mock, whose call of `customMock` passes nothing, is not
+	/// compiled.
+	private static func publicMockFulfillerFillModules(isReleaseConfiguration: Bool) -> [ModuleFixture] {
+		let core = fillModules(isReleaseConfiguration: isReleaseConfiguration)[0]
+		return [
+			core,
+			ModuleFixture(name: "Feature", packageName: "feature", swiftFileContent: [
+				"""
+				import Core
+
+				@Instantiable(generateMock: .public, customMockName: "customMock")
+				public final class DefaultUserService: UserService, Instantiable {
+				    #if FEATURE
+				    init(analytics: Analytics) {
+				        self.analytics = analytics
+				    }
+
+				    @Received let analytics: Analytics
+				    #else
+				    init() {}
+				    #endif
+
+				    public static func customMock(analytics: Analytics) -> DefaultUserService {
+				        #if FEATURE
+				        DefaultUserService(analytics: analytics)
+				        #else
+				        DefaultUserService()
+				        #endif
+				    }
+				}
+				""",
+			], dependencies: ["Core"], isReleaseConfiguration: true),
+			ModuleFixture(name: "App", packageName: "app", swiftFileContent: [
+				"""
+				import Core
+				import Feature
+
+				@Instantiable(generateMock: true)
+				public final class Screen: Instantiable {
+				    public init(analytics: Analytics, service: Service) {
+				        self.analytics = analytics
+				        self.service = service
+				    }
+
+				    @Instantiated let analytics: Analytics
+				    @Instantiated let service: Service
+				}
+				""",
+			], dependencies: ["Core", "Feature"], isReleaseConfiguration: isReleaseConfiguration),
 		]
 	}
 
