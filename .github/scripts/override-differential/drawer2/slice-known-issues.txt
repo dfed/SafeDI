@@ -1,0 +1,12 @@
+# The issues the mock gate's slice (graph-fuzzer.yml, `targeted_slice`) passes with. One per line:
+# identifier | place | the most the whole slice may show, or `any` | regular expression
+# A place is `values-base`, `values-generateDependencyTree` or `values-generateMockPublic` (a seed's issue in that
+# corpus's slice of seeds with mocks laid out; the expression is searched in the seed's whole issue), or `rewrite`
+# (a pair of the targeted fuzzer's seeds 0...4999 that the rewrite of the approved mock differences leaves; the
+# expression is searched in the pair's line of left.txt and the indented lines under it). An issue goes to the first
+# line that matches it. The slice fails on an issue no line matches and on a count above the listed one; a head
+# with an issue's fix shows fewer or none, which passes with a note. slice-known-issues.py reads this file.
+P1 | values-generateMockPublic | 15 | (?m)^↳ Graph fuzzer seed \d+: generated code does not compile\.
+P2 | values-generateMockPublic | 20 | (?m)^↳ Graph fuzzer seed \d+: the differential value comparator could not describe the graph\.
+P3 | values-generateMockPublic | 88 | (?m)^↳ Graph fuzzer seed \d+: the graph renamed to change an order gives other results\.
+P4 | rewrite | 2 | (?m)^\d+[fr]: line \d+ differs after rewrite \(entries: 35, 1\+2(, 11)?\)$

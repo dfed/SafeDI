@@ -1,0 +1,33 @@
+import re, sys
+# stamp.py FILE [--no-decl]: gives the init of every @Instantiable type a counted default,
+# `defaultStamp: DefaultStamp = DefaultStamp()`, stored, so each evaluation of a default shows as a serial.
+text = open(sys.argv[1]).read().split("\n")
+no_decl = "--no-decl" in sys.argv
+out, state, count, declared = [], 0, 0, no_decl
+decl = ["public enum DefaultStampCount { nonisolated(unsafe) public static var value = 0 }",
+        "public final class DefaultStamp: Sendable { public let serial: Int; public init() { DefaultStampCount.value += 1; serial = DefaultStampCount.value } }"]
+type_line = re.compile(r"^\s*(?:@\w+(?:\([^)]*\))?\s+)*(?:public |package |internal |fileprivate |private |open )?(?:final )?(?:class|struct|actor|extension|enum|protocol) \w")
+i = 0
+while i < len(text):
+    line = text[i]
+    if line.lstrip().startswith("@Instantiable"):
+        state = 1
+        if not declared: out.extend(decl); declared = True
+    elif type_line.match(line):
+        state = 2 if state == 1 else 0
+    one = re.match(r"^(\s*)(public |package |)init\((.*)\) \{(.*)\}\s*$", line)
+    multi = re.match(r"^(\s*)(public |package |)init\((.*)\) \{\s*$", line)
+    if state == 2 and (one or multi) and "defaultStamp" not in line:
+        indent, access, params = (one or multi).groups()[:3]
+        params = (params + ", " if params.strip() else "") + "defaultStamp: DefaultStamp = DefaultStamp()"
+        out.append(f"{indent}public let defaultStamp: DefaultStamp")
+        if one:
+            body = one.group(4).strip().rstrip(";")
+            out.append(f"{indent}{access}init({params}) {{ {body + '; ' if body else ''}self.defaultStamp = defaultStamp }}")
+        else:
+            out.append(f"{indent}{access}init({params}) {{")
+            out.append(f"{indent}    self.defaultStamp = defaultStamp")
+        state = 0; count += 1; i += 1; continue
+    out.append(line); i += 1
+open(sys.argv[1], "w").write("\n".join(out))
+print(count, file=sys.stderr)
