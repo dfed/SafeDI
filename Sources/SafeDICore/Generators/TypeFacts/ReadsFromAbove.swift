@@ -50,8 +50,12 @@ struct BitRows: Sendable {
 			columnsOfRow(row) { id in
 				let column: Int32
 				if let space {
-					// Every ID a row of the space is given is one the space holds: its maker numbers what the rows are given.
-					guard let slot = space.slot(of: id) else { return }
+					// Every ID a row of the space is given is one the space holds: its maker numbers what the rows are given. One
+					// it lacks would be left out without a sign, so a test's observer is told of it.
+					guard let slot = space.slot(of: id) else {
+						BitColumnSpaceObservation.observer?(.idOutsideSpace(id))
+						return
+					}
 					column = slot
 				} else {
 					column = id
@@ -87,6 +91,12 @@ struct BitRows: Sendable {
 			let high = min(range.upperBound - word * 64, 64)
 			return (word, (UInt64.max >> UInt64(64 - (high - low))) << UInt64(low))
 		}
+	}
+
+	/// Whether these rows number their columns as `rows` do: the same width and the same space, or both no space. A fold
+	/// masks one row with another column by column, so rows of two numberings combine the wrong bits.
+	fileprivate func sharesColumns(with rows: BitRows) -> Bool {
+		columnCount == rows.columnCount && space?.ids == rows.space?.ids
 	}
 
 	fileprivate init(columnCount: Int, space: BitColumnSpace? = nil) {
@@ -271,6 +281,22 @@ struct BitColumnSpace: Sendable {
 	private let slotByID: [Int32: Int32]
 }
 
+/// What a test watches of rows whose columns a `BitColumnSpace` numbers. Neither finding ever happens: a space's maker
+/// numbers every ID its rows are given, and a fold's rows all share its own reads' columns. Each would drop or misplace a
+/// read without a sign, so the test executors record an issue for each (`BitColumnSpaceChecks`), and the tool pays a
+/// read of the task-local only where one happens or a fold starts.
+public enum BitColumnSpaceObservation {
+	public enum Finding: Sendable, Equatable {
+		/// A row of a space was handed this ID, which the space does not hold, and left it out.
+		case idOutsideSpace(Int32)
+		/// `ReadsFromAbove` was handed hidden rows, or made-again calls' answered rows, whose columns are numbered otherwise
+		/// than its own reads'.
+		case foldOverRowsOfOtherSpaces
+	}
+
+	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (Finding) -> Void>?
+}
+
 /// One row being gathered: a word per 64 columns, allocated once for every row a fold gathers, and the words a bit was set
 /// in, so emptying it costs what it held, never its width.
 private struct RowAccumulator {
@@ -338,6 +364,9 @@ struct ReadsFromAbove: Sendable {
 	///   - served: The rows the fold takes rather than folds, of nodes off every cycle, or `nil` where it folds every
 	///     node: a served node holds no row here, and a node with an edge to it takes the served row as its target's.
 	init(graph: OrderedGraph<some Hashable & Sendable>, own: BitRows, hidden: BitRows, followsEdge: (_ edgeIndex: Int) -> Bool = { _ in true }, hiddenAtEdge: BitRows? = nil, madeAgain: MadeAgainEdges? = nil, served: ServedReadRows? = nil) {
+		if let observer = BitColumnSpaceObservation.observer, !([hidden] + (hiddenAtEdge.map { [$0] } ?? []) + (madeAgain.map { [$0.answered] } ?? [])).allSatisfy({ $0.sharesColumns(with: own) }) {
+			observer(.foldOverRowsOfOtherSpaces)
+		}
 		var rows = BitRows(sharingColumnsOf: own)
 		rows.reserveRows(graph.nodes.count)
 		// Every row is a union of nodes' own reads and served rows, so where no node reads anything and none is served every
