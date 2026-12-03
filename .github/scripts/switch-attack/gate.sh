@@ -36,6 +36,11 @@
 # exactly those two texts is KNOWN, not DIFF, and the summary and the claim block name it; any other text of that graph,
 # or a line that names the graph alone, leaves it DIFF, so a new difference on a known graph is seen. Each DIFF's line in
 # the log ends with `texts=<ON sha256>,<OFF sha256>`, the two values a ruling's line copies.
+# GATE_STANDING names the list of unexplained graphs an earlier run kept (OUTPUT/unexplained.txt, written by
+# unexplained-set.sh: graph, kind and a hash of each side's text). The run then says how many of its unexplained graphs
+# are new and how many are gone, in the summary, the verdict's text and the claim block, so that two runs with the same
+# count are told apart; a graph whose text changed is new. It approves nothing: every such graph stays a DIFF and the
+# run stays unclean.
 # The last thing it prints is the run's claim block (claim-block.py beside this script), saved as OUTPUT/claim.txt. The
 # head and the base it names are those of the two tools' build records (TOOL.build-record, written by `claim-block.py
 # record` in the command that built the tool); a tool without one is an `unknown build` at head 0000…, which no cut
@@ -159,6 +164,13 @@ else echo "NO READER of approved production differences (GATE_APPROVED_READER=no
 echo "graphs approved by the rewrite of approved differences, by entry:"
 grep -o ' entries=[^ ]*' "$out/all.log" | sed 's/ entries=//' | tr ',' '\n' | sort | uniq -c | sort -rn
 echo "unexplained: $(( diff + exitdiff + errdiff )) (DIFF $diff, EXITDIFF $exitdiff, ERRDIFF $errdiff)"
+# Which graphs those are (unexplained-set.sh): the list is kept beside the log, and against GATE_STANDING, a list an
+# earlier run kept, the run says how many are new and how many are gone. It changes no verdict.
+"$here/unexplained-set.sh" list "$out" > "$out/unexplained.txt"
+"$here/unexplained-set.sh" compare "$out/unexplained.txt" "${GATE_STANDING:-}" > "$out/unexplained-compared.txt"; cat "$out/unexplained-compared.txt"
+standing_line=$(head -1 "$out/unexplained-compared.txt")
+echo "the list is $out/unexplained.txt"
+standing_short=$(printf '%s' "$standing_line" | sed -n 's/^unexplained set: \([0-9]* new, [0-9]* gone\) against.*/, \1 against the standing set/p')
 echo "accepted graphs by the kinds that kept a root off records:"
 grep " SAME " "$out/all.log" | sed 's/^[^[]*//; s/ *roots=[0-9]*\/[0-9]* mockroots=[^ ]*$//' | sort | uniq -c | sort -rn
 lifted=1
@@ -207,7 +219,7 @@ if [ $mode = mocks ]; then
 fi
 # A DIFF graph makes the run unclean in every mode.
 if [ "$graphs" = "$expected" ] && [ $diff = 0 ] && [ $exitdiff = 0 ] && [ $errdiff = 0 ] && [ $records -gt 0 ] && [ $laidout = 1 ] && [ $lifted = 1 ] && [ $surface = 1 ] && [ $mockroots = 1 ]; then verdict=CLEAN; status=0
-else verdict="NOT CLEAN ($(( diff + exitdiff + errdiff )) unexplained$( [ $lifted = 1 ] || printf '; a lift no draw reaches' )$( [ $surface = 1 ] || printf '; mock configurations differ from the release' )$( [ $mockroots = 1 ] || printf '; mock roots laid out from records are none, below the bar, not drawn or not counted' )$whynot$( [ $records -gt 0 ] || printf '; no accepted graph has every root laid out from records' )$( [ "$graphs" = "$expected" ] || printf '; not every graph ran' )): differing graphs are under $out/keep/"; status=1; fi
+else verdict="NOT CLEAN ($(( diff + exitdiff + errdiff )) unexplained$standing_short$( [ $lifted = 1 ] || printf '; a lift no draw reaches' )$( [ $surface = 1 ] || printf '; mock configurations differ from the release' )$( [ $mockroots = 1 ] || printf '; mock roots laid out from records are none, below the bar, not drawn or not counted' )$whynot$( [ $records -gt 0 ] || printf '; no accepted graph has every root laid out from records' )$( [ "$graphs" = "$expected" ] || printf '; not every graph ran' )): differing graphs are under $out/keep/"; status=1; fi
 echo "$verdict"
 [ -n "$head" ] || head=0000000000000000000000000000000000000000
 switches=${GATE_SWITCHES:-}; [ -n "$switches" ] || { [ $mode = mocks ] && switches="not stated (GATE_SWITCHES)" || switches=none; }
@@ -215,5 +227,5 @@ readers="production $( [ -n "$reader" ] && git hash-object --no-filters "$reader
 entries=$(grep -o ' entries=[^ ]*' "$out/all.log" | sed 's/ entries=//' | tr ',' '\n' | sort | uniq -c | sort -rn | awk '{ printf " %s=%s", $2, $1 }')
 python3 -I "$here/claim-block.py" write "gate.sh $mode" head="$head" build="$(python3 -I "$here/claim-block.py" build "$on")" base="${base:-unknown build}" switches="$switches" seeds="$first...$last, two orders, draws '${gflag}'" \
   expected="$expected" judged="$graphs" same="$same" approved="$approved$entries" diff="$diff" err="EXITDIFF $exitdiff, ERRDIFF $errdiff, ERRSAME $errsame" fault=0 reader="$readers" verdict="${verdict%%: differing*}" \
-  note="gate.sh blob $(git hash-object --no-filters "$here/gate.sh"), gen2.py blob $(git hash-object --no-filters "$here/gen2.py")$( [ -z "$known" ] || printf "; known graphs %s" "$known" )$surface_note" | tee "$out/claim.txt"
+  note="gate.sh blob $(git hash-object --no-filters "$here/gate.sh"), gen2.py blob $(git hash-object --no-filters "$here/gen2.py")$( [ -z "$known" ] || printf "; known graphs %s" "$known" )$surface_note; $standing_line" | tee "$out/claim.txt"
 exit $status

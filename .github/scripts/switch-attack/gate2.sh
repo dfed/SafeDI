@@ -12,6 +12,8 @@
 # In mocks mode, GATE_SURFACE_RELEASE, a release's SafeDITool, has every graph's mock configurations compared with that
 # release's outside every reader (configuration-surface-slice.py): one that differs makes the run unclean. Without it the
 # block's note says the configurations were not checked.
+# GATE_STANDING is gate.sh's: the list of unexplained graphs an earlier run of this gate kept, against which the run
+# counts its new and gone ones (unexplained-set.sh). It changes no verdict.
 set -u
 mode=${GATE_MODE:-production}
 case $mode in production) gflag="" ;; mocks) gflag=m ;; *) echo "GATE_MODE is production or mocks" >&2; exit 2 ;; esac
@@ -120,6 +122,13 @@ else echo "NO READER of approved production differences (GATE_APPROVED_READER=no
 echo "graphs approved by the rewrite of approved differences, by entry:"
 grep -o ' entries=[^ ]*' "$out/all.log" | sed 's/ entries=//' | tr ',' '\n' | sort | uniq -c | sort -rn
 echo "unexplained: $(( diff + exitdiff + errdiff )) (DIFF $diff, EXITDIFF $exitdiff, ERRDIFF $errdiff)"
+# Which graphs those are (unexplained-set.sh): the list is kept beside the log, and against GATE_STANDING, a list an
+# earlier run kept, the run says how many are new and how many are gone. It changes no verdict.
+"$here/unexplained-set.sh" list "$out" > "$out/unexplained.txt"
+"$here/unexplained-set.sh" compare "$out/unexplained.txt" "${GATE_STANDING:-}" > "$out/unexplained-compared.txt"; cat "$out/unexplained-compared.txt"
+standing_line=$(head -1 "$out/unexplained-compared.txt")
+echo "the list is $out/unexplained.txt"
+standing_short=$(printf '%s' "$standing_line" | sed -n 's/^unexplained set: \([0-9]* new, [0-9]* gone\) against.*/, \1 against the standing set/p')
 [ $mode = mocks ] || echo "of SAME, graphs whose production text is equal and whose text inside #if DEBUG differs (not judged in this mode): $(grep -c ' debug-text-differs' "$out/all.log")"
 echo "accepted graphs by the kinds that kept a root off records:"
 grep " SAME " "$out/all.log" | sed 's/^[^[]*//; s/ *roots=[0-9]*\/[0-9]* mockroots=[^ ]*$//' | sort | uniq -c | sort -rn
@@ -150,7 +159,7 @@ if [ $mode = mocks ]; then
 fi
 # A DIFF graph makes the run unclean in every mode.
 if [ "$graphs" = "$expected" ] && [ $diff = 0 ] && [ $exitdiff = 0 ] && [ $errdiff = 0 ] && [ $records_ok = 1 ] && [ $laidout = 1 ] && [ $lifted = 1 ] && [ $surface = 1 ] && [ $mockroots = 1 ]; then verdict=CLEAN; status=0
-else verdict="NOT CLEAN ($(( diff + exitdiff + errdiff )) unexplained$( [ $lifted = 1 ] || printf '; a lift no draw reaches' )$( [ $surface = 1 ] || printf '; mock configurations differ from the release' )$( [ $mockroots = 1 ] || printf '; mock roots laid out from records are none, below the bar, not drawn or not counted' )$whynot$( [ $records_ok = 1 ] || printf '; no accepted graph has every root laid out from records (GATE_REQUIRE_RECORDS=1)' )$( [ "$graphs" = "$expected" ] || printf '; not every graph ran' )): differing graphs are under $out/keep/"; status=1; fi
+else verdict="NOT CLEAN ($(( diff + exitdiff + errdiff )) unexplained$standing_short$( [ $lifted = 1 ] || printf '; a lift no draw reaches' )$( [ $surface = 1 ] || printf '; mock configurations differ from the release' )$( [ $mockroots = 1 ] || printf '; mock roots laid out from records are none, below the bar, not drawn or not counted' )$whynot$( [ $records_ok = 1 ] || printf '; no accepted graph has every root laid out from records (GATE_REQUIRE_RECORDS=1)' )$( [ "$graphs" = "$expected" ] || printf '; not every graph ran' )): differing graphs are under $out/keep/"; status=1; fi
 echo "$verdict"
 [ -n "$head" ] || head=0000000000000000000000000000000000000000
 switches=${GATE_SWITCHES:-}; [ -n "$switches" ] || { [ $mode = mocks ] && switches="not stated (GATE_SWITCHES)" || switches=none; }
@@ -158,5 +167,5 @@ readers="production $( [ -n "$reader" ] && git hash-object --no-filters "$reader
 entries=$(grep -o ' entries=[^ ]*' "$out/all.log" | sed 's/ entries=//' | tr ',' '\n' | sort | uniq -c | sort -rn | awk '{ printf " %s=%s", $2, $1 }')
 python3 -I "$here/claim-block.py" write "gate2.sh $mode" head="$head" build="$(python3 -I "$here/claim-block.py" build "$on")" base="${base:-unknown build}" switches="$switches" seeds="$first...$last, two orders, draws '${gflag}'" \
   expected="$expected" judged="$graphs" same="$same" approved="$approved$entries" diff="$diff" err="EXITDIFF $exitdiff, ERRDIFF $errdiff, ERRSAME $errsame" fault=0 reader="$readers" verdict="${verdict%%: differing*}" \
-  note="two modules; gate2.sh blob $(git hash-object --no-filters "$here/gate2.sh"), gen3.py blob $(git hash-object --no-filters "$here/gen3.py"), two-module-generate.sh blob $(git hash-object --no-filters "$here/two-module-generate.sh")$surface_note" | tee "$out/claim.txt"
+  note="two modules; gate2.sh blob $(git hash-object --no-filters "$here/gate2.sh"), gen3.py blob $(git hash-object --no-filters "$here/gen3.py"), two-module-generate.sh blob $(git hash-object --no-filters "$here/two-module-generate.sh")$surface_note; $standing_line" | tee "$out/claim.txt"
 exit $status
