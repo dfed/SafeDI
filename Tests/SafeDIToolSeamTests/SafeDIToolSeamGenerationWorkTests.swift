@@ -458,7 +458,10 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// is a seam, whose own tree is judged on its place graph drafted to the calls that omit a parameter
 		// (`SeamTierOmissionsFromPlaces`): one level, the screen's root before the call, read for one label, and none of the
 		// layers beneath, which hold no such call. The walk of the tree enters nothing: the same work at four and six layers.
-		let visits = try await visitsInLayersOfScreens(
+		// Node records lay out a seam's own root that calls a seam where they accept its world, and their reads judge the
+		// omission with no tree (`DeclarationsAnsweringReads`); a world they refuse keeps its tree, which is judged as this
+		// test judges every screen, with node records' layout of seam worlds off.
+		let visits = try await NodeRecordsObservation.$laysOutSeamWorldRoots.withValue(false) { try await visitsInLayersOfScreens(
 			screenDeclarations: { layer, _, _ in layer == 0 ? ["@Instantiated let panel: Panel"] : [] },
 			libraryModule: ModuleFixture(
 				name: "Library",
@@ -484,7 +487,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 				],
 				dependencies: [],
 			),
-		)
+		) }
 		#expect(visits == [
 			[.collectingBuilderFunctionNames: 216, .findingSeamReceivers: 212, .findingSeamTierOmissions: 0, .judgingSeamTierOmissionsFromPlaces: 4],
 			[.collectingBuilderFunctionNames: 344, .findingSeamReceivers: 404, .findingSeamTierOmissions: 0, .judgingSeamTierOmissionsFromPlaces: 4],
