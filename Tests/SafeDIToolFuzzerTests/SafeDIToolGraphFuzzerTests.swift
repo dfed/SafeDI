@@ -377,25 +377,25 @@ struct SafeDIToolGraphFuzzerTests {
 			84: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 151, namedMemberClosureCount: 6, conversionFunctionCount: 0, fillFunctionCount: 3),
 			92: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 0, namedMemberClosureCount: 0, conversionFunctionCount: 0, fillFunctionCount: 0),
 			93: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 183, namedMemberClosureCount: 8, conversionFunctionCount: 0, fillFunctionCount: 0),
-			151: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 158, namedMemberClosureCount: 8, conversionFunctionCount: 0, fillFunctionCount: 2),
+			151: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 176, namedMemberClosureCount: 8, conversionFunctionCount: 0, fillFunctionCount: 2),
 			153: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 145, namedMemberClosureCount: 4, conversionFunctionCount: 0, fillFunctionCount: 2),
 			164: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 109, namedMemberClosureCount: 10, conversionFunctionCount: 0, fillFunctionCount: 0),
-			180: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 118, namedMemberClosureCount: 2, conversionFunctionCount: 0, fillFunctionCount: 1),
+			180: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 132, namedMemberClosureCount: 2, conversionFunctionCount: 0, fillFunctionCount: 1),
 			215: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 113, namedMemberClosureCount: 0, conversionFunctionCount: 0, fillFunctionCount: 0),
-			227: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 162, namedMemberClosureCount: 2, conversionFunctionCount: 0, fillFunctionCount: 0),
+			227: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 176, namedMemberClosureCount: 2, conversionFunctionCount: 0, fillFunctionCount: 0),
 			273: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 462, namedMemberClosureCount: 18, conversionFunctionCount: 0, fillFunctionCount: 2),
-			277: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 101, namedMemberClosureCount: 2, conversionFunctionCount: 0, fillFunctionCount: 2),
+			277: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 115, namedMemberClosureCount: 2, conversionFunctionCount: 0, fillFunctionCount: 2),
 			309: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 150, namedMemberClosureCount: 23, conversionFunctionCount: 0, fillFunctionCount: 2),
 			347: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 200, namedMemberClosureCount: 15, conversionFunctionCount: 0, fillFunctionCount: 2),
-			468: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 157, namedMemberClosureCount: 3, conversionFunctionCount: 0, fillFunctionCount: 1),
-			594: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 190, namedMemberClosureCount: 43, conversionFunctionCount: 0, fillFunctionCount: 11),
-			605: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 235, namedMemberClosureCount: 22, conversionFunctionCount: 0, fillFunctionCount: 1),
+			468: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 175, namedMemberClosureCount: 3, conversionFunctionCount: 0, fillFunctionCount: 1),
+			594: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 206, namedMemberClosureCount: 43, conversionFunctionCount: 0, fillFunctionCount: 11),
+			605: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 255, namedMemberClosureCount: 22, conversionFunctionCount: 0, fillFunctionCount: 1),
 			705: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 89, namedMemberClosureCount: 1, conversionFunctionCount: 0, fillFunctionCount: 1),
 			850: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 187, namedMemberClosureCount: 19, conversionFunctionCount: 0, fillFunctionCount: 3),
 			881: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 0, namedMemberClosureCount: 0, conversionFunctionCount: 0, fillFunctionCount: 0),
 			892: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 243, namedMemberClosureCount: 19, conversionFunctionCount: 0, fillFunctionCount: 7),
 			934: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 129, namedMemberClosureCount: 1, conversionFunctionCount: 0, fillFunctionCount: 1),
-			969: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 177, namedMemberClosureCount: 18, conversionFunctionCount: 0, fillFunctionCount: 11),
+			969: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 193, namedMemberClosureCount: 18, conversionFunctionCount: 0, fillFunctionCount: 11),
 			1_020: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 222, namedMemberClosureCount: 39, conversionFunctionCount: 0, fillFunctionCount: 4),
 			1_450: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 211, namedMemberClosureCount: 13, conversionFunctionCount: 0, fillFunctionCount: 4),
 			1_837: GraphFuzzerLevelFunctionCaptures(levelFunctionCount: 0, namedMemberClosureCount: 0, conversionFunctionCount: 0, fillFunctionCount: 0),
@@ -3858,31 +3858,32 @@ struct SafeDIToolGraphFuzzerTests {
 		    ) -> S2420_T0 {
 		        let t6 = if let safeDIBuilder = safeDIOverrides.t6 { safeDIBuilder() } else { S2420_T6() }
 		        let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { S2420_Service.preview() }
-		        func __safeDI_t2() -> S2420_T2 {
-		            func __safeDI_t1Builder() -> S2420_T1 {
-		                if let safeDIBuilder = safeDIOverrides.t2.t1Builder { safeDIBuilder(service) } else { S2420_T1.customMock(service: service) }
+		        func __safeDI_t1Builder(safeDIOverrides: ((S2420_Service) -> S2420_T1)?) -> S2420_T1 {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(service) } else { S2420_T1.customMock(service: service) }
+		        }
+		        func __safeDI_link0(t6Alias: S2420_T6?, safeDIOverrides: S2420_Link0.SafeDIMockConfiguration) -> S2420_Link0 {
+		            let t6AliasAlias: S2420_T6? = t6Alias // Declared as S2420_Link0.t6AliasAlias
+		            let link1: S2420_Link1 = __safeDI_link1(t6AliasAlias: t6AliasAlias, safeDIOverrides: safeDIOverrides.link1)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(t6AliasAlias, link1) } else { S2420_Link0(t6AliasAlias: t6AliasAlias, link1: link1) }
+		        }
+		        func __safeDI_link1(t6AliasAlias: S2420_T6?, safeDIOverrides: S2420_Link1.SafeDIMockConfiguration) -> S2420_Link1 {
+		            let t6AliasAliasAlias: S2420_T6? = t6AliasAlias // Declared as S2420_Link1.t6AliasAliasAlias
+		            let link2 = if let safeDIBuilder = safeDIOverrides.link2 { safeDIBuilder(t6AliasAliasAlias) } else { S2420_Link2(t6AliasAliasAlias: t6AliasAliasAlias) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(t6AliasAliasAlias, link2) } else { S2420_Link1(t6AliasAliasAlias: t6AliasAliasAlias, link2: link2) }
+		        }
+		        func __safeDI_t2(safeDIOverrides: S2420_T2.SafeDIMockConfiguration) -> S2420_T2 {
+		            let t1Builder = Instantiator<S2420_T1> {
+		                __safeDI_t1Builder(safeDIOverrides: safeDIOverrides.t1Builder)
 		            }
-		            let t1Builder = Instantiator<S2420_T1>(__safeDI_t1Builder)
 		            let t6Alias: S2420_T6? = t6 // Declared as S2420_T2.t6Alias
-		            func __safeDI_link0() -> S2420_Link0 {
-		                let t6AliasAlias: S2420_T6? = t6Alias // Declared as S2420_Link0.t6AliasAlias
-		                func __safeDI_link1() -> S2420_Link1 {
-		                    let t6AliasAliasAlias: S2420_T6? = t6AliasAlias // Declared as S2420_Link1.t6AliasAliasAlias
-		                    let link2 = if let safeDIBuilder = safeDIOverrides.t2.link0.link1.link2 { safeDIBuilder(t6AliasAliasAlias) } else { S2420_Link2(t6AliasAliasAlias: t6AliasAliasAlias) }
-		                    return if let safeDIBuilder = safeDIOverrides.t2.link0.link1.safeDIBuilder { safeDIBuilder(t6AliasAliasAlias, link2) } else { S2420_Link1(t6AliasAliasAlias: t6AliasAliasAlias, link2: link2) }
-		                }
-		                let link1: S2420_Link1 = __safeDI_link1()
-		                return if let safeDIBuilder = safeDIOverrides.t2.link0.safeDIBuilder { safeDIBuilder(t6AliasAlias, link1) } else { S2420_Link0(t6AliasAlias: t6AliasAlias, link1: link1) }
-		            }
-		            let link0: S2420_Link0 = __safeDI_link0()
-		            return if let safeDIBuilder = safeDIOverrides.t2.safeDIBuilder { safeDIBuilder(t1Builder, t6Alias, link0) } else { S2420_T2(t1Builder: t1Builder, t6Alias: t6Alias, link0: link0) }
+		            let link0: S2420_Link0 = __safeDI_link0(t6Alias: t6Alias, safeDIOverrides: safeDIOverrides.link0)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(t1Builder, t6Alias, link0) } else { S2420_T2(t1Builder: t1Builder, t6Alias: t6Alias, link0: link0) }
 		        }
-		        let t2: S2420_T2 = __safeDI_t2()
+		        let t2: S2420_T2 = __safeDI_t2(safeDIOverrides: safeDIOverrides.t2)
 		        let anyT1 = if let safeDIBuilder = safeDIOverrides.anyT1 { safeDIBuilder(service) } else { S2420_AnyT1(S2420_T1.customMock(service: service)) }
-		        func __safeDI_t1Builder() -> S2420_T1 {
-		            if let safeDIBuilder = safeDIOverrides.t1Builder { safeDIBuilder(service) } else { S2420_T1.customMock(service: service) }
+		        let t1Builder = Instantiator<S2420_T1> {
+		            __safeDI_t1Builder(safeDIOverrides: safeDIOverrides.t1Builder)
 		        }
-		        let t1Builder = Instantiator<S2420_T1>(__safeDI_t1Builder)
 		        return S2420_T0(t6: t6, t2: t2, anyT1: anyT1, t1Builder: t1Builder, service: service)
 		    }
 		}
@@ -4073,17 +4074,17 @@ struct SafeDIToolGraphFuzzerTests {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> S99_PassedLabelHost {
 		        let passedTracker: S99_PassedLabelTracker? = safeDIOverrides.passedTracker
-		        func __safeDI_passedLabelScope() -> S99_PassedLabelScope {
-		            let passedTracker = if let safeDIBuilder = safeDIOverrides.passedLabelScope.passedTracker { safeDIBuilder() } else { S99_PassedLabelTracker() }
-		            func __safeDI_passedSibling() -> S99_PassedLabelSibling {
-		                let passedTrackerAlias: S99_PassedLabelTracker? = passedTracker // Declared as S99_PassedLabelSibling.passedTrackerAlias
-		                let passedLeaf = if let safeDIBuilder = safeDIOverrides.passedLabelScope.passedSibling.passedLeaf { safeDIBuilder(passedTrackerAlias) } else { S99_PassedLabelLeaf(passedTrackerAlias: passedTrackerAlias) }
-		                return if let safeDIBuilder = safeDIOverrides.passedLabelScope.passedSibling.safeDIBuilder { safeDIBuilder(passedTrackerAlias, passedLeaf) } else { S99_PassedLabelSibling(passedTrackerAlias: passedTrackerAlias, passedLeaf: passedLeaf) }
-		            }
-		            let passedSibling: S99_PassedLabelSibling = __safeDI_passedSibling()
-		            return if let safeDIBuilder = safeDIOverrides.passedLabelScope.safeDIBuilder { safeDIBuilder(passedTracker, passedSibling) } else { S99_PassedLabelScope(passedTracker: passedTracker, passedSibling: passedSibling) }
+		        func __safeDI_passedSibling(passedTracker: S99_PassedLabelTracker, safeDIOverrides: S99_PassedLabelSibling.SafeDIMockConfiguration) -> S99_PassedLabelSibling {
+		            let passedTrackerAlias: S99_PassedLabelTracker? = passedTracker // Declared as S99_PassedLabelSibling.passedTrackerAlias
+		            let passedLeaf = if let safeDIBuilder = safeDIOverrides.passedLeaf { safeDIBuilder(passedTrackerAlias) } else { S99_PassedLabelLeaf(passedTrackerAlias: passedTrackerAlias) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(passedTrackerAlias, passedLeaf) } else { S99_PassedLabelSibling(passedTrackerAlias: passedTrackerAlias, passedLeaf: passedLeaf) }
 		        }
-		        let passedLabelScope: S99_PassedLabelScope = __safeDI_passedLabelScope()
+		        func __safeDI_passedLabelScope(safeDIOverrides: S99_PassedLabelScope.SafeDIMockConfiguration) -> S99_PassedLabelScope {
+		            let passedTracker = if let safeDIBuilder = safeDIOverrides.passedTracker { safeDIBuilder() } else { S99_PassedLabelTracker() }
+		            let passedSibling: S99_PassedLabelSibling = __safeDI_passedSibling(passedTracker: passedTracker, safeDIOverrides: safeDIOverrides.passedSibling)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(passedTracker, passedSibling) } else { S99_PassedLabelScope(passedTracker: passedTracker, passedSibling: passedSibling) }
+		        }
+		        let passedLabelScope: S99_PassedLabelScope = __safeDI_passedLabelScope(safeDIOverrides: safeDIOverrides.passedLabelScope)
 		        let passedLabelReader = if let safeDIBuilder = safeDIOverrides.passedLabelReader { safeDIBuilder(passedTracker) } else { S99_PassedLabelReader(passedTracker: passedTracker) }
 		        return S99_PassedLabelHost(passedLabelScope: passedLabelScope, passedLabelReader: passedLabelReader)
 		    }
@@ -4859,7 +4860,7 @@ struct SafeDIToolGraphFuzzerTests {
 		#expect(differences.map(\.aspect) == [.mockCode])
 	}
 
-	@Test
+	@Test(.mocksByTheWalk)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func differences_nameNeitherReason_whenStatementsThatAreNotParameterBindingsChangePlaces() async throws {
 		let toolRuns = try await GraphFuzzerOracle.toolRuns(of: Self.lazyCycleFixture, renamings: [], multiModuleRenamings: [])
@@ -4881,7 +4882,7 @@ struct SafeDIToolGraphFuzzerTests {
 		#expect(differences.map(\.aspect) == [.mockCode])
 	}
 
-	@Test
+	@Test(.mocksByTheWalk)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func differences_nameNeitherReason_whenTheConstructionOfADroppedOverridesElseAlsoDiffers() async throws {
 		let toolRuns = try await GraphFuzzerOracle.toolRuns(of: Self.lazyCycleFixture, multiModuleRenamings: [])
@@ -4965,8 +4966,10 @@ struct SafeDIToolGraphFuzzerTests {
 	/// (`__safeDI_entered.leavingOut.entering`) where the other hands the field; seed 2529's does so where the call also
 	/// enters the nearest place of its type. Seed 16 hands the field of the overrides a function without places entered
 	/// takes. Seed 114 hands a dropped field to a call that enters the nearest place of its type, whose function reads the
-	/// override that place may set in both namings.
-	@Test(arguments: [3, 16, 77, 114, 279, 2_529] as [UInt64])
+	/// override that place may set in both namings. Seed 413's screens enter a function of the dropped field's type only
+	/// through calls that enter the nearest place of that type, each handed the dropped field or a new configuration, so
+	/// the nearest place's configuration is one of those too, and the override goes with the field.
+	@Test(arguments: [3, 16, 77, 114, 279, 413, 2_529] as [UInt64])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func renamedGraphFailures_nameThePresenceOfAConfigurationField_whenALaidOutMockBuildsWithNoOverrideATypeOnlyADroppedFieldConfigures(seed: UInt64) async throws {
 		let (toolRuns, mockRootReports) = try await Self.toolRunsLayingOutMockRoots(of: GraphFuzzerGenerator.fixture(forSeed: seed))
@@ -5100,7 +5103,7 @@ struct SafeDIToolGraphFuzzerTests {
 		#expect(differences.map(\.aspect) == [.mockCode])
 	}
 
-	@Test
+	@Test(.mocksByTheWalk)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func differences_nameNeitherReason_whenAFieldOfALazyCycleChangesItsLabel() async throws {
 		let toolRuns = try await GraphFuzzerOracle.toolRuns(of: Self.lazyCycleFixture, renamings: [], multiModuleRenamings: [])
@@ -5169,7 +5172,7 @@ struct SafeDIToolGraphFuzzerTests {
 		#expect(try await Self.aspectsOfT7sMockWithDroppedOverride(editedTo: "{ fatalError() }") == [.mockCode])
 	}
 
-	@Test
+	@Test(.mocksByTheWalk)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func differences_namePresence_whenALazyCycleOfErasedTypesDropsAField() async throws {
 		let toolRuns = try await GraphFuzzerOracle.toolRuns(of: Self.lazyCycleOfErasedTypesFixture, multiModuleRenamings: [])
@@ -5186,7 +5189,7 @@ struct SafeDIToolGraphFuzzerTests {
 		#expect(Set(GraphFuzzerToolOutcome.differences(between: toolRuns.firstOutcome, and: reversalOfTypeNames.outcome, comparingCode: .inAnyOrderOfExtensions, renaming: reversalOfTypeNames.renaming).map(\.aspect)) == [.mockConfigurationFieldPresence])
 	}
 
-	@Test
+	@Test(.mocksByTheWalk)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func differences_nameNeitherReason_whenADroppedOverrideErasesItsBuilderWithAnotherEraser() async throws {
 		let toolRuns = try await GraphFuzzerOracle.toolRuns(of: Self.lazyCycleOfErasedTypesFixture, multiModuleRenamings: [])
@@ -5676,13 +5679,139 @@ struct SafeDIToolGraphFuzzerTests {
 		}).filter { $0.fileName == mockFileName(of: "T7") }.map(\.aspect)
 	}
 
+	/// The aspects of the difference in `T7`'s laid-out mock between the graph of `lazyCycleWithTwoLeavesAndDefaultsFixture`
+	/// and its reversal of type names, with the reversal's mock edited by `edit`. Under the reversal the first outcome's mock
+	/// leaves no place out while the reversal's does, and the function the reversal enters through its dropped field passes
+	/// its default-valued fields, which the first outcome's leaves to their defaults.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private static func aspectsOfT7sLaidOutMockWithDroppedField(editedBy edit: (String?) -> String) async throws -> [GraphFuzzerOutcomeDifference.Aspect] {
+		try await differences(of: lazyCycleWithTwoLeavesAndDefaultsFixture, under: reversalOfTypeNames, editingRenamedOutcome: { files in
+			let fileName = Self.mockFileName(of: "T7")
+			files[fileName] = edit(files[fileName])
+		}).filter { $0.fileName == mockFileName(of: "T7") }.map(\.aspect)
+	}
+
 	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func differences_namePresence_whenALaidOutLazyCycleWithDefaultsDropsAFieldBesideAMockThatLeavesNoPlaceOut() async throws {
+		#expect(try await Self.aspectsOfT7sLaidOutMockWithDroppedField { $0 ?? "" } == [.mockConfigurationFieldPresence])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func differences_nameNeitherReason_whenALaidOutMockReadsNoOverrideOfAChildBuiltInPlaceWherePlacesAreNotLeftOut() async throws {
+		let aspects = try await Self.aspectsOfT7sLaidOutMockWithDroppedField {
+			Self.replacing("__safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.t4 {", with: "__safeDI_entered.isLeftOut ? nil : nil {", in: $0)
+		}
+
+		#expect(aspects == [.mockCode])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func differences_nameNeitherReason_whenALaidOutMockReadsTheOverrideOfAChildBuiltInPlaceOnlyWhereItsPlaceIsLeftOut() async throws {
+		let aspects = try await Self.aspectsOfT7sLaidOutMockWithDroppedField {
+			Self.replacing("__safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.t4 {", with: "__safeDI_entered.isLeftOut ? __safeDI_entered.configuration.t4 : nil {", in: $0)
+		}
+
+		#expect(aspects == [.mockCode])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func differences_nameNeitherReason_whenALaidOutMockReadsAnotherChildsOverrideWherePlacesAreNotLeftOut() async throws {
+		let aspects = try await Self.aspectsOfT7sLaidOutMockWithDroppedField {
+			Self.replacing("__safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.t4 {", with: "__safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.t5 {", in: $0)
+		}
+
+		#expect(aspects == [.mockCode])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func differences_nameNeitherReason_whenALaidOutMockReadsAnotherChildsOverrideWherePlacesAreLeftOut() async throws {
+		let aspects = try await Self.aspectsOfT7sLaidOutMockWithDroppedField {
+			Self.replacing("__safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.t4 {", with: "__safeDI_entered.isLeftOut ? __safeDI_entered.configuration.t5 : __safeDI_entered.configuration.t4 {", in: $0)
+		}
+
+		#expect(aspects == [.mockCode])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func differences_nameNeitherReason_whenBothLaidOutMocksReadAChildsValueOtherThanTheHandedConfigurationsOverride() async throws {
+		// Both outcomes read the same value, which is no field of the configuration handed with the places entered, so the
+		// guarded read is not the override read only where the places entered are not left out.
+		let fileName = Self.mockFileName(of: "T7")
+		let differences = try await Self.differences(of: Self.lazyCycleWithTwoLeavesAndDefaultsFixture, under: Self.reversalOfTypeNames, editingOutcome: { files in
+			files[fileName] = Self.replacing("if let safeDIBuilder = __safeDI_entered.configuration.t4 {", with: "if let safeDIBuilder = __safeDI_entered.configuration.t5.t4 {", in: files[fileName])
+		}, editingRenamedOutcome: { files in
+			files[fileName] = Self.replacing("__safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.t4 {", with: "__safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.t5.t4 {", in: files[fileName])
+		})
+
+		#expect(differences.filter { $0.fileName == fileName }.map(\.aspect) == [.mockCode])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func differences_nameNeitherReason_whenALaidOutConstructionNoConfigurationReachesPassesOneDefaultTheFieldOfAnother() async throws {
+		let aspects = try await Self.aspectsOfT7sLaidOutMockWithDroppedField {
+			Self.replacing("theme: __safeDI_entered.configuration.theme, size: __safeDI_entered.configuration.size)", with: "theme: __safeDI_entered.configuration.size, size: __safeDI_entered.configuration.theme)", in: $0)
+		}
+
+		#expect(aspects == [.mockCode])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func differences_nameNeitherReason_whenALaidOutMocksAlternativeForAPlaceLeftOutBuildsOtherwiseThanANewConfiguration() async throws {
+		let prefix = Self.mockDifferencePrefix
+		let aspects = try await Self.aspectsOfT7sLaidOutMockWithDroppedField {
+			Self.replacing("if __safeDI_entered.isLeftOut { \(prefix)T7(t8Builder: t8Builder, t4: t4, t5: t5) }", with: "if __safeDI_entered.isLeftOut { \(prefix)T7(t8Builder: t8Builder, t4: t5, t5: t4) }", in: $0)
+		}
+
+		#expect(aspects == [.mockCode])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func differences_nameNeitherReason_whenALaidOutMocksAlternativeForAPlaceLeftOutBuildsAnotherValueThanItsConstruction() async throws {
+		let prefix = Self.mockDifferencePrefix
+		// The alternative builds `t4` afresh, where its construction passes the `t4` its function built, which reads the
+		// configuration's override: a value change, which the reading of the alternative as going with the dropped fields
+		// must not forgive.
+		let aspects = try await Self.aspectsOfT7sLaidOutMockWithDroppedField {
+			Self.replacing("if __safeDI_entered.isLeftOut { \(prefix)T7(t8Builder: t8Builder, t4: t4, t5: t5) }", with: "if __safeDI_entered.isLeftOut { \(prefix)T7(t8Builder: t8Builder, t4: \(prefix)T3(), t5: t5) }", in: $0)
+		}
+
+		#expect(aspects == [.mockCode])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func differences_nameNeitherReason_whenALaidOutMockEntersADroppedFieldsPlaceNotLeftOutWhereItLeavesPlacesOut() async throws {
+		let aspects = try await Self.aspectsOfT7sLaidOutMockWithDroppedField {
+			Self.replacing("__safeDI_entered.leavingOut.entering(0, \(Self.mockDifferencePrefix)T8.SafeDIMockConfiguration())", with: "__safeDI_entered.entering(0, \(Self.mockDifferencePrefix)T8.SafeDIMockConfiguration())", in: $0)
+		}
+
+		#expect(aspects == [.mockCode])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func differences_namePresence_whenALaidOutConstructionNoConfigurationReachesPassesDefaultsThroughSendableAutoclosures() async throws {
+		let differences = try await Self.differences(of: Self.lazyCycleOfSendableBuildersWithDefaultsFixture, under: Self.reversalOfTypeNames)
+
+		#expect(Set(differences.map(\.aspect)) == [.mockConfigurationFieldPresence])
+	}
+
+	@Test(.mocksByTheWalk)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func differences_namePresence_whenEveryDiscardedReadIsThePathOfItsNode() async throws {
 		#expect(try await Self.aspectsOfT7sMockWithDroppedReads { $0 ?? "" } == [.mockConfigurationFieldPresence])
 	}
 
-	@Test
+	@Test(.mocksByTheWalk)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func differences_nameNeitherReason_whenADiscardedOverrideReadsAnotherFieldPastADroppedField() async throws {
 		let aspects = try await Self.aspectsOfT7sMockWithDroppedReads {
@@ -5692,7 +5821,7 @@ struct SafeDIToolGraphFuzzerTests {
 		#expect(aspects == [.mockCode])
 	}
 
-	@Test
+	@Test(.mocksByTheWalk)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func differences_nameNeitherReason_whenADiscardedOverrideReadsAFieldNoStructHolds() async throws {
 		let aspects = try await Self.aspectsOfT7sMockWithDroppedReads {
@@ -5702,7 +5831,7 @@ struct SafeDIToolGraphFuzzerTests {
 		#expect(aspects == [.mockCode])
 	}
 
-	@Test
+	@Test(.mocksByTheWalk)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func differences_nameNeitherReason_whenADiscardedConstructionPassesOneDefaultTheFieldOfAnother() async throws {
 		let path = "safeDIOverrides.t8Builder.t7Builder"
@@ -5727,7 +5856,7 @@ struct SafeDIToolGraphFuzzerTests {
 
 	private static let erasedLeafOverride = "if let safeDIBuilder = safeDIOverrides.anyT7Builder.anyT8Builder.anyT4 { "
 
-	@Test
+	@Test(.mocksByTheWalk)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func differences_nameNeitherReason_whenADiscardedOverrideOfAnErasedNodeDoesNotEraseItsBuilder() async throws {
 		let prefix = Self.mockDifferencePrefix
@@ -5736,7 +5865,7 @@ struct SafeDIToolGraphFuzzerTests {
 		#expect(aspects == [.mockCode])
 	}
 
-	@Test
+	@Test(.mocksByTheWalk)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func differences_nameNeitherReason_whenADiscardedOverrideOfAnErasedLeafErasesItsBuilder() async throws {
 		let prefix = Self.mockDifferencePrefix
@@ -5745,7 +5874,7 @@ struct SafeDIToolGraphFuzzerTests {
 		#expect(aspects == [.mockCode])
 	}
 
-	@Test
+	@Test(.mocksByTheWalk)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func differences_nameNeitherReason_whenADiscardedOverrideOfAnErasedLeafPassesItsBuilderTheConstruction() async throws {
 		let prefix = Self.mockDifferencePrefix
@@ -5763,7 +5892,7 @@ struct SafeDIToolGraphFuzzerTests {
 		])
 	}
 
-	@Test
+	@Test(.mocksByTheWalk)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func differences_namePresence_whenADroppedConstructionPassesADefaultThroughAnExtractedLocal() async throws {
 		let differences = try await Self.differences(of: Self.lazyCycleOfSendableBuildersWithDefaultsFixture, under: Self.reversalOfTypeNames)
@@ -5771,7 +5900,7 @@ struct SafeDIToolGraphFuzzerTests {
 		#expect(Set(differences.map(\.aspect)) == [.mockConfigurationFieldPresence])
 	}
 
-	@Test
+	@Test(.mocksByTheWalk)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func differences_nameNeitherReason_whenAnExtractedLocalReadsTheFieldOfAnotherDefault() async throws {
 		let differences = try await Self.differences(of: Self.lazyCycleOfSendableBuildersWithDefaultsFixture, under: Self.reversalOfTypeNames, editingOutcome: { files in
@@ -6957,8 +7086,9 @@ struct SafeDIToolGraphFuzzerTests {
 			try await MockBuilderHomesObservation.$writesHomes.withValue(MockBuilderHomesObservation.writesHomes || GraphFuzzerLongRunConfiguration.writesHomes) {
 				// Where the mocks call their homes, each module's layout of its mock worlds is observed, and its oracle's
 				// differences (`MockWorldsLayoutReport.differences`: the rows, the homes, and each root's candidacy from facts
-				// against its names) fail the run.
-				guard GraphFuzzerLongRunConfiguration.writesHomes else { return try await body() }
+				// against its names) fail the run. The bound switch decides, so the oracle runs wherever homes are written,
+				// by their default as well as by the environment.
+				guard MockBuilderHomesObservation.writesHomes else { return try await body() }
 				let (layoutStream, layoutContinuation) = AsyncStream.makeStream(of: [String].self)
 				try await MockWorldsLayoutObservation.$observer.withValue(TaskLocalFunction { layoutContinuation.yield($0.differences) }) {
 					try await body()
@@ -7195,6 +7325,9 @@ struct SafeDIToolGraphFuzzerTests {
 								if result.passes(butForRetentionDocumentedBy: knownIssuesBySeed[seed], butForBuilderOrderDocumentedBy: Self.seamBuilderOrderShape(listedBy: knownIssuesBySeed[seed])) {
 									acceptedSpellingDrawFeatures.formUnion(GraphFuzzerFeature.seamDrawFeatures(of: result.fixture).intersection(corpus.spellingDrawFeatures))
 								}
+							} else {
+								// The shipped mock proof names the seed and has none of its graphs to prove.
+								try GraphFuzzerAcceptedFixtures.writeRejected(seed: seed)
 							}
 							if result.isInspectedByValueOracle {
 								valueOracleInspectedCount += 1
@@ -7500,7 +7633,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// one compile and one link.
 	static let smokeSeeds: [UInt64] = [4, 5, 12, 18, 25, 30, 40, 53, 59, 62, 70, 86, 94, 97, 98, 99, 133, 161, 212, 267, 304, 327, 378, 466, 520, 582, 691, 705, 731, 930, 2_186, 2_314, 2_420, 2_449, 2_611, 3_360, 4_002, 4_224, 4_516, 5_889, 6_388]
 
-	static let smokeAndKnownIssueFixtureHash: UInt64 = 0xC45648BC29501CD2
+	static let smokeAndKnownIssueFixtureHash: UInt64 = 0x263F78543B155B18
 
 	/// The remedies the remedy oracle applies in the smoke batch's rejected graphs. `SafeDIToolGraphFuzzerRemedyTests`
 	/// holds a representative of every kind.
@@ -7510,7 +7643,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// them; `corpusPartitionHash` pins the whole corpus's. The partition draws nothing from the seed, so changing it
 	/// changes neither the graphs nor the pins on them: these pins make a change to the partition deliberate. They
 	/// move with the generator and, this one, with the smoke and known-issue seeds too, as the fixture hashes do.
-	static let smokeAndKnownIssuePartitionHash: UInt64 = 0x358BA9B6D1B84AC4
+	static let smokeAndKnownIssuePartitionHash: UInt64 = 0x626765D8C1C72910
 
 	/// The corpus, seeds `0..<corpusSeedCount`, which ci.yml fuzzes on every pull request and push to main and
 	/// `SAFEDI_GRAPH_FUZZER_ITERATIONS=corpus` selects. `knownIssues` lists every one that fails.
@@ -7582,8 +7715,8 @@ struct SafeDIToolGraphFuzzerTests {
 		.builderReceivedInsideItsTree: 179,
 		.sendableBuilderReceivedInsideItsTree: 68,
 		.builderReceivedInsideItsTreeBesideBuilderLeftNil: 40,
-		.buildersReceivingEachOther: 154,
-		.sendableBuildersReceivingEachOther: 65,
+		.buildersReceivingEachOther: 246,
+		.sendableBuildersReceivingEachOther: 80,
 		.receivedLoopMemberWithCycleParameters: 17,
 		.sendableReceivedLoopMemberWithCycleParameters: 8,
 		.sameLabelWithDifferentTypes: 1_316,
@@ -7782,8 +7915,8 @@ struct SafeDIToolGraphFuzzerTests {
 			.instanceOfPromotedWrapperPassedToMockedType: 4,
 			.onlyIfAvailableReceiveInMockedTypesTreeLeftUnbuilt: 723,
 		],
-		drawnMocksMatchingOnlyAfterNormalizationCount: 954,
-		drawnMocksMatchingOnlyAfterMergingHomesCount: 0,
+		drawnMocksMatchingOnlyAfterNormalizationCount: 953,
+		drawnMocksMatchingOnlyAfterMergingHomesCount: 4,
 		mirroredPairsTakingSamplesCount: 972,
 		forwardedPropertiesSampleCount: 2_818,
 		overridePairCount: 8_935,
@@ -7908,7 +8041,7 @@ struct SafeDIToolGraphFuzzerTests {
 	static let publicMockCorpusRetentionCounts = GraphFuzzerRetentionCounts(judged: 722, judgedDrawingRetentionShape: 131, judgedThroughHandWrittenBuilder: 92, unpairedExperiments: 0)
 
 	static let seamCorpusSeedCount = 2_000
-	static let seamCorpusFixtureHash: UInt64 = 0x264AC0E1C2EDB27B
+	static let seamCorpusFixtureHash: UInt64 = 0xA2DFC61CD88A5D0C
 	static let seamCorpusAcceptedSeedCount = 609
 	static let seamCorpusAcceptedSeedsSum: UInt64 = 0x38D97AC726E69107
 	/// How many of the seam corpus's graphs the tool accepts with their seams and without them, which the value
@@ -8048,6 +8181,7 @@ struct SafeDIToolGraphFuzzerTests {
 		.holeScreenValueReceivedBySeam: 19,
 		.holeScreenValueRequiredLostOnReentry: 0,
 		.reenteredFillCallThroughSeamPassingPlaceUpByTypeOfAnotherModule: 13,
+		.nestedCallChain: 40,
 		.nestedCycleHole: 57,
 		.nestedCycleHoleLabelDeclaredAfterCloser: 30,
 		.nestedCycleHoleLabelReceivedBySeamPassingPlaceUp: 21,
@@ -8203,7 +8337,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// rejects as it rejects the seam whose own tree receives both forms. Pinned by `seamSmokeAndKnownIssueFixtureHash`.
 	static let seamSmokeSeeds: [UInt64] = [0, 1, 16, 24, 31, 68, 78, 84, 92, 93, 151, 153, 164, 180, 215, 227, 273, 277, 304, 309, 347, 468, 594, 605, 705, 743, 850, 881, 892, 934, 969, 1_010, 1_020, 1_450, 1_815, 1_837, 1_890, 1_986, 2_006, 3_575, 4_668]
 
-	static let seamSmokeAndKnownIssueFixtureHash: UInt64 = 0xB56D9ABC27F3DA4E
+	static let seamSmokeAndKnownIssueFixtureHash: UInt64 = 0x0E5BE3BACF577531
 
 	/// How many of the seam corpus's graphs each shape of `addingSeam` lands in, exactly, as the corpus run observed,
 	/// so a draw that stops landing, or a change in a shape's share, fails
@@ -8554,6 +8688,7 @@ struct SafeDIToolGraphFuzzerTests {
 		.holeScreenValueReadWithoutReentry: 116,
 		.reenteredFillCallThroughSeamPassingPlaceUpInSendableFill: 64,
 		.reenteredFillCallThroughSeamPassingPlaceUpByTypeOfAnotherModule: 62,
+		.nestedCallChain: 187,
 		.nestedCycleHole: 263,
 		.nestedCycleHoleLabelDeclaredAfterCloser: 132,
 		.nestedCycleHoleLabelNoFunctionTakes: 16,
@@ -9689,7 +9824,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// Pinned by `publicMockSmokeAndKnownIssueFixtureHash`.
 	static let publicMockSmokeSeeds: [UInt64] = [0, 7, 10, 23, 37, 43, 46, 59, 98, 142, 151, 189, 197, 208, 215, 253, 551, 555, 836, 1_339, 1_649, 2_687, 2_840]
 
-	static let publicMockSmokeAndKnownIssueFixtureHash: UInt64 = 0xD7946BFEC47CB774
+	static let publicMockSmokeAndKnownIssueFixtureHash: UInt64 = 0x481228257866F044
 
 	/// Seeds in `0..<publicMockCorpusSeedCount` whose graphs fail today, by shape. Every seed is the feature's own: the
 	/// draw shares no graph with the base corpus.
@@ -10120,11 +10255,13 @@ struct SafeDIToolGraphFuzzerTests {
 	static let cycleEdgeChosenByNameReason = "With every mock root laid out from node records, the cycle edge chosen by name changes which places a laid-out mock leaves out, or which of its functions read an override, so its code differs beyond its configuration's fields, while the values both namings build are equal"
 
 	/// The base corpus's seeds whose laid-out mocks show `cycleEdgeChosenByNameReason`, observed in the long run with every
-	/// mock root laid out. Most are listed under another shape too, which the run without layout shows alone. The change that
-	/// stops choosing a cycle edge by name deletes this list.
+	/// mock root laid out. Most are listed under another shape too, which the run without layout shows alone. 525, 869, 2616,
+	/// 2667, 2727, 3040, 3247 and 4699 follow the name in the last release too: 2.4.5's mocks change under the same renamings,
+	/// and the values both namings build equal 2.4.5's (lead, 2026-12-02). The change that stops choosing a cycle edge by
+	/// name deletes this list.
 	static let cycleEdgeChosenByNameSeeds: [UInt64] = [
-		24, 168, 204, 508, 991, 1_366, 1_447, 1_677, 1_857, 1_970, 2_013, 2_518, 2_553, 2_669, 3_049, 3_180, 3_577, 3_579, 3_584,
-		3_894, 4_117, 4_206, 4_428, 4_549, 4_567, 4_603, 4_640, 4_781, 4_783, 4_786, 4_795,
+		24, 168, 204, 525, 869, 1_677, 1_970, 2_518, 2_553, 2_616, 2_667, 2_669, 2_727, 3_040, 3_049, 3_247, 3_577,
+		3_579, 3_894, 4_206, 4_428, 4_640, 4_699, 4_781, 4_786, 4_795,
 	]
 
 	/// Why a laid-out mock's configuration file changes under a renaming beyond its fields, in the seeds listed by seed
@@ -10143,9 +10280,13 @@ struct SafeDIToolGraphFuzzerTests {
 	/// built afresh, and the renaming swaps them; 991's `T4` and `T6` likewise, in the cycle through `AnyT6`. 595's `T4`
 	/// enters `T3` with a configuration built afresh under one naming, so `T3`'s function reads neither its own override
 	/// nor its child `seamLink`'s, which the other naming reads; 1145's `T0`, entered as the nearest place of its type,
-	/// likewise reads no override of its own under one naming. Each also shows `lazyCycleConfigurationFieldReason` without
-	/// layout, in both namings, and is listed there too.
-	static let seamCycleEdgeChosenByNameSeeds: [UInt64] = [311, 595, 991, 1_145]
+	/// likewise reads no override of its own under one naming. 869's `T2` mock leaves out `t2Builder`'s place, entered as
+	/// the nearest of its type, under one naming and `t1Builder`'s under the other, so its overrides hold `t1Builder` under
+	/// one naming only; Kinds found 2.4.5's mocks change the same way under the same renamings and the values both namings
+	/// build equal (lead, 2026-12-02). 390's `T3` and 1004's `T0` follow the name in the last release too: 2.4.5's mocks
+	/// change under the same renamings, and the values both namings build equal 2.4.5's (lead, 2026-12-02). Each also shows
+	/// `lazyCycleConfigurationFieldReason` without layout, in both namings, and is listed there too.
+	static let seamCycleEdgeChosenByNameSeeds: [UInt64] = [390, 595, 869, 1_004]
 
 	/// Why a seam corpus graph's hole build creates a hole's fill, or a value beside it, at another point than its visible
 	/// build and its inline build: a seam's body builds a hole's fill once every value the hole's builder is handed exists, after its later
@@ -10178,10 +10319,16 @@ struct SafeDIToolGraphFuzzerTests {
 
 	/// The public mock corpus's seeds whose laid-out mocks show `cycleEdgeChosenByNameReason`, each in the pass-through
 	/// ring's `RingScreen` (`drawPassThroughRingPublicMock`), observed with every mock root laid out. Each is listed under
-	/// `lazyCycleConfigurationFieldReason` too, which the run without layout shows alone.
+	/// `lazyCycleConfigurationFieldReason` too, which the run without layout shows alone. 836's is the twin draw's
+	/// `TwinHome` (`drawTwinsPublicMock`), listed by seed alone (lead, 2026-12-02): in every naming its mocks build the
+	/// values, sharing and default evaluations release 2.4.5's do, whose namings differ from one another the same way, so
+	/// it is kept under seed 114's debt for 2.4.7 or later, never a rule for any other seed. 619, 934 and 974,
+	/// the twin draw's `TwinHome` too, are listed by seed alone under the same debt. The ring seeds 93, 118, 272, 331, 371,
+	/// 402, 509, 603, 620, 757, 808, 812, 975 and 995, and those three, follow the name in 2.4.5 too, under the same
+	/// renamings, and build the values 2.4.5's mocks build in every naming (lead, 2026-12-03).
 	static let publicMockCycleEdgeChosenByNameSeeds: [UInt64] = [
-		6, 171, 212, 219, 241, 265, 296, 319, 343, 362, 372, 406, 425, 440, 498, 516, 562, 571, 646, 674, 681, 786, 814, 823,
-		887, 917,
+		6, 93, 118, 171, 212, 219, 241, 265, 272, 296, 319, 331, 343, 362, 371, 372, 402, 406, 425, 440, 498, 509, 516, 562,
+		571, 603, 619, 620, 646, 674, 681, 757, 786, 808, 812, 814, 823, 836, 887, 917, 934, 974, 975, 995,
 	]
 
 	/// `issues` with `cycleEdgeChosenByNameReason`'s shape, combined with its seeds' other shapes, where the run lays out

@@ -518,6 +518,9 @@ struct ConstructionAlternative: Sendable {
 		case boundValue
 		/// Handed to the place's wrapper of this type, which calls it with what it forwards.
 		case wrapped(in: TypeDescription)
+		/// No closure: the closure is a flag, and where it is set the place is the construction itself, called with only
+		/// the arguments at these positions, which leaves the others to their defaults.
+		case constructionWhenSet(keepingArgumentsAt: [Int])
 	}
 }
 

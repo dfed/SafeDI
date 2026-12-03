@@ -270,7 +270,7 @@ extension TypeKeyLayout {
 			let argumentValuesAsRead: (Set<Int>) -> [String]? = { positions in
 				self.spelledArgumentValues(representative.arguments, replacedAt: representative.argumentValues.filter { !positions.contains($0.key) }, inClass: owner, before: end, sourceAtMember: { member, position in self.bodies[member].record?.arguments[position].source })
 			}
-			guard let construction = spelledConstruction(of: representative, call: value.spelled, argumentValues: argumentValues, argumentValuesAsRead: argumentValuesAsRead, inClass: owner, before: end) else { return nil }
+			guard let construction = spelledConstruction(of: representative, call: value.spelled, argumentValues: argumentValues, argumentValuesAsRead: argumentValuesAsRead, erasingKeptCallTo: functionReturnType, inClass: owner, before: end) else { return nil }
 			value = .spelledConstruction(construction)
 		}
 		var builderBody = BuilderBody(statements: body)
@@ -372,7 +372,7 @@ extension TypeKeyLayout {
 			let call = Expression.construction(record.target, arguments: arguments).erased(to: record.property.typeDescription.unwrapped, where: record.isErased).spelled
 			// A closure called with an argument as the place reads it belongs to a place built in a function, which binds
 			// that argument; one of a place built in line is not spelled, so its body is not laid out.
-			guard let value = spelledConstruction(of: record, call: call, argumentValues: argumentValues, argumentValuesAsRead: { _ in nil }, inClass: owner, before: index) else { return nil }
+			guard let value = spelledConstruction(of: record, call: call, argumentValues: argumentValues, argumentValuesAsRead: { _ in nil }, erasingKeptCallTo: record.property.typeDescription.unwrapped, inClass: owner, before: index) else { return nil }
 			let leadingLine = record.target.leadingLine.map { "\($0)\n" } ?? ""
 			return "\(leadingLine)\(declaration.spelled) = \(value)\(record.lineEnd)"
 		case let .built(child):
@@ -448,11 +448,17 @@ extension TypeKeyLayout {
 			statements.append(.text("\(ScopeGenerator.standardIndent)\(leadingStatement.spelled)"))
 		}
 		statements += call.statementsAfterLeadingStatement
+		// A function that returns the property's type erases an erased place's value itself, so its binding does not
+		// (`bindingOfInPlaceCall(of:)`), as a built place's function does (`spelledFunction(ofClass:functionCode:)`).
+		let returnType = record.returnsPropertyType ? record.property.typeDescription.asInstantiatedTypeSpelledAsDeclared : record.concreteType
 		var value = Expression.construction(record.target, arguments: Self.labeled(argumentValues, of: record.arguments))
+		if record.returnsPropertyType {
+			value = value.erased(to: returnType, where: record.isErased)
+		}
 		if !record.alternatives.isEmpty {
 			// A closure the call tries first is called with the call's arguments, but those the alternative makes of the
 			// others. No call written where its place is holds a closure called with an argument as read.
-			guard let construction = spelledConstruction(of: record, call: value.spelled, argumentValues: argumentValues, argumentValuesAsRead: { _ in nil }, inClass: owner, before: index) else { return nil }
+			guard let construction = spelledConstruction(of: record, call: value.spelled, argumentValues: argumentValues, argumentValuesAsRead: { _ in nil }, erasingKeptCallTo: record.returnsPropertyType ? returnType : nil, inClass: owner, before: index) else { return nil }
 			value = .spelledConstruction(construction)
 		}
 		let function = SafeDICore.Statement.function(BuilderNode(
@@ -460,7 +466,7 @@ extension TypeKeyLayout {
 			isSendable: record.isSendable,
 			parameters: record.forwardedProperties,
 			typesDeclaredEscaping: record.typesDeclaredEscaping,
-			returnType: record.concreteType,
+			returnType: returnType,
 			body: BuilderBody(statements: statements),
 			value: value,
 			lineEnd: record.lineEnd,
@@ -477,10 +483,10 @@ extension TypeKeyLayout {
 		     .sendableInstantiator,
 		     .sendableErasedInstantiator:
 			// The wrapper hands the function the values it is forwarded, as a built place's call does (`spelledCall`).
-			.text(ScopeGenerator.instantiatorDeclaration(of: record.property, isExtension: record.isExtension, isErased: record.isErased, handing: record.functionName, forwardedArguments: spreadForwardedArguments(of: record.forwardedProperties).joined(separator: ", ")))
+			.text(ScopeGenerator.instantiatorDeclaration(of: record.property, isExtension: record.isExtension, isErased: record.isErased && !record.returnsPropertyType, handing: record.functionName, forwardedArguments: spreadForwardedArguments(of: record.forwardedProperties).joined(separator: ", ")))
 		case .lazilyInstantiated,
 		     .sendableLazilyInstantiated:
-			.text("\(BindingDeclaration(property: record.property, rule: .lazilyInstantiated).spelled) = \(ScopeGenerator.lazilyInstantiatedInstantiation(of: record.property, callingFunctionNamed: record.functionName, cycleArguments: "", erasedToConcreteExistential: record.isErased))")
+			.text("\(BindingDeclaration(property: record.property, rule: .lazilyInstantiated).spelled) = \(ScopeGenerator.lazilyInstantiatedInstantiation(of: record.property, callingFunctionNamed: record.functionName, cycleArguments: "", erasedToConcreteExistential: record.isErased && !record.returnsPropertyType))")
 		case .constant:
 			SafeDICore.Statement.binding(
 				BindingDeclaration(
@@ -492,7 +498,7 @@ extension TypeKeyLayout {
 						isExtension: record.isExtension,
 					),
 				),
-				Expression.call(function: record.functionName, arguments: "").erased(to: record.property.typeDescription.unwrapped, where: record.isErased),
+				Expression.call(function: record.functionName, arguments: "").erased(to: record.property.typeDescription.unwrapped, where: record.isErased && !record.returnsPropertyType),
 				lineEnd: "",
 			).spelled
 		}

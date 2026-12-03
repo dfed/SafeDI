@@ -100,19 +100,24 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 		    ) -> Root {
 		        let counter = if let safeDIBuilder = safeDIOverrides.counter { safeDIBuilder() } else { Counter() }
 		        func __safeDI_store(safeDIOverrides: Store.SafeDIMockConfiguration) -> Store {
-		            let worker: Worker = __safeDI_worker(safeDIOverrides: safeDIOverrides.worker)
+		            let worker: Worker = Worker.__safeDI_mockBuilder(safeDIOverrides: safeDIOverrides.worker)
 		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
 		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(worker, leaf, counter) } else { Store(worker: worker, leaf: leaf, counter: counter) }
-		        }
-		        func __safeDI_worker(safeDIOverrides: Worker.SafeDIMockConfiguration) -> Worker {
-		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf) } else { Worker(leaf: leaf) }
 		        }
 		        let store: Store = __safeDI_store(safeDIOverrides: safeDIOverrides.store)
 		        let storeBuilder = Instantiator<Store> {
 		            __safeDI_store(safeDIOverrides: safeDIOverrides.storeBuilder)
 		        }
 		        return Root(store: store, counter: counter, storeBuilder: storeBuilder)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Worker {
+		    static func __safeDI_mockBuilder(safeDIOverrides: Worker.SafeDIMockConfiguration) -> Worker {
+		        let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
+		        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf) } else { Worker(leaf: leaf) }
 		    }
 		}
 		#endif
@@ -229,7 +234,7 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenEveryPlaceOfActorsTreeIsOverridden() async throws {
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, _) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
@@ -1012,10 +1017,6 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_workerBuilder(safeDIOverrides: Worker.SafeDIMockConfiguration) -> Worker {
-		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf) } else { Worker(leaf: leaf) }
-		        }
 		        func __safeDI_lazyLeaf(safeDIOverrides: (() -> Leaf)?) -> Leaf {
 		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Leaf() }
 		        }
@@ -1025,7 +1026,7 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 		        func __safeDI_store(safeDIOverrides: Store.SafeDIMockConfiguration) -> Store {
 		            let __safeDI_workerBuilder__overrides = safeDIOverrides.workerBuilder
 		            let workerBuilder = Instantiator<Worker> {
-		                __safeDI_workerBuilder(safeDIOverrides: __safeDI_workerBuilder__overrides)
+		                Worker.__safeDI_mockBuilder(safeDIOverrides: __safeDI_workerBuilder__overrides)
 		            }
 		            let __safeDI_lazyLeaf__safeDIBuilder = safeDIOverrides.lazyLeaf
 		            let lazyLeaf = LazilyInstantiated<Leaf> {
@@ -1046,6 +1047,15 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 		        }
 		        let mockedStore: MockedStore = __safeDI_mockedStore(safeDIOverrides: safeDIOverrides.mockedStore)
 		        return Root(store: store, mockedStore: mockedStore)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Worker {
+		    static func __safeDI_mockBuilder(safeDIOverrides: Worker.SafeDIMockConfiguration) -> Worker {
+		        let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
+		        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf) } else { Worker(leaf: leaf) }
 		    }
 		}
 		#endif
@@ -1192,7 +1202,7 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 		// actor or the class built first. The override is set through both, through the actor alone, and through the class
 		// alone.
 		let fixture = Self.sharedWrapperFixture(buildsClassFirst: buildsClassFirst, leafIsSendable: leafIsSendable)
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, _) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
@@ -1228,7 +1238,7 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenActorBuildsEveryKindOfWrapperAndEachIsOverridden() async throws {
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.wrapperFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.wrapperFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, _) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.wrapperFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
@@ -1295,7 +1305,7 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 			}
 			""",
 		]
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
@@ -1400,7 +1410,7 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 			}
 			""",
 		]
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
@@ -1412,7 +1422,7 @@ struct SafeDIToolNodeRecordsMockActorTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_passesOverrideToFunctionWithoutLocal_whenActorBuildsNodeReadingRename() async throws {
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.renameReaderFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.renameReaderFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.renameReaderFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}

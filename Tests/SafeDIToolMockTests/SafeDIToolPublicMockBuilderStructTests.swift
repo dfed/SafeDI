@@ -5496,6 +5496,32 @@ struct SafeDIToolPublicMockBuilderStructTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_compilesWithMocksLaidOutWhereTheWalkCompiles_inModulesWhoseMocksSpellMainActor_whenInternalCallerFillsPlaceThreeLevelsBeneathPublicMock() async throws {
+		let modules = Self.pageModules(app: [Self.live, Self.root(holding: "page: Page")]).map(Self.spellingMainActorMocks)
+		try await expectLaidOutMocksCompileWhereTheWalksDo(modules)
+		try await expectLaidOutMocksCompileWhereTheWalksDo(Self.inline(modules))
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_compilesWithMocksLaidOutWhereTheWalkCompiles_inModulesWhoseMocksSpellMainActor_whenPublicCallerFillsEveryPlaceOfCalledMock() async throws {
+		// The one-module control's `Root` and `Shell` call their own types' homes with configurations they make, which the
+		// main actor isolates as it does their `mock()`s.
+		let modules = Self.chainModules(mid: [Self.live], app: [Self.root(holding: "shell: Shell")]).map(Self.spellingMainActorMocks)
+		try await expectLaidOutMocksCompileWhereTheWalksDo(modules)
+		try await expectLaidOutMocksCompileWhereTheWalksDo(Self.inline(modules))
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_compilesWithMocksLaidOutWhereTheWalkCompiles_inModulesWhoseMocksSpellMainActor_whenCallerFillsEveryPlaceOfMockItBuildsInSendableInstantiator() async throws {
+		let modules = Self.sendableHolderModules(compilerSettings: VerificationCompilerSettings()).map(Self.spellingMainActorMocks)
+		try await expectLaidOutMocksCompileWhereTheWalksDo(modules)
+		try await expectLaidOutMocksCompileWhereTheWalksDo(Self.inline(modules))
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_leavesThePlaceToThePublicCaller_whenCallersModuleAlsoSeesATypeThatFulfillsIt() async throws {
 		// `Shell`, a public mock in `Mid`, fills `Hub`'s place with `LiveToken`, which `Mid` sees; `App` sees `AppApi` too, but
 		// `Shell` fills the place, as its production twin does, so `Root` hands it no fill. Everything the probe built is
@@ -7222,6 +7248,18 @@ struct SafeDIToolPublicMockBuilderStructTests: ~Copyable {
 		)
 	}
 
+	/// `module` compiled with the main actor as its default isolation, each type it mocks spelling
+	/// `mockAttributes: "@MainActor"`, so each `mock()` shares the main actor with the configurations it reads.
+	private static func spellingMainActorMocks(_ module: ModuleFixture) -> ModuleFixture {
+		ModuleFixture(
+			name: module.name,
+			packageName: module.packageName,
+			swiftFileContent: module.swiftFileContent.map { $0.replacingOccurrences(of: "generateMock: ", with: "mockAttributes: \"@MainActor\", generateMock: ") },
+			dependencies: module.dependencies,
+			compilerSettings: VerificationCompilerSettings(defaultIsolation: "MainActor"),
+		)
+	}
+
 	/// `source` with every type and protocol it declares `nonisolated`.
 	private static func nonisolatingEveryType(_ source: String) -> String {
 		source
@@ -7328,12 +7366,41 @@ struct SafeDIToolPublicMockBuilderStructTests: ~Copyable {
 		}
 	}
 
+	/// Expects each of `modules`, its mocks laid out from node records, homes and shared rows included, to compile wherever
+	/// the walk's mocks of the same modules compile, and to fail with no error the walk's build does not report.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func expectLaidOutMocksCompileWhereTheWalksDo(_ modules: [ModuleFixture], sourceLocation: SourceLocation = #_sourceLocation) async throws {
+		guard compileVerificationIsEnabled else { return }
+		let walkOutput = try await NodeRecordsObservation.$laysOutMockRoots.withValue(false) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
+		}
+		let laidOutOutput = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+				try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
+					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
+				}
+			}
+		}
+		let walkModules = try #require(walkOutput.compilation, sourceLocation: sourceLocation).modules
+		let laidOutModules = try #require(laidOutOutput.compilation, sourceLocation: sourceLocation).modules
+		#expect(laidOutModules.map(\.moduleName) == walkModules.map(\.moduleName), sourceLocation: sourceLocation)
+		for (walk, laidOut) in zip(walkModules, laidOutModules) {
+			let newErrors = Self.errorMessages(in: laidOut.result.stderr).subtracting(Self.errorMessages(in: walk.result.stderr))
+			#expect(walk.result.exitCode != 0 || laidOut.result.exitCode == 0, "\(laidOut.moduleName) compiles with the walk’s mocks and not with laid-out ones: \(laidOut.result.stderr)", sourceLocation: sourceLocation)
+			#expect(newErrors.isEmpty, "\(laidOut.moduleName) fails with errors the walk’s mocks do not: \(newErrors.sorted())\n\(laidOut.result.stderr)", sourceLocation: sourceLocation)
+			#expect(laidOut.generatedCodeWarnings.isEmpty, "\(laidOut.moduleName): \(laidOut.generatedCodeWarnings)", sourceLocation: sourceLocation)
+		}
+	}
+
 	/// The errors issue #661 makes Swift 6.2 report, as `errorMessages(in:)` spells them: the default value of `mock()`'s
 	/// `safeDIOverrides`, and each read of a property of the main-actor isolated `SafeDIOverrides` and mock configurations
 	/// it holds from the nonisolated `mock()`.
 	private static let issue661ErrorMessages: Set<String> = [
 		"main actor-isolated default value in a nonisolated context",
 		"main actor-isolated property '_' can not be referenced from a nonisolated context",
+		// A mock root that calls its own type's home makes the home's configuration from the overrides it reads, which the
+		// main actor isolates as it does `SafeDIOverrides`.
+		"call to main actor-isolated initializer '_' in a synchronous nonisolated context [#ActorIsolatedCall]",
 	]
 
 	/// The messages of the errors in compiler output `stderr`, each with the names it quotes replaced by `_`.

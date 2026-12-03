@@ -25,7 +25,7 @@ extension NodeRecords {
 	/// node that calls a seam is claimed as that call above it (`seamCallClaim(of:in:)`). In a mock root's world it also
 	/// discharges `uncoveredDependency` where it binds every place it instantiates from a builder (`fillPlaceDischarges(of:in:)`).
 	static func fillClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> NodeRecordClaim? {
-		guard NodeRecordsObservation.recordsFilledCalls, world.construction(of: declaration) == .fill else { return nil }
+		guard NodeRecordsObservation.recordsFilledCalls(inMockWorld: world.isMockWorld), world.construction(of: declaration) == .fill else { return nil }
 		return NodeRecordClaim(kind: .builtByInitializer, discharges: wrapperRefusalsDischarged(of: declaration, in: world).union([.construction]).union(fillPlaceDischarges(of: declaration, in: world)))
 	}
 
@@ -47,7 +47,7 @@ extension NodeRecords {
 	/// so built has its call's record made (`NodeRecords.buildsTreeRecordsMake(_:in:filledCalls:)`); any other root keeps
 	/// the walk.
 	static func insideFillClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordClaim? {
-		guard NodeRecordsObservation.recordsFilledCalls, filledCalls.isBuiltBeneathFill(declaration, in: world) else { return nil }
+		guard NodeRecordsObservation.recordsFilledCalls(inMockWorld: world.isMockWorld), filledCalls.isBuiltBeneathFill(declaration, in: world) else { return nil }
 		let builtWithMock: Set<NodeRecordRefusal> = world.construction(of: declaration) == .handWrittenMock ? [.construction] : []
 		return NodeRecordClaim(kind: .builtByInitializer, discharges: wrapperRefusalsDischarged(of: declaration, in: world).union(builtWithMock).union(fillPlaceDischarges(of: declaration, in: world)))
 	}
@@ -166,6 +166,10 @@ extension NodeRecords {
 		let reads = construction.arguments.filter { read in !construction.forwardedProperties.contains { $0.label == read.label } } + records.callerReads
 		var alias = AliasPlaceRecord(property: construction.property, fulfillingProperty: nil, text: "", reads: reads)
 		alias.declaredFunctionNames = [construction.functionName]
+		// The root functions the call's statements hold, as the tree's record of a seam call lists them: a fill around the
+		// call reads the list, not the call's plan, so the calls nested k deep are read once each, not k times.
+		alias.calledRootFunctionNames = RootFunctionHoisting.names(in: statements)
+		alias.listsEveryRootFunctionOfPlan = true
 		alias.call = InPlaceCall(record: record, statementsBeforeLeadingStatement: [], statementsAfterLeadingStatement: statements)
 		return alias
 	}
@@ -252,7 +256,8 @@ extension FilledCallRecords.Fill {
 	func rootFunctionRecord(place: GeneratedCode, typesDeclaredEscaping: Set<TypeDescription>, namesInScope: Set<String>, indent: String) throws(NodeRecordRefusal) -> RootFunctionRecord {
 		// The root functions of a call inside the fill's tree are held after the fill, where the root finds and declares them.
 		let (code, rootFunctions) = try functionCodeAndRootFunctions(place: place, typesDeclaredEscaping: typesDeclaredEscaping, namesInScope: namesInScope)
-		return .sharedFill(code: rootFunctions.isEmpty ? code : .lines([code] + rootFunctions), name: functionName, calledSeam: facts.hole.scopeSeamType, level: facts.key, isSendable: signature.isSendable, calls: [], inPlaceIndentation: indent)
+		// Its code's root functions are listed, so a call around the fill's call reads them once.
+		return RootFunctionRecord.sharedFill(code: rootFunctions.isEmpty ? code : .lines([code] + rootFunctions), name: functionName, calledSeam: facts.hole.scopeSeamType, level: facts.key, isSendable: signature.isSendable, calls: [], inPlaceIndentation: indent).listingRootFunctionsOfItsCode
 	}
 }
 

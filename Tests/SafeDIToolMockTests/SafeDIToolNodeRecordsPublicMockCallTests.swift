@@ -1449,6 +1449,297 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_returnsPlacesTypeFromCallsFunction_whenOverrideClosureOfPublicMockFulfillingAdditionalTypeReturnsPlacesType() async throws {
+		// `Widget`'s `gadget` is `any GadgetApi`, which `Feed`'s `KitGadget` fulfills as an additional type. The override
+		// closure of the call of `KitGadget`'s public mock returns the place's type, so the call's function returns it too,
+		// as the walk's does.
+		let (output, reports, _, wholeTextDifferences) = try await mockOfRootUnderMockGateSwitches(
+			feed: """
+			import SafeDI
+
+			public protocol GadgetApi {}
+			public protocol KitPartApi {}
+
+			@Instantiable(fulfillingAdditionalTypes: [GadgetApi.self], generateMock: .public)
+			public final class KitGadget: Instantiable, GadgetApi {
+			    init(kitPart: any KitPartApi) {
+			        self.kitPart = kitPart
+			    }
+
+			    @Instantiated let kitPart: any KitPartApi
+			}
+			""",
+			app: """
+			@Instantiable
+			public final class Widget: Instantiable {
+			    public init(gadget: any GadgetApi) {
+			        self.gadget = gadget
+			    }
+
+			    @Instantiated let gadget: any GadgetApi
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(widgetBuilder: Instantiator<Widget>) {
+			        self.widgetBuilder = widgetBuilder
+			    }
+
+			    @Instantiated let widgetBuilder: Instantiator<Widget>
+			}
+			""",
+		)
+		#expect(output == generatedFileHeader + """
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            widgetBuilder: Widget.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                widgetBuilder: widgetBuilder
+		            )
+		        }
+
+		        var widgetBuilder: Widget.SafeDIMockConfiguration { __safeDI_storage.widgetBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                widgetBuilder: Widget.SafeDIMockConfiguration
+		            ) {
+		                self.widgetBuilder = widgetBuilder
+		            }
+
+		            let widgetBuilder: Widget.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        kitPartApiBuilder: @escaping () -> any KitPartApi,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let __safeDI_kitPartApiBuilder = kitPartApiBuilder
+		        _ = KitGadget.__safeDI_KitGadget_mock_C05ED1ABFC2E67AE.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		        func __safeDI_gadget(safeDIOverrides: ((@escaping () -> any KitPartApi) -> any GadgetApi)?) -> any GadgetApi {
+		            let kitPartApiBuilder: () -> any KitPartApi = __safeDI_kitPartApiBuilder
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(kitPartApiBuilder) } else { KitGadget.__safeDI_mock(kitPartApiBuilder: .init(__safeDI_noScope: kitPartApiBuilder)) }
+		        }
+		        func __safeDI_widgetBuilder(safeDIOverrides: Widget.SafeDIMockConfiguration) -> Widget {
+		            let gadget: any GadgetApi = __safeDI_gadget(safeDIOverrides: safeDIOverrides.gadget)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(gadget) } else { Widget(gadget: gadget) }
+		        }
+		        let widgetBuilder = Instantiator<Widget> {
+		            __safeDI_widgetBuilder(safeDIOverrides: safeDIOverrides.widgetBuilder)
+		        }
+		        return Root(widgetBuilder: widgetBuilder)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Widget {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            gadget: ((@escaping () -> any KitPartApi) -> any GadgetApi)? = nil,
+		            _ safeDIBuilder: ((any GadgetApi) -> Widget)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                gadget: gadget,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var gadget: ((@escaping () -> any KitPartApi) -> any GadgetApi)? { __safeDI_storage.gadget }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((any GadgetApi) -> Widget)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                gadget: ((@escaping () -> any KitPartApi) -> any GadgetApi)?,
+		                safeDIBuilder: ((any GadgetApi) -> Widget)?
+		            ) {
+		                self.gadget = gadget
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let gadget: ((@escaping () -> any KitPartApi) -> any GadgetApi)?
+		            let safeDIBuilder: ((any GadgetApi) -> Widget)?
+		        }
+		    }
+		}
+		#endif
+
+		""")
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(wholeTextDifferences == [[]])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_returnsPlacesTypeFromCallSpelledInPlace_whenOverrideClosureOfPublicMockFulfillingAdditionalTypeReturnsPlacesType() async throws {
+		// As above, but `App` fills `KitGadget`'s place of `KitPartApi`, so the call is spelled in place with its fill: its
+		// function returns the place's type too.
+		let (output, reports, _, wholeTextDifferences) = try await mockOfRootUnderMockGateSwitches(
+			feed: """
+			import SafeDI
+
+			public protocol GadgetApi {}
+			public protocol KitPartApi {}
+
+			@Instantiable(fulfillingAdditionalTypes: [GadgetApi.self], generateMock: .public)
+			public final class KitGadget: Instantiable, GadgetApi {
+			    init(kitPart: any KitPartApi) {
+			        self.kitPart = kitPart
+			    }
+
+			    @Instantiated let kitPart: any KitPartApi
+			}
+			""",
+			app: """
+			@Instantiable(fulfillingAdditionalTypes: [KitPartApi.self])
+			public final class KitPartImpl: Instantiable, KitPartApi {
+			    public init() {}
+			}
+
+			@Instantiable
+			public final class Widget: Instantiable {
+			    public init(gadget: any GadgetApi) {
+			        self.gadget = gadget
+			    }
+
+			    @Instantiated let gadget: any GadgetApi
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(widgetBuilder: Instantiator<Widget>) {
+			        self.widgetBuilder = widgetBuilder
+			    }
+
+			    @Instantiated let widgetBuilder: Instantiator<Widget>
+			}
+			""",
+		)
+		#expect(output == generatedFileHeader + """
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            widgetBuilder: Widget.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                widgetBuilder: widgetBuilder
+		            )
+		        }
+
+		        var widgetBuilder: Widget.SafeDIMockConfiguration { __safeDI_storage.widgetBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                widgetBuilder: Widget.SafeDIMockConfiguration
+		            ) {
+		                self.widgetBuilder = widgetBuilder
+		            }
+
+		            let widgetBuilder: Widget.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        kitPartApiBuilder: (() -> any KitPartApi)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        func __safeDI_widgetBuilder(safeDIOverrides: Widget.SafeDIMockConfiguration) -> Widget {
+		            func __safeDI_gadget() -> any GadgetApi {
+		                func __safeDI_kitPartApiBuilder_KitGadget_kitPart() -> any KitPartApi {
+		                    let kitPart: any KitPartApi = KitPartImpl()
+		                    return kitPart
+		                }
+		                func __safeDI_kitPartApiBuilder_KitGadget() -> KitGadget.SafeDIMockScope_KitPartApi.__safeDI_Builder<any KitPartApi> {
+		                    .init(kitPart: { _ in __safeDI_kitPartApiBuilder_KitGadget_kitPart() })
+		                }
+		                _ = KitGadget.__safeDI_KitGadget_mock_C05ED1ABFC2E67AE.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                return if let safeDIBuilder = safeDIOverrides.gadget { safeDIBuilder({ if let kitPartApiBuilder { kitPartApiBuilder() } else { __safeDI_kitPartApiBuilder_KitGadget_kitPart() } }) } else { KitGadget.__safeDI_mock(kitPartApiBuilder: kitPartApiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_kitPartApiBuilder_KitGadget()) }
+		            }
+		            let gadget: any GadgetApi = __safeDI_gadget()
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(gadget) } else { Widget(gadget: gadget) }
+		        }
+		        let widgetBuilder = Instantiator<Widget> {
+		            __safeDI_widgetBuilder(safeDIOverrides: safeDIOverrides.widgetBuilder)
+		        }
+		        return Root(widgetBuilder: widgetBuilder)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Widget {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            gadget: ((@escaping () -> any KitPartApi) -> any GadgetApi)? = nil,
+		            _ safeDIBuilder: ((any GadgetApi) -> Widget)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                gadget: gadget,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var gadget: ((@escaping () -> any KitPartApi) -> any GadgetApi)? { __safeDI_storage.gadget }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((any GadgetApi) -> Widget)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                gadget: ((@escaping () -> any KitPartApi) -> any GadgetApi)?,
+		                safeDIBuilder: ((any GadgetApi) -> Widget)?
+		            ) {
+		                self.gadget = gadget
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let gadget: ((@escaping () -> any KitPartApi) -> any GadgetApi)?
+		            let safeDIBuilder: ((any GadgetApi) -> Widget)?
+		        }
+		    }
+		}
+		#endif
+
+		""")
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(wholeTextDifferences == [[]])
+	}
+
 	// MARK: Refused
 
 	@Test
@@ -1863,8 +2154,15 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		    }
 		}
 
+		final class __safeDI_Made<Configuration> {
+		    init(_ make: @escaping () -> Configuration) {
+		        self.make = make
+		    }
+		    lazy var configuration: Configuration = make()
+		    let make: () -> Configuration
+		}
 		struct __safeDI_Configured<Configuration> {
-		    let configuration: Configuration
+		    let made: __safeDI_Made<Configuration>
 		}
 		final class __safeDI_Place {
 		    let slot: Int?
@@ -1910,34 +2208,43 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		    }
 		}
 		struct __safeDI_Entered<Configuration> {
-		    let configuration: Configuration
-		    var top: __safeDI_Place?
-		    func nearest<Handed>(_: Handed.Type) -> Handed? {
+		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
+		        self.init(made: __safeDI_Made(configuration), top: top)
+		    }
+		    init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
+		        self.made = made
+		        self.top = top
+		    }
+		    let made: __safeDI_Made<Configuration>
+		    var configuration: Configuration { made.configuration }
+		    let top: __safeDI_Place?
+		    func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
 		        let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
 		        var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
 		        if let candidate = place, candidate.configuredType != type {
 		            place = candidate.nearestOfEachTypeAbove[type]
 		        }
 		        guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
-		        return found.configuration
+		        return found.made
 		    }
-		    func entering<Handed>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+		    func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
 		        if var place = top, place.has(slot) {
 		            while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
 		                place = next
 		            }
 		            if let found = place.configured as? __safeDI_Configured<Handed> {
-		                return .init(configuration: found.configuration, top: place)
+		                return .init(made: found.made, top: place)
 		            }
 		        }
 		        if nearestOfType, let nearest = nearest(Handed.self) {
-		            return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), above: top))
+		            return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), above: top))
 		        }
-		        let configuration = handed()
-		        return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), above: top))
+		        let made = __safeDI_Made(handed)
+		        return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), above: top))
 		    }
-		    func enteringNearest<Handed>(_ handed: Handed) -> __safeDI_Entered<Handed> {
-		        .init(configuration: handed, top: __safeDI_Place(slot: nil, isNearestOfType: true, configured: __safeDI_Configured(configuration: handed), above: top))
+		    func enteringNearest<Handed>(_ handed: @autoclosure @escaping () -> Handed) -> __safeDI_Entered<Handed> {
+		        let made = __safeDI_Made(handed)
+		        return .init(made: made, top: __safeDI_Place(slot: nil, isNearestOfType: true, configured: __safeDI_Configured(made: made), above: top))
 		    }
 		}
 		#endif
@@ -3827,8 +4134,15 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		    }
 		}
 
+		final class __safeDI_Made<Configuration> {
+		    init(_ make: @escaping () -> Configuration) {
+		        self.make = make
+		    }
+		    lazy var configuration: Configuration = make()
+		    let make: () -> Configuration
+		}
 		struct __safeDI_Configured<Configuration> {
-		    let configuration: Configuration
+		    let made: __safeDI_Made<Configuration>
 		}
 		final class __safeDI_Place {
 		    let slot: Int?
@@ -3874,34 +4188,43 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		    }
 		}
 		struct __safeDI_Entered<Configuration> {
-		    let configuration: Configuration
-		    var top: __safeDI_Place?
-		    func nearest<Handed>(_: Handed.Type) -> Handed? {
+		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
+		        self.init(made: __safeDI_Made(configuration), top: top)
+		    }
+		    init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
+		        self.made = made
+		        self.top = top
+		    }
+		    let made: __safeDI_Made<Configuration>
+		    var configuration: Configuration { made.configuration }
+		    let top: __safeDI_Place?
+		    func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
 		        let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
 		        var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
 		        if let candidate = place, candidate.configuredType != type {
 		            place = candidate.nearestOfEachTypeAbove[type]
 		        }
 		        guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
-		        return found.configuration
+		        return found.made
 		    }
-		    func entering<Handed>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+		    func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
 		        if var place = top, place.has(slot) {
 		            while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
 		                place = next
 		            }
 		            if let found = place.configured as? __safeDI_Configured<Handed> {
-		                return .init(configuration: found.configuration, top: place)
+		                return .init(made: found.made, top: place)
 		            }
 		        }
 		        if nearestOfType, let nearest = nearest(Handed.self) {
-		            return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), above: top))
+		            return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), above: top))
 		        }
-		        let configuration = handed()
-		        return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), above: top))
+		        let made = __safeDI_Made(handed)
+		        return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), above: top))
 		    }
-		    func enteringNearest<Handed>(_ handed: Handed) -> __safeDI_Entered<Handed> {
-		        .init(configuration: handed, top: __safeDI_Place(slot: nil, isNearestOfType: true, configured: __safeDI_Configured(configuration: handed), above: top))
+		    func enteringNearest<Handed>(_ handed: @autoclosure @escaping () -> Handed) -> __safeDI_Entered<Handed> {
+		        let made = __safeDI_Made(handed)
+		        return .init(made: made, top: __safeDI_Place(slot: nil, isNearestOfType: true, configured: __safeDI_Configured(made: made), above: top))
 		    }
 		}
 		#endif
@@ -5000,8 +5323,8 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			}
 			""",
 		)
-		// Where records of filled calls are on, they lay the call out.
-		#expect(reports.map(\.refusal) == (NodeRecordsChecks.recordsFilledCalls ? [nil] : ["publicMockCallFills"]))
+		// Where records of a mock root's filled calls are on, they lay the call out.
+		#expect(reports.map(\.refusal) == (NodeRecordsObservation.recordsMockFilledCalls ? [nil] : ["publicMockCallFills"]))
 	}
 
 	@Test
@@ -5029,8 +5352,8 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			}
 			""",
 		)
-		// Where records of filled calls are on, they lay the call's constant fill out, so nothing is refused.
-		#expect(reports.map(\.everyRefusal) == (NodeRecordsChecks.recordsFilledCalls ? [[]] : [["construction", "publicMockCallFills", "fill", "readAnsweredTwoWays"]]))
+		// Where records of a mock root's filled calls are on, they lay the call's constant fill out, so nothing is refused.
+		#expect(reports.map(\.everyRefusal) == (NodeRecordsObservation.recordsMockFilledCalls ? [[]] : [["construction", "publicMockCallFills", "fill", "readAnsweredTwoWays"]]))
 	}
 
 	@Test
@@ -6233,7 +6556,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: Self.valueFeed),
 			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: Self.valueApp, dependencies: ["Feed"]),
 		]
-		let walkOutput = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete) }
 		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		var filesMade = [URL]()
 		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
@@ -6295,7 +6618,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: Self.sendableValueFeed),
 			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: Self.sendableValueApp, dependencies: ["Feed"]),
 		]
-		let walkOutput = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete) }
 		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		var filesMade = [URL]()
 		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
@@ -6591,6 +6914,269 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		return (output.modules["App"]?.generatedFiles.values.first, reports)
 	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTheWalksValues_whenCallBuiltInsideSendableFunctionTakesSendableBuilderAndOverride() async throws {
+		// `Second` builds `Hub`, which calls `F`’s public mock, inside `hubBuilder`’s `@Sendable` function, so `mock()`’s
+		// builder for the places `F` fills is of the `@Sendable` family (`apiSendableBuilder`), and `hubBuilder.f` is handed a
+		// function that prefers it. `First` builds the same call outside any `@Sendable` function, from `apiBuilder`.
+		let (comparison, reports) = try await sendableCallComparison(
+			roots: ["First", "Second"],
+			probes: [
+				DifferentialValueProbe("First.mock().hub.f.api"),
+				DifferentialValueProbe(name: "First’s apiBuilder", expression: #"First.mock(apiBuilder: { marked(Made(), "First.apiBuilder") }).hub.f.api"#),
+				DifferentialValueProbe(name: "First’s hub.f", expression: #"First.mock(safeDIOverrides: .init(hub: .init(f: { marked(F.mock(apiBuilder: $0), "First.hub.f") }))).hub.f"#),
+				DifferentialValueProbe(name: "First’s hub.f and apiBuilder", expression: #"First.mock(apiBuilder: { marked(Made(), "First.both.apiBuilder") }, safeDIOverrides: .init(hub: .init(f: { marked(F.mock(apiBuilder: $0), "First.both.hub.f") }))).hub.f"#),
+				DifferentialValueProbe("Second.mock().hubBuilder.instantiate().f.api"),
+				DifferentialValueProbe(name: "Second’s apiSendableBuilder", expression: #"Second.mock(apiSendableBuilder: { marked(Made(), "Second.apiSendableBuilder") }).hubBuilder.instantiate().f.api"#),
+				DifferentialValueProbe(name: "Second’s hubBuilder.f", expression: #"Second.mock(safeDIOverrides: .init(hubBuilder: .init(f: { marked(F.mock(apiBuilder: $0), "Second.hubBuilder.f") }))).hubBuilder.instantiate().f"#),
+				DifferentialValueProbe(name: "Second’s hubBuilder.f and apiSendableBuilder", expression: #"Second.mock(apiSendableBuilder: { marked(Made(), "Second.both.apiSendableBuilder") }, safeDIOverrides: .init(hubBuilder: .init(f: { marked(F.mock(apiBuilder: $0), "Second.both.hubBuilder.f") }))).hubBuilder.instantiate().f"#),
+			],
+		)
+		#expect(reports == ["First": [true], "Second": [true]])
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Every override was read: each marks the value its closure built.
+		for marker in ["First.apiBuilder", "First.hub.f", "First.both.apiBuilder", "First.both.hub.f", "Second.apiSendableBuilder", "Second.hubBuilder.f", "Second.both.apiSendableBuilder", "Second.both.hubBuilder.f"] {
+			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_keepsTheWalk_whenCallIsBuiltInsideAndOutsideSendableFunction() async throws {
+		// `Third` builds `Hub` both as a constant and inside `hubBuilder`’s `@Sendable` function: one record of `F`’s call
+		// cannot spell both families’ builders and overrides, so the root keeps the walk, which spells each apart.
+		let (comparison, reports) = try await sendableCallComparison(
+			roots: ["Third"],
+			probes: [
+				DifferentialValueProbe(name: "Third’s apiBuilder", expression: #"Third.mock(apiBuilder: { marked(Made(), "Third.apiBuilder") }).hub.f.api"#),
+				DifferentialValueProbe(name: "Third’s apiSendableBuilder", expression: #"Third.mock(apiSendableBuilder: { marked(Made(), "Third.apiSendableBuilder") }).hubBuilder.instantiate().f.api"#),
+				DifferentialValueProbe(name: "Third’s hub.f", expression: #"Third.mock(safeDIOverrides: .init(hub: .init(f: { marked(F.mock(apiBuilder: $0), "Third.hub.f") }))).hub.f"#),
+				DifferentialValueProbe(name: "Third’s hubBuilder.f", expression: #"Third.mock(safeDIOverrides: .init(hubBuilder: .init(f: { marked(F.mock(apiBuilder: $0), "Third.hubBuilder.f") }))).hubBuilder.instantiate().f"#),
+			],
+		)
+		#expect(reports == ["Third": [false]])
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		for marker in ["Third.apiBuilder", "Third.apiSendableBuilder", "Third.hub.f", "Third.hubBuilder.f"] {
+			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTheWalksValues_whenCallIsBeneathPlaceSendableCycleClosesOn() async throws {
+		// `Screen` builds `Middle`, which builds `Hub`, which calls `F`’s public mock, and builds itself again through a
+		// `SendableInstantiator`, a cycle that closes on `Screen`: `Root` builds the first `Screen` outside any `@Sendable`
+		// function and each one after inside one, and `SendableRoot` builds every one inside one.
+		let overrideF = #"{ builder in marked(F.mock(apiBuilder: builder), "f(" + ((builder() as? Made)?.marker ?? "built") + ")") }"#
+		let (comparison, reports) = try await sendableCallComparison(
+			roots: ["Root", "SendableRoot"],
+			app: Self.sendableCycleApp,
+			probes: [
+				DifferentialValueProbe("Root.mock().screen.screenBuilder.instantiate().screenBuilder.instantiate().middle.hub.f"),
+				DifferentialValueProbe(name: "Root’s builders", expression: #"Root.mock(apiBuilder: { marked(Made(), "Root.apiBuilder") }, apiSendableBuilder: { marked(Made(), "Root.apiSendableBuilder") }).screen"#),
+				DifferentialValueProbe(name: "Root’s builders, entered again", expression: #"Root.mock(apiBuilder: { marked(Made(), "Root.apiBuilder") }, apiSendableBuilder: { marked(Made(), "Root.apiSendableBuilder") }).screen.screenBuilder.instantiate().screenBuilder.instantiate().middle.hub.f"#),
+				DifferentialValueProbe(name: "Root’s screen.middle.hub.f", expression: "Root.mock(apiBuilder: { marked(Made(), \"Root.both.apiBuilder\") }, apiSendableBuilder: { marked(Made(), \"Root.both.apiSendableBuilder\") }, safeDIOverrides: .init(screen: .init(middle: .init(hub: .init(f: \(overrideF)))))).screen"),
+				DifferentialValueProbe(name: "Root’s screen.middle.hub.f, entered again", expression: "Root.mock(apiBuilder: { marked(Made(), \"Root.both.apiBuilder\") }, apiSendableBuilder: { marked(Made(), \"Root.both.apiSendableBuilder\") }, safeDIOverrides: .init(screen: .init(middle: .init(hub: .init(f: \(overrideF)))))).screen.screenBuilder.instantiate().screenBuilder.instantiate().middle.hub.f"),
+				DifferentialValueProbe("SendableRoot.mock().screenBuilder.instantiate().screenBuilder.instantiate().middle.hub.f"),
+				DifferentialValueProbe(name: "SendableRoot’s builder", expression: #"SendableRoot.mock(apiSendableBuilder: { marked(Made(), "SendableRoot.apiSendableBuilder") }).screenBuilder.instantiate().screenBuilder.instantiate().middle.hub.f"#),
+				DifferentialValueProbe(name: "SendableRoot’s screenBuilder.middle.hub.f", expression: "SendableRoot.mock(apiSendableBuilder: { marked(Made(), \"SendableRoot.both.apiSendableBuilder\") }, safeDIOverrides: .init(screenBuilder: .init(middle: .init(hub: .init(f: \(overrideF)))))).screenBuilder.instantiate().screenBuilder.instantiate().middle.hub.f"),
+			],
+		)
+		// `Root` reaches the call on two routes, one inside a `@Sendable` function, so it keeps the walk; `SendableRoot`
+		// reaches it inside one alone, and is laid out from records.
+		#expect(reports == ["Root": [false], "SendableRoot": [true]])
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		for marker in ["Root.apiBuilder", "Root.apiSendableBuilder", "f(Root.both.apiBuilder)", "f(Root.both.apiSendableBuilder)", "SendableRoot.apiSendableBuilder", "f(SendableRoot.both.apiSendableBuilder)"] {
+			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
+		}
+	}
+
+	/// The values of `probes` of the mocks of the roots of `sendableCallFeed` and `app` laid out from node records,
+	/// compared with the walk’s, and whether each of `roots` is laid out from node records.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func sendableCallComparison(roots: Set<String>, app: [String: String] = Self.sendableCallApp, probes: [DifferentialValueProbe]) async throws -> (DifferentialValueComparison?, [String: [Bool]]) {
+		let modules = [
+			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: Self.sendableCallFeed),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: app, dependencies: ["Feed"]),
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete) }
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		var filesMade = [URL]()
+		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade)
+			}
+		}
+		filesToDelete += filesMade
+		continuation.finish()
+		var reports = [String: [Bool]]()
+		for await report in stream where report.isMockRoot && roots.contains(report.root) {
+			reports[report.root, default: []].append(report.isLaidOutFromNodeRecords)
+		}
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(output: output, modules: modules),
+			knownRight: DifferentialValuePath(output: walkOutput, modules: modules),
+			probes: probes,
+			filesToDelete: &filesToDelete,
+		)
+		return (comparison, reports)
+	}
+
+	/// `Feed` of the `@Sendable` call tests: `F`’s public mock, which `App` calls, instantiates `api`.
+	private static let sendableCallFeed: [String: String] = [
+		"F.swift": """
+		import SafeDI
+
+		public protocol Marked: AnyObject {
+		    var marker: String { get set }
+		}
+
+		public func marked<Value: Marked>(_ value: Value, _ marker: String) -> Value {
+		    value.marker = marker
+		    return value
+		}
+
+		public protocol Api: Marked, Sendable {}
+
+		public final class Made: Api, @unchecked Sendable {
+		    public init() {}
+
+		    public var marker = "made"
+		}
+
+		@Instantiable(generateMock: .public)
+		public final class F: Instantiable, Marked, @unchecked Sendable {
+		    init(api: any Api) {
+		        self.api = api
+		    }
+
+		    @Instantiated public let api: any Api
+		    public var marker = "built"
+		}
+		""",
+	]
+
+	/// `App` of the `@Sendable` call tests: `First` builds `Hub`, which calls `F`’s public mock, outside any `@Sendable`
+	/// function, `Second` inside one, and `Third` both.
+	private static let sendableCallApp: [String: String] = [
+		"Roots.swift": """
+		import Feed
+		import SafeDI
+
+		@Instantiable(fulfillingAdditionalTypes: [Api.self])
+		public final class Live: Api, Instantiable, @unchecked Sendable {
+		    public init() {}
+
+		    public var marker = "built"
+		}
+
+		@Instantiable
+		public final class Hub: Instantiable, @unchecked Sendable {
+		    public init(f: F) {
+		        self.f = f
+		    }
+
+		    @Instantiated public let f: F
+		}
+
+		@Instantiable(generateMock: true)
+		public final class First: Instantiable {
+		    public init(hub: Hub) {
+		        self.hub = hub
+		    }
+
+		    @Instantiated public let hub: Hub
+		}
+
+		@Instantiable(generateMock: true)
+		public final class Second: Instantiable {
+		    public init(hubBuilder: SendableInstantiator<Hub>) {
+		        self.hubBuilder = hubBuilder
+		    }
+
+		    @Instantiated public let hubBuilder: SendableInstantiator<Hub>
+		}
+
+		@Instantiable(generateMock: true)
+		public final class Third: Instantiable {
+		    public init(hub: Hub, hubBuilder: SendableInstantiator<Hub>) {
+		        self.hub = hub
+		        self.hubBuilder = hubBuilder
+		    }
+
+		    @Instantiated public let hub: Hub
+		    @Instantiated public let hubBuilder: SendableInstantiator<Hub>
+		}
+		""",
+	]
+
+	/// `App` of the `@Sendable` cycle test: `Screen` builds itself again through a `SendableInstantiator`, and `Middle`, an
+	/// unmocked type, between it and `Hub`, which calls `F`’s public mock.
+	private static let sendableCycleApp: [String: String] = [
+		"Roots.swift": """
+		import Feed
+		import SafeDI
+
+		@Instantiable(fulfillingAdditionalTypes: [Api.self])
+		public final class Live: Api, Instantiable, @unchecked Sendable {
+		    public init() {}
+
+		    public var marker = "built"
+		}
+
+		@Instantiable
+		public final class Hub: Instantiable, @unchecked Sendable {
+		    public init(f: F) {
+		        self.f = f
+		    }
+
+		    @Instantiated public let f: F
+		}
+
+		@Instantiable
+		public final class Middle: Instantiable, @unchecked Sendable {
+		    public init(hub: Hub) {
+		        self.hub = hub
+		    }
+
+		    @Instantiated public let hub: Hub
+		}
+
+		@Instantiable
+		public final class Screen: Instantiable, @unchecked Sendable {
+		    public init(middle: Middle, screenBuilder: SendableInstantiator<Screen>) {
+		        self.middle = middle
+		        self.screenBuilder = screenBuilder
+		    }
+
+		    @Instantiated public let middle: Middle
+		    @Instantiated public let screenBuilder: SendableInstantiator<Screen>
+		}
+
+		@Instantiable(generateMock: true)
+		public final class Root: Instantiable {
+		    public init(screen: Screen) {
+		        self.screen = screen
+		    }
+
+		    @Instantiated public let screen: Screen
+		}
+
+		@Instantiable(generateMock: true)
+		public final class SendableRoot: Instantiable {
+		    public init(screenBuilder: SendableInstantiator<Screen>) {
+		        self.screenBuilder = screenBuilder
+		    }
+
+		    @Instantiated public let screenBuilder: SendableInstantiator<Screen>
+		}
+		""",
+	]
 
 	/// `Feed` of the value test: `Panel` and `Screen`, whose public mocks `App` calls, each receive `session` and instantiate
 	/// `analytics`, and `Screen` forwards `id`. Each type carries a marker an override's closure sets.

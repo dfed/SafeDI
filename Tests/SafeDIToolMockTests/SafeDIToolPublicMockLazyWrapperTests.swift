@@ -1333,15 +1333,17 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 			            if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Session.instantiate() }
 			        }
 			        let session = LazilyInstantiated<Session>(__safeDI_session)
-			        func __safeDI_screenBuilder() -> Screen {
-			            func __safeDI_badge() -> Badge {
-			                let leaf = if let safeDIBuilder = safeDIOverrides.screenBuilder.badge.leaf { safeDIBuilder(session.instance) } else { Leaf(session: session.instance) }
-			                return if let safeDIBuilder = safeDIOverrides.screenBuilder.badge.safeDIBuilder { safeDIBuilder(session, leaf) } else { Badge(session: session, leaf: leaf) }
-			            }
-			            let badge: Badge = __safeDI_badge()
-			            return if let safeDIBuilder = safeDIOverrides.screenBuilder.safeDIBuilder { safeDIBuilder(badge, safeDIOverrides.screenBuilder.session) } else { Screen(badge: badge, session: safeDIOverrides.screenBuilder.session) }
+			        func __safeDI_badge(safeDIOverrides: Badge.SafeDIMockConfiguration) -> Badge {
+			            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(session.instance) } else { Leaf(session: session.instance) }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(session, leaf) } else { Badge(session: session, leaf: leaf) }
 			        }
-			        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder)
+			        func __safeDI_screenBuilder(safeDIOverrides: Screen.SafeDIMockConfiguration) -> Screen {
+			            let badge: Badge = __safeDI_badge(safeDIOverrides: safeDIOverrides.badge)
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(badge, safeDIOverrides.session) } else { Screen(badge: badge, session: safeDIOverrides.session) }
+			        }
+			        let screenBuilder = Instantiator<Screen> {
+			            __safeDI_screenBuilder(safeDIOverrides: safeDIOverrides.screenBuilder)
+			        }
 			        return Mid(screenBuilder: screenBuilder, session: session)
 			    }
 			}
@@ -2545,26 +2547,26 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 		            if let safeDIBuilder = __safeDI_session_SendableLazilyInstantiated__Session__safeDIBuilder { safeDIBuilder() } else { Session() }
 		        }
 		        let session_SendableLazilyInstantiated__Session = SendableLazilyInstantiated<Session>(__safeDI_session_SendableLazilyInstantiated__Session)
-		        func __safeDI_feed() -> Feed {
-		            func __safeDI_detail() -> Detail {
-		                let session: LazilyInstantiated<Session> = session_LazilyInstantiated__Session
-		                return if let safeDIBuilder = safeDIOverrides.feed.detail { safeDIBuilder(session) } else { Detail(session: session) }
-		            }
-		            let detail: Detail = __safeDI_detail()
-		            func __safeDI_uploader() -> Uploader {
-		                let session: SendableLazilyInstantiated<Session> = session_SendableLazilyInstantiated__Session
-		                return if let safeDIBuilder = safeDIOverrides.feed.uploader { safeDIBuilder(session) } else { Uploader(session: session) }
-		            }
-		            let uploader: Uploader = __safeDI_uploader()
-		            _ = Cache.__safeDI_Cache_mock_53B5F60DA3BBE2A1.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            func __safeDI_cache() -> Cache {
-		                let session: LazilyInstantiated<Session> = session_LazilyInstantiated__Session
-		                return Cache.__safeDI_mock(session: session.instance, safeDIOverrides: safeDIOverrides.feed.cache)
-		            }
-		            let cache: Cache = __safeDI_cache()
-		            return if let safeDIBuilder = safeDIOverrides.feed.safeDIBuilder { safeDIBuilder(detail, uploader, cache) } else { Feed(detail: detail, uploader: uploader, cache: cache) }
+		        func __safeDI_detail(safeDIOverrides: ((LazilyInstantiated<Session>) -> Detail)?) -> Detail {
+		            let session: LazilyInstantiated<Session> = session_LazilyInstantiated__Session
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(session) } else { Detail(session: session) }
 		        }
-		        let feed: Feed = __safeDI_feed()
+		        func __safeDI_uploader(safeDIOverrides: ((SendableLazilyInstantiated<Session>) -> Uploader)?) -> Uploader {
+		            let session: SendableLazilyInstantiated<Session> = session_SendableLazilyInstantiated__Session
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(session) } else { Uploader(session: session) }
+		        }
+		        _ = Cache.__safeDI_Cache_mock_53B5F60DA3BBE2A1.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		        func __safeDI_cache(safeDIOverrides: Cache.SafeDIOverrides) -> Cache {
+		            let session: LazilyInstantiated<Session> = session_LazilyInstantiated__Session
+		            return Cache.__safeDI_mock(session: session.instance, safeDIOverrides: safeDIOverrides)
+		        }
+		        func __safeDI_feed(safeDIOverrides: Feed.SafeDIMockConfiguration) -> Feed {
+		            let detail: Detail = __safeDI_detail(safeDIOverrides: safeDIOverrides.detail)
+		            let uploader: Uploader = __safeDI_uploader(safeDIOverrides: safeDIOverrides.uploader)
+		            let cache: Cache = __safeDI_cache(safeDIOverrides: safeDIOverrides.cache)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(detail, uploader, cache) } else { Feed(detail: detail, uploader: uploader, cache: cache) }
+		        }
+		        let feed: Feed = __safeDI_feed(safeDIOverrides: safeDIOverrides.feed)
 		        return Screen(feed: feed)
 		    }
 		}
@@ -2759,6 +2761,7 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        func __safeDI_session_LazilyInstantiated__Session() -> Session {
 		            if let safeDIBuilder = safeDIOverrides.session_LazilyInstantiated__Session { safeDIBuilder() } else { Session() }
 		        }
@@ -2778,27 +2781,17 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 		            return if let safeDIBuilder = safeDIOverrides.uploader { safeDIBuilder(session) } else { Uploader(session: session) }
 		        }
 		        let uploader: Uploader = __safeDI_uploader()
-		        func __safeDI_holder() -> Holder {
-		            _ = Cache.__safeDI_Cache_mock_53B5F60DA3BBE2A1.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            func __safeDI_cache() -> Cache {
-		                let session: LazilyInstantiated<Session> = session_LazilyInstantiated__Session
-		                return Cache.__safeDI_mock(session: session.instance, safeDIOverrides: safeDIOverrides.holder.cache)
-		            }
-		            let cache: Cache = __safeDI_cache()
-		            func __safeDI_holderBuilder() -> Holder {
-		                _ = Cache.__safeDI_Cache_mock_53B5F60DA3BBE2A1.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                func __safeDI_cache() -> Cache {
-		                    let session: LazilyInstantiated<Session> = session_LazilyInstantiated__Session
-		                    return Cache.__safeDI_mock(session: session.instance, safeDIOverrides: safeDIOverrides.holder.cache)
-		                }
-		                let cache: Cache = __safeDI_cache()
-		                let holderBuilder = Instantiator<Holder>(__safeDI_holderBuilder)
-		                return if let safeDIBuilder = safeDIOverrides.holder.safeDIBuilder { safeDIBuilder(cache, holderBuilder) } else { Holder(cache: cache, holderBuilder: holderBuilder) }
-		            }
-		            let holderBuilder = Instantiator<Holder>(__safeDI_holderBuilder)
-		            return if let safeDIBuilder = safeDIOverrides.holder.safeDIBuilder { safeDIBuilder(cache, holderBuilder) } else { Holder(cache: cache, holderBuilder: holderBuilder) }
+		        func __safeDI_holder(__safeDI_entered: __safeDI_Entered<Holder.SafeDIMockConfiguration>) -> Holder {
+		            let cache: Cache = __safeDI_cache(safeDIOverrides: __safeDI_entered.configuration.cache)
+		            let holderBuilder = Instantiator<Holder> { __safeDI_holder(__safeDI_entered: __safeDI_entered.entering(0, Holder.SafeDIMockConfiguration(), nearestOfType: true)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(cache, holderBuilder) } else { Holder(cache: cache, holderBuilder: holderBuilder) }
 		        }
-		        let holder: Holder = __safeDI_holder()
+		        _ = Cache.__safeDI_Cache_mock_53B5F60DA3BBE2A1.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		        func __safeDI_cache(safeDIOverrides: Cache.SafeDIOverrides) -> Cache {
+		            let session: LazilyInstantiated<Session> = session_LazilyInstantiated__Session
+		            return Cache.__safeDI_mock(session: session.instance, safeDIOverrides: safeDIOverrides)
+		        }
+		        let holder: Holder = __safeDI_holder(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.holder))
 		        return Screen(feed: feed, uploader: uploader, holder: holder)
 		    }
 		}
@@ -2836,6 +2829,100 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 		            let cache: Cache.SafeDIOverrides
 		            let safeDIBuilder: ((Cache, Instantiator<Holder>) -> Holder)?
 		        }
+		    }
+		}
+
+		final class __safeDI_Made<Configuration> {
+		    init(_ make: @escaping () -> Configuration) {
+		        self.make = make
+		    }
+		    lazy var configuration: Configuration = make()
+		    let make: () -> Configuration
+		}
+		struct __safeDI_Configured<Configuration> {
+		    let made: __safeDI_Made<Configuration>
+		}
+		final class __safeDI_Place {
+		    let slot: Int?
+		    let isNearestOfType: Bool
+		    let configured: Any
+		    let above: __safeDI_Place?
+		    let jump: __safeDI_Place?
+		    let nearestOfTypeAbove: __safeDI_Place?
+		    let configuredType: ObjectIdentifier
+		    let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+		    let depth: Int
+		    let entered0: UInt64
+		    init(slot: Int?, isNearestOfType: Bool, configured: Any, above: __safeDI_Place?) {
+		        self.slot = slot
+		        self.isNearestOfType = isNearestOfType
+		        self.configured = configured
+		        self.above = above
+		        let depthAbove = above?.depth ?? 0
+		        let near = above?.jump
+		        let nearDepth = near?.depth ?? 0
+		        depth = depthAbove + 1
+		        jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+		        let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		        nearestOfTypeAbove = nearestAbove
+		        configuredType = ObjectIdentifier(type(of: configured))
+		        if isNearestOfType, let nearestAbove {
+		            var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+		            nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+		            nearestOfEachTypeAbove = nearestOfEachType
+		        } else {
+		            nearestOfEachTypeAbove = [:]
+		        }
+		        let word = slot.map { $0 >> 6 } ?? -1
+		        let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+		        entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+		    }
+		    func has(_ slot: Int) -> Bool {
+		        let bit: UInt64 = 1 << UInt64(slot & 63)
+		        switch slot >> 6 {
+		        case 0: return entered0 & bit != 0
+		        default: return false
+		        }
+		    }
+		}
+		struct __safeDI_Entered<Configuration> {
+		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
+		        self.init(made: __safeDI_Made(configuration), top: top)
+		    }
+		    init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
+		        self.made = made
+		        self.top = top
+		    }
+		    let made: __safeDI_Made<Configuration>
+		    var configuration: Configuration { made.configuration }
+		    let top: __safeDI_Place?
+		    func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
+		        let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+		        var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		        if let candidate = place, candidate.configuredType != type {
+		            place = candidate.nearestOfEachTypeAbove[type]
+		        }
+		        guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
+		        return found.made
+		    }
+		    func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+		        if var place = top, place.has(slot) {
+		            while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+		                place = next
+		            }
+		            if let found = place.configured as? __safeDI_Configured<Handed> {
+		                return .init(made: found.made, top: place)
+		            }
+		        }
+		        if nearestOfType, let nearest = nearest(Handed.self) {
+		            return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), above: top))
+		        }
+		        let made = __safeDI_Made(handed)
+		        return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), above: top))
+		    }
+		    func enteringNearest<Handed>(_ handed: @autoclosure @escaping () -> Handed) -> __safeDI_Entered<Handed> {
+		        let made = __safeDI_Made(handed)
+		        return .init(made: made, top: __safeDI_Place(slot: nil, isNearestOfType: true, configured: __safeDI_Configured(made: made), above: top))
 		    }
 		}
 		#endif

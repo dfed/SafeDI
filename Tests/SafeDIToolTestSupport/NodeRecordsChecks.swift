@@ -349,6 +349,44 @@ enum NodeRecordsChecks {
 		}
 	}
 
+	/// Runs `generate`, holding back each report node records make until it returns, and hands them on, in the order they
+	/// came, only if it returns: a run that throws generates nothing, and its mock roots, lowered before a whole-module
+	/// check rejects the module, would otherwise be judged and read as roots of the run. Inside
+	/// `handingOnReportsOnlyIfEveryGenerateReturns`, the reports wait for every run it holds.
+	static func handingOnReportsOnlyIfGenerateReturns<Result>(_ generate: () async throws -> Result) async throws -> Result {
+		guard let observer = NodeRecordsObservation.observer else {
+			return try await generate()
+		}
+		let heldReports = HeldNodeRecordsReports()
+		let result = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { heldReports.add($0, for: observer) }) {
+			try await generate()
+		}
+		if let reportsOfEnclosingRun {
+			reportsOfEnclosingRun.add(heldReports)
+		} else {
+			heldReports.handOn()
+		}
+		return result
+	}
+
+	/// Runs `body`, which runs `generate` once per module, holding the reports of every run that returns until `body` does,
+	/// and hands them on, in the order the runs returned, only if it does: a graph a later module rejects generates nothing.
+	static func handingOnReportsOnlyIfEveryGenerateReturns<Result>(_ body: () async throws -> Result) async throws -> Result {
+		let heldReports = HeldNodeRecordsReports()
+		let result = try await $reportsOfEnclosingRun.withValue(heldReports) {
+			try await body()
+		}
+		if let reportsOfEnclosingRun {
+			reportsOfEnclosingRun.add(heldReports)
+		} else {
+			heldReports.handOn()
+		}
+		return result
+	}
+
+	/// The reports held for a run of several modules (`handingOnReportsOnlyIfEveryGenerateReturns`), if any.
+	@TaskLocal private static var reportsOfEnclosingRun: HeldNodeRecordsReports?
+
 	/// Handed the totals of the oracle's events of each run that observes node records (`NodeRecordsOracleTally`), so a
 	/// corpus can pin them: a new path that takes a root's code from records and skips the comparison moves a pin.
 	@TaskLocal static var oracleTallyObserver: TaskLocalFunction<@Sendable (NodeRecordsOracleTally) -> Void>?
@@ -378,28 +416,12 @@ enum NodeRecordsChecks {
 		return result
 	}
 
-	/// Whether `env` finds python3, asked once a process. Without it `env` exits with its own message for every mock’s
-	/// text, which reads as a difference of each mock; with this, each such test fails with one line that names the cause.
-	private static let findsPython3: Bool = {
-		let process = Process()
-		process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-		process.arguments = ["python3", "-c", "pass"]
-		process.standardOutput = FileHandle.nullDevice
-		process.standardError = FileHandle.nullDevice
-		do {
-			try process.run()
-		} catch {
-			return false
-		}
-		process.waitUntilExit()
-		return process.terminationStatus == 0
-	}()
-
 	/// `outcome(of:)`, with the entries named as text, except for a mock root's whole text laid out from its records
-	/// (`DependencyTreeGenerator.reportMockTextDifferences`): that text either equals the walk's, or equals it once the
-	/// approved mock differences are rewritten out of it by `Scripts/node-records-mock-approved-differences.py`, whose
-	/// entries then account for every difference. Otherwise each difference fails, and so does the first line the
-	/// rewritten texts differ on.
+	/// (`DependencyTreeGenerator.reportMockTextDifferences`): that text either equals the walk's, or the mock proof
+	/// (`MockProgramComparison`) runs the two, the records' with the homes of its module, and finds them EQUAL: the same
+	/// values, identities and creation order under every override. The proof reads the shipped texts as they are and takes
+	/// nothing from their differences as text. Otherwise each difference fails, and so does the proof's verdict, a
+	/// harness fault as hard as a difference.
 	static func outcomeJudgingMockText(of report: NodeRecordsReport) -> (differences: [String], approvedEntries: [String]) {
 		guard report.comparesWholeMockText, let texts = report.comparedTexts else {
 			let outcome = outcome(of: report)
@@ -411,38 +433,20 @@ enum NodeRecordsChecks {
 		guard unreadOverrides.isEmpty else {
 			return (report.differences + unreadOverrides.map { "\($0) declares \(ReservedName.mockOverridesParameterName) and never reads it" }, [])
 		}
-		guard findsPython3 else {
-			return (report.differences + ["python3 not found: Scripts/node-records-mock-approved-differences.py judges a mock’s text, so install python3"], [])
+		guard texts.nodeRecords != texts.tree else { return ([], []) }
+		switch MockProofSizeBound.judgment(walkByteCount: texts.tree.utf8.count, testName: Test.current?.name) {
+		case .runs:
+			break
+		case .skips:
+			return ([], [])
+		case let .failsUnlisted(reason):
+			return (report.differences + [reason], [])
 		}
-		let directory = TestTemporaryDirectory.uniquePath(prefix: "safedi-mock-text-")
-		defer { try? FileManager.default.removeItem(at: directory) }
-		let recordsFile = directory.appendingPathComponent("records.swift")
-		let walkFile = directory.appendingPathComponent("walk.swift")
-		let process = Process()
-		let output = Pipe()
-		let compared = report.homesToRestore.map { homesRestored(in: texts, of: report.root, by: $0) } ?? texts
-		// A root whose homes put back read as its walk's text holds no difference to approve.
-		guard compared.nodeRecords != compared.tree else { return ([], []) }
-		do {
-			try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-			try compared.nodeRecords.write(to: recordsFile, atomically: true, encoding: .utf8)
-			try compared.tree.write(to: walkFile, atomically: true, encoding: .utf8)
-			process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-			process.arguments = ["python3", mockApprovedDifferencesScript.path, recordsFile.path, walkFile.path]
-			process.standardOutput = output
-			process.standardError = output
-			try process.run()
-		} catch {
-			return (report.differences + ["the approved mock differences could not be judged: \(error)"], [])
+		let verdict = MockProgramComparison.compare(records: (texts.nodeRecords, report.homesToRestore?.homeDeclarations ?? []), walk: (texts.tree, []))
+		guard verdict == .equal else {
+			return (report.differences + ["the mock proof: \(verdict)"], [])
 		}
-		let printed = String(decoding: output.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-		process.waitUntilExit()
-		let approvedPrefix = "equal after rewrite (entries: "
-		guard process.terminationStatus == 0, printed.hasPrefix(approvedPrefix), printed.hasSuffix(")") else {
-			return (report.differences + ["after the approved mock differences: \(printed)"], [])
-		}
-		let entries = printed.dropFirst(approvedPrefix.count).dropLast()
-		return ([], entries == "none" ? [] : entries.components(separatedBy: ", "))
+		return ([], [])
 	}
 
 	/// The functions of `text`, a mock's, that declare a parameter of overrides their body never reads, by name, in order.
@@ -867,13 +871,6 @@ enum NodeRecordsChecks {
 
 	private static let overridesRead = expression(#"(?<![\w.])safeDIOverrides(?![\w:])"#)
 
-	/// The script that rewrites the approved mock differences, in this checkout.
-	private static let mockApprovedDifferencesScript = URL(fileURLWithPath: #filePath)
-		.deletingLastPathComponent()
-		.deletingLastPathComponent()
-		.deletingLastPathComponent()
-		.appendingPathComponent("Scripts/node-records-mock-approved-differences.py")
-
 	/// The differences of `report` that fail its test, and the entries of the approved differences that account for the
 	/// rest. A root's differences are approved only together: the code laid out from its records, each approved
 	/// difference it holds rewritten as the tree writes it (`ApprovedDifferences`), is the tree's code byte for byte.
@@ -1058,6 +1055,30 @@ public struct NodeRecordsOracleTally: Sendable, Equatable {
 }
 
 /// The oracle's events of one run, in the order they arrived, which only their totals are read in.
+/// The node records reports of runs of `generate` held until they return, each with the observer to hand it to
+/// (`NodeRecordsChecks.handingOnReportsOnlyIfGenerateReturns`).
+private final class HeldNodeRecordsReports: Sendable {
+	// An `NSLock` rather than a `Mutex`, which needs macOS 15: this target compiles for the package’s `platforms`.
+	private let lock = NSLock()
+	nonisolated(unsafe) private var heldReports = [(report: NodeRecordsReport, observer: TaskLocalFunction<@Sendable (NodeRecordsReport) -> Void>)]()
+
+	func add(_ report: NodeRecordsReport, for observer: TaskLocalFunction<@Sendable (NodeRecordsReport) -> Void>) {
+		lock.withLock { heldReports.append((report, observer)) }
+	}
+
+	func add(_ other: HeldNodeRecordsReports) {
+		let reports = other.lock.withLock { other.heldReports }
+		lock.withLock { heldReports += reports }
+	}
+
+	/// Hands each held report to its observer, in the order they came.
+	func handOn() {
+		for (report, observer) in lock.withLock({ heldReports }) {
+			observer(report)
+		}
+	}
+}
+
 private final class NodeRecordsOracleEvents: Sendable {
 	// An `NSLock` rather than a `Mutex`, which needs macOS 15: this target compiles for the package’s `platforms`.
 	private let lock = NSLock()
@@ -1069,5 +1090,48 @@ private final class NodeRecordsOracleEvents: Sendable {
 
 	func tally() -> NodeRecordsOracleTally {
 		lock.withLock { NodeRecordsOracleTally(events: events) }
+	}
+}
+
+/// The bound on the walk text the mock proof runs (`NodeRecordsChecks.outcomeJudgingMockText(of:)`). A walk nests one
+/// builder function per level of its tree, indented one level deeper each, so its text grows with the square of a chain's
+/// depth (2.8 MB at 400 features, 37 MB at 1,600), and reading and running it grows faster still. Only the tests named
+/// here, whose subject is the generator's depth or fan-out and whose smaller shape is proved by a test of its own or by
+/// the same test, skip the proof above the bound; any other root above it fails, so no fixture or corpus graph is ever skipped quietly. The tool's
+/// own time on the chain (`Scripts/generate-time-check.py`) checks its growth.
+public enum MockProofSizeBound {
+	/// The largest walk text, in UTF-8 bytes, the proof runs.
+	public static let largestWalkByteCount = 1 << 20
+
+	/// The tests that may skip the proof of a walk above `largestWalkByteCount`, by their names.
+	public static let testsSkippingWalksAboveBound: Set<String> = [
+		"run_writesMock_whenTypeWhoseMockIsGeneratedStartsAChainOfFifteenHundredFeaturesEachInstantiatingTheNext()",
+		"run_keepsReadLogsGrowingWithTheChain_whenTypeWhoseMockIsGeneratedStartsAChainOfFeaturesEachInstantiatingTheNext()",
+		"run_readsEachNodesParentChainOnce_whenTypeWhoseMockIsGeneratedStartsAChainOfFeaturesEachInstantiatingTheNext()",
+		// Layers of three screens, each building every screen of the next: the walk nests a copy of each layer's builders in
+		// every caller, so its text grows threefold a layer (7 MB at eight). The four-layer case of the same test proves the
+		// shape, and expects its walk to run the proof; eight layers are there for the cost of fan-out.
+		"generate_visitsEachGeneratorOnceCollectingTypesOfMock_whenEveryScreenBuildsEveryScreenOfNextLayer()",
+		// Six layers of four seams, each building three of the next: the walk declares a builder for each path, 1.2 MB at
+		// six. The three-layer case of the same test proves the shape, and expects its walk to run the proof; six layers are
+		// there for the compiler's memory.
+		"mock_compilesWithinMemoryLimit_whenTwentyFourChainedSeamsEachBuildThreeOfTheNextLayer()",
+	]
+
+	public enum Judgment: Equatable {
+		/// The proof runs.
+		case runs
+		/// A test named in `testsSkippingWalksAboveBound` skips the proof of a walk above the bound.
+		case skips
+		/// Any other run fails with the reason.
+		case failsUnlisted(String)
+	}
+
+	public static func judgment(walkByteCount: Int, testName: String?) -> Judgment {
+		guard walkByteCount > largestWalkByteCount else { return .runs }
+		guard let testName, testsSkippingWalksAboveBound.contains(testName) else {
+			return .failsUnlisted("the mock proof skips a walk of \(walkByteCount) bytes, above its bound of \(largestWalkByteCount), only in a test MockProofSizeBound names, not in \(testName ?? "a run no test names")")
+		}
+		return .skips
 	}
 }

@@ -1955,6 +1955,10 @@ enum GraphFuzzerSeamDrawFeature: String, CaseIterable, Comparable {
 	/// with a place no one fills, which the tool rejects by design at `NestedFillRoot`'s property, as it rejects a place of
 	/// `NestedFillHome`'s own that no one fills.
 	case nestedFillHoleUnfilled
+	/// `addingNestedCallChainShapes`' chain: `NestedCallChainHome0` to `NestedCallChainHome{d-1}`, seams of the seam's module,
+	/// seven to ten of them, each holding a place the roots' module fills with a type that builds the next seam, so that
+	/// the roots' module's call of the last seam is inside a fill of each call around it.
+	case nestedCallChain
 	/// `addingSeamRingShapes`' tree: `RingSeamA` to `RingSeamC`, three seams that each build three panels through
 	/// instantiators, each panel holding a place of `RingService` and building the next seam, so that each seam passes up
 	/// the places of the others in one component of the seam-reaches-seam graph.
@@ -2154,7 +2158,7 @@ enum GraphFuzzerSeamDrawFeature: String, CaseIterable, Comparable {
 		     .nestedFillHoleUnfilled, .nestedCycleHoleLabelNoFunctionTakes:
 			false
 		default:
-			["fillCallReadsOwnLevel", "carriedLevel", "passingUpCopies", "reenteredFill", "wrapperMix", "placesOfOneCase", "nestedFillHole", "seamRing", "nestedCycleHole"].contains { rawValue.hasPrefix($0) }
+			["fillCallReadsOwnLevel", "carriedLevel", "passingUpCopies", "reenteredFill", "wrapperMix", "placesOfOneCase", "nestedFillHole", "seamRing", "nestedCycleHole", "nestedCallChain"].contains { rawValue.hasPrefix($0) }
 		}
 	}
 
@@ -3055,6 +3059,7 @@ enum GraphFuzzerGenerator {
 			placeStoodForRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.placeStoodForRandomSeedMask)
 			nestedFillHoleRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.nestedFillHoleRandomSeedMask)
 			seamRingRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.seamRingRandomSeedMask)
+			nestedCallChainRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.nestedCallChainRandomSeedMask)
 			nestedCycleHoleRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.nestedCycleHoleRandomSeedMask)
 			reenteredPlaceFieldRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.reenteredPlaceFieldRandomSeedMask)
 			reenteredRelayTagRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.reenteredRelayTagRandomSeedMask)
@@ -3224,6 +3229,8 @@ enum GraphFuzzerGenerator {
 				if !omitsDrawsOlderReleasesReject {
 					finalDeclarations = addingSeamRingShapes(to: finalDeclarations)
 				}
+				// Drawn after it, from a stream of its own, so that every graph the passes before it draw is drawn as before.
+				finalDeclarations = addingNestedCallChainShapes(to: finalDeclarations)
 				presentModules = Set(finalDeclarations.compactMap(\.module))
 			}
 			// Left out after every draw, so that the graph without its second place is drawn, and split, as the graph with it.
@@ -3651,6 +3658,8 @@ enum GraphFuzzerGenerator {
 		private var nestedFillHoleRandom: GraphFuzzerRandomNumberGenerator
 		/// Draws only `addingSeamRingShapes`' choices.
 		private var seamRingRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingNestedCallChainShapes`' choices.
+		private var nestedCallChainRandom: GraphFuzzerRandomNumberGenerator
 		/// Draws only `addingNestedCycleHoleShapes`' choices: whether a split graph gains `NestHoleHome`'s tree, a place on
 		/// a type a second lazy cycle builds again, and its rolls.
 		private var nestedCycleHoleRandom: GraphFuzzerRandomNumberGenerator
@@ -11247,6 +11256,50 @@ enum GraphFuzzerGenerator {
 		/// "seamRing" plus an offset, chosen so that no seam smoke seed draws the ring.
 		private static let seamRingRandomSeedMask: UInt64 = 0x7365616D5269E6DD
 
+		// MARK: Calls nested in fills past the gate's depths
+
+		/// With the `generateDependencyTree` feature on, one in five graphs already split across modules gain a chain of seam
+		/// calls each inside a fill of the call around it, seven to ten deep, past every other draw's nesting
+		/// (`nestedCallChain`): `NestedCallChainHome0` to `NestedCallChainHome{d-1}`, seams of the seam's module, each hold a
+		/// place of `NestedCallChainHeld{i}`, which `NestedCallChainFill{i}`, beside `NestedCallChainRoot` in the roots'
+		/// module, fills by building the next seam, the last fill building nothing. Every fill of a call holds the calls
+		/// nested below it, which generation once read again at each call around them, so that its work grew with the cube
+		/// of the depth (`SafeDIToolSeamGenerationWorkTests`' `findsRootFunctionsInWorkLinearInDepth_whenRecordsLayOutFillsThatNestDeep`).
+		/// `nestedCallChainRandom` draws only for this pass, which runs after every other pass and only in a graph another pass
+		/// split, so that every graph in one module, and every other draw of a graph it draws in, draws as before.
+		private mutating func addingNestedCallChainShapes(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			// `build()` calls this pass only for a graph split across modules.
+			guard features.contains(.generateDependencyTree), nestedCallChainRandom.percentChance(20) else { return declarations }
+			let depth = 7 + Int(nestedCallChainRandom.next() % 4)
+			guard !modulesOmittingPackageName.contains(.seamModule) else { return declarations }
+			let conformances = sendability == .mixed ? ["@unchecked Sendable"] : []
+			let sendableSuffix = helperTypesAreSendable ? ": Sendable" : ""
+			let prefix = prefix
+			func instantiable(_ name: String, module: GraphFuzzerModule, properties: [PropertyDeclaration]) -> TypeDeclaration {
+				var declaration = TypeDeclaration(name: "\(prefix)NestedCallChain\(name)", instantiableArguments: [], properties: properties, declaresHelperTypes: false, additionalConformances: conformances)
+				declaration.module = module
+				return declaration
+			}
+			var added = [TypeDeclaration]()
+			for level in 0..<depth {
+				let heldName = "\(prefix)NestedCallChainHeld\(level)"
+				var home = instantiable("Home\(level)", module: .seamModule, properties: [PropertyDeclaration(attribute: "@Instantiated", label: "nestedCallChainHeld\(level)", type: "any \(heldName)")])
+				home.instantiableArguments = ["generateDependencyTree: true"]
+				home.additionalDeclarations.append("public protocol \(heldName)\(sendableSuffix) {}")
+				var fill = instantiable("Fill\(level)", module: .samePackageCaller, properties: level + 1 < depth ? [PropertyDeclaration(attribute: "@Instantiated", label: "nestedCallChainHome\(level + 1)", type: "\(prefix)NestedCallChainHome\(level + 1)")] : [])
+				fill.instantiableArguments = ["fulfillingAdditionalTypes: [\(heldName).self]"]
+				fill.additionalConformances.append(heldName)
+				fill.fillsHole = true
+				added += [home, fill]
+			}
+			var root = instantiable("Root", module: .samePackageCaller, properties: [PropertyDeclaration(attribute: "@Instantiated", label: "nestedCallChainHome0", type: "\(prefix)NestedCallChainHome0")])
+			root.instantiableArguments = ["isRoot: true"]
+			return declarations + added + [root]
+		}
+
+		/// "nestCall" in ASCII.
+		private static let nestedCallChainRandomSeedMask: UInt64 = 0x6E65737443616C6C
+
 		// MARK: Carriers
 
 		/// With the `generateDependencyTree` feature on, graphs already split across modules gain the six shapes a seam's
@@ -13428,6 +13481,9 @@ enum GraphFuzzerFeature: String, CaseIterable, Comparable {
 			if propertiesByType[prefix + "NestedFillGadgetImpl"] == nil {
 				features.insert(.nestedFillHoleUnfilled)
 			}
+		}
+		if propertiesByType[prefix + "NestedCallChainHome0"] != nil {
+			features.insert(.nestedCallChain)
 		}
 		if let ringSeamProperties = propertiesByType[prefix + "RingSeamA"] {
 			features.insert(.seamRing)
@@ -18652,6 +18708,14 @@ enum GraphFuzzerOracle {
 				// The graph's first run compares the place graph (`collectingPlaceLevelDisagreements`).
 				placeGraphComparison: .none,
 			)
+			try GraphFuzzerAcceptedFixtures.write(seed: fixture.seed, isSplit: false, modules: [GraphFuzzerAcceptedFixtures.Module(
+				name: "Module",
+				passesModuleName: false,
+				packageName: "",
+				dependencies: [],
+				activeCompilationConditions: fixture.activeCompilationConditions,
+				files: Dictionary(zip(fileNames ?? fixture.fileNames, swiftFileContent)) { first, _ in first },
+			)])
 			let normalize = try normalizer(fixtureDirectory: fixtureDirectory(of: fileNames ?? fixture.fileNames, in: output.fixtures, seed: fixture.seed).path)
 			return GraphFuzzerToolRun(outcome: .accepted(
 				generatedFiles: addingSeamCallers(to: (output.generatedFiles ?? [:]).mapValues(normalize), seamTypeAccess: fixture.seamTypeAccess),
@@ -18702,6 +18766,7 @@ enum GraphFuzzerOracle {
 		do {
 			// The fuzzer's graphs are no test's expectations, so a record run never writes them.
 			let output = try await executeSafeDIToolMultiModuleTest(modules: moduleFixtures, integration: integration, compileVerification: .skipped, discardsStoredSeamSignatures: discardingStoredSeamSignatures, filesToDelete: &filesToDelete, recordDirectory: nil, placeGraphComparison: .none)
+			try GraphFuzzerAcceptedFixtures.write(seed: fixture.seed, moduleFixtures: moduleFixtures)
 			let normalize = normalizer(fixtureDirectory: output.fixtureRoot.path)
 			var generatedFiles = [String: String]()
 			var warnings = [String]()

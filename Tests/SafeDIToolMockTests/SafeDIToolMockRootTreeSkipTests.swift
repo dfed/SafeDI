@@ -154,8 +154,15 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		// Please refrain from editing this file directly.
 
 		#if DEBUG
+		final class __safeDI_Made<Configuration> {
+		    init(_ make: @escaping () -> Configuration) {
+		        self.make = make
+		    }
+		    lazy var configuration: Configuration = make()
+		    let make: () -> Configuration
+		}
 		struct __safeDI_Configured<Configuration> {
-		    let configuration: Configuration
+		    let made: __safeDI_Made<Configuration>
 		}
 		final class __safeDI_Place {
 		    let slot: Int?
@@ -201,31 +208,39 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		    }
 		}
 		struct __safeDI_Entered<Configuration> {
-		    let configuration: Configuration
-		    var top: __safeDI_Place?
-		    func nearest<Handed>(_: Handed.Type) -> Handed? {
+		    init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
+		        self.init(made: __safeDI_Made(configuration), top: top)
+		    }
+		    init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
+		        self.made = made
+		        self.top = top
+		    }
+		    let made: __safeDI_Made<Configuration>
+		    var configuration: Configuration { made.configuration }
+		    let top: __safeDI_Place?
+		    func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
 		        let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
 		        var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
 		        if let candidate = place, candidate.configuredType != type {
 		            place = candidate.nearestOfEachTypeAbove[type]
 		        }
 		        guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
-		        return found.configuration
+		        return found.made
 		    }
-		    func entering<Handed>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+		    func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
 		        if var place = top, place.has(slot) {
 		            while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
 		                place = next
 		            }
 		            if let found = place.configured as? __safeDI_Configured<Handed> {
-		                return .init(configuration: found.configuration, top: place)
+		                return .init(made: found.made, top: place)
 		            }
 		        }
 		        if nearestOfType, let nearest = nearest(Handed.self) {
-		            return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), above: top))
+		            return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), above: top))
 		        }
-		        let configuration = handed()
-		        return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), above: top))
+		        let made = __safeDI_Made(handed)
+		        return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), above: top))
 		    }
 		}
 		#endif
@@ -2677,10 +2692,101 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		let shared = try await worldsBuilt(sharesMockWorlds: true)
 		let unshared = try await worldsBuilt(sharesMockWorlds: false)
 		// `Screen` keeps its tree, and its walk lays it out from its world's records. Where the module shares its mock worlds,
-		// the pre-pass builds that world whole to name the root, and refuses it; the walk lays the root out from that world,
-		// so sharing builds no world more.
+		// the pre-pass builds that world whole to name the root, and refuses it; the tree's checks and the walk read that
+		// world, so sharing builds one world where the run without it builds one for the tree's checks and one for the walk.
 		#expect(shared.reports == [MockRootTreeSkipReport(root: "Screen", outcome: "treeCheck")])
-		#expect(shared.worlds == unshared.worlds)
+		#expect(shared.worlds == 1)
+		#expect(unshared.worlds == 2)
+	}
+
+	@Test
+	mutating func mock_buildsNoWorldForTreeRoot_whenRootsRecordsRefuseFillReadingCallersOwnValue() async throws {
+		let modules = [
+			ModuleFixture(name: "Feat", packageName: "featpkg", swiftFileContentByFilePath: ["Home.swift": """
+			import SafeDI
+
+			public protocol Api: AnyObject {}
+
+			#SafeDIConfiguration(generatePlainDependencyTreeInitializers: true)
+
+			@Instantiable
+			public final class Service: Instantiable {
+			    public init() {}
+			}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class Home: Instantiable {
+			    init(screenBuilder: Instantiator<Screen>) {
+			        self.screenBuilder = screenBuilder
+			    }
+
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			}
+
+			@Instantiable
+			final class Screen: Instantiable {
+			    init(id: Int, service: Service, api: any Api) {
+			        self.id = id
+			        self.service = service
+			        self.api = api
+			    }
+
+			    @Forwarded let id: Int
+			    @Received let service: Service
+			    @Instantiated let api: any Api
+			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": """
+			import Feat
+			import SafeDI
+
+			@Instantiable(fulfillingAdditionalTypes: [(any Api).self])
+			public final class LiveApi: Instantiable, Api {
+			    public init(id: Int, service: Service) {
+			        self.id = id
+			        self.service = service
+			    }
+
+			    @Received public let id: Int
+			    @Received public let service: Service
+			}
+
+			@Instantiable(isRoot: true, generateMock: true)
+			public final class Root: Instantiable {
+			    public init(service: Service, home: Home) {
+			        self.service = service
+			        self.home = home
+			    }
+
+			    @Instantiated public let service: Service
+			    @Instantiated public let home: Home
+			}
+			"""], dependencies: ["Feat"]),
+		]
+		// The worlds a run over `modules` builds, its mock roots laid out and its worlds shared, as a production run's are.
+		func worldsBuilt(of modules: [ModuleFixture]) async throws -> Int {
+			let (workStream, workContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			_ = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+				try await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
+					try await observingSkipReports(leavesTreesUnbuilt: true, sharesMockWorlds: true) { filesToDelete in
+						try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete).modules
+					}
+				}
+			}
+			workContinuation.finish()
+			var worlds = 0
+			for await work in workStream where work.step == .buildingMockRootWorld {
+				worlds += 1
+			}
+			return worlds
+		}
+		let both = try await worldsBuilt(of: modules)
+		let featureAlone = try await worldsBuilt(of: [modules[0]])
+		// `Root` calls `Home`'s public mock, which fills `any Api` with `LiveApi`, whose fill reads `service`, a value of
+		// `Root`'s own: its scopes keep its tree whatever its world answers, and its records refuse that call
+		// (`fillReadsCallersOwnValue`), so `Root` builds no world at all and its walk lays it out alone: the run over both
+		// modules builds only the worlds the run over `Feat` alone builds.
+		#expect(both - featureAlone == 0)
 	}
 
 	// MARK: Private
