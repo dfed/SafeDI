@@ -1857,9 +1857,20 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		}
 	}
 
-	@Test(arguments: [
-		// A `@Sendable` `@autoclosure` parameter is passed a local the node's function reads its configuration into.
-		(
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_readsSendableAutoclosureArgumentFromLocalsBeforeNodesFunction_whenChildTakesSendableAutoclosureDefault() async throws {
+		let fixture = [
+			"""
+			@Instantiable(generateMock: true)
+			public struct Root: Instantiable {
+			    public init(leaf: Leaf) {
+			        self.leaf = leaf
+			    }
+
+			    @Instantiated let leaf: Leaf
+			}
+			""",
 			"""
 			@Instantiable
 			public final class Leaf: Instantiable, Sendable {
@@ -1870,31 +1881,319 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 			    let tag: @Sendable () -> String
 			}
 			""",
-			"mockDefaultValuedParameter",
-		),
-		// A parameter of a `mockOnly` declaration's mock that a dependency's label names is passed that dependency, also where
-		// the dependency's type is another.
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            leaf: Leaf.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                leaf: leaf
+		            )
+		        }
+
+		        var leaf: Leaf.SafeDIMockConfiguration { __safeDI_storage.leaf }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                leaf: Leaf.SafeDIMockConfiguration
+		            ) {
+		                self.leaf = leaf
+		            }
+
+		            let leaf: Leaf.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let __safeDI_leaf__safeDIBuilder = safeDIOverrides.leaf.safeDIBuilder
+		        let __safeDI_leaf__leaf_tag = safeDIOverrides.leaf.tag
+		        func __safeDI_leaf() -> Leaf {
+		            return if let safeDIBuilder = __safeDI_leaf__safeDIBuilder { safeDIBuilder(__safeDI_leaf__leaf_tag()) } else { Leaf(tag: __safeDI_leaf__leaf_tag()) }
+		        }
+		        let leaf: Leaf = __safeDI_leaf()
+		        return Root(leaf: leaf)
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
+		// The parent's body reads the node's builder and field into locals before its function, as the walk writes it.
+		#expect(output.generatedFiles == walkOutput.generatedFiles)
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_findsNodesReadingExtractionsLocalsInWorkLinearInChain_whenSendableAutoclosureNodeBuildsChain() async throws {
+		// `Leaf` starts the extraction and builds a chain of configured constants, each of which reads its locals: the pass
+		// that finds them visits each link once, so doubling the chain doubles its work.
+		var visits = [Int]()
+		for chainLength in [16, 32] {
+			var fixture = [
+				"""
+				@Instantiable(generateMock: true)
+				public struct Root: Instantiable {
+				    public init(leaf: Leaf) {
+				        self.leaf = leaf
+				    }
+
+				    @Instantiated let leaf: Leaf
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Leaf: Instantiable, Sendable {
+				    public init(link0: Link0, tag: @autoclosure @escaping @Sendable () -> String = "tag") {
+				        self.link0 = link0
+				        self.tag = tag
+				    }
+
+				    @Instantiated let link0: Link0
+				    let tag: @Sendable () -> String
+				}
+				""",
+			]
+			for link in 0..<chainLength {
+				let child = link + 1 < chainLength ? "link\(link + 1): Link\(link + 1), " : ""
+				let childAssignment = link + 1 < chainLength ? "self.link\(link + 1) = link\(link + 1)\n        " : ""
+				let childProperty = link + 1 < chainLength ? "@Instantiated let link\(link + 1): Link\(link + 1)\n    " : ""
+				fixture.append("""
+				@Instantiable
+				public final class Link\(link): Instantiable, Sendable {
+				    public init(\(child)count: Int = 1) {
+				        \(childAssignment)self.count = count
+				    }
+
+				    \(childProperty)let count: Int
+				}
+				""")
+			}
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			let (_, reports) = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [fixture] in
+				try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+					try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+				}
+			}
+			continuation.finish()
+			var visitCount = 0
+			for await work in stream where work.step == .findingSendableAutoclosureExtractionNodes {
+				visitCount += work.elementCount
+			}
+			visits.append(visitCount)
+			#expect(reports.filter { $0.root == "Root" }.map(\.isLaidOutFromNodeRecords) == [true])
+		}
+		#expect(visits[0] > 0, "\(visits)")
+		#expect(visits[1] == 2 * visits[0], "\(visits)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_readsLocalsOfNodesBeneathSendableAutoclosureNode_whenChildTakingSendableAutoclosureDefaultBuildsChildOfItsOwn() async throws {
+		let fixture = [
+			"""
+			@Instantiable(generateMock: true)
+			public struct Root: Instantiable {
+			    public init(leaf: Leaf) {
+			        self.leaf = leaf
+			    }
+
+			    @Instantiated let leaf: Leaf
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Leaf: Instantiable, Sendable {
+			    public init(detail: Detail, tag: @autoclosure @escaping @Sendable () -> String = "tag") {
+			        self.detail = detail
+			        self.tag = tag
+			    }
+
+			    @Instantiated let detail: Detail
+			    let tag: @Sendable () -> String
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Detail: Instantiable, Sendable {
+			    public init(count: Int = 1) {
+			        self.count = count
+			    }
+
+			    let count: Int
+			}
+			""",
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            leaf: Leaf.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                leaf: leaf
+		            )
+		        }
+
+		        var leaf: Leaf.SafeDIMockConfiguration { __safeDI_storage.leaf }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                leaf: Leaf.SafeDIMockConfiguration
+		            ) {
+		                self.leaf = leaf
+		            }
+
+		            let leaf: Leaf.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let __safeDI_leaf__leaf_detail_safeDIBuilder = safeDIOverrides.leaf.detail.safeDIBuilder
+		        let __safeDI_leaf__leaf_detail_count = safeDIOverrides.leaf.detail.count
+		        let __safeDI_leaf__safeDIBuilder = safeDIOverrides.leaf.safeDIBuilder
+		        let __safeDI_leaf__leaf_tag = safeDIOverrides.leaf.tag
+		        func __safeDI_detail() -> Detail {
+		            return if let safeDIBuilder = __safeDI_leaf__leaf_detail_safeDIBuilder { safeDIBuilder(__safeDI_leaf__leaf_detail_count) } else { Detail(count: __safeDI_leaf__leaf_detail_count) }
+		        }
+		        func __safeDI_leaf() -> Leaf {
+		            let detail: Detail = __safeDI_detail()
+		            return if let safeDIBuilder = __safeDI_leaf__safeDIBuilder { safeDIBuilder(detail, __safeDI_leaf__leaf_tag()) } else { Leaf(detail: detail, tag: __safeDI_leaf__leaf_tag()) }
+		        }
+		        let leaf: Leaf = __safeDI_leaf()
+		        return Root(leaf: leaf)
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
+		// The parent's body reads the locals of the node and of the node it builds before the node's function, as the walk
+		// writes them; the records declare the child's function in the root's body, where every local it reads is bound, and
+		// the walk inside its parent's, so the two texts differ only there.
+		#expect(output.mockFiles["Root+SafeDIMock.swift"] != walkOutput.mockFiles["Root+SafeDIMock.swift"])
+		#expect(output.mockConfigurationFile == walkOutput.mockConfigurationFile)
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test(arguments: [
+		// A `@Sendable` `@autoclosure` parameter of a node that builds a child held in an instantiator, whose locals the walk
+		// orders otherwise.
 		(
 			"""
 			@Instantiable
-			public struct Leaf: Instantiable {
-			    public init(shared: Shared) {
-			        self.shared = shared
+			public final class Leaf: Instantiable {
+			    public init(detailBuilder: Instantiator<Detail>, tag: @autoclosure @escaping @Sendable () -> String = "tag") {
+			        self.detailBuilder = detailBuilder
+			        self.tag = tag
 			    }
 
-			    @Received let shared: Shared
-			}
-
-			@Instantiable(mockOnly: true)
-			extension Leaf {
-			    public static func mock(shared: Shared? = nil) -> Leaf {
-			        Leaf(shared: shared ?? Shared())
-			    }
+			    @Instantiated let detailBuilder: Instantiator<Detail>
+			    let tag: @Sendable () -> String
 			}
 
 			@Instantiable
-			public struct Shared: Instantiable {
+			public final class Detail: Instantiable, Sendable {
 			    public init() {}
+			}
+			""",
+			"mockDefaultValuedParameter",
+		),
+		// A `@Sendable` `@autoclosure` parameter of a node whose parent is on a cycle, whose function takes the places entered
+		// in place of its overrides, which no local is read from.
+		(
+			"""
+			@Instantiable
+			public final class Leaf: Instantiable {
+			    public init(panelBuilder: Instantiator<Panel>) {
+			        self.panelBuilder = panelBuilder
+			    }
+
+			    @Received let panelBuilder: Instantiator<Panel>
+			}
+
+			@Instantiable
+			public final class Panel: Instantiable {
+			    public init(panelBuilder: Instantiator<Panel>, poller: Poller) {
+			        self.panelBuilder = panelBuilder
+			        self.poller = poller
+			    }
+
+			    @Instantiated let panelBuilder: Instantiator<Panel>
+			    @Instantiated let poller: Poller
+			}
+
+			@Instantiable
+			public final class Poller: Instantiable, Sendable {
+			    public init(interval: @autoclosure @escaping @Sendable () -> Int = 3) {
+			        self.interval = interval
+			    }
+
+			    let interval: @Sendable () -> Int
+			}
+			""",
+			"mockDefaultValuedParameter",
+		),
+		// A `@Sendable` `@autoclosure` parameter of a node whose parent is built both off a cycle and on one, whose function
+		// takes the places entered too.
+		(
+			"""
+			@Instantiable
+			public final class Leaf: Instantiable {
+			    public init(cycleBuilder: Instantiator<Cycle>, panelBuilder: Instantiator<Panel>) {
+			        self.cycleBuilder = cycleBuilder
+			        self.panelBuilder = panelBuilder
+			    }
+
+			    @Instantiated let cycleBuilder: Instantiator<Cycle>
+			    @Instantiated let panelBuilder: Instantiator<Panel>
+			}
+
+			@Instantiable
+			public final class Cycle: Instantiable {
+			    public init(cycleBuilder: Instantiator<Cycle>, panelBuilder: Instantiator<Panel>) {
+			        self.cycleBuilder = cycleBuilder
+			        self.panelBuilder = panelBuilder
+			    }
+
+			    @Instantiated let cycleBuilder: Instantiator<Cycle>
+			    @Instantiated let panelBuilder: Instantiator<Panel>
+			}
+
+			@Instantiable
+			public final class Panel: Instantiable {
+			    public init(poller: Poller) {
+			        self.poller = poller
+			    }
+
+			    @Instantiated let poller: Poller
+			}
+
+			@Instantiable
+			public final class Poller: Instantiable, Sendable {
+			    public init(interval: @autoclosure @escaping @Sendable () -> Int = 3) {
+			        self.interval = interval
+			    }
+
+			    let interval: @Sendable () -> Int
 			}
 			""",
 			"mockDefaultValuedParameter",

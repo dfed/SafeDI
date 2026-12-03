@@ -93,9 +93,17 @@ extension NodeRecords {
 		// A wrapper the actor builds calls its function in a closure, which would capture the configuration the actor's
 		// function is handed, so its override is read into a local before it (`isWrapperSentToActor(_:in:)`).
 		// The root's own default-valued parameters are parameters of `mock()`, which the root's lowering judges
-		// (`ScopeGenerator.nodeRecordsMockStatements(of:worldRoot:worldBuiltWhole:mockRootHoles:bindsOnlyNodesBesideNames:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:publicMockCallParts:declaresEnteredPlacesInModule:)`).
-		if declaration != world.rootDeclaration, mockConstructionFunction(of: declaration, in: world).map({ passesValueNoRecordMakes($0, given: instantiable.dependencies) }) ?? false {
-			refusals.append(.mockDefaultValuedParameter)
+		// (`ScopeGenerator.nodeRecordsMockStatements(of:worldRoot:worldBuiltWhole:mockRootHoles:bindsOnlyNodesBesideNames:sitesOfBindingsBeforeNodes:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:publicMockCallParts:declaresEnteredPlacesInModule:)`).
+		// A `@Sendable` `@autoclosure` argument is the records' where the node starts an extraction of its own
+		// (`startsSendableAutoclosureExtraction(_:in:)`).
+		if declaration != world.rootDeclaration, let construction = mockConstructionFunction(of: declaration, in: world) {
+			let sites = sitesOfValuesNoRecordMakes(construction, given: instantiable.dependencies).filter { site in
+				site != .sendableAutoclosureArgument || !startsSendableAutoclosureExtraction(declaration, in: world)
+			}
+			if !sites.isEmpty {
+				NodeRecordRefusalSiteObservation.observe(in: world, sites: sites)
+				refusals.append(.mockDefaultValuedParameter)
+			}
 		}
 		// A child the mock root names apart reads the root's field under that name, where every read of its label is one
 		// the records make (`NodeRecords+MockOverrideNotParentField.swift`).
@@ -121,6 +129,7 @@ extension NodeRecords {
 		receivesBoundAgain: [MockReceiveBoundAgain],
 		enteredSlots: MockEnteredSlots?,
 		hasConfigurationByDeclaration: [Bool]?,
+		sendableAutoclosureExtractionStartByDeclaration: [DeclarationID?]?,
 		wrapperArgumentNames: [Property: String],
 		typesDeclaredEscaping: Set<TypeDescription>,
 		children: [GeneratedCode],
@@ -134,6 +143,7 @@ extension NodeRecords {
 			receivesBoundAgain: receivesBoundAgain,
 			enteredSlots: enteredSlots,
 			hasConfigurationByDeclaration: hasConfigurationByDeclaration,
+			sendableAutoclosureExtractionStartByDeclaration: sendableAutoclosureExtractionStartByDeclaration,
 			wrapperArgumentNames: wrapperArgumentNames,
 			typesDeclaredEscaping: typesDeclaredEscaping,
 			children: children,

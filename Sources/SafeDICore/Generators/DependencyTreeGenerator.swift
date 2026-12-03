@@ -969,6 +969,11 @@ public actor DependencyTreeGenerator {
 			try validateReachableTypeDescriptions(foreignSeamRoots: foreignSeamRoots)
 
 			let typeDescriptionToScopeMap = try createTypeDescriptionToScopeMapping()
+			// Frozen once, before validation, which changes no scope: the frozen map is not yet a validated world, which
+			// only the validation below makes of it, so the facts that validation will read from it are made over graphs
+			// it rejects too.
+			let frozenScopeMap = FrozenScopeMap(freezing: typeDescriptionToScopeMap.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace)
+			GenerationLayerObservation.record(.frozenScopeMap, inRunOf: seams.currentModule.moduleName)
 			var receivedPropertiesCache = ReceivedPropertiesCache()
 			do {
 				try validatePropertiesAreFulfillable(
@@ -992,7 +997,7 @@ public actor DependencyTreeGenerator {
 				throw error.markingCyclesClosedInSeamFills(DependencyTreeGeneratorError.SeamFillDeclarations.ofFills(ofHolesOf: foreignSeamHoles, in: typeDescriptionToScopeMap))
 			}
 			// Every tree built from the validated scopes reads them frozen, once.
-			let validatedWorld = ValidatedWorld(frozenScopeMap: FrozenScopeMap(freezing: typeDescriptionToScopeMap.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace))
+			let validatedWorld = ValidatedWorld(frozenScopeMap: frozenScopeMap)
 			inlineForeignSeamUnpassableCycleLabels = unpassableCycleLabelsOfForeignSeamsWithHoles(in: typeDescriptionToScopeMap, validatedWorld: validatedWorld, foreignSeamRoots: foreignSeamRoots)
 			validatedScopes = Set(typeDescriptionToScopeMap.values)
 			// A module whose declarations hold no seam generates from the validated scopes.
@@ -1027,8 +1032,8 @@ public actor DependencyTreeGenerator {
 				rootScopeGenerators = seamWorldRoots.roots
 			}
 		}
-		// A root planned per type holds no such label (`mayHaveUnpassableCycleLabel(inTreeOf:cache:)`).
-		// A root laid out from its node records has no tree, and no cycle: node records refuse a world with one (`cycle`).
+		// A root planned per type, or laid out from its node records, holds no such label: either keeps its tree where
+		// `mayHaveUnpassableCycleLabel(inTreeOf:cache:)` finds a label that may be.
 		try Self.validateCycleLabelsArePassable(inTreesRootedAt: rootScopeGenerators.compactMap(\.scopeGenerator), besides: inlineForeignSeamUnpassableCycleLabels)
 		// A root laid out from its node records builds no tree.
 		for root in rootScopeGenerators where root.scopeGenerator != nil {

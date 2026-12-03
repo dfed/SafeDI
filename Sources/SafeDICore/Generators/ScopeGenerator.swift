@@ -2100,6 +2100,12 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		/// built from one that returns `nil`, for places only if available that nothing fulfills (`LevelsWithoutScope`).
 		let levelFunctionNames: [String]
 
+		/// Whether `value` is the levels of a builder built from one that returns `nil` (`levelFunctionNames`), which a record
+		/// spells as the tree does (`LevelsWithoutScope.passingNil`).
+		var passesNilLevels: Bool {
+			!levelFunctionNames.isEmpty
+		}
+
 		/// The builder or level struct a seam's call passing places up calls its member on, by the name the caller's tree binds
 		/// it under and its type there, and the member read: of the call's own case.
 		struct PassedUpStruct: Sendable {
@@ -7661,7 +7667,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		      cycleParameters.isEmpty,
 		      inlinePlaceBuilder == nil,
 		      builderCallArguments.contains(where: { $0.builtCall != nil }),
-		      builderCallArguments.allSatisfy({ $0.builtCall != nil || $0.passedUpStruct != nil }),
+		      builderCallArguments.allSatisfy({ $0.builtCall != nil || $0.passedUpStruct != nil || $0.passesNilLevels }),
 		      let argumentReads = try initializerArgumentReads(of: instantiable, unavailableProperties: unavailableProperties)
 		else { return }
 		var closureArguments = [ClosureArgumentEntry]()
@@ -7682,6 +7688,10 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				closureArguments.append(ClosureArgumentEntry(label: builderCallArgument.label, value: .built(BuiltClosureID(builtClosures.count))))
 				builtClosures.append(builtClosure)
 				spelledArguments.append("\(builderCallArgument.label): \(builtClosure.spelled(dispatcherName: builtCall.dispatcherName, structNames: builtCall.carriedStructs.map(\.name)))")
+			} else {
+				// The levels of a builder whose places are only if available, built from one that returns `nil`.
+				closureArguments.append(ClosureArgumentEntry(label: builderCallArgument.label, value: .passingNil(builder.enumKey)))
+				spelledArguments.append("\(builderCallArgument.label): \(LevelsWithoutScope.passingNil(toLevelOf: builder.enumKey, scopeEnums: seamCall.calledBuilders.scopeEnums).value)")
 			}
 		}
 		// Observing a call counts none of the generator's work (`GenerationWork`): a test that counts it, such as
@@ -7763,7 +7773,8 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		// dispatchers read what no record of it lists (`SeamCallBody.readsWhatNoRecordLists`).
 		guard !seamCallBody.readsWhatNoRecordLists else { return nil }
 		var fillsAPlace = false
-		for builderCallArgument in builderCallArguments {
+		// The levels of a builder whose places only if available nothing fulfills fill no place: the record spells them.
+		for builderCallArgument in builderCallArguments where !builderCallArgument.passesNilLevels {
 			guard let passedUpStruct = builderCallArgument.passedUpStruct else {
 				guard !builderCallArgument.passesPlacesUp, builderCallArgument.enclosingFill == nil, builderCallArgument.builderStruct == nil else { return nil }
 				fillsAPlace = true
@@ -7848,16 +7859,22 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		// member of the struct it passes up. A call that fills a place keeps its text, whose dispatchers the record does not
 		// hold, and so does a call whose text keeps functions in place (`keptFunctionNames`): the level functions a builder
 		// argument's closure declares, which no closure argument of the record spells.
-		if let inPlaceStatements, !fillsAPlace, rootFunctionNames.isEmpty, keptFunctionNames.isEmpty, reboundProperties.isEmpty, let declaredFunctionName {
+		// The levels a builder argument built from one that returns `nil` declares are spelled by the record's argument, as the
+		// tree spells them (`LevelsWithoutScope.passingNil`), so they keep no call's text.
+		if let inPlaceStatements, !fillsAPlace, rootFunctionNames.isEmpty, seamCallBody.keptFunctionNames.isEmpty, reboundProperties.isEmpty, let declaredFunctionName {
 			var arguments = argumentReads
 			var argumentValues = [Int: ValuePath]()
 			var closureArguments = [ClosureArgumentEntry]()
-			// Every builder argument passes a struct up (the guard above and `fillsAPlace`), in the order the seam's builders
-			// are taken.
-			let passedUpStructs = zip(seamCall.calledBuilders.builders, builderCallArguments).compactMap { builder, builderCallArgument in
-				builderCallArgument.passedUpStruct.map { (builder: builder, label: builderCallArgument.label, passedUpStruct: $0) }
-			}
-			for (builder, label, passedUpStruct) in passedUpStructs {
+			// Every builder argument passes a struct up or hands the levels built from a builder that returns `nil` (the guard
+			// above and `fillsAPlace`), in the order the seam's builders are taken.
+			for (builder, builderCallArgument) in zip(seamCall.calledBuilders.builders, builderCallArguments) {
+				let label = builderCallArgument.label
+				guard let passedUpStruct = builderCallArgument.passedUpStruct else {
+					argumentValues[arguments.count] = .spliced([.text(builderCallArgument.value)])
+					arguments.append(PlaceRead(argumentLabel: label, label: label, property: Property(label: label, typeDescription: .void(.tuple)), source: .spelledArgument(label), staysOutsideSendableFunctions: true))
+					closureArguments.append(ClosureArgumentEntry(label: label, value: .passingNil(builder.enumKey)))
+					continue
+				}
 				let structRead = PlaceRead(
 					argumentLabel: label,
 					label: passedUpStruct.name,
@@ -10610,8 +10627,8 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		}
 		let indent = Self.standardIndent
 		// Where a test observes fills, the function's lines up to its tree are spelled again from the fill's record alone. A
-		// deliberate gap: a fill that calls a shared body is not observed, since its record (`FillSignature`) does not hold
-		// the shared form's arguments in place of the binding lines.
+		// deliberate gap: a fill that calls a shared body is not observed, since it writes no binding lines; its record spells
+		// it through the same rule (`FillSignature.sharedBodyFunction`), and a root laid out from records is compared whole.
 		func observe(_ written: [String], form: FillSignature.Form, bound: [FillSignature.BoundValue] = [], parameters: [SeamSignature.Hole.Field] = []) {
 			guard let observer = FillSignatureObservation.observer else { return }
 			let record = FillSignature(
@@ -10777,6 +10794,33 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		inPlaceBody: [GeneratedCode],
 		isSendable: Bool,
 	) -> GeneratedCode {
+		Self.sharedFillBodyFunction(
+			declaredBy: "\(Self.localFunctionPrefix(isSendable: isSendable))func \(name)(\(parameters.joined(separator: ", "))) -> \(returnType) {",
+			bodyParameters: bodyParameters,
+			arguments: arguments,
+			argumentLabels: argumentLabels,
+			returnType: returnType,
+			body: body,
+			inPlaceBody: inPlaceBody,
+			isSendable: isSendable,
+			calls: referencedFillNamesByKey.values.sorted(),
+		)
+	}
+
+	/// `sharedFillBodyFunction(named:parameters:bodyParameters:arguments:argumentLabels:returnType:body:inPlaceBody:isSendable:)`
+	/// for a fill declared by `declaration`, its first line, whose body calls `calls` by name: the one rule the tree and node
+	/// records both spell a fill's shared body by (`FilledCallRecords.Fill.rootFunctionRecord`), so the two name it alike.
+	static func sharedFillBodyFunction(
+		declaredBy declaration: String,
+		bodyParameters: [String],
+		arguments: [String],
+		argumentLabels: [String]?,
+		returnType: String,
+		body: FillBodyLayout,
+		inPlaceBody: [GeneratedCode],
+		isSendable: Bool,
+		calls: [String],
+	) -> GeneratedCode {
 		let indent = Self.standardIndent
 		let prefix = Self.localFunctionPrefix(isSendable: isSendable)
 		let signatureAfterName = "(\(bodyParameters.joined(separator: ", "))) -> \(returnType) {"
@@ -10817,13 +10861,9 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				inPlaceIndentation: indent,
 			),
 			isSendable: isSendable,
-			calls: referencedFillNamesByKey.values.sorted(),
+			calls: calls,
 		)
-		return Self.fillFunction(
-			declaredBy: "\(prefix)func \(name)(\(parameters.joined(separator: ", "))) -> \(returnType) {",
-			body: [.rootFunction(bodyRecord)],
-			isSendable: isSendable,
-		)
+		return Self.fillFunction(declaredBy: declaration, body: [.rootFunction(bodyRecord)], isSendable: isSendable)
 	}
 
 	/// A fill's function, declared by `declaration` around `body`. A `@Sendable` fill's body is marked as a `@Sendable`

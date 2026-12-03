@@ -2369,10 +2369,10 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
-	mutating func mock_buildsTreeAfterAll_whenNodeRecordsRefuseRootLeftUnbuilt() async throws {
-		// Beneath an actor's argument the walk reads a configuration of the `Sendable` form whole into a local, which node
-		// records refuse once the tree is left unbuilt (`mockDefaultValuedParameter`).
-		try await expectTreeKept(of: "Screen", outcome: MockRootTreeSkipReport.builtAfterRecordsRefused, in: [
+	mutating func mock_leavesRootUnbuilt_whenActorsArgumentBuildsTypeWhoseConfigurationIsSendable() async throws {
+		// Beneath an actor's argument the records hand each function its configuration of the `Sendable` form, where the
+		// walk reads that configuration whole into a local, so the root is laid out with its tree left unbuilt.
+		let fixture = [
 			"""
 			@Instantiable(generateMock: true)
 			public actor Screen: Instantiable {
@@ -2395,7 +2395,11 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			    let title: String
 			}
 			""",
-		])
+		]
+		let (output, reports) = try await layingOutMockRoots(of: fixture)
+		#expect(reports.filter { $0.root == "Screen" } == [MockRootTreeSkipReport(root: "Screen", outcome: MockRootTreeSkipReport.leftUnbuilt)])
+		let (outputWithTrees, _) = try await layingOutMockRoots(of: fixture, leavesTreesUnbuilt: false)
+		#expect(output.mockFiles == outputWithTrees.mockFiles)
 	}
 
 	@Test
@@ -2722,10 +2726,102 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		let shared = try await worldsBuilt(sharesMockWorlds: true)
 		let unshared = try await worldsBuilt(sharesMockWorlds: false)
 		// `Screen` keeps its tree, and its walk lays it out from its world's records. Where the module shares its mock worlds,
-		// the pre-pass builds that world whole to name the root, and refuses it; the walk lays the root out from that world,
-		// so sharing builds no world more.
+		// the pre-pass builds that world whole to name the root, and refuses it; the walk reads that world, so sharing builds
+		// one world. The run without it builds one too, for the walk: the tree's checks read the records' tree holdings
+		// (`PromotionRecordFacts.TreeHoldings`) and ask this root's world nothing.
 		#expect(shared.reports == [MockRootTreeSkipReport(root: "Screen", outcome: "treeCheck")])
-		#expect(shared.worlds == unshared.worlds)
+		#expect(shared.worlds == 1)
+		#expect(unshared.worlds == 1)
+	}
+
+	@Test
+	mutating func mock_buildsNoWorldForTreeRoot_whenRootsRecordsRefuseFillReadingCallersOwnValue() async throws {
+		let modules = [
+			ModuleFixture(name: "Feat", packageName: "featpkg", swiftFileContentByFilePath: ["Home.swift": """
+			import SafeDI
+
+			public protocol Api: AnyObject {}
+
+			#SafeDIConfiguration(generatePlainDependencyTreeInitializers: true)
+
+			@Instantiable
+			public final class Service: Instantiable {
+			    public init() {}
+			}
+
+			@Instantiable(generateDependencyTree: true, generateMock: .public)
+			public final class Home: Instantiable {
+			    init(screenBuilder: Instantiator<Screen>) {
+			        self.screenBuilder = screenBuilder
+			    }
+
+			    @Instantiated let screenBuilder: Instantiator<Screen>
+			}
+
+			@Instantiable
+			final class Screen: Instantiable {
+			    init(id: Int, service: Service, api: any Api) {
+			        self.id = id
+			        self.service = service
+			        self.api = api
+			    }
+
+			    @Forwarded let id: Int
+			    @Received let service: Service
+			    @Instantiated let api: any Api
+			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": """
+			import Feat
+			import SafeDI
+
+			@Instantiable(fulfillingAdditionalTypes: [(any Api).self])
+			public final class LiveApi: Instantiable, Api {
+			    public init(id: Int, service: Service) {
+			        self.id = id
+			        self.service = service
+			    }
+
+			    @Received public let id: Int
+			    @Received public let service: Service
+			}
+
+			@Instantiable(isRoot: true, generateMock: true)
+			public final class Root: Instantiable {
+			    public init(service: Service, home: Home) {
+			        self.service = service
+			        self.home = home
+			    }
+
+			    @Instantiated public let service: Service
+			    @Instantiated public let home: Home
+			}
+			"""], dependencies: ["Feat"]),
+		]
+		// The worlds a run over `modules` builds, its mock roots laid out and its worlds shared, as a production run's are.
+		func worldsBuilt(of modules: [ModuleFixture]) async throws -> Int {
+			let (workStream, workContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			_ = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+				try await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
+					try await observingSkipReports(leavesTreesUnbuilt: true, sharesMockWorlds: true) { filesToDelete in
+						try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete).modules
+					}
+				}
+			}
+			workContinuation.finish()
+			var worlds = 0
+			for await work in workStream where work.step == .buildingMockRootWorld {
+				worlds += 1
+			}
+			return worlds
+		}
+		let both = try await worldsBuilt(of: modules)
+		let featureAlone = try await worldsBuilt(of: [modules[0]])
+		// `Root` calls `Home`'s public mock, which fills `any Api` with `LiveApi`, whose fill reads `service`, a value of
+		// `Root`'s own: its scopes keep its tree whatever its world answers, and its records refuse that call
+		// (`fillReadsCallersOwnValue`), so `Root` builds no world at all and its walk lays it out alone: the run over both
+		// modules builds only the worlds the run over `Feat` alone builds.
+		#expect(both - featureAlone == 0)
 	}
 
 	// MARK: Private
