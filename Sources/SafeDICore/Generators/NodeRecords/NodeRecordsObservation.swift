@@ -443,6 +443,9 @@ public struct NodeRecordsReport: Sendable {
 	/// Whether the report compares a mock root's whole text laid out from its records with the text its walk writes,
 	/// in a report of its own beside the root's report (`DependencyTreeGenerator.reportMockTextDifferences`).
 	public var comparesWholeMockText = false
+	/// Whether the whole mock text compared (`comparesWholeMockText`) is a public mock's, whose callers live in other
+	/// modules: a test judges it by what they read and the values it builds, never by the rest of its text.
+	public var isPublicMockRoot = false
 	/// On a report of its own for a seam's own root, `nil` on every other: each way the drafts of its place graph, read
 	/// off its facts world alone (`SeamPlacesDrafting`), differ from its stored places, a line opening `report:` a count
 	/// and every other a difference. The other fields are empty there.

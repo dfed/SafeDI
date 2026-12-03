@@ -422,14 +422,19 @@ enum NodeRecordsChecks {
 	/// values, identities and creation order under every override. The proof reads the shipped texts as they are and takes
 	/// nothing from their differences as text. Otherwise each difference fails, and so does the proof's verdict, a
 	/// harness fault as hard as a difference.
+	/// A public mock root (`NodeRecordsReport.isPublicMockRoot`) fails only where its callers or its values would see a
+	/// change (the lead's ruling of 12-03 21:10Z): the proof compares its `mock()` declarations, `SafeDIOverrides` and
+	/// configurations as callers read them (`MockProgramComparison.DeclarationComparison.callersView`) and runs both texts
+	/// under every override, so a dropped override fails as a different value, and no check of its text alone runs.
 	static func outcomeJudgingMockText(of report: NodeRecordsReport) -> (differences: [String], approvedEntries: [String]) {
 		guard report.comparesWholeMockText, let texts = report.comparedTexts else {
 			let outcome = outcome(of: report)
 			return (outcome.differences, outcome.approvedEntries.map(String.init))
 		}
 		// A function that takes overrides reads them: a function shared by several bodies that drops the override one of
-		// them hands it builds what that body's override says not to (the lead's rule of 12-01 10:40Z).
-		let unreadOverrides = functionsNotReadingTheirOverrides(in: texts.nodeRecords)
+		// them hands it builds what that body's override says not to (the lead's rule of 12-01 10:40Z). A public mock root
+		// leaves that to the proof's runs.
+		let unreadOverrides = report.isPublicMockRoot ? [] : functionsNotReadingTheirOverrides(in: texts.nodeRecords)
 		guard unreadOverrides.isEmpty else {
 			return (report.differences + unreadOverrides.map { "\($0) declares \(ReservedName.mockOverridesParameterName) and never reads it" }, [])
 		}
@@ -447,7 +452,7 @@ enum NodeRecordsChecks {
 		case let .failsUnlisted(reason):
 			return (report.differences + [reason], [])
 		}
-		let verdict = MockProgramComparison.compare(records: (texts.nodeRecords, report.homesToRestore?.homeDeclarations ?? []), walk: (texts.tree, []))
+		let verdict = MockProgramComparison.compare(records: (texts.nodeRecords, report.homesToRestore?.homeDeclarations ?? []), walk: (texts.tree, []), declarations: report.isPublicMockRoot ? .callersView : .wholeText)
 		guard verdict == .equal else {
 			return (report.differences + ["the mock proof: \(verdict)"], [])
 		}

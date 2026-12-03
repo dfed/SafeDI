@@ -1162,7 +1162,7 @@ extension DependencyTreeGenerator {
 						try await scopeGenerator.lowerMockRoot(context: mockContext, promotion: promotions[instantiable.concreteInstantiable])
 					}
 				}
-				Self.reportMockTextDifferences(of: instantiable.concreteInstantiable.asSource, walked: walked.code, laidOut: ScopeGenerator.codeDeclaringEnteredPlacesInMock(laidOut.code, use: laidOut.moduleEnteredPlacesUse), homesToRestore: laidOut.calledHomeRows.isEmpty ? nil : NodeRecordsHomesToRestore(claims: laidOut.homeClaims, homeDeclarations: homeDeclarations))
+				Self.reportMockTextDifferences(of: instantiable.concreteInstantiable.asSource, walked: walked.code, laidOut: ScopeGenerator.codeDeclaringEnteredPlacesInMock(laidOut.code, use: laidOut.moduleEnteredPlacesUse), homesToRestore: laidOut.calledHomeRows.isEmpty ? nil : NodeRecordsHomesToRestore(claims: laidOut.homeClaims, homeDeclarations: homeDeclarations), isPublicMockRoot: ownPublicMockTypes.contains(instantiable.concreteInstantiable))
 			}
 		}
 
@@ -2447,13 +2447,15 @@ extension DependencyTreeGenerator {
 	/// (`NodeRecordsOracleObservation`), so a test can tell a mock compared and equal from one never compared.
 	/// Where `laidOut` calls homes, `homesToRestore` puts them back, which only a test does: the texts are reported whether
 	/// or not they are equal, since a root that calls homes never writes the walk's text.
-	static func reportMockTextDifferences(of mockedType: String, walked: String, laidOut: String, homesToRestore: NodeRecordsHomesToRestore? = nil) {
+	/// `isPublicMockRoot` says the texts are a public mock's (`NodeRecordsReport.isPublicMockRoot`).
+	static func reportMockTextDifferences(of mockedType: String, walked: String, laidOut: String, homesToRestore: NodeRecordsHomesToRestore? = nil, isPublicMockRoot: Bool = false) {
 		NodeRecordsOracleObservation.report(.compared(root: mockedType, against: .walk))
 		let differences = textDifferences(tree: walked, nodeRecords: laidOut)
 		guard !differences.isEmpty || homesToRestore != nil else { return }
 		var report = NodeRecordsReport(root: mockedType, refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: differences, recordCount: 0, treePlaceCount: 0, treeForcers: [])
 		report.isMockRoot = true
 		report.comparesWholeMockText = true
+		report.isPublicMockRoot = isPublicMockRoot
 		report.comparedTexts = NodeRecordsComparedTexts(tree: walked, nodeRecords: laidOut)
 		report.homesToRestore = homesToRestore
 		NodeRecordsObservation.observer?(report)

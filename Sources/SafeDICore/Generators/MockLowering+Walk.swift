@@ -359,6 +359,7 @@ extension ScopeGenerator {
 					of: instantiable.concreteInstantiable.asSource,
 					walked: Self.publicMock(of: instantiable, plan: publicMockRoot.plan, publicMockContext: publicMockRoot.context, signature: signature, surface: walked.surface, bindingLines: walked.bindingLines, rootRenames: walked.rootRenames, unavailableProperties: unavailableOptionalProperties, instancesReadByValue: rootInstancesReadByValue, context: context).code,
 					laidOut: result.code,
+					isPublicMockRoot: true,
 				)
 			}
 			return result

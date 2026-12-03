@@ -49,14 +49,27 @@ public enum MockProgramComparison {
 	/// The deepest nesting of builders handed on that a builder pair's key spells out.
 	static let builderKeyDepthLimit = 8
 
+	/// What of the two texts' declarations (`MockProgramText.declarationTexts`) must be alike before the two runs are
+	/// compared.
+	public enum DeclarationComparison: Sendable {
+		/// Every declaration as written.
+		case wholeText
+		/// Only what the mock's callers read (`MockProgramText.surfaceTexts`): a public mock root's `mock()` declarations,
+		/// and its `SafeDIOverrides` and configurations without private members, bodies or the order of their members. Its
+		/// other text may change; the runs judge its values.
+		case callersView
+	}
+
 	/// Compares the records' mock with the walk's: each a root's mock file and the files of the homes it calls.
 	/// - Parameter acceptsEnteredPlaces: The form whose declaration of the entered places is exactly `lines`, or `nil`.
+	/// - Parameter declarations: What of the two texts' declarations must be alike.
 	public static func compare(
 		records: (root: String, homes: [String]),
 		walk: (root: String, homes: [String]),
 		acceptsEnteredPlaces: @escaping @Sendable ([String]) -> MockProgramEnteredFormName? = MockProgramEnteredPlaces.form(declaredBy:),
+		declarations: DeclarationComparison = .wholeText,
 	) -> Verdict {
-		comparedNotingGains(records: records, walk: walk, acceptsEnteredPlaces: acceptsEnteredPlaces).verdict
+		comparedNotingGains(records: records, walk: walk, acceptsEnteredPlaces: acceptsEnteredPlaces, keepingCalledLines: false, declarations: declarations).verdict
 	}
 
 	/// Compares one root's shipped mock in two releases, overrides included, as `compare` does: each side is the root's
@@ -165,13 +178,14 @@ public enum MockProgramComparison {
 		acceptsEnteredPlaces: @escaping @Sendable ([String]) -> MockProgramEnteredFormName? = MockProgramEnteredPlaces.form(declaredBy:),
 		keepingCalledLines: Bool,
 		againstProduction: Bool = false,
+		declarations: DeclarationComparison = .wholeText,
 	) -> (verdict: Verdict, gains: [String]) {
 		// The run inlines every call, so a cycle's builders called eagerly nest as deep as `MockProgramRun.callDepthLimit`
 		// before it gives up: deeper than a test thread's stack holds. The comparison runs on a thread of its own with room.
 		let verdict = ComparisonOutcome()
 		let finished = DispatchSemaphore(value: 0)
 		let thread = Thread {
-			verdict.set(comparing(records: records, walk: walk, acceptsEnteredPlaces: acceptsEnteredPlaces, againstProduction: againstProduction))
+			verdict.set(comparing(records: records, walk: walk, acceptsEnteredPlaces: acceptsEnteredPlaces, againstProduction: againstProduction, declarations: declarations))
 			finished.signal()
 		}
 		thread.stackSize = 1 << 30
@@ -186,6 +200,7 @@ public enum MockProgramComparison {
 		walk: (root: String, homes: [String]),
 		acceptsEnteredPlaces: @escaping ([String]) -> MockProgramEnteredFormName?,
 		againstProduction: Bool,
+		declarations: DeclarationComparison,
 	) -> (verdict: Verdict, gains: [String]) {
 		let accepts: ([String]) -> MockProgramEnteredForm? = { lines in
 			acceptsEnteredPlaces(lines).map { $0 == .plain ? .plain : .sendableBesidePlain }
@@ -194,7 +209,7 @@ public enum MockProgramComparison {
 		var mockIndex = 0
 		var gains = [String]()
 		while true {
-			let (verdict, mockCount, mockGains) = comparing(records: records, walk: walk, accepts: accepts, mockIndex: mockIndex, againstProduction: againstProduction)
+			let (verdict, mockCount, mockGains) = comparing(records: records, walk: walk, accepts: accepts, mockIndex: mockIndex, againstProduction: againstProduction, declarations: declarations)
 			// Production builds the root one way: the first `mock()` stands for every tier's.
 			guard !againstProduction else { return (verdict, mockGains) }
 			gains += mockGains.map { mockIndex > 0 ? "mock() \(mockIndex + 1): \($0)" : $0 }
@@ -216,6 +231,7 @@ public enum MockProgramComparison {
 		accepts: @escaping ([String]) -> MockProgramEnteredForm?,
 		mockIndex: Int,
 		againstProduction: Bool,
+		declarations: DeclarationComparison,
 	) -> (Verdict, mockCount: Int?, gains: [String]) {
 		let firstRead = Result { try MockProgramText(rootText: records.root, homeTexts: records.homes, acceptsEnteredPlaces: accepts, mockIndex: mockIndex) }
 		let secondRead = Result { try MockProgramText(rootText: walk.root, homeTexts: walk.homes, acceptsEnteredPlaces: accepts, mockIndex: mockIndex) }
@@ -235,11 +251,15 @@ public enum MockProgramComparison {
 		guard againstProduction || first.mockCount == second.mockCount else {
 			return (.different("the records declare \(first.mockCount) mock() against \(second.mockCount)"), nil, [])
 		}
-		for (firstText, secondText) in zip(first.declarationTexts, second.declarationTexts) where !againstProduction && firstText != secondText {
+		let (firstDeclarations, secondDeclarations) = switch declarations {
+		case .wholeText: (first.declarationTexts, second.declarationTexts)
+		case .callersView: (first.surfaceTexts, second.surfaceTexts)
+		}
+		for (firstText, secondText) in zip(firstDeclarations, secondDeclarations) where !againstProduction && firstText != secondText {
 			return (.different("the extensions declare \(firstText.prefix(80)) against \(secondText.prefix(80))"), nil, [])
 		}
-		guard againstProduction || first.declarationTexts.count == second.declarationTexts.count else {
-			return (.different("the extensions declare \(first.declarationTexts.count) members against \(second.declarationTexts.count)"), nil, [])
+		guard againstProduction || firstDeclarations.count == secondDeclarations.count else {
+			return (.different("the extensions declare \(firstDeclarations.count) members against \(secondDeclarations.count)"), nil, [])
 		}
 		var proof = Proof(first: MockProgramRun(homes: first.homes), second: MockProgramRun(homes: second.homes))
 		proof.firstTakesNoOverride = againstProduction

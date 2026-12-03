@@ -264,6 +264,10 @@ struct MockProgramText {
 	/// Every declaration of the root's extension other than `mock()`, and `mock()`'s own declaration, as written: these
 	/// are compared as text.
 	let declarationTexts: [String]
+	/// What callers of the root's mock read of `declarationTexts` (`surfaceText(of:)`): each `mock()`'s declaration, and
+	/// every other declaration with its private members and every body left out. A public mock root is compared on these
+	/// alone (`MockProgramComparison.DeclarationComparison.callersView`), since its other text may change freely.
+	let surfaceTexts: [String]
 	let mockParameters: [MockProgramParameter]
 	/// How many `mock()` declarations the root's text holds.
 	let mockCount: Int
@@ -427,6 +431,7 @@ struct MockProgramText {
 		reader.converter = SourceLocationConverter(fileName: "root", tree: root)
 		reader.isReadingRootFile = true
 		var declarationTexts = [String]()
+		var surfaceTexts = [String]()
 		var overridesFieldTypes = [String: String]()
 		var mocks = [FunctionDeclSyntax]()
 		var homes = [String: MockProgramFunction]()
@@ -453,11 +458,13 @@ struct MockProgramText {
 					if function.name.unescapedText == "mock" {
 						mocks.append(function)
 						declarationTexts.append(Self.signatureText(of: function))
+						surfaceTexts.append(Self.signatureText(of: function))
 					} else {
 						try addHome(function, of: extendedType)
 					}
 				} else {
 					declarationTexts.append(member.decl.trimmedDescription)
+					surfaceTexts += Self.surfaceText(of: member.decl).map { [$0] } ?? []
 					if let structure = member.decl.as(StructDeclSyntax.self), structure.name.text == "SafeDIOverrides" {
 						for case let initializer? in structure.memberBlock.members.map({ $0.decl.as(InitializerDeclSyntax.self) }) {
 							for parameter in initializer.signature.parameterClause.parameters {
@@ -530,6 +537,7 @@ struct MockProgramText {
 		reader.converter = SourceLocationConverter(fileName: "root", tree: root)
 		reader.isReadingRootFile = true
 		self.declarationTexts = declarationTexts
+		self.surfaceTexts = surfaceTexts
 		mockParameters = try mock.signature.parameterClause.parameters.map { try reader.parameter($0) }
 		mockBody = try reader.statements(body.statements)
 		mockIsolation = reader.mockIsolation
@@ -671,6 +679,31 @@ struct MockProgramText {
 		var signature = function
 		signature.body = nil
 		return signature.trimmedDescription
+	}
+
+	/// What a caller of the mock reads of `declaration`, a member of the root's extension other than a `mock()`: `nil` for
+	/// a private or file-private member; for a struct (`SafeDIOverrides`, a configuration), its header and its other
+	/// members' views, sorted, since a caller names fields and never reads their order; for a function or an initializer,
+	/// its signature, whose parameters keep their order; for a property, its declaration without its accessors or value;
+	/// and any other declaration as written.
+	static func surfaceText(of declaration: DeclSyntax) -> String? {
+		let modifiers = declaration.asProtocol(WithModifiersSyntax.self)?.modifiers ?? []
+		guard !modifiers.contains(where: { ["private", "fileprivate"].contains($0.name.text) }) else { return nil }
+		if let structure = declaration.as(StructDeclSyntax.self) {
+			let header = structure.with(\.memberBlock, MemberBlockSyntax(members: [])).trimmedDescription
+			let members = structure.memberBlock.members.compactMap { surfaceText(of: $0.decl) }.sorted()
+			return ([header] + members).joined(separator: "\n")
+		} else if let function = declaration.as(FunctionDeclSyntax.self) {
+			return signatureText(of: function)
+		} else if var initializer = declaration.as(InitializerDeclSyntax.self) {
+			initializer.body = nil
+			return initializer.trimmedDescription
+		} else if var property = declaration.as(VariableDeclSyntax.self) {
+			property.bindings = PatternBindingListSyntax(property.bindings.map { $0.with(\.accessorBlock, nil).with(\.initializer, nil) })
+			return property.trimmedDescription
+		} else {
+			return declaration.trimmedDescription
+		}
 	}
 }
 
