@@ -10126,7 +10126,7 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 	}
 
 	/// A `thingImpl` for `chainTokenModules` that builds `WrapperReader` and receives no `chainToken` itself.
-	private static let thingImplReadingOnlySendableWrapper = """
+	static let thingImplReadingOnlySendableWrapper = """
 	@Instantiable(fulfillingAdditionalTypes: [ThingService.self])
 	public final class ThingImpl: Instantiable, ThingService {
 		public init(reader: WrapperReader) { self.reader = reader; log.append("ThingImpl") }

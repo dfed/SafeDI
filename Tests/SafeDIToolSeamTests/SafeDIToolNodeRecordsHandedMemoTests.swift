@@ -301,6 +301,19 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_keepsTheTree_whenAFillHandedASendableMemoReadsOnlyThatWrapper() async throws {
+		// `ThingImpl` builds `WrapperReader`, which receives `TopRoot`'s `SendableLazilyInstantiated`, and reads no value of
+		// `chainToken`: `SeamB` defers `chainToken` `@Sendable`, and the tree's fill takes no memo and reads `TopRoot`'s
+		// declaration, where the records would hand it the memo.
+		let (_, reports) = try await Self.layingOutRoots(
+			SafeDIToolSeamPassedUpDeferredFieldTests.chainTokenModules(thingImpl: SafeDIToolSeamPassedUpDeferredFieldTests.thingImplReadingOnlySendableWrapper, topChainToken: SafeDIToolSeamPassedUpDeferredFieldTests.rootSendableChainToken, outerHoldsOnlySeamB: true),
+			filesToDelete: &filesToDelete,
+		)
+		Self.expectKeepsTheTree(reports, root: "TopRoot")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_keepsTheTree_whenAFillHandedAMemoReadsTheCallersSendableWrapper() async throws {
 		// `ThingImpl` receives `chainToken` as a `SendableLazilyInstantiated`, which the fill reads from `TopRoot`'s scope
 		// beside the plain memo `Seam` hands it.
