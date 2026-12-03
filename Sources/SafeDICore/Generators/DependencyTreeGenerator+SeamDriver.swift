@@ -522,22 +522,21 @@ extension DependencyTreeGenerator {
 		var comparisonMemo = ConstructionMemo()
 		var receivedPropertiesCache = ReceivedPropertiesCache()
 		var roots = [RootScopeInfo?]()
-		var rootsBuiltAsTrees = [(index: Int, typeDescription: TypeDescription, scope: Scope, frozen: (table: ScopeTable, record: ScopeRecord), treeForcers: [TreeForcer])]()
+		var rootsBuiltAsTrees = [(index: Int, typeDescription: TypeDescription, scope: Scope, frozen: (table: ScopeTable, record: ScopeRecord), treeForcers: [TreeForcer], unpassableCycleLabels: [UnpassableCycleLabel])]()
 		for (typeDescription, scope) in rootScopesToGenerate.rootScopes {
 			let (table, record) = seamWorld.frozenScopeMap.freezing(rootScope: scope)
 			let constructionScope = ConstructionScope(table: table, record: record)
-			let (layout, treeForcers, validatesFillsOnTree) = try Self.seamWorldRootLayout(
+			let (layout, treeForcers, validatesFillsOnTree, unpassableCycleLabels) = try Self.seamWorldRootLayout(
 				of: scope.instantiable,
 				constructionScope: constructionScope,
 				declaredTypeNames: declaredTypeNames,
 				readersOfEveryTree: readersOfEveryTree,
-				mayHaveUnpassableCycleLabel: { Self.mayHaveUnpassableCycleLabel(inTreeOf: scope, cache: &receivedPropertiesCache) },
 			)
 			guard let layout else {
 				for forcer in treeForcers {
 					TreeFallbackObservation.record(.seamWorldRootTree(forcer), root: scope.instantiable.concreteInstantiable.asSource)
 				}
-				rootsBuiltAsTrees.append((index: roots.count, typeDescription: typeDescription, scope: scope, frozen: (table: table, record: record), treeForcers: treeForcers))
+				rootsBuiltAsTrees.append((index: roots.count, typeDescription: typeDescription, scope: scope, frozen: (table: table, record: record), treeForcers: treeForcers, unpassableCycleLabels: unpassableCycleLabels))
 				roots.append(nil)
 				continue
 			}
@@ -564,6 +563,7 @@ extension DependencyTreeGenerator {
 				receivedValueSupplies: TypeFactsReceivedValueSupplies.whereRead(root: constructionScope),
 				rootScope: RootScopeInfo.kept(constructionScope),
 				treeForcers: treeForcers,
+				unpassableCycleLabels: unpassableCycleLabels,
 			)
 			rootInfo.fillValidationTree = fillValidationTree
 			roots.append(rootInfo)
@@ -584,6 +584,7 @@ extension DependencyTreeGenerator {
 		)
 		for (rootBuiltAsTree, var tree) in zip(rootsBuiltAsTrees, trees) {
 			tree.treeForcers = rootBuiltAsTree.treeForcers
+			tree.unpassableCycleLabels = rootBuiltAsTree.unpassableCycleLabels
 			roots[rootBuiltAsTree.index] = tree
 		}
 		var rootScopeGenerators = roots.compactMap(\.self)
@@ -601,18 +602,27 @@ extension DependencyTreeGenerator {
 					declaredTypeNames: declaredTypeNames,
 				)
 			}
+			// The labels of the seam's own world no one parameter of a cycle's function can pass come from its facts, which
+			// the module reports whatever the seam's code is made from.
 			// A seam whose own root's node records accept its world is laid out from them, and builds no tree for its code;
 			// a test that observes node records builds the tree beside them, to compare the two.
 			// Until signatures read facts, a seam's own root keeps the tree its signature's pass built, so only a run that
 			// names what node records refuse lays it out from them: one a test observes, or that reports what forced each
-			// tree. Any other run freezes no record for it.
-			func recordsLayout() throws -> (layout: NodeRecordsLayout, constructionScope: ConstructionScope)? {
-				guard NodeRecordsObservation.laysOutSeamWorldRoots, NodeRecordsObservation.observer != nil || RootScopeInfo.keepsRootScopes else { return nil }
-				let (table, record) = seamWorld.frozenScopeMap.freezing(rootScope: seamRootScope)
-				let constructionScope = ConstructionScope(table: table, record: record)
-				return try Self.ownSeamRootLayout(of: seam, seamRoot: finalSeamRoot, constructionScope: constructionScope, declaredTypeNames: declaredTypeNames, readersOfEveryTree: readersOfEveryTree, mayHaveUnpassableCycleLabel: { Self.mayHaveUnpassableCycleLabel(inTreeOf: seamRootScope, cache: &receivedPropertiesCache) }).map { (layout: $0, constructionScope: constructionScope) }
+			// tree.
+			let (table, record) = seamWorld.frozenScopeMap.freezing(rootScope: seamRootScope)
+			let ownRootConstructionScope = ConstructionScope(table: table, record: record)
+			let ownRoot = try Self.ownSeamRootLayout(
+				of: seam,
+				seamRoot: finalSeamRoot,
+				constructionScope: ownRootConstructionScope,
+				declaredTypeNames: declaredTypeNames,
+				readersOfEveryTree: readersOfEveryTree,
+				laysOut: NodeRecordsObservation.laysOutSeamWorldRoots && (NodeRecordsObservation.observer != nil || RootScopeInfo.keepsRootScopes),
+			)
+			func recordsLayout() -> (layout: NodeRecordsLayout, constructionScope: ConstructionScope)? {
+				ownRoot.layout.map { (layout: $0, constructionScope: ownRootConstructionScope) }
 			}
-			if let laidOut = try recordsLayout() {
+			if let laidOut = recordsLayout() {
 				let (layout, constructionScope) = laidOut
 				let firstPassTree = firstPassTrees.removeValue(forKey: seam.concreteInstantiable)
 				// The work of building it is no run's, so the tests that count a run's work count none of it.
@@ -633,6 +643,7 @@ extension DependencyTreeGenerator {
 					rootScope: RootScopeInfo.kept(constructionScope),
 					ownSeamRoot: finalSeamRoot,
 					treeForcers: [],
+					unpassableCycleLabels: ownRoot.unpassableCycleLabels,
 				))
 				continue
 			}
@@ -686,6 +697,7 @@ extension DependencyTreeGenerator {
 				// every seam, and holding each seam's root in it grew what a run of many seams allocates by about 1%.
 				ownSeamRoot: rootScope == nil ? nil : finalSeamRoot,
 				seamTierOmissions: seamTierOmissions,
+				unpassableCycleLabels: ownRoot.unpassableCycleLabels,
 			))
 		}
 		// The signature of each seam this module generates, sorted by seam, which its module info carries for the modules

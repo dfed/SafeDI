@@ -44,17 +44,20 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_buildsTreeOnlyForRootNodeRecordsRefuse_whenNothingElseReadsTrees() async throws {
+	mutating func generate_buildsNoTree_whenNodeRecordsLayOutEveryRootAndNothingElseReadsTrees() async throws {
+		// `Looping`'s cycle runs through `Inner`, beneath which `Detail` receives `tag` lazily and `Badge` receives it by
+		// value: the labels its world's facts find no one parameter can pass are none, so its records lay it out, cycle and
+		// all, as they lay out `Plain`.
 		let (forcers, heldTaskCounts) = try await treeForcers(of: Self.plainAndLoopingRoots)
 		#expect(forcers == """
-		Looping\tkind cycle
+		Looping\tnone
 		Plain\tnone
-		roots that built a tree: 1 of 2
+		roots that built a tree: 0 of 2
 		mock roots listed: 0
 
 		""")
-		// A tree's code tasks are counted once its code is planned: only `Looping` built one.
-		#expect(heldTaskCounts == [0])
+		// A tree's code tasks are counted once its code is planned: no root built one.
+		#expect(heldTaskCounts == [])
 	}
 
 	@Test
@@ -376,10 +379,10 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_buildsAppRootsTree_whenModuleHoldsSeamAndLabelMayBePassedAroundCycleInFormsNoParameterTakes() async throws {
+	mutating func generate_laysOutAppRoot_whenModuleHoldsSeamAndCycleRedeclaresLabelItsTreeReceivesInTwoForms() async throws {
 		// `Root`'s cycle runs through `Inner`, beneath which `Detail` receives `tag` lazily and `Badge` receives it by value:
-		// only the tree reports a label no one parameter can pass (`mayHaveUnpassableCycleLabel`), so the root keeps its tree,
-		// as in a module without seams.
+		// the root's world's facts find no label no one parameter can pass, so its records lay it out, as in a module
+		// without seams.
 		let (forcers, _) = try await treeForcers(
 			of: Self.rootCallingOwnSeam(rootDeclarations: ["@Instantiated let stepBuilder: Instantiator<Step>"]) + [
 				seamFixtureType(named: "Step", declarations: ["@Instantiated let tag: LazilyInstantiated<Tag>", "@Instantiated let innerBuilder: Instantiator<Inner>"]),
@@ -391,9 +394,9 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 			moduleMembershipArguments: ["--module-name", "Feature"],
 		)
 		#expect(forcers == """
-		Root\tkind cycle
+		Root\tnone
 		Screen\tnone
-		roots that built a tree: 1 of 2
+		roots that built a tree: 0 of 2
 		mock roots listed: 0
 
 		""")

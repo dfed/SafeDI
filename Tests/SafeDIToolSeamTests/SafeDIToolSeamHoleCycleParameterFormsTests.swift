@@ -161,7 +161,7 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 		]
 		let (stream, continuation) = AsyncStream.makeStream(of: (factsLines: [String], todaysTreeLines: [String]).self)
 		var filesToDelete = filesToDelete
-		try await UnpassableCycleLabelObservation.$factsObserver.withValue(TaskLocalFunction { root, _, _, factsLines, todaysTreeLines in
+		try await UnpassableCycleLabelObservation.$factsObserver.withValue(TaskLocalFunction { root, _, factsLines, todaysTreeLines in
 			if root == "Root" {
 				continuation.yield((factsLines, todaysTreeLines))
 			}
@@ -205,7 +205,8 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 			}
 			workByLayerCount.append(work)
 		}
-		#expect(workByLayerCount == [40, 52, 64, 76])
+		// Each module walks the bodies once: `Feature` for its seam `Hub`'s own root, `App` for the hole of the seam it calls.
+		#expect(workByLayerCount == [80, 104, 128, 152])
 	}
 
 	// MARK: Accepted
