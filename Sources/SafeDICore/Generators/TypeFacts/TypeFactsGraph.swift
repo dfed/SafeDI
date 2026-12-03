@@ -2015,6 +2015,10 @@ struct TypeFactsGraph: Sendable {
 		storage.fields.mockConfigurationFieldArguments.arguments(of: declaration)
 	}
 
+	func mockConstruction(of declaration: DeclarationID) -> ScopeGenerator.MockConstruction {
+		storage.fields.mockConfigurationFieldArguments.mockConstruction(of: declaration)
+	}
+
 	/// The world's ID of the property each node is built as, or -1 for the root.
 	var nodeProperties: [Int32] {
 		storage.fields.nodeProperties
@@ -3717,17 +3721,21 @@ struct TypeFactsWalk {
 /// (`NodeRecords.mockConfigurationFieldArguments(of:builtBy:)`), found once per scope and construction: a leaf a scope
 /// declares, a hole or an alias, is asked of its scope's arguments, so a type that declares many holes asked its whole
 /// argument list once for every hole. Each node holds the index of its list among the world's distinct lists; empty
-/// outside a mock root's world, which asks nothing of it. Held as long as its world.
+/// outside a mock root's world, which asks nothing of it. Beside each list, the mock construction of its scope built so
+/// (`ScopeGenerator.MockConstruction`), made once per scope and construction rather than once per place a configuration
+/// walk enters. Held as long as its world.
 struct MockConfigurationFieldArgumentColumn: Sendable {
 	init(of nodes: [TypeFactsDeclaration], builtBy constructions: [TypeFactsConstruction], forMockGeneration: Bool) {
 		guard forMockGeneration else {
 			listIndices = []
 			lists = []
+			self.mockConstructions = []
 			return
 		}
 		var listIndices = [Int32]()
 		listIndices.reserveCapacity(nodes.count)
 		var lists = [[(position: Int, argument: Initializer.Argument)]]()
+		var mockConstructions = [ScopeGenerator.MockConstruction]()
 		// Keyed by the scope's record, compared by identity alone: the lists are numbered in node order.
 		var indexByKey = [Key: Int32]()
 		for (node, construction) in zip(nodes, constructions) {
@@ -3737,21 +3745,36 @@ struct MockConfigurationFieldArgumentColumn: Sendable {
 			} else {
 				let index = Int32(lists.count)
 				lists.append(NodeRecords.mockConfigurationFieldArguments(of: node.scope.instantiable, builtBy: construction))
+				mockConstructions.append(ScopeGenerator.MockConstruction(
+					instantiable: node.scope.instantiable,
+					useMockInitializer: construction == .handWrittenMock && node.scope.instantiable.mockInitializer != nil,
+					builderTypesDeclaredEscaping: [],
+				))
+				GenerationWork.record(1, by: .makingMockConstruction)
 				indexByKey[key] = index
 				listIndices.append(index)
 			}
 		}
 		self.listIndices = listIndices
 		self.lists = lists
+		self.mockConstructions = mockConstructions
 	}
 
 	func arguments(of declaration: DeclarationID) -> [(position: Int, argument: Initializer.Argument)] {
 		lists[Int(listIndices[Int(declaration)])]
 	}
 
+	/// The mock construction of `declaration`'s scope, built with its hand-written mock where its construction is that
+	/// mock and the type declares one, else with its initializer, with no builder type declared escaping: what a
+	/// configuration record and a one-way construction read of the node.
+	func mockConstruction(of declaration: DeclarationID) -> ScopeGenerator.MockConstruction {
+		mockConstructions[Int(listIndices[Int(declaration)])]
+	}
+
 	let listIndices: [Int32]
 
 	private let lists: [[(position: Int, argument: Initializer.Argument)]]
+	private let mockConstructions: [ScopeGenerator.MockConstruction]
 
 	private struct Key: Hashable {
 		let record: ObjectIdentifier

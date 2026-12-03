@@ -238,7 +238,7 @@ extension NodeRecords {
 	) -> MockLowering.ConfigurationRecord {
 		let instantiable = world.scope(of: declaration).instantiable
 		let usesMockInitializer = usesHandWrittenMock(declaration, in: world)
-		let construction = ScopeGenerator.MockConstruction(instantiable: instantiable, useMockInitializer: usesMockInitializer, builderTypesDeclaredEscaping: [])
+		let construction = world.mockConstruction(of: declaration)
 		let handWrittenDefaults = handWrittenMockDefaultParameters[instantiable.concreteInstantiable, default: []]
 		// The configuration's default-valued fields are those its construction reads (`mockConfigurationFieldArguments(of:in:)`).
 		let fieldLabels = Set(mockConfigurationFieldArguments(of: declaration, in: world).map(\.argument.label))
@@ -279,7 +279,7 @@ extension NodeRecords {
 		}
 		return MockLowering.OneWayConstruction(
 			property: property,
-			construction: ScopeGenerator.MockConstruction(instantiable: instantiable, useMockInitializer: usesMockInitializer, builderTypesDeclaredEscaping: []),
+			construction: world.mockConstruction(of: declaration),
 			childProperties: childProperties,
 			parentConcreteType: parentConcreteType,
 			isBeneathCycleEdge: isBeneathCycleEdge,

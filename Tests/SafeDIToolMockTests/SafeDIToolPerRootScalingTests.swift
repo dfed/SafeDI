@@ -86,6 +86,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"holdingEdgeColumns": 63, // edge rows given by mock rooted sites, whose worlds build off the module set
 			"holdingReadColumns": 135, // read columns each world owns, until mock roots' worlds are built on the module's set
 			"holdingWorldFacts": 738, // variants, outcomes and answers held per world, until they are made once per module
+			"makingMockConstruction": 9, // a declaration’s mock construction made per mock world, until mock worlds number on the module set
 			"makingModulePropertyFacts": 18, // a mock world built off the module's set makes its properties' facts again, until mock worlds number on the module set
 			"sizingWorldFoldColumns": 45, // fold columns per mock world, until mock worlds number on the module set
 			"scanningMockWorldForErased": 9, // the erased scan per mock world
@@ -135,6 +136,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"holdingEdgeColumns": 63, // edge rows given by mock rooted sites, whose worlds build off the module set
 			"holdingReadColumns": 135, // read columns each world owns, until mock roots' worlds are built on the module's set
 			"holdingWorldFacts": 747, // variants, outcomes and answers held per world, until they are made once per module
+			"makingMockConstruction": 9, // a declaration’s mock construction made per mock world, until mock worlds number on the module set
 			"makingModulePropertyFacts": 18, // a mock world built off the module's set makes its properties' facts again, until mock worlds number on the module set
 			"sizingWorldFoldColumns": 45, // fold columns per mock world, until mock worlds number on the module set
 			"matchingMockWorldsRows": 9, // rows matched per world, until the content split
@@ -300,6 +302,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.writingMockWorldsRowColumns: Unit(of: .record, asserting: .noInteraction),
 		.walkingCycleFunctionBodies: Unit(of: .world, asserting: .noInteraction),
 		.holdingWorldFacts: Unit(of: .world, asserting: .noInteraction),
+		// One construction per scope and construction of each world, never one per place a configuration walk enters.
+		.makingMockConstruction: Unit(of: .world, asserting: .noInteraction),
 		// Provisional, until the growth fuzzer confirms it: a fold's columns and its space are the IDs one world touches.
 		.sizingWorldFoldColumns: Unit(of: .world, asserting: .noInteraction),
 		.hashingWorldValues: Unit(of: .world, asserting: .noInteraction),

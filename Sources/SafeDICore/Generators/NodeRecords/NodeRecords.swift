@@ -188,6 +188,9 @@ protocol NodeRecordVariantFacts {
 	func construction(of declaration: DeclarationID) -> TypeFactsConstruction
 	/// The arguments of the construction of `declaration`'s scope that are fields of its mock configuration.
 	func mockConfigurationFieldArguments(of declaration: DeclarationID) -> [(position: Int, argument: Initializer.Argument)]
+	/// The mock construction of `declaration`'s scope as its configuration reads it, made once per scope and construction
+	/// of the world (`MockConfigurationFieldArgumentColumn.mockConstruction(of:)`).
+	func mockConstruction(of declaration: DeclarationID) -> ScopeGenerator.MockConstruction
 	func isOnCycle(_ declaration: DeclarationID) -> Bool
 	func edges(from declaration: DeclarationID) -> ArraySlice<Int32>
 	func edgeFacts(from declaration: DeclarationID) -> TypeFactsNodeEdges

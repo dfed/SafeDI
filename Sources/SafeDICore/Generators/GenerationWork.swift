@@ -404,6 +404,11 @@ public struct GenerationWork: Sendable {
 		/// each world adds to it (`TypeFactsModuleTables.publishedReads()`). Each world held them for every declaration it
 		/// reaches, so roots that share declarations held them once per root.
 		case holdingReadColumns
+		/// Making the mock construction of a mock world's scope (`ScopeGenerator.MockConstruction`), which its configuration
+		/// records and one-way constructions read: once per scope and construction of each world
+		/// (`MockConfigurationFieldArgumentColumn.mockConstruction(of:)`). Each configured place a configuration walk entered
+		/// made it twice, so a world whose cycles unroll into many places made it once per place.
+		case makingMockConstruction
 		/// Sizing the bit-set folds of a world's graph whose columns are the module's read or label IDs (`TypeFactsGraph.readColumns`,
 		/// `ReadsBeneathFills`): the columns of each such fold, and the entries of the column space that numbers the module's
 		/// IDs the world touches, once per world. A fold whose columns spanned the module's IDs set aside a word per 64 of them
