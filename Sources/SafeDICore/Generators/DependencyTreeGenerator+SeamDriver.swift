@@ -241,7 +241,7 @@ extension DependencyTreeGenerator {
 	/// Beside them, the tree the first signature pass built of each seam this module generates that the pass settled
 	/// without the pass that confirms it, which emission makes again rather than building anew
 	/// (`ScopeGenerator.reseating(treeRootedAt:of:seamRoot:)`).
-	private func computeSeamRoots(validatedWorld: ValidatedWorld, foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?], ownAccessProof: OwnAccessProof, ownRootLayout: OwnSeamRootLayoutInPass?) async throws -> (seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?], firstPassTrees: [TypeDescription: SeamRootTree], passLayouts: [TypeDescription: SeamOwnRootPassLayout]) {
+	private func computeSeamRoots(validatedWorld: ValidatedWorld, foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?], ownAccessProof: OwnAccessProof, ownRootLayout: OwnSeamRootLayoutInPass?) async throws -> (seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?], firstPassTrees: [TypeDescription: SeamRootTree], passLayouts: [TypeDescription: SeamOwnRootPassLayout], baseFrozenScopeMap: FrozenScopeMap?) {
 		var seamRoots = foreignSeamRoots
 		GenerationLayerObservation.record(.seamSignatures(ofModule: seams.currentModule.moduleName, inCallersView: false), inRunOf: seams.currentModule.moduleName)
 		let ownComputation = try await Self.seamSignatures(
@@ -331,7 +331,7 @@ extension DependencyTreeGenerator {
 		for (seamType, seamRoot) in ownComputation.seamRoots {
 			seamRoots[seamType] = seamRoot
 		}
-		return (seamRoots, ownComputation.firstPassTrees, ownComputation.passLayouts)
+		return (seamRoots, ownComputation.firstPassTrees, ownComputation.passLayouts, ownComputation.baseFrozenScopeMap)
 	}
 
 	/// The parameters of `ownSignature` a seam's callers would not pass as this run declares them: those
@@ -476,7 +476,8 @@ extension DependencyTreeGenerator {
 		let ownRootLayout = readersOfEveryTree.isEmpty && NodeRecordsObservation.laysOutSeamWorldRoots && NodeRecordsObservation.observer == nil && !RootScopeInfo.keepsRootScopes
 			? OwnSeamRootLayoutInPass(unreadTypeComment: unreadTypeComment)
 			: nil
-		var (seamRoots, firstPassTrees, passLayouts) = try await computeSeamRoots(validatedWorld: validatedWorld, foreignSeamRoots: foreignSeamRoots, ownAccessProof: ownAccessProof, ownRootLayout: ownRootLayout)
+		let computedSeamRoots = try await computeSeamRoots(validatedWorld: validatedWorld, foreignSeamRoots: foreignSeamRoots, ownAccessProof: ownAccessProof, ownRootLayout: ownRootLayout)
+		var (seamRoots, firstPassTrees, passLayouts) = (computedSeamRoots.seamRoots, computedSeamRoots.firstPassTrees, computedSeamRoots.passLayouts)
 		// The generated code ends each construction with the comment the validated scopes would carry, the call of a
 		// seam's tier included, whose construction the leaf's initializer at the tier's level describes.
 		let seamScopeMap = Self.createSeamScopeMapping(
@@ -498,8 +499,6 @@ extension DependencyTreeGenerator {
 			isReadableFile: emittingModule?.isReadableFile,
 			isOwnFile: emittingModule?.isOwnFile,
 		)
-		// Every tree of the seam world reads its scopes frozen, once.
-		let seamWorld = SeamWorld(validatedWorld: validatedWorld, frozenScopeMap: FrozenScopeMap(freezing: seamScopeMap.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace))
 		// A seam whose signature equals its own initializer's generates no code: its file holds the header alone.
 		var generatedSeams = [(seam: Instantiable, seamRoot: ScopeGenerator.SeamRoot, rootScope: Scope)]()
 		// Once for every seam: taken for each, it copied every scope's declaration once per seam.
@@ -510,6 +509,23 @@ extension DependencyTreeGenerator {
 			else { continue }
 			generatedSeams.append((seam, seamRoot, Self.seamRootScope(of: seam, in: seamScopeMap, instantiables: seamScopeInstantiables, callerModule: seams.currentModule)))
 		}
+		// Every tree of the seam world reads its scopes frozen, once. Where the module generates a seam, the map is the base of
+		// its seams' signature passes with the final seam calls overlaid, as a pass overlays its own: every record of a type
+		// that is no seam is the base's, so a declaration the passes and the seam world both reach is one record with one
+		// module declaration ID (`FrozenModuleDeclarations`), and its facts are made once. Every seam call the map holds is
+		// overlaid, whatever reaches it, so a tree frozen from the map reads no base record of a seam it calls.
+		let seamWorldFrozenScopeMap: FrozenScopeMap
+		if let ownBaseFrozenScopeMap = computedSeamRoots.baseFrozenScopeMap {
+			let fulfillingKey = { [typeDescriptionToFulfillingInstantiableMap] (hole: SeamSignature.Hole) in
+				Self.fulfillingInstantiable(of: hole, in: typeDescriptionToFulfillingInstantiableMap)?.concreteInstantiable
+			}
+			let rootScopes = seamScopeMap.keys.sorted().compactMap { seamScopeMap[$0] } + generatedSeams.map(\.rootScope)
+			seamWorldFrozenScopeMap = ownBaseFrozenScopeMap.overlaying(passScopeMap: seamScopeMap, rootScopes: rootScopes, fulfillingKey: fulfillingKey)
+			Self.observeOverlay(seamWorldFrozenScopeMap, of: seamScopeMap, rootScopes: rootScopes, fulfillingKey: fulfillingKey, instantiables: typeDescriptionToFulfillingInstantiableMap, internerSpace: internerSpace)
+		} else {
+			seamWorldFrozenScopeMap = FrozenScopeMap(freezing: seamScopeMap.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace)
+		}
+		let seamWorld = SeamWorld(validatedWorld: validatedWorld, frozenScopeMap: seamWorldFrozenScopeMap)
 		// Creating a generator starts generating its code, so every construction must be known to compile first: a
 		// root's tree constructs a seam with the tier of its generated initializer the root's module can reach, and a
 		// seam's tree compiles in this module, which declares the seam.
@@ -1083,7 +1099,7 @@ extension DependencyTreeGenerator {
 		for (seamType, seamRoot) in zip(seamTypesInOrder, markedSeamRoots) {
 			seamRoots[seamType] = seamRoot
 		}
-		return SeamSignatureComputation(seamRoots: seamRoots, errors: errors, failedSeams: failedSeams, proof: proof, firstPassTrees: firstPassTrees, passLayouts: passLayouts)
+		return SeamSignatureComputation(seamRoots: seamRoots, errors: errors, failedSeams: failedSeams, proof: proof, firstPassTrees: firstPassTrees, passLayouts: passLayouts, baseFrozenScopeMap: baseFrozenScopeMap)
 	}
 
 	/// One strongly connected component of a module's seams, as `seamSignatures` plans its computation.
@@ -1231,24 +1247,7 @@ extension DependencyTreeGenerator {
 				Self.fulfillingInstantiable(of: hole, in: instantiables)?.concreteInstantiable
 			}
 			let frozenScopeMap = baseFrozenScopeMap.overlaying(passScopeMap: scopeMap, rootScopes: rootScopes, fulfillingKey: fulfillingKey)
-			if let overlayOracle = ScopeTableObservation.overlayOracle {
-				// The table every pass's map would freeze to, compared by key: what the pass's map holds and its seams
-				// reach, the same record; what it does not hold, no record. A key whose scope the seams do not reach
-				// keeps the base's record, which construction never reads.
-				let passTable = FrozenScopeMap(freezing: scopeMap.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace).table
-				let reachedScopes = Set(FrozenScopeMap.scopesReached(from: rootScopes, passScopeMap: scopeMap, fulfillingKey: fulfillingKey).map(ObjectIdentifier.init))
-				let passKeys = scopeMap.compactMap { reachedScopes.contains(ObjectIdentifier($0.value)) ? $0.key : nil }
-				let expected = passTable.projectionByKey(passKeys)
-				let assembled = frozenScopeMap.table.projectionByKey(passKeys)
-				var mismatches = [String]()
-				for key in passKeys.sorted() where assembled[key] != expected[key] {
-					mismatches.append("\(key.asSource): \(assembled[key] ?? "absent") instead of \(expected[key] ?? "absent")")
-				}
-				for key in instantiables.keys.sorted() where scopeMap[key] == nil && frozenScopeMap.table.id(forKey: key) != nil {
-					mismatches.append("\(key.asSource): present outside the pass")
-				}
-				overlayOracle(mismatches)
-			}
+			Self.observeOverlay(frozenScopeMap, of: scopeMap, rootScopes: rootScopes, fulfillingKey: fulfillingKey, instantiables: instantiables, internerSpace: internerSpace)
 			var changed = false
 			var skipsConfirmingPass = false
 			passErrors = []
@@ -1431,6 +1430,34 @@ extension DependencyTreeGenerator {
 		)
 	}
 
+	/// Hands the overlay oracle (`ScopeTableObservation.overlayOracle`), where a test sets it, what `frozenScopeMap`, overlaid
+	/// on a base with `passScopeMap`, holds otherwise than the table `passScopeMap` would freeze to, compared by key: what the
+	/// map holds and `rootScopes` reach, the same record; what it does not hold, no record. A key whose scope `rootScopes`
+	/// do not reach keeps the base's record, which construction never reads.
+	private static func observeOverlay(
+		_ frozenScopeMap: FrozenScopeMap,
+		of passScopeMap: [TypeDescription: Scope],
+		rootScopes: [Scope],
+		fulfillingKey: (SeamSignature.Hole) -> TypeDescription?,
+		instantiables: [TypeDescription: Instantiable],
+		internerSpace: ConstructionInternerSpace,
+	) {
+		guard let overlayOracle = ScopeTableObservation.overlayOracle else { return }
+		let passTable = FrozenScopeMap(freezing: passScopeMap.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace).table
+		let reachedScopes = Set(FrozenScopeMap.scopesReached(from: rootScopes, passScopeMap: passScopeMap, fulfillingKey: fulfillingKey).map(ObjectIdentifier.init))
+		let passKeys = passScopeMap.compactMap { reachedScopes.contains(ObjectIdentifier($0.value)) ? $0.key : nil }
+		let expected = passTable.projectionByKey(passKeys)
+		let assembled = frozenScopeMap.table.projectionByKey(passKeys)
+		var mismatches = [String]()
+		for key in passKeys.sorted() where assembled[key] != expected[key] {
+			mismatches.append("\(key.asSource): \(assembled[key] ?? "absent") instead of \(expected[key] ?? "absent")")
+		}
+		for key in instantiables.keys.sorted() where passScopeMap[key] == nil && frozenScopeMap.table.id(forKey: key) != nil {
+			mismatches.append("\(key.asSource): present outside the pass")
+		}
+		overlayOracle(mismatches)
+	}
+
 	/// What `seamSignatures` computed: each seam's signature, the errors of the last pass of each component, and the
 	/// seams those errors belong to, which keep the signature they had.
 	private struct SeamSignatureComputation {
@@ -1445,6 +1472,9 @@ extension DependencyTreeGenerator {
 		var firstPassTrees = [TypeDescription: SeamRootTree]()
 		/// The layout of each seam's own root its settled pass made, by seam (`OwnSeamRootLayoutInPass`).
 		var passLayouts = [TypeDescription: SeamOwnRootPassLayout]()
+		/// The base of every pass's table (`FrozenScopeMap.overlaying`), which the seam world of the module's own seams is
+		/// overlaid on; `nil` when the computation has no seam.
+		var baseFrozenScopeMap: FrozenScopeMap?
 	}
 
 	/// The world a seam's signature was read from in a pass, built with no root declarations, with what its answers were
