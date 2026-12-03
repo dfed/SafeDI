@@ -292,7 +292,16 @@ extension ScopeGenerator {
 				placeBuilderBindings: placeBuilderBindings,
 				wrapperBindingNames: signature.lazilyInstantiatedBindingNamesByLabelAndType,
 				loopMembersBoundNowhere: Set(mockLoweringLoopMembersReadOnlyInsideTheirLoop.compactMap { propertiesToGenerate[$0].property }),
-				filledCallBuilders: signature.filledCallBuildersByFamily,
+				// A public mock takes no seam mock builder: its calls read the optional builder its plan names for each family
+				// they fill, as the walk's calls do (`filledCallBuilders(of:context:seamMockBuilders:optionalBuilderNames:)`).
+				filledCallBuilders: publicMockRoot.map { publicMockRoot in
+					Dictionary(
+						walk.filledCallBuilders.families.compactMap { filled in
+							publicMockRoot.plan.optionalBuilderNames[filled.family].map { (MockFilledCallBuilder.Family(holeType: filled.family.holeType, isSendable: filled.family.isSendable), MockFilledCallBuilder(name: $0, isOptional: true)) }
+						},
+						uniquingKeysWith: { first, _ in first },
+					)
+				} ?? signature.filledCallBuildersByFamily,
 				receivesPassedNil: worldRoot.receivesPassedNil,
 				publicMock: publicMockRoot.map { publicMockRoot in
 					PublicMockRootNames(

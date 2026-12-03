@@ -176,7 +176,20 @@ extension NodeRecords {
 					source: .built(isConfigured: true, builderClosureType: "", requiresSendable: false, accessTypes: []),
 				))
 			}
-			guard case let .place(childDeclaration, record?, isOverriddenByConfiguration) = child else { continue }
+			guard case let .place(childDeclaration, builtRecord, isOverriddenByConfiguration) = child else { continue }
+			guard let record = builtRecord else {
+				// A call of another module's public mock that fills a builder of the mock it calls is spelled in place, whose
+				// record is no built one; it has its member as any call does
+				// (`mockChildFieldSources(of:requiresSendable:childrenAreBuiltForActorArgument:in:)`).
+				if world.scope(of: childDeclaration).publicMockCall != nil, let field = mockPublicMockCallChildField(of: childDeclaration, in: world) {
+					members.append(MockLowering.PublicConstructionRecord.ChildMember(
+						name: field.name,
+						concreteType: world.scope(of: childDeclaration).instantiable.concreteInstantiable,
+						source: .calledMockOverrides(typeSource: field.typeSource, defaultValue: field.defaultValue),
+					))
+				}
+				continue
+			}
 			if record.target.isPublicMockCall {
 				if let field = mockPublicMockCallChildField(of: childDeclaration, in: world) {
 					members.append(MockLowering.PublicConstructionRecord.ChildMember(
