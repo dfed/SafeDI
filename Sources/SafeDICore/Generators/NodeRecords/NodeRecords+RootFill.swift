@@ -182,7 +182,9 @@ struct FillFacts: Sendable {
 		var visited: Set = [start]
 		while let visit = pending.popLast() {
 			let isInsideSendableFunction = visit.isInsideSendableFunction || world.buildsInSendableFunction[Int(visit.declaration)]
-			guard !isInsideSendableFunction || world.kind(of: visit.declaration) != .hole else { return true }
+			// A site is held in its `Sendable` wrapper's function, which the site's node does not mark.
+			let isHoleBuiltInSendableFunction = world.kind(of: visit.declaration) == .hole && (isInsideSendableFunction || world.property(of: visit.declaration)?.propertyType.isSendable == true)
+			guard !isHoleBuiltInSendableFunction else { return true }
 			let edges = world.edges(from: visit.declaration)
 			let sendableFillEdges = Set(world.fillIndices(ofEdgesIn: edges.indices).lazy.map { world.fill($0) }.filter(\.buildsInSendableFunction).map(\.edge))
 			let nextVisits = zip(edges.indices, edges).map { edge, target in
