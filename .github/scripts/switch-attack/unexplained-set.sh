@@ -3,9 +3,9 @@
 #
 # unexplained-set.sh list OUT
 #   Prints one line per graph of OUT/all.log that is a DIFF, an EXITDIFF or an ERRDIFF, sorted:
-#   `GRAPH KIND on=HASH off=HASH`. A hash is of everything the run kept for that side of the graph under
-#   OUT/keep/GRAPH (the generated text, standard error, and for a two-module run each module's files), so a graph
-#   whose text changed has another line.
+#   `GRAPH KIND on=HASH off=HASH`. A hash is of that side's generated text and standard error under OUT/keep/GRAPH
+#   (for a two-module run, the modules' texts and errors joined), with the run's own directories taken out of the
+#   error text, so a graph whose text changed has another line and a second run into another directory has the same.
 # unexplained-set.sh compare LIST [STANDING]
 #   Prints the set's size and hash, and against STANDING (a list an earlier run printed) how many lines are new and
 #   how many are gone, then the first twenty of each. A graph whose text changed is one new line and one gone line.
@@ -14,18 +14,20 @@
 # unexplained-set.sh --self-test
 set -u
 self=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
-side() {
-  # The hash of one side of a kept graph: its single files, then its directory of modules, by name.
-  ( cd "$1" 2>/dev/null || exit 0
-    for f in "$2.swift" "$2.err"; do [ -f "$f" ] && { echo "== $f"; cat "$f"; }; done
-    [ -d "$2" ] && find "$2" -type f | LC_ALL=C sort | while IFS= read -r f; do echo "== $f"; cat "$f"; done
-  ) | sha256sum | cut -c1-16
+side() { # side OUT GRAPH on|off
+  # The hash of one side of a kept graph: its generated text and its standard error, with the run's own directories
+  # taken out of the error text (a diagnostic names its file by the path under OUT/wN), so that two runs of the same
+  # tools into two directories hash alike. Lists of paths, .safedi files and the forcers file are not read.
+  real=$(cd "$1" 2>/dev/null && pwd -P)
+  for f in "$1/keep/$2/$3.swift" "$1/keep/$2/$3.err"; do
+    echo "== ${f##*/}"; [ -f "$f" ] && sed -e "s|$1/w[0-9]*/||g" -e "s|${real:-$1}/w[0-9]*/||g" "$f"
+  done | sha256sum | cut -c1-16
 }
 case "${1:-}" in
 list)
   out=$2
   grep -E '^[^ ]+ (DIFF|EXITDIFF|ERRDIFF) ' "$out/all.log" 2>/dev/null | cut -d' ' -f1,2 | LC_ALL=C sort | while read -r graph kind; do
-    echo "$graph $kind on=$(side "$out/keep/$graph" on) off=$(side "$out/keep/$graph" off)"
+    echo "$graph $kind on=$(side "$out" "$graph" on) off=$(side "$out" "$graph" off)"
   done
   ;;
 compare)
@@ -44,23 +46,29 @@ compare)
 --self-test)
   d=$(mktemp -d "${HOME}/unexplained-set.XXXXXX"); failures=0
   check() { if [ "$2" != "$3" ]; then echo "- $1: expected '$3', got '$2'"; failures=$(( failures + 1 )); fi; }
-  mkdir -p "$d/keep/7f" "$d/keep/9r/on" "$d/keep/9r/off"
-  printf '7f DIFF 0 0 [none;] texts=a,b\n8f SAME 0 0 [none;]\n9r EXITDIFF 0 1 []\n3f KNOWN 0 0 [none;]\n4f ERRSAME 1 1 []\n' > "$d/all.log"
-  echo one > "$d/keep/7f/on.swift"; echo base > "$d/keep/7f/off.swift"; echo module > "$d/keep/9r/on/A.swift"; echo module > "$d/keep/9r/off/A.swift"
-  "$self" list "$d" > "$d/first.txt"
-  check "only unexplained graphs are listed" "$(cut -d' ' -f1,2 "$d/first.txt" | tr '\n' '|')" "7f DIFF|9r EXITDIFF|"
-  check "equal module files hash alike apart from the side's name" "$(grep -c 'on=\([0-9a-f]*\) off=\1$' "$d/first.txt")" 0
-  check "the same run against itself" "$("$self" compare "$d/first.txt" "$d/first.txt" | head -1 | cut -d' ' -f1-6)" "unexplained set: 0 new, 0 gone"
-  echo two > "$d/keep/7f/on.swift"; "$self" list "$d" > "$d/second.txt"
-  check "a changed text under the same seed is new and gone" "$("$self" compare "$d/second.txt" "$d/first.txt" | head -1 | cut -d' ' -f1-6)" "unexplained set: 1 new, 1 gone"
-  echo changed > "$d/keep/9r/on/A.swift"; "$self" list "$d" > "$d/third.txt"
-  check "a changed module file is seen" "$("$self" compare "$d/third.txt" "$d/second.txt" | head -1 | cut -d' ' -f1-6)" "unexplained set: 1 new, 1 gone"
-  printf '7f DIFF 0 0 [none;]\n' > "$d/all.log"; "$self" list "$d" > "$d/fourth.txt"
+  mkdir -p "$d/a/keep/7f" "$d/a/keep/9r" "$d/b/keep/7f" "$d/b/keep/9r"
+  for run in a b; do
+    printf '7f DIFF 0 0 [none;] texts=a,b\n8f SAME 0 0 [none;]\n9r EXITDIFF 0 1 []\n3f KNOWN 0 0 [none;]\n4f ERRSAME 1 1 []\n' > "$d/$run/all.log"
+    echo one > "$d/$run/keep/7f/on.swift"; echo base > "$d/$run/keep/7f/off.swift"
+    echo "$d/$run/w3/g.swift:4:2: error: refused" > "$d/$run/keep/9r/on.err"; : > "$d/$run/keep/9r/off.err"
+    echo "$d/$run/w3/in.csv" > "$d/$run/keep/9r/in.csv"
+    "$self" list "$d/$run" > "$d/$run.txt"
+  done
+  check "only unexplained graphs are listed" "$(cut -d' ' -f1,2 "$d/a.txt" | tr '\n' '|')" "7f DIFF|9r EXITDIFF|"
+  check "two runs into two directories list alike" "$("$self" compare "$d/b.txt" "$d/a.txt" | head -1 | cut -d' ' -f1-6)" "unexplained set: 0 new, 0 gone"
+  check "the two lists are the same bytes" "$(cmp -s "$d/a.txt" "$d/b.txt"; echo $?)" 0
+  echo two > "$d/b/keep/7f/on.swift"; "$self" list "$d/b" > "$d/second.txt"
+  check "a changed text under the same seed is new and gone" "$("$self" compare "$d/second.txt" "$d/a.txt" | head -1 | cut -d' ' -f1-6)" "unexplained set: 1 new, 1 gone"
+  echo "$d/b/w1/g.swift:9:2: error: another" > "$d/b/keep/9r/on.err"; "$self" list "$d/b" > "$d/third.txt"
+  check "a changed error text is seen" "$("$self" compare "$d/third.txt" "$d/second.txt" | head -1 | cut -d' ' -f1-6)" "unexplained set: 1 new, 1 gone"
+  echo "$d/b/w2/g.swift:9:2: error: another" > "$d/b/keep/9r/on.err"; "$self" list "$d/b" > "$d/moved.txt"
+  check "the same error from another worker is the same" "$("$self" compare "$d/moved.txt" "$d/third.txt" | head -1 | cut -d' ' -f1-6)" "unexplained set: 0 new, 0 gone"
+  printf '7f DIFF 0 0 [none;]\n' > "$d/b/all.log"; "$self" list "$d/b" > "$d/fourth.txt"
   check "a graph that left the set is gone" "$("$self" compare "$d/fourth.txt" "$d/third.txt" | head -1 | cut -d' ' -f1-6)" "unexplained set: 0 new, 1 gone"
   check "a graph that joined the set is new" "$("$self" compare "$d/third.txt" "$d/fourth.txt" | head -1 | cut -d' ' -f1-6)" "unexplained set: 1 new, 0 gone"
   check "no standing set" "$("$self" compare "$d/fourth.txt" | cut -d';' -f2)" " no standing set to compare with (GATE_STANDING names one)"
   check "a missing standing set" "$("$self" compare "$d/fourth.txt" "$d/none.txt" | cut -d';' -f2)" " no standing set to compare with (GATE_STANDING names one)"
-  : > "$d/all.log"; "$self" list "$d" > "$d/empty.txt"
+  : > "$d/b/all.log"; "$self" list "$d/b" > "$d/empty.txt"
   check "an empty set" "$("$self" compare "$d/empty.txt" "$d/fourth.txt" | head -1 | cut -d' ' -f1-6)" "unexplained set: 0 new, 1 gone"
   "$self" compare "$d/third.txt" "$d/fourth.txt" >/dev/null; check "a comparison never fails the run" $? 0
   rm -r "$d"
