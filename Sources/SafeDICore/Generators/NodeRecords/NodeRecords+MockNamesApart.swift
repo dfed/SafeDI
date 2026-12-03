@@ -206,9 +206,10 @@ extension NodeRecords {
 						// apart, as the walk reads it (`MockLowering.AliasBinding`): a receive of the label on the rename's type
 						// binds its name again under the label, in the receive's own form, which may be optional.
 						namesRead.wrapperNamesReadByRenames[variant] = wrapper.label
-					} else if let wrapper = visible.wrapperNames[fulfillingProperty.label].flatMap({ Self.lazyWrapperTakenUnderLabel(providingInstanceReadBy: fulfillingProperty, among: $0, insideSendableFunction: requiresSendable) }) {
-						// A public mock takes a lazy wrapper itself as the parameter under its label, which binds no instance, so a
-						// rename of the instance reads it through the wrapper, as the walk reads it (`MockLowering.AliasBinding`).
+					} else if world.mockRootNames.publicMock != nil, let wrapper = visible.wrapperNames[fulfillingProperty.label].flatMap({ Self.lazyWrapperTakenAsParameter(providingInstanceReadBy: fulfillingProperty, among: $0, insideSendableFunction: requiresSendable) }) {
+						// A public mock takes a lazy wrapper itself as a parameter, under its label or a name apart, and binds no
+						// instance of it, so a rename of the instance reads it through the wrapper, as the walk reads it
+						// (`MockLowering.AliasBinding`).
 						namesRead.wrapperNamesReadByRenames[variant] = wrapper.label
 					}
 				}
@@ -402,15 +403,15 @@ extension NodeRecords {
 	/// The lazy wrapper among `names`, the names apart of one label by type, whose instance a receive of `property` by value
 	/// reads, in the order the walk looks it up (`MockLowering.lazyWrapperTypeNames(insideSendableFunction:)`), and `nil`
 	/// where none is named apart.
-	/// The lazy wrapper of `property`'s instance, optional or not, that `mock()` binds under `property`'s own label, as a
-	/// public mock takes it (`MockLowering.RootSignature`'s wrappers taken as parameters), among `names`, the wrappers of
-	/// the label by type; `nil` where the label names a value, as an internal mock's does.
-	private static func lazyWrapperTakenUnderLabel(providingInstanceReadBy property: Property, among names: [TypeDescription: String], insideSendableFunction: Bool) -> Property? {
+	/// The lazy wrapper of `property`'s instance, optional or not, among `names`, the wrappers of `property`'s label a public
+	/// mock takes as parameters by type (`MockLowering.RootSignature`'s wrappers taken as parameters), under the name it
+	/// takes it by.
+	private static func lazyWrapperTakenAsParameter(providingInstanceReadBy property: Property, among names: [TypeDescription: String], insideSendableFunction: Bool) -> Property? {
 		let instanceType = property.typeDescription.unwrapped
 		return MockLowering.lazyWrapperTypeNames(insideSendableFunction: insideSendableFunction)
 			.lazy
 			.map { TypeDescription.simple(name: $0, generics: [instanceType]) }
-			.compactMap { wrapper in (names[wrapper] ?? names[.optional(wrapper)]).flatMap { $0 == property.label ? Property(label: $0, typeDescription: wrapper) : nil } }
+			.compactMap { wrapper in (names[wrapper] ?? names[.optional(wrapper)]).map { Property(label: $0, typeDescription: wrapper) } }
 			.first
 	}
 
