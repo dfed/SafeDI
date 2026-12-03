@@ -295,13 +295,12 @@ struct FillFacts: Sendable {
 			dispatcher.cases.contains { $0.carriesDeferredFields && $0.values?.contains(where: \.isDeferredParameter) == true }
 		}
 		if carriesDeferredFields || !worldMemosByKey.isEmpty {
-			let carriesSendableMemo = callFills.dispatchers.contains { dispatcher in
-				dispatcher.cases.contains { $0.values?.contains { $0.deferral == .deferred(isSendable: true) } == true }
-			}
+			// A case that carries a `@Sendable` deferred field hands it on as the `SendableLazilyInstantiated` the struct holds,
+			// as the tree does, so only a fill that takes a `@Sendable` memo or opens a `@Sendable` function keeps its tree.
 			let takesSendableMemo = worldMemosByKey.values.contains { $0.values.contains { $0.deferral == .deferred(isSendable: true) } }
 			// Walked only for a call that hands a memo, each fill's tree once.
 			let opensSendableFunction = fillPlaces.contains { $0.hole.enumPlace?.isBuiltBySendableBuilder == true || Self.opensSendableFunction(beneath: $0.node, orReadsSendableWrapperOf: labelsHandedAsMemo, in: world) }
-			guard !carriesSendableMemo, !takesSendableMemo, !opensSendableFunction else {
+			guard !takesSendableMemo, !opensSendableFunction else {
 				return .refused(.fillHandedSendableMemo)
 			}
 		}
@@ -868,29 +867,12 @@ extension NodeRecords {
 			case let .success(records):
 				// A fill of an instantiator whose inner seams it calls with the forwarded value binds them first, which no record
 				// spells yet.
-				// Nor does one hand a builder no fill reaches the levels built from a builder that returns `nil` (`LevelsWithoutScope`).
-				records.fills.contains(where: \.signature.callsInnerScopesWithForwardedValue) || passesNilLevels(declaration, in: world) ? [.fill] : []
+				records.fills.contains(where: \.signature.callsInnerScopesWithForwardedValue) ? [.fill] : []
 			case let .failure(refusal):
 				[refusal]
 			}
 		} else {
 			[.fill]
-		}
-	}
-
-	/// Whether `call`, a seam call that fills a place, passes a builder that reaches no place it fills and builds a value only
-	/// if available, which the tree hands the levels built from a builder that returns `nil`
-	/// (`ScopeGenerator.LevelsWithoutScope`, `Scope`'s `builderCallArguments(fillNames:)`).
-	static func passesNilLevels(_ call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordRouteFacts & NodeRecordFillFacts) -> Bool {
-		let scope = world.scope(of: call)
-		guard let calledBuilders = scope.calledBuilders else { return false }
-		var filledSites = Set<SeamSignature.Hole.Site>()
-		for case let .fill(hole, _, _) in scope.holeArguments {
-			filledSites.insert(hole.site)
-		}
-		let filledSiteNumbers = calledBuilders.siteNumbers(of: filledSites)
-		return calledBuilders.builders.contains { builder in
-			builder.enumKey.holeType.builtType.isOptional && !calledBuilders.reaches(anyOf: filledSiteNumbers, from: builder.enumKey, onRoutesOf: nil)
 		}
 	}
 
