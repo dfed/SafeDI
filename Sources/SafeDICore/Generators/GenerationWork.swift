@@ -54,6 +54,16 @@ public struct GenerationWork: Sendable {
 		/// Finding the dispatchers of a filled call for its node records (`FillDispatchers.of`): one element each time,
 		/// which a call's records ask once, naming what they found (`FillDispatchers.named(by:)`).
 		case findingDispatchersOfAFilledCall
+		/// Mapping each variant of a world to its first caller for the sources of its fills' caller reads
+		/// (`FillCallerSources.init(world:seamTree:)`): one element per variant each time. A world makes them once for all of
+		/// its filled calls (`FilledCallRecordsMemo`), so the step grows with the variants, never with the variants times the calls.
+		case findingCallersOfVariants
+		/// Counting the routes to each declaration of a world (`FillFacts.routeCounts(in:)`): one element per variant each time.
+		/// A world counts them once for all of its filled calls' claims (`FilledCallRecordsMemo.routeCount(of:in:)`).
+		case countingRoutesOfDeclarations
+		/// Finding the first variant of each declaration of a world, which a filled call's records are made on
+		/// (`FilledCallRecordsMemo`): one element per variant each time, once per world.
+		case findingFirstVariantsOfDeclarations
 		/// Making the node records of a filled call (`FilledCallRecords.of`, `PublicMockFilledCallRecords.of`): one element
 		/// each time.
 		case makingRecordsOfAFilledCall
@@ -234,6 +244,10 @@ public struct GenerationWork: Sendable {
 		/// (`DeclarationsAnsweringReads`, where `DependencyTreeGenerator.worldAnswers(of:boundProperties:instancesReadThroughWrapperParameters:)`
 		/// asks it): each declaration the check scans, and each variant it visits.
 		case findingMockSendableCapture
+		/// Finding the nodes that read the locals of a `@Sendable` `@autoclosure` extraction in an internal mock's world
+		/// (`NodeRecords.checkSendableAutoclosureExtractions(in:slots:)`): each node beneath a starting node that the pass
+		/// visits, once per world.
+		case findingSendableAutoclosureExtractionNodes
 		/// Promoting a mock root's received dependencies and checking its promoted scope
 		/// (`DependencyTreeGenerator.promoteMockRootScope`): each scope each walk of the mock root's tree visits there (the
 		/// order of the promoted children, the forwarded-property check, the hand-written mocks' parameters and

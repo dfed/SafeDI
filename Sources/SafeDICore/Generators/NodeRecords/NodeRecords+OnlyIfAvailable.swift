@@ -176,6 +176,8 @@ struct OnlyIfAvailableAnswers: Sendable {
 		// those whose calls see it (`false`) (`isHidden(atOneCallOf:_:)`).
 		var callersByHiddenByVariant = [[String: [Bool: Set<VariantID>]]](repeating: [:], count: world.isMockWorld ? world.variantCount : 0)
 		var variantsToVisit = [world.rootVariant]
+		// The records of the world's filled calls, each made once, with what every call reads made once for the world.
+		var filledCalls = FilledCallRecordsMemo(seamTree: seamTree)
 		while let variant = variantsToVisit.popLast() {
 			let declaration = world.declaration(of: variant)
 			// A rename or a hole is a leaf of the scope that declares it, which reads for it (below).
@@ -217,7 +219,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 			let positionByEdgeIndex = world.edgeFacts(from: declaration).map(\.buildPosition)
 			// The records of a filled seam call, made once for the call rather than once for each fill it builds. A call of a
 			// public mock has records of another kind (`PublicMockFilledCallRecords`), which a seam call's never make.
-			let filledCallRecords: FilledCallRecords? = if NodeRecordsObservation.recordsFilledCalls, world.construction(of: declaration) == .seamCall, calls.contains(where: { world.construction(of: world.declaration(of: $0)) == .fill }), case let .success(records) = world.filledCallRecords(of: declaration, seamTree: seamTree) {
+			let filledCallRecords: FilledCallRecords? = if NodeRecordsObservation.recordsFilledCalls, world.construction(of: declaration) == .seamCall, calls.contains(where: { world.construction(of: world.declaration(of: $0)) == .fill }), case let .success(records) = filledCalls.records(of: declaration, in: world) {
 				records
 			} else {
 				nil

@@ -1204,9 +1204,10 @@ extension DependencyTreeGenerator {
 		/// reach one.
 		var scopesLeftToWalk = Set<ObjectIdentifier>()
 		/// Whether a scope's received properties are completed by component before any walk, and what is told of each
-		/// scope whose received properties are collected: both the tests', read once per cache. A copy that collects for a
-		/// test's comparison alone tells nothing (`promotionRecordFacts(of:in:erasedToConcreteTypeMap:emittingModule:receivedPropertiesCache:)`),
-		/// so the collections a test counts are generation's.
+		/// scope whose received properties are collected: both the tests', read once per cache. The cache the promotion facts
+		/// fold their records with, made afresh beside validation's, tells nothing
+		/// (`promotionRecordFacts(of:in:erasedToConcreteTypeMap:emittingModule:receivedPropertiesCache:)`), so the collections
+		/// a test counts are validation's.
 		let completesByComponent = ValidationWalkObservation.completesReceivedPropertiesByComponent
 		var observer = ValidationWalkObservation.observer
 	}
@@ -1226,10 +1227,10 @@ extension DependencyTreeGenerator {
 	/// - Returns: The subtree's received properties. Its `requiredAliasFulfillingProperties` mirror
 	///   ScopeGenerator's.
 	static func collectReceivedProperties(
-		from scope: Scope,
+		from scope: some ReceivedPropertiesNode,
 		cache: inout ReceivedPropertiesCache,
 	) -> ReceivedProperties {
-		if let complete = cache.complete[ObjectIdentifier(scope)] {
+		if let complete = cache.complete[scope.nodeIdentifier] {
 			return complete
 		} else {
 			if cache.completesByComponent {
@@ -1257,26 +1258,20 @@ extension DependencyTreeGenerator {
 	/// required. Where the passes end with one required, which trees of the cycle require its fulfilling property
 	/// depends on the scope a walk enters first: the passes' results are dropped, and the cycle, and every scope whose
 	/// tree reaches it, is left to the walk (`ReceivedPropertiesCache.scopesLeftToWalk`).
-	private static func completeReceivedPropertiesByComponent(
-		from rootScope: Scope,
+	private static func completeReceivedPropertiesByComponent<Node: ReceivedPropertiesNode>(
+		from rootScope: Node,
 		cache: inout ReceivedPropertiesCache,
 	) {
-		guard !cache.scopesLeftToWalk.contains(ObjectIdentifier(rootScope)) else { return }
-		struct Visit {
-			let walk: UnfinishedReceivedPropertiesWalk
-			let successors: [Scope]
-			var nextSuccessorIndex = 0
-			var lowestReachedIndex: Int
-			var reachesScopeLeftToWalk = false
-		}
+		guard !cache.scopesLeftToWalk.contains(rootScope.nodeIdentifier) else { return }
+		typealias Visit = ReceivedPropertiesComponentVisit<Node>
 		var visits = [Visit]()
 		var visitIndexByScope = [ObjectIdentifier: Int]()
 		// The visits whose component is not complete yet, and those whose successors are not all visited yet.
 		var openComponentVisitIndices = [Int]()
 		var unfinishedVisitIndices = [Int]()
-		func visit(_ scope: Scope) {
+		func visit(_ scope: Node) {
 			let walk = UnfinishedReceivedPropertiesWalk(scope: scope, walkDepth: 0, walksSeamCallFills: cache.walksSeamCallFills)
-			visitIndexByScope[ObjectIdentifier(scope)] = visits.count
+			visitIndexByScope[scope.nodeIdentifier] = visits.count
 			openComponentVisitIndices.append(visits.count)
 			unfinishedVisitIndices.append(visits.count)
 			visits.append(Visit(walk: walk, successors: walk.scopesWalked, lowestReachedIndex: visits.count))
@@ -1286,7 +1281,7 @@ extension DependencyTreeGenerator {
 			if visits[visitIndex].nextSuccessorIndex < visits[visitIndex].successors.count {
 				let successor = visits[visitIndex].successors[visits[visitIndex].nextSuccessorIndex]
 				visits[visitIndex].nextSuccessorIndex += 1
-				let successorID = ObjectIdentifier(successor)
+				let successorID = successor.nodeIdentifier
 				if cache.complete[successorID] != nil {
 					continue
 				} else if cache.scopesLeftToWalk.contains(successorID) {
@@ -1321,7 +1316,7 @@ extension DependencyTreeGenerator {
 					if componentVisit.reachesScopeLeftToWalk {
 						isLeftToWalk = true
 					}
-					for successor in componentVisit.successors where cache.scopesLeftToWalk.contains(ObjectIdentifier(successor)) {
+					for successor in componentVisit.successors where cache.scopesLeftToWalk.contains(successor.nodeIdentifier) {
 						isLeftToWalk = true
 					}
 				}
@@ -1347,7 +1342,7 @@ extension DependencyTreeGenerator {
 				if isLeftToWalk {
 					// What the passes completed of a cycle whose own alias a receiver requires is no walk's result.
 					for componentVisitIndex in componentVisitIndices {
-						let scopeID = ObjectIdentifier(visits[componentVisitIndex].walk.scope)
+						let scopeID = visits[componentVisitIndex].walk.scope.nodeIdentifier
 						cache.complete[scopeID] = nil
 						cache.scopesLeftToWalk.insert(scopeID)
 					}
@@ -1356,14 +1351,23 @@ extension DependencyTreeGenerator {
 		}
 	}
 
+	/// One node's visit in `completeReceivedPropertiesByComponent(from:cache:)`'s search for the components of a tree.
+	private struct ReceivedPropertiesComponentVisit<Node: ReceivedPropertiesNode> {
+		let walk: UnfinishedReceivedPropertiesWalk<Node>
+		let successors: [Node]
+		var nextSuccessorIndex = 0
+		var lowestReachedIndex: Int
+		var reachesScopeLeftToWalk = false
+	}
+
 	/// Walks the tree `scope` creates, children before the scopes that create them, and the trees of the fills a call of
 	/// another module's public mock passes after its children, with a stack of the scopes whose walk is unfinished, since
 	/// a tree can be as deep as the module has types.
-	private static func walkReceivedProperties(
-		from scope: Scope,
+	private static func walkReceivedProperties<Node: ReceivedPropertiesNode>(
+		from scope: Node,
 		cache: inout ReceivedPropertiesCache,
 	) -> WalkedReceivedProperties {
-		var walks: [UnfinishedReceivedPropertiesWalk]
+		var walks: [UnfinishedReceivedPropertiesWalk<Node>]
 		switch startWalkingReceivedProperties(from: scope, cache: &cache) {
 		case let .walked(walkedReceivedProperties):
 			return walkedReceivedProperties
@@ -1372,17 +1376,15 @@ extension DependencyTreeGenerator {
 		}
 		while true {
 			let walkIndex = walks.count - 1
-			let nextPropertyIndex = walks[walkIndex].nextPropertyIndex
-			if nextPropertyIndex < walks[walkIndex].propertiesToGenerate.count {
-				walks[walkIndex].nextPropertyIndex += 1
+			let nextChildIndex = walks[walkIndex].nextChildIndex
+			if nextChildIndex < walks[walkIndex].builtChildren.count {
+				walks[walkIndex].nextChildIndex += 1
 				// Aliases are handled in `UnfinishedReceivedPropertiesWalk.finished(cache:)`'s own-dependency loop.
-				if case let .instantiated(_, childScope, _) = walks[walkIndex].propertiesToGenerate[nextPropertyIndex] {
-					switch startWalkingReceivedProperties(from: childScope, cache: &cache) {
-					case let .walked(walkedChild):
-						walks[walkIndex].record(walkedChild)
-					case let .unfinished(childWalk):
-						walks.append(childWalk)
-					}
+				switch startWalkingReceivedProperties(from: walks[walkIndex].builtChildren[nextChildIndex], cache: &cache) {
+				case let .walked(walkedChild):
+					walks[walkIndex].record(walkedChild)
+				case let .unfinished(childWalk):
+					walks.append(childWalk)
 				}
 			} else if walks[walkIndex].nextFillIndex < walks[walkIndex].fills.count {
 				let fillScope = walks[walkIndex].fills[walks[walkIndex].nextFillIndex].scope
@@ -1407,16 +1409,16 @@ extension DependencyTreeGenerator {
 
 	/// How a walk of a scope's received properties starts: with a result it needs no walk for, or with a walk
 	/// of the scope's tree.
-	private enum ReceivedPropertiesWalkStart {
+	private enum ReceivedPropertiesWalkStart<Node: ReceivedPropertiesNode> {
 		case walked(WalkedReceivedProperties)
-		case unfinished(UnfinishedReceivedPropertiesWalk)
+		case unfinished(UnfinishedReceivedPropertiesWalk<Node>)
 	}
 
-	private static func startWalkingReceivedProperties(
-		from scope: Scope,
+	private static func startWalkingReceivedProperties<Node: ReceivedPropertiesNode>(
+		from scope: Node,
 		cache: inout ReceivedPropertiesCache,
-	) -> ReceivedPropertiesWalkStart {
-		let id = ObjectIdentifier(scope)
+	) -> ReceivedPropertiesWalkStart<Node> {
+		let id = scope.nodeIdentifier
 		if let complete = cache.complete[id] {
 			return .walked(WalkedReceivedProperties(receivedProperties: complete, unfinishedWalkDepthsReentered: []))
 		} else if let unfinishedWalkDepth = cache.unfinishedWalkDepths[id] {
@@ -1436,43 +1438,31 @@ extension DependencyTreeGenerator {
 
 	/// A scope whose received properties `walkReceivedProperties` is collecting, with what it has collected from
 	/// the trees of the children walked so far.
-	private struct UnfinishedReceivedPropertiesWalk {
-		init(scope: Scope, walkDepth: Int, walksSeamCallFills: Bool) {
+	private struct UnfinishedReceivedPropertiesWalk<Node: ReceivedPropertiesNode> {
+		init(scope: Node, walkDepth: Int, walksSeamCallFills: Bool) {
 			self.scope = scope
 			self.walkDepth = walkDepth
-			propertiesToGenerate = scope.propertiesToGenerate
-			declarations = ScopeDeclarations(scope: scope)
-			// A seam call's fills, in a production tree, call no public mock, so only a public mock call's are walked, unless the
-			// walk asks what a seam's fill receives (`ReceivedPropertiesCache.walksSeamCallFills`). It hands a fill no memo a
-			// route on a carried route hands it (`ScopeGenerator.FillDispatcher.memosHanded(toFills:ofPublicMockCall:labelsReadOnlyAsPlaceField:readingSendableWrapper:among:)`),
-			// which the tree decides from the call's dispatchers as it builds the fills, after this walk, and which the
-			// per-type facts pass (`FillsOfCall.structBindings(receivedByFillTarget:)`): a fill that takes one binds the place's
-			// field here, which a seam's fill's `optionalLazilyInstantiatedLabels` alone reads.
-			var fills = [(scope: Scope, fieldForms: Set<Property>)]()
-			if scope.publicMockCall != nil || walksSeamCallFills && scope.seamCall != nil {
-				let innerScopeReaders = scope.calledBuilders.map { InnerScopeReaders(enumsByKey: $0.enumsByKey) }
-				for case let .fill(hole, fillScope) in scope.holeArguments {
-					fills.append((fillScope, ScopeGenerator.structBindings(ofFillOf: hole, passedByPublicMockCall: scope.publicMockCall != nil, labelsSomeInnerRouteLacks: innerScopeReaders?.labelsSomeInnerRouteLacks(of: hole) ?? []).hiddenFromCaller))
-				}
-			}
-			self.fills = fills
+			builtChildren = scope.builtChildren
+			declarations = scope.receivedPropertiesDeclarations
+			fills = scope.fills(walksSeamCallFills: walksSeamCallFills)
 		}
 
-		let scope: Scope
+		let scope: Node
 		let walkDepth: Int
-		let propertiesToGenerate: [Scope.PropertyToGenerate]
-		/// The index in `propertiesToGenerate` of the next property whose tree to walk.
-		var nextPropertyIndex = 0
+		/// The node of each child the node instantiates, in the order of its properties.
+		let builtChildren: [Node]
+		/// The index in `builtChildren` of the next child whose tree to walk.
+		var nextChildIndex = 0
 		/// The fills of the builders this scope's call of another module's public mock fills, each with the properties
 		/// it declares (`ScopeGenerator.fieldForms(of:)`), whose trees are walked after every child's.
-		let fills: [(scope: Scope, fieldForms: Set<Property>)]
+		let fills: [(scope: Node, fieldForms: Set<Property>)]
 		/// The index in `fills` of the next fill whose tree to walk.
 		var nextFillIndex = 0
 
 		/// The scopes whose trees the walk walks from this one, in its order: each instantiated child's, then each
 		/// fill's.
-		var scopesWalked: [Scope] {
-			propertiesToGenerate.compactMap(\.builtScope) + fills.map(\.scope)
+		var scopesWalked: [Node] {
+			builtChildren + fills.map(\.scope)
 		}
 
 		/// Completes this scope's received properties in `cache` from the complete ones of the scopes walked from it,
@@ -1482,21 +1472,21 @@ extension DependencyTreeGenerator {
 		///   requires an `onlyIfAvailable` alias the scope declares.
 		func completing(in cache: inout ReceivedPropertiesCache) -> (changed: Bool, requiresOwnOnlyIfAvailableAlias: Bool) {
 			var walk = self
-			func record(_ scope: Scope) {
+			func record(_ scope: Node) {
 				walk.record(WalkedReceivedProperties(
-					receivedProperties: cache.complete[ObjectIdentifier(scope)]
+					receivedProperties: cache.complete[scope.nodeIdentifier]
 						?? ReceivedProperties(received: [], onlyIfAvailable: [], requiredAliasFulfillingProperties: [], passedByPublicMockCalls: [], builtWhenNilByPublicMockCalls: []),
 					unfinishedWalkDepthsReentered: [],
 				))
 			}
-			for childScope in propertiesToGenerate.compactMap(\.builtScope) {
+			for childScope in builtChildren {
 				record(childScope)
 			}
 			for fillIndex in fills.indices {
 				walk.nextFillIndex = fillIndex + 1
 				record(fills[fillIndex].scope)
 			}
-			let previous = cache.complete[ObjectIdentifier(scope)]
+			let previous = cache.complete[scope.nodeIdentifier]
 			let completed = walk.finished(cache: &cache).receivedProperties
 			return (
 				changed: previous.map { !$0.isSpelled(as: completed) } ?? true,
@@ -1661,7 +1651,7 @@ extension DependencyTreeGenerator {
 				childRequiredAliasFulfillingProperties: childRequiredAliasFulfillingProperties,
 			)
 
-			let id = ObjectIdentifier(scope)
+			let id = scope.nodeIdentifier
 			cache.observer?(.collectedReceivedPropertiesOfScope)
 			cache.unfinishedWalkDepths[id] = nil
 			if !cache.incomplete.isEmpty {
