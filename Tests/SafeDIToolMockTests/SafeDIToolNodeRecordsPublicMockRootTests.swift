@@ -510,58 +510,162 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsWalksBody_whenPublicMocksPromotedChildIsBuiltByAnotherParentToo() async throws {
-		// `Page` builds `token` too, which is the declaration the root promotes, so a record reading the value `mock()` takes
-		// would read it inside `Page` as well; the root keeps the walk's body.
-		let fixture = [
-			"""
-			@Instantiable(generateMock: .public)
-			public struct Holder: Instantiable {
-			    public init(child: Child, pageBuilder: Instantiator<Page>) {
-			        self.child = child
-			        self.pageBuilder = pageBuilder
-			    }
-
-			    @Instantiated let child: Child
-			    @Instantiated let pageBuilder: Instantiator<Page>
-			}
-			""",
-			"""
-			@Instantiable
-			public struct Child: Instantiable {
-			    public init(token: Token) {
-			        self.token = token
-			    }
-
-			    @Received let token: Token
-			}
-			""",
-			"""
-			@Instantiable
-			public struct Page: Instantiable {
-			    public init(token: Token, child: Child) {
-			        self.token = token
-			        self.child = child
-			    }
-
-			    @Instantiated let token: Token
-			    @Instantiated let child: Child
-			}
-			""",
-			"""
-			@Instantiable
-			public struct Token: Instantiable {
-			    public init() {}
-			}
-			""",
-		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+	mutating func mock_readsPassedValueOnlyWhereRootBuildsIt_whenPublicMocksPromotedChildIsBuiltByAnotherParentToo() async throws {
+		// `Page` builds `token` too, which is the declaration the root promotes: only the root's place reads the value
+		// `mock()` takes, and `Page` builds its own, as the walk does.
+		let fixture = Self.promotedChildBuiltByAnotherParentFixture
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		#expect(output.mockFiles == walkOutput.mockFiles)
-		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["publicMockForm false"])
+		#expect(output.mockFiles["Holder+SafeDIMock.swift"] == generatedFileHeader + """
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Holder {
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            token: __safeDI_Token_MockConfiguration = .init(),
+		            child: ((Token) -> Child)? = nil,
+		            pageBuilder: __safeDI_Page_MockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                token: token,
+		                child: child,
+		                pageBuilder: pageBuilder
+		            )
+		        }
+
+		        public var token: __safeDI_Token_MockConfiguration { __safeDI_storage.token }
+		        public var child: ((Token) -> Child)? { __safeDI_storage.child }
+		        public var pageBuilder: __safeDI_Page_MockConfiguration { __safeDI_storage.pageBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                token: __safeDI_Token_MockConfiguration,
+		                child: ((Token) -> Child)?,
+		                pageBuilder: __safeDI_Page_MockConfiguration
+		            ) {
+		                self.token = token
+		                self.child = child
+		                self.pageBuilder = pageBuilder
+		            }
+
+		            let token: __safeDI_Token_MockConfiguration
+		            let child: ((Token) -> Child)?
+		            let pageBuilder: __safeDI_Page_MockConfiguration
+		        }
+		    }
+
+		    public static func mock(
+		        token: Token? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Holder {
+		        Holder.__safeDI_mock(token: token, safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        token: Token? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Holder {
+		        func __safeDI_token(safeDIOverrides: __safeDI_Token_MockConfiguration) -> Token {
+		            return Token.__safeDI_init(marker: safeDIOverrides.marker, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        let token: Token = if let token { token } else { __safeDI_token(safeDIOverrides: safeDIOverrides.token) }
+		        let child = if let safeDIBuilder = safeDIOverrides.child { safeDIBuilder(token) } else { Child(token: token) }
+		        func __safeDI_pageBuilder(safeDIOverrides: __safeDI_Page_MockConfiguration) -> Page {
+		            let token: Token = __safeDI_token(safeDIOverrides: safeDIOverrides.token)
+		            let child = if let safeDIBuilder = safeDIOverrides.child { safeDIBuilder(token) } else { Child(token: token) }
+		            return Page.__safeDI_init(token: token, child: child, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        let pageBuilder = Instantiator<Page> {
+		            __safeDI_pageBuilder(safeDIOverrides: safeDIOverrides.pageBuilder)
+		        }
+		        return Holder(child: child, pageBuilder: pageBuilder)
+		    }
+		}
+
+		extension Holder {
+		    public enum __safeDI_Holder_mock_C51D6EADDA480E49 {}
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["Holder+SafeDIMock.swift"] ?? "")")
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Holder.mock()"),
+				DifferentialValueProbe(name: "passed", expression: "Holder.mock(token: Token(marker: \"passed\"))"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		#expect(comparison.featureDescription.contains("\"passed\""), "\(comparison.featureDescription)")
 	}
+
+	private static let promotedChildBuiltByAnotherParentFixture = [
+		"Holder.swift": """
+		import SafeDI
+
+		@Instantiable(generateMock: .public)
+		public struct Holder: Instantiable {
+		    public init(child: Child, pageBuilder: Instantiator<Page>) {
+		        self.child = child
+		        self.pageBuilder = pageBuilder
+		    }
+
+		    @Instantiated let child: Child
+		    @Instantiated let pageBuilder: Instantiator<Page>
+		}
+		""",
+		"Child.swift": """
+		import SafeDI
+
+		@Instantiable
+		public struct Child: Instantiable {
+		    public init(token: Token) {
+		        self.token = token
+		    }
+
+		    @Received let token: Token
+		}
+		""",
+		"Page.swift": """
+		import SafeDI
+
+		@Instantiable
+		public struct Page: Instantiable {
+		    public init(token: Token, child: Child) {
+		        self.token = token
+		        self.child = child
+		    }
+
+		    @Instantiated let token: Token
+		    @Instantiated let child: Child
+		}
+		""",
+		"Token.swift": """
+		import SafeDI
+
+		@Instantiable
+		public final class Token: Instantiable {
+		    public init(marker: String = "built") {
+		        self.marker = marker
+		    }
+
+		    let marker: String
+		}
+		""",
+	]
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -634,10 +738,10 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsWalksBody_whenRootPromotesLazilyInstantiatedChildItNamesApart() async throws {
+	mutating func mock_laysOutAsTheWalkWritesIt_whenRootPromotesLazilyInstantiatedChildItNamesApart() async throws {
 		// `Feed` receives `formSession` as a `LazilyInstantiated<FormSession>` and `Mark` receives a `FormMark` under the same
-		// label, both of which the root promotes: the root binds the wrapper apart (`formSession_FormSession`), while `mock()`
-		// takes it as `formSession`, which `Reader`'s rename of the value would read, so the root keeps the walk's body.
+		// label, both of which the root promotes: the root binds the wrapper apart (`formSession_FormSession`) from the
+		// wrapper `mock()` takes under that name, which `Reader`'s rename of the value reads, as the walk's does.
 		let fixture = [
 			"""
 			@Instantiable(generateMock: .public)
@@ -701,7 +805,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 		#expect(output.mockFiles == walkOutput.mockFiles)
-		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["publicMockForm false"])
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
 	}
 
 	@Test

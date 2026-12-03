@@ -67,6 +67,9 @@ extension TypeKeyLayout {
 				// as any place built by its function is, but no declaration of its label (`declareChildren`) and no call of its
 				// function.
 				guard !built.declaresOnlyItsFunction || built.hasFunction else { return false }
+				if let name = built.promotedWrapperParameterName {
+					promotedParameterByCall[[body, position]] = name
+				}
 				if built.hasFunction {
 					guard case let (domain, statementsOfBuilt)? = domainAndStatements(of: built) else { return false }
 					let isInSendableFamily = built.isSendable || bodies[body].isInSendableFamily

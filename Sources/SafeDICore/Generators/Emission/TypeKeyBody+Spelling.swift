@@ -374,7 +374,8 @@ extension TypeKeyLayout {
 			// that argument; one of a place built in line is not spelled, so its body is not laid out.
 			guard let value = spelledConstruction(of: record, call: call, argumentValues: argumentValues, argumentValuesAsRead: { _ in nil }, erasingKeptCallTo: record.property.typeDescription.unwrapped, inClass: owner, before: index) else { return nil }
 			let leadingLine = record.target.leadingLine.map { "\($0)\n" } ?? ""
-			return "\(leadingLine)\(declaration.spelled) = \(value)\(record.lineEnd)"
+			// A constant a public mock's root promotes is read from `mock()`'s parameter first.
+			return "\(leadingLine)\(declaration.spelled) = \(record.promotedWrapperParameterName.map { ScopeGenerator.passing($0, orBuilding: value) } ?? value)\(record.lineEnd)"
 		case let .built(child):
 			guard let record = bodies[child].record else { return nil }
 			// A place that declares only its function binds nothing: a later statement hands its wrapper the function.
@@ -382,7 +383,7 @@ extension TypeKeyLayout {
 			guard !record.returnsInsteadOfBindingItsWrapper else {
 				return spelledReturnInsteadOfWrapper(calling: classByBody[child], record: record, inClass: owner, at: index)
 			}
-			return spelledCall(of: classByBody[child], binding: record.property, readingPromotedWrapper: record.promotedWrapperParameterName, isErased: callErases(record.isErased, theFunctionOf: child), isExtension: record.isExtension, inClass: owner, at: index)
+			return spelledCall(of: classByBody[child], binding: record.property, readingPromotedWrapper: promotedParameterByCall[[owner == 0 ? 0 : membersByClass[owner][0], index]], isErased: callErases(record.isErased, theFunctionOf: child), isExtension: record.isExtension, inClass: owner, at: index)
 		case let .closer(record, target):
 			return spelledCall(of: classByBody[target], binding: record.property, rebindingRenameAs: record.rebindsRenameAs, isErased: callErases(record.isErased, theFunctionOf: target), isExtension: record.isExtension, inClass: owner, at: index)
 		case let .alias(record):

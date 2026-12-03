@@ -1651,6 +1651,12 @@ struct NodeRecords: Sendable {
 						placeOnPath = Self.passingNil(toLabels: labelsPassedNil, in: placeOnPath)
 						record = Self.passingNil(toLabels: labelsPassedNil, in: record)
 					}
+					// A child a public mock's root promotes reads the value `mock()` takes only where the root builds it: another
+					// parent builds its own, as the walk does.
+					if world.declaration(of: variant) != world.rootDeclaration, case let .built(built) = record, built.promotedWrapperParameterName != nil {
+						placeOnPath = Self.withoutPromotedParameter(placeOnPath)
+						record = Self.withoutPromotedParameter(record)
+					}
 					let place = enteredSlots != nil || world.isMockWorld ? Self.mockPlace(placeOnPath, record: record, of: world.declaration(of: callee), builtBy: world.declaration(of: variant), in: world, slots: enteredSlots) : placeOnPath
 					children.append(.indented(place, by: indentation))
 					childPlaces.append((world.declaration(of: callee), place))
@@ -2478,6 +2484,19 @@ extension NodeRecords {
 			labels.insert(world.text(ofLabel: world.read(read).label))
 		}
 		return labels
+	}
+
+	/// `place`, whose record reads no value `mock()` takes for it (`BuiltPlaceRecord.promotedWrapperParameterName`).
+	static func withoutPromotedParameter(_ place: GeneratedCode) -> GeneratedCode {
+		guard case let .place(plan) = place.node else { return place }
+		return .place(plan.with(record: withoutPromotedParameter(plan.record)))
+	}
+
+	/// `record`, which reads no value `mock()` takes for it.
+	static func withoutPromotedParameter(_ record: PlaceRecord?) -> PlaceRecord? {
+		guard case var .built(built) = record else { return record }
+		built.promotedWrapperParameterName = nil
+		return .built(built)
 	}
 
 	/// `place`, whose call passes `nil` for each of `labels` (`passingNil(toLabels:in:)` of its record).

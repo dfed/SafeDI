@@ -514,6 +514,10 @@ struct TypeKeyLayout {
 	/// The labels the call at each edge passes `nil` though a declaration of each is visible there
 	/// (`BuiltPlaceRecord.labelsCallPassesNil`), by `[parent, position]`.
 	var labelsPassedNilByCall = [[Int]: Set<String>]()
+	/// The parameter of a public mock's `mock()` each binding of a place's function reads first
+	/// (`BuiltPlaceRecord.promotedWrapperParameterName`), by `[parent, position]`: only the place the root builds reads it,
+	/// while every place of the view calls one function.
+	var promotedParameterByCall = [[Int]: String]()
 	/// The declaration each label a view reads outside it resolves to at each of its places, keyed by the body and index of
 	/// the place's statement: what the walk looked up for the view's key, which `resolution(of:atPlace:edge:)` reads rather
 	/// than walking up again.

@@ -69,7 +69,10 @@ extension NodeRecords {
 		for declaration in 0..<DeclarationID(world.declarationCount) where declaration != world.rootDeclaration {
 			let kind = world.kind(of: declaration)
 			let scope = world.scope(of: declaration)
-			let isPromoted = rootChildren.contains(declaration) && world.property(of: declaration).map(publicMock.promotedProperties.contains) == true
+			// A child `mock()` takes on a cycle, or beside a loop of builders, is built again where the cycle closes on it, or
+			// rebound by the loop's rebindings, instead of read from the value `mock()` was passed: cycle and loop answers per
+			// variant are still to come (facts 1 and 4).
+			let isPromotedOnCycleOrBesideLoop = (world.hasLoopOfBuilders || world.isOnCycle(declaration)) && rootChildren.contains(declaration) && world.property(of: declaration).map(publicMock.promotedProperties.contains) == true
 			let isLaidOut = switch kind {
 			case .alias:
 				true
@@ -79,27 +82,13 @@ extension NodeRecords {
 					&& !scope.isUnavailableDependency
 					&& !isSharedBesidePublicMockActorArgument(declaration, in: world)
 					&& (publicMockActorExtractionStart(of: declaration, in: world).map { $0 != declaration || publicMockActorExtractionRefusal(startedBy: $0, in: world) == nil } ?? true)
-					&& (!isPromoted || ((kind == .constant || isPromotedWrapperBoundUnderItsLabel(declaration, in: world)) && world.parents(of: declaration).allSatisfy { $0.parent == world.rootDeclaration }))
+					&& !isPromotedOnCycleOrBesideLoop
 			case .hole:
 				NodeRecordsObservation.laysOutPublicMockPlaces && isPlaceLaidOutAsWalkWritesIt(declaration, in: world)
 			}
 			guard isLaidOut else { return .publicMockForm }
 		}
 		return nil
-	}
-
-	/// Whether `declaration`, a lazy wrapper or an `Instantiator` a public mock's root promotes, is bound under its label:
-	/// `mock()` takes it under that label (`BuiltPlaceRecord.promotedWrapperParameterName`), which a wrapper the root names
-	/// apart from a sibling of its label would leave to the parameter, where a rename beneath reads the label. The walk
-	/// binds no other promoted wrapper as the records spell it (`MockLowering.Walk.promotedWrapperBindingLine`, which erases
-	/// nothing).
-	private static func isPromotedWrapperBoundUnderItsLabel(_ declaration: DeclarationID, in world: some NodeRecordSources) -> Bool {
-		switch world.kind(of: declaration) {
-		case .lazy, .sendableLazy, .instantiator:
-			world.property(of: declaration).map { world.rootLevelNames.nameApart(of: $0) == nil } ?? false
-		case .alias, .hole, .constant, .sendableInstantiator, .erasedInstantiator, .sendableErasedInstantiator:
-			false
-		}
 	}
 
 	/// Whether the records write `declaration`, a place, as the walk writes it: built by value, where the site's text
