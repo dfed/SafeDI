@@ -292,11 +292,12 @@ extension NodeRecords {
 		}
 		if let property = world.property(of: declaration), publicMock.promotedProperties.contains(property), world.edges(from: world.rootDeclaration).contains(declaration) {
 			let parameterName = publicMock.promotedParameterNames[property] ?? record.property.label
-			if property.propertyType.isConstant {
+			if property.propertyType.isConstant && !isConfigured {
 				record.alternatives.insert(publicMockPromotedAlternative(named: parameterName, of: record.property.typeDescription), at: 0)
 			} else {
-				// A promoted lazy wrapper, the only promoted wrapper laid out (`publicMockRootRefusal(in:)`): `mock()` takes the
-				// wrapper, which the binding reads before it wraps the place's function.
+				// A promoted lazy wrapper or `Instantiator`, the only promoted wrappers laid out (`publicMockRootRefusal(in:)`):
+				// `mock()` takes the wrapper, which the binding reads before it wraps the place's function. A configured constant
+				// is built in a function of its own, which the walk calls only where `mock()` was passed no value.
 				record.promotedWrapperParameterName = parameterName
 			}
 		}

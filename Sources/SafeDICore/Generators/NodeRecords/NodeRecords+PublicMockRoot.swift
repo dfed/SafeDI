@@ -79,7 +79,7 @@ extension NodeRecords {
 					&& !scope.isUnavailableDependency
 					&& !isSharedBesidePublicMockActorArgument(declaration, in: world)
 					&& (publicMockActorExtractionStart(of: declaration, in: world).map { $0 != declaration || publicMockActorExtractionRefusal(startedBy: $0, in: world) == nil } ?? true)
-					&& (!isPromoted || ((kind == .constant || isPromotedLazyWrapperBoundUnderItsLabel(declaration, in: world)) && !isOverriddenByConfiguration(declaration, in: world) && world.parents(of: declaration).allSatisfy { $0.parent == world.rootDeclaration }))
+					&& (!isPromoted || ((kind == .constant || isPromotedWrapperBoundUnderItsLabel(declaration, in: world)) && world.parents(of: declaration).allSatisfy { $0.parent == world.rootDeclaration }))
 			case .hole:
 				NodeRecordsObservation.laysOutPublicMockPlaces && isPlaceLaidOutAsWalkWritesIt(declaration, in: world)
 			}
@@ -88,14 +88,16 @@ extension NodeRecords {
 		return nil
 	}
 
-	/// Whether `declaration`, a lazy wrapper a public mock's root promotes, is bound under its label: `mock()` takes it under
-	/// that label (`BuiltPlaceRecord.promotedWrapperParameterName`), which a wrapper the root names apart from a sibling of
-	/// its label would leave to the parameter, where a rename beneath reads the label.
-	private static func isPromotedLazyWrapperBoundUnderItsLabel(_ declaration: DeclarationID, in world: some NodeRecordSources) -> Bool {
+	/// Whether `declaration`, a lazy wrapper or an `Instantiator` a public mock's root promotes, is bound under its label:
+	/// `mock()` takes it under that label (`BuiltPlaceRecord.promotedWrapperParameterName`), which a wrapper the root names
+	/// apart from a sibling of its label would leave to the parameter, where a rename beneath reads the label. The walk
+	/// binds no other promoted wrapper as the records spell it (`MockLowering.Walk.promotedWrapperBindingLine`, which erases
+	/// nothing).
+	private static func isPromotedWrapperBoundUnderItsLabel(_ declaration: DeclarationID, in world: some NodeRecordSources) -> Bool {
 		switch world.kind(of: declaration) {
-		case .lazy, .sendableLazy:
+		case .lazy, .sendableLazy, .instantiator:
 			world.property(of: declaration).map { world.rootLevelNames.nameApart(of: $0) == nil } ?? false
-		case .alias, .hole, .constant, .instantiator, .sendableInstantiator, .erasedInstantiator, .sendableErasedInstantiator:
+		case .alias, .hole, .constant, .sendableInstantiator, .erasedInstantiator, .sendableErasedInstantiator:
 			false
 		}
 	}

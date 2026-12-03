@@ -587,6 +587,7 @@ extension TypeKeyLayout {
 				forwardedArguments: (forwardedArguments + arguments).joined(separator: ", "),
 				onOneLine: onOneLine,
 				declaringRename: rename,
+				readingPromotedWrapper: promotedWrapperParameterName,
 			)
 		case .lazilyInstantiated,
 		     .sendableLazilyInstantiated:
@@ -610,7 +611,9 @@ extension TypeKeyLayout {
 					isExtension: isExtension,
 				),
 			)
-			return "\(declaration.spelled) = \(Expression.call(function: functionName, arguments: arguments.joined(separator: ", ")).erased(to: property.typeDescription.unwrapped, where: isErased).spelled)"
+			let call = Expression.call(function: functionName, arguments: arguments.joined(separator: ", ")).erased(to: property.typeDescription.unwrapped, where: isErased).spelled
+			// A configured constant a public mock's root promotes is read from `mock()`'s parameter first.
+			return "\(declaration.spelled) = \(promotedWrapperParameterName.map { ScopeGenerator.passing($0, orBuilding: call) } ?? call)"
 		}
 	}
 
