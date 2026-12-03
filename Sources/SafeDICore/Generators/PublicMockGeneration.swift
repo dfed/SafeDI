@@ -1526,7 +1526,11 @@ struct PublicMockCall: Sendable {
 	/// only if available and the call passes `nil` for (`ScopeGenerator.publicMockTierOmissions(ofTreeRootedAt:)`).
 	var omitsReceivedParameter: Bool {
 		omittedParameters.contains { parameter in
-			if case .received = parameter.role { true } else { false }
+			if case .received = parameter.role {
+				true
+			} else {
+				false
+			}
 		}
 	}
 
