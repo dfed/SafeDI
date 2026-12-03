@@ -33,11 +33,16 @@ import random, sys
 # wrapper, or in Lib by value; `ShelfHost`, a mock that builds the shelf by value, through an instantiator or lazily,
 # always when the shelf is unmocked, and through a `@Sendable` wrapper whenever the shelf holds `Widget` by value, so
 # that value is built inside a `@Sendable` function in `Widget`'s own module.
+# `s` adds, from a stream of its own, to Lib or App: `Tag`, a leaf whose configuration is its bare builder (now and then
+# with a hand-written mock, now and then reading `token`), held by value or through any wrapper by `EnteredChild`;
+# `EnteredParent` and `EnteredChild`, which open each other (one or both with a parameter that has a default value,
+# which marks the places a mock enters left out); and `EnteredRoot`, a mock that opens both, so the child is entered
+# through the parent with the root's configuration of it left out.
 WRAP_PLAIN = ("Instantiator", "LazilyInstantiated")
 WRAP_SENDABLE = ("SendableInstantiator", "SendableLazilyInstantiated")
 
 
-def gen(seed, reverse=False, mocks=False, wide=False, erased=False, cycle_leaf=False, holder=False, public_rows=False, widget_cells=False):
+def gen(seed, reverse=False, mocks=False, wide=False, erased=False, cycle_leaf=False, holder=False, public_rows=False, widget_cells=False, entered_cells=False):
     r = random.Random(seed ^ 0x47656E33)
     sendable = r.random() < 0.3  # every wrapper `Sendable`, so a place can be in the `@Sendable` family
     wrappers = WRAP_SENDABLE if sendable else WRAP_PLAIN
@@ -48,6 +53,7 @@ def gen(seed, reverse=False, mocks=False, wide=False, erased=False, cycle_leaf=F
     hr = random.Random(seed ^ 0x486F6C64)  # `h` only
     pr = random.Random(seed ^ 0x50756273)  # `p` only
     lr = random.Random(seed ^ 0x4C617A79)  # `l` only
+    sr = random.Random(seed ^ 0x456E7472)  # `s` only
 
     def mocked(chance):
         return mr.random() < (0.7 if mocks else chance)
@@ -346,6 +352,40 @@ def gen(seed, reverse=False, mocks=False, wide=False, erased=False, cycle_leaf=F
                     ("@Instantiated", "widgetShelfBuilder" if "Instantiator" in wrapper else "widgetShelf", f"{wrapper}<WidgetShelf>")]
             cls(module, "ShelfHost", host, attrs="(generateMock: true)")
             drawn.append("shelfHost:" + wrapper)
+    if entered_cells:
+        # A leaf whose configuration is its bare builder (it instantiates nothing), built in a place a mock may enter left
+        # out: `EnteredRoot` opens `EnteredParent` and `EnteredChild`, which open each other, so the child is entered
+        # through the parent, where the root's configuration of the child is left out. #1209 handed such a leaf's override
+        # on as `isLeftOut ? nil : nil` inside a `SendableInstantiator` (LPB's F1, 2026-12-02), and no drawer drew it.
+        module = sr.choice(["Lib", "App"])
+        wrapper = sr.choice(("value",) + WRAP_PLAIN + WRAP_SENDABLE + WRAP_SENDABLE)
+        handwritten = sr.random() < 0.5
+        reads = sr.choice(["none", "none", "token"])
+        params = "token: Token" if reads == "token" else ""
+        lines = ["@Instantiable", "public final class Tag: Instantiable, Sendable {",
+                 f"    public init({params}) {{ {'self.token = token; ' if reads == 'token' else ''}serial = 0 }}",
+                 "    public init(serial: Int) { " + ("self.token = Token(); " if reads == "token" else "") + "self.serial = serial }" if handwritten else "",
+                 "    public let serial: Int"]
+        if reads == "token": lines.append("    @Received let token: Token")
+        if handwritten: lines.append("    public static func mock(" + params + ") -> Tag { Tag(serial: -1) }")
+        modules[module] += [line for line in lines if line] + ["}"]
+        tag = ("@Instantiated", "tag", "Tag") if wrapper == "value" else ("@Instantiated", "tagBuilder" if "Instantiator" in wrapper else "tag", f"{wrapper}<Tag>")
+        mocked = sr.random() < 0.3
+        # A parameter with a default value marks the places a mock enters left out (the walk evaluates the default there),
+        # which is where the override is handed on guarded by `isLeftOut`.
+        defaults = sr.choice(["both", "both", "child", "none"])
+        for name, deps, has_default in (("EnteredParent", [("@Instantiated", "childBuilder", "Instantiator<EnteredChild>")], defaults == "both"),
+                                        ("EnteredChild", [("@Instantiated", "parentBuilder", "Instantiator<EnteredParent>"), tag], defaults != "none")):
+            if reverse: deps = list(reversed(deps))
+            params = ", ".join(f"{l}: {t}" for _, l, t in deps) + (", step: Int = 0" if has_default else "")
+            body = " ".join(f"self.{l} = {l};" for _, l, t in deps) + (" self.step = step;" if has_default else "")
+            modules[module] += ["@Instantiable" + ("(generateMock: true)" if mocked else ""), f"public final class {name}: Instantiable, @unchecked Sendable {{",
+                                f"    public init({params}) {{ {body} }}"] + [f"    {m} let {l}: {t}" for m, l, t in deps] + (["    let step: Int"] if has_default else []) + ["}"]
+        drawn.append("enteredDefaults:" + defaults)
+        root = [("@Instantiated", "parentBuilder", "Instantiator<EnteredParent>"), ("@Instantiated", "childBuilder", "Instantiator<EnteredChild>")]
+        if reads == "token": root.insert(0, ("@Instantiated", "token", "Token"))
+        cls(module, "EnteredRoot", root, attrs="(generateMock: true)")
+        drawn.extend([f"enteredIn:{module}", "enteredTag:" + wrapper, "enteredTagReads:" + reads] + (["enteredTagHandWritten"] if handwritten else []) + (["enteredMocked"] if mocked else []))
     if sendable: drawn.append("sendableWrappers")
     text = []
     for name in ("Lib", "App"):
@@ -356,6 +396,6 @@ def gen(seed, reverse=False, mocks=False, wide=False, erased=False, cycle_leaf=F
 
 if __name__ == "__main__":
     flags = "".join(sys.argv[2:])
-    text, drawn = gen(int(sys.argv[1]), "r" in flags, "m" in flags, "w" in flags, "e" in flags, "c" in flags, "h" in flags, "p" in flags, "l" in flags)
+    text, drawn = gen(int(sys.argv[1]), "r" in flags, "m" in flags, "w" in flags, "e" in flags, "c" in flags, "h" in flags, "p" in flags, "l" in flags, "s" in flags)
     if "d" in flags: print(" ".join(drawn))
     else: print(text, end="")

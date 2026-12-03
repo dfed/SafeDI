@@ -22,11 +22,37 @@ order_module = load("creation_order", os.path.join(here, "creation-order.py"))
 BASE_KINDS = ["mock() with no override", "every field", "override safeDIBuilder", "override defaultStamp", "flat defaultStamp"]
 
 
+HANDOFF = re.compile(r"(?:safeDIOverrides|__safeDI_entered): (__safeDI_entered\.)?")
+WRAPPER = re.compile(r"(?:let \w+ = )?((?:Sendable)?(?:Erased)?Instantiator|(?:Sendable)?LazilyInstantiated)\b")
+
+
+def handoff_forms(directories):
+    """Counts, over the ON side's generated mocks, each call that hands a child its configuration, by the wrapper on the
+    line before (or `value`) and whether it reads an entered place."""
+    forms = {}
+    for directory in directories:
+        keep = os.path.join(os.path.dirname(os.path.abspath(directory)), "k")
+        if not os.path.isdir(keep): continue
+        for graph in sorted(os.listdir(directory)):
+            on = os.path.join(keep, graph, "on")
+            if not os.path.isdir(on): continue
+            for name in sorted(os.listdir(on)):
+                if not name.endswith(".out.swift"): continue
+                lines = open(os.path.join(on, name), errors="replace").read().split("\n")
+                for index, line in enumerate(lines):
+                    if not re.search(r"__safeDI_\w+\((?:[^()]*, )?(?:safeDIOverrides|__safeDI_entered): ", line): continue
+                    wrapper = WRAPPER.match(lines[index - 1].strip()) if index else None
+                    form = (wrapper.group(1) if wrapper else "value") + ("/entered" if "__safeDI_entered" in line.split("(", 1)[1] else "/plain")
+                    forms[form] = forms.get(form, 0) + 1
+    return forms
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--expect", default="", help="override kinds that must be probed, beyond the base kinds")
     parser.add_argument("--stamps", default="serial", help="stamp kinds that must be printed: serial, creation")
     parser.add_argument("--unstamped", action="store_true", help="a run without stamp.py: no defaultStamp kinds expected")
+    parser.add_argument("--forms", default="", help="hand-off forms that must occur in the ON side's generated mocks, as WRAPPER/entered")
     parser.add_argument("directories", nargs="+")
     options = parser.parse_args()
     base = [k for k in BASE_KINDS if not (options.unstamped and "defaultStamp" in k)]
@@ -63,6 +89,14 @@ def main():
                 result = order_module.compare(path)
                 if result: order_flagged.append(f"{graph}: {len(result)} probes, first {result[0][0]}")
     print(f"graphs compared: {graphs}")
+    # How each child's configuration is handed on, read from the ON side's generated mocks (RUN_DIR/k/GRAPH/on, beside
+    # RUN_DIR/v): by the wrapper that builds the child, from an entered place or not. A form no graph generates was never
+    # probed, as `SendableInstantiator/entered` was not when #1209 handed it `isLeftOut ? nil : nil` (LPB, 2026-12-02).
+    forms = handoff_forms(options.directories)
+    for form in sorted(set(forms) | set(f for f in options.forms.split(",") if f)):
+        flag = "   RED: 0 generated" if forms.get(form, 0) == 0 else ""
+        if flag: red.append(f"0 hand-offs of {form}")
+        print(f"{forms.get(form, 0):>8} hand-offs {form}{flag}")
     for stamp in ["serial", "creation"]:
         count = stamp_counts[stamp]
         flag = "   RED: 0 counted" if stamp in stamps and count == 0 else ""
