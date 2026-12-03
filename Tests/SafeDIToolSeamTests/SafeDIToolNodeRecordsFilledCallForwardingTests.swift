@@ -95,6 +95,33 @@ struct SafeDIToolNodeRecordsFilledCallForwardingTests: ~Copyable {
 		#expect(reports.flatMap(\.differences) == [])
 	}
 
+	/// `Root`'s body names the function every wrapper of `screenBuilder` hands apart from `__safeDI_screenBuilder_received`, its
+	/// own child's. A call inside a fill of its seam's call refers to the fill by name too, which the tree's names avoid and
+	/// the records do not collect, so in a world that holds a fill a name moved past what the seam binds keeps the tree.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_keepsRootOnTree_whenWorldHoldingFillNamesLoopMembersReceivedFunctionApart() async throws {
+		let reports = try await reports(of: SafeDIToolSeamBuilderParameterTests.modules(
+			feature: [
+				"public protocol Gadget {}",
+				seamFixtureType(named: "Service", declarations: [], conformances: ", Sendable"),
+				seamFixtureType(named: "Host", isSeam: true, declarations: ["@Forwarded let value: Int", "@Instantiated let part: any Gadget"]),
+			],
+			app: [
+				seamFixtureType(named: "Kid", declarations: ["@Received let service: Service"]),
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultGadget", fulfilling: "Gadget", declarations: ["@Instantiated let kid: Kid"]),
+				seamFixtureType(named: "Session", declarations: []),
+				seamFixtureType(named: "Other", declarations: []),
+				seamFixtureType(named: "Screen", declarations: ["@Received let session: Session", "@Instantiated let stepBuilder: Instantiator<Step>", "@Instantiated let detail: Detail"]),
+				seamFixtureType(named: "Detail", declarations: ["@Received let screenBuilder: Instantiator<Screen>"]),
+				seamFixtureType(named: "Step", declarations: ["@Instantiated let session: Session", "@Instantiated let screenBuilder: Instantiator<Screen>"]),
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let service: Service", "@Instantiated let hostBuilder: Instantiator<Host>", "@Instantiated let session: Session", "@Instantiated let screenBuilder: Instantiator<Screen>", "@Instantiated let screenBuilder_received: Instantiator<Other>"]),
+			],
+		))
+		#expect(reports.filter { $0.root == "Root" }.map(\.everyRefusal) == [["builderLoopTakesCycleParameters"]])
+		#expect(reports.flatMap(\.differences) == [])
+	}
+
 	/// The fill reads `name` above it, where the call's function takes it as the value the call is forwarded
 	/// (`FillCallerSources.visibleDeclarations(facts:call:variant:)`), as a seam that passes the place up forwards it.
 	@Test

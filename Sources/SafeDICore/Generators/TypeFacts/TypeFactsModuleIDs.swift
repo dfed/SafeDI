@@ -19,21 +19,20 @@
 // SOFTWARE.
 
 /// The module's IDs of what its worlds of type facts read, which mean one value in every world of the module, where a
-/// world's own IDs (`TypeFactsWorldIDs`) mean one only in that world. Every ID is dense here, in the order the module's
-/// worlds first give each value, worlds in the order the driver builds them: never hash order, and never an order of
-/// identities. Labels, reads, types and properties are numbered in the module's tables (`TypeFactsModuleTables`), where
-/// a world's ID of each is already the module's; module names and locations are found here by value. No ID reaches
-/// output: what is ordered by one is ordered by value too.
+/// world's own IDs (`TypeFactsWorldIDs`) mean one only in that world. Every ID but a declaration's is dense here, in the
+/// order the module's worlds first give each value, worlds in the order the driver builds them: never hash order, and never
+/// an order of identities. Labels, reads, types and properties are numbered in the module's tables (`TypeFactsModuleTables`), where
+/// a world's ID of each is already the module's; module names and locations are found here by value. Declarations are
+/// numbered at two sites alone: the freeze of a map's records (`FrozenModuleDeclarations`), and the tables' serial builder
+/// for the rest (`DeclarationBuilder`); a world holds each node's (`TypeFactsGraph.moduleDeclarationID(ofNode:)`). No ID
+/// reaches output: what is ordered by one is ordered by value too.
 ///
-/// It holds each module name, location and declaration once, a declaration's record with it, for as long as the
-/// module's type facts live (`TypeFactsModuleSet`).
+/// It holds each module name and location once, for as long as the module's type facts live (`TypeFactsModuleSet`).
 struct TypeFactsModuleIDs: Sendable {
 	/// The name of each module ID.
 	let moduleNames: [String]
 	/// The location of each declaration location ID.
 	let declarationLocations: [Dependency.DeclarationLocation]
-	/// The declaration of each declaration ID.
-	let declarations: [TypeFactsDeclaration]
 
 	/// The serial builder of a module's IDs, which gives each world built in the driver's serial phase its module IDs.
 	struct Builder {
@@ -43,18 +42,17 @@ struct TypeFactsModuleIDs: Sendable {
 				// By text: a label the generator gave an ID and one held by value are one label where their texts are equal.
 				modules: world.moduleNames.map { moduleNames.id(of: $0) },
 				declarationLocations: world.declarationLocations.map { declarationLocations.id(of: $0) },
-				declarations: world.graph.nodes.map { declarations.id(of: $0) },
+				declarations: world.moduleDeclarationIDs,
 			)
 		}
 
 		/// The module's IDs, which give no more.
 		func frozen() -> TypeFactsModuleIDs {
-			TypeFactsModuleIDs(moduleNames: moduleNames.values, declarationLocations: declarationLocations.values, declarations: declarations.values)
+			TypeFactsModuleIDs(moduleNames: moduleNames.values, declarationLocations: declarationLocations.values)
 		}
 
 		private var moduleNames = TypeFactsInterner<String>()
 		private var declarationLocations = TypeFactsInterner<Dependency.DeclarationLocation>()
-		private var declarations = TypeFactsInterner<TypeFactsDeclaration>()
 	}
 }
 
@@ -78,6 +76,8 @@ public struct TypeFactsModuleIDsObservation: Sendable {
 
 	/// The root's type, as its declaration spells it.
 	public let root: String
+	/// The module ID of the root's declaration.
+	public let rootModuleID: Int32
 	/// Each label the world gives an ID, by its text.
 	public let labels: [String: IDs]
 	/// Each declaration that builds a property, by the property's label, in the world's node order.
@@ -85,6 +85,7 @@ public struct TypeFactsModuleIDsObservation: Sendable {
 
 	init(world: TypeFactsGraph, moduleIDs: TypeFactsWorldModuleIDs) {
 		root = world.graph.nodes.first?.scope.instantiable.concreteInstantiable.asSource ?? ""
+		rootModuleID = moduleIDs.declarations.first ?? -1
 		var labels = [String: IDs]()
 		// A world numbers its labels in the module's tables (`TypeFactsModuleTables`), so its ID of each is the module's.
 		for label in world.labelIDs {
@@ -102,4 +103,39 @@ public struct TypeFactsModuleIDsObservation: Sendable {
 
 	/// Called with each world the driver builds, as it is built, when set: by the tests, never by the tool.
 	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (TypeFactsModuleIDsObservation) -> Void>?
+}
+
+/// A value per module declaration ID, `absent` for an ID given none: the freeze's IDs, 0 and up, in one array, and the
+/// serial builder's, -2 and down, in another (`TypeFactsModuleIDs`), each grown to the largest ID set. A freeze's IDs are
+/// dense over its map's declarations, which the module's worlds mostly reach, and the builder's over what they add.
+struct TypeFactsModuleDeclarationColumn<Element: Sendable>: Sendable {
+	init(absent: Element) {
+		self.absent = absent
+	}
+
+	subscript(declaration: Int32) -> Element {
+		get {
+			let (column, index) = Self.position(of: declaration)
+			return index < values[column].count ? values[column][index] : absent
+		}
+		set {
+			let (column, index) = Self.position(of: declaration)
+			if index >= values[column].count {
+				values[column].append(contentsOf: repeatElement(absent, count: index + 1 - values[column].count))
+			}
+			values[column][index] = newValue
+		}
+	}
+
+	/// The elements the column holds, set or not.
+	var count: Int {
+		values[0].count + values[1].count
+	}
+
+	private static func position(of declaration: Int32) -> (column: Int, index: Int) {
+		declaration >= 0 ? (0, Int(declaration)) : (1, Int(-2 - declaration))
+	}
+
+	private let absent: Element
+	private var values: [[Element]] = [[], []]
 }

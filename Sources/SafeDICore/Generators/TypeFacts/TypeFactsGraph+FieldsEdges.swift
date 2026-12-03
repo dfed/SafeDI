@@ -273,6 +273,7 @@ extension TypeFactsGraph {
 		constructions: [TypeFactsConstruction],
 		edgeFacts: [TypeFactsEdge],
 		isCleanNode: [Bool],
+		moduleDeclarationIDs: [Int32],
 		isNodeWorldBound: (_ node: Int) -> Bool,
 		isEdgeWorldBound: (_ edge: Int) -> Bool,
 		forMockGeneration: Bool,
@@ -296,12 +297,12 @@ extension TypeFactsGraph {
 		func moduleRow(of node: Int) -> [TypeFactsModuleEdges.Edge] {
 			graph.edgeIndices(from: node).map { edge in
 				// A marked seam (`TypeFactsModuleEdges`): the position is this world's sibling order.
-				TypeFactsModuleEdges.Edge(child: ids.moduleDeclarationID(of: nodes[Int(graph.edgeTargets[edge])]), buildPosition: edgeFacts[edge].buildPosition, opens: edgeFacts[edge].opens)
+				TypeFactsModuleEdges.Edge(child: moduleDeclarationIDs[Int(graph.edgeTargets[edge])], buildPosition: edgeFacts[edge].buildPosition, opens: edgeFacts[edge].opens)
 			}
 		}
 		for node in nodes.indices {
 			if isCleanNode[node] {
-				let declaration = ids.moduleDeclarationID(of: nodes[node])
+				let declaration = moduleDeclarationIDs[node]
 				if let address = ids.changeModuleEdges(forMockGeneration: forMockGeneration, { $0.address(of: declaration, holesArePlaces: holesArePlaces) }) {
 					pending.append(.module(address))
 					if let observer {

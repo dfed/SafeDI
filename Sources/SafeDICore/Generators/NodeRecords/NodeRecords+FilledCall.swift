@@ -67,6 +67,9 @@ struct FilledCallRecords: Sendable {
 		// What the root dispatcher hands each parameter of the caller's scope a fill takes: the first fill that reads it bound.
 		var callerArguments = [Property: ArgumentSource]()
 		let callerSources = FillCallerSources(world: world, seamTree: seamTree)
+		// A caller's value a fill reads that the caller builds after the call, which the tree's sibling order builds before
+		// it, or that no declaration above the call answers, keeps the tree (`FillCallerSources.readsAboveRoot`).
+		guard !allFacts.contains(where: { callerSources.readsAboveRoot(facts: $0, call: call, variant: variant) }) else { throw .fill }
 		for facts in allFacts {
 			let declarations = callerSources.declarations(facts: facts, call: call, variant: variant)
 			let sources = callerSources.of(facts: facts, call: call, variant: variant)
@@ -115,12 +118,14 @@ struct FilledCallRecords: Sendable {
 		)
 		// A call some route builds inside a `@Sendable` function calls its dispatchers there. Each one the root declares once
 		// at its top, outside that function (`RootFunctionHoisting`), is `@Sendable`, since a `@Sendable` function calls no
-		// other local function, and so is each such function their cases lead to, but a fill held in place, a closure of its
-		// dispatcher. A dispatcher or fill the call declares where it is spelled is inside that function, and stays plain.
+		// other local function, and so is each such dispatcher their cases lead to. A fill the root declares once calls its
+		// shared body, which is `@Sendable` as the fill's own place makes it, as the tree's is: the root marks the fill
+		// `@Sendable` where a `@Sendable` function calls it, and keeps both in place where the body cannot be declared once.
+		// A dispatcher or fill the call declares where it is spelled is inside that function, and stays plain.
 		let keysInsideSendableFunction = world.isBuiltInsideSendableFunction(call)
 			? FillEmissionDecisions.keysReached(from: levels.dispatchers)
 			.subtracting(decisions.inlinedFillKeys)
-			.intersection(decisions.rootFunctionFillKeys.union(decisions.rootFunctionDispatcherKeys))
+			.intersection(decisions.rootFunctionDispatcherKeys)
 			: []
 		var fills = [Fill]()
 		var seenCaseKeys = Set<String>()

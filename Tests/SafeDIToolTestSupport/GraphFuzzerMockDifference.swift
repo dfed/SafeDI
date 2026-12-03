@@ -58,7 +58,11 @@ import SwiftSyntax
 ///   hands the field of the overrides a function without places entered takes, and that call reads as the other's
 ///   (`leftOutEntryOfDroppedField(_:)`). A construction in a function no configuration able to set an override reaches
 ///   (`functionsEnteredOnlyWithNewConfigurations(in:)`) passes its default-valued fields, which the other outcome, with
-///   no field through which one could, leaves to their defaults, so those arguments go with the field too. A dropped field
+///   no field through which one could, leaves to their defaults, so those arguments go with the field too. A function
+///   of a mock that may leave a place out builds its node first, where its place is left out, with what its construction
+///   passes but the default-valued fields it reads (`if __safeDI_entered.isLeftOut { <construction> } else …`), since a
+///   place left out is handed a new configuration; that alternative goes with the dropped fields, as the entry left out
+///   does, where it builds exactly that (`restOfLeftOutAlternative(_:)`). A dropped field
 ///   is the field of an edge that closes a cycle, so the child it configures is on that cycle and its place is entered
 ///   by name: a call that enters the nearest place of a type, or only hands the places on, hands no dropped field, and
 ///   such a read there is not forgiven.
@@ -96,10 +100,14 @@ struct GraphFuzzerMockDifference: Sendable {
 		let otherFile = Parser.parse(source: otherCode)
 		guard !file.hasError, !otherFile.hasError else { return [] }
 
-		func form(of file: SourceFileSyntax, in fields: Fields, dropping droppedFields: Set<ConfigurationField>, sorted: Bool, besideFileThatLeavesPlacesOut otherFileLeavesPlacesOut: Bool, recordingTo movableLists: MovableLists = MovableLists()) -> [UInt8] {
+		// Either outcome's dropped fields decide which places its mock leaves out, so an override read only where the
+		// places entered are not left out goes with the fields dropped on either side.
+		let dropsFields = !droppedFields.isEmpty || !otherDroppedFields.isEmpty
+		func form(of file: SourceFileSyntax, in fields: Fields, dropping droppedFields: Set<ConfigurationField>, sorted: Bool, besideFileThatLeavesPlacesOut otherFileLeavesPlacesOut: Bool, recordingTo movableLists: MovableLists = MovableLists(), readingOverridesOfPlacesLeftOut: Bool = false) -> [UInt8] {
 			let collector = MockMethodCollector(viewMode: .sourceAccurate)
 			collector.walk(file)
 			var rendering = Rendering(fields: fields, droppedFields: droppedFields, mockMethods: collector, sortsParametersAndFields: sorted, breaksLabelTiesByText: renaming?.changesOrderOfTypeNames == true, movableLists: movableLists, otherFileLeavesPlacesOut: otherFileLeavesPlacesOut)
+			rendering.readsOverridesOfPlacesLeftOut = readingOverridesOfPlacesLeftOut
 			rendering.functionsEnteredOnlyWithNewConfigurations = rendering.functionsEnteredOnlyWithNewConfigurations(in: file)
 			return GraphFuzzerExtensionOrder.sortingExtensionsWithinTheirPlaces(in: rendering.text(of: Syntax(file), in: Rendering.Scope()))
 		}
@@ -110,12 +118,12 @@ struct GraphFuzzerMockDifference: Sendable {
 		let otherFileLeavesPlacesOut = Rendering.leavesPlacesOut(otherFile)
 		let unchanged = form(of: file, in: fields, dropping: [], sorted: false, besideFileThatLeavesPlacesOut: otherFileLeavesPlacesOut)
 		let otherUnchanged = form(of: otherFile, in: otherFields, dropping: [], sorted: false, besideFileThatLeavesPlacesOut: fileLeavesPlacesOut)
-		let withoutFields = form(of: file, in: fields, dropping: droppedFields, sorted: false, besideFileThatLeavesPlacesOut: otherFileLeavesPlacesOut)
-		let otherWithoutFields = form(of: otherFile, in: otherFields, dropping: otherDroppedFields, sorted: false, besideFileThatLeavesPlacesOut: fileLeavesPlacesOut)
+		let withoutFields = form(of: file, in: fields, dropping: droppedFields, sorted: false, besideFileThatLeavesPlacesOut: otherFileLeavesPlacesOut, readingOverridesOfPlacesLeftOut: dropsFields)
+		let otherWithoutFields = form(of: otherFile, in: otherFields, dropping: otherDroppedFields, sorted: false, besideFileThatLeavesPlacesOut: fileLeavesPlacesOut, readingOverridesOfPlacesLeftOut: dropsFields)
 		let movableLists = MovableLists()
 		let otherMovableLists = MovableLists()
-		let withoutFieldsSorted = form(of: file, in: fields, dropping: droppedFields, sorted: sortsParametersAndFields, besideFileThatLeavesPlacesOut: otherFileLeavesPlacesOut, recordingTo: movableLists)
-		let otherWithoutFieldsSorted = form(of: otherFile, in: otherFields, dropping: otherDroppedFields, sorted: sortsParametersAndFields, besideFileThatLeavesPlacesOut: fileLeavesPlacesOut, recordingTo: otherMovableLists)
+		let withoutFieldsSorted = form(of: file, in: fields, dropping: droppedFields, sorted: sortsParametersAndFields, besideFileThatLeavesPlacesOut: otherFileLeavesPlacesOut, recordingTo: movableLists, readingOverridesOfPlacesLeftOut: dropsFields)
+		let otherWithoutFieldsSorted = form(of: otherFile, in: otherFields, dropping: otherDroppedFields, sorted: sortsParametersAndFields, besideFileThatLeavesPlacesOut: fileLeavesPlacesOut, recordingTo: otherMovableLists, readingOverridesOfPlacesLeftOut: dropsFields)
 
 		guard withoutFieldsSorted == otherWithoutFieldsSorted, listsThatMovedAreInLabelOrder(movableLists, otherMovableLists) else { return [] }
 		var reasons = [Reason]()
@@ -485,6 +493,9 @@ private struct Rendering {
 	/// each dropped field reads as a new configuration, and that a dropped field reaches
 	/// (`functionsEnteredOnlyWithNewConfigurations(in:)`).
 	var functionsEnteredOnlyWithNewConfigurations = Set<String>()
+	/// Whether an override read only where the places entered are not left out reads as the override itself, which it is
+	/// beside a file that leaves no place out (`overrideReadWhereNotLeftOut(_:)`).
+	var readsOverridesOfPlacesLeftOut = false
 
 	func text(of node: Syntax, in outerScope: Scope) -> String {
 		let scope = innerScope(of: node, in: outerScope)
@@ -503,6 +514,15 @@ private struct Rendering {
 			return "\(call.leadingTrivia)\(enteredPlaces).\(Self.enteringFunctionName)(\(entry.slot), \(entry.field.type)()\(entry.entersNearestOfType ? ", \(Self.nearestOfTypeArgumentLabel): true" : ""))\(call.trailingTrivia)"
 		} else if let list = node.as(LabeledExprListSyntax.self), scope.isInFunctionBody {
 			return argumentsText(of: list, in: scope)
+		} else if let expression = node.as(IfExprSyntax.self), !droppedFields.isEmpty, let rest = Self.restOfLeftOutAlternative(expression) {
+			// Which places the configurations leave out follows type names, so the other outcome may build the node with no
+			// first alternative for a place left out.
+			return expression.leadingTrivia.description + String(text(of: Syntax(rest), in: scope).drop(while: \.isWhitespace)) + expression.trailingTrivia.description
+		} else if let expression = node.as(SequenceExprSyntax.self), readsOverridesOfPlacesLeftOut, !otherFileLeavesPlacesOut, let read = Self.overrideReadWhereNotLeftOut(expression) {
+			// A place left out reads no override of the children it builds in place, and which places the configurations
+			// leave out follows type names, so the other outcome may read the override with no place left out.
+			// The read is the sequence's last element, so it carries the sequence's trailing trivia.
+			return expression.leadingTrivia.description + String(text(of: Syntax(read), in: scope).drop(while: \.isWhitespace))
 		} else if let expression = node.as(IfExprSyntax.self), let elseStatements = elseStatementsOfDroppedOverride(expression, in: scope) ?? elseStatementsOfOverrideNoConfigurationReaches(expression) {
 			return expression.leadingTrivia.description + statementsText(of: elseStatements, in: scope) + expression.trailingTrivia.description
 		} else {
@@ -971,8 +991,70 @@ private struct Rendering {
 		return configuration.declName.baseName.text == enteredConfigurationMemberName && configuration.base?.as(DeclReferenceExprSyntax.self)?.baseName.text == enteredPlacesParameterName
 	}
 
-	/// The function whose last statement returns `expression`, directly.
+	/// The `if` after the first alternative of `expression` when `expression` is a construction's alternative for a place
+	/// left out, `if __safeDI_entered.isLeftOut { <construction> } else if let safeDIBuilder =
+	/// __safeDI_entered.configuration.safeDIBuilder { … } else { <construction> }`, whose first construction passes what
+	/// the last passes, in order, but the default-valued fields the last reads from the handed configuration
+	/// (`__safeDI_entered.configuration.<label>`, or `…<label>()` where the field is a `@Sendable` autoclosure). A place
+	/// left out is handed a new configuration, whose builder is `nil` and whose default-valued fields hold the defaults the
+	/// first construction leaves the parameters, so the first alternative builds what the rest builds there.
+	/// The read of the handed configuration's override `expression` makes only where the places entered are not left out
+	/// (`__safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.<label>`), as a function of a mock that may
+	/// leave a place out reads the override of a child it builds in place.
+	fileprivate static func overrideReadWhereNotLeftOut(_ expression: SequenceExprSyntax) -> ExprSyntax? {
+		// The parser leaves a ternary unfolded: its condition, the `? then :`, and its else expression in sequence.
+		let elements = Array(expression.elements)
+		guard elements.count == 3,
+		      let condition = elements[0].as(MemberAccessExprSyntax.self),
+		      condition.base?.as(DeclReferenceExprSyntax.self)?.baseName.text == enteredPlacesParameterName,
+		      condition.declName.baseName.text == isLeftOutMemberName,
+		      let choice = elements[1].as(UnresolvedTernaryExprSyntax.self),
+		      choice.thenExpression.is(NilLiteralExprSyntax.self),
+		      let read = elements[2].as(MemberAccessExprSyntax.self),
+		      isHandedConfiguration(read.base)
+		else { return nil }
+		return elements[2]
+	}
+
+	fileprivate static func restOfLeftOutAlternative(_ expression: IfExprSyntax) -> IfExprSyntax? {
+		guard expression.conditions.count == 1,
+		      case let .expression(condition) = expression.conditions.first?.condition,
+		      let isLeftOut = condition.as(MemberAccessExprSyntax.self),
+		      isLeftOut.declName.baseName.text == isLeftOutMemberName,
+		      isLeftOut.base?.as(DeclReferenceExprSyntax.self)?.baseName.text == enteredPlacesParameterName,
+		      case let .ifExpr(rest) = expression.elseBody,
+		      rest.conditions.count == 1,
+		      case let .optionalBinding(binding) = rest.conditions.first?.condition,
+		      binding.pattern.as(IdentifierPatternSyntax.self)?.identifier.text == overrideBuilderName,
+		      let read = binding.initializer?.value.as(MemberAccessExprSyntax.self),
+		      read.declName.baseName.text == overrideBuilderName,
+		      isHandedConfiguration(read.base),
+		      case let .codeBlock(restElse) = rest.elseBody,
+		      expression.body.statements.count == 1, let leftOut = expression.body.statements.first.flatMap({ FunctionCallExprSyntax($0.item) }),
+		      restElse.statements.count == 1, let construction = restElse.statements.first.flatMap({ FunctionCallExprSyntax($0.item) }),
+		      leftOut.trailingClosure == nil, construction.trailingClosure == nil,
+		      leftOut.calledExpression.trimmedDescription == construction.calledExpression.trimmedDescription
+		else { return nil }
+		let keptArguments = Array(construction.arguments).filter { argument in
+			guard let label = argument.label?.text else { return true }
+			let value = argument.expression
+			let read: MemberAccessExprSyntax? = if let readCall = value.as(FunctionCallExprSyntax.self), readCall.arguments.isEmpty, readCall.trailingClosure == nil {
+				readCall.calledExpression.as(MemberAccessExprSyntax.self)
+			} else {
+				value.as(MemberAccessExprSyntax.self)
+			}
+			return !(read?.declName.baseName.text == label && isHandedConfiguration(read?.base))
+		}
+		let passed = { (arguments: [LabeledExprSyntax]) in arguments.map { "\($0.label?.text ?? "_"): \($0.expression.trimmedDescription)" } }
+		return passed(Array(leftOut.arguments)) == passed(keptArguments) ? rest : nil
+	}
+
+	/// The function whose last statement returns `expression`, directly, or returns the construction's alternative for a
+	/// place left out whose rest `expression` is (`restOfLeftOutAlternative(_:)`).
 	private static func functionReturning(_ expression: IfExprSyntax) -> FunctionDeclSyntax? {
+		if let outer = expression.parent?.as(IfExprSyntax.self), restOfLeftOutAlternative(outer)?.id == expression.id {
+			return functionReturning(outer)
+		}
 		let statement = expression.parent?.as(ReturnStmtSyntax.self).map(Syntax.init) ?? expression.parent?.as(ExpressionStmtSyntax.self).map(Syntax.init) ?? Syntax(expression)
 		guard let item = statement.parent?.as(CodeBlockItemSyntax.self),
 		      let statements = item.parent?.as(CodeBlockItemListSyntax.self),

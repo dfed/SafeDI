@@ -87,11 +87,17 @@ extension LevelFunctionRecordsObservation {
 	static func readsCallersOwnValue(_ call: DeclarationID, places: [SeamSignature.Hole], in world: TypeFactsGraph) -> Bool {
 		let scope = world.scope(of: call)
 		guard let publicMockCall = scope.publicMockCall else { return false }
+		return readsCallersOwnValue(of: publicMockCall, fillReceivedProperties: scope.fillReceivedProperties, places: places)
+	}
+
+	/// The same rule, read from what the call's scope holds: the mock root's scopes read it before any world is built
+	/// (`MockRootTreeChecks.recordsRefuseCallersOwnValue`), and the records read it from the call's node.
+	static func readsCallersOwnValue(of publicMockCall: PublicMockCall, fillReceivedProperties: [SeamSignature.Hole.Site: Set<Property>], places: [SeamSignature.Hole]) -> Bool {
 		let labelsHandedFromCaller = Set(publicMockCall.passedParameters.compactMap { parameter in
 			parameter.builder == nil && parameter.dependency.source.isReceived ? parameter.dependency.property.label : nil
 		})
 		return places.contains { place in
-			let reads = scope.fillReceivedProperties[place.site] ?? []
+			let reads = fillReceivedProperties[place.site] ?? []
 			let carriedLabels = Set(place.enumPlace?.values.map(\.property.label) ?? [])
 			return place.fields.contains { field in
 				let formsRead = reads.filter { $0.label == field.property.label }
@@ -130,6 +136,9 @@ struct PublicMockFilledCallRecords: Sendable {
 	/// The caller's declaration each fill's read of the caller's scope is handed, once per label, in label order: what the
 	/// root level functions read where the call is written, so the body builds each before the call.
 	let callerReadDeclarations: [Property]
+	/// Whether the call is built inside a `@Sendable` function, its own or one around it, where the builder `mock()` takes
+	/// for the places of each builder it fills is of the `@Sendable` family, as the walk's (`FilledCall.filledBuilders`).
+	let isBuiltInsideSendableFunction: Bool
 
 	/// The records of `call`, reached as `variant`.
 	/// - Throws: The refusal of a call whose fills' facts node records leave to the tree, or that a fill encloses.
@@ -146,7 +155,7 @@ struct PublicMockFilledCallRecords: Sendable {
 		}
 		// A value the mock binds at its root, which no declaration of its world holds, is left to the walk.
 		guard !readsAboveRoot else { throw .publicMockCallFills }
-		return joining(callPart, PublicMockCallerFillRecords.of(callPart, call: call, variant: variant, sources: callerSources, callerReadDeclarations: callerReadDeclarationsByLabel.sorted { $0.key < $1.key }.map(\.value)))
+		return joining(callPart, PublicMockCallerFillRecords.of(callPart, call: call, variant: variant, sources: callerSources, callerReadDeclarations: callerReadDeclarationsByLabel.sorted { $0.key < $1.key }.map(\.value)), isBuiltInsideSendableFunction: world.isBuiltInsideSendableFunction(call))
 	}
 
 	/// The records of `call`, reached as `variant`, made of the call part another world made for the module
@@ -158,11 +167,11 @@ struct PublicMockFilledCallRecords: Sendable {
 		guard let key = world.publicMockCallParts.key(ofCallOf: scope), case let .success(storedPart)? = world.publicMockCallParts.part(for: key), !FillInnerScopes.isInsideFill(call, in: world), let callPart = storedPart.at(call: call, in: world) else { return nil }
 		let callerSources = FillCallerSources(world: world)
 		// A stored part's fills read nothing of the caller's scope (`MockWorldsGraph.callParts`), so it reads no declaration of it.
-		return joining(callPart, PublicMockCallerFillRecords.of(callPart, call: call, variant: variant, sources: callerSources, callerReadDeclarations: []))
+		return joining(callPart, PublicMockCallerFillRecords.of(callPart, call: call, variant: variant, sources: callerSources, callerReadDeclarations: []), isBuiltInsideSendableFunction: world.isBuiltInsideSendableFunction(call))
 	}
 
 	/// The records of a call made of `callPart` and what its fills see of the caller's scope, `callerPart`.
-	static func joining(_ callPart: PublicMockCallFillRecords, _ callerPart: PublicMockCallerFillRecords) -> PublicMockFilledCallRecords {
+	static func joining(_ callPart: PublicMockCallFillRecords, _ callerPart: PublicMockCallerFillRecords, isBuiltInsideSendableFunction: Bool) -> PublicMockFilledCallRecords {
 		PublicMockFilledCallRecords(
 			levelFunctions: callPart.levelFunctions,
 			fills: zip(callPart.fills, callerPart.callerDeclarationsOfFills).map { fill, callerDeclarations in
@@ -172,6 +181,7 @@ struct PublicMockFilledCallRecords: Sendable {
 			rootCallsByLabel: callPart.rootCallsByLabel,
 			overrideFillsByLabel: callPart.overrideFillsByLabel,
 			callerReadDeclarations: callerPart.callerReadDeclarations,
+			isBuiltInsideSendableFunction: isBuiltInsideSendableFunction,
 		)
 	}
 }
