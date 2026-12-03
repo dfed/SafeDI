@@ -266,5 +266,4 @@ extension MockWorldsRows {
 		}
 		return marks.map { $0 == true }
 	}
-
 }
