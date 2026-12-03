@@ -25,6 +25,10 @@
 /// (`TypeFactsWorldIDs.init(interner:tables:)`, `returningTables()`), and reads the texts through `labelTexts`, which
 /// holds what every world built before it gave without copying it however many worlds come after.
 struct TypeFactsModuleTables: Sendable {
+	/// Tables that hold nothing, made once: a store starts with them, and a store or a world's IDs holds them while its own
+	/// tables are lent out. A copy allocates nothing until it is changed, where a new value allocates every column it starts with.
+	static let empty = TypeFactsModuleTables()
+
 	/// Each label by its ID: by the generator's class of a label a record holds an ID of, and by its text otherwise.
 	var labels = TypeFactsClassInterner<String>()
 	/// Each read by its ID: its channel and its label's ID in `labels`.
