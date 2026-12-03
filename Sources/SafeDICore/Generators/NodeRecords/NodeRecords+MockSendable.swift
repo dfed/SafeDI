@@ -254,13 +254,11 @@ extension NodeRecords {
 	static func isBeneathSendableNodeHandedItsConfiguration(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
 		let answers = world.sendableHandedConfigurationParentChainAnswers
 		guard answers.isEmpty else { return answers[Int(declaration)] }
+		// Only a row of the mock worlds' shared graph asks without the fold: a whole mock world folds the answers ahead of
+		// its walk (`NodeRecordWholeWorldFacts.answerOverridesLocalParentChains()`), and a row takes rows, beneath which no
+		// chain continues (`sendableHandedConfigurationChainParent(of:in:)`).
 		GenerationWork.record(1, by: .readingSendableHandedConfigurationParentChain)
-		guard let parent = sendableHandedConfigurationChainParent(of: declaration, in: world) else { return false }
-		if isBuiltInSendableFunction(parent, in: world) {
-			return isSendableNodeHandedItsConfiguration(parent, in: world)
-		} else {
-			return isBeneathSendableNodeHandedItsConfiguration(parent, in: world)
-		}
+		return false
 	}
 
 	/// The answers of `isBeneathSendableNodeHandedItsConfiguration(_:in:)` for every declaration of `world`, folding each
