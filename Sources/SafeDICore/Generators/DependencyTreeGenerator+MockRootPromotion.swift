@@ -774,19 +774,41 @@ extension DependencyTreeGenerator {
 			builtInstantiables: rootLevelParameters.treeNames.propertyNodes.map(\.instantiable),
 			context: publicMockContext,
 		)
-		let holes = Self.holes(
+		// The mock root's facts, built only where a test observes the place graph (`SeamPlaceLevels.observer`), as a seam's
+		// are (`seamRoot`), so that the builders shaped from them are compared with the tree's (`composedFromFacts`). The work
+		// of building them is no run's. The world is the root's own until public mock roots read the module's set.
+		let factsView: SeamFactsView? = if SeamPlaceLevels.observer != nil {
+			GenerationWork.$observer.withValue(nil) {
+				SeamFactsView(ofSeamWorld: TypeFactsGraph(root: worldRoot, forMockGeneration: true))
+			}
+		} else {
+			nil
+		}
+		let assembledPlaces = factsView.map { factsView in
+			GenerationWork.$observer.withValue(nil) {
+				SeamPlacesDrafts(world: factsView.world).assembledPlaces(parameters: rootLevel.parameters, access: SeamPlacesFieldAccess(proof: publicMockContext.proof, seam: instantiable, instantiables: typeDescriptionToFulfillingInstantiableMap, publicMockRoot: SeamPlacesPublicMockRoot(receiversByField: rootLevel.receiversByField, labelsNoRootChildDeclares: rootLevel.namesApart.labels.union(rootLevel.parameters.map(\.property.label)), receivesBoundAgainByType: Self.receivesBoundAgainOfAnyBuild(inTreeRootedAt: generator, rootFields: rootLevel.parameters.map(\.property), namesApartAtRoot: rootLevel.namesApart))))
+			}
+		}
+		var holes = Self.holes(
 			of: instantiable,
 			generator: generator,
 			bindsReceivesAgain: true,
 			namesApartAtRoot: rootLevel.namesApart,
 			parameters: rootLevel.parameters,
+			assembledPlaces: assembledPlaces,
+			factsView: factsView,
 			receiversByParameter: rootLevel.receiversByField,
 			proof: publicMockContext.proof,
 			instantiables: typeDescriptionToFulfillingInstantiableMap,
 		)
+		// Where a test turns the switch on, the place graph is the one the facts drafts assemble, as for a seam (`seamRoot`).
+		if let (places, caseIndexBySite) = holes.assembledBesideWalk {
+			holes.places = places
+			holes.caseIndexBySite = caseIndexBySite
+		}
 		let treeFunctionNames = Self.builderFunctionNamesOfProperties(in: generator, includingHoleSites: false)
 		let rootLevelLabels = Set(rootLevel.parameters.map(\.property.label))
-		func shapedBuilders(namedApartFrom otherParameters: [(label: String, access: AccessLevel)]) -> ShapedBuilders {
+		func shapedBuilders(namedApartFrom otherParameters: [(label: String, access: AccessLevel)], factsView: SeamFactsView? = nil) -> ShapedBuilders {
 			var builders = Self.shapedBuilders(
 				of: instantiable,
 				generator: generator,
@@ -801,12 +823,13 @@ extension DependencyTreeGenerator {
 				scopeTypeNames: .publicMock,
 				bindsReceivesAgain: true,
 				namesApartAtRoot: rootLevel.namesApart,
+				factsView: factsView,
 			)
 			builders.places = holes.places
 			builders.caseIndexBySite = holes.caseIndexBySite
 			return builders
 		}
-		let builders = shapedBuilders(namedApartFrom: [])
+		let builders = shapedBuilders(namedApartFrom: [], factsView: factsView)
 		holes.handOnObservedPlaceLevels(with: builders, isPublicMock: true)
 		let builtGenerator = try mockRootGeneratorWithHoles(builders: builders)
 		// The builders follow every other parameter, and each tier's are named apart from the parameters it takes as a seam's

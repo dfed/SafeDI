@@ -36,6 +36,7 @@ struct SeamPlacesDeclarationDrafter {
 			seamDependencyByProperty[dependency.property] = dependency
 		}
 		self.seamDependencyByProperty = seamDependencyByProperty
+		labelsNotReceivedBySeam = Set(seam.dependencies.filter { !$0.source.isReceived }.map(\.property.label))
 	}
 
 	let drafts: SeamPlacesDrafts
@@ -46,6 +47,13 @@ struct SeamPlacesDeclarationDrafter {
 	let receivedLabels: Set<String>
 	let seam: Instantiable
 	let seamDependencyByProperty: [Property: Dependency]
+	/// The labels the seam, or the mocked type, declares other than by receiving them.
+	let labelsNotReceivedBySeam: Set<String>
+
+	/// What a public mock's root binds of its own, where the drafts are a public mock's (`SeamPlacesFieldAccess.publicMockRoot`).
+	var publicMockRoot: SeamPlacesPublicMockRoot? {
+		access?.publicMockRoot
+	}
 
 	var world: TypeFactsGraph {
 		drafts.world
@@ -132,11 +140,16 @@ struct SeamPlacesDeclarationDrafter {
 	/// A binding of `variant`'s scope as the place graph's list holds it, before any next property, with the places of its
 	/// buildability, which the cases the graph assembles name. The rows the facts do not give yet keep the walk's defaults.
 	func declaration(of binding: TypeFactsWorldBinding, atVariant variant: VariantID) -> (declaration: SeamSignature.Places.Declaration, placesInTree: [SeamPlacesPlaceInTree]) {
-		let property = world.propertyTable[Int(binding.property)]
-		let buildability = buildability(ofBinding: property, atVariant: variant)
-		let child = childFacts(ofBinding: property, atVariant: variant)
+		let boundProperty = world.propertyTable[Int(binding.property)]
+		// A public mock's root binds what it promotes as the non-optional value it builds (`mockRootBinding(ofChild:of:)`).
+		let bindsAtPublicMockRoot = publicMockRoot != nil && variant == rootVariant
+		let property = bindsAtPublicMockRoot
+			? DependencyTreeGenerator.mockRootBinding(ofChild: boundProperty, isDependencyOfMockedType: { seamDependencyByProperty[boundProperty] != nil })
+			: boundProperty
+		let buildability = buildability(ofBinding: boundProperty, atVariant: variant)
+		let child = childFacts(ofBinding: boundProperty, atVariant: variant)
 		let targets = world.edges(from: world.declaration(of: variant))
-		let aliasNode = targets.lazy.map { world.graph.nodes[Int($0)] }.first { $0.property == property && $0.alias != nil }
+		let aliasNode = targets.lazy.map { world.graph.nodes[Int($0)] }.first { $0.property == boundProperty && $0.alias != nil }
 		let declaringType = world.typeTable[Int(binding.declaringType)]
 		let fieldAccess = access?.access(of: property, declaredBy: declaringType)
 		let declaration = SeamSignature.Places.Declaration(
@@ -145,12 +158,17 @@ struct SeamPlacesDeclarationDrafter {
 				access: fieldAccess?.level ?? .internal,
 				accessCause: fieldAccess?.cause,
 				declaringType: declaringType,
-				declarationLocation: binding.declarationLocation < 0 ? nil : world.declarationLocations[Int(binding.declarationLocation)],
+				// A public mock's root child is located where the mocked type declares it; one it promotes, nowhere.
+				declarationLocation: bindsAtPublicMockRoot
+					? seamDependencyByProperty[property]?.declarationLocation
+					: binding.declarationLocation < 0 ? nil : world.declarationLocations[Int(binding.declarationLocation)],
 				// Only a seam parameter's field is received only if available (`declaration(of:)` of a parameter below), as the
 				// tree's path declarations hold it: a value renamed only if available is bound as its optional form.
 				isReceivedOnlyIfAvailable: false,
 				parameterTakingType: binding.parameterTakingType < 0 ? nil : world.typeTable[Int(binding.parameterTakingType)],
 				isSeamParameter: binding.isSeamParameter,
+				// A public mock's root binds each received dependency it promotes, among the mocked type's own children.
+				isBoundByPublicMockRoot: bindsAtPublicMockRoot && !labelsNotReceivedBySeam.contains(property.label),
 			),
 			isBoundBeforeNextProperty: child == nil,
 			builtAfter: nil,
@@ -158,7 +176,9 @@ struct SeamPlacesDeclarationDrafter {
 			isForwarded: binding.isForwarded,
 			cycleParameterOrigin: nil,
 			alias: aliasNode?.aliasFulfillingProperty.map { .init(fulfillingProperty: $0, isSeams: variant == rootVariant) },
-			isBoundFromCallersArgument: false,
+			// A public mock's root child that a type of its tree receives is bound from the optional parameter `mock()` takes,
+			// which a calling mock passes its own nearest declaration of the label.
+			isBoundFromCallersArgument: bindsAtPublicMockRoot && (seamDependencyByProperty[property]?.source.isReceived ?? true),
 			isCycleParameter: binding.isCycleParameter,
 			isReboundByBuilderFunction: binding.isReboundByBuilderFunction && variant != rootVariant,
 			isFieldOfSeamParameter: false,
@@ -166,6 +186,43 @@ struct SeamPlacesDeclarationDrafter {
 			buildability: buildability.map { .init(labelsHeldAboveSeam: $0.labelsHeldAboveSeam, placesInTree: []) },
 		)
 		return (child.map(declaration.asChild) ?? declaration, buildability?.placesInTree ?? [])
+	}
+
+	/// The receives a public mock binds again at the top of `variant`'s scope, outside every fill, as the type's level carries
+	/// them (`DependencyTreeGenerator.receivesBoundAgainOfAnyBuild`): each the nearest declaration of its label beneath,
+	/// declared by the receiving type, bound before anything the scope builds. None at the root, nor in a seam's graph.
+	func receivesBoundAgainDeclarations(atVariant variant: VariantID) -> [SeamSignature.Places.Declaration] {
+		guard variant != rootVariant, let receivesBoundAgainByType = publicMockRoot?.receivesBoundAgainByType else { return [] }
+		let instantiable = world.graph.nodes[Int(world.declaration(of: variant))].scope.instantiable
+		let declaringType = instantiable.concreteInstantiable
+		guard let properties = receivesBoundAgainByType[declaringType] else { return [] }
+		return properties.map { property in
+			let fieldAccess = access?.access(of: property, declaredBy: declaringType)
+			return SeamSignature.Places.Declaration(
+				field: SeamSignature.Hole.Field(
+					property: property,
+					access: fieldAccess?.level ?? .internal,
+					accessCause: fieldAccess?.cause,
+					declaringType: declaringType,
+					declarationLocation: instantiable.dependencies.first { $0.property == property }?.declarationLocation,
+					isReceivedOnlyIfAvailable: false,
+					parameterTakingType: nil,
+					isSeamParameter: false,
+				),
+				isBoundBeforeNextProperty: true,
+				builtAfter: nil,
+				reason: .other,
+				isForwarded: false,
+				cycleParameterOrigin: nil,
+				alias: nil,
+				isBoundFromCallersArgument: false,
+				isCycleParameter: false,
+				isReboundByBuilderFunction: false,
+				isFieldOfSeamParameter: false,
+				fillFieldHiding: nil,
+				buildability: nil,
+			)
+		}
 	}
 
 	/// A signature parameter as the root's list holds it: bound before any child, declared where its first receiver
@@ -184,7 +241,9 @@ struct SeamPlacesDeclarationDrafter {
 				isReceivedOnlyIfAvailable: parameter.isOnlyIfAvailable,
 				deferral: parameter.deferral,
 				isSeamParameter: true,
-				seamParameterOrigin: .init(of: parameter, of: seam, declaringType: declaringType, declarationLocation: location),
+				isBoundByPublicMockRoot: publicMockRoot != nil,
+				// A public mock's root level records its receivers apart (`PublicMockRootLevel.receiversByField`).
+				seamParameterOrigin: .init(of: parameter, of: seam, declaringType: declaringType, declarationLocation: location, receivers: publicMockRoot?.receiversByField[parameter.property]),
 			),
 			isBoundBeforeNextProperty: true,
 			builtAfter: nil,
@@ -217,12 +276,26 @@ enum SeamPlacesPlaceInTree: Hashable, Sendable {
 	case passedUp(call: DeclarationID, passUpIndex: Int32)
 }
 
+/// What a public mock's root binds that its graph's root level reads: each parameter's receivers, which the root level
+/// records apart (`DependencyTreeGenerator.PublicMockRootLevel.receiversByField`).
+struct SeamPlacesPublicMockRoot {
+	let receiversByField: [Property: [SeamSignature.Receiver]]
+	/// The labels no child of the root declares: those `mock()` names apart (`PublicMockRootLevel.NamesApart.labels`) and
+	/// its parameters', which the root level holds first.
+	let labelsNoRootChildDeclares: Set<String>
+	/// The receives the mock binds again in any build of each type outside every fill, by type, in the type's declaration
+	/// order (`DependencyTreeGenerator.receivesBoundAgainOfAnyBuild`), read from the tree until the facts find them.
+	let receivesBoundAgainByType: [TypeDescription: [Property]]
+}
+
 /// What proves the access of the fields a seam's graph lists: the type access proof of the seam's module, capped at the
 /// access of the seam's generated initializer, as the walk proves it (`SeamBuilderParameters.holes(of:)`).
 struct SeamPlacesFieldAccess {
 	let proof: TypeAccessProof
 	let seam: Instantiable
 	let instantiables: [TypeDescription: Instantiable]
+	/// What the root of a public mock binds, where the graph is a public mock's; `nil` for a seam's.
+	var publicMockRoot: SeamPlacesPublicMockRoot? = nil
 
 	/// The access of the seam's generated initializer, which caps every field's.
 	var seamTypeAccess: AccessLevel {

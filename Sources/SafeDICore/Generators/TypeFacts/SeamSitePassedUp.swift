@@ -127,7 +127,17 @@ extension SeamSiteWalk {
 			for (position, level) in levels.enumerated() {
 				let levelDeclarations = places.places.declarationsBeforeAnyNextProperty(ofLevel: level)
 				let ordered = variantByLevelPosition[position].map { inDeclarationOrder(levelDeclarations, of: $0) } ?? levelDeclarations
-				for declaration in ordered where !(startsAtRoot && position == 0 && declaration.isSeamParameter) {
+				// A public mock's root binds what its mocked type receives from its caller's argument, and a type beneath it
+				// binds a receive again (`receivesBoundAgainDeclarations(atVariant:)`): neither is a declaration of the type's
+				// own, which is all `declarationsBound(by:…)` lists.
+				let levelType = variantByLevelPosition[position].map(instantiable(of:))
+				let receivedProperties = Set(levelType?.dependencies.filter(\.source.isReceived).map(\.property) ?? [])
+				func isReceiveBoundAgain(_ declaration: SeamSignature.Places.Declaration) -> Bool {
+					!declaration.isReboundByBuilderFunction && !declaration.isCycleParameter && !declaration.isForwarded
+						&& declaration.field.declaringType == levelType?.concreteInstantiable
+						&& receivedProperties.contains(declaration.field.property)
+				}
+				for declaration in ordered where !(startsAtRoot && position == 0 && (declaration.isSeamParameter || declaration.isBoundFromCallersArgument)) && !isReceiveBoundAgain(declaration) {
 					declarations.append(SeamSignature.Hole.UncarriedDeclaration(
 						property: declaration.field.property,
 						declaringType: declaration.field.declaringType,
