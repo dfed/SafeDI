@@ -283,8 +283,9 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			work.append(count)
 		}
 		// A call's place lists the root functions of the calls nested in it, which a call holding it takes as listed: each
-		// level adds what its own call and fill hold, and the root's hoisting reads every level once.
-		#expect(work == [500, 1_044, 2_132])
+		// level adds what its own call and fill hold, and the root's hoisting reads every level once. A fill's shared body lists
+		// the root functions its tree holds as its layout found them, so a walk that reaches the body reads the list.
+		#expect(work == [363, 763, 1_563])
 	}
 
 	@Test
@@ -332,7 +333,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			}
 			#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
 		}
-		#expect(work == [1_841, 3_729, 7_505])
+		#expect(work == [1_563, 3_163, 6_363])
 	}
 
 	@Test

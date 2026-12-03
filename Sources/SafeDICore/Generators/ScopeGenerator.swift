@@ -10793,6 +10793,8 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	/// `sharedFillBodyFunction(named:parameters:bodyParameters:arguments:argumentLabels:returnType:body:inPlaceBody:isSendable:)`
 	/// for a fill declared by `declaration`, its first line, whose body calls `calls` by name: the one rule the tree and node
 	/// records both spell a fill's shared body by (`FilledCallRecords.Fill.rootFunctionRecord`), so the two name it alike.
+	/// `rootFunctionNamesOfBody`, where given, lists the root functions the body holds, in the order
+	/// `RootFunctionHoisting.names(in:)` reaches them (`RootFunctionRecord.rootFunctionNamesOfCode`).
 	static func sharedFillBodyFunction(
 		declaredBy declaration: String,
 		bodyParameters: [String],
@@ -10803,6 +10805,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		inPlaceBody: [GeneratedCode],
 		isSendable: Bool,
 		calls: [String],
+		rootFunctionNamesOfBody: [String]? = nil,
 	) -> GeneratedCode {
 		let indent = Self.standardIndent
 		let prefix = Self.localFunctionPrefix(isSendable: isSendable)
@@ -10820,7 +10823,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		let bodyName = ReservedName.fillBodyFunctionName(hash: hash.hexadecimal)
 		let labels = argumentLabels ?? arguments
 		let argumentList = zip(labels, arguments).map { "\($0.spelledAsArgumentLabel): \($1)" }.joined(separator: ", ")
-		let bodyRecord = RootFunctionRecord(
+		var bodyRecord = RootFunctionRecord(
 			key: RootFunctionKey(
 				calledSeam: nil,
 				level: bodyName,
@@ -10846,6 +10849,9 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			isSendable: isSendable,
 			calls: calls,
 		)
+		// Where the caller found the root functions the body holds as it laid the body out, the body lists them, so a walk
+		// that reaches the body reads the list, not the body's tree again.
+		bodyRecord.rootFunctionNamesOfCode = rootFunctionNamesOfBody
 		return Self.fillFunction(declaredBy: declaration, body: [.rootFunction(bodyRecord)], isSendable: isSendable)
 	}
 

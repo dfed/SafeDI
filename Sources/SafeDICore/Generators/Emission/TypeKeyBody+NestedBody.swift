@@ -48,10 +48,12 @@ extension TypeKeyBody {
 
 	/// `statements(ofBodyHolding:outerDeclarations:namesInScope:)`, where the root declares at its top every root function
 	/// `place` holds, as the path key declares a nested call's: the body leaves each out, and each is returned, as the code
-	/// that holds it, for the caller to hand the root (`RootFunctionHoisting.outermostRootFunctions(in:)`).
-	static func statementsAndRootFunctions(ofBodyHolding place: GeneratedCode, outerDeclarations: [Property], namesInScope: Set<String>) -> (statements: [GeneratedCode], rootFunctions: [GeneratedCode])? {
+	/// that holds it, for the caller to hand the root (`RootFunctionHoisting.outermostRootFunctions(in:)`), with the names of
+	/// every root function `place` holds, in the order `RootFunctionHoisting.names(in:)` reaches them.
+	static func statementsAndRootFunctions(ofBodyHolding place: GeneratedCode, outerDeclarations: [Property], namesInScope: Set<String>) -> (statements: [GeneratedCode], rootFunctions: [GeneratedCode], rootFunctionNames: [String])? {
 		let body: [GeneratedCode] = [.indented(place, by: rootStatementIndentation)]
-		let rootFunctionNames = Set(RootFunctionHoisting.names(in: body))
+		let orderedRootFunctionNames = RootFunctionHoisting.names(in: body)
+		let rootFunctionNames = Set(orderedRootFunctionNames)
 		guard let statements = statements(
 			ofRootBody: body,
 			outerDeclarations: outerDeclarations,
@@ -66,7 +68,7 @@ extension TypeKeyBody {
 			guard case let .indented(inner, indentation) = statement.node, indentation == rootStatementIndentation else { return nil }
 			unindented.append(inner)
 		}
-		return (unindented, RootFunctionHoisting.outermostRootFunctions(in: body))
+		return (unindented, RootFunctionHoisting.outermostRootFunctions(in: body), orderedRootFunctionNames)
 	}
 
 	/// The lines of `statements(ofBodyHolding:outerDeclarations:namesInScope:)`. A bridge, until a dispatcher's case holds
