@@ -360,7 +360,7 @@ extension NodeRecords {
 	/// field under that label of the overrides the body hands its children (`.handedToChildrenByPlacingBody`), which
 	/// each body that places the node's record resolves to its own (`mockOverridesOfChildren(of:in:slots:)`): the overrides
 	/// its function was handed, which the root's body reads of `mock()`'s own, or the local a `@Sendable` function
-	/// captures (`mockPlace(_:record:of:builtBy:in:slots:)`).
+	/// captures (`mockPlace(_:record:of:builtBy:in:slots:hasConfigurationByDeclaration:)`).
 	static func mockConfigurationField(named label: String) -> ValuePath {
 		.member(label, of: .handedToChildrenByPlacingBody)
 	}

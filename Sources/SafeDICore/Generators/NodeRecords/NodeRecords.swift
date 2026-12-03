@@ -757,7 +757,7 @@ struct NodeRecords: Sendable {
 				)
 			}
 			// The record reads its configuration of the overrides the body that places it hands its children, which each
-			// body resolves (`mockPlace(_:record:of:builtBy:in:slots:)`); its place stands for it in its first parent's body.
+			// body resolves (`mockPlace(_:record:of:builtBy:in:slots:hasConfigurationByDeclaration:)`); its place stands for it in its first parent's body.
 			let firstParentsOverrides = world.isMockWorld ? Self.mockOverridesOfChildren(of: world.parents(of: declaration).first?.parent ?? world.rootDeclaration, in: world, slots: enteredSlots) : nil
 			let placedRecord: PlaceRecord = if let firstParentsOverrides, case let .built(built) = record {
 				.built(built.resolvingHandedToChildrenByPlacingBody(to: firstParentsOverrides))
@@ -1557,7 +1557,7 @@ struct NodeRecords: Sendable {
 						enteredSlots: enteredSlots,
 					)
 					// A body that takes no places binds the configuration the call hands a `@Sendable` function to a local before
-					// it, as before a place of the node (`mockPlace(_:record:of:builtBy:in:slots:)`).
+					// it, as before a place of the node (`mockPlace(_:record:of:builtBy:in:slots:hasConfigurationByDeclaration:)`).
 					if let enteredSlots, let label = world.property(of: world.declaration(of: callee))?.label, let binding = Self.mockEnteredConfigurationBinding(of: world.declaration(of: callee), labeled: label, handedBy: world.declaration(of: variant), in: world, slots: enteredSlots) {
 						children.append(.indented(.place(PlacePlan(code: .empty, record: .built(binding))), by: indentation))
 					}
@@ -1595,7 +1595,7 @@ struct NodeRecords: Sendable {
 						loopBindings.append(.indented(binding, by: indentation))
 					}
 					let placeOnPath = placesOnPath[callee] ?? places[Int(callee)]
-					let place = enteredSlots != nil || world.isMockWorld ? Self.mockPlace(placeOnPath, record: records[Int(callee)], of: world.declaration(of: callee), builtBy: world.declaration(of: variant), in: world, slots: enteredSlots) : placeOnPath
+					let place = enteredSlots != nil || world.isMockWorld ? Self.mockPlace(placeOnPath, record: records[Int(callee)], of: world.declaration(of: callee), builtBy: world.declaration(of: variant), in: world, slots: enteredSlots, hasConfigurationByDeclaration: hasConfigurationByDeclaration) : placeOnPath
 					children.append(.indented(place, by: indentation))
 					childPlaces.append((world.declaration(of: callee), place))
 					escaping.formUnion(typesDeclaredEscaping[Int(callee)])
