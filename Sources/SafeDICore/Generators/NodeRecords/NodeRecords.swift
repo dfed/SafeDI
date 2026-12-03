@@ -1308,8 +1308,13 @@ struct NodeRecords: Sendable {
 		// member of a loop of builders that makes a mate again: its one function takes each mate as a parameter, and the call
 		// hands it the mate it holds where today's tree, closing on the place above, makes the mate's builder again around
 		// the same function (approved difference 80).
+		// A member that makes only itself again takes no mate: its function makes itself again at its top, as the tree's does.
+		func makesMatesAgain(_ variant: VariantID) -> Bool {
+			let declaration = world.declaration(of: variant)
+			return world.madeAgain(of: variant).contains { $0 != declaration }
+		}
 		let closesOnPlacesBuiltAgainOutsideLoops = closesOnPlacesBuiltAgain && twinsClosedOn.indices.contains { variant in
-			!twinsClosedOn[variant].isEmpty && world.madeAgain(of: VariantID(variant)).isEmpty
+			!twinsClosedOn[variant].isEmpty && !makesMatesAgain(VariantID(variant))
 		}
 		guard !closesOnPlacesBuiltAgainOutsideLoops || !isBuiltTwoWays else { throw NodeRecordRefusal.cycleVariantsPartitionApart }
 		// The parameters of the function of `variant`, a variant of the per-type plan where a member of a cycle is built two
@@ -1331,7 +1336,8 @@ struct NodeRecords: Sendable {
 			// makes again the mates its own body declares, through their `_received` functions, and passes the others it
 			// holds, where the variant making them again at its top would make again a mate a call that closes on it holds.
 			if !world.isMockWorld, cycleVariantIndex[Int(variant)] != nil {
-				for property in world.madeAgainProperties(of: variant) where !parameters.contains(where: { $0.property.label == property.label }) {
+				let declaration = world.declaration(of: variant)
+				for (member, property) in zip(world.madeAgain(of: variant), world.madeAgainProperties(of: variant)) where member != declaration && !parameters.contains(where: { $0.property.label == property.label }) {
 					parameters.append(TypeFactsParameter(property: property, readsInstanceOfWrapper: false))
 				}
 			}
@@ -1810,9 +1816,10 @@ struct NodeRecords: Sendable {
 		// call by name would find no function: a member its parent wraps calls its `_received` function, and a member the
 		// parent calls as a variant of the per-type plan calls that variant's function, passing what `variant`'s body holds.
 		func rebindingCalls(of variant: VariantID) throws -> [DeclarationID: ClosingPlaceRecord] {
-			guard isBuiltTwoWays, !world.isMockWorld, let parent = parentByVariant[variant], !world.madeAgain(of: variant).isEmpty else { return [:] }
+			guard isBuiltTwoWays, !world.isMockWorld, let parent = parentByVariant[variant], makesMatesAgain(variant) else { return [:] }
 			var calls = [DeclarationID: ClosingPlaceRecord]()
-			for member in world.madeAgain(of: variant) where calls[member] == nil {
+			let declaration = world.declaration(of: variant)
+			for member in world.madeAgain(of: variant) where member != declaration && calls[member] == nil {
 				guard let property = world.property(of: member) else { continue }
 				if let name = receivedFunctionNames[parent]?[member] {
 					calls[member] = Self.rebindingRecord(of: member, property: property, closedOnFunctionName: name, cycleArguments: [], in: world)
@@ -1876,7 +1883,7 @@ struct NodeRecords: Sendable {
 				cycleParameters: isBuiltTwoWays ? entryParameters.map(\.property) : body.closedOn.contains(variant) ? cycleParameters(of: variant).map(\.property) : [],
 				// A variant of the per-type plan takes its parameters as the plan's function, where its loop's members are made
 				// again by the `_received` function that calls it (`receivedFunctionRebindingsByBody`).
-				labelsTakenAsParameters: isBuiltTwoWays && cycleVariantIndex[Int(variant)] != nil && !world.isMockWorld && !world.madeAgain(of: variant).isEmpty ? Set(twoWaysParameters(of: variant).map(\.property.label)) : [],
+				labelsTakenAsParameters: isBuiltTwoWays && cycleVariantIndex[Int(variant)] != nil && !world.isMockWorld && makesMatesAgain(variant) ? Set(twoWaysParameters(of: variant).map(\.property.label)) : [],
 				rebindingCalls: try rebindingCalls(of: variant),
 				callCycleArguments: isBuiltTwoWays
 					? Self.cycleArguments(of: entryParameters, lazilyInstantiatedInstanceProperties: answeringDeclarations.lazilyInstantiatedInstanceProperties(readBy: variant))

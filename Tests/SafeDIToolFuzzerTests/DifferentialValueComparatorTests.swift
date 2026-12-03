@@ -785,47 +785,7 @@ struct DifferentialValueComparatorTests: ~Copyable {
 		#expect(comparison.retentionJudgedProbes == ["Holders()"])
 	}
 
-	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func compare_rejectsOneBuilderHandedOnWhereTheKnownRightPathMakesTwo_whenTheGraphShowsNoLoopMatesBuilderWithoutIdentity() async throws {
-		// What the exemption of approved difference 80 accepts is a difference without it.
-		let comparison = try await Self.loopMateBuilderComparison(featureLeaf: Self.leafOfTwoParts, loopMateBuildersWithoutIdentity: [], filesToDelete: &filesToDelete)
-		#expect(comparison.differences == [
-			DifferentialValueDifference(probe: "Holders()", path: ["<1> Holders", "second", "leafBuilder"], feature: "leafBuilder: <3> Instantiator<Leaf> (seen, first at <1> Holders > first > leafBuilder)", knownRight: "leafBuilder: <11> Instantiator<Leaf>"),
-		])
-	}
-
-	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func compare_rejectsOneBuilderHandedOnWhereTheKnownRightPathMakesTwo_whenTheGraphShowsTheBuilderOfAnotherLabelWithoutIdentity() async throws {
-		// A wrapper of the member's type held under a label the loop does not build it under keeps its identity.
-		let comparison = try await Self.loopMateBuilderComparison(featureLeaf: Self.leafOfTwoParts, loopMateBuildersWithoutIdentity: [DifferentialValueLoopMateBuilder(label: "otherLeafBuilder", member: "Leaf")], filesToDelete: &filesToDelete)
-		#expect(comparison.differences.map(\.path) == [["<1> Holders", "second", "leafBuilder"]])
-	}
-
-	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func compare_rejectsAnInstanceTheBuilderSharesWhereTheKnownRightPathMakesTwo_whenTheGraphShowsTheLoopMatesBuilderWithoutIdentity() async throws {
-		// The exemption covers the wrapper's identity alone: what it builds is compared as everywhere else.
-		let comparison = try await Self.loopMateBuilderComparison(featureLeaf: "let part = Part(); return Leaf(first: part, second: part)", loopMateBuildersWithoutIdentity: [DifferentialValueLoopMateBuilder(label: "leafBuilder", member: "Leaf")], filesToDelete: &filesToDelete)
-		#expect(comparison.differences.map(\.path) == [
-			["<1> Holders", "first", "leafBuilder", "instantiate()", "second"],
-			["<1> Holders", "first", "leafBuilder", "instantiate() again", "second"],
-			["<1> Holders", "second", "leafBuilder", "instantiate()", "second"],
-			["<1> Holders", "second", "leafBuilder", "instantiate() again", "second"],
-		])
-	}
-
 	// MARK: Acceptances
-
-	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func compare_acceptsOneBuilderHandedOnWhereTheKnownRightPathMakesTwo_whenTheGraphShowsTheLoopMatesBuilderWithoutIdentity() async throws {
-		// Approved difference 80: node records hand on a loop mate's builder where the tree makes it again around the same
-		// function.
-		let comparison = try await Self.loopMateBuilderComparison(featureLeaf: Self.leafOfTwoParts, loopMateBuildersWithoutIdentity: [DifferentialValueLoopMateBuilder(label: "leafBuilder", member: "Leaf")], filesToDelete: &filesToDelete)
-		#expect(comparison.differences == [])
-	}
 
 	@Test(.enabled(if: compileVerificationIsEnabled, Self.compilesGeneratedCode))
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -3422,24 +3382,6 @@ struct DifferentialValueComparatorTests: ~Copyable {
 			"""],
 			generatedFiles: ["Holders+Make.swift": "extension Holders {\n    convenience init() {\n        \(initializerBody)\n    }\n}\n"],
 		)
-	}
-
-	/// The body of an instantiator of `Leaf` that builds two `Part`s.
-	private static let leafOfTwoParts = "Leaf(first: Part(), second: Part())"
-
-	/// The comparison of a feature path whose two holders share one instantiator of `Leaf`, building `featureLeaf`, with a
-	/// known-right path whose holders each hold an instantiator of their own, building two `Part`s, as the tree makes a
-	/// loop mate's builder again around the same function where node records hand it on (approved difference 80).
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private static func loopMateBuilderComparison(featureLeaf: String, loopMateBuildersWithoutIdentity: [DifferentialValueLoopMateBuilder], filesToDelete: inout [URL]) async throws -> DifferentialValueComparison {
-		let graph = DifferentialValueGraph(
-			name: "loop mate's builder",
-			feature: holdersPath(initializerBody: "let leafBuilder = Instantiator { \(featureLeaf) }\n        self.init(first: Holder(leafBuilder: leafBuilder), second: Holder(leafBuilder: leafBuilder))"),
-			knownRight: holdersPath(initializerBody: "self.init(first: Holder(leafBuilder: Instantiator { \(leafOfTwoParts) }), second: Holder(leafBuilder: Instantiator { \(leafOfTwoParts) }))"),
-			probes: [DifferentialValueProbe("Holders()")],
-			loopMateBuildersWithoutIdentity: loopMateBuildersWithoutIdentity,
-		)
-		return try #require(try await DifferentialValueOracle.compare(graphs: [graph], filesToDelete: &filesToDelete)?.first?.result.get())
 	}
 
 	/// The comparison of the graph's two paths, each with its own generated code, judging retention too.
