@@ -3025,12 +3025,14 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	static func fillKey(of hole: SeamSignature.Hole) -> String {
 		// A fill's hole is a place of a seam whose builders are shaped, so it has its case nested by type (`enumPlace`),
 		// which every place of its type's property shares: the site's path tells the places apart.
-		"\(fillCaseKey(of: hole)) \(hole.sitePath.map(\.asSource).joined(separator: " "))"
+		// The hole spells it once (`SeamSignature.Hole.fillKey`).
+		hole.fillKey
 	}
 
 	/// What identifies the case a fill fills: one fill of a call generates the code of every place of a case nested by type.
 	static func fillCaseKey(of hole: SeamSignature.Hole) -> String {
-		"\(hole.scopeSeamType.asSource) \(hole.enumPlace.map { $0.enumType(qualifiedBy: nil).asSource } ?? hole.scopeTypeName) \(hole.enumPlace?.caseName ?? "")"
+		// The hole spells it once (`SeamSignature.Hole.fillCaseKey`).
+		hole.fillCaseKey
 	}
 
 	// MARK: CustomStringConvertible
