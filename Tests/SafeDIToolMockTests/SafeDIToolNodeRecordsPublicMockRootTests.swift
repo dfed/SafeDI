@@ -633,7 +633,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		let (_, reports) = try await NodeRecordsChecks.$wholeMockTextObserver.withValue(TaskLocalFunction { report, approvedEntries, differences in
 			continuation.yield((root: report.root, approvedEntries: approvedEntries, differences: differences))
 		}) {
-				try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 				try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 			}
 		}
