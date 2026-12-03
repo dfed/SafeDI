@@ -89,6 +89,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"makingMockConstruction": 9, // a declaration’s mock construction made per mock world, until mock worlds number on the module set
 			"makingModulePropertyFacts": 18, // a mock world built off the module's set makes its properties' facts again, until mock worlds number on the module set
 			"sizingWorldFoldColumns": 45, // fold columns per mock world, until mock worlds number on the module set
+			"readingOverridesLocalParentChain": 18, // parent chains folded per mock world (its walk, the prelay's top graph), until the content split
 			"scanningMockWorldForErased": 9, // the erased scan per mock world
 		])
 		#expect(verdict.debt == [:])
@@ -103,16 +104,15 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// declarations too, to be removed by that work, never raised.
 		#expect(verdict.broken == [
 			"askingMockWorldsRowQuestions": 18, // row questions asked per world, until the content split
-			"findingMockSendableCapture": 9, // sendable captures found per mock world
 			"givingWorldIDs": 9, // IDs given per world, until module-wide IDs
 			"hashingWorldValues": 9, // world values hashed per world, until the content split
 			"holdingWorldFacts": 9, // variants, outcomes and answers held per world, until they are made once per module
 			"matchingMockWorldsRows": 9, // rows matched per world, until the content split
 			"writingMockWorldsRowColumns": 18, // row columns written per world, until the content split
 		])
-		#expect(verdict.debt == [
-			"buildingMockRootWorld": 9, // a world built whole
-		])
+		// The module's fold of what mock roots' worlds answer clears every root's capture question here, so no root's world
+		// is built whole or scanned for a capture.
+		#expect(verdict.debt == [:])
 		#expect(verdict.besideOutput == [:])
 		#expect(verdict.superlinearInRoots == [:])
 	}
@@ -140,6 +140,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"makingModulePropertyFacts": 18, // a mock world built off the module's set makes its properties' facts again, until mock worlds number on the module set
 			"sizingWorldFoldColumns": 45, // fold columns per mock world, until mock worlds number on the module set
 			"matchingMockWorldsRows": 9, // rows matched per world, until the content split
+			"readingOverridesLocalParentChain": 27, // parent chains folded per mock world (its walk, the world built whole beside it, the prelay's top graph), until the content split
 			"scanningMockWorldForErased": 9, // the erased scan per mock world
 			"writingMockWorldsRowColumns": 18, // row columns written per world, until the content split
 		])
@@ -252,6 +253,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.foldingPromotionRecordFacts: Unit(of: .record, asserting: .flatInRoots),
 		.foldingMockRootCycleSubtrees: Unit(of: .record, asserting: .flatInRoots),
 		.foldingMockRootCycleLabelReach: Unit(of: .record, asserting: .flatInRoots),
+		.foldingMockRootCycleErrorReach: Unit(of: .record, asserting: .flatInRoots),
 		.walkingMockRootCycleSubtrees: Unit(of: .record, asserting: .flatInRoots),
 		.judgingSeamTierOmissionsFromPlaces: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes: Unit(of: .seam, asserting: .zeroWithoutSeams),
@@ -289,6 +291,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.rebuildingTopGraphInputsForTests: Unit(of: .testOracle, asserting: .zeroWithoutSeams),
 		.rebuildingTopGraphInputs: Unit(of: .world, asserting: .noInteraction),
 		.readingParameterLabelsOfFacts: Unit(of: .seam, asserting: .zeroWithoutSeams),
+		.readingOverridesLocalParentChain: Unit(of: .world, asserting: .noInteraction),
 		.askingConfigurationFieldArgument: Unit(of: .world, asserting: .noInteraction),
 		.collectingImportsOfLaidOutRoots: Unit(of: .world, asserting: .noInteraction),
 		.collectingImportsOfHostedRows: Unit(of: .record, asserting: .flatInRoots),
@@ -333,6 +336,9 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// and edges once, however many worlds reach it, as it makes each record's facts once.
 		.holdingModuleReadColumns: Unit(of: .record, asserting: .flatInRoots),
 		.holdingModuleGraphColumns: Unit(of: .record, asserting: .flatInRoots),
+		// The module declaration IDs no freeze gives (`TypeFactsModuleIDs.DeclarationBuilder`): a world's root and its own
+		// slots, so what one world adds, never what another world's root adds.
+		.numberingDeclarationsBeyondFreeze: Unit(of: .world, asserting: .noInteraction),
 		// The edge rows of clean declarations, held once by the module as its other columns are; a world's own rows are
 		// its dirty declarations'.
 		.holdingEdgeColumns: Unit(of: .record, asserting: .flatInRoots),

@@ -88,6 +88,42 @@ enum ApprovedDifferences {
 	}
 }
 
+/// Entry 79, a hand-written mock's argument passed the value of its own name (lead, 2026-12-02 22:24Z). In a build that
+/// leaves the mock condition inactive, a hand-written mock can take an argument without a default that only an `#if`
+/// clause the build does not select declares as a dependency. Node records pass it the value of its own name, as a fill's
+/// call of a hand-written mock does (`Initializer.createHandWrittenMockArgumentList`); the walk passes a member of the
+/// node's override, `safeDIOverrides.<path>.<name>`. Neither text is compiled: the mock is inside the mock condition the
+/// build leaves inactive. The rewrite applies only to texts of one line count whose differing lines are alike but for
+/// arguments the records pass as a bare name the tree passes as a member of that name of `safeDIOverrides`, and returns
+/// the tree's text.
+enum OwnNameArgumentRewrite {
+	static func rewritten(_ nodeRecordsText: String, treeText: String) -> String? {
+		let recordsLines = nodeRecordsText.components(separatedBy: "\n")
+		let treeLines = treeText.components(separatedBy: "\n")
+		guard recordsLines.count == treeLines.count, nodeRecordsText != treeText else { return nil }
+		for (recordsLine, treeLine) in zip(recordsLines, treeLines) where recordsLine != treeLine {
+			guard passesOverrideMembersForOwnNames(recordsLine, treeLine: treeLine) else { return nil }
+		}
+		return treeText
+	}
+
+	/// Whether `treeLine` is `recordsLine` with some arguments the records pass as a bare name, `(name)`, `(name,`,
+	/// `: name)` or `: name,`, passed instead as `safeDIOverrides`' member of that name, through any path.
+	private static func passesOverrideMembersForOwnNames(_ recordsLine: String, treeLine: String) -> Bool {
+		let argument = try! NSRegularExpression(pattern: #"(?<=\(|: )([A-Za-z_][A-Za-z0-9_]*)(?=[),])"#)
+		var pattern = ""
+		var location = recordsLine.startIndex
+		for match in argument.matches(in: recordsLine, range: NSRange(recordsLine.startIndex..., in: recordsLine)) {
+			guard let range = Range(match.range, in: recordsLine) else { return false }
+			pattern += NSRegularExpression.escapedPattern(for: String(recordsLine[location..<range.lowerBound]))
+			pattern += #"(?:safeDIOverrides(?:\.[A-Za-z_][A-Za-z0-9_]*)*\.)?"# + NSRegularExpression.escapedPattern(for: String(recordsLine[range]))
+			location = range.upperBound
+		}
+		pattern += NSRegularExpression.escapedPattern(for: String(recordsLine[location...]))
+		return treeLine.range(of: "^" + pattern + "$", options: .regularExpression) != nil
+	}
+}
+
 /// Entry 58, a function the tree names apart written under its own name (lead, 2026-11-30; entry 29 retired). Where
 /// another body nests a function `__safeDI_<label>`, the tree names a function of that label `__safeDI_<label>_`; the
 /// type key writes `__safeDI_<label>` for both and relies on Swift's scopes, where a nested function hides an outer one

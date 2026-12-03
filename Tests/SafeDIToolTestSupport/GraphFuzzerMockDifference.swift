@@ -100,10 +100,14 @@ struct GraphFuzzerMockDifference: Sendable {
 		let otherFile = Parser.parse(source: otherCode)
 		guard !file.hasError, !otherFile.hasError else { return [] }
 
-		func form(of file: SourceFileSyntax, in fields: Fields, dropping droppedFields: Set<ConfigurationField>, sorted: Bool, besideFileThatLeavesPlacesOut otherFileLeavesPlacesOut: Bool, recordingTo movableLists: MovableLists = MovableLists()) -> [UInt8] {
+		// Either outcome's dropped fields decide which places its mock leaves out, so an override read only where the
+		// places entered are not left out goes with the fields dropped on either side.
+		let dropsFields = !droppedFields.isEmpty || !otherDroppedFields.isEmpty
+		func form(of file: SourceFileSyntax, in fields: Fields, dropping droppedFields: Set<ConfigurationField>, sorted: Bool, besideFileThatLeavesPlacesOut otherFileLeavesPlacesOut: Bool, recordingTo movableLists: MovableLists = MovableLists(), readingOverridesOfPlacesLeftOut: Bool = false) -> [UInt8] {
 			let collector = MockMethodCollector(viewMode: .sourceAccurate)
 			collector.walk(file)
 			var rendering = Rendering(fields: fields, droppedFields: droppedFields, mockMethods: collector, sortsParametersAndFields: sorted, breaksLabelTiesByText: renaming?.changesOrderOfTypeNames == true, movableLists: movableLists, otherFileLeavesPlacesOut: otherFileLeavesPlacesOut)
+			rendering.readsOverridesOfPlacesLeftOut = readingOverridesOfPlacesLeftOut
 			rendering.functionsEnteredOnlyWithNewConfigurations = rendering.functionsEnteredOnlyWithNewConfigurations(in: file)
 			return GraphFuzzerExtensionOrder.sortingExtensionsWithinTheirPlaces(in: rendering.text(of: Syntax(file), in: Rendering.Scope()))
 		}
@@ -114,12 +118,12 @@ struct GraphFuzzerMockDifference: Sendable {
 		let otherFileLeavesPlacesOut = Rendering.leavesPlacesOut(otherFile)
 		let unchanged = form(of: file, in: fields, dropping: [], sorted: false, besideFileThatLeavesPlacesOut: otherFileLeavesPlacesOut)
 		let otherUnchanged = form(of: otherFile, in: otherFields, dropping: [], sorted: false, besideFileThatLeavesPlacesOut: fileLeavesPlacesOut)
-		let withoutFields = form(of: file, in: fields, dropping: droppedFields, sorted: false, besideFileThatLeavesPlacesOut: otherFileLeavesPlacesOut)
-		let otherWithoutFields = form(of: otherFile, in: otherFields, dropping: otherDroppedFields, sorted: false, besideFileThatLeavesPlacesOut: fileLeavesPlacesOut)
+		let withoutFields = form(of: file, in: fields, dropping: droppedFields, sorted: false, besideFileThatLeavesPlacesOut: otherFileLeavesPlacesOut, readingOverridesOfPlacesLeftOut: dropsFields)
+		let otherWithoutFields = form(of: otherFile, in: otherFields, dropping: otherDroppedFields, sorted: false, besideFileThatLeavesPlacesOut: fileLeavesPlacesOut, readingOverridesOfPlacesLeftOut: dropsFields)
 		let movableLists = MovableLists()
 		let otherMovableLists = MovableLists()
-		let withoutFieldsSorted = form(of: file, in: fields, dropping: droppedFields, sorted: sortsParametersAndFields, besideFileThatLeavesPlacesOut: otherFileLeavesPlacesOut, recordingTo: movableLists)
-		let otherWithoutFieldsSorted = form(of: otherFile, in: otherFields, dropping: otherDroppedFields, sorted: sortsParametersAndFields, besideFileThatLeavesPlacesOut: fileLeavesPlacesOut, recordingTo: otherMovableLists)
+		let withoutFieldsSorted = form(of: file, in: fields, dropping: droppedFields, sorted: sortsParametersAndFields, besideFileThatLeavesPlacesOut: otherFileLeavesPlacesOut, recordingTo: movableLists, readingOverridesOfPlacesLeftOut: dropsFields)
+		let otherWithoutFieldsSorted = form(of: otherFile, in: otherFields, dropping: otherDroppedFields, sorted: sortsParametersAndFields, besideFileThatLeavesPlacesOut: fileLeavesPlacesOut, recordingTo: otherMovableLists, readingOverridesOfPlacesLeftOut: dropsFields)
 
 		guard withoutFieldsSorted == otherWithoutFieldsSorted, listsThatMovedAreInLabelOrder(movableLists, otherMovableLists) else { return [] }
 		var reasons = [Reason]()
@@ -489,6 +493,9 @@ private struct Rendering {
 	/// each dropped field reads as a new configuration, and that a dropped field reaches
 	/// (`functionsEnteredOnlyWithNewConfigurations(in:)`).
 	var functionsEnteredOnlyWithNewConfigurations = Set<String>()
+	/// Whether an override read only where the places entered are not left out reads as the override itself, which it is
+	/// beside a file that leaves no place out (`overrideReadWhereNotLeftOut(_:)`).
+	var readsOverridesOfPlacesLeftOut = false
 
 	func text(of node: Syntax, in outerScope: Scope) -> String {
 		let scope = innerScope(of: node, in: outerScope)
@@ -511,6 +518,11 @@ private struct Rendering {
 			// Which places the configurations leave out follows type names, so the other outcome may build the node with no
 			// first alternative for a place left out.
 			return expression.leadingTrivia.description + String(text(of: Syntax(rest), in: scope).drop(while: \.isWhitespace)) + expression.trailingTrivia.description
+		} else if let expression = node.as(SequenceExprSyntax.self), readsOverridesOfPlacesLeftOut, !otherFileLeavesPlacesOut, let read = Self.overrideReadWhereNotLeftOut(expression) {
+			// A place left out reads no override of the children it builds in place, and which places the configurations
+			// leave out follows type names, so the other outcome may read the override with no place left out.
+			// The read is the sequence's last element, so it carries the sequence's trailing trivia.
+			return expression.leadingTrivia.description + String(text(of: Syntax(read), in: scope).drop(while: \.isWhitespace))
 		} else if let expression = node.as(IfExprSyntax.self), let elseStatements = elseStatementsOfDroppedOverride(expression, in: scope) ?? elseStatementsOfOverrideNoConfigurationReaches(expression) {
 			return expression.leadingTrivia.description + statementsText(of: elseStatements, in: scope) + expression.trailingTrivia.description
 		} else {
@@ -986,6 +998,24 @@ private struct Rendering {
 	/// (`__safeDI_entered.configuration.<label>`, or `…<label>()` where the field is a `@Sendable` autoclosure). A place
 	/// left out is handed a new configuration, whose builder is `nil` and whose default-valued fields hold the defaults the
 	/// first construction leaves the parameters, so the first alternative builds what the rest builds there.
+	/// The read of the handed configuration's override `expression` makes only where the places entered are not left out
+	/// (`__safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.<label>`), as a function of a mock that may
+	/// leave a place out reads the override of a child it builds in place.
+	fileprivate static func overrideReadWhereNotLeftOut(_ expression: SequenceExprSyntax) -> ExprSyntax? {
+		// The parser leaves a ternary unfolded: its condition, the `? then :`, and its else expression in sequence.
+		let elements = Array(expression.elements)
+		guard elements.count == 3,
+		      let condition = elements[0].as(MemberAccessExprSyntax.self),
+		      condition.base?.as(DeclReferenceExprSyntax.self)?.baseName.text == enteredPlacesParameterName,
+		      condition.declName.baseName.text == isLeftOutMemberName,
+		      let choice = elements[1].as(UnresolvedTernaryExprSyntax.self),
+		      choice.thenExpression.is(NilLiteralExprSyntax.self),
+		      let read = elements[2].as(MemberAccessExprSyntax.self),
+		      isHandedConfiguration(read.base)
+		else { return nil }
+		return elements[2]
+	}
+
 	fileprivate static func restOfLeftOutAlternative(_ expression: IfExprSyntax) -> IfExprSyntax? {
 		guard expression.conditions.count == 1,
 		      case let .expression(condition) = expression.conditions.first?.condition,

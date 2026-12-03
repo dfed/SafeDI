@@ -58,10 +58,10 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 		// (`MockWorldsTopGraphNaming`); the steps that still grow with S walk the promoted scope or a world built for the
 		// oracles.
 		#expect(work == [
-			// One world built whole, the one `worldAnswers(of:boundProperties:instancesReadThroughWrapperParameters:)` builds
-			// because the executor's `MockRootTreeChecksOracle` compares the tree's checks, though the root's scopes ask
-			// nothing of its world: no world is built whole to name the root.
-			.buildingMockRootWorld: t - 1 + s,
+			// No world built whole: the root's scopes ask nothing of its world, and the one the executor's
+			// `MockRootTreeChecksOracle` has built to compare the tree's checks is no work of generation's (before, it counted
+			// t − 1 + S).
+			.buildingMockRootWorld: 0,
 			// Every declaration of the top graph.
 			.readingMockTreeNamesReach: t,
 			// Every declaration of the top graph but the root.
@@ -79,8 +79,9 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 			// The module's fold of `Sendable` configuration names opens only the added root's own leaves: `Shared` and the
 			// chain were folded for the first root, in the same context.
 			.foldingMockWorldsSendableNames: t - 3,
-			// The capture check the oracle's comparison asks for scans every declaration and finds no `@Sendable` function.
-			.findingMockSendableCapture: t - 1 + s,
+			// No capture check: the one the oracle's comparison asks for is no work of generation's (before, it scanned every
+			// declaration of the world: t − 1 + S).
+			.findingMockSendableCapture: 0,
 			// The reach of unpassable cycle labels, which reads the root's own children's folded subtrees and inserts none of
 			// the root's own labels, since no label of the module is received in two forms (`MockRootCycleSubtrees`,
 			// `candidateLabels`): t − 2; the cycle check, which walks the root and skips each child's subtree, whose closable
@@ -156,11 +157,12 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 		// `DefaultThing`: t + 2 + S declarations. The erased instantiator forwards its type's properties, so it keeps no
 		// tree; the records refuse each root, whose tree is then built.
 		#expect(work == [
-			// Four worlds built whole: two that answer the tree's checks, for the root left unbuilt and for the tree built after
-			// its records refuse it, the one its lowering builds once its clean records refuse it
-			// (`UnbuiltMockRoot.worldBuiltWhole()`), and the one the tree's walk lays it out from. The root is named from its top
-			// graph.
-			.buildingMockRootWorld: 4 * (t + 2 + s),
+			// Two worlds built whole: the one its lowering builds once its clean records refuse it
+			// (`UnbuiltMockRoot.worldBuiltWhole()`), and the one the tree's walk lays it out from. The module's fold clears the
+			// capture question, so generation asks no world of the tree's checks (before the fold was exact, two more, one for
+			// the root left unbuilt and one for the tree built after its records refuse it: 4(t + 2 + S)). The root is named
+			// from its top graph.
+			.buildingMockRootWorld: 2 * (t + 2 + s),
 			// Every declaration of the top graph.
 			.readingMockTreeNamesReach: t,
 			// Every declaration of the top graph but the root.
@@ -177,9 +179,10 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 			// The module's fold of `Sendable` configuration names, as without the features.
 			.foldingMockSendableConfigurations: 0,
 			.foldingMockWorldsSendableNames: t - 3,
-			// Two capture checks, one with each world that answers the tree's checks, each scanning the world for a
-			// `@Sendable` function, `Chain2`'s `SendableInstantiator` opening one, and visiting its variants: t + 7 + S each.
-			.findingMockSendableCapture: 2 * (t + 7 + s),
+			// The module's fold clears the capture question: `Chain2`'s `SendableInstantiator` opens a `@Sendable` function
+			// that reads no wrapper from above, so no world is scanned (before, two scans of the world built whole for a
+			// `@Sendable` function, visiting its variants: 2(t + 7 + S), which grew with the chain).
+			.findingMockSendableCapture: 0,
 			// As without the features: the chain's subtree closes no cycle, so neither the reach nor the cycle check walks
 			// it, and the reach inserts none of the root's own labels (before the fold, over the larger world:
 			// 2(t + 2 + S) + (t − 2) + 3).
