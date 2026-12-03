@@ -593,6 +593,119 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutPublicMockAsTheWalkWritesIt_whenRootPromotesLazilyInstantiatedChild() async throws {
+		// `Feed` receives `session` as a `LazilyInstantiated<Session>`, which the root promotes: `mock()` takes the wrapper, and
+		// the root's binding reads it before it wraps the function that builds `Session`, as the walk binds it.
+		let fixture = [
+			"""
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    public init(feed: Feed) {
+			        self.feed = feed
+			    }
+
+			    @Instantiated let feed: Feed
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Feed: Instantiable {
+			    public init(session: LazilyInstantiated<Session>) {
+			        self.session = session
+			    }
+
+			    @Received let session: LazilyInstantiated<Session>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Session: Instantiable {
+			    public init() {}
+			}
+			""",
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.mockFiles == walkOutput.mockFiles)
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_keepsWalksBody_whenRootPromotesLazilyInstantiatedChildItNamesApart() async throws {
+		// `Feed` receives `formSession` as a `LazilyInstantiated<FormSession>` and `Mark` receives a `FormMark` under the same
+		// label, both of which the root promotes: the root binds the wrapper apart (`formSession_FormSession`), while `mock()`
+		// takes it as `formSession`, which `Reader`'s rename of the value would read, so the root keeps the walk's body.
+		let fixture = [
+			"""
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    public init(feed: Feed, mark: Mark, reader: Reader) {
+			        self.feed = feed
+			        self.mark = mark
+			        self.reader = reader
+			    }
+
+			    @Instantiated let feed: Feed
+			    @Instantiated let mark: Mark
+			    @Instantiated let reader: Reader
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Feed: Instantiable {
+			    public init(formSession: LazilyInstantiated<FormSession>) {
+			        self.formSession = formSession
+			    }
+
+			    @Received let formSession: LazilyInstantiated<FormSession>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Mark: Instantiable {
+			    public init(formSession: FormMark) {
+			        self.formSession = formSession
+			    }
+
+			    @Received let formSession: FormMark
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Reader: Instantiable {
+			    public init(currentFormSession: FormSession) {
+			        self.currentFormSession = currentFormSession
+			    }
+
+			    @Received(fulfilledByDependencyNamed: "formSession", ofType: FormSession.self) let currentFormSession: FormSession
+			}
+			""",
+			"""
+			@Instantiable
+			public final class FormSession: Instantiable {
+			    public init() {}
+			}
+			""",
+			"""
+			@Instantiable
+			public final class FormMark: Instantiable {
+			    public init() {}
+			}
+			""",
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.mockFiles == walkOutput.mockFiles)
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["publicMockForm false"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutPublicMockAsTheWalkWritesIt_whenPublicMocksRootBuildsPlaceByValue() async throws {
 		// A place is its builder's site, which the records write as a seam's tree writes it, so a root that builds one by value
 		// is laid out, in the walk's text.

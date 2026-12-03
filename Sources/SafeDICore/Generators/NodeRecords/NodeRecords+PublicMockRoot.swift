@@ -79,13 +79,25 @@ extension NodeRecords {
 					&& !scope.isUnavailableDependency
 					&& !isSharedBesidePublicMockActorArgument(declaration, in: world)
 					&& (publicMockActorExtractionStart(of: declaration, in: world).map { $0 != declaration || publicMockActorExtractionRefusal(startedBy: $0, in: world) == nil } ?? true)
-					&& (!isPromoted || (kind == .constant && !isOverriddenByConfiguration(declaration, in: world) && world.parents(of: declaration).allSatisfy { $0.parent == world.rootDeclaration }))
+					&& (!isPromoted || ((kind == .constant || isPromotedLazyWrapperBoundUnderItsLabel(declaration, in: world)) && !isOverriddenByConfiguration(declaration, in: world) && world.parents(of: declaration).allSatisfy { $0.parent == world.rootDeclaration }))
 			case .hole:
 				NodeRecordsObservation.laysOutPublicMockPlaces && isPlaceLaidOutAsWalkWritesIt(declaration, in: world)
 			}
 			guard isLaidOut else { return .publicMockForm }
 		}
 		return nil
+	}
+
+	/// Whether `declaration`, a lazy wrapper a public mock's root promotes, is bound under its label: `mock()` takes it under
+	/// that label (`BuiltPlaceRecord.promotedWrapperParameterName`), which a wrapper the root names apart from a sibling of
+	/// its label would leave to the parameter, where a rename beneath reads the label.
+	private static func isPromotedLazyWrapperBoundUnderItsLabel(_ declaration: DeclarationID, in world: some NodeRecordSources) -> Bool {
+		switch world.kind(of: declaration) {
+		case .lazy, .sendableLazy:
+			world.property(of: declaration).map { world.rootLevelNames.nameApart(of: $0) == nil } ?? false
+		case .alias, .hole, .constant, .instantiator, .sendableInstantiator, .erasedInstantiator, .sendableErasedInstantiator:
+			false
+		}
 	}
 
 	/// Whether the records write `declaration`, a place, as the walk writes it: built by value, where the site's text
