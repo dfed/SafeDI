@@ -880,6 +880,7 @@ extension DependencyTreeGenerator {
 			Dependency.DeclarationLocation.precedesInSourceOrder(typeDescriptionToFulfillingInstantiableMap[first]?.declarationLocation, typeDescriptionToFulfillingInstantiableMap[second]?.declarationLocation)
 		}
 		let homeTextsByHost = homes.map { $0.declarationsByHost(callers: homeCallers, selfHostedTypes: selfHostedTypes) } ?? [:]
+		MockHomeLossCounts.printBuiltWholeReasonsIfAsked(sharing: sharing)
 		MockHomeLossCounts.printCallsIfAsked(rootsKeepingTrees: mockRoots.count, rootsLaidOut: homeCallers.count, rootsCallingHomes: homeCallers.count(where: { !$0.calledRows.isEmpty }), homes: homes?.homeByRow.count ?? 0, homesDeclared: homeTextsByHost.values.reduce(0) { $0 + $1.count })
 		// What a host's file imports for the homes it writes, read from the pre-pass before its state is released.
 		var importsOfHostedRowsByHost = [TypeDescription: Set<FulfillerImports.Fulfiller>]()

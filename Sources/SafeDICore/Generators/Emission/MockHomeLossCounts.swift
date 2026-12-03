@@ -97,6 +97,29 @@ enum MockHomeLossCounts {
 		FileHandle.standardError.write(Data((lines.joined(separator: "\n") + "\n").utf8))
 	}
 
+	/// Each of the module's mock worlds by why the pre-pass builds it whole (`MockWorldSharingReport.BuiltWholeReason`), or
+	/// that it is clean, read once the worlds are lowered.
+	static func printBuiltWholeReasonsIfAsked(sharing: MockWorldsSharing?) {
+		guard isAsked, let sharing else { return }
+		var counts = [String: Int]()
+		for index in sharing.worlds.indices {
+			let reason = sharing.reasonWorldIsBuiltWhole(ofWorld: index)
+			let outcome = if let reason {
+				"built whole: \(reason.rawValue)"
+			} else if sharing.isLaidOut[index] {
+				"clean, takes rows"
+			} else {
+				"clean, one call of its own type's home"
+			}
+			counts[outcome, default: 0] += 1
+		}
+		var lines = ["mock-home-counts: worlds \(sharing.worlds.count) by built-whole reason"]
+		for (outcome, number) in counts.sorted(by: { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }) {
+			lines.append("mock-home-counts:   \(number)\t\(outcome)")
+		}
+		FileHandle.standardError.write(Data((lines.joined(separator: "\n") + "\n").utf8))
+	}
+
 	/// The same module's mock roots: those that keep their trees, which call no home, those laid out from rows, and those
 	/// that call one; and its homes, and those declared because a mock or a home calls them.
 	static func printCallsIfAsked(rootsKeepingTrees: Int, rootsLaidOut: Int, rootsCallingHomes: Int, homes: Int, homesDeclared: Int) {
@@ -104,6 +127,7 @@ enum MockHomeLossCounts {
 		lock.lock()
 		let references = referenceCounts.sorted { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }
 		lock.unlock()
+		FileHandle.standardError.write(Data("mock-home-counts: laid out worlds and their references to homed rows\n".utf8))
 		for (outcome, number) in references {
 			FileHandle.standardError.write(Data("mock-home-counts:   \(number)\t\(outcome)\n".utf8))
 		}
