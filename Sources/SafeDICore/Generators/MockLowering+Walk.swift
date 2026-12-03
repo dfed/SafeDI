@@ -292,7 +292,11 @@ extension ScopeGenerator {
 				placeBuilderBindings: placeBuilderBindings,
 				wrapperBindingNames: signature.lazilyInstantiatedBindingNamesByLabelAndType,
 				loopMembersBoundNowhere: Set(mockLoweringLoopMembersReadOnlyInsideTheirLoop.compactMap { propertiesToGenerate[$0].property }),
-				filledCallBuilders: signature.filledCallBuildersByFamily,
+				// A public mock takes the builders its calls fill as its plan's parameters, which its signature's builders do not hold: the
+				// records of each call read them, as the walk does (`optionalBuilderNames`).
+				filledCallBuilders: publicMockRoot.map { publicMockRoot in
+					Dictionary(publicMockRoot.plan.optionalBuilderNames.map { (MockFilledCallBuilder.Family(holeType: $0.key.holeType, isSendable: $0.key.isSendable), MockFilledCallBuilder(name: $0.value, isOptional: true)) }, uniquingKeysWith: { first, _ in first })
+				} ?? signature.filledCallBuildersByFamily,
 				receivesPassedNil: worldRoot.receivesPassedNil,
 				publicMock: publicMockRoot.map { publicMockRoot in
 					PublicMockRootNames(
