@@ -1267,7 +1267,10 @@ struct NodeRecords: Sendable {
 			func generatorForm(of parameter: TypeFactsParameter) -> TypeFactsParameter {
 				parameter.generatorProperty.map { TypeFactsParameter(property: $0, readsInstanceOfWrapper: false) } ?? parameter
 			}
-			let factsParameters = closesOnPlacesBuiltAgain ? placeParameters(of: variant, in: cycleFacts) : world.parameters(of: variant, arrivals: arrivals(), in: cycleFacts).filter(isTaken)
+			// A world built two ways that closes on places built again closes only on members of loops of builders that make
+			// mates again (`closesOnPlacesBuiltAgainOutsideLoops`), whose functions take their two-ways parameters: the facts'
+			// parameters serve it, where solving every place's parameters grows faster than the loop.
+			let factsParameters = closesOnPlacesBuiltAgain && !isBuiltTwoWays ? placeParameters(of: variant, in: cycleFacts) : world.parameters(of: variant, arrivals: arrivals(), in: cycleFacts).filter(isTaken)
 			var parameters = factsParameters.map(generatorForm(of:))
 			// A call that closes the cycle on its twin's place, in a mock's world, calls this variant's function, which the
 			// facts fold no parameter for where only the twin's own place is closed on: the function takes the twin's too.
