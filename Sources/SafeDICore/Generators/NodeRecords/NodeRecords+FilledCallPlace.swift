@@ -110,6 +110,7 @@ extension NodeRecords {
 		lazilyInstantiatedInstanceProperties: Set<Property>,
 		typesDeclaredEscaping: Set<TypeDescription>,
 		childPlaces: [(declaration: DeclarationID, place: GeneratedCode)],
+		memberCallPlaces: [GeneratedCode],
 		typesDeclaredEscapingOf: (DeclarationID) -> Set<TypeDescription>,
 	) throws(NodeRecordRefusal) -> AliasPlaceRecord {
 		guard !isInSeamTree, case let .success(records) = filledCallRecords else { throw NodeRecordRefusal.fill }
@@ -189,7 +190,9 @@ extension NodeRecords {
 		// call reads the list, not the call's plan, so the calls nested k deep are read once each, not k times.
 		alias.calledRootFunctionNames = RootFunctionHoisting.names(in: statements)
 		alias.listsEveryRootFunctionOfPlan = true
-		alias.call = InPlaceCall(record: record, statementsBeforeLeadingStatement: [], statementsAfterLeadingStatement: statements)
+		// A call built in a `@Sendable` function on a route to a place inside its fills first binds the members of the
+		// seam's `@Sendable` builder struct it reads (`memberCallPlaces`), before its guard, as the tree's does.
+		alias.call = InPlaceCall(record: record, statementsBeforeLeadingStatement: memberCallPlaces, statementsAfterLeadingStatement: statements)
 		return alias
 	}
 }

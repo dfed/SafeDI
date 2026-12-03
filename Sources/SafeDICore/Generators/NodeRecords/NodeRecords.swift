@@ -97,8 +97,9 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	/// A fill of the node's call of another module's public mock builds a type nothing the calling module sees fulfills,
 	/// which the calling mock binds from a builder of its own (`ScopeGenerator.FillPlaceBindings`), so the fill's function
 	/// takes a shape the world does not hold; or a fill of the node's seam call in a seam's own tree passes a place of that
-	/// seam up (`FillFacts.fillsHoldPlace(_:in:)`) or builds one inside a `@Sendable` function, which the tree binds from a
-	/// member of the seam's `@Sendable` builder struct (`FillFacts.fillsHoldPlaceInSendableFunction(_:variant:in:)`).
+	/// seam up (`FillFacts.fillsHoldPlace(_:in:)`), or two of its fills share one node that holds a place
+	/// (`FillFacts.fillNodeHoldingPlaceServesSeveralFills(_:in:)`) built inside a `@Sendable` function
+	/// (`FillFacts.fillsHoldPlaceInSendableFunction(_:variant:in:)`), which the tree keys by family.
 	case fillHoldsPlace
 	/// A fill of the node's call is handed a seam's deferred parameter's memo where a `@Sendable` function is involved: the
 	/// memo the fill takes is deferred `@Sendable`, or the fill's place is built by a `@Sendable` builder, or its tree opens a `@Sendable` function, inside which the tree binds the value by value
@@ -2379,7 +2380,7 @@ extension NodeRecords {
 					// children after it. A filled call's record holds its fills and dispatchers (`filledSeamCallRecord`), whose
 					// escaping types it reads by declaration, each fill's node reached on the call's one route.
 					try .alias(NodeRecords.fillsAPlace(declaration, in: world)
-						? NodeRecords.filledSeamCallRecord(of: declaration, variant: variant, in: world, records: filledSeamCallRecords(), isInSeamTree: refusesFilledCalls, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf)
+						? NodeRecords.filledSeamCallRecord(of: declaration, variant: variant, in: world, records: filledSeamCallRecords(), isInSeamTree: refusesFilledCalls, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, childPlaces: childPlaces, memberCallPlaces: memberCallPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf)
 						: NodeRecords.seamCallRecord(of: declaration, variant: variant, in: world, routes: seamCallRoutes, sitePath: sitePath, answers: onlyIfAvailableAnswers, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, loopRebindings: Array(children.dropLast(builtChildren.count)), children: builtChildren))
 				case .receivesOnlyIfAvailable:
 					try .built(NodeRecords.receivesOnlyIfAvailableRecord(
