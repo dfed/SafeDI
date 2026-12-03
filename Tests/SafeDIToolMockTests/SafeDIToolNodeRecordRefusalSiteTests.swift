@@ -434,31 +434,32 @@ struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_namesSendableAutoclosureArgumentSite_whenChildTakingSendableAutoclosureDefaultHasTwoParents() async throws {
-		// `Root` and `Panel` both build `Leaf`, so the walk names `Leaf`'s locals by each path, which no record reads yet.
+	mutating func mock_namesSendableAutoclosureArgumentSite_whenInstantiatorOfTypeTakingSendableAutoclosureDefaultHasTwoParents() async throws {
+		// `Root` and `Panel` both hold an instantiator of `Leaf`, whose locals the walk names by each path, which no record reads
+		// yet: the records read the fields of a constant alone in its own function.
 		let (_, sites) = try await NodeRecordRefusalSiteChecks.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
 				swiftFileContent: [
 					"""
 					@Instantiable(generateMock: true)
 					public struct Root: Instantiable {
-					    public init(leaf: Leaf, panel: Panel) {
-					        self.leaf = leaf
+					    public init(leafBuilder: Instantiator<Leaf>, panel: Panel) {
+					        self.leafBuilder = leafBuilder
 					        self.panel = panel
 					    }
 
-					    @Instantiated let leaf: Leaf
+					    @Instantiated let leafBuilder: Instantiator<Leaf>
 					    @Instantiated let panel: Panel
 					}
 					""",
 					"""
 					@Instantiable
 					public final class Panel: Instantiable {
-					    public init(leaf: Leaf) {
-					        self.leaf = leaf
+					    public init(leafBuilder: Instantiator<Leaf>) {
+					        self.leafBuilder = leafBuilder
 					    }
 
-					    @Instantiated let leaf: Leaf
+					    @Instantiated let leafBuilder: Instantiator<Leaf>
 					}
 					""",
 					"""

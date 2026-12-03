@@ -102,6 +102,28 @@ extension NodeRecords {
 		return true
 	}
 
+	/// Whether `declaration`, a node of an internal mock's world with several parents that passes a field of its
+	/// configuration to a `@Sendable` `@autoclosure`, reads each such field into a local at the top of its own function,
+	/// which its parents hand its configuration, so that the autoclosure captures the local and not the configuration.
+	/// The walk writes a copy of the node's function under each parent, with locals each parent's body reads before it
+	/// (`startsSendableAutoclosureExtraction(_:in:)`); the records write the type's function once per world, as every node
+	/// with several parents is written, and differ from the walk's text there. Made for a configured constant outside a
+	/// `@Sendable` function, an actor's argument and a call of another module's public mock.
+	static func bindsSendableAutoclosureFieldsInOwnFunction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
+		guard world.isMockWorld,
+		      world.mockRootNames.publicMock == nil,
+		      declaration != world.rootDeclaration,
+		      world.kind(of: declaration) == .constant,
+		      world.construction(of: declaration) != .publicMockCall,
+		      !world.hasExactlyOneParent(declaration),
+		      isOverriddenByConfiguration(declaration, in: world),
+		      !isBuiltInSendableFunction(declaration, in: world),
+		      !isBuiltForPublicMockActorArgument(declaration, in: world),
+		      mockConfigurationFieldArguments(of: declaration, in: world).contains(where: { MockLowering.isSendableAutoclosure($0.argument.typeDescription) })
+		else { return false }
+		return true
+	}
+
 	/// Throws `mockDefaultValuedParameter` where a node that starts an extraction of its own
 	/// (`startsSendableAutoclosureExtraction(_:in:)`) cannot read its locals as the walk writes them: where its function or
 	/// its parent's takes the places entered in place of its overrides (`takesMockEnteredPlaces(_:in:)`), which no local is

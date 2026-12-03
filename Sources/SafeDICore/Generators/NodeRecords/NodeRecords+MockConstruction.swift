@@ -248,7 +248,25 @@ extension NodeRecords {
 			// An internal mock's node that passes a field to a `@Sendable` `@autoclosure` reads the locals its parent's body
 			// binds before its function, which captures them, and is handed nothing (`startsSendableAutoclosureExtraction(_:in:)`), as does
 			// each node beneath it, reading its own locals of that extraction.
-			guard let start = sendableAutoclosureExtractionStartByDeclaration?[Int(declaration)] ?? nil, let locals = publicMockActorLocals(of: declaration, startedBy: start, in: world) else { return record }
+			guard let start = sendableAutoclosureExtractionStartByDeclaration?[Int(declaration)] ?? nil, let locals = publicMockActorLocals(of: declaration, startedBy: start, in: world) else {
+				// A node with several parents reads each field it passes to a `@Sendable` `@autoclosure` into a local at the top
+				// of its own function, from the configuration it is handed (`bindsSendableAutoclosureFieldsInOwnFunction(_:in:)`).
+				guard bindsSendableAutoclosureFieldsInOwnFunction(declaration, in: world) else { return record }
+				guard record.hasFunction else { throw .mockDefaultValuedParameter }
+				var bindings = [GeneratedCode]()
+				for (position, argument) in fieldArguments where MockLowering.isSendableAutoclosure(argument.typeDescription) {
+					let name = "\(ScopeGenerator.functionName(toBuildPropertyNamed: record.property.label))__\(record.property.label)_\(argument.label)".spelledAsJoinedIdentifier
+					let declared = argument.typeDescription.strippingEscaping
+					let type: TypeDescription = mockConfigurationStoresAsClosure(argument, storesFieldsAsClosures: storesFieldsAsClosures)
+						? MockLowering.closureTaken(forAutoclosureReturning: declared.autoclosureValueType ?? declared, isSendable: true)
+						: declared
+					let local = PlaceRead(argumentLabel: name, label: name, property: Property(label: name, typeDescription: type), source: .binding(label: name))
+					bindings.append(.place(PlacePlan(code: .empty, record: .built(mockOverridesBinding(of: local, to: .member(argument.label, of: slot.value))))))
+					record.argumentValues[position] = publicMockSendableFieldValue(of: argument, readFrom: local, storesFieldsAsClosures: storesFieldsAsClosures)
+				}
+				record.children = bindings + record.children
+				return record
+			}
 			record.passedArguments = []
 			for ((position, argument), field) in zip(fieldArguments, locals.fields) {
 				record.argumentValues[position] = publicMockSendableFieldValue(of: argument, readFrom: field.local, storesFieldsAsClosures: storesFieldsAsClosures)
