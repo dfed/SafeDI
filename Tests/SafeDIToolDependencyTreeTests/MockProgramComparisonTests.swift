@@ -208,6 +208,13 @@ struct MockProgramComparisonTests {
 	}
 
 	@Test
+	func compare_isDifferent_whenOneTextGuardsAnotherDeclaration() {
+		// The guard line names the type the walk's module must have generated; one that names another is compared as text.
+		let walk = Self.edited(Self.handedPlacesWalk, replacing: "__safeDI_S6_OverriddenDetail_mock_2D5FDF86027E0A43.self", with: "__safeDI_S6_OverriddenDetail_mock_0000000000000000.self")
+		#expect(MockProgramComparison.compare(records: (Self.handedPlacesRecords, []), walk: (walk, [])) == .different("the extensions declare _ = S6_OverriddenDetail.__safeDI_S6_OverriddenDetail_mock_2D5FDF86027E0A43.self against _ = S6_OverriddenDetail.__safeDI_S6_OverriddenDetail_mock_0000000000000000.self"))
+	}
+
+	@Test
 	func compare_isDifferent_whenABuilderOfPlacesHandedToAnotherTypesMockWrapsAnotherBuilder() {
 		let walk = Self.edited(Self.handedPlacesWalk, replacing: "s6_OverriddenPlace1ApiBuilder.map { .init(__safeDI_noScope: $0) }", with: "s6_OverriddenPlace1ApiBuilder.map { _ in .init(__safeDI_noScope: __safeDI_s6_OverriddenPlace1ApiBuilder_S6_OverriddenDetail_overriddenApi) }")
 		#expect(Self.isDifferent(MockProgramComparison.compare(records: (Self.handedPlacesRecords, []), walk: (walk, []))))

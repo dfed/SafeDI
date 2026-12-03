@@ -536,8 +536,6 @@ struct MockProgramText {
 		let mock = mocks[mockIndex]
 		reader.converter = SourceLocationConverter(fileName: "root", tree: root)
 		reader.isReadingRootFile = true
-		self.declarationTexts = declarationTexts
-		self.surfaceTexts = surfaceTexts
 		mockParameters = try mock.signature.parameterClause.parameters.map { try reader.parameter($0) }
 		mockBody = try reader.statements(body.statements)
 		mockIsolation = reader.mockIsolation
@@ -604,8 +602,12 @@ struct MockProgramText {
 			function.escapesOnlyIntoInstantiators = function.escapes && !namesEscapingElsewhere.contains(function.name)
 			function.isOnlyCalled = !namesUsedAsValues.contains(function.name)
 		}
+		// The body's local structures and guard lines are known only once it is read: the texts are stored after them.
 		declarationTexts += reader.localStructureTexts
 		declarationTexts += reader.guardTexts.sorted()
+		self.declarationTexts = declarationTexts
+		// A guard line is what a caller's build checks; a local structure is the body's own.
+		self.surfaceTexts = surfaceTexts + reader.guardTexts.sorted()
 		self.homes = homes
 		self.overridesFieldTypes = overridesFieldTypes
 		functionCount = reader.functionCount
