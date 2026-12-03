@@ -990,18 +990,18 @@ final class FrozenModuleDeclarations: Sendable {
 					localIDBySlot.append(-1)
 				} else {
 					switch propertyToGenerate {
-				case let .instantiated(_, childID, erasedToConcreteExistential, propertyID):
-					let child = Child(record: childID.index, property: propertyID.raw, erasedToConcreteExistential: erasedToConcreteExistential, isFill: false)
-					if let id = localIDByChild[child] {
-						localIDBySlot.append(id)
-					} else {
-						let id = newID()
-						localIDByChild[child] = id
-						localIDBySlot.append(id)
+					case let .instantiated(_, childID, erasedToConcreteExistential, propertyID):
+						let child = Child(record: childID.index, property: propertyID.raw, erasedToConcreteExistential: erasedToConcreteExistential, isFill: false)
+						if let id = localIDByChild[child] {
+							localIDBySlot.append(id)
+						} else {
+							let id = newID()
+							localIDByChild[child] = id
+							localIDBySlot.append(id)
+						}
+					case .hole, .aliased:
+						localIDBySlot.append(newID())
 					}
-				case .hole, .aliased:
-					localIDBySlot.append(newID())
-				}
 				}
 			}
 			for holeArgument in record.holeArguments {

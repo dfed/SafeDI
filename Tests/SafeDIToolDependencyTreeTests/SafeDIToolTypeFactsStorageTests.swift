@@ -1241,6 +1241,7 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 			return true
 		}
 	}
+
 	// MARK: Private
 
 	/// What one run of `generate` produced, compared whole: the generated files, the warnings and the error, each as
