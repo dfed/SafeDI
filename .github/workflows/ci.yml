@@ -1746,9 +1746,21 @@ jobs:
       # place a build of this job's own would be: every runner checks the
       # repository out at one path, which the build's files name. The
       # download took 11 to 59 seconds over the first run's four parts and
-      # unpacking 9 to 14.
+      # unpacking 9 to 14; the build has since grown to 930 MB, and with
+      # four parts fetching it at once two took 99 and 151 seconds and two
+      # were stopped at a limit of three minutes. The limit is there for a
+      # server that stalls, not for a slow transfer, so it leaves room, and
+      # a download it stops is tried once more.
       - name: Download Test Build
-        timeout-minutes: 3
+        id: download-test-build
+        timeout-minutes: 10
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: xcode-test-build
+      - name: Download Test Build Again
+        if: steps.download-test-build.outcome != 'success'
+        timeout-minutes: 10
         uses: actions/download-artifact@v8
         with:
           name: xcode-test-build
