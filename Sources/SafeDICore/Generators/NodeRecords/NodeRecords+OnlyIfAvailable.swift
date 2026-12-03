@@ -371,9 +371,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 					// variant's function. Where two calls answer its fulfilling label apart, the function takes the label as a
 					// parameter, which each call passes, `nil` where it sees no declaration (`labelsPassedNil`), and the statement
 					// reads the parameter:
-					// - a production world, where neither the caller nor the callee is a cycle member and the callee's function takes each
-					//   such label from its calls
-					//   (`TypeFactsOutcome.parameter`); the statement is then bound from an optional
+					// - a production world, where the callee's function takes each such label from its calls
+					//   (`TypeFactsOutcome.parameter`), as a cycle parameter where it is a cycle member; the statement is then
+					//   bound from an optional
 					//   (`renamedLabelsAnsweredApartByVariant`, below);
 					// - a mock's world, where the call is made in a cycle member's function or calls one, or where the callee's
 					//   function takes the label as a parameter.
@@ -388,7 +388,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 					let renamesTakeLabelsPerCall = if world.isMockWorld {
 						world.isOnCycle(declaration) || world.isOnCycle(world.declaration(of: callee)) || Self.takesAsParameters(renamedLabelsAnsweredApart, callee, in: world)
 					} else {
-						!world.isOnCycle(declaration) && !world.isOnCycle(world.declaration(of: callee)) && renamedLabelsAnsweredApart.allSatisfy { Self.takesAsParameter($0, callee, in: world) }
+						renamedLabelsAnsweredApart.allSatisfy { Self.takesAsParameter($0, callee, in: world) }
 					}
 					guard labelsOneCallAnswers.isEmpty || (!holdsHoleOrFill && cycleMemberTakesLabels && (renamesTakeLabelsPerCall || renamedLabelsAnsweredApart.isEmpty)) else {
 						throw .onlyIfAvailableAnsweredApart
@@ -469,7 +469,11 @@ struct OnlyIfAvailableAnswers: Sendable {
 					}
 					if let binding {
 						renameCallerByVariant[Int(callee)] = (variant, fulfillingProperty.label)
-						renameBindingByVariant[Int(callee)] = .bound(fulfillingBindingIsOptional: binding.property.typeDescription.isOptional, fulfillingBindingIsLazyWrapper: binding.property.asLazilyInstantiatedInstanceProperty != nil, readsRootWrappersInstance: try binding.readsRootWrappersInstance(fulfillingProperty))
+						// In production, a function a lazy cycle closes on that takes the fulfilling label as a cycle parameter
+						// takes it optionally where no read of it in the function requires it (`CycleParameter`), and the
+						// rename reads that parameter, whatever the call's declaration is.
+						let readsOptionalCycleParameter = !world.isMockWorld && world.isOnCycle(declaration) && Self.takesOptionallyAsCycleParameter(fulfillingProperty.label, variant, in: world)
+						renameBindingByVariant[Int(callee)] = .bound(fulfillingBindingIsOptional: binding.property.typeDescription.isOptional || readsOptionalCycleParameter, fulfillingBindingIsLazyWrapper: binding.property.asLazilyInstantiatedInstanceProperty != nil, readsRootWrappersInstance: try binding.readsRootWrappersInstance(fulfillingProperty))
 					} else {
 						// In production, where another call of the rename's variant binds its fulfilling label, the one statement
 						// binds that label as an optional parameter, which this call passes `nil` (`labelsPassedNil`). No
@@ -483,14 +487,18 @@ struct OnlyIfAvailableAnswers: Sendable {
 			}
 		}
 		// A label a variant's calls answer apart is the variant's optional parameter, which each call it makes hands on to a
-		// callee that is no cycle member and declares no nearer one: there the callee's function takes it as an optional parameter too, so a rename
+		// callee that declares no nearer one and is no cycle member, or is one whose function takes the label from its calls
+		// as a cycle parameter, optional since one call passes `nil`: there the callee's function takes it as an optional
+		// parameter too, so a rename
 		// that reads it maps over an optional, erased or not. A worklist hands each label on once per variant.
 		if !world.isMockWorld {
 			var variantsHandingOn = (0..<world.variantCount).filter { !renamedLabelsAnsweredApartByVariant[$0].isEmpty }
 			while let caller = variantsHandingOn.popLast() {
-				for callee in world.calls(of: VariantID(caller)) where !world.isOnCycle(world.declaration(of: callee)) {
+				for callee in world.calls(of: VariantID(caller)) {
+					let calleeIsOnCycle = world.isOnCycle(world.declaration(of: callee))
 					let handedOn = renamedLabelsAnsweredApartByVariant[caller].filter { label in
-						!renamedLabelsAnsweredApartByVariant[Int(callee)].contains(label) && contextByVariant[Int(callee)]?[label] != nil && contextByVariant[Int(callee)]?[label] == contextByVariant[caller]?[label]
+						(!calleeIsOnCycle || Self.takesAsParameter(label, callee, in: world))
+							&& !renamedLabelsAnsweredApartByVariant[Int(callee)].contains(label) && contextByVariant[Int(callee)]?[label] != nil && contextByVariant[Int(callee)]?[label] == contextByVariant[caller]?[label]
 					}
 					guard !handedOn.isEmpty else { continue }
 					renamedLabelsAnsweredApartByVariant[Int(callee)].formUnion(handedOn)
@@ -575,6 +583,15 @@ struct OnlyIfAvailableAnswers: Sendable {
 	private static func takesAsParameter(_ label: String, _ variant: VariantID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordLoopFacts) -> Bool {
 		let outcomes = zip(world.reads(of: world.declaration(of: variant)), world.outcomes(of: variant)).filter { read, _ in world.text(ofLabel: world.read(read).label) == label }.map(\.1)
 		return !outcomes.isEmpty && outcomes.allSatisfy { $0 == .parameter }
+	}
+
+	/// Whether the function of `variant` takes `label` from its calls as a parameter (`takesAsParameter(_:_:in:)`) and no
+	/// read of it there requires it, so that a cycle parameter of it is optional (`CycleParameter`).
+	private static func takesOptionallyAsCycleParameter(_ label: String, _ variant: VariantID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordLoopFacts) -> Bool {
+		takesAsParameter(label, variant, in: world) && !world.reads(of: world.declaration(of: variant)).contains { readID in
+			let read = world.read(readID)
+			return world.text(ofLabel: read.label) == label && (read.channel == .value || read.channel == .alias)
+		}
 	}
 
 	/// How a rename only if available is bound where its scope is built.
