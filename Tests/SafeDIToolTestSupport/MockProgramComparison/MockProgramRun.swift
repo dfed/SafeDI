@@ -1079,8 +1079,9 @@ struct MockProgramRun {
 				flags[label] = flag == "true"
 			}
 			let nearestOfType = flags["nearestOfType"] == true
-			// A place that keeps what it is handed reads no nearest place, but is the nearest of its type for those beneath.
-			let readsNearest = nearestOfType && flags["keepsHanded"] != true
+			// A place that keeps what it is handed reads no nearest place, but is the nearest of its type for those beneath,
+			// unless the places it is entered from were entered left out.
+			let readsNearest = nearestOfType && (flags["keepsHanded"] != true || base.isLeftOut)
 			let handedType = Self.configurationType(of: arguments[1].value) ?? enteredConfigurationType(of: handedEnteredType)
 			if let top = base.top, has(top, slot) {
 				var place = top

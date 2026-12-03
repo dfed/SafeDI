@@ -98,9 +98,9 @@ extension NodeRecords {
 			.member(label, of: mockOverridesOfChildren(of: parent, in: world, slots: slots))
 		}
 		let entered: ValuePath = leavesOut && mayBeEnteredLeftOut ? .member(ReservedName.mockEnteredLeavingOutMemberName, of: held) : held
-		// The call hands a field of its parent's configuration, which the walk's node reads as its own, wherever the parent's
-		// own place is never entered left out.
-		let handsField = !leavesOut && !parentHoldsNoMembers && !(mayBeEnteredLeftOut && slots.mayBeEnteredLeftOutByDeclaration[Int(parent)])
+		// The call hands a field of its parent's configuration, which the walk's node reads as its own, unless the parent's
+		// own place was entered left out, which the places say where it may have been (`MockEnteredSlots`).
+		let handsField = !leavesOut && !parentHoldsNoMembers
 		return [mockEnteredPlacesArgument(to: declaration, handing: configuration, handsField: handsField, from: entered, in: world, slots: slots)]
 	}
 

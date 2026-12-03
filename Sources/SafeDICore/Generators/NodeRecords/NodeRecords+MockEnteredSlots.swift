@@ -163,6 +163,13 @@ struct MockEnteredSlots: Sendable {
 		// Only a declaration with a configuration reads a field of it.
 		var mayBeEnteredLeftOut = [Bool](repeating: false, count: world.declarationCount)
 		var pendingFieldReaders = declarations.filter { isBuiltBeneathEdgeLeftOut[Int($0)] && hasConfiguration[Int($0)] && !NodeRecords.mockConfigurationFieldArguments(of: $0, in: world).isEmpty }
+		// A call that hands a field to a slot whose configuration is built apart keeps that field only where its parent's
+		// place was not entered left out (`keepsHanded`), so such a parent beneath an edge left out says whether it was.
+		if !slotsBuiltApart.isEmpty {
+			pendingFieldReaders += declarations.filter { declaration in
+				isBuiltBeneathEdgeLeftOut[Int(declaration)] && world.edges(from: declaration).contains { slotsBuiltApart.contains(slotIndexByDeclaration[Int($0)]) }
+			}
+		}
 		while let declaration = pendingFieldReaders.popLast() {
 			walkStepCount += 1
 			guard !mayBeEnteredLeftOut[Int(declaration)] else { continue }

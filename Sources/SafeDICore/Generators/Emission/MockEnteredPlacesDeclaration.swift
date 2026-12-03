@@ -78,9 +78,17 @@ extension MockEnteredSlot {
 		let nearestOfType = ReservedName.mockEnteringNearestOfTypeArgumentLabel
 		// Only a mock whose calls keep a handed configuration in a nearest place declares the label, so no other mock's text moves.
 		let keepsHandedParameter = keepsHanded ? ", \(ReservedName.mockEnteringKeepsHandedArgumentLabel): Bool = false" : ""
-		let readsNearest = keepsHanded ? "\(nearestOfType), !\(ReservedName.mockEnteringKeepsHandedArgumentLabel)" : nearestOfType
 		let handed = isSendable ? "<Handed: Sendable>" : "<Handed>"
 		let isLeftOut = ReservedName.mockEnteredIsLeftOutMemberName
+		// A call keeps the configuration it is handed only where the place it is called from was not entered left out: there
+		// the configuration is a new one, and the walk reads the nearest place of the node's type.
+		let readsNearest = if keepsHanded {
+			leavesOut
+				? "\(nearestOfType), !\(ReservedName.mockEnteringKeepsHandedArgumentLabel) || \(isLeftOut)"
+				: "\(nearestOfType), !\(ReservedName.mockEnteringKeepsHandedArgumentLabel)"
+		} else {
+			nearestOfType
+		}
 		// What each place and value made of a value that may be left out carries on.
 		let carriedOn = leavesOut ? ", \(isLeftOut): \(isLeftOut)" : ""
 		let anyValue = isSendable ? "any Sendable" : "Any"

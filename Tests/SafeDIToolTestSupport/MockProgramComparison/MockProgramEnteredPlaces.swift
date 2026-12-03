@@ -76,11 +76,12 @@ public enum MockProgramEnteredPlaces {
 		let configuration = "configuration"
 		let nearestOfType = "nearestOfType"
 		let keepsHandedParameter = keepsHanded ? ", keepsHanded: Bool = false" : ""
-		let readsNearest = keepsHanded ? "\(nearestOfType), !keepsHanded" : nearestOfType
 		let handed = isSendable ? "<Handed: Sendable>" : "<Handed>"
 		let isLeftOut = "isLeftOut"
 		// What each place and value made of a value that may be left out carries on.
 		let carriedOn = leavesOut ? ", \(isLeftOut): \(isLeftOut)" : ""
+		// A call keeps what it is handed only where the places it is entered from were not entered left out.
+		let readsNearest = keepsHanded ? (leavesOut ? "\(nearestOfType), !keepsHanded || \(isLeftOut)" : "\(nearestOfType), !keepsHanded") : nearestOfType
 		let anyValue = isSendable ? "any Sendable" : "Any"
 		let words = 0..<max(1, (slotCount + 63) / 64)
 		var lines = [String]()
