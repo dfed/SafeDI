@@ -211,6 +211,21 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsNoTreeOfSeamHoldingHoleSite_whenRunNoTestObservesLaysItsOwnRootOutFromNodeRecords() async throws {
+		// `Home`'s `Screen` instantiates `any Api`, which `Feature` does not fulfill: a site of `Home`'s own, whose hole its
+		// facts give, so its signature's pass builds no tree, and a run no test observes lays its own root out from its node
+		// records, which write the site's code from the seam's holes.
+		let fallbacks = try await treeFallbacksOfRunNoTestObserves(of: [
+			"public protocol Api {}",
+			seamFixtureType(named: "Home", isSeam: true, declarations: ["@Instantiated let screen: Screen"]),
+			seamFixtureType(named: "Screen", declarations: ["@Instantiated let api: any Api"]),
+		])
+
+		#expect(fallbacks == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_countsTreeOfPlacelessSeamWithItsReason_whenSeamWorldLayoutIsSwitchedOff() async throws {
 		// The same run with the seam world's layout switched off builds both trees, each counted with why.
 		let fallbacks = try await NodeRecordsObservation.$laysOutSeamWorldRoots.withValue(false) {

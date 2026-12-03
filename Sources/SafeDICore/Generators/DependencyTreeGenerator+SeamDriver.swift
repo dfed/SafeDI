@@ -599,15 +599,16 @@ extension DependencyTreeGenerator {
 			}
 			// A seam whose own root's node records accept its world is laid out from them, and builds no tree for its code;
 			// a test that observes node records builds the tree beside them, to compare the two.
-			// A seam whose tree holds no place read its signature from its facts and built no tree
-			// (`treeReadFromFacts(of:declaredTypeNames:)`), so every run lays it out from its records where they accept its
-			// world, and builds its tree only where they refuse. A seam whose tree holds a place builds its tree for its code
-			// (`SeamOwnRootTreeReason.recordsNotAsked`), or keeps the one its signature's pass built, until its places are
-			// laid out from records, so only a run that names what node records refuse lays it out from them: one a test
-			// observes, or that reports what forced each tree. Any other run freezes no record for it.
+			// A seam whose signature its facts gave built no tree in its signature's pass
+			// (`treeReadFromFacts(of:declaredTypeNames:)`), whether or not its tree holds places of its own sites, so every run
+			// lays it out from its records where they accept its world, and builds its tree only where they refuse. A seam
+			// whose pass built a tree keeps it for its code (`SeamOwnRootTreeReason.recordsNotAsked`): its signature read the
+			// tree, or its facts gave no hole of a site (`SeamOwnRootTreeReason.ownSitesNotReadFromFacts`), so only a run that
+			// names what node records refuse lays it out from them: one a test observes, or that reports what forced each
+			// tree. Any other run freezes no record for it.
 			func recordsLayout() throws -> Result<(layout: NodeRecordsLayout, constructionScope: ConstructionScope), SeamOwnRootTreeReason> {
 				guard NodeRecordsObservation.laysOutSeamWorldRoots else { return .failure(.seamWorldLayoutSwitchedOff) }
-				guard NodeRecordsObservation.observer != nil || RootScopeInfo.keepsRootScopes || (!SeamSignatureObservation.readsEverySignatureFromItsTree && Self.treeReadFromFacts(of: seamRootScope, declaredTypeNames: declaredTypeNames)?.holdsOwnSites == false) else { return .failure(.recordsNotAsked) }
+				guard NodeRecordsObservation.observer != nil || RootScopeInfo.keepsRootScopes || (!SeamSignatureObservation.readsEverySignatureFromItsTree && firstPassTrees[seam.concreteInstantiable] == nil && Self.treeReadFromFacts(of: seamRootScope, declaredTypeNames: declaredTypeNames) != nil) else { return .failure(.recordsNotAsked) }
 				let (table, record) = seamWorld.frozenScopeMap.freezing(rootScope: seamRootScope)
 				let constructionScope = ConstructionScope(table: table, record: record)
 				return try Self.ownSeamRootLayout(of: seam, seamRoot: finalSeamRoot, constructionScope: constructionScope, declaredTypeNames: declaredTypeNames, readersOfEveryTree: readersOfEveryTree, mayHaveUnpassableCycleLabel: { Self.mayHaveUnpassableCycleLabel(inTreeOf: seamRootScope, cache: &receivedPropertiesCache) }).map { (layout: $0, constructionScope: constructionScope) }
