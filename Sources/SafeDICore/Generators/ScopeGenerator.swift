@@ -9012,7 +9012,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	/// (`instantiatorDeclaration(handing:forwardedArguments:inlinePlaceBuilder:)`). Where `rename` is set, the declaration is
 	/// of that rename of `property`, a member of a loop of builders, with its type annotated: the rename's rebinding, bound to
 	/// the wrapper made again of the member's function (`LoopRebinding`).
-	static func instantiatorDeclaration(of property: Property, isExtension: Bool, isErased: Bool, handing functionName: String, forwardedArguments: String, onOneLine: Bool = false, declaringRename rename: Property? = nil, inlinePlaceBuilder: FillPlaceBindings.HoleBuilder? = nil) -> String {
+	static func instantiatorDeclaration(of property: Property, isExtension: Bool, isErased: Bool, handing functionName: String, forwardedArguments: String, onOneLine: Bool = false, declaringRename rename: Property? = nil, inlinePlaceBuilder: FillPlaceBindings.HoleBuilder? = nil, triedFirst: String? = nil) -> String {
 		// A type constructed by annotation spells its generic arguments only in the declaration.
 		let unwrappedTypeDescription = property
 			.typeDescription
@@ -9024,7 +9024,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				property: property,
 				rule: .instantiator(isExtension: isExtension, constructionSpellsPropertyType: property.typeDescription.asSource == unwrappedTypeDescription),
 			)
-			guard let inlinePlaceBuilder else { return "\(propertyDeclaration.spelled) = \(expression)" }
+			guard let inlinePlaceBuilder else { return "\(propertyDeclaration.spelled) = \(triedFirst.map { "if let \($0) { \($0) } else { \(expression) }" } ?? expression)" }
 			return "\(propertyDeclaration.spelled) = \(inlinePlaceBuilder.inlinePlaceValue(construction: expression, overrideExpression: nil, wrappingBuilderIn: unwrappedTypeDescription))"
 		}
 		return "let \(rename.asSource) = \(expression)"

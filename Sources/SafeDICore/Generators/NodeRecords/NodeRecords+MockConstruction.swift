@@ -291,7 +291,13 @@ extension NodeRecords {
 			record = publicMockConstruction(of: record, instantiable: instantiable, usesMockInitializer: handWrittenMock != nil, builderValue: builderValue)
 		}
 		if let property = world.property(of: declaration), publicMock.promotedProperties.contains(property), world.edges(from: world.rootDeclaration).contains(declaration) {
-			record.alternatives.insert(publicMockPromotedAlternative(named: publicMock.promotedParameterNames[property] ?? record.property.label, of: record.property.typeDescription), at: 0)
+			let name = publicMock.promotedParameterNames[property] ?? record.property.label
+			if record.property.propertyType.isConstant {
+				record.alternatives.insert(publicMockPromotedAlternative(named: name, of: record.property.typeDescription), at: 0)
+			} else {
+				// A wrapper's function builds the wrapped value, so the wrapper `mock()` takes is tried around the binding.
+				record.wrapperValueTriedFirst = name
+			}
 		}
 		return record
 	}
