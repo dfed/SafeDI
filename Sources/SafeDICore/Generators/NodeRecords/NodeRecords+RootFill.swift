@@ -294,13 +294,12 @@ struct FillFacts: Sendable {
 			dispatcher.cases.contains { $0.carriesDeferredFields && $0.values?.contains(where: \.isDeferredParameter) == true }
 		}
 		if carriesDeferredFields || !worldMemosByKey.isEmpty {
-			let carriesSendableMemo = callFills.dispatchers.contains { dispatcher in
-				dispatcher.cases.contains { $0.values?.contains { $0.deferral == .deferred(isSendable: true) } == true }
-			}
+			// A case that carries a `@Sendable` deferred field hands it on as the `SendableLazilyInstantiated` the struct holds,
+			// as the tree does, so only a fill that takes a `@Sendable` memo or opens a `@Sendable` function keeps its tree.
 			let takesSendableMemo = worldMemosByKey.values.contains { $0.values.contains { $0.deferral == .deferred(isSendable: true) } }
 			// Walked only for a call that hands a memo, each fill's tree once.
 			let opensSendableFunction = fillPlaces.contains { $0.hole.enumPlace?.isBuiltBySendableBuilder == true || Self.opensSendableFunction(beneath: $0.node, orReadsSendableWrapperOf: labelsHandedAsMemo, in: world) }
-			guard !carriesSendableMemo, !takesSendableMemo, !opensSendableFunction else {
+			guard !takesSendableMemo, !opensSendableFunction else {
 				return .refused(.fillHandedSendableMemo)
 			}
 		}
