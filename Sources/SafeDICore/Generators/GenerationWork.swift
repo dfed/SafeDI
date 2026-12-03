@@ -257,6 +257,10 @@ public struct GenerationWork: Sendable {
 		/// access check collects. The walks memoized across mock roots (the received properties, the children that
 		/// require one another, the promoted scopes' hidden receives) count as steps of their own.
 		case promotingMockRoot
+		/// Ordering a scope's children by their union facts (`SiblingOrder.siblingGraph(of:receives:facts:)`): each child
+		/// once, and each sibling a child's receives only if available name, which the child looks up rather than testing every
+		/// sibling. Testing every sibling for each child made the order quadratic in a scope's children.
+		case orderingSiblings
 		/// Checking that no record of a mock root's children's trees has children that require one another
 		/// (`validateChildrenDoNotRequireEachOther(inTreesRootedAt:rows:validation:)`): each record checked, once per module's
 		/// mock roots while it passes.
