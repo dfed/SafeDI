@@ -298,9 +298,10 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 		let (work, _, _, _) = try await work(rootCount: 2, chainLength: chainLength, isFeatured: false, everyLinkReceivesTheme: true)
 		let s = chainLength
 		// The module decides what the walk finds in each record's subtree once (`MockRootCycleSubtrees.firstErrorInside`),
-		// each record after the records it builds, whose subtrees it reads: each of the S links, `Shared`, `Theme`, the two
-		// roots and their four own leaves walks itself alone: S + 8.
-		#expect(work[.walkingMockRootCycleSubtrees] == s + 8)
+		// each record after the records it builds, whose subtrees it reads, for the records a mock root's walk can reach: each
+		// of the S links, `Shared`, `Theme` and the two roots' four own leaves walks itself alone: S + 6. The two roots,
+		// which no mock root's walk reaches, walked themselves too: S + 8.
+		#expect(work[.walkingMockRootCycleSubtrees] == s + 6)
 	}
 
 	@Test(arguments: [16, 64, 256])
@@ -309,9 +310,9 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 		let s = chainLength
 		// The links make one strongly connected component, which shares one subtree and is walked wherever it is reached:
 		// once per map, by the walk of `Shared`'s subtree, which walks `Shared`, every link, and `Chain0` again beneath
-		// `chain0Builder`, whose `chain1` repeats an entry (S + 2); `Theme`, the two roots and their four own leaves each
-		// walk themselves (7): S + 9.
-		#expect(work[.walkingMockRootCycleSubtrees] == s + 9)
+		// `chain0Builder`, whose `chain1` repeats an entry (S + 2); `Theme` and the two roots' four own leaves each walk
+		// themselves (5): S + 7. The two roots, which no mock root's walk reaches, walked themselves too: S + 9.
+		#expect(work[.walkingMockRootCycleSubtrees] == s + 7)
 		// The chain's inserts, with the entry and the declared label of `chain0Builder` (one each): 3S + 17. The reach keeps
 		// no label, since none is received in two forms; its fold of a label that is is the next cell's.
 		#expect(work[.foldingMockRootCycleSubtrees] == 3 * s + 17)

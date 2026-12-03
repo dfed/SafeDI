@@ -28,7 +28,8 @@
 /// or a constant instantiation) and of every entry inside it. Where none of them is on the stack above a subtree, every
 /// cycle the walk finds in the subtree closes on an entry inside it, and the walk takes the same steps in it beneath every
 /// stack, so what it finds there is decided once per map (`firstErrorInside`, which `DependencyTreeGenerator`'s
-/// `promotionRecordFacts` sets): the walk skips a subtree in which nothing closes, and reports the first error of one in
+/// `promotionRecordFacts` sets for each record some mock root's walk can reach, `isReached(_:)`, and no other, since a
+/// cycle's subtree that no mock root builds can take a walk per path through it): the walk skips a subtree in which nothing closes, and reports the first error of one in
 /// which something does at the place the whole walk would walk the subtree, so it reports what it reported before, in the
 /// order it did. Beside it, the fold keeps what the reach reads of the subtree (`CycleLabelReach`).
 ///
@@ -136,7 +137,20 @@ struct MockRootCycleSubtrees: Sendable {
 	/// The records on no cycle, each after the records it builds: the order in which `firstErrorInside` is decided.
 	private(set) var recordsOnNoCycleInFoldOrder = [ScopeRecord]()
 
-	/// Sets what the walk of the subtree of `record`, a record on no cycle, from `record` beneath no entry finds.
+	/// Sets the records some mock root's cycle validation can reach (`DependencyTreeGenerator.recordsMockRootCycleWalksReach`),
+	/// before what the walk finds in their subtrees is decided: only theirs is.
+	mutating func setReachedRecords(_ reachedRecords: Set<ObjectIdentifier>) {
+		self.reachedRecords = reachedRecords
+	}
+
+	/// Whether some mock root's cycle validation can reach `record`, whose subtree's walk is then decided where it is on no
+	/// cycle. The validation asks `replay(_:beneath:)` about reached records alone, which a test checks of every walk
+	/// (`MockRootCycleValidationComparison.recordsAskedOutsideReach`).
+	func isReached(_ record: ScopeRecord) -> Bool {
+		reachedRecords.contains(ObjectIdentifier(record))
+	}
+
+	/// Sets what the walk of the subtree of `record`, a reached record on no cycle, from `record` beneath no entry finds.
 	mutating func setFirstErrorInside(_ error: DependencyTreeGenerator.DependencyTreeGeneratorError?, of record: ScopeRecord) {
 		firstErrorsInside[ObjectIdentifier(record)] = FirstErrorInside(error: error)
 	}
@@ -369,6 +383,9 @@ struct MockRootCycleSubtrees: Sendable {
 	/// these too. Memory: one string per label received in two forms, for as long as the map's facts.
 	let candidateLabels: Set<String>
 	private var firstErrorsInside = [ObjectIdentifier: FirstErrorInside]()
+	/// The records some mock root's cycle validation can reach. Memory: one identifier per reached record, for as long as
+	/// the map's facts.
+	private var reachedRecords = Set<ObjectIdentifier>()
 }
 
 /// A persistent set of labels (`LabelMap`): an insert shares the nodes of the set it was made from rather than copying
@@ -527,4 +544,8 @@ public struct MockRootCycleValidationComparison: Sendable {
 	public let foldedCycleLabelReach: Bool?
 	/// Whether the walk of the scope says the tree can hold one, where this compares the reach.
 	public let walkedCycleLabelReach: Bool?
+	/// How many times the walk that skips subtrees asked about a record no mock root's walk can reach
+	/// (`MockRootCycleSubtrees.isReached(_:)`), whose subtree's walk the module never decided, where this compares the
+	/// cycle validation: always zero, since the reach holds every record a walk can meet.
+	public let recordsAskedOutsideReach: Int?
 }
