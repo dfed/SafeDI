@@ -86,13 +86,9 @@ enum FillFindingFacts {
 		guard !FillInnerScopes.isInsideFill(call, in: world), !mayReadWrapperBesideMemo(facts, in: world), !receivesDeferredValueOnlyIfAvailable(facts, in: world) else { return true }
 		let root = world.scope(of: world.rootDeclaration).instantiable
 		let callerModule = ModuleIdentity(moduleName: root.moduleName, packageName: root.packageName)
-		switch FillFindingsFromFacts.answer(in: world, beneath: call, callerModule: callerModule, compilesGeneratedMocks: true) {
-		case let .findings(findings, work):
-			GenerationWork.record(work, by: .answeringFilledCalls)
-			return !findings.isEmpty
-		case .declined:
-			return true
-		}
+		guard case let .findings(findings, work) = FillFindingsFromFacts.answer(in: world, beneath: call, callerModule: callerModule, compilesGeneratedMocks: true) else { return true }
+		GenerationWork.record(work, by: .answeringFilledCalls)
+		return !findings.isEmpty
 	}
 
 	/// Whether a fill of `facts` reads, of a label the fill binds a memo of, a lazy wrapper its tree receives: the
