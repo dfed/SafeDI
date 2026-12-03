@@ -645,7 +645,7 @@ struct NodeRecords: Sendable {
 		}
 		// Which members of a mock's loops of builders take their level's overrides, and under which names.
 		let mockLoopLevels = Self.mockLoopLevels(in: world)
-		let rootLazilyInstantiatedInstanceProperties = seamTree?.rootLazilyInstantiatedInstanceProperties ?? []
+		let rootLazilyInstantiatedInstanceProperties = seamTree?.rootLazilyInstantiatedInstanceProperties ?? world.mockRootNames.publicMock?.instancesReadThroughWrapperParameters ?? []
 		// A seam's tree binds the payloads of its holes, and of the cases its calls' cases are nested in, before the scopes on
 		// their routes (`placeOnRouteToHole`).
 		let bindsHolesPayloads = seamHoles.map { kinds.contains(.seamHole) || $0.bindsPayloads } ?? false
@@ -694,7 +694,7 @@ struct NodeRecords: Sendable {
 		try mockNamesReadApart.bindNamesToNil(beneathPinsFoundBy: onlyIfAvailableAnswers, in: world)
 		let answeringDeclarations = DeclarationsAnsweringReads(
 			world: world,
-			rootLazilyInstantiatedInstanceProperties: seamTree?.rootLazilyInstantiatedInstanceProperties ?? [],
+			rootLazilyInstantiatedInstanceProperties: seamTree?.rootLazilyInstantiatedInstanceProperties ?? world.mockRootNames.publicMock?.instancesReadThroughWrapperParameters ?? [],
 			rootNonSendableWrapperLabels: seamTree?.rootNonSendableWrapperLabels ?? [],
 			rootParameterLabels: Set(seamTree?.parameters.map(\.label) ?? []),
 			mockRoot: Self.mockRootOfCaptureCheck(outerDeclarations: outerDeclarations, in: world),
@@ -1374,7 +1374,11 @@ struct NodeRecords: Sendable {
 					parametersOfConstruction[parameter.property.label] = parameter
 				}
 			}
-			instancePropertiesInFunction[Int(variant)] = applying(parametersOfConstruction, to: Self.lazilyInstantiatedInstanceProperties(of: world.declaration(of: variant), variant: variant, in: world))
+			// A rename reads what its fulfilling label's nearest declaration offers, which only a mock root's wrapper parameter
+			// answers through `answeringDeclarations` (`renameRecord`).
+			instancePropertiesInFunction[Int(variant)] = world.kind(of: world.declaration(of: variant)) == .alias
+				? answeringDeclarations.lazilyInstantiatedInstanceProperties(readBy: variant)
+				: applying(parametersOfConstruction, to: Self.lazilyInstantiatedInstanceProperties(of: world.declaration(of: variant), variant: variant, in: world))
 			instancePropertiesReadInFunction[Int(variant)] = applying(parametersOfConstruction, to: answeringDeclarations.lazilyInstantiatedInstanceProperties(readBy: variant))
 			// A label the place declares is its own children's nearest declaration.
 			for label in Self.labelsDeclared(by: world.declaration(of: variant), in: world) {
@@ -2080,7 +2084,7 @@ struct NodeRecords: Sendable {
 			refusals.insert(refusal)
 		}
 		do {
-			_ = try OnlyIfAvailableAnswers(world: world, rootParameters: seamTree?.parameters ?? outerDeclarations + Self.mockWrapperDeclarations(in: world) + Self.mockNamesApartDeclarations(in: world), rootLazilyInstantiatedInstanceProperties: seamTree?.rootLazilyInstantiatedInstanceProperties ?? [], seamTree: seamTree)
+			_ = try OnlyIfAvailableAnswers(world: world, rootParameters: seamTree?.parameters ?? outerDeclarations + Self.mockWrapperDeclarations(in: world) + Self.mockNamesApartDeclarations(in: world), rootLazilyInstantiatedInstanceProperties: seamTree?.rootLazilyInstantiatedInstanceProperties ?? world.mockRootNames.publicMock?.instancesReadThroughWrapperParameters ?? [], seamTree: seamTree)
 		} catch {
 			refusals.insert(error)
 		}
@@ -2414,6 +2418,7 @@ extension NodeRecords {
 						variant: variant,
 						in: world,
 						answers: onlyIfAvailableAnswers,
+						rootWrapperInstances: instanceProperties,
 						// The root declares no rename through a variant of its own, so it is the scope of each rename among its edges.
 						autoclosureCall: world.edges(from: world.rootDeclaration).contains(declaration) ? world.property(of: declaration).flatMap { autoclosureCallByLabel[$0.label] } : nil,
 						nameReadApart: mockNamesReadApart.namesReadByRenames[variant],
