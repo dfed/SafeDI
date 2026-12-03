@@ -33,7 +33,7 @@
 /// (`mockArgumentsHanded(to:labeled:by:in:slots:)`), and the node's record is the mock construction record with it.
 ///
 /// A configuration has no field for a child along an edge the module's configurations leave out, which keeps a
-/// configuration from holding itself (`DependencyTreeGenerator.computeCycleEdges(in:)`), so a call along such an edge
+/// configuration from holding itself (`DependencyTreeGenerator.cycleEdges(in:)`), so a call along such an edge
 /// hands an empty configuration: the function called finds its place among those entered, or builds as a mock with no
 /// override does, which is what the walk builds beneath such an edge.
 extension NodeRecords {

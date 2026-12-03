@@ -5376,7 +5376,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		/// The hand-written mock a flat parameter of `mock()` of each type defaults to (see `FlatParameterMockDefault`).
 		let flatParameterMockDefaults: [TypeDescription: FlatParameterMockDefault]
 		/// Globally-computed feedback arc set (see
-		/// `DependencyTreeGenerator.computeCycleEdges`). Alphabetical-DFS
+		/// `DependencyTreeGenerator.cycleEdges(in:)`). Alphabetical-DFS
 		/// selection makes every root walking the same graph agree on which
 		/// back-edges are pruned — required because shared
 		/// `SafeDIMockConfiguration` structs are emitted once per type and

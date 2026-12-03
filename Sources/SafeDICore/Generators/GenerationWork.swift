@@ -388,6 +388,10 @@ public struct GenerationWork: Sendable {
 		/// cycle error a mock root's cycle validation finds in it (`MockRootCycleSubtrees.setFirstErrorInside(_:of:)`): each
 		/// record walked. The walk reads the subtrees beneath it it walked before, so a chain walks each record once.
 		case walkingMockRootCycleSubtrees
+		/// Folding, once per module's mock generation, the edges of the type graph the configurations leave out
+		/// (`DependencyTreeGenerator.cycleEdges(in:)`) from the records of the frozen mock scope map: each record folded,
+		/// once, however many keys of the map name it and however many mock roots reach it.
+		case foldingCycleEdges
 		/// Walking the declarations and the bodies of the functions lazy cycles close on (`TypeFactsGraph.cycleFunctionParameters(in:)`):
 		/// each place the walk from the root meets, and each state each pass's walk of a function's body visits. A place
 		/// keeps only the members above it that a call beneath can close on, and a body visits each state once, so layers

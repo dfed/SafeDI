@@ -396,7 +396,7 @@ struct GraphFuzzerFixture: Equatable {
 
 	/// The same graph renamed by `renaming`, with its files listed in reverse order. A tool whose output depends
 	/// only on what a graph declares gives the renamed graph the output it gives this one, renamed.
-	/// The names of the types this graph declares `Instantiable`, as `computeCycleEdges` reads them.
+	/// The names of the types this graph declares `Instantiable`, as `DependencyTreeGenerator.cycleEdges(in:)` reads them.
 	var instantiableTypeNames: Set<String> {
 		var names = Set<String>()
 		let expression = try! NSRegularExpression(pattern: #"(?:class|struct|actor|extension)\s+(S[0-9]+_[A-Za-z0-9_]+)\s*:[^{]*\bInstantiable\b"#)

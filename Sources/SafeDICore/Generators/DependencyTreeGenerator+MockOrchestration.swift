@@ -468,7 +468,15 @@ extension DependencyTreeGenerator {
 		// but not for `SafeDIMockConfiguration` struct shape, which must agree
 		// across every root's view of a given type. The SCC-derived feedback arc
 		// set guarantees the same back-edges are filtered everywhere.
-		let cycleEdges = Self.computeCycleEdges(in: typeDescriptionToScopeMap)
+		// The edges are read from the records of the frozen mock scope map; where a test compares them, the old walk of the
+		// map's scopes finds them too (`CycleEdgesObservation`).
+		let cycleEdges = Self.cycleEdges(in: mockScopes.frozenScopeMap.table)
+		if let observer = CycleEdgesObservation.comparesScopeMap {
+			observer(CycleEdgesComparison(
+				fromRecords: cycleEdges.map { "\($0.parent) -> \($0.child)" }.sorted(),
+				fromScopeMap: Self.cycleEdgesFromScopeMap(typeDescriptionToScopeMap).map { "\($0.parent) -> \($0.child)" }.sorted(),
+			))
+		}
 
 		// A type with a hand-written mock configures every property with the defaults the mock declares, whether
 		// the property is built with the mock or with `init`: the struct is shared, so it cannot hold both. A
@@ -1709,12 +1717,6 @@ extension DependencyTreeGenerator {
 		return mockDeclarationLocations
 	}
 
-	/// Computes the set of `(parent, child)` type-reference edges that, when removed,
-	/// makes the global type graph acyclic. Walks the graph with a DFS, starting from
-	/// each node in alphabetical order; any edge into a node already on the active DFS
-	/// stack is recorded as a back-edge. Determinism comes from sorted iteration over
-	/// both roots and successors. The DFS keeps its own stack, since a chain of types
-	/// can be as long as the module has types.
 	/// `typeNames`, with every type whose configuration the configuration of one of them nests, and so on down: a type
 	/// whose configuration takes the `Sendable` form holds the configuration of each child it builds along an edge the
 	/// configurations keep (`cycleEdges` leaves the others out), and a configuration of that form is `Sendable` only where
@@ -1765,9 +1767,36 @@ extension DependencyTreeGenerator {
 		return closed
 	}
 
-	private static func computeCycleEdges(
-		in scopeMap: [TypeDescription: Scope],
-	) -> Set<ScopeGenerator.CycleEdge> {
+	/// Computes the set of `(parent, child)` type-reference edges that, when removed,
+	/// makes the global type graph acyclic. Walks the graph with a DFS, starting from
+	/// each node in alphabetical order; any edge into a node already on the active DFS
+	/// stack is recorded as a back-edge. Determinism comes from sorted iteration over
+	/// both roots and successors. The DFS keeps its own stack, since a chain of types
+	/// can be as long as the module has types.
+	///
+	/// The graph is read from the records of the module's frozen mock scope map (`table`), never from its scopes: a record
+	/// per scope of the map, each once (`ScopeTable.recordsOfKeys`), with an edge from its concrete type to the concrete
+	/// type of each child it instantiates. Which edge of a cycle is left out follows the order of the types' names, as it
+	/// has since 2.4.5.
+	///
+	/// Cost: one pass over the map's records and their instantiated children, a sort of each type's children and of the
+	/// types by spelling, and one walk that follows each edge once. Memory: the graph, until it returns.
+	private static func cycleEdges(in table: ScopeTable) -> Set<ScopeGenerator.CycleEdge> {
+		var adjacency = [TypeDescription: [TypeDescription]]()
+		let records = table.recordsOfKeys
+		GenerationWork.record(records.count, by: .foldingCycleEdges)
+		for record in records {
+			let parent = record.instantiable.concreteInstantiable
+			for case let .instantiated(_, childID, _, _) in record.propertiesToGenerate {
+				adjacency[parent, default: []].append(table[childID].instantiable.concreteInstantiable)
+			}
+		}
+		return backEdges(of: adjacency)
+	}
+
+	/// The edges `cycleEdges(in:)` finds, read from the scopes of the mock scope map as the module read them before the
+	/// records did: only for the test that compares the two (`CycleEdgesObservation`).
+	private static func cycleEdgesFromScopeMap(_ scopeMap: [TypeDescription: Scope]) -> Set<ScopeGenerator.CycleEdge> {
 		var adjacency = [TypeDescription: [TypeDescription]]()
 		for scope in Set(scopeMap.values) {
 			let parent = scope.instantiable.concreteInstantiable
@@ -1777,6 +1806,13 @@ extension DependencyTreeGenerator {
 				}
 			}
 		}
+		return backEdges(of: adjacency)
+	}
+
+	/// The back-edges of a walk of `adjacency` that enters the nodes, and follows each node's children, in the order of
+	/// their spellings.
+	private static func backEdges(of adjacency: [TypeDescription: [TypeDescription]]) -> Set<ScopeGenerator.CycleEdge> {
+		var adjacency = adjacency
 		for key in adjacency.keys {
 			adjacency[key]?.sort { $0.asSource < $1.asSource }
 		}
@@ -2427,4 +2463,20 @@ extension DependencyTreeGenerator {
 		report.homesToRestore = homesToRestore
 		NodeRecordsObservation.observer?(report)
 	}
+}
+
+/// The edges a module's mock configurations leave out, one per lazy cycle, as `DependencyTreeGenerator.cycleEdges(in:)`
+/// reads them from the records of the frozen mock scope map and as the walk of the map's scopes found them before, handed
+/// to `comparesScopeMap`, which the tests set, never the tool: the two agree on every test graph. The walk of the scopes
+/// runs only where it is set.
+public enum CycleEdgesObservation {
+	@TaskLocal public static var comparesScopeMap: TaskLocalFunction<@Sendable (CycleEdgesComparison) -> Void>?
+}
+
+/// One module's mock cycle edges, each spelled `<parent> -> <child>`, sorted, as the records and the scopes give them.
+public struct CycleEdgesComparison: Sendable {
+	/// The edges read from the records of the frozen mock scope map.
+	public let fromRecords: [String]
+	/// The edges the walk of the mock scope map's scopes finds.
+	public let fromScopeMap: [String]
 }

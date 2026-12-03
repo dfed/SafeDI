@@ -4961,7 +4961,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// Seeds 3 and 77 of the base corpus: where one naming leaves a lazy cycle's field out, a laid-out mock's function of the
 	/// field's type, and of a type only that field's configuration reaches (seed 3's `T8`, beneath `T7`), is handed only new
 	/// configurations, so it builds its node with no override, while the other naming's function reads the override the
-	/// field may set. The override goes with the field, which `computeCycleEdges` places by names; this goes once it no
+	/// field may set. The override goes with the field, which `DependencyTreeGenerator.cycleEdges(in:)` places by names; this goes once it no
 	/// longer does. Seed 279's mock may leave a place out, so the naming without the field enters its place left out
 	/// (`__safeDI_entered.leavingOut.entering`) where the other hands the field; seed 2529's does so where the call also
 	/// enters the nearest place of its type. Seed 16 hands the field of the overrides a function without places entered
@@ -10167,7 +10167,7 @@ struct SafeDIToolGraphFuzzerTests {
 	static let knownIssues = addingLaidOutMockShapes(to: addingReportedIssueShapes(to: knownIssuesBesideReportedIssueShapes))
 
 	/// Why a laid-out mock's code changes under a renaming beyond its configuration's fields: which back-edge of a lazy
-	/// cycle `computeCycleEdges` keeps follows the order of type names. Under one naming the mock leaves a place out that the
+	/// cycle `DependencyTreeGenerator.cycleEdges(in:)` keeps follows the order of type names. Under one naming the mock leaves a place out that the
 	/// other walks (2553, 2669, 3577), or a function is reached only through the nearest place of its type within a function
 	/// entered only with new configurations, so it reads no override that the other naming reads (the others). The
 	/// executed values of both namings are equal, as the value oracle shows when it runs each naming of these seeds'

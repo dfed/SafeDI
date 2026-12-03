@@ -721,6 +721,12 @@ func generateUnderTestObservers(
 			try await generate()
 		}
 	}
+	// The module’s mock cycle edges read from records must equal those its scopes give (`CycleEdgesChecks`).
+	observers.append { generate in
+		try await CycleEdgesChecks.comparing(handingOn: CycleEdgesObservation.comparesScopeMap) {
+			try await generate()
+		}
+	}
 	// Every mock root’s promotion from records must equal its promotion from scopes (`MockRootPromotionRecordsChecks`).
 	observers.append { generate in
 		try await MockRootPromotionRecordsChecks.comparing(handingOn: MockRootPromotionObservation.comparesRecords) {

@@ -251,6 +251,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.foldingMockRootCycleSubtrees: Unit(of: .record, asserting: .flatInRoots),
 		.foldingMockRootCycleLabelReach: Unit(of: .record, asserting: .flatInRoots),
 		.walkingMockRootCycleSubtrees: Unit(of: .record, asserting: .flatInRoots),
+		// The module folds the edges its configurations leave out once, over every record of the frozen mock scope map.
+		.foldingCycleEdges: Unit(of: .record, asserting: .flatInRoots),
 		.judgingSeamTierOmissionsFromPlaces: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.judgingSeamTierOmissionsByWalkForProviderIsCycleParameter: Unit(of: .seam, asserting: .zeroWithoutSeams),

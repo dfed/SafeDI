@@ -38,7 +38,7 @@ import SwiftSyntax
 ///   A mock's own parameters are its forwarded ones, its received ones and the ones it cannot build, in that order, each
 ///   group sorted on its own but for the last, and their code does not tell the groups apart, so such a list is held to
 ///   that order within each stretch that holds the same elements in both outcomes.
-/// - Which configuration fields exist: `DependencyTreeGenerator.computeCycleEdges` finds the back-edges of the graph's
+/// - Which configuration fields exist: `DependencyTreeGenerator.cycleEdges(in:)` finds the back-edges of the graph's
 ///   lazy cycles by a search from each concrete type in the order of their names, and a back-edge's field is left out of
 ///   its owner's configuration struct. A field present in one outcome and absent from the other is such a field when its
 ///   owner on the other side has neither its label nor its type, when the search's path back from its type to its owner
@@ -246,7 +246,7 @@ struct GraphFuzzerMockDifference: Sendable {
 		return typesReachingType
 	}
 
-	/// The name of the concrete type a configuration struct named `name` configures, as `computeCycleEdges` reads it, or
+	/// The name of the concrete type a configuration struct named `name` configures, as `DependencyTreeGenerator.cycleEdges(in:)` reads it, or
 	/// `nil` when `name` names no configuration struct.
 	private static func concreteTypeName(ofConfigurationNamed name: String) -> String? {
 		if let suffix = ["SafeDIMockConfiguration", "SafeDIOverrides"].first(where: { name.hasSuffix(".\($0)") }) {
@@ -936,7 +936,7 @@ private struct Rendering {
 	/// configuration reaches that function's node, so its function builds the node with no override to read
 	/// (`MockEnteredSlots.hasConfigurationByDeclaration`); here every configuration it is handed is a new one, whose
 	/// builder is `nil`, so what the `if` discards is only an override that is never set, and both build the same value.
-	/// This goes, with the rest of a dropped field's forgiveness, once `computeCycleEdges` no longer follows names.
+	/// This goes, with the rest of a dropped field's forgiveness, once `DependencyTreeGenerator.cycleEdges(in:)` no longer follows names.
 	private func elseStatementsOfOverrideNoConfigurationReaches(_ expression: IfExprSyntax) -> CodeBlockItemListSyntax? {
 		guard expression.conditions.count == 1,
 		      case let .optionalBinding(condition) = expression.conditions.first?.condition,
