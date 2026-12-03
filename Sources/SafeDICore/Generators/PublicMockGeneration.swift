@@ -1522,18 +1522,6 @@ struct PublicMockCall: Sendable {
 	let declaringModuleMockCondition: MockCondition
 	let callerModuleMockCondition: MockCondition
 
-	/// Whether the tier the call reaches omits a parameter that stands for a received value, which the call's leaf receives
-	/// only if available and the call passes `nil` for (`ScopeGenerator.publicMockTierOmissions(ofTreeRootedAt:)`).
-	var omitsReceivedParameter: Bool {
-		omittedParameters.contains { parameter in
-			if case .received = parameter.role {
-				true
-			} else {
-				false
-			}
-		}
-	}
-
 	/// Whether the calling module's mocks can call the mock: the two modules generate their mocks under one condition,
 	/// spelled the same, or the declaring module's mocks are unconditional.
 	var mockConditionsAgree: Bool {

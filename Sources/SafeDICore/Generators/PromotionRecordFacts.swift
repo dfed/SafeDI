@@ -93,7 +93,10 @@ struct PromotionRecordFacts: Sendable {
 				|| Self.holdsHole(record.propertiesToGenerate)
 				|| record.instantiable.dependencies.contains(where: { $0.source.isReceived && $0.property.propertyType.isLazilyInstantiated })
 			if let publicMockCall = record.publicMockCall {
-				callThatNeedsTree = !publicMockCall.mockConditionsAgree || publicMockCall.omitsReceivedParameter
+				// Every parameter the reached tier omits stands for a received value (`omittedParameters` keeps only received ones,
+				// and a parameter on no tier is received), which the call's leaf receives only if available and the call passes
+				// `nil` for (`ScopeGenerator.publicMockTierOmissions(ofTreeRootedAt:)`).
+				callThatNeedsTree = !publicMockCall.mockConditionsAgree || !publicMockCall.omittedParameters.isEmpty
 				callPassingOnlyIfAvailable = publicMockCall.passedParameters.contains { $0.dependency.source == .received(onlyIfAvailable: true) }
 			}
 		}
