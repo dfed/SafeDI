@@ -77,6 +77,8 @@ struct MockRootTreeChecks: Sendable {
 			keepsTreeForPublicMock = false
 			needingTreeBesideFills = needingTree
 			asksWorldForFills = false
+			needingTreeByRecords = needingTree
+			callsNeedTreeByRecords = true
 			recordsRefuseCallersOwnValue = false
 			return
 		}
@@ -122,6 +124,8 @@ struct MockRootTreeChecks: Sendable {
 		}
 		// A public mock that keeps its tree for what its world does not hold yet keeps every check of it.
 		self.needingTree = publicMockNeedsTree ? Set(MockRootTreeCheck.allCases) : needingTree
+		needingTreeByRecords = needingTree
+		callsNeedTreeByRecords = holdings.callThatNeedsTree || holdsFillOrPlace
 		holdsCall = holdings.call
 		self.callsThatNeedTree = callsThatNeedTree
 		self.readsScopes = true
@@ -199,6 +203,11 @@ struct MockRootTreeChecks: Sendable {
 
 	/// The checks that need the tree where the root's world answers for its fills (`asksWorldForFills`).
 	private let needingTreeBesideFills: Set<MockRootTreeCheck>
+	/// The checks the records alone say need the tree, before a public mock that keeps its tree for what its world does
+	/// not hold yet keeps every check (`TreeFallback.mockPublicMockNeedsTree`).
+	private let needingTreeByRecords: Set<MockRootTreeCheck>
+	/// Whether the calls need the tree by the records alone, as `needingTreeByRecords`.
+	private let callsNeedTreeByRecords: Bool
 
 	/// Whether the root's world is asked for its fills: every fill in the tree is one a call of another module's public
 	/// mock passes, no call passes a builder up, the tree holds no seam's call and no hole's site, and no call needs the
@@ -212,6 +221,21 @@ struct MockRootTreeChecks: Sendable {
 	/// Whether a public mock keeps its tree for a call, a hole or a fill its world does not hold yet: its tree's
 	/// checks answer for it, and its world is asked nothing.
 	private let keepsTreeForPublicMock: Bool
+
+	/// Records each reason the tree is kept (`TreeFallbackObservation`), one per check: a public mock that keeps its tree
+	/// for what its world does not hold yet is counted under that reason and the checks its records alone fail.
+	func recordFallbacks(root: String) {
+		let checks = keepsTreeForPublicMock ? needingTreeByRecords : needingTree
+		for check in MockRootTreeCheck.allCases where checks.contains(check) {
+			TreeFallbackObservation.record(.mockTreeCheck(check), root: root)
+		}
+		if keepsTreeForPublicMock ? callsNeedTreeByRecords : callsThatNeedTree {
+			TreeFallbackObservation.record(.mockCallsNeedTree, root: root)
+		}
+		if keepsTreeForPublicMock {
+			TreeFallbackObservation.record(.mockPublicMockNeedsTree, root: root)
+		}
+	}
 
 	/// Whether the root's world must answer the `Sendable` capture check: its scopes, read, say the check needs the tree.
 	var asksWorldForSendableCaptures: Bool {
