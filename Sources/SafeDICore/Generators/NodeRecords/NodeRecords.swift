@@ -1486,7 +1486,8 @@ struct NodeRecords: Sendable {
 				receivedFunctionNames[parent, default: [:]][declaration] = name
 			}
 		}
-		if bindsHolesPayloads, let seamHoles, !world.isMockWorld {
+		// A public mock's world binds its loops' payloads as a seam's tree does: every member's before the loop's first.
+		if bindsHolesPayloads, let seamHoles, !world.isMockWorld || world.mockRootNames.publicMock != nil {
 			seamLoops = try Self.seamLoopPayloads(
 				in: world,
 				bodies: [world.rootVariant] + postOrder,
