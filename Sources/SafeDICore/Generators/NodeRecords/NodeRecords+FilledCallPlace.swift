@@ -143,7 +143,15 @@ extension NodeRecords {
 					let record = try fill.rootFunctionRecord(place: child.place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope, indent: indent)
 					statements.append(.omittingRootFunctions(.rootFunction(record), named: [record.name]))
 				} else {
-					try statements.append(.indented(fill.functionCode(place: child.place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope), by: indent))
+					// A fill kept in its call holds the root functions of a call inside its tree after its function, left out where it is
+					// spelled, as the call's own dispatchers are: the root finds and declares them at its top, as the tree does, rather
+					// than the fill's function declaring them at its own top.
+					let (code, rootFunctions) = try fill.functionCodeAndRootFunctions(place: child.place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope)
+					statements.append(.indented(code, by: indent))
+					let rootFunctionNames = Set(RootFunctionHoisting.names(in: rootFunctions))
+					if !rootFunctionNames.isEmpty {
+						statements.append(.omittingRootFunctions(.lines(rootFunctions), named: rootFunctionNames))
+					}
 				}
 			}
 		}
@@ -230,6 +238,15 @@ extension FilledCallRecords.Fill {
 		let (outerDeclarations, names) = bodyDeclarations(namesInScope: namesInScope)
 		guard let body = TypeKeyBody.statements(ofBodyHolding: place, outerDeclarations: outerDeclarations, namesInScope: names) else { throw .notLaidOut }
 		return functionCode(body: body, typesDeclaredEscaping: typesDeclaredEscaping)
+	}
+
+	/// `functionCode(place:typesDeclaredEscaping:namesInScope:)`, and the root functions `place` holds, which the root
+	/// declares at its top as the tree declares a nested call's, and which the function's body leaves out
+	/// (`TypeKeyBody.statementsAndRootFunctions(ofBodyHolding:outerDeclarations:namesInScope:)`).
+	func functionCodeAndRootFunctions(place: GeneratedCode, typesDeclaredEscaping: Set<TypeDescription>, namesInScope: Set<String>) throws(NodeRecordRefusal) -> (code: GeneratedCode, rootFunctions: [GeneratedCode]) {
+		let (outerDeclarations, names) = bodyDeclarations(namesInScope: namesInScope)
+		guard let (body, rootFunctions) = TypeKeyBody.statementsAndRootFunctions(ofBodyHolding: place, outerDeclarations: outerDeclarations, namesInScope: names) else { throw .notLaidOut }
+		return (functionCode(body: body, typesDeclaredEscaping: typesDeclaredEscaping), rootFunctions)
 	}
 
 	/// The fill's function whose body is `body`.
