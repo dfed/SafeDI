@@ -80,7 +80,7 @@ extension TypeFactsGraph {
 		var fillCaseKeys = TypeFactsInterner<String>()
 		var fillCaseKeyIDs = [Int32]()
 		for (edge, hole) in fillHoles {
-			fillCaseKeyIDs.append(fillCaseKeys.id(of: hole.enumPlace == nil ? ScopeGenerator.fillKey(of: hole) : ScopeGenerator.fillCaseKey(of: hole)))
+			fillCaseKeyIDs.append(fillCaseKeys.id(of: hole.enumPlace == nil ? hole.fillKey : hole.fillCaseKey))
 			let source = TypeFactsGraph.source(ofEdge: Int(edge), in: graph)
 			let isPublicMock = nodes[source].scope.publicMockCall != nil
 			let stackStart = Int32(fillPathEntries.count)
@@ -153,7 +153,7 @@ extension TypeFactsGraph {
 				sitePathCount: Int32(fillSitePathLabels.count) - sitePathStart,
 				holeIsSendable: hole.isSendable,
 				buildsInSendableFunction: sendability.fillBuildsInSendableFunction[Int(edge)],
-				key: fillKeys.id(of: ScopeGenerator.fillKey(of: hole)),
+				key: fillKeys.id(of: hole.fillKey),
 				handedMemoStart: handedMemoStart,
 				handedMemoCount: Int32(fillHandedMemos.count) - handedMemoStart,
 			))

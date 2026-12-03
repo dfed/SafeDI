@@ -1340,7 +1340,7 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 		// route can hand it (`ScopeGenerator.caseFields(of:)`).
 		var placesByCaseKey = [String: [SeamSignature.Hole]]()
 		for case let .fill(hole, _, _) in holeArguments where hole.enumPlace != nil {
-			placesByCaseKey[ScopeGenerator.fillCaseKey(of: hole), default: []].append(hole)
+			placesByCaseKey[hole.fillCaseKey, default: []].append(hole)
 		}
 		// What each case's one fill binds, read over every route to the case, which the call's record found once
 		// (`ScopeRecord.caseFieldsByCaseKey`).
@@ -1414,9 +1414,9 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 			}
 		}
 		var functionNameByCaseKey = [String: String]()
-		for case let .fill(hole, fulfillingScope, fillContext) in holeArguments where enclosingFills[ScopeGenerator.fillKey(of: hole)] == nil {
-			let key = ScopeGenerator.fillKey(of: hole)
-			let caseKey = ScopeGenerator.fillCaseKey(of: hole)
+		for case let .fill(hole, fulfillingScope, fillContext) in holeArguments where enclosingFills[hole.fillKey] == nil {
+			let key = hole.fillKey
+			let caseKey = hole.fillCaseKey
 			if let functionName = functionNameByCaseKey[caseKey] {
 				fillNames[key] = functionName
 				fillsOfThisCall.append((Fill(hole: hole, key: key, functionName: functionName, fields: hole.fields, emitsCode: false, caseHoles: [hole]), fulfillingScope, fillContext))
@@ -1475,8 +1475,8 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 		// Where a test observes them, the call's names are made again from its fills and dispatchers alone.
 		if let observer = FillNamesObservation.observer {
 			let fills = holeArguments.compactMap { argument -> FillNames.Fill? in
-				guard case let .fill(hole, _, _) = argument, enclosingFills[ScopeGenerator.fillKey(of: hole)] == nil else { return nil }
-				return FillNames.Fill(caseKey: ScopeGenerator.fillCaseKey(of: hole), functionNameStem: ScopeGenerator.fillFunctionName(of: hole), labelsReadOrDeclared: [])
+				guard case let .fill(hole, _, _) = argument, enclosingFills[hole.fillKey] == nil else { return nil }
+				return FillNames.Fill(caseKey: hole.fillCaseKey, functionNameStem: ScopeGenerator.fillFunctionName(of: hole), labelsReadOrDeclared: [])
 			}
 			let namesFromRecords = FillNames(
 				// In the form node records read them: the seam tree's names (`RootScopeInfo.SeamTree.namesBoundForBuilders`).
@@ -1612,7 +1612,7 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 		return false
 	}
 
-	/// A fill of a seam call: the hole it fills, its key (see `ScopeGenerator.fillKey(of:)`), and its function's name.
+	/// A fill of a seam call: the hole it fills, its key (see `SeamSignature.Hole.fillKey`), and its function's name.
 	struct Fill: Sendable {
 		/// The place the fill fills, without the declarations bound from the call's arguments that the caller binds itself
 		/// (`fillUnderConstruction`).
@@ -1836,7 +1836,7 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 			}
 			// The case's stand-ins are taken out of the dictionary while they are asked and changed, and put back, so that
 			// no place copies them.
-			let caseKey = ScopeGenerator.fillCaseKey(of: next.fill.hole)
+			let caseKey = next.fill.hole.fillCaseKey
 			var standIns = fillStandInsByCaseKey.removeValue(forKey: caseKey) ?? FillStandIns()
 			let standInKey = standInKey(forFillOf: next.fill.hole, builtBy: next.scope, among: &standIns)
 			if standInKey == nil, !standIns.noFillStandsIn {
@@ -1994,7 +1994,7 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 		return FillTreeReads(labels: Set(built.receivedProperties.map(\.label)), builtTypes: builtTypes)
 	}
 
-	/// The fills this call built that can stand for later places of their cases, by `ScopeGenerator.fillCaseKey(of:)`.
+	/// The fills this call built that can stand for later places of their cases, by `SeamSignature.Hole.fillCaseKey`.
 	private var fillStandInsByCaseKey = [String: FillStandIns]()
 	/// The places whose fills this call did not build (see `nextFill()`).
 	private var fillsStoodFor = [ScopeGenerator.FillStoodFor]()
@@ -2778,7 +2778,7 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 				switch holeArgument {
 				case let .fill(hole, _, _):
 					// Inside a fill of the same site, the call passes that fill under the label the called seam takes it by.
-					let fillKey = ScopeGenerator.fillKey(of: hole)
+					let fillKey = hole.fillKey
 					return ScopeGenerator.HoleCallArgument(
 						label: hole.builderLabel,
 						value: fillNames[fillKey] ?? ScopeGenerator.fillFunctionName(of: hole),
@@ -2961,7 +2961,7 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 	private let declaredTypeNames: DeclaredTypeNames
 	/// The properties from the root of the tree down to this scope's, when `seamHoles` is not empty; otherwise empty.
 	private let sitePath: [Property]
-	/// For a scope a fill builds the property of, the fill's hole, its key (see `ScopeGenerator.fillKey(of:)`), and the
+	/// For a scope a fill builds the property of, the fill's hole, its key (see `SeamSignature.Hole.fillKey`), and the
 	/// name of its function; `nil` for every other scope.
 	private let fill: Fill?
 	/// How the seam call this scope makes passes each builder (see `Scope.holeArguments`).
@@ -2975,7 +2975,7 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 	/// The names the call's fills and dispatchers took, and those they are apart from, which the functions of a builder
 	/// struct's levels the call converts through are named apart from too.
 	private let namesOfThisCall: GeneratedNameAllocator
-	/// The fills enclosing this scope, by `ScopeGenerator.fillKey(of:)`, each with its function's name, which a call
+	/// The fills enclosing this scope, by `SeamSignature.Hole.fillKey`, each with its function's name, which a call
 	/// inside them of a seam that holds or passes up their site passes by name.
 	private let enclosingFills: [String: String]
 	/// The function names of `enclosingFills`, which this scope's seam call names its fills and dispatchers apart from.

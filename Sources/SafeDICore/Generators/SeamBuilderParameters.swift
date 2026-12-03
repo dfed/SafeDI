@@ -933,7 +933,7 @@ extension DependencyTreeGenerator {
 	/// The passed-up holes that name this seam's builders for the places it passes up, as indices into `passedUpHoles`, and,
 	/// by each passed-up hole, the index among those candidates of the one whose name its builder takes.
 	///
-	/// One candidate per case of the called seam, the first hole of each case (`ScopeGenerator.fillCaseKey(of:)`), so a
+	/// One candidate per case of the called seam, the first hole of each case (`SeamSignature.Hole.fillCaseKey`), so a
 	/// label is named apart only from builders of other cases, whatever number of places the called seam hands, and a run
 	/// that is handed one place per case names as one handed every place (lead's ruling, 2026-11-27: a label per case; no
 	/// label a person writes moves, only the text of errors that name a builder). 2.4.1 names apart one candidate per place:
@@ -944,7 +944,7 @@ extension DependencyTreeGenerator {
 		var candidateByHole = [Int]()
 		for (index, hole) in passedUpHoles.enumerated() {
 			// A hole with no enum place is a case of its own, as `caseJudgement` keys it: a case key holds spaces.
-			let caseKey = hole.enumPlace != nil ? ScopeGenerator.fillCaseKey(of: hole) : "#\(index)"
+			let caseKey = hole.enumPlace != nil ? hole.fillCaseKey : "#\(index)"
 			if let candidate = candidateByCaseKey[caseKey] {
 				candidateByHole.append(candidate)
 			} else {
@@ -3309,7 +3309,7 @@ extension DependencyTreeGenerator {
 								closesOnOwnerOfHole: depth == 0,
 								seamModule: hole.scopeSeamModule,
 							), closer: .init(
-								caseKey: ScopeGenerator.fillCaseKey(of: hole),
+								caseKey: hole.fillCaseKey,
 								closingProperty: scope.property,
 								closingType: scope.closingType,
 								declarationLocation: scope.declarationLocation,
@@ -3494,7 +3494,7 @@ extension DependencyTreeGenerator {
 		var groupKeys = [String]()
 		var groups = [String: [CaseJudgementEntry]]()
 		for (index, entry) in entries.enumerated() {
-			let key = entry.hole.enumPlace != nil ? ScopeGenerator.fillCaseKey(of: entry.hole) : "#\(index)"
+			let key = entry.hole.enumPlace != nil ? entry.hole.fillCaseKey : "#\(index)"
 			if groups[key] == nil {
 				groupKeys.append(key)
 			}
@@ -3515,7 +3515,7 @@ extension DependencyTreeGenerator {
 		var groupKeys = [String]()
 		var groups = [String: [CaseJudgementEntry]]()
 		for (index, entry) in entries.enumerated() {
-			let key = entry.hole.enumPlace != nil ? ScopeGenerator.fillCaseKey(of: entry.hole) : "#\(index)"
+			let key = entry.hole.enumPlace != nil ? entry.hole.fillCaseKey : "#\(index)"
 			if groups[key] == nil {
 				groupKeys.append(key)
 			}
@@ -3667,7 +3667,7 @@ extension DependencyTreeGenerator {
 		func appendPlacesStoodFor() {
 			while nextStoodForIndex < fillsStoodFor.count, fillsStoodFor[nextStoodForIndex].builtFillCountBefore <= builtFillCount {
 				let hole = fillsStoodFor[nextStoodForIndex].hole
-				placesByCaseKey[ScopeGenerator.fillCaseKey(of: hole), default: []].append(hole)
+				placesByCaseKey[hole.fillCaseKey, default: []].append(hole)
 				nextStoodForIndex += 1
 			}
 		}
@@ -3676,7 +3676,7 @@ extension DependencyTreeGenerator {
 			appendPlacesStoodFor()
 			builtFillCount += 1
 			guard hole.enumPlace != nil else { continue }
-			let caseKey = ScopeGenerator.fillCaseKey(of: hole)
+			let caseKey = hole.fillCaseKey
 			if placesByCaseKey[caseKey] == nil {
 				caseKeys.append(caseKey)
 			}
@@ -4251,7 +4251,7 @@ extension DependencyTreeGenerator {
 						closesOnOwnerOfHole: declarationsBeneath == 0,
 						seamModule: seamModule,
 					), closer: .init(
-						caseKey: ScopeGenerator.fillCaseKey(of: hole),
+						caseKey: hole.fillCaseKey,
 						closingProperty: closer.property,
 						closingType: closer.closingType,
 						declarationLocation: closer.declarationLocation,

@@ -76,7 +76,7 @@ struct TypeFactsFill: Hashable, Sendable {
 	/// dispatcher of its call reaches it, or a `@Sendable` function inside the call's fills refers to it, found by one fold
 	/// up the call nesting (`TypeFactsFillSendability`).
 	let buildsInSendableFunction: Bool
-	/// The fill's key (`ScopeGenerator.fillKey(of:)`), which names its place, by its position in
+	/// The fill's key (`SeamSignature.Hole.fillKey`), which names its place, by its position in
 	/// `TypeFactsGraph.fillKeyTexts`.
 	let key: Int32
 	/// The run of `TypeFactsGraph.fillHandedMemos` the fill takes: the memo it takes of each label some route hands it a

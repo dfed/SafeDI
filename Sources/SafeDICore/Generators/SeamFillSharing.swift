@@ -54,7 +54,7 @@ public enum SeamFillSharing {
 /// seam passes up, and a public mock call's place whose caller binds one of the mock's arguments itself, which
 /// `fillUnderConstruction` drops from that call's fill.
 public struct SeamFillBinding: Hashable, Sendable {
-	/// The case nested by type the fill fills (`fillCaseKey(of:)`): every place of it shares one fill.
+	/// The case nested by type the fill fills (`SeamSignature.Hole.fillCaseKey`): every place of it shares one fill.
 	public let caseKey: String
 	/// The stack entries whose routes the fill's answers leave out. Empty for every fill generation emits: a fill that
 	/// closes a cycle on the seam's path is `closesCycleInSeamTree`, an error, so only the judge asks another set.

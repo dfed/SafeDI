@@ -136,7 +136,7 @@ struct SafeDIToolSeamDrawnFillsTests: ~Copyable {
 
 	private var filesToDelete: [URL]
 
-	/// The key of `place<index>`'s fill (`ScopeGenerator.fillKey(of:)`).
+	/// The key of `place<index>`'s fill (`SeamSignature.Hole.fillKey`).
 	private static func key(_ index: Int) -> String {
 		"Sub\(index) SafeDICarrierScope_Place\(index) place\(index) place\(index): any Place\(index)"
 	}

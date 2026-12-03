@@ -795,17 +795,17 @@ struct SeamSiteWalk {
 
 	/// Whether the fill at `edgeIndex` of the call `declaration` emits its code on a route whose fills taken above are
 	/// `above`'s: no earlier fill of the call that route builds holds a place nested by type of the same case
-	/// (`ScopeGenerator.fillCaseKey(of:)`), as `Scope` names a call's fills.
+	/// (`SeamSignature.Hole.fillCaseKey`), as `Scope` names a call's fills.
 	private mutating func fillEmitsCode(atEdge edgeIndex: Int32, of declaration: DeclarationID, above: RouteAbove) -> Bool {
 		let holes = fillHoles(ofCall: declaration)
 		let scope = world.graph.nodes[Int(declaration)].scope
 		let fillOrdinal = Int(edgeIndex) - scope.propertiesToGenerate.count
 		guard holes.indices.contains(fillOrdinal) else { return true }
-		let caseKey = ScopeGenerator.fillCaseKey(of: holes[fillOrdinal])
+		let caseKey = holes[fillOrdinal].fillCaseKey
 		let targets = world.edges(from: declaration)
 		for earlier in 0..<fillOrdinal where holes[earlier].enumPlace != nil {
 			let earlierTarget = targets[targets.startIndex + scope.propertiesToGenerate.count + earlier]
-			guard above.fillsTakenAbove[earlierTarget] == nil, ScopeGenerator.fillCaseKey(of: holes[earlier]) == caseKey else { continue }
+			guard above.fillsTakenAbove[earlierTarget] == nil, holes[earlier].fillCaseKey == caseKey else { continue }
 			return false
 		}
 		return true

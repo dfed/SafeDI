@@ -25,7 +25,7 @@
 struct FillInnerScopes: Sendable {
 	/// What each fill of the call takes after its case's values: one parameter per struct of the calling seam's levels that
 	/// the inner seam hands the fill, in the order of their names. One entry per case the call fills, in the order of the
-	/// call's hole arguments, keyed by the case (`ScopeGenerator.fillCaseKey(of:)`).
+	/// call's hole arguments, keyed by the case (`SeamSignature.Hole.fillCaseKey`).
 	let fills: [Fill]
 	/// For each enum of the called seam, in the order the called seam declares them, the name of the scope value its
 	/// dispatcher is handed, and the structs a level function of it takes where the call's case returns the called
@@ -43,7 +43,7 @@ struct FillInnerScopes: Sendable {
 
 	struct Fill: Equatable, Sendable {
 		let caseKey: String
-		/// The key of the fill of the case's first place (`ScopeGenerator.fillKey(of:)`), which the dispatchers' cases name.
+		/// The key of the fill of the case's first place (`SeamSignature.Hole.fillKey`), which the dispatchers' cases name.
 		let fillKey: String
 		let innerScopeParameters: [Field]
 	}
@@ -106,8 +106,8 @@ struct FillInnerScopes: Sendable {
 	private static func levelsTakingNoStruct(of scope: ConstructionScope) -> FillInnerScopes {
 		var fills = [Fill]()
 		var seenCaseKeys = Set<String>()
-		for case let .fill(hole, _, _) in scope.holeArguments where seenCaseKeys.insert(ScopeGenerator.fillCaseKey(of: hole)).inserted {
-			fills.append(Fill(caseKey: ScopeGenerator.fillCaseKey(of: hole), fillKey: ScopeGenerator.fillKey(of: hole), innerScopeParameters: []))
+		for case let .fill(hole, _, _) in scope.holeArguments where seenCaseKeys.insert(hole.fillCaseKey).inserted {
+			fills.append(Fill(caseKey: hole.fillCaseKey, fillKey: hole.fillKey, innerScopeParameters: []))
 		}
 		return FillInnerScopes(fills: fills, enums: [], callingSeam: nil)
 	}
@@ -118,12 +118,12 @@ struct FillInnerScopes: Sendable {
 		var fills = [Fill]()
 		var seenCaseKeys = Set<String>()
 		let calledBuilders = scope.calledBuilders
-		for case let .fill(hole, _, _) in scope.holeArguments where seenCaseKeys.insert(ScopeGenerator.fillCaseKey(of: hole)).inserted {
+		for case let .fill(hole, _, _) in scope.holeArguments where seenCaseKeys.insert(hole.fillCaseKey).inserted {
 			let calledRootKey = calledBuilders?.keyOfFirstBuilderReaching(hole)
 			let innerKey = calledRootKey.flatMap { seamHoles.carriesStruct(at: callPath, innerKey: $0) ? $0 : nil } ?? SeamSignature.ScopeEnum.rootKey(of: hole)
 			fills.append(Fill(
-				caseKey: ScopeGenerator.fillCaseKey(of: hole),
-				fillKey: ScopeGenerator.fillKey(of: hole),
+				caseKey: hole.fillCaseKey,
+				fillKey: hole.fillKey,
 				innerScopeParameters: seamHoles.innerScopes(at: callPath, innerKey: innerKey).map { Field(label: $0.name, type: $0.enumType) },
 			))
 		}
@@ -218,7 +218,7 @@ struct FillDispatchers: Sendable {
 	let dispatchers: [DispatcherRecord]
 	/// What the call passes each builder it fills, in the order of the called seam's builders.
 	let builtClosures: [Closure]
-	/// The case key of each fill the call passes (`ScopeGenerator.fillCaseKey(of:)`), by its fill key, which names a fill
+	/// The case key of each fill the call passes (`SeamSignature.Hole.fillCaseKey`), by its fill key, which names a fill
 	/// target when the dispatchers are named (`named(by:)`).
 	var fillCaseKeyByFillKey = [String: String]()
 
@@ -279,7 +279,7 @@ struct FillDispatchers: Sendable {
 	/// The dispatchers of `call`, a node of `world` whose construction fills a builder of the seam it calls.
 	/// - Parameters:
 	///   - fillParameters: What each fill of the call takes after its case's values, by the fill's key
-	///     (`ScopeGenerator.fillKey(of:)`), in the order of the call's hole arguments.
+	///     (`SeamSignature.Hole.fillKey`), in the order of the call's hole arguments.
 	///   - innerScopes: `FillInnerScopes.of(call:in:seamTree:)` of the call.
 	///   - names: The call's names (`FillNames`), which its dispatchers and their cases' targets are named by; placeholders
 	///     where `nil`, which no record's identity reads.
@@ -292,8 +292,8 @@ struct FillDispatchers: Sendable {
 		var fillCaseKeyByFillKey = [String: String]()
 		for case let .fill(hole, _, _) in scope.holeArguments {
 			filledSites.insert(hole.site)
-			let fillKey = ScopeGenerator.fillKey(of: hole)
-			let caseKey = ScopeGenerator.fillCaseKey(of: hole)
+			let fillKey = hole.fillKey
+			let caseKey = hole.fillCaseKey
 			fillCaseKeyByFillKey[fillKey] = caseKey
 			fillNames[fillKey] = callNames?.functionName(ofFill: caseKey) ?? "fill \(fillKey)"
 		}

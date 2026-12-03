@@ -2713,7 +2713,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 						// A dispatcher is declared for an enum only where its routes reach a filled place, and a caller fills every
 						// place of a hole type of a call or none, so some site of every place case is filled on the routes it serves.
 						guard let site = sites.filter({ filledSites.contains($0) && sitesOnRoutes.contains($0) }).min(by: { holeIndexBySite[$0, default: .max] < holeIndexBySite[$1, default: .max] }), let hole = holesBySite[site] else { return nil }
-						let targetKey = ScopeGenerator.fillKey(of: hole)
+						let targetKey = hole.fillKey
 						return Case(name: enumCase.name, carriesPayload: enumCase.values != nil, hasForwardedValue: hole.forwardedType != nil, target: Case.Target(name: fillNames[targetKey] ?? "", key: targetKey, takesPassUp: false), values: enumCase.values?.fields, labelsBoundLater: enumCase.values?.labelsBoundLater ?? [])
 					case let .nested(innerKey, _, _),
 					     let .inner(innerKey, _, _),
@@ -3025,22 +3025,6 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		return enumPlace.route[(lastFillStep + 1)...].flatMap { $0.values?.fields ?? [] } + enumPlace.values
 	}
 
-	/// What identifies a fill: the site it fills, by the seam whose tree holds the site and the name of the site's scope
-	/// struct, never by the seam whose call the fill is declared for, so a call inside the fill of the seam that holds
-	/// the site, or of a seam that passes the site's builder up, passes the fill.
-	static func fillKey(of hole: SeamSignature.Hole) -> String {
-		// A fill's hole is a place of a seam whose builders are shaped, so it has its case nested by type (`enumPlace`),
-		// which every place of its type's property shares: the site's path tells the places apart.
-		// The hole spells it once (`SeamSignature.Hole.fillKey`).
-		hole.fillKey
-	}
-
-	/// What identifies the case a fill fills: one fill of a call generates the code of every place of a case nested by type.
-	static func fillCaseKey(of hole: SeamSignature.Hole) -> String {
-		// The hole spells it once (`SeamSignature.Hole.fillCaseKey`).
-		hole.fillCaseKey
-	}
-
 	// MARK: CustomStringConvertible
 
 	let description: String
@@ -3172,7 +3156,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		seamCall?.calledBuilders ?? publicMockCall?.calledBuilders
 	}
 
-	/// The enclosing fills this scope's seam call passes on, in builder-label order, each by its key (see `fillKey(of:)`)
+	/// The enclosing fills this scope's seam call passes on, in builder-label order, each by its key (see `SeamSignature.Hole.fillKey`)
 	/// with the called seam's hole it is passed for: the call is inside each, of a seam that holds the fill's site or
 	/// passes its builder up, so it re-enters the fill. Empty for every other scope.
 	nonisolated var enclosingFillsPassed: [(key: String, calledHole: SeamSignature.Hole)] {
@@ -5754,7 +5738,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	/// Whether this scope, or a scope in its subtree, calls a seam inside a fill of an enclosing call and passes one of that
 	/// call's fills or dispatchers by name (`enclosingFillsPassed`): the call re-enters the enclosing call's fill.
 	let holdsCallReenteringEnclosingFill: Bool
-	/// For a fill, its key (see `fillKey(of:)`); `nil` for every other generator.
+	/// For a fill, its key (see `SeamSignature.Hole.fillKey`); `nil` for every other generator.
 	nonisolated var fillKey: String? {
 		seamAndFillFieldsStorage?.fields.fillKey
 	}
@@ -5808,7 +5792,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	struct FillStoodFor: Sendable {
 		/// The place, which every judgement of it reads.
 		let hole: SeamSignature.Hole
-		/// The key of the fill the call did not build (`ScopeGenerator.fillKey(of:)`).
+		/// The key of the fill the call did not build (`SeamSignature.Hole.fillKey`).
 		let key: String
 		/// The key of the fill that stands for it, a child of the call's generator.
 		let standInKey: String
@@ -8689,7 +8673,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				call: property,
 				fills: body.orderedChildren.compactMap { child in
 					guard let fillKey = child.generator.fillKey, child.generator.fillEmitsCode, let hole = child.generator.fillCaseHoles.first else { return nil }
-					return FillInnerScopes.Fill(caseKey: Self.fillCaseKey(of: hole), fillKey: fillKey, innerScopeParameters: child.generator.fillCallerReads.innerScopeParameters.map { FillInnerScopes.Field(label: $0.property.label, type: $0.property.typeDescription) })
+					return FillInnerScopes.Fill(caseKey: hole.fillCaseKey, fillKey: fillKey, innerScopeParameters: child.generator.fillCallerReads.innerScopeParameters.map { FillInnerScopes.Field(label: $0.property.label, type: $0.property.typeDescription) })
 				},
 				// What a fill builds reads the levels it is offered (`Scope.callerReads(of:child:labelsHandedToReenteredFunctions:log:)`).
 				fillKeysReadingInnerScopes: Set(body.orderedChildren.compactMap { $0.generator.propertiesToGenerate.first?.readsFillInnerScopes == true ? $0.generator.fillKey : nil }),
@@ -10644,8 +10628,8 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				labelsReadOrDeclared: labelsReadInFill,
 				returnsBoundValue: property.propertyType.isConstant,
 			)
-			let names = FillNames(reserving: [], fills: [FillNames.Fill(caseKey: Self.fillCaseKey(of: hole), functionNameStem: Self.fillFunctionName(of: hole), labelsReadOrDeclared: labelsReadInFill)], dispatchers: [])
-			let scopeParameterNameFromRecord = names.scopeParameterName(ofFill: Self.fillCaseKey(of: hole)) ?? ""
+			let names = FillNames(reserving: [], fills: [FillNames.Fill(caseKey: hole.fillCaseKey, functionNameStem: Self.fillFunctionName(of: hole), labelsReadOrDeclared: labelsReadInFill)], dispatchers: [])
+			let scopeParameterNameFromRecord = names.scopeParameterName(ofFill: hole.fillCaseKey) ?? ""
 			observer(FillSignatureObservation(
 				written: written,
 				spelledFromRecord: record.spelledSignature(functionName: functionName, scopeParameterName: scopeParameterNameFromRecord, indent: indent, typesDeclaredEscaping: typesDeclaredEscaping),
@@ -10882,9 +10866,9 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	/// which is the first of this scope's fills of its case.
 	nonisolated func fillBinding(of fill: ScopeGenerator) -> SeamFillBinding? {
 		guard let hole = fill.fillHole else { return nil }
-		let caseKey = Self.fillCaseKey(of: hole)
+		let caseKey = hole.fillCaseKey
 		guard fill.fillEmitsCode else {
-			return children.first { $0.fillEmitsCode && $0.fillHole.map(Self.fillCaseKey(of:)) == caseKey }.flatMap { fillBinding(of: $0) }
+			return children.first { $0.fillEmitsCode && $0.fillHole.map(\.fillCaseKey) == caseKey }.flatMap { fillBinding(of: $0) }
 		}
 		return SeamFillBinding(
 			caseKey: caseKey,

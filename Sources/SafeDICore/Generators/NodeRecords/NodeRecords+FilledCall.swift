@@ -107,7 +107,7 @@ struct FilledCallRecords: Sendable {
 		let unnamedLevels = FillDispatchers.of(call: call, in: world, fillParameters: fillParameters, innerScopes: innerScopes)
 		let names = FillNames(
 			reserving: reservedNames,
-			fills: allFacts.map { FillNames.Fill(caseKey: ScopeGenerator.fillCaseKey(of: $0.hole), functionNameStem: $0.functionNameStem, labelsReadOrDeclared: $0.labelsReadOrDeclared) },
+			fills: allFacts.map { FillNames.Fill(caseKey: $0.hole.fillCaseKey, functionNameStem: $0.functionNameStem, labelsReadOrDeclared: $0.labelsReadOrDeclared) },
 			dispatchers: unnamedLevels.dispatchers.map { FillNames.Dispatcher(key: $0.key, functionNameStem: $0.dispatcher.functionNameStem) },
 		)
 		let levels = unnamedLevels.named(by: names) ?? FillDispatchers.of(call: call, in: world, fillParameters: fillParameters, innerScopes: innerScopes, names: names)
@@ -144,7 +144,7 @@ struct FilledCallRecords: Sendable {
 		var fills = [Fill]()
 		var seenCaseKeys = Set<String>()
 		for facts in allFacts {
-			let caseKey = ScopeGenerator.fillCaseKey(of: facts.hole)
+			let caseKey = facts.hole.fillCaseKey
 			guard seenCaseKeys.insert(caseKey).inserted,
 			      let functionName = names.functionName(ofFill: caseKey),
 			      let scopeParameterName = names.scopeParameterName(ofFill: caseKey)

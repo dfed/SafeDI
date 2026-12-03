@@ -1038,12 +1038,17 @@ public struct SeamSignature: Sendable {
 			let fillCaseKeyLength: Int
 		}
 
-		/// What identifies the case a fill of this place fills (`ScopeGenerator.fillCaseKey(of:)`).
+		/// What identifies the case a fill of this place fills: one fill of a call generates the code of every place of a case
+		/// nested by type.
 		var fillCaseKey: String {
 			String(decoding: storage.fillKey.utf8.prefix(storage.fillCaseKeyLength), as: UTF8.self)
 		}
 
-		/// What identifies a fill of this place (`ScopeGenerator.fillKey(of:)`).
+		/// What identifies a fill of this place: the site it fills, by the seam whose tree holds the site and the name of the
+		/// site's scope struct, never by the seam whose call the fill is declared for, so a call inside the fill of the seam that
+		/// holds the site, or of a seam that passes the site's builder up, passes the fill. A fill's hole is a place of a seam
+		/// whose builders are shaped, so it has its case nested by type (`enumPlace`), which every place of its type's property
+		/// shares: the site's path tells the places apart.
 		var fillKey: String {
 			storage.fillKey
 		}

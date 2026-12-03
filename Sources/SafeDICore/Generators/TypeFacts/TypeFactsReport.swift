@@ -38,7 +38,7 @@ struct TypeFactsPlaces {
 		/// For a fill, whether its call's generator builds it in a `@Sendable` function
 		/// (`ScopeGenerator.buildsInSendableFunction(ofFill:)`), once the call's place is finished; `nil` for any other place.
 		var fillBuildsInSendableFunction: Bool?
-		/// For a fill, its key (`ScopeGenerator.fillKey(of:)`), which names the place it fills; `nil` for any other place.
+		/// For a fill, its key (`SeamSignature.Hole.fillKey`), which names the place it fills; `nil` for any other place.
 		var fillKey: String?
 		/// For a fill, the memo its call's generator hands it of each label some route hands it a memo of
 		/// (`TypeFactsReport.handedMemoDescription(of:deferral:)`), by label; `nil` for any other place.
@@ -370,7 +370,7 @@ public struct TypeFactsReport: Sendable {
 		public let fillHoleIsSendable: Bool
 		/// For a fill edge, whether the fill builds in a `@Sendable` function (`TypeFactsFill.buildsInSendableFunction`).
 		public let fillBuildsInSendableFunction: Bool
-		/// For a fill edge, the fill's key (`ScopeGenerator.fillKey(of:)`); `nil` for any other edge.
+		/// For a fill edge, the fill's key (`SeamSignature.Hole.fillKey`); `nil` for any other edge.
 		public let fillKey: String?
 		/// For a fill edge, the memo the fill takes of each label some route hands it a memo of (`TypeFactsFill.handedMemoStart`),
 		/// by label, as `handedMemoDescription(of:deferral:)` spells it; empty for any other edge.
@@ -518,7 +518,7 @@ public struct TypeFactsReport: Sendable {
 		public let pinsPassNil: [String]
 		/// For a fill, whether its call's generator builds it in a `@Sendable` function; `nil` for any other place.
 		public let fillBuildsInSendableFunction: Bool?
-		/// For a fill, its key (`ScopeGenerator.fillKey(of:)`); `nil` for any other place.
+		/// For a fill, its key (`SeamSignature.Hole.fillKey`); `nil` for any other place.
 		public let fillKey: String?
 		/// For a fill, the memo its call's generator hands it of each label some route hands it a memo of, by label; `nil` for
 		/// any other place.

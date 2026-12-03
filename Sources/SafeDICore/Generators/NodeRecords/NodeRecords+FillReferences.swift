@@ -112,7 +112,7 @@ struct FillReferences: Sendable {
 		}
 		for (hole, fillNode) in zip(filledHoles, fillNodes) {
 			filledSites.insert(hole.site)
-			let key = ScopeGenerator.fillKey(of: hole)
+			let key = hole.fillKey
 			// The call passes the enclosing call's fill of a place of the same site by name. Where the place is of a `@Sendable`
 			// builder, that fill, of the same hole, is `@Sendable` already, which the tree's reference from a `@Sendable`
 			// function adds nothing to.

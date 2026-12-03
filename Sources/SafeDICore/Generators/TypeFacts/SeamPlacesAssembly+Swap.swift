@@ -36,7 +36,7 @@ struct SeamAssembledPlaces {
 	let ownCaseByKey: [SeamPlacesCaseAssembly.OwnKey: Int]
 	/// Each passed-up case's index by its call's level, its family and the called case it refers to.
 	let passedUpCaseByKey: [SeamPlacesCaseAssembly.PassedUpKey: Int]
-	/// The key of the fill each fill edge passes (`ScopeGenerator.fillKey(of:)`), by the edge's position among the graph's
+	/// The key of the fill each fill edge passes (`SeamSignature.Hole.fillKey`), by the edge's position among the graph's
 	/// edges.
 	let fillKeyByEdge: [Int32: String]
 	/// The level each drafted level is built in line as, and each fill call's entry level (`SeamPlacesLevelAssembly`),
@@ -237,7 +237,7 @@ extension SeamPlacesDrafts {
 }
 
 /// A step of a route down a seam's tree, from a scope to one it builds: the property of an edge its body builds, or the key
-/// of a fill its call passes (`ScopeGenerator.fillKey(of:)`).
+/// of a fill its call passes (`SeamSignature.Hole.fillKey`).
 enum SeamPlacesRouteStep: Hashable {
 	case property(Property)
 	case fill(key: String)

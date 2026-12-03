@@ -29,7 +29,7 @@ struct FillFacts: Sendable {
 		let isRequired: Bool
 	}
 
-	/// The fill's key (`ScopeGenerator.fillKey(of:)`).
+	/// The fill's key (`SeamSignature.Hole.fillKey`).
 	let key: String
 	/// The fill's node.
 	private(set) var declaration: DeclarationID
@@ -220,7 +220,7 @@ struct FillFacts: Sendable {
 			// Neither subscript can trap: the world makes a fill of each `.fill` among this call's `holeArguments`, recording its
 			// index there as `holeIndex` (`TypeFactsGraph`), and `fillIndices(ofEdgesIn:)` returns only fills whose edge is
 			// among `edges`.
-			guard case let .fill(hole, _, _) = holeArguments[Int(worldFill.holeIndex)], fillNodeByKey.updateValue(edges[Int(worldFill.edge)], forKey: ScopeGenerator.fillKey(of: hole)) == nil else { return nil }
+			guard case let .fill(hole, _, _) = holeArguments[Int(worldFill.holeIndex)], fillNodeByKey.updateValue(edges[Int(worldFill.edge)], forKey: hole.fillKey) == nil else { return nil }
 		}
 		return fillNodeByKey
 	}
@@ -277,7 +277,7 @@ struct FillFacts: Sendable {
 			for memo in world.fillHandedMemos[Int(worldFill.handedMemoStart)..<Int(worldFill.handedMemoStart + worldFill.handedMemoCount)] {
 				memoByLabel[world.labelTexts[Int(memo.label)]] = ScopeGenerator.FillDispatcher.HandedMemo(property: world.propertyTable[Int(memo.property)], deferral: memo.deferral)
 			}
-			worldMemosByKey[ScopeGenerator.fillKey(of: hole)] = memoByLabel
+			worldMemosByKey[hole.fillKey] = memoByLabel
 		}
 		GenerationWork.record(fillPlaces.count, by: .readingHandedMemosOfFilledCall)
 		let labelsHandedAsMemo = Set(callFills.fills.flatMap(\.fill.labelsHandedAsMemo))
@@ -320,7 +320,7 @@ struct FillFacts: Sendable {
 			var sendableWrapperReads = [String: [String: Property]]()
 			// Walked only for a call that hands a memo, each fill's tree once.
 			for place in fillPlaces {
-				let key = ScopeGenerator.fillKey(of: place.hole)
+				let key = place.hole.fillKey
 				let handedMemos = worldMemosByKey[key] ?? [:]
 				let isBuiltBySendableBuilder = place.hole.enumPlace?.isBuiltBySendableBuilder == true
 				guard !isBuiltBySendableBuilder || handedMemos.isEmpty else { return .refused(.fillHandedSendableMemo) }

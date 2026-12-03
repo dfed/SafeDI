@@ -47,7 +47,7 @@ enum FillFindingFacts {
 				.union(hole.cycleReentryDeclarations.map(\.property.label))
 				.union(hole.declarationsHiddenByFields.map(\.property.label))
 			guard readLabels.isDisjoint(with: unreadableLabels) else { return true }
-			let caseKey = ScopeGenerator.fillCaseKey(of: hole)
+			let caseKey = hole.fillCaseKey
 			// A label the routes to the case's places declare in forms one value cannot carry.
 			guard readLabels.isDisjoint(with: fill.irreconcilableLabels) else { return true }
 			for field in hole.fields where readLabels.contains(field.property.label) {

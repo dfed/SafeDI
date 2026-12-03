@@ -2387,7 +2387,7 @@ struct TypeFactsGraph: Sendable {
 		storage.fields.labelIDsByText
 	}
 
-	/// The keys of the calls' fills and dispatchers (`ScopeGenerator.fillKey(of:)`, `ScopeGenerator.FillDispatcher.key(of:returnsBuilderStruct:)`),
+	/// The keys of the calls' fills and dispatchers (`SeamSignature.Hole.fillKey`, `ScopeGenerator.FillDispatcher.key(of:returnsBuilderStruct:)`),
 	/// by their IDs, which only text reads.
 	var fillKeyTexts: [String] {
 		storage.fields.fillKeyTexts
@@ -3540,11 +3540,11 @@ struct FillsOfCall {
 			// place of the case carries (`ScopeGenerator.caseFields(of:)`).
 			var placesByCaseKey = [String: [SeamSignature.Hole]]()
 			for (_, hole) in fillEdges where hole.enumPlace != nil {
-				placesByCaseKey[ScopeGenerator.fillCaseKey(of: hole), default: []].append(hole)
+				placesByCaseKey[hole.fillCaseKey, default: []].append(hole)
 			}
 			var emittedCaseKeys = Set<String>()
 			for (edge, hole) in fillEdges {
-				let caseKey = ScopeGenerator.fillCaseKey(of: hole)
+				let caseKey = hole.fillCaseKey
 				guard hole.enumPlace == nil || emittedCaseKeys.insert(caseKey).inserted else { continue }
 				let places = placesByCaseKey[caseKey] ?? [hole]
 				var fields = hole.fields
@@ -3555,7 +3555,7 @@ struct FillsOfCall {
 					fields = caseFields.fields
 					callerReadLabelsByCaseKey[caseKey] = caseFields.callerReadLabels
 				}
-				emittedFills.append((ScopeGenerator.FillDispatcher.EmittedFill(key: ScopeGenerator.fillKey(of: hole), hole: hole, fields: fields), edge, places.flatMap(\.fields)))
+				emittedFills.append((ScopeGenerator.FillDispatcher.EmittedFill(key: hole.fillKey, hole: hole, fields: fields), edge, places.flatMap(\.fields)))
 			}
 			func memosHanded(leavingOut labelsReadOnlyAsPlaceField: [String: Set<String>], readingSendableWrapper: [String: [String: Property]]) -> [String: ScopeGenerator.FillDispatcher.HandedMemos] {
 				ScopeGenerator.FillDispatcher.memosHanded(toFills: emittedFills.map(\.fill), ofPublicMockCall: false, labelsReadOnlyAsPlaceField: labelsReadOnlyAsPlaceField, readingSendableWrapper: readingSendableWrapper, among: dispatchers)
@@ -3601,7 +3601,7 @@ struct FillsOfCall {
 				passedByPublicMockCall: false,
 				labelsSomeInnerRouteLacks: labelsSomeInnerRouteLacksBySite[hole.site, default: []],
 				handedMemoByLabel: memoByLabelByEdge[edge] ?? [:],
-				callerReadLabels: hole.enumPlace == nil ? [] : callerReadLabelsByCaseKey[ScopeGenerator.fillCaseKey(of: hole)] ?? [],
+				callerReadLabels: hole.enumPlace == nil ? [] : callerReadLabelsByCaseKey[hole.fillCaseKey] ?? [],
 			)
 		}
 		return (bindingsByEdge, memoByLabelByEdge)

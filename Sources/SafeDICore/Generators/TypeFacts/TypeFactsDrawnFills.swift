@@ -24,7 +24,7 @@
 ///
 /// A fill's code is generated where no call enclosing its call passes a fill of its key, which its call then re-enters
 /// rather than builds, and where it is the first of its call's fills of its case nested by type, whose one function
-/// generates the code of every place of the case (`ScopeGenerator.fillCaseKey(of:)`). Such a fill leads to a place where
+/// generates the code of every place of the case (`SeamSignature.Hole.fillCaseKey`). Such a fill leads to a place where
 /// its tree builds a place or a call that passes one up, or holds a call that re-enters a fill of a key some such fill
 /// has, found as a fixed point, so a chain of re-entries leads there too; a fill of a key another fill leads by is in the
 /// set too, as `leadsToPlace` reads the key.
@@ -52,7 +52,7 @@ struct TypeFactsDrawnFills: Sendable {
 
 	/// - Parameters:
 	///   - fills: The world's fills, in edge order.
-	///   - caseKeys: For each of `fills`, the ID of its case nested by type (`ScopeGenerator.fillCaseKey(of:)`), of which
+	///   - caseKeys: For each of `fills`, the ID of its case nested by type (`SeamSignature.Hole.fillCaseKey`), of which
 	///     the first fill of a call generates the code; a place with no such case is a case of its own.
 	///   - caseKeyCount: How many IDs `caseKeys` names.
 	///   - keyCount: How many fill keys the world interns.

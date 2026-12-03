@@ -297,7 +297,7 @@ struct PublicMockCallFillRecords: Sendable {
 		let unnamedLevels = FillDispatchers.of(call: call, in: world, fillParameters: fillParameters, innerScopes: innerScopes)
 		let names = FillNames(
 			reserving: [String](),
-			fills: allFacts.map { FillNames.Fill(caseKey: ScopeGenerator.fillCaseKey(of: $0.hole), functionNameStem: $0.functionNameStem, labelsReadOrDeclared: $0.labelsReadOrDeclared) },
+			fills: allFacts.map { FillNames.Fill(caseKey: $0.hole.fillCaseKey, functionNameStem: $0.functionNameStem, labelsReadOrDeclared: $0.labelsReadOrDeclared) },
 			dispatchers: unnamedLevels.dispatchers.map { FillNames.Dispatcher(key: $0.key, functionNameStem: $0.dispatcher.functionNameStem) },
 		)
 		let levels = unnamedLevels.named(by: names) ?? FillDispatchers.of(call: call, in: world, fillParameters: fillParameters, innerScopes: innerScopes, names: names)
@@ -373,13 +373,13 @@ struct PublicMockCallFillRecords: Sendable {
 		// Each fill's argument by its key, which a world built for another root of the call's key finds by index.
 		var holeIndexByFillKey = [String: Int32]()
 		for case let (index, .fill(hole, _, _)) in world.scope(of: call).holeArguments.enumerated() {
-			holeIndexByFillKey[ScopeGenerator.fillKey(of: hole)] = Int32(index)
+			holeIndexByFillKey[hole.fillKey] = Int32(index)
 		}
 		// Each fill one case's place makes, named as the call names it.
 		var fills = [Fill]()
 		var seenCaseKeys = Set<String>()
-		for facts in allFacts where seenCaseKeys.insert(ScopeGenerator.fillCaseKey(of: facts.hole)).inserted {
-			let caseKey = ScopeGenerator.fillCaseKey(of: facts.hole)
+		for facts in allFacts where seenCaseKeys.insert(facts.hole.fillCaseKey).inserted {
+			let caseKey = facts.hole.fillCaseKey
 			if let functionName = names.functionName(ofFill: caseKey), let scopeParameterName = names.scopeParameterName(ofFill: caseKey), let holeIndex = holeIndexByFillKey[facts.key] {
 				fills.append(Fill(
 					facts: facts,

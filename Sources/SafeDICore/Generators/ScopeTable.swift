@@ -118,7 +118,7 @@ final class ScopeRecord: Sendable {
 	/// when the record of a call that passes a fill is made, for the facts, the tree and the records that each read them.
 	let labelsSomeInnerRouteLacksBySite: [SeamSignature.Hole.Site: Set<String>]
 	/// What the one fill of each case nested by type that the call fills binds, by the case's key
-	/// (`ScopeGenerator.fillCaseKey(of:)`, `CalledBuilders.caseFields(of:calledBuilders:in:labelsSomeInnerRouteLacksBySite:)`).
+	/// (`SeamSignature.Hole.fillCaseKey`, `CalledBuilders.caseFields(of:calledBuilders:in:labelsSomeInnerRouteLacksBySite:)`).
 	/// Found once, when the record of a call that passes a fill is made: the facts' fill rows, the tree's fills and the records' fills each read it, and
 	/// reading it over every route to a case costs a walk of the called seam's place graph.
 	let caseFieldsByCaseKey: [String: ScopeGenerator.CaseFields]
@@ -280,7 +280,7 @@ final class ScopeRecord: Sendable {
 				labelsSomeInnerRouteLacksBySite[hole.site] = labels
 			}
 			if hole.enumPlace != nil {
-				placesByCaseKey[ScopeGenerator.fillCaseKey(of: hole), default: []].append(hole)
+				placesByCaseKey[hole.fillCaseKey, default: []].append(hole)
 			}
 		}
 		self.labelsSomeInnerRouteLacksBySite = labelsSomeInnerRouteLacksBySite

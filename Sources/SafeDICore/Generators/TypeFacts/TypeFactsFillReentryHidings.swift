@@ -43,7 +43,7 @@ extension TypeFactsGraph {
 			// Neither subscript can trap: the world makes a fill of each `.fill` among the call's `holeArguments`, recording its
 			// index there as `holeIndex`, and `fillIndices(ofEdgesIn:)` returns only fills whose edge is among `edges`.
 			guard case let .fill(hole, _, _) = holeArguments[Int(fill.holeIndex)] else { return nil }
-			return ReentryFillEdge(key: ScopeGenerator.fillKey(of: hole), hole: hole, target: edges[Int(fill.edge)])
+			return ReentryFillEdge(key: hole.fillKey, hole: hole, target: edges[Int(fill.edge)])
 		}
 	}
 
@@ -430,7 +430,7 @@ extension DependencyTreeGenerator {
 			guard let hidden = hidings[key] else { continue }
 			for label in hidden.pathDeclarations.keys.sorted() {
 				for entry in hidden.pathDeclarations[label] ?? [] {
-					lines.append("\(key) path \(label): \(describe(entry.declaration)) on \(ScopeGenerator.fillKey(of: entry.pathHole)) calling \(entry.callingType.asSource) by \(entry.callProperty.asSource) of \(entry.calledSeam.asSource)")
+					lines.append("\(key) path \(label): \(describe(entry.declaration)) on \(entry.pathHole.fillKey) calling \(entry.callingType.asSource) by \(entry.callProperty.asSource) of \(entry.calledSeam.asSource)")
 				}
 			}
 			for label in hidden.calledCopyDeclarations.keys.sorted() {

@@ -198,12 +198,12 @@ extension SeamPlacesDrafts {
 			let caseHolesByKey = caseHolesByKeyByCall[entry.call.variant] ?? {
 				var caseHolesByKey = [String: [SeamSignature.Hole]]()
 				for case let .fill(fillHole, _, _) in scope.holeArguments where fillHole.enumPlace != nil {
-					caseHolesByKey[ScopeGenerator.fillCaseKey(of: fillHole), default: []].append(fillHole)
+					caseHolesByKey[fillHole.fillCaseKey, default: []].append(fillHole)
 				}
 				caseHolesByKeyByCall[entry.call.variant] = caseHolesByKey
 				return caseHolesByKey
 			}()
-			guard let places = caseHolesByKey[ScopeGenerator.fillCaseKey(of: hole)], places.first?.site == hole.site else { return ([hole], hole.fields) }
+			guard let places = caseHolesByKey[hole.fillCaseKey], places.first?.site == hole.site else { return ([hole], hole.fields) }
 			return (places, CalledBuilders.caseFields(of: places, calledBuilders: scope.calledBuilders, in: scope.calledBuilders.flatMap { $0.places.cases.isEmpty ? nil : $0.placesQuery }, labelsSomeInnerRouteLacksBySite: [:]).fields)
 		}
 		func entryDeclarations(of entry: FillEntry) -> [SeamSignature.Places.Declaration] {

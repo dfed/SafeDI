@@ -36,7 +36,7 @@ struct FillNames: Sendable {
 			self.labelsReadOrDeclared = Set(labelsReadOrDeclared)
 		}
 
-		/// The case the fill fills (`ScopeGenerator.fillCaseKey(of:)`), which every place of the case shares.
+		/// The case the fill fills (`SeamSignature.Hole.fillCaseKey`), which every place of the case shares.
 		let caseKey: String
 		/// What the allocator is asked to claim for the fill's function (`ScopeGenerator.fillFunctionName(of:)`).
 		let functionNameStem: String

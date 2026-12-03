@@ -59,7 +59,7 @@ final class SeamFactsNode: SeamShapingNode {
 	let onlyIfAvailableUnwrappedReceivedProperties = Set<Property>()
 
 	var fillKey: String? {
-		fillHole.map(ScopeGenerator.fillKey(of:))
+		fillHole.map(\.fillKey)
 	}
 
 	var declaresCycleParameters: Bool {
@@ -188,7 +188,7 @@ final class SeamFactsNode: SeamShapingNode {
 				calledBuilders: scope.calledBuilders,
 				// The call passes the enclosing fill under the key of the called seam's hole it passes it for, as a call names a fill.
 				enclosingFillsPassed: walk.reenteredFills(of: key).compactMap { reentered in
-					reentered.hole.map { (key: ScopeGenerator.fillKey(of: $0), calledHole: $0) }
+					reentered.hole.map { (key: $0.fillKey, calledHole: $0) }
 				},
 				builderFunction: step == nil ? BuilderFunction() : builderFunction(of: key.variant, closesCycle: false),
 			)
