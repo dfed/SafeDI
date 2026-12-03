@@ -158,7 +158,7 @@ extension NodeRecords {
 
 	/// The locals of `declaration`, a node of the extraction `start` starts, that its construction reads: its builder,
 	/// then each field its construction takes, in order.
-	static func publicMockActorLocals(of declaration: DeclarationID, startedBy start: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> (builder: PublicMockActorLocal, fields: [PublicMockActorLocal])? {
+	static func publicMockActorLocals(of declaration: DeclarationID, startedBy start: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, startTakesEnteredPlaces: Bool = false) -> (builder: PublicMockActorLocal, fields: [PublicMockActorLocal])? {
 		// Every node but the root is built as a property.
 		guard isChildWithOverride(kind: world.kind(of: declaration), scope: world.scope(of: declaration)), let property = world.property(of: declaration), let startLabel = world.property(of: start)?.label else { return nil }
 		let functionName = ScopeGenerator.functionName(toBuildPropertyNamed: startLabel)
@@ -176,7 +176,9 @@ extension NodeRecords {
 		}
 		let configuration = labels.prefix(labelsBeneathStart)
 		let path = labels.reversed().joined(separator: "_")
-		var configurationValue = mockConfigurationField(named: startLabel)
+		// A starting node whose function takes the places its world's cycles enter is handed its configuration with them,
+		// and binds its locals in its own function, from that configuration (`mockEnteredConfiguration`).
+		var configurationValue = startTakesEnteredPlaces ? mockEnteredConfiguration : mockConfigurationField(named: startLabel)
 		for label in configuration.reversed() {
 			configurationValue = .member(label, of: configurationValue)
 		}
@@ -218,17 +220,17 @@ extension NodeRecords {
 	/// The locals the extraction `start` starts binds before its function, in the order the walk reads them: each node
 	/// beneath it its builder, its fields, then its children's; the starting node its children's, then its builder and
 	/// its fields, or, for a wrapper, its fields and its builder.
-	static func publicMockActorExtractionLocals(startedBy start: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> [PublicMockActorLocal] {
+	static func publicMockActorExtractionLocals(startedBy start: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, startTakesEnteredPlaces: Bool = false) -> [PublicMockActorLocal] {
 		var locals = [PublicMockActorLocal]()
 		var stack = Array(world.edges(from: start).reversed())
 		while let node = stack.popLast() {
-			if let own = publicMockActorLocals(of: node, startedBy: start, in: world) {
+			if let own = publicMockActorLocals(of: node, startedBy: start, in: world, startTakesEnteredPlaces: startTakesEnteredPlaces) {
 				locals.append(own.builder)
 				locals.append(contentsOf: own.fields)
 			}
 			stack.append(contentsOf: world.edges(from: node).reversed())
 		}
-		if let own = publicMockActorLocals(of: start, startedBy: start, in: world) {
+		if let own = publicMockActorLocals(of: start, startedBy: start, in: world, startTakesEnteredPlaces: startTakesEnteredPlaces) {
 			if world.kind(of: start) == .constant {
 				locals.append(own.builder)
 				locals.append(contentsOf: own.fields)

@@ -660,6 +660,130 @@ struct SafeDIToolMockAutoclosureDefaultTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_readsDefaultValuedAutoclosureFieldsFromItsEnteredConfiguration_whenFunctionTakesPlacesItsCycleEnters() async throws {
+		// `Poller` is built beneath the `Screen`–`Step` cycle, so its function takes the places entered and is declared beside
+		// the cycle’s functions: it binds its builder and its `@Sendable` `@autoclosure` field from the configuration it is
+		// handed with them, in its own body, before it builds.
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				@Instantiable(generateMock: true)
+				public struct Home: Instantiable {
+				    public init(screen: Screen) { self.screen = screen }
+				    @Instantiated let screen: Screen
+				}
+				""",
+				"""
+				@Instantiable
+				public struct Screen: Instantiable {
+				    public init(cache: Cache, stepBuilder: Instantiator<Step>) {
+				        self.cache = cache
+				        self.stepBuilder = stepBuilder
+				    }
+				    @Instantiated let cache: Cache
+				    @Instantiated let stepBuilder: Instantiator<Step>
+				}
+				""",
+				"""
+				@Instantiable
+				public struct Step: Instantiable {
+				    public init(poller: Poller, screenBuilder: Instantiator<Screen>) {
+				        self.poller = poller
+				        self.screenBuilder = screenBuilder
+				    }
+				    @Instantiated let poller: Poller
+				    @Instantiated let screenBuilder: Instantiator<Screen>
+				}
+				""",
+				"""
+				@Instantiable
+				extension Poller: Instantiable {
+				    public static func instantiate(cache: Cache, interval: @autoclosure @escaping @Sendable () -> Int = 3) -> Poller {
+				        Poller()
+				    }
+				}
+
+				public final class Poller {
+				    public init() {}
+				}
+				""",
+				"""
+				@Instantiable
+				public struct Cache: Instantiable {
+				    public init() {}
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.mockFiles["Home+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Home {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            screen: Screen.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                screen: screen
+		            )
+		        }
+
+		        var screen: Screen.SafeDIMockConfiguration { __safeDI_storage.screen }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                screen: Screen.SafeDIMockConfiguration
+		            ) {
+		                self.screen = screen
+		            }
+
+		            let screen: Screen.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Home {
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_stepBuilder(cache: Cache, __safeDI_entered: __safeDI_Entered<Step.SafeDIMockConfiguration>) -> Step {
+		            let poller: Poller = __safeDI_poller(cache: cache, __safeDI_entered: __safeDI_entered.passing(__safeDI_entered.isLeftOut ? Poller.SafeDIMockConfiguration() : __safeDI_entered.configuration.poller))
+		            let screenBuilder = Instantiator<Screen> { __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(1, Screen.SafeDIMockConfiguration(), nearestOfType: true)) }
+		            return if __safeDI_entered.isLeftOut { Step(poller: poller, screenBuilder: screenBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(poller, screenBuilder) } else { Step(poller: poller, screenBuilder: screenBuilder) }
+		        }
+		        func __safeDI_screenBuilder(__safeDI_entered: __safeDI_Entered<Screen.SafeDIMockConfiguration>) -> Screen {
+		            let cache = if let safeDIBuilder = __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.cache { safeDIBuilder() } else { Cache() }
+		            let stepBuilder = Instantiator<Step> {
+		                __safeDI_stepBuilder(cache: cache, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.isLeftOut ? Step.SafeDIMockConfiguration() : __safeDI_entered.configuration.stepBuilder))
+		            }
+		            return if __safeDI_entered.isLeftOut { Screen(cache: cache, stepBuilder: stepBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(cache, stepBuilder) } else { Screen(cache: cache, stepBuilder: stepBuilder) }
+		        }
+		        func __safeDI_poller(cache: Cache, __safeDI_entered: __safeDI_Entered<Poller.SafeDIMockConfiguration>) -> Poller {
+		            let __safeDI_poller__safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder
+		            let __safeDI_poller__screen_stepBuilder_poller_interval = __safeDI_entered.configuration.interval
+		            return if let safeDIBuilder = __safeDI_poller__safeDIBuilder { safeDIBuilder(cache, __safeDI_poller__screen_stepBuilder_poller_interval()) } else { Poller.instantiate(cache: cache, interval: __safeDI_poller__screen_stepBuilder_poller_interval()) }
+		        }
+		        func __safeDI_screen(__safeDI_entered: __safeDI_Entered<Screen.SafeDIMockConfiguration>) -> Screen {
+		            let cache = if let safeDIBuilder = __safeDI_entered.configuration.cache { safeDIBuilder() } else { Cache() }
+		            let stepBuilder = Instantiator<Step> {
+		                __safeDI_stepBuilder(cache: cache, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.stepBuilder))
+		            }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(cache, stepBuilder) } else { Screen(cache: cache, stepBuilder: stepBuilder) }
+		        }
+		        let screen: Screen = __safeDI_screen(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.screen))
+		        return Home(screen: screen)
+		    }
+		}
+		#endif
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_passesCallOfOwnAutoclosureParameter_whenInitializerParameterIsAlreadyEscapingAutoclosure() async throws {
 		// A parameter declared `@escaping @autoclosure` is passed the call too, which it wraps in a closure that evaluates the value each time the type calls it, as the default does in production.
 		let output = try await executeSafeDIToolTest(

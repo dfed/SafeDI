@@ -248,8 +248,18 @@ extension NodeRecords {
 			// An internal mock's node that passes a field to a `@Sendable` `@autoclosure` reads the locals its parent's body
 			// binds before its function, which captures them, and is handed nothing (`startsSendableAutoclosureExtraction(_:in:)`), as does
 			// each node beneath it, reading its own locals of that extraction.
-			guard let start = sendableAutoclosureExtractionStartByDeclaration?[Int(declaration)] ?? nil, let locals = publicMockActorLocals(of: declaration, startedBy: start, in: world) else { return record }
-			record.passedArguments = []
+			guard let start = sendableAutoclosureExtractionStartByDeclaration?[Int(declaration)] ?? nil else { return record }
+			// A starting node whose function takes the places entered is declared apart from its parent's body, so it binds
+			// its locals first in its own function, from the configuration it is handed with the places.
+			let startTakesEnteredPlaces = enteredSlots.map { takesMockEnteredPlaces(start, in: $0) } ?? false
+			guard let locals = publicMockActorLocals(of: declaration, startedBy: start, in: world, startTakesEnteredPlaces: startTakesEnteredPlaces) else { return record }
+			if startTakesEnteredPlaces, declaration == start {
+				record.children = publicMockActorExtractionLocals(startedBy: start, in: world, startTakesEnteredPlaces: true).map { local in
+					.place(PlacePlan(code: .empty, record: .built(mockOverridesBinding(of: local.local, to: local.value))))
+				} + record.children
+			} else {
+				record.passedArguments = []
+			}
 			for ((position, argument), field) in zip(fieldArguments, locals.fields) {
 				record.argumentValues[position] = publicMockSendableFieldValue(of: argument, readFrom: field.local, storesFieldsAsClosures: storesFieldsAsClosures)
 			}
