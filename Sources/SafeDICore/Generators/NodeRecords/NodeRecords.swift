@@ -98,8 +98,10 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	/// takes a shape the world does not hold.
 	case fillHoldsPlace
 	/// A fill of the node's call is handed a seam's deferred parameter's memo where a `@Sendable` function is involved: the
-	/// memo the fill takes is deferred `@Sendable`, or the fill's place is built by a `@Sendable` builder, or its tree opens a `@Sendable` function, inside which the tree binds the value by value
-	/// (`ScopeGenerator.fillDeferredLabelsReadInsideSendableFunction`), which the world does not hold.
+	/// fill's place is built by a `@Sendable` builder, its tree reads a `Sendable` wrapper of a label handed as a memo other
+	/// than the `@Sendable` memo it takes, or that memo's wrapper without the label's value, or its tree opens a `@Sendable` function while some memo of the call is a
+	/// `LazilyInstantiated`, which the tree binds by value there (`ScopeGenerator.fillDeferredLabelsReadInsideSendableFunction`)
+	/// and the world does not hold.
 	case fillHandedSendableMemo
 	/// The node is on a cycle, and no kind that makes a node on a cycle claims it (`cycleClaim(of:in:)`).
 	case cycle
@@ -1639,20 +1641,25 @@ struct NodeRecords: Sendable {
 						loopBindingsIndex = loopBindingsIndex ?? children.count
 						loopBindings.append(.indented(binding, by: indentation))
 					}
-					let placeOnPath = placesOnPath[callee] ?? places[Int(callee)]
-					var place = enteredSlots != nil || world.isMockWorld ? Self.mockPlace(placeOnPath, record: records[Int(callee)], of: world.declaration(of: callee), builtBy: world.declaration(of: variant), in: world, slots: enteredSlots, hasConfigurationByDeclaration: hasConfigurationByDeclaration) : placeOnPath
+					var placeOnPath = placesOnPath[callee] ?? places[Int(callee)]
+					var record = records[Int(callee)]
 					// The mock root's call beneath its own type's pin passes the names apart it pins `nil`, which another call
 					// of the callee's one function passes the mock root's binding (`MockNamesReadApart.namesPassedNilByRootCall`).
-					if variant == world.rootVariant, let names = mockNamesReadApart.namesPassedNilByRootCall[callee] {
-						place = Self.passingNil(toLabels: names, in: place)
+					// A production call passes `nil` for each read only if available it answers `nil` where another call of the
+					// callee's one function answers it otherwise (the facts' call answers). Both the place and its record pass
+					// `nil`, so the call does whichever of them the mock's place is made from (`mockPlace`).
+					let labelsPassedNil: Set<String> = if variant == world.rootVariant, let names = mockNamesReadApart.namesPassedNilByRootCall[callee] {
+						names
 					} else if passesNilPerCall {
-						// A production call passes `nil` for each read only if available it answers `nil` where another call of
-						// the callee's one function answers it otherwise (the facts' call answers).
-						let names = Self.labelsPassedNil(byCallOf: callee, from: variant, in: world)
-						if !names.isEmpty {
-							place = Self.passingNil(toLabels: names, in: place)
-						}
+						Self.labelsPassedNil(byCallOf: callee, from: variant, in: world)
+					} else {
+						[]
 					}
+					if !labelsPassedNil.isEmpty {
+						placeOnPath = Self.passingNil(toLabels: labelsPassedNil, in: placeOnPath)
+						record = Self.passingNil(toLabels: labelsPassedNil, in: record)
+					}
+					let place = enteredSlots != nil || world.isMockWorld ? Self.mockPlace(placeOnPath, record: record, of: world.declaration(of: callee), builtBy: world.declaration(of: variant), in: world, slots: enteredSlots, hasConfigurationByDeclaration: hasConfigurationByDeclaration) : placeOnPath
 					children.append(.indented(place, by: indentation))
 					childPlaces.append((world.declaration(of: callee), place))
 					escaping.formUnion(typesDeclaredEscaping[Int(callee)])
@@ -1820,7 +1827,6 @@ struct NodeRecords: Sendable {
 		rootBody = root.children
 		// The root's declaration spells its own, as the tree's root does, then every place's.
 		rootTypesDeclaredEscaping = world.scope(of: world.rootDeclaration).instantiable.typesDeclaredEscapingByItsDeclaration.union(root.escaping)
-		holdsSeamCall = kinds.contains(.seamCall)
 		holesPlacedPerPath = holesOnSeveralPaths.filter { kinds[Int($0)] == .seamHole }
 		self.writesSharedPlaceOnce = writesSharedPlaceOnce
 		self.records = records
@@ -1856,10 +1862,6 @@ struct NodeRecords: Sendable {
 	/// its initializers (`LoopLevelsType`); empty in every other world.
 	let loopLevelsTypesInTree: [String: String]
 
-	/// Whether the world holds a call of a seam, whose checks only a tree answers today
-	/// (`validateNoSeamTierOmitsProvidedValue`), so a seam's own root that holds one keeps its tree
-	/// (`DependencyTreeGenerator.ownSeamRootLayout`).
-	let holdsSeamCall: Bool
 	/// The holes the root's tree reaches along more than one path, each placed once for each path
 	/// (`placesOfHolesOnSeveralPaths`).
 	let holesPlacedPerPath: Set<DeclarationID>
@@ -2360,11 +2362,11 @@ extension NodeRecords {
 				NodeRecordRefusalSiteObservation.observe(in: world, sites: [.callPassedWrapperNamedApart])
 				throw NodeRecordRefusalSite.callPassedWrapperNamedApart.refusal
 			}
-			// A fill, or a node a fill's tree builds, passes each receive only if available the declaration the world finds
-			// (`fillOnlyIfAvailableDischarges`); every other node of the kinds its record serves that receives one is refused by
-			// its claim.
+			// A fill, or a node a fill's tree builds, passes `nil` for a receive only if available that no declaration answers
+			// anywhere on its path (`fillOnlyIfAvailableDischarges`); one the world finds unavailable otherwise keeps the tree.
 			if kind == .builtByInitializer {
-				try NodeRecords.requireReceivesOnlyIfAvailableAnswered(of: declaration, variant: variant, in: world, answers: onlyIfAvailableAnswers)
+				let passedNil = onlyIfAvailableAnswers.unavailableProperties(of: variant).subtracting(onlyIfAvailableAnswers.unavailablePropertiesAnsweredByNothing(of: variant))
+				guard !world.scope(of: declaration).instantiable.dependencies.contains(where: { $0.source == .received(onlyIfAvailable: true) && passedNil.contains($0.property) }) else { throw NodeRecordRefusal.onlyIfAvailable }
 			}
 			// A deliberate gap: a hand-written mock a fill's tree builds the node with that takes an argument without a default
 			// no dependency of the type is passed to (one only an `#if` clause the build does not select declares, in a build
@@ -2379,8 +2381,10 @@ extension NodeRecords {
 				switch kind {
 				// A hole's place is made above, from no record.
 				case .builtByInitializer, .erased, .lazy, .sendable, .seamHole:
-					// One record serves the four: what tells them apart, it reads of the node.
-					try .built(NodeRecords.builtByInitializerRecord(of: declaration, variant: variant, in: world, lazilyInstantiatedInstanceProperties: instanceProperties, construction: NodeRecords.fillTreeHandWrittenMock(of: declaration, in: world), typesDeclaredEscaping: escaping, children: children))
+					// One record serves the four: what tells them apart, it reads of the node. A fill, or a node a fill's tree builds,
+					// passes `nil` for each receive only if available the world finds unavailable on its path, as the walk does
+					// (`fillOnlyIfAvailableDischarges`); every other node of these kinds that receives one is refused by its claim.
+					try .built(NodeRecords.builtByInitializerRecord(of: declaration, variant: variant, in: world, unavailableProperties: onlyIfAvailableAnswers.unavailableProperties(of: variant), lazilyInstantiatedInstanceProperties: instanceProperties, construction: NodeRecords.fillTreeHandWrittenMock(of: declaration, in: world), typesDeclaredEscaping: escaping, children: children))
 				case .inlineSeam:
 					try .built(NodeRecords.inlineSeamRecord(of: declaration, variant: variant, in: world, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, children: children))
 				case .seamCall:
@@ -2388,7 +2392,7 @@ extension NodeRecords {
 					// children after it. A filled call's record holds its fills and dispatchers (`filledSeamCallRecord`), whose
 					// escaping types it reads by declaration, each fill's node reached on the call's one route.
 					try .alias(NodeRecords.fillsAPlace(declaration, in: world)
-						? NodeRecords.filledSeamCallRecord(of: declaration, variant: variant, in: world, records: filledSeamCallRecords(), isInSeamTree: refusesFilledCalls, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf)
+						? NodeRecords.filledSeamCallRecord(of: declaration, variant: variant, in: world, records: filledSeamCallRecords(), isInSeamTree: refusesFilledCalls, answers: onlyIfAvailableAnswers, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf)
 						: NodeRecords.seamCallRecord(of: declaration, variant: variant, in: world, routes: seamCallRoutes, sitePath: sitePath, answers: onlyIfAvailableAnswers, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, loopRebindings: Array(children.dropLast(builtChildren.count)), children: builtChildren))
 				case .receivesOnlyIfAvailable:
 					try .built(NodeRecords.receivesOnlyIfAvailableRecord(
@@ -2441,12 +2445,12 @@ extension NodeRecords {
 			var madeRecord = try makeRecord(children: childrenRebindingItself(with: []))
 			// A member that makes only itself again rebinds itself with what its own function takes, which the record says
 			// once it is made (`loopRebindings(of:functionName:cycleParameters:in:mockLoopLevels:ownFunctionArguments:enteredSlots:)`).
-			if world.madeAgain(from: declaration).contains(declaration), NodeRecords.mockLoopLevelArgument(of: declaration, in: world, levels: mockLoopLevels, slots: enteredSlots) == nil, case let .built(built) = madeRecord, !built.passedArguments.isEmpty {
+			if world.madeAgain(from: declaration).contains(declaration), NodeRecords.mockLoopLevelArgument(of: declaration, in: world, levels: mockLoopLevels) == nil, case let .built(built) = madeRecord, !built.passedArguments.isEmpty {
 				madeRecord = try makeRecord(children: childrenRebindingItself(with: built.passedArguments))
 			}
 			var record = NodeRecords.record(madeRecord, functionName: functionName, isMadeSendable: isMadeSendable, cycleParameters: cycleParameters, callCycleArguments: callCycleArguments)
 			// A mock's member of a loop of builders is handed its level's overrides after its own (`NodeRecords+Loops.swift`).
-			if case var .built(built) = record, let level = NodeRecords.mockLoopLevelArgument(of: declaration, in: world, levels: mockLoopLevels, slots: enteredSlots) {
+			if case var .built(built) = record, let level = NodeRecords.mockLoopLevelArgument(of: declaration, in: world, levels: mockLoopLevels) {
 				built.passedArguments.append(level)
 				record = .built(built)
 			}
@@ -2480,23 +2484,22 @@ extension NodeRecords {
 		return labels
 	}
 
-	/// `place`, whose call passes `nil` for each of `labels`: a function's call through `labelsCallPassesNil`, which the
-	/// type key's look-up reads, and a construction written where its place is through its arguments' sources.
+	/// `place`, whose call passes `nil` for each of `labels` (`passingNil(toLabels:in:)` of its record).
 	static func passingNil(toLabels labels: Set<String>, in place: GeneratedCode) -> GeneratedCode {
-		switch place.node {
-		case let .sequence(pieces):
-			return .sequence(pieces.map { passingNil(toLabels: labels, in: $0) })
-		case let .place(plan):
-			guard case var .built(built) = plan.record else { return place }
-			built.labelsCallPassesNil = labels
-			if !built.hasFunction {
-				built.arguments = built.arguments.map { argument in
-					labels.contains(argument.label) ? PlaceRead(argumentLabel: argument.argumentLabel, label: argument.label, property: argument.property, source: .nil) : argument
-				}
+		guard case let .place(plan) = place.node else { return place }
+		return .place(plan.with(record: passingNil(toLabels: labels, in: plan.record)))
+	}
+
+	/// `record`, whose call passes `nil` for each of `labels`: a function's call through `labelsCallPassesNil`, which the
+	/// type key's look-up reads, and a construction written where its place is through its arguments' sources.
+	static func passingNil(toLabels labels: Set<String>, in record: PlaceRecord?) -> PlaceRecord? {
+		guard case var .built(built) = record else { return record }
+		built.labelsCallPassesNil = labels
+		if !built.hasFunction {
+			built.arguments = built.arguments.map { argument in
+				labels.contains(argument.label) ? PlaceRead(argumentLabel: argument.argumentLabel, label: argument.label, property: argument.property, source: .nil) : argument
 			}
-			return .place(plan.with(record: .built(built)))
-		case .text, .lines, .indented, .rootFunction, .sendableFunction, .omittingRootFunctions:
-			return place
 		}
+		return .built(built)
 	}
 }

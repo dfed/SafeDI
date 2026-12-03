@@ -105,7 +105,14 @@ extension NodeRecords {
 	/// with the places `entered`, looking the node's slot up among them where a path can close on the node, entering the
 	/// nearest place of its type where only that is entered beneath it, and otherwise only handing them on.
 	static func mockEnteredPlacesArgument(to declaration: DeclarationID, handing configuration: ValuePath, from entered: ValuePath, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots) -> PassedArgument {
-		let configurationType = mockConfigurationType(of: world.scope(of: declaration).instantiable, in: world)
+		// A member of a loop of builders that hands the places on to a member it makes again
+		// (`MockEnteredSlots.takesEnteredPlacesByDeclaration`) can be one a closure overrides, which has no configuration:
+		// it takes its closure with the places.
+		let configurationType: TypeDescription = if !isConfigured(declaration, in: world), let property = world.property(of: declaration) {
+			mockOverrideClosureType(of: declaration, builtAs: property, in: world)
+		} else {
+			mockConfigurationType(of: world.scope(of: declaration).instantiable, in: world)
+		}
 		let value: ValuePath = if let slot = mockEnteredSlot(of: declaration, in: slots) {
 			.callHanding(
 				ReservedName.mockEnteringFunctionName,
