@@ -388,8 +388,8 @@ struct ScopeTable: Sendable {
 		box.contents.count
 	}
 
-	/// The record of each scope the map held under some key, each once, in `ScopeID` order: every scope of the map this table
-	/// was frozen from, since a map builds its scopes' children from its own entries.
+	/// The record of each scope the map held under some key, each once, in `ScopeID` order: every keyed scope of the map this
+	/// table was frozen from.
 	var recordsOfKeys: [ScopeRecord] {
 		Set(storage.idByKey.values.map(\.index)).sorted().map { self[ScopeID(Int($0))] }
 	}
