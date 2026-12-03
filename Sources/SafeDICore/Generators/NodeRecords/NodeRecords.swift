@@ -2422,7 +2422,7 @@ extension NodeRecords {
 			// A filled seam call's records read its callers from the world's parents, which differ by world; the table shares no
 			// fill (`MockWorldsTable`), so no row holds such a call, and a row refuses one rather than read them unlogged.
 			func filledSeamCallRecords() -> Result<FilledCallRecords, NodeRecordRefusal> {
-				world.wholeWorld.map { filledCalls.records(of: declaration, in: $0) } ?? .failure(.fill)
+				world.wholeWorld.map { filledCalls.records(of: declaration, variant: variant, in: $0) } ?? .failure(.fill)
 			}
 			// A row of the mock worlds' shared graph holds no call of another module's public mock (`MockWorldsTable`), so only a
 			// whole world's walk makes the record of one.

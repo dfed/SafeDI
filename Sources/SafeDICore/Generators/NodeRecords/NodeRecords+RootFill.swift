@@ -129,8 +129,6 @@ struct FillFacts: Sendable {
 			.fillInsideFill
 		} else if world.isOnCycle(call) {
 			.fillCycleMember
-		} else if routeCount > 1 {
-			.fillCallSeveralVariants
 		} else if fillsHoldCall(call, in: world, filledCalls: &filledCalls) {
 			.fillHoldsCall
 		} else {
@@ -863,13 +861,16 @@ extension NodeRecords {
 		if let refusal = FillFacts.refusal(ofCall: declaration, in: world, routeCount: routeCount, filledCalls: &filledCalls) {
 			[refusal]
 		} else if NodeRecordsObservation.recordsFilledCalls {
-			switch filledCalls.records(of: declaration, in: world) {
-			case let .success(records):
-				// A fill of an instantiator whose inner seams it calls with the forwarded value binds them first, which no record
-				// spells yet.
-				records.fills.contains(where: \.signature.callsInnerScopesWithForwardedValue) ? [.fill] : []
-			case let .failure(refusal):
-				[refusal]
+			// Each route the call is reached on is spelled from its own records.
+			(0..<Int32(world.variantCount)).filter { world.declaration(of: $0) == declaration }.flatMap { variant -> [NodeRecordRefusal] in
+				switch filledCalls.records(of: declaration, variant: variant, in: world) {
+				case let .success(records):
+					// A fill of an instantiator whose inner seams it calls with the forwarded value binds them first, which no
+					// record spells yet.
+					records.fills.contains(where: \.signature.callsInnerScopesWithForwardedValue) ? [.fill] : []
+				case let .failure(refusal):
+					[refusal]
+				}
 			}
 		} else {
 			[.fill]
