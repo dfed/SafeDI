@@ -98,8 +98,7 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	/// takes a shape the world does not hold.
 	case fillHoldsPlace
 	/// A fill of the node's call is handed a seam's deferred parameter's memo where a `@Sendable` function is involved: the
-	/// memo, or a value a dispatcher's case carries, is deferred `@Sendable`, or the fill's place is built by a `@Sendable`
-	/// builder, or its tree opens a `@Sendable` function, inside which the tree binds the value by value
+	/// memo the fill takes is deferred `@Sendable`, or the fill's place is built by a `@Sendable` builder, or its tree opens a `@Sendable` function, inside which the tree binds the value by value
 	/// (`ScopeGenerator.fillDeferredLabelsReadInsideSendableFunction`), which the world does not hold.
 	case fillHandedSendableMemo
 	/// The node is on a cycle, and no kind that makes a node on a cycle claims it (`cycleClaim(of:in:)`).
