@@ -66,11 +66,13 @@ struct FilledCallRecords: Sendable {
 	static func of(call: DeclarationID, variant: VariantID, in world: TypeFactsGraph, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, reservedNames: [String], callerSources: FillCallerSources) throws(NodeRecordRefusal) -> FilledCallRecords {
 		GenerationWork.record(1, by: .makingRecordsOfAFilledCall)
 		if seamTree != nil {
-			// In a seam's own tree, no record spells yet a place of the calling seam that the call or its fills pass up, nor one
-			// inside a fill built in a `@Sendable` function, nor a call a fill's tree makes, whose functions the tree declares
-			// where the seam's body holds them: a seam's tree keeps such a call's whole layout. A place inside a fill built in
-			// plain code is laid out at its site.
-			guard !FillFacts.fillsHoldPlace(call, in: world), !FillFacts.fillsHoldPlaceInSendableFunction(call, variant: variant, in: world) else { throw .fillHoldsPlace }
+			// In a seam's own tree, no record spells yet a place of the calling seam that the call or its fills pass up, nor a
+			// place built inside a `@Sendable` function (`FillFacts.fillsHoldPlaceInSendableFunction(_:variant:in:)`) of a node
+			// that several fills share (`FillFacts.fillNodeHoldingPlaceServesSeveralFills(_:in:)`), nor a
+			// call a fill's tree makes, whose functions the tree declares where the seam's body holds them: a seam's tree keeps
+			// such a call's whole layout. A place inside a fill is laid out at its site, in plain code or in a `@Sendable`
+			// function, which first binds the members of the seam's `@Sendable` builder struct it reads.
+			guard !FillFacts.fillsHoldPlace(call, in: world), !(FillFacts.fillNodeHoldingPlaceServesSeveralFills(call, in: world) && FillFacts.fillsHoldPlaceInSendableFunction(call, variant: variant, in: world)) else { throw .fillHoldsPlace }
 			guard !FillFacts.treesHoldCall(world.edges(from: call).filter { world.construction(of: $0) == .fill }, in: world) else { throw .fillHoldsCall }
 		}
 		let innerScopes = try FillInnerScopes.of(call: call, in: world, seamTree: seamTree)
@@ -122,6 +124,7 @@ struct FilledCallRecords: Sendable {
 					innerScopeParameters: facts.innerScopeParameters,
 					declaresFunction: facts.declaresFunction,
 					readLabels: facts.labelsReceived,
+					holdsPlace: facts.holdsPlace,
 				)
 			},
 			dispatchers: levels.dispatchers,

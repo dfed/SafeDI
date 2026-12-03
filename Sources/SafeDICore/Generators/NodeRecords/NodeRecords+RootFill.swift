@@ -85,6 +85,12 @@ struct FillFacts: Sendable {
 	/// root's call that holds no call of its own (`NodeRecordRefusal.fillHoldsCall`), since only a seam's own tree holds its
 	/// hole sites.
 	let readsInnerScopes: Bool
+	/// Whether the fill's tree, in a seam's own tree, holds a site of the calling tree's holes or a call that passes a place
+	/// up (`ScopeGenerator`'s `containsBuildSite` or `passesUpBuilder` of the fill): the code around the call hands it that
+	/// place's builder, or binds its member, so the root never declares it once for every call
+	/// (`FillEmissionDecisions.Fill.holdsPlace`). It holds one whether or not it reads its level's structs, which a fill
+	/// built in a `@Sendable` builder function of its type's own does not (`readsInnerScopes`).
+	let holdsPlace: Bool
 	/// The structs of levels the fill takes on a carried route (`FillCallerReads.innerScopeParameters`), the last of
 	/// `parametersTaken`; empty where it reads none.
 	let innerScopeParameters: [SeamSignature.Hole.Field]
@@ -173,8 +179,8 @@ struct FillFacts: Sendable {
 	/// `@Sendable` function: the call itself is, the fill is (`TypeFactsFill.buildsInSendableFunction`), or a node on the
 	/// way to the site, the site included, is built in a `@Sendable` function of its own. The tree binds such a place's
 	/// member of the seam's `@Sendable` builder struct at the top of that function (`SeamHoles.memberCallsInsideFunction(at:)`),
-	/// which no record spells yet, so the call keeps its whole layout. A site inside a fill built in plain code is laid out
-	/// at its place (`NodeRecords.fillSitePathSegment(of:beneath:in:)`).
+	/// which the filled call's record binds there too (`NodeRecords.memberCallPlaces`); only where two fills share one node
+	/// (`fillNodeHoldingPlaceServesSeveralFills(_:in:)`) does the call keep its whole layout.
 	static func fillsHoldPlaceInSendableFunction(_ call: DeclarationID, variant: VariantID, in world: TypeFactsGraph) -> Bool {
 		struct Visit: Hashable {
 			let declaration: DeclarationID
@@ -375,7 +381,9 @@ struct FillFacts: Sendable {
 			// A public mock's root binds a value again in the forms its tree reads, so a level can hold a label in a form the
 			// fill's tree does not read, which the fill then reads from the caller: the forms it reads decide what it binds.
 			let formsRead = scope.publicMockCall == nil ? nil : scope.fillReceivedProperties[fill.hole.site] ?? []
-			allFacts.append(facts(of: fill, node: fillNode, call: call, readingForms: formsRead, in: world, readsInnerScopes: levelsOfCallingTree != nil && readsInnerScopes(fillNode, in: world), log: &log))
+			let holdsPlace = levelsOfCallingTree != nil && holdsSiteOrPassesPlaceUp(fillNode, in: world)
+			let readsInnerScopes = holdsPlace && world.property(of: fillNode)?.propertyType.isSendable != true
+			allFacts.append(facts(of: fill, node: fillNode, call: call, readingForms: formsRead, in: world, readsInnerScopes: readsInnerScopes, holdsPlace: holdsPlace, log: &log))
 		}
 		return .facts(allFacts)
 	}
@@ -413,11 +421,23 @@ struct FillFacts: Sendable {
 		return false
 	}
 
-	/// Whether the fill whose node is `node` is handed the structs of its own level (`ScopeGenerator.readsFillInnerScopes`):
-	/// its tree holds a site of the calling tree's holes, or a call that passes a place up, and it builds its type in no
-	/// `@Sendable` builder function of the type's own.
-	private static func readsInnerScopes(_ node: DeclarationID, in world: TypeFactsGraph) -> Bool {
-		guard world.property(of: node)?.propertyType.isSendable != true else { return false }
+	/// Whether two or more fills `call` passes are one node of the world whose tree holds a site of the calling tree's holes
+	/// or passes a place up: the tree lays out that node once per fill, each with its own family's builder and level
+	/// structs, or reports that one function would fill the place for two builds (a case both of an inner seam's root enums
+	/// reach), where the records hold one place of the node for every fill, so the call keeps its whole layout.
+	static func fillNodeHoldingPlaceServesSeveralFills(_ call: DeclarationID, in world: TypeFactsGraph) -> Bool {
+		let edges = world.edges(from: call)
+		var fillCountByNode = [DeclarationID: Int]()
+		for index in world.fillIndices(ofEdgesIn: edges.indices) {
+			fillCountByNode[edges[Int(world.fill(index).edge)], default: 0] += 1
+		}
+		return fillCountByNode.contains { node, count in count > 1 && holdsSiteOrPassesPlaceUp(node, in: world) }
+	}
+
+	/// Whether the tree of the fill whose node is `node` holds a site of the calling tree's holes, or a call that passes a
+	/// place up. The fill is handed the structs of its own level (`ScopeGenerator.readsFillInnerScopes`) where it also builds
+	/// its type in no `@Sendable` builder function of the type's own.
+	private static func holdsSiteOrPassesPlaceUp(_ node: DeclarationID, in world: TypeFactsGraph) -> Bool {
 		var pending = [node]
 		var visited: Set = [node]
 		while let declaration = pending.popLast() {
@@ -480,7 +500,7 @@ struct FillFacts: Sendable {
 	/// The facts of `fill`, a fill `call` passes, whose node is `node`, which is handed the structs of its own level where `readsInnerScopes`, and
 	/// whose tree reads `formsRead` where they are known: a field of a label the tree reads is received only where the tree
 	/// reads its form. `nil` reads every field of a label the tree reads.
-	private static func facts(of fill: ScopeGeneratorUnderConstruction.Fill, node: DeclarationID, call: DeclarationID, readingForms formsRead: Set<Property>?, in world: TypeFactsGraph, readsInnerScopes: Bool, log: inout ConstructionLog) -> FillFacts {
+	private static func facts(of fill: ScopeGeneratorUnderConstruction.Fill, node: DeclarationID, call: DeclarationID, readingForms formsRead: Set<Property>?, in world: TypeFactsGraph, readsInnerScopes: Bool, holdsPlace: Bool, log: inout ConstructionLog) -> FillFacts {
 		// What the fill's tree reads from above it, by label: required where a read asks for the label's value.
 		var readLabels = Set<String>()
 		var requiredLabels = Set<String>()
@@ -562,6 +582,7 @@ struct FillFacts: Sendable {
 			declaresFunction: declaresFunction,
 			returnsBoundValue: filledProperty?.propertyType.isConstant ?? false,
 			readsInnerScopes: treeReads.readsInnerScopes,
+			holdsPlace: holdsPlace,
 			innerScopeParameters: callerReads.innerScopeParameters,
 		)
 		let calledBuilders = world.scope(of: call).calledBuilders
