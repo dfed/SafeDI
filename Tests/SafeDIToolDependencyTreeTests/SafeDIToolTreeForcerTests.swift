@@ -284,11 +284,56 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsAppRootsTree_whenModuleHoldsSeamAndNodeRecordsRefuseRootsWorld() async throws {
-		// `Root`'s tree builds `Step` again through an `Instantiator` that `Detail` receives, a loop node records refuse.
+		// `Root` builds `Step` through an `Instantiator` and through a `SendableInstantiator`, whose cycles today's tree
+		// writes once per family, which node records refuse (`cycleMemberBuiltTwoWays`).
+		let (forcers, _) = try await treeForcers(
+			of: Self.rootCallingOwnSeam(rootDeclarations: ["@Instantiated let stepBuilder: Instantiator<Step>", "@Instantiated let sendableStepBuilder: SendableInstantiator<Step>"]) + [
+				seamFixtureType(named: "Step", isFinalClass: true, declarations: ["@Instantiated let detailBuilder: Instantiator<Detail>"], conformances: ", @unchecked Sendable"),
+				seamFixtureType(named: "Detail", isFinalClass: true, declarations: ["@Instantiated let stepBuilder: Instantiator<Step>"], conformances: ", @unchecked Sendable"),
+			],
+			moduleMembershipArguments: ["--module-name", "Feature"],
+		)
+		#expect(forcers == """
+		Root\tkind cycleMemberBuiltTwoWays
+		Screen\tnone
+		roots that built a tree: 1 of 2
+
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutAppRoot_whenModuleHoldsSeamAndRootsWorldHoldsCycle() async throws {
+		// `Root`'s world closes a cycle of builders, `Step` to `Detail` and back, which a root of a module without seams is
+		// laid out from its records with: so is a root of a module with seams that is none of its own seams.
 		let (forcers, _) = try await treeForcers(
 			of: Self.rootCallingOwnSeam(rootDeclarations: ["@Instantiated let stepBuilder: Instantiator<Step>"]) + [
-				seamFixtureType(named: "Step", declarations: ["@Instantiated let stepBuilder: Instantiator<Step>", "@Instantiated let detail: Detail"]),
-				seamFixtureType(named: "Detail", declarations: ["@Received let stepBuilder: Instantiator<Step>"]),
+				seamFixtureType(named: "Step", declarations: ["@Instantiated let detailBuilder: Instantiator<Detail>"]),
+				seamFixtureType(named: "Detail", declarations: ["@Instantiated let stepBuilder: Instantiator<Step>"]),
+			],
+			moduleMembershipArguments: ["--module-name", "Feature"],
+		)
+		#expect(forcers == """
+		Root\tnone
+		Screen\tnone
+		roots that built a tree: 0 of 2
+
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsAppRootsTree_whenModuleHoldsSeamAndLabelMayBePassedAroundCycleInFormsNoParameterTakes() async throws {
+		// `Root`'s cycle runs through `Inner`, beneath which `Detail` receives `tag` lazily and `Badge` receives it by value:
+		// only the tree reports a label no one parameter can pass (`mayHaveUnpassableCycleLabel`), so the root keeps its tree,
+		// as in a module without seams.
+		let (forcers, _) = try await treeForcers(
+			of: Self.rootCallingOwnSeam(rootDeclarations: ["@Instantiated let stepBuilder: Instantiator<Step>"]) + [
+				seamFixtureType(named: "Step", declarations: ["@Instantiated let tag: LazilyInstantiated<Tag>", "@Instantiated let innerBuilder: Instantiator<Inner>"]),
+				seamFixtureType(named: "Inner", declarations: ["@Instantiated let stepBuilder: Instantiator<Step>", "@Instantiated let detail: Detail", "@Instantiated let badge: Badge"]),
+				seamFixtureType(named: "Detail", declarations: ["@Received let tag: LazilyInstantiated<Tag>"]),
+				seamFixtureType(named: "Badge", declarations: ["@Received let tag: Tag"]),
+				seamFixtureType(named: "Tag", declarations: []),
 			],
 			moduleMembershipArguments: ["--module-name", "Feature"],
 		)
