@@ -104,36 +104,6 @@ extension NodeRecords {
 		return [mockEnteredPlacesArgument(to: declaration, handing: configuration, handsField: handsField, from: entered, in: world, slots: slots)]
 	}
 
-	/// Whether a call hands a field of its parent's configuration to the function of a declaration of one of
-	/// `concreteTypes`, each built as two types, that a path can close on, where a declaration of the same key (the type
-	/// as instantiated and as built) under another identity may be above it: the walk's node there repeats that key and
-	/// reads the nearest node of its type, while the records' call keeps the field it hands (`MockEnteredSlots.slotsBuiltApart`).
-	/// A declaration handed a field by the root has no declaration above it. Reads each declaration's parents once per
-	/// declaration it starts from, in worlds built so alone.
-	static func mockFieldMayBeHandedBeneathRepeatedKey(of concreteTypes: Set<TypeDescription>, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordCycleFacts, slots: MockEnteredSlots) -> Bool {
-		for declaration in 0..<Int32(world.declarationCount) where slots.slotIndexByDeclaration[Int(declaration)] >= 0 {
-			let concreteType = world.scope(of: declaration).instantiable.concreteInstantiable
-			guard concreteTypes.contains(concreteType), let property = world.property(of: declaration) else { continue }
-			let instantiatedType = property.typeDescription.asInstantiatedType
-			let identity = world.cycle(of: declaration)
-			var visited = Set<DeclarationID>()
-			var pending = world.parents(of: declaration).map(\.parent).filter { parent in
-				parent != world.rootDeclaration && !mockConfigurationLeavesOut(declaration, builtBy: parent, in: world)
-			}
-			while let above = pending.popLast() {
-				guard above != world.rootDeclaration, visited.insert(above).inserted else { continue }
-				if world.cycle(of: above) != identity,
-				   world.scope(of: above).instantiable.concreteInstantiable == concreteType,
-				   world.property(of: above)?.typeDescription.asInstantiatedType == instantiatedType
-				{
-					return true
-				}
-				pending.append(contentsOf: world.parents(of: above).map(\.parent))
-			}
-		}
-		return false
-	}
-
 	/// The argument a call of the function of `declaration`, which takes the places entered, hands it: `configuration`
 	/// with the places `entered`, looking the node's slot up among them where a path can close on the node, entering the
 	/// nearest place of its type where only that is entered beneath it, and otherwise only handing them on. Where

@@ -1163,24 +1163,10 @@ struct NodeRecords: Sendable {
 				cycleVariants.append(variant)
 			}
 			// A mock's function on a cycle reads the configuration of the nearest place of its configuration's type
-			// (`MockEnteredSlot.nearestOfTypeSlotName`) where the walk's node has no field of its own, and a call that hands
-			// a field of its parent's configuration keeps it (`MockEnteredSlots.slotsBuiltApart`). The walk's node reads the
-			// nearest node of its concrete type too where its key, the type as instantiated and as built, repeats an ancestor's
-			// (`MockLowering.cycleNodeKey(of:builtAs:)`): where one concrete type is built as two types, as a type and a
-			// protocol it fulfills, and a member handed a field may be built beneath another place of its key, the records
-			// would read the field where the walk reads that place, so such a world keeps the walk.
-			if world.isMockWorld {
-				var instantiatedTypesByConcreteType = [TypeDescription: Set<TypeDescription>]()
-				for variant in cycleVariants {
-					let declaration = world.declaration(of: variant)
-					guard let property = world.property(of: declaration) else { continue }
-					instantiatedTypesByConcreteType[world.scope(of: declaration).instantiable.concreteInstantiable, default: []].insert(property.typeDescription.asInstantiatedType)
-				}
-				let concreteTypesBuiltApart = Set(instantiatedTypesByConcreteType.lazy.filter { $0.value.count > 1 }.map(\.key))
-				if !concreteTypesBuiltApart.isEmpty {
-					guard let enteredSlots, !Self.mockFieldMayBeHandedBeneathRepeatedKey(of: concreteTypesBuiltApart, in: world, slots: enteredSlots) else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
-				}
-			}
+			// (`MockEnteredSlot.nearestOfTypeSlotName`) where the walk's node has no field of its own, and a call that hands a
+			// field of its parent's configuration keeps it where one concrete type is built as two types, as a type and a
+			// protocol it fulfills (`MockEnteredSlots.slotsBuiltApart`), so a mock's world whose members are built so lays out
+			// as its walk does.
 		}
 		// Each place, made after the places its body holds.
 		// Every place a body holds is made before it (`postOrder`), so none reads `.empty`.
