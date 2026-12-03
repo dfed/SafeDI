@@ -128,6 +128,16 @@ extension NodeRecords {
 		return true
 	}
 
+	/// Whether `declaration`, a node of a mock root's world, reads its configuration's fields from a configuration of the
+	/// `Sendable` form (`MockRootNames.sendableConfigurationTypeNames`), as every configuration read inside a `@Sendable`
+	/// function is: a `@Sendable` `@autoclosure` the node is passed captures that configuration, which is `Sendable`, so
+	/// no field is read into a local before it, as the walk writes it.
+	static func readsSendableAutoclosureFieldsOfSendableConfiguration(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> Bool {
+		world.isMockWorld
+			&& declaration != world.rootDeclaration
+			&& world.mockRootNames.sendableConfigurationTypeNames.contains(world.scope(of: declaration).instantiable.concreteInstantiable.asSource)
+	}
+
 	/// Throws `mockDefaultValuedParameter` where a node that starts an extraction of its own
 	/// (`startsSendableAutoclosureExtraction(_:in:)`) cannot read its locals as the walk writes them: where its function or
 	/// its parent's takes the places entered in place of its overrides (`takesMockEnteredPlaces(_:in:)`), which no local is

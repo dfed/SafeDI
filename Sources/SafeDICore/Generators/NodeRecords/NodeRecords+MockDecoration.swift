@@ -96,10 +96,14 @@ extension NodeRecords {
 		// (`ScopeGenerator.nodeRecordsMockStatements(of:worldRoot:worldBuiltWhole:mockRootHoles:bindsOnlyNodesBesideNames:sitesOfBindingsBeforeNodes:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:publicMockCallParts:declaresEnteredPlacesInModule:)`).
 		// A `@Sendable` `@autoclosure` argument is the records' where the node starts an extraction of its own
 		// (`startsSendableAutoclosureExtraction(_:in:)`), or where a node with several parents reads its fields into locals in
-		// its own function (`bindsSendableAutoclosureFieldsInOwnFunction(_:in:)`).
+		// its own function (`bindsSendableAutoclosureFieldsInOwnFunction(_:in:)`), or where the node reads a configuration of
+		// the `Sendable` form, which the autoclosure captures (`readsSendableAutoclosureFieldsOfSendableConfiguration(_:in:)`).
 		if declaration != world.rootDeclaration, let construction = mockConstructionFunction(of: declaration, in: world) {
 			let sites = sitesOfValuesNoRecordMakes(construction, given: instantiable.dependencies).filter { site in
-				site != .sendableAutoclosureArgument || !(startsSendableAutoclosureExtraction(declaration, in: world) || bindsSendableAutoclosureFieldsInOwnFunction(declaration, in: world))
+				site != .sendableAutoclosureArgument
+					|| !(startsSendableAutoclosureExtraction(declaration, in: world)
+						|| bindsSendableAutoclosureFieldsInOwnFunction(declaration, in: world)
+						|| readsSendableAutoclosureFieldsOfSendableConfiguration(declaration, in: world))
 			}
 			if !sites.isEmpty {
 				NodeRecordRefusalSiteObservation.observe(in: world, sites: sites)

@@ -209,6 +209,246 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_readsSendableAutoclosureFieldOfSendableConfiguration_whenSendableFunctionBuildsTypeWithPublicMockTakingSendableAutoclosureDefault() async throws {
+		// `Screen` declares a public mock, but its `package` initializer is one `App`, in its package, can call, so `App`'s
+		// mock builds it inline, beneath `Holder`, which a `SendableInstantiator` builds in a `@Sendable` function. Every
+		// configuration read there is of the `Sendable` form, so `pollInterval`'s `@Sendable` `@autoclosure` captures the
+		// configuration and reads its field, as the walk writes it, with no local read before it (graph fuzzer public mock
+		// corpus, seed 201).
+		let (output, reports) = try await mockOfRoot(
+			feed: """
+			import SafeDI
+
+			@Instantiable
+			public final class Analytics: Instantiable, Sendable {
+			    public init() {}
+			}
+
+			@Instantiable
+			public final class Theme: Instantiable, Sendable {
+			    public init() {}
+			}
+
+			@Instantiable
+			package final class Panel: Instantiable, Sendable {
+			    package init() {}
+			}
+
+			public protocol ScreenProtocol {}
+
+			public struct AnyScreen: ScreenProtocol {
+			    public init(_ value: any ScreenProtocol) {
+			        self.value = value
+			    }
+
+			    public let value: any ScreenProtocol
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable, ScreenProtocol, @unchecked Sendable {
+			    package init(panel: Panel, analytics: LazilyInstantiated<Analytics>, theme: Theme?, retries: Int = 3, pollInterval: @autoclosure @escaping @Sendable () -> Int = 3, spelled: @escaping @Sendable () -> Void = {}) {
+			        self.panel = panel
+			        self.analytics = analytics
+			        self.theme = theme
+			    }
+
+			    @Instantiated let panel: Panel
+			    @Received let analytics: LazilyInstantiated<Analytics>
+			    @Received(onlyIfAvailable: true) let theme: Theme?
+			}
+			""",
+			app: """
+			@Instantiable
+			public final class Holder: Instantiable, @unchecked Sendable {
+			    public init(anyScreenBuilder: ErasedInstantiator<(), AnyScreen>, analytics: LazilyInstantiated<Analytics>, theme: Theme) {
+			        self.anyScreenBuilder = anyScreenBuilder
+			        self.analytics = analytics
+			        self.theme = theme
+			    }
+
+			    @Instantiated(fulfilledByType: "Screen", erasedToConcreteExistential: true) let anyScreenBuilder: ErasedInstantiator<(), AnyScreen>
+			    @Instantiated let analytics: LazilyInstantiated<Analytics>
+			    @Instantiated let theme: Theme
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(holderBuilder: SendableInstantiator<Holder>) {
+			        self.holderBuilder = holderBuilder
+			    }
+
+			    @Instantiated let holderBuilder: SendableInstantiator<Holder>
+			}
+			""",
+			appPackageName: "feedpkg",
+		)
+		#expect(output == generatedFileHeader + """
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            holderBuilder: Holder.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                holderBuilder: holderBuilder
+		            )
+		        }
+
+		        var holderBuilder: Holder.SafeDIMockConfiguration { __safeDI_storage.holderBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                holderBuilder: Holder.SafeDIMockConfiguration
+		            ) {
+		                self.holderBuilder = holderBuilder
+		            }
+
+		            let holderBuilder: Holder.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let __safeDI_holderBuilder__overrides = safeDIOverrides.holderBuilder
+		        @Sendable nonisolated func __safeDI_analytics() -> Analytics {
+		            if let safeDIBuilder = __safeDI_holderBuilder__overrides.analytics { safeDIBuilder() } else { Analytics() }
+		        }
+		        @Sendable nonisolated func __safeDI_anyScreenBuilder(analytics: LazilyInstantiated<Analytics>, theme: Theme?) -> AnyScreen {
+		            let panel = if let safeDIBuilder = __safeDI_holderBuilder__overrides.anyScreenBuilder.panel { safeDIBuilder() } else { Panel() }
+		            return if let safeDIBuilder = __safeDI_holderBuilder__overrides.anyScreenBuilder.safeDIBuilder { AnyScreen(safeDIBuilder(panel, analytics, theme, __safeDI_holderBuilder__overrides.anyScreenBuilder.retries(), __safeDI_holderBuilder__overrides.anyScreenBuilder.pollInterval(), __safeDI_holderBuilder__overrides.anyScreenBuilder.spelled)) } else { AnyScreen(Screen(panel: panel, analytics: analytics, theme: theme, retries: __safeDI_holderBuilder__overrides.anyScreenBuilder.retries(), pollInterval: __safeDI_holderBuilder__overrides.anyScreenBuilder.pollInterval(), spelled: __safeDI_holderBuilder__overrides.anyScreenBuilder.spelled)) }
+		        }
+		        @Sendable nonisolated func __safeDI_holderBuilder() -> Holder {
+		            let analytics = LazilyInstantiated<Analytics>(__safeDI_analytics)
+		            let theme = if let safeDIBuilder = __safeDI_holderBuilder__overrides.theme { safeDIBuilder() } else { Theme() }
+		            let anyScreenBuilder = ErasedInstantiator<(), AnyScreen> {
+		                __safeDI_anyScreenBuilder(analytics: analytics, theme: theme)
+		            }
+		            return if let safeDIBuilder = __safeDI_holderBuilder__overrides.safeDIBuilder { safeDIBuilder(anyScreenBuilder, analytics, theme) } else { Holder(anyScreenBuilder: anyScreenBuilder, analytics: analytics, theme: theme) }
+		        }
+		        let holderBuilder = SendableInstantiator<Holder>(__safeDI_holderBuilder)
+		        return Root(holderBuilder: holderBuilder)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension Screen {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    nonisolated struct SafeDIMockConfiguration: Sendable {
+		        init(
+		            panel: (@Sendable () -> Panel)? = nil,
+		            retries: @autoclosure @escaping @Sendable () -> Int = 3,
+		            pollInterval: @autoclosure @escaping @Sendable () -> Int = 3,
+		            spelled: @escaping @Sendable () -> Void = {},
+		            _ safeDIBuilder: (@Sendable (Panel, LazilyInstantiated<Analytics>, Theme?, Int, Int, @escaping @Sendable () -> Void) -> Screen)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                panel: panel,
+		                retries: retries,
+		                pollInterval: pollInterval,
+		                spelled: spelled,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var panel: (@Sendable () -> Panel)? { __safeDI_storage.panel }
+		        var retries: @Sendable () -> Int { __safeDI_storage.retries }
+		        var pollInterval: @Sendable () -> Int { __safeDI_storage.pollInterval }
+		        var spelled: @Sendable () -> Void { __safeDI_storage.spelled }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: (@Sendable (Panel, LazilyInstantiated<Analytics>, Theme?, Int, Int, @escaping @Sendable () -> Void) -> Screen)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                panel: (@Sendable () -> Panel)?,
+		                retries: @escaping @Sendable () -> Int,
+		                pollInterval: @escaping @Sendable () -> Int,
+		                spelled: @escaping @Sendable () -> Void,
+		                safeDIBuilder: (@Sendable (Panel, LazilyInstantiated<Analytics>, Theme?, Int, Int, @escaping @Sendable () -> Void) -> Screen)?
+		            ) {
+		                self.panel = panel
+		                self.retries = retries
+		                self.pollInterval = pollInterval
+		                self.spelled = spelled
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let panel: (@Sendable () -> Panel)?
+		            let retries: @Sendable () -> Int
+		            let pollInterval: @Sendable () -> Int
+		            let spelled: @Sendable () -> Void
+		            let safeDIBuilder: (@Sendable (Panel, LazilyInstantiated<Analytics>, Theme?, Int, Int, @escaping @Sendable () -> Void) -> Screen)?
+		        }
+		    }
+		}
+
+		extension Holder {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    nonisolated struct SafeDIMockConfiguration: Sendable {
+		        init(
+		            analytics: (@Sendable () -> Analytics)? = nil,
+		            theme: (@Sendable () -> Theme)? = nil,
+		            anyScreenBuilder: Screen.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: (@Sendable (ErasedInstantiator<(), AnyScreen>, LazilyInstantiated<Analytics>, Theme) -> Holder)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                analytics: analytics,
+		                theme: theme,
+		                anyScreenBuilder: anyScreenBuilder,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var analytics: (@Sendable () -> Analytics)? { __safeDI_storage.analytics }
+		        var theme: (@Sendable () -> Theme)? { __safeDI_storage.theme }
+		        var anyScreenBuilder: Screen.SafeDIMockConfiguration { __safeDI_storage.anyScreenBuilder }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: (@Sendable (ErasedInstantiator<(), AnyScreen>, LazilyInstantiated<Analytics>, Theme) -> Holder)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                analytics: (@Sendable () -> Analytics)?,
+		                theme: (@Sendable () -> Theme)?,
+		                anyScreenBuilder: Screen.SafeDIMockConfiguration,
+		                safeDIBuilder: (@Sendable (ErasedInstantiator<(), AnyScreen>, LazilyInstantiated<Analytics>, Theme) -> Holder)?
+		            ) {
+		                self.analytics = analytics
+		                self.theme = theme
+		                self.anyScreenBuilder = anyScreenBuilder
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let analytics: (@Sendable () -> Analytics)?
+		            let theme: (@Sendable () -> Theme)?
+		            let anyScreenBuilder: Screen.SafeDIMockConfiguration
+		            let safeDIBuilder: (@Sendable (ErasedInstantiator<(), AnyScreen>, LazilyInstantiated<Analytics>, Theme) -> Holder)?
+		        }
+		    }
+		}
+		#endif
+
+		""", "Unexpected output \(output ?? "")")
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_keepsTheWalk_whenNodeTakingSendableAutoclosureDefaultBuildsCallOfPublicMock() async throws {
 		// `Leaf` passes a field to a `@Sendable` `@autoclosure`, so its locals are read before its function, and so would those
 		// of each node beneath it; but it builds `Screen` by a call of `Feed`'s public mock, whose overrides are `Screen`'s own
@@ -7334,10 +7574,10 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	}
 
 	/// `App`'s generated mock file, and the report of each mock root of `App`.
-	private mutating func mockOfRoot(feed: String, app: String) async throws -> (String?, [NodeRecordsReport]) {
+	private mutating func mockOfRoot(feed: String, app: String, appPackageName: String = "apppkg") async throws -> (String?, [NodeRecordsReport]) {
 		let modules = [
 			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": feed]),
-			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": "import Feed\nimport SafeDI\n\n" + app], dependencies: ["Feed"]),
+			ModuleFixture(name: "App", packageName: appPackageName, swiftFileContentByFilePath: ["Root.swift": "import Feed\nimport SafeDI\n\n" + app], dependencies: ["Feed"]),
 		]
 		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		var filesMade = [URL]()
