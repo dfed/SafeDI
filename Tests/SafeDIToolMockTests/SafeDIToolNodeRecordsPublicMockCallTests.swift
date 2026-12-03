@@ -209,6 +209,47 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_keepsTheWalk_whenNodeTakingSendableAutoclosureDefaultBuildsCallOfPublicMock() async throws {
+		// `Leaf` passes a field to a `@Sendable` `@autoclosure`, so its locals are read before its function, and so would those
+		// of each node beneath it; but it builds `Screen` by a call of `Feed`'s public mock, whose overrides are `Screen`'s own
+		// `SafeDIOverrides`, which hold no builder and no field to read into a local, so the root keeps the walk.
+		let (_, reports) = try await mockOfRoot(
+			feed: """
+			import SafeDI
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(retries: Int = 3, pollInterval: @autoclosure @escaping @Sendable () -> Int = 3) {}
+			}
+			""",
+			app: """
+			@Instantiable
+			public final class Leaf: Instantiable {
+			    public init(screen: Screen, tag: @autoclosure @escaping @Sendable () -> String = "tag") {
+			        self.screen = screen
+			        self.tag = tag
+			    }
+
+			    @Instantiated let screen: Screen
+			    let tag: @Sendable () -> String
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(leaf: Leaf) {
+			        self.leaf = leaf
+			    }
+
+			    @Instantiated let leaf: Leaf
+			}
+			""",
+		)
+		#expect(reports.map(\.refusal) == ["mockDefaultValuedParameter"])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [false])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_readsCallersValueFirst_whenPublicMockPromotesCallOfAnotherModulesPublicMock() async throws {
 		// `Root`'s public mock promotes `screen`, which it builds by `Screen`'s public mock, and takes it as `screen: Screen? =
 		// nil`: the records read the value its caller passes first, as the walk does (graph fuzzer public mock corpus, seed
