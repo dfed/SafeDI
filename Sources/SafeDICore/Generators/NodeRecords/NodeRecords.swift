@@ -113,7 +113,9 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	/// for both.
 	case cycleMemberBuiltTwoWays
 	/// A call closes a cycle on a place of a type that a place above it builds as another property: a type built by value,
-	/// or under another label, that holds an instantiator of its own type, in a seam's own root, which keeps its tree.
+	/// or under another label, that holds an instantiator of its own type, in a seam's own root, which keeps its tree, or in a
+	/// root the type key cannot lay out whose records make a function `@Sendable` that the path key writes plain beside a
+	/// `@Sendable` copy, which keeps its tree until entry 69's proof reads the two as building alike.
 	case cycleReentersTypeAsAnotherProperty
 	/// The function a call closes a cycle on takes a parameter of a label some declaration holds lazily, which a call can
 	/// find as the wrapper at its site where the records read the callee's view.
@@ -1118,9 +1120,10 @@ struct NodeRecords: Sendable {
 		// cycle on a type re-entered as another property, the records close the cycle on the enclosing function of the type,
 		// as the tree's type key does, also where the type key cannot lay the root out and the tree keeps the path key's body,
 		// which writes a function for the inner property (the lead's ruling of 2026-12-02: one function fewer, the same
-		// values). A seam's own root keeps its tree (below). A mock's world keeps its tree for a type opened in both families
-		// (above), so its records lay the root out as the tree writes it.
-		let reentryRefusedInSeamTree = reentersTypeAsAnotherProperty && !isBuiltTwoWays && sharedAcrossFamilies == nil && !world.isMockWorld && seamTree != nil
+		// values). A seam's own root keeps its tree, and so, until entry 69's proof reads it, does a root whose records make a
+		// function `@Sendable` that the path key writes plain beside a `@Sendable` copy (below). A mock's world keeps its tree
+		// for a type opened in both families (above), so its records lay the root out as the tree writes it.
+		let closesOnEnclosingFunction = reentersTypeAsAnotherProperty && !isBuiltTwoWays && sharedAcrossFamilies == nil && !world.isMockWorld
 		// The variants on a cycle, each the body of one function of the per-type plan, by its index among them.
 		var cycleVariantIndex = [Int?](repeating: nil, count: world.variantCount)
 		var cycleVariants = [VariantID]()
@@ -1745,8 +1748,20 @@ struct NodeRecords: Sendable {
 			throw NodeRecordRefusal.readAnsweredTwoWays
 		}
 		// Where a call closes a cycle on a type re-entered as another property, a seam's own root keeps its tree, which a build
-		// writes it from in any case ("A seam’s own root" in `node-records-layout.md`).
-		guard !reentryRefusedInSeamTree else {
+		// writes it from in any case ("A seam’s own root" in `node-records-layout.md`). So does a root whose records make a
+		// function `@Sendable` where the type key cannot lay the root out: the path key writes that function plain and a
+		// `@Sendable` copy beside it (base corpus seed 2441), which entry 69's proof does not yet read as building alike.
+		let keepsTreeOfReentry = if !closesOnEnclosingFunction {
+			false
+		} else if seamTree != nil {
+			true
+		} else {
+			try (0..<Int32(world.variantCount)).contains(where: { variant in
+				guard world.isOnCycle(world.declaration(of: variant)), !Self.buildsInSendableFunction(world.declaration(of: variant), in: world) else { return false }
+				return try ownSendableMark(of: variant)
+			}) && !Self.typeKeyLaysOut(root.children)
+		}
+		guard !keepsTreeOfReentry else {
 			throw NodeRecordRefusal.cycleReentersTypeAsAnotherProperty
 		}
 		rootBody = root.children
@@ -1898,6 +1913,13 @@ struct NodeRecords: Sendable {
 		var nearestFollowedDeclarations: [String: NearestDeclaration]
 		/// The labels the place's tree walked so far receives only if available from above it, with the forms they read.
 		var followedLabelsReceived: [String: Set<Property>]
+	}
+
+	/// Whether the type key lays `rootBody`, a production root's body, out with the flags the tree lays a root out with
+	/// (`ScopeGenerator.rootCode(of:writing:)`), rather than keeping the path key's body.
+	private static func typeKeyLaysOut(_ rootBody: [GeneratedCode]) -> Bool {
+		let hoisting = RootFunctionHoisting.hoisting(rootBody, indentation: TypeKeyBody.rootStatementIndentation)
+		return TypeKeyBody.statements(ofRootBody: rootBody, hoisting: hoisting) != nil
 	}
 
 	/// Every refusal `world` holds, each once, in the order of `NodeRecordRefusal`'s cases: what a test reports of a world, so
