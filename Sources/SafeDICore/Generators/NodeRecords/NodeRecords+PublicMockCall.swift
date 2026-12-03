@@ -258,9 +258,13 @@ extension NodeRecords {
 					isCalled = true
 				}
 			}
-			// The root's body is called by nothing: an internal mock binds its override of the label before its nodes, which the
-			// call is passed where nothing above it declares the label (`MockRootNames.onlyIfAvailableOverrideNames`).
-			guard isCalled || (world.declaration(of: callee) == world.rootDeclaration && world.rootLevelNames.onlyIfAvailableOverrideNames[dependency.property.label] == dependency.property.label) else { throw .onlyIfAvailable }
+			// The root's body is called by nothing: an internal mock binds its override of the label before its nodes, or takes a
+			// value of the label and type as a flat parameter, which the call is passed where nothing above it declares the label
+			// (`MockRootNames.onlyIfAvailableOverrideNames`, `MockRootNames.flatReceivedParameterNames`).
+			guard isCalled || (world.declaration(of: callee) == world.rootDeclaration && (
+				world.rootLevelNames.onlyIfAvailableOverrideNames[dependency.property.label] == dependency.property.label
+					|| world.rootLevelNames.flatReceivedParameterNames[dependency.property.asUnwrappedProperty] == dependency.property.label
+			)) else { throw .onlyIfAvailable }
 		}
 		return .binding(label: dependency.property.label)
 	}
