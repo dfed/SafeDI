@@ -74,6 +74,27 @@ struct SafeDIToolNodeRecordsFilledCallForwardingTests: ~Copyable {
 		#expect(reports.flatMap(\.differences) == [])
 	}
 
+	/// `Host` receives `service` only if available, which the call is passed as `OnlyIfAvailableAnswers` finds it: the
+	/// root's `service` where the root declares one, and `nil` where it does not, as the tree passes it.
+	@Test(arguments: [true, false])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutFilledCallFromNodeRecords_whenSeamReceivesValueOnlyIfAvailable(rootDeclaresService: Bool) async throws {
+		let reports = try await reports(of: SafeDIToolSeamBuilderParameterTests.modules(
+			feature: [
+				"public protocol Gadget {}",
+				seamFixtureType(named: "Service", declarations: [], conformances: ", Sendable"),
+				seamFixtureType(named: "Host", isSeam: true, declarations: ["@Received(onlyIfAvailable: true) let service: Service?", "@Instantiated let part: any Gadget"]),
+			],
+			app: [
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultGadget", fulfilling: "Gadget", declarations: []),
+				seamFixtureType(named: "Root", isRoot: true, declarations: (rootDeclaresService ? ["@Instantiated let service: Service"] : []) + ["@Instantiated let host: Host"]),
+			],
+		))
+		#expect(reports.filter { $0.root == "Root" }.map(\.everyRefusal) == [[]])
+		#expect(reports.filter { $0.root == "Root" }.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(reports.flatMap(\.differences) == [])
+	}
+
 	/// The fill reads `name` above it, where the call's function takes it as the value the call is forwarded
 	/// (`FillCallerSources.visibleDeclarations(facts:call:variant:)`), as a seam that passes the place up forwards it.
 	@Test

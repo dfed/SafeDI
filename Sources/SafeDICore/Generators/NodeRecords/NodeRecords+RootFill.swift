@@ -835,7 +835,8 @@ public struct FillFactsObservation: Sendable {
 extension NodeRecords {
 	/// The claim of `declaration` as `seamCall` where it calls another module's seam and fills a place of it, in a production
 	/// world, above `seamCallClaim(of:in:)`, which claims a call that passes every builder up. It discharges what that claim
-	/// does but `fill`, and refuses the call with why node records leave it to the tree (`FillFacts.refusal(ofCall:in:routeCount:)`),
+	/// does, a receive only if available among them, which the call is passed `nil` for where `OnlyIfAvailableAnswers` finds
+	/// it unavailable (`filledSeamCallRecord`), but `fill`, and refuses the call with why node records leave it to the tree (`FillFacts.refusal(ofCall:in:routeCount:)`),
 	/// or `fill` where no reason holds, until the call's record is assembled.
 	static func filledSeamCallClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount & NodeRecordWholeWorldFacts, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordClaim? {
 		// A mock root's world builds every seam inline, so it holds no seam call to fill (`seamCallClaim(of:in:)`), and its nodes
@@ -850,7 +851,7 @@ extension NodeRecords {
 		}
 		return NodeRecordClaim(
 			kind: .seamCall,
-			discharges: Set<NodeRecordRefusal>([.construction, .fill]).union(wrapperDischarges),
+			discharges: Set<NodeRecordRefusal>([.construction, .fill, .onlyIfAvailable]).union(wrapperDischarges),
 			refusals: fillRefusals(ofCall: declaration, in: world, routeCount: routeCount, filledCalls: &filledCalls),
 		)
 	}
