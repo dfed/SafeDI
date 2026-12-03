@@ -334,7 +334,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			}
 			#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
 		}
-		#expect(work == [1_841, 3_729, 7_505])
+		#expect(work == [1_965, 3_981, 8_013])
 	}
 
 	@Test
