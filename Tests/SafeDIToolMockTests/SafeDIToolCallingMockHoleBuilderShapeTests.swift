@@ -231,6 +231,79 @@ struct SafeDIToolCallingMockHoleBuilderShapeTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_readsSendableBuilderInsideSendableFunction_whenCycleBuildsTypeThatCallsPublicMockInsideSendableBuilder() async throws {
+		// `RingStep` builds `Ring` through a `SendableInstantiator`, and `Ring` builds `RingStep` again, closing a cycle
+		// whose `Ring` function is `@Sendable`. `Ring`'s `RingInner` calls `Plug`, whose place of `any Api` `App` fills: the
+		// call inside that `@Sendable` function reads the `@Sendable` builder `mock()` takes, never the plain one, which a
+		// `@Sendable` function cannot capture.
+		let feat = """
+		import Base
+		import SafeDI
+
+		@Instantiable(generateMock: .public)
+		public final class Plug: Instantiable, @unchecked Sendable {
+		    init(api: any Api) {
+		        self.api = api
+		    }
+
+		    @Instantiated public let api: any Api
+		}
+		"""
+		let ring = """
+		@Instantiable
+		public final class RingInner: Instantiable, @unchecked Sendable {
+		    public init(plug: Plug) {
+		        self.plug = plug
+		    }
+
+		    @Instantiated public let plug: Plug
+		}
+
+		@Instantiable
+		public final class RingStep: Instantiable, @unchecked Sendable {
+		    public init(ringBuilder: SendableInstantiator<Ring>) {
+		        self.ringBuilder = ringBuilder
+		    }
+
+		    @Instantiated public let ringBuilder: SendableInstantiator<Ring>
+		}
+
+		@Instantiable
+		public final class Ring: Instantiable, @unchecked Sendable {
+		    public init(ringStep: RingStep, ringInner: RingInner) {
+		        self.ringStep = ringStep
+		        self.ringInner = ringInner
+		    }
+
+		    @Instantiated public let ringStep: RingStep
+		    @Instantiated public let ringInner: RingInner
+		}
+
+		@Instantiable(generateMock: true)
+		public final class RingHost: Instantiable, @unchecked Sendable {
+		    public init(ring: Ring) {
+		        self.ring = ring
+		    }
+
+		    @Instantiated public let ring: Ring
+		}
+		"""
+		let modules = Self.modules(base: Self.sendableApi, feat: feat, app: [Self.sendableLive, ring])
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .returningOutcomeOnly, filesToDelete: &filesToDelete)
+
+		#expect(Self.mockParameterLines(of: output, type: "RingHost") == [
+			"apiBuilder: (() -> any Api)? = nil,",
+			"apiSendableBuilder: (@Sendable () -> any Api)? = nil,",
+			"safeDIOverrides: SafeDIOverrides = .init()",
+		])
+		try await expectValues(of: output, modules: modules, pairs: [
+			("RingHost.mock().ring.ringInner.plug.api", "App.Live()"),
+			("RingHost.mock().ring.ringStep.ringBuilder.instantiate().ringInner.plug.api", "App.Live()"),
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_takesSendableBuilder_whenCallFillsPlaceInsideAnotherCallsSendableFill() async throws {
 		// `G`'s place of `any Store` is held in a `SendableInstantiator`, so `Root`'s fill of it, `LiveStore`, is built in a
 		// `@Sendable` function, and the call of `F` that fill makes captures a `@Sendable` builder of `F`'s plain place.
