@@ -166,10 +166,12 @@ extension TypeKeyLayout {
 					guard let fulfillingProperty = record.fulfillingProperty else { continue }
 					let expected = normalized(lookUp(fulfillingProperty.label, inBody: body, before: index))
 					let declaration = typeLookUp(fulfillingProperty.label, inClass: owner, before: index)
+					// A rename only if available binds an optional, from a value or from `nil`, whichever it is handed: where the
+					// class's function takes the fulfilling label as an optional parameter, each call passing its own answer, a
+					// member whose call passes `nil` or a declaration of the unwrapped type reads what the parameter holds.
 					guard normalized(evaluate(declaration, inBody: body)) == expected,
 					      let typeModeType = type(of: declaration, label: fulfillingProperty.label),
-					      let pathType = type(of: expected, label: fulfillingProperty.label),
-					      typeModeType.asSource == pathType.asSource
+					      Self.renameReads(expected: expected, ofType: type(of: expected, label: fulfillingProperty.label), throughParameterOfType: typeModeType, declaration: declaration, bindingOptional: record.property.typeDescription.isOptional)
 					else { return false }
 				case let .function(record, _):
 					// The function takes no parameters (`callingFunctionsTakeNoParameters`), so only what its statement lists is
@@ -189,6 +191,18 @@ extension TypeKeyLayout {
 			}
 		}
 		return true
+	}
+
+	/// Whether a rename reads, through the type key's declaration of its fulfilling label, the value its path key reads:
+	/// one of the same type, or, for a rename only if available (`bindingOptional`) whose class's function takes the label
+	/// as an optional parameter (`.read`), `nil` or a declaration of the parameter's unwrapped type, which the call passes.
+	static func renameReads(expected: PathValue, ofType pathType: TypeDescription?, throughParameterOfType typeModeType: TypeDescription, declaration: TypeDeclaration, bindingOptional: Bool) -> Bool {
+		if let pathType, typeModeType.asSource == pathType.asSource {
+			return true
+		}
+		guard bindingOptional, case .read = declaration, typeModeType.isOptional else { return false }
+		guard let pathType else { return expected == .none }
+		return typeModeType.unwrapped.asSource == pathType.asSource
 	}
 
 	/// A read of a class's statement at `statement` (-1 for the arguments of the class's own place), the read at

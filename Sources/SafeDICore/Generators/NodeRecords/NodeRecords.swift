@@ -2301,10 +2301,22 @@ extension NodeRecords {
 		guard let callIndex = calls.firstIndex(of: callee) else { return [] }
 		let edgeIndex = callIndex - calls.startIndex
 		var labels = Set<String>()
-		for (position, read) in world.reads(of: world.declaration(of: callee)).enumerated() where world.callAnswer(ofCall: edgeIndex, of: variant, at: position) == .nilValue && world.callAnswers(of: callee, at: position).contains(.nilValue) && world.callAnswers(of: callee, at: position) != .nilValue {
+		for (position, read) in world.reads(of: world.declaration(of: callee)).enumerated() where answersNil(world.callAnswer(ofCall: edgeIndex, of: variant, at: position)) && world.callAnswers(of: callee, at: position).contains(.declaration) {
 			labels.insert(world.text(ofLabel: world.read(read).label))
 		}
 		return labels
+	}
+
+	/// Whether a production call's answer to a read only if available is `nil`: no declaration answers it. A production world
+	/// has no mock root value: the root binds nothing a read from above finds, so the facts' value of the root
+	/// (`mockRootValue`) is `nil` there. A caller that passes on its own answer hands on what its own call passed it.
+	private static func answersNil(_ answer: TypeFactsCallAnswer) -> Bool {
+		switch answer {
+		case .nilValue, .mockRootValue:
+			true
+		case .declaration, .callersOwn:
+			false
+		}
 	}
 
 	/// `place`, whose call passes `nil` for each of `labels`: a function's call through `labelsCallPassesNil`, which the
