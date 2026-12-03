@@ -393,6 +393,7 @@ extension DependencyTreeGenerator {
 			if let position {
 				return position
 			} else {
+				TreeFallbackObservation.record(.cycleVariantTreeView, root: copy.instantiable.concreteInstantiable.asSource)
 				let generator: ScopeGenerator
 				if let builder, let dependency = builder.scope.instantiable.dependencies.first(where: { $0.property == key.property }) {
 					// Built as its property: the one child of a scope that declares nothing else, so the body is built as

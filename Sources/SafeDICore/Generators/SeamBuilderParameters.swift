@@ -1974,8 +1974,11 @@ extension DependencyTreeGenerator {
 			marked.labelsHeldAboveSeam = receivedLabels.union([declaration.property.label])
 			// Each site whose path the tree is beside asks again. The places are read at the tree's own path, so they are keyed
 			// by that path, never by the generator, which a construction memo can share between paths.
-			let treePath = tree.pathToDeclaringScope + [declaration.property]
-			let treePlaces = placesByTreePath[treePath] ?? places(inTreeOf: tree.generator, building: declaration.property, declaredAt: tree.pathToDeclaringScope, seamType: seam.concreteInstantiable)
+			// A public mock's root declares a child it promotes as the non-optional value it builds (`mockRootBinding(ofChild:of:)`),
+			// while the places in its tree are at the child's own property.
+			let treeProperty = tree.generator.property ?? declaration.property
+			let treePath = tree.pathToDeclaringScope + [treeProperty]
+			let treePlaces = placesByTreePath[treePath] ?? places(inTreeOf: tree.generator, building: treeProperty, declaredAt: tree.pathToDeclaringScope, seamType: seam.concreteInstantiable)
 			placesByTreePath[treePath] = treePlaces
 			marked.placesInTree = treePlaces
 			return marked
@@ -2466,8 +2469,9 @@ extension DependencyTreeGenerator {
 					var placesInTree = [SeamSignature.Hole.Site]()
 					if let tree = declaration.treeBuildableAboveSeam {
 						buildability = SeamSignature.Places.Buildability(labelsHeldAboveSeam: receivedLabels.union([declaration.property.label]).sorted(), placesInTree: [])
-						let treePath = tree.pathToDeclaringScope + [declaration.property]
-						placesInTree = placesByTreePath[treePath] ?? places(inTreeOf: tree.generator, building: declaration.property, declaredAt: tree.pathToDeclaringScope, seamType: seam.concreteInstantiable)
+						let treeProperty = tree.generator.property ?? declaration.property
+						let treePath = tree.pathToDeclaringScope + [treeProperty]
+						placesInTree = placesByTreePath[treePath] ?? places(inTreeOf: tree.generator, building: treeProperty, declaredAt: tree.pathToDeclaringScope, seamType: seam.concreteInstantiable)
 						placesByTreePath[treePath] = placesInTree
 					}
 					let placeDeclaration = SeamSignature.Places.Declaration(

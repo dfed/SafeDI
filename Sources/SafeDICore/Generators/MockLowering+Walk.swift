@@ -26,6 +26,7 @@ extension ScopeGenerator {
 	/// The mock of `instantiable`, the mocked type of this root, whose tree is its generator's children.
 	/// `worldRoot` is the mock root's world, where a test observes node records.
 	func lowerMockRootWithTree(of instantiable: Instantiable, context: MockContext, worldRoot: MockWorldRoot? = nil) async throws -> MockLowering.Result {
+		TreeFallbackObservation.record(.walksTree, root: instantiable.concreteInstantiable.asSource)
 		// The mocked type's hand-written mock builds it, internal or public (`MockLowering+HandWrittenMocks.swift`), and every
 		// dependency is a node of its tree, a parameter of `mock()`, an override's binding or passed `nil`.
 		// The parameters `mock()` takes before its overrides (`lowerRootSignature(of:context:)`).
@@ -330,6 +331,7 @@ extension ScopeGenerator {
 				if NodeRecordsObservation.observer != nil {
 					walked = (surface: surface, bindingLines: bindingLines, rootRenames: rootRenames)
 				}
+				TreeFallbackObservation.record(.laysOutWalkFromRecords, root: instantiable.concreteInstantiable.asSource)
 				NodeRecordsOracleObservation.report(.taken(root: instantiable.concreteInstantiable.asSource, path: .mockWalk, exemption: nil))
 				surface = layout.surface
 				moduleEnteredPlacesUse = layout.moduleEnteredPlacesUse
