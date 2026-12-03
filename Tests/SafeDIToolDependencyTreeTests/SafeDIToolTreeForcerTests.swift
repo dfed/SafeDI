@@ -719,6 +719,7 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 		#expect(forcers == """
 		Root\tkind cycleMemberBuiltTwoWays
 		roots that built a tree: 1 of 1
+		mock roots listed: 0
 
 		""")
 	}
