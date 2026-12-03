@@ -27,6 +27,11 @@ differently, OUT/pairs/<seed>-<UUID>-<module>-<type>/ holds:
   meta.tsv                    seed, graph file, module, type
 A mocked type both tools write byte for byte alike is proved without a pair.
 
+The module-level configurations of public mocks (`struct __safeDI_<Module>_<Type>_MockConfiguration`) sit outside any
+type's extension, and another module's callers name their fields: for each module whose two outputs declare them
+differently, OUT/configurations/<seed>-<UUID>-<module>/ holds records.swift (ON_TOOL's) and walk.swift (OFF_TOOL's),
+which MockProofPairsTests compares as callers read them, and OUT/configurations.tsv lists those folders.
+
 OUT/graphs.tsv lists every graph: seed, graph file, and `pairs N`, `identical`, `rejected by both`, `rejected by ON`
 or `rejected by OFF` with the first error. OUT/seeds.tsv lists every seed of --seeds (or every seed a graph or a
 `<seed>.rejected` mark names): seed, graphs, and, where the run wrote no graph, `rejected by design` where the fuzzer
@@ -52,6 +57,23 @@ def is_production_root(block):
     """Whether an extension block is a production root's initializer: it declares `init()` and no mock()."""
     return 'func mock(' not in block and PRODUCTION_ROOT_INITIALIZER.search(block) is not None
 EXTENSION = re.compile(r'^(?:(?:public|internal|package|private|fileprivate) )?extension ([\w.]+)')
+CONFIGURATION = re.compile(r'^(?:nonisolated )?(?:(?:public|package|internal) )?(?:nonisolated )?struct (__safeDI_\w+_MockConfiguration)\b')
+
+
+def configurations(text):
+    """The module-level configuration structs of a combined output, by name."""
+    found = {}
+    lines = text.split('\n')
+    for index, line in enumerate(lines):
+        match = CONFIGURATION.match(line)
+        if match:
+            end = index + 1
+            while end < len(lines) and lines[end] != '}':
+                end += 1
+            found[match.group(1)] = '\n'.join(lines[index:end + 1])
+    return found
+
+
 FILE_SCOPE_TYPE = re.compile(r'^(?:(?:public|internal|package|private|fileprivate) )?(?:final )?(?:struct|class|enum|actor) ')
 
 
@@ -130,7 +152,7 @@ def prove(job):
     row = [str(graph['seed']), os.path.basename(path)]
     if on_outputs is None or off_outputs is None:
         verdict = 'rejected by both' if on_outputs is None and off_outputs is None else ('rejected by ON' if on_outputs is None else 'rejected by OFF')
-        return graph['seed'], row + [verdict, on_error or off_error]
+        return graph['seed'], row + [verdict, on_error or off_error], []
     on_blocks = {module: blocks(text) for module, text in on_outputs.items()}
     off_blocks = {module: blocks(text) for module, text in off_outputs.items()}
     dependencies_of = {module['name']: module['dependencies'] for module in graph['modules']}
@@ -147,6 +169,17 @@ def prove(job):
                         homes.setdefault((type_name, tuple(sorted(FUNCTION.findall(block)))), block)
         return list(dict.fromkeys(homes.values()))
     pairs = 0
+    configuration_folders = []
+    for module in on_outputs:
+        on_configurations = configurations(on_outputs[module])
+        off_configurations = configurations(off_outputs.get(module, ''))
+        if on_configurations != off_configurations:
+            folder = os.path.join(out, 'configurations', f'{identity}-{module}')
+            os.makedirs(folder, exist_ok=True)
+            for file_name, found in [('records.swift', on_configurations), ('walk.swift', off_configurations)]:
+                with open(os.path.join(folder, file_name), 'w') as file:
+                    file.write('\n\n'.join(found[name] for name in sorted(found)) + '\n')
+            configuration_folders.append(os.path.basename(folder))
     for module in on_outputs:
         on_extensions, off_extensions = on_blocks[module][0], off_blocks[module][0]
         declarations = on_blocks[module][1]
@@ -174,7 +207,7 @@ def prove(job):
             with open(os.path.join(pair, 'meta.tsv'), 'w') as file:
                 file.write('\t'.join([str(graph['seed']), os.path.basename(path), module, name]) + '\n')
             pairs += 1
-    return graph['seed'], row + [f'pairs {pairs}' if pairs else 'identical', '']
+    return graph['seed'], row + [f'pairs {pairs}' if pairs else 'identical', ''], configuration_folders
 
 
 def seeds_named(text):
@@ -202,14 +235,18 @@ def main():
     # Seeds whose graph the tool rejected, as the corpus draws some by design (`GraphFuzzerAcceptedFixtures.writeRejected`).
     rejected_by_design = {int(name[:-len('.rejected')]) for name in names if name.endswith('.rejected')}
     rows = []
+    configuration_folders = []
     graphs_by_seed = collections.Counter()
     with concurrent.futures.ProcessPoolExecutor(max_workers=arguments.jobs) as executor:
-        for seed, row in executor.map(prove, [(path, on, off, out) for path in paths], chunksize=8):
+        for seed, row, folders in executor.map(prove, [(path, on, off, out) for path in paths], chunksize=8):
             rows.append(row)
+            configuration_folders += folders
             graphs_by_seed[seed] += 1
     rows.sort(key=lambda row: (int(row[0]), row[1]))
     with open(os.path.join(out, 'graphs.tsv'), 'w') as file:
         file.write(''.join('\t'.join(row) + '\n' for row in rows))
+    with open(os.path.join(out, 'configurations.tsv'), 'w') as file:
+        file.write(''.join(folder + '\n' for folder in sorted(configuration_folders)))
     seeds = seeds_named(arguments.seeds) if arguments.seeds else sorted(set(graphs_by_seed) | rejected_by_design)
     def outcome(seed):
         if graphs_by_seed[seed]:

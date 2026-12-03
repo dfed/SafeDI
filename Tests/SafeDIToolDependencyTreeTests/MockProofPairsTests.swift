@@ -79,4 +79,26 @@ struct MockProofPairsTests {
 			Issue.record("\(folder): \(result.verdict)")
 		}
 	}
+
+	/// Compares the module-level configurations of every module the folder beside the pairs (`configurations`) holds, as
+	/// `Scripts/mock-proof-shipped.py` writes them where two tools declare a module's configurations differently: each
+	/// folder holds `records.swift` and `walk.swift`. Writes the verdicts to `configurations.verdicts.tsv` in folder order,
+	/// and records an issue for every module not EQUAL. Does nothing where the variable is unset or no module differs.
+	@Test
+	func compareConfigurations_provesEveryModule_inTheFolderBesideThePairs() throws {
+		guard let pairs = ProcessInfo.processInfo.environment["SAFEDI_MOCK_PROOF_PAIRS"] else { return }
+		let directory = URL(fileURLWithPath: pairs).deletingLastPathComponent().appendingPathComponent("configurations").path
+		guard FileManager.default.fileExists(atPath: directory) else { return }
+		let folders = try FileManager.default.contentsOfDirectory(atPath: directory).sorted()
+		let verdicts = try folders.map { folder in
+			let records = try String(contentsOfFile: directory + "/" + folder + "/records.swift", encoding: .utf8)
+			let walk = try String(contentsOfFile: directory + "/" + folder + "/walk.swift", encoding: .utf8)
+			return MockProgramComparison.compareConfigurations(records: records, walk: walk).description
+		}
+		let lines = zip(folders, verdicts).map { "\($0)\t\($1.replacingOccurrences(of: "\n", with: " "))\n" }
+		try lines.joined().write(toFile: directory + ".verdicts.tsv", atomically: true, encoding: .utf8)
+		for (folder, verdict) in zip(folders, verdicts) where verdict != MockProgramComparison.Verdict.equal.description {
+			Issue.record("\(folder): \(verdict)")
+		}
+	}
 }

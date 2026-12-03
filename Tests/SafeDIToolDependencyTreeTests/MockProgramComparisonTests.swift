@@ -208,6 +208,24 @@ struct MockProgramComparisonTests {
 	}
 
 	@Test
+	func compareConfigurations_isEqual_whenOnlyTheirPrivateStorageDiffers() {
+		let records = Self.edited(Self.leafConfiguration, replacing: "        let safeDIBuilder: ((Kind) -> Leaf)?\n", with: "        var safeDIBuilder: ((Kind) -> Leaf)?\n")
+		#expect(MockProgramComparison.compareConfigurations(records: records, walk: Self.leafConfiguration) == .equal)
+	}
+
+	@Test
+	func compareConfigurations_isDifferent_whenAFieldCallersNameChangesType() {
+		let records = Self.leafConfiguration.replacingOccurrences(of: "kind: (() -> Kind)?", with: "kind: Kind?")
+		#expect(records != Self.leafConfiguration)
+		#expect(Self.isDifferent(MockProgramComparison.compareConfigurations(records: records, walk: Self.leafConfiguration)))
+	}
+
+	@Test
+	func compareConfigurations_isDifferent_whenOnlyOneTextDeclaresAConfiguration() {
+		#expect(MockProgramComparison.compareConfigurations(records: "", walk: Self.leafConfiguration) == .different("only the walk declares __safeDI_Feature_Leaf_MockConfiguration"))
+	}
+
+	@Test
 	func compare_isEqual_whenOneTextGuardsTheSameDeclarationTwice() {
 		// The walk guards the declaration again where it builds the place a second time; the records guard it once.
 		let guardLine = "            _ = S6_OverriddenDetail.__safeDI_S6_OverriddenDetail_mock_2D5FDF86027E0A43.self // If this line does not compile, add the SafeDI plugin to the target that declares S6_OverriddenDetail.\n"
@@ -2204,6 +2222,40 @@ struct MockProgramComparisonTests {
 	    }
 	}
 	#endif
+	"""
+
+	/// A module-level configuration of a public mock, as the generator writes one.
+	private static let leafConfiguration = """
+	/// Configuration for how `Leaf` is constructed within the public mock trees of module `Feature`.
+	nonisolated public struct __safeDI_Feature_Leaf_MockConfiguration {
+	    public init(
+	        kind: (() -> Kind)? = nil,
+	        _ safeDIBuilder: ((Kind) -> Leaf)? = nil
+	    ) {
+	        __safeDI_storage = __safeDI_Storage(
+	            kind: kind,
+	            safeDIBuilder: safeDIBuilder
+	        )
+	    }
+
+	    public var kind: (() -> Kind)? { __safeDI_storage.kind }
+	    public var safeDIBuilder: ((Kind) -> Leaf)? { __safeDI_storage.safeDIBuilder }
+
+	    private let __safeDI_storage: __safeDI_Storage
+
+	    private final class __safeDI_Storage {
+	        init(
+	            kind: (() -> Kind)?,
+	            safeDIBuilder: ((Kind) -> Leaf)?
+	        ) {
+	            self.kind = kind
+	            self.safeDIBuilder = safeDIBuilder
+	        }
+
+	        let kind: (() -> Kind)?
+	        let safeDIBuilder: ((Kind) -> Leaf)?
+	    }
+	}
 	"""
 
 	/// The same root's walk.

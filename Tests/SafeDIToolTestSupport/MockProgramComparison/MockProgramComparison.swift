@@ -19,6 +19,7 @@
 // SOFTWARE.
 
 import Foundation
+import SwiftSyntax
 
 /// One definition of "these two mocks are the same program" (the harness audit of 2026-12-01, section 6.1), computed from
 /// parsed Swift. Both `mock()`s run on symbols with every local function and home inlined, so where a function is declared,
@@ -70,6 +71,36 @@ public enum MockProgramComparison {
 		declarations: DeclarationComparison = .wholeText,
 	) -> Verdict {
 		comparedNotingGains(records: records, walk: walk, acceptsEnteredPlaces: acceptsEnteredPlaces, keepingCalledLines: false, declarations: declarations).verdict
+	}
+
+	/// Compares the module-level configurations of public mocks (`struct __safeDI_<Module>_<Type>_MockConfiguration`) that
+	/// two outputs of one module declare, as another module's callers read them (`MockProgramText.surfaceText(of:)`): the
+	/// same configurations, each with the same fields, initializers and other non-private members. A verdict's "records"
+	/// is `records` and its "walk" `walk`.
+	public static func compareConfigurations(records: String, walk: String) -> Verdict {
+		func surfaces(of text: String) -> [String: String]? {
+			let file = MockProgramText.parsed(text)
+			guard !file.hasError else { return nil }
+			var surfaces = [String: String]()
+			for item in file.statements {
+				guard let structure = item.item.as(StructDeclSyntax.self), structure.name.text.hasSuffix("_MockConfiguration") else { continue }
+				surfaces[structure.name.text] = MockProgramText.surfaceText(of: DeclSyntax(structure))
+			}
+			return surfaces
+		}
+		guard let recordsSurfaces = surfaces(of: records) else { return .harnessFault("records: the configurations do not parse") }
+		guard let walkSurfaces = surfaces(of: walk) else { return .harnessFault("walk: the configurations do not parse") }
+		for name in Set(recordsSurfaces.keys).union(walkSurfaces.keys).sorted() {
+			switch (recordsSurfaces[name], walkSurfaces[name]) {
+			case let (recordsSurface?, walkSurface?):
+				guard recordsSurface == walkSurface else { return .different("the records declare \(recordsSurface) against \(walkSurface)") }
+			case (_?, nil):
+				return .different("only the records declare \(name)")
+			case (nil, _?), (nil, nil):
+				return .different("only the walk declares \(name)")
+			}
+		}
+		return .equal
 	}
 
 	/// Compares one root's shipped mock in two releases, overrides included, as `compare` does: each side is the root's
