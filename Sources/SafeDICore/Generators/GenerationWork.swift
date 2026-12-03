@@ -582,6 +582,11 @@ public struct GenerationWork: Sendable {
 		/// node of a world that answers its nodes ahead of its walk, and once for each ancestor a question walks through on
 		/// any other world.
 		case readingOverridesLocalParentChain
+		/// Reading whether a mock root's node lies beneath a node built in a `@Sendable` function that is handed its
+		/// configuration (`NodeRecords.isBeneathSendableNodeHandedItsConfiguration(_:in:)`): each node whose one-parent chain
+		/// is asked, once per node of a world that answers its nodes ahead of its walk, and once for each ancestor a question
+		/// walks through on any other world.
+		case readingSendableHandedConfigurationParentChain
 	}
 
 	/// The step that did the work.

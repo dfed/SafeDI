@@ -252,16 +252,58 @@ extension NodeRecords {
 	/// function is handed its configuration, of the `Sendable` form since it is configured inside a `@Sendable` function,
 	/// so the configuration of each node beneath it, a field of that one, may cross into the functions built inside it.
 	static func isBeneathSendableNodeHandedItsConfiguration(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
-		guard !world.takesRows else { return false }
-		var current = declaration
-		while world.hasExactlyOneParent(current), let parent = world.parents(of: current).first?.parent, parent != world.rootDeclaration, !world.isOnCycle(parent) {
-			if isBuiltInSendableFunction(parent, in: world) {
-				return !capturesOverridesLocal(parent, in: world) && !isWrapperSentToActor(parent, in: world)
-			} else {
-				current = parent
+		let answers = world.sendableHandedConfigurationParentChainAnswers
+		guard answers.isEmpty else { return answers[Int(declaration)] }
+		GenerationWork.record(1, by: .readingSendableHandedConfigurationParentChain)
+		guard let parent = sendableHandedConfigurationChainParent(of: declaration, in: world) else { return false }
+		if isBuiltInSendableFunction(parent, in: world) {
+			return isSendableNodeHandedItsConfiguration(parent, in: world)
+		} else {
+			return isBeneathSendableNodeHandedItsConfiguration(parent, in: world)
+		}
+	}
+
+	/// The answers of `isBeneathSendableNodeHandedItsConfiguration(_:in:)` for every declaration of `world`, folding each
+	/// chain of parents once: a declaration whose chain continues past a parent built in no `@Sendable` function answers as
+	/// that parent does, so each declaration is read once however many declarations beneath it ask.
+	static func sendableHandedConfigurationParentChainAnswers(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> [Bool] {
+		var answers = [Bool?](repeating: nil, count: world.declarationCount)
+		for start in 0..<Int32(world.declarationCount) {
+			var chain = [DeclarationID]()
+			var declaration = start
+			var answer = false
+			while let unanswered = answers[Int(declaration)] == nil ? declaration : nil {
+				GenerationWork.record(1, by: .readingSendableHandedConfigurationParentChain)
+				chain.append(unanswered)
+				guard let parent = sendableHandedConfigurationChainParent(of: unanswered, in: world) else { break }
+				guard !isBuiltInSendableFunction(parent, in: world) else {
+					answer = isSendableNodeHandedItsConfiguration(parent, in: world)
+					break
+				}
+				declaration = parent
+			}
+			if let known = answers[Int(declaration)] {
+				answer = known
+			}
+			for member in chain {
+				answers[Int(member)] = answer
 			}
 		}
-		return false
+		return answers.map { $0 ?? false }
+	}
+
+	/// The parent through which `declaration` may lie beneath a node built in a `@Sendable` function that is handed its
+	/// configuration: its one parent, where that is no root and on no cycle, in a world that takes no rows.
+	private static func sendableHandedConfigurationChainParent(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> DeclarationID? {
+		guard !world.takesRows,
+		      world.hasExactlyOneParent(declaration), let parent = world.parents(of: declaration).first?.parent, parent != world.rootDeclaration, !world.isOnCycle(parent) else { return nil }
+		return parent
+	}
+
+	/// Whether `declaration`, a node built in a `@Sendable` function, is handed its configuration: it does not capture its
+	/// overrides local (`capturesOverridesLocal(_:in:)`) and is no wrapper an actor is sent.
+	private static func isSendableNodeHandedItsConfiguration(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
+		!capturesOverridesLocal(declaration, in: world) && !isWrapperSentToActor(declaration, in: world)
 	}
 
 	/// Whether a mock root's node on no cycle is a child of a node on no cycle built in a `@Sendable` function, and has
