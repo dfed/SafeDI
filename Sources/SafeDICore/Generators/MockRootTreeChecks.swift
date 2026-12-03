@@ -183,6 +183,13 @@ struct MockRootTreeChecks: Sendable {
 	/// The checks that need the root's generator tree.
 	private(set) var needingTree: Set<MockRootTreeCheck>
 
+	/// Whether the root keeps its tree whatever its world answers of these checks: its world is not asked for its fills
+	/// (`asksWorldForFills`), and a call in it needs the tree or the check of fills does, neither of which the world's
+	/// answers leave out (`answering(fromWorld:)`).
+	var keepsTreeWhateverWorldAnswers: Bool {
+		!asksWorldForFills && (callsThatNeedTree || needingTree.contains(.fills))
+	}
+
 	/// Whether a scope of the tree calls another module's seam or public mock, or holds a fill, whose fills only the tree's
 	/// walk judges (`validateFills`); `true` where the scopes are not read, and for a public mock that holds a hole or takes
 	/// a wrapper, which its world does not hold yet. The world answers the other two checks of such a tree: its graph holds
