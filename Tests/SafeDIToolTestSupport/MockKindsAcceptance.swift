@@ -34,15 +34,13 @@ import Testing
 /// (`SAFEDI_NODE_RECORDS_LAY_OUT_MOCKS`) too.
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 enum MockKindsAcceptance {
-	/// Generates the mock of `fixtureFiles` both ways and records an issue for each probe whose values differ. Returns the
-	/// node records' report of each mock root laid out, so that a kind's cell can assert its roots are laid out.
-	@discardableResult
+	/// Generates the mock of `fixtureFiles` both ways and records an issue for each probe whose values differ.
 	static func expectLaidOutValuesEqualWalks(
 		fixtureFiles: [String: String],
 		probes: [DifferentialValueProbe],
 		filesToDelete: inout [URL],
 		sourceLocation: SourceLocation = #_sourceLocation,
-	) async throws -> [NodeRecordsReport] {
+	) async throws {
 		let walk = try await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(false) {
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
@@ -62,7 +60,7 @@ enum MockKindsAcceptance {
 			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(walk.generatedFiles, sourceLocation: sourceLocation)),
 			probes: probes,
 			filesToDelete: &filesToDelete,
-		) else { return mockRootReports }
+		) else { return }
 		for difference in comparison.differences {
 			Issue.record(
 				"The mock laid out from node records builds other values than the mock’s walk for \(difference)\n\(comparison.report)",
@@ -70,7 +68,6 @@ enum MockKindsAcceptance {
 			)
 		}
 		appendToCellsList(reports: mockRootReports, laidOutValues: comparison.featureDescription, agrees: comparison.differences.isEmpty)
-		return mockRootReports
 	}
 
 	/// Appends a cell's outcome to the file `SAFEDI_MOCK_KINDS_CELLS_LIST` names, where it names one.
