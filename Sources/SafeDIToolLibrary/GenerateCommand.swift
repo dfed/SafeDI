@@ -50,6 +50,10 @@ public struct Generate: AsyncParsableCommand {
 
 	@Flag(help: "Every `.safedi` '--transitive-module-info-file-path' lists has the index '--module-types-output' writes beside it, at its path followed by `_types`. The run then reads those indices to choose which modules beneath to read, and opens the `.safedi` only of a module whose declarations it needs, so '--unused-inputs-list-output' names the rest.") var moduleTypesBesideModuleInfo = false
 
+	@Option(help: "Where to write this module’s projection: what a module above reads of it through a view’s reference, under '--module-projections-beside-module-info', in place of this module’s `.safedi`. It holds the module’s imports, its declarations other modules can name (`package` or wider), and its seam signatures and public mock plans, so an edit of the module’s internal declarations leaves it byte-identical. Write it beside the `.safedi`, at its path followed by `_projection`, as SafeDI’s Bazel rule does. Requires '--module-info-views-refer-to-modules', whose references then hold the projection’s checksum. Written only when the run succeeds, and only when its bytes change.") var moduleProjectionOutput: String?
+
+	@Flag(help: "Every `.safedi` '--transitive-module-info-file-path' lists has the projection '--module-projection-output' writes beside it, at its path followed by `_projection`. A reference to a module no '--dependent-module-info-file-path' file describes then resolves to the module’s projection, and '--unused-inputs-list-output' names the module’s `.safedi`. A run that needs more of such a module (to compute a signature its file does not store, to walk the tree of a seam of it that takes a builder, or to report an error) runs again reading the modules’ files. A run that names no module, or whose own files spell the access level of an import, reads the files.") var moduleProjectionsBesideModuleInfo = false
+
 	@Option(help: "A path to the JSON manifest `scan` writes, describing the desired Swift output files. A manifest written by hand is deprecated, and SafeDI 3.0 rejects one: pass `--output-directory`, which runs `scan` for you, or `--combined-output`, which writes every output to one file.") var swiftManifest: String?
 
 	@Option(help: "An existing directory where generated output files will be written. When provided without --swift-manifest, the tool scans for roots and mocks, generates a manifest internally, and writes all output files.") var outputDirectory: String?
@@ -290,29 +294,53 @@ public struct Generate: AsyncParsableCommand {
 		// reads that declaration from its module's own file. So a run that read a stored signature and then throws runs
 		// again computing every signature, and throws what that run throws: a failing build pays for two runs, and every
 		// other build reads the signatures. Warnings come from the inlined trees, which read no signature.
+		// A run that read a module's projection in place of its file, which holds only the declarations other modules can
+		// name, runs again reading the files where it needs more of such a module (`ModuleProjectionInsufficiency`), still
+		// reading the stored blocks, and, like a run that read a stored block, where it throws anything else, since an
+		// error can name a declaration only the file holds.
 		var readStoredSeamSignatures = false
+		var readModuleProjections = false
 		do {
-			var output = try await generate(buildLog: buildLog, readsStoredSeamSignatures: readsStoredBlocks, readStoredSeamSignatures: &readStoredSeamSignatures, locatorInputs: &locatorInputs)
+			var output = try await generate(buildLog: buildLog, readsStoredSeamSignatures: readsStoredBlocks, readStoredSeamSignatures: &readStoredSeamSignatures, readsModuleProjections: moduleProjectionsBesideModuleInfo, readModuleProjections: &readModuleProjections, locatorInputs: &locatorInputs)
 			output.errorOfDiscardedRunThatReadStoredBlocks = errorOfDiscardedRunThatReadStoredBlocks
 			return output
-		} catch where readStoredSeamSignatures {
-			errorOfDiscardedRunThatReadStoredBlocks = error
-			var output = try await generate(buildLog: buildLog, readsStoredSeamSignatures: false, readStoredSeamSignatures: &readStoredSeamSignatures, locatorInputs: &locatorInputs)
-			output.errorOfDiscardedRunThatReadStoredBlocks = error
-			return output
+		} catch is ModuleProjectionInsufficiency {
+			do {
+				var output = try await generate(buildLog: buildLog, readsStoredSeamSignatures: readsStoredBlocks, readStoredSeamSignatures: &readStoredSeamSignatures, readsModuleProjections: false, readModuleProjections: &readModuleProjections, locatorInputs: &locatorInputs)
+				output.errorOfDiscardedRunThatReadStoredBlocks = errorOfDiscardedRunThatReadStoredBlocks
+				return output
+			} catch where readStoredSeamSignatures {
+				return try await generateComputingEverySignature(buildLog: buildLog, afterDiscarding: error, errorOfDiscardedRunThatReadStoredBlocks: &errorOfDiscardedRunThatReadStoredBlocks, locatorInputs: &locatorInputs)
+			}
+		} catch where readStoredSeamSignatures || readModuleProjections {
+			return try await generateComputingEverySignature(buildLog: buildLog, afterDiscarding: error, errorOfDiscardedRunThatReadStoredBlocks: &errorOfDiscardedRunThatReadStoredBlocks, locatorInputs: &locatorInputs)
 		}
 	}
 
+	/// The run that reads no stored block and no projection, after a run that read one threw `error`.
+	private func generateComputingEverySignature(buildLog: BuildLog, afterDiscarding error: any Error, errorOfDiscardedRunThatReadStoredBlocks: inout (any Error)?, locatorInputs: inout DiagnosticLocator.Inputs?) async throws -> Output {
+		errorOfDiscardedRunThatReadStoredBlocks = error
+		var readStoredSeamSignatures = false
+		var readModuleProjections = false
+		var output = try await generate(buildLog: buildLog, readsStoredSeamSignatures: false, readStoredSeamSignatures: &readStoredSeamSignatures, readsModuleProjections: false, readModuleProjections: &readModuleProjections, locatorInputs: &locatorInputs)
+		output.errorOfDiscardedRunThatReadStoredBlocks = error
+		return output
+	}
+
 	/// See `generate(buildLog:)`. Reads the seam signatures module infos carry when `readsStoredSeamSignatures`, and sets
-	/// `readStoredSeamSignatures` once it reads one, and `locatorInputs` once it has read the module info files whose
-	/// declarations its diagnostics can name.
-	private func generate(buildLog: BuildLog, readsStoredSeamSignatures: Bool, readStoredSeamSignatures: inout Bool, locatorInputs: inout DiagnosticLocator.Inputs?) async throws -> Output {
+	/// `readStoredSeamSignatures` once it reads one; reads the projections beside the files beneath when
+	/// `readsModuleProjections`, and sets `readModuleProjections` once it reads one; and sets `locatorInputs` once it has
+	/// read the module info files whose declarations its diagnostics can name.
+	private func generate(buildLog: BuildLog, readsStoredSeamSignatures: Bool, readStoredSeamSignatures: inout Bool, readsModuleProjections: Bool, readModuleProjections: inout Bool, locatorInputs: inout DiagnosticLocator.Inputs?) async throws -> Output {
 		if swiftSourcesFilePath == nil, include.isEmpty {
 			throw ValidationError("Must provide 'swift-sources-file-path' or '--include'.")
 		}
 		let moduleInfoDestination = try moduleInfoDestination()
 		if moduleTypesOutput != nil, moduleInfoDestination == nil {
 			throw ValidationError("'--module-types-output' requires '--module-info-output': the index describes the module info file beside it.")
+		}
+		if moduleProjectionOutput != nil, moduleInfoDestination == nil || !moduleInfoViewsReferToModules {
+			throw ValidationError("'--module-projection-output' requires '--module-info-output' and '--module-info-views-refer-to-modules': the projection describes the module info file beside it, whose stored checksum a reference to the module holds.")
 		}
 
 		// --combined-output is a single-file emission mode. The other
@@ -403,7 +431,6 @@ public struct Generate: AsyncParsableCommand {
 		let ownProjectFilePaths = Self.ownProjectFilePaths(manifest: manifest, inputProjectFilePaths: inputProjectFilePaths, comparisonFilePaths: comparisonFilePaths)
 
 		let listedModuleInfoPaths = try moduleInfoPaths(listedIn: dependentModuleInfoFilePath)
-		let referenceResolver = ModuleReferenceResolver(transitiveModuleInfoListPath: transitiveModuleInfoFilePath)
 		let (unresolvedListedModuleInfoFiles, parsed) = try await (
 			loadSafeDIModuleInfo(at: listedModuleInfoPaths),
 			parsedModule(
@@ -417,7 +444,18 @@ public struct Generate: AsyncParsableCommand {
 			),
 		)
 		let listedModuleInfoFiles = unresolvedListedModuleInfoFiles
+		// A projection holds only what other modules can name, which is all a run of another module reads, but for two
+		// readers decided here: a run that names no module counts every declaration a view carries as one a bare name can
+		// mean (`DependencyTreeGenerator.declaredTypeNames`), and a module whose own files spell an import's level spells
+		// each generated import's level from every module that declares a type it names (`GeneratedImportAccess`).
+		let referenceResolver = ModuleReferenceResolver(
+			transitiveModuleInfoListPath: transitiveModuleInfoFilePath,
+			readsProjections: readsModuleProjections
+				&& moduleName != nil
+				&& !(parsed.module.moduleInfo.imports + parsed.module.moduleInfo.mockImports).contains { $0.accessLevel != nil },
+		)
 		let listedReferences = try await referenceResolver.resolvingReferences(in: listedModuleInfoFiles)
+		readModuleProjections = listedReferences.readsProjection
 		// A reserved name is a mistake in the module's own files whatever its trees hold, so it is reported before any is
 		// built. A module that depends on this one never reads these declarations, so only this run reports them.
 		let reservedTypeNameDeclarations = parsed.module.reservedTypeNameDeclarations
@@ -479,6 +517,7 @@ public struct Generate: AsyncParsableCommand {
 			ownModule: parsedModuleInfo,
 			referenceResolver: referenceResolver,
 		)
+		readModuleProjections = readModuleProjections || references.readsProjection
 		locatorInputs = DiagnosticLocator.Inputs(moduleInfoFiles: dependentModuleInfoFiles.map(\.file), evaluator: evaluator, inputFilePaths: inputFilePaths)
 		// Each declaration with the module that declares its file, as the build system tells this run, if it does. The
 		// modules whose module info this run reads are ones this module depends on, directly as the build system lists
@@ -1184,6 +1223,9 @@ public struct Generate: AsyncParsableCommand {
 			if let moduleTypesOutput {
 				try ModuleDeclaredTypes(of: moduleInfoFile).moduleTypesData.writeIfChanged(toPath: moduleTypesOutput)
 			}
+			if let moduleProjectionOutput {
+				try ModuleProjection(of: moduleInfoFile, seamSignatures: storedSeamSignatures).moduleProjectionData.writeIfChanged(toPath: moduleProjectionOutput)
+			}
 		}
 		if let unusedInputsListOutput {
 			// Bazel leaves each file this list names out of the action’s key in its local action cache, so it names only
@@ -1194,6 +1236,9 @@ public struct Generate: AsyncParsableCommand {
 			var transitiveInputPaths = Set(transitiveModuleInfoPaths)
 			if moduleTypesBesideModuleInfo {
 				transitiveInputPaths.formUnion(transitiveModuleInfoPaths.map(ModuleDeclaredTypes.path(besideModuleInfoAt:)))
+			}
+			if moduleProjectionsBesideModuleInfo {
+				transitiveInputPaths.formUnion(transitiveModuleInfoPaths.map(ModuleProjection.path(besideModuleInfoAt:)))
 			}
 			let unopenedPaths = transitiveInputPaths
 				.subtracting(listedModuleInfoPaths)
@@ -1718,6 +1763,11 @@ public struct Generate: AsyncParsableCommand {
 		/// The declarations the module named `moduleName` sees.
 		func visibleDeclarations(ofModuleNamed moduleName: String) throws -> SeamResolution.VisibleDeclarations {
 			if let identity = moduleInfoView.identitiesByModuleName[moduleName], let entry = moduleInfoView.declarationsByModuleName[moduleName] {
+				// A projection leaves out the declarations only its module's run can name, which computing what that module
+				// sees needs.
+				if let projectedModuleName = ([moduleName] + identity.dependencyModuleNames).first(where: { moduleInfoView.projectedSeamTypesTakingNoBuilderByModuleName[$0] != nil }) {
+					throw ModuleProjectionInsufficiency(moduleName: projectedModuleName)
+				}
 				// The module's declarations and those of each module it depends on directly, which its own run read. Every
 				// view carries them for a module that declares a seam or a public mock, the only modules whose visible
 				// declarations are read, so each lookup finds its module; one that did not would leave out declarations
@@ -2313,7 +2363,7 @@ public struct Generate: AsyncParsableCommand {
 			return (files: listedFiles, references: listedReferences, pathsBeneathOpened: [])
 		}
 		var selection = ModulesBeneathSelection(ownModule: ownModule, listedFiles: listedFiles.map(\.file), references: listedReferences)
-		guard selection.reachesTypeNothingReadDeclares() else {
+		guard try selection.reachesTypeNothingReadDeclares() else {
 			return (files: listedFiles, references: listedReferences, pathsBeneathOpened: [])
 		}
 		let otherPaths = try Set(moduleInfoPaths(listedIn: transitiveModuleInfoFilePath)).subtracting(listedPaths).sorted()
@@ -2523,6 +2573,17 @@ struct UnreadableModuleInfoError: Error, CustomStringConvertible {
 		let data = try contents(of: url)
 		do {
 			return try ModuleDeclaredTypes(moduleTypesData: data)
+		} catch {
+			throw UnreadableModuleInfoError(path: url.path, reason: "\(error) \(BinaryFile.unreadableFileExplanation)")
+		}
+	}
+
+	/// The projection at `url`, which `--module-projection-output` wrote beside a module's `.safedi`.
+	/// - Throws: `UnreadableModuleInfoError` when the file is missing, cannot be opened, or is not a module projection file.
+	static func readingProjection(_ url: URL) throws(UnreadableModuleInfoError) -> ModuleProjection {
+		let data = try contents(of: url)
+		do {
+			return try ModuleProjection(moduleProjectionData: data)
 		} catch {
 			throw UnreadableModuleInfoError(path: url.path, reason: "\(error) \(BinaryFile.unreadableFileExplanation)")
 		}

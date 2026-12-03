@@ -99,9 +99,21 @@ public actor DependencyTreeGenerator {
 		self.emittingModule = emittingModule
 		self.seams = seams
 		self.plainTypeDeclarations = plainTypeDeclarations
+		// A module the run reads only through a view is one this module does not depend on directly, so a bare name in its
+		// generated code can mean that module's type only where the type's access reaches it: a type it cannot name hides
+		// nothing there. Only a run that names its module reads views, so an unnamed run keeps every view declaration.
+		let viewTypeDeclarationsTheEmitterCanName = emittingModule.map { emittingModule in
+			let canName = { (level: AccessLevel, moduleName: String?, packageName: String?) in
+				level.satisfies(AccessLevel.required(toConstructFrom: emittingModule.identity, declaredIn: ModuleIdentity(moduleName: moduleName, packageName: packageName), isOwnFile: false))
+			}
+			return (
+				instantiables: viewInstantiables.filter { canName(.effective(ofTypeDeclaredBy: $0), $0.moduleName, $0.packageName) },
+				plainTypeDeclarations: viewPlainTypeDeclarations.filter { canName($0.levelBeforeExtendedTypeCap, $0.moduleName, $0.packageName) },
+			)
+		} ?? (instantiables: viewInstantiables, plainTypeDeclarations: viewPlainTypeDeclarations)
 		declaredTypeNames = Self.namesOfTypesDeclaredAtFileScope(
-			instantiables: Array(typeDescriptionToFulfillingInstantiableMap.values) + viewInstantiables,
-			plainTypeDeclarations: plainTypeDeclarations + viewPlainTypeDeclarations,
+			instantiables: Array(typeDescriptionToFulfillingInstantiableMap.values) + viewTypeDeclarationsTheEmitterCanName.instantiables,
+			plainTypeDeclarations: plainTypeDeclarations + viewTypeDeclarationsTheEmitterCanName.plainTypeDeclarations,
 		)
 		extendedTypeDeclarations = ExtendedTypeDeclarations(
 			instantiables: typeDescriptionToFulfillingInstantiableMap,
