@@ -30,8 +30,6 @@ enum TreeFallback: Hashable, Sendable {
 	case seamOwnRootTree
 	/// A cycle variant's body built as a tree inside a root its node records lay out.
 	case cycleVariantTreeView
-	/// A mock root's tree built (`createMockRootScopeGenerator`), one per root whatever kept it.
-	case mockRootTree
 	/// A mock root that keeps its tree before its records are asked, and why.
 	case mockKeepsTree(UnbuiltMockRoot.Refusal)
 	/// One check of a mock root's tree that its world does not answer (`MockRootTreeChecks.needingTree`); a root that fails
@@ -42,10 +40,8 @@ enum TreeFallback: Hashable, Sendable {
 	case mockCallsNeedTree
 	/// A public mock that keeps its tree for what its world does not hold yet: its calls, holes or received wrappers.
 	case mockPublicMockNeedsTree
-	/// A mock root's world, built whole, whose node records refuse it: the root is built from its tree after.
-	case mockRecordsRefused(NodeRecordRefusal)
-	/// A mock root built from its tree after its records refused it.
-	case mockBuiltAfterRecordsRefused
+	/// A mock root built from its tree after its records refused it, with their refusal (`UnbuiltMockRootLowering.refusal`).
+	case mockBuiltAfterRecordsRefused(NodeRecordRefusal?)
 	/// A production root's tree built to draw the dependency graph (`--dot-file-output`), whatever its code is laid out from.
 	case drawnGraphTree
 
@@ -57,11 +53,9 @@ enum TreeFallback: Hashable, Sendable {
 		case .seamWorldRootTree:
 			"seam-world root tree"
 		case .seamOwnRootTree:
-			"seam's own root tree"
+			"seam own root tree"
 		case .cycleVariantTreeView:
 			"cycle variant tree view"
-		case .mockRootTree:
-			"mock root tree"
 		case .mockKeepsTree:
 			"mock keeps tree"
 		case .mockTreeCheck:
@@ -70,8 +64,6 @@ enum TreeFallback: Hashable, Sendable {
 			"mock calls need tree"
 		case .mockPublicMockNeedsTree:
 			"public mock needs tree"
-		case .mockRecordsRefused:
-			"mock records refused"
 		case .mockBuiltAfterRecordsRefused:
 			"mock built after records refused"
 		case .drawnGraphTree:
@@ -84,14 +76,14 @@ enum TreeFallback: Hashable, Sendable {
 		switch self {
 		case let .productionRootTree(forcer), let .seamWorldRootTree(forcer):
 			forcer.description
-		case .seamOwnRootTree, .cycleVariantTreeView, .mockRootTree, .mockCallsNeedTree, .mockPublicMockNeedsTree, .mockBuiltAfterRecordsRefused, .drawnGraphTree:
+		case .seamOwnRootTree, .cycleVariantTreeView, .mockCallsNeedTree, .mockPublicMockNeedsTree, .drawnGraphTree:
 			""
 		case let .mockKeepsTree(refusal):
 			refusal.rawValue
 		case let .mockTreeCheck(check):
 			check.rawValue
-		case let .mockRecordsRefused(refusal):
-			refusal.rawValue
+		case let .mockBuiltAfterRecordsRefused(refusal):
+			refusal?.rawValue ?? "no refusal recorded"
 		}
 	}
 }

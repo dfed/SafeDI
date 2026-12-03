@@ -3864,7 +3864,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		0: panel: Panel, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [Gauge], edgesConfigurationsLeaveOut(): []
 		worlds:
 		AlphaScreen: clean, own 1, shared 1, built whole 4
-		GammaScreen: built whole (recordsRefused), own 4, shared 0, built whole 4
+		GammaScreen: built whole (noWorldBuiltWhole), own 4, shared 0, built whole 4
 		differences:
 		""")
 	}
@@ -4560,8 +4560,8 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		rows:
 		0: frame: Frame, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
 		worlds:
-		AlphaScreen: built whole (recordsRefused), own 3, shared 0, built whole 3
-		BetaScreen: built whole (recordsRefused), own 3, shared 0, built whole 3
+		AlphaScreen: built whole (noWorldBuiltWhole), own 3, shared 0, built whole 3
+		BetaScreen: built whole (noWorldBuiltWhole), own 3, shared 0, built whole 3
 		differences:
 		""")
 		#expect(report.cleanWorldsLoweredCount == 0)
