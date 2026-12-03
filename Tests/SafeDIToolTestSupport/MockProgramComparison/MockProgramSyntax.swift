@@ -461,6 +461,9 @@ struct MockProgramText {
 						surfaceTexts.append(Self.signatureText(of: function))
 					} else {
 						try addHome(function, of: extendedType)
+						// Another module calls a public mock's `__safeDI_mock` twins and construction functions by their
+						// signatures, which its callers' view keeps; their bodies are run as homes.
+						surfaceTexts += Self.surfaceText(of: DeclSyntax(function)).map { [$0] } ?? []
 					}
 				} else {
 					declarationTexts.append(member.decl.trimmedDescription)

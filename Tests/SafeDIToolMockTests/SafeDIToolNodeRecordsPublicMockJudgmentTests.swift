@@ -83,6 +83,21 @@ struct SafeDIToolNodeRecordsPublicMockJudgmentTests: ~Copyable {
 		#expect(judgment.differences.last?.hasPrefix("the mock proof: DIFFERENT: the extensions declare") == true, "Unexpected judgment \(judgment.differences)")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func outcomeJudgingMockText_fails_whenPublicMockNarrowsTheTwinOtherModulesCall() async throws {
+		let report = try await holdersWholeTextReport()
+		let texts = try #require(report.comparedTexts)
+		// The `__safeDI_mock` twin another module's generated code calls loses `public`: every value is the same, and that
+		// module no longer compiles.
+		let twin = "public static func __safeDI_mock("
+		#expect(texts.nodeRecords.components(separatedBy: twin).count == 2)
+		let mutated = texts.nodeRecords.replacingOccurrences(of: twin, with: "static func __safeDI_mock(")
+		let judgment = NodeRecordsChecks.outcomeJudgingMockText(of: Self.report(report, withRecordsText: mutated))
+		#expect(judgment.differences.dropLast() == report.differences[...])
+		#expect(judgment.differences.last?.hasPrefix("the mock proof: DIFFERENT: the extensions declare") == true, "Unexpected judgment \(judgment.differences)")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
