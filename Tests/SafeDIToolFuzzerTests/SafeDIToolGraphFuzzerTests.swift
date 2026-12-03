@@ -5729,6 +5729,31 @@ struct SafeDIToolGraphFuzzerTests {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func differences_nameNeitherReason_whenALaidOutMockReadsAnotherChildsOverrideWherePlacesAreLeftOut() async throws {
+		let aspects = try await Self.aspectsOfT7sLaidOutMockWithDroppedField {
+			Self.replacing("__safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.t4 {", with: "__safeDI_entered.isLeftOut ? __safeDI_entered.configuration.t5 : __safeDI_entered.configuration.t4 {", in: $0)
+		}
+
+		#expect(aspects == [.mockCode])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func differences_nameNeitherReason_whenBothLaidOutMocksReadAChildsValueOtherThanTheHandedConfigurationsOverride() async throws {
+		// Both outcomes read the same value, which is no field of the configuration handed with the places entered, so the
+		// guarded read is not the override read only where the places entered are not left out.
+		let fileName = Self.mockFileName(of: "T7")
+		let differences = try await Self.differences(of: Self.lazyCycleWithTwoLeavesAndDefaultsFixture, under: Self.reversalOfTypeNames, editingOutcome: { files in
+			files[fileName] = Self.replacing("if let safeDIBuilder = __safeDI_entered.configuration.t4 {", with: "if let safeDIBuilder = __safeDI_entered.configuration.t5.t4 {", in: files[fileName])
+		}, editingRenamedOutcome: { files in
+			files[fileName] = Self.replacing("__safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.t4 {", with: "__safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.t5.t4 {", in: files[fileName])
+		})
+
+		#expect(differences.filter { $0.fileName == fileName }.map(\.aspect) == [.mockCode])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func differences_nameNeitherReason_whenALaidOutConstructionNoConfigurationReachesPassesOneDefaultTheFieldOfAnother() async throws {
 		let aspects = try await Self.aspectsOfT7sLaidOutMockWithDroppedField {
 			Self.replacing("theme: __safeDI_entered.configuration.theme, size: __safeDI_entered.configuration.size)", with: "theme: __safeDI_entered.configuration.size, size: __safeDI_entered.configuration.theme)", in: $0)
