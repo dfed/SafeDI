@@ -98,8 +98,9 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	/// takes a shape the world does not hold.
 	case fillHoldsPlace
 	/// A fill of the node's call is handed a seam's deferred parameter's memo where a `@Sendable` function is involved: the
-	/// fill's place is built by a `@Sendable` builder, its tree reads a `Sendable` wrapper of a label handed as a memo other
-	/// than the `@Sendable` memo it takes, or that memo's wrapper without the label's value, or its tree opens a `@Sendable` function while some memo of the call is a
+	/// fill's place is built by a `@Sendable` builder and the fill is handed a memo, its tree reads a `Sendable` wrapper of a
+	/// label handed as a memo other than the `@Sendable` memo it takes, or that memo's wrapper without the label's value, or
+	/// its place is built by a plain builder and its tree opens a `@Sendable` function while some memo of the call is a
 	/// `LazilyInstantiated`, which the tree binds by value there (`ScopeGenerator.fillDeferredLabelsReadInsideSendableFunction`)
 	/// and the world does not hold.
 	case fillHandedSendableMemo
