@@ -230,7 +230,6 @@ extension ScopeGenerator {
 			context: publicMockContext,
 		)
 	}
-
 }
 
 extension PublicMockPlan {
@@ -245,8 +244,7 @@ extension PublicMockPlan {
 	}
 }
 
-extension ScopeGenerator {
-}
+extension ScopeGenerator {}
 
 extension MockLowering {
 	/// The construction a public mock's configured `node`, whose children are `children`, builds its type with, which its

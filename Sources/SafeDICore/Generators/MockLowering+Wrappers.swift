@@ -156,5 +156,4 @@ extension MockLowering {
 	}
 }
 
-extension ScopeGenerator {
-}
+extension ScopeGenerator {}

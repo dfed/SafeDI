@@ -1610,8 +1610,7 @@ extension PublicMockCall {
 	}
 }
 
-extension ScopeGenerator.PublicMockTierOmission {
-}
+extension ScopeGenerator.PublicMockTierOmission {}
 
 extension ScopeGenerator {
 	/// A call of another module's public mock, in a mock tree, that the calling module's mock condition does not reach.

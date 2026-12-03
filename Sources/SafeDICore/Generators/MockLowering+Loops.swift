@@ -243,5 +243,4 @@ extension MockLowering.Walk {
 	}
 }
 
-extension ScopeGenerator {
-}
+extension ScopeGenerator {}

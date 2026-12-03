@@ -485,7 +485,6 @@ extension ScopeGenerator {
 		/// The `@Instantiated` dependencies of the mocked type itself that the mock cannot build.
 		let mockedTypeUncoveredProperties: Set<Property>
 	}
-
 }
 
 /// What the classification of a mock's parameters (`ScopeGenerator.mockRootParameters(instantiable:mockDefaults:treeNames:inputs:)`)

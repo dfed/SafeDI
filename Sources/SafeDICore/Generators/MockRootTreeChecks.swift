@@ -338,5 +338,4 @@ public struct MockRootTreeChecksComparison: Sendable {
 	public let cycleLabelFinding: (world: Bool?, tree: Bool)
 }
 
-extension ScopeGenerator {
-}
+extension ScopeGenerator {}

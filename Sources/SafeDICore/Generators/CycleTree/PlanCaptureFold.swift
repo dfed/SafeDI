@@ -306,5 +306,4 @@ enum PlanCaptureFold {
 	}
 }
 
-extension ScopeGenerator.NonSendableWrapperCapture {
-}
+extension ScopeGenerator.NonSendableWrapperCapture {}

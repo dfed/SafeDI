@@ -59,5 +59,4 @@ struct SeamShapingChild<Node: SeamShapingNode> {
 	let propertiesGeneratedLater: Set<Property>
 }
 
-extension ScopeGenerator: SeamShapingNode {
-}
+extension ScopeGenerator: SeamShapingNode {}

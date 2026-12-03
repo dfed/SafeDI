@@ -18,8 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-extension ScopeGenerator {
-}
+extension ScopeGenerator {}
 
 /// Stage D1's lowering of lane E's family: the calls of other modules' public mocks, their fills, override closures and
 /// optional builders.
