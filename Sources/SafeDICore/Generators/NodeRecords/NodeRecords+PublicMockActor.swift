@@ -65,12 +65,36 @@ extension NodeRecords {
 	/// where it is read in none: the topmost node above it built for an actor's argument whose parent is not, where that
 	/// node has a function of its own.
 	static func publicMockActorExtractionStart(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> DeclarationID? {
-		guard world.mockRootNames.publicMock != nil, declaration != world.rootDeclaration, isBuiltForPublicMockActorArgument(declaration, in: world) else { return nil }
+		guard world.mockRootNames.publicMock != nil, declaration != world.rootDeclaration else { return nil }
+		guard isBuiltForPublicMockActorArgument(declaration, in: world) else {
+			return publicMockSendableExtractionStart(of: declaration, in: world)
+		}
 		var start = declaration
 		while let parent = world.parents(of: start).first?.parent, parent != world.rootDeclaration, isBuiltForPublicMockActorArgument(parent, in: world) {
 			start = parent
 		}
 		return publicMockActorNodeHasFunction(start, in: world) ? start : nil
+	}
+
+	/// The node that starts the extraction a `@Sendable` function of a public mock's world reads `declaration`'s overrides
+	/// in, `declaration` itself included, or `nil` where none does: the outermost `@Sendable` node on its one path up from
+	/// it, where that node builds a child. As the walk writes it (`startsForSendableFunction` in `MockLowering+Walk.swift`),
+	/// the outermost `@Sendable` function starts an extraction, and a public mock's configurations are never `Sendable`, so
+	/// every function beneath it reads a local of each override its node reads, named and bound as an actor's argument's are.
+	/// A `@Sendable` node that builds no child reads the locals of its own configuration
+	/// (`publicMockSendableLocals(of:labeled:in:)`), named alike.
+	private static func publicMockSendableExtractionStart(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> DeclarationID? {
+		var start: DeclarationID?
+		var node = declaration
+		while node != world.rootDeclaration {
+			guard world.hasExactlyOneParent(node), let parent = world.parents(of: node).first?.parent else { return nil }
+			if isBuiltInSendableFunction(node, in: world) {
+				start = node
+			}
+			node = parent
+		}
+		guard let start, !world.edges(from: start).isEmpty else { return nil }
+		return start
 	}
 
 	/// Whether `declaration`, a node of an internal mock's world, starts an extraction of its own: its construction passes a
