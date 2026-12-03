@@ -299,6 +299,7 @@ extension ScopeGenerator {
 						configurationTypeNameByType: publicMockRoot.context.configurationTypeNameByType,
 						promotedProperties: walk.promotedProperties,
 						promotedParameterNames: walk.promotedParameterNames,
+						instancesReadThroughWrapperParameters: signature.instancesReadThroughWrapperParameters,
 					)
 				},
 			)
