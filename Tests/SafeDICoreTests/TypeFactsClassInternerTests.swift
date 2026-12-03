@@ -33,7 +33,7 @@ struct TypeFactsClassInternerTests {
 		let byValue = interner.id(ofValue: "session", hashed: &hashed)
 		let byClass = interner.id(ofClass: 7, global: 3, hashed: &hashed) { "session" }
 		#expect(byClass == byValue)
-		#expect(interner.values == ["session"])
+		#expect(Array(interner.values) == ["session"])
 		#expect(interner.existingID(ofClass: 7) == byValue)
 	}
 
@@ -44,8 +44,8 @@ struct TypeFactsClassInternerTests {
 		let byValue = interner.id(ofValue: "session", hashed: &hashed)
 		let byClass = interner.id(ofClass: 7, global: 3, hashed: &hashed) { "token" }
 		#expect(byClass != byValue)
-		#expect(interner.values == ["session", "token"])
-		#expect(interner.globalIDs == [-1, 3])
+		#expect(Array(interner.values) == ["session", "token"])
+		#expect(Array(interner.globalIDs) == [-1, 3])
 	}
 
 	@Test
@@ -56,7 +56,7 @@ struct TypeFactsClassInternerTests {
 		#expect(interner.existingID(ofClass: 7) == nil)
 		#expect(interner.existingID(ofClass: 7, hashed: &hashed) { "session" } == byValue)
 		#expect(interner.existingID(ofClass: 7) == byValue)
-		#expect(interner.values == ["session"])
+		#expect(Array(interner.values) == ["session"])
 	}
 
 	@Test
@@ -67,6 +67,6 @@ struct TypeFactsClassInternerTests {
 		_ = interner.id(ofValue: "session", hashed: &hashed)
 		#expect(interner.existingID(ofClass: 8, hashed: &hashed) { "token" } == nil)
 		#expect(interner.existingID(ofClass: 8) == nil)
-		#expect(interner.values == ["session"])
+		#expect(Array(interner.values) == ["session"])
 	}
 }

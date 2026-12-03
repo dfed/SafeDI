@@ -168,7 +168,7 @@ struct TypeFactsModuleReads: Sendable {
 	private(set) var labelRowsInReadOrder = TypeFactsSharedValues<[Int32]>()
 
 	/// The reads `reads` names, as text, in the order of their values: as the module describes a row of reads to a test.
-	static func descriptions(ofReads reads: [Int32], readValues: [Read], labelValues: [String]) -> [String] {
+	static func descriptions(ofReads reads: [Int32], readValues: [Read], labelValues: TypeFactsLayeredValues<String>) -> [String] {
 		reads.map { readValues[Int($0)] }.sorted { lhs, rhs in
 			guard lhs.channel == rhs.channel else { return lhs.channel.rawValue < rhs.channel.rawValue }
 			return (lhs.label < 0 ? "" : labelValues[Int(lhs.label)]) < (rhs.label < 0 ? "" : labelValues[Int(rhs.label)])

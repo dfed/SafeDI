@@ -85,7 +85,7 @@ extension TypeFactsGraph {
 	/// node. It reports each served node's row, as the module did when a later world folded it, and any other node's that
 	/// differs; and each served node's labels, which `labelRow(ofNode:)` reads from the module, beside those of the fold's
 	/// row, each once in read order.
-	static func compareServedReads(_ reads: TypeFactsWorldReads, with unserved: ReadsFromAbove, of graph: OrderedGraph<TypeFactsDeclaration>, readValues: [Read], labelValues: [String]) {
+	static func compareServedReads(_ reads: TypeFactsWorldReads, with unserved: ReadsFromAbove, of graph: OrderedGraph<TypeFactsDeclaration>, readValues: [Read], labelValues: TypeFactsLayeredValues<String>) {
 		guard let observer = TypeFactsModuleReadsObservation.observer else { return }
 		for index in graph.nodes.indices {
 			let held = reads.reads(of: index)

@@ -507,8 +507,8 @@ struct TypeFactsGraph: Sendable {
 			passUps = passUpColumns.passUps
 			self.fillHandedMemos = fillHandedMemos
 			owedFactsByNode = TypeFactsGraph.owedFacts(of: graph, forMockGeneration: forMockGeneration, refusedFillDeclarations: refusedFillDeclarations)
-			moduleNames = ids.modules.values
-			declarationLocations = ids.locations.values
+			moduleNames = Array(ids.modules.values)
+			declarationLocations = Array(ids.locations.values)
 			let reads = TypeFactsWorldReads(
 				fold: ReadsFromAbove(graph: graph, own: readColumns.own, hidden: readColumns.hidden, hiddenAtEdge: readColumns.hiddenAtEdge, madeAgain: madeAgain, served: served),
 				served: served,
@@ -1052,7 +1052,7 @@ struct TypeFactsGraph: Sendable {
 				if let extendedPropertyFacts, let labelIDsByText {
 					fields.propertyFacts = extendedPropertyFacts
 					fields.propertyTable = ids.publishedProperties()
-					fields.labelTexts = TypeFactsSharedValues(labelValues)
+					fields.labelTexts = TypeFactsSharedValues(Array(labelValues))
 					fields.labelIDsByText = labelIDsByText
 				}
 				fields.variants = TypeFactsVariants(roundOf: TypeFactsVariants.Worklist(tracksOffered: true, rootSources: []))
@@ -1470,8 +1470,8 @@ struct TypeFactsGraph: Sendable {
 		graph: OrderedGraph<TypeFactsDeclaration>,
 		edgeIsFill: [Bool],
 		readTable: TypeFactsSharedValues<Read>,
-		labels: [String],
-		properties: [Property],
+		labels: TypeFactsLayeredValues<String>,
+		properties: TypeFactsLayeredValues<Property>,
 		onlyIfAvailableReceivesByLabel: [[Int32: [Int32]]],
 		readRows: ReadAndLabelColumns,
 	) -> ((_ variant: Int, _ edgeIndex: Int, _ position: Int) -> TypeFactsOutcomes.Input.SourcePin)? {
@@ -2102,7 +2102,7 @@ struct TypeFactsGraph: Sendable {
 		/// The module's first position of each label in each run of a call's fill fields, by where the run starts.
 		private let firstFieldPositionByLabelByRunStart: [Int32: [String: Int32]]
 		/// The world's label texts and properties when the table is made, which name every fill field and every read's label.
-		private let fillFieldLabelTexts: [String]
+		private let fillFieldLabelTexts: TypeFactsLayeredValues<String>
 		private let fillFieldPropertyTable: TypeFactsSharedValues<Property>
 
 		/// The first field labeled `label` among a fill's `fields`, with its property and the world's ID of it.

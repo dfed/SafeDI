@@ -899,7 +899,8 @@ extension DependencyTreeGenerator {
 		let declaredTypeNames = namesOfTypesDeclaredAtFileScope(instantiables: Array(instantiables.values), plainTypeDeclarations: plainTypeDeclarations)
 		// The declarations of this map are given the interner before any of its scopes is frozen, as the generator's own
 		// are: a seam module's view, or the callers', can hold declarations the generator's map does not.
-		internerSpace.internDeclarations(of: declarationsInInterningOrder(of: instantiables))
+		let declarationsInInterningOrder = declarationsInInterningOrder(of: instantiables)
+		internerSpace.internDeclarations(of: declarationsInInterningOrder)
 		// The base of every pass's table: the seam world of every declaration, in which every seam is built and none is
 		// called. A record of a type that is no seam depends on the declarations alone, so every pass reads it from here; a
 		// pass overlays the records of the seams it calls (`FrozenScopeMap.overlaying`).
@@ -996,6 +997,7 @@ extension DependencyTreeGenerator {
 			proof: proof,
 			declaredTypeNames: declaredTypeNames,
 			keepsFirstPassTrees: keepsFirstPassTrees,
+			passTables: TypeFactsModuleTables.seamPassBase(of: declarationsInInterningOrder),
 			ownRootLayout: ownRootLayout,
 			seamsReachingThemselves: seamComponents.seamsReachingThemselves,
 		)
@@ -1118,6 +1120,9 @@ extension DependencyTreeGenerator {
 		let proof: TypeAccessProof
 		let declaredTypeNames: DeclaredTypeNames
 		let keepsFirstPassTrees: Bool
+		/// The module's tables, seeded once with the properties its instantiables name and their facts, which every pass
+		/// world starts from and reads without copying (`TypeFactsModuleTables.seamPassBase(of:)`).
+		let passTables: TypeFactsModuleTables
 		let ownRootLayout: OwnSeamRootLayoutInPass?
 		let seamsReachingThemselves: Set<TypeDescription>
 
@@ -1162,6 +1167,7 @@ extension DependencyTreeGenerator {
 		let proof = context.proof
 		let declaredTypeNames = context.declaredTypeNames
 		let keepsFirstPassTrees = context.keepsFirstPassTrees
+		let passTables = context.passTables
 		let seamsReachingThemselves = context.seamsReachingThemselves
 		let internerSpace = baseFrozenScopeMap.space
 		var knownSeamRoots = input.knownSeamRoots
@@ -1281,6 +1287,7 @@ extension DependencyTreeGenerator {
 								ownScopeEnums: ownScopeEnums,
 								generatesPlainInitializers: seams.generatesPlainDependencyTreeInitializers,
 								declaredTypeNames: declaredTypeNames,
+								passTables: passTables,
 								holdsWorld: holdsWorld,
 							)
 						}
@@ -2123,6 +2130,7 @@ extension DependencyTreeGenerator {
 		ownScopeEnums: [SeamSignature.ScopeEnum.Key: SeamSignature.ScopeEnum],
 		generatesPlainInitializers: Bool,
 		declaredTypeNames: DeclaredTypeNames,
+		passTables: TypeFactsModuleTables,
 		holdsWorld: Bool,
 	) -> (signature: Result<ScopeGenerator.SeamRoot?, any Error>, heldWorld: HeldSeamRootWorld?) {
 		let (table, record) = world.frozenScopeMap.freezing(rootScope: rootScope)
@@ -2130,6 +2138,7 @@ extension DependencyTreeGenerator {
 		// The world is built with no root declarations, as the signature reads it; where it is held, with what its answers
 		// are made from, so that the settled pass answers it again for the layout (`HeldSeamRootWorld`).
 		var recordFacts = TypeFactsRecordFacts.ByRecord()
+		recordFacts.tables = passTables
 		var inputs = TypeFactsGraph.SeedInputs()
 		let walk = TypeFactsWalk(root: constructionScope, recordFacts: &recordFacts)
 		let graph = TypeFactsGraph(walk: walk, forMockGeneration: false, mockRootNames: MockRootNames(), seeds: nil, rootDeclarations: [], recordFacts: &recordFacts, seedInputs: &inputs)

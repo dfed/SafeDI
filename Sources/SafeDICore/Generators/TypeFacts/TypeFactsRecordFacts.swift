@@ -344,7 +344,7 @@ struct TypeFactsWorldIDs: Sendable {
 
 	/// The text of each label of the tables, by ID, which holds the world's own: for the world's build alone, which keeps
 	/// no reference to it (`TypeFactsModuleTables.publishedLabelTexts()` gives the texts a world keeps).
-	var labelValues: [String] {
+	var labelValues: TypeFactsLayeredValues<String> {
 		tables.labels.values
 	}
 
@@ -476,7 +476,7 @@ struct TypeFactsWorldIDs: Sendable {
 	}
 
 	/// Each property of the tables, by ID, which holds the world's own: for the world's build alone, as `labelValues` is.
-	var propertyValues: [Property] {
+	var propertyValues: TypeFactsLayeredValues<Property> {
 		tables.properties.values
 	}
 
@@ -527,12 +527,23 @@ struct TypeFactsWorldIDs: Sendable {
 
 /// A world's dense IDs of one kind of value, keyed by the class ID the generator gives each value, in the order the
 /// graph's build first gives each, with the generator's ID of the first value of each, or -1 for one given by value.
+///
+/// The interner may read a base the module froze before its worlds were built (`frozenAsBase()`): the base's IDs come
+/// first, every world reads them without copying them, and a world adds its own after them. Nothing here is a reference
+/// a world shares but the base's storage, which no world changes.
 struct TypeFactsClassInterner<Value: Hashable & Sendable>: Sendable {
 	mutating func id(ofClass classID: Int32, global: Int32, hashed: inout Int, _ value: () -> Value) -> Int32 {
-		if let id = idByClass[classID] {
+		if let id = existingID(ofClass: classID) {
 			return id
 		}
 		let value = value()
+		if !base.values.isEmpty {
+			hashed += 1
+			if let id = base.idByValue[value] {
+				idByClass[classID] = id
+				return id
+			}
+		}
 		if idByValue != nil {
 			hashed += 1
 			if let id = idByValue?[value] {
@@ -540,22 +551,22 @@ struct TypeFactsClassInterner<Value: Hashable & Sendable>: Sendable {
 				return id
 			}
 		}
-		let id = Int32(values.count)
+		let id = Int32(base.values.count + values.own.count)
 		idByClass[classID] = id
 		idByValue?[value] = id
-		values.append(value)
-		globalIDs.append(global)
+		values.own.append(value)
+		globalIDs.own.append(global)
 		return id
 	}
 
 	func existingID(ofClass classID: Int32) -> Int32? {
-		idByClass[classID]
+		base.idByClass[classID] ?? idByClass[classID]
 	}
 
 	/// The ID of the value of class `classID`, when the world has given it one, by class or by value: a value given its ID
 	/// by value is found by value, and its class then remembered.
 	mutating func existingID(ofClass classID: Int32, hashed: inout Int, _ value: () -> Value) -> Int32? {
-		if let id = idByClass[classID] {
+		if let id = existingID(ofClass: classID) {
 			return id
 		}
 		guard !values.isEmpty, let id = existingID(ofValue: value(), hashed: &hashed) else { return nil }
@@ -567,29 +578,89 @@ struct TypeFactsClassInterner<Value: Hashable & Sendable>: Sendable {
 		if let id = existingID(ofValue: value, hashed: &hashed) {
 			return id
 		}
-		let id = Int32(values.count)
+		let id = Int32(base.values.count + values.own.count)
 		idByValue?[value] = id
-		values.append(value)
-		globalIDs.append(-1)
+		values.own.append(value)
+		globalIDs.own.append(-1)
 		return id
 	}
 
 	mutating func existingID(ofValue value: Value, hashed: inout Int) -> Int32? {
+		if !base.values.isEmpty {
+			hashed += 1
+			if let id = base.idByValue[value] {
+				return id
+			}
+		}
 		if idByValue == nil {
 			var idByValue = [Value: Int32]()
-			for (id, value) in values.enumerated() {
-				idByValue[value] = Int32(id)
+			for (offset, value) in values.own.enumerated() {
+				idByValue[value] = Int32(base.values.count + offset)
 			}
-			hashed += values.count
+			hashed += values.own.count
 			self.idByValue = idByValue
 		}
 		hashed += 1
 		return idByValue?[value]
 	}
 
-	private(set) var values = [Value]()
-	private(set) var globalIDs = [Int32]()
+	/// The same IDs as a base every copy reads without copying it, with every value's lookup by value made once here, so
+	/// that no world that reads the base hashes its values again.
+	func frozenAsBase() -> Self {
+		var idByValue = base.idByValue
+		var idByClass = base.idByClass
+		var values = base.values
+		var globalIDs = base.globalIDs
+		for (offset, value) in self.values.own.enumerated() {
+			let id = Int32(values.count)
+			idByValue[value] = id
+			values.append(value)
+			globalIDs.append(self.globalIDs.own[offset])
+		}
+		idByClass.merge(self.idByClass) { base, _ in base }
+		var frozen = Self()
+		frozen.base = Base(values: values, globalIDs: globalIDs, idByClass: idByClass, idByValue: idByValue)
+		frozen.values = TypeFactsLayeredValues(base: values)
+		frozen.globalIDs = TypeFactsLayeredValues(base: globalIDs)
+		return frozen
+	}
+
+	private(set) var values = TypeFactsLayeredValues<Value>(base: [])
+	private(set) var globalIDs = TypeFactsLayeredValues<Int32>(base: [])
+	private var base = Base(values: [], globalIDs: [], idByClass: [:], idByValue: [:])
+	/// The IDs of values this copy gave by class, and those of the base's values it first met by class.
 	private var idByClass = [Int32: Int32]()
-	/// Built on the first lookup by value, and kept up to date after it.
+	/// Built on the first lookup by value of a value the base lacks, and kept up to date after it.
 	private var idByValue: [Value: Int32]?
+
+	/// The values a module froze (`frozenAsBase()`), which no copy changes.
+	private struct Base: Sendable {
+		let values: [Value]
+		let globalIDs: [Int32]
+		let idByClass: [Int32: Int32]
+		let idByValue: [Value: Int32]
+	}
+}
+
+/// The values of an interner that reads a base (`TypeFactsClassInterner.frozenAsBase()`): the base's, which every copy
+/// shares, then the copy's own.
+struct TypeFactsLayeredValues<Value: Sendable>: RandomAccessCollection, Sendable {
+	init(base: [Value]) {
+		self.base = base
+	}
+
+	var startIndex: Int {
+		0
+	}
+
+	var endIndex: Int {
+		base.count + own.count
+	}
+
+	subscript(position: Int) -> Value {
+		position < base.count ? base[position] : own[position - base.count]
+	}
+
+	fileprivate var own = [Value]()
+	private let base: [Value]
 }

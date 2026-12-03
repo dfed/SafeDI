@@ -55,7 +55,7 @@ extension TypeFactsGraph {
 		onlyIfAvailable: BitRows,
 		onlyIfAvailableUnwrappedIncludingRequired: BitRows,
 		ownOnlyIfAvailableReceives: [[OwnOnlyIfAvailableReceive]],
-		properties: [Property],
+		properties: TypeFactsLayeredValues<Property>,
 		unwrapped: TypeFactsSharedValues<Int32>,
 		hiddenExactly: (_ node: Int, _ insert: (Int32) -> Void) -> Void,
 		hiddenUnwrapped: (_ node: Int, _ insert: (Int32) -> Void) -> Void,

@@ -49,6 +49,42 @@ struct TypeFactsModuleTables: Sendable {
 		return ids
 	}
 
+	/// Tables holding every property `instantiables` declare, receive or fulfill an alias with, and the facts of each,
+	/// frozen as a base (`frozenAsBase()`), which the seam signature passes' worlds start from: built on tasks of their
+	/// own, they hand no tables on, so each would otherwise make the facts of every property it reads. The properties are
+	/// given IDs in the order of `instantiables`, the interning order (`declarationsInInterningOrder(of:)`), and then of
+	/// their dependencies, so the base is the same on every run; a declaration listed again gives no property again.
+	static func seamPassBase(of instantiables: [Instantiable]) -> Self {
+		var tables = Self()
+		var hashed = 0
+		for instantiable in instantiables {
+			for dependency in instantiable.dependencies {
+				_ = tables.properties.id(ofValue: dependency.property, hashed: &hashed)
+				switch dependency.source {
+				case let .aliased(fulfillingProperty, _, _):
+					_ = tables.properties.id(ofValue: fulfillingProperty, hashed: &hashed)
+				case .instantiated, .received, .forwarded:
+					break
+				}
+			}
+		}
+		_ = tables.publishedPropertyFacts(hashed: &hashed)
+		_ = tables.publishedLabelTexts()
+		_ = tables.publishedProperties()
+		return tables.frozenAsBase()
+	}
+
+	/// The tables as a base every world built from a copy reads without copying it (`TypeFactsClassInterner.frozenAsBase()`):
+	/// a module seeds them once, before worlds that cannot hand their tables on are built on tasks of their own, so that
+	/// no such world makes the facts of a property the module already made.
+	func frozenAsBase() -> Self {
+		var frozen = self
+		frozen.labels = labels.frozenAsBase()
+		frozen.types = types.frozenAsBase()
+		frozen.properties = properties.frozenAsBase()
+		return frozen
+	}
+
 	/// The text of each label the tables hold, published as each world is built.
 	mutating func publishedLabelTexts() -> TypeFactsSharedValues<String> {
 		labelTexts.append(contentsOf: labels.values[labelTexts.count...])
@@ -157,7 +193,7 @@ struct TypeFactsSharedValues<Value: Sendable>: RandomAccessCollection, Sendable 
 	}
 
 	/// Appends `values` as one run, unless there are none.
-	mutating func append(contentsOf values: ArraySlice<Value>) {
+	mutating func append(contentsOf values: some Collection<Value>) {
 		guard !values.isEmpty else { return }
 		runs.append(Run(values: Array(values)))
 		runStarts.append(endIndex)

@@ -121,7 +121,7 @@ extension TypeFactsGraph {
 	///   - seedVariants: The variant each seed is, in the order of `seeds`.
 	///   - statements: The statements offered so far, by entry, which this extends: a round's seeds name the statements
 	///     the seeds of the rounds before them named by the same IDs.
-	static func seedOutcomes(of seeds: some Collection<Seed>, seedVariants: some Collection<Int32>, statements: inout TypeFactsInterner<Seed.Entry>, variants: TypeFactsVariants, readTable: TypeFactsSharedValues<Read>, labels: [String], readRow: (_ node: Int) -> ArraySlice<Int32>) -> [(variant: Int32, outcomes: [TypeFactsOutcomes.Outcome])] {
+	static func seedOutcomes(of seeds: some Collection<Seed>, seedVariants: some Collection<Int32>, statements: inout TypeFactsInterner<Seed.Entry>, variants: TypeFactsVariants, readTable: TypeFactsSharedValues<Read>, labels: TypeFactsLayeredValues<String>, readRow: (_ node: Int) -> ArraySlice<Int32>) -> [(variant: Int32, outcomes: [TypeFactsOutcomes.Outcome])] {
 		zip(seeds, seedVariants).map { seed, variant in
 			var offeredByRead = [Seed.Read: (entry: Seed.Entry, outcome: Seed.Outcome)]()
 			for (entry, outcome) in zip(seed.keys, seed.outcomes) {
