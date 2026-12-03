@@ -208,6 +208,14 @@ struct MockProgramComparisonTests {
 	}
 
 	@Test
+	func compare_isEqual_whenOneTextGuardsTheSameDeclarationTwice() {
+		// The walk guards the declaration again where it builds the place a second time; the records guard it once.
+		let guardLine = "            _ = S6_OverriddenDetail.__safeDI_S6_OverriddenDetail_mock_2D5FDF86027E0A43.self // If this line does not compile, add the SafeDI plugin to the target that declares S6_OverriddenDetail.\n"
+		let walk = Self.edited(Self.handedPlacesWalk, replacing: guardLine, with: guardLine + guardLine)
+		#expect(MockProgramComparison.compare(records: (Self.handedPlacesRecords, []), walk: (walk, [])) == .equal)
+	}
+
+	@Test
 	func compare_isDifferent_whenOneTextGuardsAnotherDeclaration() {
 		// The guard line names the type the walk's module must have generated; one that names another is compared as text.
 		let walk = Self.edited(Self.handedPlacesWalk, replacing: "__safeDI_S6_OverriddenDetail_mock_2D5FDF86027E0A43.self", with: "__safeDI_S6_OverriddenDetail_mock_0000000000000000.self")
