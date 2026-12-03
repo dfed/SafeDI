@@ -298,6 +298,17 @@ extension DependencyTreeGenerator {
 						recordFacts: &moduleRecordFacts,
 					) {
 					case let .leftUnbuilt(unbuilt):
+						// A public mock takes a value its tree receives lazily as the wrapper, whose instance a type that receives the
+						// value by value reads (`ScopeGenerator.instancesReadThroughPublicMockWrapperParameters(of:receivedProperties:)`):
+						// the world was asked for its captures before those wrappers were known, so it is asked again with them, and a
+						// root whose world then finds one keeps its tree, whose walk reports it.
+						guard !Self.publicMockWorldFindsCaptureOfWrapperParameter(of: unbuilt, promoted: promoted, flatParameterMockDefaults: flatParameterMockDefaults, worldAnswersFold: &worldAnswersFold) else {
+							MockRootTreeSkipObservation.observer?(MockRootTreeSkipReport(root: instantiable.concreteInstantiable.asSource, outcome: UnbuiltMockRoot.Refusal.treeCheck.rawValue))
+							if recordsTreeRootRefusals {
+								treeRootRefusals[instantiable.concreteInstantiable] = .treeCheck
+							}
+							break
+						}
 						// A public mock left unbuilt reads its findings and the plan its module stores from its world, as a root that
 						// keeps its tree reads them from its tree below.
 						if instantiable.generateMock == .public, let publicMockContext {
@@ -1490,6 +1501,20 @@ extension DependencyTreeGenerator {
 			flatParameterMockDefaults: flatParameterMockDefaults(in: typeDescriptionToScopeMap, emittingModule: mockEmittingModule),
 			handWrittenMockLocationsByConcreteType: handWrittenMockLocationsByConcreteType,
 		)
+	}
+
+	/// Whether `unbuilt`, a public mock's root left unbuilt from `promoted`, whose scopes asked its world for its `Sendable`
+	/// captures (`MockRootTreeChecks.asksWorldForSendableCaptures`), takes a wrapper whose instance its tree reads by value
+	/// (`ScopeGenerator.instancesReadThroughPublicMockWrapperParameters(of:receivedProperties:)`), and its world, asked again
+	/// with those wrappers, finds a capture. The tree declares such a wrapper above its root, where a `@Sendable` function
+	/// that reads its instance captures it, as the tree's own build does once it knows them
+	/// (`createMockRootScopeGenerator`).
+	static func publicMockWorldFindsCaptureOfWrapperParameter(of unbuilt: UnbuiltMockRoot, promoted: PromotedMockRoot, flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault], worldAnswersFold: inout TypeFactsWorldAnswersFold) -> Bool {
+		guard promoted.instantiable.generateMock == .public, promoted.scopeTreeChecks.asksWorldForSendableCaptures else { return false }
+		let parameters = ScopeGenerator.mockRootParameters(instantiable: promoted.instantiable, mockDefaults: flatParameterMockDefaults, treeNames: unbuilt.treeNames.names, inputs: unbuilt.inputs)
+		let instances = ScopeGenerator.instancesReadThroughPublicMockWrapperParameters(of: parameters, receivedProperties: unbuilt.inputs.receivedProperties)
+		guard !instances.isEmpty else { return false }
+		return worldAnswersCountingQuestions(of: promoted, boundProperties: promoted.allReceived, instancesReadThroughWrapperParameters: instances, fold: &worldAnswersFold)?.findsSendableCapture == true
 	}
 
 	/// `worldAnswers(of:boundProperties:instancesReadThroughWrapperParameters:fold:)`, counting each question the root's
