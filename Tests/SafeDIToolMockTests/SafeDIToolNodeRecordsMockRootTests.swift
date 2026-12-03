@@ -1935,6 +1935,70 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_findsNodesReadingExtractionsLocalsInWorkLinearInChain_whenSendableAutoclosureNodeBuildsChain() async throws {
+		// `Leaf` starts the extraction and builds a chain of configured constants, each of which reads its locals: the pass
+		// that finds them visits each link once, so doubling the chain doubles its work.
+		var visits = [Int]()
+		for chainLength in [16, 32] {
+			var fixture = [
+				"""
+				@Instantiable(generateMock: true)
+				public struct Root: Instantiable {
+				    public init(leaf: Leaf) {
+				        self.leaf = leaf
+				    }
+
+				    @Instantiated let leaf: Leaf
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Leaf: Instantiable, Sendable {
+				    public init(link0: Link0, tag: @autoclosure @escaping @Sendable () -> String = "tag") {
+				        self.link0 = link0
+				        self.tag = tag
+				    }
+
+				    @Instantiated let link0: Link0
+				    let tag: @Sendable () -> String
+				}
+				""",
+			]
+			for link in 0..<chainLength {
+				let child = link + 1 < chainLength ? "link\(link + 1): Link\(link + 1), " : ""
+				let childAssignment = link + 1 < chainLength ? "self.link\(link + 1) = link\(link + 1)\n        " : ""
+				let childProperty = link + 1 < chainLength ? "@Instantiated let link\(link + 1): Link\(link + 1)\n    " : ""
+				fixture.append("""
+				@Instantiable
+				public final class Link\(link): Instantiable, Sendable {
+				    public init(\(child)count: Int = 1) {
+				        \(childAssignment)self.count = count
+				    }
+
+				    \(childProperty)let count: Int
+				}
+				""")
+			}
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			let (_, reports) = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [fixture] in
+				try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+					try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+				}
+			}
+			continuation.finish()
+			var visitCount = 0
+			for await work in stream where work.step == .findingSendableAutoclosureExtractionNodes {
+				visitCount += work.elementCount
+			}
+			visits.append(visitCount)
+			#expect(reports.filter { $0.root == "Root" }.map(\.isLaidOutFromNodeRecords) == [true])
+		}
+		#expect(visits[0] > 0, "\(visits)")
+		#expect(visits[1] == 2 * visits[0], "\(visits)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_readsLocalsOfNodesBeneathSendableAutoclosureNode_whenChildTakingSendableAutoclosureDefaultBuildsChildOfItsOwn() async throws {
 		let fixture = [
 			"""
