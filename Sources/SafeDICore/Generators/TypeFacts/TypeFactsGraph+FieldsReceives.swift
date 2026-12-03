@@ -254,7 +254,7 @@ extension TypeFactsGraph {
 				if fillsOfCall.isPublicMockCall {
 					fillStructBindingIDsByEdge.merge(fillsOfCall.publicMockCallBindingIDsByEdge()) { bindingIDs, _ in bindingIDs }
 				} else {
-					let (bindingsByEdge, memoByLabelByEdge) = fillsOfCall.structBindings(dispatchers: recordFactsByRecord.callDispatchers(of: fillsOfCall.scope).dispatchers, receivedByFillTarget: { edge in
+					let (bindingsByEdge, memoByLabelByEdge) = fillsOfCall.structBindings(receivedByFillTarget: { edge in
 						Set(received.columns(inRow: Int(graph.edgeTargets[Int(edge)])).map { propertyValues[Int($0)] })
 					})
 					fillStructBindingsByEdge.merge(bindingsByEdge) { bindings, _ in bindings }

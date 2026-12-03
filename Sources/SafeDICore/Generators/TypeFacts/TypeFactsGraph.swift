@@ -3477,9 +3477,12 @@ enum TypeFactsFillRefusal: String, CaseIterable, Sendable {
 /// each fill binds from its site's scope struct (`ScopeGenerator.structBindings(ofFillOf:passedByPublicMockCall:labelsSomeInnerRouteLacks:handedMemoByLabel:)`).
 /// Held only while the graph is built.
 struct FillsOfCall {
-	init(scope: ConstructionScope, fillEdges: [(edge: Int32, hole: SeamSignature.Hole)]) {
+	/// `dispatchers` are the call's, as the walk's store of record facts made them once for its record
+	/// (`TypeFactsRecordFacts.ByRecord.callDispatchers(of:)`).
+	init(scope: ConstructionScope, fillEdges: [(edge: Int32, hole: SeamSignature.Hole)], dispatchers: [ScopeGenerator.FillDispatcher]) {
 		self.scope = scope
 		self.fillEdges = fillEdges
+		self.dispatchers = dispatchers
 		isPublicMockCall = scope.publicMockCall != nil
 		calledBuilders = scope.calledBuilders
 		caseFieldsByCaseKey = scope.caseFieldsByCaseKey
@@ -3499,8 +3502,7 @@ struct FillsOfCall {
 
 	/// What each fill edge's fill binds from its site's scope struct, and the memo it takes of each label some route hands
 	/// it one of, by the edge's position: `receivedByFillTarget` gives what the subtree of an edge's target reads from above
-	/// it, along the edges that are no fills, and `dispatchers` are the call's, as the store of record facts made them once
-	/// for its record (`TypeFactsRecordFacts.ByRecord.callDispatchers(of:)`).
+	/// it, along the edges that are no fills; the call's dispatchers are those the walk's store made for its record.
 	///
 	/// Where some route hands a fill a memo, the fill binds the memo's forms of its label in place of the place's field
 	/// (`ScopeGenerator.FillDispatcher.memosHanded(toFills:ofPublicMockCall:labelsReadOnlyAsPlaceField:readingSendableWrapper:among:)`,
@@ -3519,7 +3521,7 @@ struct FillsOfCall {
 	///
 	/// A call of another module's public mock hands its fills no memo, so each fill binds what its place's fields give it,
 	/// which the call's record decides alone (`publicMockCallBindingIDsByEdge()`): this is asked only of a seam's call.
-	func structBindings(dispatchers: [ScopeGenerator.FillDispatcher], receivedByFillTarget: (_ edge: Int32) -> Set<Property>) -> (bindingsByEdge: [Int32: ScopeGenerator.FillStructBindings], handedMemoByLabelByEdge: [Int32: [String: ScopeGenerator.FillDispatcher.HandedMemo]]) {
+	func structBindings(receivedByFillTarget: (_ edge: Int32) -> Set<Property>) -> (bindingsByEdge: [Int32: ScopeGenerator.FillStructBindings], handedMemoByLabelByEdge: [Int32: [String: ScopeGenerator.FillDispatcher.HandedMemo]]) {
 		var handedMemosByKey = [String: ScopeGenerator.FillDispatcher.HandedMemos]()
 		var emittedFills = [(fill: ScopeGenerator.FillDispatcher.EmittedFill, edge: Int32, placeFields: [SeamSignature.Hole.Field])]()
 		// The labels the one fill of each case nested by type reads of the caller's scope on a route no level of which
@@ -3602,6 +3604,7 @@ struct FillsOfCall {
 	private let fillEdges: [(edge: Int32, hole: SeamSignature.Hole)]
 	let isPublicMockCall: Bool
 	private let calledBuilders: CalledBuilders?
+	private let dispatchers: [ScopeGenerator.FillDispatcher]
 	/// See `ScopeRecord.caseFieldsByCaseKey`.
 	private let caseFieldsByCaseKey: [String: ScopeGenerator.CaseFields]
 	/// See `ScopeRecord.labelsSomeInnerRouteLacksBySite`.
@@ -3705,8 +3708,9 @@ struct TypeFactsWalk {
 			}
 			if !fillEdges.isEmpty {
 				fillHoles += fillEdges
-				fillsOfCalls.append(FillsOfCall(scope: declaration.scope, fillEdges: fillEdges))
-				sendabilityCalls.append(TypeFactsGraph.sendabilityCall(at: nodeIndex, fillEdges: fillEdges, fillKeyTexts: recordFacts.facts(of: declaration.scope).fillKeyTexts, dispatchers: recordFacts.callDispatchers(of: declaration.scope).sendabilityDispatchers, keys: &fillKeys))
+				let callDispatchers = recordFacts.callDispatchers(of: declaration.scope)
+				fillsOfCalls.append(FillsOfCall(scope: declaration.scope, fillEdges: fillEdges, dispatchers: callDispatchers.dispatchers))
+				sendabilityCalls.append(TypeFactsGraph.sendabilityCall(at: nodeIndex, fillEdges: fillEdges, fillKeyTexts: recordFacts.facts(of: declaration.scope).fillKeyTexts, dispatchers: callDispatchers.sendabilityDispatchers, keys: &fillKeys))
 			}
 			return edges.map(\.target)
 		}

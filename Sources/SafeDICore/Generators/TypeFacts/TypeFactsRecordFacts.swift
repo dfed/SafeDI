@@ -174,7 +174,7 @@ struct TypeFactsRecordFacts {
 		/// The dispatchers of the call `scope`'s record makes (`TypeFactsFillSendability.callDispatchers(of:)`), with what
 		/// decides its fills' sendability of them (`TypeFactsFillSendability.recordDispatchers(of:)`), made the first time a
 		/// walk reaches the record, as its facts are: one entry per call record, which the fill sendability and what a seam
-		/// call's fills bind (`FillsOfCall.structBindings(dispatchers:receivedByFillTarget:)`) each read, where each made the
+		/// call's fills bind (`FillsOfCall.structBindings(receivedByFillTarget:)`) each read, where each made the
 		/// dispatchers again. `frozen()` leaves them out: a lowering task's store makes those of the calls its world reaches,
 		/// which the serial phase's worlds already decided. The mock worlds' top graphs, built in tasks of their own, read
 		/// them frozen (`frozenWithFillSendabilityDispatchers()`).

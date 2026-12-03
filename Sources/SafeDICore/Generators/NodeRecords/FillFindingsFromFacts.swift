@@ -263,7 +263,7 @@ enum FillFindingsFromFacts {
 		}
 		// The inputs of the memos a route hands a fill that the tree finds on the pass before, found here from what each fill's
 		// tree receives, the rule run again with each, as the per-type facts find them
-		// (`FillsOfCall.structBindings(dispatchers:receivedByFillTarget:)`): the labels a fill's tree reads only as the place's field, of
+		// (`FillsOfCall.structBindings(receivedByFillTarget:)`): the labels a fill's tree reads only as the place's field, of
 		// which it is handed no memo, and then the `SendableLazilyInstantiated` a fill's tree reads beside a label it is handed
 		// a memo of, which that wrapper takes as the memo.
 		var madeFills = callFills(leavingOut: [:], readingSendableWrapper: [:])
