@@ -270,7 +270,7 @@ extension TypeKeyLayout {
 			let argumentValuesAsRead: (Set<Int>) -> [String]? = { positions in
 				self.spelledArgumentValues(representative.arguments, replacedAt: representative.argumentValues.filter { !positions.contains($0.key) }, inClass: owner, before: end, sourceAtMember: { member, position in self.bodies[member].record?.arguments[position].source })
 			}
-			guard let construction = spelledConstruction(of: representative, call: value.spelled, argumentValues: argumentValues, argumentValuesAsRead: argumentValuesAsRead, inClass: owner, before: end) else { return nil }
+			guard let construction = spelledConstruction(of: representative, call: value.spelled, argumentValues: argumentValues, argumentValuesAsRead: argumentValuesAsRead, erasingKeptCallTo: functionReturnType, inClass: owner, before: end) else { return nil }
 			value = .spelledConstruction(construction)
 		}
 		var builderBody = BuilderBody(statements: body)
@@ -372,7 +372,7 @@ extension TypeKeyLayout {
 			let call = Expression.construction(record.target, arguments: arguments).erased(to: record.property.typeDescription.unwrapped, where: record.isErased).spelled
 			// A closure called with an argument as the place reads it belongs to a place built in a function, which binds
 			// that argument; one of a place built in line is not spelled, so its body is not laid out.
-			guard let value = spelledConstruction(of: record, call: call, argumentValues: argumentValues, argumentValuesAsRead: { _ in nil }, inClass: owner, before: index) else { return nil }
+			guard let value = spelledConstruction(of: record, call: call, argumentValues: argumentValues, argumentValuesAsRead: { _ in nil }, erasingKeptCallTo: record.property.typeDescription.unwrapped, inClass: owner, before: index) else { return nil }
 			let leadingLine = record.target.leadingLine.map { "\($0)\n" } ?? ""
 			return "\(leadingLine)\(declaration.spelled) = \(value)\(record.lineEnd)"
 		case let .built(child):
@@ -458,7 +458,7 @@ extension TypeKeyLayout {
 		if !record.alternatives.isEmpty {
 			// A closure the call tries first is called with the call's arguments, but those the alternative makes of the
 			// others. No call written where its place is holds a closure called with an argument as read.
-			guard let construction = spelledConstruction(of: record, call: value.spelled, argumentValues: argumentValues, argumentValuesAsRead: { _ in nil }, inClass: owner, before: index) else { return nil }
+			guard let construction = spelledConstruction(of: record, call: value.spelled, argumentValues: argumentValues, argumentValuesAsRead: { _ in nil }, erasingKeptCallTo: record.returnsPropertyType ? returnType : nil, inClass: owner, before: index) else { return nil }
 			value = .spelledConstruction(construction)
 		}
 		let function = SafeDICore.Statement.function(BuilderNode(

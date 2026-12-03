@@ -119,16 +119,16 @@ struct SafeDIToolMockRootCycleSubtreeTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_x() -> X {
-		            func __safeDI_mid() -> Mid {
-		                let x = if let safeDIBuilder = safeDIOverrides.x.mid.x { safeDIBuilder() } else { OtherX() }
-		                let leaf = if let safeDIBuilder = safeDIOverrides.x.mid.leaf { safeDIBuilder(x) } else { Leaf(x: x) }
-		                return if let safeDIBuilder = safeDIOverrides.x.mid.safeDIBuilder { safeDIBuilder(x, leaf) } else { Mid(x: x, leaf: leaf) }
-		            }
-		            let mid: Mid = __safeDI_mid()
-		            return if let safeDIBuilder = safeDIOverrides.x.safeDIBuilder { safeDIBuilder(mid) } else { X(mid: mid) }
+		        func __safeDI_mid(safeDIOverrides: Mid.SafeDIMockConfiguration) -> Mid {
+		            let x = if let safeDIBuilder = safeDIOverrides.x { safeDIBuilder() } else { OtherX() }
+		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(x) } else { Leaf(x: x) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(x, leaf) } else { Mid(x: x, leaf: leaf) }
 		        }
-		        let x: X = __safeDI_x()
+		        func __safeDI_x(safeDIOverrides: X.SafeDIMockConfiguration) -> X {
+		            let mid: Mid = __safeDI_mid(safeDIOverrides: safeDIOverrides.mid)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(mid) } else { X(mid: mid) }
+		        }
+		        let x: X = __safeDI_x(safeDIOverrides: safeDIOverrides.x)
 		        return Screen(x: x)
 		    }
 		}
@@ -204,15 +204,16 @@ struct SafeDIToolMockRootCycleSubtreeTests: ~Copyable {
 		        theme: Theme,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_aBuilder() -> A {
-		            func __safeDI_b() -> B {
-		                let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-		                return if let safeDIBuilder = safeDIOverrides.aBuilder.b.safeDIBuilder { safeDIBuilder(aBuilder) } else { B(aBuilder: aBuilder) }
-		            }
-		            let b: B = __safeDI_b()
-		            return if let safeDIBuilder = safeDIOverrides.aBuilder.safeDIBuilder { safeDIBuilder(b) } else { A(b: b) }
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_aBuilder(__safeDI_entered: __safeDI_Entered<A.SafeDIMockConfiguration>) -> A {
+		            let b: B = __safeDI_b(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.b))
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(b) } else { A(b: b) }
 		        }
-		        let aBuilder = Instantiator<A>(__safeDI_aBuilder)
+		        func __safeDI_b(__safeDI_entered: __safeDI_Entered<B.SafeDIMockConfiguration>) -> B {
+		            let aBuilder = Instantiator<A> { __safeDI_aBuilder(__safeDI_entered: __safeDI_entered.entering(0, A.SafeDIMockConfiguration())) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(aBuilder) } else { B(aBuilder: aBuilder) }
+		        }
+		        let aBuilder = Instantiator<A> { __safeDI_aBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.aBuilder)) }
 		        return Screen(theme: theme, aBuilder: aBuilder)
 		    }
 		}

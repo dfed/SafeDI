@@ -82,7 +82,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"findingOwedFacts": 18, // owed facts found per world, until the content split
 			"foldingFillSendability": 36, // fill sendability folded per world, until the content split
 			"givingWorldIDs": 36, // IDs given per world, until module-wide IDs
-			"hashingWorldValues": 234, // world values hashed per world, until the content split
+			"hashingWorldValues": 144, // world values hashed per world, until the content split; a public mock call’s fill bindings are looked up by property ID
+			"holdingEdgeColumns": 63, // edge rows given by mock rooted sites, whose worlds build off the module set
 			"holdingReadColumns": 135, // read columns each world owns, until mock roots' worlds are built on the module's set
 			"holdingWorldFacts": 738, // variants, outcomes and answers held per world, until they are made once per module
 			"makingModulePropertyFacts": 18, // a mock world built off the module's set makes its properties' facts again, until mock worlds number on the module set
@@ -130,7 +131,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"findingOwedFacts": 18, // owed facts found per world, until the content split
 			"foldingFillSendability": 36, // fill sendability folded per world, until the content split
 			"givingWorldIDs": 45, // IDs given per world, until module-wide IDs
-			"hashingWorldValues": 243, // world values hashed per world, until the content split
+			"hashingWorldValues": 153, // world values hashed per world, until the content split; a public mock call’s fill bindings are looked up by property ID
+			"holdingEdgeColumns": 63, // edge rows given by mock rooted sites, whose worlds build off the module set
 			"holdingReadColumns": 135, // read columns each world owns, until mock roots' worlds are built on the module's set
 			"holdingWorldFacts": 747, // variants, outcomes and answers held per world, until they are made once per module
 			"makingModulePropertyFacts": 18, // a mock world built off the module's set makes its properties' facts again, until mock worlds number on the module set
@@ -325,6 +327,9 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// and edges once, however many worlds reach it, as it makes each record's facts once.
 		.holdingModuleReadColumns: Unit(of: .record, asserting: .flatInRoots),
 		.holdingModuleGraphColumns: Unit(of: .record, asserting: .flatInRoots),
+		// The edge rows of clean declarations, held once by the module as its other columns are; a world's own rows are
+		// its dirty declarations'.
+		.holdingEdgeColumns: Unit(of: .record, asserting: .flatInRoots),
 		// Each property's facts are made once per module, however many worlds give the property an ID.
 		.makingModulePropertyFacts: Unit(of: .record, asserting: .flatInRoots),
 		.makingRecordFactsMissingFromModule: Unit(of: .world, asserting: .noInteraction),

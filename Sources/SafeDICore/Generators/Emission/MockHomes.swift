@@ -680,10 +680,12 @@ extension TypeKeyBody {
 		} == true
 		if callsEveryHomeItReads, let laid = laidCallingHomes, laid.readsRowsAsLeaves, let homes = prelaid.homes, let world = homes.world(laidText: laid.text, references: laid.references, mockAttributes: mockAttributes, texts: prelaid.texts) {
 			// The claims a review restores the world's local functions from name every row beneath its homes, which a world
-			// that calls them reads none of: a test that observes them has them of the world read with its rows.
+			// that calls them reads none of: a test that observes them has them of the world read with its rows. Where that world
+			// walks the homed row itself, so it calls no home (base corpus seed 556), the claims are the calling world's own:
+			// a world that calls a home always records claims.
 			let claims = MockHomeClaimsObservation.recorded {
 				laidWorldReadingPrelaidRows(ofRootBody: rootBody, leadingStatements: leadingStatements, outerDeclarations: outerDeclarations, prelaid: prelaid)
-					.flatMap { laid in homes.world(laidText: laid.text, references: laid.references, mockAttributes: mockAttributes, texts: prelaid.texts)?.claims }
+					.flatMap { laid in homes.world(laidText: laid.text, references: laid.references, mockAttributes: mockAttributes, texts: prelaid.texts)?.claims } ?? world.claims
 			}
 			return (world.text, world.calledRows, claims)
 		}
