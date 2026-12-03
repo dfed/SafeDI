@@ -1341,8 +1341,12 @@ extension DependencyTreeGenerator {
 	///   - mockEmittingModule: The module the mocks compile in, whose access to each hand-written mock decides which
 	///     flat parameters default to one, or `nil` when no access needs checking (`emittingModuleToCheck`).
 	///   - foreignPublicMockPlans: The plans of the public mocks of other modules the call has computed, which this adds to.
+	///   - laterMockRootTypeNames: The names of the types whose mock roots later calls build from these scopes besides
+	///     those `additionalMocksToGenerate` names and those that generate a mock, as `query needs` builds one for each
+	///     type it is asked about: the module decides the cycle walks of the records their mock roots reach too.
 	func mockScopes(
 		additionalMocksToGenerate: Set<String>,
+		laterMockRootTypeNames: Set<String> = [],
 		mockEmittingModule: EmittingModule?,
 		receivedPropertiesCache: inout ReceivedPropertiesCache,
 		foreignPublicMockPlans: inout PublicMockPlans,
@@ -1463,11 +1467,27 @@ extension DependencyTreeGenerator {
 			: nil
 		let frozenScopeMap = FrozenScopeMap(freezing: typeDescriptionToScopeMap.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace)
 		let frozenPublicMockScopeMap = publicMockTypeDescriptionToScopeMap.map { map in FrozenScopeMap(freezing: map.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace) }
-		// Promotion reads each map's facts, folded once here, before any mock root is promoted.
-		let promotionFacts = promotionRecordFacts(of: frozenScopeMap, in: typeDescriptionToScopeMap, erasedToConcreteTypeMap: erasedToConcreteTypeMap, emittingModule: mockEmittingModule, receivedPropertiesCache: receivedPropertiesCache)
+		// Promotion reads each map's facts, folded once here, before any mock root is promoted, with the cycle walks of the
+		// records the mock roots these scopes serve reach.
+		let mockRootTypeNames = additionalMocksToGenerate.union(laterMockRootTypeNames)
+		let promotionFacts = promotionRecordFacts(
+			of: frozenScopeMap,
+			in: typeDescriptionToScopeMap,
+			erasedToConcreteTypeMap: erasedToConcreteTypeMap,
+			emittingModule: mockEmittingModule,
+			receivedPropertiesCache: receivedPropertiesCache,
+			mockRootRecords: mockRootRecords(in: frozenScopeMap, of: typeDescriptionToScopeMap, typesNamed: mockRootTypeNames),
+		)
 		var publicMockPromotionFacts: PromotionRecordFacts?
 		if let frozenPublicMockScopeMap, let publicMockTypeDescriptionToScopeMap {
-			publicMockPromotionFacts = promotionRecordFacts(of: frozenPublicMockScopeMap, in: publicMockTypeDescriptionToScopeMap, erasedToConcreteTypeMap: erasedToConcreteTypeMap, emittingModule: mockEmittingModule, receivedPropertiesCache: receivedPropertiesCache)
+			publicMockPromotionFacts = promotionRecordFacts(
+				of: frozenPublicMockScopeMap,
+				in: publicMockTypeDescriptionToScopeMap,
+				erasedToConcreteTypeMap: erasedToConcreteTypeMap,
+				emittingModule: mockEmittingModule,
+				receivedPropertiesCache: receivedPropertiesCache,
+				mockRootRecords: mockRootRecords(in: frozenPublicMockScopeMap, of: publicMockTypeDescriptionToScopeMap, typesNamed: mockRootTypeNames),
+			)
 		}
 		return MockScopes(
 			erasureDeclarations: erasureDeclarations,
@@ -1513,6 +1533,25 @@ extension DependencyTreeGenerator {
 		let facts = FulfillmentFold.ReceivedCycleFacts(folding: typeDescriptionToScopeMap.values)
 		GenerationWork.record(facts.foldedScopes.count, by: .foldingReceivedCycleFacts)
 		return facts
+	}
+
+	/// The record in `frozenScopeMap`, frozen from `typeDescriptionToScopeMap`, of each mock root its scopes can serve: of
+	/// each type that generates a mock, as `generateMockCode` and the plans of public mocks find their roots, and of each
+	/// type `typeNames` names, as a listed mock's root and `query needs`' are found. Order decides nothing: the records seed
+	/// a set (`recordsMockRootCycleWalksReach(from:table:facts:erasedToConcreteTypeMap:)`).
+	private func mockRootRecords(in frozenScopeMap: FrozenScopeMap, of typeDescriptionToScopeMap: [TypeDescription: Scope], typesNamed typeNames: Set<String>) -> [ScopeRecord] {
+		var records = [ScopeRecord]()
+		for instantiable in typeDescriptionToFulfillingInstantiableMap.values where instantiable.generatesMock || typeNames.contains(instantiable.concreteInstantiable.asSource) {
+			if let scope = typeDescriptionToScopeMap[instantiable.concreteInstantiable], let record = frozenScopeMap.record(of: scope) {
+				records.append(record)
+			}
+		}
+		for (type, scope) in typeDescriptionToScopeMap where type == scope.instantiable.concreteInstantiable && typeNames.contains(type.asSource) {
+			if let record = frozenScopeMap.record(of: scope) {
+				records.append(record)
+			}
+		}
+		return records
 	}
 
 	/// The scopes in `typeDescriptionToScopeMap` of the types named `typeNames`, as `additionalMocksToGenerate` names them.
