@@ -28,8 +28,8 @@ import Testing
 /// `mockRootBindsOtherThanNodes` and `mockDefaultValuedParameter`. Each test runs a shape one site refuses, with node
 /// records laying out mock roots (and making the records of filled calls, where a call's site is met only so), and pins
 /// every site that refuses each root, as `<root> <site id> <refusal> <file of the site>`
-/// (`NodeRecordRefusalSiteObservation`, `NodeRecordRefusalSite`). `B2` and `B6` have no cell: no test of the mock suite
-/// meets either, under node records' switches or without them.
+/// (`NodeRecordRefusalSiteObservation`, `NodeRecordRefusalSite`). `B2` has no cell: no test of the mock suite meets it,
+/// under node records' switches or without them. `B6` is observed at no site, for the same reason (`NodeRecordRefusalSite`).
 struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 	// MARK: Initialization
 

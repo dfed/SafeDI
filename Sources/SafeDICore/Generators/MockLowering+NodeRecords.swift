@@ -132,8 +132,9 @@ extension ScopeGenerator {
 		// A read of a value the mock binds beside its nodes would resolve to no declaration of the records' body.
 		guard bindsOnlyNodes else {
 			if cleanWorld == nil, reportsRefusal {
-				// Every site the root meets: what `mock()` binds before its nodes, and a name apart no record binds.
-				NodeRecordRefusalSiteObservation.observe(root: instantiable.concreteInstantiable.asSource, sites: sitesOfBindingsBeforeNodes() + (bindings.namesAreBindings ? [] : [.rootNameApartNoRecordBinds]))
+				// Every site the root meets of what `mock()` binds before its nodes; a name apart no record binds is observed at no
+				// site (`NodeRecordRefusalSite`).
+				NodeRecordRefusalSiteObservation.observe(root: instantiable.concreteInstantiable.asSource, sites: sitesOfBindingsBeforeNodes())
 			}
 			report(refusal: .mockRootBindsOtherThanNodes, everyRefusal: { [.mockRootBindsOtherThanNodes] }, isLaidOut: false, recordCount: 0)
 			return nil
