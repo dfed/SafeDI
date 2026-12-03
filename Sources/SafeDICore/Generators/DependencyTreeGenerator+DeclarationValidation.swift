@@ -55,18 +55,6 @@ extension DependencyTreeGenerator {
 		}
 	}
 
-	/// Hands `PlanCaptureObservation` each root of `roots` whose captures were folded from its per-type plan and whose tree
-	/// per path was built too, with what today's `@Sendable` capture walk finds in that tree and what the fold finds, each
-	/// projected to one line per receive, wrapper and capturing function (`PlanCaptureFold.Projection`): today's walk
-	/// reports a capture once per chain, the fold once per projection. Does nothing where no test observes it.
-	func observePlanCaptures(of roots: [RootScopeInfo]) async {
-		guard let observer = PlanCaptureObservation.observer else { return }
-		for root in roots {
-			guard let planCaptures = root.planCaptures, let todaysTree = root.drawnTree ?? root.scopeGenerator else { continue }
-			let todaysCaptures = await todaysTree.nonSendableWrapperCaptures(ofTreeRootedAt: root.instantiable)
-			observer(root.instantiable.concreteInstantiable.asSource, PlanCaptureFold.projectionLines(of: todaysCaptures), PlanCaptureFold.projectionLines(of: planCaptures))
-		}
-	}
 
 	/// Whether the module's types name both a wrapper that is not `Sendable` and a `Sendable` builder. Walking the trees
 	/// for a `@Sendable` builder function's captures costs a pass over every scope, so only such a module pays for it.

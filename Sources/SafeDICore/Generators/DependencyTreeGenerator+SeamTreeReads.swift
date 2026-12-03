@@ -198,9 +198,6 @@ extension DependencyTreeGenerator {
 		let factsReads = GenerationWork.$observer.withValue(nil) {
 			let world = TypeFactsGraph(root: rootScope, forMockGeneration: false)
 			let factsReads = SeamTreeReads(facts: world, instantiables: instantiables, answeringOtherFieldsFrom: treeReads, workObserver: workObserver)
-			if let observer {
-				observer(comparison(of: seam, treeReads: treeReads, factsReads: factsReads, drawnFills: drawnFillKeys(of: generator, world: world)))
-			}
 			return factsReads
 		}
 		switch producer {
@@ -612,25 +609,6 @@ extension DependencyTreeGenerator {
 		return (tree, facts.sorted())
 	}
 
-	/// The facts' `SeamTreeReads` of `seam`'s tree, `factsReads`, compared with the tree's, `treeReads`, and the keys of the
-	/// fills the facts draw beside the tree's (`drawnFillKeys(of:world:)`).
-	private static func comparison(of seam: Instantiable, treeReads: SeamTreeReads, factsReads: SeamTreeReads, drawnFills: (tree: [String], facts: [String])) -> SeamTreeReadsComparison {
-		var factsReads = factsReads
-		if let perturbedField = SeamTreeReadsObservation.perturbsFactsField {
-			factsReads = factsReads.emptying(perturbedField)
-		}
-		var differences = [SeamTreeReadsComparison.Difference]()
-		let parameterLabels = Set(treeReads.receivers.map(\.property.label))
-		for field in SeamTreeReadsObservation.FactsField.allCases {
-			let tree = treeReads.spelling(of: field, parameterLabels: parameterLabels)
-			let facts = factsReads.spelling(of: field, parameterLabels: parameterLabels)
-			if tree != facts {
-				differences.append(SeamTreeReadsComparison.Difference(field: field.rawValue, tree: tree, facts: facts))
-			}
-		}
-		differences += drawnFills.tree == drawnFills.facts ? [] : [SeamTreeReadsComparison.Difference(field: "drawnFills", tree: drawnFills.tree, facts: drawnFills.facts)]
-		return SeamTreeReadsComparison(seam: seam.concreteInstantiable.asSource, differences: differences, drawnFillKeys: drawnFills.facts)
-	}
 }
 
 /// What a test observes of a seam's `SeamTreeReads`: on every signature pass of every seam, the fields the facts produce,

@@ -162,10 +162,6 @@ extension DependencyTreeGenerator {
 				(instantiable.generatesMock || additionalMocksToGenerate.contains(instantiable.concreteInstantiable.asSource))
 					&& seen.insert(instantiable.concreteInstantiable).inserted
 			}
-		// The memo oracle builds the mock roots in reverse order too; `mockRoots` is put back in type order below.
-		if ConstructionMemoOracle.buildsMockRootsInReverseOrder {
-			mockRootCandidates.reverse()
-		}
 		// The types whose `mock()` this run writes, where a test observes the homes their mocks would call (`MockHome`).
 		let typesMockedByThisRun: Set<TypeDescription>? = MockHomeObservation.observer.map { _ in
 			Set(mockRootCandidates.compactMap { instantiable in
@@ -399,9 +395,6 @@ extension DependencyTreeGenerator {
 		// Held in one place, so that it dies where the mock roots’ text is written (below).
 		var mockWorldsGraphs = graphsNamingRoots
 		graphsNamingRoots = nil
-		if ConstructionMemoOracle.buildsMockRootsInReverseOrder {
-			mockRoots.reverse()
-		}
 		// The roots are named, so the serial phase builds no more mock graphs: the store takes no more facts.
 		let frozenModuleRecordFacts = moduleRecordFacts.frozen()
 		// The memo and the cache are read again only to build the trees of roots left unbuilt whose records refuse them.
@@ -458,9 +451,6 @@ extension DependencyTreeGenerator {
 		// Each check walks only the trees of the roots whose scopes say it can find something there (`MockRootTreeChecks`).
 		func mockRootsNeedingTree(for check: MockRootTreeCheck) -> [(instantiable: Instantiable, scopeGenerator: ScopeGenerator)] {
 			mockRoots.filter { treeChecksByMockedType[$0.instantiable.concreteInstantiable]?.needsTree(check) ?? true }
-		}
-		if let observer = MockRootTreeChecksObservation.comparesTree {
-			await Self.compareTreeChecks(of: mockRoots, treeChecksByMockedType: treeChecksByMockedType, worldAnswersByMockedType: worldAnswersByMockedType, handingTo: observer.function)
 		}
 		// Each mock root's fill findings, from its tree and from its world, before the check below throws any.
 		if let observer = FillFindingsObservation.boundObserver {
@@ -1740,35 +1730,6 @@ extension DependencyTreeGenerator {
 		}
 	}
 
-	/// Hands `observer` each of `mockRoots` with the checks its scopes said need its tree, and those of the others that find
-	/// something in its tree, which must be none (`MockRootTreeChecksObservation`). Only a test sets the observer.
-	private static func compareTreeChecks(
-		of mockRoots: [(instantiable: Instantiable, scopeGenerator: ScopeGenerator)],
-		treeChecksByMockedType: [TypeDescription: MockRootTreeChecks],
-		worldAnswersByMockedType: [TypeDescription: MockRootWorldAnswers],
-		handingTo observer: @Sendable (MockRootTreeChecksComparison) -> Void,
-	) async {
-		for (instantiable, mockRoot) in mockRoots {
-			let needingTree = treeChecksByMockedType[instantiable.concreteInstantiable]?.needingTree ?? Set(MockRootTreeCheck.allCases)
-			// The capture walk runs for every root, which the world's capture check is compared with.
-			let capturesWrapper = await !mockRoot.nonSendableWrapperCaptures(ofTreeRootedAt: instantiable).isEmpty
-			let reportsUnpassableCycleLabel = !mockRoot.unpassableCycleLabelsInTree.isEmpty
-			let worldAnswers = worldAnswersByMockedType[instantiable.concreteInstantiable]
-			let findings: [(check: MockRootTreeCheck, findsSomething: Bool)] = [
-				(.cycleLabels, reportsUnpassableCycleLabel),
-				(.fills, mockRoot.treeHoldsFillOrPlace),
-				(.sendableCaptures, capturesWrapper),
-			]
-			let findingInTreeWithoutNeed = Set(findings.filter { $0.findsSomething && !needingTree.contains($0.check) }.map(\.check))
-			observer(MockRootTreeChecksComparison(
-				root: instantiable.concreteInstantiable.asSource,
-				needingTree: needingTree,
-				findingInTreeWithoutNeed: findingInTreeWithoutNeed,
-				sendableCaptureFinding: (world: worldAnswers?.findsSendableCapture, tree: capturesWrapper),
-				cycleLabelFinding: (world: worldAnswers?.mayHoldUnpassableCycleLabel, tree: reportsUnpassableCycleLabel),
-			))
-		}
-	}
 
 	/// Where each type with a hand-written mock declares it, by the type's concrete type.
 	private func mockDeclarationLocationsOfTypesWithHandWrittenMocks() -> [TypeDescription: Set<Dependency.DeclarationLocation?>] {

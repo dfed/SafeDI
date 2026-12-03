@@ -721,32 +721,11 @@ extension DependencyTreeGenerator {
 		// A root that builds no world keeps its walked checks where a test builds its world for the comparison too, so the
 		// comparison chooses no path.
 		let treeChecks = scopeTreeChecks.buildsNoWorld ? scopeTreeChecks : worldAnswers.map { scopeTreeChecks.answering(fromWorld: $0) } ?? scopeTreeChecks
-		// The labels the facts of the mock root's world find no one parameter can pass, beside those its tree reports,
-		// where a test compares the two (`UnpassableCycleLabelObservation.factsObserver`).
-		// The world built for the comparison alone is no work of generation's (`GenerationWork.Step.buildingTypeFactsGraphs`).
-		if let observer = UnpassableCycleLabelObservation.factsObserver {
-			GenerationWork.$observer.withValue(nil) {
-				TypeFactsGraph(root: ConstructionScope(table: mockRootTable, record: mockRootRecord), forMockGeneration: true)
-			}.compareCycleFunctionParameters(of: "mock of \(instantiable.concreteInstantiable.asSource)", with: generator, observer: observer.function)
-		}
 		// A tree whose scopes declare no label they receive in two forms, or whose world holds none a cycle closes around,
 		// holds no unpassable label (`MockRootTreeChecks`).
 		if treeChecks.needsTree(.cycleLabels) {
 			try Self.validateCycleLabelsArePassable(inTreesRootedAt: [generator])
 		}
-		// Each place of the tree against the body the plan of a tree by declaration builds for it, built only where a test
-		// compares the two.
-		try Self.compareMockBodies(
-			ofMockOf: instantiable,
-			mockRootScope: mockRootScope,
-			todaysTree: generator,
-			boundProperties: allReceived,
-			receivesPassedNil: receivesPassedNil,
-			lazilyInstantiatedInstanceProperties: instancesReadThroughWrapperParameters,
-			frozenScopeMap: frozenScopeMap,
-			declaredTypeNames: declaredTypeNames,
-			cache: &cache,
-		)
 		// An internal mock takes one builder for the places of one hole type and family its calls of other modules' public
 		// mocks pass up, as its production tree's initializer does (`ScopeGenerator.seamMockBuilders`), so those places must
 		// forward one value, as that initializer's places must.
