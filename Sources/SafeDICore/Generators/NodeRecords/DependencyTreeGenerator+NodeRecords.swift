@@ -94,12 +94,21 @@ extension DependencyTreeGenerator {
 		mayHaveUnpassableCycleLabel: () -> Bool,
 	) throws -> Result<NodeRecordsLayout, SeamOwnRootTreeReason> {
 		guard readersOfEveryTree.isEmpty else { return .failure(.readersOfEveryTree(readersOfEveryTree)) }
-		let walk = TypeFactsWalk(root: constructionScope)
+		// One store of record facts serves the walk and the world built from it.
+		var recordFacts = TypeFactsRecordFacts.ByRecord()
+		let walk = seamOwnRootWalk(rootedAt: constructionScope, recordFacts: &recordFacts)
 		return try ownSeamRootLayout(of: seam, seamRoot: seamRoot, walk: walk, declaredTypeNames: declaredTypeNames, mayHaveUnpassableCycleLabel: mayHaveUnpassableCycleLabel) { rootDeclarations in
-			let world = TypeFactsGraph(walk: walk, forMockGeneration: false, rootDeclarations: rootDeclarations)
+			let world = TypeFactsGraph(walk: walk, forMockGeneration: false, mockRootNames: MockRootNames(), seeds: nil, rootDeclarations: rootDeclarations, recordFacts: &recordFacts)
 			SeamRootAnswersObservation.compare(world, builtFrom: walk, rootDeclarations: rootDeclarations, ofSeam: seam.concreteInstantiable)
 			return world
 		}
+	}
+
+	/// The walk of the world a seam's own root builds, rooted at `constructionScope`, its records' facts made in `recordFacts`:
+	/// the one site that walks a seam's own root, which the seam's layout reads here and its signature pass reads from the
+	/// world it holds for the layout (`HeldSeamRootWorld`), so a seam's root is walked once per pass, not once per reader.
+	static func seamOwnRootWalk(rootedAt constructionScope: ConstructionScope, recordFacts: inout TypeFactsRecordFacts.ByRecord) -> TypeFactsWalk {
+		TypeFactsWalk(root: constructionScope, recordFacts: &recordFacts)
 	}
 
 	/// The layout of a seam's own root from the world `walk` walks, which `world` builds with the root's declarations: built
