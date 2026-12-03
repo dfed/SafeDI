@@ -117,6 +117,98 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutCallFromNodeRecords_whenCalledMockTakesSendableAutoclosureDefault() async throws {
+		// The call's overrides are the called mock's `SafeDIOverrides`, which hold no builder and no field of its construction,
+		// so the call starts no extraction of the locals a `@Sendable` `@autoclosure` argument reads.
+		let (output, reports) = try await mockOfRoot(
+			feed: """
+			import SafeDI
+
+			@Instantiable
+			public final class Session: Instantiable {
+			    public init() {}
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(session: Session, retries: Int = 3, pollInterval: @autoclosure @escaping @Sendable () -> Int = 3) {
+			        self.session = session
+			    }
+
+			    @Received let session: Session
+			}
+			""",
+			app: """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(session: Session, screen: Screen) {
+			        self.session = session
+			        self.screen = screen
+			    }
+
+			    @Instantiated let session: Session
+			    @Instantiated let screen: Screen
+			}
+			""",
+		)
+		#expect(output == generatedFileHeader + """
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            session: (() -> Session)? = nil,
+		            screen: Screen.SafeDIOverrides = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                session: session,
+		                screen: screen
+		            )
+		        }
+
+		        var session: (() -> Session)? { __safeDI_storage.session }
+		        var screen: Screen.SafeDIOverrides { __safeDI_storage.screen }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                session: (() -> Session)?,
+		                screen: Screen.SafeDIOverrides
+		            ) {
+		                self.session = session
+		                self.screen = screen
+		            }
+
+		            let session: (() -> Session)?
+		            let screen: Screen.SafeDIOverrides
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let session = if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Session() }
+		        _ = Screen.__safeDI_Screen_mock_0AFE01A05C5B597A.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		        let screen = Screen.__safeDI_mock(session: session, safeDIOverrides: safeDIOverrides.screen)
+		        return Root(session: session, screen: screen)
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output ?? "")")
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_readsCallersValueFirst_whenPublicMockPromotesCallOfAnotherModulesPublicMock() async throws {
 		// `Root`'s public mock promotes `screen`, which it builds by `Screen`'s public mock, and takes it as `screen: Screen? =
 		// nil`: the records read the value its caller passes first, as the walk does (graph fuzzer public mock corpus, seed
@@ -6899,7 +6991,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `Root` receives `session` as a `Token`, which `Root.mock()` takes as a parameter, while the call at the root’s level
 		// receives `session` only if available as a `Session`: the parameter is of another type, so the call is not passed
 		// it, the records refuse the call, and the walk lays `Root` out, passing `nil`.
-		let (output, reports) = try await mockOfRoot(
+		let (output, reports, treeSkips) = try await mockOfRootReportingTreeSkips(
 			feed: """
 			import SafeDI
 
@@ -6988,6 +7080,11 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		""")
 		#expect(reports.map(\.refusal) == ["onlyIfAvailable"])
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [false])
+		// The root’s own lowering, which reads `Root.mock()`’s flat parameters, refuses too, with no walk to compare: no
+		// `Session` parameter is named `session`. Were the parameter read by label alone, the call would be passed the
+		// `Token`, and the layout would refuse to spell it (`TypeKeyBody.statements`’s `statementNotSpelled`), so the root
+		// is built after either way.
+		#expect(treeSkips == [MockRootTreeSkipReport(root: "Root", outcome: MockRootTreeSkipReport.builtAfterRecordsRefused)])
 	}
 
 	@Test
@@ -7439,6 +7536,21 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			comparisonCount += 1
 		}
 		return (output, reports, comparisonCount, wholeTextDifferences)
+	}
+
+	/// `mockOfRoot(feed:app:)`, with what became of `Root` where the mock worlds’ pre-pass left its tree unbuilt
+	/// (`MockRootTreeSkipReport`): laid out from its own lowering’s records, or built after they refused.
+	private mutating func mockOfRootReportingTreeSkips(feed: String, app: String) async throws -> (output: String?, reports: [NodeRecordsReport], treeSkips: [MockRootTreeSkipReport]) {
+		let (stream, continuation) = AsyncStream.makeStream(of: MockRootTreeSkipReport.self)
+		let (output, reports) = try await MockRootTreeSkipObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await mockOfRoot(feed: feed, app: app)
+		}
+		continuation.finish()
+		var treeSkips = [MockRootTreeSkipReport]()
+		for await report in stream where report.root == "Root" {
+			treeSkips.append(report)
+		}
+		return (output, reports, treeSkips)
 	}
 
 	/// `App`'s generated mock file, and the report of each mock root of `App`.
