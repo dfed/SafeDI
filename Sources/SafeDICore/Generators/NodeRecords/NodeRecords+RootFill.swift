@@ -41,6 +41,9 @@ struct FillFacts: Sendable {
 	/// `validateFills` finds them over the routes to those places (`fieldFormsDifferBetweenPlaces`), which
 	/// `FillFindingFacts.mayBeReported(_:in:)` reads.
 	var irreconcilableLabels: Set<String> = []
+	/// Every place of the fill’s case, in builder order: the one emitted fill stands for each, and `validateFills` judges each,
+	/// which `FillFindingFacts.mayBeReported(_:in:)` reads.
+	var caseHoles: [SeamSignature.Hole] = []
 	/// How a member of the seam's carrier takes the case's values, where it does.
 	let carrierUse: SeamCarrierValues.Use?
 	/// Whether the fill takes each field of its payload by itself: one that returns its wrapper's builder.
@@ -569,6 +572,7 @@ struct FillFacts: Sendable {
 			ScopeGenerator.irreconcilableFields(of: fill.caseHoles)
 		}
 		facts.irreconcilableLabels = Set(irreconcilableFields.keys)
+		facts.caseHoles = fill.caseHoles
 		return facts
 	}
 }
