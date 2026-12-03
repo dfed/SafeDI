@@ -25,18 +25,14 @@
 /// here; a later world's edges of it, and a type's edges as a world's root against its edges as another world's
 /// child, are compared with them where a test observes.
 ///
-/// Built only in the driver's serial phase (`TypeFactsModuleSet.Builder`), in the order it builds worlds: module
-/// declaration IDs are dense in the order the module's worlds first give each, so each declaration's edges are appended
-/// the first time its ID is given, never in an order of identities.
+/// Built only in the driver's serial phase (`TypeFactsModuleSet.Builder`), in the order it builds worlds: each
+/// declaration's edges are appended the first time a world reaches it, and found by its ID, never in an order of
+/// identities.
 struct TypeFactsModuleGraph: Sendable {
 	/// The edges of module declaration `declaration`, by module declaration ID, in its record's order.
 	func edges(from declaration: Int32) -> ArraySlice<Int32> {
-		edgeTargets[Int(edgeOffsets[Int(declaration)])..<Int(edgeOffsets[Int(declaration) + 1])]
-	}
-
-	/// How many declarations the module holds edges of.
-	var declarationCount: Int {
-		edgeOffsets.count - 1
+		let range = edgeRangeByDeclaration[declaration]
+		return edgeTargets[Int(range.start)..<Int(range.start + range.count)]
 	}
 
 	/// Takes the declared edges of `world`'s declarations, which `moduleIDs` gives the module's IDs of.
@@ -51,9 +47,10 @@ struct TypeFactsModuleGraph: Sendable {
 			if observer != nil, descriptionByDeclaration[declaration] == nil {
 				descriptionByDeclaration[declaration] = world.description(ofNode: index)
 			}
-			if Int(declaration) == declarationCount {
+			if edgeRangeByDeclaration[declaration].start < 0 {
+				edgeRangeByDeclaration[declaration] = EdgeRange(start: Int32(edgeTargets.count), count: Int32(edges.count))
 				edgeTargets.append(contentsOf: edges)
-				edgeOffsets.append(Int32(edgeTargets.count))
+				heldDeclarationCount += 1
 			} else if let observer {
 				observer(TypeFactsModuleGraphObservation(
 					declaration: world.description(ofNode: index),
@@ -84,17 +81,24 @@ struct TypeFactsModuleGraph: Sendable {
 		}
 	}
 
-	/// The 32-bit elements the module holds: each declaration's offset and each edge's target.
+	/// The 32-bit elements the module holds: each declaration's range and each edge's target.
 	var elementCount: Int {
-		edgeOffsets.count + edgeTargets.count
+		2 * heldDeclarationCount + edgeTargets.count
 	}
 
 	private func description(of declaration: Int32) -> String {
 		descriptionByDeclaration[declaration] ?? ""
 	}
 
-	private var edgeOffsets: [Int32] = [0]
+	/// Where a declaration's edges are in `edgeTargets`: a start of -1 for a declaration no world reached yet.
+	private struct EdgeRange: Sendable {
+		let start: Int32
+		let count: Int32
+	}
+
+	private var edgeRangeByDeclaration = TypeFactsModuleDeclarationColumn(absent: EdgeRange(start: -1, count: 0))
 	private var edgeTargets = [Int32]()
+	private var heldDeclarationCount = 0
 	/// For an observer alone: each declaration as the world that first gave it describes it, and the types met as a
 	/// world's root and as a child.
 	private var descriptionByDeclaration = [Int32: String]()
@@ -152,9 +156,9 @@ struct TypeFactsModuleEdges: Sendable {
 	/// Where the module holds the row of module declaration `declaration` where its worlds' holes are places or not, or
 	/// `nil` where it holds none yet.
 	func address(of declaration: Int32, holesArePlaces: Bool) -> Address? {
-		let addresses = addressByDeclaration[holesArePlaces ? 1 : 0]
-		guard Int(declaration) < addresses.count, addresses[Int(declaration)].run >= 0 else { return nil }
-		return addresses[Int(declaration)]
+		let address = addressByDeclaration[holesArePlaces ? 1 : 0][declaration]
+		guard address.run >= 0 else { return nil }
+		return address
 	}
 
 	/// The run of rows at `run`, an index `address(of:holesArePlaces:)` gave.
@@ -175,10 +179,7 @@ struct TypeFactsModuleEdges: Sendable {
 		heldElementCount += rows.elementCount + 2 * declarations.count
 		let column = holesArePlaces ? 1 : 0
 		for (row, declaration) in declarations.enumerated() {
-			if Int(declaration) >= addressByDeclaration[column].count {
-				addressByDeclaration[column].append(contentsOf: repeatElement(Address(run: -1, row: -1), count: Int(declaration) + 1 - addressByDeclaration[column].count))
-			}
-			addressByDeclaration[column][Int(declaration)] = Address(run: run, row: Int32(row))
+			addressByDeclaration[column][declaration] = Address(run: run, row: Int32(row))
 		}
 		return run
 	}
@@ -190,7 +191,7 @@ struct TypeFactsModuleEdges: Sendable {
 
 	/// Each declaration's address, by module declaration ID, a run of -1 for none: where holes are not places, then where
 	/// they are.
-	private var addressByDeclaration: [[Address]] = [[], []]
+	private var addressByDeclaration = [TypeFactsModuleDeclarationColumn(absent: Address(run: -1, row: -1)), TypeFactsModuleDeclarationColumn(absent: Address(run: -1, row: -1))]
 	private var runs = [TypeFactsEdgeRows]()
 	private var heldElementCount = 0
 }
