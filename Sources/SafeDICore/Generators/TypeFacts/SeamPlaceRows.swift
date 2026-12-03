@@ -217,7 +217,7 @@ struct SeamPlaceRows {
 /// and wherever a row on the walk is unread, it declines, and the seam keeps today's path.
 enum SeamPlacesFold {
 	/// `nil`: the rows do not give this seam's holes yet.
-	static func holesAndPlaces(of seam: Instantiable, root: ConstructionScope, rows: inout SeamPlaceRows) -> DependencyTreeGenerator.HolesAndPlaces? {
+	static func holesAndPlaces(of _: Instantiable, root _: ConstructionScope, rows _: inout SeamPlaceRows) -> DependencyTreeGenerator.HolesAndPlaces? {
 		nil
 	}
 }
