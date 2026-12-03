@@ -7633,7 +7633,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// one compile and one link.
 	static let smokeSeeds: [UInt64] = [4, 5, 12, 18, 25, 30, 40, 53, 59, 62, 70, 86, 94, 97, 98, 99, 133, 161, 212, 267, 304, 327, 378, 466, 520, 582, 691, 705, 731, 930, 2_186, 2_314, 2_420, 2_449, 2_611, 3_360, 4_002, 4_224, 4_516, 5_889, 6_388]
 
-	static let smokeAndKnownIssueFixtureHash: UInt64 = 0x1FEA9E97EB1A6EF2
+	static let smokeAndKnownIssueFixtureHash: UInt64 = 0xE4FC41132EDD47BA
 
 	/// The remedies the remedy oracle applies in the smoke batch's rejected graphs. `SafeDIToolGraphFuzzerRemedyTests`
 	/// holds a representative of every kind.
@@ -7643,15 +7643,15 @@ struct SafeDIToolGraphFuzzerTests {
 	/// them; `corpusPartitionHash` pins the whole corpus's. The partition draws nothing from the seed, so changing it
 	/// changes neither the graphs nor the pins on them: these pins make a change to the partition deliberate. They
 	/// move with the generator and, this one, with the smoke and known-issue seeds too, as the fixture hashes do.
-	static let smokeAndKnownIssuePartitionHash: UInt64 = 0xC1D9B3C5E55B6FA9
+	static let smokeAndKnownIssuePartitionHash: UInt64 = 0xD54E7F7024A522AA
 
 	/// The corpus, seeds `0..<corpusSeedCount`, which ci.yml fuzzes on every pull request and push to main and
 	/// `SAFEDI_GRAPH_FUZZER_ITERATIONS=corpus` selects. `knownIssues` lists every one that fails.
 	static let corpusSeedCount = 5_000
 
-	static let corpusFixtureHash: UInt64 = 0x5F6096F77B47A820
+	static let corpusFixtureHash: UInt64 = 0x3CA8733F95F0E9B6
 
-	static let corpusPartitionHash: UInt64 = 0xB2FB2367E1CDF49A
+	static let corpusPartitionHash: UInt64 = 0x4A75D13EABA46C47
 
 	/// How many of the corpus's graphs the tool accepts, and which ones, as a `GraphFuzzerSeedSetSum`, which
 	/// shards of the corpus can add up.
@@ -7663,7 +7663,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// corpus, so a generator change that stops drawing a feature, or a tool change that stops accepting the graphs that
 	/// draw it, changes these and must update them deliberately, with the hashes and the accepted-seed pins.
 	static let corpusAcceptedFeatureCounts: [GraphFuzzerFeature: Int] = [
-		.constantProperty: 2_634,
+		.constantProperty: 2_637,
 		.erasedConstantProperty: 560,
 		.instantiatorProperty: 2_214,
 		.sendableInstantiatorProperty: 931,
@@ -7709,7 +7709,7 @@ struct SafeDIToolGraphFuzzerTests {
 		.forwardedPropertiesTypealiasArgument: 156,
 		.forwardedTupleBuilderReceivedByMockedType: 137,
 		.multipleRoots: 2_134,
-		.generateMock: 2_532,
+		.generateMock: 2_539,
 		.lazyCycle: 1_524,
 		.constantCycleCloser: 301,
 		.builderReceivedInsideItsTree: 179,
@@ -7734,7 +7734,7 @@ struct SafeDIToolGraphFuzzerTests {
 		.forwardedErasedInstantiator: 171,
 		.defaultValuedInstantiateParameter: 643,
 		.nonSendableValuesInsideSendableBuilder: 152,
-		.handWrittenMockUnderMockCondition: 723,
+		.handWrittenMockUnderMockCondition: 749,
 		.customMockNameBesideGeneratedMock: 894,
 		.mockOnlyExtensionOfReceivedType: 1_095,
 		.instantiableStruct: 544,
@@ -7904,6 +7904,7 @@ struct SafeDIToolGraphFuzzerTests {
 			.twoFormsOfOneLabel: 360,
 			.requiredOptionalReceiveOfNonOptionalDeclaration: 49,
 			.requiredReceiveOfUncreatedAlias: 40,
+			.mainActorBuilderDraw: 322,
 		],
 		shapeCounts: [
 			.rootTreePropertyReceivedByTwoOrMoreTypes: 1_915,

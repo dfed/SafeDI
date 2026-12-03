@@ -118,7 +118,7 @@ extension NodeRecords {
 		let returnType = isConfigured ? instantiable.concreteInstantiable.asSource : property.typeDescription.asInstantiatedTypeSpelledAsDeclared.asSource
 		let builder = local(
 			named: declaration == start ? builderName : "\(path)_\(builderName)",
-			type: .unknown(text: "(@Sendable (\(builderParameters.spelled)) -> \(returnType))?"),
+			type: .unknown(text: "(@Sendable \(builderParameters.closureType(returning: returnType)))?"),
 			value: isConfigured ? .member(builderName, of: configurationValue) : configurationValue,
 		)
 		let fields = mockConfigurationFieldArguments(of: declaration, in: world).map { _, argument in

@@ -104,7 +104,7 @@ public enum MockLowering {
 
 		/// The type of the closure that overrides how the node is built, returning its concrete type.
 		var concreteBuilderClosureType: String {
-			"(\(builderParameters.spelled)) -> \(concreteType.asSource)"
+			builderParameters.closureType(returning: concreteType.asSource)
 		}
 
 		/// What spells a child's field: a node the tree builds, spelled when the field is read, or a field already spelled.
@@ -123,7 +123,7 @@ public enum MockLowering {
 						let typeSource = "\(configuredTypeName).\(ScopeGenerator.mockConfigurationStructName)"
 						return ChildField(name: bindingName, typeSource: typeSource, defaultValue: ".init()", sendableForm: .init(typeSource: typeSource, defaultValue: ".init()", configuredTypeName: configuredTypeName))
 					} else {
-						let builderClosureType = "(\(builderParameters.spelled)) -> \(propertyType.asInstantiatedTypeSpelledAsDeclared.asSource)"
+						let builderClosureType = builderParameters.closureType(returning: propertyType.asInstantiatedTypeSpelledAsDeclared.asSource)
 						return ChildField(name: bindingName, typeSource: "(\(requiresSendable ? "@Sendable " : "")\(builderClosureType))?", defaultValue: "nil", sendableForm: .init(typeSource: "(@Sendable \(builderClosureType))?", defaultValue: "nil", configuredTypeName: nil))
 					}
 				case let .spelled(childField):

@@ -18,6 +18,9 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+import SwiftParser
+import SwiftSyntax
+
 /// Stage D1's core walk: the mock of a root whose tree it lowers, from the root's finished generator and its children in
 /// generation order. The walk writes each node's statements as it reaches the node and keeps no tree of nodes, and it
 /// recurses through `async` functions, whose frames the task allocates, so a tree as deep as the module has types neither
@@ -1655,7 +1658,7 @@ extension MockLowering {
 
 		/// The type of the closure that overrides how the node is built, handed the values its initializer takes.
 		var builderClosureType: String {
-			"(\(builderParameterTypes)) -> \(property.typeDescription.asInstantiatedTypeSpelledAsDeclared.asSource)"
+			"\(BuilderParameters.attributesPrefix(MockBuilderIsolation.attributes(of: instantiable)))(\(builderParameterTypes)) -> \(property.typeDescription.asInstantiatedTypeSpelledAsDeclared.asSource)"
 		}
 
 		/// The types of the values the node's override is handed, joined: one per argument its construction is passed, which
@@ -2158,6 +2161,19 @@ extension MockLowering {
 			arguments = (usesMockInitializer ? instantiable.mockInitializer : instantiable.initializer)?.arguments ?? []
 			dependencies = instantiable.dependencies
 			sendsArguments = instantiable.declarationType == .actorType && !usesMockInitializer
+			isolation = MockBuilderIsolation.attributes(of: instantiable)
+		}
+
+		/// The closure type of a builder handed these parameters and returning `returnType`: spelled with the type's
+		/// `mockAttributes`, as its `mock()` is, so that a closure a caller writes for it is isolated as the type's own
+		/// construction is, `@Sendable` or not.
+		func closureType(returning returnType: String) -> String {
+			"\(Self.attributesPrefix(isolation))(\(spelled)) -> \(returnType)"
+		}
+
+		/// `attributes`, a type's `mockAttributes`, followed by a space, or nothing where it spells none.
+		static func attributesPrefix(_ attributes: String) -> String {
+			attributes.isEmpty ? "" : "\(attributes) "
 		}
 
 		/// The parameters' types, spelled as the closure's parameter list.
@@ -2177,6 +2193,8 @@ extension MockLowering {
 		/// lets a closure send only a parameter declared `sending`, so an override written as `{ worker in Store(worker: worker) }`
 		/// compiles only so. Each value the mock hands it is a local nothing else holds.
 		private let sendsArguments: Bool
+		/// The type's `mockAttributes`, which the builder's closure type spells.
+		private let isolation: String
 	}
 }
 
@@ -2191,5 +2209,152 @@ extension MockLowering {
 			bindingNamesPassedByName[dependency.property.label] = name
 		}
 		return bindingNamesPassedByName
+	}
+}
+
+/// The attributes a builder closure type of a mock spells, so that a closure a caller writes for the builder, such as a
+/// preview's, runs in the isolation the user spelled: the built type's `mockAttributes`, where either
+/// - every generated function in the module that calls the builder spells those attributes too, or
+/// - the construction the builder replaces, the initializer, `instantiate(…)` or hand-written mock a mock calls where no
+///   builder is given, spells them too: every place that calls the builder calls that construction synchronously where
+///   it is `nil`, so a builder isolated as the construction is callable wherever the construction is. Of the attributes
+///   only those are spelled that both the initializer and the hand-written mock spell, where the type has both, since
+///   the type's one configuration serves every place that builds it.
+/// None otherwise, as before. A closure a caller passes in has no generated caller, so it never counts against this.
+/// SafeDI reads isolation from `mockAttributes` and the attributes a construction spells only, never from a type's
+/// declaration, a superclass or a protocol: a caller isolated only by inheritance counts as spelling nothing.
+///
+/// The functions that call a type's builder are the `mock()` of each mock root whose tree builds the type, which spells
+/// the root's `mockAttributes`, and the local functions inside it, which take its isolation, except a `@Sendable`
+/// function, which is `nonisolated`, and a public mock's or a seam's construction functions, which spell their
+/// construction's attributes. So every generated caller spells the type's `mockAttributes` where every mock root of the
+/// module that reaches it through `@Instantiated` dependencies spells them, and no `Sendable` wrapper, public mock or seam
+/// reaches it. Reaching is read from the module's declarations, which reach at least what any tree builds: a type some
+/// declaration reaches but no tree builds can lose its attributes, never gain wrong ones.
+///
+/// Only an attribute a closure type takes is spelled: none with arguments, such as `@available(…)`, and none of the
+/// declaration attributes `declarationOnlyAttributes` lists.
+enum MockBuilderIsolation {
+	/// The attributes each builder closure type of a concrete type spells, for the module whose mocks are being generated
+	/// (`builderAttributes(among:additionalMocksToGenerate:)`), holding only types whose
+	/// builders spell some; empty outside mock generation.
+	@TaskLocal static var builderAttributesByType = [TypeDescription: String]()
+
+	/// The attributes a builder closure type of `instantiable`'s type spells. Most types spell no `mockAttributes`, so
+	/// those read nothing more.
+	static func attributes(of instantiable: Instantiable) -> String {
+		guard !instantiable.mockAttributes.isEmpty else { return "" }
+		return builderAttributesByType[instantiable.concreteInstantiable] ?? ""
+	}
+
+	/// The attributes of `attributes`, a `mockAttributes` as the user spelled it, that a closure type can spell, each as
+	/// written and in their order: read from its syntax, those without an argument clause whose name
+	/// `declarationOnlyAttributes` does not list.
+	static func closureAttributes(of attributes: String) -> [String] {
+		guard !attributes.isEmpty else { return [] }
+		return attributeSyntaxes(of: attributes)
+			.filter { $0.arguments == nil && !declarationOnlyAttributes.contains($0.attributeName.trimmedDescription) }
+			.map(\.trimmedDescription)
+	}
+
+	/// The attributes `attributes` spells, read as the attributes of a declaration, which a declaration's spelled
+	/// attributes and modifiers (`Initializer.spelledAttributes`) and a `mockAttributes` both are.
+	static func attributeSyntaxes(of attributes: String) -> [AttributeSyntax] {
+		Parser.parse(source: "\(attributes) func declaration() {}").statements
+			.compactMap { $0.item.as(FunctionDeclSyntax.self) }
+			.flatMap(\.attributes)
+			.compactMap { $0.as(AttributeSyntax.self) }
+	}
+
+	/// The compiler's attributes without arguments that a declaration takes and a closure type does not.
+	static let declarationOnlyAttributes: Set<String> = ["discardableResult", "inlinable", "usableFromInline", "objc", "nonobjc", "preconcurrency", "_disfavoredOverload", "warn_unqualified_access", "_spi", "backDeployed", "available"]
+
+	/// The attributes the builders of the module's types spell, by concrete type, for the types whose builders spell some:
+	/// all of a type's closure attributes where every generated caller spells them, else those that each of its
+	/// constructions spells too, its initializer or `instantiate(…)` and its hand-written mock, since the type's one
+	/// configuration serves every place that builds it, whichever construction that place calls. `instantiables` is the
+	/// module's by the types they fulfill; each declaration is read from its entry for its own concrete type, which only it
+	/// fulfills, since a second declaration fulfilling a type is rejected before mocks are generated, so no other entry's
+	/// declaration stands for it. The mock roots are the types that generate a mock, other modules' too, which can only
+	/// leave a builder plain, and those `additionalMocksToGenerate` names.
+	///
+	/// Linear in what the mock roots reach, times the few distinct attribute spellings of the mock roots, and it walks
+	/// nothing where no declaration spells a closure attribute in its `mockAttributes`, or every one that does has
+	/// constructions that spell them all. `stepCount` counts each type the walks take up and each edge they follow, so a
+	/// test can check that the pass grows no faster than the graph.
+	static func builderAttributes(among instantiables: [TypeDescription: Instantiable], additionalMocksToGenerate: Set<String>) -> (builderAttributesByType: [TypeDescription: String], stepCount: Int) {
+		var closureAttributesByType = [TypeDescription: [String]]()
+		for (type, instantiable) in instantiables where !instantiable.mockAttributes.isEmpty && type == instantiable.concreteInstantiable {
+			let attributes = closureAttributes(of: instantiable.mockAttributes)
+			if !attributes.isEmpty {
+				closureAttributesByType[type] = attributes
+			}
+		}
+		var builderAttributesByType = [TypeDescription: String]()
+		// The types whose constructions do not spell every attribute, which only their generated callers can isolate.
+		var typesAwaitingCallers = [TypeDescription: String]()
+		for (type, attributes) in closureAttributesByType {
+			let instantiable = instantiables[type]
+			let spelledByEach = [instantiable?.initializer, instantiable?.mockInitializer]
+				.compactMap { $0.map { Set(attributeSyntaxes(of: $0.spelledAttributes ?? "").map(\.trimmedDescription)) } }
+			let spelledByConstructions = spelledByEach.isEmpty ? [] : attributes.filter { attribute in spelledByEach.allSatisfy { $0.contains(attribute) } }
+			if !spelledByConstructions.isEmpty {
+				builderAttributesByType[type] = spelledByConstructions.joined(separator: " ")
+			}
+			if spelledByConstructions != attributes {
+				typesAwaitingCallers[type] = attributes.joined(separator: " ")
+			}
+		}
+		guard !typesAwaitingCallers.isEmpty else { return (builderAttributesByType, 0) }
+		var stepCount = 0
+
+		// Each reached type's `@Instantiated` children, with whether a `Sendable` wrapper builds the child, read once.
+		var childrenByType = [TypeDescription: [(type: TypeDescription, isSendable: Bool)]]()
+		func children(of type: TypeDescription) -> [(type: TypeDescription, isSendable: Bool)] {
+			if let children = childrenByType[type] {
+				return children
+			} else {
+				let children = (instantiables[type]?.dependencies ?? []).compactMap { dependency -> (type: TypeDescription, isSendable: Bool)? in
+					guard case .instantiated = dependency.source, let child = instantiables[dependency.asInstantiatedType] else { return nil }
+					return (type: child.concreteInstantiable, isSendable: dependency.property.propertyType.isSendable)
+				}
+				childrenByType[type] = children
+				return children
+			}
+		}
+		// The attributes of the mock roots that reach each type, each spelling carried down once per type.
+		var callerAttributesByType = [TypeDescription: Set<String>]()
+		var reached = [(type: TypeDescription, attributes: String)]()
+		for (type, instantiable) in instantiables where type == instantiable.concreteInstantiable {
+			if instantiable.generatesMock || additionalMocksToGenerate.contains(type.asSource) {
+				reached.append((type: type, attributes: closureAttributes(of: instantiable.mockAttributes).joined(separator: " ")))
+			}
+		}
+		while let (type, attributes) = reached.popLast() {
+			stepCount += 1
+			guard callerAttributesByType[type, default: []].insert(attributes).inserted else { continue }
+			reached += children(of: type).map { (type: $0.type, attributes: attributes) }
+		}
+		// What a `Sendable` wrapper, a public mock or a seam reaches among the reached types, whose generated callers do
+		// not take the mock roots' isolation.
+		var excluded = Set<TypeDescription>()
+		var pending = [TypeDescription]()
+		for type in callerAttributesByType.keys {
+			if let instantiable = instantiables[type], instantiable.generateMock == .public || instantiable.generatesDependencyTree {
+				pending.append(type)
+			}
+			for child in children(of: type) where child.isSendable {
+				pending.append(child.type)
+			}
+		}
+		while let type = pending.popLast() {
+			stepCount += 1
+			guard excluded.insert(type).inserted else { continue }
+			pending += children(of: type).map(\.type)
+		}
+		for (type, attributes) in typesAwaitingCallers where !excluded.contains(type) && callerAttributesByType[type] == [attributes] {
+			builderAttributesByType[type] = attributes
+		}
+		return (builderAttributesByType, stepCount)
 	}
 }
