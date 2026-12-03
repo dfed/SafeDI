@@ -36,15 +36,11 @@ struct SeamSignatureOverlay: SeamSignatureFacts {
 		var includingHoleSites = Set<String>()
 		var excludingHoleSites = Set<String>()
 		var typesDeclaredEscaping = Set<TypeDescription>()
-		// Each declaration once for the names, which every edge leads to, and once more where an edge that is no fill
-		// reaches it, since a fill's construction declares nothing `@escaping` of the seam's (`typesDeclaredEscapingBeneathRoot`).
-		var reached = Set<TypeFactsDeclaration.Key>()
-		var reachedOutsideFills = Set<TypeFactsDeclaration.Key>()
+		// Each declaration once, fills' constructions included, which a seam's tree builds and its signature reads.
 		let rootDeclaration = TypeFactsDeclaration(scope: root, property: nil, propertyID: nil, erasedToConcreteExistential: false, isFill: false)
-		reached.insert(rootDeclaration.key)
-		reachedOutsideFills.insert(rootDeclaration.key)
-		var declarationsToVisit = [(declaration: rootDeclaration, isOutsideFills: true)]
-		while let (declaration, isOutsideFills) = declarationsToVisit.popLast() {
+		var reached: Set = [rootDeclaration.key]
+		var declarationsToVisit = [rootDeclaration]
+		while let declaration = declarationsToVisit.popLast() {
 			if let property = declaration.property {
 				let name = ScopeGenerator.functionName(toBuildPropertyNamed: property.label)
 				includingHoleSites.insert(name)
@@ -55,16 +51,11 @@ struct SeamSignatureOverlay: SeamSignatureFacts {
 					break
 				}
 			}
-			if isOutsideFills, declaration.key.leaf == .none {
+			if declaration.key.leaf == .none {
 				typesDeclaredEscaping.formUnion(recordFacts.facts(of: declaration.scope).ownTypesDeclaredEscaping)
 			}
-			for edge in declaration.edges {
-				let edgeIsOutsideFills = isOutsideFills && edge.filledHole == nil
-				let isNew = reached.insert(edge.target.key).inserted
-				let isNewOutsideFills = edgeIsOutsideFills && reachedOutsideFills.insert(edge.target.key).inserted
-				if isNew || isNewOutsideFills {
-					declarationsToVisit.append((edge.target, edgeIsOutsideFills))
-				}
+			for edge in declaration.edges where reached.insert(edge.target.key).inserted {
+				declarationsToVisit.append(edge.target)
 			}
 		}
 		builderFunctionNamesOfRoot = (includingHoleSites, excludingHoleSites)

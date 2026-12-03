@@ -1075,7 +1075,7 @@ extension TypeFactsGraph: SeamSignatureFacts {
 	}
 
 	var typesDeclaredEscapingOfRoot: Set<TypeDescription> {
-		Set(typesDeclaredEscapingBeneathRoot().map { typeTable[Int($0)] })
+		Set(typesDeclaredEscapingBeneathRoot(followsFills: true).map { typeTable[Int($0)] })
 	}
 
 	func receiversOfRoot(instantiables: [TypeDescription: Instantiable]) -> [DependencyTreeGenerator.SeamReceiver] {
