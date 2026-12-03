@@ -71,7 +71,6 @@ struct MockWorldsSharedColumns: Sendable {
 		return scope.instantiable.dependencies.contains(where: \.property.propertyType.isSendable)
 			|| scope.publicMockCall?.builders.contains(where: \.enumKey.isSendable) == true
 	}
-
 }
 
 /// One mock world's answers to its root's decision, joined from its top graph (`MockWorldsSharedGraph.World.topGraph`) and

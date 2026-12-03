@@ -29,7 +29,7 @@ extension DependencyTreeGenerator {
 	static func nodeRecordsLayout(
 		of instantiable: Instantiable,
 		constructionScope: ConstructionScope,
-		declaredTypeNames: DeclaredTypeNames,
+		declaredTypeNames _: DeclaredTypeNames,
 		readersOfEveryTree: [TreeForcer],
 		mayHaveUnpassableCycleLabel: () -> Bool,
 		typeFacts: inout TypeFactsModuleSet.Builder,
@@ -87,7 +87,7 @@ extension DependencyTreeGenerator {
 		of seam: Instantiable,
 		seamRoot: ScopeGenerator.SeamRoot,
 		constructionScope: ConstructionScope,
-		declaredTypeNames: DeclaredTypeNames,
+		declaredTypeNames _: DeclaredTypeNames,
 		readersOfEveryTree: [TreeForcer],
 		mayHaveUnpassableCycleLabel: () -> Bool,
 	) throws -> NodeRecordsLayout? {
@@ -172,7 +172,7 @@ extension DependencyTreeGenerator {
 	private static func acceptedLayout(
 		of instantiable: Instantiable,
 		world: TypeFactsGraph,
-		declaredTypeNames: DeclaredTypeNames,
+		declaredTypeNames _: DeclaredTypeNames,
 		holdsCycleBesideFill: Bool,
 		keepsTreeForCycle: Bool,
 		forcers: [TreeForcer],
@@ -213,7 +213,7 @@ extension DependencyTreeGenerator {
 
 	/// The kind node records refuse the world of `rootInfo`, a root of a module with seams, with; empty where they make its
 	/// records, or the root is of a module without seams, whose forcers name the kind already.
-	static func nodeRecordRefusal(ofSeamWorldRoot rootInfo: RootScopeInfo, typeFacts: TypeFactsModuleSet?, declaredTypeNames: DeclaredTypeNames) async -> [TreeForcer] {
+	static func nodeRecordRefusal(ofSeamWorldRoot rootInfo: RootScopeInfo, typeFacts: TypeFactsModuleSet?, declaredTypeNames _: DeclaredTypeNames) async -> [TreeForcer] {
 		guard rootInfo.treeForcers.contains(.seamWorld), let rootScope = rootInfo.rootScope, let world = await typeFacts?.facts(of: rootScope, forMockGeneration: false, readBy: .refusalReport)?.world, case let .failure(refusal) = NodeRecords.refusingWhatRecordsThrow({ try NodeRecords(world: world, seamTree: rootInfo.seamTree) }) else { return [] }
 		return [.nodeRecordKind(refusal.rawValue)]
 	}
@@ -308,7 +308,7 @@ extension DependencyTreeGenerator {
 	/// (`NodeRecordsObservation.laysOutRoots`) and no test observes them. Never inlined, for the reason
 	/// `observedTreeCode(of:scopeGenerator:world:observer:declaredTypeNames:)` gives.
 	@inline(never)
-	private static func unobservedTreeCode(of rootInfo: RootScopeInfo, scopeGenerator: ScopeGenerator, world: TypeFactsGraph, declaredTypeNames: DeclaredTypeNames) async throws -> GeneratedCode {
+	private static func unobservedTreeCode(of rootInfo: RootScopeInfo, scopeGenerator: ScopeGenerator, world: TypeFactsGraph, declaredTypeNames _: DeclaredTypeNames) async throws -> GeneratedCode {
 		let seamTree = rootInfo.seamTree
 		// A run with `laysOutRoots` on and no observer lays the root out as an observed run does, and plans its tree only
 		// where the records refuse its world or the engine cannot lay it out: the observer records, and chooses nothing.
@@ -330,7 +330,7 @@ extension DependencyTreeGenerator {
 		scopeGenerator: ScopeGenerator,
 		world: TypeFactsGraph,
 		observer: TaskLocalFunction<@Sendable (NodeRecordsReport) -> Void>,
-		declaredTypeNames: DeclaredTypeNames,
+		declaredTypeNames _: DeclaredTypeNames,
 	) async throws -> GeneratedCode {
 		let root = rootInfo.instantiable.concreteInstantiable.asSource
 		let seamTree = rootInfo.seamTree
@@ -602,7 +602,7 @@ extension DependencyTreeGenerator {
 
 	/// The code of `rootInfo`, a seam's own root whose tree's root is `ownSeamRoot`, laid out from its world's node records,
 	/// or `nil` where they refuse its world or the engine cannot lay every statement out.
-	private static func laidOutOwnSeamRootCode(of rootInfo: RootScopeInfo, ownSeamRoot: ScopeGenerator.SeamRoot, declaredTypeNames: DeclaredTypeNames) -> GeneratedCode? {
+	private static func laidOutOwnSeamRootCode(of rootInfo: RootScopeInfo, ownSeamRoot: ScopeGenerator.SeamRoot, declaredTypeNames _: DeclaredTypeNames) -> GeneratedCode? {
 		guard let rootScope = rootInfo.rootScope else { return nil }
 		let seamTree = rootInfo.seamTree
 		let world = ownSeamRootWorld(of: rootInfo, rootScope: rootScope)

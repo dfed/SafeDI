@@ -821,7 +821,6 @@ struct MockWorldsGraph: Sendable {
 		self.indexByMockedType = indexByMockedType
 	}
 
-
 	/// The stand-in world at `index` with why it would be built whole for its calls, from `builtWholeReasons`
 	/// (`MockWorldsSharedGraph.builtWholeReasonsSeedingEveryWorld()`): what the oracles of a test that observes the layout
 	/// read, the candidacy of 031020b91 asking the world's calls.
