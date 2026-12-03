@@ -589,7 +589,7 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 			@Instantiable public final class Service: Instantiable { public init() {} }
 
 			@Instantiable public final class Leaf: Instantiable { public init() {} }
-			""")
+			""", layingOutSeamWorldRootsFromRecords: false)
 		}
 		continuation.finish()
 		var tallies = [NodeRecordsOracleTally]()
@@ -598,11 +598,11 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		}
 
 		#expect(choices == ["Root": nil])
-		// The run past the limit lays `Root` out from its plan and the seam's own root from its records; the run within the
-		// limit the tool ships with lays the seam's root out alike and keeps `Root` on its tree.
+		// The run past the limit, with seam-world records off, lays `Root` out from its plan and keeps the seam's own root on
+		// its tree; the run within the limit the tool ships with lays both out from their records.
 		#expect(tallies.map(\.pinLine) == [
-			"taken mockWalk=0 mockUnbuilt=0 mockCleanWorld=0 productionNodeRecords=1 perTypePlan=1; compared walk=0 tree=1 worldBuiltWhole=0; exempt callsHomes=0 pastTreeLimit=0 statedDifferenceFromTree=1",
-			"taken mockWalk=0 mockUnbuilt=0 mockCleanWorld=0 productionNodeRecords=1 perTypePlan=0; compared walk=0 tree=1 worldBuiltWhole=0; exempt callsHomes=0 pastTreeLimit=0 statedDifferenceFromTree=0",
+			"taken mockWalk=0 mockUnbuilt=0 mockCleanWorld=0 productionNodeRecords=0 perTypePlan=1; compared walk=0 tree=0 worldBuiltWhole=0; exempt callsHomes=0 pastTreeLimit=0 statedDifferenceFromTree=1",
+			"taken mockWalk=0 mockUnbuilt=0 mockCleanWorld=0 productionNodeRecords=2 perTypePlan=0; compared walk=0 tree=2 worldBuiltWhole=0; exempt callsHomes=0 pastTreeLimit=0 statedDifferenceFromTree=0",
 		])
 		#expect(tallies.map(\.rootsTakenAndNeverCompared) == [[], []])
 	}
