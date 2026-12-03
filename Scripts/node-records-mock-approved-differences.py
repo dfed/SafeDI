@@ -974,10 +974,29 @@ def places_declaration_classes(sendable, enters_nearest, passes, leaves_out, slo
     carried = ', isLeftOut: isLeftOut' if leaves_out else ''
     any_value = 'any Sendable' if sendable else 'Any'
     words = range(max(1, (slot_count + 63) // 64))
-    lines = [
-        'nonisolated struct %s<Configuration: Sendable>: Sendable {' % configured if sendable else 'struct %s<Configuration> {' % configured,
-        i + 'let configuration: Configuration',
-        '}',
+    # the plain form holds each configuration behind a reference made lazily, from what the call hands by autoclosure,
+    # so a configuration nothing reads is never made (row 48); the Sendable form holds the configuration itself
+    made = '__safeDI_Made'
+    if sendable:
+        lines = [
+            'nonisolated struct %s<Configuration: Sendable>: Sendable {' % configured,
+            i + 'let configuration: Configuration',
+            '}',
+        ]
+    else:
+        lines = [
+            'final class %s<Configuration> {' % made,
+            i + 'init(_ make: @escaping () -> Configuration) {',
+            i * 2 + 'self.make = make',
+            i + '}',
+            i + 'lazy var configuration: Configuration = make()',
+            i + 'let make: () -> Configuration',
+            '}',
+            'struct %s<Configuration> {' % configured,
+            i + 'let made: %s<Configuration>' % made,
+            '}',
+        ]
+    lines += [
         'nonisolated final class %s: Sendable {' % place if sendable else 'final class %s {' % place,
         i + 'let slot: Int?',
         i + 'let isNearestOfType: Bool',
@@ -1023,8 +1042,10 @@ def places_declaration_classes(sendable, enters_nearest, passes, leaves_out, slo
     lines += [i * 2 + 'entered%d = (above?.entered%d ?? 0) | (word == %d ? bit : 0)' % (w, w, w) for w in words]
     lines += [i + '}', i + 'func has(_ slot: Int) -> Bool {', i * 2 + 'let bit: UInt64 = 1 << UInt64(slot & 63)', i * 2 + 'switch slot >> 6 {']
     lines += [i * 2 + 'case %d: return entered%d & bit != 0' % (w, w) for w in words]
-    lines += [i * 2 + 'default: return false', i * 2 + '}', i + '}', '}',
-              'nonisolated struct %s<Configuration: Sendable>: Sendable {' % entered if sendable else 'struct %s<Configuration> {' % entered,
+    lines += [i * 2 + 'default: return false', i * 2 + '}', i + '}', '}']
+    if not sendable:
+        return lines + places_entered_plain(enters_nearest, passes, leaves_out)
+    lines += ['nonisolated struct %s<Configuration: Sendable>: Sendable {' % entered,
               i + 'let configuration: Configuration',
               i + 'var top: %s?' % place]
     if leaves_out:
@@ -1067,6 +1088,71 @@ def places_declaration_classes(sendable, enters_nearest, passes, leaves_out, slo
                   i * 2 + '.init(configuration: handed, top: top%s)' % carried,
                   i + '}']
     return lines + ['}', 'let __safeDI_entered = %s(configuration: ())' % entered]
+def places_entered_plain(enters_nearest, passes, leaves_out):
+    """the plain form's `__safeDI_Entered` and the value mock() binds, after the places' class: the generator's text
+    (MockEnteredSlot.mockEnteredPlacesDeclaration since row 48), as MockProgramEnteredPlaces.lines() holds it"""
+    i = '    '
+    place, configured, entered, made = '__safeDI_Place', '__safeDI_Configured', '__safeDI_Entered', '__safeDI_Made'
+    left_out_parameter = ', isLeftOut: Bool = false' if leaves_out else ''
+    carried = ', isLeftOut: isLeftOut' if leaves_out else ''
+    lines = [
+        'struct %s<Configuration> {' % entered,
+        i + 'init(configuration: @autoclosure @escaping () -> Configuration, top: %s? = nil%s) {' % (place, left_out_parameter),
+        i * 2 + 'self.init(made: %s(configuration), top: top%s)' % (made, carried),
+        i + '}',
+        i + 'init(made: %s<Configuration>, top: %s?%s) {' % (made, place, left_out_parameter),
+        i * 2 + 'self.made = made',
+        i * 2 + 'self.top = top',
+    ]
+    if leaves_out:
+        lines.append(i * 2 + 'self.isLeftOut = isLeftOut')
+    lines += [
+        i + '}',
+        i + 'let made: %s<Configuration>' % made,
+        i + 'var configuration: Configuration { made.configuration }',
+        i + 'let top: %s?' % place,
+    ]
+    if leaves_out:
+        lines += [i + 'let isLeftOut: Bool',
+                  i + 'var leavingOut: %s<Configuration> { .init(made: made, top: top, isLeftOut: true) }' % entered]
+    lines += [
+        i + 'func nearest<Handed>(_: Handed.Type) -> %s<Handed>? {' % made,
+        i * 2 + 'let type = ObjectIdentifier(%s<Handed>.self)' % configured,
+        i * 2 + 'var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }',
+        i * 2 + 'if let candidate = place, candidate.configuredType != type {',
+        i * 3 + 'place = candidate.nearestOfEachTypeAbove[type]',
+        i * 2 + '}',
+        i * 2 + ('guard let place, let found = place.configured as? %s<Handed>, !place.isLeftOut else { return nil }' % configured if leaves_out
+                 else 'guard let place, let found = place.configured as? %s<Handed> else { return nil }' % configured),
+        i * 2 + 'return found.made',
+        i + '}',
+        i + 'func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> %s<Handed> {' % entered,
+        i * 2 + 'if var place = top, place.has(slot) {',
+        i * 3 + 'while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {',
+        i * 4 + 'place = next',
+        i * 3 + '}',
+        i * 3 + 'if let found = place.configured as? %s<Handed> {' % configured,
+        i * 4 + ('return .init(made: place.isLeftOut ? %s(handed) : found.made, top: place, isLeftOut: place.isLeftOut)' % made if leaves_out
+                 else 'return .init(made: found.made, top: place)'),
+        i * 3 + '}',
+        i * 2 + '}',
+        i * 2 + 'if nearestOfType, let nearest = nearest(Handed.self) {',
+        i * 3 + 'return .init(made: nearest, top: %s(slot: slot, isNearestOfType: true, configured: %s(made: nearest)%s, above: top))' % (place, configured, ', isLeftOut: false' if leaves_out else ''),
+        i * 2 + '}',
+        i * 2 + 'let made = %s(handed)' % made,
+        i * 2 + 'return .init(made: made, top: %s(slot: slot, isNearestOfType: nearestOfType, configured: %s(made: made)%s, above: top)%s)' % (place, configured, carried, carried),
+        i + '}',
+    ]
+    if enters_nearest:
+        lines += [i + 'func enteringNearest<Handed>(_ handed: @autoclosure @escaping () -> Handed) -> %s<Handed> {' % entered,
+                  i * 2 + 'let made = %s(handed)' % made,
+                  i * 2 + 'return .init(made: made, top: %s(slot: nil, isNearestOfType: true, configured: %s(made: made)%s, above: top)%s)' % (place, configured, carried, carried),
+                  i + '}']
+    if passes:
+        lines += [i + 'func passing<Handed>(_ handed: @autoclosure @escaping () -> Handed) -> %s<Handed> {' % entered,
+                  i * 2 + '.init(made: %s(handed), top: top%s)' % (made, carried),
+                  i + '}']
+    return lines + ['}', 'let __safeDI_entered = %s(configuration: ())' % entered]
 # entry 16 with entry 20: a loop member's level argument follows its places, as it follows its overrides
 ENTERED_PARAMETER=re.compile(r'(^|, )__safeDI_entered: __safeDI_Entered<(.*)>((?:, __safeDI_\w+_loopConfiguration_*: [^,<>]*)?)$')
 HANDS_ON=re.compile(r'__safeDI_entered: __safeDI_entered\.(leavingOut\.)?(entering|enteringNearest|passing)\(')
@@ -1080,9 +1166,10 @@ PLACES_FIRST_LINES={
     'indirect enum __safeDI_Places {':'enum',
     'nonisolated indirect enum __safeDI_Places: Sendable {':'enum',
     'struct __safeDI_Configured<Configuration> {':'classes',
+    'final class __safeDI_Made<Configuration> {':'classes',
     'nonisolated struct __safeDI_Configured<Configuration: Sendable>: Sendable {':'classes',
 }
-FILE_SCOPE_PLACES=re.compile(r'^struct __safeDI_Configured<Configuration> \{$',re.M)
+FILE_SCOPE_PLACES=re.compile(r'^(?:struct __safeDI_Configured<Configuration>|final class __safeDI_Made<Configuration>) \{$',re.M)
 def e20_places_declared_later(lines,walk):
     """entry 20 where mock() declares its places after the functions that enter them (the classes' text, written in
     mock()'s body just before `let __safeDI_entered`, below the functions the records lay out first): the form and
