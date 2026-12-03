@@ -78,7 +78,7 @@ extension NodeRecords {
 	/// names, so, as the walk writes it (`constructionPassesConfigurationReadToSendableAutoclosure` in
 	/// `MockLowering+Defaults.swift`), its parent's body reads the node's builder and each field its construction takes
 	/// into a local before the node's function, which reads those locals, named as an extraction for an actor's argument
-	/// names them (`publicMockActorLocals(of:startedBy:in:)`). Made for a configured constant that builds no child and has
+	/// names them (`publicMockActorLocals(of:startedBy:in:)`), as each node beneath it does. Made for a configured constant with
 	/// one parent, outside a `@Sendable` function and an actor's argument, whose extraction of its own configuration the
 	/// walk starts there instead; any other such node keeps the walk (`NodeRecordRefusalSite.sendableAutoclosureArgument`),
 	/// and so does a world where such a node cannot read its locals (`checkSendableAutoclosureExtractions(in:slots:)`).
@@ -91,7 +91,6 @@ extension NodeRecords {
 		      world.mockRootNames.publicMock == nil,
 		      declaration != world.rootDeclaration,
 		      world.kind(of: declaration) == .constant,
-		      world.edges(from: declaration).isEmpty,
 		      world.hasExactlyOneParent(declaration),
 		      isOverriddenByConfiguration(declaration, in: world),
 		      !isBuiltInSendableFunction(declaration, in: world),
@@ -99,6 +98,22 @@ extension NodeRecords {
 		      mockConfigurationFieldArguments(of: declaration, in: world).contains(where: { MockLowering.isSendableAutoclosure($0.argument.typeDescription) })
 		else { return false }
 		return true
+	}
+
+	/// The node that starts the extraction whose locals `declaration`, a node of an internal mock's world, reads: itself
+	/// where it starts one (`startsSendableAutoclosureExtraction(_:in:)`), else the nearest such node above it along its
+	/// one parent, or `nil` where none does. Linear in the node's depth, as `publicMockActorExtractionStart(of:in:)` is.
+	static func sendableAutoclosureExtractionStart(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> DeclarationID? {
+		guard world.isMockWorld, world.rootDeclaration != TypeFactsGraph.noRoot, world.mockRootNames.publicMock == nil else { return nil }
+		var node = declaration
+		while node != world.rootDeclaration {
+			if startsSendableAutoclosureExtraction(node, in: world) {
+				return node
+			}
+			guard world.hasExactlyOneParent(node), let parent = world.parents(of: node).first?.parent else { return nil }
+			node = parent
+		}
+		return nil
 	}
 
 	/// Throws `mockDefaultValuedParameter` where a node that starts an extraction of its own
@@ -119,6 +134,14 @@ extension NodeRecords {
 			}
 		}
 		for start in starts {
+			// Each node beneath the starting node reads its locals too, so each has the one path the walk names them by, and none
+			// is built in a `@Sendable` function, whose own locals the walk reads otherwise, nor held in a wrapper, whose
+			// extraction the walk orders otherwise.
+			var beneath = world.edges(from: start)
+			while let node = beneath.popLast() {
+				guard world.kind(of: node) == .constant, world.hasExactlyOneParent(node), !isBuiltInSendableFunction(node, in: world) else { throw .mockDefaultValuedParameter }
+				beneath.append(contentsOf: world.edges(from: node))
+			}
 			if let slots {
 				guard !takesMockEnteredPlaces(start, in: slots), !world.parents(of: start).contains(where: { takesMockEnteredPlaces($0.parent, in: slots) }) else { throw .mockDefaultValuedParameter }
 			}

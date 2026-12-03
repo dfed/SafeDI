@@ -434,28 +434,41 @@ struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_namesSendableAutoclosureArgumentSite_whenChildTakingSendableAutoclosureDefaultBuildsChildOfItsOwn() async throws {
-		// `Leaf` builds `Detail`, so the walk's locals cover `Detail`'s configuration too, which no record reads yet.
+	mutating func mock_namesSendableAutoclosureArgumentSite_whenChildTakingSendableAutoclosureDefaultHasTwoParents() async throws {
+		// `Root` and `Panel` both build `Leaf`, so the walk names `Leaf`'s locals by each path, which no record reads yet.
 		let (_, sites) = try await NodeRecordRefusalSiteChecks.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
 				swiftFileContent: [
-					Self.rootInstantiatingLeaf,
 					"""
-					@Instantiable
-					public final class Leaf: Instantiable, Sendable {
-					    public init(detail: Detail, tag: @autoclosure @escaping @Sendable () -> String = "tag") {
-					        self.detail = detail
-					        self.tag = tag
+					@Instantiable(generateMock: true)
+					public struct Root: Instantiable {
+					    public init(leaf: Leaf, panel: Panel) {
+					        self.leaf = leaf
+					        self.panel = panel
 					    }
 
-					    @Instantiated let detail: Detail
-					    let tag: @Sendable () -> String
+					    @Instantiated let leaf: Leaf
+					    @Instantiated let panel: Panel
 					}
 					""",
 					"""
 					@Instantiable
-					public final class Detail: Instantiable, Sendable {
-					    public init() {}
+					public final class Panel: Instantiable {
+					    public init(leaf: Leaf) {
+					        self.leaf = leaf
+					    }
+
+					    @Instantiated let leaf: Leaf
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Leaf: Instantiable, Sendable {
+					    public init(tag: @autoclosure @escaping @Sendable () -> String = "tag") {
+					        self.tag = tag
+					    }
+
+					    let tag: @Sendable () -> String
 					}
 					""",
 				],
@@ -470,18 +483,6 @@ struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 	// MARK: Private
 
 	private var filesToDelete: [URL]
-
-	/// `Root`, whose generated mock instantiates `leaf: Leaf`.
-	private static let rootInstantiatingLeaf = """
-	@Instantiable(generateMock: true)
-	public struct Root: Instantiable {
-	    public init(leaf: Leaf) {
-	        self.leaf = leaf
-	    }
-
-	    @Instantiated let leaf: Leaf
-	}
-	"""
 
 	/// Module `Feed`, whose file is `feed`, and module `App`, which depends on it and whose file is `app` after the imports
 	/// of `Feed` and SafeDI.

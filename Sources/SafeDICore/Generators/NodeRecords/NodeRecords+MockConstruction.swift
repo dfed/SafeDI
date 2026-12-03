@@ -243,8 +243,9 @@ extension NodeRecords {
 		}
 		guard let publicMock else {
 			// An internal mock's node that passes a field to a `@Sendable` `@autoclosure` reads the locals its parent's body
-			// binds before its function, which captures them, and is handed nothing (`startsSendableAutoclosureExtraction(_:in:)`).
-			guard startsSendableAutoclosureExtraction(declaration, in: world), let locals = publicMockActorLocals(of: declaration, startedBy: declaration, in: world) else { return record }
+			// binds before its function, which captures them, and is handed nothing (`startsSendableAutoclosureExtraction(_:in:)`), as does
+			// each node beneath it, reading its own locals of that extraction.
+			guard let start = sendableAutoclosureExtractionStart(of: declaration, in: world), let locals = publicMockActorLocals(of: declaration, startedBy: start, in: world) else { return record }
 			record.passedArguments = []
 			for ((position, argument), field) in zip(fieldArguments, locals.fields) {
 				record.argumentValues[position] = publicMockSendableFieldValue(of: argument, readFrom: field.local, storesFieldsAsClosures: storesFieldsAsClosures)
