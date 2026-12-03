@@ -110,13 +110,18 @@ extension NodeRecords {
 	/// The places that bind the locals of `declaration`'s `@Sendable` function (`publicMockSendableLocals(of:labeled:in:)`)
 	/// before it, where `declaration` is a configured node of a public mock's world built in one, and `nil` for any other
 	/// node: each bound to its member of the field of its parent's overrides under its label, built in place.
-	static func publicMockSendableBindingPlaces(of declaration: DeclarationID, record: PlaceRecord, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> [BuiltPlaceRecord]? {
+	static func publicMockSendableBindingPlaces(of declaration: DeclarationID, record: PlaceRecord, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, sendableExtractionStartByDeclaration: [DeclarationID?]?) -> [BuiltPlaceRecord]? {
 		// A node of an extraction for an actor's argument reads locals its starting node's parent binds before it, as does an
 		// internal mock's node that passes a field to a `@Sendable` `@autoclosure` (`startsSendableAutoclosureExtraction(_:in:)`).
 		if startsSendableAutoclosureExtraction(declaration, in: world) {
 			return publicMockActorExtractionLocals(startedBy: declaration, in: world).map { mockOverridesBinding(of: $0.local, to: $0.value) }
 		}
 		if let start = publicMockActorExtractionStart(of: declaration, in: world) {
+			return start == declaration ? publicMockActorExtractionLocals(startedBy: start, in: world).map { mockOverridesBinding(of: $0.local, to: $0.value) } : []
+		}
+		// A node of a public mock's `@Sendable` function's extraction reads its locals, which the starting node's parent's body
+		// binds before the function (`publicMockSendableExtractions(in:)`).
+		if world.mockRootNames.publicMock != nil, let start = sendableExtractionStartByDeclaration?[Int(declaration)] ?? nil {
 			return start == declaration ? publicMockActorExtractionLocals(startedBy: start, in: world).map { mockOverridesBinding(of: $0.local, to: $0.value) } : []
 		}
 		guard world.mockRootNames.publicMock != nil, case let .built(built) = record, built.isSendable, isOverriddenByConfiguration(declaration, in: world) else { return nil }

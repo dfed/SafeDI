@@ -667,7 +667,9 @@ struct NodeRecords: Sendable {
 		if let enteredSlots {
 			try Self.checkMockCycles(in: world, slots: enteredSlots)
 		}
-		let sendableAutoclosureExtractionStartByDeclaration = try Self.checkSendableAutoclosureExtractions(in: world, slots: enteredSlots)
+		// An internal mock's extractions for a `@Sendable` `@autoclosure`, or a public mock's for its `@Sendable` functions: a
+		// world is one mock's or the other's.
+		let sendableAutoclosureExtractionStartByDeclaration = try Self.checkSendableAutoclosureExtractions(in: world, slots: enteredSlots) ?? Self.publicMockSendableExtractions(in: world)
 		// Which declarations have a configuration to read their overrides from: in a mock world with no cycle, those a path
 		// from the root reaches along no edge the configurations leave out, which only a module with such an edge has.
 		var mockConfigurationPresenceStepCount = 0
@@ -820,7 +822,7 @@ struct NodeRecords: Sendable {
 			}
 			// A public mock's binds a local of each member its function reads (`publicMockSendableBindingPlaces(of:record:in:)`),
 			// and is on no loop of builders (`publicMockRootRefusal(in:)`).
-			let publicMockBindings = Self.publicMockSendableBindingPlaces(of: declaration, record: record, in: world)
+			let publicMockBindings = Self.publicMockSendableBindingPlaces(of: declaration, record: record, in: world, sendableExtractionStartByDeclaration: sendableAutoclosureExtractionStartByDeclaration)
 			let binding = publicMockBindings == nil ? Self.mockOverridesBindingPlace(of: declaration, record: record, in: world, slots: enteredSlots, hasConfigurationByDeclaration: hasConfigurationByDeclaration).map(bindingPlace) : nil
 			// A member of a loop of builders calls the functions of the others, which capture their locals, so its level
 			// binds every member's local before the first member (`mockLoopOverridesBindings`).

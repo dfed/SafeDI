@@ -262,7 +262,9 @@ extension NodeRecords {
 			)]
 			return record
 		}
-		if let start = publicMockActorExtractionStart(of: declaration, in: world), let locals = publicMockActorLocals(of: declaration, startedBy: start, in: world) {
+		// A node of a public mock's `@Sendable` function's extraction reads its locals as one built for an actor's argument does
+		// (`publicMockSendableExtractions(in:)`).
+		if let start = publicMockActorExtractionStart(of: declaration, in: world) ?? sendableAutoclosureExtractionStartByDeclaration?[Int(declaration)] ?? nil, let locals = publicMockActorLocals(of: declaration, startedBy: start, in: world) {
 			// A node built for an actor's argument reads the locals of its extraction (`NodeRecords+PublicMockActor.swift`),
 			// which its function captures, and is handed nothing.
 			record.passedArguments = []
