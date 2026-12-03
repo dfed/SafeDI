@@ -541,16 +541,12 @@ struct MockWorldsSharing: Sendable {
 		return false
 	}
 
-	/// Why `sharedWorld` is built whole for what its own graph holds, a hole and then a cycle through its root, or `nil`:
-	/// the first of the reasons `reasonWorldIsBuiltWhole(ofWorld:)` gives, which the shared graph alone decides before any
-	/// root is named.
+	/// Why `sharedWorld` is built whole for what its own graph holds, a hole, or `nil`: the first of the reasons
+	/// `reasonWorldIsBuiltWhole(ofWorld:)` gives, which the shared graph alone decides before any root is named. A world
+	/// whose cycle runs through its root takes its top graph as any other.
 	static func reasonOwnGraphIsBuiltWhole(of sharedWorld: MockWorldsSharedGraph.World) -> MockWorldSharingReport.BuiltWholeReason? {
 		let topGraph = sharedWorld.topGraph
 		guard !(0..<Int32(topGraph.declarationCount)).contains(where: { topGraph.kind(of: $0) == .hole }) else { return .rootReachesHole }
-		// The root's own declaration is on no cycle of its graph: a cycle through the root runs through a declaration that
-		// builds the root's type again.
-		let rootType = topGraph.scope(of: topGraph.rootDeclaration).instantiable.concreteInstantiable
-		guard !(0..<Int32(topGraph.declarationCount)).contains(where: { topGraph.isOnCycle($0) && topGraph.scope(of: $0).instantiable.concreteInstantiable == rootType }) else { return .rootOnCycle }
 		return nil
 	}
 
