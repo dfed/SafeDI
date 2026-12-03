@@ -40,7 +40,7 @@ struct SeamPlaceRow: Sendable {
 			case let .instantiated(property, _, _, _):
 				Child(property: property, kind: .builtInLine)
 			case let .hole(property, erasedToConcreteExistential):
-				Child(property: property, kind: .site(Site(erasedToConcreteExistential: erasedToConcreteExistential, opensSendableFunction: property.propertyType.isSendable)))
+				Child(property: property, kind: .site(Site(erasedToConcreteExistential: erasedToConcreteExistential, isHeldInSendableWrapper: property.propertyType.isSendable)))
 			case let .aliased(property, _, _, _, _):
 				Child(property: property, kind: .alias)
 			}
@@ -78,8 +78,10 @@ struct SeamPlaceRow: Sendable {
 	/// What a hole site of the record holds that no path decides.
 	struct Site: Sendable {
 		let erasedToConcreteExistential: Bool
-		/// Whether the hole is held in a `Sendable` wrapper, which opens its builder's function.
-		let opensSendableFunction: Bool
+		/// Whether the hole's own property is a `Sendable` wrapper, which opens a `@Sendable` function for its builder. Whether
+		/// an enclosing function the path passes through is `@Sendable` (a `Sendable` wrapper above, a cycle's function) is
+		/// the path's, so the fold reads it from `SeamPlacesAbove.sendableFunctionDepths`, never from the row.
+		let isHeldInSendableWrapper: Bool
 	}
 
 	/// The call a record makes, and what it presents of the called seam's or public mock's places.
@@ -119,7 +121,8 @@ struct SeamPlaceRow: Sendable {
 		let hole: SeamSignature.Hole
 	}
 
-	/// The part of fact 2 that writes what a row leaves unread.
+	/// The part of fact 2 that writes what a row leaves unread. A seam whose fold reaches an unread row keeps today's path
+	/// (`SeamPlacesFold.Outcome.declined`), a fallback: 2.4.7 does not tag while any case of this type is still written.
 	enum Unread: Sendable {
 		/// Part A, place tree.
 		case seamCall
@@ -153,71 +156,145 @@ struct SeamFillRow: Sendable {
 		/// The keys of the enclosing fills and dispatchers its calls name, the builder structs they read, and the payload
 		/// labels they read, each list in the order the fill's tree reaches them.
 		case calls(namedFills: [SeamFillRowKey], namedDispatchers: [SeamFillRowKey], builderStructsRead: [TypeDescription], payloadLabelsRead: [String])
-		/// Part C, fills, has not written it: the fold declines the seam.
+		/// Part C, fills, has not written it: the fold declines the seam (`SeamPlacesFold.Outcome.declined`).
 		case unread
 	}
 }
 
-/// What the path from a seam's root to a record binds, which the fold hands down and no row holds: the declaration of each
-/// label in scope, the fills and the types from the root, and the call a fill sits under.
+/// What the path from a seam's root to a record binds, which the fold hands down and no row holds: the declarations in
+/// scope, the site path, the types from the root, the fills the path passes through, and where it enters a `@Sendable`
+/// function. The fold holds one, `inout`, and pushes on entering a record and pops on leaving it, so a path costs its own
+/// length and nothing is copied per child. Reading a label's nearest declaration scans back from the top.
 struct SeamPlacesAbove: Sendable {
-	/// The nearest declaration of each label, as the path binds it.
-	var declarationByLabel = [String: SeamSignature.Hole.DeclaredProperty]()
+	/// Every declaration the path binds, outermost first; the nearest of a label is the last with that label.
+	private(set) var declarations = [(label: String, declaration: SeamSignature.Hole.DeclaredProperty)]()
 	/// The properties from the seam's root to the record.
-	var sitePath = [Property]()
+	private(set) var sitePath = [Property]()
 	/// The types the path builds, root first.
-	var typesToOwner = [SeamSignature.Hole.PathType]()
-	/// The fills the path passes through, outermost first, with the call each sits under.
-	var enclosingFills = [SeamFillRowKey]()
+	private(set) var typesToOwner = [SeamSignature.Hole.PathType]()
+	/// The fills the path passes through, outermost first.
+	private(set) var enclosingFills = [SeamFillRowKey]()
+	/// The positions in `sitePath` where the path enters a `@Sendable` function: a `Sendable` wrapper, or a cycle's
+	/// function that is `@Sendable`.
+	private(set) var sendableFunctionDepths = [Int]()
+
+	/// How many of each list one record's entry pushed, which its exit pops.
+	private var frames = [Frame]()
+
+	private struct Frame: Sendable {
+		let declarations: Int
+		let sitePath: Int
+		let typesToOwner: Int
+		let enclosingFills: Int
+		let sendableFunctionDepths: Int
+	}
+
+	/// The nearest declaration of `label` on the path, `nil` where the path binds none.
+	func nearestDeclaration(of label: String) -> SeamSignature.Hole.DeclaredProperty? {
+		declarations.last { $0.label == label }?.declaration
+	}
+
+	/// Enters a record: pushes what it binds for its subtree, the step to it, the fill it is the tree of, if any, and
+	/// whether it opens a `@Sendable` function.
+	mutating func enter(
+		declaring declared: [(label: String, declaration: SeamSignature.Hole.DeclaredProperty)],
+		along property: Property?,
+		building pathType: SeamSignature.Hole.PathType?,
+		insideFill fill: SeamFillRowKey?,
+		opensSendableFunction: Bool,
+	) {
+		frames.append(Frame(declarations: declarations.count, sitePath: sitePath.count, typesToOwner: typesToOwner.count, enclosingFills: enclosingFills.count, sendableFunctionDepths: sendableFunctionDepths.count))
+		declarations.append(contentsOf: declared)
+		if let property {
+			sitePath.append(property)
+		}
+		if let pathType {
+			typesToOwner.append(pathType)
+		}
+		if let fill {
+			enclosingFills.append(fill)
+		}
+		if opensSendableFunction {
+			sendableFunctionDepths.append(sitePath.count)
+		}
+	}
+
+	/// Leaves the record entered last, popping what its entry pushed.
+	mutating func leave() {
+		guard let frame = frames.popLast() else { return }
+		declarations.removeLast(declarations.count - frame.declarations)
+		sitePath.removeLast(sitePath.count - frame.sitePath)
+		typesToOwner.removeLast(typesToOwner.count - frame.typesToOwner)
+		enclosingFills.removeLast(enclosingFills.count - frame.enclosingFills)
+		sendableFunctionDepths.removeLast(sendableFunctionDepths.count - frame.sendableFunctionDepths)
+	}
 }
 
-/// Each record's place row and each call's fill rows, made the first time a fold reaches the record, by the record's
-/// identity, as `TypeFactsRecordFacts.ByRecord` keeps facts: a row reads the record alone, so every seam's fold reads the
-/// same row.
-struct SeamPlaceRows {
-	init() {}
-
-	mutating func row(of scope: ConstructionScope) -> SeamPlaceRow {
-		let key = ObjectIdentifier(scope.identity)
-		if let entry = rowByRecord[key] {
-			return entry.row
+/// Each record's place row and the fill rows of the call it makes, by the record's identity, in one entry per record. A
+/// row reads its record alone, so the rows are built in one pass over the records of the module's seams before any seam's
+/// pass starts (`init(of:)`), and every seam's fold, in whatever task it runs, reads the same store, which never changes.
+struct SeamPlaceRows: Sendable {
+	/// The rows of every record `roots` reach (`ConstructionScope.scopesOfWorld`), each record once.
+	init(of roots: [ConstructionScope]) {
+		var entries = [ObjectIdentifier: Entry]()
+		for root in roots {
+			for scope in root.scopesOfWorld where entries[ObjectIdentifier(scope.identity)] == nil {
+				entries[ObjectIdentifier(scope.identity)] = Entry(record: scope.identity, row: SeamPlaceRow(of: scope), fillRows: Self.fillRows(of: scope))
+			}
 		}
-		let row = SeamPlaceRow(of: scope)
-		rowByRecord[key] = (scope.identity, row)
-		return row
+		self.entries = entries
+	}
+
+	/// The row of `scope`'s record, `nil` where no root the store was built from reaches it.
+	func row(of scope: ConstructionScope) -> SeamPlaceRow? {
+		entries[ObjectIdentifier(scope.identity)]?.row
 	}
 
 	/// The fill rows of the call `scope`'s record makes, in the order the call passes its fills; empty for a record that
-	/// makes no call or passes no fill. Parts B and C write them; until then each reads as `SeamFillRow.Inside.unread`.
-	mutating func fillRows(of scope: ConstructionScope) -> [SeamFillRow] {
-		let key = ObjectIdentifier(scope.identity)
-		if let entry = fillRowsByRecord[key] {
-			return entry.rows
-		}
+	/// makes no call or passes no fill, `nil` where no root the store was built from reaches it.
+	func fillRows(of scope: ConstructionScope) -> [SeamFillRow]? {
+		entries[ObjectIdentifier(scope.identity)]?.fillRows
+	}
+
+	/// One record's rows. It keeps the record alive, so no other record takes its address while the store lives.
+	private struct Entry: Sendable {
+		let record: ScopeRecord
+		let row: SeamPlaceRow
+		let fillRows: [SeamFillRow]
+	}
+
+	private let entries: [ObjectIdentifier: Entry]
+
+	/// Parts B and C write them; until then each reads as `SeamFillRow.Inside.unread`.
+	private static func fillRows(of scope: ConstructionScope) -> [SeamFillRow] {
 		var rows = [SeamFillRow]()
 		for argument in scope.holeArguments {
 			switch argument {
 			case let .fill(hole, _, _):
-				rows.append(SeamFillRow(key: SeamFillRowKey(callingRecord: key, site: hole.site), hole: hole, boundFromScopeStruct: [], inside: .unread))
+				rows.append(SeamFillRow(key: SeamFillRowKey(callingRecord: ObjectIdentifier(scope.identity), site: hole.site), hole: hole, boundFromScopeStruct: [], inside: .unread))
 			case .passUp:
 				continue
 			}
 		}
-		fillRowsByRecord[key] = (scope.identity, rows)
 		return rows
 	}
-
-	/// Each entry keeps its record alive, so no other record takes its address while the store lives.
-	private var rowByRecord = [ObjectIdentifier: (record: ScopeRecord, row: SeamPlaceRow)]()
-	private var fillRowsByRecord = [ObjectIdentifier: (record: ScopeRecord, rows: [SeamFillRow])]()
 }
 
 /// A seam's holes and places, folded over the place rows from its root, down each path with what the path binds
-/// (`SeamPlacesAbove`). Part E moves the own sites' path (`DependencyTreeGenerator.ownHolesFromFacts`) onto it; until then,
-/// and wherever a row on the walk is unread, it declines, and the seam keeps today's path.
+/// (`SeamPlacesAbove`, held `inout`). Part E moves the own sites' path (`DependencyTreeGenerator.ownHolesFromFacts`) onto
+/// it.
 enum SeamPlacesFold {
-	/// `nil`: the rows do not give this seam's holes yet.
-	static func holesAndPlaces(of _: Instantiable, root _: ConstructionScope, rows _: inout SeamPlaceRows) -> DependencyTreeGenerator.HolesAndPlaces? {
-		nil
+	/// What the fold made of a seam. Never `nil`: a seam the rows do not give says which part leaves it unread, so every
+	/// fallback to today's path is counted by its reason.
+	enum Outcome {
+		case folded(DependencyTreeGenerator.HolesAndPlaces)
+		/// A row on the seam's walk is unread: the seam keeps today's path. 2.4.7 does not tag while any seam declines.
+		case declined(SeamPlaceRow.Unread)
+		/// Part E has not moved the own sites' path onto the fold yet.
+		case notFoldedYet
+	}
+
+	static func holesAndPlaces(of _: Instantiable, root _: ConstructionScope, rows _: SeamPlaceRows) -> Outcome {
+		.notFoldedYet
 	}
 }
