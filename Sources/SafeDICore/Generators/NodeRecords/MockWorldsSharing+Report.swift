@@ -213,8 +213,8 @@ extension MockWorldsSharing {
 	}
 
 	/// The first record of each concrete type and construction across `recordsByRoot`, in root order and then each root's
-	/// order, as text: what every reader of configuration records takes, which the oracles compare rather than every record,
-	/// since a walk of a world built whole leaves out the records a path repeats
+	/// order, as text apart from its walk order: what every reader of configuration records takes, which the oracles
+	/// compare rather than every record, since a walk of a world built whole leaves out the records a path repeats
 	/// (`NodeRecords.mockConfigurationItems(in:frontier:handWrittenMockDefaultParameters:)`).
 	static func firstRecordOfEachConstruction(in recordsByRoot: [[MockLowering.ConfigurationRecord]]) -> [String] {
 		struct Construction: Hashable {
@@ -224,7 +224,9 @@ extension MockWorldsSharing {
 		var constructions = Set<Construction>()
 		var firstRecords = [String]()
 		for records in recordsByRoot {
-			for record in records where constructions.insert(Construction(concreteType: record.concreteType, usesMockInitializer: record.usesMockInitializer)).inserted {
+			for var record in records where constructions.insert(Construction(concreteType: record.concreteType, usesMockInitializer: record.usesMockInitializer)).inserted {
+				// A walk order is read only as an order within its walk, so it is left out of the text compared.
+				record.oneWayConstruction?.walkOrder = 0
 				firstRecords.append("\(record)")
 			}
 		}

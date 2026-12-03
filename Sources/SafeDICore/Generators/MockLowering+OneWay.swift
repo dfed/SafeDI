@@ -38,7 +38,9 @@ extension MockLowering {
 		/// Whether an edge in `cycleEdges` is above the node, which then reads no override from its configuration.
 		let isBeneathCycleEdge: Bool
 		/// The order in which the walk entered the node's children: a node before the nodes beneath it, in declaration order.
-		let walkOrder: Int
+		/// Read only as an order: a walk that enters a place again only on a new entry gives the places after a skipped one
+		/// smaller numbers than one entering every path would, in the same order.
+		var walkOrder: Int
 
 		/// What a construction reads from its type's configuration: the child properties, the default-valued parameters by
 		/// label and type, the types the builder takes, and the labels of the values it is handed, in order, so that two
