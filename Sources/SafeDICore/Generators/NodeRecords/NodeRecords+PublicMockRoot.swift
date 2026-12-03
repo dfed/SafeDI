@@ -48,7 +48,7 @@ struct PublicMockRootNames: Sendable {
 
 extension NodeRecords {
 	/// Why the records of `world`, a public mock root's, leave its body to the walk, or `nil` where they lay out every
-	/// node: a node is built by its type's initializer, by a hand-written mock that returns its type, or by a call of
+	/// node: a node is built by its type's initializer, by its hand-written mock, whatever type that returns, or by a call of
 	/// another module's public mock, as a constant, an `Instantiator` or a `LazilyInstantiated`, erased or not, or is a
 	/// rename, and is neither built in a `@Sendable` function, unless it builds no child and no name its locals take is
 	/// taken (`isPublicMockSendableLeaf(_:in:takenNames:)`), built for an actor's argument where the records make no extraction of
@@ -74,7 +74,7 @@ extension NodeRecords {
 			case .alias:
 				true
 			case .constant, .instantiator, .sendableInstantiator, .erasedInstantiator, .sendableErasedInstantiator, .lazy, .sendableLazy:
-				isBuiltAsItsTypeOrByInitializer(declaration, in: world)
+				isBuiltByInitializerMockOrPublicMockCall(declaration, in: world)
 					&& (!isBuiltInSendableFunction(declaration, in: world) || isPublicMockSendableLeaf(declaration, in: world, takenNames: &takenNames))
 					&& !scope.isUnavailableDependency
 					&& !isSharedBesidePublicMockActorArgument(declaration, in: world)
@@ -118,17 +118,14 @@ extension NodeRecords {
 		}
 	}
 
-	/// Whether `declaration` is built by its type's initializer, by a hand-written mock that returns the concrete type,
-	/// which its construction function returns as it is, or by a call of another module's public mock, whose member of
-	/// the configuration that holds it is the walk's (`publicMockChildMembers(of:requiresSendable:childrenAreBuiltForActorArgument:in:)`);
-	/// a mock that returns another type is converted at each node.
-	private static func isBuiltAsItsTypeOrByInitializer(_ declaration: DeclarationID, in world: some NodeRecordSources) -> Bool {
+	/// Whether `declaration` is built by its type's initializer, by its hand-written mock, whose construction function returns
+	/// what the mock returns, the concrete type or another, for each place to take as its property's type, or by a call of
+	/// another module's public mock, whose member of the configuration that holds it is the walk's
+	/// (`publicMockChildMembers(of:requiresSendable:childrenAreBuiltForActorArgument:in:)`).
+	private static func isBuiltByInitializerMockOrPublicMockCall(_ declaration: DeclarationID, in world: some NodeRecordSources) -> Bool {
 		switch world.construction(of: declaration) {
-		case .initializer, .publicMockCall:
+		case .initializer, .publicMockCall, .handWrittenMock:
 			return true
-		case .handWrittenMock:
-			let instantiable = world.scope(of: declaration).instantiable
-			return ScopeGenerator.MockConstruction(instantiable: instantiable, useMockInitializer: true, builderTypesDeclaredEscaping: []).constructionReturnType == instantiable.concreteInstantiable
 		case .seamCall, .constructionFunction, .fill:
 			return false
 		}
