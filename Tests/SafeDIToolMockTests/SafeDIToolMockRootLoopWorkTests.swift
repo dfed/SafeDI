@@ -84,12 +84,13 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 			.findingMockSendableCapture: 0,
 			// The reach of unpassable cycle labels, which reads the root's own children's folded subtrees and inserts none of
 			// the root's own labels, since no label of the module is received in two forms (`MockRootCycleSubtrees`,
-			// `candidateLabels`): t − 2; the cycle check, which walks the root and skips each child's subtree, whose closable
-			// labels no entry above it carries: 1; the root's own children whose records' tree holdings `MockRootTreeChecks`
-			// joins: t − 2; and the forwarded-property check of the root and its own leaves, the chain's scopes being
-			// validated by the first root: 3. Inserting the root's own labels, the reach added t − 2 more; before the fold, the
-			// reach and the cycle check each walked the promoted scope's whole tree: 2(t − 1 + S) + (t − 2) + 3.
-			.promotingMockRoot: 2 * t,
+			// `candidateLabels`): t − 2; the cycle check, which walks nothing, since no child's subtree holds a record at which
+			// it can find an error (`MockRootCycleSubtrees.mayHoldCycleError(beneath:)`; walking the root, it counted 1); the
+			// root's own children whose records' tree holdings `MockRootTreeChecks` joins: t − 2; and the forwarded-property
+			// check of the root and its own leaves, the chain's scopes being validated by the first root: 3. Inserting the root's
+			// own labels, the reach added t − 2 more; before the fold, the reach and the cycle check each walked the promoted
+			// scope's whole tree: 2(t − 1 + S) + (t − 2) + 3.
+			.promotingMockRoot: 2 * t - 1,
 			// A clean world's imports are read beneath its frontiers from the shared graph
 			// (`MockWorldsSharing.imports(ofCleanMockedType:sharedDeclarationsVisited:)`), which this step does not count.
 			.collectingTypesOfATree: 0,
@@ -143,7 +144,7 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 			// (`MockRootCycleSubtrees`), the root's own children whose records' tree holdings `MockRootTreeChecks` joins, and
 			// the forwarded-property check of the root and its own leaves, as in the cell above (before the fold, two walks
 			// of the promoted scope's whole tree, which grew with the chain: 2(t − 1 + S) + (t − 2) + 3).
-			.promotingMockRoot: 2 * t,
+			.promotingMockRoot: 2 * t - 1,
 		])
 	}
 
@@ -184,9 +185,9 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 			// `@Sendable` function, visiting its variants: 2(t + 7 + S), which grew with the chain).
 			.findingMockSendableCapture: 0,
 			// As without the features: the chain's subtree closes no cycle, so neither the reach nor the cycle check walks
-			// it, and the reach inserts none of the root's own labels (before the fold, over the larger world:
-			// 2(t + 2 + S) + (t − 2) + 3).
-			.promotingMockRoot: 2 * t,
+			// it, the cycle check walks not even the root, and the reach inserts none of the root's own labels (before the
+			// fold, over the larger world: 2(t + 2 + S) + (t − 2) + 3).
+			.promotingMockRoot: 2 * t - 1,
 			// The tree built after the records refuse the root reads its imports from the fold over its world, which this
 			// step does not count.
 			.collectingTypesOfATree: 0,
@@ -233,11 +234,12 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 		// link and the receive of `theme`, which the root builds beside `Shared`, so no entry of the stack carries it. The
 		// module folds `Shared`, `Theme` and the chain once (`MockRootCycleSubtrees`), and each added root's reach of
 		// unpassable cycle labels reads its own children's folded subtrees and inserts none of its own labels, `theme` being
-		// received in one form only: t − 1; its cycle check walks only the root, whose children's subtrees close no cycle: 1;
-		// `MockRootTreeChecks` joins its own children's holdings: t − 1; and the forwarded-property check visits the root and
-		// its own leaves: 3. Inserting its own labels into `Shared`'s, the reach added t − 1 more; without the fold, the reach
-		// and the cycle check each walked every scope of the promoted tree: 2(t + S).
-		#expect(work[.promotingMockRoot] == 3 * (t - 1))
+		// received in one form only: t − 1; its cycle check walks nothing, since no child's subtree holds a record at which
+		// it can find an error (walking the root, it counted 1); `MockRootTreeChecks` joins its own children's holdings:
+		// t − 1; and the forwarded-property check visits the root and its own leaves: 3. Inserting its own labels into
+		// `Shared`'s, the reach added t − 1 more; without the fold, the reach and the cycle check each walked every scope of
+		// the promoted tree: 2(t + S).
+		#expect(work[.promotingMockRoot] == 3 * (t - 1) - 1)
 	}
 
 	/// Each mock root promotes a wrapper of its own whose tree is the chain the roots share, so each root's promoted tree is
@@ -264,9 +266,10 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 		#expect(work[.foldingPromotedTreesHiddenReceives] == 2)
 		#expect(work[.validatingMockRootChildrenRequiringEachOther] == Self.ownLeafCount + 1)
 		// The ring's cycle walk is read from the subtree the module walked once (`MockRootCycleSubtrees.firstErrorInside`), so
-		// the added root's promotion is the same at every chain length: 22, and 27 while the reach inserted the root's own
+		// the added root's promotion is the same at every chain length: 21, 22 while the cycle check walked the root, whose
+		// children's subtrees hold no record at which it can find an error, and 27 while the reach inserted the root's own
 		// labels, though no label is received in two forms. Walking the ring for the root, it grew with S.
-		#expect(work[.promotingMockRoot] == 22)
+		#expect(work[.promotingMockRoot] == 21)
 	}
 
 	@Test(arguments: [2, 4], [16, 64])
@@ -277,8 +280,9 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 		// The chain beneath `Shared` closes a lazy cycle, so the walks cannot skip `Shared`'s subtree for closing no cycle
 		// inside it. What a walk finds inside it is the same beneath every root whose stack carries none of its labels,
 		// so the module walks it once (`MockRootCycleSubtrees.firstErrorInside`), and the added root's walks read that,
-		// as on the chain that closes no ring: 3(t − 1). Walking the ring for every root, they grew with it: 2S + 30.
-		#expect(work[.promotingMockRoot] == 3 * (t - 1))
+		// as on the chain that closes no ring: 3(t − 1) − 1, the cycle check walking nothing. Walking the ring for every
+		// root, they grew with it: 2S + 30.
+		#expect(work[.promotingMockRoot] == 3 * (t - 1) - 1)
 	}
 
 	@Test(arguments: [16, 64, 256])
@@ -296,23 +300,24 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 	@Test(arguments: [16, 64, 256])
 	mutating func generate_walksCycleSubtreesOncePerMapInWorkLinearInChain_whenEveryLinkReceivesLabelItsRootBuilds(chainLength: Int) async throws {
 		let (work, _, _, _) = try await work(rootCount: 2, chainLength: chainLength, isFeatured: false, everyLinkReceivesTheme: true)
-		let s = chainLength
 		// The module decides what the walk finds in each record's subtree once (`MockRootCycleSubtrees.firstErrorInside`),
-		// each record after the records it builds, whose subtrees it reads, for the records a mock root's walk can reach: each
-		// of the S links, `Shared`, `Theme` and the two roots' four own leaves walks itself alone: S + 6. The two roots,
-		// which no mock root's walk reaches, walked themselves too: S + 8.
-		#expect(work[.walkingMockRootCycleSubtrees] == s + 6)
+		// each record after the records it builds, whose subtrees it reads, for the records a mock root's walk can reach, and
+		// walks none whose children's subtrees hold no record at which it can find an error: here none, so 0 at every chain
+		// length. Walking each of the S links, `Shared`, `Theme` and the two roots' four own leaves alone, it counted S + 6,
+		// and S + 8 while it walked the two roots, which no mock root's walk reaches.
+		#expect(work[.walkingMockRootCycleSubtrees] == 0)
 	}
 
 	@Test(arguments: [16, 64, 256])
 	mutating func generate_walksCycleSubtreesOncePerMapInWorkLinearInChain_whenSharedChainClosesRing(chainLength: Int) async throws {
 		let (work, _, _, _) = try await work(rootCount: 2, chainLength: chainLength, isFeatured: false, everyLinkReceivesTheme: true, closesRing: true)
 		let s = chainLength
-		// The links make one strongly connected component, which shares one subtree and is walked wherever it is reached:
-		// once per map, by the walk of `Shared`'s subtree, which walks `Shared`, every link, and `Chain0` again beneath
-		// `chain0Builder`, whose `chain1` repeats an entry (S + 2); `Theme` and the two roots' four own leaves each walk
-		// themselves (5): S + 7. The two roots, which no mock root's walk reaches, walked themselves too: S + 9.
-		#expect(work[.walkingMockRootCycleSubtrees] == s + 7)
+		// The links make one strongly connected component, which shares one subtree, but no record of it is one at which the
+		// walk can find an error: no link is on a cycle of constant instantiations, the ring closing through an instantiator,
+		// and no receive of `theme` has an entry of it above. So the module walks no subtree: 0 at every chain length.
+		// Walking `Shared`'s subtree, every link, and `Chain0` again beneath `chain0Builder` (S + 2), and `Theme` and the two
+		// roots' four own leaves (5), it counted S + 7, and S + 9 while it walked the two roots too.
+		#expect(work[.walkingMockRootCycleSubtrees] == 0)
 		// The chain's inserts, with the entry and the declared label of `chain0Builder` (one each): 3S + 17. The reach keeps
 		// no label, since none is received in two forms; its fold of a label that is is the next cell's.
 		#expect(work[.foldingMockRootCycleSubtrees] == 3 * s + 17)
@@ -350,9 +355,10 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 		// reads each child's folded subtree (m + 2) and inserts nothing: no label of the module is received in two forms, so
 		// no subtree keeps a label (`MockRootCycleSubtrees.candidateLabels`). Without that, it inserted the S labels of the
 		// smaller chain's subtree into the larger's, and the root's own m + 2 labels, for every root. The cycle check walks
-		// the root and skips each child's subtree (1); `MockRootTreeChecks` joins the tree holdings of the root's own
-		// children (m + 2); the forwarded-property check reads the root and its own leaves (m + 1): 3m + 6.
-		#expect(work[.promotingMockRoot] == 3 * m + 6)
+		// nothing, since no child's subtree holds a record at which it can find an error (walking the root, it counted 1);
+		// `MockRootTreeChecks` joins the tree holdings of the root's own children (m + 2); the forwarded-property check reads
+		// the root and its own leaves (m + 1): 3m + 5.
+		#expect(work[.promotingMockRoot] == 3 * m + 5)
 		#expect(reports == (0...rootCount).map { MockRootTreeSkipReport(root: "Screen\($0)", outcome: MockRootTreeSkipReport.leftUnbuilt) })
 		#expect(sharingDifferences == [])
 	}

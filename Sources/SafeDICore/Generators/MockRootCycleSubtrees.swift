@@ -150,6 +150,18 @@ struct MockRootCycleSubtrees: Sendable {
 		reachedRecords.contains(ObjectIdentifier(record))
 	}
 
+	/// Sets the reached records whose subtree holds a record at which a mock root's cycle walk can find an error
+	/// (`DependencyTreeGenerator.recordsReachingCycleErrorSites`), before what the walk finds in any subtree is decided.
+	mutating func setRecordsReachingErrorSites(_ recordsReachingErrorSites: Set<ObjectIdentifier>) {
+		self.recordsReachingErrorSites = recordsReachingErrorSites
+	}
+
+	/// Whether the walk can find an error in the subtree of `record` beneath some stack: where it cannot, the walk skips the
+	/// subtree. A record no mock root's walk reaches was not searched, so the walk walks it.
+	func mayHoldCycleError(beneath record: ScopeRecord) -> Bool {
+		!isReached(record) || recordsReachingErrorSites.contains(ObjectIdentifier(record))
+	}
+
 	/// Sets what the walk of the subtree of `record`, a reached record on no cycle, from `record` beneath no entry finds.
 	mutating func setFirstErrorInside(_ error: DependencyTreeGenerator.DependencyTreeGeneratorError?, of record: ScopeRecord) {
 		firstErrorsInside[ObjectIdentifier(record)] = FirstErrorInside(error: error)
@@ -386,6 +398,9 @@ struct MockRootCycleSubtrees: Sendable {
 	/// The records some mock root's cycle validation can reach. Memory: one identifier per reached record, for as long as
 	/// the map's facts.
 	private var reachedRecords = Set<ObjectIdentifier>()
+	/// The reached records whose subtree holds a record at which the walk can find an error. Memory: one identifier per
+	/// such record, for as long as the map's facts.
+	private var recordsReachingErrorSites = Set<ObjectIdentifier>()
 }
 
 /// A persistent set of labels (`LabelMap`): an insert shares the nodes of the set it was made from rather than copying

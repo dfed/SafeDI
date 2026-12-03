@@ -399,6 +399,13 @@ public struct GenerationWork: Sendable {
 		/// read of what a record's tree receives. Only those records' subtrees are walked (`walkingMockRootCycleSubtrees`), so
 		/// a subtree no mock root reaches is never walked.
 		case findingRecordsMockRootCycleWalksReach
+		/// Finding, once per frozen mock scope map, the records some mock root's cycle walk can reach whose subtree holds a
+		/// record at which the walk can find an error (`DependencyTreeGenerator.recordsReachingCycleErrorSites`): each child
+		/// edge and type of the reached records read for their cycles of constant instantiations, each record each received
+		/// property's search meets in each of its two states, with each parent edge read, and each record found above a site.
+		/// A mock root none of whose children reaches one walks nothing, so layers of builders that link back up cost their
+		/// records and edges, not their paths.
+		case findingMockRootCycleErrorSites
 		/// Walking the declarations and the bodies of the functions lazy cycles close on (`TypeFactsGraph.cycleFunctionParameters(in:)`):
 		/// each place the walk from the root meets, and each state each pass's walk of a function's body visits. A place
 		/// keeps only the members above it that a call beneath can close on, and a body visits each state once, so layers

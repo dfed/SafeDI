@@ -175,7 +175,15 @@ extension DependencyTreeGenerator {
 		// after the subtrees beneath it, whose walks it reads. A reached record's children are reached, so the walk of a
 		// reached subtree reads only reached subtrees. A subtree no mock root reaches is never walked: a cycle's subtree can
 		// take a walk per path through it, which grows exponentially with layers of builders that link back up.
-		facts.cycleSubtrees.setReachedRecords(Self.recordsMockRootCycleWalksReach(from: mockRootRecords, table: table, facts: facts, erasedToConcreteTypeMap: erasedToConcreteTypeMap))
+		let reach = Self.recordsMockRootCycleWalksReach(from: mockRootRecords, table: table, facts: facts, erasedToConcreteTypeMap: erasedToConcreteTypeMap)
+		facts.cycleSubtrees.setReachedRecords(reach.reachedRecords)
+		// Before any walk, the reached records beneath which a walk can find an error: the walk skips every other child, and
+		// a mock root none of whose children is one walks nothing.
+		facts.cycleSubtrees.setRecordsReachingErrorSites(Self.recordsReachingCycleErrorSites(
+			in: records.filter { reach.reachedRecords.contains(ObjectIdentifier($0)) },
+			table: table,
+			rootChildLabels: reach.rootChildLabels,
+		))
 		var recordsWalked = 0
 		// The precomputation reaches only reached records by construction, so it counts no ask outside the reach.
 		var recordsAskedOutsideReach: Int?
@@ -456,17 +464,20 @@ extension DependencyTreeGenerator {
 	/// and of each record found so, and takes every record either key finds, which may be more than the plan promotes, and
 	/// every record those reach through their instantiated children, structurally, as no repeated entry or skipped subtree
 	/// of the walk stops it: the walk reads no record outside the set, so a test that counts what each walk asks about
-	/// outside it finds nothing (`MockRootCycleValidationComparison.recordsAskedOutsideReach`).
+	/// outside it finds nothing (`MockRootCycleValidationComparison.recordsAskedOutsideReach`). Beside the set, the labels a
+	/// mock root may build each record it finds so as, its own children's and each promoted property's, which the search
+	/// for receives a walk can close on reads (`recordsReachingCycleErrorSites`).
 	/// Cost: each record once, and each property the received sets of the roots and the records found by promotion hold,
-	/// counted in `GenerationWork.Step.findingRecordsMockRootCycleWalksReach`. Memory: the set, held by the map's facts.
+	/// counted in `GenerationWork.Step.findingRecordsMockRootCycleWalksReach`. Memory: the set, held by the map's facts, and the labels, until the records reaching error sites are found.
 	static func recordsMockRootCycleWalksReach(
 		from mockRootRecords: [ScopeRecord],
 		table: ScopeTable,
 		facts: PromotionRecordFacts,
 		erasedToConcreteTypeMap: [TypeDescription: TypeDescription],
-	) -> Set<ObjectIdentifier> {
+	) -> MockRootCycleReach {
 		var work = 0
 		var reachedRecords = Set<ObjectIdentifier>()
+		var rootChildLabels = [ObjectIdentifier: Set<String>]()
 		var recordsToVisit = [ScopeRecord]()
 		func reach(_ record: ScopeRecord) {
 			if reachedRecords.insert(ObjectIdentifier(record)).inserted {
@@ -489,6 +500,7 @@ extension DependencyTreeGenerator {
 				}
 				for type in types {
 					if let id = table.id(forKey: type) {
+						rootChildLabels[ObjectIdentifier(table[id]), default: []].insert(property.label)
 						reach(table[id])
 						readPromotions(of: table[id])
 					}
@@ -497,7 +509,8 @@ extension DependencyTreeGenerator {
 		}
 		for record in mockRootRecords {
 			readPromotions(of: record)
-			for case let .instantiated(_, childID, _, _) in record.propertiesToGenerate {
+			for case let .instantiated(property, childID, _, _) in record.propertiesToGenerate {
+				rootChildLabels[ObjectIdentifier(table[childID]), default: []].insert(property.label)
 				reach(table[childID])
 			}
 		}
@@ -521,7 +534,7 @@ extension DependencyTreeGenerator {
 			}
 		}
 		GenerationWork.record(work, by: .findingRecordsMockRootCycleWalksReach)
-		return reachedRecords
+		return MockRootCycleReach(reachedRecords: reachedRecords, rootChildLabels: rootChildLabels)
 	}
 
 	/// The labels some of `records`, the records of a mock scope map, or some declaration of the module receives in two

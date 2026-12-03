@@ -1864,7 +1864,9 @@ extension DependencyTreeGenerator {
 	/// and which declares `declarations` of a label: a mock root's, or a record's (`MockRootCycleSubtrees.firstErrorInside`).
 	/// The walk goes depth first, in the order each record declares its children, as `validateMockRootScopeForCycles`
 	/// walks the scopes, and keeps its own stack of the records left to walk, since a tree can be as deep as the module has
-	/// types. Where a child's subtree is decided and closes nothing on the entries above it (`MockRootCycleSubtrees.replay`),
+	/// types. It skips each child whose subtree holds no record at which it can find an error
+	/// (`MockRootCycleSubtrees.mayHoldCycleError(beneath:)`), and walks nothing where no child's does, so the walk of a tree
+	/// with no error costs nothing. Where a child's subtree is decided and closes nothing on the entries above it (`MockRootCycleSubtrees.replay`),
 	/// it skips the subtree, or reports its first error where it would walk it, so it finds the first error the whole walk
 	/// finds. Each record walked, and each error reported so, counts in `recordsWalked`; where `recordsAskedOutsideReach` is
 	/// not `nil`, each record the walk asks about that no mock root's walk can reach counts in it
@@ -1879,6 +1881,9 @@ extension DependencyTreeGenerator {
 		recordsAskedOutsideReach: inout Int?,
 	) -> DependencyTreeGeneratorError? {
 		let rootInstantiable = instantiable
+		// The tree itself closes no cycle on an empty stack, so where no child's subtree holds a record at which the walk can
+		// find an error, there is none to find, and nothing is walked.
+		guard children.contains(where: { cycleSubtrees.mayHoldCycleError(beneath: $0.record) }) else { return nil }
 		var recordsToWalk = [RecordToWalkForCycles(record: nil, propertyStack: [], recordStack: [], lazilyInstantiatedDeclarations: [:])]
 		while let recordToWalk = recordsToWalk.popLast() {
 			recordsWalked += 1
@@ -1932,7 +1937,8 @@ extension DependencyTreeGenerator {
 
 			// Walk the children next, but for a subtree whose walk is decided for the map.
 			let firstChildIndex = recordsToWalk.endIndex
-			for (declaredChildProperty, childRecord) in record.map(childrenOfRecord) ?? children {
+			// A child whose subtree holds no record at which the walk can find an error holds none beneath any stack.
+			for (declaredChildProperty, childRecord) in record.map(childrenOfRecord) ?? children where cycleSubtrees.mayHoldCycleError(beneath: childRecord) {
 				let childProperty = declaredChildProperty.asValidatedForDependencyCycles
 				let childPropertyStack = [childProperty] + propertyStack
 				let repeatsEntry = propertyStack.indices.contains {
