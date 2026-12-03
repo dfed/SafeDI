@@ -1629,20 +1629,19 @@ struct NodeRecords: Sendable {
 						loopBindingsIndex = loopBindingsIndex ?? children.count
 						loopBindings.append(.indented(binding, by: indentation))
 					}
-					let placeOnPath = placesOnPath[callee] ?? places[Int(callee)]
-					var place = enteredSlots != nil || world.isMockWorld ? Self.mockPlace(placeOnPath, record: records[Int(callee)], of: world.declaration(of: callee), builtBy: world.declaration(of: variant), in: world, slots: enteredSlots) : placeOnPath
+					var placeOnPath = placesOnPath[callee] ?? places[Int(callee)]
+					var record = records[Int(callee)]
 					// The mock root's call beneath its own type's pin passes the names apart it pins `nil`, which another call
 					// of the callee's one function passes the mock root's binding (`MockNamesReadApart.namesPassedNilByRootCall`).
-					if variant == world.rootVariant, let names = mockNamesReadApart.namesPassedNilByRootCall[callee] {
-						place = Self.passingNil(toLabels: names, in: place)
-					} else if passesNilPerCall {
-						// A production call passes `nil` for each read only if available it answers `nil` where another call of
-						// the callee's one function answers it otherwise (the facts' call answers).
-						let names = Self.labelsPassedNil(byCallOf: callee, from: variant, in: world)
-						if !names.isEmpty {
-							place = Self.passingNil(toLabels: names, in: place)
-						}
+					// A production call passes `nil` for each read only if available it answers `nil` where another call of the
+					// callee's one function answers it otherwise (the facts' call answers). Both the place and its record pass
+					// `nil`, so the call does whichever of them the mock's place is made from (`mockPlace`).
+					let labelsPassedNil: Set<String> = if variant == world.rootVariant, let names = mockNamesReadApart.namesPassedNilByRootCall[callee] { names } else if passesNilPerCall { Self.labelsPassedNil(byCallOf: callee, from: variant, in: world) } else { [] }
+					if !labelsPassedNil.isEmpty {
+						placeOnPath = Self.passingNil(toLabels: labelsPassedNil, in: placeOnPath)
+						record = Self.passingNil(toLabels: labelsPassedNil, in: record)
 					}
+					let place = enteredSlots != nil || world.isMockWorld ? Self.mockPlace(placeOnPath, record: record, of: world.declaration(of: callee), builtBy: world.declaration(of: variant), in: world, slots: enteredSlots) : placeOnPath
 					children.append(.indented(place, by: indentation))
 					childPlaces.append((world.declaration(of: callee), place))
 					escaping.formUnion(typesDeclaredEscaping[Int(callee)])
@@ -2465,23 +2464,22 @@ extension NodeRecords {
 		return labels
 	}
 
-	/// `place`, whose call passes `nil` for each of `labels`: a function's call through `labelsCallPassesNil`, which the
-	/// type key's look-up reads, and a construction written where its place is through its arguments' sources.
+	/// `place`, whose call passes `nil` for each of `labels` (`passingNil(toLabels:in:)` of its record).
 	static func passingNil(toLabels labels: Set<String>, in place: GeneratedCode) -> GeneratedCode {
-		switch place.node {
-		case let .sequence(pieces):
-			return .sequence(pieces.map { passingNil(toLabels: labels, in: $0) })
-		case let .place(plan):
-			guard case var .built(built) = plan.record else { return place }
-			built.labelsCallPassesNil = labels
-			if !built.hasFunction {
-				built.arguments = built.arguments.map { argument in
-					labels.contains(argument.label) ? PlaceRead(argumentLabel: argument.argumentLabel, label: argument.label, property: argument.property, source: .nil) : argument
-				}
+		guard case let .place(plan) = place.node else { return place }
+		return .place(plan.with(record: passingNil(toLabels: labels, in: plan.record)))
+	}
+
+	/// `record`, whose call passes `nil` for each of `labels`: a function's call through `labelsCallPassesNil`, which the
+	/// type key's look-up reads, and a construction written where its place is through its arguments' sources.
+	static func passingNil(toLabels labels: Set<String>, in record: PlaceRecord?) -> PlaceRecord? {
+		guard case var .built(built) = record else { return record }
+		built.labelsCallPassesNil = labels
+		if !built.hasFunction {
+			built.arguments = built.arguments.map { argument in
+				labels.contains(argument.label) ? PlaceRead(argumentLabel: argument.argumentLabel, label: argument.label, property: argument.property, source: .nil) : argument
 			}
-			return .place(plan.with(record: .built(built)))
-		case .text, .lines, .indented, .rootFunction, .sendableFunction, .omittingRootFunctions:
-			return place
 		}
+		return .built(built)
 	}
 }
