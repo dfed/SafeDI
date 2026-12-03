@@ -2640,18 +2640,8 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 					if enumKey.holeType.builtType.isOptional {
 						// Places only if available that nothing fulfills are passed `nil`: the call hands the levels of the builder
 						// built from a builder that returns it, by functions a closure it calls declares (`LevelsWithoutScope`).
-						// The call is written one level into its body, so the closure's lines are indented one level more.
-						let closureIndent = ScopeGenerator.standardIndent
-						let bodyIndent = closureIndent + ScopeGenerator.standardIndent
-						var levelsWithoutScope = ScopeGenerator.LevelsWithoutScope(scopeEnums: calledBuilders.scopeEnums)
-						let functions = levelsWithoutScope.functions(reachedFrom: [enumKey], indent: bodyIndent)
-						let value = """
-						{
-						\(functions.map(\.declaration).joined(separator: "\n"))
-						\(bodyIndent)return \(levelsWithoutScope.call(ofLevel: enumKey, handing: ReservedName.nilBuilderSource))
-						\(closureIndent)}()
-						"""
-						return .init(label: label, value: value, levelFunctionNames: functions.map(\.name))
+						let (value, functionNames) = ScopeGenerator.LevelsWithoutScope.passingNil(toLevelOf: enumKey, scopeEnums: calledBuilders.scopeEnums)
+						return .init(label: label, value: value, levelFunctionNames: functionNames)
 					}
 					return .init(label: label, value: "")
 				}

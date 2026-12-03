@@ -201,7 +201,12 @@ extension SeamPlacesDrafts {
 			let targets = world.edges(from: declaration)
 			let familyFlags = [(SeamPlacesFamilies.plain, false), (.sendable, true)].filter { families[Int(draft.variant)].contains($0.0) }.map(\.1)
 			for (index, listed) in assembly.declarationLists[level.declarationList].enumerated() where listed.buildability != nil {
-				guard let edge = targets.firstIndex(where: { !world.graph.nodes[Int($0)].key.isFill && world.graph.nodes[Int($0)].property == listed.field.property }) else { continue }
+				// A public mock's root lists what it promotes as the non-optional value it builds (`mockRootBinding(ofChild:of:)`).
+				let bindsAtPublicMockRoot = access.publicMockRoot != nil && draft.variant == world.rootVariant(0)
+				guard let edge = targets.firstIndex(where: { target in
+					let node = world.graph.nodes[Int(target)]
+					return !node.key.isFill && (node.property == listed.field.property || bindsAtPublicMockRoot && node.property?.asUnwrappedProperty == listed.field.property)
+				}) else { continue }
 				let edgeLevel = SeamPlacesLevelID(variant: draft.variant, edge: Int32(edge - targets.startIndex))
 				let found = (familyFlags.isEmpty ? [false] : familyFlags).flatMap { fold.cases(beneath: edgeLevel, isSendable: $0) }
 				let key = ListedDeclaration(list: level.declarationList, declaration: index)

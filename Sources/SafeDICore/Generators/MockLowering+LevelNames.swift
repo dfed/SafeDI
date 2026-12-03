@@ -172,11 +172,11 @@ extension MockLowering {
 		return edgeIndices.map { edgeIndex -> LevelNode in
 			let child = edges[edgeIndex]
 			guard !edgeFacts[edgeIndex].isFill, let property = world.property(of: child), listedProperties.insert(property).inserted else { return .other }
-			// No node of the level is a hole: only a public mock's tree is built with holes
-			// (`createMockTypeDescriptionToScopeMapping(publicMockCalls:buildsHoles:)`), whose root is lowered without node
-			// records (`lowerPublicMockRoot(of:publicMockContext:context:)`), and no test's public mock builds a hole at its
-			// root's level, which the tree names comparison would read as a property node.
-			if case .alias = world.kind(of: child) {
+			// A hole's site binds what the mock's builder returns, as the tree's node does (`mockLevelNode`): no property node.
+			// Only a public mock's tree is built with holes (`createMockTypeDescriptionToScopeMapping(publicMockCalls:buildsHoles:)`).
+			if case .hole = world.kind(of: child) {
+				return .other
+			} else if case .alias = world.kind(of: child) {
 				return .alias(property)
 			} else {
 				return .property(property, isUnavailableDependency: world.scope(of: child).isUnavailableDependency)
