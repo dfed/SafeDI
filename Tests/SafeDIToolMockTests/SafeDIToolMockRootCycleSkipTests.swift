@@ -184,7 +184,7 @@ struct SafeDIToolMockRootCycleSkipTests: ~Copyable {
 	}
 
 	@Test
-	mutating func mock_reportsCycleAfterBackLinkedLayers_whenOnlyPromotedDependencyDeclaredAfterThemClosesIt() async throws {
+	mutating func mock_reportsCycleAfterBackLinkedLayers_whenOnlyPromotedDependencyDeclaredAfterThemClosesIt() async {
 		// `Root`'s mock promotes `layer0`, whose layers link back up through builders, then `tail`, whose `Tail` and
 		// `TailPeer` build each other: the walk meets the cycle only after the layers, which reach no record at which it can
 		// find an error, so it skips them.
