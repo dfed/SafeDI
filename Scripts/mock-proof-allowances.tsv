@@ -6,3 +6,8 @@
 0221	35	a lazy wrapper handed as the wrapper, its instance read where production reads it
 # 0508: SafeDIToolNodeRecordsMockCycleWalkTests mock_readsInstanceWhereProductionDoes_whenCycleFunctionTakesLazyLabelNodeBeneathReceivesOnlyIfAvailable, root Root (one module); tag in place of session, after A's log.
 0508	35	a lazy wrapper handed as the wrapper, its instance read where production reads it
+# 16: base corpus seed 16, roots S16_Root0 and S16_Root1 (one module, both graphs of run 46905300114). 2.4.5's mock hands the
+# cycle's function the lazy wrapper's instance, so it makes LazilyInstantiated<S16_T5>'s value before S16_T1 when the overridden
+# builder builds S16_T3; the records, as production, hand the wrapper and make it where it is read. A 2.4.5 defect 2.4.6 fixes.
+16-*-Module-S16_Root0	78	2.4.5 made a lazy wrapper's value where the cycle's function was called; the records make it where production reads it
+16-*-Module-S16_Root1	78	2.4.5 made a lazy wrapper's value where the cycle's function was called; the records make it where production reads it

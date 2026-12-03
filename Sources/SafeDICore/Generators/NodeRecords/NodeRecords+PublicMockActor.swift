@@ -73,6 +73,61 @@ extension NodeRecords {
 		return publicMockActorNodeHasFunction(start, in: world) ? start : nil
 	}
 
+	/// Whether `declaration`, a node of an internal mock's world, starts an extraction of its own: its construction passes a
+	/// field of its configuration to a `@Sendable` `@autoclosure`, which would capture the overrides a read of the field
+	/// names, so, as the walk writes it (`constructionPassesConfigurationReadToSendableAutoclosure` in
+	/// `MockLowering+Defaults.swift`), its parent's body reads the node's builder and each field its construction takes
+	/// into a local before the node's function, which reads those locals, named as an extraction for an actor's argument
+	/// names them (`publicMockActorLocals(of:startedBy:in:)`). Made for a configured constant that builds no child and has
+	/// one parent, outside a `@Sendable` function and an actor's argument, whose extraction of its own configuration the
+	/// walk starts there instead; any other such node keeps the walk (`NodeRecordRefusalSite.sendableAutoclosureArgument`),
+	/// and so does a world where such a node cannot read its locals (`checkSendableAutoclosureExtractions(in:slots:)`).
+	/// Never in a row of the mock worlds' shared graph, which has no root (`TypeFactsGraph.noRoot`): the walk names each
+	/// local by the path from its mock root, which two worlds sharing the row reach by different paths, so such a row
+	/// stays in each world's own layout.
+	static func startsSendableAutoclosureExtraction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
+		guard world.isMockWorld,
+		      world.rootDeclaration != TypeFactsGraph.noRoot,
+		      world.mockRootNames.publicMock == nil,
+		      declaration != world.rootDeclaration,
+		      world.kind(of: declaration) == .constant,
+		      world.edges(from: declaration).isEmpty,
+		      world.hasExactlyOneParent(declaration),
+		      isOverriddenByConfiguration(declaration, in: world),
+		      !isBuiltInSendableFunction(declaration, in: world),
+		      !isBuiltForPublicMockActorArgument(declaration, in: world),
+		      mockConfigurationFieldArguments(of: declaration, in: world).contains(where: { MockLowering.isSendableAutoclosure($0.argument.typeDescription) })
+		else { return false }
+		return true
+	}
+
+	/// Throws `mockDefaultValuedParameter` where a node that starts an extraction of its own
+	/// (`startsSendableAutoclosureExtraction(_:in:)`) cannot read its locals as the walk writes them: where its function or
+	/// its parent's takes the places entered in place of its overrides (`takesMockEnteredPlaces(_:in:)`), which no local is
+	/// read from, or where a node's label or function takes a local's name, or two locals share one, which the walk names
+	/// apart. Once per world: one pass over its declarations, and the locals of each starting node.
+	static func checkSendableAutoclosureExtractions(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?) throws(NodeRecordRefusal) {
+		guard world.isMockWorld, world.mockRootNames.publicMock == nil else { return }
+		let starts = (1..<Int32(world.declarationCount)).filter { startsSendableAutoclosureExtraction($0, in: world) }
+		guard !starts.isEmpty else { return }
+		// Every node but the root is built as a property.
+		var namesTaken = Set<String>()
+		for declaration in 1..<Int32(world.declarationCount) {
+			if let label = world.property(of: declaration)?.label {
+				namesTaken.insert(label)
+				namesTaken.insert(ScopeGenerator.functionName(toBuildPropertyNamed: label))
+			}
+		}
+		for start in starts {
+			if let slots {
+				guard !takesMockEnteredPlaces(start, in: slots), !world.parents(of: start).contains(where: { takesMockEnteredPlaces($0.parent, in: slots) }) else { throw .mockDefaultValuedParameter }
+			}
+			for local in publicMockActorExtractionLocals(startedBy: start, in: world) {
+				guard namesTaken.insert(local.local.label).inserted else { throw .mockDefaultValuedParameter }
+			}
+		}
+	}
+
 	/// A local an extraction binds: the read, and the value its binding reads of the starting node's field of its
 	/// parent's overrides.
 	struct PublicMockActorLocal {
@@ -116,13 +171,25 @@ extension NodeRecords {
 		let instantiable = world.scope(of: declaration).instantiable
 		let builderParameters = MockLowering.BuilderParameters(of: instantiable, usesMockInitializer: usesHandWrittenMock(declaration, in: world))
 		let returnType = isConfigured ? instantiable.concreteInstantiable.asSource : property.typeDescription.asInstantiatedTypeSpelledAsDeclared.asSource
+		// An internal mock's node that starts an extraction of its own (`startsSendableAutoclosureExtraction(_:in:)`) holds its
+		// configuration in whichever form the type's configurations take, which stores a `@Sendable` `@autoclosure` field as a
+		// `@Sendable` closure and, in the `Sendable` form, every value that is no function behind one.
+		let isInternalMock = world.mockRootNames.publicMock == nil
+		let storesFieldsAsClosures = world.mockRootNames.sendableConfigurationTypeNames.contains(instantiable.concreteInstantiable.asSource)
+		let isBuilderSendable = !isInternalMock || storesFieldsAsClosures
 		let builder = local(
 			named: declaration == start ? builderName : "\(path)_\(builderName)",
-			type: .unknown(text: "(@Sendable (\(builderParameters.spelled)) -> \(returnType))?"),
+			type: .unknown(text: "(\(isBuilderSendable ? "@Sendable " : "")(\(builderParameters.spelled)) -> \(returnType))?"),
 			value: isConfigured ? .member(builderName, of: configurationValue) : configurationValue,
 		)
 		let fields = mockConfigurationFieldArguments(of: declaration, in: world).map { _, argument in
-			local(named: "\(path)_\(argument.label)", type: argument.typeDescription.strippingEscaping, value: .member(argument.label, of: configurationValue))
+			let declared = argument.typeDescription.strippingEscaping
+			let type: TypeDescription = if isInternalMock, mockConfigurationStoresAsClosure(argument, storesFieldsAsClosures: storesFieldsAsClosures) {
+				MockLowering.closureTaken(forAutoclosureReturning: declared.autoclosureValueType ?? declared, isSendable: storesFieldsAsClosures || MockLowering.isSendableAutoclosure(declared))
+			} else {
+				declared
+			}
+			return local(named: "\(path)_\(argument.label)", type: type, value: .member(argument.label, of: configurationValue))
 		}
 		return (builder, fields)
 	}

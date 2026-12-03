@@ -113,7 +113,8 @@ extension NodeRecords {
 		// parent's configuration holds as they are and another's as a `@Sendable` closure
 		// (`callReadsOverridesOfSendableForm(_:in:)`) is left to the walk.
 		if call.takesOverrides, callReadsOverridesOfSendableForm(declaration, in: world) == nil {
-			refusals.append(.mockOverrideNotParentField)
+			NodeRecordRefusalSiteObservation.observe(in: world, sites: [.callReadsOverridesOfBothForms])
+			refusals.append(NodeRecordRefusalSite.callReadsOverridesOfBothForms.refusal)
 		}
 		// The leaf receives only if available each parameter its tier omits, which the call never passes, and each `T? = nil`
 		// parameter of the tier, which the call passes what the caller's tree holds, or `nil`: the variant's answer, which the
@@ -138,7 +139,7 @@ extension NodeRecords {
 	/// records both pass it `nil`, since that property is still being built. Every other
 	/// call is left to the walk, as is a call that binds a receive again (`publicMockFilledCallRecord`).
 	private static func filledCallRefusal(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts & NodeRecordWorldCounts & NodeRecordWholeWorldFacts, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordRefusal? {
-		guard NodeRecordsObservation.recordsFilledCalls,
+		guard NodeRecordsObservation.recordsMockFilledCalls,
 		      world.kind(of: declaration) == .constant || world.kind(of: declaration) == .instantiator,
 		      !world.isErased(declaration),
 		      case let .success(records) = filledCalls.publicMockRecords(of: declaration, in: world),

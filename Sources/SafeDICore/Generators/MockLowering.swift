@@ -24,8 +24,9 @@ public enum MockLowering {
 	/// A mock root's code, with the configurations its tree's nodes are configured by, in the order its walk finished them
 	/// (`ConfigurationRecord`), from which the configuration structs are lowered.
 	public struct Result: Sendable, Equatable {
-		let code: String
-		let configurations: [ConfigurationRecord]
+		/// Moved out once, where the module's mock files are assembled, so that no merged copy of it is held beside it.
+		fileprivate(set) var code: String
+		fileprivate(set) var configurations: [ConfigurationRecord]
 		/// The rows whose homes (`MockHomes`) the code calls, which the module declares in their types' extensions.
 		let calledHomeRows: [Int32]
 		/// What a test records of the homes the code calls, where it observes them (`MockHomeClaimsObservation`).
@@ -227,19 +228,31 @@ public enum MockLowering {
 	/// A mock root's lowering beside the code the emitter generated for it with its configuration merged in.
 	public struct LoweredRoot: Sendable {
 		let mockedType: TypeDescription
-		let lowered: Result
+		private(set) var lowered: Result
 		let emittedMergedCode: String
 		// A mock of a type of another module extends that type, whose module a configuration of the
 		// mock's tree in the shared file needs imported.
 		/// The mocked type's declaration, with its module, where SafeDI knows one.
 		var mockedTypeFulfiller: FulfillerImports.Fulfiller?
+
+		/// Replaces the root's configuration records, in place, with `configurations`.
+		mutating func replaceConfigurations(with configurations: [ConfigurationRecord]) {
+			lowered.configurations = configurations
+		}
+
+		/// The root's code, left empty here, so that the caller holds the only copy and appends to it in place.
+		mutating func takeCode() -> String {
+			var code = ""
+			swap(&code, &lowered.code)
+			return code
+		}
 	}
 }
 
 extension ScopeGenerator {
 	/// This mock root's code, lowered from its finished generator tree. The walk rethrows what the steps it shares with the
 	/// emitter throw. `worldRoot` is the mock root's world, where a test observes node records
-	/// (`nodeRecordsMockStatements(of:worldRoot:worldBuiltWhole:mockRootHoles:bindsOnlyNodesBesideNames:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:publicMockCallParts:declaresEnteredPlacesInModule:)`),
+	/// (`nodeRecordsMockStatements(of:worldRoot:worldBuiltWhole:mockRootHoles:bindsOnlyNodesBesideNames:sitesOfBindingsBeforeNodes:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:publicMockCallParts:declaresEnteredPlacesInModule:)`),
 	/// and `promotion` what `createMockRootScopeGenerator` decided of the root, where a test compares tree names.
 	func lowerMockRoot(context: MockContext, worldRoot: MockWorldRoot? = nil, promotion: MockRootPromotion? = nil) async throws -> MockLowering.Result {
 		// A mock root's scope is always a root's.
