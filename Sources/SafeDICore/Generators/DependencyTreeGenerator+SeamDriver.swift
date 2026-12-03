@@ -526,12 +526,13 @@ extension DependencyTreeGenerator {
 		for (typeDescription, scope) in rootScopesToGenerate.rootScopes {
 			let (table, record) = seamWorld.frozenScopeMap.freezing(rootScope: scope)
 			let constructionScope = ConstructionScope(table: table, record: record)
-			let (layout, treeForcers, validatesFillsOnTree) = try Self.seamWorldRootLayout(
+			let (layout, treeForcers, validatesFillsOnTree, dotGraph) = try Self.seamWorldRootLayout(
 				of: scope.instantiable,
 				constructionScope: constructionScope,
 				declaredTypeNames: declaredTypeNames,
 				readersOfEveryTree: readersOfEveryTree,
 				mayHaveUnpassableCycleLabel: { Self.mayHaveUnpassableCycleLabel(inTreeOf: scope, cache: &receivedPropertiesCache) },
+				drawsGraph: drawsTrees,
 			)
 			guard let layout else {
 				for forcer in treeForcers {
@@ -566,6 +567,7 @@ extension DependencyTreeGenerator {
 				treeForcers: treeForcers,
 			)
 			rootInfo.fillValidationTree = fillValidationTree
+			rootInfo.dotGraph = dotGraph
 			roots.append(rootInfo)
 		}
 		let trees = try await rootTrees(
@@ -610,7 +612,7 @@ extension DependencyTreeGenerator {
 				guard NodeRecordsObservation.laysOutSeamWorldRoots, NodeRecordsObservation.observer != nil || RootScopeInfo.keepsRootScopes else { return nil }
 				let (table, record) = seamWorld.frozenScopeMap.freezing(rootScope: seamRootScope)
 				let constructionScope = ConstructionScope(table: table, record: record)
-				return try Self.ownSeamRootLayout(of: seam, seamRoot: finalSeamRoot, constructionScope: constructionScope, declaredTypeNames: declaredTypeNames, readersOfEveryTree: readersOfEveryTree, mayHaveUnpassableCycleLabel: { Self.mayHaveUnpassableCycleLabel(inTreeOf: seamRootScope, cache: &receivedPropertiesCache) }).map { (layout: $0, constructionScope: constructionScope) }
+				return try Self.ownSeamRootLayout(of: seam, seamRoot: finalSeamRoot, constructionScope: constructionScope, declaredTypeNames: declaredTypeNames, readersOfEveryTree: drawsTrees ? readersOfEveryTree + [.reader(.dotGraph)] : readersOfEveryTree, mayHaveUnpassableCycleLabel: { Self.mayHaveUnpassableCycleLabel(inTreeOf: seamRootScope, cache: &receivedPropertiesCache) }).map { (layout: $0, constructionScope: constructionScope) }
 			}
 			if let laidOut = try recordsLayout() {
 				let (layout, constructionScope) = laidOut
