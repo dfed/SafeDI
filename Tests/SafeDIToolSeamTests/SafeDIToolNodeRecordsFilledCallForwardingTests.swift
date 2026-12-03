@@ -122,6 +122,31 @@ struct SafeDIToolNodeRecordsFilledCallForwardingTests: ~Copyable {
 		#expect(reports.flatMap(\.differences) == [])
 	}
 
+	/// The fill `DefaultGadget` receives `service` only if available, which its construction is passed as the tree passes it:
+	/// the root's `service` where the root declares it before the call, and `nil` where nothing declares one.
+	@Test(arguments: [
+		["@Instantiated let host: Host"],
+		["@Instantiated let service: Service", "@Instantiated let host: Host"],
+	])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutFilledCallFromNodeRecords_whenFillReceivesValueOnlyIfAvailable(rootDeclarations: [String]) async throws {
+		let reports = try await reports(of: Self.fillReceivingServiceOnlyIfAvailableModules(rootDeclarations: rootDeclarations))
+		#expect(reports.filter { $0.root == "Root" }.map(\.everyRefusal) == [[]])
+		#expect(reports.filter { $0.root == "Root" }.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(reports.flatMap(\.differences) == [])
+	}
+
+	/// The root declares `service` after `host`, whose fill receives it only if available: the world builds it after the
+	/// call and finds it unavailable, but the tree builds what a call's fills read before the call and passes it, so the
+	/// root keeps the tree.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_keepsRootOnTree_whenFillReceivesValueOnlyIfAvailableThatCallerDeclaresAfterCall() async throws {
+		let reports = try await reports(of: Self.fillReceivingServiceOnlyIfAvailableModules(rootDeclarations: ["@Instantiated let host: Host", "@Instantiated let service: Service"]))
+		#expect(reports.filter { $0.root == "Root" }.map(\.isLaidOutFromNodeRecords) == [false])
+		#expect(reports.flatMap(\.differences) == [])
+	}
+
 	/// The fill reads `name` above it, where the call's function takes it as the value the call is forwarded
 	/// (`FillCallerSources.visibleDeclarations(facts:call:variant:)`), as a seam that passes the place up forwards it.
 	@Test
@@ -199,6 +224,22 @@ struct SafeDIToolNodeRecordsFilledCallForwardingTests: ~Copyable {
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// `Host`, a seam whose hole `part` `App`'s `DefaultGadget` fills, receiving `service` only if available, and `Root`,
+	/// with `rootDeclarations`.
+	private static func fillReceivingServiceOnlyIfAvailableModules(rootDeclarations: [String]) -> [ModuleFixture] {
+		SafeDIToolSeamBuilderParameterTests.modules(
+			feature: [
+				"public protocol Gadget {}",
+				seamFixtureType(named: "Service", declarations: [], conformances: ", Sendable"),
+				seamFixtureType(named: "Host", isSeam: true, declarations: ["@Instantiated let part: any Gadget"]),
+			],
+			app: [
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultGadget", fulfilling: "Gadget", declarations: ["@Received(onlyIfAvailable: true) let service: Service?"]),
+				seamFixtureType(named: "Root", isRoot: true, declarations: rootDeclarations),
+			],
+		)
+	}
 
 	/// The node records reports of `modules`' roots, with records of filled calls on.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)

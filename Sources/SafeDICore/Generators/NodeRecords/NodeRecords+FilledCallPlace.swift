@@ -31,22 +31,13 @@ extension NodeRecords {
 
 	/// `onlyIfAvailable` where the node is a fill, or a node a fill's tree builds: its construction passes each receive only
 	/// if available of its type the declaration of its label the fill binds, takes or captures, or one its tree declares, as
-	/// the walk does, where the world finds that receive answered on the node's path
-	/// (`requireReceivesOnlyIfAvailableAnswered(of:variant:in:answers:)`, which the record asks). In a seam's own tree the
-	/// declaration a fill takes can be the seam's parameter, which the call hands it as the seam's initializer binds it
-	/// (`FillCallerSources`).
+	/// the walk does, and `nil` where the world finds none on the node's path (`OnlyIfAvailableAnswers`), as
+	/// `receivesOnlyIfAvailableRecord` passes it. In a seam's own tree the declaration a fill takes can be the seam's
+	/// parameter, which the call hands it as the seam's initializer binds it (`FillCallerSources`). A receive that a
+	/// declaration built after the call would answer keeps the tree, since the walk builds what a call's fills read before
+	/// the call (`OnlyIfAvailableAnswers.unavailablePropertiesBuiltLater(of:)`), as a caller's value a fill takes does
+	/// (`FillCallerSources.readsAboveRoot`).
 	static let fillOnlyIfAvailableDischarges: Set<NodeRecordRefusal> = [.onlyIfAvailable]
-
-	/// Throws `onlyIfAvailable` where `answers` finds a receive only if available of `declaration`'s type unavailable at
-	/// `variant`: the record passes no receive `nil`, so such a node keeps its tree. That covers a receive nothing the fill
-	/// binds, takes, captures or builds answers, and one the world's build order finds unanswered where the walk orders the
-	/// caller's value before the call, since the fill reads it.
-	static func requireReceivesOnlyIfAvailableAnswered(of declaration: DeclarationID, variant: VariantID, in world: some NodeRecordVariantFacts, answers: OnlyIfAvailableAnswers) throws(NodeRecordRefusal) {
-		let receivedOnlyIfAvailable = world.scope(of: declaration).instantiable.dependencies.filter { $0.source == .received(onlyIfAvailable: true) }.map(\.property)
-		guard !receivedOnlyIfAvailable.isEmpty else { return }
-		let unavailable = answers.unavailableProperties(of: variant)
-		guard receivedOnlyIfAvailable.allSatisfy({ !unavailable.contains($0) }) else { throw .onlyIfAvailable }
-	}
 
 	/// `uncoveredDependency` where `declaration`, a fill or a node of a fill's tree in a mock root's world, instantiates
 	/// places of an internal mock's builders (`ScopeGenerator.FillPlace`) and binds each from its builder at the top of its

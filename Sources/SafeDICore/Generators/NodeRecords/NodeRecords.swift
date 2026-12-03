@@ -2217,12 +2217,10 @@ extension NodeRecords {
 			// A wrapper `mock()` binds around a value it takes is passed to each receiver by a name apart from its label, which
 			// a public mock's call does not read (`mockNamesReadApart(in:)`).
 			guard kind != .publicMockCall || mockNamesReadApart.wrapperArgumentNames[Int(variant)].isEmpty else { throw NodeRecordRefusal.mockRootBindsOtherThanNodes }
-			// A fill, or a node a fill's tree builds, passes each receive only if available the declaration the world finds
-			// (`fillOnlyIfAvailableDischarges`); every other node of the kinds its record serves that receives one is refused by
-			// its claim.
-			if kind == .builtByInitializer {
-				try NodeRecords.requireReceivesOnlyIfAvailableAnswered(of: declaration, variant: variant, in: world, answers: onlyIfAvailableAnswers)
-			}
+			// A fill, or a node a fill's tree builds, passes `nil` for a receive only if available the world finds unavailable
+			// (`fillOnlyIfAvailableDischarges`), except one a declaration built after the call answers, which the walk builds
+			// before the call: that node keeps the tree.
+			guard kind != .builtByInitializer || onlyIfAvailableAnswers.unavailablePropertiesBuiltLater(of: variant).isEmpty else { throw NodeRecordRefusal.onlyIfAvailable }
 			// A deliberate gap: a hand-written mock a fill's tree builds the node with that takes an argument without a default
 			// no dependency of the type is passed to (one only an `#if` clause the build does not select declares, in a build
 			// that compiles no generated mock) is passed the value of its own name by the walk
@@ -2235,8 +2233,10 @@ extension NodeRecords {
 				switch kind {
 				// A hole's place is made above, from no record.
 				case .builtByInitializer, .erased, .lazy, .sendable, .seamHole:
-					// One record serves the four: what tells them apart, it reads of the node.
-					try .built(NodeRecords.builtByInitializerRecord(of: declaration, variant: variant, in: world, lazilyInstantiatedInstanceProperties: instanceProperties, construction: NodeRecords.fillTreeHandWrittenMock(of: declaration, in: world), typesDeclaredEscaping: escaping, children: children))
+					// One record serves the four: what tells them apart, it reads of the node. A fill, or a node a fill's tree builds,
+					// passes `nil` for each receive only if available the world finds unavailable on its path, as the walk does
+					// (`fillOnlyIfAvailableDischarges`); every other node of these kinds that receives one is refused by its claim.
+					try .built(NodeRecords.builtByInitializerRecord(of: declaration, variant: variant, in: world, unavailableProperties: onlyIfAvailableAnswers.unavailableProperties(of: variant), lazilyInstantiatedInstanceProperties: instanceProperties, construction: NodeRecords.fillTreeHandWrittenMock(of: declaration, in: world), typesDeclaredEscaping: escaping, children: children))
 				case .inlineSeam:
 					try .built(NodeRecords.inlineSeamRecord(of: declaration, variant: variant, in: world, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, children: children))
 				case .seamCall:
