@@ -65,7 +65,8 @@ struct PromotionRecordFacts: Sendable {
 		/// fill a record of it passes, at any depth (`foldTreeOrders(of:table:into:)`). A `T? = nil` parameter the tier takes
 		/// is `callPassingOnlyIfAvailable`.
 		var callThatNeedsTree = false
-		/// A call, a fill, a hole or a received wrapper, which only the tree of a public mock holds (`MockRootTreeChecks`).
+		/// A call the plan reads, a fill, a hole or a received wrapper, which only the tree of a public mock holds
+		/// (`MockRootTreeChecks`).
 		var publicMockTreeOnly = false
 		/// A call of another module's public mock that passes a `T? = nil` parameter of its tier, which its leaf receives
 		/// only if available, in the tree or inside a fill a record of it passes, at any depth: an internal mock binds its
@@ -89,7 +90,16 @@ struct PromotionRecordFacts: Sendable {
 				}
 			}
 			placeOrFillBesidePublicMockCalls = record.seamCall != nil || (record.publicMockCall == nil && !record.holeArguments.isEmpty) || passesBuilderUp
-			publicMockTreeOnly = record.publicMockCall != nil || record.seamCall != nil || !record.holeArguments.isEmpty
+			// A public mock's plan reads, of a call of another module's public mock, only what the call passes up or fills (its
+			// hole arguments), the parameters its tier omits, and the `T? = nil` parameters it passes, which only its tree
+			// holds (`ScopeGenerator.publicMockPlan(of:parameters:parameterNames:rootLevelProperties:builtInstantiables:treePropertyNodes:context:)`):
+			// a call that binds none of these is a leaf the world names, as an internal mock's is.
+			let publicMockCallReadByPlan = record.publicMockCall.map { publicMockCall in
+				!publicMockCall.mockConditionsAgree
+					|| !publicMockCall.omittedParameters.isEmpty
+					|| publicMockCall.passedParameters.contains { $0.dependency.source == .received(onlyIfAvailable: true) }
+			} ?? false
+			publicMockTreeOnly = publicMockCallReadByPlan || record.seamCall != nil || !record.holeArguments.isEmpty
 				|| Self.holdsHole(record.propertiesToGenerate)
 				|| record.instantiable.dependencies.contains(where: { $0.source.isReceived && $0.property.propertyType.isLazilyInstantiated })
 			if let publicMockCall = record.publicMockCall {
