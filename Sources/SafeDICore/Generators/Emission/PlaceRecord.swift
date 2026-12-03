@@ -321,6 +321,10 @@ final class CallingFunction: Sendable {
 	let parameters: [Property]
 	let typesDeclaredEscaping: Set<TypeDescription>
 	let returnType: TypeDescription
+	/// The statements before the call: each a member of the function's loop of builders made again, a call of that
+	/// member's own `_received` function, which the call's cycle arguments read in place of the declarations around the
+	/// function.
+	let rebindings: [ClosingPlaceRecord]
 	/// The call the body returns: a closing place on the function it calls, whose cycle arguments read the declarations
 	/// around the function.
 	let returnedCall: ClosingPlaceRecord
@@ -328,12 +332,13 @@ final class CallingFunction: Sendable {
 	/// the function (`TypeKeyBody.spelledBinding(ofFunctionOf:)`): the place's text is empty.
 	let bindingIsErased: Bool
 
-	init(name: String, isSendable: Bool, parameters: [Property], typesDeclaredEscaping: Set<TypeDescription>, returnType: TypeDescription, returnedCall: ClosingPlaceRecord, bindingIsErased: Bool) {
+	init(name: String, isSendable: Bool, parameters: [Property], typesDeclaredEscaping: Set<TypeDescription>, returnType: TypeDescription, rebindings: [ClosingPlaceRecord], returnedCall: ClosingPlaceRecord, bindingIsErased: Bool) {
 		self.name = name
 		self.isSendable = isSendable
 		self.parameters = parameters
 		self.typesDeclaredEscaping = typesDeclaredEscaping
 		self.returnType = returnType
+		self.rebindings = rebindings
 		self.returnedCall = returnedCall
 		self.bindingIsErased = bindingIsErased
 	}

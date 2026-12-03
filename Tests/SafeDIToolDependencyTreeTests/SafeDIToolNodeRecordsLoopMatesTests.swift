@@ -62,14 +62,40 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 		try await expectRecordsBuildTheTreesValues(of: Self.loopOfOneBuiltTwoWays, root: "Root", probes: [DifferentialValueProbe("Root()")])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRootFromRecordsBuildingTheTreesValues_whenTwoLoopMembersTakeEachOtherAsCycleParameter() async throws {
+		// `R` declares the builders of two members: `A_i`'s `Detail` receives the other's builder, and `Step_i` declares the
+		// other's builder and `A_i`'s, which closes a cycle on `A_i`'s function. Each member's function takes its mate, which
+		// every call makes again through the mate's `_received` function. The probe's description of the unrolled loop needs
+		// more traversals than the default.
+		try await expectRecordsBuildTheTreesValues(of: Self.loopOfMembersWithMates(memberCount: 2), root: "R", probes: [DifferentialValueProbe("R()")], limits: .isolatedFuzzerGraph)
+	}
+
+	@Test(arguments: 3...6)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRootFromRecordsBuildingAlikeButForTheIdentityOfLoopMatesBuilders_whenLoopMembersAreBuiltInsideEachOthersSteps(memberCount: Int) async throws {
+		// From three members on, `Step_i` builds `A_(i+1)` inside `A_i`, and a call in `A_(i+1)`'s step closes on it. The tree
+		// closes on its nested function, which makes `A_i`'s builder again at its top around the same function; node
+		// records' one function per member takes that builder from the call, which hands on the one it holds (approved
+		// difference 80). The description of the unrolled loop outgrows any budget of traversals there, so the proof of the
+		// entry, that the two texts build alike with each loop mate's builder read as the function it wraps, judges it.
+		let report = try await laidOutReport(of: Self.loopOfMembersWithMates(memberCount: memberCount), root: "R")
+		let outcome = NodeRecordsChecks.outcome(of: report)
+		#expect(outcome.differences == [])
+		#expect(outcome.approvedEntries == [80])
+	}
+
 	@Test(arguments: 2...6)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysOutRootFromRecordsBuildingTheTreesValues_whenLoopMembersWithMatesTakeTheirMatesAsCycleParameters(memberCount: Int) async throws {
-		// `R` declares the builders of `memberCount` members: `A_i`'s `Detail` receives `A_(i+1)`'s builder, and `Step_i`
-		// declares `A_(i+1)`'s builder and `A_i`'s, which closes a cycle on `A_i`'s function. The tree nests the rest of the
-		// loop inside each member's function, once per member.
-		try await expectRecordsBuildTheTreesValues(of: Self.loopOfMembersWithMates(memberCount: memberCount), root: "R", probes: [DifferentialValueProbe("R()")])
+	mutating func generate_writesFiveFunctionsForEachLoopMember_whenLoopMembersTakeTheirMatesAsCycleParameters(memberCount: Int) async throws {
+		// Each member's function, its step's, the root's `_received` function of it, and the step's two: linear in the
+		// members, where the tree nests the rest of the loop inside each member's function, once for each member.
+		let report = try await laidOutReport(of: Self.loopOfMembersWithMates(memberCount: memberCount), root: "R")
+		let texts = try #require(report.comparedTexts)
+		#expect(ConstructionText(texts.nodeRecords)?.functionCount == 5 * memberCount)
 	}
+
 
 	// MARK: Private
 
@@ -83,9 +109,40 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 		of fixture: String,
 		root: String,
 		probes: [DifferentialValueProbe],
+		limits: DifferentialValueLimits = DifferentialValueLimits(),
 		sourceLocation: SourceLocation = #_sourceLocation,
 	) async throws {
 		let fixtureFiles = ["\(root).swift": Self.stamped(fixture)]
+		let (report, output) = try await laidOutReportAndOutput(of: fixtureFiles, root: root, sourceLocation: sourceLocation)
+		let texts = try #require(report.comparedTexts, sourceLocation: sourceLocation)
+		let recordsFiles = try #require(output.generatedFiles, sourceLocation: sourceLocation)
+		let rootFile = "\(root)+SafeDI.swift"
+		let recordsFile = try #require(recordsFiles[rootFile], sourceLocation: sourceLocation)
+		#expect(recordsFile.components(separatedBy: texts.nodeRecords).count == 2, sourceLocation: sourceLocation)
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: recordsFiles),
+			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: recordsFiles.merging([rootFile: recordsFile.replacingOccurrences(of: texts.nodeRecords, with: texts.tree)]) { $1 }),
+			probes: probes,
+			limits: limits,
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		for difference in comparison.differences {
+			Issue.record("The records' code builds other values than the tree's for \(difference)\n\(comparison.report)", sourceLocation: sourceLocation)
+		}
+	}
+
+	/// The report of `root`, which the generation of `fixture` must lay out from its node records.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func laidOutReport(of fixture: String, root: String, sourceLocation: SourceLocation = #_sourceLocation) async throws -> NodeRecordsReport {
+		try await laidOutReportAndOutput(of: ["\(root).swift": fixture], root: root, sourceLocation: sourceLocation).report
+	}
+
+	/// The report of `root` and the run's output, where the generation of `fixtureFiles` lays `root` out from its node
+	/// records, laying out every root node records accept.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func laidOutReportAndOutput(of fixtureFiles: [String: String], root: String, sourceLocation: SourceLocation) async throws -> (report: NodeRecordsReport, output: TestOutput) {
 		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		let output = try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
 			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
@@ -98,26 +155,9 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 			reports.append(report)
 		}
 		#expect(reports.map(\.refusal) == [nil], sourceLocation: sourceLocation)
-		guard let report = reports.first, report.isLaidOutFromNodeRecords else {
-			Issue.record("\(root) is not laid out from its node records", sourceLocation: sourceLocation)
-			return
-		}
-		let texts = try #require(report.comparedTexts, sourceLocation: sourceLocation)
-		let recordsFiles = try #require(output.generatedFiles, sourceLocation: sourceLocation)
-		let rootFile = "\(root)+SafeDI.swift"
-		let recordsFile = try #require(recordsFiles[rootFile], sourceLocation: sourceLocation)
-		#expect(recordsFile.components(separatedBy: texts.nodeRecords).count == 2, sourceLocation: sourceLocation)
-		let comparison = try await DifferentialValueOracle.compare(
-			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: recordsFiles),
-			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: recordsFiles.merging([rootFile: recordsFile.replacingOccurrences(of: texts.nodeRecords, with: texts.tree)]) { $1 }),
-			probes: probes,
-			filesToDelete: &filesToDelete,
-		)
-		// Nothing is compared where compile verification is off.
-		guard let comparison else { return }
-		for difference in comparison.differences {
-			Issue.record("The records' code builds other values than the tree's for \(difference)\n\(comparison.report)", sourceLocation: sourceLocation)
-		}
+		let report = try #require(reports.first, sourceLocation: sourceLocation)
+		#expect(report.isLaidOutFromNodeRecords, "\(root) is not laid out from its node records", sourceLocation: sourceLocation)
+		return (report, output)
 	}
 
 	/// `fixture` with a creation stamp on every class it declares, drawn from one counter.

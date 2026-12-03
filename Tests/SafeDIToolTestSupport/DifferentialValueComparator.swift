@@ -306,6 +306,7 @@ struct DifferentialValueGraph {
 		exemptions: [DifferentialValueDifference] = [],
 		judgesRetention: Bool = false,
 		creationOrderScope: DifferentialValueCreationOrderScope? = nil,
+		loopMateBuildersWithoutIdentity: [DifferentialValueLoopMateBuilder] = [],
 	) {
 		self.name = name
 		self.feature = feature
@@ -316,6 +317,7 @@ struct DifferentialValueGraph {
 		self.exemptions = exemptions
 		self.judgesRetention = judgesRetention
 		self.creationOrderScope = creationOrderScope
+		self.loopMateBuildersWithoutIdentity = loopMateBuildersWithoutIdentity
 	}
 
 	/// A graph whose one path builds each pair's two expressions.
@@ -336,6 +338,7 @@ struct DifferentialValueGraph {
 		self.exemptions = exemptions
 		judgesRetention = false
 		self.creationOrderScope = creationOrderScope
+		loopMateBuildersWithoutIdentity = []
 	}
 
 	let name: String
@@ -353,6 +356,8 @@ struct DifferentialValueGraph {
 	let judgesRetention: Bool
 	/// The instances whose creation order each probe's comparison judges, or `nil` for every instance it paired.
 	let creationOrderScope: DifferentialValueCreationOrderScope?
+	/// The loop mates whose builders both paths' describers show without an identity (approved difference 80).
+	let loopMateBuildersWithoutIdentity: [DifferentialValueLoopMateBuilder]
 
 	/// Whether the graph holds probe pairs in one path.
 	var isPaired: Bool {
@@ -361,6 +366,33 @@ struct DifferentialValueGraph {
 }
 
 /// How far the comparator lets each probe run.
+/// A member of a loop of builders whose `Instantiator` a graph's describers show without an identity, the exemption of
+/// approved difference 80 (lead, 2026-12-03): where the tree builds the member again inside another member's body, it
+/// makes the mate's builder again around the same function each time, and node records hand on the one the call holds.
+/// The describer then gives each meeting of an `Instantiator<Member>` under the loop's label of it a number of its own
+/// and never marks it `(seen)`,
+/// so a wrapper handed on describes as one made again does, and calls it as it calls any other. It covers that
+/// wrapper's identity alone: the instances of a user's type it builds, a lazily instantiated wrapper's instance, and how
+/// often and in what order anything is built are compared as everywhere else.
+struct DifferentialValueLoopMateBuilder: Equatable {
+	/// - Parameters:
+	///   - label: The label the loop builds the member's builder under, such as `a2Builder`: a wrapper the describer meets
+	///     under another label, held outside the loop, keeps its identity.
+	///   - member: The member's type name as the describer prints it, such as `A2`.
+	init(label: String, member: String) {
+		self.label = label
+		self.member = member
+	}
+
+	let label: String
+	let member: String
+
+	/// The wrapper's line as the describer begins it, its label and type name, such as `a2Builder: Instantiator<A2>`.
+	var labeledTypeName: String {
+		"\(label): Instantiator<\(member)>"
+	}
+}
+
 struct DifferentialValueLimits: Equatable {
 	/// - Parameters:
 	///   - probeTimeLimitInSeconds: How long a probe may run before the probe executable is stopped, which fails the
@@ -670,11 +702,12 @@ enum DifferentialValueOracle {
 		probes: [DifferentialValueProbe],
 		samples: [DifferentialValueSample] = [],
 		exempting exemptions: [DifferentialValueDifference] = [],
+		loopMateBuildersWithoutIdentity: [DifferentialValueLoopMateBuilder] = [],
 		limits: DifferentialValueLimits = DifferentialValueLimits(),
 		filesToDelete: inout [URL],
 	) async throws -> DifferentialValueComparison? {
 		guard compileVerificationIsEnabled else { return nil }
-		let graph = DifferentialValueGraph(name: "", feature: feature, knownRight: knownRight, probes: probes, samples: samples, exemptions: exemptions)
+		let graph = DifferentialValueGraph(name: "", feature: feature, knownRight: knownRight, probes: probes, samples: samples, exemptions: exemptions, loopMateBuildersWithoutIdentity: loopMateBuildersWithoutIdentity)
 		return try await results(of: [graph], limits: limits, memo: .current, filesToDelete: &filesToDelete)[0].get()
 	}
 
@@ -744,14 +777,17 @@ enum DifferentialValueOracle {
 
 	/// One graph's probes, and the sample values its describer calls an instantiator with forwarded properties with.
 	private struct ProbeGroup {
-		init(probes: [DifferentialValueProbe], samples: [DifferentialValueSample], judgesRetention: Bool = false) {
+		init(probes: [DifferentialValueProbe], samples: [DifferentialValueSample], judgesRetention: Bool = false, loopMateBuildersWithoutIdentity: [DifferentialValueLoopMateBuilder] = []) {
 			self.probes = probes
 			self.samples = samples
 			self.judgesRetention = judgesRetention
+			self.loopMateBuildersWithoutIdentity = loopMateBuildersWithoutIdentity
 		}
 
 		let probes: [DifferentialValueProbe]
 		let samples: [DifferentialValueSample]
+		/// The wrappers the graph's describer shows without an identity (`DifferentialValueGraph.loopMateBuildersWithoutIdentity`).
+		let loopMateBuildersWithoutIdentity: [DifferentialValueLoopMateBuilder]
 		/// Whether each probe's describer also runs the retention experiments (`DifferentialValueGraph.judgesRetention`).
 		let judgesRetention: Bool
 	}
@@ -939,13 +975,13 @@ enum DifferentialValueOracle {
 				// One path, which describes each pair's feature expression and then its known-right expression. A failure to
 				// compile or run it is the feature path's, so that the batch falls back to each graph on its own.
 				let probeGroups = graphs.map { graph in
-					ProbeGroup(probes: zip(graph.probes, graph.knownRightProbes ?? []).flatMap { [$0, $1] }, samples: graph.samples)
+					ProbeGroup(probes: zip(graph.probes, graph.knownRightProbes ?? []).flatMap { [$0, $1] }, samples: graph.samples, loopMateBuildersWithoutIdentity: graph.loopMateBuildersWithoutIdentity)
 				}
 				let pairedProbes = try await describedProbes(of: merging(graphs.map(\.feature)), role: .feature, probeGroups: probeGroups, limits: limits, memo: memo, filesToDelete: &filesToDelete)
 				featureProbes = pairedProbes.enumerated().filter { $0.offset.isMultiple(of: 2) }.map(\.element)
 				knownRightProbes = pairedProbes.enumerated().filter { !$0.offset.isMultiple(of: 2) }.map(\.element)
 			} else {
-				let probeGroups = graphs.map { ProbeGroup(probes: $0.probes, samples: $0.samples, judgesRetention: $0.judgesRetention) }
+				let probeGroups = graphs.map { ProbeGroup(probes: $0.probes, samples: $0.samples, judgesRetention: $0.judgesRetention, loopMateBuildersWithoutIdentity: $0.loopMateBuildersWithoutIdentity) }
 				// The two paths share no file, so they are described side by side. The feature path's error is thrown first,
 				// as when the known-right path was described only after it.
 				let featurePath = merging(graphs.map(\.feature))
@@ -1276,7 +1312,7 @@ enum DifferentialValueOracle {
 		let imports = moduleNames.map { "@testable import \($0)" }.joined(separator: "\n")
 		let moduleNameLiterals = moduleNames.map(swiftStringLiteral(of:)).joined(separator: ", ")
 		let probeCalls = probeGroups.map { group in
-			(["describer.beginGraph()"] + group.samples.map { sample in
+			([group.loopMateBuildersWithoutIdentity.isEmpty ? "describer.beginGraph()" : "describer.beginGraph(wrappersWithoutIdentity: [\(group.loopMateBuildersWithoutIdentity.map { swiftStringLiteral(of: $0.labeledTypeName) }.joined(separator: ", "))])"] + group.samples.map { sample in
 				"describer.registerSample(of: (\(sample.type)).self) { \(sample.expression) }"
 			} + group.probes.map { probe in
 				"describer.describe(probe: \(swiftStringLiteral(of: probe.name))\(group.judgesRetention ? ", judgingRetention: true" : "")) { (\(probe.expression(in: role))) as Any }"
@@ -1447,9 +1483,12 @@ enum DifferentialValueOracle {
 
 		/// Begins a graph's probes: no instance an earlier graph's probe held is marked as seen in its probes, and no
 		/// sample value an earlier graph registered is used.
-		public func beginGraph() {
+		/// - Parameter wrappersWithoutIdentity: The labels and type names (`a2Builder: Instantiator<A2>`) of the loop mates'
+		///   `Instantiator`s the graph's probes show without an identity (`DifferentialValueLoopMateBuilder`).
+		public func beginGraph(wrappersWithoutIdentity: Set<String> = []) {
 			probeByIdentity.removeAll()
 			samples.removeAll()
+			self.wrappersWithoutIdentity = wrappersWithoutIdentity
 		}
 
 		/// Registers `make`, which builds a value of `type`, as the sample value to call an instantiator whose
@@ -1669,6 +1708,9 @@ enum DifferentialValueOracle {
 		private var numberedObjects = [AnyObject]()
 		/// The probe of the current graph whose value each object was first met in.
 		private var probeByIdentity = [ObjectIdentifier: String]()
+		/// The labels and type names of the wrappers whose every meeting takes a number of its own
+		/// (`beginGraph(wrappersWithoutIdentity:)`).
+		private var wrappersWithoutIdentity = Set<String>()
 		private var deferredInstances = [DeferredInstance]()
 		/// The current graph's sample values, by the type each builds.
 		private var samples = SampleBuilders()
@@ -1705,6 +1747,10 @@ enum DifferentialValueOracle {
 			let call = "\(owner).\(label)"
 			/// The wrapper's number and what its first visit adds, or `nil` once its line is written: a later visit, or a sample.
 			func identityOfInstantiatorOrUntraversedWrapper() -> (number: Int, annotation: String)? {
+				// A loop mate's builder the graph shows without an identity is met afresh each time.
+				guard !typeName.hasPrefix("Instantiator<") || !wrappersWithoutIdentity.contains("\(label): \(typeName)") else {
+					return (meetingNumber(), "")
+				}
 				let (number, isFirstVisit, annotation) = identity(of: wrapper)
 				if !isFirstVisit {
 					emit("\(prefix)<\(number)> \(typeName) (seen)")
