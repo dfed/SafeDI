@@ -320,7 +320,7 @@ extension NodeRecords {
 	/// The local a node of a mock root's world built as the property labeled `label` in a `@Sendable` function of its own
 	/// reads its override into, a value of `type`: its configuration where `isConfigured`, and otherwise its override
 	/// closure.
-	static func mockOverridesLocal(of declaration: DeclarationID, labeled label: String, typed type: TypeDescription, isConfigured: Bool, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> PlaceRead {
+	static func mockOverridesLocal(of _: DeclarationID, labeled label: String, typed type: TypeDescription, isConfigured: Bool, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> PlaceRead {
 		let name = mockOverridesLocalName(labeled: label, isConfigured: isConfigured, in: world)
 		return PlaceRead(argumentLabel: name, label: name, property: Property(label: name, typeDescription: type), source: .binding(label: name))
 	}
