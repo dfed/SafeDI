@@ -379,13 +379,16 @@ struct FilledCallRecordsMemo {
 		self.seamTree = seamTree
 	}
 
-	/// The records of `call`, a filled seam call of `world`, made the first time they are asked for.
-	mutating func records(of call: DeclarationID, in world: some NodeRecordWholeWorldFacts & NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount) -> Result<FilledCallRecords, NodeRecordRefusal> {
-		if let records = recordsByCall[call] {
+	/// The records of `call`, a filled seam call of `world`, as it is reached as `variant` (its first variant where `nil`),
+	/// made the first time they are asked for: a call reached on several routes is spelled on each from that route's
+	/// records, since its callers' bindings and `@Sendable` family may differ between them.
+	mutating func records(of call: DeclarationID, variant: VariantID? = nil, in world: some NodeRecordWholeWorldFacts & NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount) -> Result<FilledCallRecords, NodeRecordRefusal> {
+		let variant = variant ?? firstVariant(of: call, in: world)
+		if let records = recordsByVariant[variant] {
 			return records
 		} else {
-			let records = world.filledCallRecords(of: call, variant: firstVariant(of: call, in: world), seamTree: seamTree, callerSources: &callerSources)
-			recordsByCall[call] = records
+			let records = world.filledCallRecords(of: call, variant: variant, seamTree: seamTree, callerSources: &callerSources)
+			recordsByVariant[variant] = records
 			return records
 		}
 	}
@@ -522,6 +525,6 @@ struct FilledCallRecordsMemo {
 	private var isBeneathFillByDeclaration: [Bool]?
 	private let seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?
 	private var holdsReenteringCallByDeclaration: [Bool]?
-	private var recordsByCall = [DeclarationID: Result<FilledCallRecords, NodeRecordRefusal>]()
+	private var recordsByVariant = [VariantID: Result<FilledCallRecords, NodeRecordRefusal>]()
 	private var publicMockRecordsByCall = [DeclarationID: Result<PublicMockFilledCallRecords, NodeRecordRefusal>]()
 }

@@ -121,7 +121,7 @@ struct FillFacts: Sendable {
 	/// Why node records leave `call`, a seam call of a production world that fills a place, to the tree, or `nil`.
 	/// - Parameter routeCount: The number of variants of `call`.
 	/// - Parameter filledCalls: The facts of `world` made once for all its calls, which the fills' trees are read from.
-	static func refusal(ofCall call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordRouteFacts & NodeRecordFillFacts, routeCount: Int, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordRefusal? {
+	static func refusal(ofCall call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordRouteFacts & NodeRecordFillFacts, routeCount _: Int, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordRefusal? {
 		// A production world's call is no public mock's: only mock orchestration makes a scope of a public mock call
 		// (`DependencyTreeGenerator.publicMockLeafInstantiable(of:calling:takesBuildersFromOwnEnums:)`'s scope, built for mock
 		// roots alone), and both callers judge production worlds (`filledSeamCallClaim(of:in:filledCalls:)` refuses a mock world).
@@ -129,8 +129,6 @@ struct FillFacts: Sendable {
 			.fillInsideFill
 		} else if world.isOnCycle(call) {
 			.fillCycleMember
-		} else if routeCount > 1 {
-			.fillCallSeveralVariants
 		} else if fillsHoldCall(call, in: world, filledCalls: &filledCalls) {
 			.fillHoldsCall
 		} else {
@@ -863,13 +861,16 @@ extension NodeRecords {
 		if let refusal = FillFacts.refusal(ofCall: declaration, in: world, routeCount: routeCount, filledCalls: &filledCalls) {
 			[refusal]
 		} else if NodeRecordsObservation.recordsFilledCalls {
-			switch filledCalls.records(of: declaration, in: world) {
-			case let .success(records):
-				// A fill of an instantiator whose inner seams it calls with the forwarded value binds them first, which no record
-				// spells yet.
-				records.fills.contains(where: \.signature.callsInnerScopesWithForwardedValue) ? [.fill] : []
-			case let .failure(refusal):
-				[refusal]
+			// Each route the call is reached on is spelled from its own records.
+			(0..<Int32(world.variantCount)).filter { world.declaration(of: $0) == declaration }.flatMap { variant -> [NodeRecordRefusal] in
+				switch filledCalls.records(of: declaration, variant: variant, in: world) {
+				case let .success(records):
+					// A fill of an instantiator whose inner seams it calls with the forwarded value binds them first, which no
+					// record spells yet.
+					records.fills.contains(where: \.signature.callsInnerScopesWithForwardedValue) ? [.fill] : []
+				case let .failure(refusal):
+					[refusal]
+				}
 			}
 		} else {
 			[.fill]
