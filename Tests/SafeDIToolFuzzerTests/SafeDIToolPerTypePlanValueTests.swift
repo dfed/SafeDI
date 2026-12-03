@@ -625,14 +625,14 @@ struct PlanValueGraph {
 		let graph = PlanValueGraph(seed: seed)
 		// Node records lay out a root whose world they accept without asking the plan, so a pinned graph draws its trees, which
 		// keeps every root on its tree and asks the plan of each.
-		guard let code = await generatedCode(ofSource: graph.source, fileName: graph.fileName, drawingTrees: true) else { return nil }
+		guard let code = await generatedCode(ofSource: graph.source, fileName: graph.fileName, keepingTrees: true) else { return nil }
 		return Generated(graph: graph, planCode: code.planCode, todaysCode: code.todaysCode, rootsLaidOutFromPlan: code.rootsLaidOutFromPlan)
 	}
 
 	/// The code of one fixture file generated as the driver chooses with the limit at 0 and with every root kept on
 	/// today's tree, and the roots the first laid out from their plans, or `nil` where the tool rejects the fixture. Where
-	/// `drawingTrees`, both runs also draw the DOT graph, so node records lay out no root in place of its plan or its tree.
-	static func generatedCode(ofSource source: String, fileName: String, drawingTrees: Bool = false) async -> (planCode: String, todaysCode: String, rootsLaidOutFromPlan: Set<String>)? {
+	/// `keepingTrees`, both runs keep every root's tree, so node records lay out no root in place of its plan or its tree.
+	static func generatedCode(ofSource source: String, fileName: String, keepingTrees: Bool = false) async -> (planCode: String, todaysCode: String, rootsLaidOutFromPlan: Set<String>)? {
 		let directory = TestTemporaryDirectory.uniquePath(prefix: "plan-value-\(fileName)-")
 		defer { try? FileManager.default.removeItem(at: directory) }
 		do {
@@ -646,7 +646,7 @@ struct PlanValueGraph {
 				continuation.yield((root, perPathReason))
 			}) {
 				try await RootTreeChoiceObservation.$scopeGeneratorLimitOverride.withValue(0) {
-					try await generate(csv: csv, output: directory.appendingPathComponent("plan.swift"), dotFileOutput: drawingTrees ? directory.appendingPathComponent("plan.dot") : nil)
+					try await generate(csv: csv, output: directory.appendingPathComponent("plan.swift"), keepingTrees: keepingTrees)
 				}
 			}
 			continuation.finish()
@@ -655,7 +655,7 @@ struct PlanValueGraph {
 				rootsLaidOutFromPlan.insert(root)
 			}
 			let todaysCode = try await RootTreeChoiceObservation.$scopeGeneratorLimitOverride.withValue(.max) {
-				try await generate(csv: csv, output: directory.appendingPathComponent("today.swift"), dotFileOutput: drawingTrees ? directory.appendingPathComponent("today.dot") : nil)
+				try await generate(csv: csv, output: directory.appendingPathComponent("today.swift"), keepingTrees: keepingTrees)
 			}
 			return (planCode, todaysCode, rootsLaidOutFromPlan)
 		} catch {
@@ -663,13 +663,11 @@ struct PlanValueGraph {
 		}
 	}
 
-	private static func generate(csv: URL, output: URL, dotFileOutput: URL?) async throws -> String {
-		var arguments = [csv.path, "--combined-output", output.path, "--active-compilation-conditions", "DEBUG"]
-		if let dotFileOutput {
-			arguments += ["--dot-file-output", dotFileOutput.path]
+	private static func generate(csv: URL, output: URL, keepingTrees: Bool) async throws -> String {
+		let tool = try Generate.parse([csv.path, "--combined-output", output.path, "--active-compilation-conditions", "DEBUG"])
+		_ = try await NodeRecordsObservation.$keepsEveryTree.withValue(keepingTrees) {
+			try await tool.generate()
 		}
-		let tool = try Generate.parse(arguments)
-		_ = try await tool.generate()
 		return try String(contentsOf: output, encoding: .utf8)
 	}
 
