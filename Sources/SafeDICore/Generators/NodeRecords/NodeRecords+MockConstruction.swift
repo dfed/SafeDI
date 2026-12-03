@@ -271,12 +271,15 @@ extension NodeRecords {
 			for ((position, argument), field) in zip(fieldArguments, locals.fields) {
 				record.argumentValues[position] = publicMockSendableFieldValue(of: argument, readFrom: field.local, storesFieldsAsClosures: storesFieldsAsClosures)
 			}
+			// The local holds the configuration's builder, which returns the concrete type, so an erased node wraps what it
+			// returns in its eraser, as `mockErasedDecoration(of:)` wraps the configuration's member; a closure that overrides
+			// an unconfigured node, read into a local of the same name, returns the property's type and is left alone there.
 			record.alternatives = [ConstructionAlternative(
 				closure: .read(locals.builder.local),
 				bindingName: ReservedName.configurationBuilderPropertyName,
 				requiresAbsent: [],
 				use: .calledWithConstructionArguments,
-				resultWrapper: nil,
+				resultWrapper: record.isErased ? record.property.typeDescription.asInstantiatedTypeSpelledAsDeclared : nil,
 			)]
 			return record
 		}

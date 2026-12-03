@@ -36,11 +36,9 @@ extension NodeRecords {
 		record.returnsPropertyType = true
 		guard record.isErased else { return record }
 		// A configuration's builder returns the concrete type, whether the node is configured for its children or for a
-		// field its own construction reads, and so does the local an extraction reads it into
-		// (`startsSendableAutoclosureExtraction(_:in:)`), bound under the builder's name; a closure that overrides the node
-		// itself returns the property's.
+		// field its own construction reads; a closure that overrides the node itself returns the property's.
 		record.alternatives = record.alternatives.map { alternative in
-			guard Self.readsConfigurationBuilder(alternative) else { return alternative }
+			guard case .memberRead(ReservedName.configurationBuilderPropertyName, _) = alternative.closure else { return alternative }
 			var erased = ConstructionAlternative(
 				closure: alternative.closure,
 				bindingName: alternative.bindingName,
@@ -53,17 +51,5 @@ extension NodeRecords {
 			return erased
 		}
 		return record
-	}
-
-	/// Whether `alternative` calls a configuration's builder: its member, or the local an extraction reads it into, bound
-	/// under the builder's name.
-	private static func readsConfigurationBuilder(_ alternative: ConstructionAlternative) -> Bool {
-		if case .memberRead(ReservedName.configurationBuilderPropertyName, _) = alternative.closure {
-			true
-		} else if case .read = alternative.closure {
-			alternative.bindingName == ReservedName.configurationBuilderPropertyName
-		} else {
-			false
-		}
 	}
 }
