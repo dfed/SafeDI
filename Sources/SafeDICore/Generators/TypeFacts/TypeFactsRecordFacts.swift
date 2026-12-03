@@ -233,7 +233,7 @@ struct TypeFactsRecordFacts {
 
 		/// The tables every world this store serves numbers its labels in (`TypeFactsModuleTables`), so that their IDs mean one
 		/// label in each of them.
-		var tables = TypeFactsModuleTables()
+		var tables = TypeFactsModuleTables.empty
 
 		private let module: Frozen?
 		private var factsByRecord = [ObjectIdentifier: (record: ScopeRecord, facts: TypeFactsRecordFacts)]()
@@ -279,7 +279,7 @@ struct TypeFactsWorldIDs: Sendable {
 	/// The world's IDs over `interner`, numbering labels in `tables`, which the world gives back once built
 	/// (`returningTables()`): a world's label ID is then every world's of the tables, while each world lists only the
 	/// labels it gave an ID (`labelsGiven`).
-	init(interner: ConstructionInterner, tables: TypeFactsModuleTables = TypeFactsModuleTables()) {
+	init(interner: ConstructionInterner, tables: TypeFactsModuleTables = .empty) {
 		self.interner = interner
 		self.tables = tables
 	}
@@ -290,7 +290,7 @@ struct TypeFactsWorldIDs: Sendable {
 	/// The tables, with what this world added, for the next world built: the world's IDs give no more labels after.
 	mutating func returningTables() -> TypeFactsModuleTables {
 		let tables = tables
-		self.tables = TypeFactsModuleTables()
+		self.tables = .empty
 		return tables
 	}
 

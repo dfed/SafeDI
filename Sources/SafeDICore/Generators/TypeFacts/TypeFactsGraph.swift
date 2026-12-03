@@ -329,11 +329,11 @@ struct TypeFactsGraph: Sendable {
 			// (`TypeFactsRecordFacts`): every record of the world is its root's table's. A graph of no roots, the mock
 			// worlds' shared graph where every world is built whole, holds no
 			// record, and asks an empty table nothing.
-			let interner = graph.nodes.first?.scope.interner ?? ConstructionInternerSpace(declarationsOf: [Instantiable]()).snapshot()
+			let interner = graph.nodes.first?.scope.interner ?? .empty
 			// The world numbers its labels in the tables of its store of record facts, which every world of the store numbers
 			// them in, and gives them back once built.
 			var ids = TypeFactsWorldIDs(interner: interner, tables: recordFactsByRecord.tables)
-			recordFactsByRecord.tables = TypeFactsModuleTables()
+			recordFactsByRecord.tables = .empty
 			// Each node's frontier rows, from the walk's one call of the frontier closure per node.
 			let frontiers = walk.frontiers
 			// A mock root's world, whose root is its first node: the mock root's pins, made once for the root's level and the
@@ -1154,7 +1154,7 @@ struct TypeFactsGraph: Sendable {
 	/// end; every other caller drops it at once.
 	struct SeedInputs: Sendable {
 		/// The world's IDs, every property a round's seeds name interned after the graph's own.
-		var ids = TypeFactsWorldIDs(interner: ConstructionInternerSpace(declarationsOf: [Instantiable]()).snapshot())
+		var ids = TypeFactsWorldIDs(interner: .empty)
 		/// Each node property's label, by the world's property ID.
 		var propertyLabels = TypeFactsSharedValues<Int32>()
 		var bindingsBefore = [Int32]()
