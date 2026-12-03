@@ -1989,6 +1989,158 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 		])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_triesWrapperMockTakesAroundItsBinding_whenPublicMockPromotesLazyValueWhoseTreeHoldsPlace() async throws {
+		// `Node.mock()` promotes the `LazilyInstantiated<Other>` `Leaf` receives and takes it as `other: LazilyInstantiated<Other>? = nil`.
+		// `Other`'s tree holds a place (nothing fulfills `Api`), so `Other` is built in a function of its own: the wrapper
+		// `mock()` is passed is tried around that function's wrapper, never inside the function, which returns `Other`.
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				public protocol Api {}
+
+				@Instantiable(generateMock: .public)
+				public final class Node: Instantiable {
+				    public init(leaf: Leaf) {
+				        self.leaf = leaf
+				    }
+
+				    @Instantiated let leaf: Leaf
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Leaf: Instantiable {
+				    public init(other: LazilyInstantiated<Other>) {
+				        self.other = other
+				    }
+
+				    @Received let other: LazilyInstantiated<Other>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Other: Instantiable {
+				    public init(api: any Api) {
+				        self.api = api
+				    }
+
+				    @Instantiated let api: any Api
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.generatedFiles == [
+			"Node+SafeDIMock.swift": generatedFileHeader + """
+			#if DEBUG
+			extension Node {
+			    nonisolated public enum SafeDIMockScope_Api {
+			        nonisolated public struct other_Values {}
+
+			        nonisolated public enum Other_Scope {
+			            nonisolated public struct api_Values {}
+
+			            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+			                public let api: (api_Values) -> __safeDI_Built
+
+			                public init(api: @escaping (api_Values) -> __safeDI_Built) {
+			                    self.api = api
+			                }
+
+			                public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+			                    self.init(api: { _ in __safeDI_builder() })
+			                }
+			            }
+			        }
+
+			        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+			            public let other: (other_Values) -> SafeDIMockScope_Api.Other_Scope.__safeDI_Builder<__safeDI_Built>
+
+			            public init(other: @escaping (other_Values) -> SafeDIMockScope_Api.Other_Scope.__safeDI_Builder<__safeDI_Built>) {
+			                self.other = other
+			            }
+
+			            public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+			                self.init(other: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+			            }
+			        }
+			    }
+
+			    /// Overrides for the mock dependency tree.
+			    nonisolated public struct SafeDIOverrides {
+			        public init(
+			            other: ((any Api) -> Other)? = nil,
+			            leaf: ((LazilyInstantiated<Other>) -> Leaf)? = nil
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                other: other,
+			                leaf: leaf
+			            )
+			        }
+
+			        public var other: ((any Api) -> Other)? { __safeDI_storage.other }
+			        public var leaf: ((LazilyInstantiated<Other>) -> Leaf)? { __safeDI_storage.leaf }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                other: ((any Api) -> Other)?,
+			                leaf: ((LazilyInstantiated<Other>) -> Leaf)?
+			            ) {
+			                self.other = other
+			                self.leaf = leaf
+			            }
+
+			            let other: ((any Api) -> Other)?
+			            let leaf: ((LazilyInstantiated<Other>) -> Leaf)?
+			        }
+			    }
+
+			    public static func mock(
+			        apiBuilder: @escaping () -> any Api,
+			        other: LazilyInstantiated<Other>? = nil,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Node {
+			        Node.__safeDI_mock(apiBuilder: .init(__safeDI_noScope: apiBuilder), other: other, safeDIOverrides: safeDIOverrides)
+			    }
+
+			    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+			    public static func __safeDI_mock(
+			        apiBuilder __safeDI_apiBuilder: Node.SafeDIMockScope_Api.__safeDI_Builder<any Api>,
+			        other: LazilyInstantiated<Other>? = nil,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Node {
+			        let __safeDI_apiBuilder_other = __safeDI_apiBuilder.other(SafeDIMockScope_Api.other_Values())
+			        func __safeDI_other(safeDIOverrides: ((any Api) -> Other)?) -> Other {
+			            let api: any Api = __safeDI_apiBuilder_other.api(SafeDIMockScope_Api.Other_Scope.api_Values())
+			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(api) } else { Other(api: api) }
+			        }
+			        let other = if let other { other } else { LazilyInstantiated<Other> {
+			            __safeDI_other(safeDIOverrides: safeDIOverrides.other)
+			        } }
+			        let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(other) } else { Leaf(other: other) }
+			        return Node(leaf: leaf)
+			    }
+			}
+
+			extension Node {
+			    public enum __safeDI_Node_mock_7A55A44655731B9B {}
+			}
+			#endif
+			""",
+			"SafeDIMockConfiguration.swift": generatedFileHeader + """
+
+			""",
+		])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
