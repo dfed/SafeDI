@@ -1667,7 +1667,22 @@ struct NodeRecords: Sendable {
 			return mark
 		}
 		if sharedAcrossFamilies == nil, !cycleVariants.isEmpty, !world.isMockWorld {
-			guard !Self.twoWaysFamiliesSplitApart(cycleVariants: cycleVariants, entries: entries, in: world) else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
+			// A `@Sendable` member whose plain callers are built as properties its `@Sendable` callers are too is laid out
+			// as one function, today's two bodies of it calling alike (approved difference 24). Otherwise the world keeps
+			// its tree only where today's tree writes its families apart.
+			var callerLabelsByVariant = [[Bool: Set<String>]](repeating: [:], count: world.variantCount)
+			for caller in 0..<Int32(world.variantCount) {
+				let label = world.property(of: world.declaration(of: VariantID(caller)))?.label ?? ""
+				for callee in world.calls(of: VariantID(caller)) where cycleVariantIndex[Int(callee)] != nil {
+					callerLabelsByVariant[Int(callee)][try ownSendableMark(of: VariantID(caller)), default: []].insert(label)
+				}
+			}
+			var callersDiffer = false
+			for variant in cycleVariants where !callersDiffer {
+				guard try ownSendableMark(of: variant), let plainLabels = callerLabelsByVariant[Int(variant)][false], let sendableLabels = callerLabelsByVariant[Int(variant)][true] else { continue }
+				callersDiffer = !plainLabels.isSubset(of: sendableLabels)
+			}
+			guard !callersDiffer || !Self.twoWaysFamiliesSplitApart(cycleVariants: cycleVariants, entries: entries, in: world) else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
 		}
 		// The shared variant takes no cycle parameter (`VariantSharedAcrossFamilies`), and is built by its initializer.
 		// The function is `@Sendable`, since a `@Sendable` function calls it.
