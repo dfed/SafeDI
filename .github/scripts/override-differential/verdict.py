@@ -39,10 +39,12 @@ def handoff_forms(directories):
             for name in sorted(os.listdir(on)):
                 if not name.endswith(".out.swift"): continue
                 lines = open(os.path.join(on, name), errors="replace").read().split("\n")
+                # an override hoisted out of a `@Sendable` function into a local read from the places entered
+                hoisted = set(re.findall(r"let (__safeDI_\w+__safeDIBuilder) = [^\n]*__safeDI_entered", "\n".join(lines)))
                 for index, line in enumerate(lines):
                     if not re.search(r"__safeDI_\w+\((?:[^()]*, )?(?:safeDIOverrides|__safeDI_entered): ", line): continue
                     wrapper = WRAPPER.match(lines[index - 1].strip()) if index else None
-                    form = (wrapper.group(1) if wrapper else "value") + ("/entered" if "__safeDI_entered" in line.split("(", 1)[1] else "/plain")
+                    form = (wrapper.group(1) if wrapper else "value") + ("/entered" if "__safeDI_entered" in line.split("(", 1)[1] or any(h in line for h in hoisted) else "/plain")
                     forms[form] = forms.get(form, 0) + 1
     return forms
 
