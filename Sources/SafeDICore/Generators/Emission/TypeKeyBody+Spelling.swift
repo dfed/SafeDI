@@ -443,7 +443,15 @@ extension TypeKeyLayout {
 			guard case let .alias(memberRecord) = bodies[member].statements[index], let memberCall = memberRecord.call else { return nil }
 			return memberCall.record.arguments[position].source
 		}) else { return nil }
-		var statements = call.statementsBeforeLeadingStatement
+		var statements = [GeneratedCode]()
+		for statement in call.statementsBeforeLeadingStatement {
+			if case let .closer(closer) = statement.placeRecord {
+				guard let rebinding = spelledRebinding(closer, inClass: owner) else { return nil }
+				statements.append(.indented(.text(rebinding), by: ScopeGenerator.standardIndent))
+			} else {
+				statements.append(statement)
+			}
+		}
 		if let leadingStatement = record.leadingStatement {
 			statements.append(.text("\(ScopeGenerator.standardIndent)\(leadingStatement.spelled)"))
 		}
@@ -472,6 +480,17 @@ extension TypeKeyLayout {
 			lineEnd: record.lineEnd,
 		)).spelled
 		return GeneratedCode.sequence([function, Self.bindingOfInPlaceCall(of: record), .text("\n")]).spelled()
+	}
+
+	/// The wrapper of a member of a loop of builders that a call written where its place is, in `owner`'s class, makes again
+	/// before the seam's guard, as the tree writes it: around the member's function, which a statement of an enclosing body
+	/// declares, the call's own where it makes itself again, and the call hands nothing. `nil` where the rebinding hands the
+	/// function anything.
+	private func spelledRebinding(_ closer: ClosingPlaceRecord, inClass owner: Int) -> String? {
+		guard closer.forwardedProperties.isEmpty, closer.cycleArguments.isEmpty, closer.passedArguments.isEmpty, closer.rebindsRenameAs == nil,
+		      case let .statement(_, _, member, _) = resolvedFunction(named: closer.closedOnFunctionName, from: owner == 0 ? 0 : membersByClass[owner][0])
+		else { return nil }
+		return ScopeGenerator.instantiatorDeclaration(of: closer.property, isExtension: closer.isExtension, isErased: closer.isErased && !member.returnsPropertyType, handing: closer.closedOnFunctionName, forwardedArguments: "")
 	}
 
 	/// The binding of `record`'s property, a call written where its place is, to its builder function's result: by the rule

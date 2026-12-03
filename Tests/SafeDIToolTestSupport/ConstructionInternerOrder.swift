@@ -24,8 +24,9 @@ import Testing
 
 /// An order in which `generate` interns what it builds, other than its own, so that a run shows that no ID's value, which
 /// the order assigns, reaches what SafeDI produces: the generator's declarations
-/// (`ConstructionInternerObservation.declarationOrder`) and each freeze's entries (`ScopeTableObservation.entryOrder`),
-/// which decide the IDs everything else is given, both reversed or both permuted by a seed.
+/// (`ConstructionInternerObservation.declarationOrder`), each freeze's entries (`ScopeTableObservation.entryOrder`), which
+/// decide the IDs everything else is given, and the module declaration IDs each freeze gives its records' declarations
+/// (`FrozenModuleDeclarationsObservation.idOrder`), all reversed or all permuted by a seed.
 public enum ConstructionInternerOrder: Equatable, Sendable {
 	case reversed
 	case permuted(seed: UInt64)
@@ -63,12 +64,15 @@ public enum ConstructionInternerOrder: Equatable, Sendable {
 		}
 	}
 
-	/// The value of `body`, run with what `generate` interns ordered so; a freeze order a test already set is kept.
+	/// The value of `body`, run with what `generate` interns ordered so; a freeze order or a module declaration ID order a
+	/// test already set is kept.
 	public func applying<Value>(_ body: () async throws -> Value) async rethrows -> Value {
 		let order = TaskLocalFunction<@Sendable (Int) -> [Int]> { count in positions(count: count) }
 		return try await ConstructionInternerObservation.$declarationOrder.withValue(order) {
 			try await ScopeTableObservation.$entryOrder.withValue(ScopeTableObservation.entryOrder ?? order) {
-				try await body()
+				try await FrozenModuleDeclarationsObservation.$idOrder.withValue(FrozenModuleDeclarationsObservation.idOrder ?? order) {
+					try await body()
+				}
 			}
 		}
 	}

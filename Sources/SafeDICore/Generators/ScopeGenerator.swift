@@ -7843,14 +7843,22 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		record.calledRootFunctionNames = rootFunctionNames
 		record.listsEveryRootFunctionOfPlan = true
 		record.keptFunctionNames = keptFunctionNames
-		// A call that passes every place up and reaches no root function, outside a loop of builders, is spelled by the
+		// A call that passes every place up and reaches no root function is spelled by the
 		// engine from its record where its text is written: the guard line, and a construction that hands each builder the
 		// member of the struct it passes up. A call that fills a place keeps its text, whose dispatchers the record does not
 		// hold, and so does a call whose text keeps functions in place (`keptFunctionNames`): the level functions a builder
 		// argument's closure declares, which no closure argument of the record spells.
-		if let inPlaceStatements, !fillsAPlace, rootFunctionNames.isEmpty, keptFunctionNames.isEmpty, reboundProperties.isEmpty, let declaredFunctionName {
+		if let inPlaceStatements, !fillsAPlace, rootFunctionNames.isEmpty, keptFunctionNames.isEmpty, let declaredFunctionName {
+			// A member of a loop of builders the call rebinds is its function's local, which no declaration outside it answers,
+			// passed by its own name.
+			let reboundLabels = Set(reboundProperties.map(\.label))
+			record.reads = reads.filter { !reboundLabels.contains($0.label) }
 			var arguments = argumentReads
 			var argumentValues = [Int: ValuePath]()
+			for (position, read) in arguments.enumerated() where reboundLabels.contains(read.label) {
+				guard reboundProperties.contains(where: { $0.label == read.label && $0.typeDescription == read.property.typeDescription.unwrapped }) else { return nil }
+				argumentValues[position] = .spliced([.text(read.label)])
+			}
 			var closureArguments = [ClosureArgumentEntry]()
 			// Every builder argument passes a struct up (the guard above and `fillsAPlace`), in the order the seam's builders
 			// are taken.
@@ -10079,11 +10087,11 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			} else if let seamCall {
 				// A seam call's forwarded values are bound inside its text, which lists only the reads outside it.
 				// One the engine spells where its place is binds the wrapper of its function as a built place does
-				// (`InPlaceCall`): its body holds the call's guard among its statements, with nothing a loop or a fill binds first,
-				// and its function takes the values the wrapper is forwarded. Laid out by the type key, a root that holds a call
+				// (`InPlaceCall`): its body holds the call's guard among its statements, with nothing a fill binds first and a loop's
+				// rebindings before the guard, and its function takes the values the wrapper is forwarded. Laid out by the type key, a root that holds a call
 				// forwarded values declares a lazily instantiated builder function that reads nothing in the root's body, where
 				// its text nests it in the function that uses it: a stated difference of the type key's form, the same values.
-				try seamCallRecord(of: property, instantiable: instantiable, seamCall: seamCall, erasedToConcreteExistential: erasedToConcreteExistential, code: code, seamCallBody: seamCallBody, declaredFunctionName: functionName, forwardedProperties: forwardedProperties, unavailableProperties: unavailableProperties, builderFunctionNames: builderFunctionNames, fillPlaceBindings: fillPlaceBindings, inlinePlaceBuilder: inlinePlaceBuilder, separatesValuesBindings: separatesValuesBindings, inPlaceStatements: valuesBindingLines.isEmpty && unboxingPlaces.isEmpty && forwardedInnerScopeLines.isEmpty && rebindingLines.isEmpty ? (before: memberCallCode, after: fillPlaceBindingLines + childCode) : nil, lineEnd: constructionLineEnd)
+				try seamCallRecord(of: property, instantiable: instantiable, seamCall: seamCall, erasedToConcreteExistential: erasedToConcreteExistential, code: code, seamCallBody: seamCallBody, declaredFunctionName: functionName, forwardedProperties: forwardedProperties, unavailableProperties: unavailableProperties, builderFunctionNames: builderFunctionNames, fillPlaceBindings: fillPlaceBindings, inlinePlaceBuilder: inlinePlaceBuilder, separatesValuesBindings: separatesValuesBindings, inPlaceStatements: valuesBindingLines.isEmpty && unboxingPlaces.isEmpty && forwardedInnerScopeLines.isEmpty ? (before: memberCallCode + rebindingLines, after: fillPlaceBindingLines + childCode) : nil, lineEnd: constructionLineEnd)
 			} else {
 				try builtRecord(functionName: functionName, hasFunction: true, rebindings: rebindingLines)
 			}
@@ -10610,8 +10618,8 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		}
 		let indent = Self.standardIndent
 		// Where a test observes fills, the function's lines up to its tree are spelled again from the fill's record alone. A
-		// deliberate gap: a fill that calls a shared body is not observed, since its record (`FillSignature`) does not hold
-		// the shared form's arguments in place of the binding lines.
+		// deliberate gap: a fill that calls a shared body is not observed, since it writes no binding lines; its record spells
+		// it through the same rule (`FillSignature.sharedBodyFunction`), and a root laid out from records is compared whole.
 		func observe(_ written: [String], form: FillSignature.Form, bound: [FillSignature.BoundValue] = [], parameters: [SeamSignature.Hole.Field] = []) {
 			guard let observer = FillSignatureObservation.observer else { return }
 			let record = FillSignature(
@@ -10777,6 +10785,33 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		inPlaceBody: [GeneratedCode],
 		isSendable: Bool,
 	) -> GeneratedCode {
+		Self.sharedFillBodyFunction(
+			declaredBy: "\(Self.localFunctionPrefix(isSendable: isSendable))func \(name)(\(parameters.joined(separator: ", "))) -> \(returnType) {",
+			bodyParameters: bodyParameters,
+			arguments: arguments,
+			argumentLabels: argumentLabels,
+			returnType: returnType,
+			body: body,
+			inPlaceBody: inPlaceBody,
+			isSendable: isSendable,
+			calls: referencedFillNamesByKey.values.sorted(),
+		)
+	}
+
+	/// `sharedFillBodyFunction(named:parameters:bodyParameters:arguments:argumentLabels:returnType:body:inPlaceBody:isSendable:)`
+	/// for a fill declared by `declaration`, its first line, whose body calls `calls` by name: the one rule the tree and node
+	/// records both spell a fill's shared body by (`FilledCallRecords.Fill.rootFunctionRecord`), so the two name it alike.
+	static func sharedFillBodyFunction(
+		declaredBy declaration: String,
+		bodyParameters: [String],
+		arguments: [String],
+		argumentLabels: [String]?,
+		returnType: String,
+		body: FillBodyLayout,
+		inPlaceBody: [GeneratedCode],
+		isSendable: Bool,
+		calls: [String],
+	) -> GeneratedCode {
 		let indent = Self.standardIndent
 		let prefix = Self.localFunctionPrefix(isSendable: isSendable)
 		let signatureAfterName = "(\(bodyParameters.joined(separator: ", "))) -> \(returnType) {"
@@ -10817,13 +10852,9 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				inPlaceIndentation: indent,
 			),
 			isSendable: isSendable,
-			calls: referencedFillNamesByKey.values.sorted(),
+			calls: calls,
 		)
-		return Self.fillFunction(
-			declaredBy: "\(prefix)func \(name)(\(parameters.joined(separator: ", "))) -> \(returnType) {",
-			body: [.rootFunction(bodyRecord)],
-			isSendable: isSendable,
-		)
+		return Self.fillFunction(declaredBy: declaration, body: [.rootFunction(bodyRecord)], isSendable: isSendable)
 	}
 
 	/// A fill's function, declared by `declaration` around `body`. A `@Sendable` fill's body is marked as a `@Sendable`

@@ -311,7 +311,7 @@ extension TypeKeyLayout {
 		// A call of a variant of the per-type plan is never resolved by name (`ClosingPlaceRecord.targetVariant`). A function
 		// a place written as text declares is no place: its closers pass what it reads where it is declared, as any closer's
 		// call is checked.
-		guard bodies[body].callingFunction == nil, closer.targetVariant == nil, closer.rebindsLoopMember || enclosingFunction(named: closer.closedOnFunctionName, from: body) == 0, body != 0, case let .statement(declaringBody, _, _) = resolvedFunction(named: closer.closedOnFunctionName, from: body) else { return false }
+		guard bodies[body].callingFunction == nil, closer.targetVariant == nil, closer.rebindsLoopMember || enclosingFunction(named: closer.closedOnFunctionName, from: body) == 0, body != 0, case let .statement(declaringBody, _, _, isInPlaceCall: false) = resolvedFunction(named: closer.closedOnFunctionName, from: body) else { return false }
 		return declaringBody == bodies[body].parent
 	}
 
@@ -321,7 +321,7 @@ extension TypeKeyLayout {
 	func edgesOfSibling(_ place: Int, closedOnBy closer: ClosingPlaceRecord, from body: Int) -> [(edge: (parent: Int, position: Int), sibling: (parent: Int, position: Int))]? {
 		var pairs = [(edge: (parent: Int, position: Int), sibling: (parent: Int, position: Int))]()
 		for edge in bodies[body].edges {
-			guard case let .statement(siblingBody, index, _) = resolvedFunction(named: closer.closedOnFunctionName, from: edge.parent),
+			guard case let .statement(siblingBody, index, _, isInPlaceCall: false) = resolvedFunction(named: closer.closedOnFunctionName, from: edge.parent),
 			      siblingBody == edge.parent,
 			      index < bodies[siblingBody].statements.count,
 			      case let .built(sibling) = bodies[siblingBody].statements[index],
