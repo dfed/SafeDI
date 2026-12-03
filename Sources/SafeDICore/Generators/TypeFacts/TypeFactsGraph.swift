@@ -3524,7 +3524,7 @@ struct FillsOfCall {
 		// The labels the one fill of each case nested by type reads of the caller's scope on a route no level of which
 		// holds them (`ScopeGenerator.CaseFields.callerReadLabels`), which hide nothing above the call on any route.
 		var callerReadLabelsByCaseKey = [String: Set<String>]()
-		if let calledBuilders {
+		if calledBuilders != nil {
 			// Every place of a case nested by type is filled by one fill, the first place's, which takes every field any
 			// place of the case carries (`ScopeGenerator.caseFields(of:)`).
 			var placesByCaseKey = [String: [SeamSignature.Hole]]()
@@ -3546,14 +3546,8 @@ struct FillsOfCall {
 				}
 				emittedFills.append((ScopeGenerator.FillDispatcher.EmittedFill(key: ScopeGenerator.fillKey(of: hole), hole: hole, fields: fields), edge, places.flatMap(\.fields)))
 			}
-			var names = GeneratedNameAllocator(reserving: [])
-			let dispatchers = ScopeGenerator.FillDispatcher.dispatchers(
-				of: calledBuilders,
-				filledSites: Set(fillEdges.map(\.hole.site)),
-				enclosingDispatchers: [:],
-				fillNames: [:],
-				names: &names,
-			)
+			// The call's dispatchers over its fill edges' places, which are its filled places, as its record made them.
+			let dispatchers = scope.fillDispatchers
 			func memosHanded(leavingOut labelsReadOnlyAsPlaceField: [String: Set<String>], readingSendableWrapper: [String: [String: Property]]) -> [String: ScopeGenerator.FillDispatcher.HandedMemos] {
 				ScopeGenerator.FillDispatcher.memosHanded(toFills: emittedFills.map(\.fill), ofPublicMockCall: false, labelsReadOnlyAsPlaceField: labelsReadOnlyAsPlaceField, readingSendableWrapper: readingSendableWrapper, among: dispatchers)
 			}

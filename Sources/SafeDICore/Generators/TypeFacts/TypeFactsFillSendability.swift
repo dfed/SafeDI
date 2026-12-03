@@ -74,24 +74,10 @@ enum TypeFactsFillSendability {
 
 	/// The dispatchers the tree declares for the call `scope` makes where no enclosing call declares one of their enums
 	/// (`ScopeGenerator.FillDispatcher.dispatchers(of:filledSites:enclosingDispatchers:fillNames:names:innerScopeNameByKey:carriedInnerScopesByKey:enclosingCarriedInnerScopes:decidesPerRoute:)`),
-	/// as `FillsOfCall` declares them: their names, which decide nothing here, from an allocator of their own. Each make is
-	/// counted (`GenerationWork.Step.makingFillSendabilityDispatchers`).
+	/// as `FillsOfCall` declares them: their names, which decide nothing here, from an allocator of their own. The call's
+	/// record makes them once (`ScopeRecord.fillDispatchers`).
 	static func recordDispatchers(of scope: ConstructionScope) -> [RecordDispatcher] {
-		guard let calledBuilders = scope.calledBuilders else { return [] }
-		GenerationWork.record(1, by: .makingFillSendabilityDispatchers)
-		var filledSites = Set<SeamSignature.Hole.Site>()
-		for case let .fill(hole, _, _) in scope.holeArguments {
-			filledSites.insert(hole.site)
-		}
-		var names = GeneratedNameAllocator(reserving: [])
-		return ScopeGenerator.FillDispatcher.dispatchers(
-			of: calledBuilders,
-			filledSites: filledSites,
-			enclosingDispatchers: [:],
-			fillNames: [:],
-			names: &names,
-			decidesPerRoute: scope.publicMockCall != nil,
-		).map { dispatcher in
+		scope.fillDispatchers.map { dispatcher in
 			RecordDispatcher(
 				key: dispatcher.key,
 				isSendableFamily: dispatcher.isSendableFamily,

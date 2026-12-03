@@ -84,6 +84,11 @@ struct ConstructionScope: Sendable {
 		record.caseFieldsByCaseKey
 	}
 
+	/// See `ScopeRecord.fillDispatchers`.
+	var fillDispatchers: [ScopeGenerator.FillDispatcher] {
+		record.fillDispatchers
+	}
+
 	/// See `ScopeRecord.labelsSomeInnerRouteLacksBySite`.
 	var labelsSomeInnerRouteLacksBySite: [SeamSignature.Hole.Site: Set<String>] {
 		record.labelsSomeInnerRouteLacksBySite

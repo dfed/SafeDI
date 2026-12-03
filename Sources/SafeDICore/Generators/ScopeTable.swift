@@ -122,6 +122,12 @@ final class ScopeRecord: Sendable {
 	/// Found once, when the record of a call that passes a fill is made: the facts' fill rows, the tree's fills and the records' fills each read it, and
 	/// reading it over every route to a case costs a walk of the called seam's place graph.
 	let caseFieldsByCaseKey: [String: ScopeGenerator.CaseFields]
+	/// The dispatchers the call's builders declare over the places it fills, with no dispatcher enclosing the call, no fill
+	/// names and names of an allocator of their own (`ScopeGenerator.FillDispatcher.dispatchers(of:filledSites:enclosingDispatchers:fillNames:names:innerScopeNameByKey:carriedInnerScopesByKey:enclosingCarriedInnerScopes:decidesPerRoute:)`),
+	/// and empty for a scope that passes no fill. Found once, when the record is made: the facts' fill sendability
+	/// (`TypeFactsFillSendability.recordDispatchers(of:)`) and what a seam call's fills bind
+	/// (`FillsOfCall.structBindings(receivedByFillTarget:)`) each read them, where each made them again.
+	let fillDispatchers: [ScopeGenerator.FillDispatcher]
 	/// For a call of another module's public mock, what each of its fills binds from its site's scope struct
 	/// (`ScopeGenerator.structBindings(ofFillOf:passedByPublicMockCall:labelsSomeInnerRouteLacks:)`), in the order of the
 	/// call's fill arguments, which is the order of its fill edges, and empty for any other scope. A public mock's caller
@@ -200,6 +206,7 @@ final class ScopeRecord: Sendable {
 		holeArguments = []
 		labelsSomeInnerRouteLacksBySite = [:]
 		caseFieldsByCaseKey = [:]
+		fillDispatchers = []
 		publicMockCallFillStructBindingIDs = []
 		fillReceivedProperties = [:]
 		fillLabelsReadOnlyIfAvailable = [:]
@@ -287,6 +294,20 @@ final class ScopeRecord: Sendable {
 		let placesQuery = placesByCaseKey.isEmpty ? nil : calledBuilders?.builtPlacesQuery
 		caseFieldsByCaseKey = placesByCaseKey.mapValues { places in
 			CalledBuilders.caseFields(of: places, calledBuilders: calledBuilders, in: placesQuery, labelsSomeInnerRouteLacksBySite: labelsSomeInnerRouteLacksBySite)
+		}
+		if let calledBuilders {
+			GenerationWork.record(1, by: .makingFillSendabilityDispatchers)
+			var names = GeneratedNameAllocator(reserving: [])
+			fillDispatchers = ScopeGenerator.FillDispatcher.dispatchers(
+				of: calledBuilders,
+				filledSites: Set(filledPlaces.map(\.site)),
+				enclosingDispatchers: [:],
+				fillNames: [:],
+				names: &names,
+				decidesPerRoute: scope.publicMockCall != nil,
+			)
+		} else {
+			fillDispatchers = []
 		}
 		var publicMockCallFillStructBindingIDs = [FillStructBindingIDs]()
 		if scope.publicMockCall != nil {
