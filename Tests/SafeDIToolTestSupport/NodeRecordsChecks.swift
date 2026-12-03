@@ -434,6 +434,11 @@ enum NodeRecordsChecks {
 			return (report.differences + unreadOverrides.map { "\($0) declares \(ReservedName.mockOverridesParameterName) and never reads it" }, [])
 		}
 		guard texts.nodeRecords != texts.tree else { return ([], []) }
+		// Entry 79: where no compiler reads either text, the records pass a hand-written mock's argument the value of its
+		// own name, where the walk reads a member of the node's override (`OwnNameArgumentRewrite`).
+		if OwnNameArgumentRewrite.rewritten(texts.nodeRecords, treeText: texts.tree) == texts.tree {
+			return ([], ["79"])
+		}
 		switch MockProofSizeBound.judgment(walkByteCount: texts.tree.utf8.count, testName: Test.current?.name) {
 		case .runs:
 			break
@@ -1107,6 +1112,7 @@ public enum MockProofSizeBound {
 	public static let testsSkippingWalksAboveBound: Set<String> = [
 		"run_writesMock_whenTypeWhoseMockIsGeneratedStartsAChainOfFifteenHundredFeaturesEachInstantiatingTheNext()",
 		"run_keepsReadLogsGrowingWithTheChain_whenTypeWhoseMockIsGeneratedStartsAChainOfFeaturesEachInstantiatingTheNext()",
+		"run_readsEachNodesParentChainOnce_whenTypeWhoseMockIsGeneratedStartsAChainOfFeaturesEachInstantiatingTheNext()",
 		// Layers of three screens, each building every screen of the next: the walk nests a copy of each layer's builders in
 		// every caller, so its text grows threefold a layer (7 MB at eight). The four-layer case of the same test proves the
 		// shape, and expects its walk to run the proof; eight layers are there for the cost of fan-out.

@@ -65,6 +65,7 @@ struct BitRows: Sendable {
 			}
 			appendRow(from: &accumulator)
 		}
+		trimStorage()
 	}
 
 	/// Rows in order, each given its columns as ranges by `rangesOfRow`, which calls the function it is handed once per
@@ -81,6 +82,7 @@ struct BitRows: Sendable {
 			}
 			rows.appendRow(from: &accumulator)
 		}
+		rows.trimStorage()
 		return rows
 	}
 
@@ -212,6 +214,15 @@ struct BitRows: Sendable {
 	}
 
 	/// Adds the accumulator's words as the next row, and empties the accumulator.
+	/// Gives each array its own count as its capacity, once every row is appended: a world keeps its rows until its root is
+	/// lowered, and arrays grown by appending kept up to twice their bytes, in the allocator's small blocks.
+	private mutating func trimStorage() {
+		rowStarts = rowStarts.trimmedToCount()
+		rowEnds = rowEnds.trimmedToCount()
+		wordIndices = wordIndices.trimmedToCount()
+		wordBits = wordBits.trimmedToCount()
+	}
+
 	fileprivate mutating func appendRow(from accumulator: inout RowAccumulator) {
 		rowStarts.append(Int32(wordIndices.count))
 		accumulator.drain { word, bits in
