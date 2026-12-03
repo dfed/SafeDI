@@ -295,7 +295,7 @@ struct SeamPlacesFieldAccess {
 	let seam: Instantiable
 	let instantiables: [TypeDescription: Instantiable]
 	/// What the root of a public mock binds, where the graph is a public mock's; `nil` for a seam's.
-	var publicMockRoot: SeamPlacesPublicMockRoot? = nil
+	var publicMockRoot: SeamPlacesPublicMockRoot?
 
 	/// The access of the seam's generated initializer, which caps every field's.
 	var seamTypeAccess: AccessLevel {
