@@ -85,40 +85,47 @@ struct TypeFactsModuleTables: Sendable {
 	/// then hold too. Each property's forms are made, whether or not a world compares them, so the facts of a property are
 	/// the same for every world.
 	mutating func publishedPropertyFacts(hashed: inout Int) -> TypeFactsPropertyFacts {
-		var labelIDs = [Int32]()
-		var unwrapped = [Int32]()
-		var isOptional = [Bool]()
-		var instances = [Int32]()
-		var isBuilder = [Bool]()
-		var formsRead = [[Int32]]()
-		var formsProvided = [[Int32]]()
 		var index = propertyFacts.count
+		guard index < properties.values.count else { return propertyFacts }
+		var labelIDs = [Int32]()
+		var rows = [TypeFactsPropertyFacts.Row]()
+		var formsRead = [Int32]()
+		var formsProvided = [Int32]()
+		let added = properties.values.count - index
+		labelIDs.reserveCapacity(added)
+		rows.reserveCapacity(added)
+		let formsReadBase = Int32(propertyFacts.formsRead.count)
+		let formsProvidedBase = Int32(propertyFacts.formsProvided.count)
 		while index < properties.values.count {
 			let property = properties.values[index]
-			isOptional.append(property.typeDescription.isOptional)
-			isBuilder.append(ScopeGenerator.isBuilder(property))
 			labelIDs.append(labels.id(ofValue: property.label, hashed: &hashed))
-			unwrapped.append(properties.id(ofValue: property.asUnwrappedProperty, hashed: &hashed))
-			if let instance = property.asLazilyInstantiatedInstanceProperty {
-				instances.append(properties.id(ofValue: instance, hashed: &hashed))
+			let unwrapped = properties.id(ofValue: property.asUnwrappedProperty, hashed: &hashed)
+			let instance = if let instance = property.asLazilyInstantiatedInstanceProperty {
+				properties.id(ofValue: instance, hashed: &hashed)
 			} else {
-				instances.append(-1)
+				Int32(-1)
 			}
-			var read = [Int32]()
+			let formsReadStart = formsReadBase + Int32(formsRead.count)
 			for form in property.formsReadByOnlyIfAvailableReceive {
-				read.append(properties.id(ofValue: form, hashed: &hashed))
+				formsRead.append(properties.id(ofValue: form, hashed: &hashed))
 			}
-			formsRead.append(read)
-			var provided = [Int32]()
+			let formsProvidedStart = formsProvidedBase + Int32(formsProvided.count)
 			// In `Property`'s order (label, then the type's spelling), each form spelled once rather than at each comparison.
 			for (form, _, _) in CycleParameter.forms(providedBy: property).map({ ($0, $0.label, $0.typeDescription.asSource) }).sorted(by: { ($0.1, $0.2) < ($1.1, $1.2) }) {
-				provided.append(properties.id(ofValue: form, hashed: &hashed))
+				formsProvided.append(properties.id(ofValue: form, hashed: &hashed))
 			}
-			formsProvided.append(provided)
+			rows.append(TypeFactsPropertyFacts.Row(
+				unwrapped: unwrapped,
+				instance: instance,
+				formsReadStart: formsReadStart,
+				formsProvidedStart: formsProvidedStart,
+				isOptional: property.typeDescription.isOptional,
+				isBuilder: ScopeGenerator.isBuilder(property),
+			))
 			index += 1
 		}
 		GenerationWork.record(labelIDs.count, by: .makingModulePropertyFacts)
-		propertyFacts.append(labels: labelIDs, unwrapped: unwrapped, isOptional: isOptional, instances: instances, isBuilder: isBuilder, formsRead: formsRead, formsProvided: formsProvided)
+		propertyFacts.append(labels: labelIDs, rows: rows, formsRead: formsRead, formsProvided: formsProvided)
 		return propertyFacts
 	}
 

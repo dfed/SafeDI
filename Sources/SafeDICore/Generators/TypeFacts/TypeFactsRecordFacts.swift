@@ -506,8 +506,8 @@ struct TypeFactsWorldIDs: Sendable {
 		while propertiesWithFactsGiven < propertiesGiven.count {
 			let property = propertiesGiven[propertiesWithFactsGiven]
 			_ = given(label: facts.labels[Int(property)])
-			_ = given(property: facts.unwrapped[Int(property)])
-			let instance = facts.instances[Int(property)]
+			_ = given(property: facts.unwrapped(of: property))
+			let instance = facts.instance(of: property)
 			if instance >= 0 {
 				_ = given(property: instance)
 			}
