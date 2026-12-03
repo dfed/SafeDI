@@ -161,63 +161,65 @@ struct SafeDIToolNodeRecordsArgumentNamedLikeDependencyTests: ~Copyable {
 					continuation.yield("\(report.root) \(report.isLaidOutFromNodeRecords ? "laid out" : "walked")")
 				}
 			}) {
-			try await executeSafeDIToolMultiModuleTest(
-				modules: [
-					ModuleFixture(
-						name: "App",
-						packageName: "app",
-						swiftFileContent: [
-							"""
+				try await executeSafeDIToolMultiModuleTest(
+					modules: [
+						ModuleFixture(
+							name: "App",
+							packageName: "app",
+							swiftFileContent: [
+								"""
+								@Instantiable
+								public final class Analytics: Instantiable {
+								    public init() {}
+								}
+								""",
+								"""
+								@Instantiable(generateMock: true)
+								public final class Screen: Instantiable {
+								    public init(analytics: Analytics, userService: DefaultUserService) {
+								        self.analytics = analytics
+								        self.userService = userService
+								    }
+
+								    @Instantiated let analytics: Analytics
+								    @Instantiated let userService: DefaultUserService
+								}
+								""",
+							],
+							swiftFileContentByFilePath: ["DefaultUserService.swift": """
 							@Instantiable
-							public final class Analytics: Instantiable {
-							    public init() {}
-							}
-							""",
-							"""
-							@Instantiable(generateMock: true)
-							public final class Screen: Instantiable {
-							    public init(analytics: Analytics, userService: DefaultUserService) {
+							public final class DefaultUserService: Instantiable {
+							    #if DEBUG
+							    public init(analytics: Analytics) {
 							        self.analytics = analytics
-							        self.userService = userService
 							    }
 
-							    @Instantiated let analytics: Analytics
-							    @Instantiated let userService: DefaultUserService
+							    @Received let analytics: Analytics
+							    #else
+							    public init() {}
+							    #endif
+
+							    public static func mock(analytics: Analytics) -> DefaultUserService {
+							        #if DEBUG
+							        DefaultUserService(analytics: analytics)
+							        #else
+							        DefaultUserService()
+							        #endif
+							    }
 							}
-							""",
-						],
-						swiftFileContentByFilePath: ["DefaultUserService.swift": """
-						@Instantiable
-						public final class DefaultUserService: Instantiable {
-						    #if DEBUG
-						    public init(analytics: Analytics) {
-						        self.analytics = analytics
-						    }
-
-						    @Received let analytics: Analytics
-						    #else
-						    public init() {}
-						    #endif
-
-						    public static func mock(analytics: Analytics) -> DefaultUserService {
-						        #if DEBUG
-						        DefaultUserService(analytics: analytics)
-						        #else
-						        DefaultUserService()
-						        #endif
-						    }
-						}
-						"""],
-						isReleaseConfiguration: true,
-					),
-				],
-				integration: .moduleInfo,
-				filesToDelete: &filesToDelete,
-			)
+							"""],
+							isReleaseConfiguration: true,
+						),
+					],
+					integration: .moduleInfo,
+					filesToDelete: &filesToDelete,
+				)
 			}
 			continuation.finish()
 			var reports = [String]()
-			for await report in stream { reports.append(report) }
+			for await report in stream {
+				reports.append(report)
+			}
 			return (output, reports)
 		}
 
