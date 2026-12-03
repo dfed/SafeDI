@@ -245,6 +245,18 @@ extension NodeRecords {
 			record.alternatives.insert(leftOut, at: 0)
 		}
 		guard let publicMock else {
+			// A node on a cycle, or beneath one, that passes a field to a `@Sendable` `@autoclosure` and builds no child binds
+			// each such field to a local in its own function, read of the configuration its function is handed, which the
+			// autoclosure captures (`bindsSendableAutoclosureFieldsInOwnBody(_:in:slots:)`).
+			if bindsSendableAutoclosureFieldsInOwnBody(declaration, in: world, slots: enteredSlots) {
+				for (position, argument) in fieldArguments where MockLowering.isSendableAutoclosure(argument.typeDescription) {
+					let local = sendableAutoclosureFieldLocal(of: argument, labeled: record.property.label)
+					let binding = mockOverridesBinding(of: local, to: .member(argument.label, of: slot.value))
+					record.children.append(.indented(.place(PlacePlan(code: .empty, record: .built(binding))), by: ScopeGenerator.standardIndent))
+					record.argumentValues[position] = .spliced([.value(.read(local)), .text("()")])
+				}
+				return record
+			}
 			// An internal mock's node that passes a field to a `@Sendable` `@autoclosure` reads the locals its parent's body
 			// binds before its function, which captures them, and is handed nothing (`startsSendableAutoclosureExtraction(_:in:)`), as does
 			// each node beneath it, reading its own locals of that extraction.
@@ -282,7 +294,7 @@ extension NodeRecords {
 			}
 		} else if isConfigured {
 			// A public mock's configurations are not `Sendable`, so a `@Sendable` function reads a local of each member it
-			// reads, which its parent's body binds before it (`publicMockSendableBindingPlaces(of:record:in:)`).
+			// reads, which its parent's body binds before it (`publicMockSendableBindingPlaces(of:record:in:slots:)`).
 			let sendableLocals = record.isSendable ? publicMockSendableLocals(of: declaration, labeled: record.property.label, in: world) : []
 			for ((position, argument), (local, _)) in zip(fieldArguments, sendableLocals) {
 				record.argumentValues[position] = publicMockSendableFieldValue(of: argument, readFrom: local, storesFieldsAsClosures: storesFieldsAsClosures)

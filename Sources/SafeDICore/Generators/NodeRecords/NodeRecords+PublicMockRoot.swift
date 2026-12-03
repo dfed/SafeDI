@@ -188,10 +188,12 @@ extension NodeRecords {
 	/// The places that bind the locals of `declaration`'s `@Sendable` function (`publicMockSendableLocals(of:labeled:in:)`)
 	/// before it, where `declaration` is a configured node of a public mock's world built in one, and `nil` for any other
 	/// node: each bound to its member of the field of its parent's overrides under its label, built in place.
-	static func publicMockSendableBindingPlaces(of declaration: DeclarationID, record: PlaceRecord, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> [BuiltPlaceRecord]? {
+	static func publicMockSendableBindingPlaces(of declaration: DeclarationID, record: PlaceRecord, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?) -> [BuiltPlaceRecord]? {
 		// A node of an extraction for an actor's argument reads locals its starting node's parent binds before it, as does an
 		// internal mock's node that passes a field to a `@Sendable` `@autoclosure` (`startsSendableAutoclosureExtraction(_:in:)`).
 		if startsSendableAutoclosureExtraction(declaration, in: world) {
+			// A node that binds its fields' locals in its own body has none bound before it.
+			guard !bindsSendableAutoclosureFieldsInOwnBody(declaration, in: world, slots: slots) else { return [] }
 			return publicMockActorExtractionLocals(startedBy: declaration, in: world).map { mockOverridesBinding(of: $0.local, to: $0.value) }
 		}
 		if let start = publicMockActorExtractionStart(of: declaration, in: world) {

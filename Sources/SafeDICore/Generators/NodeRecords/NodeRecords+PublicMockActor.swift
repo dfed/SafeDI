@@ -126,6 +126,11 @@ extension NodeRecords {
 			}
 		}
 		for start in starts {
+			// A node that binds its fields' locals in its own body reads no local its parent's body binds.
+			if bindsSendableAutoclosureFieldsInOwnBody(start, in: world, slots: slots) {
+				startByDeclaration[Int(start)] = nil
+				continue
+			}
 			// Each node beneath the starting node reads its locals too, so each has the one path the walk names them by, and none
 			// is built in a `@Sendable` function, whose own locals the walk reads otherwise, nor held in a wrapper, whose
 			// extraction the walk orders otherwise.
@@ -147,6 +152,27 @@ extension NodeRecords {
 			}
 		}
 		return startByDeclaration
+	}
+
+	/// Whether `declaration`, a node that starts an extraction of its own (`startsSendableAutoclosureExtraction(_:in:)`),
+	/// binds a local of each `@Sendable` `@autoclosure` field its construction takes in its own function instead, read of
+	/// the configuration its function is handed, which the autoclosure captures in place of that configuration
+	/// (`sendableAutoclosureFieldLocal(of:labeled:)`): where its function or a parent's takes the places entered in place
+	/// of its overrides (`takesMockEnteredPlaces(_:in:)`), whose body binds no local of its children's configurations, and
+	/// it builds no child, which would read the locals of the extraction it starts.
+	static func bindsSendableAutoclosureFieldsInOwnBody(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?) -> Bool {
+		guard let slots, world.edges(from: declaration).isEmpty, startsSendableAutoclosureExtraction(declaration, in: world) else { return false }
+		return takesMockEnteredPlaces(declaration, in: slots) || world.parents(of: declaration).contains { takesMockEnteredPlaces($0.parent, in: slots) }
+	}
+
+	/// The local a node labeled `label` that binds its fields' locals in its own body
+	/// (`bindsSendableAutoclosureFieldsInOwnBody(_:in:slots:)`) reads the `@Sendable` `@autoclosure` field `argument` into:
+	/// the `@Sendable` closure the configuration stores it as.
+	static func sendableAutoclosureFieldLocal(of argument: Initializer.Argument, labeled label: String) -> PlaceRead {
+		let declared = argument.typeDescription.strippingEscaping
+		let name = "\(ScopeGenerator.functionName(toBuildPropertyNamed: label))__\(argument.label)".spelledAsJoinedIdentifier
+		let type = MockLowering.closureTaken(forAutoclosureReturning: declared.autoclosureValueType ?? declared, isSendable: true)
+		return PlaceRead(argumentLabel: name, label: name, property: Property(label: name, typeDescription: type), source: .binding(label: name))
 	}
 
 	/// A local an extraction binds: the read, and the value its binding reads of the starting node's field of its
