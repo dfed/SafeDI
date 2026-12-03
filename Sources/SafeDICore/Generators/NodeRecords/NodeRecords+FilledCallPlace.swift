@@ -109,7 +109,7 @@ extension NodeRecords {
 		isInSeamTree: Bool,
 		lazilyInstantiatedInstanceProperties: Set<Property>,
 		typesDeclaredEscaping: Set<TypeDescription>,
-		childPlaces: [(declaration: DeclarationID, place: GeneratedCode)],
+		childPlaces: [(declaration: DeclarationID, variant: VariantID, place: GeneratedCode)],
 		typesDeclaredEscapingOf: (DeclarationID) -> Set<TypeDescription>,
 	) throws(NodeRecordRefusal) -> AliasPlaceRecord {
 		guard !isInSeamTree, case let .success(records) = filledCallRecords else { throw NodeRecordRefusal.fill }
@@ -131,7 +131,9 @@ extension NodeRecords {
 		for child in childPlaces {
 			// A seam call is a leaf of its caller's tree, so its only children are its fills; a child that is none keeps the tree.
 			guard let fills = fillsByDeclaration[child.declaration] else { throw NodeRecordRefusal.fill }
-			for fill in fills where declaredFillKeys.insert(fill.facts.key).inserted {
+			// Each case's fill is laid out from the place of the variant its case reaches the node as, whose tree reads the label
+			// in the form the fill takes it.
+			for fill in fills where fill.variant == child.variant && declaredFillKeys.insert(fill.facts.key).inserted {
 				let typesEscaping = typesDeclaredEscapingOf(fill.facts.declaration)
 				if records.decisions.inlinedFillKeys.contains(fill.facts.key),
 				   let inlinedFill = try ScopeGenerator.FillDispatcher.InlinedFill(hole: fill.facts.hole, carrierUse: fill.facts.carrierUse, builtProperty: world.property(of: fill.facts.declaration), code: fill.functionLines(place: child.place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope).map { indent + $0 }.joined(separator: "\n"), leadingMemberWhitespace: indent)

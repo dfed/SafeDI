@@ -724,13 +724,29 @@ struct FillCallerSources {
 
 	/// The parameter the function of `fill`, a fill's node, takes of `label` it reads of its caller, or `nil` where `fill` is
 	/// none, its call's facts are refused, or it takes no parameter of the label.
-	private func fillParameter(ofLabel label: String, fill: DeclarationID) -> Property? {
-		guard world.construction(of: fill) == .fill else { return nil }
-		let facts = world.parents(of: fill).lazy.compactMap { parent -> FillFacts? in
-			guard case let .facts(allFacts) = FillFacts.of(call: parent.parent, in: world) else { return nil }
-			return allFacts.first { $0.declaration == fill }
-		}.first
+	private func fillParameter(ofLabel label: String, fill variant: VariantID) -> Property? {
+		let fill = world.declaration(of: variant)
+		guard world.construction(of: fill) == .fill,
+		      let (callVariant, edge) = callerByVariant[Int(variant)]
+		else { return nil }
+		let call = world.declaration(of: callVariant)
+		guard case let .facts(allFacts) = FillFacts.of(call: call, in: world) else { return nil }
+		// A fill node that several cases of the call fill is reached as a variant per case: the case is the one whose fill
+		// argument the edge to the variant carries, and its function's parameter is what the fill's tree reads.
+		let caseKey = Self.caseKey(ofFillEdge: world.edges(from: call).startIndex + edge, of: call, in: world)
+		let facts = allFacts.first { $0.declaration == fill && ScopeGenerator.fillCaseKey(of: $0.hole) == caseKey }
 		return facts?.parametersTakenOfCallerReads.first { $0.label == label }
+	}
+
+	/// The key of the case whose fill argument `call`'s edge at `edge`, an index of the world's edges, carries, or `nil` where
+	/// the edge carries none.
+	static func caseKey(ofFillEdge edge: Int, of call: DeclarationID, in world: TypeFactsGraph) -> String? {
+		let holeArguments = world.scope(of: call).holeArguments
+		return world.fillIndices(ofEdgesIn: edge..<(edge + 1)).lazy.compactMap { index -> String? in
+			// The world makes a fill of each `.fill` among the call's `holeArguments`, recording its index there as `holeIndex`.
+			guard case let .fill(hole, _, _) = holeArguments[Int(world.fill(index).holeIndex)] else { return nil }
+			return ScopeGenerator.fillCaseKey(of: hole)
+		}.first
 	}
 
 	/// Whether what the mock's body is declared inside declares `parameter`'s label in a form that provides it.
@@ -752,7 +768,7 @@ struct FillCallerSources {
 			if let declared = world.edges(from: binder).lazy.filter({ world.construction(of: $0) != .fill }).compactMap({ world.property(of: $0) }).first(where: { $0.label == label }) {
 				return declared
 			} else if let declared = world.scope(of: binder).instantiable.dependencies.lazy.map(\.property).first(where: { $0.label == label }) {
-				return fillParameter(ofLabel: label, fill: binder)
+				return fillParameter(ofLabel: label, fill: caller)
 					?? NodeRecords.lazilyInstantiatedWrapper(answeringReceiveOf: label, of: binder, variant: caller, in: world)
 					?? declared
 			} else {

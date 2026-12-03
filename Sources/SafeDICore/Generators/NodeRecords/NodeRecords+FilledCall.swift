@@ -32,6 +32,10 @@ struct FilledCallRecords: Sendable {
 		/// The declaration visible where the call declares the fill of each label its tree reads from above it, as declared
 		/// there, which the fill's function captures where it takes no parameter of the label.
 		let callerDeclarations: [Property]
+		/// The variant of the fill's node whose place the fill's function is laid out from: one the call reaches on an edge
+		/// that carries the fill's case, and whose every case takes the caller's reads as this one does. Each is a callee of
+		/// the call's variant, so its place is among the call's children. `nil` where the call is a public mock's.
+		var variant: VariantID?
 	}
 
 	/// The call's node.
@@ -131,6 +135,28 @@ struct FilledCallRecords: Sendable {
 			.subtracting(decisions.inlinedFillKeys)
 			.intersection(decisions.rootFunctionDispatcherKeys)
 			: []
+		// The variant each case's fill is laid out as. A fill node is one declaration for every case of the call that fills
+		// it, and its variants are told apart by what answers its reads, not by the case: two cases can reach one variant
+		// while their functions take a label of the caller's in other forms (one a wrapper a route's level binds, the other
+		// the value). Each case is laid out as the first variant, in edge order, that it reaches and every case reaching
+		// which takes the caller's reads as it does; where none does, no one place serves the case, and the call keeps the
+		// tree.
+		let edges = world.edges(from: call)
+		var calleesByCaseKey = [String: [VariantID]]()
+		var caseKeysByCallee = [VariantID: Set<String>]()
+		for (offset, callee) in world.calls(of: variant).enumerated() {
+			guard let caseKey = FillCallerSources.caseKey(ofFillEdge: edges.startIndex + offset, of: call, in: world) else { continue }
+			calleesByCaseKey[caseKey, default: []].append(callee)
+			caseKeysByCallee[callee, default: []].insert(caseKey)
+		}
+		let callerReadParametersByCaseKey = Dictionary(allFacts.map { (ScopeGenerator.fillCaseKey(of: $0.hole), $0.parametersTakenOfCallerReads) }, uniquingKeysWith: { first, _ in first })
+		var fillVariantsByCaseKey = [String: VariantID]()
+		for (caseKey, callees) in calleesByCaseKey {
+			guard let callee = callees.first(where: { callee in
+				caseKeysByCallee[callee, default: []].allSatisfy { callerReadParametersByCaseKey[$0] == callerReadParametersByCaseKey[caseKey] }
+			}) else { throw .fill }
+			fillVariantsByCaseKey[caseKey] = callee
+		}
 		var fills = [Fill]()
 		var seenCaseKeys = Set<String>()
 		for facts in allFacts {
@@ -146,6 +172,7 @@ struct FilledCallRecords: Sendable {
 				functionName: functionName,
 				scopeParameterName: scopeParameterName,
 				callerDeclarations: callerSources.visibleDeclarations(facts: facts, call: call, variant: variant),
+				variant: fillVariantsByCaseKey[caseKey],
 			))
 		}
 		let dispatchers = levels.dispatchers.map { DispatcherRecord(dispatcher: $0.dispatcher, parameters: $0.parameters, isSendable: decisions.sendableKeys.contains($0.key) || keysInsideSendableFunction.contains($0.key)) }
