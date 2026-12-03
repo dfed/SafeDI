@@ -67,6 +67,9 @@ struct PromotionRecordFacts: Sendable {
 		var callThatNeedsTree = false
 		/// A call, a fill, a hole or a received wrapper, which only the tree of a public mock holds (`MockRootTreeChecks`).
 		var publicMockTreeOnly = false
+		/// A call of another module’s public mock one of whose fills reads a value of the caller’s own, which the mock root’s
+		/// records refuse (`LevelFunctionRecordsObservation.readsCallersOwnValue(of:fillReceivedProperties:places:)`).
+		var callReadsCallersOwnValue = false
 
 		init(sendableWrapper: Bool = false) {
 			self.sendableWrapper = sendableWrapper
@@ -89,6 +92,13 @@ struct PromotionRecordFacts: Sendable {
 				|| record.instantiable.dependencies.contains(where: { $0.source.isReceived && $0.property.propertyType.isLazilyInstantiated })
 			if let publicMockCall = record.publicMockCall {
 				callThatNeedsTree = !publicMockCall.mockConditionsAgree || record.instantiable.dependencies.contains(where: { $0.source == .received(onlyIfAvailable: true) })
+				let places = record.holeArguments.compactMap { argument -> SeamSignature.Hole? in
+					switch argument {
+					case let .fill(hole, _, _): hole
+					case .passUp: nil
+					}
+				}
+				callReadsCallersOwnValue = !places.isEmpty && LevelFunctionRecordsObservation.readsCallersOwnValue(of: publicMockCall, fillReceivedProperties: record.fillReceivedProperties, places: places)
 			}
 		}
 
@@ -99,6 +109,7 @@ struct PromotionRecordFacts: Sendable {
 			placeOrFillBesidePublicMockCalls = placeOrFillBesidePublicMockCalls || other.placeOrFillBesidePublicMockCalls
 			callThatNeedsTree = callThatNeedsTree || other.callThatNeedsTree
 			publicMockTreeOnly = publicMockTreeOnly || other.publicMockTreeOnly
+			callReadsCallersOwnValue = callReadsCallersOwnValue || other.callReadsCallersOwnValue
 		}
 
 		/// Whether `propertiesToGenerate` holds a hole's site.
