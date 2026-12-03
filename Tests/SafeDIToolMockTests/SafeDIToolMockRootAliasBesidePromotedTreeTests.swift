@@ -504,11 +504,11 @@ struct SafeDIToolMockRootAliasBesidePromotedTreeTests: ~Copyable {
 			    ) -> Screen {
 			        let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
 			        let leafProtocol_LeafProtocol: LeafProtocol? = leaf // Declared as Screen.leafProtocol
-			        func __safeDI_promoted() -> Promoted {
-			            let inner = if let safeDIBuilder = safeDIOverrides.promoted.inner { safeDIBuilder(leafProtocol) } else { Inner(leafProtocol: leafProtocol) }
-			            return if let safeDIBuilder = safeDIOverrides.promoted.safeDIBuilder { safeDIBuilder(inner) } else { Promoted(inner: inner) }
+			        func __safeDI_promoted(safeDIOverrides: Promoted.SafeDIMockConfiguration) -> Promoted {
+			            let inner = if let safeDIBuilder = safeDIOverrides.inner { safeDIBuilder(leafProtocol) } else { Inner(leafProtocol: leafProtocol) }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(inner) } else { Promoted(inner: inner) }
 			        }
-			        let promoted: Promoted = __safeDI_promoted()
+			        let promoted: Promoted = __safeDI_promoted(safeDIOverrides: safeDIOverrides.promoted)
 			        return Screen(leaf: leaf, leafProtocol: leafProtocol_LeafProtocol, promoted: promoted)
 			    }
 			}

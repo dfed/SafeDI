@@ -10618,8 +10618,8 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		}
 		let indent = Self.standardIndent
 		// Where a test observes fills, the function's lines up to its tree are spelled again from the fill's record alone. A
-		// deliberate gap: a fill that calls a shared body is not observed, since its record (`FillSignature`) does not hold
-		// the shared form's arguments in place of the binding lines.
+		// deliberate gap: a fill that calls a shared body is not observed, since it writes no binding lines; its record spells
+		// it through the same rule (`FillSignature.sharedBodyFunction`), and a root laid out from records is compared whole.
 		func observe(_ written: [String], form: FillSignature.Form, bound: [FillSignature.BoundValue] = [], parameters: [SeamSignature.Hole.Field] = []) {
 			guard let observer = FillSignatureObservation.observer else { return }
 			let record = FillSignature(
@@ -10785,6 +10785,33 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		inPlaceBody: [GeneratedCode],
 		isSendable: Bool,
 	) -> GeneratedCode {
+		Self.sharedFillBodyFunction(
+			declaredBy: "\(Self.localFunctionPrefix(isSendable: isSendable))func \(name)(\(parameters.joined(separator: ", "))) -> \(returnType) {",
+			bodyParameters: bodyParameters,
+			arguments: arguments,
+			argumentLabels: argumentLabels,
+			returnType: returnType,
+			body: body,
+			inPlaceBody: inPlaceBody,
+			isSendable: isSendable,
+			calls: referencedFillNamesByKey.values.sorted(),
+		)
+	}
+
+	/// `sharedFillBodyFunction(named:parameters:bodyParameters:arguments:argumentLabels:returnType:body:inPlaceBody:isSendable:)`
+	/// for a fill declared by `declaration`, its first line, whose body calls `calls` by name: the one rule the tree and node
+	/// records both spell a fill's shared body by (`FilledCallRecords.Fill.rootFunctionRecord`), so the two name it alike.
+	static func sharedFillBodyFunction(
+		declaredBy declaration: String,
+		bodyParameters: [String],
+		arguments: [String],
+		argumentLabels: [String]?,
+		returnType: String,
+		body: FillBodyLayout,
+		inPlaceBody: [GeneratedCode],
+		isSendable: Bool,
+		calls: [String],
+	) -> GeneratedCode {
 		let indent = Self.standardIndent
 		let prefix = Self.localFunctionPrefix(isSendable: isSendable)
 		let signatureAfterName = "(\(bodyParameters.joined(separator: ", "))) -> \(returnType) {"
@@ -10825,13 +10852,9 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				inPlaceIndentation: indent,
 			),
 			isSendable: isSendable,
-			calls: referencedFillNamesByKey.values.sorted(),
+			calls: calls,
 		)
-		return Self.fillFunction(
-			declaredBy: "\(prefix)func \(name)(\(parameters.joined(separator: ", "))) -> \(returnType) {",
-			body: [.rootFunction(bodyRecord)],
-			isSendable: isSendable,
-		)
+		return Self.fillFunction(declaredBy: declaration, body: [.rootFunction(bodyRecord)], isSendable: isSendable)
 	}
 
 	/// A fill's function, declared by `declaration` around `body`. A `@Sendable` fill's body is marked as a `@Sendable`

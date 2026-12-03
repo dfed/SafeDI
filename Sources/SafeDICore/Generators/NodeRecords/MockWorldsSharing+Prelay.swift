@@ -32,6 +32,9 @@ extension MockWorldsSharing {
 			let sharedWorld = shared.standInWorld(ofWorld: index)
 			var topGraph = sharedWorld.topGraph
 			topGraph.mockRootNames = names
+			// Each frontier call asks the overrides its parent hands it, whose answer reads a chain of parents: folded once
+			// for the top graph, as the walk folds its own copy, rather than walked again for each call.
+			topGraph.answerOverridesLocalParentChains()
 			let rowOfVariant = rows.rowOfVariantByWorld[index]
 			for call in sharedWorld.frontierCalls {
 				guard let rowID = rowOfVariant.row(of: call.sharedVariant), case let .built(built)? = expandedRows.rowsByID[rowID]?.record, let row = built.row, !isTaken[Int(row)] else { continue }

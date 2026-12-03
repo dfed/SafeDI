@@ -112,8 +112,9 @@ extension Initializer {
 		given dependencies: [Dependency],
 		unavailableProperties: Set<Property>? = nil,
 		lazilyInstantiatedInstanceProperties: Set<Property> = [],
+		leavingOutArgumentsFulfilledByNone: Bool = false,
 	) throws(GenerationError) -> [(argument: CallArgument, dependency: Dependency)] {
-		try createDependencyAndArgumentBinding(given: dependencies).map {
+		try createDependencyAndArgumentBinding(given: dependencies, leavingOutArgumentsFulfilledByNone: leavingOutArgumentsFulfilledByNone).map {
 			(
 				argument: Self.argument($0.argument, passing: $0.dependency, unavailableProperties: unavailableProperties, lazilyInstantiatedInstanceProperties: lazilyInstantiatedInstanceProperties),
 				dependency: $0.dependency,

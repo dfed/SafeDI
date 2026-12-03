@@ -50,14 +50,14 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 			edgeTargets.append(contentsOf: targets)
 		}
 		edgeOffsets.append(Int32(edgeTargets.count))
-		nodes = walk.nodes
+		nodes = walk.nodes.trimmedToCount()
 		slotsByHash = Self.slotsByHash(of: walk.nodes)
 		self.edgeOffsets = edgeOffsets
 		self.edgeTargets = edgeTargets
-		parentByNode = walk.parentByNode
-		componentByNode = walk.componentByNode
-		componentSizes = walk.componentSizes
-		finishedNodeTargets = walk.finishedNodeTargets
+		parentByNode = walk.parentByNode.trimmedToCount()
+		componentByNode = walk.componentByNode.trimmedToCount()
+		componentSizes = walk.componentSizes.trimmedToCount()
+		finishedNodeTargets = walk.finishedNodeTargets.trimmedToCount()
 	}
 
 	/// The state of the walk while the graph is built, which dies with the build.
@@ -301,4 +301,16 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 	private let componentSizes: [Int32]
 	/// The target of each edge that enters a node whose walk is finished, in walk order, duplicates kept.
 	private let finishedNodeTargets: [Int32]
+}
+
+extension Array {
+	/// This array in a buffer that holds its count and no more. An array grown by appending keeps up to twice the bytes its
+	/// elements take, and a world's graph keeps its columns until its root is lowered: on a module of many mock roots, the
+	/// unused halves of every world's columns stayed in the allocator's small blocks all at once.
+	func trimmedToCount() -> [Element] {
+		guard capacity > count else { return self }
+		return Array(unsafeUninitializedCapacity: count) { buffer, initializedCount in
+			initializedCount = buffer.initialize(fromContentsOf: self)
+		}
+	}
 }
