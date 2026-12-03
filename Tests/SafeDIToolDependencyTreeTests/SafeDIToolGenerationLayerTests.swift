@@ -62,6 +62,7 @@ struct SafeDIToolGenerationLayerTests: ~Copyable {
 			)
 		}
 		#expect(layers == [
+			"nil: frozen scope map": 1,
 			"nil: tree of Root": 1,
 			"nil: mock scopes of nil": 1,
 		])
@@ -74,6 +75,59 @@ struct SafeDIToolGenerationLayerTests: ~Copyable {
 		    "service: Service" -- "store: Store"
 		}
 		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_freezesScopeMapOnceAndReportsValidationsError_whenValidationRejectsGraph() async throws {
+		// The scope map is frozen before validation reads it, so a graph validation rejects is frozen too, once, and is
+		// reported as validation reports it.
+		let layers = try await Self.countLayers {
+			await assertThrowsError(
+				diagnostics: { fixtures in
+					"""
+					\(fixtures["Child.swift"]):7:5: error: @Received property `store: Store` is not @Instantiated or @Forwarded in chain: Root -> Child. Declare `@Instantiated let store: Store` on `Root` or on another type in the chain to fix.
+					"""
+				},
+			) {
+				try await executeSafeDIToolTest(
+					swiftFileContent: [
+						"""
+						@Instantiable(isRoot: true)
+						public final class Root: Instantiable {
+						    public init(child: Child) {
+						        self.child = child
+						    }
+
+						    @Instantiated let child: Child
+						}
+						""",
+						"""
+						@Instantiable
+						public final class Child: Instantiable {
+						    public init(store: Store) {
+						        self.store = store
+						    }
+
+						    @Received let store: Store
+						}
+						""",
+						"""
+						@Instantiable
+						public final class Store: Instantiable {
+						    public init() {}
+						}
+						""",
+					],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+				)
+			}
+		}
+		#expect(layers == [
+			"nil: frozen scope map": 1,
+			"nil: access proof of nil": 1,
+		])
 	}
 
 	@Test
@@ -93,6 +147,8 @@ struct SafeDIToolGenerationLayerTests: ~Copyable {
 			)
 		}
 		#expect(layers == [
+			"Feature: frozen scope map": 1,
+			"App: frozen scope map": 1,
 			"Feature: seam signatures of Feature": 1,
 			"Feature: access proof of Feature": 1,
 			"Feature: tree of Service": 1,
@@ -133,6 +189,8 @@ struct SafeDIToolGenerationLayerTests: ~Copyable {
 			)
 		}
 		#expect(layers == [
+			"Feature: frozen scope map": 1,
+			"App: frozen scope map": 1,
 			"Feature: seam signatures of Feature": 1,
 			"Feature: access proof of Feature": 1,
 			"App: seam signatures of App": 1,
@@ -167,6 +225,7 @@ struct SafeDIToolGenerationLayerTests: ~Copyable {
 			)
 		}
 		#expect(layers == [
+			"Feature: frozen scope map": 1,
 			"Feature: seam signatures of Feature": 1,
 			"Feature: seam signatures of Feature in its callers’ view": 1,
 			"Feature: access proof of Feature": 1,
@@ -209,6 +268,8 @@ struct SafeDIToolGenerationLayerTests: ~Copyable {
 			)
 		}
 		#expect(layers == [
+			"Feature: frozen scope map": 1,
+			"App: frozen scope map": 1,
 			"Feature: mock scopes of Feature": 4,
 			"Feature: access proof of Feature": 3,
 			"App: mock scopes of App": 1,
@@ -234,6 +295,9 @@ struct SafeDIToolGenerationLayerTests: ~Copyable {
 			)
 		}
 		#expect(layers == [
+			"Feature: frozen scope map": 1,
+			"Flow: frozen scope map": 1,
+			"App: frozen scope map": 1,
 			"Feature: mock scopes of Feature": 1,
 			"Feature: access proof of Feature": 1,
 			"Flow: mock scopes of Flow": 1,
@@ -267,6 +331,9 @@ struct SafeDIToolGenerationLayerTests: ~Copyable {
 			)
 		}
 		#expect(layers == [
+			"Feature: frozen scope map": 1,
+			"Flow: frozen scope map": 1,
+			"App: frozen scope map": 1,
 			"Feature: mock scopes of Feature": 1,
 			"Feature: access proof of Feature": 1,
 			"Flow: mock scopes of Flow": 1,
@@ -299,6 +366,9 @@ struct SafeDIToolGenerationLayerTests: ~Copyable {
 			)
 		}
 		#expect(layers == [
+			"Feature: frozen scope map": 1,
+			"Flow: frozen scope map": 1,
+			"App: frozen scope map": 1,
 			"Feature: mock scopes of Feature": 1,
 			"Feature: access proof of Feature": 1,
 			"Flow: mock scopes of Flow": 1,
@@ -364,6 +434,8 @@ struct SafeDIToolGenerationLayerTests: ~Copyable {
 				"seam signatures of \(moduleName ?? "nil")\(inCallersView ? " in its callers’ view" : "")"
 			case let .accessProof(moduleName, inCallersView):
 				"access proof of \(moduleName ?? "nil")\(inCallersView ? " in its callers’ view" : "")"
+			case .frozenScopeMap:
+				"frozen scope map"
 			case let .dependencyTree(type):
 				"tree of \(type.asSource)"
 			case let .inlineWorldOfForeignSeam(type):

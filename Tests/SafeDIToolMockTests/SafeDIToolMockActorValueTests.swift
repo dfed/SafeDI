@@ -88,19 +88,20 @@ struct SafeDIToolMockActorValueTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Store {
-		        let __safeDI_worker__overrides = safeDIOverrides.worker
-		        func __safeDI_worker() -> Worker {
-		            func __safeDI_tracker() -> Tracker {
-		                return if let safeDIBuilder = __safeDI_worker__overrides.tracker.safeDIBuilder { safeDIBuilder(__safeDI_worker__overrides.tracker.name()) } else { Tracker(name: __safeDI_worker__overrides.tracker.name()) }
-		            }
-		            let tracker: Tracker = __safeDI_tracker()
-		            func __safeDI_childBuilder() -> Child {
-		                if let safeDIBuilder = __safeDI_worker__overrides.childBuilder.safeDIBuilder { safeDIBuilder(tracker, __safeDI_worker__overrides.childBuilder.name()) } else { Child(tracker: tracker, name: __safeDI_worker__overrides.childBuilder.name()) }
-		            }
-		            let childBuilder = Instantiator<Child>(__safeDI_childBuilder)
-		            return if let safeDIBuilder = __safeDI_worker__overrides.safeDIBuilder { safeDIBuilder(tracker, childBuilder) } else { Worker(tracker: tracker, childBuilder: childBuilder) }
+		        func __safeDI_tracker(safeDIOverrides: Tracker.SafeDIMockConfiguration) -> Tracker {
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.name()) } else { Tracker(name: safeDIOverrides.name()) }
 		        }
-		        let worker: Worker = __safeDI_worker()
+		        func __safeDI_childBuilder(tracker: Tracker, safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
+		            if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(tracker, safeDIOverrides.name()) } else { Child(tracker: tracker, name: safeDIOverrides.name()) }
+		        }
+		        func __safeDI_worker(safeDIOverrides: Worker.SafeDIMockConfiguration) -> Worker {
+		            let tracker: Tracker = __safeDI_tracker(safeDIOverrides: safeDIOverrides.tracker)
+		            let childBuilder = Instantiator<Child> {
+		                __safeDI_childBuilder(tracker: tracker, safeDIOverrides: safeDIOverrides.childBuilder)
+		            }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(tracker, childBuilder) } else { Worker(tracker: tracker, childBuilder: childBuilder) }
+		        }
+		        let worker: Worker = __safeDI_worker(safeDIOverrides: safeDIOverrides.worker)
 		        let config = if let safeDIBuilder = safeDIOverrides.config { safeDIBuilder() } else { Config() }
 		        return Store(config: config, worker: worker)
 		    }

@@ -1952,8 +1952,39 @@ jobs:
       # uploads. codecov.yml holds its status for one `macos` upload, so with
       # several parts the status, which gates nothing, is first posted from
       # one part and then corrected by the others.
+      # The upload is tried up to three times, five minutes each. The action
+      # fetches Codecov's uploader on every run, with no retry and no limit of
+      # its own: one fetch of its 20 MB stalled for 12.5 minutes and failed a
+      # job whose every test had passed (run 46901180705). An attempt that
+      # fails or reaches its limit does not fail the job; the last one does.
+      # An upload that reached Codecov before its attempt failed is sent
+      # again, which changes nothing: Codecov sums a flag's uploads of a
+      # commit, and the same report adds no line.
       - name: Upload Coverage Reports
+        id: coverage-upload
         if: success()
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: codecov/codecov-action@v7
+        with:
+          fail_ci_if_error: true
+          verbose: true
+          os: macos
+          flags: macos
+      - name: Upload Coverage Reports Again
+        id: coverage-upload-again
+        if: success() && steps.coverage-upload.outcome == 'failure'
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: codecov/codecov-action@v7
+        with:
+          fail_ci_if_error: true
+          verbose: true
+          os: macos
+          flags: macos
+      - name: Upload Coverage Reports a Third Time
+        if: success() && steps.coverage-upload-again.outcome == 'failure'
+        timeout-minutes: 5
         uses: codecov/codecov-action@v7
         with:
           # Codecov may refuse the upload of a fork's own run, which has no token for it, after every test has
@@ -2770,8 +2801,33 @@ jobs:
         uses: ./.github/actions/retry
         with:
           command: apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 update && apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 install -y --no-install-recommends curl ca-certificates || { sed -i -E 's#http://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#' /etc/apt/sources.list.d/ubuntu.sources; false; }
+      # Tried up to three times for the reason the Xcode job's "Upload
+      # Coverage Reports" gives.
       - name: Upload Coverage Reports
+        id: coverage-upload
         if: success()
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: codecov/codecov-action@v7
+        with:
+          fail_ci_if_error: true
+          verbose: true
+          os: linux
+          flags: linux
+      - name: Upload Coverage Reports Again
+        id: coverage-upload-again
+        if: success() && steps.coverage-upload.outcome == 'failure'
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: codecov/codecov-action@v7
+        with:
+          fail_ci_if_error: true
+          verbose: true
+          os: linux
+          flags: linux
+      - name: Upload Coverage Reports a Third Time
+        if: success() && steps.coverage-upload-again.outcome == 'failure'
+        timeout-minutes: 5
         uses: codecov/codecov-action@v7
         with:
           # Codecov may refuse the upload of a fork's own run, which has no token for it, after every test has
@@ -3288,7 +3344,10 @@ jobs:
   # of their own (1.15 times, for an ordinary app's graphs and one of many
   # roots) are held to it on those runs alone for the same reason: one
   # binary compared with itself read 1.27 to 1.47 times its own peak on
-  # three of them in the timed runs. A change that alters no file the tool
+  # three of them in the timed runs. Every other shape is held to 1.3
+  # times on both figures, since each shows a tool the other hides: the
+  # timed peak of a chain of 1,500 sat at about 76 or about 100 MB with
+  # one tool, and one arena reuses what a tool freed. A change that alters no file the tool
   # is built from is not compared with its base at all, which is the same
   # tool; the growth rows, which measure the change's tool alone, still
   # run. It also fails
@@ -3323,7 +3382,9 @@ jobs:
         with:
           command: command -v python3 >/dev/null || { timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 update && timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 install -y --no-install-recommends python3; } || { sed -i -E 's#http://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#' /etc/apt/sources.list.d/ubuntu.sources; false; }
       - name: Check the Script
-        run: python3 -I Scripts/generate-time-check.py --self-test "$RUNNER_TEMP/generate-time-self-test"
+        run: |
+          python3 -I Scripts/generate-time-check.py --self-test "$RUNNER_TEMP/generate-time-self-test"
+          python3 -I Scripts/perf-watch.py --self-test
       # Scripts/compile-time-check.py imports this job's script, and its timed
       # comparison is run by hand, so a change to either that breaks it fails
       # here. About 40 s.
@@ -3378,6 +3439,11 @@ jobs:
           echo "head=$head" >> "$GITHUB_OUTPUT"
           echo "base=$base" >> "$GITHUB_OUTPUT"
           echo "head $head, base $base"
+          # The newest release the base holds, whose tool "Compare Generate
+          # Time with the Newest Release" times beside the change's.
+          release=$(git describe --tags --abbrev=0 "$base" 2>/dev/null || true)
+          echo "release=$release" >> "$GITHUB_OUTPUT"
+          echo "newest release ${release:-(none)}"
           # Whether any file the tool is built from differs between the two
           # commits: its sources, the manifest and the dependencies' pins.
           # Where none does, the head tool is the base tool, and "Compare
@@ -3471,7 +3537,22 @@ jobs:
       # a four-core Linux machine). Five runs with one arena of each tool
       # on the four shapes with a memory limit of their own add about a
       # minute (0.6, 0.6, 2.2 and 2.1 s a run on a four-core Linux
-      # machine).
+      # machine). Every other shape takes those five runs of each tool too
+      # and is held to its limit on them as well as on its timed runs,
+      # which this container's next run of the step measures.
+      #
+      # A measure over its limit does not fail the step
+      # (`--report-measures`): wall time, peak memory, `.safedi` size, and a
+      # growth row's time, memory, size and code. A change that moved one was
+      # answered by a commit that moved a limit and a run of every check
+      # again, and a wall time by running the job again, neither of which
+      # found a defect a reader of the figures would not. "Post Timing to
+      # the Pull Request" posts the report, and Scripts/perf-watch.py lists
+      # from a run's report every row over its limit and how each moved since
+      # an earlier run, so a row over a limit is owned and fixed rather than
+      # met as a red build. The limits stay as they are: they are what the
+      # report calls over. A shape or a row the tool cannot generate, or does
+      # not finish, still fails.
       - name: Compare Generate Time
         env:
           SAME_SOURCES: ${{ steps.commits.outputs.same-sources }}
@@ -3480,8 +3561,12 @@ jobs:
           if [ "$SAME_SOURCES" = true ]; then
             same_sources=(--same-sources)
           fi
-          python3 -I Scripts/generate-time-check.py --summary "$GITHUB_STEP_SUMMARY" "${same_sources[@]}" \
-            .generate-time/base/SafeDITool .generate-time/head/SafeDITool "$RUNNER_TEMP/generate-time"
+          mkdir -p "$RUNNER_TEMP/timing-comment"
+          status=0
+          python3 -I Scripts/generate-time-check.py --report-measures --summary "$RUNNER_TEMP/timing-comment/1-generate-time.md" "${same_sources[@]}" \
+            .generate-time/base/SafeDITool .generate-time/head/SafeDITool "$RUNNER_TEMP/generate-time" || status=$?
+          cat "$RUNNER_TEMP/timing-comment/1-generate-time.md" >> "$GITHUB_STEP_SUMMARY" || true
+          exit "$status"
       # The lines the change's tool generates for wide graphs, against
       # Scripts/compile-time-baseline.txt: generated code that compiled 2.4
       # times slower passed the step above, which times `generate` alone.
@@ -3507,6 +3592,61 @@ jobs:
         with:
           path: .generate-time/cached
           key: generate-time-tool-${{ runner.os }}-swift-6.2-${{ steps.commits.outputs.head }}
+      # The newest release's tool, for the comparison below, saved once per
+      # release by the first push to main that finds none: a pull request's
+      # run can restore what main saved and nothing a pull request saves
+      # reaches another, so only main builds it. It is built in a worktree
+      # of its own, which leaves this checkout's build as it is.
+      - name: Restore the Newest Release's SafeDITool
+        id: release-tool
+        if: ${{ !cancelled() && steps.commits.outputs.release != '' && steps.commits.outputs.same-sources != 'true' }}
+        uses: actions/cache/restore@v6
+        with:
+          path: .generate-time/release
+          key: generate-time-release-tool-${{ runner.os }}-swift-6.2-${{ steps.commits.outputs.release }}
+      - name: Build the Newest Release's SafeDITool
+        if: ${{ !cancelled() && steps.release-tool.outcome == 'success' && steps.release-tool.outputs.cache-hit != 'true' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        env:
+          RELEASE: ${{ steps.commits.outputs.release }}
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/release" "$RELEASE"
+          swift build -c release --package-path "$RUNNER_TEMP/release" --product SafeDITool
+          mkdir -p .generate-time/release
+          cp "$RUNNER_TEMP/release/.build/release/SafeDITool" .generate-time/release/SafeDITool
+      - name: Save the Newest Release's SafeDITool
+        if: ${{ !cancelled() && steps.release-tool.outcome == 'success' && steps.release-tool.outputs.cache-hit != 'true' && hashFiles('.generate-time/release/SafeDITool') != '' }}
+        uses: actions/cache/save@v6
+        with:
+          path: .generate-time/release
+          key: ${{ steps.release-tool.outputs.cache-primary-key }}
+      # The change's tool against the newest release's, on the shapes alone,
+      # three runs of each: every finding is reported and none fails
+      # (`--report-only`), since what a release took is no limit of this
+      # check's. "Compare Generate Time" took 9.7 and 15.1 minutes comparing
+      # two tools with five runs and the growth rows, which take about 5 of
+      # them (job 143071331612, which ran those alone) and which this step
+      # leaves out: 5 to 10 minutes for the shapes at five runs, so about 3
+      # to 6 at three.
+      - name: Compare Generate Time with the Newest Release
+        if: ${{ !cancelled() && hashFiles('.generate-time/release/SafeDITool') != '' && hashFiles('.generate-time/head/SafeDITool') != '' }}
+        env:
+          RELEASE: ${{ steps.commits.outputs.release }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/timing-comment"
+          python3 -I Scripts/generate-time-check.py --report-only --base-name "$RELEASE" --runs 3 --large-memory-runs 3 --growth none \
+            --summary "$RUNNER_TEMP/timing-comment/2-generate-time-release.md" \
+            .generate-time/release/SafeDITool .generate-time/head/SafeDITool "$RUNNER_TEMP/generate-time-release"
+          cat "$RUNNER_TEMP/timing-comment/2-generate-time-release.md" >> "$GITHUB_STEP_SUMMARY" || true
+      - name: Upload the Timing Reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: timing-comment-generate-time
+          path: ${{ runner.temp }}/timing-comment/*.md
+          if-no-files-found: ignore
+          # Scripts/perf-watch.py compares a run's report with an earlier
+          # run's, which may be days older.
+          retention-days: 30
 
   # Builds the SafeDITool of the pull request's base, which each fuzzer shard
   # below runs beside this commit's over the shard's graphs
@@ -3740,9 +3880,95 @@ jobs:
             -Xswiftc -Xfrontend -Xswiftc -debug-time-function-bodies \
             -Xswiftc -Xllvm -Xswiftc -sil-print-pass-time -Xswiftc -Xllvm -Xswiftc -sil-min-pass-time=20 \
             > "$RUNNER_TEMP/function-compile-time.log" 2>&1 || { tail -n 200 "$RUNNER_TEMP/function-compile-time.log"; exit 1; }
+      # A function over its limit is reported and does not fail the step
+      # (`--report-only`), for the reason "Compare Generate Time" gives: the
+      # figures are the compiler's wall time on this runner. A log with no
+      # time in it still fails.
       - name: Check Each Function's Time
         if: ${{ steps.scope.outputs.timed == 'true' }}
-        run: python3 -I Scripts/function-compile-time-check.py --summary "$GITHUB_STEP_SUMMARY" "$RUNNER_TEMP/function-compile-time.log"
+        run: |
+          mkdir -p "$RUNNER_TEMP/timing-comment"
+          status=0
+          python3 -I Scripts/function-compile-time-check.py --report-only --summary "$RUNNER_TEMP/timing-comment/3-function-compile-time.md" "$RUNNER_TEMP/function-compile-time.log" || status=$?
+          cat "$RUNNER_TEMP/timing-comment/3-function-compile-time.md" >> "$GITHUB_STEP_SUMMARY" || true
+          exit "$status"
+      - name: Upload the Timing Report
+        if: ${{ !cancelled() && steps.scope.outputs.timed == 'true' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: timing-comment-function-compile-time
+          path: ${{ runner.temp }}/timing-comment/*.md
+          if-no-files-found: ignore
+          retention-days: 3
+
+  # Posts what "Check Generate Time on Linux" and "Check Function Compile
+  # Time on Linux" measured as one comment on the pull request, which every
+  # run rewrites: measures over a limit are read there and fail no job, so
+  # deciding on one needs no second run. It runs none of the pull request's
+  # code, which is why the two jobs that do hand it their reports as
+  # artifacts and it alone may write to the pull request. A pull request
+  # from a fork gets no comment, since its token cannot write; the reports
+  # are in the two jobs' summaries either way. It has no container: it runs
+  # only GitHub's API. A comment that cannot be posted is a warning, never a
+  # failure, since nothing was checked here.
+  timing-comment:
+    name: Post Timing to the Pull Request
+    needs: [generate-time, function-compile-time]
+    if: ${{ !cancelled() && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (needs.generate-time.result != 'skipped' || needs.function-compile-time.result != 'skipped') }}
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      pull-requests: write
+    steps:
+      # No artifact when both jobs skipped or measured nothing.
+      - name: Download the Reports
+        continue-on-error: true
+        timeout-minutes: 5
+        uses: actions/download-artifact@v8
+        with:
+          pattern: timing-comment-*
+          path: reports
+          merge-multiple: true
+      # Requests to GitHub only; the limit ends one that hangs.
+      - name: Post or Rewrite the Comment
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          shopt -s nullglob
+          reports=(reports/*.md)
+          if [ "${#reports[@]}" -eq 0 ]; then
+            echo "Neither check measured anything in this run, so the comment, if there is one, stays as it is."
+            exit 0
+          fi
+          marker='<!-- safedi-timing -->'
+          {
+            echo "$marker"
+            echo "### Timing of ${HEAD:0:9}"
+            echo
+            echo "Wall times measured in [this run]($RUN_URL). A wall time, peak memory, `.safedi` size or growth row over its limit is reported here and fails no check; a shape the tool cannot generate still fails \"Check Generate Time on Linux\". Every run rewrites this comment, and a check that did not run in it is not listed."
+            for report in "${reports[@]}"; do
+              echo
+              cat "$report"
+            done
+          } > body.md
+          # GitHub refuses a comment of more than 65,536 characters.
+          python3 -I -c 'import sys; text = open("body.md", encoding="utf-8", errors="replace").read(); open("body.md", "w", encoding="utf-8").write(text if len(text) <= 60000 else text[:60000] + "\n\n</details>\n\nCut here: the rest is in the summary of the run.\n")'
+          if ! comment=$(gh api --paginate "repos/$REPOSITORY/issues/$PULL_REQUEST/comments?per_page=100" --jq '.[] | select(.user.login == "github-actions[bot]" and (.body | startswith("<!-- safedi-timing -->"))) | .id' 2>&1); then
+            echo "::warning::Listing the pull request's comments failed, so the timing is in the jobs' summaries only: $(printf '%s' "$comment" | tr '\r\n' '  ')"
+            exit 0
+          fi
+          comment=$(printf '%s\n' "$comment" | head -n 1)
+          if [ -n "$comment" ]; then
+            posted=$(gh api -X PATCH "repos/$REPOSITORY/issues/comments/$comment" -F body=@body.md --jq .html_url 2>&1) || { echo "::warning::Rewriting the timing comment failed: $(printf '%s' "$posted" | tr '\r\n' '  ')"; exit 0; }
+          else
+            posted=$(gh api -X POST "repos/$REPOSITORY/issues/$PULL_REQUEST/comments" -F body=@body.md --jq .html_url 2>&1) || { echo "::warning::Posting the timing comment failed: $(printf '%s' "$posted" | tr '\r\n' '  ')"; exit 0; }
+          fi
+          echo "$posted"
 
   # Fuzzes each of the graph fuzzer's corpora whole – the base corpus, seeds
   # 0..<corpusSeedCount, the seam corpus, seeds 0..<seamCorpusSeedCount

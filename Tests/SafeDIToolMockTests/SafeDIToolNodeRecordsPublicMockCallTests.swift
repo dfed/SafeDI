@@ -117,6 +117,98 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutCallFromNodeRecords_whenCalledMockTakesSendableAutoclosureDefault() async throws {
+		// The call's overrides are the called mock's `SafeDIOverrides`, which hold no builder and no field of its construction,
+		// so the call starts no extraction of the locals a `@Sendable` `@autoclosure` argument reads.
+		let (output, reports) = try await mockOfRoot(
+			feed: """
+			import SafeDI
+
+			@Instantiable
+			public final class Session: Instantiable {
+			    public init() {}
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(session: Session, retries: Int = 3, pollInterval: @autoclosure @escaping @Sendable () -> Int = 3) {
+			        self.session = session
+			    }
+
+			    @Received let session: Session
+			}
+			""",
+			app: """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(session: Session, screen: Screen) {
+			        self.session = session
+			        self.screen = screen
+			    }
+
+			    @Instantiated let session: Session
+			    @Instantiated let screen: Screen
+			}
+			""",
+		)
+		#expect(output == generatedFileHeader + """
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            session: (() -> Session)? = nil,
+		            screen: Screen.SafeDIOverrides = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                session: session,
+		                screen: screen
+		            )
+		        }
+
+		        var session: (() -> Session)? { __safeDI_storage.session }
+		        var screen: Screen.SafeDIOverrides { __safeDI_storage.screen }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                session: (() -> Session)?,
+		                screen: Screen.SafeDIOverrides
+		            ) {
+		                self.session = session
+		                self.screen = screen
+		            }
+
+		            let session: (() -> Session)?
+		            let screen: Screen.SafeDIOverrides
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let session = if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Session() }
+		        _ = Screen.__safeDI_Screen_mock_0AFE01A05C5B597A.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		        let screen = Screen.__safeDI_mock(session: session, safeDIOverrides: safeDIOverrides.screen)
+		        return Root(session: session, screen: screen)
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output ?? "")")
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_readsCallersValueFirst_whenPublicMockPromotesCallOfAnotherModulesPublicMock() async throws {
 		// `Root`'s public mock promotes `screen`, which it builds by `Screen`'s public mock, and takes it as `screen: Screen? =
 		// nil`: the records read the value its caller passes first, as the walk does (graph fuzzer public mock corpus, seed
@@ -5631,8 +5723,8 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			}
 			""",
 		)
-		// Where records of filled calls are on, they lay the call out.
-		#expect(reports.map(\.refusal) == (NodeRecordsChecks.recordsFilledCalls ? [nil] : ["publicMockCallFills"]))
+		// Where records of a mock root's filled calls are on, they lay the call out.
+		#expect(reports.map(\.refusal) == (NodeRecordsObservation.recordsMockFilledCalls ? [nil] : ["publicMockCallFills"]))
 	}
 
 	@Test
@@ -5660,8 +5752,8 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			}
 			""",
 		)
-		// Where records of filled calls are on, they lay the call's constant fill out, so nothing is refused.
-		#expect(reports.map(\.everyRefusal) == (NodeRecordsChecks.recordsFilledCalls ? [[]] : [["construction", "publicMockCallFills", "fill", "readAnsweredTwoWays"]]))
+		// Where records of a mock root's filled calls are on, they lay the call's constant fill out, so nothing is refused.
+		#expect(reports.map(\.everyRefusal) == (NodeRecordsObservation.recordsMockFilledCalls ? [[]] : [["construction", "publicMockCallFills", "fill", "readAnsweredTwoWays"]]))
 	}
 
 	@Test
@@ -6668,7 +6760,8 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_refusesCall_whenRecordsOfFilledCallsAreOnAndCallBindsReceiveAgain() async throws {
 		// `Root.mock()` promotes `user` in two forms, named apart, so the call of `F`'s public mock, which fills `api`, binds
-		// `user` again in its function, which no record of a call makes yet: the call takes a label the root names apart.
+		// `user` again in its function, which no record of a filled call makes yet: the call takes a label the root names
+		// apart, and the records of filled calls refuse it.
 		let (_, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
 			try await mockOfRoot(
 				feed: """
@@ -6725,7 +6818,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 				""",
 			)
 		}
-		#expect(reports.map(\.refusal) == ["mockOverrideNotParentField"])
+		#expect(reports.map(\.refusal) == ["publicMockCallFills"])
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [false])
 	}
 
@@ -7222,6 +7315,269 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		return (output.modules["App"]?.generatedFiles.values.first, reports)
 	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTheWalksValues_whenCallBuiltInsideSendableFunctionTakesSendableBuilderAndOverride() async throws {
+		// `Second` builds `Hub`, which calls `F`’s public mock, inside `hubBuilder`’s `@Sendable` function, so `mock()`’s
+		// builder for the places `F` fills is of the `@Sendable` family (`apiSendableBuilder`), and `hubBuilder.f` is handed a
+		// function that prefers it. `First` builds the same call outside any `@Sendable` function, from `apiBuilder`.
+		let (comparison, reports) = try await sendableCallComparison(
+			roots: ["First", "Second"],
+			probes: [
+				DifferentialValueProbe("First.mock().hub.f.api"),
+				DifferentialValueProbe(name: "First’s apiBuilder", expression: #"First.mock(apiBuilder: { marked(Made(), "First.apiBuilder") }).hub.f.api"#),
+				DifferentialValueProbe(name: "First’s hub.f", expression: #"First.mock(safeDIOverrides: .init(hub: .init(f: { marked(F.mock(apiBuilder: $0), "First.hub.f") }))).hub.f"#),
+				DifferentialValueProbe(name: "First’s hub.f and apiBuilder", expression: #"First.mock(apiBuilder: { marked(Made(), "First.both.apiBuilder") }, safeDIOverrides: .init(hub: .init(f: { marked(F.mock(apiBuilder: $0), "First.both.hub.f") }))).hub.f"#),
+				DifferentialValueProbe("Second.mock().hubBuilder.instantiate().f.api"),
+				DifferentialValueProbe(name: "Second’s apiSendableBuilder", expression: #"Second.mock(apiSendableBuilder: { marked(Made(), "Second.apiSendableBuilder") }).hubBuilder.instantiate().f.api"#),
+				DifferentialValueProbe(name: "Second’s hubBuilder.f", expression: #"Second.mock(safeDIOverrides: .init(hubBuilder: .init(f: { marked(F.mock(apiBuilder: $0), "Second.hubBuilder.f") }))).hubBuilder.instantiate().f"#),
+				DifferentialValueProbe(name: "Second’s hubBuilder.f and apiSendableBuilder", expression: #"Second.mock(apiSendableBuilder: { marked(Made(), "Second.both.apiSendableBuilder") }, safeDIOverrides: .init(hubBuilder: .init(f: { marked(F.mock(apiBuilder: $0), "Second.both.hubBuilder.f") }))).hubBuilder.instantiate().f"#),
+			],
+		)
+		#expect(reports == ["First": [true], "Second": [true]])
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Every override was read: each marks the value its closure built.
+		for marker in ["First.apiBuilder", "First.hub.f", "First.both.apiBuilder", "First.both.hub.f", "Second.apiSendableBuilder", "Second.hubBuilder.f", "Second.both.apiSendableBuilder", "Second.both.hubBuilder.f"] {
+			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_keepsTheWalk_whenCallIsBuiltInsideAndOutsideSendableFunction() async throws {
+		// `Third` builds `Hub` both as a constant and inside `hubBuilder`’s `@Sendable` function: one record of `F`’s call
+		// cannot spell both families’ builders and overrides, so the root keeps the walk, which spells each apart.
+		let (comparison, reports) = try await sendableCallComparison(
+			roots: ["Third"],
+			probes: [
+				DifferentialValueProbe(name: "Third’s apiBuilder", expression: #"Third.mock(apiBuilder: { marked(Made(), "Third.apiBuilder") }).hub.f.api"#),
+				DifferentialValueProbe(name: "Third’s apiSendableBuilder", expression: #"Third.mock(apiSendableBuilder: { marked(Made(), "Third.apiSendableBuilder") }).hubBuilder.instantiate().f.api"#),
+				DifferentialValueProbe(name: "Third’s hub.f", expression: #"Third.mock(safeDIOverrides: .init(hub: .init(f: { marked(F.mock(apiBuilder: $0), "Third.hub.f") }))).hub.f"#),
+				DifferentialValueProbe(name: "Third’s hubBuilder.f", expression: #"Third.mock(safeDIOverrides: .init(hubBuilder: .init(f: { marked(F.mock(apiBuilder: $0), "Third.hubBuilder.f") }))).hubBuilder.instantiate().f"#),
+			],
+		)
+		#expect(reports == ["Third": [false]])
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		for marker in ["Third.apiBuilder", "Third.apiSendableBuilder", "Third.hub.f", "Third.hubBuilder.f"] {
+			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTheWalksValues_whenCallIsBeneathPlaceSendableCycleClosesOn() async throws {
+		// `Screen` builds `Middle`, which builds `Hub`, which calls `F`’s public mock, and builds itself again through a
+		// `SendableInstantiator`, a cycle that closes on `Screen`: `Root` builds the first `Screen` outside any `@Sendable`
+		// function and each one after inside one, and `SendableRoot` builds every one inside one.
+		let overrideF = #"{ builder in marked(F.mock(apiBuilder: builder), "f(" + ((builder() as? Made)?.marker ?? "built") + ")") }"#
+		let (comparison, reports) = try await sendableCallComparison(
+			roots: ["Root", "SendableRoot"],
+			app: Self.sendableCycleApp,
+			probes: [
+				DifferentialValueProbe("Root.mock().screen.screenBuilder.instantiate().screenBuilder.instantiate().middle.hub.f"),
+				DifferentialValueProbe(name: "Root’s builders", expression: #"Root.mock(apiBuilder: { marked(Made(), "Root.apiBuilder") }, apiSendableBuilder: { marked(Made(), "Root.apiSendableBuilder") }).screen"#),
+				DifferentialValueProbe(name: "Root’s builders, entered again", expression: #"Root.mock(apiBuilder: { marked(Made(), "Root.apiBuilder") }, apiSendableBuilder: { marked(Made(), "Root.apiSendableBuilder") }).screen.screenBuilder.instantiate().screenBuilder.instantiate().middle.hub.f"#),
+				DifferentialValueProbe(name: "Root’s screen.middle.hub.f", expression: "Root.mock(apiBuilder: { marked(Made(), \"Root.both.apiBuilder\") }, apiSendableBuilder: { marked(Made(), \"Root.both.apiSendableBuilder\") }, safeDIOverrides: .init(screen: .init(middle: .init(hub: .init(f: \(overrideF)))))).screen"),
+				DifferentialValueProbe(name: "Root’s screen.middle.hub.f, entered again", expression: "Root.mock(apiBuilder: { marked(Made(), \"Root.both.apiBuilder\") }, apiSendableBuilder: { marked(Made(), \"Root.both.apiSendableBuilder\") }, safeDIOverrides: .init(screen: .init(middle: .init(hub: .init(f: \(overrideF)))))).screen.screenBuilder.instantiate().screenBuilder.instantiate().middle.hub.f"),
+				DifferentialValueProbe("SendableRoot.mock().screenBuilder.instantiate().screenBuilder.instantiate().middle.hub.f"),
+				DifferentialValueProbe(name: "SendableRoot’s builder", expression: #"SendableRoot.mock(apiSendableBuilder: { marked(Made(), "SendableRoot.apiSendableBuilder") }).screenBuilder.instantiate().screenBuilder.instantiate().middle.hub.f"#),
+				DifferentialValueProbe(name: "SendableRoot’s screenBuilder.middle.hub.f", expression: "SendableRoot.mock(apiSendableBuilder: { marked(Made(), \"SendableRoot.both.apiSendableBuilder\") }, safeDIOverrides: .init(screenBuilder: .init(middle: .init(hub: .init(f: \(overrideF)))))).screenBuilder.instantiate().screenBuilder.instantiate().middle.hub.f"),
+			],
+		)
+		// `Root` reaches the call on two routes, one inside a `@Sendable` function, so it keeps the walk; `SendableRoot`
+		// reaches it inside one alone, and is laid out from records.
+		#expect(reports == ["Root": [false], "SendableRoot": [true]])
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		for marker in ["Root.apiBuilder", "Root.apiSendableBuilder", "f(Root.both.apiBuilder)", "f(Root.both.apiSendableBuilder)", "SendableRoot.apiSendableBuilder", "f(SendableRoot.both.apiSendableBuilder)"] {
+			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
+		}
+	}
+
+	/// The values of `probes` of the mocks of the roots of `sendableCallFeed` and `app` laid out from node records,
+	/// compared with the walk’s, and whether each of `roots` is laid out from node records.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func sendableCallComparison(roots: Set<String>, app: [String: String] = Self.sendableCallApp, probes: [DifferentialValueProbe]) async throws -> (DifferentialValueComparison?, [String: [Bool]]) {
+		let modules = [
+			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: Self.sendableCallFeed),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: app, dependencies: ["Feed"]),
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete) }
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		var filesMade = [URL]()
+		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade)
+			}
+		}
+		filesToDelete += filesMade
+		continuation.finish()
+		var reports = [String: [Bool]]()
+		for await report in stream where report.isMockRoot && roots.contains(report.root) {
+			reports[report.root, default: []].append(report.isLaidOutFromNodeRecords)
+		}
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(output: output, modules: modules),
+			knownRight: DifferentialValuePath(output: walkOutput, modules: modules),
+			probes: probes,
+			filesToDelete: &filesToDelete,
+		)
+		return (comparison, reports)
+	}
+
+	/// `Feed` of the `@Sendable` call tests: `F`’s public mock, which `App` calls, instantiates `api`.
+	private static let sendableCallFeed: [String: String] = [
+		"F.swift": """
+		import SafeDI
+
+		public protocol Marked: AnyObject {
+		    var marker: String { get set }
+		}
+
+		public func marked<Value: Marked>(_ value: Value, _ marker: String) -> Value {
+		    value.marker = marker
+		    return value
+		}
+
+		public protocol Api: Marked, Sendable {}
+
+		public final class Made: Api, @unchecked Sendable {
+		    public init() {}
+
+		    public var marker = "made"
+		}
+
+		@Instantiable(generateMock: .public)
+		public final class F: Instantiable, Marked, @unchecked Sendable {
+		    init(api: any Api) {
+		        self.api = api
+		    }
+
+		    @Instantiated public let api: any Api
+		    public var marker = "built"
+		}
+		""",
+	]
+
+	/// `App` of the `@Sendable` call tests: `First` builds `Hub`, which calls `F`’s public mock, outside any `@Sendable`
+	/// function, `Second` inside one, and `Third` both.
+	private static let sendableCallApp: [String: String] = [
+		"Roots.swift": """
+		import Feed
+		import SafeDI
+
+		@Instantiable(fulfillingAdditionalTypes: [Api.self])
+		public final class Live: Api, Instantiable, @unchecked Sendable {
+		    public init() {}
+
+		    public var marker = "built"
+		}
+
+		@Instantiable
+		public final class Hub: Instantiable, @unchecked Sendable {
+		    public init(f: F) {
+		        self.f = f
+		    }
+
+		    @Instantiated public let f: F
+		}
+
+		@Instantiable(generateMock: true)
+		public final class First: Instantiable {
+		    public init(hub: Hub) {
+		        self.hub = hub
+		    }
+
+		    @Instantiated public let hub: Hub
+		}
+
+		@Instantiable(generateMock: true)
+		public final class Second: Instantiable {
+		    public init(hubBuilder: SendableInstantiator<Hub>) {
+		        self.hubBuilder = hubBuilder
+		    }
+
+		    @Instantiated public let hubBuilder: SendableInstantiator<Hub>
+		}
+
+		@Instantiable(generateMock: true)
+		public final class Third: Instantiable {
+		    public init(hub: Hub, hubBuilder: SendableInstantiator<Hub>) {
+		        self.hub = hub
+		        self.hubBuilder = hubBuilder
+		    }
+
+		    @Instantiated public let hub: Hub
+		    @Instantiated public let hubBuilder: SendableInstantiator<Hub>
+		}
+		""",
+	]
+
+	/// `App` of the `@Sendable` cycle test: `Screen` builds itself again through a `SendableInstantiator`, and `Middle`, an
+	/// unmocked type, between it and `Hub`, which calls `F`’s public mock.
+	private static let sendableCycleApp: [String: String] = [
+		"Roots.swift": """
+		import Feed
+		import SafeDI
+
+		@Instantiable(fulfillingAdditionalTypes: [Api.self])
+		public final class Live: Api, Instantiable, @unchecked Sendable {
+		    public init() {}
+
+		    public var marker = "built"
+		}
+
+		@Instantiable
+		public final class Hub: Instantiable, @unchecked Sendable {
+		    public init(f: F) {
+		        self.f = f
+		    }
+
+		    @Instantiated public let f: F
+		}
+
+		@Instantiable
+		public final class Middle: Instantiable, @unchecked Sendable {
+		    public init(hub: Hub) {
+		        self.hub = hub
+		    }
+
+		    @Instantiated public let hub: Hub
+		}
+
+		@Instantiable
+		public final class Screen: Instantiable, @unchecked Sendable {
+		    public init(middle: Middle, screenBuilder: SendableInstantiator<Screen>) {
+		        self.middle = middle
+		        self.screenBuilder = screenBuilder
+		    }
+
+		    @Instantiated public let middle: Middle
+		    @Instantiated public let screenBuilder: SendableInstantiator<Screen>
+		}
+
+		@Instantiable(generateMock: true)
+		public final class Root: Instantiable {
+		    public init(screen: Screen) {
+		        self.screen = screen
+		    }
+
+		    @Instantiated public let screen: Screen
+		}
+
+		@Instantiable(generateMock: true)
+		public final class SendableRoot: Instantiable {
+		    public init(screenBuilder: SendableInstantiator<Screen>) {
+		        self.screenBuilder = screenBuilder
+		    }
+
+		    @Instantiated public let screenBuilder: SendableInstantiator<Screen>
+		}
+		""",
+	]
 
 	/// `Feed` of the value test: `Panel` and `Screen`, whose public mocks `App` calls, each receive `session` and instantiate
 	/// `analytics`, and `Screen` forwards `id`. Each type carries a marker an override's closure sets.
