@@ -238,7 +238,9 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// A call's place lists the root functions of the calls nested in it, which a call holding it takes as listed: each
 		// level adds what its own call and fill hold, and the root's hoisting reads every level once. With mocks laid out from
 		// node records, the records read each nested fill's root functions once too.
-		#expect(work == [425, 897, 1_841])
+		// A shared fill body the records spell through the tree's rule holds the root functions its tree declares, so each level
+		// reads 63 elements: still the same work per level.
+		#expect(work == [453, 957, 1_965])
 	}
 
 	@Test
@@ -286,7 +288,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			}
 			#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
 		}
-		#expect(work == [1_841, 3_729, 7_505])
+		#expect(work == [1_965, 3_981, 8_013])
 	}
 
 	@Test
