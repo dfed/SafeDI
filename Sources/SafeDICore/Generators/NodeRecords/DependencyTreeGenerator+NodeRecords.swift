@@ -131,13 +131,16 @@ extension DependencyTreeGenerator {
 	/// (`NodeRecordsObservation.recordsFilledCalls`, which only a test turns on), records judge a world that passes a fill
 	/// too, and `validatesFillsOnTree`
 	/// says so: the root laid out from them builds no tree, since records refuse every fill `validateFills` may report, and a
-	/// test judges the tree it builds beside them (`RootScopeInfo.fillValidationTree`).
+	/// test judges the tree it builds beside them (`RootScopeInfo.fillValidationTree`). A world that holds a cycle is laid
+	/// out from its records as a root's of a module without seams is, and keeps its tree where `mayHaveUnpassableCycleLabel`
+	/// finds a label that may be passed around a cycle in forms no one parameter can take.
 	/// - Throws: What an initializer's arguments throw, as the tree's construction of the same place throws it.
 	static func seamWorldRootLayout(
 		of instantiable: Instantiable,
 		constructionScope: ConstructionScope,
 		declaredTypeNames: DeclaredTypeNames,
 		readersOfEveryTree: [TreeForcer],
+		mayHaveUnpassableCycleLabel: () -> Bool,
 	) throws -> (layout: NodeRecordsLayout?, treeForcers: [TreeForcer], validatesFillsOnTree: Bool) {
 		guard NodeRecordsObservation.laysOutSeamWorldRoots else { return (nil, [.seamWorld] + readersOfEveryTree, false) }
 		// With filled calls off, as they are in every run no test turns them on in, records refuse every filled call, so the
@@ -145,35 +148,44 @@ extension DependencyTreeGenerator {
 		// nor the records of each call (`makingRecordsOfAFilledCall`).
 		let checksOfScopes = NodeRecordsObservation.recordsFilledCalls ? [] : seamCallChecks(of: constructionScope.scopesOfWorld)
 		guard checksOfScopes.isEmpty else { return (nil, checksOfScopes + readersOfEveryTree, false) }
-		// A root that a reader forces, or whose world holds a cycle, is built from its tree whatever its records say, so
-		// only a run that names what they refuse walks its world and builds its records: one that a test observes, or that
-		// reports what forced each tree. Any other run would pay for both and then for the tree.
+		// A root that a reader forces, or whose world holds a cycle around which a label may be passed in forms no one
+		// parameter can take, which only the tree reports (`unpassableCycleLabelsInTree`), is built from its tree whatever
+		// its records say, so only a run that names what they refuse walks its world and builds its records: one that a
+		// test observes, or that reports what forced each tree. Any other run would pay for both and then for the tree.
 		let namesRefusal = NodeRecordsObservation.observer != nil || RootScopeInfo.keepsRootScopes
 		guard namesRefusal || readersOfEveryTree.isEmpty else { return (nil, readersOfEveryTree, false) }
 		let walk = TypeFactsWalk(root: constructionScope)
 		let holdsCycle = walk.cycleShape != .none
-		guard namesRefusal || !holdsCycle else { return (nil, [.nodeRecordKind(NodeRecordRefusal.cycle.rawValue)], false) }
+		let keepsTreeForCycle = holdsCycle && mayHaveUnpassableCycleLabel()
+		guard namesRefusal || !keepsTreeForCycle else { return (nil, [.nodeRecordKind(NodeRecordRefusal.cycle.rawValue)], false) }
 		let world = TypeFactsGraph(walk: walk, forMockGeneration: false)
 		// With filled calls on, every world's records are made, so the checks read the scopes of the facts' own walk.
 		let checks = NodeRecordsObservation.recordsFilledCalls ? seamCallChecks(of: (0..<Int32(world.declarationCount)).lazy.map { world.scope(of: $0) }) : []
 		let passesFill = checks.contains(.seamCallCheck(.passesFill))
-		let (layout, treeForcers) = try acceptedLayout(of: instantiable, world: world, declaredTypeNames: declaredTypeNames, forcers: checks.filter { $0 != .seamCallCheck(.passesFill) } + readersOfEveryTree)
+		let (layout, treeForcers) = try acceptedLayout(of: instantiable, world: world, declaredTypeNames: declaredTypeNames, holdsCycleBesideFill: holdsCycle && passesFill, keepsTreeForCycle: keepsTreeForCycle, forcers: checks.filter { $0 != .seamCallCheck(.passesFill) } + readersOfEveryTree)
 		return (layout, treeForcers, passesFill)
 	}
 
-	/// The layout of `instantiable`'s code from the node records of `world` where `forcers` is empty and the records lay
-	/// it out, and what forces its tree: the kind node records refused, then `forcers`.
+	/// The layout of `instantiable`'s code from the node records of `world` where `forcers` is empty, the records lay it
+	/// out, and the world's cycle need not keep its tree (`keepsTreeForCycle`) nor meets a seam call that passes a fill
+	/// (`holdsCycleBesideFill`), and what forces its tree: the kind node records refused, then `forcers`.
 	private static func acceptedLayout(
 		of instantiable: Instantiable,
 		world: TypeFactsGraph,
 		declaredTypeNames: DeclaredTypeNames,
+		holdsCycleBesideFill: Bool,
+		keepsTreeForCycle: Bool,
 		forcers: [TreeForcer],
 	) throws -> (layout: NodeRecordsLayout?, treeForcers: [TreeForcer]) {
 		switch NodeRecords.refusingWhatRecordsThrow({ () throws -> NodeRecordsLayout? in
 			let nodeRecords = try NodeRecords(world: world, declaredTypeNames: declaredTypeNames)
-			// A world that holds a cycle keeps its tree, or its plan by type, as a root of a module without seams does
-			// (`nodeRecordsLayout(of:constructionScope:declaredTypeNames:readersOfEveryTree:)`).
-			guard !(0..<Int32(world.declarationCount)).contains(where: world.isOnCycle) else { return nil }
+			// A world whose cycle may pass a label in forms no one parameter can take keeps its tree, as a root of a module
+			// without seams does (`nodeRecordsLayout(of:constructionScope:declaredTypeNames:readersOfEveryTree:mayHaveUnpassableCycleLabel:typeFacts:)`).
+			// A world that holds both a cycle and a seam call that passes a fill keeps its tree too: the records of a fill
+			// there, their checks and a fill that closes a cycle included, are not yet those of the tree (debt row 80). Only
+			// records of filled calls (`NodeRecordsObservation.recordsFilledCalls`) meet one: without them such a world
+			// goes to its tree before its records are made.
+			guard !keepsTreeForCycle, !holdsCycleBesideFill else { return nil }
 			return try NodeRecordsLayout(of: instantiable, nodeRecords: nodeRecords)
 		}) {
 		case let .success(layout):

@@ -45,7 +45,9 @@ extension NodeRecords {
 	}
 
 	/// The shapes of a node built in a `@Sendable` function this kind does not make yet, refused as `sendable`: a node
-	/// with more than one parent, whose override is read from more than one place; a node beneath a child of it that has
+	/// with more than one parent in a world that takes rows, or where a parent is on a cycle, is itself built in a
+	/// `@Sendable` function or is a wrapper an actor is sent (elsewhere each parent's body binds the node's configuration and hands it to the
+	/// node's one function); a node beneath a child of it that has
 	/// another parent or is on a cycle, or a child or node beneath one that reads its override into a local of its own (a
 	/// wrapper an actor is sent), whose function would be handed the local's field across the `@Sendable` function; and a
 	/// local whose name a node's label or function takes, which the walk names apart. A child wrapper that builds nothing
@@ -68,7 +70,12 @@ extension NodeRecords {
 		guard isBuiltInSendableFunction(declaration, in: world), let label = world.property(of: declaration)?.label else { return [] }
 		guard !overridesLocalNameIsTaken(ofNodeLabeled: label, among: filledCalls.takenNames(in: world)) else { return [.sendable] }
 		guard !world.isOnCycle(declaration) else { return [] }
-		guard world.hasExactlyOneParent(declaration) else { return [.sendable] }
+		// A node with several parents is handed each parent's configuration (`mockSendableOverrideSlot(of:labeled:typed:in:)`),
+		// which each parent's body binds to a local before the call. A world that takes rows answers parents from the shared
+		// graph, which no world logs, so it keeps refusing the node (a deliberate gap), and so does a world where a parent is
+		// on a cycle, is itself built in a `@Sendable` function or is a wrapper an actor is sent, whose body does not bind its
+		// children's configurations so yet: such a parent hands the node `nil`.
+		guard world.hasExactlyOneParent(declaration) || (!world.takesRows && world.parents(of: declaration).allSatisfy { $0.parent == world.rootDeclaration || (!world.isOnCycle($0.parent) && !isBuiltInSendableFunction($0.parent, in: world) && !isWrapperSentToActor($0.parent, in: world)) }) else { return [.sendable] }
 		for child in world.edges(from: declaration) where !world.isOnCycle(child) {
 			if world.takesRows {
 				// A deliberate gap: rows answer parents from the shared graph, which no world logs, so a world that takes
@@ -238,6 +245,23 @@ extension NodeRecords {
 		guard !world.takesRows,
 		      world.hasExactlyOneParent(declaration), let parent = world.parents(of: declaration).first?.parent, parent != world.rootDeclaration, world.hasExactlyOneParent(parent) else { return nil }
 		return parent
+	}
+
+	/// Whether a node of a mock root's world built whole lies beneath a node built in a `@Sendable` function that does not
+	/// capture its overrides local (`capturesOverridesLocal(_:in:)`), along parents that each have one: that node's
+	/// function is handed its configuration, of the `Sendable` form since it is configured inside a `@Sendable` function,
+	/// so the configuration of each node beneath it, a field of that one, may cross into the functions built inside it.
+	static func isBeneathSendableNodeHandedItsConfiguration(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
+		guard !world.takesRows else { return false }
+		var current = declaration
+		while world.hasExactlyOneParent(current), let parent = world.parents(of: current).first?.parent, parent != world.rootDeclaration, !world.isOnCycle(parent) {
+			if isBuiltInSendableFunction(parent, in: world) {
+				return !capturesOverridesLocal(parent, in: world) && !isWrapperSentToActor(parent, in: world)
+			} else {
+				current = parent
+			}
+		}
+		return false
 	}
 
 	/// Whether a mock root's node on no cycle is a child of a node on no cycle built in a `@Sendable` function, and has

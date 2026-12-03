@@ -95,6 +95,9 @@ enum ClosureArgument: Hashable, Sendable {
 	case built(BuiltClosureID)
 	/// Nothing: a builder the tier takes optionally, which the call neither builds nor passes up.
 	case `nil`
+	/// The levels of the builder of the enum keyed so, built from a builder that returns `nil`, where the call fills none of
+	/// the builder's places and each is built only if available (`ScopeGenerator.LevelsWithoutScope.passingNil(toLevelOf:scopeEnums:)`).
+	case passingNil(SeamSignature.ScopeEnum.Key)
 }
 
 /// A built closure's index in its call's record.

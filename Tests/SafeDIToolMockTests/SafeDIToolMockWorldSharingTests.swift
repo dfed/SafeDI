@@ -3785,7 +3785,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 	/// builds it too. Its clean world keeps its own `gaugeBuilder` in its top graph, and asks whether only the root builds
 	/// that declaration, which decides where its `@Sendable` function reads its override, of every parent the world reaches
 	/// it through, the shared `Panel` included (`TypeFactsGraph.isBuiltByRootAlone(_:)`), as the world built whole asks it.
-	/// The clean world's records still refuse the world, which is built whole, and both roots generate as they do with
+	/// The world reaches a shared variant that is no row, so it is built whole, and both roots generate as they do with
 	/// sharing off.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -3864,7 +3864,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		0: panel: Panel, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [Gauge], edgesConfigurationsLeaveOut(): []
 		worlds:
 		AlphaScreen: clean, own 1, shared 1, built whole 4
-		GammaScreen: built whole (noWorldBuiltWhole), own 4, shared 0, built whole 4
+		GammaScreen: built whole (reachesSharedVariantThatIsNoRow), own 4, shared 0, built whole 4
 		differences:
 		""")
 	}
@@ -4516,9 +4516,10 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 	}
 
 	/// `workerBuilder` is each root's own child, which the world keeps in its top graph, and a child of `Frame`, which the
-	/// shared graph builds: the world built whole refuses its `@Sendable` function, built by two parents
-	/// (`NodeRecords.mockSendableRefusals(of:in:filledCalls:)`), and so does the row of the shared variant beneath `frame`, which asks
-	/// every parent the world reaches it through (`MockWorldParents`), so no world is decided clean.
+	/// shared graph builds: the world built whole lays out its `@Sendable` function, built by two parents, but the row of
+	/// the shared variant beneath `frame`, which asks every parent the world reaches it through (`MockWorldParents`),
+	/// refuses it (`NodeRecords.mockSendableRefusals(of:in:filledCalls:)`), so the world reaches a shared variant that is no
+	/// row, and no world is decided clean.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_decidesNoWorldClean_whenRootsSendableBuilderIsBuiltBySharedDeclarationToo() async throws {
@@ -4560,8 +4561,8 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		rows:
 		0: frame: Frame, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
 		worlds:
-		AlphaScreen: built whole (noWorldBuiltWhole), own 3, shared 0, built whole 3
-		BetaScreen: built whole (noWorldBuiltWhole), own 3, shared 0, built whole 3
+		AlphaScreen: built whole (reachesSharedVariantThatIsNoRow), own 3, shared 0, built whole 3
+		BetaScreen: built whole (reachesSharedVariantThatIsNoRow), own 3, shared 0, built whole 3
 		differences:
 		""")
 		#expect(report.cleanWorldsLoweredCount == 0)

@@ -301,6 +301,9 @@ protocol TypeFactsWorld: TypeFactsRecordReads, NodeRecordVariantCount {
 	/// Whether a call builds the variant's body inside a `@Sendable` function, folded over every call into it, so that its
 	/// function is `@Sendable` once any call needs it (`TypeFactsGraph.sendableMarks(of:graph:edgeOpens:)`). Not on the key.
 	func buildsInSendableFunction(_ variant: VariantID) -> Bool
+	/// Whether a call that closes a cycle on the variant makes its function `@Sendable`, as the tree's walk finds the
+	/// closing calls (`TypeFactsGraph.closingCallSendableMarks(of:graph:edgeOpens:cycleIDs:oneFunctionGroups:)`).
+	func isMadeSendableByClosingCall(_ variant: VariantID) -> Bool
 	func answer(_ answer: AnswerID) -> TypeFactsAnswer
 	/// The forms an answer's declaration provides, by value, interned apart from the channel that reads them. Owed with
 	/// answers interned by ID (answers are interned by text tonight).
