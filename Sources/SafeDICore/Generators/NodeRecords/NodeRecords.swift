@@ -1748,19 +1748,10 @@ struct NodeRecords: Sendable {
 			throw NodeRecordRefusal.readAnsweredTwoWays
 		}
 		// Where a call closes a cycle on a type re-entered as another property, a seam's own root keeps its tree, which a build
-		// writes it from in any case ("A seam’s own root" in `node-records-layout.md`). So does a root whose records make a
-		// function `@Sendable` where the type key cannot lay the root out: the path key writes that function plain and a
-		// `@Sendable` copy beside it (base corpus seed 2441), which entry 69's proof does not yet read as building alike.
-		let keepsTreeOfReentry = if !closesOnEnclosingFunction {
-			false
-		} else if seamTree != nil {
-			true
-		} else {
-			try (0..<Int32(world.variantCount)).contains(where: { variant in
-				guard world.isOnCycle(world.declaration(of: variant)), !Self.buildsInSendableFunction(world.declaration(of: variant), in: world) else { return false }
-				return try ownSendableMark(of: variant)
-			}) && !Self.typeKeyLaysOut(root.children)
-		}
+		// writes it from in any case ("A seam’s own root" in `node-records-layout.md`). Every other root is laid out, also one
+		// whose records make a function `@Sendable` where the path key writes it plain beside a `@Sendable` copy (base corpus
+		// seed 2441), which entry 69's proof reads as building alike.
+		let keepsTreeOfReentry = closesOnEnclosingFunction && seamTree != nil
 		guard !keepsTreeOfReentry else {
 			throw NodeRecordRefusal.cycleReentersTypeAsAnotherProperty
 		}
@@ -1913,13 +1904,6 @@ struct NodeRecords: Sendable {
 		var nearestFollowedDeclarations: [String: NearestDeclaration]
 		/// The labels the place's tree walked so far receives only if available from above it, with the forms they read.
 		var followedLabelsReceived: [String: Set<Property>]
-	}
-
-	/// Whether the type key lays `rootBody`, a production root's body, out with the flags the tree lays a root out with
-	/// (`ScopeGenerator.rootCode(of:writing:)`), rather than keeping the path key's body.
-	private static func typeKeyLaysOut(_ rootBody: [GeneratedCode]) -> Bool {
-		let hoisting = RootFunctionHoisting.hoisting(rootBody, indentation: TypeKeyBody.rootStatementIndentation)
-		return TypeKeyBody.statements(ofRootBody: rootBody, hoisting: hoisting) != nil
 	}
 
 	/// Every refusal `world` holds, each once, in the order of `NodeRecordRefusal`'s cases: what a test reports of a world, so
