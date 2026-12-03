@@ -54,11 +54,11 @@ extension NodeRecords {
 	/// does (`isPlaceLaidOutAsWalkWritesIt(_:in:)`)
 	/// (a default-valued parameter is read from the node's configuration, as its construction function takes it); a child
 	/// the root promotes is a constant built by its initializer or its hand-written mock and overridden by a closure, in place and by no other
-	/// parent, since its record reads the value `mock()` takes wherever it is built; and `mock()` makes no lazy wrapper of
-	/// a value it takes. Each form the records do not yet lay out keeps the walk's body.
+	/// parent, since its record reads the value `mock()` takes wherever it is built. A lazy wrapper its tree receives `mock()`
+	/// takes as itself, under its label, whose instance a receive or rename of the value reads (`mockNamesReadApart(in:)`).
+	/// Each form the records do not yet lay out keeps the walk's body.
 	static func publicMockRootRefusal(in world: some NodeRecordSources) -> NodeRecordRefusal? {
 		guard let publicMock = world.mockRootNames.publicMock else { return nil }
-		guard world.mockRootNames.wrapperBindingNames.isEmpty else { return .publicMockForm }
 		let rootChildren = Set(world.edges(from: world.rootDeclaration))
 		// The names the world's nodes take, found once, the first time a node built in a `@Sendable` function asks.
 		var takenNames: Set<String>?
