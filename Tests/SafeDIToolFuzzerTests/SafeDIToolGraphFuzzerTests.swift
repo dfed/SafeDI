@@ -7649,9 +7649,9 @@ struct SafeDIToolGraphFuzzerTests {
 	/// `SAFEDI_GRAPH_FUZZER_ITERATIONS=corpus` selects. `knownIssues` lists every one that fails.
 	static let corpusSeedCount = 5_000
 
-	static let corpusFixtureHash: UInt64 = 0xA793E05ADD90EC7F
+	static let corpusFixtureHash: UInt64 = 0x12DAC0949091598B
 
-	static let corpusPartitionHash: UInt64 = 0xB0AAC60BBF6E3D32
+	static let corpusPartitionHash: UInt64 = 0x4E8FAB0147834FE8
 
 	/// How many of the corpus's graphs the tool accepts, and which ones, as a `GraphFuzzerSeedSetSum`, which
 	/// shards of the corpus can add up.
