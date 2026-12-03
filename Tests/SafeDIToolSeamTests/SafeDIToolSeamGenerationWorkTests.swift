@@ -280,9 +280,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			work.append(count)
 		}
 		// A call's place lists the root functions of the calls nested in it, which a call holding it takes as listed: each
-		// level adds what its own call and fill hold, and the root's hoisting reads every level once. With mocks laid out from
-		// node records, the records read each nested fill's root functions once too.
-		#expect(work == [425, 897, 1_841])
+		// level adds what its own call and fill hold, and the root's hoisting reads every level once.
+		#expect(work == [500, 1_044, 2_132])
 	}
 
 	@Test
