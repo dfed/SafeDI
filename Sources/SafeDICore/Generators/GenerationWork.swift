@@ -244,6 +244,10 @@ public struct GenerationWork: Sendable {
 		/// (`DeclarationsAnsweringReads`, where `DependencyTreeGenerator.worldAnswers(of:boundProperties:instancesReadThroughWrapperParameters:)`
 		/// asks it): each declaration the check scans, and each variant it visits.
 		case findingMockSendableCapture
+		/// Finding the nodes that read the locals of a `@Sendable` `@autoclosure` extraction in an internal mock's world
+		/// (`NodeRecords.checkSendableAutoclosureExtractions(in:slots:)`): each node beneath a starting node that the pass
+		/// visits, once per world.
+		case findingSendableAutoclosureExtractionNodes
 		/// Promoting a mock root's received dependencies and checking its promoted scope
 		/// (`DependencyTreeGenerator.promoteMockRootScope`): each scope each walk of the mock root's tree visits there (the
 		/// order of the promoted children, the forwarded-property check, the hand-written mocks' parameters and
