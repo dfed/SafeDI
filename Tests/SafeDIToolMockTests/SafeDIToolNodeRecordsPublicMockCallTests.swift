@@ -6668,7 +6668,8 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_refusesCall_whenRecordsOfFilledCallsAreOnAndCallBindsReceiveAgain() async throws {
 		// `Root.mock()` promotes `user` in two forms, named apart, so the call of `F`'s public mock, which fills `api`, binds
-		// `user` again in its function, which no record of a call makes yet: the call takes a label the root names apart.
+		// `user` again in its function, which no record of a filled call makes yet: the call takes a label the root names
+		// apart, and the records of filled calls refuse it.
 		let (_, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
 			try await mockOfRoot(
 				feed: """
@@ -6725,7 +6726,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 				""",
 			)
 		}
-		#expect(reports.map(\.refusal) == ["mockOverrideNotParentField"])
+		#expect(reports.map(\.refusal) == ["publicMockCallFills"])
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [false])
 	}
 

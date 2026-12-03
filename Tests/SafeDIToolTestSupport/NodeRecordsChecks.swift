@@ -434,6 +434,11 @@ enum NodeRecordsChecks {
 			return (report.differences + unreadOverrides.map { "\($0) declares \(ReservedName.mockOverridesParameterName) and never reads it" }, [])
 		}
 		guard texts.nodeRecords != texts.tree else { return ([], []) }
+		// Entry 79: where no compiler reads either text, the records pass a hand-written mock's argument the value of its
+		// own name, where the walk reads a member of the node's override (`OwnNameArgumentRewrite`).
+		if OwnNameArgumentRewrite.rewritten(texts.nodeRecords, treeText: texts.tree) == texts.tree {
+			return ([], ["79"])
+		}
 		switch MockProofSizeBound.judgment(walkByteCount: texts.tree.utf8.count, testName: Test.current?.name) {
 		case .runs:
 			break

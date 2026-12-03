@@ -241,33 +241,31 @@ extension NodeRecords {
 	/// names apart a parameter of `mock()` or an override beside another form of its label, so the override of such a child
 	/// is the root's field under the name, and each type that receives the label where no declaration between hides it binds
 	/// the name again under the label at the top of its function (`mockNamesReadApart(in:)`). Refused, and left to the
-	/// walk: two children of one label under any other node, or under a root that was handed no name for one; a child of the
-	/// root named apart whose property is optional, which the walk binds as the value it builds. A rename of the label reads
+	/// walk: two children of one label under any other node, or under a root that was handed no name for one. A rename of the label reads
 	/// the name where its scope sees it (`mockNamesReadApart(in:)`). A receive of the label only if available reads the name, bound
 	/// again, where it is available, and `nil` otherwise (`mockNamesReadApart(in:)`); where a required receive of another
 	/// form pins the label from above (`MockRootNames.pinsFromAbove(label:)`), `OnlyIfAvailableAnswers` judge each call, and
 	/// a function called both beneath the pin and away from it takes the name as a parameter
-	/// (`MockNamesReadApart.bindNamesToNil(beneathPinsFoundBy:in:)`).
+	/// (`MockNamesReadApart.bindNamesToNil(beneathPinsFoundBy:in:)`). The root's children are built in the walk's order, a
+	/// child named apart under a pinned label included, since the world orders the root's level with the mock root's pins
+	/// applied (`TypeFactsGraph.rootLevelReceives(of:…)`), so a receive the mock passes `nil` orders no sibling.
 	static func refusalOfNamingApart(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> NodeRecordRefusal? {
 		let rootLevelNames = world.rootLevelNames
 		var labels = Set<String>()
 		for child in world.edges(from: declaration) {
 			guard let property = world.property(of: child) else { continue }
-			// The walk binds an optional form the root names apart without its type, so the binding is not optional; a
-			// record's binding declares the property's type.
-			guard declaration != world.rootDeclaration || rootLevelNames.nameApart(of: property) == nil || !property.typeDescription.isOptional else { return .mockOverrideNotParentField }
 			// A record binds and overrides a child the root names apart under that name wherever the child is built. Another
 			// parent that builds the same declaration in line, as a cycle's function does, reads its override from that
 			// parent's configuration, which holds the bare label: the walk names the child apart only in the root's own body.
 			// A cycle that closes on the child calls the root's function, which reads the root's name.
 			guard declaration != world.rootDeclaration || rootLevelNames.nameApart(of: property) == nil || world.parents(of: child).allSatisfy({ parent in
 				parent.parent == world.rootDeclaration || world.edgeFacts(from: parent.parent).contains { $0.child == child && $0.isCallEdge }
-			}) else { return .mockOverrideNotParentField }
+			}) else { return refusal(at: .childNamedApartBuiltByAnotherParent, in: world) }
 			guard !labels.insert(property.label).inserted else { continue }
 			// Both children of the label are named apart, or neither is.
 			guard declaration == world.rootDeclaration, rootLevelNames.namesApart(label: property.label) else { return .mockOverrideNotParentField }
 		}
-		guard declaration != world.rootDeclaration else { return refusalOfOrderingRootChildren(in: world) }
+		guard declaration != world.rootDeclaration else { return nil }
 		for dependency in world.scope(of: declaration).instantiable.dependencies {
 			switch dependency.source {
 			case .received:
@@ -282,45 +280,9 @@ extension NodeRecords {
 		return nil
 	}
 
-	/// The refusal a mock root's world holds where its children's order, and with it the order of `mock()`'s overrides,
-	/// may not be the walk's, or none. The walk orders the root's children by what their trees read, and a receive the mock
-	/// passes `nil` reads nothing, while the world orders them by every receive. So where a child the root names apart under
-	/// a label pinned from above is built before an earlier child, and neither that child's tree nor an earlier one's
-	/// requires it, the world may have moved it ahead for a receive of the label only if available, which the walk passes
-	/// `nil`.
-	private static func refusalOfOrderingRootChildren(in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> NodeRecordRefusal? {
-		let rootLevelNames = world.rootLevelNames
-		let children = Array(world.edges(from: world.rootDeclaration))
-		let edgeFacts = world.edgeFacts(from: world.rootDeclaration)
-		var requiredReceivesByChild = [Set<Property>?](repeating: nil, count: children.count)
-		for (laterIndex, later) in children.enumerated() {
-			guard let property = world.property(of: later), rootLevelNames.nameApart(of: property) != nil, rootLevelNames.pinsFromAbove(label: property.label) else { continue }
-			var isRequiredAbove = false
-			for earlierIndex in 0..<laterIndex {
-				let required = requiredReceivesByChild[earlierIndex] ?? requiredReceives(beneath: children[earlierIndex], in: world)
-				requiredReceivesByChild[earlierIndex] = required
-				isRequiredAbove = isRequiredAbove || required.contains(property)
-				guard isRequiredAbove || edgeFacts[edgeFacts.startIndex + laterIndex].buildPosition > edgeFacts[edgeFacts.startIndex + earlierIndex].buildPosition else {
-					return .mockOverrideNotParentField
-				}
-			}
-		}
-		return nil
-	}
-
-	/// The properties the types of `declaration`'s tree, its own included, receive and require.
-	private static func requiredReceives(beneath declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> Set<Property> {
-		var received = Set<Property>()
-		var visited: Set<DeclarationID> = [declaration]
-		var declarationsToVisit = [declaration]
-		while let next = declarationsToVisit.popLast() {
-			for dependency in world.scope(of: next).instantiable.dependencies where dependency.source == .received(onlyIfAvailable: false) {
-				received.insert(dependency.property)
-			}
-			for child in world.edges(from: next) where visited.insert(child).inserted {
-				declarationsToVisit.append(child)
-			}
-		}
-		return received
+	/// The refusal of `site`, handed to a test that observes the sites (`NodeRecordRefusalSiteObservation`).
+	private static func refusal(at site: NodeRecordRefusalSite, in world: some NodeRecordVariantFacts) -> NodeRecordRefusal {
+		NodeRecordRefusalSiteObservation.observe(in: world, sites: [site])
+		return site.refusal
 	}
 }

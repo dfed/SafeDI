@@ -113,7 +113,8 @@ extension NodeRecords {
 		// parent's configuration holds as they are and another's as a `@Sendable` closure
 		// (`callReadsOverridesOfSendableForm(_:in:)`) is left to the walk.
 		if call.takesOverrides, callReadsOverridesOfSendableForm(declaration, in: world) == nil {
-			refusals.append(.mockOverrideNotParentField)
+			NodeRecordRefusalSiteObservation.observe(in: world, sites: [.callReadsOverridesOfBothForms])
+			refusals.append(NodeRecordRefusalSite.callReadsOverridesOfBothForms.refusal)
 		}
 		// The leaf receives only if available each parameter its tier omits, which the call never passes, and each `T? = nil`
 		// parameter of the tier, which the call passes what the caller's tree holds, or `nil`: the variant's answer, which the
