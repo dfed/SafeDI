@@ -32,7 +32,7 @@ public enum SeamRootAnswersObservation {
 		guard TestObservation.bindsObservers, let observer = comparesAnsweredWorld else { return }
 		let differences = GenerationWork.$observer.withValue(nil) {
 			var recordFacts = TypeFactsRecordFacts.ByRecord()
-			var inputs = TypeFactsGraph.SeedInputs()
+			var inputs = TypeFactsGraph.SeedInputs.empty
 			let unanswered = TypeFactsGraph(walk: walk, forMockGeneration: false, mockRootNames: MockRootNames(), seeds: nil, rootDeclarations: [], recordFacts: &recordFacts, seedInputs: &inputs)
 			return world.answerColumnDifferences(from: unanswered.answering(rootDeclarations: rootDeclarations, inputs: inputs))
 		}

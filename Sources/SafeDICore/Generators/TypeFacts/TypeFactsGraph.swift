@@ -221,7 +221,7 @@ struct TypeFactsGraph: Sendable {
 	///   - fillSendability: Whether each fill and node of `walk` builds in a `@Sendable` function, where a fold of `walk`
 	///     already found it (`SeamSignatureFolds.fillSendability`); `nil` folds it.
 	init(walk: TypeFactsWalk, forMockGeneration: Bool, mockRootNames: MockRootNames, seeds: [Seed]?, rootDeclarations: [Property] = [], recordFacts: inout TypeFactsRecordFacts.ByRecord, fillSendability: TypeFactsFillSendability.Columns? = nil) {
-		var discarded = SeedInputs()
+		var discarded = SeedInputs.empty
 		self.init(walk: walk, forMockGeneration: forMockGeneration, mockRootNames: mockRootNames, seeds: seeds, rootDeclarations: rootDeclarations, recordFacts: &recordFacts, seedInputs: &discarded, fillSendability: fillSendability)
 	}
 
@@ -1047,7 +1047,7 @@ struct TypeFactsGraph: Sendable {
 			let labelIDsByText = extendedPropertyFacts.map { _ in
 				GenerationWork.Shared(TypeFactsLabelIDsByText(labels: ids.labelsGiven) { labelValues[Int($0)] })
 			}
-			inputs.ids = ids
+			inputs = inputs.replacing(ids: ids)
 			self.seeds += seeds
 			// The copy's variants and outcomes are set again below; dropped here, the columns the round appends to are held once.
 			copy.changeFields { fields in
@@ -1152,26 +1152,71 @@ struct TypeFactsGraph: Sendable {
 	/// never stores: the mock worlds' shared graph keeps it from its build with no seed, for its frontiers' rows
 	/// (`frontierRows(ofNode:inputs:unionFacts:)`) and its rounds of seeds (`SeededRounds`), and drops it once the rounds
 	/// end; every other caller drops it at once.
-	struct SeedInputs: Sendable {
+	/// Held by one reference, so that a world's build, its answers and the stores that keep it share it without copying each
+	/// of its columns: its values never change once made.
+	final class SeedInputs: Sendable {
+		/// Inputs no world has made, which a caller that drops what a build hands out passes, made once.
+		static let empty = SeedInputs()
+
+		init(
+			ids: TypeFactsWorldIDs = TypeFactsWorldIDs(interner: .empty),
+			propertyLabels: TypeFactsSharedValues<Int32> = TypeFactsSharedValues<Int32>(),
+			bindingsBefore: [Int32] = [],
+			forms: (table: [OnlyIfAvailableForm], rows: BitRows) = ([], BitRows(rowCount: 0, columnCount: 0) { _, _ in }),
+			onlyIfAvailableReceivesByLabel: [[Int32: [Int32]]] = [],
+			comparesForms: Bool = false,
+			onlyIfAvailable: BitRows = BitRows(rowCount: 0, columnCount: 0) { _, _ in },
+			onlyIfAvailableUnwrappedIncludingRequired: BitRows = BitRows(rowCount: 0, columnCount: 0) { _, _ in },
+			firstFieldPositionByLabelByRunStart: [Int32: [String: Int32]] = [:],
+			declaredPropertyFormsTextsByRecord: [ObjectIdentifier: [String]] = [:],
+		) {
+			self.ids = ids
+			self.propertyLabels = propertyLabels
+			self.bindingsBefore = bindingsBefore
+			self.forms = forms
+			self.onlyIfAvailableReceivesByLabel = onlyIfAvailableReceivesByLabel
+			self.comparesForms = comparesForms
+			self.onlyIfAvailable = onlyIfAvailable
+			self.onlyIfAvailableUnwrappedIncludingRequired = onlyIfAvailableUnwrappedIncludingRequired
+			self.firstFieldPositionByLabelByRunStart = firstFieldPositionByLabelByRunStart
+			self.declaredPropertyFormsTextsByRecord = declaredPropertyFormsTextsByRecord
+		}
+
+		/// These inputs with `ids` in place of their own: a round's, whose seeds interned their properties after the graph's.
+		func replacing(ids: TypeFactsWorldIDs) -> SeedInputs {
+			SeedInputs(
+				ids: ids,
+				propertyLabels: propertyLabels,
+				bindingsBefore: bindingsBefore,
+				forms: forms,
+				onlyIfAvailableReceivesByLabel: onlyIfAvailableReceivesByLabel,
+				comparesForms: comparesForms,
+				onlyIfAvailable: onlyIfAvailable,
+				onlyIfAvailableUnwrappedIncludingRequired: onlyIfAvailableUnwrappedIncludingRequired,
+				firstFieldPositionByLabelByRunStart: firstFieldPositionByLabelByRunStart,
+				declaredPropertyFormsTextsByRecord: declaredPropertyFormsTextsByRecord,
+			)
+		}
+
 		/// The world's IDs, every property a round's seeds name interned after the graph's own.
-		var ids = TypeFactsWorldIDs(interner: .empty)
+		let ids: TypeFactsWorldIDs
 		/// Each node property's label, by the world's property ID.
-		var propertyLabels = TypeFactsSharedValues<Int32>()
-		var bindingsBefore = [Int32]()
-		var forms: (table: [OnlyIfAvailableForm], rows: BitRows) = ([], BitRows(rowCount: 0, columnCount: 0) { _, _ in })
-		var onlyIfAvailableReceivesByLabel = [[Int32: [Int32]]]()
+		let propertyLabels: TypeFactsSharedValues<Int32>
+		let bindingsBefore: [Int32]
+		let forms: (table: [OnlyIfAvailableForm], rows: BitRows)
+		let onlyIfAvailableReceivesByLabel: [[Int32: [Int32]]]
 		/// Whether the build compares the forms of its properties, which the facts a round extends follow.
-		var comparesForms = false
-		var onlyIfAvailable = BitRows(rowCount: 0, columnCount: 0) { _, _ in }
-		var onlyIfAvailableUnwrappedIncludingRequired = BitRows(rowCount: 0, columnCount: 0) { _, _ in }
+		let comparesForms: Bool
+		let onlyIfAvailable: BitRows
+		let onlyIfAvailableUnwrappedIncludingRequired: BitRows
 		/// The first position of each label in each run of fill fields a call's fills share, by where the world lays the run
 		/// out in its fill fields: the module's, made once (`PublicMockCall.FilledPlaceFieldRuns`).
-		var firstFieldPositionByLabelByRunStart = [Int32: [String: Int32]]()
+		let firstFieldPositionByLabelByRunStart: [Int32: [String: Int32]]
 		/// The texts of each declaration's forms (`TypeFactsRecordFacts.declaredPropertyFormsTexts`), by the identity of the
 		/// record of each node the world's facts read its record's facts of: a node of no other record, a leaf or a
 		/// frontier, has its record's texts spelled where the answers are made. Each key's record is alive while a node
 		/// of the graph holds it.
-		var declaredPropertyFormsTextsByRecord = [ObjectIdentifier: [String]]()
+		let declaredPropertyFormsTextsByRecord: [ObjectIdentifier: [String]]
 	}
 
 	/// What a world publishes of its IDs once it has given every property it reads one: its properties, the types and
@@ -1202,13 +1247,13 @@ struct TypeFactsGraph: Sendable {
 	/// Only a production world with a root is answered so: a mock root's world answers with its pins, which `inputs` do not
 	/// hold, and every caller is a seam's own root.
 	func answering(rootDeclarations: [Property], inputs: SeedInputs) -> TypeFactsGraph {
-		var inputs = inputs
-		let fields = storage.fields
-		let valuesHashedBefore = inputs.ids.valuesHashed
-		let rootDeclarationIDs = rootDeclarations.map { (property: $0, id: inputs.ids.id(of: $0)) }
-		let propertyFacts = inputs.ids.hasPropertiesWithoutFacts ? inputs.ids.propertyFacts(comparesForms: inputs.comparesForms) : fields.propertyFacts
-		let published = PublishedIDs(&inputs.ids)
 		var ids = inputs.ids
+		let fields = storage.fields
+		let valuesHashedBefore = ids.valuesHashed
+		let rootDeclarationIDs = rootDeclarations.map { (property: $0, id: ids.id(of: $0)) }
+		let propertyFacts = ids.hasPropertiesWithoutFacts ? ids.propertyFacts(comparesForms: inputs.comparesForms) : fields.propertyFacts
+		let published = PublishedIDs(&ids)
+		let inputs = inputs.replacing(ids: ids)
 		GenerationWork.record(ids.valuesHashed - valuesHashedBefore, by: .hashingWorldValues)
 		let seedAnswers = Self.seedAnswers(
 			of: fields.graph,

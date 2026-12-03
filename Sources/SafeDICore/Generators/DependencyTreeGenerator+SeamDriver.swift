@@ -2184,7 +2184,7 @@ extension DependencyTreeGenerator {
 		// answers are made from, so that the settled pass answers it again for the layout (`HeldSeamRootWorld`); otherwise
 		// the layout builds the one world it reads from the held walk and store, at the settled pass.
 		var recordFacts = TypeFactsRecordFacts.ByRecord()
-		var inputs = TypeFactsGraph.SeedInputs()
+		var inputs = TypeFactsGraph.SeedInputs.empty
 		let walk = seamOwnRootWalk(rootedAt: constructionScope, recordFacts: &recordFacts)
 		let overlay = SeamSignatureOverlay(root: constructionScope, walk: walk, recordFacts: &recordFacts)
 		let reads = SeamTreeReads(facts: overlay, instantiables: instantiables, workObserver: GenerationWork.observer)
