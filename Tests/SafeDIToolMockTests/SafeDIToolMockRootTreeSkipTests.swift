@@ -2700,7 +2700,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
-	mutating func mock_buildsTreeRootsWorldOnce_whenRootCallsPublicMockWhoseFillsNeedTree() async throws {
+	mutating func mock_buildsNoWorldForTreeRoot_whenRootsRecordsRefuseFillReadingCallersOwnValue() async throws {
 		let modules = [
 			ModuleFixture(name: "Feat", packageName: "featpkg", swiftFileContentByFilePath: ["Home.swift": """
 			import SafeDI
@@ -2763,22 +2763,30 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			}
 			"""], dependencies: ["Feat"]),
 		]
-		let (workStream, workContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
-		let (_, reports) = try await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
-			try await observingSkipReports(leavesTreesUnbuilt: true, sharesMockWorlds: true) { filesToDelete in
-				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete).modules["App"]?.generatedFiles ?? [:]
+		// The worlds a run over `modules` builds, its mock roots laid out and its worlds shared, as a production run's are.
+		func worldsBuilt(of modules: [ModuleFixture]) async throws -> Int {
+			let (workStream, workContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			_ = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+				try await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
+					try await observingSkipReports(leavesTreesUnbuilt: true, sharesMockWorlds: true) { filesToDelete in
+						try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete).modules
+					}
+				}
 			}
+			workContinuation.finish()
+			var worlds = 0
+			for await work in workStream where work.step == .buildingMockRootWorld {
+				worlds += 1
+			}
+			return worlds
 		}
-		workContinuation.finish()
-		var worldsBuilt = 0
-		for await work in workStream where work.step == .buildingMockRootWorld {
-			worldsBuilt += 1
-		}
-		// `Root` calls `Home`'s public mock, which fills `any Api` with `LiveApi`: its scopes keep its tree whatever its world
-		// answers, so no world is built to answer its checks before it is named. Its tree's checks then read the world built
-		// whole that names it and lays it out from its records, so each root's world is built once: `Home`'s and `Root`'s.
-		#expect(reports == [MockRootTreeSkipReport(root: "Home", outcome: "treeCheck"), MockRootTreeSkipReport(root: "Root", outcome: "treeCheck")])
-		#expect(worldsBuilt == 2)
+		let both = try await worldsBuilt(of: modules)
+		let featureAlone = try await worldsBuilt(of: [modules[0]])
+		// `Root` calls `Home`'s public mock, which fills `any Api` with `LiveApi`, whose fill reads `service`, a value of
+		// `Root`'s own: its scopes keep its tree whatever its world answers, and its records refuse that call
+		// (`fillReadsCallersOwnValue`), so `Root` builds no world at all and its walk lays it out alone: the run over both
+		// modules builds only the worlds the run over `Feat` alone builds.
+		#expect(both - featureAlone == 0)
 	}
 
 	// MARK: Private

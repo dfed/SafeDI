@@ -69,6 +69,7 @@ struct MockRootTreeChecks: Sendable {
 			self.readsScopes = false
 			needingTreeBesideFills = needingTree
 			asksWorldForFills = false
+			recordsRefuseCallersOwnValue = false
 			return
 		}
 		var holdsCall = false
@@ -77,6 +78,7 @@ struct MockRootTreeChecks: Sendable {
 		var callsThatNeedTree = false
 		var holdsSendableWrapper = false
 		var holdsFormOnlyItsTreeHolds = false
+		var recordsRefuseCallersOwnValue = false
 		// The scopes inside the fills of the calls of other modules' public mocks are read for one thing: whether a call
 		// there needs the tree. The module's checks of calls walk them
 		// (`ScopeGenerator.publicMockCallsUnderOtherMockCondition(ofTreeRootedAt:)`,
@@ -95,6 +97,17 @@ struct MockRootTreeChecks: Sendable {
 				}
 				if scope.seamCall != nil || !scope.holeArguments.isEmpty {
 					holdsFillOrPlace = true
+				}
+				// A call whose fill reads a value of the caller's own is refused by the root's records, by the rule they read
+				// at its node (`LevelFunctionRecordsObservation.readsCallersOwnValue`).
+				if !recordsRefuseCallersOwnValue, let publicMockCall = scope.publicMockCall {
+					let places = scope.holeArguments.compactMap { argument -> SeamSignature.Hole? in
+						switch argument {
+						case let .fill(hole, _): hole
+						case .passUp: nil
+						}
+					}
+					recordsRefuseCallersOwnValue = !places.isEmpty && LevelFunctionRecordsObservation.readsCallersOwnValue(of: publicMockCall, fillReceivedProperties: scope.fillReceivedProperties, places: places)
 				}
 				let passesBuilderUp = scope.holeArguments.contains { argument in
 					switch argument {
@@ -141,6 +154,7 @@ struct MockRootTreeChecks: Sendable {
 			self.readsScopes = false
 			needingTreeBesideFills = needingTree
 			asksWorldForFills = false
+			self.recordsRefuseCallersOwnValue = false
 			return
 		}
 		var needingTree = Set<MockRootTreeCheck>()
@@ -170,6 +184,7 @@ struct MockRootTreeChecks: Sendable {
 		}
 		self.needingTreeBesideFills = needingTreeBesideFills
 		asksWorldForFills = holdsFillOrPlace && !holdsPlaceOrFillBesidePublicMockCalls && !callsThatNeedTree
+		self.recordsRefuseCallersOwnValue = recordsRefuseCallersOwnValue
 	}
 
 	/// Whether the module's checks of calls can report `scope`'s call of another module's public mock: its module's mock
@@ -188,6 +203,18 @@ struct MockRootTreeChecks: Sendable {
 	/// answers leave out (`answering(fromWorld:)`).
 	var keepsTreeWhateverWorldAnswers: Bool {
 		!asksWorldForFills && (callsThatNeedTree || needingTree.contains(.fills))
+	}
+
+	/// Whether a call of another module's public mock in the tree, outside every fill, fills a place whose fill reads a
+	/// value of the caller's own, which the root's records refuse (`fillReadsCallersOwnValue`); `false` where the scopes are
+	/// not read.
+	let recordsRefuseCallersOwnValue: Bool
+
+	/// Whether the root's world is built at all: a root that keeps its tree whatever its world answers, and whose records
+	/// refuse it, builds none, as 2.4.5 built none. Its tree's checks walk its tree, its world names nothing, and its walk
+	/// lays out no records.
+	var buildsNoWorld: Bool {
+		keepsTreeWhateverWorldAnswers && recordsRefuseCallersOwnValue
 	}
 
 	/// Whether a scope of the tree calls another module's seam or public mock, or holds a fill, whose fills only the tree's
