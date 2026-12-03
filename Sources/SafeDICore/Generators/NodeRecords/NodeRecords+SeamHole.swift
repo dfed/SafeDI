@@ -155,6 +155,7 @@ extension NodeRecords {
 		var node = declaration
 		while node != world.rootDeclaration, let property = world.property(of: node), let parent = world.parents(of: node).first {
 			path.append(property)
+			path.append(contentsOf: fillSitePathSegment(of: node, beneath: parent.parent, in: world).reversed())
 			node = parent.parent
 			scopesAbove.append(node)
 		}
@@ -167,6 +168,26 @@ extension NodeRecords {
 			)
 		}
 		return (path.reversed(), lazilyInstantiatedInstanceProperties)
+	}
+
+	/// What a site's path holds between `parent`, a call of another module's seam, and `child`, a fill the call passes: the
+	/// properties from the root of the seam that holds the filled place to that place's owner, after that seam where the
+	/// seam called passes the place up (`SeamSignature.Hole.pathBeforePropertyInItsFill`), as the tree's fill takes them
+	/// (`Scope.createScopeGenerator`); empty for any other edge. A node built beneath a fill is at that path in the seam's
+	/// holes (`SeamHoles.site(at:)`), not at its parents' properties alone.
+	static func fillSitePathSegment(of child: DeclarationID, beneath parent: DeclarationID, in world: some NodeRecordSources) -> [Property] {
+		// Only a whole world holds a fill: a row of the mock worlds' shared graph shares none (`MockWorldsTable`).
+		guard world.construction(of: child) == .fill, let wholeWorld = world.wholeWorld else { return [] }
+		let edges = wholeWorld.edges(from: parent)
+		let holeArguments = wholeWorld.scope(of: parent).holeArguments
+		// Neither subscript can trap: the world makes a fill of each `.fill` among the call's `holeArguments`, recording its
+		// index there as `holeIndex`, and `fillIndices(ofEdgesIn:)` returns only fills whose edge is among `edges`.
+		let filledHole = wholeWorld.fillIndices(ofEdgesIn: edges.indices).lazy.compactMap { index -> SeamSignature.Hole? in
+			let fill = wholeWorld.fill(index)
+			guard edges[Int(fill.edge)] == child, case let .fill(hole, _, _) = holeArguments[Int(fill.holeIndex)] else { return nil }
+			return hole
+		}.first
+		return filledHole?.pathBeforePropertyInItsFill ?? []
 	}
 
 	/// What `scope` hands its children as the instances of `LazilyInstantiated` properties, where the scopes above it hand

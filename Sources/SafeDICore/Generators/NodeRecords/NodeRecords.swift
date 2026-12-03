@@ -72,7 +72,8 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	case fillCycleMember
 	/// The node's call fills a place, and is reached on more than one route, whose caller's declarations may differ.
 	case fillCallSeveralVariants
-	/// A fill of the node's call makes a call of a seam or a public mock, which may re-enter the call's levels.
+	/// A fill of the node's call makes a call of a seam or a public mock, which may re-enter the call's levels; in a seam's
+	/// own tree, any such call, whose functions the tree declares where the seam's body holds them.
 	case fillHoldsCall
 	/// A fill of the node's call reads what `DependencyTreeGenerator.validateFills` judges on the tree
 	/// (`FillFindingFacts.mayBeReported(_:in:)`), so the root keeps its tree for the check.
@@ -95,7 +96,9 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	case fillReadsCallersOwnValue
 	/// A fill of the node's call of another module's public mock builds a type nothing the calling module sees fulfills,
 	/// which the calling mock binds from a builder of its own (`ScopeGenerator.FillPlaceBindings`), so the fill's function
-	/// takes a shape the world does not hold.
+	/// takes a shape the world does not hold; or a fill of the node's seam call in a seam's own tree passes a place of that
+	/// seam up (`FillFacts.fillsHoldPlace(_:in:)`) or builds one inside a `@Sendable` function, which the tree binds from a
+	/// member of the seam's `@Sendable` builder struct (`FillFacts.fillsHoldPlaceInSendableFunction(_:variant:in:)`).
 	case fillHoldsPlace
 	/// A fill of the node's call is handed a seam's deferred parameter's memo where a `@Sendable` function is involved: the
 	/// memo the fill takes is deferred `@Sendable`, or the fill's place is built by a `@Sendable` builder, or its tree opens a `@Sendable` function, inside which the tree binds the value by value
@@ -338,6 +341,27 @@ protocol NodeRecordFillFacts {
 	func fields(ofFill index: Int) -> ArraySlice<TypeFactsFillField>
 }
 
+extension NodeRecordFillFacts {
+	/// The indices of the fills whose edges are among `edges`, one node's: the fills are in edge order, as the graph meets
+	/// each node's fill arguments, so they are found by halving.
+	func fillIndices(ofEdgesIn edges: Range<Int>) -> Range<Int> {
+		func firstFill(atOrAfter edge: Int) -> Int {
+			var low = 0
+			var high = fillCount
+			while low < high {
+				let middle = (low + high) / 2
+				if Int(fill(middle).edge) < edge {
+					low = middle + 1
+				} else {
+					high = middle
+				}
+			}
+			return low
+		}
+		return firstFill(atOrAfter: edges.lowerBound)..<firstFill(atOrAfter: edges.upperBound)
+	}
+}
+
 /// What a world's records read of a node beside the frozen interface (`TypeFactsWorld`): the scope it builds and the
 /// property it builds as, from which a node's construction facts come until the facts' columns hold them. Only the walk
 /// that orders the records and the checks that refuse a world read the calls; each record reads `NodeRecordVariantFacts`.
@@ -457,7 +481,7 @@ extension TypeFactsGraph: NodeRecordSources, NodeRecordWholeWorldFacts, NodeReco
 	func filledCallRecords(of call: DeclarationID, variant: VariantID, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, callerSources: inout FillCallerSources?) -> Result<FilledCallRecords, NodeRecordRefusal> {
 		let sources = callerSources ?? FillCallerSources(world: self, seamTree: seamTree)
 		callerSources = sources
-		return Result { () throws(NodeRecordRefusal) -> FilledCallRecords in try FilledCallRecords.of(call: call, variant: variant, in: self, seamTree: seamTree, reservedNames: [], callerSources: sources) }
+		return Result { () throws(NodeRecordRefusal) -> FilledCallRecords in try FilledCallRecords.of(call: call, variant: variant, in: self, seamTree: seamTree, reservedNames: seamTree?.namesBoundForBuilders ?? [], callerSources: sources) }
 	}
 
 	func publicMockFilledCallRecords(of call: DeclarationID) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal> {

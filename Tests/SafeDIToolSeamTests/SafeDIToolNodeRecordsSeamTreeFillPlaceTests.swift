@@ -78,6 +78,62 @@ struct SafeDIToolNodeRecordsSeamTreeFillPlaceTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutFillHoldingPlaceFromNodeRecords_whenFilledPlaceIsBeneathLevelOfCalledSeam() async throws {
+		// `Panel`'s place is `Row`'s, a level beneath `Panel`'s root: the place inside `Screen`'s fill of it is at `Row`'s
+		// path in `Panel`'s tree (`SeamSignature.Hole.pathBeforePropertyInItsFill`), which its records read it at.
+		try await FilledCallRecordsValueChecks.expectRecordsBuildTreesValues(
+			modules: [
+				ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+					"public protocol Service {}",
+					seamFixtureType(named: "Row", declarations: ["@Instantiated let service: any Service"]),
+					seamFixtureType(named: "Panel", isSeam: true, declarations: ["@Instantiated let row: Row"]),
+				]),
+				ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [
+					"public protocol Gizmo {}",
+					SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated let gizmo: any Gizmo"]),
+					seamFixtureType(named: "Screen", isSeam: true, declarations: ["@Instantiated let panel: Panel"]),
+				].map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
+				ModuleFixture(name: "Main", packageName: "Other", swiftFileContent: [
+					SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultGizmo", fulfilling: "Gizmo", declarations: []),
+					seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let screen: Screen"]),
+				].map { "import App\nimport Feature\n\n" + $0 }, dependencies: ["App", "Feature"]),
+			],
+			root: "Screen",
+			approvedEntries: [],
+			probes: [DifferentialValueProbe("Root()")],
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutFilledCallFromNodeRecords_whenSeamsOwnTreeFillsCalledSeamWithTypeHoldingNoPlace() async throws {
+		// `Hub`'s own tree calls `Screen` and fills its place with `DefaultApi`, whose tree holds no place of `Hub` and reads
+		// the `token` `Hub` builds before the call.
+		try await FilledCallRecordsValueChecks.expectRecordsBuildTreesValues(
+			modules: [
+				ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+					"public protocol Api {}",
+					seamFixtureType(named: "Screen", isSeam: true, declarations: ["@Instantiated let api: any Api"]),
+				]),
+				ModuleFixture(name: "Mid", packageName: "Other", swiftFileContent: [
+					seamFixtureType(named: "Token", declarations: []),
+					SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultApi", fulfilling: "Api", declarations: ["@Received let token: Token"]),
+					seamFixtureType(named: "Hub", isSeam: true, declarations: ["@Instantiated let token: Token", "@Instantiated let screen: Screen"]),
+				].map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
+				ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [
+					seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let hub: Hub"]),
+				].map { "import Feature\nimport Mid\n\n" + $0 }, dependencies: ["Feature", "Mid"]),
+			],
+			root: "Hub",
+			approvedEntries: [],
+			probes: [DifferentialValueProbe("Root()")],
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsFillCallingSeamsParameter_whenSeamsOwnTreeCallsSeamWhoseFillReadsIt() async throws {
 		// `Screen` takes `token`, which only the fill of `Panel`'s place reads: the call hands the fill the declaration
 		// `Screen`'s initializer binds, the memo of a deferred parameter, so the fill reads its instance, as the tree does.

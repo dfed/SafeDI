@@ -138,6 +138,63 @@ struct FillFacts: Sendable {
 		}
 	}
 
+	/// Whether `call`, or a call a fill it passes makes, passes a place up to the seam whose own tree makes the call: the
+	/// call passes a builder of the calling seam up beside its fills, or a fill's tree calls a seam that passes one up. The
+	/// tree hands such a place the calling seam's builder, or a member of it (`seam-builder-structs.md`), which no record
+	/// spells yet; a hole site inside a fill is laid out at its place (`NodeRecords.fillSitePathSegment(of:beneath:in:)`).
+	/// Only a seam's own tree passes a place up to itself, so only a call there is asked
+	/// (`FilledCallRecords.of(call:variant:in:seamTree:reservedNames:callerSources:)`): a root's tree that reaches a hole it
+	/// cannot fill is `unfilledHoles`.
+	static func fillsHoldPlace(_ call: DeclarationID, in world: some NodeRecordVariantFacts) -> Bool {
+		// A seam call is a leaf of its caller's tree, so the nodes beneath it are its fills' and their trees'.
+		var pending = [call]
+		var visited: Set = [call]
+		while let declaration = pending.popLast() {
+			let passesPlaceUp = world.scope(of: declaration).holeArguments.contains { argument in
+				switch argument {
+				case .passUp:
+					true
+				case .fill:
+					false
+				}
+			}
+			guard !passesPlaceUp else { return true }
+			for target in world.edges(from: declaration) where visited.insert(target).inserted {
+				pending.append(target)
+			}
+		}
+		return false
+	}
+
+	/// Whether a hole site of the seam whose own tree makes `call` sits inside one of the call's fills and is built inside a
+	/// `@Sendable` function: the call itself is, the fill is (`TypeFactsFill.buildsInSendableFunction`), or a node on the
+	/// way to the site, the site included, is built in a `@Sendable` function of its own. The tree binds such a place's
+	/// member of the seam's `@Sendable` builder struct at the top of that function (`SeamHoles.memberCallsInsideFunction(at:)`),
+	/// which no record spells yet, so the call keeps its whole layout. A site inside a fill built in plain code is laid out
+	/// at its place (`NodeRecords.fillSitePathSegment(of:beneath:in:)`).
+	static func fillsHoldPlaceInSendableFunction(_ call: DeclarationID, variant: VariantID, in world: TypeFactsGraph) -> Bool {
+		struct Visit: Hashable {
+			let declaration: DeclarationID
+			let isInsideSendableFunction: Bool
+		}
+		let start = Visit(declaration: call, isInsideSendableFunction: world.sendableMarkOfOwnCalls(variant) ?? true)
+		var pending = [start]
+		var visited: Set = [start]
+		while let visit = pending.popLast() {
+			let isInsideSendableFunction = visit.isInsideSendableFunction || world.buildsInSendableFunction[Int(visit.declaration)]
+			guard !isInsideSendableFunction || world.kind(of: visit.declaration) != .hole else { return true }
+			let edges = world.edges(from: visit.declaration)
+			let sendableFillEdges = Set(world.fillIndices(ofEdgesIn: edges.indices).lazy.map { world.fill($0) }.filter(\.buildsInSendableFunction).map(\.edge))
+			let nextVisits = zip(edges.indices, edges).map { edge, target in
+				Visit(declaration: target, isInsideSendableFunction: isInsideSendableFunction || sendableFillEdges.contains(Int32(edge)))
+			}
+			for next in nextVisits where visited.insert(next).inserted {
+				pending.append(next)
+			}
+		}
+		return false
+	}
+
 	/// Whether a fill `call` passes builds a call of a seam or a public mock that records do not spell yet: a call beneath a
 	/// fill's node, which may re-enter the levels of an enclosing call, or a fill's node that is a call of a public mock or
 	/// a call that passes its seam a builder, which reads the levels the fill is handed. A fill's node that calls a seam
