@@ -1826,8 +1826,7 @@ struct NodeRecords: Sendable {
 						declaration == member ? callee : nil
 					}
 				}.first
-				guard let calledVariant, let index = cycleVariantIndex[Int(calledVariant)] else { continue }
-				guard case var .closer(call) = try Self.callPlaceRecord(
+				guard let calledVariant, let index = cycleVariantIndex[Int(calledVariant)], case var .closer(call) = try Self.callPlaceRecord(
 					callingVariant: index,
 					of: member,
 					cycleArguments: Self.cycleArguments(of: twoWaysParameters(of: calledVariant), lazilyInstantiatedInstanceProperties: instancePropertiesInBody(of: variant)),

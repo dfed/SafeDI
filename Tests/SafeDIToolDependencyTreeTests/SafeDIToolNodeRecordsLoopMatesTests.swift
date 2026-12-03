@@ -96,7 +96,6 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 		#expect(ConstructionText(texts.nodeRecords)?.functionCount == 5 * memberCount)
 	}
 
-
 	// MARK: Private
 
 	private var filesToDelete: [URL]
