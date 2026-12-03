@@ -2217,10 +2217,12 @@ extension NodeRecords {
 			// A wrapper `mock()` binds around a value it takes is passed to each receiver by a name apart from its label, which
 			// a public mock's call does not read (`mockNamesReadApart(in:)`).
 			guard kind != .publicMockCall || mockNamesReadApart.wrapperArgumentNames[Int(variant)].isEmpty else { throw NodeRecordRefusal.mockRootBindsOtherThanNodes }
-			// A fill, or a node a fill's tree builds, passes `nil` for a receive only if available the world finds unavailable
-			// (`fillOnlyIfAvailableDischarges`), except one a declaration built after the call answers, which the walk builds
-			// before the call: that node keeps the tree.
-			guard kind != .builtByInitializer || onlyIfAvailableAnswers.unavailablePropertiesBuiltLater(of: variant).isEmpty else { throw NodeRecordRefusal.onlyIfAvailable }
+			// A fill, or a node a fill's tree builds, passes `nil` for a receive only if available that no declaration answers
+			// anywhere on its path (`fillOnlyIfAvailableDischarges`); one the world finds unavailable otherwise keeps the tree.
+			if kind == .builtByInitializer {
+				let passedNil = onlyIfAvailableAnswers.unavailableProperties(of: variant).subtracting(onlyIfAvailableAnswers.unavailablePropertiesAnsweredByNothing(of: variant))
+				guard !world.scope(of: declaration).instantiable.dependencies.contains(where: { $0.source == .received(onlyIfAvailable: true) && passedNil.contains($0.property) }) else { throw NodeRecordRefusal.onlyIfAvailable }
+			}
 			// A deliberate gap: a hand-written mock a fill's tree builds the node with that takes an argument without a default
 			// no dependency of the type is passed to (one only an `#if` clause the build does not select declares, in a build
 			// that compiles no generated mock) is passed the value of its own name by the walk

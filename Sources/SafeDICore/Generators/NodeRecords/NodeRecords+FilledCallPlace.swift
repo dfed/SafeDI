@@ -31,12 +31,13 @@ extension NodeRecords {
 
 	/// `onlyIfAvailable` where the node is a fill, or a node a fill's tree builds: its construction passes each receive only
 	/// if available of its type the declaration of its label the fill binds, takes or captures, or one its tree declares, as
-	/// the walk does, and `nil` where the world finds none on the node's path (`OnlyIfAvailableAnswers`), as
-	/// `receivesOnlyIfAvailableRecord` passes it. In a seam's own tree the declaration a fill takes can be the seam's
-	/// parameter, which the call hands it as the seam's initializer binds it (`FillCallerSources`). A receive that a
-	/// declaration built after the call would answer keeps the tree, since the walk builds what a call's fills read before
-	/// the call (`OnlyIfAvailableAnswers.unavailablePropertiesBuiltLater(of:)`), as a caller's value a fill takes does
-	/// (`FillCallerSources.readsAboveRoot`).
+	/// the walk does, and `nil` where no declaration answers it anywhere on the node's path
+	/// (`OnlyIfAvailableAnswers.unavailablePropertiesAnsweredByNothing(of:)`), as `receivesOnlyIfAvailableRecord` passes it.
+	/// In a seam's own tree the declaration a fill takes can be the seam's parameter, which the call hands it as the seam's
+	/// initializer binds it (`FillCallerSources`). A receive the world finds unavailable that some declaration on the path
+	/// would answer keeps the tree: one a caller builds after the call, which the walk builds before it, one the fill's seam
+	/// tree declares where the place cannot read it, which `validateFills` judges, or one the node sees in a form it cannot
+	/// read, as a loop's builder being built or a memo the fill takes.
 	static let fillOnlyIfAvailableDischarges: Set<NodeRecordRefusal> = [.onlyIfAvailable]
 
 	/// `uncoveredDependency` where `declaration`, a fill or a node of a fill's tree in a mock root's world, instantiates

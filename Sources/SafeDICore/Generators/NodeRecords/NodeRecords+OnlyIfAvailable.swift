@@ -124,14 +124,14 @@ struct OnlyIfAvailableAnswers: Sendable {
 			}
 		}
 		var unavailablePropertiesByVariant = [Set<Property>](repeating: [], count: world.variantCount)
-		var unavailablePropertiesBuiltLaterByVariant = [Set<Property>](repeating: [], count: world.variantCount)
+		var unavailablePropertiesAnsweredByNothingByVariant = [Set<Property>](repeating: [], count: world.variantCount)
 		var renameBindingByVariant = [RenameBinding?](repeating: nil, count: world.variantCount)
 		var receivesReadingRootWrappersInstanceByVariant = [Set<Property>](repeating: [], count: world.variantCount)
 		followedLabels = labels
 		guard !labels.isEmpty else {
 			oneVariantsAnswers = nil
 			self.unavailablePropertiesByVariant = unavailablePropertiesByVariant
-			self.unavailablePropertiesBuiltLaterByVariant = unavailablePropertiesBuiltLaterByVariant
+			self.unavailablePropertiesAnsweredByNothingByVariant = unavailablePropertiesAnsweredByNothingByVariant
 			self.renameBindingByVariant = renameBindingByVariant
 			self.receivesReadingRootWrappersInstanceByVariant = receivesReadingRootWrappersInstanceByVariant
 			variantsPinningReceiveByVariant = []
@@ -177,10 +177,11 @@ struct OnlyIfAvailableAnswers: Sendable {
 		// By variant, in a mock's world, for each followed label, the callers whose calls see it only hidden (`true`) and
 		// those whose calls see it (`false`) (`isHidden(atOneCallOf:_:)`).
 		var callersByHiddenByVariant = [[String: [Bool: Set<VariantID>]]](repeating: [:], count: world.isMockWorld ? world.variantCount : 0)
-		// By variant, the followed labels a caller on some path to it declares after the call on that path, with no
-		// declaration of the label built before it nearer the variant: the walk builds what a seam call's fills read before
-		// the call (`unavailablePropertiesBuiltLater(of:)`).
-		var labelsBuiltLaterAboveByVariant = [Set<String>](repeating: [], count: world.variantCount)
+		// By variant, the followed labels something on some path to it declares where the variant cannot read it, with no
+		// declaration of the label it can read nearer: a caller that declares the label after the call on that path, which
+		// the walk builds before a seam call whose fills read it, and a seam tree whose fill is on that path and declares the
+		// label where its place's path cannot carry it (`unavailablePropertiesAnsweredByNothing(of:)`).
+		var labelsDeclaredOutOfReachAboveByVariant = [Set<String>](repeating: [], count: world.variantCount)
 		var variantsToVisit = [world.rootVariant]
 		while let variant = variantsToVisit.popLast() {
 			let declaration = world.declaration(of: variant)
@@ -217,7 +218,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 			}
 			// A variant is read again where a later call answers a label its first call did not.
 			unavailablePropertiesByVariant[Int(variant)] = []
-			unavailablePropertiesBuiltLaterByVariant[Int(variant)] = []
+			unavailablePropertiesAnsweredByNothingByVariant[Int(variant)] = []
 			pinsOfReceiveByVariant[Int(variant)] = [:]
 			let calls = world.calls(of: variant)
 			let edges = world.edges(from: declaration)
@@ -325,13 +326,19 @@ struct OnlyIfAvailableAnswers: Sendable {
 						}
 					}
 				}
-				var calleeLabelsBuiltLater = labelsBuiltLaterAboveByVariant[Int(variant)]
+				var calleeLabelsDeclaredOutOfReach = labelsDeclaredOutOfReachAboveByVariant[Int(variant)]
 				for (label, bindings) in childBindingsByLabel where bindings.contains(where: { $0.state == .builtLater }) {
-					calleeLabelsBuiltLater.insert(label)
+					calleeLabelsDeclaredOutOfReach.insert(label)
 				}
-				calleeLabelsBuiltLater = calleeLabelsBuiltLater.filter { label in !(calleeContext[label] ?? []).contains { $0.state == .available } }
-				if !labelsBuiltLaterAboveByVariant[Int(callee)].isSuperset(of: calleeLabelsBuiltLater) {
-					labelsBuiltLaterAboveByVariant[Int(callee)].formUnion(calleeLabelsBuiltLater)
+				for fill in filledCallRecords?.fills ?? [] where fill.facts.declaration == world.declaration(of: callee) {
+					let hole = fill.facts.hole
+					calleeLabelsDeclaredOutOfReach.formUnion(hole.uncarriedDeclarations.map(\.property.label))
+					calleeLabelsDeclaredOutOfReach.formUnion(hole.cycleReentryDeclarations.map(\.property.label))
+					calleeLabelsDeclaredOutOfReach.formUnion(hole.declarationsHiddenByFields.map(\.property.label))
+				}
+				calleeLabelsDeclaredOutOfReach = calleeLabelsDeclaredOutOfReach.filter { label in !(calleeContext[label] ?? []).contains { $0.state == .available } }
+				if !labelsDeclaredOutOfReachAboveByVariant[Int(callee)].isSuperset(of: calleeLabelsDeclaredOutOfReach) {
+					labelsDeclaredOutOfReachAboveByVariant[Int(callee)].formUnion(calleeLabelsDeclaredOutOfReach)
 					calleeIsReadAgain = true
 				}
 				if let existingContext = contextByVariant[Int(callee)] {
@@ -402,10 +409,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 						}
 					} else {
 						unavailablePropertiesByVariant[Int(variant)].insert(dependency.property)
-						// A declaration of the label built after a call on the variant's path, which the walk can order before a call
-						// whose fill reads it (`unavailablePropertiesBuiltLater(of:)`).
-						if labelsBuiltLaterAboveByVariant[Int(variant)].contains(dependency.property.label) {
-							unavailablePropertiesBuiltLaterByVariant[Int(variant)].insert(dependency.property)
+						// No declaration of the label at all on the variant's path (`unavailablePropertiesAnsweredByNothing(of:)`).
+						if (context[dependency.property.label] ?? []).isEmpty, !labelsDeclaredOutOfReachAboveByVariant[Int(variant)].contains(dependency.property.label) {
+							unavailablePropertiesAnsweredByNothingByVariant[Int(variant)].insert(dependency.property)
 						}
 					}
 				}
@@ -460,7 +466,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 		}
 		oneVariantsAnswers = nil
 		self.unavailablePropertiesByVariant = unavailablePropertiesByVariant
-		self.unavailablePropertiesBuiltLaterByVariant = unavailablePropertiesBuiltLaterByVariant
+		self.unavailablePropertiesAnsweredByNothingByVariant = unavailablePropertiesAnsweredByNothingByVariant
 		self.renameBindingByVariant = renameBindingByVariant
 		self.receivesReadingRootWrappersInstanceByVariant = receivesReadingRootWrappersInstanceByVariant
 		var variantsPinningReceiveByVariant = pinsOfReceiveByVariant.map { $0.mapValues { Set($0.map(\.variant)) } }
@@ -698,13 +704,13 @@ struct OnlyIfAvailableAnswers: Sendable {
 		}
 	}
 
-	/// The receives only if available `variant`'s construction is passed `nil` for that a declaration built after the
-	/// branch that leads to it would answer (`Binding.State.builtLater`). The tree orders a caller's children so that what a
-	/// seam call's fills read is built before the call, so such a receive of a fill, or of a node a fill's tree builds, can
-	/// be passed that declaration where the world finds it unavailable: the record keeps the tree there
-	/// (`NodeRecords.fillOnlyIfAvailableDischarges`).
-	func unavailablePropertiesBuiltLater(of variant: VariantID) -> Set<Property> {
-		unavailablePropertiesBuiltLaterByVariant.indices.contains(Int(variant)) ? unavailablePropertiesBuiltLaterByVariant[Int(variant)] : []
+	/// The receives only if available `variant`'s construction is passed `nil` for that no declaration answers in any form
+	/// anywhere on its path: none the variant sees, none a caller on its path declares after the call (which the walk builds
+	/// before a seam call whose fills read it), and none the seam tree of a fill on its path declares where the place's path
+	/// cannot carry it. A fill, or a node a fill's tree builds, passes `nil` for these alone; any other receive the world
+	/// finds unavailable keeps the tree (`NodeRecords.fillOnlyIfAvailableDischarges`).
+	func unavailablePropertiesAnsweredByNothing(of variant: VariantID) -> Set<Property> {
+		unavailablePropertiesAnsweredByNothingByVariant.indices.contains(Int(variant)) ? unavailablePropertiesAnsweredByNothingByVariant[Int(variant)] : []
 	}
 
 	/// The instances `variant`'s construction reads of the `LazilyInstantiated` wrappers a seam's root holds its parameters
@@ -730,7 +736,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 	init(answering variant: VariantID, unavailableProperties: Set<Property>, renameBinding: RenameBinding?) {
 		oneVariantsAnswers = (variant, unavailableProperties, renameBinding)
 		unavailablePropertiesByVariant = []
-		unavailablePropertiesBuiltLaterByVariant = []
+		unavailablePropertiesAnsweredByNothingByVariant = []
 		renameBindingByVariant = []
 		// A row holds no column by variant, which `rootWrappersInstancesRead(by:)` reads as no wrapper's instance read.
 		receivesReadingRootWrappersInstanceByVariant = []
@@ -797,8 +803,8 @@ struct OnlyIfAvailableAnswers: Sendable {
 	let followedLabels: Set<String>
 	/// By variant.
 	private let unavailablePropertiesByVariant: [Set<Property>]
-	/// By variant: those of `unavailablePropertiesByVariant` a declaration built after the variant's branch would answer.
-	private let unavailablePropertiesBuiltLaterByVariant: [Set<Property>]
+	/// By variant: those of `unavailablePropertiesByVariant` no declaration answers anywhere on the variant's path.
+	private let unavailablePropertiesAnsweredByNothingByVariant: [Set<Property>]
 	/// By variant.
 	private let receivesReadingRootWrappersInstanceByVariant: [Set<Property>]
 	/// By variant: set for a rename only if available.
