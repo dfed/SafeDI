@@ -132,6 +132,35 @@ struct SafeDIToolNodeRecordsSeamTreeFillPlaceTests: ~Copyable {
 		)
 	}
 
+	@Test(arguments: [true, false])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutFilledCallFromNodeRecords_whenCaseOfCalledSeamHoldsTwoPlaces(callerIsSeam: Bool) async throws {
+		// `Screen` builds `Row` twice, so its one case `api` of `Row_Scope` holds two places, whose fills `Hub`'s call
+		// reaches as two nodes: one fill emits code for both (`ScopeGenerator.fillCaseKey(of:)`), and the other node is laid
+		// out as nothing.
+		try await FilledCallRecordsValueChecks.expectRecordsBuildTreesValues(
+			modules: [
+				ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+					"public protocol Api {}",
+					seamFixtureType(named: "Row", declarations: ["@Instantiated let api: any Api"]),
+					seamFixtureType(named: "Screen", isSeam: true, declarations: ["@Instantiated let first: Row", "@Instantiated let second: Row"]),
+				]),
+				ModuleFixture(name: "Mid", packageName: "Other", swiftFileContent: [
+					seamFixtureType(named: "Token", declarations: []),
+					SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultApi", fulfilling: "Api", declarations: ["@Received let token: Token"]),
+					seamFixtureType(named: "Hub", isSeam: callerIsSeam, declarations: ["@Instantiated let token: Token", "@Instantiated let screen: Screen"]),
+				].map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
+				ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [
+					seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let hub: Hub"]),
+				].map { "import Feature\nimport Mid\n\n" + $0 }, dependencies: ["Feature", "Mid"]),
+			],
+			root: callerIsSeam ? "Hub" : "Root",
+			approvedEntries: [],
+			probes: [DifferentialValueProbe("Root()")],
+			filesToDelete: &filesToDelete,
+		)
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsFillCallingSeamsParameter_whenSeamsOwnTreeCallsSeamWhoseFillReadsIt() async throws {

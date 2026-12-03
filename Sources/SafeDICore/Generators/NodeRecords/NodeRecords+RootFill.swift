@@ -181,7 +181,7 @@ struct FillFacts: Sendable {
 		var pending = [start]
 		var visited: Set = [start]
 		while let visit = pending.popLast() {
-			let isInsideSendableFunction = visit.isInsideSendableFunction || world.buildsInSendableFunction[Int(visit.declaration)]
+			let isInsideSendableFunction = visit.isInsideSendableFunction || world.nodeBuildsInSendableFunction(visit.declaration)
 			// A site is held in its `Sendable` wrapper's function, which the site's node does not mark.
 			let isHoleBuiltInSendableFunction = world.kind(of: visit.declaration) == .hole && (isInsideSendableFunction || world.property(of: visit.declaration)?.propertyType.isSendable == true)
 			guard !isHoleBuiltInSendableFunction else { return true }

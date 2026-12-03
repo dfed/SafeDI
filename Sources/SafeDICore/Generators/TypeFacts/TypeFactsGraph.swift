@@ -2260,6 +2260,13 @@ struct TypeFactsGraph: Sendable {
 		storage.fields.buildsInSendableFunction
 	}
 
+	/// Whether `declaration`'s builder function is `@Sendable` (`buildsInSendableFunction`): the graph's own column, made
+	/// when the graph is built, never a fact joined over the worlds that share a graph (`MockWorldsSharedGraph`), so a
+	/// record may read it.
+	func nodeBuildsInSendableFunction(_ declaration: DeclarationID) -> Bool {
+		storage.fields.buildsInSendableFunction[Int(declaration)]
+	}
+
 	/// What each node's subtree receives from above it.
 	var receives: TypeFactsReceives {
 		storage.fields.receives
