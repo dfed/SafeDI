@@ -313,9 +313,7 @@ extension TypeKeyLayout {
 		for (index, statement) in statements.enumerated() {
 			switch statement {
 			case let .built(child):
-				// A label the call passes `nil` is answered at the call, and escapes no further.
-				let passedNil = labelsPassedNilByCall[[body, index]] ?? []
-				for (label, value) in escapingReads[child].sorted(by: { $0.key < $1.key }) where !passedNil.contains(label) {
+				for (label, value) in escapingReads[child].sorted(by: { $0.key < $1.key }) {
 					note(label, value)
 				}
 				for argument in bodies[child].record?.callSiteReads ?? [] {

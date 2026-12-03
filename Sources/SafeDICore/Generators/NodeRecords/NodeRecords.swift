@@ -1557,12 +1557,6 @@ struct NodeRecords: Sendable {
 				return PlaceRead(argumentLabel: argument.argumentLabel, label: argument.label, property: argument.property, source: .nil)
 			}
 		}
-		// A production world with no hole and no fill passes `nil` at each call that answers a read only if available `nil`
-		// where another call of the callee's one function answers it otherwise (`labelsPassedNil(byCallOf:from:in:)`). A
-		// world with one writes the places beneath it from its sites' code, which passes `nil` itself.
-		let passesNilPerCall = !world.isMockWorld && !(0..<Int32(world.declarationCount)).contains { declaration in
-			world.kind(of: declaration) == .hole || world.edgeFacts(from: declaration).contains(where: \.isFill)
-		}
 		// `placesOnPath` holds the places of the children placed once for each path (`placesOfHolesOnSeveralPaths`) at the
 		// path the body is made at.
 		func body(of variant: VariantID, placesOnPath: [VariantID: GeneratedCode] = [:]) throws -> (children: [GeneratedCode], childPlaces: [(declaration: DeclarationID, place: GeneratedCode)], escaping: Set<TypeDescription>, closedOnFromSendableFunction: Set<VariantID>, closedOn: Set<VariantID>) {
@@ -1630,19 +1624,7 @@ struct NodeRecords: Sendable {
 						loopBindings.append(.indented(binding, by: indentation))
 					}
 					let placeOnPath = placesOnPath[callee] ?? places[Int(callee)]
-					var place = enteredSlots != nil || world.isMockWorld ? Self.mockPlace(placeOnPath, record: records[Int(callee)], of: world.declaration(of: callee), builtBy: world.declaration(of: variant), in: world, slots: enteredSlots) : placeOnPath
-					// The mock root's call beneath its own type's pin passes the names apart it pins `nil`, which another call
-					// of the callee's one function passes the mock root's binding (`MockNamesReadApart.namesPassedNilByRootCall`).
-					if variant == world.rootVariant, let names = mockNamesReadApart.namesPassedNilByRootCall[callee] {
-						place = Self.passingNil(toLabels: names, in: place)
-					} else if passesNilPerCall {
-						// A production call passes `nil` for each read only if available it answers `nil` where another call of
-						// the callee's one function answers it otherwise (the facts' call answers).
-						let names = Self.labelsPassedNil(byCallOf: callee, from: variant, in: world)
-						if !names.isEmpty {
-							place = Self.passingNil(toLabels: names, in: place)
-						}
-					}
+					let place = enteredSlots != nil || world.isMockWorld ? Self.mockPlace(placeOnPath, record: records[Int(callee)], of: world.declaration(of: callee), builtBy: world.declaration(of: variant), in: world, slots: enteredSlots) : placeOnPath
 					children.append(.indented(place, by: indentation))
 					childPlaces.append((world.declaration(of: callee), place))
 					escaping.formUnion(typesDeclaredEscaping[Int(callee)])
@@ -2447,41 +2429,6 @@ extension NodeRecords {
 				record = .built(built)
 			}
 			return (record, escaping)
-		}
-	}
-}
-
-extension NodeRecords {
-	/// The labels of the reads only if available of `callee` that `variant`'s call of it answers `nil` while another call of
-	/// `callee` answers them otherwise (`TypeFactsCallAnswers`).
-	static func labelsPassedNil(byCallOf callee: VariantID, from variant: VariantID, in world: some TypeFactsWorld & NodeRecordVariantFacts) -> Set<String> {
-		let calls = world.calls(of: variant)
-		guard let callIndex = calls.firstIndex(of: callee) else { return [] }
-		let edgeIndex = callIndex - calls.startIndex
-		var labels = Set<String>()
-		for (position, read) in world.reads(of: world.declaration(of: callee)).enumerated() where world.callAnswer(ofCall: edgeIndex, of: variant, at: position) == .nilValue && world.callAnswers(of: callee, at: position).contains(.nilValue) && world.callAnswers(of: callee, at: position) != .nilValue {
-			labels.insert(world.text(ofLabel: world.read(read).label))
-		}
-		return labels
-	}
-
-	/// `place`, whose call passes `nil` for each of `labels`: a function's call through `labelsCallPassesNil`, which the
-	/// type key's look-up reads, and a construction written where its place is through its arguments' sources.
-	static func passingNil(toLabels labels: Set<String>, in place: GeneratedCode) -> GeneratedCode {
-		switch place.node {
-		case let .sequence(pieces):
-			return .sequence(pieces.map { passingNil(toLabels: labels, in: $0) })
-		case let .place(plan):
-			guard case var .built(built) = plan.record else { return place }
-			built.labelsCallPassesNil = labels
-			if !built.hasFunction {
-				built.arguments = built.arguments.map { argument in
-					labels.contains(argument.label) ? PlaceRead(argumentLabel: argument.argumentLabel, label: argument.label, property: argument.property, source: .nil) : argument
-				}
-			}
-			return .place(plan.with(record: .built(built)))
-		case .text, .lines, .indented, .rootFunction, .sendableFunction, .omittingRootFunctions:
-			return place
 		}
 	}
 }

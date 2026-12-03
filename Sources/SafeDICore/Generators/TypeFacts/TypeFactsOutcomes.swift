@@ -122,46 +122,37 @@ struct TypeFactsOutcomes: Sendable {
 			}
 		}
 
-		// What each call hands each read only if available of a mock root's world, a fold of its own beside the outcomes
-		// (`TypeFactsCallAnswer`): the mock root offers such a read its own value, which no source binds (the mock's override,
-		// which the outcomes answer none), at each call from the root but a pinned one, which offers `nil`; any other
-		// call that finds no declaration offers `nil`, a later child hiding the label included; a bound source offers its
-		// declaration; a source passed through hands on its caller's set, the mock root's value made `nil` where the source is
-		// pinned. The root's own reads hold what its body binds: the mock root's value, or its declaration. A cell whose set
-		// holds more than one answer takes one optional parameter, which each call passes as its own answer spells it. No
-		// pinned source is handed a caller's set that holds both the mock root's value and a declaration: the caller's type
-		// requires the label in a form the callee's read cannot read, so a declaration above it in a form the read can read
-		// hides that required receive, which the hidden-chain error rejects.
-		var callAnswers = [TypeFactsCallAnswers](repeating: [], count: input.cellReadsOnlyIfAvailable.isEmpty ? 0 : cells.count)
-		if !callAnswers.isEmpty {
+		// What the mock root's pins make of each read only if available of a pinnable label, a fold of its own beside the
+		// outcomes: the mock root offers such a read its own value, which no source binds (the mock's override, which the
+		// outcomes answer none), at each call from the root but a pinned one, which offers `nil`; any other declaration's
+		// value is another's; a source passed through hands on its caller's set, the mock root's value made `nil` where the
+		// source is pinned. A cell whose set holds the mock root's value and `nil` takes one optional parameter, which each
+		// call passes `nil` or the mock root's value. No pinned source is handed a caller's set that holds both the mock
+		// root's value and another's: the caller's type requires the label in a form the callee's read cannot read, so a
+		// declaration above it in a form the read can read hides that required receive, which the hidden-chain error rejects.
+		var pinnedReads = [TypeFactsPinnedReads](repeating: [], count: input.sourcePins.isEmpty ? 0 : cells.count)
+		if !pinnedReads.isEmpty {
 			var changed = [Int32]()
 			var isQueued = [Bool](repeating: false, count: cells.count)
-			func offer(_ offered: TypeFactsCallAnswers, to cell: Int) {
-				guard !callAnswers[cell].isSuperset(of: offered) else { return }
-				callAnswers[cell].formUnion(offered)
+			func offer(_ offered: TypeFactsPinnedReads, to cell: Int) {
+				guard !pinnedReads[cell].isSuperset(of: offered) else { return }
+				pinnedReads[cell].formUnion(offered)
 				if !isQueued[cell] {
 					isQueued[cell] = true
 					changed.append(Int32(cell))
 				}
 			}
-			if input.hasRoot {
-				for cell in Int(readOffsets[0])..<Int(readOffsets[1]) where input.cellReadsOnlyIfAvailable[cell] {
-					offer(.mockRootValue, to: cell)
-				}
-			}
 			forEachCall { caller, callee, _, sources, _, firstSource in
-				for (read, source) in sources.enumerated() {
+				for (read, source) in sources.enumerated() where firstSource >= 0 {
+					let pin = pin(firstSource + read)
+					guard pin != .unpinnable else { continue }
 					let cell = Int(readOffsets[callee]) + read
-					guard input.cellReadsOnlyIfAvailable[cell] else { continue }
-					let callerIsRoot = input.hasRoot && caller == 0
-					switch Self.callAnswer(of: source, callerIsRoot: callerIsRoot, pin: firstSource >= 0 ? pin(firstSource + read) : .unpinnable) {
-					case .nilValue:
-						offer(.nilValue, to: cell)
-					case .mockRootValue:
-						offer(.mockRootValue, to: cell)
-					case .declaration:
-						offer(.declaration, to: cell)
-					case .callersOwn:
+					switch source.kind {
+					case .none:
+						offer(input.hasRoot && caller == 0 && pin == .pinnable ? .mockRootValue : .nilValue, to: cell)
+					case .bound:
+						offer(.otherValue, to: cell)
+					case .passedThrough:
 						break
 					}
 				}
@@ -169,7 +160,7 @@ struct TypeFactsOutcomes: Sendable {
 			while let cell = changed.popLast().map(Int.init) {
 				isQueued[cell] = false
 				for index in Int(dependentOffsets[cell])..<Int(dependentOffsets[cell + 1]) {
-					offer(dependentIsPinned[index] ? callAnswers[cell].pinned : callAnswers[cell], to: Int(dependents[index]))
+					offer(dependentIsPinned[index] ? pinnedReads[cell].pinned : pinnedReads[cell], to: Int(dependents[index]))
 				}
 			}
 		}
@@ -178,13 +169,11 @@ struct TypeFactsOutcomes: Sendable {
 		forms = cells.outcomes.map(\.form)
 		declarations = cells.outcomes.map(\.declaration)
 		boundBefore = cells.outcomes.map(\.boundBefore)
-		self.callAnswers = callAnswers
-		cellReadsOnlyIfAvailable = input.cellReadsOnlyIfAvailable
-		hasRoot = input.hasRoot
-		let keepsSourcePins = input.sourcePins.contains { $0 != .unpinnable }
-		sourcePins = keepsSourcePins ? input.sourcePins : []
-		pinnedCallOffsets = keepsSourcePins ? callOffsets : []
-		pinnedSourceOffsets = keepsSourcePins ? sourceOffsets : []
+		self.pinnedReads = pinnedReads
+		let pinsAnySource = input.sourcePins.contains(.pinned)
+		sourceIsPinned = pinsAnySource ? input.sourcePins.map { $0 == .pinned } : []
+		pinnedCallOffsets = pinsAnySource ? callOffsets : []
+		pinnedSourceOffsets = pinsAnySource ? sourceOffsets : []
 		joins = cells.joins
 	}
 
@@ -204,10 +193,8 @@ struct TypeFactsOutcomes: Sendable {
 			edgeOffset: (_ declaration: Int) -> Int,
 			hasRoot: Bool = true,
 			sourcePin: ((_ variant: Int, _ edgeIndex: Int, _ position: Int) -> SourcePin)? = nil,
-			readsOnlyIfAvailable: ((_ variant: Int, _ position: Int) -> Bool)? = nil,
 		) {
 			self.hasRoot = hasRoot
-			cellReadsOnlyIfAvailable = []
 			readOffsets = [0]
 			cellRules = []
 			families = []
@@ -222,9 +209,6 @@ struct TypeFactsOutcomes: Sendable {
 			for variant in 0..<variants.count {
 				for position in 0..<variants.keys(of: variant).count {
 					cellRules.append(cellRule(variant, position))
-					if let readsOnlyIfAvailable {
-						cellReadsOnlyIfAvailable.append(readsOnlyIfAvailable(variant, position))
-					}
 				}
 				readOffsets.append(Int32(cellRules.count))
 				families.append(variants.family(of: variant))
@@ -272,7 +256,6 @@ struct TypeFactsOutcomes: Sendable {
 			self.sources = sources
 			self.sourceIsBeingBuilt = sourceIsBeingBuilt
 			sourcePins = []
-			cellReadsOnlyIfAvailable = []
 			self.rootSources = rootSources
 		}
 
@@ -323,10 +306,6 @@ struct TypeFactsOutcomes: Sendable {
 		/// Per source, what the mock root's pins make of it (`TypeFactsMockRootPins`); empty where nothing is pinnable. Only a
 		/// mock root's world built from its root has pins.
 		var sourcePins: [SourcePin]
-		/// Per (variant, read), whether the read is one only if available whose answer each call hands apart
-		/// (`TypeFactsCallAnswer`); empty where the world answers no call, as for any world but a mock root's built from its
-		/// root.
-		var cellReadsOnlyIfAvailable: [Bool]
 
 		/// What the mock root's pins make of a source.
 		enum SourcePin: UInt8, Sendable {
@@ -385,50 +364,18 @@ struct TypeFactsOutcomes: Sendable {
 		boundBefore[Int(readOffsets[Int(variant)])..<Int(readOffsets[Int(variant) + 1])]
 	}
 
-	/// What the calls into `variant` hand its read at `position`, over every call (`TypeFactsCallAnswer`): empty for a read
-	/// that is not only if available, or of a world that answers no call.
-	func callAnswers(of variant: Int32, at position: Int) -> TypeFactsCallAnswers {
-		callAnswers.isEmpty ? [] : callAnswers[Int(readOffsets[Int(variant)]) + position]
-	}
-
-	/// What `variant`'s call at `edgeIndex`, whose source for the callee's read at `position` is `source`, hands that read
-	/// (`TypeFactsCallAnswer`); `nilValue` where the read is not only if available, or the world answers no call, as the
-	/// outcomes answer none.
-	func callAnswer(ofCall edgeIndex: Int, of variant: Int32, calling callee: Int32, at position: Int, source: AnswerSource) -> TypeFactsCallAnswer {
-		let cell = Int(readOffsets[Int(callee)]) + position
-		guard !cellReadsOnlyIfAvailable.isEmpty, cellReadsOnlyIfAvailable[cell] else {
-			return source.kind == .bound ? .declaration(source.payload) : .nilValue
-		}
-		return Self.callAnswer(of: source, callerIsRoot: hasRoot && variant == 0, pin: sourcePin(ofCall: edgeIndex, of: variant, at: position))
-	}
-
-	/// What a call hands a read only if available from `source`, made by the root's body where `callerIsRoot`, with the mock
-	/// root's pin of the source applied: the one rule the fold and `callAnswer(ofCall:of:calling:at:source:)` share.
-	private static func callAnswer(of source: AnswerSource, callerIsRoot: Bool, pin: Input.SourcePin) -> TypeFactsCallAnswer {
-		switch source.kind {
-		case .none:
-			callerIsRoot && pin != .pinned ? .mockRootValue : .nilValue
-		case .bound:
-			.declaration(source.payload)
-		case .passedThrough:
-			// A pinned pass-through hands `nil` whatever the caller holds: the mock root's value is `nil` beneath the pin, and a
-			// caller holding a declaration's value there is the hidden-chain error (above).
-			pin == .pinned ? .nilValue : .callersOwn(position: source.payload)
-		}
+	/// What reaches `variant`'s read at `position` where the mock root's pins can pin it, over every call into the variant:
+	/// empty for a read no pin reaches.
+	func pinnedReads(of variant: Int32, at position: Int) -> TypeFactsPinnedReads {
+		pinnedReads.isEmpty ? [] : pinnedReads[Int(readOffsets[Int(variant)]) + position]
 	}
 
 	/// Whether the source of `variant`'s call at `edgeIndex` for the callee's read at `position` is pinned: where the
 	/// caller's answer is the mock root's binding, the callee is passed `nil` there.
 	func sourceIsPinned(ofCall edgeIndex: Int, of variant: Int32, at position: Int) -> Bool {
-		sourcePin(ofCall: edgeIndex, of: variant, at: position) == .pinned
-	}
-
-	/// What the mock root's pins make of the source of `variant`'s call at `edgeIndex` for the callee's read at
-	/// `position` (`Input.sourcePins`): `unpinnable` where no source of the world can be pinned.
-	func sourcePin(ofCall edgeIndex: Int, of variant: Int32, at position: Int) -> Input.SourcePin {
-		guard !sourcePins.isEmpty else { return .unpinnable }
+		guard !sourceIsPinned.isEmpty else { return false }
 		let call = Int(pinnedCallOffsets[Int(variant)]) + edgeIndex
-		return sourcePins[Int(pinnedSourceOffsets[call]) + position]
+		return sourceIsPinned[Int(pinnedSourceOffsets[call]) + position]
 	}
 
 	/// How many joins the fold made: one per constant source and at most two per passed-through source, which the tests
@@ -439,16 +386,11 @@ struct TypeFactsOutcomes: Sendable {
 	private let forms: [TypeFactsOutcome]
 	private let declarations: [Int32]
 	private let boundBefore: [Int32]
-	/// Per cell, what the calls into it hand it (`callAnswers(of:at:)`), and whether its read is one only if available;
-	/// both empty for a world that answers no call. One byte each per cell of a mock root's world, held as long as the world.
-	private let callAnswers: [TypeFactsCallAnswers]
-	private let cellReadsOnlyIfAvailable: [Bool]
-	/// Whether variant 0 is the root's (`Input.hasRoot`).
-	private let hasRoot: Bool
-	/// Per source, what the mock root's pins make of it (`Input.sourcePins`), with the offsets of each variant's calls and
-	/// each call's sources that find it; all empty where no source can be pinned. One byte per source of a mock root's
-	/// world, held as long as the world.
-	private let sourcePins: [Input.SourcePin]
+	/// Per cell, what reaches it where a pin can (`pinnedReads(of:at:)`); empty where nothing is pinnable.
+	private let pinnedReads: [TypeFactsPinnedReads]
+	/// Per source, whether it is pinned (`Input.sourceIsPinned`), with the offsets of each variant's calls and each call's
+	/// sources that find it; all empty where none is.
+	private let sourceIsPinned: [Bool]
 	private let pinnedCallOffsets: [Int32]
 	private let pinnedSourceOffsets: [Int32]
 
@@ -552,10 +494,8 @@ struct TypeFactsOutcomes: Sendable {
 		self.forms = forms
 		self.declarations = declarations
 		self.boundBefore = boundBefore
-		callAnswers = []
-		cellReadsOnlyIfAvailable = []
-		hasRoot = true
-		sourcePins = []
+		pinnedReads = []
+		sourceIsPinned = []
 		pinnedCallOffsets = []
 		pinnedSourceOffsets = []
 		self.joins = joins
@@ -663,35 +603,18 @@ struct TypeFactsOutcomes: Sendable {
 	}
 }
 
-/// What one call hands its callee's read (`TypeFactsWorld.callAnswer(ofCall:of:at:)`): the per-call fact a variant's
-/// function reads where its calls answer a read only if available apart. A cell whose calls hand more than one answer
-/// takes the read as one optional parameter, which each call passes as its own answer spells it; a cell whose calls hand
-/// one answer keeps its outcome.
-enum TypeFactsCallAnswer: Hashable, Sendable {
-	/// No declaration answers the read at the call: nothing above binds it, a later child hides it, or a required receive
-	/// of the caller's type pins the mock root's value (`TypeFactsOutcomes.Input.SourcePin.pinned`). The call passes `nil`.
-	case nilValue
-	/// The mock root's own value of a read its pins can pin, which the root's body hands a call no pin reaches.
-	case mockRootValue
-	/// The declaration the caller binds at the call's edge.
-	case declaration(DeclarationID)
-	/// The caller's own answer to its read at `position`: what the caller's body has of the label, its parameter where
-	/// the caller's calls answer apart.
-	case callersOwn(position: Int32)
-}
-
-/// What the calls into a read only if available hand it (`TypeFactsOutcomes.callAnswers(of:at:)`): the mock root's own
-/// value, `nil`, a declaration's value, or several. Where it holds more than one, the variant takes the read as one optional
-/// parameter, which each call passes as its own answer spells it.
-struct TypeFactsCallAnswers: OptionSet, Hashable, Sendable {
+/// What reaches a read only if available that the mock root's pins can pin (`TypeFactsOutcomes.pinnedReads(of:at:)`): the
+/// mock root's own value, `nil`, another declaration's value, or several. Where it holds the mock root's value and `nil`,
+/// the variant takes the read as one optional parameter, which each call passes as its source says.
+struct TypeFactsPinnedReads: OptionSet, Hashable, Sendable {
 	let rawValue: UInt8
 
-	static let mockRootValue = TypeFactsCallAnswers(rawValue: 1 << 0)
-	static let nilValue = TypeFactsCallAnswers(rawValue: 1 << 1)
-	static let declaration = TypeFactsCallAnswers(rawValue: 1 << 2)
+	static let mockRootValue = TypeFactsPinnedReads(rawValue: 1 << 0)
+	static let nilValue = TypeFactsPinnedReads(rawValue: 1 << 1)
+	static let otherValue = TypeFactsPinnedReads(rawValue: 1 << 2)
 
 	/// What a pinned source hands on of these: the mock root's value is `nil` beneath the pin.
-	var pinned: TypeFactsCallAnswers {
+	var pinned: TypeFactsPinnedReads {
 		contains(.mockRootValue) ? subtracting(.mockRootValue).union(.nilValue) : self
 	}
 }

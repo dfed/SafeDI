@@ -262,12 +262,9 @@ protocol TypeFactsWorld: TypeFactsRecordReads, NodeRecordVariantCount {
 	/// receive of the variant's type: the callee is passed `nil` where the variant's answer is the mock root's binding
 	/// (`TypeFactsOutcomes.Input.sourceIsPinned`).
 	func sourceIsPinned(ofCall edgeIndex: Int, of variant: VariantID, at position: Int) -> Bool
-	/// What the calls into the variant hand its read at `position`, over every call into it
-	/// (`TypeFactsOutcomes.callAnswers(of:at:)`).
-	func callAnswers(of variant: VariantID, at position: Int) -> TypeFactsCallAnswers
-	/// What the variant's call at `edgeIndex` hands the callee's read at `position` (`TypeFactsCallAnswer`): its source,
-	/// with the mock root's pins applied.
-	func callAnswer(ofCall edgeIndex: Int, of variant: VariantID, at position: Int) -> TypeFactsCallAnswer
+	/// What reaches the variant's read at `position` where the mock root's pins can pin it, over every call into it
+	/// (`TypeFactsOutcomes.pinnedReads(of:at:)`).
+	func pinnedReads(of variant: VariantID, at position: Int) -> TypeFactsPinnedReads
 	/// The `PropertyID.raw` of the property the declaration is built as, -1 for the root.
 	func propertyID(of declaration: DeclarationID) -> Int32
 	func builtType(of declaration: DeclarationID) -> TypeID
@@ -590,14 +587,8 @@ extension TypeFactsGraph: TypeFactsWorld {
 		outcomes.sourceIsPinned(ofCall: edgeIndex, of: variant, at: position)
 	}
 
-	func callAnswers(of variant: VariantID, at position: Int) -> TypeFactsCallAnswers {
-		outcomes.callAnswers(of: variant, at: position)
-	}
-
-	func callAnswer(ofCall edgeIndex: Int, of variant: VariantID, at position: Int) -> TypeFactsCallAnswer {
-		let source = sources(ofCall: edgeIndex, of: variant)
-		let calls = calls(of: variant)
-		return outcomes.callAnswer(ofCall: edgeIndex, of: variant, calling: calls[calls.startIndex + edgeIndex], at: position, source: source[source.startIndex + position])
+	func pinnedReads(of variant: VariantID, at position: Int) -> TypeFactsPinnedReads {
+		outcomes.pinnedReads(of: variant, at: position)
 	}
 
 	var rootReadArrivals: TypeFactsArrivals {

@@ -83,11 +83,8 @@ extension TypeKeyLayout {
 					let keysByKind = closed.keysByKind
 					var outerView = [String: KeyedDeclaration]()
 					var resolvedOuterView = [String: PathValue]()
-					if !built.labelsCallPassesNil.isEmpty {
-						labelsPassedNilByCall[[body, position]] = built.labelsCallPassesNil
-					}
 					for label in labels {
-						let resolved = built.labelsCallPassesNil.contains(label) ? PathValue.none : lookUp(label, inBody: body, before: position)
+						let resolved = lookUp(label, inBody: body, before: position)
 						resolvedOuterView[label] = resolved
 						outerView[label] = keyed(resolved, label: label, byKind: keysByKind)
 					}
