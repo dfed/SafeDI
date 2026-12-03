@@ -46,7 +46,7 @@ struct SafeDIToolNodeRecordsMockDrawnRenameValueTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsTheWalksText_whenDrawnScreensCyclePlaceIsEnteredByCallsThatMayAnswerTheRenameApart() async throws {
+	mutating func mock_laysOutTheWalksText_whenDrawnScreensCyclePlaceIsEnteredByCallsThatMayAnswerTheRenameApart() async throws {
 		// Seed 94 draws `Screen0`, whose mock builds `Screen3` beneath `Screen2`, which binds `renamedService`.
 		var files = [String: String]()
 		for (index, content) in SafeDIToolReceivedPropertiesByComponentTests.screensWithOnlyIfAvailableAliases(seed: 94).enumerated() {
@@ -68,7 +68,8 @@ struct SafeDIToolNodeRecordsMockDrawnRenameValueTests: ~Copyable {
 		for await report in stream where report.root == "Screen0" {
 			screenReports.append(report)
 		}
-		#expect(screenReports.map(\.refusal) == ["onlyIfAvailableAnsweredApart"])
+		// The cycle's shared place takes each call's answer as its parameter, so the records lay the root out with the walk's text.
+		#expect(screenReports.map(\.isLaidOutFromNodeRecords) == [true])
 		let generatedFiles = try #require(output.generatedFiles)
 		let walkGeneratedFiles = try #require(walkOutput.generatedFiles)
 		#expect(generatedFiles["F0+SafeDIMock.swift"] == walkGeneratedFiles["F0+SafeDIMock.swift"])

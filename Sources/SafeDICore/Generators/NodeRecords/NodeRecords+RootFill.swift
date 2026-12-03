@@ -226,7 +226,8 @@ struct FillFacts: Sendable {
 	}
 
 	/// The number of variants of each declaration of `world`.
-	static func routeCounts(in world: TypeFactsGraph) -> [Int] {
+	static func routeCounts(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount) -> [Int] {
+		GenerationWork.record(world.variantCount, by: .countingRoutesOfDeclarations)
 		var counts = [Int](repeating: 0, count: world.declarationCount)
 		for variant in 0..<Int32(world.variantCount) {
 			counts[Int(world.declaration(of: variant))] += 1
@@ -556,6 +557,7 @@ struct FillCallerSources {
 	///   a read that reaches the root, as the seam's generated initializer binds each parameter in its body; `nil` for any
 	///   other root.
 	init(world: TypeFactsGraph, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree? = nil) {
+		GenerationWork.record(world.variantCount, by: .findingCallersOfVariants)
 		self.world = world
 		var callerByVariant = [(caller: VariantID, edge: Int)?](repeating: nil, count: world.variantCount)
 		for caller in 0..<Int32(world.variantCount) {
@@ -874,7 +876,7 @@ extension NodeRecords {
 		// A mock root's world builds every seam inline, so it holds no seam call to fill (`seamCallClaim(of:in:)`), and its nodes
 		// are the mock writer's alone (`claim(of:in:)`): the same check guards both seam call claims.
 		guard !world.isMockWorld, world.construction(of: declaration) == .seamCall, fillsAPlace(declaration, in: world) else { return nil }
-		let routeCount = (0..<Int32(world.variantCount)).count(where: { world.declaration(of: $0) == declaration })
+		let routeCount = filledCalls.routeCount(of: declaration, in: world)
 		// A call held in a wrapper, erased or not, or in a `@Sendable` function is bound as a built place of its form is, which
 		// discharges what each claim of its form does: the three claim apart kinds of wrapper today, and their union stays
 		// right where a form is claimed by more than one.
@@ -891,7 +893,7 @@ extension NodeRecords {
 	/// Why node records leave `declaration`, a filled seam call, to the tree: what `FillFacts.refusal(ofCall:in:routeCount:)`
 	/// says, else `fill` until a test turns on records of filled calls (`NodeRecordsObservation.recordsFilledCalls`), and then
 	/// why the call's records do not assemble.
-	private static func fillRefusals(ofCall declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordWholeWorldFacts, routeCount: Int, filledCalls: inout FilledCallRecordsMemo) -> [NodeRecordRefusal] {
+	private static func fillRefusals(ofCall declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount & NodeRecordWholeWorldFacts, routeCount: Int, filledCalls: inout FilledCallRecordsMemo) -> [NodeRecordRefusal] {
 		if let refusal = FillFacts.refusal(ofCall: declaration, in: world, routeCount: routeCount, filledCalls: &filledCalls) {
 			[refusal]
 		} else if NodeRecordsObservation.recordsFilledCalls {
@@ -899,29 +901,12 @@ extension NodeRecords {
 			case let .success(records):
 				// A fill of an instantiator whose inner seams it calls with the forwarded value binds them first, which no record
 				// spells yet.
-				// Nor does one hand a builder no fill reaches the levels built from a builder that returns `nil` (`LevelsWithoutScope`).
-				records.fills.contains(where: \.signature.callsInnerScopesWithForwardedValue) || passesNilLevels(declaration, in: world) ? [.fill] : []
+				records.fills.contains(where: \.signature.callsInnerScopesWithForwardedValue) ? [.fill] : []
 			case let .failure(refusal):
 				[refusal]
 			}
 		} else {
 			[.fill]
-		}
-	}
-
-	/// Whether `call`, a seam call that fills a place, passes a builder that reaches no place it fills and builds a value only
-	/// if available, which the tree hands the levels built from a builder that returns `nil`
-	/// (`ScopeGenerator.LevelsWithoutScope`, `Scope`'s `builderCallArguments(fillNames:)`).
-	static func passesNilLevels(_ call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordRouteFacts & NodeRecordFillFacts) -> Bool {
-		let scope = world.scope(of: call)
-		guard let calledBuilders = scope.calledBuilders else { return false }
-		var filledSites = Set<SeamSignature.Hole.Site>()
-		for case let .fill(hole, _, _) in scope.holeArguments {
-			filledSites.insert(hole.site)
-		}
-		let filledSiteNumbers = calledBuilders.siteNumbers(of: filledSites)
-		return calledBuilders.builders.contains { builder in
-			builder.enumKey.holeType.builtType.isOptional && !calledBuilders.reaches(anyOf: filledSiteNumbers, from: builder.enumKey, onRoutesOf: nil)
 		}
 	}
 

@@ -370,6 +370,42 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		#expect(workPerCall.allSatisfy { $0 <= workPerCall[0] * 1.1 }, "work per call at 10, 20 and 40 calls: \(workPerCall)")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_findsCallersRoutesAndFirstVariantsInWorkLinearInTheSeamCalls_whenRootMakesManyFilledCalls() async throws {
+		// `Root` makes n calls of the seam `S`, each filling its place `api`. A world maps its variants to their callers,
+		// counts the routes to its declarations and finds each declaration's first variant once for all of its filled calls,
+		// so each step's work per call stays the same from 10 calls to 20 and 40. Made for each call, each grew with the
+		// calls times the variants.
+		let steps: [GenerationWork.Step] = [.findingCallersOfVariants, .countingRoutesOfDeclarations, .findingFirstVariantsOfDeclarations]
+		var workPerCallByStep = [GenerationWork.Step: [Double]]()
+		for callCount in [10, 20, 40] {
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			var filesMade = [URL]()
+			_ = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+				try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
+					try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+						try await executeSafeDIToolMultiModuleTest(modules: Self.modulesOfRootMakingFilledCalls(count: callCount), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade)
+					}
+				}
+			}
+			filesToDelete += filesMade
+			continuation.finish()
+			var workByStep = [GenerationWork.Step: Int]()
+			for await counted in stream where steps.contains(counted.step) {
+				workByStep[counted.step, default: 0] += counted.elementCount
+			}
+			for step in steps {
+				workPerCallByStep[step, default: []].append(Double(workByStep[step, default: 0]) / Double(callCount))
+			}
+		}
+		for step in steps {
+			let workPerCall = workPerCallByStep[step, default: []]
+			#expect(workPerCall.count == 3 && workPerCall.allSatisfy { $0 > 0 }, "\(step.rawValue): \(workPerCall)")
+			#expect(workPerCall.allSatisfy { $0 <= workPerCall[0] * 1.1 }, "\(step.rawValue) work per call at 10, 20 and 40 calls: \(workPerCall)")
+		}
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
