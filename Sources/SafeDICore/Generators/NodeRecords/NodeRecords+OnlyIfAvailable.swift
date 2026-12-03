@@ -331,10 +331,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 					calleeLabelsDeclaredOutOfReach.insert(label)
 				}
 				for fill in filledCallRecords?.fills ?? [] where fill.facts.declaration == world.declaration(of: callee) {
-					let hole = fill.facts.hole
-					calleeLabelsDeclaredOutOfReach.formUnion(hole.uncarriedDeclarations.map(\.property.label))
-					calleeLabelsDeclaredOutOfReach.formUnion(hole.cycleReentryDeclarations.map(\.property.label))
-					calleeLabelsDeclaredOutOfReach.formUnion(hole.declarationsHiddenByFields.map(\.property.label))
+					calleeLabelsDeclaredOutOfReach.formUnion(fill.facts.labelsDeclaredOutOfReachAtPlaces)
 				}
 				calleeLabelsDeclaredOutOfReach = calleeLabelsDeclaredOutOfReach.filter { label in !(calleeContext[label] ?? []).contains { $0.state == .available } }
 				if !labelsDeclaredOutOfReachAboveByVariant[Int(callee)].isSuperset(of: calleeLabelsDeclaredOutOfReach) {
