@@ -1027,8 +1027,8 @@ public actor DependencyTreeGenerator {
 				rootScopeGenerators = seamWorldRoots.roots
 			}
 		}
-		// A root planned per type holds no such label (`mayHaveUnpassableCycleLabel(inTreeOf:cache:)`).
-		// A root laid out from its node records has no tree, and no cycle: node records refuse a world with one (`cycle`).
+		// A root planned per type, or laid out from its node records, holds no such label: either keeps its tree where
+		// `mayHaveUnpassableCycleLabel(inTreeOf:cache:)` finds a label that may be.
 		try Self.validateCycleLabelsArePassable(inTreesRootedAt: rootScopeGenerators.compactMap(\.scopeGenerator), besides: inlineForeignSeamUnpassableCycleLabels)
 		// A root laid out from its node records builds no tree.
 		for root in rootScopeGenerators where root.scopeGenerator != nil {
