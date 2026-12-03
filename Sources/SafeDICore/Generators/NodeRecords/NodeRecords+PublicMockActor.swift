@@ -246,7 +246,10 @@ extension NodeRecords {
 			return PublicMockActorLocal(local: PlaceRead(argumentLabel: name, label: name, property: Property(label: name, typeDescription: type), source: .binding(label: name)), value: value)
 		}
 		let builderName = ReservedName.configurationBuilderPropertyName
-		let isConfigured = isOverriddenByConfiguration(declaration, in: world)
+		// A call of another module's public mock reads its member whole, the closure that makes the called mock's overrides
+		// or builds the called type, as the walk's call reads it, and reads no field apart.
+		let isCall = world.construction(of: declaration) == .publicMockCall
+		let isConfigured = !isCall && isOverriddenByConfiguration(declaration, in: world)
 		// The builder of a node's configuration, or the closure that overrides it, each `@Sendable`, as a configuration built
 		// for an actor's argument holds it (`publicMockChildMembers(of:requiresSendable:childrenAreBuiltForActorArgument:in:)`):
 		// a function beneath a body other than the root's is handed the local, as a parameter of this type.
@@ -264,7 +267,7 @@ extension NodeRecords {
 			type: .unknown(text: "(\(isBuilderSendable ? "@Sendable " : "")(\(builderParameters.spelled)) -> \(returnType))?"),
 			value: isConfigured ? .member(builderName, of: configurationValue) : configurationValue,
 		)
-		let fields = mockConfigurationFieldArguments(of: declaration, in: world).map { _, argument in
+		let fields: [PublicMockActorLocal] = isCall ? [] : mockConfigurationFieldArguments(of: declaration, in: world).map { _, argument in
 			let declared = argument.typeDescription.strippingEscaping
 			let type: TypeDescription = if isInternalMock, mockConfigurationStoresAsClosure(argument, storesFieldsAsClosures: storesFieldsAsClosures) {
 				MockLowering.closureTaken(forAutoclosureReturning: declared.autoclosureValueType ?? declared, isSendable: storesFieldsAsClosures || MockLowering.isSendableAutoclosure(declared))

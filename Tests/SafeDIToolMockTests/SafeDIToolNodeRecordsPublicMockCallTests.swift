@@ -7106,7 +7106,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenPublicMocksSendableFunctionBuildsCallOfAnotherModulesPublicMock() async throws {
 		let modules = [
-			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: Self.sendableValueFeed),
+			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: Self.sendableFunctionCallFeed),
 			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: Self.sendableFunctionCallApp, dependencies: ["Feed"]),
 		]
 		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete) }
@@ -7845,6 +7845,42 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		""",
 	]
+
+	/// `sendableValueFeed` with a default-valued argument on `Screen`'s initializer, which its configuration holds as a field
+	/// beside its builder: a call of its public mock reads its member whole all the same.
+	private static let sendableFunctionCallFeed: [String: String] = sendableValueFeed.merging([
+		"Screen.swift": """
+		import SafeDI
+
+		@Instantiable
+		public final class Session: Instantiable, Marked, @unchecked Sendable {
+		    public init() {}
+
+		    public var marker = "built"
+		}
+
+		@Instantiable
+		public final class Analytics: Instantiable, Marked, @unchecked Sendable {
+		    public init() {}
+
+		    public var marker = "built"
+		}
+
+		@Instantiable(generateMock: .public)
+		public final class Screen: Instantiable, Marked, @unchecked Sendable {
+		    init(session: Session, analytics: Analytics, retries: Int = 3) {
+		        self.session = session
+		        self.analytics = analytics
+		        self.retries = retries
+		    }
+
+		    @Received let session: Session
+		    @Instantiated let analytics: Analytics
+		    let retries: Int
+		    public var marker = "built"
+		}
+		""",
+	]) { _, replacement in replacement }
 
 	/// `App`'s `Holder`, whose public mock builds `Middle` in a `@Sendable` function, and `Middle`, which builds `Session` and
 	/// a call of `Feed`'s public mock of `Screen`, which receives it.
