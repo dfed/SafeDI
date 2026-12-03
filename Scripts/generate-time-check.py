@@ -6,6 +6,9 @@
                                 [--report-only]
                                 [--base-name NAME]
                                 BASE_TOOL HEAD_TOOL DIRECTORY
+       generate-time-check.py --growth-instructions [--growth NAME,…] [--growth-limit RATIO] [--summary FILE]
+                                [--report-measures]
+                                HEAD_TOOL DIRECTORY
        generate-time-check.py --self-test DIRECTORY
 
 Compares how long two builds of `SafeDITool` take to `generate` synthetic dependency graphs, and exits 1 when
@@ -24,7 +27,12 @@ grows and writes nothing more. With `--report-measures`, which CI passes, every 
 and none fails: wall time, peak memory, `.safedi` size and a growth row's time, memory, size and code. A change that
 moved one was answered by a commit that moved a limit and a run of every check again, which found no defect a reader
 of the figures would not. A shape or a row the head tool cannot generate, or does not finish, fails under each of the
-three. With
+three. `--growth-instructions` counts the instructions HEAD_TOOL executes generating each growth row at its two
+numbers of layers (callgrind, so `valgrind` and a C compiler must be installed), and finds a row over its limit when
+the larger graph took the row's "instructions" limit times the smaller's, else its "time" limit, else
+`--growth-limit`: one tool's count on one graph is the same on every run to within a thousandth, so a row's count shows
+work that grows and writes nothing more where its wall time shows noise. Such a row exits 1, or is reported under
+`--report-measures`; a row whose instructions could not be counted always exits 1. With
 `--report-only` no finding fails, which is how CI compares the change's tool with the newest release's (`--base-name`
 names that base in the report's first line). CI posts the reports as one comment on the pull request.
 
@@ -389,6 +397,7 @@ import subprocess
 import sys
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 
 NOISE_FLOOR_SECONDS = 0.1
 MEMORY_NOISE_FLOOR_BYTES = 8 * 1024 * 1024
@@ -1476,7 +1485,9 @@ GROWTH_ROWS = {
     # within the default limits (1.84 times the code from three members to five), so the growth is the seam's places:
     # where a builder call closes depends on the set of members above it.
     # The roadmap's row 4 (seams: one stored graph per seam, a passed-up place a reference) removes these limits.
-    "TA-all-to-all-tangle": (lambda members: shape_all_to_all_tangle(members), 4, {"time": 27.0, "memory": 4.7, "size": 47.0, "code": 83.0}),
+    # Instructions: 27.25 times from four members to six where the wall time's limit is 27, and 28.18 with release
+    # 2.4.5's tool, so the row has a limit of its own for them, the maintainer's, just above the release's.
+    "TA-all-to-all-tangle": (lambda members: shape_all_to_all_tangle(members), 4, {"time": 27.0, "memory": 4.7, "size": 47.0, "code": 83.0, "instructions": 28.5}),
     # LS's screens are each built beneath every screen below them, so today's tree of its root grows with every path to
     # each screen (L8 took 15.0 s and 614 MB with 2.4.2); the root is laid out from one function per screen instead.
     "LS-layered-screens-opening-screen-above": (lambda layers: shape_screens_opening_screen_above(layers, width=4), 6, {}),
@@ -1645,12 +1656,12 @@ def plugin_command(tool, name, direct, beneath, sources, output, environment):
     return [tool, inputs, "--swift-manifest", manifest, "--active-compilation-conditions", "DEBUG"] + UNEXPANDED_BUILD_SETTINGS
 
 
-def generate(tool, modules, sources, output, variables={}, time_limit=None, under_plugin=None, views_refer_to_modules=False):
+def generate(tool, modules, sources, output, variables={}, time_limit=None, under_plugin=None, views_refer_to_modules=False, packages={}):
     """Runs `generate` for each module into `output`, with `variables` added to its environment; returns (wall
     seconds, CPU seconds, peak bytes): the times summed over the modules, the peak the largest of the modules'
     processes' maximum resident set sizes. A module's process still running after `time_limit` seconds is killed,
     which fails the run. With `under_plugin`, a module's name, runs `generate` for that module alone, as the SwiftPM
-    plugin runs it."""
+    plugin runs it. `packages` names the package of a module that is not in the one package the others share."""
     os.makedirs(output, exist_ok=True)
     environment = dict(os.environ, TMPDIR=output, **variables)
     direct = {name: dependencies for name, dependencies, _ in modules}
@@ -1664,7 +1675,7 @@ def generate(tool, modules, sources, output, variables={}, time_limit=None, unde
             write(f"{output}/{name}.csv", f"{sources}/{name}/Types.swift\n")
             command = [tool, "generate", f"{output}/{name}.csv", "--combined-output", f"{output}/{name}.generated.swift",
                        "--module-info-output", f"{output}/{name}.safedi", "--active-compilation-conditions", "DEBUG",
-                       "--module-name", name, "--package-name", "GenerateTimeCheck"]
+                       "--module-name", name, "--package-name", packages.get(name, "GenerateTimeCheck")]
             if dependencies:
                 write(f"{output}/{name}.dependencies.csv", "".join(f"{output}/{dependency}.safedi\n" for dependency in dependencies))
                 write(f"{output}/{name}.transitive.csv", "".join(f"{output}/{module}.safedi\n" for module in beneath[name]))
@@ -1909,6 +1920,134 @@ def grow(head_tool, directory, growth_rows, runs, limit, time_limit=GROWTH_TIME_
     return rows, failures
 
 
+# MARK: Counting instructions
+
+
+INSTRUCTIONS_NOISE_FLOOR = 10_000_000
+# A run under callgrind takes some fifty times as long as the run it counts.
+INSTRUCTIONS_TIME_LIMIT_SECONDS = 3600
+# libdispatch waits in `sigsuspend`, which stops valgrind; a tool that loads this before libc sleeps there instead. Its
+# process then never ends by itself, which is why `COUNTER` stops it once callgrind has written its totals.
+SHIM = """#include <signal.h>
+#include <unistd.h>
+int sigsuspend(const sigset_t *mask) { for (;;) sleep(100000); return -1; }
+"""
+# A stand-in for the tool that `generate` runs: `scan` goes to the tool as it is, since no row times it, and every
+# other command runs under `command` (callgrind), which writes one file a run into `directory`.
+COUNTER = """#!/usr/bin/env python3
+import os, subprocess, sys, tempfile, time
+tool, command, directory, shim = {tool!r}, {command!r}, {directory!r}, {shim!r}
+arguments = sys.argv[1:]
+if arguments and arguments[0] == "scan":
+    os.execv(tool, [tool] + arguments)
+os.makedirs(directory, exist_ok=True)
+descriptor, counts = tempfile.mkstemp(prefix="counts.", suffix=".out", dir=directory)
+os.close(descriptor)
+environment = dict(os.environ, LD_PRELOAD=shim) if shim else dict(os.environ)
+with open(counts + ".log", "wb") as log:
+    process = subprocess.Popen(command + ["--callgrind-out-file=" + counts, tool] + arguments, stdout=log, stderr=subprocess.STDOUT, env=environment)
+def counted():
+    with open(counts, "rb") as handle:
+        handle.seek(max(0, os.path.getsize(counts) - 65536))
+        return any(line.startswith(b"totals:") for line in handle.read().splitlines())
+while process.poll() is None and not counted():
+    time.sleep(0.5)
+process.kill()
+process.wait()
+if not counted():
+    with open(counts + ".log", errors="replace") as log:
+        sys.exit("no instruction count was written: " + log.read().strip()[-1500:])
+"""
+
+
+def build_shim(directory):
+    """Compiles `SHIM` into `directory` and returns the library's path."""
+    write(f"{directory}/sigsuspend-shim.c", SHIM)
+    library = f"{directory}/sigsuspend-shim.so"
+    for compiler in ("cc", "clang", "gcc"):
+        try:
+            if subprocess.run([compiler, "-shared", "-fPIC", "-o", library, f"{directory}/sigsuspend-shim.c"], capture_output=True).returncode == 0:
+                return library
+        except OSError:
+            continue
+    raise Failure("no C compiler (cc, clang or gcc) built the shim that lets valgrind run the tool")
+
+
+def count_instructions(head_tool, directory, growth_rows, limit, command=("valgrind", "--tool=callgrind"), shim=None, jobs=None):
+    """Returns (the instruction table's rows, the failures): the instructions `head_tool` executes generating each of
+    `growth_rows` at its two numbers of layers, counted by callgrind, which gives one tool on one graph the same count
+    on every run to within a thousandth, where its wall time moves by a tenth and more. A row's limit is its
+    "instructions" limit, else its "time" limit, else `limit`. The runs are independent and counts do not depend on
+    what else the machine does, so `jobs` of them (default one a core) run at once."""
+    def count(name, depth):
+        build, _, _, timed_module = row_parts(growth_rows[name])
+        modules = build(depth)
+        place = f"{directory}/instructions-{name}/{depth}"
+        for module, _, source in modules:
+            write(f"{place}/sources/{module}/Types.swift", source)
+        counter = f"{place}/counter"
+        write(counter, COUNTER.format(tool=head_tool, command=list(command), directory=f"{place}/counts", shim=shim))
+        os.chmod(counter, 0o755)
+        generate(counter, modules, f"{place}/sources", f"{place}/output", time_limit=INSTRUCTIONS_TIME_LIMIT_SECONDS, under_plugin=timed_module(depth) if timed_module else None)
+        total = 0
+        for file in sorted(os.listdir(f"{place}/counts")):
+            if file.endswith(".out"):
+                with open(f"{place}/counts/{file}", "rb") as handle:
+                    total += sum(int(line.split()[1]) for line in handle.read().splitlines() if line.startswith(b"totals:"))
+        return total
+
+    def counted(name, depth):
+        try:
+            return count(name, depth)
+        except Failure as failure:
+            return failure
+
+    pairs = [(name, depth) for name, row in growth_rows.items() for depth in row_parts(row)[1]]
+    with ThreadPoolExecutor(max_workers=jobs or os.cpu_count() or 1) as pool:
+        counts = dict(zip(pairs, pool.map(lambda pair: counted(*pair), pairs)))
+    rows = []
+    failures = []
+    for name, row in growth_rows.items():
+        _, depths, row_limits, _ = row_parts(row)
+        smaller, larger = counts[(name, depths[0])], counts[(name, depths[1])]
+        refused = [(depth, count) for depth, count in zip(depths, (smaller, larger)) if isinstance(count, Failure)]
+        if refused:
+            rows.append(f"| {name} | {depths[0]} and {depths[1]} | not counted | | | **failed** |")
+            failures.append(f"{name}: the head tool's instructions were not counted at {refused[0][0]} layers: {refused[0][1]}")
+            continue
+        ratio = larger / smaller if smaller else float("inf") if larger else 1.0
+        row_limit = row_limits.get("instructions", row_limits.get("time", limit))
+        over = ratio >= row_limit and larger - smaller > INSTRUCTIONS_NOISE_FLOOR
+        if over:
+            failures.append(Measure(f"{name}: at {depths[1]} layers `generate` executed {ratio:.3f} times the instructions it executed at {depths[0]} layers ({larger} against {smaller}); the limit is {row_limit:g}, and the graph has {depths[1] / depths[0]:.2f} times the layers"))
+        rows.append(f"| {name} | {depths[0]} and {depths[1]} | {smaller} | {larger} | {ratio:.3f} (limit {row_limit:g}) | {'**over the limit**' if over else 'within the limit'} |")
+        print(f"{name}: at {depths[0]} and {depths[1]} layers, instructions {smaller}, {larger}, {ratio:.3f}", flush=True)
+    return rows, failures
+
+
+def report_instructions(rows, failures, summary, reported=lambda failure: False):
+    """Prints the instruction table and its findings, appends them to `summary`, and returns the findings that fail:
+    those `reported` is false of. The others are listed apart, as `report` lists them."""
+    listed = [failure for failure in failures if reported(failure)]
+    failing = [failure for failure in failures if not reported(failure)]
+    lines = [f"**`generate` growth by instructions, head tool: {len(failing)} failure(s){f', {len(listed)} row(s) over the limit reported' if listed else ''}.**", ""] + [f"- {failure}" for failure in failing]
+    if listed:
+        lines += ["", "Over the limit, reported and not failed:", ""] + [f"- {failure}" for failure in listed]
+    lines += ["", "<details><summary>Every row</summary>", "", "The instructions the head tool executes generating each growth row at its two numbers of layers, counted by callgrind: the same on every run to within a thousandth, where a row's wall time moves by a tenth and more.", "",
+              "| Row | Layers | Instructions: fewer layers | More layers | Ratio | Verdict |", "|---|---|---|---|---|---|"] + rows + ["", "</details>"]
+    text = "\n".join(lines) + "\n"
+    print(text)
+    if summary:
+        with open(summary, "a") as handle:
+            handle.write(text)
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        for failure in failing:
+            print(f"::error::{failure.splitlines()[0]}")
+        for failure in listed:
+            print(f"::warning::{failure.splitlines()[0]}")
+    return failing
+
+
 def report(rows, size_rows, failures, runs, limit, memory_limit, size_limit, summary, large_memory_limit=1.1, large_memory_runs=LARGE_MEMORY_RUNS, growth_rows=[], growth_runs=GROWTH_RUNS, growth_limit=2.0, reported=lambda failure: False, base="base"):
     """Prints the tables and the findings, appends them to `summary`, and returns the findings that fail the check:
     those `reported` is false of. The others are listed apart. `base` names the base tool in the headline."""
@@ -1972,6 +2111,24 @@ if under_plugin:
 else:
     open(option("--combined-output"), "w").write("// generated\\n" * factor("code"))
     open(option("--module-info-output"), "w").write("x" * ({module_info_size!r} * factor("size")))
+"""
+
+
+# A stand-in for `valgrind --tool=callgrind`: runs the command after its own options, then writes a total.
+STAND_IN_COUNTER = """#!/usr/bin/env python3
+import subprocess, sys, time
+arguments = sys.argv[1:]
+counts = [argument for argument in arguments if argument.startswith("--callgrind-out-file=")][0].split("=", 1)[1]
+refuses = "--refuse" in arguments
+command = [argument for argument in arguments if not argument.startswith("--callgrind-out-file=") and argument != "--refuse"]
+if refuses or subprocess.run(command).returncode != 0:
+    sys.exit("stand-in counter: the tool failed")
+under_plugin = "--swift-manifest" in command
+types = sum(open(path).read().count("final class ") for path in open(command[1 if under_plugin else 2]).read().replace(",", " ").split())
+if {writes!r}:
+    open(counts, "w").write("events: Ir\\ntotals: " + str(1000000 * types ** {power!r}) + "\\n")
+if {hangs!r}:
+    time.sleep(600)
 """
 
 
@@ -2127,9 +2284,45 @@ def self_test(directory):
             text = handle.read()
         if len(failing) != expected or any(reported(finding) for finding in failing) or not all(line in text for line in lines):
             failures.append(f"report {name}: of two wall times and two other findings it returned {failing} and wrote {text!r}")
+    # Instructions, counted by a stand-in for callgrind that runs the tool, writes the number of types its input
+    # declares to a power as its total, and then, as the tool under the shim does, never ends: the count is read and
+    # the stand-in stopped. A count that grows with the types passes, with their cube fails at the default limit and
+    # passes a row's own, a row's "time" limit stands in for one, and a counter that writes no total fails the row.
+    def counter(name, power, hangs=True, writes=True):
+        path = f"{directory}/tools/{name}"
+        write(path, STAND_IN_COUNTER.format(power=power, hangs=hangs, writes=writes))
+        os.chmod(path, 0o755)
+        return [path]
+
+    def expect_instructions(name, command, expected_failures, expected_row, row_limits={}, under_plugin=False):
+        row = (shape_p, (4, 7), row_limits, lambda layers: "App") if under_plugin else (shape_p, 4, row_limits)
+        rows, found = count_instructions(fast, f"{directory}/{name}", {"P": row}, 2.0, command=command, jobs=2)
+        if len(found) != expected_failures or expected_row not in rows[0]:
+            failures.append(f"{name}: expected {expected_failures} failure(s) and a row with {expected_row!r}, got {found} and {rows}")
+
+    linear, cubic = counter("counts-the-types", 1), counter("counts-their-cube", 3)
+    expect_instructions("instructions-with-the-types", linear, 0, "within the limit")
+    expect_instructions("instructions-with-their-cube", cubic, 1, "**over the limit**")
+    expect_instructions("instructions-within-the-rows-limit", cubic, 0, "(limit 9)", row_limits={"instructions": 9.0, "time": 2.0})
+    expect_instructions("instructions-within-the-rows-time-limit", cubic, 0, "(limit 9)", row_limits={"time": 9.0})
+    expect_instructions("instructions-over-the-rows-limit", cubic, 1, "**over the limit**", row_limits={"instructions": 3.0, "time": 9.0})
+    expect_instructions("instructions-of-a-counter-that-ends", counter("counts-and-ends", 3, hangs=False), 1, "**over the limit**")
+    expect_instructions("instructions-not-counted", counter("counts-nothing", 1, hangs=False, writes=False), 1, "| not counted | | | **failed** |")
+    expect_instructions("instructions-of-a-tool-that-refuses", linear + ["--refuse"], 1, "| not counted | | | **failed** |")
+    expect_instructions("instructions-under-the-plugin", cubic, 1, "| P | 4 and 7 |", under_plugin=True)
+    # A row over its limit is a measure, which `--report-measures` lists apart and does not fail; a row that was not
+    # counted is no measure and fails either way.
+    for name, command, expected_measures in (("instruction-measure", cubic, 1), ("instruction-refusal", linear + ["--refuse"], 0)):
+        rows, found = count_instructions(fast, f"{directory}/{name}", {"P": (shape_p, 4, {})}, 2.0, command=command, jobs=2)
+        write(f"{directory}/{name}.md", "")
+        failing = report_instructions(rows, found, f"{directory}/{name}.md", reported=lambda failure: isinstance(failure, Measure))
+        with open(f"{directory}/{name}.md") as handle:
+            text = handle.read()
+        if sum(isinstance(finding, Measure) for finding in found) != expected_measures or len(failing) != 1 - expected_measures or ("reported and not failed" in text) != bool(expected_measures):
+            failures.append(f"report {name}: of {found} it failed {failing} and wrote {text!r}")
     for row, parts in GROWTH_ROWS.items():
         build, (fewer, more), row_limits, timed_module = row_parts(parts)
-        if not set(row_limits) <= {"time", "memory", "size", "code"}:
+        if not set(row_limits) <= {"time", "memory", "size", "code", "instructions"}:
             failures.append(f"growth row {row} limits {sorted(row_limits)}, which are not all measures")
         for module, dependencies, _ in build(fewer):
             if not all(dependency in [earlier for earlier, _, _ in build(fewer)] for dependency in dependencies):
@@ -2217,6 +2410,7 @@ def main(arguments):
     report_growth_time = False
     report_measures = False
     report_only = False
+    growth_instructions = False
     base_name = "base"
     positional = []
     self_testing = False
@@ -2234,6 +2428,8 @@ def main(arguments):
             report_measures = True
         elif argument == "--report-only":
             report_only = True
+        elif argument == "--growth-instructions":
+            growth_instructions = True
         elif argument in ("--runs", "--large-memory-runs", "--limit", "--memory-limit", "--large-memory-limit", "--size-limit", "--shapes", "--growth", "--growth-runs", "--growth-limit", "--summary", "--base-name") and arguments:
             value = arguments.pop(0)
             if argument == "--runs":
@@ -2264,7 +2460,7 @@ def main(arguments):
             positional.append(argument)
     unknown = [shape for shape in shapes if shape not in SHAPES]
     unknown_growth = [row for row in growth if row not in GROWTH_ROWS]
-    if len(positional) != (1 if self_testing else 3) or unknown or unknown_growth or runs < 1 or growth_runs < 1:
+    if len(positional) != (1 if self_testing else 2 if growth_instructions else 3) or unknown or unknown_growth or runs < 1 or growth_runs < 1:
         print(__doc__.split("\n\n")[0] + (f"\nunknown shape(s): {', '.join(unknown)}; the shapes are {', '.join(SHAPES)}" if unknown else "") + (f"\nunknown growth row(s): {', '.join(unknown_growth)}; the rows are {', '.join(GROWTH_ROWS)}" if unknown_growth else ""), file=sys.stderr)
         return 2
     directory = os.path.abspath(positional[-1])
@@ -2273,6 +2469,14 @@ def main(arguments):
         return 2
     if self_testing:
         return self_test(directory)
+    elif growth_instructions:
+        try:
+            shim = build_shim(directory)
+        except Failure as failure:
+            print(failure, file=sys.stderr)
+            return 2
+        instruction_rows, failures = count_instructions(os.path.abspath(positional[0]), directory, {row: GROWTH_ROWS[row] for row in growth}, growth_limit, shim=shim)
+        return 1 if report_instructions(instruction_rows, failures, summary, reported=lambda failure: report_measures and isinstance(failure, Measure)) else 0
     else:
         # A head tool that is the base tool, byte for byte or by its sources (`--same-sources`, which the caller passes
         # when no file the tool is built from differs between the two commits), has nothing to compare with the base:
