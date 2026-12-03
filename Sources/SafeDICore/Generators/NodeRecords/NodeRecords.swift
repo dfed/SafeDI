@@ -282,10 +282,18 @@ protocol NodeRecordParentFacts {
 	/// ahead of its walk (`NodeRecordWholeWorldFacts.answerOverridesLocalParentChains()`); empty for any world that was
 	/// not, which walks each question's chain itself.
 	var overridesLocalParentChainAnswers: [Bool] { get }
+	/// The node that starts the extraction of a public mock's `@Sendable` function each declaration is built in
+	/// (`NodeRecords.publicMockSendableExtractionStart(of:in:)`), folded with `overridesLocalParentChainAnswers`; empty for
+	/// any world that was not, which starts no such extraction.
+	var publicMockSendableExtractionStarts: [DeclarationID?] { get }
 }
 
 extension NodeRecordParentFacts {
 	var overridesLocalParentChainAnswers: [Bool] {
+		[]
+	}
+
+	var publicMockSendableExtractionStarts: [DeclarationID?] {
 		[]
 	}
 }
@@ -379,8 +387,8 @@ protocol NodeRecordWholeWorldFacts: NodeRecordRootBody, NodeRecordCallSources, N
 	/// The records of `call`, a call of another module's public mock at a mock root's level that fills places of the mock it
 	/// calls (`PublicMockFilledCallRecords`), or why node records leave the call to the walk.
 	func publicMockFilledCallRecords(of call: DeclarationID) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal>
-	/// Folds `overridesLocalParentChainAnswers` for every declaration, once, so that a mock root's walk, which asks it of
-	/// each node, never walks a chain of parents again for each node beneath it.
+	/// Folds `overridesLocalParentChainAnswers` and `publicMockSendableExtractionStarts` for every declaration, once, so
+	/// that a mock root's walk, which asks them of each node, never walks a chain of parents again for each node beneath it.
 	mutating func answerOverridesLocalParentChains()
 }
 
@@ -532,6 +540,7 @@ extension TypeFactsGraph: NodeRecordSources, NodeRecordWholeWorldFacts, NodeReco
 
 	mutating func answerOverridesLocalParentChains() {
 		overridesLocalParentChainAnswers = NodeRecords.overridesLocalParentChainAnswers(in: self)
+		publicMockSendableExtractionStarts = NodeRecords.publicMockSendableExtractionStarts(in: self)
 	}
 
 	private func parentsAcrossSharedGraph(of declaration: DeclarationID) -> MockWorldsSharedGraph.ParentsAcrossSharedGraph? {

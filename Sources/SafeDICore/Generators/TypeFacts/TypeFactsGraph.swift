@@ -246,6 +246,7 @@ struct TypeFactsGraph: Sendable {
 		let frontierRequiredSetsBeneath: [[MockWorldsPinColumns.RequiredSet]]
 		var parentsAcrossSharedGraph: [MockWorldsSharedGraph.ParentsAcrossSharedGraph?] = .init()
 		var overridesLocalParentChainAnswers = [Bool]()
+		var publicMockSendableExtractionStarts = [DeclarationID?]()
 		var variants: TypeFactsVariants
 		var oneFunctionGroups: [[Int]]
 		var variantBuildsInSendableFunction: [Bool]
@@ -785,6 +786,13 @@ struct TypeFactsGraph: Sendable {
 	var overridesLocalParentChainAnswers: [Bool] {
 		get { storage.fields.overridesLocalParentChainAnswers }
 		set { changeFields { $0.overridesLocalParentChainAnswers = newValue } }
+	}
+
+	/// The node that starts the extraction of a public mock's `@Sendable` function each declaration is built in, folded once
+	/// ahead of a walk (`NodeRecordParentFacts.publicMockSendableExtractionStarts`); empty until then.
+	var publicMockSendableExtractionStarts: [DeclarationID?] {
+		get { storage.fields.publicMockSendableExtractionStarts }
+		set { changeFields { $0.publicMockSendableExtractionStarts = newValue } }
 	}
 
 	/// The variants of the world's bodies, answered by what each node binds at its edges (`answers(of:reads:…)`).

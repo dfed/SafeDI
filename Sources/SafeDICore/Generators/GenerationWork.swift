@@ -596,6 +596,9 @@ public struct GenerationWork: Sendable {
 		/// node of a world that answers its nodes ahead of its walk, and once for each ancestor a question walks through on
 		/// any other world.
 		case readingOverridesLocalParentChain
+		/// Folding, for each node of a public mock's world, the node that starts the extraction of the `@Sendable` function it
+		/// is built in (`NodeRecords.publicMockSendableExtractionStarts(in:)`): each node once per world that folds it.
+		case foldingPublicMockSendableExtractionStarts
 	}
 
 	/// The step that did the work.
