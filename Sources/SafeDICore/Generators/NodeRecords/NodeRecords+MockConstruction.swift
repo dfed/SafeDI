@@ -65,10 +65,10 @@ extension NodeRecords {
 		world.edges(from: declaration).contains { isChildWithOverride(kind: world.kind(of: $0), scope: world.scope(of: $0)) }
 	}
 
-	/// Whether a child of `kind`, built for `scope`, has an override of its own: neither a rename nor a property nothing
-	/// fulfills.
+	/// Whether a child of `kind`, built for `scope`, has an override of its own: neither a rename, nor a property nothing
+	/// fulfills, nor a hole, which the mock builds from the builder a parameter of its own hands it.
 	static func isChildWithOverride(kind: TypeFactsKind, scope: ConstructionScope) -> Bool {
-		kind != .alias && !scope.isUnavailableDependency
+		kind != .alias && kind != .hole && !scope.isUnavailableDependency
 	}
 
 	/// Whether `declaration`, a node of a mock root's world, is overridden by its configuration rather than by a closure:
@@ -253,12 +253,14 @@ extension NodeRecords {
 			for ((position, argument), field) in zip(fieldArguments, locals.fields) {
 				record.argumentValues[position] = publicMockSendableFieldValue(of: argument, readFrom: field.local, storesFieldsAsClosures: storesFieldsAsClosures)
 			}
+			// The local holds the configuration's builder, which returns the concrete type, so an erased node wraps its result
+			// in the property's type, as `mockErasedDecoration(of:)` wraps a builder read from the configuration itself.
 			record.alternatives = [ConstructionAlternative(
 				closure: .read(locals.builder.local),
 				bindingName: ReservedName.configurationBuilderPropertyName,
 				requiresAbsent: [],
 				use: .calledWithConstructionArguments,
-				resultWrapper: nil,
+				resultWrapper: isConfigured && record.isErased ? record.property.typeDescription.asInstantiatedTypeSpelledAsDeclared : nil,
 			)]
 			return record
 		}
