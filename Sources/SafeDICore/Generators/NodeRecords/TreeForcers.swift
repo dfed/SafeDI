@@ -81,17 +81,23 @@ public enum TreeReader: String, Hashable, Sendable {
 public struct TreeForcerReport: Sendable {
 	/// Each root's concrete type, and what forced its tree: empty where it built none.
 	public let forcersByRoot: [(root: String, forcers: [TreeForcer])]
+	/// Each mock root the run generates, and whether its body is walked from its tree; `nil` where the run generates no
+	/// mocks.
+	var mockRoots: MockRootReport?
 
 	/// How many roots built a tree. The gate of row 7 is 0.
 	public var forcedRootCount: Int {
 		forcersByRoot.count { !$0.forcers.isEmpty }
 	}
 
-	/// A line per root, `<root>\t<forcers, or none>`, then the count of roots that built a tree.
+	/// A line per root, `<root>\t<forcers, or none>`, then a line per mock root (`MockRootReport.lines`), then the count of
+	/// roots that built a tree, which counts no mock root, then the count of mock roots listed, 0 where the run generates
+	/// none: the line that tells a module with no mock root from a tool that lists none.
 	public var lines: [String] {
-		forcersByRoot.map { root in
+		let mockRootLines = mockRoots?.lines ?? []
+		return forcersByRoot.map { root in
 			"\(root.root)\t\(root.forcers.isEmpty ? "none" : root.forcers.map(\.description).joined(separator: ", "))"
-		} + ["roots that built a tree: \(forcedRootCount) of \(forcersByRoot.count)"]
+		} + mockRootLines + ["roots that built a tree: \(forcedRootCount) of \(forcersByRoot.count)", "mock roots listed: \(mockRootLines.count)"]
 	}
 }
 

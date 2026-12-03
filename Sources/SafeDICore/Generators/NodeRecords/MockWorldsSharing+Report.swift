@@ -246,7 +246,8 @@ extension MockWorldsSharing {
 		if let reason, reason != .reachesSharedVariantThatIsNoRow {
 			return .builtWhole(reason)
 		}
-		guard let builtWhole, let wholeRecords = builtWhole.records else { return .builtWhole(.recordsRefused) }
+		guard let builtWhole else { return .builtWhole(.noWorldBuiltWhole) }
+		guard let wholeRecords = builtWhole.records else { return .builtWhole(.recordsRefused) }
 		// A world the pre-pass decides clean names its root, so its outer declarations are read from its top graph.
 		guard reason == nil, let outerDeclarations = outerDeclarations(ofWorld: index) else { return .builtWhole(reason ?? .rootKeepsTree) }
 		let rowOfVariant = rows.rowOfVariantByWorld[index]
