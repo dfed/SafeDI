@@ -272,7 +272,7 @@ extension DependencyTreeGenerator {
 					// Walked whole, as the scopes are, and uncounted, where a test compares the two.
 					recordValidation.validatedRecords = []
 					try GenerationWork.$observer.withValue(nil) {
-						try Self.validateChildrenDoNotRequireEachOther(inTreesRootedAt: mockRootChildren.map(\.record), rows: rows, validation: &recordValidation)
+						try Self.validateChildrenDoNotRequireEachOther(inTreesRootedAt: mockRootChildren.map(\.record), rows: rows, validation: &recordValidation, countingWorkAs: .validatingMockRootChildrenRequiringEachOther)
 					}
 					records = MockRootPromotionCheckOutcomes.passes
 				} catch {
@@ -284,6 +284,7 @@ extension DependencyTreeGenerator {
 				inTreesRootedAt: mockRootChildren.map(\.record),
 				rows: rows,
 				validation: &childrenRequiringEachOtherValidation,
+				countingWorkAs: .validatingMockRootChildrenRequiringEachOther,
 			)
 		}
 

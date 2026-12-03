@@ -247,6 +247,14 @@ public struct GenerationWork: Sendable {
 		/// (`validateChildrenDoNotRequireEachOther(inTreesRootedAt:rows:validation:)`): each record checked, once per module's
 		/// mock roots while it passes.
 		case validatingMockRootChildrenRequiringEachOther
+		/// Checking that no record of a production root's tree has children that require one another
+		/// (`validateChildrenDoNotRequireEachOther(inTreesRootedAt:rows:validation:countingWorkAs:)`, over the column the freeze
+		/// folds): each record checked, once per module while it passes.
+		case validatingChildrenRequiringEachOther
+		/// Folding, once per frozen production scope map whose trees the walk of every route passed, what the tree of each record
+		/// a production root's tree builds as a child receives from above it (`FrozenReceivedProperties`): each record reached,
+		/// and each record whose received properties are folded.
+		case foldingFrozenReceivedProperties
 		/// Folding whether a mock root's promoted trees may hide a receive (`promotedTreesMayHideReceive`), and what the trees
 		/// of the records it stops at read from above (`ReadsFromAboveFold`): each record the fold reaches, and each record
 		/// whose reads from above are folded, once per module's mock roots.

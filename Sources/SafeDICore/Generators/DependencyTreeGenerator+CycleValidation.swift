@@ -109,7 +109,7 @@ extension DependencyTreeGenerator {
 	static func childrenRequiringEachOther(
 		of record: ScopeRecord,
 		children: [(property: Property, record: ScopeRecord)],
-		rows: some PromotionRows,
+		rows: some ReceivedPropertiesRows,
 	) -> ChildrenRequiringEachOther? {
 		var aliases = [ChildAlias]()
 		for case let .aliased(property, fulfillingProperty, erasedToConcreteExistential, onlyIfAvailable, _) in record.propertiesToGenerate {
@@ -413,13 +413,58 @@ extension DependencyTreeGenerator {
 		}
 	}
 
+	/// `validateChildrenDoNotRequireEachOther(inTreesRootedAt:rows:validation:countingWorkAs:)` of the production trees of
+	/// `rootScopes`, read from their records in `frozenScopeMap` and the received-properties column the freeze folded. Where a
+	/// test compares the two (`ValidationWalkObservation.childrenRequiringEachOtherComparison`), the same check reading the
+	/// scopes, over a copy of `scopesCache` and uncounted, is handed beside it. That Scope reading goes with the tree: the mock
+	/// roots' comparison and the calling mocks' walk of the inline map (`validateCyclesOfCallsWithPlaces`) read it too.
+	static func validateProductionChildrenDoNotRequireEachOther(
+		inTreesRootedAt rootScopes: [Scope],
+		of frozenScopeMap: FrozenScopeMap,
+		rows: FrozenReceivedProperties,
+		scopesCache: ReceivedPropertiesCache,
+	) throws {
+		var validation = ChildrenRequiringEachOtherValidation()
+		let recordsError: DependencyTreeGeneratorError?
+		do {
+			try validateChildrenDoNotRequireEachOther(
+				inTreesRootedAt: rootScopes.compactMap { frozenScopeMap.record(of: $0) },
+				rows: rows,
+				validation: &validation,
+				countingWorkAs: .validatingChildrenRequiringEachOther,
+			)
+			recordsError = nil
+		} catch let error as DependencyTreeGeneratorError {
+			recordsError = error
+		}
+		if let comparison = ValidationWalkObservation.childrenRequiringEachOtherComparison {
+			var cache = scopesCache
+			cache.observer = nil
+			var scopeValidation = ChildrenRequiringEachOtherValidation()
+			let scopesOutcome: String?
+			do {
+				try GenerationWork.$observer.withValue(nil) {
+					try validateChildrenDoNotRequireEachOther(inTreesRootedAt: rootScopes, cache: &cache, validation: &scopeValidation)
+				}
+				scopesOutcome = nil
+			} catch {
+				scopesOutcome = "\(error)"
+			}
+			comparison(ChildrenRequiringEachOtherComparison(readingRecords: recordsError.map { "\($0)" }, readingScopes: scopesOutcome))
+		}
+		if let recordsError {
+			throw recordsError
+		}
+	}
+
 	/// `validateChildrenDoNotRequireEachOther(inTreesRootedAt:cache:validation:)` of the trees of `rootRecords`, as the
 	/// map's records and the facts folded for the map have them, skipping and adding to `validation`'s `validatedRecords`.
-	/// Each record walked counts as a step of validating mock roots' children requiring each other.
+	/// Each record walked counts as a step of `step`: production's, or validating mock roots' children requiring each other.
 	static func validateChildrenDoNotRequireEachOther(
 		inTreesRootedAt rootRecords: [ScopeRecord],
-		rows: some PromotionRows,
+		rows: some ReceivedPropertiesRows,
 		validation: inout ChildrenRequiringEachOtherValidation,
+		countingWorkAs step: GenerationWork.Step,
 	) throws {
 		var treeErrors = [DependencyTreeGeneratorError]()
 		for rootRecord in rootRecords {
@@ -429,7 +474,7 @@ extension DependencyTreeGenerator {
 			do {
 				while let (record, parentIndex) = recordsToValidate.popLast() {
 					guard validation.validatedRecords.insert(ObjectIdentifier(record)).inserted else { continue }
-					GenerationWork.record(1, by: .validatingMockRootChildrenRequiringEachOther)
+					GenerationWork.record(1, by: step)
 					walkedRecords.append((record: record, parentIndex: parentIndex))
 					let walkedRecordIndex = walkedRecords.count - 1
 					let children = rows.instantiatedChildren(of: record)
@@ -554,7 +599,7 @@ extension DependencyTreeGenerator {
 	static func requiredReceiver(
 		of property: Property,
 		inTreeOf record: ScopeRecord,
-		rows: some PromotionRows,
+		rows: some ReceivedPropertiesRows,
 	) -> RequiredReceiver? {
 		requiredReceiver(
 			of: property,

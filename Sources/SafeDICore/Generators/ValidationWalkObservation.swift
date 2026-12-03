@@ -55,6 +55,11 @@ public enum ValidationWalkObservation: Sendable {
 	/// itself answers; the tool never sets it.
 	@TaskLocal public static var receivedCycleFactsComparison: TaskLocalFunction<@Sendable (ReceivedCycleFactsComparison) -> Void>?
 
+	/// Called, when set, once per validation of a module's production trees with what the check of children that require
+	/// one another reported reading the records and the column the freeze folded (`FrozenReceivedProperties`), and what it
+	/// reports reading the scopes; the tool never sets it.
+	@TaskLocal public static var childrenRequiringEachOtherComparison: TaskLocalFunction<@Sendable (ChildrenRequiringEachOtherComparison) -> Void>?
+
 	/// Called, when set, for each record whose tree a mock root's promoted trees reach after a validation passed it, with
 	/// what the fold says the tree reads from above (`DependencyTreeGenerator.ReadsFromAboveFold`) and what a walk of each
 	/// read up the tree finds; the tool never sets it.
@@ -70,6 +75,15 @@ public struct ReadsFromAboveComparison: Sendable {
 	public let folded: [String]
 	/// Each read the walk finds, as `label: forms`, sorted.
 	public let walked: [String]
+}
+
+/// What production's check of children that require one another reported reading the records and the column the freeze
+/// folded, beside what it reports reading the scopes: each the error's text, or `nil` where the trees passed.
+public struct ChildrenRequiringEachOtherComparison: Sendable {
+	/// What the check reading the records reported.
+	public let readingRecords: String?
+	/// What the check reading the scopes reported.
+	public let readingScopes: String?
 }
 
 /// What the fold over the facts of each type answered reading a mock scope map's facts folded once, beside what it answers

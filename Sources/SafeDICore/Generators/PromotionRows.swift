@@ -18,17 +18,26 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-/// What promotion reads of a mock scope map's records, one set of rows per frozen map: the records path of promotion
-/// (`DependencyTreeGenerator.promoteMockRoot(_:rootRecord:rows:)`) reads a mock root's own row, the rows of what it promotes, and
-/// their facts, which are folded once for the map (`PromotionRecordFacts`).
-protocol PromotionRows: Sendable {
-	/// The record the map holds under `type`, with its position in the map's table, which a mock root's record names it by
-	/// (`FrozenScopeMap.freezing(mockRootOf:ownRecord:promoted:)`), or `nil` when it holds none.
-	func record(forType type: TypeDescription) -> (id: ScopeID, record: ScopeRecord)?
+/// What the check of children that require one another reads of a frozen map's records
+/// (`DependencyTreeGenerator.childrenRequiringEachOther(of:children:rows:)`): what each record's tree receives from above it,
+/// what each record declares, and the children it builds. Production validation reads it of the received-properties column
+/// folded at the freeze (`FrozenReceivedProperties`), and a mock root's promotion reads it of its rows (`PromotionRows`).
+protocol ReceivedPropertiesRows: Sendable {
 	/// What the tree of `record` receives from above it.
 	func receivedProperties(of record: ScopeRecord) -> DependencyTreeGenerator.ReceivedProperties
 	/// What `record` declares for the records beneath it.
 	func declarations(of record: ScopeRecord) -> DependencyTreeGenerator.ScopeDeclarations
+	/// Each property `record` instantiates, as it builds it, with the record that builds it, in order.
+	func instantiatedChildren(of record: ScopeRecord) -> [(property: Property, record: ScopeRecord)]
+}
+
+/// What promotion reads of a mock scope map's records, one set of rows per frozen map: the records path of promotion
+/// (`DependencyTreeGenerator.promoteMockRoot(_:rootRecord:rows:)`) reads a mock root's own row, the rows of what it promotes, and
+/// their facts, which are folded once for the map (`PromotionRecordFacts`).
+protocol PromotionRows: ReceivedPropertiesRows {
+	/// The record the map holds under `type`, with its position in the map's table, which a mock root's record names it by
+	/// (`FrozenScopeMap.freezing(mockRootOf:ownRecord:promoted:)`), or `nil` when it holds none.
+	func record(forType type: TypeDescription) -> (id: ScopeID, record: ScopeRecord)?
 	/// Whether a mock can build the received `property` from `record` (`DependencyTreeGenerator.mockCanBuild(_:from:)`).
 	func mockCanBuild(_ property: Property, from record: ScopeRecord) -> Bool
 	/// The concrete type a mock builds `property` from when no record is keyed by its type
@@ -42,8 +51,6 @@ protocol PromotionRows: Sendable {
 	/// The fills the calls of other modules' public mocks in the tree of `record` pass, in the order the same walk meets
 	/// them, each once.
 	func fillsInTreeOrder(of record: ScopeRecord) -> [ScopeRecord]
-	/// Each property `record` instantiates, as it builds it, with the record that builds it, in order.
-	func instantiatedChildren(of record: ScopeRecord) -> [(property: Property, record: ScopeRecord)]
 	/// Each place of `record`'s call, a seam's or another module's public mock's, that a fill fulfills, with the fill's
 	/// record, in order.
 	func holeFills(of record: ScopeRecord) -> [(hole: SeamSignature.Hole, record: ScopeRecord)]

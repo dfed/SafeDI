@@ -974,6 +974,7 @@ public actor DependencyTreeGenerator {
 			// it rejects too.
 			let frozenScopeMap = FrozenScopeMap(freezing: typeDescriptionToScopeMap.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace)
 			GenerationLayerObservation.record(.frozenScopeMap, inRunOf: seams.currentModule.moduleName)
+			let validatedRootScopes = validatedRootInstantiables.sorted().compactMap { typeDescriptionToScopeMap[$0] }
 			var receivedPropertiesCache = ReceivedPropertiesCache()
 			do {
 				try validatePropertiesAreFulfillable(
@@ -983,12 +984,14 @@ public actor DependencyTreeGenerator {
 				)
 				// The walk above does not follow a received `Instantiator` to the scope it builds,
 				// so it misses siblings that capture one another; report them now that it has passed.
-				// A root is enclosed by no scope.
-				var childrenRequiringEachOtherValidation = ChildrenRequiringEachOtherValidation()
-				try Self.validateChildrenDoNotRequireEachOther(
-					inTreesRootedAt: validatedRootInstantiables.sorted().compactMap { typeDescriptionToScopeMap[$0] },
-					cache: &receivedPropertiesCache,
-					validation: &childrenRequiringEachOtherValidation,
+				// A root is enclosed by no scope. What each child's tree receives is folded once from the frozen map, only
+				// for trees that walk passed, so no graph it rejects is folded.
+				let frozenReceivedProperties = FrozenReceivedProperties(folding: frozenScopeMap, childrenInTreesOf: validatedRootScopes, cache: &receivedPropertiesCache)
+				try Self.validateProductionChildrenDoNotRequireEachOther(
+					inTreesRootedAt: validatedRootScopes,
+					of: frozenScopeMap,
+					rows: frozenReceivedProperties,
+					scopesCache: receivedPropertiesCache,
 				)
 			} catch let error as DependencyTreeGeneratorError {
 				// The trees build each foreign seam inline with the fills of its holes, which the seam's module calls
