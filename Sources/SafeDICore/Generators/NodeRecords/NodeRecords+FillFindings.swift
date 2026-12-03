@@ -25,7 +25,7 @@
 enum FillFindingFacts {
 	/// Whether a fill of `facts`, the fills of one call of `world`, reads anything `validateFills` judges: a label the
 	/// place's path declares where the fill cannot read it (`uncarriedDeclarations`, `cycleReentryDeclarations`,
-	/// `declarationsHiddenByFields`), a place whose fills build the seam again (`reenteringCallDeclarations`,
+	/// `declarationsHiddenByFields`, and every route's to the case's places, `FillFacts.labelsDeclaredOutOfReachAtPlaces`), a place whose fills build the seam again (`reenteringCallDeclarations`,
 	/// `reenteringPlaceFields`), a field the root's module may not read, a field that does not give every form the fill's
 	/// tree receives of its label, a lazy wrapper read beside a memo the fill binds of its label, or a label whose
 	/// fields differ in form between the places of one case.
@@ -47,6 +47,9 @@ enum FillFindingFacts {
 				.union(hole.cycleReentryDeclarations.map(\.property.label))
 				.union(hole.declarationsHiddenByFields.map(\.property.label))
 			guard readLabels.isDisjoint(with: unreadableLabels) else { return true }
+			// A label some other place of the case, on some route to it, declares where that place cannot carry it: a type the
+			// seam builds again beneath the type that declares the label, outside the `@Sendable` function that builds it.
+			guard readLabels.isDisjoint(with: fill.labelsDeclaredOutOfReachAtPlaces) else { return true }
 			let caseKey = ScopeGenerator.fillCaseKey(of: hole)
 			// A label the routes to the case's places declare in forms one value cannot carry.
 			guard readLabels.isDisjoint(with: fill.irreconcilableLabels) else { return true }
