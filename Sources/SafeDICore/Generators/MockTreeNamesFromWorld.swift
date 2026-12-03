@@ -60,10 +60,10 @@ enum MockTreeNamesFromWorld {
 	/// Why the world of a mock root cannot answer its tree's names exactly.
 	enum Refusal: String, Sendable {
 		/// A public mock's root, which keeps its tree for its plan and its body, so that no generation path reads its world's
-		/// names yet; the tree names comparison answers it (`answerWithInputs(of:world:spelledAs:declarationVisits:)`). A public mock that
-		/// builds a hole is refused as `callOrPlace`.
+		/// names yet; the tree names comparison answers it (`answerWithInputs(of:world:spelledAs:declarationVisits:)`). A hole's
+		/// site is a place its tree builds nothing beneath (`Children.sites`).
 		case publicMockRoot
-		/// A call of a seam, a call of another module's public mock that passes a builder up, a hole's site, or a fill whose
+		/// A call of a seam, a call of another module's public mock that passes a builder up, or a fill whose
 		/// tree holds a call, a place or a fill of its own: the places and passed-up builders the tree reads from its
 		/// generator, which the world does not hold. A call of another module's public mock that fills every builder it
 		/// takes, each fill's tree building only types, is answered (`filledFamilies`).
@@ -113,7 +113,10 @@ enum MockTreeNamesFromWorld {
 		/// index in the parent's dependencies (`Int.max` for one the mock promotes), then its generation index.
 		var built = [(declaration: DeclarationID, property: Property, declarationIndex: Int, generationIndex: Int32)]()
 		var unavailable = [Property]()
-		/// The labels of every child property, built or bound to `nil`.
+		/// The sites: the properties of holes, which a builder `mock()` takes binds, and of the children bound to `nil`, in
+		/// generation order (`MockTreeNames.rootHoleSiteProperties` at the root). Nothing beneath a hole is built.
+		var sites = [Property]()
+		/// The labels of every child property, built, a hole's site, or bound to `nil`.
 		var labels = Set<String>()
 	}
 
@@ -160,12 +163,12 @@ enum MockTreeNamesFromWorld {
 
 	/// The children `declaration`, whose type declares `dependencies`, builds in `world`, as the tree generates them.
 	private static func children(of declaration: DeclarationID, declaredBy dependencies: [Dependency], in world: TypeFactsGraph) -> Children {
-		var candidates = [(declaration: DeclarationID, property: Property, generationIndex: Int32, isUnavailable: Bool)]()
+		var candidates = [(declaration: DeclarationID, property: Property, generationIndex: Int32, isUnavailable: Bool, isHole: Bool)]()
 		// A fill is no child of the call that passes it: the call is a leaf of the tree's names, and its fills' trees are
 		// read apart (`readsLabelsDeclaredInFills(of:)`).
 		for edge in world.edgeFacts(from: declaration) where !edge.isFill {
 			guard world.kind(of: edge.child) != .alias, let property = world.property(of: edge.child) else { continue }
-			candidates.append((edge.child, property, edge.buildPosition, world.scope(of: edge.child).isUnavailableDependency))
+			candidates.append((edge.child, property, edge.buildPosition, world.scope(of: edge.child).isUnavailableDependency, world.kind(of: edge.child) == .hole))
 		}
 		candidates.sort { $0.generationIndex < $1.generationIndex }
 		var result = Children()
@@ -173,8 +176,11 @@ enum MockTreeNamesFromWorld {
 		// A child that lists a property a sibling before it lists is never built (`orderedPropertiesToGenerate`).
 		for candidate in candidates where listed.insert(candidate.property).inserted {
 			result.labels.insert(candidate.property.label)
-			if candidate.isUnavailable {
+			if candidate.isHole {
+				result.sites.append(candidate.property)
+			} else if candidate.isUnavailable {
 				result.unavailable.append(candidate.property)
+				result.sites.append(candidate.property)
 			} else {
 				result.built.append((
 					declaration: candidate.declaration,
@@ -240,7 +246,7 @@ enum MockTreeNamesFromWorld {
 
 		// The mocked type's own, in its declaration order, which its root's children and their instances cover.
 		let rootChildren = childrenOf(0)
-		var builtAtRoot = Set(rootChildren.unavailable)
+		var builtAtRoot = Set(rootChildren.sites)
 		for child in rootChildren.built {
 			builtAtRoot.insert(child.property)
 			if let instanceProperty = child.property.asLazilyInstantiatedInstanceProperty {
@@ -401,7 +407,7 @@ enum MockTreeNamesFromWorld {
 			builderFunctionNames: builderFunctionNames,
 		)
 		names.unavailableDependencyProperties = unavailableProperties
-		names.rootHoleSiteProperties = rootChildren.unavailable
+		names.rootHoleSiteProperties = rootChildren.sites
 		if !filledCalls.isEmpty {
 			names.namesDeclaredInFills = namesDeclaredInFills
 			// A root whose one filled call the module's roots share holds the lists the driver made for the call.
@@ -526,7 +532,8 @@ enum MockTreeNamesFromWorld {
 				guard readsLabelsDeclaredInFills(of: declaration) else { return .refused(.callOrPlace) }
 			} else {
 				for edge in world.edgeFacts(from: declaration) {
-					guard !edge.isFill, world.kind(of: edge.child) != .hole, !isCall(world.construction(of: edge.child)) || isCallThatBindsNothing(edge.child) || isCallThatFillsEveryBuilder(edge.child) else { return .refused(.callOrPlace) }
+					// A hole's site is a place, a child that builds nothing beneath it (`Children.sites`).
+					guard !edge.isFill, !isCall(world.construction(of: edge.child)) || isCallThatBindsNothing(edge.child) || isCallThatFillsEveryBuilder(edge.child) else { return .refused(.callOrPlace) }
 				}
 			}
 			let declarationChildren = children(of: declaration, declaredBy: dependencies(of: declaration), in: world)
@@ -1061,6 +1068,33 @@ public enum MockTreeNamesObservation {
 		]
 	}
 
+	/// What a public mock's root level holds (`DependencyTreeGenerator.publicMockRootLevel(of:parameters:holeSiteProperties:rootChildProperties:builtInstantiables:context:)`),
+	/// read from the tree's names, `tree`, beside the same read from the world's, `world`, each projected to text: its fields,
+	/// what the root binds only under names apart, and each field's receivers.
+	static func fields(of tree: DependencyTreeGenerator.PublicMockRootLevel, besideThoseOf world: DependencyTreeGenerator.PublicMockRootLevel) -> [MockTreeNamesReport.Field] {
+		func parameters(_ level: DependencyTreeGenerator.PublicMockRootLevel) -> String {
+			level.parameters
+				.map { "\($0.property.asSource) \($0.access)\($0.isOnlyIfAvailable ? " = nil" : "")" }
+				.joined(separator: "; ")
+		}
+		func namesApart(_ level: DependencyTreeGenerator.PublicMockRootLevel) -> String {
+			level.namesApart.labels.sorted().joined(separator: ", ") + " | " + level.namesApart.wrappers.map(\.asSource).sorted().joined(separator: ", ")
+		}
+		func receivers(_ level: DependencyTreeGenerator.PublicMockRootLevel) -> String {
+			level.receiversByField
+				.map { property, receivers in
+					"\(property.asSource): " + receivers.map { "\($0.declaringType.asSource) \($0.property.asSource)" }.joined(separator: ", ")
+				}
+				.sorted()
+				.joined(separator: "; ")
+		}
+		return [
+			MockTreeNamesReport.Field(field: "publicMockRootLevelFields", tree: parameters(tree), world: parameters(world)),
+			MockTreeNamesReport.Field(field: "publicMockRootLevelNamesApart", tree: namesApart(tree), world: namesApart(world)),
+			MockTreeNamesReport.Field(field: "publicMockRootLevelReceivers", tree: receivers(tree), world: receivers(world)),
+		]
+	}
+
 	/// The report of the public mock of `instantiable` that its tree's findings, `treeFindings`, keep from being generated, so
 	/// that it is lowered with no report of its own (`report(of:tree:inputs:childrenInBuildOrder:rootLevelNodes:signature:flatParameterMockDefaults:worldRoot:promotion:publicMockContext:)`),
 	/// beside the findings its world answers with no tree, `worldRoot` its world's root and `received` what its promotion
@@ -1158,6 +1192,24 @@ public enum MockTreeNamesObservation {
 						rootLevelProperties: worldRootLevelProperties,
 						builtInstantiables: worldBuiltFrom,
 						treePropertyNodes: [],
+						context: publicMockContext,
+					),
+				))
+				comparedFields.append(contentsOf: fields(
+					of: DependencyTreeGenerator.publicMockRootLevel(
+						of: instantiable,
+						parameters: treeParameters,
+						holeSiteProperties: Set(tree.names.rootHoleSiteProperties),
+						rootChildProperties: childrenInBuildOrder + tree.names.rootHoleSiteProperties,
+						builtInstantiables: tree.names.propertyNodes.map(\.instantiable),
+						context: publicMockContext,
+					),
+					besideThoseOf: DependencyTreeGenerator.publicMockRootLevel(
+						of: instantiable,
+						parameters: worldParameters,
+						holeSiteProperties: Set(world.names.rootHoleSiteProperties),
+						rootChildProperties: worldChildrenInBuildOrder + world.names.rootHoleSiteProperties,
+						builtInstantiables: worldBuiltFrom,
 						context: publicMockContext,
 					),
 				))
