@@ -149,6 +149,8 @@ indirect enum ConstructionExpression {
 	/// A type spelled with its generic arguments, such as `Instantiator<Owner>`.
 	case typeName(String)
 	case closure(ConstructionClosure)
+	/// A value cast to a type it already has, `(owner as Owner?)`, which declares the value with that type.
+	case cast(ConstructionExpression, type: String)
 }
 
 enum ConstructionStatement {
@@ -175,7 +177,7 @@ enum ConstructionStatement {
 			names.insert(name)
 		case .literal, .typeName:
 			break
-		case let .member(base, _):
+		case let .member(base, _), let .cast(base, _):
 			collectNames(in: base, into: &names)
 		case let .call(callee, arguments):
 			collectNames(in: callee, into: &names)
@@ -374,9 +376,10 @@ struct ConstructionParser {
 		guard var expression = primary() else { return nil }
 		while true {
 			if take(.symbol(".")) || (tokens[safe: position] == .symbol("?") && tokens[safe: position + 1] == .symbol(".")) {
+				// `owner?.member`: the `?` and the `.` after it, where `take` above found no `.`.
 				var optional = false
-				if tokens[safe: position] == .symbol(".") {
-					position += 1
+				if tokens[safe: position] == .symbol("?") {
+					position += 2
 					optional = true
 				}
 				guard case let .word(member) = tokens[safe: position] else { return nil }
@@ -421,7 +424,13 @@ struct ConstructionParser {
 			if take(.symbol(")")) {
 				return .literal("()")
 			}
-			guard let inner = expression(), take(.symbol(")")) else { return nil }
+			guard let inner = expression() else { return nil }
+			// `(owner as Owner?)`: an upcast, never `as?` or `as!`, which could change the value.
+			if take(.word("as")) {
+				guard tokens[safe: position] != .symbol("?"), tokens[safe: position] != .symbol("!"), let type = typeText(until: [")"]), take(.symbol(")")) else { return nil }
+				return .cast(inner, type: type)
+			}
+			guard take(.symbol(")")) else { return nil }
 			return inner
 		case .symbol, .newline:
 			return nil
@@ -853,8 +862,18 @@ enum ConstructionBisimulation {
 				try requireDeclared(closure.freeNames, in: scope)
 				builders.append(Builder(code: .closure(closure), scope: scope))
 				return .builder(builders.count - 1)
-			case let .member(base, member):
+			case let .cast(inner, type):
+				let value = try evaluate(inner, in: scope)
+				declare(value, as: type)
+				return value
+			case let .member(base, writtenMember):
 				let value = try evaluate(base, in: scope)
+				// `owner?.member` reads nothing of `nil` and is `nil`; of any other value, it reads the member as
+				// `owner.member` does.
+				let member = writtenMember.hasPrefix("?") ? String(writtenMember.dropFirst()) : writtenMember
+				if writtenMember.hasPrefix("?"), value == .literal("nil") {
+					return .literal("nil")
+				}
 				if case .symbol = value {
 					return .member(value, member)
 				}
@@ -880,6 +899,20 @@ enum ConstructionBisimulation {
 					}
 				case let .member(base, member):
 					let baseValue = try evaluate(base, in: scope)
+					// An optional's `map`, as in `(owner as Owner?).map { AnyOwner($0) }`: of `nil` it calls nothing and is
+					// `nil`; of any other value, it runs its closure on the value where it is written, as `AnyOwner(owner)`
+					// does. A value either text constructs or reads is not `nil`, and a symbol one text hands a constructor
+					// that takes no optional is not `nil` either.
+					if member == "map", arguments.count == 1, arguments[0].label == nil, case let .closure(closure) = arguments[0].value, closure.arity <= 1 {
+						guard baseValue != .literal("nil") else { return .literal("nil") }
+						try requireDeclared(closure.freeNames, in: scope)
+						let body = newScope(parent: scope)
+						if closure.arity == 1 {
+							body.bindings[closure.parameterNames?.first ?? "$0"] = .value(baseValue)
+						}
+						guard let result = try run(closure.body, in: body, implicitlyReturningLastExpression: true) else { throw Failure() }
+						return result
+					}
 					let values = try arguments.map { try evaluate($0.value, in: scope) }
 					instanceCount += 1
 					record(.callMember(base: baseValue, member: member, labels: labels, arguments: values, instance: instanceCount), in: scope)
@@ -889,7 +922,7 @@ enum ConstructionBisimulation {
 				case let .name(name):
 					guard name.first?.isUppercase == true else { throw Failure() }
 					return try construct(name, arguments: arguments, in: scope)
-				case .literal, .call, .closure:
+				case .literal, .call, .closure, .cast:
 					throw Failure()
 				}
 			}

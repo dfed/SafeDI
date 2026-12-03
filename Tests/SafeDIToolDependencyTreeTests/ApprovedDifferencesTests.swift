@@ -1049,6 +1049,138 @@ struct ApprovedDifferencesTests: ~Copyable {
 		#expect(BuildsAlikeRewrite.rewritten(Self.sharedBuilderRecords(officeAttributes: ""), treeText: Self.sharedBuilderTree) == nil)
 	}
 
+	@Test
+	func rewrite_provesEntry69_whenBothTextsWrapAnOptionalInItsErasedTypeThroughMap() {
+		// An erased rename of an optional, `(t0 as T0?).map { AnyT0($0) }`, which both texts write (base corpus seed 300).
+		#expect(BuildsAlikeRewrite.rewritten(Self.erasedOptionalRenameRecords, treeText: Self.erasedOptionalRenameTree) == Self.erasedOptionalRenameTree)
+	}
+
+	@Test
+	func rewrite_provesEntry69_whenRecordsMapAnOptionalWhereTheTreeWrapsTheValue() {
+		// The records map `t0`, handed to the function, where the tree's copy wraps it: `AnyT0(t0)` (base corpus seed 3553).
+		let treeText = Self.erasedOptionalRenameTree.replacingOccurrences(of: "let anyT0Alias: AnyT0? = (t0 as T0?).map { AnyT0($0) }", with: "let anyT0Alias: AnyT0? = AnyT0(t0)")
+		#expect(treeText != Self.erasedOptionalRenameTree)
+		#expect(BuildsAlikeRewrite.rewritten(Self.erasedOptionalRenameRecords, treeText: treeText) == treeText)
+	}
+
+	@Test
+	func rewrite_returnsNil_whenRecordsMapAnOptionalWhereTheTreeWrapsAnotherValue() {
+		let treeText = Self.erasedOptionalRenameTree.replacingOccurrences(of: "let anyT0Alias: AnyT0? = (t0 as T0?).map { AnyT0($0) }", with: "let anyT0Alias: AnyT0? = AnyT0(T0())")
+		#expect(treeText != Self.erasedOptionalRenameTree)
+		#expect(BuildsAlikeRewrite.rewritten(Self.erasedOptionalRenameRecords, treeText: treeText) == nil)
+	}
+
+	@Test(arguments: [
+		// The records hand the function `nil`, whose map builds nothing, where the tree maps `t0`.
+		("__safeDI_reader(t0: t0)", "__safeDI_reader(t0: nil)"),
+		// The map's closure builds another value.
+		("(t0 as T0?).map { AnyT0($0) }", "(t0 as T0?).map { AnyT0(T0()) }"),
+		// The cast declares the value with another type.
+		("(t0 as T0?).map", "(t0 as Other?).map"),
+	])
+	func rewrite_returnsNil_whenRecordsMapAnOptionalOtherwiseThanTheTree(mutation: (String, String)) {
+		let mutated = Self.erasedOptionalRenameRecords.replacingOccurrences(of: mutation.0, with: mutation.1)
+		#expect(mutated != Self.erasedOptionalRenameRecords)
+		#expect(BuildsAlikeRewrite.rewritten(mutated, treeText: Self.erasedOptionalRenameTree) == nil)
+	}
+
+	@Test
+	func rewrite_returnsNil_whenTextsCastWithAsQuestionMark() {
+		let conditional = Self.erasedOptionalRenameRecords.replacingOccurrences(of: "(t0 as T0?).map", with: "(t0 as? T0).map")
+		#expect(conditional != Self.erasedOptionalRenameRecords)
+		#expect(BuildsAlikeRewrite.rewritten(conditional, treeText: Self.erasedOptionalRenameTree.replacingOccurrences(of: "(t0 as T0?).map", with: "(t0 as? T0).map")) == nil)
+	}
+
+	@Test
+	func rewrite_provesEntry69_whenRecordsReadTheInstanceOfAnOptionalLazilyInstantiatedParameter() {
+		// One function reads `lazyT1?.instance`, handed `nil` and the wrapper, where the tree writes `nil` in one copy and
+		// `lazyT1.instance` in another (base corpus seed 3822).
+		#expect(BuildsAlikeRewrite.rewritten(Self.optionalLazyReadRecords, treeText: Self.optionalLazyReadTree) == Self.optionalLazyReadTree)
+	}
+
+	@Test(arguments: [
+		// The second call hands `nil`, so nothing reads the wrapper's instance.
+		("let t3Again: T3 = __safeDI_t3(lazyT1: lazyT1)", "let t3Again: T3 = __safeDI_t3(lazyT1: nil)"),
+		// The first call hands the wrapper, read where the tree passes `nil`.
+		("let t3: T3 = __safeDI_t3(lazyT1: nil)\n        let lazyT1 = LazilyInstantiated<T1> {\n            T1(t3: t3)\n        }", "let lazyT1 = LazilyInstantiated<T1> {\n            T1(t3: T3(lazyT1: nil))\n        }\n        let t3: T3 = __safeDI_t3(lazyT1: lazyT1)"),
+		// The function reads another member of the wrapper.
+		("T3(lazyT1: lazyT1?.instance)", "T3(lazyT1: lazyT1?.value)"),
+	])
+	func rewrite_returnsNil_whenRecordsReadAnOptionalLazilyInstantiatedOtherwiseThanTheTree(mutation: (String, String)) {
+		let mutated = Self.optionalLazyReadRecords.replacingOccurrences(of: mutation.0, with: mutation.1)
+		#expect(mutated != Self.optionalLazyReadRecords)
+		#expect(BuildsAlikeRewrite.rewritten(mutated, treeText: Self.optionalLazyReadTree) == nil)
+	}
+
+	private static let erasedOptionalRenameRecords = """
+	extension Root {
+	    public convenience init() {
+	        let t0 = T0()
+	        func __safeDI_reader(t0: T0?) -> Reader {
+	            let anyT0Alias: AnyT0? = (t0 as T0?).map { AnyT0($0) } // Declared as Reader.anyT0Alias
+	            return Reader(anyT0Alias: anyT0Alias)
+	        }
+	        let reader: Reader = __safeDI_reader(t0: t0)
+	        let emptyReader: Reader = __safeDI_reader(t0: nil)
+	        self.init(t0: t0, reader: reader, emptyReader: emptyReader)
+	    }
+	}
+	"""
+
+	private static let erasedOptionalRenameTree = """
+	extension Root {
+	    public convenience init() {
+	        let t0 = T0()
+	        func __safeDI_reader() -> Reader {
+	            let anyT0Alias: AnyT0? = (t0 as T0?).map { AnyT0($0) } // Declared as Reader.anyT0Alias
+	            return Reader(anyT0Alias: anyT0Alias)
+	        }
+	        let reader: Reader = __safeDI_reader()
+	        func __safeDI_emptyReader() -> Reader {
+	            let anyT0Alias: AnyT0? = nil // Declared as Reader.anyT0Alias
+	            return Reader(anyT0Alias: anyT0Alias)
+	        }
+	        let emptyReader: Reader = __safeDI_emptyReader()
+	        self.init(t0: t0, reader: reader, emptyReader: emptyReader)
+	    }
+	}
+	"""
+
+	private static let optionalLazyReadRecords = """
+	extension Root {
+	    public convenience init() {
+	        func __safeDI_t3(lazyT1: LazilyInstantiated<T1>?) -> T3 {
+	            T3(lazyT1: lazyT1?.instance)
+	        }
+	        let t3: T3 = __safeDI_t3(lazyT1: nil)
+	        let lazyT1 = LazilyInstantiated<T1> {
+	            T1(t3: t3)
+	        }
+	        let t3Again: T3 = __safeDI_t3(lazyT1: lazyT1)
+	        self.init(t3: t3, lazyT1: lazyT1, t3Again: t3Again)
+	    }
+	}
+	"""
+
+	private static let optionalLazyReadTree = """
+	extension Root {
+	    public convenience init() {
+	        func __safeDI_t3() -> T3 {
+	            T3(lazyT1: nil)
+	        }
+	        let t3: T3 = __safeDI_t3()
+	        let lazyT1 = LazilyInstantiated<T1> {
+	            T1(t3: t3)
+	        }
+	        func __safeDI_t3Again() -> T3 {
+	            T3(lazyT1: lazyT1.instance)
+	        }
+	        let t3Again: T3 = __safeDI_t3Again()
+	        self.init(t3: t3, lazyT1: lazyT1, t3Again: t3Again)
+	    }
+	}
+	"""
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
