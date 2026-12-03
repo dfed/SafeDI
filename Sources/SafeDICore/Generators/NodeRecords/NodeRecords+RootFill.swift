@@ -226,7 +226,8 @@ struct FillFacts: Sendable {
 	}
 
 	/// The number of variants of each declaration of `world`.
-	static func routeCounts(in world: TypeFactsGraph) -> [Int] {
+	static func routeCounts(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount) -> [Int] {
+		GenerationWork.record(world.variantCount, by: .countingRoutesOfDeclarations)
 		var counts = [Int](repeating: 0, count: world.declarationCount)
 		for variant in 0..<Int32(world.variantCount) {
 			counts[Int(world.declaration(of: variant))] += 1
@@ -523,6 +524,7 @@ struct FillCallerSources {
 	///   a read that reaches the root, as the seam's generated initializer binds each parameter in its body; `nil` for any
 	///   other root.
 	init(world: TypeFactsGraph, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree? = nil) {
+		GenerationWork.record(world.variantCount, by: .findingCallersOfVariants)
 		self.world = world
 		var callerByVariant = [(caller: VariantID, edge: Int)?](repeating: nil, count: world.variantCount)
 		for caller in 0..<Int32(world.variantCount) {
@@ -841,7 +843,7 @@ extension NodeRecords {
 		// A mock root's world builds every seam inline, so it holds no seam call to fill (`seamCallClaim(of:in:)`), and its nodes
 		// are the mock writer's alone (`claim(of:in:)`): the same check guards both seam call claims.
 		guard !world.isMockWorld, world.construction(of: declaration) == .seamCall, fillsAPlace(declaration, in: world) else { return nil }
-		let routeCount = (0..<Int32(world.variantCount)).count(where: { world.declaration(of: $0) == declaration })
+		let routeCount = filledCalls.routeCount(of: declaration, in: world)
 		// A call held in a wrapper, erased or not, or in a `@Sendable` function is bound as a built place of its form is, which
 		// discharges what each claim of its form does: the three claim apart kinds of wrapper today, and their union stays
 		// right where a form is claimed by more than one.
@@ -858,7 +860,7 @@ extension NodeRecords {
 	/// Why node records leave `declaration`, a filled seam call, to the tree: what `FillFacts.refusal(ofCall:in:routeCount:)`
 	/// says, else `fill` until a test turns on records of filled calls (`NodeRecordsObservation.recordsFilledCalls`), and then
 	/// why the call's records do not assemble.
-	private static func fillRefusals(ofCall declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordWholeWorldFacts, routeCount: Int, filledCalls: inout FilledCallRecordsMemo) -> [NodeRecordRefusal] {
+	private static func fillRefusals(ofCall declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount & NodeRecordWholeWorldFacts, routeCount: Int, filledCalls: inout FilledCallRecordsMemo) -> [NodeRecordRefusal] {
 		if let refusal = FillFacts.refusal(ofCall: declaration, in: world, routeCount: routeCount, filledCalls: &filledCalls) {
 			[refusal]
 		} else if NodeRecordsObservation.recordsFilledCalls {
