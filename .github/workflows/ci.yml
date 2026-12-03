@@ -3592,6 +3592,33 @@ jobs:
         with:
           path: .generate-time/cached
           key: generate-time-tool-${{ runner.os }}-swift-6.2-${{ steps.commits.outputs.head }}
+      # The instructions the change's tool executes generating each growth
+      # row at its two sizes, counted by callgrind, against the row's limit
+      # (`--growth-instructions`): work that grows faster than the graph and
+      # writes nothing more moves no other measure but wall time, and one
+      # tool's count on one graph is the same on every run to within a
+      # thousandth (a row counted twice gave 291,455,905 and 291,258,972),
+      # where a row's wall time moves by a tenth and more. A row over its
+      # limit is reported with the other measures (`--report-measures`) and
+      # joins the pull request's timing comment; a row whose instructions
+      # could not be counted fails. Every row at both sizes was 330 billion
+      # instructions for the tool of 33773fa, which took 15 minutes four
+      # runs at a time on a four-core Linux machine. valgrind is installed
+      # here, since the image has none and no other step uses it.
+      - name: Install valgrind
+        if: ${{ !cancelled() && hashFiles('.generate-time/head/SafeDITool') != '' }}
+        uses: ./.github/actions/retry
+        with:
+          command: command -v valgrind >/dev/null || { apt-get update && apt-get install -y --no-install-recommends valgrind; }
+      - name: Count the Growth Rows' Instructions
+        if: ${{ !cancelled() && hashFiles('.generate-time/head/SafeDITool') != '' }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/timing-comment"
+          status=0
+          python3 -I Scripts/generate-time-check.py --growth-instructions --report-measures --summary "$RUNNER_TEMP/timing-comment/3-growth-instructions.md" \
+            .generate-time/head/SafeDITool "$RUNNER_TEMP/growth-instructions" || status=$?
+          cat "$RUNNER_TEMP/timing-comment/3-growth-instructions.md" >> "$GITHUB_STEP_SUMMARY" || true
+          exit "$status"
       # The newest release's tool, for the comparison below, saved once per
       # release by the first push to main that finds none: a pull request's
       # run can restore what main saved and nothing a pull request saves
