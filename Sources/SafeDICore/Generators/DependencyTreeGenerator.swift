@@ -931,6 +931,13 @@ public actor DependencyTreeGenerator {
 	/// root was planned by type, at the same cost; only a tree that grows with its paths passes it.
 	static let scopeGeneratorLimitOfTodaysTree = 1_500
 
+	/// The places a production root's tree per path may hold in this run: a test's limit
+	/// (`RootTreeChoiceObservation.scopeGeneratorLimitOverride`), else `scopeGeneratorLimitOfTodaysTree`. A root's node records
+	/// stop their walk for captures there (`RecordsSendableCaptures`), and leave a larger root to its tree.
+	static var placeLimitOfTodaysTree: Int {
+		RootTreeChoiceObservation.scopeGeneratorLimitOverride ?? scopeGeneratorLimitOfTodaysTree
+	}
+
 	/// How many places for each scope a root reaches its tree per path must also hold before it is abandoned: a root
 	/// of thousands of types whose tree holds each a few times passes `scopeGeneratorLimitOfTodaysTree` without growing
 	/// with its paths, and abandoning its tree would cost more than it saves. Both numbers read declarations alone.

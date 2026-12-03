@@ -48,8 +48,9 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	/// `SendableLazilyInstantiated`, which `sendableClaim(of:in:)` discharges: its record is `NodeRecordKind.sendable`'s.
 	case sendable
 	/// A `@Sendable` function of the world reads, from outside it, a wrapper that is not `Sendable`
-	/// (`DeclarationsAnsweringReads.sendableFunctionCapturesWrapper`): an error the tree reports, which the records
-	/// cannot, so the world keeps its tree.
+	/// (`DeclarationsAnsweringReads.sendableFunctionCapturesWrapper`) in a world whose records do not report it
+	/// (`RecordsSendableCaptures`): not a production root's, a cycle's call passes a parameter, or its paths take more calls
+	/// than today's tree may hold places. The tree reports it, so the world keeps its tree.
 	case sendableFunctionCapturesWrapper
 	/// A seam call passes `nil` for a parameter its tier omits, or no tier takes, where the world holds a value for it
 	/// (`DeclarationsAnsweringReads.seamCallOmitsProvidedValue`): an error the tree reports, which the records cannot, so
@@ -668,7 +669,10 @@ struct NodeRecords: Sendable {
 		// seam, and a seam call's omission of a value, as errors, which the records cannot.
 		if answeringDeclarations.sendableFunctionCapturesWrapper {
 			guard Self.reportsSendableCaptures(of: world, seamTree: seamTree, outerDeclarations: outerDeclarations),
-			      let captures = RecordsSendableCaptures.captures(in: world)
+			      let captures = RecordsSendableCaptures.captures(
+			      	in: world,
+			      	callLimit: DependencyTreeGenerator.placeLimitOfTodaysTree,
+			      )
 			else { throw NodeRecordRefusal.sendableFunctionCapturesWrapper }
 			sendableCaptures = captures
 		} else {
@@ -1755,7 +1759,7 @@ struct NodeRecords: Sendable {
 	let holdsSeamCall: Bool
 	/// The captures of a `@Sendable` function that reads a wrapper that is not `Sendable` from outside it, which the module
 	/// reports as an error (`RecordsSendableCaptures`); empty for every world that captures nothing.
-	let sendableCaptures: [ScopeGenerator.NonSendableWrapperCapture]
+	let sendableCaptures: [NonSendableWrapperCapture]
 	/// The holes the root's tree reaches along more than one path, each placed once for each path
 	/// (`placesOfHolesOnSeveralPaths`).
 	let holesPlacedPerPath: Set<DeclarationID>

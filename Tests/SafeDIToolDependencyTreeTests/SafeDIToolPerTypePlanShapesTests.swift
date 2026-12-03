@@ -1815,6 +1815,79 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_reportsCaptureOnceThroughFirstDeclaredPath_whenRecordsFoldOfCycleClosingsPassesTreesLimit() async {
+		// The shape above, under a limit of one place: node records walk the call to `S0`, within the limit, then fold the cycle
+		// closings beneath it (`RecordsSendableCaptures`), which visit more calls than the limit, so the records leave the root
+		// to its tree, abandoned for its plan, whose fold reports the capture once, through `Zed`.
+		let swiftFileContent = [
+			"""
+			@Instantiable(isRoot: true) public final class Root: Instantiable {
+			    @Instantiated let s0Builder: Instantiator<S0>
+			    public init(s0Builder: Instantiator<S0>) { self.s0Builder = s0Builder }
+			}
+			""",
+			"""
+			@Instantiable public final class S0: Instantiable {
+			    @Instantiated let zedBuilder: Instantiator<Zed>
+			    @Instantiated let alphaBuilder: Instantiator<Alpha>
+			    public init(zedBuilder: Instantiator<Zed>, alphaBuilder: Instantiator<Alpha>) { self.zedBuilder = zedBuilder; self.alphaBuilder = alphaBuilder }
+			}
+			""",
+			"""
+			@Instantiable public final class Zed: Instantiable {
+			    @Instantiated let s1Builder: Instantiator<S1>
+			    public init(s1Builder: Instantiator<S1>) { self.s1Builder = s1Builder }
+			}
+			""",
+			"""
+			@Instantiable public final class Alpha: Instantiable {
+			    @Instantiated let s1Builder: Instantiator<S1>
+			    public init(s1Builder: Instantiator<S1>) { self.s1Builder = s1Builder }
+			}
+			""",
+			"""
+			@Instantiable public final class S1: Instantiable {
+			    @Instantiated let s0Builder: Instantiator<S0>
+			    @Instantiated let xBuilder: Instantiator<X>
+			    @Instantiated let wBuilder: SendableInstantiator<W>
+			    public init(s0Builder: Instantiator<S0>, xBuilder: Instantiator<X>, wBuilder: SendableInstantiator<W>) { self.s0Builder = s0Builder; self.xBuilder = xBuilder; self.wBuilder = wBuilder }
+			}
+			""",
+			"""
+			@Instantiable public final class W: Instantiable {
+			    @Received let xBuilder: Instantiator<X>
+			    public init(xBuilder: Instantiator<X>) { self.xBuilder = xBuilder }
+			}
+			""",
+			"""
+			@Instantiable public final class X: Instantiable { public init() {} }
+			""",
+		]
+		let (stream, continuation) = AsyncStream.makeStream(of: (String, RootTreeChoiceObservation.PerPathReason?).self)
+		await RootTreeChoiceObservation.$scopeGeneratorLimitOverride.withValue(1) {
+			await RootTreeChoiceObservation.$observer.withValue(TaskLocalFunction { root, perPathReason in
+				continuation.yield((root, perPathReason))
+			}) {
+				await assertThrowsError(diagnostics: { fixtures in
+					"""
+					\(fixtures["W.swift"]):2:5: error: @Received property `xBuilder: Instantiator<X>` cannot be received inside a `@Sendable` function in chain: Root -> S0 -> Zed -> S1 -> W. SafeDI builds `wBuilder: SendableInstantiator<W>` on `S1` in a `@Sendable` function, which cannot capture `xBuilder: Instantiator<X>` on `S1`, because `Instantiator<X>` is not `Sendable`. Declare `xBuilder` on `S1`, and this property, as `SendableInstantiator<X>` to fix. `SendableInstantiator<X>` builds `X` in a `@Sendable` function, so what the tree of `X` receives from outside that function must be `Sendable` too.
+					\(fixtures["S1.swift"]):3:5: note: `xBuilder: Instantiator<X>` is declared here
+					"""
+				}) {
+					try await executeSafeDIToolTest(swiftFileContent: swiftFileContent, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+				}
+			}
+		}
+		continuation.finish()
+		var choices = [String: RootTreeChoiceObservation.PerPathReason?]()
+		for await (root, perPathReason) in stream {
+			choices[root] = perPathReason
+		}
+		#expect(choices == ["Root": nil])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_foldsCapturesWithWorkLinearInLayers_whenLayeredScreensLinkBackUpAndCapturingScreenReadsRootsInstantiator() async throws {
 		// Each layer opens the next through two screens, and the last opens the first again and builds `W` in a `@Sendable`
 		// function, where `W` receives the `Instantiator` the root declares: a tree per path doubles with each layer (2.4.3's

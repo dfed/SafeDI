@@ -26,7 +26,10 @@
 ///
 /// Made only where the module is rejected for it, so a root that captures nothing pays nothing: the walk follows every
 /// path from the root, as the tree has a place for each, and stops where a call closes a cycle on a declaration of its
-/// path, which builds nothing.
+/// path, which builds nothing. A world whose paths take more calls than today's tree may hold places
+/// (`DependencyTreeGenerator.scopeGeneratorLimitOfTodaysTree`) is left to the tree, which abandons itself for the root's
+/// plan by type and reports the captures the plan's fold finds, once each, at work linear in the plan's bodies: the walk
+/// stops there, so it never does more work than the tree it replaces.
 ///
 /// A deliberate scope: a production root's world that is no seam's own, calls no seam and holds no loop of builders
 /// (`NodeRecords.reportsSendableCaptures(of:seamTree:outerDeclarations:)`), and none of whose calls that close a cycle
@@ -65,19 +68,23 @@ enum RecordsSendableCaptures {
 			let builds: Bool
 		}
 
-		init(world: World) {
+		init(world: World, callLimit: Int) {
 			self.world = world
+			callsLeft = callLimit
 		}
 
 		private let world: World
 		private var closingsByKey = [Key: Closings]()
+		/// How many more calls the fold may visit before it gives the world up to the tree.
+		private var callsLeft: Int
 
 		/// Whether `variant`, the body at the end of `path`, builds inside a `@Sendable` function.
-		mutating func builds(_ variant: VariantID, path: [DeclarationID]) -> Bool {
-			closings(of: variant, path: path).builds
+		/// `nil` where the fold visits more calls than its limit.
+		mutating func builds(_ variant: VariantID, path: [DeclarationID]) -> Bool? {
+			closings(of: variant, path: path)?.builds
 		}
 
-		private mutating func closings(of variant: VariantID, path: [DeclarationID]) -> Closings {
+		private mutating func closings(of variant: VariantID, path: [DeclarationID]) -> Closings? {
 			let key = Key(variant: variant, path: path)
 			if let closings = closingsByKey[key] {
 				return closings
@@ -86,6 +93,8 @@ enum RecordsSendableCaptures {
 			var childClosedOn = Set<DeclarationID>()
 			var closedOnFromSendableFunction = Set<DeclarationID>()
 			for callee in world.calls(of: variant) {
+				callsLeft -= 1
+				guard callsLeft >= 0 else { return nil }
 				let calleeDeclaration = world.declaration(of: callee)
 				switch world.kind(of: calleeDeclaration) {
 				case .alias, .hole:
@@ -99,7 +108,7 @@ enum RecordsSendableCaptures {
 							closedOnFromSendableFunction.insert(calleeDeclaration)
 						}
 					} else {
-						let calleeClosings = closings(of: callee, path: path + [calleeDeclaration])
+						guard let calleeClosings = closings(of: callee, path: path + [calleeDeclaration]) else { return nil }
 						childClosedOn.formUnion(calleeClosings.closedOn)
 						closedOnFromSendableFunction.formUnion(calleeClosings.closedOnFromSendableFunction)
 					}
@@ -118,16 +127,20 @@ enum RecordsSendableCaptures {
 
 	/// The captures of `world`, a production root's world that is no seam's own and calls no seam, in no order: the module
 	/// sorts them into source order with every other root's. `nil` where a call that closes a cycle passes its function a
-	/// parameter, whose captures only the tree finds.
-	static func captures(in world: some NodeRecordWholeWorld) -> [ScopeGenerator.NonSendableWrapperCapture]? {
-		var captures = Set<ScopeGenerator.NonSendableWrapperCapture>()
+	/// parameter, whose captures only the tree finds, and where the walk would visit more than `callLimit` calls, a tree
+	/// the tree's own limit abandons for the root's plan.
+	static func captures(in world: some NodeRecordWholeWorld, callLimit: Int) -> [NonSendableWrapperCapture]? {
+		var captures = Set<NonSendableWrapperCapture>()
+		// Every call the walk visits, including those that close a cycle, bind an alias or leave a hole, so the walk counts
+		// at least as many as the tree has places.
+		var callsLeft = callLimit
 		let root = world.rootDeclaration
 		var frames = [Frame(declaration: root, variant: world.rootVariant, answers: world.reads(of: root).map { _ in -1 }, sendableDepth: 0)]
 		var chain = [world.scope(of: root).instantiable.concreteInstantiable]
 		var builders = [Builder]()
 		// Where a cycle closes, a builder function that is no `Sendable` wrapper's is `@Sendable` where a call that closes
 		// the cycle on it is made inside a `@Sendable` function beneath it, on that path of the tree.
-		var cycleClosings = (0..<Int32(world.declarationCount)).contains(where: world.isOnCycle) ? CycleClosings(world: world) : nil
+		var cycleClosings = (0..<Int32(world.declarationCount)).contains(where: world.isOnCycle) ? CycleClosings(world: world, callLimit: callLimit) : nil
 
 		/// The position of `label`'s read through one of `channels` among `declaration`'s reads, the first channel found.
 		func readPosition(of label: String, through channels: [ReadChannel], in declaration: DeclarationID) -> Int? {
@@ -150,7 +163,7 @@ enum RecordsSendableCaptures {
 		/// The capture a read of `receivedProperty` makes inside the body at `readingDepth`, by the receiver at the end of
 		/// `chain`, where `answeringDeclaration` declares its label: none where the declaration is no wrapper that is not
 		/// `Sendable`, or is declared inside the same `@Sendable` functions.
-		func capture(of receivedProperty: Property, declaredAt declarationLocation: Dependency.DeclarationLocation?, answeredBy answeringDeclaration: DeclarationID, readingDepth: Int) -> ScopeGenerator.NonSendableWrapperCapture? {
+		func capture(of receivedProperty: Property, declaredAt declarationLocation: Dependency.DeclarationLocation?, answeredBy answeringDeclaration: DeclarationID, readingDepth: Int) -> NonSendableWrapperCapture? {
 			guard answeringDeclaration >= 0, let declaringIndex = frameIndex(of: answeringDeclaration) else { return nil }
 			let declaringDepth = frames[declaringIndex].sendableDepth
 			guard declaringDepth < readingDepth else { return nil }
@@ -161,7 +174,7 @@ enum RecordsSendableCaptures {
 			let declaringInstantiable = world.scope(of: answeringDeclaration).instantiable
 			let wrapperDependency = declaringInstantiable.dependencies.first { !$0.source.isReceived && $0.property == declaration.property }
 			let builder = builders[declaringDepth]
-			return ScopeGenerator.NonSendableWrapperCapture(
+			return NonSendableWrapperCapture(
 				receivedProperty: receivedProperty,
 				declarationLocation: declarationLocation,
 				chain: chain,
@@ -210,6 +223,8 @@ enum RecordsSendableCaptures {
 				}
 				continue
 			}
+			callsLeft -= 1
+			guard callsLeft >= 0 else { return nil }
 			let edgeIndex = frame.nextEdgeIndex
 			frames[frames.count - 1].nextEdgeIndex += 1
 			let callee = calls[calls.startIndex + edgeIndex]
@@ -254,10 +269,15 @@ enum RecordsSendableCaptures {
 			case .hole:
 				continue
 			case .constant, .instantiator, .sendableInstantiator, .erasedInstantiator, .sendableErasedInstantiator, .lazy, .sendableLazy:
-				if let property = world.property(of: calleeDeclaration),
-				   property.propertyType.isSendable || cycleClosings?.builds(callee, path: frames.map(\.declaration) + [calleeDeclaration]) == true
-				{
-					builders.append(Builder(property: property, declaringType: world.scope(of: frame.declaration).instantiable.concreteInstantiable))
+				if let property = world.property(of: calleeDeclaration) {
+					var buildsInSendableFunction = property.propertyType.isSendable
+					if !buildsInSendableFunction, cycleClosings != nil {
+						guard let builds = cycleClosings?.builds(callee, path: frames.map(\.declaration) + [calleeDeclaration]) else { return nil }
+						buildsInSendableFunction = builds
+					}
+					if buildsInSendableFunction {
+						builders.append(Builder(property: property, declaringType: world.scope(of: frame.declaration).instantiable.concreteInstantiable))
+					}
 				}
 				frames.append(Frame(declaration: calleeDeclaration, variant: callee, answers: calleeAnswers, sendableDepth: builders.count))
 				chain.append(world.scope(of: calleeDeclaration).instantiable.concreteInstantiable)
