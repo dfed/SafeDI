@@ -719,6 +719,7 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 		#expect(forcers == """
 		Root\tnone
 		roots that built a tree: 0 of 1
+		mock roots listed: 0
 
 		""")
 	}
