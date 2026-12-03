@@ -102,16 +102,15 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// declarations too, to be removed by that work, never raised.
 		#expect(verdict.broken == [
 			"askingMockWorldsRowQuestions": 18, // row questions asked per world, until the content split
-			"findingMockSendableCapture": 9, // sendable captures found per mock world
 			"givingWorldIDs": 9, // IDs given per world, until module-wide IDs
 			"hashingWorldValues": 9, // world values hashed per world, until the content split
 			"holdingWorldFacts": 9, // variants, outcomes and answers held per world, until they are made once per module
 			"matchingMockWorldsRows": 9, // rows matched per world, until the content split
 			"writingMockWorldsRowColumns": 18, // row columns written per world, until the content split
 		])
-		#expect(verdict.debt == [
-			"buildingMockRootWorld": 9, // a world built whole
-		])
+		// The module's fold of what mock roots' worlds answer clears every root's capture question here, so no root's world
+		// is built whole or scanned for a capture.
+		#expect(verdict.debt == [:])
 		#expect(verdict.besideOutput == [:])
 		#expect(verdict.superlinearInRoots == [:])
 	}
