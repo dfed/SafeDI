@@ -900,7 +900,6 @@ extension [String] {
 	}
 }
 
-
 /// What a place's log keeps of the reads its subtree made: the elements each place adds to what the logs and the memo
 /// hold when it keeps the reads answered above it (`ConstructionLog.reads(answeredAbove:)`). Copying those reads made a
 /// chain of places hold reads that grew with the square of its depth; the tests count the elements to check that they

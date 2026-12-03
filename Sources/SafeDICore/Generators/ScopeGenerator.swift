@@ -4071,7 +4071,6 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		let code: GeneratedCode
 	}
 
-
 	/// What a body decides of its children before it awaits their code, and what it has written of them since: the
 	/// statements of the children it does not inline, and the bodies of the fills it does.
 	private struct BodyChildren {

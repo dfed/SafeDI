@@ -501,7 +501,6 @@ public actor DependencyTreeGenerator {
 		try await validateNoSeamTierOmitsProvidedValue(inTreesRootedAt: roots)
 	}
 
-
 	/// The plan of each root's and seam's code among `roots`, the trees this module generates, then a file for each of
 	/// `rootsOfOtherModules`, the roots another module declares.
 	private func plannedCode(of roots: [RootScopeInfo], rootsOfOtherModules: [Instantiable], typeFacts: TypeFactsModuleSet) async throws -> [PlannedRoot] {
@@ -594,7 +593,6 @@ public actor DependencyTreeGenerator {
 			// Sorted by location so the order never depends on set iteration.
 			.sorted(by: SourceDiagnostic.precedesInSourceOrder)
 	}
-
 
 	/// The DOT graph of the trees `rootScopeGenerators` root.
 	private func generateDOTTree(of rootScopeGenerators: [ScopeGenerator]) async -> String {

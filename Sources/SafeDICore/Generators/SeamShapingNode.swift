@@ -58,4 +58,3 @@ struct SeamShapingChild<Node: SeamShapingNode> {
 	/// The properties the child's own children are generated before.
 	let propertiesGeneratedLater: Set<Property>
 }
-

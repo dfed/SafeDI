@@ -1730,7 +1730,6 @@ extension DependencyTreeGenerator {
 		}
 	}
 
-
 	/// Where each type with a hand-written mock declares it, by the type's concrete type.
 	private func mockDeclarationLocationsOfTypesWithHandWrittenMocks() -> [TypeDescription: Set<Dependency.DeclarationLocation?>] {
 		var mockDeclarationLocations = [TypeDescription: Set<Dependency.DeclarationLocation?>]()

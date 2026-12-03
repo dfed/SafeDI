@@ -400,7 +400,6 @@ final class Scope: Hashable {
 		}
 }
 
-
 /// A case of a place graph as a set tells it apart: its indices are its own graph's, so two graphs' cases are told apart by
 /// the graph's identity, which orders nothing.
 extension CalledBuilders {
@@ -1179,7 +1178,6 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 	private static func depth(ofAnswerAt answerDepth: Int?, insideFillOfCallAt fillCallDepth: Int?) -> Int {
 		max(answerDepth ?? -1, fillCallDepth ?? -1)
 	}
-
 }
 
 extension Instantiable {
@@ -2326,6 +2324,4 @@ extension SeamHoles {
 	}
 }
 
-
-extension ScopeGeneratorUnderConstruction {
-}
+extension ScopeGeneratorUnderConstruction {}

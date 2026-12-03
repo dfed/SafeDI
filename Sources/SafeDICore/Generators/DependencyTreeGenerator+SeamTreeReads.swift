@@ -197,8 +197,7 @@ extension DependencyTreeGenerator {
 		let workObserver = producer == .facts ? GenerationWork.observer : nil
 		let factsReads = GenerationWork.$observer.withValue(nil) {
 			let world = TypeFactsGraph(root: rootScope, forMockGeneration: false)
-			let factsReads = SeamTreeReads(facts: world, instantiables: instantiables, answeringOtherFieldsFrom: treeReads, workObserver: workObserver)
-			return factsReads
+			return SeamTreeReads(facts: world, instantiables: instantiables, answeringOtherFieldsFrom: treeReads, workObserver: workObserver)
 		}
 		switch producer {
 		case .tree:
@@ -608,7 +607,6 @@ extension DependencyTreeGenerator {
 		}
 		return (tree, facts.sorted())
 	}
-
 }
 
 /// What a test observes of a seam's `SeamTreeReads`: on every signature pass of every seam, the fields the facts produce,

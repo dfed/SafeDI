@@ -30,7 +30,6 @@ public enum MockVariantBodyObservation {
 }
 
 extension DependencyTreeGenerator {
-
 	/// Whether `scope`'s tree instantiates a call of another module's public mock.
 	private static func reachesCallOfPublicMock(from scope: Scope) -> Bool {
 		var visited = Set<ObjectIdentifier>()

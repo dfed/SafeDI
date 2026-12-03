@@ -638,7 +638,7 @@ extension DependencyTreeGenerator {
 	/// checks of the root that read it.
 	func buildMockRootTree(
 		of promoted: PromotedMockRoot,
-		receivedPropertiesCache cache: inout ReceivedPropertiesCache,
+		receivedPropertiesCache _: inout ReceivedPropertiesCache,
 		constructionMemo: inout ConstructionMemo,
 		worldAnswersFold: inout TypeFactsWorldAnswersFold,
 		worldBuiltWhole: TypeFactsGraph? = nil,

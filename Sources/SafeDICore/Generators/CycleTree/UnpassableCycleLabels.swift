@@ -43,8 +43,6 @@ extension UnpassableCycleLabel {
 }
 
 extension TypeFactsGraph {
-
-
 	/// The line of one function's parameters with their receivers, prefixed `variant`.
 	private func variantLine(name: String, parameters: [(property: Property, receiverType: TypeDescription?, receiverLocation: Dependency.DeclarationLocation?)]) -> String {
 		let takes = parameters.map { "\($0.property.asSource) received by \($0.receiverType?.asSource ?? "none") at \(String(describing: $0.receiverLocation))" }

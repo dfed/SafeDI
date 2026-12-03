@@ -278,7 +278,6 @@ extension DependencyTreeGenerator {
 		return try await observedTreeCode(of: rootInfo, scopeGenerator: scopeGenerator, world: world, observer: observer, declaredTypeNames: declaredTypeNames)
 	}
 
-
 	/// The plan of `rootInfo`'s tree, `scopeGenerator`, over `world`, where roots are laid out from node records
 	/// (`NodeRecordsObservation.laysOutRoots`) and no test observes them. Never inlined, for the reason
 	/// `observedTreeCode(of:scopeGenerator:world:observer:declaredTypeNames:)` gives.
@@ -450,7 +449,6 @@ extension DependencyTreeGenerator {
 		}
 		return report
 	}
-
 
 	/// The ways the code laid out from node records, `nodeRecords`, differs from the tree's, `tree`, as texts: each function
 	/// the two declare in different bodies (`NodeRecordsObservation.enclosingFunctionDifferences(tree:nodeRecords:)`), then

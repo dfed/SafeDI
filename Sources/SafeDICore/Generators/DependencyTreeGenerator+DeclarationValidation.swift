@@ -55,7 +55,6 @@ extension DependencyTreeGenerator {
 		}
 	}
 
-
 	/// Whether the module's types name both a wrapper that is not `Sendable` and a `Sendable` builder. Walking the trees
 	/// for a `@Sendable` builder function's captures costs a pass over every scope, so only such a module pays for it.
 	var namesNonSendableWrapperAndSendableBuilder: Bool {
