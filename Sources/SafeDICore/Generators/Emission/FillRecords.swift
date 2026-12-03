@@ -67,10 +67,10 @@ struct DispatcherRecord: Sendable {
 }
 
 /// The function of a fill: the place it fills, built in its body, and how the function takes and binds the case's values.
-/// The fill's place is a built place among the call's children whose record holds this signature. A deliberate gap: the
-/// record spells a fill that binds its fields itself, never one that calls a shared body (`sharedFillBodyFunction`), whose
-/// fields are its body's arguments, so `FillSignatureObservation` observes only the first; the record learns the shared
-/// form before records lay out a fill that calls one.
+/// The fill's place is a built place among the call's children whose record holds this signature. The record spells a
+/// fill that binds its fields itself (`spelledSignature`) and one that calls a shared body (`sharedBodyFunction`), whose
+/// fields are its body's arguments, through the tree's own rule. A deliberate gap: `FillSignatureObservation` observes
+/// only the first, whose lines the tree writes up to its tree.
 struct FillSignature: Sendable {
 	/// How the fill takes the values of its case (`lanes/node-records-fills/fill-body-record.md`).
 	enum Form: Sendable {
@@ -145,11 +145,31 @@ struct FillSignature: Sendable {
 	/// `indent`: what precedes the fill's tree. The function takes its case's values under `scopeParameterName`
 	/// (`FillNames.scopeParameterName(ofFill:)`).
 	func spelledSignature(functionName: String, scopeParameterName: String, indent: String, typesDeclaredEscaping: Set<TypeDescription>) -> [String] {
-		let prefix = ScopeGenerator.localFunctionPrefix(isSendable: isSendable)
+		let parts = signatureParts(scopeParameterName: scopeParameterName, typesDeclaredEscaping: typesDeclaredEscaping)
+		return [declaration(of: parts, functionName: functionName)] + parts.reads.map { "\(indent)let \($0.field.property.label) = \($0.read)" }
+	}
+
+	/// The fill's function's first line, named `functionName`, from `parts`.
+	private func declaration(of parts: SignatureParts, functionName: String) -> String {
+		"\(ScopeGenerator.localFunctionPrefix(isSendable: isSendable))func \(functionName)(\(parts.parameterList.joined(separator: ", "))) -> \(parts.returnType.asSource) {"
+	}
+
+	/// What the fill's function takes and returns, and each value it binds with what reads it of what it is handed.
+	private struct SignatureParts {
+		let parameterList: [String]
+		let returnType: TypeDescription
+		/// Each bound value, as bound (its memo where it binds one), with its read.
+		let reads: [(field: SeamSignature.Hole.Field, read: String)]
+	}
+
+	private func signatureParts(scopeParameterName: String, typesDeclaredEscaping: Set<TypeDescription>) -> SignatureParts {
 		let caseValues = hole.enumPlace?.values ?? hole.fields
 		var parameterList: [String]
 		var returnType = hole.builtType
-		var bindings = [String]()
+		var reads = [(field: SeamSignature.Hole.Field, read: String)]()
+		func asBound(_ value: BoundValue) -> SeamSignature.Hole.Field {
+			value.bindsMemo ? value.field.bindingItsMemo : value.field
+		}
 		switch form {
 		case let .wrapperBuilder(parameters, innerScopeLabels):
 			parameterList = parameters.map { field in
@@ -173,16 +193,58 @@ struct FillSignature: Sendable {
 			parameterList = parameters.map { "\($0.property.label.spelledAsArgumentLabel): \($0.property.typeDescription.asFunctionParameter(amongTypesDeclaredEscaping: typesDeclaredEscaping).asSource)" }
 		case let .caseValues(valuesType):
 			parameterList = valuesType.map { ["_ \(scopeParameterName): \($0.asSource)"] } ?? []
-			bindings = bound.map { "\(indent)let \($0.field.property.label) = \(scopeParameterName).\($0.field.memberName(bindingMemo: $0.bindsMemo))" }
+			reads = bound.map { (asBound($0), "\(scopeParameterName).\($0.field.memberName(bindingMemo: $0.bindsMemo))") }
 		case .caseArguments:
 			parameterList = caseValues.map { "_ \(SeamHoles.argumentName(of: $0, inPayloadNamed: scopeParameterName)): \(($0.memoType ?? $0.property.typeDescription.asFunctionParameter(amongTypesDeclaredEscaping: typesDeclaredEscaping)).asSource)" }
-			bindings = bound.map { "\(indent)let \($0.field.property.label) = \(SeamHoles.argumentRead(of: $0.field, inPayloadNamed: scopeParameterName, bindingMemo: $0.bindsMemo))" }
+			reads = bound.map { (asBound($0), SeamHoles.argumentRead(of: $0.field, inPayloadNamed: scopeParameterName, bindingMemo: $0.bindsMemo)) }
 		case let .carrierUse(use):
 			parameterList = zip(use.parameterNames(of: caseValues, inPayloadNamed: scopeParameterName), use.parameterTypes(of: caseValues, qualifiedBy: hole.scopeSeamType, typesDeclaredEscaping: typesDeclaredEscaping)).map { "_ \($0): \($1.asSource)" }
-			bindings = bound.map { "\(indent)let \($0.field.property.label) = \(use.read(ofFieldAt: $0.index, of: caseValues, inPayloadNamed: scopeParameterName, bindingMemo: $0.bindsMemo))" }
+			reads = bound.map { (asBound($0), use.read(ofFieldAt: $0.index, of: caseValues, inPayloadNamed: scopeParameterName, bindingMemo: $0.bindsMemo)) }
 		}
 		parameterList += parameters.map { "\($0.property.label.spelledAsArgumentLabel): \($0.boundTypeAsFunctionParameter(amongTypesDeclaredEscaping: typesDeclaredEscaping).asSource)" }
-		return ["\(prefix)func \(functionName)(\(parameterList.joined(separator: ", "))) -> \(returnType.asSource) {"] + bindings
+		return SignatureParts(parameterList: parameterList, returnType: returnType, reads: reads)
+	}
+
+	/// The fill's function where it calls a shared body (`ScopeGenerator.sharedFillBodyFunction`), whose tree is `place`,
+	/// laid out in the path key's nesting as the statements `tree`, followed by the root functions they hold
+	/// (`rootFunctions`), which the root declares: the call the tree makes of that rule, handed what the tree hands it for
+	/// the fill's form, so the two name the body alike and write the same bytes.
+	func sharedBodyFunction(functionName: String, scopeParameterName: String, indent: String, typesDeclaredEscaping: Set<TypeDescription>, place: GeneratedCode, tree: [GeneratedCode], rootFunctions: [GeneratedCode]) -> GeneratedCode {
+		let parts = signatureParts(scopeParameterName: scopeParameterName, typesDeclaredEscaping: typesDeclaredEscaping)
+		let bindings = parts.reads.map { GeneratedCode.text("\(indent)let \($0.field.property.label) = \($0.read)") }
+		let trailing: [GeneratedCode] = returnsBoundValue ? [.text(indent + "return \(hole.property.label)")] : []
+		let bodyParameters: [String]
+		let arguments: [String]
+		let argumentLabels: [String]?
+		let outerDeclarations: [Property]
+		switch form {
+		case let .wrapperBuilder(fields, _), let .payloadFields(fields):
+			// The fill hands the body each field it takes, as it takes them.
+			bodyParameters = parts.parameterList
+			arguments = fields.map(\.property.label)
+			argumentLabels = nil
+			outerDeclarations = fields.map(\.property)
+		case .caseValues, .caseArguments, .carrierUse:
+			// The body takes each value the fill binds, in the order it binds them, as bound, then what the fill takes beside its
+			// case's values.
+			let taken = parts.reads.map(\.field) + parameters
+			bodyParameters = taken.map { "\($0.property.label.spelledAsArgumentLabel): \($0.boundTypeAsFunctionParameter(amongTypesDeclaredEscaping: typesDeclaredEscaping).asSource)" }
+			arguments = parts.reads.map(\.read) + parameters.map(\.property.label)
+			argumentLabels = taken.map(\.property.label)
+			outerDeclarations = taken.map { Property(label: $0.property.label, typeDescription: $0.boundTypeAsFunctionParameter(amongTypesDeclaredEscaping: []).strippingEscaping) }
+		}
+		let treeStatements: [GeneratedCode] = [.indented(.lines(tree), by: indent)] + rootFunctions
+		return ScopeGenerator.sharedFillBodyFunction(
+			declaredBy: declaration(of: parts, functionName: functionName),
+			bodyParameters: bodyParameters,
+			arguments: arguments,
+			argumentLabels: argumentLabels,
+			returnType: parts.returnType.asSource,
+			body: FillBodyLayout(leading: [], tree: [.indented(place, by: indent)], pathTree: treeStatements, outerDeclarations: outerDeclarations, trailing: trailing),
+			inPlaceBody: bindings + treeStatements + trailing,
+			isSendable: isSendable,
+			calls: [],
+		)
 	}
 }
 

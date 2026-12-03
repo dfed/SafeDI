@@ -650,6 +650,43 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 	}
 
 	@Test
+	mutating func homes_keepRowLocal_whenRowCallsRowThatCallsRename() async throws {
+		let rows = try await Self.homes(filesToDelete: &filesToDelete, featureDeclaration: """
+		@Instantiable(generateMock: true)
+		public struct Feature: Instantiable {
+		    public init(client: Client) {
+		        self.client = client
+		    }
+
+		    @Instantiated let client: Client
+		}
+
+		@Instantiable
+		public struct Client: Instantiable {
+		    public init(leaf: Leaf, leafAlias: Leaf) {
+		        self.leaf = leaf
+		        self.leafAlias = leafAlias
+		    }
+
+		    @Instantiated let leaf: Leaf
+		    @Received(fulfilledByDependencyNamed: "leaf", ofType: Leaf.self) let leafAlias: Leaf
+
+		    #if DEBUG
+		    public static func mock(leaf: Leaf, leafAlias: Leaf) -> Client {
+		        Client(leaf: leaf, leafAlias: leafAlias)
+		    }
+		    #endif
+		}
+		""")
+		#expect(rows == [
+			"0 feature: Feature: local, calls a row each world spells",
+			"1 client: Client: local, no generated internal mock",
+			"2 leaf: Leaf: local, no function",
+			"3 leafAlias: Leaf: local, no function",
+		])
+	}
+
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func homes_keepRowLocal_whenAnotherModuleWritesMockedTypesMock() async throws {
 		let modules = [

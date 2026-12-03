@@ -1083,19 +1083,11 @@ struct SafeDIToolMockWorldsLayoutTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Feature {
-		        func __safeDI_engine() -> Engine {
-		            let __safeDI_holder__overrides = safeDIOverrides.engine.holder
-		            func __safeDI_holder() -> Holder {
-		                @Sendable nonisolated func __safeDI_gizmoBuilder() -> Gizmo {
-		                    if let safeDIBuilder = __safeDI_holder__overrides.gizmoBuilder.safeDIBuilder { safeDIBuilder(__safeDI_holder__overrides.gizmoBuilder.count()) } else { Gizmo(count: __safeDI_holder__overrides.gizmoBuilder.count()) }
-		                }
-		                let gizmoBuilder = SendableInstantiator<Gizmo>(__safeDI_gizmoBuilder)
-		                return if let safeDIBuilder = __safeDI_holder__overrides.safeDIBuilder { safeDIBuilder(gizmoBuilder) } else { Holder(gizmoBuilder: gizmoBuilder) }
-		            }
-		            let holder: Holder = __safeDI_holder()
-		            return if let safeDIBuilder = safeDIOverrides.engine.safeDIBuilder { safeDIBuilder(holder) } else { Engine(holder: holder) }
+		        func __safeDI_engine(safeDIOverrides: Engine.SafeDIMockConfiguration) -> Engine {
+		            let holder: Holder = Holder.__safeDI_mockBuilder(safeDIOverrides: safeDIOverrides.holder)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(holder) } else { Engine(holder: holder) }
 		        }
-		        let engine: Engine = __safeDI_engine()
+		        let engine: Engine = __safeDI_engine(safeDIOverrides: safeDIOverrides.engine)
 		        return Feature(engine: engine)
 		    }
 		}
