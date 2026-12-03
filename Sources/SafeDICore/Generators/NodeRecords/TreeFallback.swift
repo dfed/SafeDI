@@ -57,7 +57,7 @@ enum TreeFallback: Hashable, Sendable {
 		case .seamWorldRootTree:
 			"seam-world root tree"
 		case .seamOwnRootTree:
-			"seam's own root tree"
+			"seam’s own root tree"
 		case .cycleVariantTreeView:
 			"cycle variant tree view"
 		case .mockRootTree:
