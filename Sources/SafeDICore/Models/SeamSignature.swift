@@ -1017,28 +1017,30 @@ public struct SeamSignature: Sendable {
 		private final class Storage: Sendable {
 			convenience init(_ fields: Fields) {
 				let fillCaseKey = "\(fields.scopeSeamType.asSource) \(fields.enumPlace.map { $0.enumType(qualifiedBy: nil).asSource } ?? fields.scopeTypeName) \(fields.enumPlace?.caseName ?? "")"
-				self.init(fields, fillCaseKey: fillCaseKey, fillKey: "\(fillCaseKey) \(fields.sitePath.map(\.asSource).joined(separator: " "))")
+				self.init(fields, fillKey: "\(fillCaseKey) \(fields.sitePath.map(\.asSource).joined(separator: " "))", fillCaseKeyLength: fillCaseKey.utf8.count)
 			}
 
 			/// A holder of `fields`, which differ from `storage`'s in no field a key is made of, sharing its keys.
 			convenience init(_ fields: Fields, keysOf storage: Storage) {
-				self.init(fields, fillCaseKey: storage.fillCaseKey, fillKey: storage.fillKey)
+				self.init(fields, fillKey: storage.fillKey, fillCaseKeyLength: storage.fillCaseKeyLength)
 			}
 
-			private init(_ fields: Fields, fillCaseKey: String, fillKey: String) {
+			private init(_ fields: Fields, fillKey: String, fillCaseKeyLength: Int) {
 				self.fields = fields
-				self.fillCaseKey = fillCaseKey
 				self.fillKey = fillKey
+				self.fillCaseKeyLength = fillCaseKeyLength
 			}
 
 			let fields: Fields
-			let fillCaseKey: String
 			let fillKey: String
+			/// How many UTF-8 bytes of `fillKey` spell the fill's case key, which it starts with: the hole holds one key's text,
+			/// not two.
+			let fillCaseKeyLength: Int
 		}
 
 		/// What identifies the case a fill of this place fills (`ScopeGenerator.fillCaseKey(of:)`).
 		var fillCaseKey: String {
-			storage.fillCaseKey
+			String(decoding: storage.fillKey.utf8.prefix(storage.fillCaseKeyLength), as: UTF8.self)
 		}
 
 		/// What identifies a fill of this place (`ScopeGenerator.fillKey(of:)`).
