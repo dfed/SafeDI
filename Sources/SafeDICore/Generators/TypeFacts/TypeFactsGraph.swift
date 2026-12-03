@@ -1396,7 +1396,9 @@ struct TypeFactsGraph: Sendable {
 			rootAnswer: { table.rootAnswer(of: $0) },
 			binding: { edge, readID in table.binding(at: edge, of: readID) },
 			family: family,
-			key: { table.key($0, $1, $2) },
+			// Through a mutating call: a closure that calls the nonmutating `key` on the table it captures copies the whole
+			// table for each call, retaining every column (Swift 6.2).
+			key: { table.keyInPlace($0, $1, $2) },
 			madeAgain: madeAgain,
 		)
 		return (variants, table)
@@ -1655,7 +1657,7 @@ struct TypeFactsGraph: Sendable {
 				reads: reads,
 				binding: { edge, readID in binding(at: edge, of: readID) },
 				family: family,
-				key: { key($0, $1, $2) },
+				key: { keyInPlace($0, $1, $2) },
 				madeAgain: madeAgain,
 				bucket: TypeFactsVariants.hash,
 				offeredClass: { readID, isBound in
@@ -1899,6 +1901,12 @@ struct TypeFactsGraph: Sendable {
 			} else {
 				optionalSendableLazilyInstantiatedParameterKey
 			}
+		}
+
+		/// `key`, for a closure that holds the table in place: `answers(of:…)` and `run(_:on:ids:family:)` hand it to the
+		/// worklist.
+		mutating func keyInPlace(_ readID: Int32, _ answer: Int32, _ target: Int32) -> Int32 {
+			key(readID, answer, target)
 		}
 
 		func key(_ readID: Int32, _ answer: Int32, _ target: Int32) -> Int32 {
