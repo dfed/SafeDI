@@ -83,7 +83,7 @@ enum FillFindingFacts {
 	/// so a world whose calls it does not fire on pays for no answer.
 	static func refuses(_ facts: [FillFacts], call: DeclarationID, in world: TypeFactsGraph) -> Bool {
 		guard mayBeReported(facts, in: world) else { return false }
-		guard !FillInnerScopes.isInsideFill(call, in: world), !mayReadWrapperBesideMemo(facts, in: world) else { return true }
+		guard !FillInnerScopes.isInsideFill(call, in: world), !mayReadWrapperBesideMemo(facts, in: world), !receivesDeferredValueOnlyIfAvailable(facts, in: world) else { return true }
 		let root = world.scope(of: world.rootDeclaration).instantiable
 		let callerModule = ModuleIdentity(moduleName: root.moduleName, packageName: root.packageName)
 		switch FillFindingsFromFacts.answer(in: world, beneath: call, callerModule: callerModule, compilesGeneratedMocks: true) {
@@ -103,6 +103,19 @@ enum FillFindingFacts {
 			guard !memoReadLabels.isEmpty else { return false }
 			return receivedForms(beneath: fill.declaration, ofLabels: memoReadLabels, in: world).values.contains { forms in
 				forms.contains { $0.property.typeDescription.unwrapped.lazilyInstantiatedInstanceType != nil }
+			}
+		}
+	}
+
+	/// Whether a fill of `facts` takes a value its seam's tree holds deferred, in a lazy wrapper whose instance the fill's
+	/// tree reads, of a label the fill's tree receives only if available: node records lay that receive out as a value not
+	/// available, so the guess's refusal stands for it.
+	private static func receivesDeferredValueOnlyIfAvailable(_ facts: [FillFacts], in world: TypeFactsGraph) -> Bool {
+		facts.contains { fill in
+			let deferredLabels = Set(fill.parametersTaken.filter { $0.deferral != .none }.map(\.property.label))
+			guard !deferredLabels.isEmpty else { return false }
+			return receivedForms(beneath: fill.declaration, ofLabels: deferredLabels, in: world).values.contains { forms in
+				forms.contains(where: \.isOnlyIfAvailable)
 			}
 		}
 	}
