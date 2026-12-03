@@ -221,7 +221,7 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 		#expect(fallbacks == [
 			"Root\tproduction root tree\tseam world",
 			"Root\tseam-world root tree\tseam world",
-			"Screen\tseam's own root tree\tseam world layout switched off",
+			"Screen\tseam’s own root tree\tseam world layout switched off",
 		])
 	}
 
