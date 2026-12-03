@@ -2189,7 +2189,7 @@ extension DependencyTreeGenerator {
 		if let observer = SeamSignatureOverlayObservation.comparesWorld {
 			// The overlay, and its signature, are made only for a test, so they count no work of the run's.
 			GenerationWork.$observer.withValue(nil) {
-				let overlay = SeamSignatureOverlay(root: constructionScope, recordFacts: &recordFacts, world: graph)
+				let overlay = SeamSignatureOverlay(root: constructionScope, walk: walk, recordFacts: &recordFacts)
 				var overlayReads = SeamTreeReads(facts: overlay, instantiables: instantiables, workObserver: nil)
 				if let field = SeamSignatureOverlayObservation.perturbsOverlayField {
 					overlayReads = overlayReads.emptying(field)

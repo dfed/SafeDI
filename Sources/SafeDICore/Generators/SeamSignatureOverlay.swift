@@ -25,14 +25,14 @@
 /// from it with the world's (`SeamSignatureOverlayObservation.comparesWorld`).
 ///
 /// The escaping types and the builder function names are folded here; the receives, the receivers and the parameter reads
-/// are still read from `world` until their folds replace it.
+/// are read from `SeamSignatureFolds`, made over the walk of the seam's root.
 struct SeamSignatureOverlay: SeamSignatureFacts {
 	/// - Parameters:
 	///   - root: The seam's root, in the pass's table.
+	///   - walk: The walk of `root`'s declarations, which the receives, receivers and parameter reads are folded over.
 	///   - recordFacts: Where each record's facts are read, and made where missing.
-	///   - world: The world of `root`, which answers the fields not folded yet.
-	init(root: ConstructionScope, recordFacts: inout TypeFactsRecordFacts.ByRecord, world: TypeFactsGraph) {
-		self.world = world
+	init(root: ConstructionScope, walk: TypeFactsWalk, recordFacts: inout TypeFactsRecordFacts.ByRecord) {
+		folds = SeamSignatureFolds(walk: walk, recordFacts: &recordFacts)
 		var includingHoleSites = Set<String>()
 		var excludingHoleSites = Set<String>()
 		var typesDeclaredEscaping = Set<TypeDescription>()
@@ -75,23 +75,23 @@ struct SeamSignatureOverlay: SeamSignatureFacts {
 	let builderFunctionNamesOfRoot: (includingHoleSites: Set<String>, excludingHoleSites: Set<String>)
 
 	var requiredReceivedPropertiesOfRoot: Set<Property> {
-		world.requiredReceivedPropertiesOfRoot
+		folds.requiredReceivedPropertiesOfRoot
 	}
 
 	var requiredAliasFulfillingPropertiesOfRoot: Set<Property> {
-		world.requiredAliasFulfillingPropertiesOfRoot
+		folds.requiredAliasFulfillingPropertiesOfRoot
 	}
 
 	func receiversOfRoot(instantiables: [TypeDescription: Instantiable]) -> [DependencyTreeGenerator.SeamReceiver] {
-		world.receiversOfRoot(instantiables: instantiables)
+		folds.receiversFolded(instantiables: instantiables)
 	}
 
 	var parameterReadsOfRoot: DependencyTreeGenerator.ParameterReads {
-		world.parameterReadsOfRoot
+		DependencyTreeGenerator.ParameterReads(facts: folds)
 	}
 
-	/// The world of the seam's root, which answers the fields not folded yet.
-	private let world: TypeFactsGraph
+	/// The receives, receivers and parameter reads, folded over the walk of the seam's root.
+	private let folds: SeamSignatureFolds
 }
 
 /// What a test observes of a seam's signature overlay (`SeamSignatureOverlay`): on every signature pass of every seam

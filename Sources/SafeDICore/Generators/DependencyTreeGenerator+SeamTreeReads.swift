@@ -152,6 +152,9 @@ extension DependencyTreeGenerator {
 	/// value is made only where a test selects it or observes the comparison, which is then made with it.
 	static func seamTreeReads(of seam: Instantiable, generator: ScopeGenerator, rootScope: ConstructionScope, instantiables: [TypeDescription: Instantiable]) -> SeamTreeReads {
 		let treeReads = SeamTreeReads(tree: generator, of: seam, instantiables: instantiables)
+		if let overlayObserver = SeamSignatureOverlayObservation.comparesWorld {
+			compareOverlay(of: seam, rootScope: rootScope, instantiables: instantiables, with: overlayObserver)
+		}
 		let observer = SeamTreeReadsObservation.comparesFacts
 		let producer = SeamTreeReadsObservation.producer
 		guard observer != nil || producer == .facts else {
@@ -176,6 +179,29 @@ extension DependencyTreeGenerator {
 		}
 	}
 
+	/// Hands `observer` the comparison of the overlay (`SeamSignatureOverlay`) of a seam whose signature pass builds its
+	/// tree, a seam call that passes builders, a fill or a public mock call among what it holds, with the world of its root:
+	/// the fields alone, since the pass reads its signature from the tree. The overlay, its world and their store are made
+	/// only for a test, count no work of the run's, and die with the comparison.
+	private static func compareOverlay(of seam: Instantiable, rootScope: ConstructionScope, instantiables: [TypeDescription: Instantiable], with observer: TaskLocalFunction<@Sendable (SeamTreeReadsComparison) -> Void>) {
+		GenerationWork.$observer.withValue(nil) {
+			var recordFacts = TypeFactsRecordFacts.ByRecord()
+			let walk = TypeFactsWalk(root: rootScope, recordFacts: &recordFacts)
+			let world = TypeFactsGraph(walk: walk, forMockGeneration: false, mockRootNames: MockRootNames(), seeds: nil, recordFacts: &recordFacts)
+			let worldReads = SeamTreeReads(facts: world, instantiables: instantiables, workObserver: nil)
+			var overlayReads = SeamTreeReads(facts: SeamSignatureOverlay(root: rootScope, walk: walk, recordFacts: &recordFacts), instantiables: instantiables, workObserver: nil)
+			if let field = SeamSignatureOverlayObservation.perturbsOverlayField {
+				overlayReads = overlayReads.emptying(field)
+			}
+			observer(SeamTreeReadsComparison(
+				seam: seam.concreteInstantiable.asSource,
+				differences: fieldDifferences(treeReads: worldReads, factsReads: overlayReads),
+				drawnFillKeys: [],
+				signatures: nil,
+			))
+		}
+	}
+
 	/// The receives that leave a seam, read from the per-type facts of its tree as `receivers(in:of:instantiables:)` reads
 	/// them from the tree: each `@Received` dependency and each alias's fulfilling property that no declaration above the
 	/// receiver provides on some path from the root, each declaration once, where the walk first reaches it. The graph has a
@@ -188,11 +214,11 @@ extension DependencyTreeGenerator {
 	/// tree closes a cycle there: the declaration's own receives are judged, and nothing beneath it. Lives only while the
 	/// facts' `SeamTreeReads` is made.
 	fileprivate struct FactsReceiversWalk {
-		init(graph: TypeFactsGraph, instantiables: [TypeDescription: Instantiable]) {
+		init(graph: some SeamTreeFoldInputs, instantiables: [TypeDescription: Instantiable]) {
 			let nodes = graph.graph.nodes
 			let readsFromAbove = Self.readsFromAbove(of: graph)
-			let handedMemoByLabelByFillEdge = Self.handedMemoByLabelByFillEdge(of: graph)
-			let fillEdgesBuiltInSendableFunction = Set(graph.fills.lazy.filter(\.buildsInSendableFunction).map(\.edge))
+			let handedMemoByLabelByFillEdge = graph.handedMemoByLabelByFillEdge
+			let fillEdgesBuiltInSendableFunction = graph.fillEdgesBuiltInSendableFunction
 			// The visits made, each projected to what its node's subtree reads from above, as the tree's walk projects its
 			// frames (`ReceiversVisit`): two visits of one node that agree on those reads find the same receivers. The
 			// projections are read once per node; both die with the walk.
@@ -299,10 +325,10 @@ extension DependencyTreeGenerator {
 				let firstFrameIndex = framesToVisit.endIndex
 				for edge in graph.graph.edgeIndices(from: frame.node) {
 					let child = Int(graph.graph.edgeTargets[edge])
-					if graph.edgeFacts[edge].isFill, let hole = fillHoles.next() {
+					if graph.isFillEdge(edge), let hole = fillHoles.next() {
 						// A fill's tree is a function of its own, whose stack starts at its root, and its child receives what the fill
 						// binds from the site's struct beside what encloses the call.
-						let fillProvidedProperties = graph.receives.hiddenFromCaller(atEdge: edge).map { graph.propertyTable[Int($0)] }
+						let fillProvidedProperties = graph.propertiesHiddenFromCaller(atEdge: edge)
 						var fillMemos = childFillMemos
 						let boundLabels = Set(fillProvidedProperties.map(\.label))
 						for property in fillProvidedProperties {
@@ -391,22 +417,6 @@ extension DependencyTreeGenerator {
 			}
 		}
 
-		/// The memo each fill takes of each label some route hands it a memo of on a carried route, by the fill's edge, read
-		/// from the facts' column (`TypeFactsFill.handedMemoStart`), which holds the tree's memos
-		/// (`ScopeGenerator.FillDispatcher.memosHanded(toFills:ofPublicMockCall:labelsReadOnlyAsPlaceField:readingSendableWrapper:among:)`).
-		/// Empty for nearly every graph.
-		private static func handedMemoByLabelByFillEdge(of graph: TypeFactsGraph) -> [Int: [String: ScopeGenerator.FillDispatcher.HandedMemo]] {
-			var handedMemoByLabelByFillEdge = [Int: [String: ScopeGenerator.FillDispatcher.HandedMemo]]()
-			for fill in graph.fills where fill.handedMemoCount > 0 {
-				var handedMemoByLabel = [String: ScopeGenerator.FillDispatcher.HandedMemo]()
-				for memo in graph.fillHandedMemos[Int(fill.handedMemoStart)..<Int(fill.handedMemoStart + fill.handedMemoCount)] {
-					handedMemoByLabel[graph.labelTexts[Int(memo.label)]] = ScopeGenerator.FillDispatcher.HandedMemo(property: graph.propertyTable[Int(memo.property)], deferral: memo.deferral)
-				}
-				handedMemoByLabelByFillEdge[Int(fill.edge)] = handedMemoByLabel
-			}
-			return handedMemoByLabelByFillEdge
-		}
-
 		/// What each node's subtree receives from above it, along every edge, fills' included: the received properties and
 		/// aliases' fulfilling properties of its declarations, less what each declaration provides to those beneath it and
 		/// what a fill binds from its struct. It holds at least what the walk finds beneath the node on any path, which is
@@ -451,14 +461,10 @@ extension DependencyTreeGenerator {
 		/// `fillEdgesBuiltInSendableFunction`), and a parameter a nested seam call takes `@Sendable`. The fill's own function
 		/// is not one of those: what it binds is a local of it, and the tree starts at the fill's built child, inside a
 		/// `@Sendable` function where that child's own builder function is one. The visits made die with the call.
-		private static func labels(among labels: Set<String>, readInsideSendableFunctionBeneath fillEdge: Int, of graph: TypeFactsGraph, fillEdgesBuiltInSendableFunction: Set<Int32>) -> Set<String> {
+		private static func labels(among labels: Set<String>, readInsideSendableFunctionBeneath fillEdge: Int, of graph: some SeamTreeFoldInputs, fillEdgesBuiltInSendableFunction: Set<Int32>) -> Set<String> {
 			guard !labels.isEmpty else { return [] }
-			struct Visit: Hashable {
-				let node: Int
-				let isInsideSendableFunction: Bool
-				let declaredLabels: Set<String>
-			}
-			let fillOpens = graph.edgeFacts[fillEdge].opens
+			typealias Visit = FillTreeVisit
+			let fillOpens = graph.functionOpened(atEdge: fillEdge)
 			var labelsRead = Set<String>()
 			var visitsMade = Set<Visit>()
 			var visitsToMake = [Visit(
@@ -496,7 +502,7 @@ extension DependencyTreeGenerator {
 				}
 				let childDeclaredLabels = visit.declaredLabels.union(ownLabels)
 				for edge in graph.graph.edgeIndices(from: visit.node) {
-					let fillBoundLabels = graph.edgeFacts[edge].isFill ? Set(graph.receives.hiddenFromCaller(atEdge: edge).map { graph.propertyTable[Int($0)].label }).intersection(labels) : []
+					let fillBoundLabels = graph.isFillEdge(edge) ? Set(graph.propertiesHiddenFromCaller(atEdge: edge).map(\.label)).intersection(labels) : []
 					visitsToMake.append(Visit(
 						node: Int(graph.graph.edgeTargets[edge]),
 						isInsideSendableFunction: visit.isInsideSendableFunction || graph.buildsTargetInSendableFunction(atEdge: edge) || fillEdgesBuiltInSendableFunction.contains(Int32(edge)),
@@ -507,7 +513,7 @@ extension DependencyTreeGenerator {
 			return labelsRead
 		}
 
-		private static func readsFromAbove(of graph: TypeFactsGraph) -> ReadsOfSubtrees {
+		private static func readsFromAbove(of graph: some SeamTreeFoldInputs) -> ReadsOfSubtrees {
 			let nodes = graph.graph.nodes
 			var requests = [Property]()
 			var requestIDs = [Property: Int32]()
@@ -550,7 +556,7 @@ extension DependencyTreeGenerator {
 				insertRequests(providedBy: nodes[node].scope.propertiesToDeclare.union(nodes[node].scope.instantiable.forwardedReceivableProperties), insert)
 			}
 			let hiddenAtEdge = BitRows(rowCount: graph.graph.edgeCount, columnCount: requests.count) { edge, insert in
-				insertRequests(providedBy: graph.receives.hiddenFromCaller(atEdge: edge).map { graph.propertyTable[Int($0)] }, insert)
+				insertRequests(providedBy: graph.propertiesHiddenFromCaller(atEdge: edge), insert)
 			}
 			let rows = ReadsFromAbove(graph: graph.graph, own: own, hidden: hidden, hiddenAtEdge: hiddenAtEdge).rows
 			return ReadsOfSubtrees(rows: rows, requests: requests, requestIDs: requestIDs)
@@ -696,7 +702,7 @@ extension DependencyTreeGenerator.ParameterReads {
 	/// - A read inside a `@Sendable` function is a label the subtree beneath an edge that opens one reads from above it,
 	///   which no node on the route to that edge binds (`labelsReadInsideSendableFunction(in:readsBeneathFills:)`), or a
 	///   parameter a nested seam's call takes `@Sendable` (`labelsSeamCallsTakeSendable(in:readsBeneathFills:)`).
-	init(facts graph: TypeFactsGraph) {
+	init(facts graph: some SeamTreeFoldInputs) {
 		self.init()
 		let readsBeneathFills = ReadsBeneathFills(graph: graph)
 		for column in readsBeneathFills.labels(of: 0) {
@@ -724,7 +730,7 @@ extension DependencyTreeGenerator.ParameterReads {
 	/// in node order, then edge order: never the graph's label table, whose IDs can be the module's, so that no width or
 	/// walk here grows with the module's other declarations.
 	private struct ReadsBeneathFills {
-		init(graph: TypeFactsGraph) {
+		init(graph: some SeamTreeFoldInputs) {
 			var columnByText = [String: Int32]()
 			var texts = [String]()
 			func column(of text: String) -> Int32 {
@@ -743,12 +749,12 @@ extension DependencyTreeGenerator.ParameterReads {
 			boundColumns.reserveCapacity(nodes.count)
 			for index in nodes.indices {
 				ownColumns.append(Self.ownLabels(of: nodes[index]).map(column(of:)))
-				boundColumns.append(graph.worldBindings(of: index).map { column(of: graph.labelTexts[Int($0.label)]) })
+				boundColumns.append(graph.boundLabels(ofNode: index).map(column(of:)))
 			}
 			var structBoundColumns = [[Int32]]()
 			structBoundColumns.reserveCapacity(graph.graph.edgeCount)
 			for edge in 0..<graph.graph.edgeCount {
-				structBoundColumns.append(graph.receives.boundFromScopeStruct(atEdge: edge).map { column(of: graph.propertyTable[Int($0)].label) })
+				structBoundColumns.append(graph.propertiesBoundFromScopeStruct(atEdge: edge).map { column(of: $0.label) })
 			}
 			let columnCount = texts.count
 			let own = BitRows(rowCount: nodes.count, columnCount: columnCount) { index, insert in
@@ -855,11 +861,8 @@ extension DependencyTreeGenerator.ParameterReads {
 	/// followed, a fill's and one that opens a function included, as `receivers(in:of:instantiables:)` visits every scope;
 	/// a visit is a node with the labels the nodes and fills above it bind, of those its subtree reads from above, and the
 	/// visits made die with the walk.
-	private static func labelsSeamCallsTakeSendable(in graph: TypeFactsGraph, readsBeneathFills: ReadsBeneathFills) -> Set<String> {
-		struct Visit: Hashable {
-			let node: Int32
-			let boundLabels: Set<Int32>
-		}
+	private static func labelsSeamCallsTakeSendable(in graph: some SeamTreeFoldInputs, readsBeneathFills: ReadsBeneathFills) -> Set<String> {
+		typealias Visit = BoundLabelsVisit
 		var labels = Set<String>()
 		var visits = Set<Visit>()
 		var pending = [Visit(node: 0, boundLabels: [])]
@@ -874,7 +877,8 @@ extension DependencyTreeGenerator.ParameterReads {
 			}
 			var boundLabels = visit.boundLabels
 			boundLabels.formUnion(readsBeneathFills.boundLabels(of: Int(visit.node)))
-			for (target, edge) in zip(graph.edges(from: visit.node), graph.graph.edgeIndices(from: Int(visit.node))) {
+			for edge in graph.graph.edgeIndices(from: Int(visit.node)) {
+				let target = graph.graph.edgeTargets[edge]
 				let labelsOfTarget = readsBeneathFills.labels(of: target)
 				var targetBoundLabels = Set<Int32>()
 				for label in labelsOfTarget where boundLabels.contains(label) || readsBeneathFills.edge(edge, bindsFromScopeStruct: label) {
@@ -894,12 +898,12 @@ extension DependencyTreeGenerator.ParameterReads {
 	/// among them, as the tree's sites read every parameter whose label no scope enclosing them declares. Each walk visits
 	/// each node once, holds a set of the nodes visited, which dies with it, and counts the nodes it visits
 	/// (`GenerationWork.Step.readingParameterLabelsOfFacts`).
-	private static func readsAtSites(in graph: TypeFactsGraph, readsBeneathFills: ReadsBeneathFills) -> (boundLabelsRead: Set<String>, everyLabelExcept: Set<String>?) {
+	private static func readsAtSites(in graph: some SeamTreeFoldInputs, readsBeneathFills: ReadsBeneathFills) -> (boundLabelsRead: Set<String>, everyLabelExcept: Set<String>?) {
 		var work = readsBeneathFills.columnCount
 		defer {
 			GenerationWork.record(work, by: .readingParameterLabelsOfFacts)
 		}
-		guard graph.unionFacts().holesBeneath.contains(0, inRow: 0) else { return ([], nil) }
+		guard graph.holdsHoleBeneathRoot else { return ([], nil) }
 		/// Whether a route from the root reaches a site with no node binding the label at `column`, or, where `column` is
 		/// `nil`, with nothing closed.
 		func reachesSite(closedTo column: Int32?) -> Bool {
@@ -910,11 +914,12 @@ extension DependencyTreeGenerator.ParameterReads {
 				if let column {
 					guard !readsBeneathFills.boundLabels(of: node).contains(column) else { continue }
 				}
-				for (target, edge) in zip(graph.edges(from: Int32(node)).map(Int.init), graph.graph.edgeIndices(from: node)) {
+				for edge in graph.graph.edgeIndices(from: node) {
+					let target = Int(graph.graph.edgeTargets[edge])
 					if let column {
 						guard !readsBeneathFills.edge(edge, bindsFromScopeStruct: column) else { continue }
 					}
-					if graph.kind(of: Int32(target)) == .hole {
+					if TypeFactsGraph.kind(of: graph.graph.nodes[target]) == .hole {
 						return true
 					} else if visited.insert(target).inserted {
 						pending.append(target)
@@ -944,12 +949,9 @@ extension DependencyTreeGenerator.ParameterReads {
 	/// `@Sendable` function is not entered: the call hands it what its tree reads from the caller's scope where the call
 	/// is, in plain code (`ScopeGenerator.FillCallerReads`). A visit is a node with the labels the nodes above it bind, of
 	/// those its subtree reads from above, which alone decide a read beneath it; the visits made die with the walk.
-	private static func labelsReadInsideSendableFunction(in graph: TypeFactsGraph, readsBeneathFills: ReadsBeneathFills) -> Set<String> {
-		struct Visit: Hashable {
-			let node: Int32
-			let boundLabels: Set<Int32>
-		}
-		let fillEdgesBuiltInSendableFunction = Set(graph.fills.lazy.filter(\.buildsInSendableFunction).map(\.edge))
+	private static func labelsReadInsideSendableFunction(in graph: some SeamTreeFoldInputs, readsBeneathFills: ReadsBeneathFills) -> Set<String> {
+		typealias Visit = BoundLabelsVisit
+		let fillEdgesBuiltInSendableFunction = graph.fillEdgesBuiltInSendableFunction
 		var labels = Set<String>()
 		var visits = Set<Visit>()
 		var pending = [Visit(node: 0, boundLabels: [])]
@@ -957,7 +959,8 @@ extension DependencyTreeGenerator.ParameterReads {
 			guard visits.insert(visit).inserted else { continue }
 			var boundLabels = visit.boundLabels
 			boundLabels.formUnion(readsBeneathFills.boundLabels(of: Int(visit.node)))
-			for ((target, edgeFacts), edge) in zip(zip(graph.edges(from: visit.node), graph.edgeFacts(from: visit.node)), graph.graph.edgeIndices(from: Int(visit.node))) {
+			for edge in graph.graph.edgeIndices(from: Int(visit.node)) {
+				let target = graph.graph.edgeTargets[edge]
 				let labelsOfTarget = readsBeneathFills.labels(of: target)
 				// A fill builds its tree in a `@Sendable` function where its place is built in one (`Hole.isSendable`, which
 				// the edge opens), and also where a `@Sendable` function that does not enclose the fill refers to it, as a call
@@ -967,7 +970,7 @@ extension DependencyTreeGenerator.ParameterReads {
 					for label in labelsOfTarget where !boundLabels.contains(label) && !readsBeneathFills.edge(edge, bindsFromScopeStruct: label) {
 						labels.insert(readsBeneathFills.text(of: label))
 					}
-				} else if !edgeFacts.isFill {
+				} else if !graph.isFillEdge(edge) {
 					pending.append(Visit(node: target, boundLabels: boundLabels.intersection(labelsOfTarget)))
 				}
 			}
@@ -976,13 +979,13 @@ extension DependencyTreeGenerator.ParameterReads {
 	}
 }
 
-extension TypeFactsGraph {
+extension SeamTreeFoldInputs {
 	/// Whether the edge's target is built in a `@Sendable` builder function of its own, so that its own reads and every
 	/// read beneath it are made inside one, as the tree's walks count a child's `ScopeGenerator.buildsInSendableFunction`:
 	/// the edge opens a `@Sendable` function, or a cycle closed beneath the target from inside a `@Sendable` function
 	/// that does not enclose it made the target's function `@Sendable` (`buildsInSendableFunction`, by node).
 	fileprivate func buildsTargetInSendableFunction(atEdge edge: Int) -> Bool {
-		edgeFacts[edge].opens.isSendableFunction || buildsInSendableFunction[Int(graph.edgeTargets[edge])]
+		functionOpened(atEdge: edge).isSendableFunction || buildsInSendableFunction[Int(graph.edgeTargets[edge])]
 	}
 }
 
@@ -1050,6 +1053,13 @@ protocol SeamSignatureFacts {
 	var builderFunctionNamesOfRoot: (includingHoleSites: Set<String>, excludingHoleSites: Set<String>) { get }
 }
 
+extension SeamTreeFoldInputs {
+	/// Every receive that leaves the seam, each declaration once, where a walk from the root first reaches it.
+	func receiversFolded(instantiables: [TypeDescription: Instantiable]) -> [DependencyTreeGenerator.SeamReceiver] {
+		DependencyTreeGenerator.FactsReceiversWalk(graph: self, instantiables: instantiables).receivers
+	}
+}
+
 extension TypeFactsGraph: SeamSignatureFacts {
 	/// The properties of the root's row of `rows`; the root is the graph's first node.
 	private func propertiesOfRoot(in rows: BitRows) -> Set<Property> {
@@ -1069,7 +1079,7 @@ extension TypeFactsGraph: SeamSignatureFacts {
 	}
 
 	func receiversOfRoot(instantiables: [TypeDescription: Instantiable]) -> [DependencyTreeGenerator.SeamReceiver] {
-		DependencyTreeGenerator.FactsReceiversWalk(graph: self, instantiables: instantiables).receivers
+		receiversFolded(instantiables: instantiables)
 	}
 
 	var parameterReadsOfRoot: DependencyTreeGenerator.ParameterReads {
@@ -1105,4 +1115,19 @@ extension TypeFactsGraph: SeamSignatureFacts {
 		}
 		return (includingHoleSites, excludingHoleSites)
 	}
+}
+
+/// A visit of a fill's tree in the walk of the labels it reads inside a `@Sendable` function: a node, whether it is built
+/// inside one, and the labels the nodes above it inside the fill declare.
+private struct FillTreeVisit: Hashable {
+	let node: Int
+	let isInsideSendableFunction: Bool
+	let declaredLabels: Set<String>
+}
+
+/// A visit of a seam's tree in a walk of what its subtree reads from above: a node with the labels the nodes above it bind,
+/// of those its subtree reads from above.
+private struct BoundLabelsVisit: Hashable {
+	let node: Int32
+	let boundLabels: Set<Int32>
 }

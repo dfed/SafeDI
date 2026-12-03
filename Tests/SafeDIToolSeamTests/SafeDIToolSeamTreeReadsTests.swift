@@ -397,6 +397,29 @@ struct SafeDIToolSeamTreeReadsTests: ~Copyable {
 
 	@Test(arguments: MultiModuleIntegration.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_overlayReadsWhatWorldReads_whenFillOfSeamCallRequiresValueOfSeamsCaller(integration: MultiModuleIntegration) async throws {
+		// `Desk`'s fill of `Drawer`'s place builds `PenImpl`, which requires `clock` of `Desk`'s caller: the overlay's
+		// receives, folded from record facts (`SeamSignatureFolds`), hand it up through the fill as the world's do.
+		let (stream, continuation) = AsyncStream.makeStream(of: SeamTreeReadsComparison.self)
+		try await SeamSignatureOverlayObservation.$comparesWorld.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			_ = try await executeSafeDIToolMultiModuleTest(
+				modules: Self.fillRequiringCallersValueModules,
+				integration: integration,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		continuation.finish()
+		var comparisons = [SeamTreeReadsComparison]()
+		for await comparison in stream where comparison.seam == "Desk" {
+			comparisons.append(comparison)
+		}
+		#expect(!comparisons.isEmpty)
+		#expect(comparisons.flatMap(\.differences).isEmpty)
+		#expect(comparisons.allSatisfy { $0.signatures.flatMap(SeamTreeReadsChecks.firstDifference(of:)) == nil })
+	}
+
+	@Test(arguments: MultiModuleIntegration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_reportsNoDifferenceInReceivers_whenTypeReachedUnderTwoParentsReceivesLabelOnlyOneProvides(integration: MultiModuleIntegration) async throws {
 		// `Gauge` is built by `Dial`, which declares `unit`, and by `Knob`, which does not: its receive of `unit` leaves
 		// `Console` on `Knob`'s path alone, and is kept once, where the walk first reaches it, after `Knob`'s own receive.
