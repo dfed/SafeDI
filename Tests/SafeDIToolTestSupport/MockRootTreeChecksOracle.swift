@@ -75,13 +75,17 @@ enum MockRootTreeChecksOracle {
 		foldContinuation.finish()
 		cycleValidationContinuation.finish()
 		// The cycle validation that walks the records and skips the subtrees closing no cycle reports what the whole walk of
-		// the scope does, and the reach read from the folded subtrees answers as the walk of the scope.
+		// the scope does, asking only about records a mock root's walk can reach, and the reach read from the folded subtrees
+		// answers as the walk of the scope.
 		for await cycleValidation in cycleValidations {
 			if cycleValidation.skippingWalkError != cycleValidation.wholeWalkError {
 				Issue.record(Comment(rawValue: """
 				The cycle validation of the mock of \(cycleValidation.root) skipping subtrees reports \(cycleValidation.skippingWalkError ?? "nothing"), \
 				where the whole walk reports \(cycleValidation.wholeWalkError ?? "nothing")
 				"""))
+			}
+			if let recordsAskedOutsideReach = cycleValidation.recordsAskedOutsideReach, recordsAskedOutsideReach > 0 {
+				Issue.record(Comment(rawValue: "The cycle validation of the mock of \(cycleValidation.root) asked about \(recordsAskedOutsideReach) records no mock root’s walk can reach, whose subtrees the module decided nothing of"))
 			}
 			if cycleValidation.foldedCycleLabelReach != cycleValidation.walkedCycleLabelReach {
 				Issue.record(Comment(rawValue: "The folded subtrees of the mock of \(cycleValidation.root) say its tree \(cycleValidation.foldedCycleLabelReach.map { $0 ? "can" : "cannot" } ?? "is not asked whether it can") hold an unpassable cycle label, where the walk of its scope says it \(cycleValidation.walkedCycleLabelReach.map { $0 ? "can" : "cannot" } ?? "is not asked")"))

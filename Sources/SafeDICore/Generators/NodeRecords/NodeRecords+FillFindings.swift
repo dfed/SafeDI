@@ -62,10 +62,13 @@ enum FillFindingFacts {
 				for form in formsByLabel[label, default: []] {
 					// As `validateFills` asks whether a field gives a receive its value.
 					let candidates = [form.property] + (form.property.typeDescription.isOptional ? [form.property.asUnwrappedProperty] : [])
-					let provided = candidates.contains { $0 == field.property || $0 == field.property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding }
+					// A `@Sendable` memo the fill takes of the label serves a read of that wrapper, as the tree reads it
+					// (`ScopeGenerator.fillSendableWrapperReads`).
+					let readsTakenMemo = fill.parametersTaken.contains { $0.property.label == label && $0.deferral == .deferred(isSendable: true) && $0.memoType == form.property.typeDescription }
+					let provided = readsTakenMemo || candidates.contains { $0 == field.property || $0 == field.property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding }
 					guard provided else { return true }
-					// A wrapper read beside a memo the fill binds of its label.
-					guard form.property.typeDescription.unwrapped.lazilyInstantiatedInstanceType == nil || !fill.memoBoundLabels.contains(label) else { return true }
+					// A wrapper read beside a memo the fill binds of its label, but for the memo itself, which serves it.
+					guard readsTakenMemo || form.property.typeDescription.unwrapped.lazilyInstantiatedInstanceType == nil || !fill.memoBoundLabels.contains(label) else { return true }
 				}
 			}
 		}

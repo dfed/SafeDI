@@ -158,6 +158,7 @@ struct MockRootTreeChecks: Sendable {
 				wholeWalkError: nil,
 				foldedCycleLabelReach: canHold,
 				walkedCycleLabelReach: DependencyTreeGenerator.canHoldUnpassableCycleLabel(inTreeRootedAt: mockRootScope),
+				recordsAskedOutsideReach: nil,
 			))
 		}
 		return canHold
