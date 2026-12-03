@@ -49,10 +49,11 @@ extension NodeRecords {
 		// does not hold yet: such a root keeps the walk.
 		guard receivesBoundAgain.isEmpty else { throw NodeRecordRefusal.publicMockCallFills }
 		// The builder `mock()` takes for the places of each builder the call fills, where it takes one, which a test passes in
-		// place of the fills.
+		// place of the fills: of the `@Sendable` family for a call built inside a `@Sendable` function, as the walk's
+		// (`FilledCall.filledBuilders`).
 		var builders = [String: MockFilledCallBuilder]()
 		for label in records.rootCallsByLabel.keys {
-			let family = call.builders.first { $0.label == label }.map { MockFilledCallBuilder.Family(holeType: $0.enumKey.holeType, isSendable: $0.enumKey.isSendable) }
+			let family = call.builders.first { $0.label == label }.map { MockFilledCallBuilder.Family(holeType: $0.enumKey.holeType, isSendable: $0.enumKey.isSendable || records.isBuiltInsideSendableFunction) }
 			builders[label] = family.flatMap { world.rootLevelNames.filledCallBuilder(of: $0) }
 		}
 		let inputs = try publicMockCallInputs(
