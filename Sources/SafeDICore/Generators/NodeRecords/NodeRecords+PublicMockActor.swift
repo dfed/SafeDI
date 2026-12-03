@@ -91,7 +91,7 @@ extension NodeRecords {
 		      world.rootDeclaration != TypeFactsGraph.noRoot,
 		      world.mockRootNames.publicMock == nil,
 		      declaration != world.rootDeclaration,
-		      world.kind(of: declaration) == .constant,
+		      startsSendableAutoclosureExtractionAsKind(world.kind(of: declaration)),
 		      world.construction(of: declaration) != .publicMockCall,
 		      world.hasExactlyOneParent(declaration),
 		      isOverriddenByConfiguration(declaration, in: world),
@@ -100,6 +100,17 @@ extension NodeRecords {
 		      mockConfigurationFieldArguments(of: declaration, in: world).contains(where: { MockLowering.isSendableAutoclosure($0.argument.typeDescription) })
 		else { return false }
 		return true
+	}
+
+	/// Whether a node of `kind` can start an extraction: a constant, or a wrapper that is not `Sendable`, whose function the
+	/// walk declares in its parent's body after the locals, as it declares a constant's.
+	private static func startsSendableAutoclosureExtractionAsKind(_ kind: TypeFactsKind) -> Bool {
+		switch kind {
+		case .constant, .instantiator, .erasedInstantiator:
+			true
+		case .lazy, .sendableInstantiator, .sendableErasedInstantiator, .sendableLazy, .alias, .hole:
+			false
+		}
 	}
 
 	/// Whether `declaration`, a node of an internal mock's world with several parents that passes a field of its
