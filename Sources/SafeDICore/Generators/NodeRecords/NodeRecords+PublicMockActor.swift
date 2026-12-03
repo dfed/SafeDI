@@ -108,9 +108,13 @@ extension NodeRecords {
 	/// The walk writes a copy of the node's function under each parent, with locals each parent's body reads before it
 	/// (`startsSendableAutoclosureExtraction(_:in:)`); the records write the type's function once per world, as every node
 	/// with several parents is written, and differ from the walk's text there. Made for a configured constant outside a
-	/// `@Sendable` function, an actor's argument and a call of another module's public mock.
+	/// `@Sendable` function, an actor's argument and a call of another module's public mock. Never in a row of the mock
+	/// worlds' shared graph, which has no root (`TypeFactsGraph.noRoot`): a row's place is laid out from its children, not
+	/// from the record's own, so the binding would be lost and the field read as nothing; such a row stays in each world's
+	/// own layout.
 	static func bindsSendableAutoclosureFieldsInOwnFunction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
 		guard world.isMockWorld,
+		      world.rootDeclaration != TypeFactsGraph.noRoot,
 		      world.mockRootNames.publicMock == nil,
 		      declaration != world.rootDeclaration,
 		      world.kind(of: declaration) == .constant,

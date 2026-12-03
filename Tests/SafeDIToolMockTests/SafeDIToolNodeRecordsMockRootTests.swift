@@ -2033,6 +2033,123 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_readsSendableAutoclosureFieldIntoLocalOfOwnFunction_whenMockRootsShareNodeWithTwoParents() async throws {
+		// `Root` and `Other` share `Panel`'s row, beneath which `Panel` and `Pane` both build `Leaf`. A row of the shared graph
+		// is laid out from its children, not its record's own, so a row would lose the local `Leaf`'s function reads: the
+		// node keeps each world's own layout, which binds it.
+		let fixture = [
+			"""
+			@Instantiable(generateMock: true)
+			public struct Root: Instantiable {
+			    public init(panel: Panel) {
+			        self.panel = panel
+			    }
+
+			    @Instantiated let panel: Panel
+			}
+			""",
+			"""
+			@Instantiable(generateMock: true)
+			public struct Other: Instantiable {
+			    public init(panel: Panel) {
+			        self.panel = panel
+			    }
+
+			    @Instantiated let panel: Panel
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Panel: Instantiable {
+			    public init(leaf: Leaf, pane: Pane) {
+			        self.leaf = leaf
+			        self.pane = pane
+			    }
+
+			    @Instantiated let leaf: Leaf
+			    @Instantiated let pane: Pane
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Pane: Instantiable {
+			    public init(leaf: Leaf) {
+			        self.leaf = leaf
+			    }
+
+			    @Instantiated let leaf: Leaf
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Leaf: Instantiable, Sendable {
+			    public init(tag: @autoclosure @escaping @Sendable () -> String = "tag") {
+			        self.tag = tag
+			    }
+
+			    let tag: @Sendable () -> String
+			}
+			""",
+		]
+		let (output, _) = try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+			try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			}
+		}
+		#expect(output.mockFiles["Other+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Other {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            panel: Panel.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                panel: panel
+		            )
+		        }
+
+		        var panel: Panel.SafeDIMockConfiguration { __safeDI_storage.panel }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                panel: Panel.SafeDIMockConfiguration
+		            ) {
+		                self.panel = panel
+		            }
+
+		            let panel: Panel.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Other {
+		        func __safeDI_leaf(safeDIOverrides: Leaf.SafeDIMockConfiguration) -> Leaf {
+		            let __safeDI_leaf__leaf_tag = safeDIOverrides.tag
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(__safeDI_leaf__leaf_tag()) } else { Leaf(tag: __safeDI_leaf__leaf_tag()) }
+		        }
+		        func __safeDI_pane(safeDIOverrides: Pane.SafeDIMockConfiguration) -> Pane {
+		            let leaf: Leaf = __safeDI_leaf(safeDIOverrides: safeDIOverrides.leaf)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf) } else { Pane(leaf: leaf) }
+		        }
+		        func __safeDI_panel(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
+		            let leaf: Leaf = __safeDI_leaf(safeDIOverrides: safeDIOverrides.leaf)
+		            let pane: Pane = __safeDI_pane(safeDIOverrides: safeDIOverrides.pane)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf, pane) } else { Panel(leaf: leaf, pane: pane) }
+		        }
+		        let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
+		        return Other(panel: panel)
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["Other+SafeDIMock.swift"] ?? "")")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_findsNodesReadingExtractionsLocalsInWorkLinearInChain_whenSendableAutoclosureNodeBuildsChain() async throws {
 		// `Leaf` starts the extraction and builds a chain of configured constants, each of which reads its locals: the pass
 		// that finds them visits each link once, so doubling the chain doubles its work.
