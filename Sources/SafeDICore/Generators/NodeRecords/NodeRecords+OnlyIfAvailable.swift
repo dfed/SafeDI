@@ -128,9 +128,6 @@ struct OnlyIfAvailableAnswers: Sendable {
 		// Per variant, the labels of its renames only if available that its calls answer apart in a production world: its
 		// function takes each as one optional parameter, which each call passes, `nil` where it sees no declaration.
 		var renamedLabelsAnsweredApartByVariant = [Set<String>](repeating: [], count: world.variantCount)
-		// The variants of renames only if available a production call binds to `nil` because a required receive pins their
-		// fulfilling label, which no other call may bind from a declaration.
-		var renamesPinnedToNil = Set<Int>()
 		// Per variant of a rename only if available bound from a declaration, its caller's variant and its fulfilling label.
 		var renameCallerByVariant = [(caller: VariantID, label: String)?](repeating: nil, count: world.variantCount)
 		var receivesReadingRootWrappersInstanceByVariant = [Set<Property>](repeating: [], count: world.variantCount)
@@ -139,8 +136,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 			oneVariantsAnswers = nil
 			self.unavailablePropertiesByVariant = unavailablePropertiesByVariant
 			self.renameBindingByVariant = renameBindingByVariant
-			self.renamedLabelsAnsweredApartByVariant = []
-			self.receivesReadingRootWrappersInstanceByVariant = receivesReadingRootWrappersInstanceByVariant
+				self.receivesReadingRootWrappersInstanceByVariant = receivesReadingRootWrappersInstanceByVariant
 			variantsPinningReceiveByVariant = []
 			rootCallsPinningReceiveByVariant = []
 			return
@@ -472,18 +468,12 @@ struct OnlyIfAvailableAnswers: Sendable {
 						binding = Self.declaration(reading: fulfillingProperty, in: renameContext)
 					}
 					if let binding {
-						// A call a required receive pins hands the rename `nil` through no parameter, so one statement cannot
-						// serve it beside a call that binds the label.
-						guard world.isMockWorld || !renamesPinnedToNil.contains(Int(callee)) else { throw .onlyIfAvailableAnsweredApart }
 						renameCallerByVariant[Int(callee)] = (variant, fulfillingProperty.label)
 						renameBindingByVariant[Int(callee)] = .bound(fulfillingBindingIsOptional: binding.property.typeDescription.isOptional, fulfillingBindingIsLazyWrapper: binding.property.asLazilyInstantiatedInstanceProperty != nil, readsRootWrappersInstance: try binding.readsRootWrappersInstance(fulfillingProperty))
 					} else {
 						// In production, where another call of the rename's variant binds its fulfilling label, the one statement
-						// binds that label as an optional parameter, which this call passes `nil` (`labelsPassedNil`).
-						if !world.isMockWorld, pinning.isPinnedAtEveryCall {
-							guard renameCallerByVariant[Int(callee)] == nil else { throw .onlyIfAvailableAnsweredApart }
-							renamesPinnedToNil.insert(Int(callee))
-						}
+						// binds that label as an optional parameter, which this call passes `nil` (`labelsPassedNil`). No
+						// production call is pinned: only a mock root's required receives pin a label (`pinnedLabels`).
 						if world.isMockWorld || renameCallerByVariant[Int(callee)] == nil {
 							renameBindingByVariant[Int(callee)] = .boundToNil
 						}
@@ -515,7 +505,6 @@ struct OnlyIfAvailableAnswers: Sendable {
 		oneVariantsAnswers = nil
 		self.unavailablePropertiesByVariant = unavailablePropertiesByVariant
 		self.renameBindingByVariant = renameBindingByVariant
-		self.renamedLabelsAnsweredApartByVariant = renamedLabelsAnsweredApartByVariant
 		self.receivesReadingRootWrappersInstanceByVariant = receivesReadingRootWrappersInstanceByVariant
 		// The callee a pin the mock root makes after it binds the label moves to binds `nil` for every call of it, where each
 		// of its calls is beneath the pin. Where another call of the callee is not, the one function that serves both takes the
@@ -815,13 +804,6 @@ struct OnlyIfAvailableAnswers: Sendable {
 		return (pins, isPinnedAtEveryCall)
 	}
 
-	/// The labels of `variant`'s renames only if available that its calls answer apart in a production world: its function
-	/// takes each as an optional parameter, which a call that sees no declaration passes `nil`
-	/// (`NodeRecords.labelsPassedNil(byCallOf:from:renamedLabelsAnsweredApart:in:)`).
-	func renamedLabelsAnsweredApart(of variant: VariantID) -> Set<String> {
-		renamedLabelsAnsweredApartByVariant.indices.contains(Int(variant)) ? renamedLabelsAnsweredApartByVariant[Int(variant)] : []
-	}
-
 	/// The properties `variant`'s construction is passed `nil` for.
 	func unavailableProperties(of variant: VariantID) -> Set<Property> {
 		if let oneVariantsAnswers {
@@ -863,8 +845,6 @@ struct OnlyIfAvailableAnswers: Sendable {
 		oneVariantsAnswers = (variant, unavailableProperties, renameBinding)
 		unavailablePropertiesByVariant = []
 		renameBindingByVariant = []
-		// A row is a mock world's, which binds no rename from an optional parameter.
-		renamedLabelsAnsweredApartByVariant = []
 		// A row holds no column by variant, which `rootWrappersInstancesRead(by:)` reads as no wrapper's instance read.
 		receivesReadingRootWrappersInstanceByVariant = []
 		followedLabels = []
@@ -935,9 +915,6 @@ struct OnlyIfAvailableAnswers: Sendable {
 	private let receivesReadingRootWrappersInstanceByVariant: [Set<Property>]
 	/// By variant: set for a rename only if available.
 	private let renameBindingByVariant: [RenameBinding?]
-	/// By variant, in a production world: the labels of its renames only if available that its calls answer apart, which
-	/// its function takes as optional parameters; empty where the world follows no label.
-	private let renamedLabelsAnsweredApartByVariant: [Set<String>]
 	/// By variant, the receives only if available that only some calls of it are beneath a pin of, with the variants whose
 	/// required receives pin them; empty where the world follows no label.
 	private let variantsPinningReceiveByVariant: [[Property: Set<VariantID>]]

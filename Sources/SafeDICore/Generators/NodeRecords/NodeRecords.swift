@@ -1639,7 +1639,7 @@ struct NodeRecords: Sendable {
 					let labelsPassedNil: Set<String> = if variant == world.rootVariant, let names = mockNamesReadApart.namesPassedNilByRootCall[callee] {
 						names
 					} else if passesNilPerCall {
-						Self.labelsPassedNil(byCallOf: callee, from: variant, renamedLabelsAnsweredApart: onlyIfAvailableAnswers.renamedLabelsAnsweredApart(of: callee), in: world)
+						Self.labelsPassedNil(byCallOf: callee, from: variant, in: world)
 					} else {
 						[]
 					}
@@ -2458,52 +2458,16 @@ extension NodeRecords {
 
 extension NodeRecords {
 	/// The labels of the reads only if available of `callee` that `variant`'s call of it answers `nil` while another call of
-	/// `callee` answers them otherwise (`TypeFactsCallAnswers`). Of `renamedLabelsAnsweredApart`, the labels of the callee's
-	/// renames only if available its calls answer apart, a call that sees no declaration, the root's included, passes `nil`.
-	static func labelsPassedNil(byCallOf callee: VariantID, from variant: VariantID, renamedLabelsAnsweredApart: Set<String>, in world: some TypeFactsWorld & NodeRecordVariantFacts) -> Set<String> {
+	/// `callee` answers them otherwise (`TypeFactsCallAnswers`).
+	static func labelsPassedNil(byCallOf callee: VariantID, from variant: VariantID, in world: some TypeFactsWorld & NodeRecordVariantFacts) -> Set<String> {
 		let calls = world.calls(of: variant)
 		guard let callIndex = calls.firstIndex(of: callee) else { return [] }
 		let edgeIndex = callIndex - calls.startIndex
 		var labels = Set<String>()
-		for (position, read) in world.reads(of: world.declaration(of: callee)).enumerated() where readsOnlyIfAvailable(world.read(read).channel) && callPassesNil(world.callAnswer(ofCall: edgeIndex, of: variant, at: position), among: world.callAnswers(of: callee, at: position), readsRenamedLabelAnsweredApart: renamedLabelsAnsweredApart.contains(world.text(ofLabel: world.read(read).label))) {
+		for (position, read) in world.reads(of: world.declaration(of: callee)).enumerated() where world.callAnswer(ofCall: edgeIndex, of: variant, at: position) == .nilValue && world.callAnswers(of: callee, at: position).contains(.nilValue) && world.callAnswers(of: callee, at: position) != .nilValue {
 			labels.insert(world.text(ofLabel: world.read(read).label))
 		}
 		return labels
-	}
-
-	/// Whether a read asks what a receive only if available is handed, which a call passes `nil` where it answers `nil`. A
-	/// required read answers `nil` where its value comes from outside the world, such as a seam's parameter, which the call
-	/// does not pass.
-	private static func readsOnlyIfAvailable(_ channel: ReadChannel) -> Bool {
-		switch channel {
-		case .optional, .optionalValue:
-			true
-		case .value, .alias, .madeAgain, .mock, .carrier, .fill, .family, .override:
-			false
-		}
-	}
-
-	/// Whether a call passes `nil` for a read whose calls answer it apart, so that the callee's function takes it as an
-	/// optional parameter: the call answers `nil` where another call answers a value. For a label a rename only if available
-	/// of the callee reads, which its calls answer apart, a call the root's value answers passes `nil` too, since a
-	/// production world has no mock root value; any other read keeps that answer, which can stand for a declaration a scope
-	/// being built hides.
-	private static func callPassesNil(_ answer: TypeFactsCallAnswer, among answers: TypeFactsCallAnswers, readsRenamedLabelAnsweredApart: Bool) -> Bool {
-		if readsRenamedLabelAnsweredApart {
-			answers.contains(.declaration) && answersNil(answer)
-		} else {
-			answer == .nilValue && answers.contains(.nilValue) && answers != .nilValue
-		}
-	}
-
-	/// Whether a production call's answer is `nil`: no declaration answers it, and the root's value is `nil`.
-	private static func answersNil(_ answer: TypeFactsCallAnswer) -> Bool {
-		switch answer {
-		case .nilValue, .mockRootValue:
-			true
-		case .declaration, .callersOwn:
-			false
-		}
 	}
 
 	/// `place`, whose call passes `nil` for each of `labels` (`passingNil(toLabels:in:)` of its record).
