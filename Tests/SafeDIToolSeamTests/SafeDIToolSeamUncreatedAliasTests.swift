@@ -802,26 +802,19 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			extension Screen {
 			    /// Code you write and code SafeDI generates can both call this initializer.
 			    public convenience init() {
-			        @inline(never) func __safeDI_detailBuilder() -> Detail {
-			            let authToken: Secret? = nil // Declared as Detail.authToken
-			            let reader = Reader(authToken: authToken)
-			            return Detail(authToken: authToken, reader: reader)
-			        }
-			        @inline(never) func __safeDI_token() -> Secret {
-			            let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+			        @inline(never) func __safeDI_token(token: Secret?) -> Secret {
+			            let detailBuilder = Instantiator<Detail> {
+			                __safeDI_detailBuilder(token: token)
+			            }
 			            return Secret(detailBuilder: detailBuilder)
 			        }
-			        let token: Secret = __safeDI_token()
-			        @inline(never) func __safeDI_detailBuilder_() -> Detail {
+			        @inline(never) func __safeDI_detailBuilder(token: Secret?) -> Detail {
 			            let authToken: Secret? = token // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
 			            return Detail(authToken: authToken, reader: reader)
 			        }
-			        @inline(never) func __safeDI_authToken() -> Secret {
-			            let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder_)
-			            return Secret(detailBuilder: detailBuilder)
-			        }
-			        let authToken: Secret = __safeDI_authToken()
+			        let token: Secret = __safeDI_token(token: nil)
+			        let authToken: Secret = __safeDI_token(token: token)
 			        self.init(authToken: authToken, token: token)
 			    }
 			}
@@ -836,30 +829,21 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public convenience init() {
-			        func __safeDI_authToken() -> Secret {
-			            let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
-			            return Secret(detailBuilder: detailBuilder)
-			        }
-			        func __safeDI_detailBuilder() -> Detail {
-			            let authToken: Secret? = nil // Declared as Detail.authToken
-			            let reader = Reader(authToken: authToken)
-			            return Detail(authToken: authToken, reader: reader)
-			        }
-			        let authToken: Secret = __safeDI_authToken()
-			        func __safeDI_authToken_(token: Secret) -> Secret {
+			        func __safeDI_authToken(token: Secret?) -> Secret {
 			            let detailBuilder = Instantiator<Detail> {
-			                __safeDI_detailBuilder_(token: token)
+			                __safeDI_detailBuilder(token: token)
 			            }
 			            return Secret(detailBuilder: detailBuilder)
 			        }
-			        func __safeDI_detailBuilder_(token: Secret) -> Detail {
+			        func __safeDI_detailBuilder(token: Secret?) -> Detail {
 			            let authToken: Secret? = token // Declared as Detail.authToken
 			            let reader = Reader(authToken: authToken)
 			            return Detail(authToken: authToken, reader: reader)
 			        }
+			        let authToken: Secret = __safeDI_authToken(token: nil)
 			        func __safeDI_screen() -> Screen {
-			            let token: Secret = __safeDI_authToken()
-			            let authToken: Secret = __safeDI_authToken_(token: token)
+			            let token: Secret = __safeDI_authToken(token: nil)
+			            let authToken: Secret = __safeDI_authToken(token: token)
 			            return Screen(authToken: authToken, token: token)
 			        }
 			        let screen: Screen = __safeDI_screen()
