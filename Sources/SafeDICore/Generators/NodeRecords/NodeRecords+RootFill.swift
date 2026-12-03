@@ -121,7 +121,7 @@ struct FillFacts: Sendable {
 	/// Why node records leave `call`, a seam call of a production world that fills a place, to the tree, or `nil`.
 	/// - Parameter routeCount: The number of variants of `call`.
 	/// - Parameter filledCalls: The facts of `world` made once for all its calls, which the fills' trees are read from.
-	static func refusal(ofCall call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordRouteFacts & NodeRecordFillFacts, routeCount: Int, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordRefusal? {
+	static func refusal(ofCall call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordRouteFacts & NodeRecordFillFacts, routeCount _: Int, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordRefusal? {
 		// A production world's call is no public mock's: only mock orchestration makes a scope of a public mock call
 		// (`DependencyTreeGenerator.publicMockLeafInstantiable(of:calling:takesBuildersFromOwnEnums:)`'s scope, built for mock
 		// roots alone), and both callers judge production worlds (`filledSeamCallClaim(of:in:filledCalls:)` refuses a mock world).
