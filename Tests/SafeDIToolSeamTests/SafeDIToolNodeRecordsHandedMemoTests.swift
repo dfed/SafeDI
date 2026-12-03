@@ -336,9 +336,9 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		var modules = SafeDIToolSeamPassedUpDeferredFieldTests.tokenModules(isRequired: true)
 		let feature = modules[1]
 		modules[1] = ModuleFixture(name: feature.name, packageName: feature.packageName, swiftFileContent: [feature.swiftFileContent[0]
-			.replacingOccurrences(of: "public final class Reader: Instantiable {", with: "public final class Reader: Instantiable, Sendable {")
-			.replacingOccurrences(of: "public init(reader: Reader, serviceBuilder:", with: "public init(reader: SendableInstantiator<Reader>, serviceBuilder:")
-			.replacingOccurrences(of: "@Instantiated let reader: Reader", with: "@Instantiated let reader: SendableInstantiator<Reader>")], dependencies: feature.dependencies)
+				.replacingOccurrences(of: "public final class Reader: Instantiable {", with: "public final class Reader: Instantiable, Sendable {")
+				.replacingOccurrences(of: "public init(reader: Reader, serviceBuilder:", with: "public init(reader: SendableInstantiator<Reader>, serviceBuilder:")
+				.replacingOccurrences(of: "@Instantiated let reader: Reader", with: "@Instantiated let reader: SendableInstantiator<Reader>")], dependencies: feature.dependencies)
 		return modules
 	}
 
