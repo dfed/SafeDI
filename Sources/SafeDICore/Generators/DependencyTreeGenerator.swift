@@ -373,7 +373,7 @@ public actor DependencyTreeGenerator {
 			let refusal = request.namesNodeRecordRefusals ? await Self.nodeRecordRefusal(ofSeamWorldRoot: root, typeFacts: trees?.typeFacts, declaredTypeNames: declaredTypeNames) : []
 			forcersByRoot.append((root: root.instantiable.concreteInstantiable.asSource, forcers: root.treeForcers + refusal))
 		}
-		let treeForcers = TreeForcerReport(forcersByRoot: forcersByRoot)
+		var treeForcers = TreeForcerReport(forcersByRoot: forcersByRoot)
 		let storedSeamSignatures = if request.generatesDependencyTrees, let trees {
 			trees.storedSeamSignatures
 		} else {
@@ -416,13 +416,39 @@ public actor DependencyTreeGenerator {
 		async let roots = Self.spelled(plans)
 		var mocks: MockGenerationResult?
 		if let mockRequest = request.mocks {
-			mocks = try await generateMockCode(
-				mockConditionalCompilation: mockRequest.mockConditionalCompilation,
-				currentModuleSourceFilePaths: mockRequest.currentModuleSourceFilePaths,
-				additionalMocksToGenerate: mockRequest.additionalMocksToGenerate,
-				storesPublicMockPlans: mockRequest.storesPublicMockPlans,
-				publicMockContext: declaresPublicMock ? publicMockContext : nil,
-			)
+			// The report of what forced each tree lists each mock root, with where its body comes from and the fallbacks its
+			// lowering reached, which the mocks' generation reports as it reaches them, beside any test's observer.
+			let fallbacks = AsyncStream.makeStream(of: (root: String, fallback: TreeFallback).self)
+			let steps = AsyncStream.makeStream(of: (root: String, body: MockRootBody).self)
+			let testObserver = TreeFallbackObservation.observer
+			let listsMockRoots = request.namesNodeRecordRefusals
+			mocks = try await TreeFallbackObservation.$observer.withValue(listsMockRoots ? TaskLocalFunction { root, fallback in
+				testObserver?(root, fallback)
+				fallbacks.continuation.yield((root, fallback))
+			} : testObserver) {
+				try await TreeFallbackObservation.$mockRootBodyObserver.withValue(listsMockRoots ? TaskLocalFunction { steps.continuation.yield(($0, $1)) } : nil) {
+					try await generateMockCode(
+						mockConditionalCompilation: mockRequest.mockConditionalCompilation,
+						currentModuleSourceFilePaths: mockRequest.currentModuleSourceFilePaths,
+						additionalMocksToGenerate: mockRequest.additionalMocksToGenerate,
+						storesPublicMockPlans: mockRequest.storesPublicMockPlans,
+						publicMockContext: declaresPublicMock ? publicMockContext : nil,
+					)
+				}
+			}
+			fallbacks.continuation.finish()
+			steps.continuation.finish()
+			if listsMockRoots, let mocks {
+				var recordedFallbacks = [(root: String, fallback: TreeFallback)]()
+				for await fallback in fallbacks.stream {
+					recordedFallbacks.append(fallback)
+				}
+				var recordedSteps = [(root: String, body: MockRootBody)]()
+				for await step in steps.stream {
+					recordedSteps.append(step)
+				}
+				treeForcers.mockRoots = MockRootReport(roots: mocks.generatedRoots.map(\.typeDescription.asSource), fallbacks: recordedFallbacks, steps: recordedSteps)
+			}
 		}
 		return await GenerationResults(generatedRoots: roots, warnings: warnings, mocks: mocks, dotTree: drawnTree, storedSeamSignatures: storedSeamSignatures, treeForcers: treeForcers)
 	}
