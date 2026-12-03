@@ -84,7 +84,67 @@ enum FillFindingsFromFacts {
 	/// Where `startingCall` names one, the walk starts there instead of at the world's root: the answer is then that
 	/// call's fills' and those of every call in their trees.
 	static func answer(in world: TypeFactsGraph, beneath startingCall: DeclarationID? = nil, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool) -> Answer {
+		switch judged(in: world, beneath: startingCall, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks) {
+		case let .judged(judged):
+			.findings(judged.findings.map(judged.seamTreeReceives.completing), work: judged.work)
+		case let .declined(decline):
+			.declined(decline)
+		}
+	}
+
+	/// The findings of a root's fills that the world answers, which a run reports in place of the root's tree's
+	/// (`DependencyTreeGenerator.FillFindingsFromFactsRoot`), each not yet completed by what the fills'
+	/// trees receive of a seam's parameters, which the module's other roots add to (`DependencyTreeGenerator.SeamTreeReceives`).
+	struct Recorded: Sendable {
+		/// The findings, merged as the tree's check merges a root's (`DependencyTreeGenerator.FillFindingsMerge`), in its order.
+		let findings: [DependencyTreeGenerator.DependencyTreeGeneratorError.FillFinding]
+		/// What the fills' trees receive of each seam's parameters, which completes a seam's two forms of a label.
+		let seamTreeReceives: DependencyTreeGenerator.SeamTreeReceives
+	}
+
+	/// The findings of `world`'s fills, where the world answers every finding its root's tree would report and finds one:
+	/// `nil` where it declines, finds none, or its fills' trees read what a finding of a kind it does not answer reads (a
+	/// `SendableLazilyInstantiated`, `sendableWrapperReadBesidePlainMemo`), so that only the tree can say what is reported;
+	/// and `nil` where an erased instantiator of the world may not forward the properties of the type it builds, whose
+	/// error the tree's build throws before any fill is judged (`ErasedInstantiatorForwardedPropertiesMismatchError`),
+	/// checked seeing through no other module, so a fill's place the tree accepts through its hole's modules keeps the tree.
+	static func reportedInPlaceOfTree(in world: TypeFactsGraph, callerModule: ModuleIdentity, declaredTypeNames: DeclaredTypeNames) -> Recorded? {
+		for declaration in 0..<DeclarationID(world.declarationCount) {
+			switch world.kind(of: declaration) {
+			case .erasedInstantiator, .sendableErasedInstantiator:
+				guard let property = world.property(of: declaration),
+				      property.firstGenericMatchesForwardedProperties(of: world.scope(of: declaration).instantiable, declaringModuleNames: [], declaredTypeNames: declaredTypeNames)
+				else { return nil }
+			case .constant, .instantiator, .sendableInstantiator, .lazy, .sendableLazy, .alias, .hole:
+				break
+			}
+		}
+		guard case let .judged(judged) = judged(in: world, beneath: nil, callerModule: callerModule, compilesGeneratedMocks: true),
+		      !judged.findings.isEmpty,
+		      !judged.readsWhatAnUnansweredKindReads
+		else { return nil }
+		return Recorded(findings: judged.findings, seamTreeReceives: judged.seamTreeReceives)
+	}
+
+	/// The findings of a root's fills as the world judges them, before what the fills' trees receive of a seam's
+	/// parameters completes them, or why the world declines.
+	private enum Judgement {
+		struct Judged {
+			let findings: [DependencyTreeGenerator.DependencyTreeGeneratorError.FillFinding]
+			let seamTreeReceives: DependencyTreeGenerator.SeamTreeReceives
+			let work: Int
+			/// Whether a fill's tree receives a `SendableLazilyInstantiated`, as a finding of a kind the world does not
+			/// answer (`sendableWrapperReadBesidePlainMemo`) reads, or the judge finds a finding of such a kind.
+			let readsWhatAnUnansweredKindReads: Bool
+		}
+
+		case judged(Judged)
+		case declined(Decline)
+	}
+
+	private static func judged(in world: TypeFactsGraph, beneath startingCall: DeclarationID?, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool) -> Judgement {
 		var merge = DependencyTreeGenerator.FillFindingsMerge()
+		var readsWhatAnUnansweredKindReads = false
 		var seamTreeReceives = DependencyTreeGenerator.SeamTreeReceives()
 		var work = 0
 		// What every filled call reads of the world's routes, made the first time a call fills a place.
@@ -124,14 +184,14 @@ enum FillFindingsFromFacts {
 			}
 			let madeRoutes = routes ?? Routes(world: world)
 			routes = madeRoutes
-			let judged: JudgedFills.Made
+			let madeFills: JudgedFills.Made
 			switch judgedFills(of: call, enclosingKeys: enclosingKeys, inheritedCalledCopyDeclarations: inherited, routes: madeRoutes, in: world, work: &work) {
 			case let .judgements(made):
-				judged = made
+				madeFills = made
 			case let .declined(decline):
 				return .declined(decline)
 			}
-			let judgements = judged.judgements
+			let judgements = madeFills.judgements
 			// A fill of a public mock call passes on to the calls in its tree what it is hidden, the labels already inherited
 			// first, less the fields it binds of its place's.
 			let keysInsideCall = enclosingKeys.union(fillEdges.map(\.key))
@@ -139,13 +199,13 @@ enum FillFindingsFromFacts {
 			for fillEdge in ownFillEdges {
 				var childInherited = inherited
 				if isPublicMockCall {
-					for (label, declarations) in judged.hidings[fillEdge.key]?.calledCopyDeclarations ?? [:] where childInherited[label] == nil {
+					for (label, declarations) in madeFills.hidings[fillEdge.key]?.calledCopyDeclarations ?? [:] where childInherited[label] == nil {
 						work += 1
 						childInherited[label] = declarations
 					}
 				}
 				if !childInherited.isEmpty {
-					for label in judged.placeFieldLabelsBoundByFillKey[fillEdge.key] ?? [] {
+					for label in madeFills.placeFieldLabelsBoundByFillKey[fillEdge.key] ?? [] {
 						work += 1
 						childInherited[label] = nil
 					}
@@ -158,8 +218,15 @@ enum FillFindingsFromFacts {
 				var labelsReceivedBySite = [SeamSignature.Hole.Site: Set<String>]()
 				for entry in entries where labelsReceivedBySite[entry.hole.site] == nil {
 					var labels = Set<String>()
-					for case let .receive(receive) in entry.fill.reads()?.reads ?? [] {
+					let reads = entry.fill.reads()
+					if reads == nil {
+						readsWhatAnUnansweredKindReads = true
+					}
+					for case let .receive(receive) in reads?.reads ?? [] {
 						labels.insert(receive.property.label)
+						if receive.property.propertyType == .sendableLazilyInstantiated {
+							readsWhatAnUnansweredKindReads = true
+						}
 					}
 					labelsReceivedBySite[entry.hole.site] = labels
 				}
@@ -168,12 +235,17 @@ enum FillFindingsFromFacts {
 				}
 				let receivedLabels = labelsReceivedBySite
 				let judgedCall = DependencyTreeGenerator.JudgedCall(calledBuilders: scope.calledBuilders, labelsReceivedByFillJudgingPlace: { receivedLabels[$0] })
-				for finding in DependencyTreeGenerator.caseJudgement(of: entries, call: judgedCall, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, seamTreeReceives: &seamTreeReceives) where answeredKindNames.contains(finding.kindName) {
-					merge.record(finding)
+				for finding in DependencyTreeGenerator.caseJudgement(of: entries, call: judgedCall, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, seamTreeReceives: &seamTreeReceives) {
+					if answeredKindNames.contains(finding.kindName) {
+						merge.record(finding)
+					} else {
+						readsWhatAnUnansweredKindReads = true
+					}
 				}
 			}
 		}
-		return .findings(merge.findings(completedBy: seamTreeReceives), work: work)
+		// Completed by no receives, which leaves each finding as it was recorded.
+		return .judged(.init(findings: merge.findings(completedBy: DependencyTreeGenerator.SeamTreeReceives()), seamTreeReceives: seamTreeReceives, work: work, readsWhatAnUnansweredKindReads: readsWhatAnUnansweredKindReads))
 	}
 
 	/// What the judgement of a world's filled calls reads of its routes, made once per world.

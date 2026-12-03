@@ -134,37 +134,48 @@ extension DependencyTreeGenerator {
 	/// says so: the root laid out from them builds no tree, since records refuse every fill `validateFills` may report, and a
 	/// test judges the tree it builds beside them (`RootScopeInfo.fillValidationTree`). A world that holds a cycle is laid
 	/// out from its records as a root's of a module without seams is, and keeps its tree where `mayHaveUnpassableCycleLabel`
-	/// finds a label that may be passed around a cycle in forms no one parameter can take.
+	/// finds a label that may be passed around a cycle in forms no one parameter can take. A root whose records refuse its
+	/// world only for a fill `validateFills` may report (`NodeRecordRefusal.fillFinding`), whose world holds no cycle and
+	/// answers every finding its tree would report and finds one (`FillFindingsFromFacts.reportedInPlaceOfTree(in:callerModule:)`),
+	/// needs no tree either: `fillFindingsFromFacts` holds those findings, which the run reports in place of the tree's,
+	/// and nothing forces its tree.
 	/// - Throws: What an initializer's arguments throw, as the tree's construction of the same place throws it.
 	static func seamWorldRootLayout(
 		of instantiable: Instantiable,
 		constructionScope: ConstructionScope,
 		declaredTypeNames: DeclaredTypeNames,
+		callerModule: ModuleIdentity,
 		readersOfEveryTree: [TreeForcer],
 		mayHaveUnpassableCycleLabel: () -> Bool,
-	) throws -> (layout: NodeRecordsLayout?, treeForcers: [TreeForcer], validatesFillsOnTree: Bool) {
-		guard NodeRecordsObservation.laysOutSeamWorldRoots else { return (nil, [.seamWorld] + readersOfEveryTree, false) }
+	) throws -> (layout: NodeRecordsLayout?, treeForcers: [TreeForcer], validatesFillsOnTree: Bool, fillFindingsFromFacts: (recorded: FillFindingsFromFacts.Recorded, world: TypeFactsGraph)?) {
+		guard NodeRecordsObservation.laysOutSeamWorldRoots else { return (nil, [.seamWorld] + readersOfEveryTree, false, nil) }
 		// With filled calls off, as they are in every run no test turns them on in, records refuse every filled call, so the
 		// checks read only the world's scopes, and a world that goes to its tree for a fill builds no facts it never reads,
 		// nor the records of each call (`makingRecordsOfAFilledCall`).
 		let checksOfScopes = NodeRecordsObservation.recordsFilledCalls ? [] : seamCallChecks(of: constructionScope.scopesOfWorld)
-		guard checksOfScopes.isEmpty else { return (nil, checksOfScopes + readersOfEveryTree, false) }
+		guard checksOfScopes.isEmpty else { return (nil, checksOfScopes + readersOfEveryTree, false, nil) }
 		// A root that a reader forces, or whose world holds a cycle around which a label may be passed in forms no one
 		// parameter can take, which only the tree reports (`unpassableCycleLabelsInTree`), is built from its tree whatever
 		// its records say, so only a run that names what they refuse walks its world and builds its records: one that a
 		// test observes, or that reports what forced each tree. Any other run would pay for both and then for the tree.
 		let namesRefusal = NodeRecordsObservation.observer != nil || RootScopeInfo.keepsRootScopes
-		guard namesRefusal || readersOfEveryTree.isEmpty else { return (nil, readersOfEveryTree, false) }
+		guard namesRefusal || readersOfEveryTree.isEmpty else { return (nil, readersOfEveryTree, false, nil) }
 		let walk = TypeFactsWalk(root: constructionScope)
 		let holdsCycle = walk.cycleShape != .none
 		let keepsTreeForCycle = holdsCycle && mayHaveUnpassableCycleLabel()
-		guard namesRefusal || !keepsTreeForCycle else { return (nil, [.nodeRecordKind(NodeRecordRefusal.cycle.rawValue)], false) }
+		guard namesRefusal || !keepsTreeForCycle else { return (nil, [.nodeRecordKind(NodeRecordRefusal.cycle.rawValue)], false, nil) }
 		let world = TypeFactsGraph(walk: walk, forMockGeneration: false)
 		// With filled calls on, every world's records are made, so the checks read the scopes of the facts' own walk.
 		let checks = NodeRecordsObservation.recordsFilledCalls ? seamCallChecks(of: (0..<Int32(world.declarationCount)).lazy.map { world.scope(of: $0) }) : []
 		let passesFill = checks.contains(.seamCallCheck(.passesFill))
 		let (layout, treeForcers) = try acceptedLayout(of: instantiable, world: world, declaredTypeNames: declaredTypeNames, holdsCycleBesideFill: holdsCycle && passesFill, keepsTreeForCycle: keepsTreeForCycle, forcers: checks.filter { $0 != .seamCallCheck(.passesFill) } + readersOfEveryTree)
-		return (layout, treeForcers, passesFill)
+		// A tree only a fill finding forces is built only to report what the world answers, where it answers it. A world
+		// that holds a cycle keeps its tree: what the tree reports of a label passed around a cycle
+		// (`unpassableCycleLabelsInTree`) is checked before the fills.
+		guard treeForcers == [.nodeRecordKind(NodeRecordRefusal.fillFinding.rawValue)], !holdsCycle,
+		      let recorded = FillFindingsFromFacts.reportedInPlaceOfTree(in: world, callerModule: callerModule, declaredTypeNames: declaredTypeNames)
+		else { return (layout, treeForcers, passesFill, nil) }
+		return (nil, [], passesFill, (recorded, world))
 	}
 
 	/// The layout of `instantiable`'s code from the node records of `world` where `forcers` is empty, the records lay it
