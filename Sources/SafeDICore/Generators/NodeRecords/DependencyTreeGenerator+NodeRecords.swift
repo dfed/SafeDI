@@ -115,6 +115,7 @@ extension DependencyTreeGenerator {
 			holdsCycle = true
 		}
 		let world = TypeFactsGraph(walk: walk, forMockGeneration: false, rootDeclarations: seamTree.rootDeclarations)
+		SeamRootAnswersObservation.compare(world, builtFrom: walk, rootDeclarations: seamTree.rootDeclarations, ofSeam: seam.concreteInstantiable)
 		let nodeRecords: NodeRecords
 		switch NodeRecords.refusingWhatRecordsThrow({ try NodeRecords(world: world, seamTree: seamTree, seamHoles: seamHoles, declaredTypeNames: declaredTypeNames) }) {
 		case let .success(records):

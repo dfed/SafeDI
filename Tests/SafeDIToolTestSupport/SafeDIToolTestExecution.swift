@@ -611,6 +611,12 @@ func generateUnderTestObservers(
 			try await generate()
 		}
 	}
+	// Every seam's own root answered after its build must equal the world built with its parameters (`SeamRootAnswersChecks`).
+	observers.append { generate in
+		try await SeamRootAnswersObservation.$comparesAnsweredWorld.withValue(SeamRootAnswersChecks.recordingDifferences(handingOn: SeamRootAnswersObservation.comparesAnsweredWorld)) {
+			try await generate()
+		}
+	}
 	// Interned in the order `SAFEDI_INTERNER_ORDER` names, if any: the output must not change (`ConstructionInternerOrder`).
 	// Every value a freeze interns must be one the interner is designed to meet there (`ConstructionInternerClosure`).
 	observers.append { generate in
