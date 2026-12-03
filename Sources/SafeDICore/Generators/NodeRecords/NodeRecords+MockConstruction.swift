@@ -366,10 +366,11 @@ extension NodeRecords {
 		} else {
 			// The overrides are not `Sendable`: no call inside a `@Sendable` function hands them on, but those of the `Sendable`
 			// form a function that takes the places was handed with them, and those a child of a `@Sendable` function with
-			// another parent is handed (`isSharedChildOfSendableFunction(_:in:)`).
+			// another parent is handed (`isSharedChildOfSendableFunction(_:in:)`), and those of a node beneath a `@Sendable` node
+			// whose function is handed its configuration (`isBeneathSendableNodeHandedItsConfiguration(_:in:)`).
 			return (
 				.passedArgument(ReservedName.mockOverridesParameterName),
-				[PassedArgument(parameterName: ReservedName.mockOverridesParameterName, type: type, value: field, staysOutsideSendableFunctions: mockOverridesStayOutsideSendableFunctions(of: declaration, in: slots) && !isSharedChildOfSendableFunction(declaration, in: world))],
+				[PassedArgument(parameterName: ReservedName.mockOverridesParameterName, type: type, value: field, staysOutsideSendableFunctions: mockOverridesStayOutsideSendableFunctions(of: declaration, in: slots) && !isSharedChildOfSendableFunction(declaration, in: world) && !isBeneathSendableNodeHandedItsConfiguration(declaration, in: world))],
 			)
 		}
 	}
