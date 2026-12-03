@@ -47,6 +47,27 @@ struct SafeDIToolGraphFuzzerHiddenAtOneCallTests {
 		#expect(laidOut.mockFiles[mockFile] == walk.mockFiles[mockFile])
 	}
 
+	/// Seed 1 draws `HiddenCallRoot`'s tree (`addingSubtreeSeeingRedeclaredLabelApart`): `HiddenCallSecond` declares
+	/// `hiddenCallHolder` again, so the facts' reads of it hold none of the label, though its call hides the mock root's
+	/// from the badge the holder builds. The mock passes the badge `nil` there, as the walk does.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func mock_keepsTheWalk_whenDrawnSubtreeSeesLabelItsCallerDeclaresAgainApart() async throws {
+		let fixture = GraphFuzzerGenerator.fixture(forSeed: 1)
+		var filesToDelete = [URL]()
+		defer { for file in filesToDelete {
+			try? FileManager.default.removeItem(at: file)
+		} }
+		let files = Self.files(of: fixture)
+		let walk = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (laidOut, _) = try await Self.withShipSet {
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		let mockFile = "S1_HiddenCallRoot+SafeDIMock.swift"
+		#expect(laidOut.mockFiles[mockFile]?.contains("Badge(hiddenCallHolder: nil)") == true)
+		#expect(laidOut.mockFiles[mockFile] == walk.mockFiles[mockFile])
+	}
+
 	/// The value the refusal keeps: an override of `t3`, which the root's own `T0` reads, never reaches the `T0` that
 	/// `T1`'s `t3` builds, which sees `t3` still being built, so production passes it `nil`; on every lap of `T1`'s cycle.
 	@Test

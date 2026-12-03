@@ -262,9 +262,12 @@ protocol TypeFactsWorld: TypeFactsRecordReads, NodeRecordVariantCount {
 	/// receive of the variant's type: the callee is passed `nil` where the variant's answer is the mock root's binding
 	/// (`TypeFactsOutcomes.Input.sourceIsPinned`).
 	func sourceIsPinned(ofCall edgeIndex: Int, of variant: VariantID, at position: Int) -> Bool
-	/// What reaches the variant's read at `position` where the mock root's pins can pin it, over every call into it
-	/// (`TypeFactsOutcomes.pinnedReads(of:at:)`).
-	func pinnedReads(of variant: VariantID, at position: Int) -> TypeFactsPinnedReads
+	/// What the calls into the variant hand its read at `position`, over every call into it
+	/// (`TypeFactsOutcomes.callAnswers(of:at:)`).
+	func callAnswers(of variant: VariantID, at position: Int) -> TypeFactsCallAnswers
+	/// What the variant's call at `edgeIndex` hands the callee's read at `position` (`TypeFactsCallAnswer`): its source,
+	/// with the mock root's pins applied.
+	func callAnswer(ofCall edgeIndex: Int, of variant: VariantID, at position: Int) -> TypeFactsCallAnswer
 	/// The `PropertyID.raw` of the property the declaration is built as, -1 for the root.
 	func propertyID(of declaration: DeclarationID) -> Int32
 	func builtType(of declaration: DeclarationID) -> TypeID
@@ -301,6 +304,9 @@ protocol TypeFactsWorld: TypeFactsRecordReads, NodeRecordVariantCount {
 	/// Whether a call builds the variant's body inside a `@Sendable` function, folded over every call into it, so that its
 	/// function is `@Sendable` once any call needs it (`TypeFactsGraph.sendableMarks(of:graph:edgeOpens:)`). Not on the key.
 	func buildsInSendableFunction(_ variant: VariantID) -> Bool
+	/// Whether a call that closes a cycle on the variant makes its function `@Sendable`, as the tree's walk finds the
+	/// closing calls (`TypeFactsGraph.closingCallSendableMarks(of:graph:edgeOpens:cycleIDs:oneFunctionGroups:)`).
+	func isMadeSendableByClosingCall(_ variant: VariantID) -> Bool
 	func answer(_ answer: AnswerID) -> TypeFactsAnswer
 	/// The forms an answer's declaration provides, by value, interned apart from the channel that reads them. Owed with
 	/// answers interned by ID (answers are interned by text tonight).
@@ -584,8 +590,14 @@ extension TypeFactsGraph: TypeFactsWorld {
 		outcomes.sourceIsPinned(ofCall: edgeIndex, of: variant, at: position)
 	}
 
-	func pinnedReads(of variant: VariantID, at position: Int) -> TypeFactsPinnedReads {
-		outcomes.pinnedReads(of: variant, at: position)
+	func callAnswers(of variant: VariantID, at position: Int) -> TypeFactsCallAnswers {
+		outcomes.callAnswers(of: variant, at: position)
+	}
+
+	func callAnswer(ofCall edgeIndex: Int, of variant: VariantID, at position: Int) -> TypeFactsCallAnswer {
+		let source = sources(ofCall: edgeIndex, of: variant)
+		let calls = calls(of: variant)
+		return outcomes.callAnswer(ofCall: edgeIndex, of: variant, calling: calls[calls.startIndex + edgeIndex], at: position, source: source[source.startIndex + position])
 	}
 
 	var rootReadArrivals: TypeFactsArrivals {
