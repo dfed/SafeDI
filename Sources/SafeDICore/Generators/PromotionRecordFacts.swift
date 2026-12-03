@@ -22,10 +22,13 @@
 /// mock root is promoted (`DependencyTreeGenerator.promotionRecordFacts(of:in:erasedToConcreteTypeMap:emittingModule:receivedPropertiesCache:)`),
 /// so that a mock root's promotion reads its own record's facts and those of the records it promotes, and walks nothing.
 ///
-/// Each record's received properties are folded here from the records alone, by the walk the scopes' validation runs
+/// Each record's received properties are folded here by the walk the scopes' validation runs
 /// (`collectReceivedProperties(from:cache:)` over `ScopeRecordNode`s: once per record outside every cycle and once per
 /// pass over a cycle's records, then the walk for what the passes leave), into a cache of its own, one record after
-/// another in `ScopeID` order.
+/// another in `ScopeID` order. The cache starts from the complete results validation found for the map's scopes, each as
+/// its scope's record's, since a complete result is the same however it is reached: the walk reads the records only
+/// where validation reached no scope, as it does not for a scope no mock root's tree holds, so that the fold never walks
+/// again a tree validation walked.
 ///
 /// Held beside the frozen map in `MockScopes`, for as long as the mock scopes live, and made once per frozen map, in the
 /// serial phase, before any mock root is promoted: every mock root's promotion reads it.
@@ -152,8 +155,8 @@ extension DependencyTreeGenerator {
 	/// - Parameters:
 	///   - emittingModule: The module the mocks compile in, whose access decides which dependency a call builds when passed
 	///     `nil` a mock promotes, or `nil` when no access is checked.
-	///   - receivedPropertiesCache: The cache the map's validation filled, whose choice of whether a walk enters a seam
-	///     call's fills the records' fold keeps; its results are the scopes', which the fold does not read.
+	///   - receivedPropertiesCache: The cache the map's validation filled, whose complete results the records' fold starts
+	///     from, each as its scope's record's, and whose choice of whether a walk enters a seam call's fills it keeps.
 	func promotionRecordFacts(
 		of frozenScopeMap: FrozenScopeMap,
 		in typeDescriptionToScopeMap: [TypeDescription: Scope],
@@ -165,6 +168,13 @@ extension DependencyTreeGenerator {
 		var cache = ReceivedPropertiesCache()
 		cache.walksSeamCallFills = receivedPropertiesCache.walksSeamCallFills
 		cache.observer = nil
+		// A record's complete result is its scope's, which the map's validation has already walked for every scope its
+		// trees reach: the fold starts from those, and walks only the records validation left.
+		for scope in frozenScopeMap.scopesInIDOrder {
+			if let record = frozenScopeMap.record(of: scope), let complete = receivedPropertiesCache.complete[ObjectIdentifier(scope)] {
+				cache.complete[ObjectIdentifier(record)] = complete
+			}
+		}
 		var records = [ScopeRecord]()
 		for scope in frozenScopeMap.scopesInIDOrder {
 			guard let record = frozenScopeMap.record(of: scope) else { continue }
