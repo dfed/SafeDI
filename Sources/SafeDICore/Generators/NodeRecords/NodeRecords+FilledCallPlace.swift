@@ -108,6 +108,8 @@ extension NodeRecords {
 		variant: VariantID,
 		in world: some NodeRecordVariantFacts,
 		records filledCallRecords: Result<FilledCallRecords, NodeRecordRefusal>,
+		routes: SeamCallRoutes,
+		sitePath: [Property]?,
 		isInSeamTree: Bool,
 		lazilyInstantiatedInstanceProperties: Set<Property>,
 		typesDeclaredEscaping: Set<TypeDescription>,
@@ -159,9 +161,33 @@ extension NodeRecords {
 		// dispatcher's declaration reads.
 		var arguments = construction.arguments
 		var argumentValues = [Int: ValuePath]()
-		for (argument, spelled) in zip(records.closureArguments, records.spelledClosureArguments) {
-			argumentValues[arguments.count] = .spliced([.text(spelled)])
-			arguments.append(PlaceRead(argumentLabel: argument.label, label: argument.label, property: Property(label: argument.label, typeDescription: .void(.tuple)), source: .spelledArgument(argument.label), staysOutsideSendableFunctions: true))
+		var closureArguments = [ClosureArgumentEntry]()
+		var passedUpReads = [PlaceRead]()
+		// In the order of the called seam's builders: the closure of a builder the call fills, else the struct member of a builder
+		// the call passes up (as `seamCallRecord` hands it), else the levels a builder that returns `nil` builds.
+		let spelledByLabel = Dictionary(zip(records.closureArguments, records.spelledClosureArguments).map { ($0.0.label, ($0.0, $0.1)) }, uniquingKeysWith: { first, _ in first })
+		for builder in scope.seamCall?.calledBuilders.builders ?? [] {
+			let label = builder.generatedOnlyArgumentLabel
+			let filled = spelledByLabel[label]
+			if let filled, case .built = filled.0.value {
+				argumentValues[arguments.count] = .spliced([.text(filled.1)])
+				arguments.append(PlaceRead(argumentLabel: label, label: label, property: Property(label: label, typeDescription: .void(.tuple)), source: .spelledArgument(label), staysOutsideSendableFunctions: true))
+				closureArguments.append(filled.0)
+			} else if let passedUp = routes.read(passedUpBy: declaration, at: sitePath, to: builder) {
+				let structProperty = Property(label: passedUp.structName, typeDescription: passedUp.read.structType)
+				// SafeDI cannot tell the struct is `Sendable`, as for a hole site's read of it.
+				let structRead = PlaceRead(argumentLabel: label, label: passedUp.structName, property: structProperty, source: .binding(label: passedUp.structName), staysOutsideSendableFunctions: true)
+				argumentValues[arguments.count] = passedUp.read.member.value(reading: structRead, caseName: passedUp.read.caseName)
+				arguments.append(structRead)
+				closureArguments.append(ClosureArgumentEntry(label: label, value: .passedOn(passedUp.read)))
+				if !passedUpReads.contains(where: { $0.label == passedUp.structName }) {
+					passedUpReads.append(PlaceRead(argumentLabel: passedUp.structName, label: passedUp.structName, property: structProperty, source: .binding(label: passedUp.structName), staysOutsideSendableFunctions: true))
+				}
+			} else if let filled {
+				argumentValues[arguments.count] = .spliced([.text(filled.1)])
+				arguments.append(PlaceRead(argumentLabel: label, label: label, property: Property(label: label, typeDescription: .void(.tuple)), source: .spelledArgument(label), staysOutsideSendableFunctions: true))
+				closureArguments.append(filled.0)
+			}
 		}
 		var record = BuiltPlaceRecord(
 			property: construction.property,
@@ -182,10 +208,10 @@ extension NodeRecords {
 			node: PlanNode(),
 		)
 		record.argumentValues = argumentValues
-		record.callFields = CallFields(leadingStatement: scope.seamCall?.callGuard(for: construction.concreteType), closureArguments: records.closureArguments, builtClosures: records.builtClosures)
+		record.callFields = CallFields(leadingStatement: scope.seamCall?.callGuard(for: construction.concreteType), closureArguments: closureArguments, builtClosures: records.builtClosures)
 		// What the root dispatcher hands of the caller's scope, which the call's function captures. A value the call is
 		// forwarded is its function's parameter, which no declaration outside it answers.
-		let reads = construction.arguments.filter { read in !construction.forwardedProperties.contains { $0.label == read.label } } + records.callerReads
+		let reads = construction.arguments.filter { read in !construction.forwardedProperties.contains { $0.label == read.label } } + records.callerReads + passedUpReads.filter { read in !construction.arguments.contains { $0.label == read.label } && !records.callerReads.contains { $0.label == read.label } }
 		var alias = AliasPlaceRecord(property: construction.property, fulfillingProperty: nil, text: "", reads: reads)
 		alias.declaredFunctionNames = [construction.functionName]
 		// The root functions the call's statements hold, as the tree's record of a seam call lists them: a fill around the

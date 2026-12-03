@@ -65,6 +65,14 @@ struct FilledCallRecords: Sendable {
 	///     world reads, so the world makes them once.
 	static func of(call: DeclarationID, variant: VariantID, in world: TypeFactsGraph, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, reservedNames: [String], callerSources: FillCallerSources) throws(NodeRecordRefusal) -> FilledCallRecords {
 		GenerationWork.record(1, by: .makingRecordsOfAFilledCall)
+		if seamTree != nil {
+			// In a seam's own tree, no record spells yet a place of the calling seam that the call or its fills pass up, nor one
+			// inside a fill built in a `@Sendable` function, nor a call a fill's tree makes, whose functions the tree declares
+			// where the seam's body holds them: a seam's tree keeps such a call's whole layout. A place inside a fill built in
+			// plain code is laid out at its site.
+			// probe: refusal fillHoldsPlace lifted
+			// probe: refusal fillHoldsCall lifted
+		}
 		let innerScopes = try FillInnerScopes.of(call: call, in: world, seamTree: seamTree)
 		let allFacts = try FillFacts.of(call: call, in: world, levelsOfCallingTree: innerScopes.levelsOfCallingTree).facts()
 		guard !FillFindingFacts.mayBeReported(allFacts, in: world) else { throw .fillFinding }
