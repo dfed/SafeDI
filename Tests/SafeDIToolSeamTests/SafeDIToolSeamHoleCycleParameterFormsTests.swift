@@ -496,7 +496,7 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 			switch layer {
 			case let .inlineWorldOfForeignSeam(type):
 				continuation.yield("\(runModuleName ?? "nil"): \(type.asSource)")
-			case .seamSignatures, .accessProof, .dependencyTree, .mockScopes:
+			case .seamSignatures, .accessProof, .frozenScopeMap, .dependencyTree, .mockScopes:
 				break
 			}
 		}) {

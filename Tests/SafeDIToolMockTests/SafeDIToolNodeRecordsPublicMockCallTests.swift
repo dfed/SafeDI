@@ -5764,8 +5764,8 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			}
 			""",
 		)
-		// Where records of filled calls are on, they lay the call out.
-		#expect(reports.map(\.refusal) == (NodeRecordsChecks.recordsFilledCalls ? [nil] : ["publicMockCallFills"]))
+		// Where records of a mock root's filled calls are on, they lay the call out.
+		#expect(reports.map(\.refusal) == (NodeRecordsObservation.recordsMockFilledCalls ? [nil] : ["publicMockCallFills"]))
 	}
 
 	@Test
@@ -5793,8 +5793,8 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			}
 			""",
 		)
-		// Where records of filled calls are on, they lay the call's constant fill out, so nothing is refused.
-		#expect(reports.map(\.everyRefusal) == (NodeRecordsChecks.recordsFilledCalls ? [[]] : [["construction", "publicMockCallFills", "fill", "readAnsweredTwoWays"]]))
+		// Where records of a mock root's filled calls are on, they lay the call's constant fill out, so nothing is refused.
+		#expect(reports.map(\.everyRefusal) == (NodeRecordsObservation.recordsMockFilledCalls ? [[]] : [["construction", "publicMockCallFills", "fill", "readAnsweredTwoWays"]]))
 	}
 
 	@Test
@@ -7407,13 +7407,44 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 	}
 
-	/// The values of `probes` of the mocks of the roots of `sendableCallFeed` and `sendableCallApp` laid out from node records,
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTheWalksValues_whenCallIsBeneathPlaceSendableCycleClosesOn() async throws {
+		// `Screen` builds `Middle`, which builds `Hub`, which calls `F`’s public mock, and builds itself again through a
+		// `SendableInstantiator`, a cycle that closes on `Screen`: `Root` builds the first `Screen` outside any `@Sendable`
+		// function and each one after inside one, and `SendableRoot` builds every one inside one.
+		let overrideF = #"{ builder in marked(F.mock(apiBuilder: builder), "f(" + ((builder() as? Made)?.marker ?? "built") + ")") }"#
+		let (comparison, reports) = try await sendableCallComparison(
+			roots: ["Root", "SendableRoot"],
+			app: Self.sendableCycleApp,
+			probes: [
+				DifferentialValueProbe("Root.mock().screen.screenBuilder.instantiate().screenBuilder.instantiate().middle.hub.f"),
+				DifferentialValueProbe(name: "Root’s builders", expression: #"Root.mock(apiBuilder: { marked(Made(), "Root.apiBuilder") }, apiSendableBuilder: { marked(Made(), "Root.apiSendableBuilder") }).screen"#),
+				DifferentialValueProbe(name: "Root’s builders, entered again", expression: #"Root.mock(apiBuilder: { marked(Made(), "Root.apiBuilder") }, apiSendableBuilder: { marked(Made(), "Root.apiSendableBuilder") }).screen.screenBuilder.instantiate().screenBuilder.instantiate().middle.hub.f"#),
+				DifferentialValueProbe(name: "Root’s screen.middle.hub.f", expression: "Root.mock(apiBuilder: { marked(Made(), \"Root.both.apiBuilder\") }, apiSendableBuilder: { marked(Made(), \"Root.both.apiSendableBuilder\") }, safeDIOverrides: .init(screen: .init(middle: .init(hub: .init(f: \(overrideF)))))).screen"),
+				DifferentialValueProbe(name: "Root’s screen.middle.hub.f, entered again", expression: "Root.mock(apiBuilder: { marked(Made(), \"Root.both.apiBuilder\") }, apiSendableBuilder: { marked(Made(), \"Root.both.apiSendableBuilder\") }, safeDIOverrides: .init(screen: .init(middle: .init(hub: .init(f: \(overrideF)))))).screen.screenBuilder.instantiate().screenBuilder.instantiate().middle.hub.f"),
+				DifferentialValueProbe("SendableRoot.mock().screenBuilder.instantiate().screenBuilder.instantiate().middle.hub.f"),
+				DifferentialValueProbe(name: "SendableRoot’s builder", expression: #"SendableRoot.mock(apiSendableBuilder: { marked(Made(), "SendableRoot.apiSendableBuilder") }).screenBuilder.instantiate().screenBuilder.instantiate().middle.hub.f"#),
+				DifferentialValueProbe(name: "SendableRoot’s screenBuilder.middle.hub.f", expression: "SendableRoot.mock(apiSendableBuilder: { marked(Made(), \"SendableRoot.both.apiSendableBuilder\") }, safeDIOverrides: .init(screenBuilder: .init(middle: .init(hub: .init(f: \(overrideF)))))).screenBuilder.instantiate().screenBuilder.instantiate().middle.hub.f"),
+			],
+		)
+		// `Root` reaches the call on two routes, one inside a `@Sendable` function, so it keeps the walk; `SendableRoot`
+		// reaches it inside one alone, and is laid out from records.
+		#expect(reports == ["Root": [false], "SendableRoot": [true]])
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		for marker in ["Root.apiBuilder", "Root.apiSendableBuilder", "f(Root.both.apiBuilder)", "f(Root.both.apiSendableBuilder)", "SendableRoot.apiSendableBuilder", "f(SendableRoot.both.apiSendableBuilder)"] {
+			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
+		}
+	}
+
+	/// The values of `probes` of the mocks of the roots of `sendableCallFeed` and `app` laid out from node records,
 	/// compared with the walk’s, and whether each of `roots` is laid out from node records.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private mutating func sendableCallComparison(roots: Set<String>, probes: [DifferentialValueProbe]) async throws -> (DifferentialValueComparison?, [String: [Bool]]) {
+	private mutating func sendableCallComparison(roots: Set<String>, app: [String: String] = Self.sendableCallApp, probes: [DifferentialValueProbe]) async throws -> (DifferentialValueComparison?, [String: [Bool]]) {
 		let modules = [
 			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: Self.sendableCallFeed),
-			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: Self.sendableCallApp, dependencies: ["Feed"]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: app, dependencies: ["Feed"]),
 		]
 		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete) }
 		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
@@ -7522,6 +7553,69 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 		    @Instantiated public let hub: Hub
 		    @Instantiated public let hubBuilder: SendableInstantiator<Hub>
+		}
+		""",
+	]
+
+	/// `App` of the `@Sendable` cycle test: `Screen` builds itself again through a `SendableInstantiator`, and `Middle`, an
+	/// unmocked type, between it and `Hub`, which calls `F`’s public mock.
+	private static let sendableCycleApp: [String: String] = [
+		"Roots.swift": """
+		import Feed
+		import SafeDI
+
+		@Instantiable(fulfillingAdditionalTypes: [Api.self])
+		public final class Live: Api, Instantiable, @unchecked Sendable {
+		    public init() {}
+
+		    public var marker = "built"
+		}
+
+		@Instantiable
+		public final class Hub: Instantiable, @unchecked Sendable {
+		    public init(f: F) {
+		        self.f = f
+		    }
+
+		    @Instantiated public let f: F
+		}
+
+		@Instantiable
+		public final class Middle: Instantiable, @unchecked Sendable {
+		    public init(hub: Hub) {
+		        self.hub = hub
+		    }
+
+		    @Instantiated public let hub: Hub
+		}
+
+		@Instantiable
+		public final class Screen: Instantiable, @unchecked Sendable {
+		    public init(middle: Middle, screenBuilder: SendableInstantiator<Screen>) {
+		        self.middle = middle
+		        self.screenBuilder = screenBuilder
+		    }
+
+		    @Instantiated public let middle: Middle
+		    @Instantiated public let screenBuilder: SendableInstantiator<Screen>
+		}
+
+		@Instantiable(generateMock: true)
+		public final class Root: Instantiable {
+		    public init(screen: Screen) {
+		        self.screen = screen
+		    }
+
+		    @Instantiated public let screen: Screen
+		}
+
+		@Instantiable(generateMock: true)
+		public final class SendableRoot: Instantiable {
+		    public init(screenBuilder: SendableInstantiator<Screen>) {
+		        self.screenBuilder = screenBuilder
+		    }
+
+		    @Instantiated public let screenBuilder: SendableInstantiator<Screen>
 		}
 		""",
 	]
