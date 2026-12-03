@@ -6991,7 +6991,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		// `Root` receives `session` as a `Token`, which `Root.mock()` takes as a parameter, while the call at the root’s level
 		// receives `session` only if available as a `Session`: the parameter is of another type, so the call is not passed
 		// it, the records refuse the call, and the walk lays `Root` out, passing `nil`.
-		let (output, reports) = try await mockOfRoot(
+		let (output, reports, treeSkips) = try await mockOfRootReportingTreeSkips(
 			feed: """
 			import SafeDI
 
@@ -7080,6 +7080,11 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		""")
 		#expect(reports.map(\.refusal) == ["onlyIfAvailable"])
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [false])
+		// The root’s own lowering, which reads `Root.mock()`’s flat parameters, refuses too, with no walk to compare: no
+		// `Session` parameter is named `session`. Were the parameter read by label alone, the call would be passed the
+		// `Token`, and the layout would refuse to spell it (`TypeKeyBody.statements`’s `statementNotSpelled`), so the root
+		// is built after either way.
+		#expect(treeSkips == [MockRootTreeSkipReport(root: "Root", outcome: MockRootTreeSkipReport.builtAfterRecordsRefused)])
 	}
 
 	@Test
@@ -7531,6 +7536,21 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			comparisonCount += 1
 		}
 		return (output, reports, comparisonCount, wholeTextDifferences)
+	}
+
+	/// `mockOfRoot(feed:app:)`, with what became of `Root` where the mock worlds’ pre-pass left its tree unbuilt
+	/// (`MockRootTreeSkipReport`): laid out from its own lowering’s records, or built after they refused.
+	private mutating func mockOfRootReportingTreeSkips(feed: String, app: String) async throws -> (output: String?, reports: [NodeRecordsReport], treeSkips: [MockRootTreeSkipReport]) {
+		let (stream, continuation) = AsyncStream.makeStream(of: MockRootTreeSkipReport.self)
+		let (output, reports) = try await MockRootTreeSkipObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await mockOfRoot(feed: feed, app: app)
+		}
+		continuation.finish()
+		var treeSkips = [MockRootTreeSkipReport]()
+		for await report in stream where report.root == "Root" {
+			treeSkips.append(report)
+		}
+		return (output, reports, treeSkips)
 	}
 
 	/// `App`'s generated mock file, and the report of each mock root of `App`.
