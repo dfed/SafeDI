@@ -98,13 +98,49 @@ extension NodeRecords {
 			.member(label, of: mockOverridesOfChildren(of: parent, in: world, slots: slots))
 		}
 		let entered: ValuePath = leavesOut && mayBeEnteredLeftOut ? .member(ReservedName.mockEnteredLeavingOutMemberName, of: held) : held
-		return [mockEnteredPlacesArgument(to: declaration, handing: configuration, from: entered, in: world, slots: slots)]
+		// The call hands a field of its parent's configuration, which the walk's node reads as its own, wherever the parent's
+		// own place is never entered left out.
+		let handsField = !leavesOut && !parentHoldsNoMembers && !(mayBeEnteredLeftOut && slots.mayBeEnteredLeftOutByDeclaration[Int(parent)])
+		return [mockEnteredPlacesArgument(to: declaration, handing: configuration, handsField: handsField, from: entered, in: world, slots: slots)]
+	}
+
+	/// Whether a call hands a field of its parent's configuration to the function of a declaration of one of
+	/// `concreteTypes`, each built as two types, that a path can close on, where a declaration of the same key (the type
+	/// as instantiated and as built) under another identity may be above it: the walk's node there repeats that key and
+	/// reads the nearest node of its type, while the records' call keeps the field it hands (`MockEnteredSlots.slotsBuiltApart`).
+	/// A declaration handed a field by the root has no declaration above it. Reads each declaration's parents once per
+	/// declaration it starts from, in worlds built so alone.
+	static func mockFieldMayBeHandedBeneathRepeatedKey(of concreteTypes: Set<TypeDescription>, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordCycleFacts, slots: MockEnteredSlots) -> Bool {
+		for declaration in 0..<Int32(world.declarationCount) where slots.slotIndexByDeclaration[Int(declaration)] >= 0 {
+			let concreteType = world.scope(of: declaration).instantiable.concreteInstantiable
+			guard concreteTypes.contains(concreteType), let property = world.property(of: declaration) else { continue }
+			let instantiatedType = property.typeDescription.asInstantiatedType
+			let identity = world.cycle(of: declaration)
+			var visited = Set<DeclarationID>()
+			var pending = world.parents(of: declaration).map(\.parent).filter { parent in
+				parent != world.rootDeclaration && !mockConfigurationLeavesOut(declaration, builtBy: parent, in: world)
+			}
+			while let above = pending.popLast() {
+				guard above != world.rootDeclaration, visited.insert(above).inserted else { continue }
+				if world.cycle(of: above) != identity,
+				   world.scope(of: above).instantiable.concreteInstantiable == concreteType,
+				   world.property(of: above)?.typeDescription.asInstantiatedType == instantiatedType
+				{
+					return true
+				}
+				pending.append(contentsOf: world.parents(of: above).map(\.parent))
+			}
+		}
+		return false
 	}
 
 	/// The argument a call of the function of `declaration`, which takes the places entered, hands it: `configuration`
 	/// with the places `entered`, looking the node's slot up among them where a path can close on the node, entering the
-	/// nearest place of its type where only that is entered beneath it, and otherwise only handing them on.
-	static func mockEnteredPlacesArgument(to declaration: DeclarationID, handing configuration: ValuePath, from entered: ValuePath, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots) -> PassedArgument {
+	/// nearest place of its type where only that is entered beneath it, and otherwise only handing them on. Where
+	/// `configuration` is a field of the parent's configuration (`handsField`) and the slot's configuration is built as two
+	/// types (`MockEnteredSlots.slotsBuiltApart`), the new place keeps that field and is still the nearest of its type for
+	/// the calls beneath: the walk reads the nearest node of a concrete type only for a node with no field of its own.
+	static func mockEnteredPlacesArgument(to declaration: DeclarationID, handing configuration: ValuePath, handsField: Bool = false, from entered: ValuePath, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots) -> PassedArgument {
 		let configurationType = mockConfigurationType(of: world.scope(of: declaration).instantiable, in: world)
 		let value: ValuePath = if let slot = mockEnteredSlot(of: declaration, in: slots) {
 			.callHanding(
@@ -112,7 +148,7 @@ extension NodeRecords {
 				of: entered,
 				slot: Int(slots.slotIndexByDeclaration[Int(declaration)]),
 				value: configuration,
-				flags: slot.nearestOfTypeSlotName == nil ? [] : [ReservedName.mockEnteringNearestOfTypeArgumentLabel],
+				flags: mockEnteringFlags(of: slot, at: slots.slotIndexByDeclaration[Int(declaration)], handsField: handsField, slots: slots),
 			)
 		} else if mockNearestOfTypeEntered(by: declaration, in: slots) != nil {
 			.callHanding(ReservedName.mockEnteringNearestFunctionName, of: entered, slot: nil, value: configuration, flags: [])
@@ -128,6 +164,19 @@ extension NodeRecords {
 			value: value,
 			staysOutsideSendableFunctions: !slots.handsPlacesToSendableFunction,
 		)
+	}
+
+	/// The flags of a call entering `slot`: none where the slot enters no nearest place of its type, `nearestOfType`
+	/// otherwise, and `keepsHanded` beside it where the call hands a field and the slot's configuration is built apart.
+	private static func mockEnteringFlags(of slot: MockEnteredSlot, at slotIndex: Int32, handsField: Bool, slots: MockEnteredSlots) -> [String] {
+		guard slot.nearestOfTypeSlotName != nil else {
+			return []
+		}
+		if handsField, slots.slotsBuiltApart.contains(slotIndex) {
+			return [ReservedName.mockEnteringNearestOfTypeArgumentLabel, ReservedName.mockEnteringKeepsHandedArgumentLabel]
+		} else {
+			return [ReservedName.mockEnteringNearestOfTypeArgumentLabel]
+		}
 	}
 
 	/// The local the body of `parent`'s place binds the configuration it hands `declaration`'s function to, where
@@ -271,7 +320,7 @@ extension NodeRecords {
 	///
 	/// A value a function builds of an argument that is not `Sendable` cannot be sent, and the closure that calls a
 	/// `@Sendable` function captures the places it hands, so there `mock()` declares the places in their `Sendable` form
-	/// (`MockEnteredSlot.mockEnteredPlacesDeclaration(form:entersNearest:passes:leavesOut:slotCount:)`), which holds only configurations
+	/// (`MockEnteredSlot.mockEnteredPlacesDeclaration(form:entersNearest:passes:leavesOut:keepsHanded:slotCount:)`), which holds only configurations
 	/// of the `Sendable` form: the root's lowering, which knows which types take that form, refuses the world where one
 	/// of these does not, as `mockActor` where an actor is sent the value and otherwise as `sendable`
 	/// (`ScopeGenerator.nodeRecordsMockStatements(of:worldRoot:worldBuiltWhole:mockRootHoles:bindsOnlyNodesBesideNames:sitesOfBindingsBeforeNodes:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:publicMockCallParts:declaresEnteredPlacesInModule:)`).

@@ -63,9 +63,11 @@ extension MockEnteredSlot {
 	/// - Parameter entersNearest: Whether some function on no cycle enters the nearest place of its type alone.
 	/// - Parameter passes: Whether some function only hands the places on.
 	/// - Parameter leavesOut: Whether some place may be entered left out (`MockEnteredSlots.mayBeEnteredLeftOutByDeclaration`).
+	/// - Parameter keepsHanded: Whether some call enters a place that keeps the configuration it is handed and is the
+	///   nearest of its type for the places beneath it (`MockEnteredSlots.slotsBuiltApart`).
 	/// - Parameter slotCount: How many slots the root's calls enter, numbered from zero. A place holds one `UInt64` of
 	///   bits per 64 of them.
-	static func mockEnteredPlacesDeclaration(form: MockEnteredPlacesDeclarationForm, entersNearest: Bool, passes: Bool, leavesOut: Bool, slotCount: Int) -> [String] {
+	static func mockEnteredPlacesDeclaration(form: MockEnteredPlacesDeclarationForm, entersNearest: Bool, passes: Bool, leavesOut: Bool, keepsHanded: Bool, slotCount: Int) -> [String] {
 		let indent = ScopeGenerator.standardIndent
 		let isSendable = form != .plain
 		let place = form.placeTypeName
@@ -74,6 +76,9 @@ extension MockEnteredSlot {
 		let made = ReservedName.mockEnteredMadeTypeName
 		let configuration = ReservedName.mockEnteredConfigurationMemberName
 		let nearestOfType = ReservedName.mockEnteringNearestOfTypeArgumentLabel
+		// Only a mock whose calls keep a handed configuration in a nearest place declares the label, so no other mock's text moves.
+		let keepsHandedParameter = keepsHanded ? ", \(ReservedName.mockEnteringKeepsHandedArgumentLabel): Bool = false" : ""
+		let readsNearest = keepsHanded ? "\(nearestOfType), !\(ReservedName.mockEnteringKeepsHandedArgumentLabel)" : nearestOfType
 		let handed = isSendable ? "<Handed: Sendable>" : "<Handed>"
 		let isLeftOut = ReservedName.mockEnteredIsLeftOutMemberName
 		// What each place and value made of a value that may be left out carries on.
@@ -182,7 +187,7 @@ extension MockEnteredSlot {
 					: "\(indent)\(indent)guard let place, let found = place.configured as? \(configured)<Handed> else { return nil }",
 				"\(indent)\(indent)return found.\(configuration)",
 				"\(indent)}",
-				"\(indent)func \(ReservedName.mockEnteringFunctionName)\(handed)(_ slot: Int, _ handed: @autoclosure () -> Handed, \(nearestOfType): Bool = false) -> \(entered)<Handed> {",
+				"\(indent)func \(ReservedName.mockEnteringFunctionName)\(handed)(_ slot: Int, _ handed: @autoclosure () -> Handed, \(nearestOfType): Bool = false\(keepsHandedParameter)) -> \(entered)<Handed> {",
 				"\(indent)\(indent)if var place = top, place.has(slot) {",
 				"\(indent)\(indent)\(indent)while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {",
 				"\(indent)\(indent)\(indent)\(indent)place = next",
@@ -193,7 +198,7 @@ extension MockEnteredSlot {
 					: "\(indent)\(indent)\(indent)\(indent)return .init(\(configuration): found.\(configuration), top: place)",
 				"\(indent)\(indent)\(indent)}",
 				"\(indent)\(indent)}",
-				"\(indent)\(indent)if \(nearestOfType), let nearest = nearest(Handed.self) {",
+				"\(indent)\(indent)if \(readsNearest), let nearest = nearest(Handed.self) {",
 				"\(indent)\(indent)\(indent)return .init(\(configuration): nearest, top: \(place)(slot: slot, isNearestOfType: true, configured: \(configured)(\(configuration): nearest)\(leavesOut ? ", \(isLeftOut): false" : ""), above: top))",
 				"\(indent)\(indent)}",
 				"\(indent)\(indent)let \(configuration) = handed()",
@@ -249,7 +254,7 @@ extension MockEnteredSlot {
 					: "\(indent)\(indent)guard let place, let found = place.configured as? \(configured)<Handed> else { return nil }",
 				"\(indent)\(indent)return found.made",
 				"\(indent)}",
-				"\(indent)func \(ReservedName.mockEnteringFunctionName)\(handed)(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, \(nearestOfType): Bool = false) -> \(entered)<Handed> {",
+				"\(indent)func \(ReservedName.mockEnteringFunctionName)\(handed)(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, \(nearestOfType): Bool = false\(keepsHandedParameter)) -> \(entered)<Handed> {",
 				"\(indent)\(indent)if var place = top, place.has(slot) {",
 				"\(indent)\(indent)\(indent)while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {",
 				"\(indent)\(indent)\(indent)\(indent)place = next",
@@ -260,7 +265,7 @@ extension MockEnteredSlot {
 					: "\(indent)\(indent)\(indent)\(indent)return .init(made: found.made, top: place)",
 				"\(indent)\(indent)\(indent)}",
 				"\(indent)\(indent)}",
-				"\(indent)\(indent)if \(nearestOfType), let nearest = nearest(Handed.self) {",
+				"\(indent)\(indent)if \(readsNearest), let nearest = nearest(Handed.self) {",
 				"\(indent)\(indent)\(indent)return .init(made: nearest, top: \(place)(slot: slot, isNearestOfType: true, configured: \(configured)(made: nearest)\(leavesOut ? ", \(isLeftOut): false" : ""), above: top))",
 				"\(indent)\(indent)}",
 				"\(indent)\(indent)let made = \(made)(handed)",
@@ -285,7 +290,7 @@ extension MockEnteredSlot {
 	}
 }
 
-/// The form a `mock()` declares the places its cycles enter in (`MockEnteredSlot.mockEnteredPlacesDeclaration(form:entersNearest:passes:leavesOut:slotCount:)`).
+/// The form a `mock()` declares the places its cycles enter in (`MockEnteredSlot.mockEnteredPlacesDeclaration(form:entersNearest:passes:leavesOut:keepsHanded:slotCount:)`).
 enum MockEnteredPlacesDeclarationForm: Hashable, Sendable {
 	/// The places of every cycle, plain.
 	case plain

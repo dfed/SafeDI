@@ -380,7 +380,7 @@ extension ScopeGenerator {
 	/// once per mock root.
 	static func codeDeclaringEnteredPlacesInMock(_ code: String, use: MockEnteredPlacesUse?) -> String {
 		guard let use else { return code }
-		let declaration = MockEnteredSlot.mockEnteredPlacesDeclaration(form: .plain, entersNearest: use.entersNearest, passes: use.passes, leavesOut: use.leavesOut, slotCount: use.slotCount)
+		let declaration = MockEnteredSlot.mockEnteredPlacesDeclaration(form: .plain, entersNearest: use.entersNearest, passes: use.passes, leavesOut: use.leavesOut, keepsHanded: use.keepsHanded, slotCount: use.slotCount)
 		guard let enteredLine = declaration.last, let range = code.range(of: "\n\(TypeKeyBody.rootStatementIndentation)\(enteredLine)\n") else { return code }
 		var withDeclaration = String(code[..<range.lowerBound])
 		for line in declaration.dropLast() {

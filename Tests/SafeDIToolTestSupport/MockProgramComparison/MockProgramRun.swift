@@ -1067,16 +1067,20 @@ struct MockProgramRun {
 		let base = entered[index]
 		switch name {
 		case "entering":
-			guard arguments.count == 2 || arguments.count == 3, arguments[0].label == nil, arguments[1].label == nil,
+			guard (2...4).contains(arguments.count), arguments[0].label == nil, arguments[1].label == nil,
 			      case let .literal(slotText) = arguments[0].value, let slot = Int(slotText)
 			else { throw defect(line, "an `entering` the generator never writes") }
-			var nearestOfType = false
-			if arguments.count == 3 {
-				guard arguments[2].label == "nearestOfType", case let .literal(flag) = arguments[2].value, flag == "true" || flag == "false" else {
+			// `nearestOfType:`, then `keepsHanded:`, each `true` or `false` where written.
+			var flags = ["nearestOfType": false, "keepsHanded": false]
+			for (offset, argument) in arguments.dropFirst(2).enumerated() {
+				guard let label = argument.label, label == ["nearestOfType", "keepsHanded"][offset], case let .literal(flag) = argument.value, flag == "true" || flag == "false" else {
 					throw defect(line, "an `entering` the generator never writes")
 				}
-				nearestOfType = flag == "true"
+				flags[label] = flag == "true"
 			}
+			let nearestOfType = flags["nearestOfType"] == true
+			// A place that keeps what it is handed reads no nearest place, but is the nearest of its type for those beneath.
+			let readsNearest = nearestOfType && flags["keepsHanded"] != true
 			let handedType = Self.configurationType(of: arguments[1].value) ?? enteredConfigurationType(of: handedEnteredType)
 			if let top = base.top, has(top, slot) {
 				var place = top
@@ -1089,7 +1093,7 @@ struct MockProgramRun {
 					return .entered(internEntered(MockProgramEntered(configuration: configuration, top: place, isLeftOut: found.isLeftOut)))
 				}
 			}
-			if nearestOfType {
+			if readsNearest {
 				guard let handedType else { throw fault(line, "an `entering` of the nearest of a type the comparator cannot name") }
 				if let nearest = nearest(ofType: handedType, from: base.top) {
 					let configuration = places[nearest].configured

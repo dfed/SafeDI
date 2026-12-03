@@ -19,7 +19,7 @@
 // SOFTWARE.
 
 /// The comparator's own copy of the declaration of the places a mock's cycles enter, as
-/// `MockEnteredSlot.mockEnteredPlacesDeclaration(form:entersNearest:passes:leavesOut:slotCount:)` writes it, so that the
+/// `MockEnteredSlot.mockEnteredPlacesDeclaration(form:entersNearest:passes:leavesOut:keepsHanded:slotCount:)` writes it, so that the
 /// comparator reads only a text the generator writes and models it (`MockProgramRun`) rather than running it.
 /// `MockProgramComparisonTests` checks the copy against the generator's for every argument.
 public enum MockProgramEnteredPlaces {
@@ -55,8 +55,10 @@ public enum MockProgramEnteredPlaces {
 		for form in Form.allCases {
 			for entersNearest in [false, true] {
 				for passes in [false, true] {
-					for leavesOut in [false, true] where Self.lines(form: form, entersNearest: entersNearest, passes: passes, leavesOut: leavesOut, slotCount: words * 64) == lines {
-						return form == .sendableBesidePlain ? .sendableBesidePlain : .plain
+					for leavesOut in [false, true] {
+						for keepsHanded in [false, true] where Self.lines(form: form, entersNearest: entersNearest, passes: passes, leavesOut: leavesOut, keepsHanded: keepsHanded, slotCount: words * 64) == lines {
+							return form == .sendableBesidePlain ? .sendableBesidePlain : .plain
+						}
 					}
 				}
 			}
@@ -64,7 +66,7 @@ public enum MockProgramEnteredPlaces {
 		return nil
 	}
 
-	public static func lines(form: Form, entersNearest: Bool, passes: Bool, leavesOut: Bool, slotCount: Int) -> [String] {
+	public static func lines(form: Form, entersNearest: Bool, passes: Bool, leavesOut: Bool, keepsHanded: Bool, slotCount: Int) -> [String] {
 		let indent = "    "
 		let isSendable = form != .plain
 		let place = form.placeTypeName
@@ -73,6 +75,8 @@ public enum MockProgramEnteredPlaces {
 		let made = "__safeDI_Made"
 		let configuration = "configuration"
 		let nearestOfType = "nearestOfType"
+		let keepsHandedParameter = keepsHanded ? ", keepsHanded: Bool = false" : ""
+		let readsNearest = keepsHanded ? "\(nearestOfType), !keepsHanded" : nearestOfType
 		let handed = isSendable ? "<Handed: Sendable>" : "<Handed>"
 		let isLeftOut = "isLeftOut"
 		// What each place and value made of a value that may be left out carries on.
@@ -181,7 +185,7 @@ public enum MockProgramEnteredPlaces {
 					: "\(indent)\(indent)guard let place, let found = place.configured as? \(configured)<Handed> else { return nil }",
 				"\(indent)\(indent)return found.\(configuration)",
 				"\(indent)}",
-				"\(indent)func \("entering")\(handed)(_ slot: Int, _ handed: @autoclosure () -> Handed, \(nearestOfType): Bool = false) -> \(entered)<Handed> {",
+				"\(indent)func \("entering")\(handed)(_ slot: Int, _ handed: @autoclosure () -> Handed, \(nearestOfType): Bool = false\(keepsHandedParameter)) -> \(entered)<Handed> {",
 				"\(indent)\(indent)if var place = top, place.has(slot) {",
 				"\(indent)\(indent)\(indent)while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {",
 				"\(indent)\(indent)\(indent)\(indent)place = next",
@@ -192,7 +196,7 @@ public enum MockProgramEnteredPlaces {
 					: "\(indent)\(indent)\(indent)\(indent)return .init(\(configuration): found.\(configuration), top: place)",
 				"\(indent)\(indent)\(indent)}",
 				"\(indent)\(indent)}",
-				"\(indent)\(indent)if \(nearestOfType), let nearest = nearest(Handed.self) {",
+				"\(indent)\(indent)if \(readsNearest), let nearest = nearest(Handed.self) {",
 				"\(indent)\(indent)\(indent)return .init(\(configuration): nearest, top: \(place)(slot: slot, isNearestOfType: true, configured: \(configured)(\(configuration): nearest)\(leavesOut ? ", \(isLeftOut): false" : ""), above: top))",
 				"\(indent)\(indent)}",
 				"\(indent)\(indent)let \(configuration) = handed()",
@@ -248,7 +252,7 @@ public enum MockProgramEnteredPlaces {
 					: "\(indent)\(indent)guard let place, let found = place.configured as? \(configured)<Handed> else { return nil }",
 				"\(indent)\(indent)return found.made",
 				"\(indent)}",
-				"\(indent)func \("entering")\(handed)(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, \(nearestOfType): Bool = false) -> \(entered)<Handed> {",
+				"\(indent)func \("entering")\(handed)(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, \(nearestOfType): Bool = false\(keepsHandedParameter)) -> \(entered)<Handed> {",
 				"\(indent)\(indent)if var place = top, place.has(slot) {",
 				"\(indent)\(indent)\(indent)while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {",
 				"\(indent)\(indent)\(indent)\(indent)place = next",
@@ -259,7 +263,7 @@ public enum MockProgramEnteredPlaces {
 					: "\(indent)\(indent)\(indent)\(indent)return .init(made: found.made, top: place)",
 				"\(indent)\(indent)\(indent)}",
 				"\(indent)\(indent)}",
-				"\(indent)\(indent)if \(nearestOfType), let nearest = nearest(Handed.self) {",
+				"\(indent)\(indent)if \(readsNearest), let nearest = nearest(Handed.self) {",
 				"\(indent)\(indent)\(indent)return .init(made: nearest, top: \(place)(slot: slot, isNearestOfType: true, configured: \(configured)(made: nearest)\(leavesOut ? ", \(isLeftOut): false" : ""), above: top))",
 				"\(indent)\(indent)}",
 				"\(indent)\(indent)let made = \(made)(handed)",

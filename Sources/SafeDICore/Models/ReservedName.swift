@@ -216,6 +216,9 @@ public enum ReservedName: Hashable, Sendable {
 	static let mockEnteringFunctionName = "entering"
 	/// The label under which that function is told to enter a new place with the nearest configuration of its type.
 	static let mockEnteringNearestOfTypeArgumentLabel = "nearestOfType"
+	/// The label under which that function is told to keep the configuration it is handed, where it enters a new place
+	/// that is still the nearest of its type for the places entered beneath it.
+	static let mockEnteringKeepsHandedArgumentLabel = "keepsHanded"
 	/// The function a call of a function on no cycle hands the function its value with, where its configuration is the
 	/// nearest of its type for a place entered beneath it.
 	static let mockEnteringNearestFunctionName = "enteringNearest"

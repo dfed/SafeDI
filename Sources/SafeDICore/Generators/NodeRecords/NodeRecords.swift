@@ -1163,18 +1163,22 @@ struct NodeRecords: Sendable {
 				cycleVariants.append(variant)
 			}
 			// A mock's function on a cycle reads the configuration of the nearest place of its configuration's type
-			// (`MockEnteredSlot.nearestOfTypeSlotName`), where the walk reads the nearest node of its type as instantiated
-			// and as built (`MockLowering.cycleNodeKey(of:builtAs:)`): two members of one concrete type built as two types,
-			// as a type and a protocol it fulfills, would read each other's, so such a world keeps the walk.
+			// (`MockEnteredSlot.nearestOfTypeSlotName`) where the walk's node has no field of its own, and a call that hands
+			// a field of its parent's configuration keeps it (`MockEnteredSlots.slotsBuiltApart`). The walk's node reads the
+			// nearest node of its concrete type too where its key, the type as instantiated and as built, repeats an ancestor's
+			// (`MockLowering.cycleNodeKey(of:builtAs:)`): where one concrete type is built as two types, as a type and a
+			// protocol it fulfills, and a member handed a field may be built beneath another place of its key, the records
+			// would read the field where the walk reads that place, so such a world keeps the walk.
 			if world.isMockWorld {
-				var instantiatedTypeByConcreteType = [TypeDescription: TypeDescription]()
+				var instantiatedTypesByConcreteType = [TypeDescription: Set<TypeDescription>]()
 				for variant in cycleVariants {
 					let declaration = world.declaration(of: variant)
 					guard let property = world.property(of: declaration) else { continue }
-					let concreteType = world.scope(of: declaration).instantiable.concreteInstantiable
-					let instantiatedType = property.typeDescription.asInstantiatedType
-					guard instantiatedTypeByConcreteType[concreteType, default: instantiatedType] == instantiatedType else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
-					instantiatedTypeByConcreteType[concreteType] = instantiatedType
+					instantiatedTypesByConcreteType[world.scope(of: declaration).instantiable.concreteInstantiable, default: []].insert(property.typeDescription.asInstantiatedType)
+				}
+				let concreteTypesBuiltApart = Set(instantiatedTypesByConcreteType.lazy.filter { $0.value.count > 1 }.map(\.key))
+				if !concreteTypesBuiltApart.isEmpty {
+					guard let enteredSlots, !Self.mockFieldMayBeHandedBeneathRepeatedKey(of: concreteTypesBuiltApart, in: world, slots: enteredSlots) else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
 				}
 			}
 		}
@@ -1967,7 +1971,7 @@ struct NodeRecords: Sendable {
 	let mockLoopSendableStructDeclarations: [String]
 
 	/// Which functions a mock root's calls enter the places of its cycles with, which decides what `mock()` declares for
-	/// them (`MockEnteredSlot.mockEnteredPlacesDeclaration(form:entersNearest:passes:leavesOut:slotCount:)`); `nil` for a world with no
+	/// them (`MockEnteredSlot.mockEnteredPlacesDeclaration(form:entersNearest:passes:leavesOut:keepsHanded:slotCount:)`); `nil` for a world with no
 	/// cycle and for a production root's.
 	let mockEnteredPlacesUse: MockEnteredPlacesUse?
 

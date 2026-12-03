@@ -781,13 +781,16 @@ private struct Rendering {
 	/// edge is one the configurations leave out.
 	func leftOutEntryOfDroppedField(_ call: FunctionCallExprSyntax) -> (slot: String, field: GraphFuzzerMockDifference.ConfigurationField, entersNearestOfType: Bool)? {
 		let arguments = Array(call.arguments)
-		// A call may also enter the nearest place of its type, `nearestOfType: true`, which both outcomes pass.
-		let entersNearestOfType = arguments.count == 3 && arguments[2].label?.text == Self.nearestOfTypeArgumentLabel && arguments[2].expression.trimmedDescription == "true"
+		// A call may also enter the nearest place of its type, `nearestOfType: true`, which both outcomes pass, and keep the
+		// field it hands there, `keepsHanded: true`, which only a call that hands a field passes: the other outcome's call,
+		// which enters its place left out, reads the nearest place.
+		let entersNearestOfType = arguments.count >= 3 && arguments[2].label?.text == Self.nearestOfTypeArgumentLabel && arguments[2].expression.trimmedDescription == "true"
+		let keepsHanded = arguments.count == 4 && entersNearestOfType && arguments[3].label?.text == Self.keepsHandedArgumentLabel && arguments[3].expression.trimmedDescription == "true"
 		guard let callee = call.calledExpression.as(MemberAccessExprSyntax.self),
 		      callee.base?.as(DeclReferenceExprSyntax.self)?.baseName.text == Self.enteredPlacesParameterName,
 		      callee.declName.baseName.text == Self.enteringFunctionName,
 		      call.trailingClosure == nil,
-		      arguments.count == 2 || entersNearestOfType,
+		      arguments.count == 2 || entersNearestOfType && (arguments.count == 3 || keepsHanded),
 		      arguments[0].label == nil,
 		      arguments[1].label == nil,
 		      let field = droppedFieldHandedWhereNotLeftOut(by: arguments[1].expression)
@@ -1143,8 +1146,9 @@ private struct Rendering {
 
 	/// Whether `entering` is `__safeDI_entered.entering(slot, configuration, nearestOfType: true)`.
 	private static func entersNearestPlaceOfType(_ entering: FunctionCallExprSyntax) -> Bool {
-		guard entering.arguments.count == 3, let last = entering.arguments.last else { return false }
-		return last.label?.text == nearestOfTypeArgumentLabel && last.expression.as(BooleanLiteralExprSyntax.self)?.literal.tokenKind == .keyword(.true)
+		guard entering.arguments.count >= 3 else { return false }
+		let flag = entering.arguments[entering.arguments.index(entering.arguments.startIndex, offsetBy: 2)]
+		return flag.label?.text == nearestOfTypeArgumentLabel && flag.expression.as(BooleanLiteralExprSyntax.self)?.literal.tokenKind == .keyword(.true)
 	}
 
 	/// The name of the nearest function around `position` that takes the places entered.
@@ -1365,5 +1369,6 @@ private struct Rendering {
 	private static let enteringFunctionName = "entering"
 	private static let leavingOutMemberName = "leavingOut"
 	private static let nearestOfTypeArgumentLabel = "nearestOfType"
+	private static let keepsHandedArgumentLabel = "keepsHanded"
 	private static let isLeftOutMemberName = "isLeftOut"
 }

@@ -458,8 +458,10 @@ struct MockProgramComparisonTests {
 			for entersNearest in [false, true] {
 				for passes in [false, true] {
 					for leavesOut in [false, true] {
-						for slotCount in [1, 64, 65, 130] {
-							#expect(MockProgramEnteredPlaces.lines(form: form, entersNearest: entersNearest, passes: passes, leavesOut: leavesOut, slotCount: slotCount) == MockEnteredSlot.mockEnteredPlacesDeclaration(form: generatorForm, entersNearest: entersNearest, passes: passes, leavesOut: leavesOut, slotCount: slotCount))
+						for keepsHanded in [false, true] {
+							for slotCount in [1, 64, 65, 130] {
+								#expect(MockProgramEnteredPlaces.lines(form: form, entersNearest: entersNearest, passes: passes, leavesOut: leavesOut, keepsHanded: keepsHanded, slotCount: slotCount) == MockEnteredSlot.mockEnteredPlacesDeclaration(form: generatorForm, entersNearest: entersNearest, passes: passes, leavesOut: leavesOut, keepsHanded: keepsHanded, slotCount: slotCount))
+							}
 						}
 					}
 				}

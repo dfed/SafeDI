@@ -105,6 +105,57 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 		)
 	}
 
+	/// `Hub` is built on its cycle as itself, by `Spoke`'s `hubBuilder`, and as `AnyHub`, by its own `anyHubBuilder`, both
+	/// fulfilled by `Hub` (base corpus seed 1708): the walk's places of one concrete type built as two types read the
+	/// overrides of the nearest place of that type only where their own field is out of reach, and the mock's records
+	/// read the same.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTheWalksValues_whenCycleBuildsOneConcreteTypeAsItselfAndAsErasedType() async throws {
+		try await expectWalksValues(
+			fixture: [
+				"Hub.swift": """
+				@Instantiable(generateMock: true)
+				public final class Hub: Instantiable, Marked {
+				    public init(anyHubBuilder: ErasedInstantiator<(), AnyHub>, spoke: Spoke) {
+				        self.anyHubBuilder = anyHubBuilder
+				        self.spoke = spoke
+				    }
+				    @Instantiated(fulfilledByType: "Hub", erasedToConcreteExistential: true) let anyHubBuilder: ErasedInstantiator<(), AnyHub>
+				    @Instantiated let spoke: Spoke
+				    public var marker = ""
+				}
+
+				public final class AnyHub {
+				    public init(_ value: Hub) { self.value = value }
+				    public let value: Hub
+				}
+				""",
+				"Spoke.swift": """
+				@Instantiable
+				public final class Spoke: Instantiable, Marked {
+				    public init(hubBuilder: Instantiator<Hub>) { self.hubBuilder = hubBuilder }
+				    @Instantiated let hubBuilder: Instantiator<Hub>
+				    public var marker = ""
+				}
+				""",
+			],
+			probes: [
+				DifferentialValueProbe("Hub.mock().anyHubBuilder.instantiate().value.spoke.hubBuilder.instantiate()"),
+				DifferentialValueProbe("Hub.mock().spoke.hubBuilder.instantiate().anyHubBuilder.instantiate().value.spoke"),
+				DifferentialValueProbe(name: "overridden", expression: "Hub.mock(safeDIOverrides: .init(anyHubBuilder: .init(spoke: .init({ marked(Spoke(hubBuilder: $0), \"a.s\") }), { marked(Hub(anyHubBuilder: $0, spoke: $1), \"a\") }), spoke: .init({ marked(Spoke(hubBuilder: $0), \"s\") })))"),
+				DifferentialValueProbe(name: "overridden.anyHubBuilder.instantiate().value", expression: "Hub.mock(safeDIOverrides: .init(anyHubBuilder: .init(spoke: .init({ marked(Spoke(hubBuilder: $0), \"a.s\") }), { marked(Hub(anyHubBuilder: $0, spoke: $1), \"a\") }), spoke: .init({ marked(Spoke(hubBuilder: $0), \"s\") }))).anyHubBuilder.instantiate().value"),
+				DifferentialValueProbe(name: "overridden.anyHubBuilder.instantiate().value.spoke", expression: "Hub.mock(safeDIOverrides: .init(anyHubBuilder: .init(spoke: .init({ marked(Spoke(hubBuilder: $0), \"a.s\") }), { marked(Hub(anyHubBuilder: $0, spoke: $1), \"a\") }), spoke: .init({ marked(Spoke(hubBuilder: $0), \"s\") }))).anyHubBuilder.instantiate().value.spoke"),
+				DifferentialValueProbe(name: "overridden.anyHubBuilder.instantiate().value.spoke.hubBuilder.instantiate()", expression: "Hub.mock(safeDIOverrides: .init(anyHubBuilder: .init(spoke: .init({ marked(Spoke(hubBuilder: $0), \"a.s\") }), { marked(Hub(anyHubBuilder: $0, spoke: $1), \"a\") }), spoke: .init({ marked(Spoke(hubBuilder: $0), \"s\") }))).anyHubBuilder.instantiate().value.spoke.hubBuilder.instantiate()"),
+				DifferentialValueProbe(name: "overridden.anyHubBuilder.instantiate().value.spoke.hubBuilder.instantiate().anyHubBuilder.instantiate().value", expression: "Hub.mock(safeDIOverrides: .init(anyHubBuilder: .init(spoke: .init({ marked(Spoke(hubBuilder: $0), \"a.s\") }), { marked(Hub(anyHubBuilder: $0, spoke: $1), \"a\") }), spoke: .init({ marked(Spoke(hubBuilder: $0), \"s\") }))).anyHubBuilder.instantiate().value.spoke.hubBuilder.instantiate().anyHubBuilder.instantiate().value"),
+				DifferentialValueProbe(name: "overridden.spoke.hubBuilder.instantiate()", expression: "Hub.mock(safeDIOverrides: .init(anyHubBuilder: .init(spoke: .init({ marked(Spoke(hubBuilder: $0), \"a.s\") }), { marked(Hub(anyHubBuilder: $0, spoke: $1), \"a\") }), spoke: .init({ marked(Spoke(hubBuilder: $0), \"s\") }))).spoke.hubBuilder.instantiate()"),
+				DifferentialValueProbe(name: "overridden.spoke.hubBuilder.instantiate().anyHubBuilder.instantiate().value", expression: "Hub.mock(safeDIOverrides: .init(anyHubBuilder: .init(spoke: .init({ marked(Spoke(hubBuilder: $0), \"a.s\") }), { marked(Hub(anyHubBuilder: $0, spoke: $1), \"a\") }), spoke: .init({ marked(Spoke(hubBuilder: $0), \"s\") }))).spoke.hubBuilder.instantiate().anyHubBuilder.instantiate().value"),
+				DifferentialValueProbe(name: "overridden.spoke.hubBuilder.instantiate().anyHubBuilder.instantiate().value.spoke", expression: "Hub.mock(safeDIOverrides: .init(anyHubBuilder: .init(spoke: .init({ marked(Spoke(hubBuilder: $0), \"a.s\") }), { marked(Hub(anyHubBuilder: $0, spoke: $1), \"a\") }), spoke: .init({ marked(Spoke(hubBuilder: $0), \"s\") }))).spoke.hubBuilder.instantiate().anyHubBuilder.instantiate().value.spoke"),
+			],
+			markers: ["a", "a.s", "s"],
+		)
+	}
+
 	/// `Root` enters the ring of `Parent` and `Child` at each of them: each entry's places read the overrides they were
 	/// entered with, around every lap.
 	@Test
