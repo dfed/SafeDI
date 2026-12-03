@@ -1636,7 +1636,13 @@ struct NodeRecords: Sendable {
 					// A production call passes `nil` for each read only if available it answers `nil` where another call of the
 					// callee's one function answers it otherwise (the facts' call answers). Both the place and its record pass
 					// `nil`, so the call does whichever of them the mock's place is made from (`mockPlace`).
-					let labelsPassedNil: Set<String> = if variant == world.rootVariant, let names = mockNamesReadApart.namesPassedNilByRootCall[callee] { names } else if passesNilPerCall { Self.labelsPassedNil(byCallOf: callee, from: variant, in: world) } else { [] }
+					let labelsPassedNil: Set<String> = if variant == world.rootVariant, let names = mockNamesReadApart.namesPassedNilByRootCall[callee] {
+						names
+					} else if passesNilPerCall {
+						Self.labelsPassedNil(byCallOf: callee, from: variant, in: world)
+					} else {
+						[]
+					}
 					if !labelsPassedNil.isEmpty {
 						placeOnPath = Self.passingNil(toLabels: labelsPassedNil, in: placeOnPath)
 						record = Self.passingNil(toLabels: labelsPassedNil, in: record)
