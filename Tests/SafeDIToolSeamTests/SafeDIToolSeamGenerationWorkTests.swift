@@ -196,16 +196,20 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			seamFixtureType(named: "Root", isRoot: true, declarations: (0..<8).map { "@Instantiated let seam\($0): Seam\($0)" }),
 		]
 		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-		try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [app] in
-			_ = try await executeSafeDIToolTest(
-				swiftFileContent: app,
-				dependentModuleInfoPaths: [featureModuleInfoPath],
-				buildSwiftOutputDirectory: true,
-				filesToDelete: &filesToDelete,
-				skipCompileVerification: true,
-				moduleMembershipArguments: ["--module-name", "App"],
-				generatesAsRunNoTestObserves: true,
-			)
+		// Production records of filled calls are set off here, as 2.4.6 ships them, so that the test proves that off makes none
+		// on the 2.4.7 line too, where they default on.
+		try await NodeRecordsObservation.$recordsFilledCalls.withValue(false) { [app] in
+			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [app] in
+				_ = try await executeSafeDIToolTest(
+					swiftFileContent: app,
+					dependentModuleInfoPaths: [featureModuleInfoPath],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					skipCompileVerification: true,
+					moduleMembershipArguments: ["--module-name", "App"],
+					generatesAsRunNoTestObserves: true,
+				)
+			}
 		}
 		continuation.finish()
 		var recordedCalls = 0

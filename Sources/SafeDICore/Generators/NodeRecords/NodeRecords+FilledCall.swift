@@ -23,8 +23,18 @@
 /// what the call passes each builder it fills, what the root dispatcher hands of the caller's scope, and the call's names.
 /// Each fill is laid out once per case, whatever the paths that reach it. The engine spells the call in place from these.
 struct FilledCallRecords: Sendable {
-	/// One fill of the call: its facts, its function's record, and the names the call gives it.
-	struct Fill: Sendable {
+	/// One fill of the call: its facts, its function's record, and the names the call gives it. A class, so that a copy of
+	/// a fill, which laying out a call's record makes of each of its fills, retains one reference rather than each of its
+	/// facts' many fields.
+	final class Fill: Sendable {
+		init(facts: FillFacts, signature: FillSignature, functionName: String, scopeParameterName: String, callerDeclarations: [Property]) {
+			self.facts = facts
+			self.signature = signature
+			self.functionName = functionName
+			self.scopeParameterName = scopeParameterName
+			self.callerDeclarations = callerDeclarations
+		}
+
 		let facts: FillFacts
 		let signature: FillSignature
 		let functionName: String
