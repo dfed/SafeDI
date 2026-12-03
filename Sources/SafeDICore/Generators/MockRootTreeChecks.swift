@@ -67,7 +67,7 @@ struct MockRootTreeChecks: Sendable {
 	///   - rows: The rows `plan` was made from, whose facts say what each child's tree holds.
 	///   - mockRootScope: The mock root's scope made of `plan`, whose walk a test compares the reach of unpassable cycle
 	///     labels with.
-	///   - isPublicMock: Whether the root is a public mock, whose calls, holes and wrapper parameters are its tree's alone.
+	///   - isPublicMock: Whether the root is a public mock, whose calls and holes are its tree's alone.
 	init(plan: MockRootPromotionPlan, rows: some PromotionRows, mockRootScope: Scope, readsScopes: Bool, isPublicMock: Bool) {
 		guard readsScopes else {
 			needingTree = Set(MockRootTreeCheck.allCases)
@@ -95,12 +95,11 @@ struct MockRootTreeChecks: Sendable {
 			holdings.formUnion(rows.treeHoldings(of: childRecord))
 		}
 		GenerationWork.record(childRecords.count, by: .promotingMockRoot)
-		// A public mock's calls, its holes and the wrappers it takes as parameters are its tree's alone: the root's own holes
-		// and received wrappers, and what its children's trees hold.
+		// A public mock's calls and its holes are its tree's alone: the root's own holes, and what its children's trees hold.
+		// A wrapper it takes as a parameter its world answers for (`DependencyTreeGenerator.publicMockWorldFindsCaptureOfWrapperParameter(of:promoted:flatParameterMockDefaults:worldAnswersFold:)`).
 		let publicMockNeedsTree = isPublicMock && (
 			holdings.publicMockTreeOnly
 				|| PromotionRecordFacts.TreeHoldings.holdsHole(plan.rootRecord.propertiesToGenerate)
-				|| plan.instantiable.dependencies.contains(where: { $0.source.isReceived && $0.property.propertyType.isLazilyInstantiated })
 		)
 		let holdsFillOrPlace = holdings.fillOrPlace
 		// A call that passes a value its leaf receives only if available is answered by the records, which bind the internal
@@ -161,6 +160,7 @@ struct MockRootTreeChecks: Sendable {
 				wholeWalkError: nil,
 				foldedCycleLabelReach: canHold,
 				walkedCycleLabelReach: DependencyTreeGenerator.canHoldUnpassableCycleLabel(inTreeRootedAt: mockRootScope),
+				recordsAskedOutsideReach: nil,
 			))
 		}
 		return canHold
@@ -200,7 +200,7 @@ struct MockRootTreeChecks: Sendable {
 	/// and, of the first, a parameter the call's tier omits whose value the tree holds
 	/// (`ScopeGenerator.publicMockTierOmissions(ofTreeRootedAt:)`), and `mock()` takes an override, named from the tree, for
 	/// a `T? = nil` parameter only calls receive, which the world's names do not hold yet; `true` where the scopes are not
-	/// read, and for a public mock that holds a call, a hole or a fill, or takes a wrapper, which its world does not hold
+	/// read, and for a public mock that holds a call, a hole or a fill, which its world does not hold
 	/// yet.
 	/// A root none of whose calls does may be left with no tree (`UnbuiltMockRoot.leavingTreeUnbuilt`).
 	private(set) var callsThatNeedTree: Bool
@@ -222,7 +222,7 @@ struct MockRootTreeChecks: Sendable {
 	/// Whether the scopes were read (`init(plan:rows:mockRootScope:readsScopes:isPublicMock:)`): where they are not, every check walks the tree.
 	let readsScopes: Bool
 
-	/// Whether a public mock keeps its tree for a call, a hole, a fill or a wrapper its world does not hold yet: its tree's
+	/// Whether a public mock keeps its tree for a call, a hole or a fill its world does not hold yet: its tree's
 	/// checks answer for it, and its world is asked nothing.
 	private let keepsTreeForPublicMock: Bool
 

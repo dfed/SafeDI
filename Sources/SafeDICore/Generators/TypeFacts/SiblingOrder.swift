@@ -352,6 +352,7 @@ enum SiblingOrder {
 				for property in receives.onlyIfAvailableUnwrapped.columns(inRow: node) {
 					positions.formUnion(siblingPositionsByReadProperty[property, default: []])
 				}
+				GenerationWork.record(1 + positions.count, by: .orderingSiblings)
 				for sibling in positions.sorted().map({ graph.siblings[$0] }) {
 					if reaches(index, from: sibling.index, graph.dependencies) {
 						graph.receivesLeftNil.append((receiver: index, sibling: sibling.index))
