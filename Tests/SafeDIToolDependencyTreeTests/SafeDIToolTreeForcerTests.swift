@@ -286,11 +286,56 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsAppRootsTree_whenModuleHoldsSeamAndNodeRecordsRefuseRootsWorld() async throws {
-		// `Root`'s tree builds `Step` again through an `Instantiator` that `Detail` receives, a loop node records refuse.
+		// `Root` builds `Step` through an `Instantiator` and through a `SendableInstantiator`, whose cycles today's tree
+		// writes once per family, which node records refuse (`cycleMemberBuiltTwoWays`).
+		let (forcers, _) = try await treeForcers(
+			of: Self.rootCallingOwnSeam(rootDeclarations: ["@Instantiated let stepBuilder: Instantiator<Step>", "@Instantiated let sendableStepBuilder: SendableInstantiator<Step>"]) + [
+				seamFixtureType(named: "Step", isFinalClass: true, declarations: ["@Instantiated let detailBuilder: Instantiator<Detail>"], conformances: ", @unchecked Sendable"),
+				seamFixtureType(named: "Detail", isFinalClass: true, declarations: ["@Instantiated let stepBuilder: Instantiator<Step>"], conformances: ", @unchecked Sendable"),
+			],
+			moduleMembershipArguments: ["--module-name", "Feature"],
+		)
+		#expect(forcers == """
+		Root\tkind cycleMemberBuiltTwoWays
+		Screen\tnone
+		roots that built a tree: 1 of 2
+
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutAppRoot_whenModuleHoldsSeamAndRootsWorldHoldsCycle() async throws {
+		// `Root`'s world closes a cycle of builders, `Step` to `Detail` and back, which a root of a module without seams is
+		// laid out from its records with: so is a root of a module with seams that is none of its own seams.
 		let (forcers, _) = try await treeForcers(
 			of: Self.rootCallingOwnSeam(rootDeclarations: ["@Instantiated let stepBuilder: Instantiator<Step>"]) + [
-				seamFixtureType(named: "Step", declarations: ["@Instantiated let stepBuilder: Instantiator<Step>", "@Instantiated let detail: Detail"]),
-				seamFixtureType(named: "Detail", declarations: ["@Received let stepBuilder: Instantiator<Step>"]),
+				seamFixtureType(named: "Step", declarations: ["@Instantiated let detailBuilder: Instantiator<Detail>"]),
+				seamFixtureType(named: "Detail", declarations: ["@Instantiated let stepBuilder: Instantiator<Step>"]),
+			],
+			moduleMembershipArguments: ["--module-name", "Feature"],
+		)
+		#expect(forcers == """
+		Root\tnone
+		Screen\tnone
+		roots that built a tree: 0 of 2
+
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsAppRootsTree_whenModuleHoldsSeamAndLabelMayBePassedAroundCycleInFormsNoParameterTakes() async throws {
+		// `Root`'s cycle runs through `Inner`, beneath which `Detail` receives `tag` lazily and `Badge` receives it by value:
+		// only the tree reports a label no one parameter can pass (`mayHaveUnpassableCycleLabel`), so the root keeps its tree,
+		// as in a module without seams.
+		let (forcers, _) = try await treeForcers(
+			of: Self.rootCallingOwnSeam(rootDeclarations: ["@Instantiated let stepBuilder: Instantiator<Step>"]) + [
+				seamFixtureType(named: "Step", declarations: ["@Instantiated let tag: LazilyInstantiated<Tag>", "@Instantiated let innerBuilder: Instantiator<Inner>"]),
+				seamFixtureType(named: "Inner", declarations: ["@Instantiated let stepBuilder: Instantiator<Step>", "@Instantiated let detail: Detail", "@Instantiated let badge: Badge"]),
+				seamFixtureType(named: "Detail", declarations: ["@Received let tag: LazilyInstantiated<Tag>"]),
+				seamFixtureType(named: "Badge", declarations: ["@Received let tag: Tag"]),
+				seamFixtureType(named: "Tag", declarations: []),
 			],
 			moduleMembershipArguments: ["--module-name", "Feature"],
 		)
@@ -493,6 +538,77 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 		#expect(forcers == """
 		Root\tnone
 		roots that built a tree: 0 of 1
+
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRoot_whenSendableCycleMemberIsCalledFromPlainFunctionOfAnotherProperty() async throws {
+		// `Middle` is built by value beneath `Root`'s `Top`, a plain function, and beneath `Top`'s own `topBuilder`, inside
+		// the `@Sendable` function `Middle`'s `SendableInstantiator<Loop>` opens: the tree writes one body of `Middle`, as
+		// `middle`, which its `@Sendable` call marks, and both calls make it. The plan's one `@Sendable` function of `Middle`
+		// is that body, so the root is laid out from its records.
+		let (forcers, _) = try await treeForcers(of: [
+			"""
+			@Instantiable(isRoot: true) public final class Root: Instantiable {
+			    @Instantiated let top: Top
+			    public init(top: Top) { self.top = top }
+			}
+
+			@Instantiable public final class Top: Instantiable, @unchecked Sendable {
+			    @Instantiated let middle: Middle
+			    @Instantiated let loopBuilder: Instantiator<Loop>
+			    public init(middle: Middle, loopBuilder: Instantiator<Loop>) { self.middle = middle; self.loopBuilder = loopBuilder }
+			}
+
+			@Instantiable public final class Middle: Instantiable, @unchecked Sendable {
+			    @Instantiated let loopBuilder: SendableInstantiator<Loop>
+			    public init(loopBuilder: SendableInstantiator<Loop>) { self.loopBuilder = loopBuilder }
+			}
+
+			@Instantiable public final class Loop: Instantiable, @unchecked Sendable {
+			    @Instantiated let topBuilder: Instantiator<Top>
+			    public init(topBuilder: Instantiator<Top>) { self.topBuilder = topBuilder }
+			}
+			""",
+		])
+		#expect(forcers == """
+		Root\tnone
+		roots that built a tree: 0 of 1
+
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsRootsTree_whenRootBuildsCycleMemberThroughPlainAndSendableBuilder() async throws {
+		// `Root` builds `Step` through an `Instantiator` and through a `SendableInstantiator`, and `Step`'s `Detail` closes the
+		// cycle on the nearest builder of `Step` above it: the tree writes `Step`'s cycle twice, a plain family closing on
+		// `stepBuilder` and a `@Sendable` one closing on `sendableStepBuilder`, where the plan holds one function of each
+		// member, so the root keeps its tree.
+		let (forcers, _) = try await treeForcers(of: [
+			"""
+			@Instantiable(isRoot: true) public final class Root: Instantiable {
+			    @Instantiated let stepBuilder: Instantiator<Step>
+			    @Instantiated let sendableStepBuilder: SendableInstantiator<Step>
+			    public init(stepBuilder: Instantiator<Step>, sendableStepBuilder: SendableInstantiator<Step>) { self.stepBuilder = stepBuilder; self.sendableStepBuilder = sendableStepBuilder }
+			}
+
+			@Instantiable public final class Step: Instantiable, @unchecked Sendable {
+			    @Instantiated let detailBuilder: Instantiator<Detail>
+			    public init(detailBuilder: Instantiator<Detail>) { self.detailBuilder = detailBuilder }
+			}
+
+			@Instantiable public final class Detail: Instantiable, @unchecked Sendable {
+			    @Instantiated let stepBuilder: Instantiator<Step>
+			    public init(stepBuilder: Instantiator<Step>) { self.stepBuilder = stepBuilder }
+			}
+			""",
+		])
+		#expect(forcers == """
+		Root\tkind cycleMemberBuiltTwoWays
+		roots that built a tree: 1 of 1
 
 		""")
 	}
