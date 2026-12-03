@@ -549,9 +549,9 @@ extension DependencyTreeGenerator {
 			// The facts of the map's scopes, folded once for every validation that shares them, and of the scopes of these
 			// trees the map does not hold, such as a mock root's own scope.
 			let moduleFacts = receivedCycleFacts ?? ReceivedCycleFacts(folding: typeDescriptionToScopeMap.values)
-			let ownFacts = ReceivedCycleFacts(folding: scopes.filter { !moduleFacts.foldedScopes.contains($0) })
+			let ownFacts = ReceivedCycleFacts(folding: scopes.filter { !moduleFacts.holds($0) })
 			if receivedCycleFacts != nil {
-				GenerationWork.record(ownFacts.foldedScopes.count, by: .foldingReceivedCycleFacts)
+				GenerationWork.record(ownFacts.foldedCount, by: .foldingReceivedCycleFacts)
 			}
 			func isBuiltByAScope(_ property: Property) -> Bool {
 				moduleFacts.propertiesBuiltByAScope.contains(property) || ownFacts.propertiesBuiltByAScope.contains(property)
@@ -645,27 +645,74 @@ extension DependencyTreeGenerator {
 		}
 
 		/// What the fold of received properties reads of every scope it may meet (`receivedCycleFoldInput`): the properties
-		/// some scope builds and the properties some scope requires. A mock scope map's facts are folded once, when the map
-		/// is made (`MockScopes`), and every mock root's promotion reads them, folding only the scopes of its own
-		/// validation the map does not hold; any other validation folds its map's itself. It holds the scopes folded and
-		/// two sets of properties, for as long as the mock scopes live: one module's mock generation.
+		/// some scope builds and the properties some scope requires. Each is what a scope's declaration says, so the facts of
+		/// a module's own scope map are read from the records of the map frozen before validation
+		/// (`init(readingKeyedRecordsOf:)`), once per map: production's validation reads its map's, and every mock root's
+		/// promotion reads its mock scope map's, folding only the scopes of its own validation the map does not hold. A
+		/// validation handed none folds its map's scopes itself (`init(folding:)`), as the scopes outside the map are folded.
+		/// It holds two sets of properties, for as long as its validation, or the mock scopes, live.
 		struct ReceivedCycleFacts {
-			/// The scopes folded.
-			let foldedScopes: Set<Scope>
 			/// The properties some scope folded instantiates or renames to, as cycle validation sees them.
 			let propertiesBuiltByAScope: Set<Property>
 			/// The properties some scope folded requires from above.
 			let declaredRequiredProperties: Set<Property>
+			/// How many scopes, or records, were folded.
+			let foldedCount: Int
+			/// What says which scopes were folded.
+			private let folded: Folded
 
+			/// The scopes the facts were folded from.
+			private enum Folded {
+				/// These scopes.
+				case scopes(Set<Scope>)
+				/// The map's own scopes (`FrozenScopeMap.isKeyedScope(_:)`).
+				case keyedScopesOf(FrozenScopeMap)
+			}
+
+			/// Folds the declarations of `scopes`.
 			init(folding scopes: some Sequence<Scope>) {
 				let foldedScopes = Set(scopes)
+				var facts = Self.Builder()
+				for scope in foldedScopes {
+					facts.fold(scope.instantiable)
+				}
+				(propertiesBuiltByAScope, declaredRequiredProperties) = (facts.propertiesBuiltByAScope, facts.declaredRequiredProperties)
+				foldedCount = foldedScopes.count
+				folded = .scopes(foldedScopes)
+			}
+
+			/// Folds the declarations of the records of `frozenScopeMap`'s own scopes, the map's values, reading no scope.
+			init(readingKeyedRecordsOf frozenScopeMap: FrozenScopeMap) {
+				let records = frozenScopeMap.recordsOfKeyedScopes
+				var facts = Self.Builder()
+				for record in records {
+					facts.fold(record.instantiable)
+				}
+				(propertiesBuiltByAScope, declaredRequiredProperties) = (facts.propertiesBuiltByAScope, facts.declaredRequiredProperties)
+				foldedCount = records.count
+				folded = .keyedScopesOf(frozenScopeMap)
+			}
+
+			/// Whether `scope`'s declaration is one these facts folded.
+			func holds(_ scope: Scope) -> Bool {
+				switch folded {
+				case let .scopes(scopes):
+					scopes.contains(scope)
+				case let .keyedScopesOf(frozenScopeMap):
+					frozenScopeMap.isKeyedScope(scope)
+				}
+			}
+
+			/// The two sets, as declarations are folded into them.
+			private struct Builder {
 				var propertiesBuiltByAScope = Set<Property>()
 				var declaredRequiredProperties = Set<Property>()
-				for scope in foldedScopes {
-					for requiredReceivedProperty in scope.requiredReceivedProperties {
+
+				mutating func fold(_ instantiable: Instantiable) {
+					for requiredReceivedProperty in Scope.requiredReceivedProperties(of: instantiable) {
 						declaredRequiredProperties.insert(requiredReceivedProperty.property)
 					}
-					for dependency in scope.instantiable.dependencies {
+					for dependency in instantiable.dependencies {
 						switch dependency.source {
 						case .instantiated, .aliased:
 							propertiesBuiltByAScope.insert(dependency.property.asValidatedForDependencyCycles)
@@ -674,9 +721,6 @@ extension DependencyTreeGenerator {
 						}
 					}
 				}
-				self.foldedScopes = foldedScopes
-				self.propertiesBuiltByAScope = propertiesBuiltByAScope
-				self.declaredRequiredProperties = declaredRequiredProperties
 			}
 		}
 

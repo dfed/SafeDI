@@ -36,8 +36,9 @@ enum FulfillmentFoldChecks {
 	}
 
 	/// Runs `body` with the executors' four checks of the fold: the one below, as `ValidationWalkObservation.foldComparison`,
-	/// and, as `ValidationWalkObservation.receivedCycleFactsComparison`, that a fold reading a mock scope map's facts folded
-	/// once answers what a fold folding the map itself answers, and, as `ValidationWalkObservation.readsFromAboveComparison`,
+	/// and, as `ValidationWalkObservation.receivedCycleFactsComparison`, that a fold reading a scope map's facts read once
+	/// from its frozen records (production's map, and each mock scope map) answers what a fold folding the map's scopes
+	/// itself answers, and, as `ValidationWalkObservation.readsFromAboveComparison`,
 	/// that the fold of what a validated record's tree reads from above misses no read, in no form, that a walk finds, and, as
 	/// `ValidationWalkObservation.childrenRequiringEachOtherComparison`, that production's check of children that require one
 	/// another reports reading the column the freeze folded what it reports reading the scopes.
@@ -62,7 +63,7 @@ enum FulfillmentFoldChecks {
 	static func recordingFactsDifferences(handingOn enclosingObserver: TaskLocalFunction<@Sendable (ReceivedCycleFactsComparison) -> Void>?) -> TaskLocalFunction<@Sendable (ReceivedCycleFactsComparison) -> Void> {
 		TaskLocalFunction { comparison in
 			if comparison.routeReadingSharedFacts != comparison.routeFoldingItsOwnFacts {
-				Issue.record(Comment(rawValue: "The fold reading the mock scope map’s shared facts found \(comparison.routeReadingSharedFacts ?? "no route") that may fail, where the fold folding them itself found \(comparison.routeFoldingItsOwnFacts ?? "no route")"))
+				Issue.record(Comment(rawValue: "The fold reading the scope map’s facts read from its frozen records found \(comparison.routeReadingSharedFacts ?? "no route") that may fail, where the fold folding them itself found \(comparison.routeFoldingItsOwnFacts ?? "no route")"))
 			}
 			enclosingObserver?(comparison)
 		}

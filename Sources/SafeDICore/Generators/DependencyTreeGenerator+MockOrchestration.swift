@@ -1425,11 +1425,16 @@ extension DependencyTreeGenerator {
 		// reached, every scope it caches is in `typeDescriptionToScopeMap`, which outlives
 		// this method in the result, and only complete results outlive a walk, so the caller's
 		// one cache serves this validation and every mock root.
+		// Frozen before the walk, which changes no scope, so the walk and every mock root's promotion read the facts of the
+		// map's declarations from its records.
+		let frozenScopeMap = FrozenScopeMap(freezing: typeDescriptionToScopeMap.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace)
+		let receivedCycleFacts = Self.receivedCycleFacts(of: frozenScopeMap)
 		try validatePropertiesAreFulfillable(
 			typeDescriptionToScopeMap: typeDescriptionToScopeMap,
 			additionalMockRootScopes: additionalMockRootScopes,
 			receivedPropertiesCache: &receivedPropertiesCache,
 			cyclesOnly: true,
+			receivedCycleFacts: receivedCycleFacts,
 		)
 
 		// Locate the hand-written methods named `mock` (no `customMockName`) for
@@ -1446,7 +1451,6 @@ extension DependencyTreeGenerator {
 		let publicMockTypeDescriptionToScopeMap = generatesPublicMock
 			? createMockTypeDescriptionToScopeMapping(publicMockCalls: publicMockCalls, buildsHoles: true)
 			: nil
-		let frozenScopeMap = FrozenScopeMap(freezing: typeDescriptionToScopeMap.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace)
 		let frozenPublicMockScopeMap = publicMockTypeDescriptionToScopeMap.map { map in FrozenScopeMap(freezing: map.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace) }
 		// Promotion reads each map's facts, folded once here, before any mock root is promoted.
 		let promotionFacts = promotionRecordFacts(of: frozenScopeMap, in: typeDescriptionToScopeMap, erasedToConcreteTypeMap: erasedToConcreteTypeMap, emittingModule: mockEmittingModule, receivedPropertiesCache: receivedPropertiesCache)
@@ -1463,8 +1467,8 @@ extension DependencyTreeGenerator {
 			frozenPublicMockScopeMap: frozenPublicMockScopeMap,
 			promotionFacts: promotionFacts,
 			publicMockPromotionFacts: publicMockPromotionFacts,
-			receivedCycleFacts: Self.receivedCycleFacts(of: typeDescriptionToScopeMap),
-			publicMockReceivedCycleFacts: publicMockTypeDescriptionToScopeMap.map(Self.receivedCycleFacts(of:)),
+			receivedCycleFacts: receivedCycleFacts,
+			publicMockReceivedCycleFacts: frozenPublicMockScopeMap.map(Self.receivedCycleFacts(of:)),
 			flatParameterMockDefaults: flatParameterMockDefaults(in: typeDescriptionToScopeMap, emittingModule: mockEmittingModule),
 			handWrittenMockLocationsByConcreteType: handWrittenMockLocationsByConcreteType,
 		)
@@ -1478,11 +1482,11 @@ extension DependencyTreeGenerator {
 		return worldAnswers(of: promoted, boundProperties: boundProperties, instancesReadThroughWrapperParameters: instancesReadThroughWrapperParameters, fold: &fold, worldBuiltWhole: worldBuiltWhole)
 	}
 
-	/// The facts the fold of received properties reads of `typeDescriptionToScopeMap`'s scopes, folded once for every mock
-	/// root's promotion.
-	private static func receivedCycleFacts(of typeDescriptionToScopeMap: [TypeDescription: Scope]) -> FulfillmentFold.ReceivedCycleFacts {
-		let facts = FulfillmentFold.ReceivedCycleFacts(folding: typeDescriptionToScopeMap.values)
-		GenerationWork.record(facts.foldedScopes.count, by: .foldingReceivedCycleFacts)
+	/// The facts the fold of received properties reads of the scopes of the map `frozenScopeMap` was frozen from, read once
+	/// from its records for every mock root's promotion.
+	private static func receivedCycleFacts(of frozenScopeMap: FrozenScopeMap) -> FulfillmentFold.ReceivedCycleFacts {
+		let facts = FulfillmentFold.ReceivedCycleFacts(readingKeyedRecordsOf: frozenScopeMap)
+		GenerationWork.record(facts.foldedCount, by: .foldingReceivedCycleFacts)
 		return facts
 	}
 
@@ -1516,6 +1520,7 @@ extension DependencyTreeGenerator {
 				.map { scope in ValidatedRootScope(scope: scope, boundProperties: Self.collectReceivedProperties(from: scope, cache: &receivedPropertiesCache).received, isMock: !scope.instantiable.isRoot) },
 			typeDescriptionToScopeMap: mockScopes.typeDescriptionToScopeMap,
 			cyclesOnly: true,
+			receivedCycleFacts: mockScopes.receivedCycleFacts,
 		)
 	}
 

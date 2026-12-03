@@ -976,11 +976,15 @@ public actor DependencyTreeGenerator {
 			GenerationLayerObservation.record(.frozenScopeMap, inRunOf: seams.currentModule.moduleName)
 			let validatedRootScopes = validatedRootInstantiables.sorted().compactMap { typeDescriptionToScopeMap[$0] }
 			var receivedPropertiesCache = ReceivedPropertiesCache()
+			// What the fold of received properties reads of the map's declarations, read from the frozen map's records.
+			let receivedCycleFacts = FulfillmentFold.ReceivedCycleFacts(readingKeyedRecordsOf: frozenScopeMap)
+			GenerationWork.record(receivedCycleFacts.foldedCount, by: .foldingReceivedCycleFacts)
 			do {
 				try validatePropertiesAreFulfillable(
 					typeDescriptionToScopeMap: typeDescriptionToScopeMap,
 					receivedPropertiesCache: &receivedPropertiesCache,
 					cyclesOnly: false,
+					receivedCycleFacts: receivedCycleFacts,
 				)
 				// The walk above does not follow a received `Instantiator` to the scope it builds,
 				// so it misses siblings that capture one another; report them now that it has passed.

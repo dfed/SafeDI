@@ -527,6 +527,7 @@ struct FrozenScopeMap {
 		}
 		scopeStorage = ScopeStorage(scopes: addedScopes, idByScope: addedIDByScope)
 		baseScopeCount = addedScopes.count
+		keyedScopeCount = firstEntries.count
 		addedScopes = []
 		addedIDByScope = [:]
 		if let observer = ScopeTableObservation.observer {
@@ -738,6 +739,8 @@ struct FrozenScopeMap {
 	private var scopeStorage = ScopeStorage(scopes: [], idByScope: [:])
 	/// The number of positions `scopeStorage` names, which a map made from a `Base` names without holding the scopes.
 	private var baseScopeCount = 0
+	/// The number of the first positions that name the map's own scopes, those its keys reach (`recordsOfKeyedScopes`).
+	private var keyedScopeCount = 0
 	/// The scopes given positions after `scopeStorage`'s, in `ScopeID` order.
 	private var addedScopes = [Scope]()
 	/// The positions of `addedScopes`, and of a signature pass's scopes, which name the base's (`overlaying`).
@@ -748,6 +751,20 @@ struct FrozenScopeMap {
 	/// Every scope this map gave a position, in `ScopeID` order.
 	var scopesInIDOrder: [Scope] {
 		scopeStorage.scopes + addedScopes
+	}
+
+	/// The records of the map's own scopes, those its keys reach, in `ScopeID` order: the first positions of the freeze
+	/// (rule 1 of the order above). Each is read for what its declaration says alone, so a reader of these meets every
+	/// declaration the map's values hold, and no scope one of them refers to that no key reaches. None for a map made from a
+	/// `Base`, which freezes no keys of its own.
+	var recordsOfKeyedScopes: [ScopeRecord] {
+		(0..<keyedScopeCount).map { table[ScopeID($0)] }
+	}
+
+	/// Whether `scope` is one of the map's own scopes, whose record `recordsOfKeyedScopes` holds.
+	func isKeyedScope(_ scope: Scope) -> Bool {
+		guard let id = scopeStorage.idByScope[ObjectIdentifier(scope)] else { return false }
+		return Int(id.index) < keyedScopeCount
 	}
 
 	/// The record of `scope`, a scope this map gave a position, or `nil` for one it gave none.

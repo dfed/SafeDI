@@ -50,9 +50,9 @@ public enum ValidationWalkObservation: Sendable {
 	/// generates; the tool never sets it.
 	@TaskLocal public static var foldComparison: TaskLocalFunction<@Sendable (FulfillmentFoldComparison) -> Void>?
 
-	/// Called, when set, once per validation that reads a mock scope map's facts folded once
-	/// (`FulfillmentFold.ReceivedCycleFacts`), with what the fold answered reading them and what a fold that folds the map
-	/// itself answers; the tool never sets it.
+	/// Called, when set, once per validation that reads a scope map's facts read once from its frozen records
+	/// (`FulfillmentFold.ReceivedCycleFacts`), production's or a mock scope map's, with what the fold answered reading them
+	/// and what a fold that folds the map's scopes itself answers; the tool never sets it.
 	@TaskLocal public static var receivedCycleFactsComparison: TaskLocalFunction<@Sendable (ReceivedCycleFactsComparison) -> Void>?
 
 	/// Called, when set, once per validation of a module's production trees with what the check of children that require

@@ -31,6 +31,9 @@ extension DependencyTreeGenerator {
 	///     `typeDescriptionToScopeMap`, which the mock validation fills.
 	///   - validatesAdditionalMockRootsForCycles: Whether the trees of `additionalMockRootScopes` are validated for cycles too,
 	///     each as the tree of a type with `generateMock` is, binding every property it receives from above it.
+	///   - receivedCycleFacts: The facts of `typeDescriptionToScopeMap`'s scopes the fold of received properties reads, read
+	///     from the records of the map frozen before this validation (`FulfillmentFold.ReceivedCycleFacts`), or `nil` for the
+	///     fold to fold the scopes themselves.
 	func validatePropertiesAreFulfillable(
 		typeDescriptionToScopeMap: [TypeDescription: Scope],
 		additionalMockRootScopes: Set<Scope> = [],
@@ -38,6 +41,7 @@ extension DependencyTreeGenerator {
 		cyclesOnly: Bool,
 		excludingMockRootsOf typesExcludedAsMockRoots: Set<TypeDescription> = [],
 		validatesAdditionalMockRootsForCycles: Bool = false,
+		receivedCycleFacts: FulfillmentFold.ReceivedCycleFacts? = nil,
 	) throws {
 		// Every tree is validated, and the errors are reported in source order, so neither depends on the order of the
 		// trees; they are validated in type order regardless. A root receives nothing, so its tree binds nothing above
@@ -88,6 +92,7 @@ extension DependencyTreeGenerator {
 				.map { scope in ValidatedRootScope(scope: scope, boundProperties: Self.collectReceivedProperties(from: scope, cache: &receivedPropertiesCache).received, isMock: !scope.instantiable.isRoot) },
 			typeDescriptionToScopeMap: typeDescriptionToScopeMap,
 			cyclesOnly: cyclesOnly,
+			receivedCycleFacts: receivedCycleFacts,
 		)
 	}
 
