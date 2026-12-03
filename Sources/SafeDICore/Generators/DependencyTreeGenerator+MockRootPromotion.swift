@@ -790,7 +790,7 @@ extension DependencyTreeGenerator {
 		// of building them is no run's. The world is the root's own until public mock roots read the module's set.
 		let factsView: SeamFactsView? = if SeamPlaceLevels.observer != nil {
 			GenerationWork.$observer.withValue(nil) {
-				SeamFactsView(ofSeamWorld: TypeFactsGraph(root: worldRoot, forMockGeneration: true))
+				SeamFactsView(ofSeamWorld: Self.world(of: promoted))
 			}
 		} else {
 			nil
@@ -877,6 +877,12 @@ extension DependencyTreeGenerator {
 	/// answers no to each question it clears (`TypeFactsWorldAnswersFold`), and the world, built once for both, answers the
 	/// rest; where a test compares the tree's checks, the world answers both, and is compared with the fold
 	/// (`MockRootTreeChecksObservation.comparesFold`).
+	/// The world of `promoted`'s mock root, built from its world root alone: the one place a mock root's own world is built
+	/// beside the module's set, which its world answers and its public mock's places from facts both read.
+	static func world(of promoted: PromotedMockRoot) -> TypeFactsGraph {
+		TypeFactsGraph(root: promoted.worldRoot, forMockGeneration: true)
+	}
+
 	static func worldAnswers(of promoted: PromotedMockRoot, boundProperties: Set<Property>, instancesReadThroughWrapperParameters: Set<Property>, fold: inout TypeFactsWorldAnswersFold, worldBuiltWhole: TypeFactsGraph? = nil) -> MockRootWorldAnswers? {
 		let checks = promoted.scopeTreeChecks
 		let comparesTree = MockRootTreeChecksObservation.comparesTree != nil
@@ -905,7 +911,7 @@ extension DependencyTreeGenerator {
 				return world
 			}
 			let built = GenerationWork.$observer.withValue(generationAsksWorld ? GenerationWork.observer : nil) {
-				TypeFactsGraph(root: promoted.worldRoot, forMockGeneration: true)
+				Self.world(of: promoted)
 			}
 			if generationAsksWorld {
 				GenerationWork.record(built.declarationCount, by: .buildingMockRootWorld)
