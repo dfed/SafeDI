@@ -60,11 +60,11 @@ struct MockWorldsSharing: Sendable {
 	///   lays its world out, and never where its world takes no rows.
 	/// - Parameter isDeclaredInModule: Whether a type is declared in the module's own files, which the homes read.
 	init(graphs: MockWorldsGraph, worlds: [World], actorScan: TypeFactsActorFold, isCandidate: [Bool]? = nil, candidacyOracle: CandidacyOracle? = nil, namingLater: NamingLater? = nil, isDeclaredInModule: (Instantiable) -> Bool = { _ in true }) async {
-		self.candidacyOracle = candidacyOracle
+		_candidacyOracle = Boxed(wrappedValue: candidacyOracle)
 		self.namingLater = namingLater
 		let table = graphs.table
 		let sharedBeforeRounds = graphs.shared
-		self.actorScan = actorScan
+		_actorScan = Boxed(wrappedValue: actorScan)
 		rootTableDeclarations = (0..<table.worldCount).map(table.rootDeclaration(ofWorld:))
 		var indexByMockedType = [TypeDescription: Int]()
 		var namesByMockedType = [TypeDescription: UnbuiltMockRootNames]()
@@ -120,8 +120,8 @@ struct MockWorldsSharing: Sendable {
 		let rows = state.builder.finished()
 		self.rows = rows
 		self.rootBindingsByWorld = state.rootBindingsByWorld
-		expandedRows = MockWorldsExpandedRows(rows: rows, namesByWorld: state.worlds.map { $0.names?.names }, frontierCallsByWorld: shared.worldSlots.map { $0?.frontierCalls ?? [] })
-		configurations = MockWorldsConfigurationRecords(rows: rows)
+		_expandedRows = Boxed(wrappedValue: MockWorldsExpandedRows(rows: rows, namesByWorld: state.worlds.map { $0.names?.names }, frontierCallsByWorld: shared.worldSlots.map { $0?.frontierCalls ?? [] }))
+		_configurations = Boxed(wrappedValue: MockWorldsConfigurationRecords(rows: rows))
 		self.namesByMockedType = state.namesByMockedType
 		rootsNamedInLayout = state.rootsNamedInLayout
 		self.indexByMockedType = indexByMockedType
@@ -567,7 +567,7 @@ struct MockWorldsSharing: Sendable {
 		let fromTopGraphs: [MockWorldsCandidacy?]
 	}
 
-	let candidacyOracle: CandidacyOracle?
+	@Boxed var candidacyOracle: CandidacyOracle?
 	/// Whether each world takes rows, in the order of `worlds`: every world but those whose roots are one call of their own
 	/// type's home (`worldsLaidOut(startingFrom:isCandidate:state:adding:ownHomes:)`).
 	let isLaidOut: [Bool]
@@ -576,7 +576,7 @@ struct MockWorldsSharing: Sendable {
 	/// What each world's mock root binds before its nodes, in the order of `worlds`, which its rows read.
 	let rootBindingsByWorld: [[Property]]
 	/// The module's actor fold of every world's declarations, which answers each clean world's scan (`CleanWorld.readsSendableFieldBeneathActor`).
-	let actorScan: TypeFactsActorFold
+	@Boxed var actorScan: TypeFactsActorFold
 	/// The worlds' shared graph, which holds each world's top graph until the driver hands them out
 	/// (`takingWorlds()`).
 	private(set) var shared: MockWorldsSharedGraph
@@ -619,10 +619,10 @@ struct MockWorldsSharing: Sendable {
 	/// The rows of the shared graph, made with each world's names.
 	private(set) var rows: MockWorldsRows
 	/// Each row the worlds reach with its children placed, expanded once for the module (`MockWorldsExpandedRows`).
-	let expandedRows: MockWorldsExpandedRows
+	@Boxed var expandedRows: MockWorldsExpandedRows
 	/// The configuration records of the rows, with no entry yet: the module's one set, which the driver fills serially
 	/// once every root is lowered (`MockWorldsConfigurationRecords.surface(of:handWrittenMockDefaultParameters:)`).
-	let configurations: MockWorldsConfigurationRecords
+	@Boxed var configurations: MockWorldsConfigurationRecords
 	/// Each world's root by its table ID, which a shared declaration's parent names (`MockWorldsSharedGraph.Parent.top`).
 	let rootTableDeclarations: [Int32]
 	/// What each world pins (`TypeFactsMockRootPins`), from its top graph, each frontier standing for its shared subtree with

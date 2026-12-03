@@ -724,7 +724,20 @@ struct CleanLoweringOracle: Sendable {
 	/// Where the pre-pass leaves worlds out of the rows, the pre-pass made with every world laid out and its pass of rows
 	/// without homes, from which the oracle lays out a root left out without homes, as the module did before any world was
 	/// left out.
-	let everyWorldLaidOut: (sharing: MockWorldsSharing, prelaidRows: PrelaidRows?)?
+	let everyWorldLaidOut: EveryWorldLaidOut?
+
+	/// The pre-pass made with every world laid out and its pass of rows, behind one reference: held inline, every copy of
+	/// the oracle would copy each field of the pre-pass's flattened layout, which the binary spells out in the oracle's
+	/// value witnesses.
+	final class EveryWorldLaidOut: Sendable {
+		init(sharing: MockWorldsSharing, prelaidRows: PrelaidRows?) {
+			self.sharing = sharing
+			self.prelaidRows = prelaidRows
+		}
+
+		let sharing: MockWorldsSharing
+		let prelaidRows: PrelaidRows?
+	}
 }
 
 /// How a mock root left unbuilt was lowered (`DependencyTreeGenerator.lowering(of:of:names:nameRoot:cleanWorld:ownHomeCallWorld:prelaidRows:context:oracle:)`).

@@ -41,7 +41,7 @@ struct MockWorldsTopGraphNaming {
 	/// `candidacies` are the module's (`MockWorldsCandidacies`), `nil` where the mocks call no home.
 	init?(graphs: MockWorldsGraph?, candidacies: MockWorldsCandidacies?, scansForErasedInstantiators: Bool) {
 		guard let graphs, !scansForErasedInstantiators else { return nil }
-		self.candidacies = candidacies
+		_candidacies = Boxed(wrappedValue: candidacies)
 		nameListReader = MockWorldsTreeNameListReader(lists: graphs.shared.treeNameLists, labelsDeclaredInFillsByCall: graphs.labelsDeclaredInFillsByCall, callParts: graphs.callParts)
 		var indexByMockedType = [TypeDescription: Int]()
 		for (index, world) in graphs.worlds.enumerated() {
@@ -108,7 +108,7 @@ struct MockWorldsTopGraphNaming {
 	/// (`MockWorldsTreeNameListReader`): the subtree beneath a frontier is read again for every root that reaches it.
 	private(set) var sharedDeclarationsRead = 0
 
-	private let candidacies: MockWorldsCandidacies?
+	@Boxed private var candidacies: MockWorldsCandidacies?
 	/// The rows graph's union facts, folded once, where the first candidate's world builds a type another module's public
 	/// mock is of.
 	private var rowsUnionFacts: TypeFactsGraph.UnionFacts?

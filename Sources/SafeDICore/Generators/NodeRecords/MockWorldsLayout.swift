@@ -153,11 +153,11 @@ extension MockWorldsSharing {
 	/// Where `sharing` leaves some world out of the rows, the pre-pass made with every world laid out and its pass of rows,
 	/// from which the clean lowering's oracle lays out a root left out without homes, as the module did before any world
 	/// was left out: no work of generation's.
-	static func everyWorldLaidOut(of sharing: MockWorldsSharing?, graphs: MockWorldsGraph?, actorScan: TypeFactsActorFold?) async -> (sharing: MockWorldsSharing, prelaidRows: PrelaidRows?)? {
+	static func everyWorldLaidOut(of sharing: MockWorldsSharing?, graphs: MockWorldsGraph?, actorScan: TypeFactsActorFold?) async -> CleanLoweringOracle.EveryWorldLaidOut? {
 		guard let sharing, sharing.isLaidOut.contains(false), let graphs, let actorScan else { return nil }
 		return await GenerationWork.$observer.withValue(nil) {
 			let everyWorld = await MockWorldsSharing(graphs: graphs, worlds: sharing.worlds, actorScan: actorScan, namingLater: sharing.namingLater)
-			return (sharing: everyWorld, prelaidRows: TypeKeyBody.modulePassOfRows(everyWorld.prelaidRowInputs()))
+			return CleanLoweringOracle.EveryWorldLaidOut(sharing: everyWorld, prelaidRows: TypeKeyBody.modulePassOfRows(everyWorld.prelaidRowInputs()))
 		}
 	}
 }
