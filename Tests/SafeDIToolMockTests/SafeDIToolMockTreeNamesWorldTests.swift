@@ -385,9 +385,9 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func treeNames_refusesFindings_whenPublicMockThatIsNotGeneratedBuildsAPlace() async throws {
+	mutating func treeNames_equalTreesFindings_whenPublicMockThatIsNotGeneratedBuildsAPlace() async throws {
 		// `Service`'s `public` tier cannot take `token: Token`, so the mock is not generated, and its `Widget`, which no
-		// declaration fulfills, is a place of its own tree, which the world does not answer.
+		// declaration fulfills, is a place of its own tree, which the world names as a site.
 		let reports = try await observingReports { filesToDelete in
 			do {
 				_ = try await executeSafeDIToolTest(swiftFileContent: [
@@ -421,8 +421,113 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 		}
 		let report = try #require(reports.first { $0.root == "Service" })
 		#expect(reports.count { $0.root == "Service" } == 1)
-		#expect(report.refusal == "callOrPlace")
+		#expect(report.refusal == nil)
 		#expect(report.differences == [])
+	}
+
+	@Test(.mocksByTheWalk)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func treeNames_equalTreesNames_whenPublicMockBuildsHoleAtItsRoot() async throws {
+		// No declaration fulfills `Widget`, so `Service`'s own `widget` is a site of a hole, which `mock()` takes a builder
+		// for: the world names it a site, building nothing beneath it, as the tree does.
+		let report = try await report(of: "Service", in: [
+			"""
+			@Instantiable(generateMock: .public)
+			public struct Service: Instantiable {
+			    public init(child: Child, widget: Widget) {
+			        self.child = child
+			        self.widget = widget
+			    }
+
+			    @Instantiated let child: Child
+			    @Instantiated let widget: Widget
+			}
+			""",
+			"""
+			@Instantiable
+			public struct Child: Instantiable {
+			    public init() {}
+			}
+			""",
+			"public struct Widget {}",
+		])
+		#expect(report.refusal == nil)
+		#expect(report.differences.filter { !Self.fieldsTheBuildersDecide.contains($0.field) } == [])
+		#expect(report.worldValue(of: "rootHoleSiteProperties") == "widget: Widget")
+		#expect(report.worldValue(of: "rootProperties") == "child: Child")
+	}
+
+	@Test(.mocksByTheWalk)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func treeNames_equalTreesRootLevel_whenPublicMockBuildsHoleBesideForwardedAndReceivedValues() async throws {
+		// `Service`'s root level holds its forwarded `id`, the `token` its child receives, which the mock cannot build, and
+		// its child: the world reads that level, and each field's receivers, from its names, as the tree does.
+		let report = try await report(of: "Service", in: [
+			"""
+			@Instantiable(generateMock: .public)
+			public struct Service: Instantiable {
+			    public init(id: String, child: Child, widget: Widget) {
+			        self.id = id
+			        self.child = child
+			        self.widget = widget
+			    }
+
+			    @Forwarded let id: String
+			    @Instantiated let child: Child
+			    @Instantiated let widget: Widget
+			}
+			""",
+			"""
+			@Instantiable
+			public struct Child: Instantiable {
+			    public init(token: Token) {
+			        self.token = token
+			    }
+
+			    @Received let token: Token
+			}
+			""",
+			"public struct Token {}",
+			"public struct Widget {}",
+		])
+		#expect(report.refusal == nil)
+		#expect(report.differences.filter { !Self.fieldsTheBuildersDecide.contains($0.field) } == [])
+		#expect(report.worldValue(of: "publicMockRootLevelFields") == "id: String public; token: Token public")
+		#expect(report.worldValue(of: "publicMockRootLevelReceivers") == "token: Token: Child token: Token")
+	}
+
+	@Test(.mocksByTheWalk)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func treeNames_equalTreesNames_whenPublicMockBuildsHoleBeneathItsRoot() async throws {
+		// No declaration fulfills `Widget`, so `Child`'s `widget` is a site of a hole beneath the root: the world counts its
+		// label among `Child`'s children, so it is no uncovered dependency, as the tree does.
+		let report = try await report(of: "Service", in: [
+			"""
+			@Instantiable(generateMock: .public)
+			public struct Service: Instantiable {
+			    public init(child: Child) {
+			        self.child = child
+			    }
+
+			    @Instantiated let child: Child
+			}
+			""",
+			"""
+			@Instantiable
+			public struct Child: Instantiable {
+			    public init(widget: Widget) {
+			        self.widget = widget
+			    }
+
+			    @Instantiated let widget: Widget
+			}
+			""",
+			"public struct Widget {}",
+		])
+		#expect(report.refusal == nil)
+		#expect(report.differences.filter { !Self.fieldsTheBuildersDecide.contains($0.field) } == [])
+		#expect(report.worldValue(of: "rootHoleSiteProperties") == "")
+		#expect(report.worldValue(of: "uncoveredDependencies") == "")
 	}
 
 	// MARK: Answered on a cycle
@@ -1341,6 +1446,10 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 	}
 
 	/// The report of the mock root `root` of the module of `fixture`, which must be reported once.
+	/// The fields a public mock's builders decide, which its world does not make yet: the holes and builders come from the
+	/// facts in a later step (P3 of hole-site modeling), so a public mock with a hole compares its names alone until then.
+	private static let fieldsTheBuildersDecide: Set<String> = ["mockBuilders", "publicMockGuardTypeName", "publicMockParameters"]
+
 	private mutating func report(of root: String, in fixture: [String]) async throws -> MockTreeNamesReport {
 		let reports = try await observingReports { filesToDelete in
 			_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)

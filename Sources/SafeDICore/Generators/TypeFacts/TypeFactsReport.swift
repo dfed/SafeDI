@@ -637,6 +637,16 @@ public struct TypeFactsReport: Sendable {
 			line += world.isCalledOnce(variant) ? " once" : ""
 			line += " outcomes \(world.outcomes(of: variant).enumerated().map { "\($1)\(Self.pinDescription(of: variant, at: $0, in: world))" }) bound before \(Array(world.boundBefore(of: variant)))"
 			lines.append(line)
+			if !calls.isEmpty {
+				let answers = calls.indices.map { index in
+					let edgeIndex = index - calls.startIndex
+					let answers = world.sources(ofCall: edgeIndex, of: variant).indices.map { sourceIndex in
+						Self.description(of: world.callAnswer(ofCall: edgeIndex, of: variant, at: sourceIndex - world.sources(ofCall: edgeIndex, of: variant).startIndex))
+					}
+					return "v\(calls[index]) [\(answers.joined(separator: ", "))]"
+				}
+				lines.append("v\(index) answers \(answers.joined(separator: ", "))")
+			}
 			let madeAgainCalls = world.madeAgainCalls(of: variant)
 			if !madeAgainCalls.isEmpty {
 				lines.append("v\(index) makes again \(Array(world.madeAgain(of: variant))) as \(Array(madeAgainCalls)) sources [\(madeAgainCalls.indices.map { "\(world.sources(ofMadeAgainCall: $0 - madeAgainCalls.startIndex, of: variant).map(\.kind))" }.joined(separator: ", "))]")
@@ -645,22 +655,36 @@ public struct TypeFactsReport: Sendable {
 		return lines.joined(separator: "\n")
 	}
 
-	/// What the mock root's pins make of a variant's read, as the projection spells it after its outcome: what reaches it;
-	/// nothing for a read no pin reaches.
+	/// A call's answer as the projection spells it.
+	private static func description(of answer: TypeFactsCallAnswer) -> String {
+		switch answer {
+		case .nilValue:
+			"nil"
+		case .mockRootValue:
+			"mock root"
+		case let .declaration(declaration):
+			"d\(declaration)"
+		case let .callersOwn(position):
+			"caller’s \(position)"
+		}
+	}
+
+	/// What the calls into a variant hand its read only if available, as the projection spells it after its outcome;
+	/// nothing for a read that is not only if available.
 	private static func pinDescription(of variant: VariantID, at position: Int, in world: some TypeFactsWorld) -> String {
-		let reads = world.pinnedReads(of: variant, at: position)
-		guard !reads.isEmpty else { return "" }
+		let answers = world.callAnswers(of: variant, at: position)
+		guard !answers.isEmpty else { return "" }
 		var names = [String]()
-		if reads.contains(.mockRootValue) {
+		if answers.contains(.mockRootValue) {
 			names.append("mock root")
 		}
-		if reads.contains(.nilValue) {
+		if answers.contains(.nilValue) {
 			names.append("nil")
 		}
-		if reads.contains(.otherValue) {
-			names.append("other")
+		if answers.contains(.declaration) {
+			names.append("declaration")
 		}
-		return " pins \(names.joined(separator: "+"))"
+		return " answered \(names.joined(separator: "+"))"
 	}
 
 	/// A call's source as the projection spells it: its kind, and for a bound answer its form, and whether it provides a

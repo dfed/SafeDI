@@ -550,6 +550,11 @@ struct SeamSiteWalk {
 					placeNodes[parent].children.append((step.level.edge, placeNodes.count))
 					if step.kind == .property, let property = walk.sitePathSegment(of: step).first {
 						nodeByChild[ChildOfScope(scope: parent, property: property)] = placeNodes.count
+						// A public mock's root declares what it promotes as the non-optional value it builds
+						// (`mockRootBinding(ofChild:of:)`), which a declaration asks for the child's tree by.
+						if parent == 0, nodeByChild[ChildOfScope(scope: parent, property: property.asUnwrappedProperty)] == nil {
+							nodeByChild[ChildOfScope(scope: parent, property: property.asUnwrappedProperty)] = placeNodes.count
+						}
 					}
 				}
 				scopesOnRoute.append(placeNodes.count)

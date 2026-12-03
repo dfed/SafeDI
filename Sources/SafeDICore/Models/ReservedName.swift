@@ -159,7 +159,7 @@ public enum ReservedName: Hashable, Sendable {
 
 	/// The name of the parameter under which a mock's function of a member of a loop of builders takes the overrides of the
 	/// loop's level, a node of the type `typeIdentifier` names, or `mock()` itself, whose overrides every member's
-	/// configuration is a field of (`NodeRecords.mockLoopLevelArgument(of:in:levels:slots:)`).
+	/// configuration is a field of (`NodeRecords.mockLoopLevelArgument(of:in:levels:)`).
 	static func loopLevelConfigurationParameterName(ofTypeIdentifier typeIdentifier: String) -> String {
 		"\(builderFunctionNamePrefix)\(typeIdentifier)_loopConfiguration".spelledAsJoinedIdentifier
 	}
