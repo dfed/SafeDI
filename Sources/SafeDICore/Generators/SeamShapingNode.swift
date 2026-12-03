@@ -60,11 +60,4 @@ struct SeamShapingChild<Node: SeamShapingNode> {
 }
 
 extension ScopeGenerator: SeamShapingNode {
-	nonisolated var levelCycleParameters: [DependencyTreeGenerator.LevelCycleParameter] {
-		cycleParameters.map { DependencyTreeGenerator.LevelCycleParameter(property: $0.property, receivingType: $0.receiver.chain.last, declarationLocation: $0.receiver.declarationLocation) }
-	}
-
-	nonisolated func shapingChildren(propertiesGeneratedLater: Set<Property>) -> [SeamShapingChild<ScopeGenerator>] {
-		orderedChildrenComputedAfresh(propertiesGeneratedLater: propertiesGeneratedLater).map { SeamShapingChild(node: $0.generator, propertiesGeneratedLater: $0.propertiesGeneratedLater) }
-	}
 }

@@ -307,21 +307,4 @@ enum PlanCaptureFold {
 }
 
 extension ScopeGenerator.NonSendableWrapperCapture {
-	/// This capture, its chain beneath `prefix`: the types from the root to the body whose walk found it.
-	fileprivate func prefixingChain(with prefix: [TypeDescription]) -> ScopeGenerator.NonSendableWrapperCapture {
-		guard !prefix.isEmpty else { return self }
-		return ScopeGenerator.NonSendableWrapperCapture(
-			receivedProperty: receivedProperty,
-			declarationLocation: declarationLocation,
-			chain: prefix + chain,
-			sendableBuilder: sendableBuilder,
-			sendableBuilderDeclaringType: sendableBuilderDeclaringType,
-			capturingSeamType: capturingSeamType,
-			capturingFillSeamType: capturingFillSeamType,
-			capturingFillIsPassedOn: capturingFillIsPassedOn,
-			wrapperProperty: wrapperProperty,
-			wrapperDeclaringType: wrapperDeclaringType,
-			wrapperDeclarationLocation: wrapperDeclarationLocation,
-		)
-	}
 }

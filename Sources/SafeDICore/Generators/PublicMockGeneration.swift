@@ -1191,23 +1191,6 @@ struct PublicMockFinding: Hashable, Sendable {
 }
 
 extension ScopeGenerator {
-	/// What keeps `instantiable`'s public mock from being generated, from the parameters this mock root's `mock()`
-	/// takes: a narrower enclosing type, and each required parameter narrower than `public`. A public mock's tiers are
-	/// otherwise always generated, so this decides whether one root can be generated, which the query reports too.
-	/// - Parameter mockDefaults: The hand-written mock a flat parameter of each type defaults to, which the mock then
-	///   takes as `T? = nil`.
-	func publicMockFindings(of instantiable: Instantiable, context: PublicMockContext, mockDefaults: [TypeDescription: FlatParameterMockDefault]) async -> [PublicMockFinding] {
-		if let enclosingTypeFindings = Self.publicMockEnclosingTypeFindings(of: instantiable, context: context) {
-			return enclosingTypeFindings
-		}
-		let parameters = mockRootParameters(instantiable: instantiable, mockDefaults: mockDefaults)
-		var findings = Self.publicMockParameterFindings(of: instantiable, parameters: parameters, builtInstantiables: parameters.treeNames.propertyNodes.map(\.instantiable), context: context)
-		if let holeSiteBoundApartFinding = publicMockHoleSiteBoundApartFinding(of: instantiable, parameters: parameters) {
-			findings.append(holeSiteBoundApartFinding)
-		}
-		return findings
-	}
-
 	/// What keeps `instantiable`'s public mock from being generated whatever its parameters, where something does: the type
 	/// itself narrower than `public`, which the macro rejects, or the innermost narrower type enclosing it.
 	static func publicMockEnclosingTypeFindings(of instantiable: Instantiable, context: PublicMockContext) -> [PublicMockFinding]? {
@@ -1289,75 +1272,6 @@ extension ScopeGenerator {
 			))
 		}
 		return omittedParameters.map { PublicMockFinding.omittedRequiredParameter($0, of: instantiable) }
-	}
-
-	/// A site of a hole of the mocked type that the mock would bind apart from its label (`renamingAliases`), because a type
-	/// in the tree of a dependency the mocked type receives receives the label in a form the hole's declaration does not
-	/// provide. The mock hands the builders `mock()` is passed the values the mocked type holds by their labels, and would
-	/// hold two under this one, so it cannot hand the right one: to the builder of another place, or to the site's own
-	/// builder, whose values can hold one built from the site. Every such site is rejected, whatever else the mock holds and
-	/// in whichever order the mocked type declares it, so `renamingAliases` never binds a site apart. The sites bound apart
-	/// are the ones `generateMockRootCode` binds apart: both read `mockRootTopLevelNames`, which decides it by names alone,
-	/// so the finding never depends on finding a receive of the label. The first such hole in the mocked type's declaration
-	/// order is reported, with a note at the first receive of its label the hole does not provide, in the order the mock's
-	/// tree first receives its dependencies; where no type receives the label, which then equals a name SafeDI generates for
-	/// another value of the mock, the error names that value instead, with no note.
-	///
-	/// A deliberate gap: an internal mock, and a listed type's, takes such a dependency as a parameter under its label and
-	/// has no site, so it accepts the shape (`renamingAliases` says so too).
-	private func publicMockHoleSiteBoundApartFinding(of instantiable: Instantiable, parameters: MockRootParameters) -> PublicMockFinding? {
-		let namesAliasesAreBoundApartFrom = Self.mockRootTopLevelNames(of: parameters, parameterNames: Self.mockRootParameterNames(of: parameters)).namesAliasesAreBoundApartFrom
-		var boundApartHoleLabels = Set<String>()
-		for property in parameters.treeNames.rootHoleSiteProperties where namesAliasesAreBoundApartFrom.contains(property.label) {
-			boundApartHoleLabels.insert(property.label)
-		}
-		guard let holeDependency = instantiable.dependencies.first(where: { boundApartHoleLabels.contains($0.property.label) }) else { return nil }
-		if let receive = firstReceive(ofLabelOf: holeDependency.property) {
-			return PublicMockFinding.holeSiteBoundApart(holeDependency, receive: receive, of: instantiable)
-		} else {
-			return PublicMockFinding.holeSiteBoundApartFromGeneratedName(holeDependency, of: instantiable)
-		}
-	}
-
-	/// The first receive of `holeProperty`'s label in this mock root's tree that a declaration of `holeProperty` does not
-	/// provide, in the order the mock's tree first receives its dependencies (`inOrderTheMockTreeFirstReceives`): the trees
-	/// of the mocked type's own children, then those of the dependencies the mock promotes, each depth first, every type's
-	/// dependencies in declaration order before its children's trees, up to a type that declares the label itself.
-	private func firstReceive(ofLabelOf holeProperty: Property) -> (receivingType: TypeDescription, receivedProperty: Property, declarationLocation: Dependency.DeclarationLocation?)? {
-		let declaredProperties: Set<Property> = [holeProperty, holeProperty.asValidatedForDependencyCycles]
-		/// The property a dependency receives from the types above it: the fulfilling property of an alias, the declared
-		/// property of a receive, and `nil` for a property the type declares.
-		func receivedProperty(of dependency: Dependency) -> Property? {
-			switch dependency.source {
-			case .received:
-				dependency.property
-			case let .aliased(fulfillingProperty, _, _):
-				fulfillingProperty
-			case .instantiated, .forwarded:
-				nil
-			}
-		}
-		/// The generators among `generators` that build a type, last first, since the stack walks its last element next.
-		func typesToWalk(among generators: [ScopeGenerator]) -> [(generator: ScopeGenerator, instantiable: Instantiable)] {
-			generators.reversed().compactMap { generator in generator.builtInstantiable.map { (generator: generator, instantiable: $0) } }
-		}
-		var receive: (receivingType: TypeDescription, receivedProperty: Property, declarationLocation: Dependency.DeclarationLocation?)?
-		// A stack of its own, since a mock tree can be as deep as the module has types.
-		var typesLeftToWalk = typesToWalk(among: children)
-		while receive == nil, let typeToWalk = typesLeftToWalk.popLast() {
-			let builtInstantiable = typeToWalk.instantiable
-			if let dependency = builtInstantiable.dependencies.first(where: { dependency in
-				receivedProperty(of: dependency).map { property in
-					property.label == holeProperty.label && !Self.provides(property, declaredProperties: declaredProperties, forwardedProperties: [])
-				} ?? false
-			}), let property = receivedProperty(of: dependency) {
-				receive = (builtInstantiable.concreteInstantiable, property, dependency.declarationLocation)
-			} else if !builtInstantiable.dependencies.contains(where: { !$0.source.isReceived && $0.property.label == holeProperty.label }) {
-				// A type that declares the label itself is what the types it builds receive under it.
-				typesLeftToWalk += typesToWalk(among: typeToWalk.generator.children)
-			}
-		}
-		return receive
 	}
 
 	/// The declarations in the tree of `nodes` (`MockTreeNames.propertyNodes`) that receive or instantiate a dependency, by
@@ -1697,65 +1611,6 @@ extension PublicMockCall {
 }
 
 extension ScopeGenerator.PublicMockTierOmission {
-	/// `leafTierOmitsProvidedValue`: the error at the provider, with a note at each receiver of the parameter in the
-	/// public mock's tree, worded by row 4b's formatter for a seam's omitted parameter.
-	var sourceDiagnostics: [SourceDiagnostic] {
-		let call = publicMockCall
-		func name(_ type: TypeDescription) -> String {
-			"`\(type.asSource)`"
-		}
-		let label = "`\(receivedProperty.label)`"
-		let receivers = parameter.nestedOmission?.receivers ?? (call.receiversByLabel[receivedProperty.label] ?? []).filter { receiver in
-			receiver.dependency.property.label == receivedProperty.label && receiver.dependency.source.isReceived
-		}
-		let receiverNames = receivers.map(\.declaringType).uniqued().map(name).joinedAsList
-		let callerModule = call.callerModule.moduleName.map { "module `\($0)`" } ?? "this module"
-		let caller = call.requirement == .packageUnverified ? "\(callerModule), which SafeDI cannot tell is in the same package," : callerModule
-		let declaringModule = call.declaringModule.moduleName.map { " in module `\($0)`" } ?? ""
-		let type = name(call.type)
-		// A parameter on no tier needs the level of the call in the mock's tree that omits it.
-		let neededLevel = AccessLevel.level(satisfying: parameter.nestedOmission?.requirement ?? call.requirement)
-		let causeText = parameter.accessCause.map { " " + SeamAccessExplanation.causeSentence($0, receivers: receivers.map { SeamAccessExplanation.Receiver(declaringType: $0.declaringType, aliasProperty: nil, isInstantiateMethodParameter: false) }) } ?? ""
-		var remedies = [String]()
-		// A caller that needs `public` across a module SafeDI is told no package of needs only `package` if that module
-		// belongs in the other's package, which reaches the parameter on a `package` tier and which the parameter's
-		// `package` tier makes the likelier fix, so that remedy comes first. A parameter on no tier is omitted by a call
-		// in the mock's tree, whose modules this call does not decide.
-		if parameter.nestedOmission == nil, let packageNameRemedy = ModuleIdentity.packageNameRemedy(emitter: call.callerModule, declarer: call.declaringModule, declaredLevel: parameter.access) {
-			remedies.append(packageNameRemedy)
-		}
-		let unverifiedPackage = call.requirement == .packageUnverified ? ", or `public` if the two modules are in different packages" : ""
-		if case let .signatures(_, _, provers, _)? = parameter.accessCause, let first = provers.first, first.cap == nil {
-			remedies.append("widen \(first.name) to `\(neededLevel.spelledOnGeneratedDeclaration)`\(unverifiedPackage)")
-		}
-		remedies += SeamAccessExplanation.causeRemedies(parameter.accessCause, neededLevel: neededLevel)
-		remedies.append("stop providing \(label) on this path")
-		let what: String
-		if let nested = parameter.nestedOmission {
-			// No tier takes the parameter: a call in the mock's tree omits it.
-			let nestedCallerModule = nested.callerModule.moduleName.map { "module `\($0)`" } ?? "this module"
-			let nestedCaller = nested.requirement == .packageUnverified ? "\(nestedCallerModule), which SafeDI cannot tell is in the same package," : nestedCallerModule
-			let nestedReceiverNames = nested.receivers.map(\.declaringType).uniqued().map(name).joinedAsList
-			what = "no mock SafeDI generated for \(type) takes it: \(type)’s mock tree calls the `\(nested.tier.spelledOnGeneratedDeclaration)` mock SafeDI generated for \(name(nested.type))\(nested.declaringModule.moduleName.map { " in module `\($0)`" } ?? ""), the narrowest one \(nestedCaller) can call, which takes \(label) only on its `\(nested.parameterAccess.spelledOnGeneratedDeclaration)` tier, so calling it would pass `nil` to \(nestedReceiverNames.isEmpty ? name(nested.type) : nestedReceiverNames), which the inline mock would hand \(label)."
-		} else {
-			what = "the `\(call.tier.spelledOnGeneratedDeclaration)` mock SafeDI generated for \(type)\(declaringModule), the narrowest one \(caller) can call, does not take it: `\(call.type.asSource).mock` takes \(label) only on its `\(parameter.access.spelledOnGeneratedDeclaration)` tier, so this call would pass `nil` to \(receiverNames.isEmpty ? type : receiverNames), which the inline mock would hand \(label)."
-		}
-		// A fill's field is the value the called mock hands the fill, which the called mock's tree built or its own `mock()`
-		// was handed: the type does not provide it.
-		let provider = providerIsHandedToFill
-			? "\(name(providerDeclaringType))’s mock hands this fill `\(providerProperty.asSource)`"
-			: "\(name(providerDeclaringType)) provides `\(providerProperty.asSource)`"
-		let message = "\(provider), but \(what)\(causeText) \(SeamAccessExplanation.joined(remedies))"
-		return [SourceDiagnostic(severity: .error, location: providerDeclarationLocation, message: message)]
-			+ SeamAccessExplanation.declarationNotes(for: parameter.accessCause, neededLevel: neededLevel)
-			+ receivers.map { receiver in
-				SourceDiagnostic(
-					severity: .note,
-					location: receiver.dependency.declarationLocation,
-					message: "`\(receiver.declaringType.asSource)` receives `\(receiver.dependency.property.asSource)` here.",
-				)
-			}
-	}
 }
 
 extension ScopeGenerator {

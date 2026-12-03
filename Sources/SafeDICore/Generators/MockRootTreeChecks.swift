@@ -339,17 +339,4 @@ public struct MockRootTreeChecksComparison: Sendable {
 }
 
 extension ScopeGenerator {
-	/// Whether the tree holds what the check of fills judges or a seam's machinery builds: a fill, a hole's site, a call of a
-	/// seam, or a call that passes a builder up. A call of another module's public mock that fills no builder and passes
-	/// none up is a leaf with nothing for that check to judge (`MockRootTreeChecks`). Read only where a test compares the
-	/// tree's checks (`MockRootTreeChecksObservation`).
-	nonisolated var treeHoldsFillOrPlace: Bool {
-		var generatorsToVisit = [self]
-		while let generator = generatorsToVisit.popLast() {
-			guard generator.treeHoldsCallOrFill else { continue }
-			guard generator.fillHole == nil, generator.seamCall == nil, !generator.passesUpBuilder, !generator.containsBuildSite else { return true }
-			generatorsToVisit += generator.children
-		}
-		return false
-	}
 }

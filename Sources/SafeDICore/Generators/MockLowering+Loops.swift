@@ -244,13 +244,4 @@ extension MockLowering.Walk {
 }
 
 extension ScopeGenerator {
-	/// The loop of builders each of this scope's children, in generation order, is a member of (see `ReceivedBuilderLoops`).
-	nonisolated var mockLoweringLoopMemberships: [MockLowering.LoopMembership?] {
-		let loopByChildIndex = receivedBuilderLoops.loopByChildIndex
-		guard !loopByChildIndex.isEmpty else { return [] }
-		let membersReadOnlyInsideTheirLoop = mockLoweringLoopMembersReadOnlyInsideTheirLoop
-		return orderedChildrenComputedAfresh(propertiesGeneratedLater: []).map { child in
-			loopByChildIndex[child.index].map { MockLowering.LoopMembership(loop: $0, declaresBinding: !membersReadOnlyInsideTheirLoop.contains(child.index)) }
-		}
-	}
 }
