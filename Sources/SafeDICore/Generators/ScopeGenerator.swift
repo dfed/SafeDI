@@ -12964,58 +12964,6 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		let usesMockInitializer: Bool
 	}
 
-	/// Concrete type names referenced by this scope's mock tree from a
-	/// `SendableInstantiator` scope: what mock generation reads for a mock root its node records do not lay out
-	/// (`MockRootTreeFacts`), and what the fold over a laid-out root's world (`TypeFactsSendableConfigurations`) is compared
-	/// with where a test sets `TypeFactsSendableConfigurationsObservation.comparesWalk`.
-	///
-	/// Read from the generator tree: a node is the lowering's for each child built for a property, inside a `Sendable`
-	/// scope where it or an ancestor builds in a `@Sendable` function, and needs a configuration struct where a child of
-	/// its own is built for a property, its construction has default-valued parameters, or it closes a cycle.
-	nonisolated func sendableConfigurationTypeNames(ofMockRootOf mockedInstantiable: Instantiable) -> Set<String> {
-		var result = Set<String>()
-		var constructions = MockConstructions()
-		// A worklist rather than recursion, since the tree can be as deep as the module has types.
-		// Whether a generator's children build what an actor's initializer is handed, outside every lazy wrapper's builder
-		// function: such a child reads its overrides as a `@Sendable` builder function does (`isInsideActorArgument`
-		// in `MockLowering+Walk.swift`). A mock root that is an actor takes its level so, in an internal mock and a public one
-		// alike.
-		var generatorsToVisit = [(generator: self, insideSendableScope: false, insideActorArgument: mockedInstantiable.declarationType == .actorType)]
-		while let (generator, insideSendableScope, insideActorArgument) = generatorsToVisit.popLast() {
-			for child in generator.propertiesToGenerate {
-				if case let .property(childInstantiable, childProperty, _, _, isPropertyCycle, _) = child.scopeData {
-					let isWrapped = !childProperty.propertyType.isConstant
-					let childInsideSendableScope = insideSendableScope || child.buildsInSendableFunction || insideActorArgument
-					if childInsideSendableScope {
-						let needsConfigurationStruct = isPropertyCycle
-							|| child.propertiesToGenerate.contains(where: \.isBuiltForProperty)
-							|| !constructions.construction(
-								of: childInstantiable,
-								useMockInitializer: childInstantiable.mockReturnTypeIsCompatible(withPropertyType: childProperty.typeDescription.asInstantiatedType),
-								builderTypesDeclaredEscaping: child.publicMockCall?.typesDeclaredEscaping ?? [],
-							).defaultParameters.isEmpty
-						if needsConfigurationStruct {
-							result.insert(childInstantiable.concreteInstantiable.asSource)
-						}
-					}
-					let usesMockInitializer = childInstantiable.mockReturnTypeIsCompatible(withPropertyType: childProperty.typeDescription.asInstantiatedType)
-					let childInsideActorArgument = (childInstantiable.declarationType == .actorType && !usesMockInitializer) || (insideActorArgument && !isWrapped)
-					generatorsToVisit.append((generator: child, insideSendableScope: childInsideSendableScope, insideActorArgument: childInsideActorArgument))
-				}
-			}
-		}
-		return result
-	}
-
-	/// Whether this scope is built for a property, which the mock's lowering makes a property node of.
-	nonisolated private var isBuiltForProperty: Bool {
-		if case .property = scopeData {
-			true
-		} else {
-			false
-		}
-	}
-
 	/// The builder `mock()` takes for each place of a public mock of another module that a fill of one of `calls` builds
 	/// inline, as `holeBuildersByInlinePlace(in:buildersByFamily:foreignPublicMocks:)` finds them outside every fill, keyed
 	/// by the place's scope generator, which the fill's code reads (`propertyCode`). A call inside a fill is one of `calls`
