@@ -86,8 +86,10 @@ extension NodeRecords {
 	private static func publicMockSendableExtractionStart(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> DeclarationID? {
 		var start: DeclarationID?
 		var node = declaration
+		// A path that meets a declaration again is on a cycle, whose nodes have no one path to name their locals by.
+		var visited = Set<DeclarationID>()
 		while node != world.rootDeclaration {
-			guard world.hasExactlyOneParent(node), let parent = world.parents(of: node).first?.parent else { return nil }
+			guard visited.insert(node).inserted, world.hasExactlyOneParent(node), let parent = world.parents(of: node).first?.parent else { return nil }
 			if isBuiltInSendableFunction(node, in: world) {
 				start = node
 			}
