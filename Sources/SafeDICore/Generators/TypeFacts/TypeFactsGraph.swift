@@ -914,7 +914,7 @@ struct TypeFactsGraph: Sendable {
 
 	/// The key rule 1 gives an answer declared with `kind`.
 	/// The fills and dispatchers of a call that decide which of its fills are `@Sendable` (`TypeFactsFillSendability.Call`):
-	/// each fill edge's place, and the dispatchers its record declares (`TypeFactsFillSendability.recordDispatchers(of:)`),
+	/// each fill edge's place, and the dispatchers its record declares (`TypeFactsRecordFacts.ByRecord.callDispatchers(of:)`),
 	/// their keys interned into the world's.
 	/// - Parameter fillKeyTexts: The key of each of `fillEdges`' holes, in their order (`TypeFactsRecordFacts.fillKeyTexts`).
 	fileprivate static func sendabilityCall(at node: Int32, fillEdges: [(edge: Int32, hole: SeamSignature.Hole)], fillKeyTexts: [String], dispatchers: [TypeFactsFillSendability.RecordDispatcher], keys: inout TypeFactsInterner<String>) -> TypeFactsFillSendability.Call {
@@ -3499,7 +3499,8 @@ struct FillsOfCall {
 
 	/// What each fill edge's fill binds from its site's scope struct, and the memo it takes of each label some route hands
 	/// it one of, by the edge's position: `receivedByFillTarget` gives what the subtree of an edge's target reads from above
-	/// it, along the edges that are no fills.
+	/// it, along the edges that are no fills, and `dispatchers` are the call's, as the store of record facts made them once
+	/// for its record (`TypeFactsRecordFacts.ByRecord.callDispatchers(of:)`).
 	///
 	/// Where some route hands a fill a memo, the fill binds the memo's forms of its label in place of the place's field
 	/// (`ScopeGenerator.FillDispatcher.memosHanded(toFills:ofPublicMockCall:labelsReadOnlyAsPlaceField:readingSendableWrapper:among:)`,
@@ -3518,7 +3519,7 @@ struct FillsOfCall {
 	///
 	/// A call of another module's public mock hands its fills no memo, so each fill binds what its place's fields give it,
 	/// which the call's record decides alone (`publicMockCallBindingIDsByEdge()`): this is asked only of a seam's call.
-	func structBindings(receivedByFillTarget: (_ edge: Int32) -> Set<Property>) -> (bindingsByEdge: [Int32: ScopeGenerator.FillStructBindings], handedMemoByLabelByEdge: [Int32: [String: ScopeGenerator.FillDispatcher.HandedMemo]]) {
+	func structBindings(dispatchers: [ScopeGenerator.FillDispatcher], receivedByFillTarget: (_ edge: Int32) -> Set<Property>) -> (bindingsByEdge: [Int32: ScopeGenerator.FillStructBindings], handedMemoByLabelByEdge: [Int32: [String: ScopeGenerator.FillDispatcher.HandedMemo]]) {
 		var handedMemosByKey = [String: ScopeGenerator.FillDispatcher.HandedMemos]()
 		var emittedFills = [(fill: ScopeGenerator.FillDispatcher.EmittedFill, edge: Int32, placeFields: [SeamSignature.Hole.Field])]()
 		// The labels the one fill of each case nested by type reads of the caller's scope on a route no level of which
@@ -3546,8 +3547,6 @@ struct FillsOfCall {
 				}
 				emittedFills.append((ScopeGenerator.FillDispatcher.EmittedFill(key: ScopeGenerator.fillKey(of: hole), hole: hole, fields: fields), edge, places.flatMap(\.fields)))
 			}
-			// The call's dispatchers over its fill edges' places, which are its filled places, as its record made them.
-			let dispatchers = scope.fillDispatchers
 			func memosHanded(leavingOut labelsReadOnlyAsPlaceField: [String: Set<String>], readingSendableWrapper: [String: [String: Property]]) -> [String: ScopeGenerator.FillDispatcher.HandedMemos] {
 				ScopeGenerator.FillDispatcher.memosHanded(toFills: emittedFills.map(\.fill), ofPublicMockCall: false, labelsReadOnlyAsPlaceField: labelsReadOnlyAsPlaceField, readingSendableWrapper: readingSendableWrapper, among: dispatchers)
 			}
@@ -3707,7 +3706,7 @@ struct TypeFactsWalk {
 			if !fillEdges.isEmpty {
 				fillHoles += fillEdges
 				fillsOfCalls.append(FillsOfCall(scope: declaration.scope, fillEdges: fillEdges))
-				sendabilityCalls.append(TypeFactsGraph.sendabilityCall(at: nodeIndex, fillEdges: fillEdges, fillKeyTexts: recordFacts.facts(of: declaration.scope).fillKeyTexts, dispatchers: recordFacts.fillSendabilityDispatchers(of: declaration.scope), keys: &fillKeys))
+				sendabilityCalls.append(TypeFactsGraph.sendabilityCall(at: nodeIndex, fillEdges: fillEdges, fillKeyTexts: recordFacts.facts(of: declaration.scope).fillKeyTexts, dispatchers: recordFacts.callDispatchers(of: declaration.scope).sendabilityDispatchers, keys: &fillKeys))
 			}
 			return edges.map(\.target)
 		}

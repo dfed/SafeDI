@@ -39,7 +39,7 @@ protocol ReceivedPropertiesNode {
 	/// walk asks what a seam's fill receives (`ReceivedPropertiesCache.walksSeamCallFills`). The call hands a fill no memo a
 	/// route on a carried route hands it (`ScopeGenerator.FillDispatcher.memosHanded(toFills:ofPublicMockCall:labelsReadOnlyAsPlaceField:readingSendableWrapper:among:)`),
 	/// which the tree decides from the call's dispatchers as it builds the fills, after this walk, and which the per-type
-	/// facts pass (`FillsOfCall.structBindings(receivedByFillTarget:)`): a fill that takes one binds the place's field here,
+	/// facts pass (`FillsOfCall.structBindings(dispatchers:receivedByFillTarget:)`): a fill that takes one binds the place's field here,
 	/// which a seam's fill's `optionalLazilyInstantiatedLabels` alone reads.
 	func fills(walksSeamCallFills: Bool) -> [(scope: Self, fieldForms: Set<Property>)]
 }

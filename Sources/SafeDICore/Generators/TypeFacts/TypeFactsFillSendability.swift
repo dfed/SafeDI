@@ -64,7 +64,7 @@ enum TypeFactsFillSendability {
 
 	/// A dispatcher a call's record declares, keyed by text rather than by a world's IDs: it reads the call's record alone
 	/// (its called builders, and the sites its fills fill), so a store of record facts makes it once per record
-	/// (`TypeFactsRecordFacts.ByRecord.fillSendabilityDispatchers(of:)`), and each world that reaches the call interns its
+	/// (`TypeFactsRecordFacts.ByRecord.callDispatchers(of:)`), and each world that reaches the call interns its
 	/// keys.
 	struct RecordDispatcher: Sendable {
 		let key: String
@@ -74,10 +74,29 @@ enum TypeFactsFillSendability {
 
 	/// The dispatchers the tree declares for the call `scope` makes where no enclosing call declares one of their enums
 	/// (`ScopeGenerator.FillDispatcher.dispatchers(of:filledSites:enclosingDispatchers:fillNames:names:innerScopeNameByKey:carriedInnerScopesByKey:enclosingCarriedInnerScopes:decidesPerRoute:)`),
-	/// as `FillsOfCall` declares them: their names, which decide nothing here, from an allocator of their own. The call's
-	/// record makes them once (`ScopeRecord.fillDispatchers`).
-	static func recordDispatchers(of scope: ConstructionScope) -> [RecordDispatcher] {
-		scope.fillDispatchers.map { dispatcher in
+	/// which `FillsOfCall` reads too: their names, which decide nothing here, from an allocator of their own. Each make is
+	/// counted (`GenerationWork.Step.makingFillSendabilityDispatchers`).
+	static func callDispatchers(of scope: ConstructionScope) -> [ScopeGenerator.FillDispatcher] {
+		guard let calledBuilders = scope.calledBuilders else { return [] }
+		GenerationWork.record(1, by: .makingFillSendabilityDispatchers)
+		var filledSites = Set<SeamSignature.Hole.Site>()
+		for case let .fill(hole, _, _) in scope.holeArguments {
+			filledSites.insert(hole.site)
+		}
+		var names = GeneratedNameAllocator(reserving: [])
+		return ScopeGenerator.FillDispatcher.dispatchers(
+			of: calledBuilders,
+			filledSites: filledSites,
+			enclosingDispatchers: [:],
+			fillNames: [:],
+			names: &names,
+			decidesPerRoute: scope.publicMockCall != nil,
+		)
+	}
+
+	/// What decides the sendability of the fills of a call whose dispatchers are `dispatchers` (`callDispatchers(of:)`).
+	static func recordDispatchers(of dispatchers: [ScopeGenerator.FillDispatcher]) -> [RecordDispatcher] {
+		dispatchers.map { dispatcher in
 			RecordDispatcher(
 				key: dispatcher.key,
 				isSendableFamily: dispatcher.isSendableFamily,
