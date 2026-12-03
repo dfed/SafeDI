@@ -420,6 +420,57 @@ struct SafeDIToolSeamTreeReadsTests: ~Copyable {
 
 	@Test(arguments: MultiModuleIntegration.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_overlayReadsWhatWorldReads_whenSiblingOfOnlyIfAvailableAliasRequiresValueThroughAlias(integration: MultiModuleIntegration) async throws {
+		// `Board` declares the alias `renamedTheme` only if available, which no child requires, beside `gauge`, whose
+		// `Needle` requires `Gauge`'s alias `renamedClock`: the overlay judges `renamedTheme` against what `gauge`'s tree
+		// requires through aliases (`SeamSignatureFolds`), as the world does, and both hand `clock` up.
+		let (stream, continuation) = AsyncStream.makeStream(of: SeamTreeReadsComparison.self)
+		try await SeamSignatureOverlayObservation.$comparesWorld.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			_ = try await executeSafeDIToolMultiModuleTest(
+				modules: Self.siblingOfOnlyIfAvailableAliasModules,
+				integration: integration,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		continuation.finish()
+		var comparisons = [SeamTreeReadsComparison]()
+		for await comparison in stream where comparison.seam == "Console" {
+			comparisons.append(comparison)
+		}
+		#expect(!comparisons.isEmpty)
+		#expect(comparisons.flatMap(\.differences).isEmpty)
+		#expect(comparisons.allSatisfy { $0.signatures.flatMap(SeamTreeReadsChecks.firstDifference(of:)) == nil })
+	}
+
+	@Test(arguments: MultiModuleIntegration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_reportsDifferenceOnTreePath_whenOverlayFieldOfSeamWithFillIsPerturbed(integration: MultiModuleIntegration) async throws {
+		// `Desk`'s pass builds its tree, since its call passes a fill, so its overlay is compared where the tree's reads
+		// are made (`seamTreeReads`): handed its required receives emptied, the gate reports that field of `Desk`. The
+		// harness records an issue for each comparison that differs, which is what this test makes happen.
+		let (stream, continuation) = AsyncStream.makeStream(of: SeamTreeReadsComparison.self)
+		try await withKnownIssue(isIntermittent: true) {
+			try await SeamSignatureOverlayObservation.$perturbsOverlayField.withValue(.requiredReceivedProperties) {
+				try await SeamSignatureOverlayObservation.$comparesWorld.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					_ = try await executeSafeDIToolMultiModuleTest(
+						modules: Self.fillRequiringCallersValueModules,
+						integration: integration,
+						filesToDelete: &filesToDelete,
+					)
+				}
+			}
+		}
+		continuation.finish()
+		var differences = [String]()
+		for await comparison in stream where comparison.seam == "Desk" {
+			differences += comparison.differences.map(\.field)
+		}
+		#expect(!differences.isEmpty)
+		#expect(differences.allSatisfy { $0 == SeamTreeReadsObservation.FactsField.requiredReceivedProperties.rawValue })
+	}
+
+	@Test(arguments: MultiModuleIntegration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_reportsNoDifferenceInReceivers_whenTypeReachedUnderTwoParentsReceivesLabelOnlyOneProvides(integration: MultiModuleIntegration) async throws {
 		// `Gauge` is built by `Dial`, which declares `unit`, and by `Knob`, which does not: its receive of `unit` leaves
 		// `Console` on `Knob`'s path alone, and is kept once, where the walk first reaches it, after `Knob`'s own receive.
@@ -1250,6 +1301,68 @@ struct SafeDIToolSeamTreeReadsTests: ~Copyable {
 			    public init(unit: Unit, label: Label, console: Console) { self.unit = unit; self.label = label; self.console = console }
 			    @Instantiated let unit: Unit
 			    @Instantiated let label: Label
+			    @Instantiated let console: Console
+			}
+			""",
+		], dependencies: ["Panel"]),
+	]
+
+	/// `Console`, a seam of `Panel`, builds `Board`, which declares the alias `renamedTheme` only if available beside
+	/// `gauge`, whose `Needle` requires `Gauge`'s alias `renamedClock`, declared only if available.
+	private static let siblingOfOnlyIfAvailableAliasModules = [
+		ModuleFixture(name: "Panel", packageName: "Desk", swiftFileContent: [
+			"""
+			@Instantiable
+			public final class Clock: Instantiable {
+			    public init() {}
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Theme: Instantiable {
+			    public init() {}
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Needle: Instantiable {
+			    public init(renamedClock: Clock?) { self.renamedClock = renamedClock }
+			    @Received let renamedClock: Clock?
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Gauge: Instantiable {
+			    public init(renamedClock: Clock?, needle: Needle) { self.renamedClock = renamedClock; self.needle = needle }
+			    @Received(fulfilledByDependencyNamed: "clock", ofType: Clock.self, onlyIfAvailable: true) let renamedClock: Clock?
+			    @Instantiated let needle: Needle
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Board: Instantiable {
+			    public init(renamedTheme: Theme?, gauge: Gauge) { self.renamedTheme = renamedTheme; self.gauge = gauge }
+			    @Received(fulfilledByDependencyNamed: "theme", ofType: Theme.self, onlyIfAvailable: true) let renamedTheme: Theme?
+			    @Instantiated let gauge: Gauge
+			}
+			""",
+			"""
+			@Instantiable(generateDependencyTree: true)
+			public final class Console: Instantiable {
+			    public init(board: Board) { self.board = board }
+			    @Instantiated let board: Board
+			}
+			""",
+		]),
+		ModuleFixture(name: "App", packageName: "Desk", swiftFileContent: [
+			"""
+			import Panel
+
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(clock: Clock, theme: Theme, console: Console) { self.clock = clock; self.theme = theme; self.console = console }
+			    @Instantiated let clock: Clock
+			    @Instantiated let theme: Theme
 			    @Instantiated let console: Console
 			}
 			""",

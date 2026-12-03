@@ -202,25 +202,20 @@ struct SeamSignatureFolds: SeamTreeFoldInputs {
 		if walk.fillHoles.isEmpty {
 			requiredIncludingFillsRows = requiredRows
 		} else {
-			let interner = nodes.first?.scope.interner
-			for fillsOfCall in walk.fillsOfCalls {
-				if fillsOfCall.isPublicMockCall {
-					for (edge, bindingIDs) in fillsOfCall.publicMockCallBindingIDsByEdge() {
-						boundByEdge[Int(edge)] = Set(bindingIDs.bound.compactMap { interner?.property($0) })
-						hiddenFromCallerByEdge[Int(edge)] = Set(bindingIDs.hiddenFromCaller.compactMap { interner?.property($0) })
-					}
-				} else {
-					let (bindingsByEdge, memoByLabelByEdge) = fillsOfCall.structBindings(receivedByFillTarget: { edge in
-						let target = Int(graph.edgeTargets[Int(edge)])
-						return requiredRows[target].union(onlyIfAvailableRows[target])
-					})
-					for (edge, bindings) in bindingsByEdge where boundByEdge[Int(edge)] == nil {
-						boundByEdge[Int(edge)] = bindings.bound
-						hiddenFromCallerByEdge[Int(edge)] = bindings.hiddenFromCaller
-					}
-					for (edge, memoByLabel) in memoByLabelByEdge where !memoByLabel.isEmpty && handedMemoByLabelByFillEdge[Int(edge)] == nil {
-						handedMemoByLabelByFillEdge[Int(edge)] = memoByLabel
-					}
+			// A seam's own walk holds no call of a public mock: only a mock's tree calls one
+			// (`createMockTypeDescriptionToScopeMapping`), and a seam's tree is built over the seam map
+			// (`createSeamScopeMapping`), so every call whose fills this folds is a seam's.
+			for fillsOfCall in walk.fillsOfCalls where !fillsOfCall.isPublicMockCall {
+				let (bindingsByEdge, memoByLabelByEdge) = fillsOfCall.structBindings(receivedByFillTarget: { edge in
+					let target = Int(graph.edgeTargets[Int(edge)])
+					return requiredRows[target].union(onlyIfAvailableRows[target])
+				})
+				for (edge, bindings) in bindingsByEdge where boundByEdge[Int(edge)] == nil {
+					boundByEdge[Int(edge)] = bindings.bound
+					hiddenFromCallerByEdge[Int(edge)] = bindings.hiddenFromCaller
+				}
+				for (edge, memoByLabel) in memoByLabelByEdge where !memoByLabel.isEmpty && handedMemoByLabelByFillEdge[Int(edge)] == nil {
+					handedMemoByLabelByFillEdge[Int(edge)] = memoByLabel
 				}
 			}
 			requiredIncludingFillsRows = Self.readsFromAbove(
@@ -501,9 +496,8 @@ struct SeamSignatureFolds: SeamTreeFoldInputs {
 		for dependency in declaration.scope.instantiable.dependencies where dependency.source == .forwarded {
 			labels.append(dependency.property.label)
 		}
-		for dependency in declaration.scope.instantiatedDependenciesNotGenerated {
-			labels.append(dependency.property.label)
-		}
+		// A seam's tree is a dependency tree, which generates every dependency it instantiates
+		// (`Scope.instantiatedDependenciesNotGenerated` is empty there), so no other label is bound.
 		for edge in graph.edgeIndices(from: node) where followsEdge(edge) {
 			if let property = graph.nodes[Int(graph.edgeTargets[edge])].property {
 				labels.append(property.label)
