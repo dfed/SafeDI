@@ -1844,7 +1844,12 @@ struct NodeRecords: Sendable {
 		// Builders of one type are almost always of one family, which no walk need confirm. Otherwise each builder's places
 		// are walked once, for the builders of its type beneath it.
 		for builders in buildersByType.values where Set(builders.map { families[Int($0)] }).count > 1 {
-			let builderIndex = Dictionary(uniqueKeysWithValues: builders.enumerated().map { ($1, $0) })
+			// Each variant is listed once among its type's builders (`buildersByType` takes each index once), so each takes
+			// its own position.
+			var builderIndex = [VariantID: Int]()
+			for (index, builder) in builders.enumerated() {
+				builderIndex[builder] = index
+			}
 			var reached = [[Bool]](repeating: [Bool](repeating: false, count: builders.count), count: builders.count)
 			for (index, builder) in builders.enumerated() {
 				var visited: Set = [builder]
