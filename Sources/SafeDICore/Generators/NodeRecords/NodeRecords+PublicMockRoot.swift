@@ -44,6 +44,39 @@ struct PublicMockRootNames: Sendable {
 }
 
 extension NodeRecords {
+	/// Whether a mock world calls another module's public mock inside a `@Sendable` function where the call fills or passes
+	/// up a place of the mock's builders (`ConstructionScope.holeArguments`), each of which the mock root's `mock()` takes
+	/// as a flat builder that is not `Sendable` and the call reads
+	/// (`NodeRecordRefusal.mockPublicMockCallReadingFlatBuilderInsideSendableFunction`). Decided from the world's facts,
+	/// each variant met at most twice: linear in the world's variants and calls.
+	static func callsPublicMockReadingFlatBuilderInsideSendableFunction(in world: TypeFactsGraph) -> Bool {
+		// Each variant is met at most twice: once outside a `@Sendable` function, and once inside one. A variant's function is
+		// `@Sendable` where a call into it builds it inside one, or a call that closes a cycle on it makes it one, and every
+		// function it holds is inside it.
+		var isMetOutside = [Bool](repeating: false, count: world.variantCount)
+		var isMetInside = [Bool](repeating: false, count: world.variantCount)
+		var pending = (0..<world.rootCount).map { (variant: world.rootVariant($0), isInsideSendableFunction: false) }
+		while let (variant, isCallerInside) = pending.popLast() {
+			let isInside = isCallerInside || world.buildsInSendableFunction(variant) || world.isMadeSendableByClosingCall(variant)
+			if isInside {
+				guard !isMetInside[Int(variant)] else { continue }
+				isMetInside[Int(variant)] = true
+				let scope = world.scope(of: world.declaration(of: variant))
+				guard scope.publicMockCall == nil || scope.holeArguments.isEmpty else { return true }
+			} else {
+				guard !isMetOutside[Int(variant)] else { continue }
+				isMetOutside[Int(variant)] = true
+			}
+			for callee in world.calls(of: variant) {
+				pending.append((callee, isInside))
+			}
+			for callee in world.madeAgainCalls(of: variant) {
+				pending.append((callee, isInside))
+			}
+		}
+		return false
+	}
+
 	/// Why the records of `world`, a public mock root's, leave its body to the walk, or `nil` where they lay out every
 	/// node: a node is built by its type's initializer, by a hand-written mock that returns its type, or by a call of
 	/// another module's public mock, as a constant, an `Instantiator` or a `LazilyInstantiated`, erased or not, or is a

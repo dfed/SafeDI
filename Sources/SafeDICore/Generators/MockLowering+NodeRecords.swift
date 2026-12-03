@@ -96,6 +96,13 @@ extension ScopeGenerator {
 			report.isMockRoot = true
 			observer(report)
 		}
+		// A call of another module's public mock inside a `@Sendable` function that fills or passes up a place of its
+		// builders reads the root's flat builder there, which is not `Sendable`: the root keeps the walk, whatever world or home would lay
+		// it out.
+		guard !NodeRecords.callsPublicMockReadingFlatBuilderInsideSendableFunction(in: world) else {
+			report(refusal: .mockPublicMockCallReadingFlatBuilderInsideSendableFunction, everyRefusal: { [.mockPublicMockCallReadingFlatBuilderInsideSendableFunction] }, isLaidOut: false, recordCount: 0)
+			return nil
+		}
 		// A root whose own type's home builds what its body would, and which binds nothing before its nodes but what its
 		// signature binds, is one call of that home, handed each value the home captures and a configuration of its
 		// overrides' members (`MockLowering.ownHomeCallStatements(ownHome:bindings:bindsOnlyNodes:homeWorld:)`).
