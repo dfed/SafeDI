@@ -360,7 +360,12 @@ protocol NodeRecordWholeWorldFacts: NodeRecordRootBody, NodeRecordCallSources, N
 	/// The records of `call`, a seam call of a root's tree that fills places of the seam it calls (`FilledCallRecords`), or
 	/// why node records leave the call to the tree.
 	/// - Parameter seamTree: What the root, where it is a seam, is handed; `nil` for any other root.
-	func filledCallRecords(of call: DeclarationID, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?) -> Result<FilledCallRecords, NodeRecordRefusal>
+	/// - Parameters:
+	///   - variant: The variant the call is reached as: a call of a root's tree is reached on one route
+	///     (`NodeRecordRefusal.fillCallSeveralVariants`).
+	///   - callerSources: The sources of the world's fills' caller reads, made the first time any filled call's records are
+	///     and read by each after it (`FilledCallRecordsMemo`).
+	func filledCallRecords(of call: DeclarationID, variant: VariantID, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, callerSources: inout FillCallerSources?) -> Result<FilledCallRecords, NodeRecordRefusal>
 	/// The records of `call`, a call of another module's public mock at a mock root's level that fills places of the mock it
 	/// calls (`PublicMockFilledCallRecords`), or why node records leave the call to the walk.
 	func publicMockFilledCallRecords(of call: DeclarationID) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal>
@@ -436,10 +441,10 @@ extension TypeFactsGraph: NodeRecordSources, NodeRecordWholeWorldFacts, NodeReco
 		labelTexts[Int(label)]
 	}
 
-	func filledCallRecords(of call: DeclarationID, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?) -> Result<FilledCallRecords, NodeRecordRefusal> {
-		// A call of a root's tree is reached on one route (`NodeRecordRefusal.fillCallSeveralVariants`).
-		let variant = (0..<Int32(variantCount)).first { declaration(of: $0) == call } ?? rootVariant
-		return Result { () throws(NodeRecordRefusal) -> FilledCallRecords in try FilledCallRecords.of(call: call, variant: variant, in: self, seamTree: seamTree, reservedNames: []) }
+	func filledCallRecords(of call: DeclarationID, variant: VariantID, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, callerSources: inout FillCallerSources?) -> Result<FilledCallRecords, NodeRecordRefusal> {
+		let sources = callerSources ?? FillCallerSources(world: self, seamTree: seamTree)
+		callerSources = sources
+		return Result { () throws(NodeRecordRefusal) -> FilledCallRecords in try FilledCallRecords.of(call: call, variant: variant, in: self, seamTree: seamTree, reservedNames: [], callerSources: sources) }
 	}
 
 	func publicMockFilledCallRecords(of call: DeclarationID) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal> {
