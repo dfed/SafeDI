@@ -59,6 +59,11 @@ struct MockBuilderHome: Equatable, Sendable {
 		/// calls one (`MockWorldsExpandedRows.expand(_:rows:mockRootNames:reusing:into:countingWorkAs:)`), and no home can
 		/// be spelled of a row whose functions include one: each world that takes it spells it.
 		case callsRowEachWorldSpells
+		/// The row builds, itself or beneath a row it calls, a property nothing fulfills, whose value each mock root takes
+		/// as a parameter of `mock()` (`NodeRecords.mockUnavailableDependencyRecord(of:in:)`) and binds before its nodes: a
+		/// home is declared outside every mock, where no such binding is, and takes only what its rows read from above, so
+		/// it could hand the property no value. Each world's mock builds the row itself, where the binding is.
+		case buildsPropertyNothingFulfills
 
 		var description: String {
 			switch self {
@@ -72,6 +77,7 @@ struct MockBuilderHome: Equatable, Sendable {
 			case .sendableFamily: "built in the Sendable family"
 			case .callsRowWithoutRecord: "calls a row with no record"
 			case .callsRowEachWorldSpells: "calls a row each world spells"
+			case .buildsPropertyNothingFulfills: "builds a property nothing fulfills"
 			}
 		}
 	}
@@ -106,6 +112,9 @@ extension MockWorldsSharing {
 	/// The same, of `rows`, rows of `shared`, whose module's mocked types are the keys of `indexByMockedType`.
 	static func homeDecisions(rows: MockWorldsRows, shared: MockWorldsSharedGraph, indexByMockedType: [TypeDescription: Int], isDeclaredInModule: (Instantiable) -> Bool) -> [MockBuilderHome.Decision] {
 		let unspelledCallReasons = rows.unspelledCallReasons
+		let buildsPropertyNothingFulfills = rows.isOrCallsRow { row in
+			instantiatesPropertyNothingFulfills(shared.graph.declaration(of: row.sharedVariant), in: shared.graph)
+		}
 		return rows.rows.enumerated().map { index, row in
 			guard case let .success(.built(record)) = row.content, record.hasFunction else { return .local(.noFunction) }
 			let declaration = shared.graph.declaration(of: row.sharedVariant)
@@ -130,6 +139,7 @@ extension MockWorldsSharing {
 			if let reason = unspelledCallReasons[index] {
 				return .local(reason)
 			}
+			guard !buildsPropertyNothingFulfills[index] else { return .local(.buildsPropertyNothingFulfills) }
 			return .home(MockBuilderHome(
 				type: instantiable.concreteInstantiable,
 				mockAttributes: instantiable.mockAttributes,
@@ -144,6 +154,17 @@ extension MockWorldsSharing {
 					}
 					+ record.passedArguments.map { Property(label: $0.parameterName, typeDescription: $0.type) },
 			))
+		}
+	}
+
+	/// Whether `declaration`, of the mock worlds' shared graph, instantiates a property that no declaration of the graph
+	/// builds: one nothing in the module fulfills, whose value each mock root takes as a parameter of `mock()` and binds
+	/// before its nodes (`NodeRecords.isBoundBeforeMockNodes(_:in:)`), so the graph holds no node of it.
+	private static func instantiatesPropertyNothingFulfills(_ declaration: DeclarationID, in graph: TypeFactsGraph) -> Bool {
+		let builtLabels = Set(graph.edges(from: declaration).compactMap { graph.property(of: $0)?.label })
+		return graph.scope(of: declaration).instantiable.dependencies.contains { dependency in
+			guard case .instantiated = dependency.source else { return false }
+			return !builtLabels.contains(dependency.property.label)
 		}
 	}
 
@@ -222,5 +243,27 @@ extension MockWorldsRows {
 			}
 		}
 		return reasons.map { $0 ?? nil }
+	}
+
+	/// Whether each row is one `isMarked` holds of, or calls one, directly or beneath a callee. Each row is asked once,
+	/// callees first.
+	func isOrCallsRow(where isMarked: (Row) -> Bool) -> [Bool] {
+		var marks = [Bool?](repeating: nil, count: rows.count)
+		// A row is entered once, so a loop of callees, which no row is a member of, could not walk forever.
+		var entered = Set<Int>()
+		for start in rows.indices {
+			var pending = [(row: start, calleesAsked: false)]
+			while let (row, calleesAsked) = pending.popLast() {
+				guard marks[row] == nil, calleesAsked || entered.insert(row).inserted else { continue }
+				let callees = rows[row].callees.map(Int.init)
+				guard calleesAsked else {
+					pending.append((row, true))
+					pending += callees.map { (row: $0, calleesAsked: false) }
+					continue
+				}
+				marks[row] = isMarked(rows[row]) || callees.contains { marks[$0] == true }
+			}
+		}
+		return marks.map { $0 == true }
 	}
 }
