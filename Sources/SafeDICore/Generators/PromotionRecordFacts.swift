@@ -22,9 +22,10 @@
 /// mock root is promoted (`DependencyTreeGenerator.promotionRecordFacts(of:in:erasedToConcreteTypeMap:emittingModule:receivedPropertiesCache:)`),
 /// so that a mock root's promotion reads its own record's facts and those of the records it promotes, and walks nothing.
 ///
-/// No fold of the facts core gives a record's received properties yet, so they are folded here with today's walk
-/// (`collectReceivedProperties`), over a copy of the cache the map's validation filled, one scope after another in
-/// `ScopeID` order; the facts core takes them over when the records path stands on it.
+/// Each record's received properties are folded here from the records alone, by the walk the scopes' validation runs
+/// (`collectReceivedProperties(from:cache:)` over `ScopeRecordNode`s: once per record outside every cycle and once per
+/// pass over a cycle's records, then the walk for what the passes leave), into a cache of its own, one record after
+/// another in `ScopeID` order.
 ///
 /// Held beside the frozen map in `MockScopes`, for as long as the mock scopes live, and made once per frozen map, in the
 /// serial phase, before any mock root is promoted: every mock root's promotion reads it.
@@ -140,8 +141,8 @@ extension DependencyTreeGenerator {
 	/// - Parameters:
 	///   - emittingModule: The module the mocks compile in, whose access decides which dependency a call builds when passed
 	///     `nil` a mock promotes, or `nil` when no access is checked.
-	///   - receivedPropertiesCache: The cache the map's validation filled, which is copied, so that the Scope path's own
-	///     cache is left as it was.
+	///   - receivedPropertiesCache: The cache the map's validation filled, whose choice of whether a walk enters a seam
+	///     call's fills the records' fold keeps; its results are the scopes', which the fold does not read.
 	func promotionRecordFacts(
 		of frozenScopeMap: FrozenScopeMap,
 		in typeDescriptionToScopeMap: [TypeDescription: Scope],
@@ -150,13 +151,14 @@ extension DependencyTreeGenerator {
 		receivedPropertiesCache: ReceivedPropertiesCache,
 	) -> PromotionRecordFacts {
 		var facts = PromotionRecordFacts()
-		var cache = receivedPropertiesCache
+		var cache = ReceivedPropertiesCache()
+		cache.walksSeamCallFills = receivedPropertiesCache.walksSeamCallFills
 		cache.observer = nil
 		var records = [ScopeRecord]()
 		for scope in frozenScopeMap.scopesInIDOrder {
 			guard let record = frozenScopeMap.record(of: scope) else { continue }
 			records.append(record)
-			facts.receivedPropertiesByRecord[ObjectIdentifier(record)] = Self.collectReceivedProperties(from: scope, cache: &cache)
+			facts.receivedPropertiesByRecord[ObjectIdentifier(record)] = Self.collectReceivedProperties(from: ScopeRecordNode(record: record, table: frozenScopeMap.table), cache: &cache)
 		}
 		Self.foldTreeOrders(of: records, table: frozenScopeMap.table, into: &facts)
 		facts.cycleSubtrees = MockRootCycleSubtrees(folding: records, table: frozenScopeMap.table, candidateLabels: candidateCycleLabels(of: records))
