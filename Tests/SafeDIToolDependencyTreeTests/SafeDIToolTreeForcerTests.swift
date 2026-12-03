@@ -348,6 +348,7 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 		Root\tkind cycleMemberBuiltTwoWays
 		Screen\tnone
 		roots that built a tree: 1 of 2
+		mock roots listed: 0
 
 		""")
 	}
@@ -368,6 +369,7 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 		Root\tnone
 		Screen\tnone
 		roots that built a tree: 0 of 2
+		mock roots listed: 0
 
 		""")
 	}
@@ -632,6 +634,7 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 		#expect(forcers == """
 		Root\tnone
 		roots that built a tree: 0 of 1
+		mock roots listed: 0
 
 		""")
 	}
@@ -665,6 +668,7 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 		#expect(forcers == """
 		Root\tkind cycleMemberBuiltTwoWays
 		roots that built a tree: 1 of 1
+		mock roots listed: 0
 
 		""")
 	}
