@@ -1977,7 +1977,56 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
-		PLACEHOLDER
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            leaf: Leaf.SafeDIMockConfiguration = .init(),
+		            panel: Panel.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                leaf: leaf,
+		                panel: panel
+		            )
+		        }
+
+		        var leaf: Leaf.SafeDIMockConfiguration { __safeDI_storage.leaf }
+		        var panel: Panel.SafeDIMockConfiguration { __safeDI_storage.panel }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                leaf: Leaf.SafeDIMockConfiguration,
+		                panel: Panel.SafeDIMockConfiguration
+		            ) {
+		                self.leaf = leaf
+		                self.panel = panel
+		            }
+
+		            let leaf: Leaf.SafeDIMockConfiguration
+		            let panel: Panel.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        func __safeDI_leaf(safeDIOverrides: Leaf.SafeDIMockConfiguration) -> Leaf {
+		            let __safeDI_leaf__leaf_tag = safeDIOverrides.tag
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(__safeDI_leaf__leaf_tag()) } else { Leaf(tag: __safeDI_leaf__leaf_tag()) }
+		        }
+		        let leaf: Leaf = __safeDI_leaf(safeDIOverrides: safeDIOverrides.leaf)
+		        func __safeDI_panel(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
+		            let leaf: Leaf = __safeDI_leaf(safeDIOverrides: safeDIOverrides.leaf)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf) } else { Panel(leaf: leaf) }
+		        }
+		        let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
+		        return Root(leaf: leaf, panel: panel)
+		    }
+		}
+		#endif
 		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
 		#expect(reports.filter { $0.root == "Root" }.map(\.isLaidOutFromNodeRecords) == [true])
 	}
