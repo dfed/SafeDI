@@ -38,6 +38,16 @@ public enum SeamRootAnswersObservation {
 		}
 		observer(SeamRootAnswersComparison(seamType: seamType.asSource, differences: differences))
 	}
+
+	/// The comparison of `answered`, built from `walk` with no root declaration and answered with `rootDeclarations`, with
+	/// the world built from `walk` with them, where a test observes it.
+	static func compare(answered: TypeFactsGraph, builtFrom walk: TypeFactsWalk, rootDeclarations: [Property], ofSeam seamType: TypeDescription) {
+		guard TestObservation.bindsObservers, let observer = comparesAnsweredWorld else { return }
+		let differences = GenerationWork.$observer.withValue(nil) {
+			TypeFactsGraph(walk: walk, forMockGeneration: false, rootDeclarations: rootDeclarations).answerColumnDifferences(from: answered)
+		}
+		observer(SeamRootAnswersComparison(seamType: seamType.asSource, differences: differences))
+	}
 }
 
 /// What `SeamRootAnswersObservation` compared of one seam's own root: the columns that differ, empty where the world
