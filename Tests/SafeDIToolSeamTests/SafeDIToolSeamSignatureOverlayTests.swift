@@ -64,6 +64,30 @@ struct SafeDIToolSeamSignatureOverlayTests: ~Copyable {
 		#expect(screen.differences.map(\.field) == [field.rawValue])
 	}
 
+	@Test(arguments: MultiModuleIntegration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_overlayReadsWhatWorldReads_whenFillOfSeamCallDeclaresTypeEscaping(integration: MultiModuleIntegration) async throws {
+		// `Desk`'s fill of `Drawer`'s place builds `PenImpl`, whose initializer declares `WriteAction` `@escaping`: `Desk`'s
+		// tree builds the fill, so its signature declares `WriteAction` escaping, which the world and the overlay read
+		// through the fill as the tree does (the harness compares the world's with the tree's).
+		let (stream, continuation) = AsyncStream.makeStream(of: SeamTreeReadsComparison.self)
+		try await SeamSignatureOverlayObservation.$comparesWorld.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			_ = try await executeSafeDIToolMultiModuleTest(
+				modules: Self.fillDeclaringEscapingModules,
+				integration: integration,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		continuation.finish()
+		var comparisons = [SeamTreeReadsComparison]()
+		for await comparison in stream where comparison.seam == "Desk" {
+			comparisons.append(comparison)
+		}
+		#expect(!comparisons.isEmpty)
+		#expect(comparisons.flatMap(\.differences).isEmpty)
+		#expect(comparisons.allSatisfy { $0.signatures.flatMap(SeamTreeReadsChecks.firstDifference(of:)) == nil })
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -84,4 +108,36 @@ struct SafeDIToolSeamSignatureOverlayTests: ~Copyable {
 		}
 		return comparisons
 	}
+
+	private static let fillDeclaringEscapingModules = [
+		ModuleFixture(name: "Supplies", packageName: "Stationery", swiftFileContent: ["""
+		import SafeDI
+
+		public protocol Pen {}
+
+		public typealias WriteAction = () -> Void
+
+		@Instantiable(generateDependencyTree: true)
+		public final class Drawer: Instantiable {
+		    public init(pen: any Pen) { self.pen = pen }
+		    @Instantiated public let pen: any Pen
+		}
+		"""]),
+		ModuleFixture(name: "Office", packageName: "Stationery", swiftFileContent: ["""
+		import Supplies
+		import SafeDI
+
+		@Instantiable(fulfillingAdditionalTypes: [Pen.self])
+		public final class PenImpl: Instantiable, Pen {
+		    public init(onWrite: @escaping WriteAction) { self.onWrite = onWrite }
+		    @Received public let onWrite: WriteAction
+		}
+
+		@Instantiable(generateDependencyTree: true)
+		public final class Desk: Instantiable {
+		    public init(drawer: Drawer) { self.drawer = drawer }
+		    @Instantiated public let drawer: Drawer
+		}
+		"""], dependencies: ["Supplies"]),
+	]
 }

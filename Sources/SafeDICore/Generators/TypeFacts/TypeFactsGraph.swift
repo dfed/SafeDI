@@ -2304,8 +2304,9 @@ struct TypeFactsGraph: Sendable {
 	/// the root's row of `unionFacts().typesDeclaredEscaping`, which a mock root reads, found by one walk over the edges
 	/// that build children, without folding every node's row.
 	/// `root` is the node the walk starts at: the world's root, or a declaration of the mock worlds' rows graph that stands for
-	/// a mock root's (`MockWorldsCandidacies.rowsDeclaration(of:)`).
-	func typesDeclaredEscapingBeneathRoot(from root: Int = 0) -> [Int32] {
+	/// a mock root's (`MockWorldsCandidacies.rowsDeclaration(of:)`). `followsFills` leads the walk through each fill, whose
+	/// construction a seam's tree builds and its signature reads, as it reads the receives of fills.
+	func typesDeclaredEscapingBeneathRoot(from root: Int = 0, followsFills: Bool = false) -> [Int32] {
 		var isReached = [Bool](repeating: false, count: graph.nodes.count)
 		// By the types listed, never as wide as the module's types (`typeTable`).
 		var isListed = Set<Int32>()
@@ -2317,7 +2318,7 @@ struct TypeFactsGraph: Sendable {
 				types.append(type)
 			}
 			let edgeOffset = graph.edgeOffset(of: node)
-			for (edgeIndex, child) in graph.edges(from: node).enumerated() where !edgeFacts[edgeOffset + edgeIndex].isFill && !isReached[Int(child)] {
+			for (edgeIndex, child) in graph.edges(from: node).enumerated() where (followsFills || !edgeFacts[edgeOffset + edgeIndex].isFill) && !isReached[Int(child)] {
 				isReached[Int(child)] = true
 				stack.append(Int(child))
 			}
