@@ -273,6 +273,44 @@ extension MockLowering {
 	/// place they build inline (`FilledCallBuilders`), which no record reads; a root in a module that calls no other
 	/// module's public mock binds none (`filledCallBuilders(of:context:seamMockBuilders:optionalBuilderNames:)`).
 	static func bindsOnlyNodesBesideNames(of instantiable: Instantiable, signature: RootSignature, callsBindNothing: Bool) -> Bool {
+		bindingsBeforeNodes(of: instantiable, signature: signature, callsBindNothing: callsBindNothing).bindsOnlyNodes
+	}
+
+	/// The sites at which node records refuse the mock root of `instantiable` for what `mock()` binds before its nodes beside
+	/// names, by the terms of `bindsOnlyNodesBesideNames(of:signature:callsBindNothing:)`, which holds exactly where there
+	/// are none. Only a test that observes the sites asks (`NodeRecordRefusalSiteObservation`).
+	static func sitesOfBindingsBeforeNodes(of instantiable: Instantiable, signature: RootSignature, callsBindNothing: Bool) -> [NodeRecordRefusalSite] {
+		bindingsBeforeNodes(of: instantiable, signature: signature, callsBindNothing: callsBindNothing).sites
+	}
+
+	/// What `mock()` binds before its nodes beyond what node records bind there, term by term.
+	private struct BindingsBeforeNodes {
+		/// The values bound before the nodes are another count than the records bind there.
+		let countsDiffer: Bool
+		/// `mock()` takes a dependency it cannot build as a `@Sendable` autoclosure.
+		let takesSendableAutoclosure: Bool
+		/// The calls of other modules' public mocks bind nothing apart.
+		let callsBindNothing: Bool
+		/// `mock()` binds an adapter of a builder a call passes up.
+		let bindsAdapters: Bool
+
+		var bindsOnlyNodes: Bool {
+			!countsDiffer && !takesSendableAutoclosure && callsBindNothing && !bindsAdapters
+		}
+
+		var sites: [NodeRecordRefusalSite] {
+			let terms: [(holds: Bool, site: NodeRecordRefusalSite)] = [
+				(takesSendableAutoclosure, .uncoveredSendableAutoclosureParameter),
+				(!callsBindNothing, .callBindsBuilderBeforeNodes),
+				(bindsAdapters, .passedUpBuilderAdapter),
+				(countsDiffer, .bindingsBeforeNodesDifferFromRecords),
+			]
+			return terms.compactMap { $0.holds ? $0.site : nil }
+		}
+	}
+
+	/// What the mock root of `instantiable` binds before its nodes, term by term, as both questions above read it.
+	private static func bindingsBeforeNodes(of instantiable: Instantiable, signature: RootSignature, callsBindNothing: Bool) -> BindingsBeforeNodes {
 		let mockedTypeUncoveredProperties = mockedTypeUncoveredProperties(of: instantiable, signature: signature)
 		// What `mock()` binds before its nodes beyond the builders its calls pass up, as the walk binds it: the mocked type's
 		// receives of such a builder bound again under their labels, each `@Sendable` autoclosure read into a local, each
@@ -297,10 +335,12 @@ extension MockLowering {
 		// (`NodeRecords.mockNamesReadApart(in:)`).
 		// A builder a call passes up is a parameter of `mock()`, bound again under the name the calls read it by, which the
 		// call's node binds again under its label (`NodeRecords.mockNamesReadApart(in:)`); an adapter of one is not.
-		return bindingsBeforeNodes == rootPlaceCount
-			&& !signature.uncoveredRootParameters.contains(where: \.isSendableAutoclosure)
-			&& callsBindNothing
-			&& signature.passedUpBuilders.allSatisfy(\.adapters.isEmpty)
+		return BindingsBeforeNodes(
+			countsDiffer: bindingsBeforeNodes != rootPlaceCount,
+			takesSendableAutoclosure: signature.uncoveredRootParameters.contains(where: \.isSendableAutoclosure),
+			callsBindNothing: callsBindNothing,
+			bindsAdapters: !signature.passedUpBuilders.allSatisfy(\.adapters.isEmpty),
+		)
 	}
 
 	/// Whether `mock()` binds nothing but its nodes, so that its nodes can be laid out from the node records of its world:

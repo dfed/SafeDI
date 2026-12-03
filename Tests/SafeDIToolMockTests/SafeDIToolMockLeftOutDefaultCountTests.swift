@@ -136,6 +136,214 @@ struct SafeDIToolMockLeftOutDefaultCountTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_evaluatesWalksDefaults_whenTypeEnteredLeftOutBuildsChildWithHandWrittenMock() async throws {
+		// `Child` builds `Tag` with its hand-written mock, which a closure of `Child`'s configuration overrides. The
+		// configurations leave out `Parent` → `Child`, and where `Child` is entered so, the walk builds `Tag` with no
+		// override: reading the closure there would make `Child`'s configuration, whose `parentBuilder` evaluates
+		// `Parent`'s default, and discard it.
+		let fixture = [
+			"Counter.swift": Self.counter + Self.state,
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(parentBuilder: Instantiator<Parent>, childBuilder: Instantiator<Child>) {
+			        self.parentBuilder = parentBuilder
+			        self.childBuilder = childBuilder
+			    }
+
+			    @Instantiated let parentBuilder: Instantiator<Parent>
+			    @Instantiated let childBuilder: Instantiator<Child>
+			}
+			""",
+			"Parent.swift": """
+			@Instantiable
+			public final class Parent: Instantiable {
+			    public init(childBuilder: Instantiator<Child>, state: State = State()) {
+			        self.childBuilder = childBuilder
+			        self.state = state
+			    }
+
+			    @Instantiated let childBuilder: Instantiator<Child>
+			    let state: State
+			}
+			""",
+			"Child.swift": """
+			@Instantiable
+			public final class Child: Instantiable {
+			    public init(parentBuilder: Instantiator<Parent>, tagBuilder: Instantiator<Tag>, state: State = State()) {
+			        self.parentBuilder = parentBuilder
+			        self.tagBuilder = tagBuilder
+			        self.state = state
+			    }
+
+			    @Instantiated let parentBuilder: Instantiator<Parent>
+			    @Instantiated let tagBuilder: Instantiator<Tag>
+			    let state: State
+			}
+			""",
+			"Tag.swift": """
+			@Instantiable
+			public final class Tag: Instantiable {
+			    public init() {}
+
+			    public static func mock() -> Tag {
+			        Tag()
+			    }
+			}
+			""",
+		]
+		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixture, probes: [
+			Self.countProbe("Root.mock().parentBuilder.instantiate().childBuilder.instantiate().tagBuilder.instantiate()"),
+			Self.countProbe("Root.mock().parentBuilder.instantiate().childBuilder.instantiate().parentBuilder.instantiate().childBuilder.instantiate().tagBuilder.instantiate()"),
+			Self.countProbe("Root.mock().childBuilder.instantiate().parentBuilder.instantiate().childBuilder.instantiate().tagBuilder.instantiate()"),
+			Self.countProbe("Root.mock(safeDIOverrides: .init(childBuilder: .init(tagBuilder: { Tag() }))).childBuilder.instantiate().tagBuilder.instantiate()"),
+		], filesToDelete: &filesToDelete)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_evaluatesWalksDefaults_whenTypeEnteredLeftOutBuildsChildWithHandWrittenMockInPlace() async throws {
+		// As above, with `Tag` built in place in `Child`'s body. `Child` builds `Tag` with its hand-written mock, which a
+		// closure of `Child`'s configuration overrides. The
+		// configurations leave out `Parent` → `Child`, and where `Child` is entered so, the walk builds `Tag` with no
+		// override: reading the closure there would make `Child`'s configuration, whose `parentBuilder` evaluates
+		// `Parent`'s default, and discard it.
+		let fixture = [
+			"Counter.swift": Self.counter + Self.state,
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(parentBuilder: Instantiator<Parent>, childBuilder: Instantiator<Child>) {
+			        self.parentBuilder = parentBuilder
+			        self.childBuilder = childBuilder
+			    }
+
+			    @Instantiated let parentBuilder: Instantiator<Parent>
+			    @Instantiated let childBuilder: Instantiator<Child>
+			}
+			""",
+			"Parent.swift": """
+			@Instantiable
+			public final class Parent: Instantiable {
+			    public init(childBuilder: Instantiator<Child>, state: State = State()) {
+			        self.childBuilder = childBuilder
+			        self.state = state
+			    }
+
+			    @Instantiated let childBuilder: Instantiator<Child>
+			    let state: State
+			}
+			""",
+			"Child.swift": """
+			@Instantiable
+			public final class Child: Instantiable {
+			    public init(parentBuilder: Instantiator<Parent>, tag: Tag, state: State = State()) {
+			        self.parentBuilder = parentBuilder
+			        self.tag = tag
+			        self.state = state
+			    }
+
+			    @Instantiated let parentBuilder: Instantiator<Parent>
+			    @Instantiated let tag: Tag
+			    let state: State
+			}
+			""",
+			"Tag.swift": """
+			@Instantiable
+			public final class Tag: Instantiable {
+			    public init() {}
+
+			    public static func mock() -> Tag {
+			        Tag()
+			    }
+			}
+			""",
+		]
+		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixture, probes: [
+			Self.countProbe("Root.mock().parentBuilder.instantiate().childBuilder.instantiate()"),
+			Self.countProbe("Root.mock().parentBuilder.instantiate().childBuilder.instantiate().parentBuilder.instantiate().childBuilder.instantiate()"),
+			Self.countProbe("Root.mock().childBuilder.instantiate().parentBuilder.instantiate().childBuilder.instantiate()"),
+			Self.countProbe("Root.mock(safeDIOverrides: .init(childBuilder: .init(tag: { Tag() }))).childBuilder.instantiate()"),
+		], filesToDelete: &filesToDelete)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_evaluatesWalksDefaults_whenTypeEnteredLeftOutBuildsChildWithHandWrittenMockInSendableInstantiator() async throws {
+		// As above, with `Tag` built in `Child`'s body by a `SendableInstantiator`, whose `@Sendable` function reads the
+		// override from a local `Child`'s body binds before it: that local reads `nil` where `Child` is entered along
+		// the edge the configurations leave out, and the closure's override everywhere else.
+		let fixture = [
+			"Counter.swift": Self.counter + Self.state,
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(parentBuilder: Instantiator<Parent>, childBuilder: Instantiator<Child>) {
+			        self.parentBuilder = parentBuilder
+			        self.childBuilder = childBuilder
+			    }
+
+			    @Instantiated let parentBuilder: Instantiator<Parent>
+			    @Instantiated let childBuilder: Instantiator<Child>
+			}
+			""",
+			"Parent.swift": """
+			@Instantiable
+			public final class Parent: Instantiable {
+			    public init(childBuilder: Instantiator<Child>, state: State = State()) {
+			        self.childBuilder = childBuilder
+			        self.state = state
+			    }
+
+			    @Instantiated let childBuilder: Instantiator<Child>
+			    let state: State
+			}
+			""",
+			"Child.swift": """
+			@Instantiable
+			public final class Child: Instantiable {
+			    public init(parentBuilder: Instantiator<Parent>, tagBuilder: SendableInstantiator<Tag>, state: State = State()) {
+			        self.parentBuilder = parentBuilder
+			        self.tagBuilder = tagBuilder
+			        self.state = state
+			    }
+
+			    @Instantiated let parentBuilder: Instantiator<Parent>
+			    @Instantiated let tagBuilder: SendableInstantiator<Tag>
+			    let state: State
+			}
+			""",
+			"Tag.swift": """
+			@Instantiable
+			public final class Tag: Instantiable, Sendable {
+			    public init() {
+			        serial = 0
+			    }
+
+			    public init(serial: Int) {
+			        self.serial = serial
+			    }
+
+			    public let serial: Int
+
+			    public static func mock() -> Tag {
+			        Tag(serial: -1)
+			    }
+			}
+			""",
+		]
+		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixture, probes: [
+			Self.countProbe("Root.mock().parentBuilder.instantiate().childBuilder.instantiate().tagBuilder.instantiate()"),
+			Self.countProbe("Root.mock().parentBuilder.instantiate().childBuilder.instantiate().parentBuilder.instantiate().childBuilder.instantiate().tagBuilder.instantiate()"),
+			Self.countProbe("Root.mock().childBuilder.instantiate().parentBuilder.instantiate().childBuilder.instantiate().tagBuilder.instantiate()"),
+			Self.countProbe("Root.mock(safeDIOverrides: .init(childBuilder: .init(tagBuilder: { Tag(serial: 7) }))).childBuilder.instantiate().tagBuilder.instantiate()"),
+			DifferentialValueProbe(name: "the overridden tag", expression: "Root.mock(safeDIOverrides: .init(childBuilder: .init(tagBuilder: { Tag(serial: 7) }))).childBuilder.instantiate().tagBuilder.instantiate().serial"),
+			DifferentialValueProbe(name: "the tag entered left out", expression: "Root.mock(safeDIOverrides: .init(childBuilder: .init(tagBuilder: { Tag(serial: 7) }))).parentBuilder.instantiate().childBuilder.instantiate().tagBuilder.instantiate().serial"),
+		], filesToDelete: &filesToDelete)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_evaluatesWalksDefaults_whenSendableInstantiatorCycleLeavesEdgeOut() async throws {
 		// Every function of the cycle is `@Sendable`, so the places entered take their `Sendable` form, which makes a
 		// configuration when its place is entered: its defaults are `@Sendable` closures, so making it evaluates none.
