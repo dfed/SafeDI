@@ -789,7 +789,8 @@ struct TypeFactsGraph: Sendable {
 	}
 
 	/// The node that starts the extraction of a public mock's `@Sendable` function each declaration is built in, folded once
-	/// ahead of a walk (`NodeRecordParentFacts.publicMockSendableExtractionStarts`); empty until then.
+	/// ahead of a walk (`NodeRecords.publicMockSendableExtractionStarts(in:)`) and read through
+	/// `NodeRecords.publicMockSendableExtractionStart(of:in:)`; empty until then.
 	var publicMockSendableExtractionStarts: [DeclarationID?] {
 		get { storage.fields.publicMockSendableExtractionStarts }
 		set { changeFields { $0.publicMockSendableExtractionStarts = newValue } }

@@ -163,10 +163,11 @@ extension NodeRecords {
 	/// built in, `declaration` itself included, or `nil` where it is read in none: the topmost node along first parents
 	/// built in a `@Sendable` function of its own, where that node builds a child. A node so built that builds none reads
 	/// locals of its own (`publicMockSendableLocals(of:labeled:in:)`). Read from the world's fold
-	/// (`publicMockSendableExtractionStarts(in:)`), which a world that starts no walk holds none of.
+	/// (`publicMockSendableExtractionStarts(in:)`), which only a whole world's graph holds
+	/// (`NodeRecordWholeWorldFacts.answerOverridesLocalParentChains()`): a row of the mock worlds' shared graph is no public
+	/// mock's, and starts none.
 	static func publicMockSendableExtractionStart(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> DeclarationID? {
-		let starts = world.publicMockSendableExtractionStarts
-		guard !starts.isEmpty else { return nil }
+		guard let starts = (world as? TypeFactsGraph)?.publicMockSendableExtractionStarts, !starts.isEmpty else { return nil }
 		return starts[Int(declaration)]
 	}
 

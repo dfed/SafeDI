@@ -282,18 +282,10 @@ protocol NodeRecordParentFacts {
 	/// ahead of its walk (`NodeRecordWholeWorldFacts.answerOverridesLocalParentChains()`); empty for any world that was
 	/// not, which walks each question's chain itself.
 	var overridesLocalParentChainAnswers: [Bool] { get }
-	/// The node that starts the extraction of a public mock's `@Sendable` function each declaration is built in
-	/// (`NodeRecords.publicMockSendableExtractionStart(of:in:)`), folded with `overridesLocalParentChainAnswers`; empty for
-	/// any world that was not, which starts no such extraction.
-	var publicMockSendableExtractionStarts: [DeclarationID?] { get }
 }
 
 extension NodeRecordParentFacts {
 	var overridesLocalParentChainAnswers: [Bool] {
-		[]
-	}
-
-	var publicMockSendableExtractionStarts: [DeclarationID?] {
 		[]
 	}
 }
