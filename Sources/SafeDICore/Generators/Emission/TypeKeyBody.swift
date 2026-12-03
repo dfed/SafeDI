@@ -107,7 +107,9 @@ enum TypeKeyBody {
 		layout.declareOuter(outerDeclarations)
 		layout.namesInScope = namesInScope
 		layout.variants = variants
-		return layOut(rootBody, in: &layout, hoisting: hoisting)
+		// A root laid out from the per-type plan keeps no path key's body to fall back to, so it lays out every loop of
+		// builders it holds, the one the path key writes once too, as a mock's layout does.
+		return layOut(rootBody, in: &layout, laysOutEveryLoop: true, hoisting: hoisting)
 	}
 
 	/// `rootBody` laid out by `layout`, which holds the declarations before it and the variants its call places call, or
