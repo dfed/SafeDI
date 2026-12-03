@@ -125,9 +125,9 @@ extension NodeRecords {
 	private static func isBuiltByInitializerMockOrPublicMockCall(_ declaration: DeclarationID, in world: some NodeRecordSources) -> Bool {
 		switch world.construction(of: declaration) {
 		case .initializer, .publicMockCall, .handWrittenMock:
-			return true
+			true
 		case .seamCall, .constructionFunction, .fill:
-			return false
+			false
 		}
 	}
 
