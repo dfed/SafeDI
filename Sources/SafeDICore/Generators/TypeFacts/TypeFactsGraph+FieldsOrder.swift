@@ -97,7 +97,12 @@ extension TypeFactsGraph {
 					isCarrier: carrierEdges.contains(edge),
 				)
 			}
-			let order = SiblingOrder.order(of: children, receives: index == 0 ? rootLevelSiblingOrderReceives ?? siblingOrderReceives : siblingOrderReceives, facts: propertyFactsOfNodes)
+			// The receives are read in place: choosing between them in one expression copies the chosen one for every node.
+			let order = if index == 0, let rootLevelSiblingOrderReceives {
+				SiblingOrder.order(of: children, receives: rootLevelSiblingOrderReceives, facts: propertyFactsOfNodes)
+			} else {
+				SiblingOrder.order(of: children, receives: siblingOrderReceives, facts: propertyFactsOfNodes)
+			}
 			for (position, child) in order.orderedIndices.enumerated() {
 				positions[childEdges[child]] = Int32(position)
 			}

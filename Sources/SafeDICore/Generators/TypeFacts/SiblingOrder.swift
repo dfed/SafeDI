@@ -197,6 +197,8 @@ enum SiblingOrder {
 	}
 
 	static func order(of children: [Child], receives: TypeFactsReceives, facts: TypeFactsPropertyFacts) -> Result {
+		// A scope that builds nothing has nothing to order and no loop, which the walk below finds only after making its maps.
+		guard !children.isEmpty else { return Result() }
 		var result = Result()
 		let graph = siblingGraph(of: children, receives: receives, facts: facts)
 		let found = loops(of: children, graph: graph, facts: facts)

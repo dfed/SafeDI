@@ -2041,7 +2041,9 @@ struct TypeFactsGraph: Sendable {
 			}
 		}
 
-		func key(_ readID: Int32, _ answer: Int32, _ target: Int32) -> Int32 {
+		/// `mutating` though it changes nothing: the variants call it through a closure over the table being filled, where a
+		/// call that does not mutate copies the whole table for every key it asks.
+		mutating func key(_ readID: Int32, _ answer: Int32, _ target: Int32) -> Int32 {
 			switch readTable[Int(readID)].channel {
 			case .optional, .optionalValue:
 				// Rule 1, where a value or wrapper still being built is passed `nil`, as a read nothing answers is: whichever
