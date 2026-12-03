@@ -97,7 +97,7 @@ extension MockLowering {
 
 	/// The types of `mockDeclarationLocations` that `roots`, in concrete type order, build both with the type's hand-written
 	/// mock and without it, where the first record of each construction in root order reads a configuration the other's does
-	/// not.
+	/// not. First record only (keyed walk).
 	static func configurationsBuiltTwoWays(
 		of roots: [(mockedType: TypeDescription, lowered: Result)],
 		mockDeclarationLocations: [TypeDescription: Set<Dependency.DeclarationLocation?>],

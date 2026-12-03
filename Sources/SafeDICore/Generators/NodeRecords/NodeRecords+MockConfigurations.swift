@@ -80,13 +80,18 @@ extension NodeRecords {
 		var isBeneathRepeatedAncestor = false
 		var walkOrder = 0
 		// Without a frontier, the walk enters a place again only where the place's entry differs: its declaration, the pair
-		// it is built with, whether a cycle edge left out lies above it, and whether it lies beneath a repeated ancestor. A
-		// place entered again on the same entry makes the records of its first entry again, later in the walk's order, and
-		// every reader of the records takes the first record of a type, or of a type and its construction, in that order
-		// (`MockLowering.configurationCode`, `recordsReadingConfiguration`, `configurationsBuiltTwoWays`,
-		// `configurationsBeneathRepeatedAncestors`), so the walk enters at most sixteen places per declaration, where it
-		// entered one per path to each place. A frontier's walk
-		// enters every place, since its rows count the places their subtrees enter in walk order.
+		// it is built with, whether a cycle edge left out lies above it, and whether it lies beneath a repeated ancestor, at
+		// most sixteen entries per declaration where it entered one per path to each place. The entry leaves out the
+		// configured types above the place, so a place skipped on a second path could make records its first entry did not,
+		// but only beneath a type t configured above the first entry and not above the second: t's place on the first path
+		// is not an ancestor of the second, so its subtree, which holds a record of each type beneath t, finishes earlier in
+		// the walk's order, and no record the skipped place would make is the first of its type. A type's construction
+		// beneath t is the same on both paths, since `TypeFactsGraph.construction(of:forMockGeneration:)` reads only the
+		// node's own scope, its key and the property its parent's type declares, all of which t fixes. Every reader of the records takes the first record of a
+		// type, or of a type and its construction, in the walk's order (`MockLowering.configurationCode`,
+		// `recordsReadingConfiguration`, `configurationsBuiltTwoWays`, `configurationsBeneathRepeatedAncestors`), so the
+		// code is unchanged. A frontier's walk enters every place, since its rows count the places their subtrees enter in
+		// walk order.
 		var enteredEntries = Set<MockConfigurationEntry>()
 		var stack = [MockConfigurationFrame(variant: world.rootVariant, parentConcreteType: nil, requiresSendable: false, childrenAreBuiltForActorArgument: Self.childrenAreBuiltForActorArgument(of: world.rootDeclaration, isBuiltForActorArgument: false, in: world), isReachable: true, insertedType: nil, wasBeneathRepeatedAncestor: false, recordsConfiguration: false, walkOrder: -1)]
 		while let top = stack.last {

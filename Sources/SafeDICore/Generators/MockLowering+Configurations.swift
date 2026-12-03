@@ -23,7 +23,9 @@ import Foundation
 /// Stage D1, lane D: the `SafeDIMockConfiguration` structs of a module's mocks, lowered from the configuration records of
 /// every root's lowering, as `generateMockCode` generates them from the emitter's nodes: one struct per concrete type,
 /// from the first record of the type in root order, merged into the code of the mock root of that type, or else into
-/// the module's shared configuration code.
+/// the module's shared configuration code. Every reader here takes only the first record of a type, or of a type and its
+/// construction (first record only: the configuration walk leaves out records a later path repeats,
+/// `NodeRecords.mockConfigurationItems(in:frontier:handWrittenMockDefaultParameters:)`).
 extension MockLowering {
 	/// The module's configuration code lowered from `roots`' records: each root's code with the configuration of its own
 	/// type merged in, in `roots`' order, the module's shared configuration code, `nil` where it has none, and the
@@ -127,7 +129,7 @@ extension MockLowering {
 	/// For each type, the first record, across `recordsByRoot` in the roots' order and each root's records in the order its
 	/// walk entered them, of a node that reads its configuration, no edge in `cycleEdges` above it: of one built with the
 	/// type's initializer where there is one, else of one built with its hand-written mock, as
-	/// `DependencyTreeGenerator.validateConfigurationsAreBuiltOneWay` returns its nodes.
+	/// `DependencyTreeGenerator.validateConfigurationsAreBuiltOneWay` returns its nodes. First record only (keyed walk).
 	private static func recordsReadingConfiguration(of recordsByRoot: [[ConfigurationRecord]]) -> [TypeDescription: ConfigurationRecord] {
 		var firstRecords = [TypeDescription: (builtWithoutMock: ConfigurationRecord?, builtByMock: ConfigurationRecord?)]()
 		for records in recordsByRoot {
@@ -151,7 +153,7 @@ extension MockLowering {
 	/// (`DependencyTreeGenerator.configurationsBeneathRepeatedAncestors`): each type a construction there reads the
 	/// configuration of, and each type whose configuration one of their configurations nests, transitively, unless a node of
 	/// the kind above every repeated ancestor configures the type; each from a node built with its initializer wherever one
-	/// is, else from one built with its hand-written mock.
+	/// is, else from one built with its hand-written mock. First record only (keyed walk).
 	private static func configurationsBeneathRepeatedAncestors(
 		of recordsInRootOrder: [[ConfigurationRecord]],
 		isPublicMock: Bool,

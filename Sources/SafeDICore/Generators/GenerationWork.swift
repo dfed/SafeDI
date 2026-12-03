@@ -416,7 +416,8 @@ public struct GenerationWork: Sendable {
 		case makingMockConstruction
 		/// Entering a place in the walk of a mock world's configuration records
 		/// (`NodeRecords.mockConfigurationItems(in:frontier:handWrittenMockDefaultParameters:)`): at most once per declaration
-		/// and entry of each world without a frontier. The walk entered every path to a place, so a world whose cycles unroll
+		/// and entry of each world without a frontier, sixteen entries for the four Booleans of an entry (requiresSendable,
+		/// childrenAreBuiltForActorArgument, isReachable, isBeneathRepeatedAncestor). The walk entered every path to a place, so a world whose cycles unroll
 		/// into layers of linked screens entered a number of places that grew with the paths through the layers.
 		case enteringMockConfigurationPlaces
 		/// Sizing the bit-set folds of a world's graph whose columns are the module's read or label IDs (`TypeFactsGraph.readColumns`,
