@@ -149,10 +149,16 @@ extension DependencyTreeGenerator {
 				visitedRecords.append(recordIdentifier)
 			}
 			instantiablesInMockTree.append(node.instantiable)
+			// The node's first instantiated dependency of each property, looked up for each child: searching every dependency
+			// for each child would make a node of many children quadratic.
+			var instantiatedDependencyByProperty = [Property: Dependency]()
+			for dependency in node.instantiable.dependencies where dependency.source.isInstantiated && instantiatedDependencyByProperty[dependency.property] == nil {
+				instantiatedDependencyByProperty[dependency.property] = dependency
+			}
 			for (property, child) in node.instantiatedChildren {
 				nodesToVisit.append(child)
 				// A promoted dependency is one the mocked type receives, which production builds above it.
-				if let dependency = node.instantiable.dependencies.first(where: { $0.property == property && $0.source.isInstantiated }),
+				if let dependency = instantiatedDependencyByProperty[property],
 				   let error = forwardedPropertyError(for: dependency, instantiable: child.instantiable, parent: node.instantiable)
 				{
 					forwardedPropertyErrors.append(error)
