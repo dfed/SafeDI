@@ -198,7 +198,7 @@ extension ScopeGenerator {
 		// What the laid-out statements' functions enter places with, where the module declares the places' types once.
 		var moduleEnteredPlacesUse: MockEnteredPlacesUse?
 		// Where a test observes node records, an internal mock that binds nothing but its nodes has the statements that build
-		// them laid out from the records of its world (`nodeRecordsMockStatements(of:worldRoot:worldBuiltWhole:mockRootHoles:bindsOnlyNodesBesideNames:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:publicMockCallParts:declaresEnteredPlacesInModule:)`).
+		// them laid out from the records of its world (`nodeRecordsMockStatements(of:worldRoot:worldBuiltWhole:mockRootHoles:bindsOnlyNodesBesideNames:sitesOfBindingsBeforeNodes:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:publicMockCallParts:declaresEnteredPlacesInModule:)`).
 		if let worldRoot {
 			// `mock()`'s parameters and the overrides it binds before the nodes are the declarations the nodes' reads resolve
 			// to, as a seam's parameters are for its root's body, each by its label: one named apart, or an uncovered
@@ -211,11 +211,8 @@ extension ScopeGenerator {
 			// unbuilt reads from its world's signature (`MockLowering.bindsOnlyNodesBesideNames(of:signature:callsBindNothing:)`):
 			// a place of another module's public mock the tree builds inline reads a builder `mock()` takes, which no record
 			// reads, and a builder of a call's fills is bound apart.
-			let bindsOnlyNodesBesideNames = MockLowering.bindsOnlyNodesBesideNames(
-				of: instantiable,
-				signature: signature,
-				callsBindNothing: walk.filledCallBuilders.builderBindingLines.isEmpty && walk.filledCallBuilders.holeBuildersByInlinePlace.isEmpty,
-			)
+			let callsBindNothing = walk.filledCallBuilders.builderBindingLines.isEmpty && walk.filledCallBuilders.holeBuildersByInlinePlace.isEmpty
+			let bindsOnlyNodesBesideNames = MockLowering.bindsOnlyNodesBesideNames(of: instantiable, signature: signature, callsBindNothing: callsBindNothing)
 			var outerDeclarations = signature.parameters.map { Property(label: $0.name, typeDescription: $0.property.typeDescription) }
 			for builder in signature.passedUpBuilders {
 				for property in builder.properties.prefix(1) {
@@ -318,6 +315,7 @@ extension ScopeGenerator {
 				worldBuiltWhole: worldRoot.worldBuiltWhole,
 				mockRootHoles: mockRootHoles,
 				bindsOnlyNodesBesideNames: bindsOnlyNodesBesideNames,
+				sitesOfBindingsBeforeNodes: { MockLowering.sitesOfBindingsBeforeNodes(of: instantiable, signature: signature, callsBindNothing: callsBindNothing) },
 				rootBindings: rootBindings(of:),
 				sendableConfigurationTypeNames: context.sendableConfigurationTypeNames,
 				rootNames: rootNames,

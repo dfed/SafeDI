@@ -128,7 +128,8 @@ extension DependencyTreeGenerator {
 	/// except where a seam call of the world passes a fill (`SeamCallCheck.passesFill`): node records refuse every such
 	/// world (`NodeRecordRefusal.fill`), so the root goes to its tree without them. That walk only narrows: the records'
 	/// own refusal still judges every other world. Where records of filled calls are on
-	/// (`NodeRecordsObservation.recordsFilledCalls`), records judge a world that passes a fill too, and `validatesFillsOnTree`
+	/// (`NodeRecordsObservation.recordsFilledCalls`, which only a test turns on), records judge a world that passes a fill
+	/// too, and `validatesFillsOnTree`
 	/// says so: the root laid out from them builds no tree, since records refuse every fill `validateFills` may report, and a
 	/// test judges the tree it builds beside them (`RootScopeInfo.fillValidationTree`).
 	/// - Throws: What an initializer's arguments throw, as the tree's construction of the same place throws it.
@@ -139,8 +140,9 @@ extension DependencyTreeGenerator {
 		readersOfEveryTree: [TreeForcer],
 	) throws -> (layout: NodeRecordsLayout?, treeForcers: [TreeForcer], validatesFillsOnTree: Bool) {
 		guard NodeRecordsObservation.laysOutSeamWorldRoots else { return (nil, [.seamWorld] + readersOfEveryTree, false) }
-		// With filled calls off, records refuse every filled call, so the checks read only the world's scopes, and a world
-		// that goes to its tree for a fill builds no facts it never reads.
+		// With filled calls off, as they are in every run no test turns them on in, records refuse every filled call, so the
+		// checks read only the world's scopes, and a world that goes to its tree for a fill builds no facts it never reads,
+		// nor the records of each call (`makingRecordsOfAFilledCall`).
 		let checksOfScopes = NodeRecordsObservation.recordsFilledCalls ? [] : seamCallChecks(of: constructionScope.scopesOfWorld)
 		guard checksOfScopes.isEmpty else { return (nil, checksOfScopes + readersOfEveryTree, false) }
 		// A root that a reader forces, or whose world holds a cycle, is built from its tree whatever its records say, so
@@ -549,10 +551,7 @@ extension DependencyTreeGenerator {
 		}
 		// A statement the engine cannot lay out would be copied as its text, which a node records place does not hold, so
 		// every loop of builders is laid out, as a mock's are, where the tree keeps the path key's body for one written once.
-		// Two fills that write one body keep the tree, which declares the body once, named by its text in the path key's
-		// layout.
 		guard body.allSatisfy(\.statementsAreLaidOutByTypeKey),
-		      !RootFunctionHoisting.holdsFillsWritingOneBody(hoisting),
 		      let statements = TypeKeyBody.statements(ofRootBody: body, laysOutEveryLoop: true, declaresLoopMembersAsThePathKeyDoes: true, hoisting: hoisting)
 		else { return nil }
 		return rootInitializer.spelled(writing: BuilderFunctionGraph(body: statements.map(Statement.verbatim)))
