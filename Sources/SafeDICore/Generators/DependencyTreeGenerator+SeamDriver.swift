@@ -2076,14 +2076,16 @@ extension DependencyTreeGenerator {
 	}
 
 	/// Whether a seam's signature can be read from the facts of its tree, read from the scopes `rootScope` reaches: the tree
-	/// calls no other module's public mock and makes no seam call that passes builders, whose fills and passed-up places a
-	/// seam's builders reach; it holds no erased instantiator whose first generic argument building the tree would reject,
-	/// so that the tree's error is the one reported; and where it holds a hole site, it makes no seam call, so that no call
-	/// presents a place, and receives no instantiator (`receivesBuilder(_:)`). A cycle that re-enters a place hands its
-	/// owner what the facts give its hole (`SeamSiteWalk.HoleContents.cycleReentryDeclarations`). Then the seam's
-	/// signature reads no tree (`seamRootFromFacts`): `seamRoot` reads of a generator only the holes and builders of its
-	/// places, which the facts give such a tree (`ownHolesFromFacts`). `nil` where they do not. Each scope is visited once,
-	/// depth first, in a set that dies with the walk.
+	/// makes no seam call that passes builders, whose fills and passed-up places a seam's builders reach; it holds no erased
+	/// instantiator whose first generic argument building the tree would reject, so that the tree's error is the one
+	/// reported; and where it holds a hole site, it makes no seam call, so that no call presents a place, and receives no
+	/// instantiator (`receivesBuilder(_:)`). A cycle that re-enters a place hands its owner what the facts give its hole
+	/// (`SeamSiteWalk.HoleContents.cycleReentryDeclarations`). Then the seam's signature reads no tree
+	/// (`seamRootFromFacts`): `seamRoot` reads of a generator only the holes and builders of its places, which the facts
+	/// give such a tree (`ownHolesFromFacts`). `nil` where they do not. Each scope is visited once, depth first, in a set
+	/// that dies with the walk. No scope of a seam's tree calls another module's public mock: the seam pass's scopes
+	/// (`createSeamScopeMapping`, `seamRootScope`) are plain or seam calls, and only a mock's scope map makes a scope of
+	/// such a call (`createMockTypeDescriptionToScopeMapping(publicMockCalls:buildsHoles:)`).
 	private static func treeReadFromFacts(of rootScope: Scope, declaredTypeNames: DeclaredTypeNames) -> TreeReadFromFacts? {
 		var callsSeam = false
 		var holdsOwnSites = false
@@ -2092,7 +2094,7 @@ extension DependencyTreeGenerator {
 		var entered: Set = [ObjectIdentifier(rootScope)]
 		var stack = [(scope: rootScope, nextChild: 0)]
 		// A seam call that passes no builder holds no place: its builders reach none (`SeamCall.holes`).
-		guard rootScope.publicMockCall == nil, rootScope.seamCall?.holes.isEmpty ?? true, rootScope.holeArguments.isEmpty else { return nil }
+		guard rootScope.seamCall?.holes.isEmpty ?? true, rootScope.holeArguments.isEmpty else { return nil }
 		callsSeam = rootScope.seamCall != nil
 		while let (scope, nextChild) = stack.last {
 			guard nextChild < scope.propertiesToGenerate.count else {
@@ -2104,7 +2106,7 @@ extension DependencyTreeGenerator {
 			case let .instantiated(property, childScope, _):
 				guard property.firstGenericMatchesForwardedProperties(of: childScope.instantiable, declaringModuleNames: [], declaredTypeNames: declaredTypeNames) else { return nil }
 				guard entered.insert(ObjectIdentifier(childScope)).inserted else { continue }
-				guard childScope.publicMockCall == nil, childScope.seamCall?.holes.isEmpty ?? true, childScope.holeArguments.isEmpty else { return nil }
+				guard childScope.seamCall?.holes.isEmpty ?? true, childScope.holeArguments.isEmpty else { return nil }
 				callsSeam = callsSeam || childScope.seamCall != nil
 				receivesBuilder = receivesBuilder || Self.receivesBuilder(childScope)
 				stack.append((childScope, 0))
