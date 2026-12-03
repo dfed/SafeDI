@@ -56,8 +56,8 @@ extension NodeRecords {
 	}
 
 	/// Whether the loop of builders `member` belongs to, in a mock root's world, is of a shape these records make: every
-	/// member at its level is handed nothing (`mockLoopMemberTakesNothing(_:in:)`), or no level that builds a member is on
-	/// a cycle, every level that builds one member of the loop builds every member and reads the overrides it hands it
+	/// member at its level is handed nothing (`mockLoopMemberTakesNothing(_:in:)`), or no level that builds a member that
+	/// takes a level's argument is on a cycle, every level that builds one member of the loop builds every member and reads the overrides it hands it
 	/// alike, each loop's members are all `@Sendable` or none is (`@Sendable` members take their level's overrides in a `Sendable`
 	/// struct, `MockLoopLevels.sendableStructByLevel`), none builds a property nothing fulfills, whose override a member's
 	/// function would take beside its own, and none is a call of another module's public mock, whose function takes no
@@ -66,9 +66,11 @@ extension NodeRecords {
 		let members = mockLoopMembers(atLevelOf: member, in: world)
 		guard !members.allSatisfy({ mockLoopMemberTakesNothing($0, in: world) }) else { return true }
 		// A level on a cycle of the mock is entered again with another configuration, which its members' level argument
-		// would not follow.
+		// would not follow. A member that makes only itself again takes no level's argument: its rebinding hands its
+		// function what that function was handed (`loopRebindings(of:functionName:cycleParameters:in:mockLoopLevels:ownFunctionArguments:enteredSlots:)`),
+		// the places the cycle entered among them, so a level of only such members may be on a cycle.
 		let level = world.parents(of: member).first?.parent ?? world.rootDeclaration
-		guard level == world.rootDeclaration || !world.isOnCycle(level) else { return false }
+		guard level == world.rootDeclaration || !world.isOnCycle(level) || members.allSatisfy({ world.madeAgain(from: $0) == [$0] }) else { return false }
 		// A member another level builds too has one function, whose level's argument is typed as the loop's home level's
 		// (`MockLoopLevels.homeLevelByMember`), so every level that builds a member hands it the members' fields of its own
 		// overrides, and must build each member and read those overrides alike at each. A member that makes only itself
