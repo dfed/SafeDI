@@ -5699,6 +5699,36 @@ struct SafeDIToolGraphFuzzerTests {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func differences_nameNeitherReason_whenALaidOutMockReadsNoOverrideOfAChildBuiltInPlaceWherePlacesAreNotLeftOut() async throws {
+		let aspects = try await Self.aspectsOfT7sLaidOutMockWithDroppedField {
+			Self.replacing("__safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.t4 {", with: "__safeDI_entered.isLeftOut ? nil : nil {", in: $0)
+		}
+
+		#expect(aspects == [.mockCode])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func differences_nameNeitherReason_whenALaidOutMockReadsTheOverrideOfAChildBuiltInPlaceOnlyWhereItsPlaceIsLeftOut() async throws {
+		let aspects = try await Self.aspectsOfT7sLaidOutMockWithDroppedField {
+			Self.replacing("__safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.t4 {", with: "__safeDI_entered.isLeftOut ? __safeDI_entered.configuration.t4 : nil {", in: $0)
+		}
+
+		#expect(aspects == [.mockCode])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func differences_nameNeitherReason_whenALaidOutMockReadsAnotherChildsOverrideWherePlacesAreNotLeftOut() async throws {
+		let aspects = try await Self.aspectsOfT7sLaidOutMockWithDroppedField {
+			Self.replacing("__safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.t4 {", with: "__safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.t5 {", in: $0)
+		}
+
+		#expect(aspects == [.mockCode])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func differences_nameNeitherReason_whenALaidOutConstructionNoConfigurationReachesPassesOneDefaultTheFieldOfAnother() async throws {
 		let aspects = try await Self.aspectsOfT7sLaidOutMockWithDroppedField {
 			Self.replacing("theme: __safeDI_entered.configuration.theme, size: __safeDI_entered.configuration.size)", with: "theme: __safeDI_entered.configuration.size, size: __safeDI_entered.configuration.theme)", in: $0)
