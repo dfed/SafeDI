@@ -1656,12 +1656,12 @@ def plugin_command(tool, name, direct, beneath, sources, output, environment):
     return [tool, inputs, "--swift-manifest", manifest, "--active-compilation-conditions", "DEBUG"] + UNEXPANDED_BUILD_SETTINGS
 
 
-def generate(tool, modules, sources, output, variables={}, time_limit=None, under_plugin=None, views_refer_to_modules=False):
+def generate(tool, modules, sources, output, variables={}, time_limit=None, under_plugin=None, views_refer_to_modules=False, packages={}):
     """Runs `generate` for each module into `output`, with `variables` added to its environment; returns (wall
     seconds, CPU seconds, peak bytes): the times summed over the modules, the peak the largest of the modules'
     processes' maximum resident set sizes. A module's process still running after `time_limit` seconds is killed,
     which fails the run. With `under_plugin`, a module's name, runs `generate` for that module alone, as the SwiftPM
-    plugin runs it."""
+    plugin runs it. `packages` names the package of a module that is not in the one package the others share."""
     os.makedirs(output, exist_ok=True)
     environment = dict(os.environ, TMPDIR=output, **variables)
     direct = {name: dependencies for name, dependencies, _ in modules}
@@ -1675,7 +1675,7 @@ def generate(tool, modules, sources, output, variables={}, time_limit=None, unde
             write(f"{output}/{name}.csv", f"{sources}/{name}/Types.swift\n")
             command = [tool, "generate", f"{output}/{name}.csv", "--combined-output", f"{output}/{name}.generated.swift",
                        "--module-info-output", f"{output}/{name}.safedi", "--active-compilation-conditions", "DEBUG",
-                       "--module-name", name, "--package-name", "GenerateTimeCheck"]
+                       "--module-name", name, "--package-name", packages.get(name, "GenerateTimeCheck")]
             if dependencies:
                 write(f"{output}/{name}.dependencies.csv", "".join(f"{output}/{dependency}.safedi\n" for dependency in dependencies))
                 write(f"{output}/{name}.transitive.csv", "".join(f"{output}/{module}.safedi\n" for module in beneath[name]))
