@@ -58,7 +58,11 @@ import SwiftSyntax
 ///   hands the field of the overrides a function without places entered takes, and that call reads as the other's
 ///   (`leftOutEntryOfDroppedField(_:)`). A construction in a function no configuration able to set an override reaches
 ///   (`functionsEnteredOnlyWithNewConfigurations(in:)`) passes its default-valued fields, which the other outcome, with
-///   no field through which one could, leaves to their defaults, so those arguments go with the field too. A dropped field
+///   no field through which one could, leaves to their defaults, so those arguments go with the field too. A function
+///   of a mock that may leave a place out builds its node first, where its place is left out, with what its construction
+///   passes but the default-valued fields it reads (`if __safeDI_entered.isLeftOut { <construction> } else …`), since a
+///   place left out is handed a new configuration; that alternative goes with the dropped fields, as the entry left out
+///   does, where it builds exactly that (`restOfLeftOutAlternative(_:)`). A dropped field
 ///   is the field of an edge that closes a cycle, so the child it configures is on that cycle and its place is entered
 ///   by name: a call that enters the nearest place of a type, or only hands the places on, hands no dropped field, and
 ///   such a read there is not forgiven.
@@ -503,6 +507,10 @@ private struct Rendering {
 			return "\(call.leadingTrivia)\(enteredPlaces).\(Self.enteringFunctionName)(\(entry.slot), \(entry.field.type)()\(entry.entersNearestOfType ? ", \(Self.nearestOfTypeArgumentLabel): true" : ""))\(call.trailingTrivia)"
 		} else if let list = node.as(LabeledExprListSyntax.self), scope.isInFunctionBody {
 			return argumentsText(of: list, in: scope)
+		} else if let expression = node.as(IfExprSyntax.self), !droppedFields.isEmpty, let rest = Self.restOfLeftOutAlternative(expression) {
+			// Which places the configurations leave out follows type names, so the other outcome may build the node with no
+			// first alternative for a place left out.
+			return expression.leadingTrivia.description + String(text(of: Syntax(rest), in: scope).drop(while: \.isWhitespace)) + expression.trailingTrivia.description
 		} else if let expression = node.as(IfExprSyntax.self), let elseStatements = elseStatementsOfDroppedOverride(expression, in: scope) ?? elseStatementsOfOverrideNoConfigurationReaches(expression) {
 			return expression.leadingTrivia.description + statementsText(of: elseStatements, in: scope) + expression.trailingTrivia.description
 		} else {
@@ -971,8 +979,52 @@ private struct Rendering {
 		return configuration.declName.baseName.text == enteredConfigurationMemberName && configuration.base?.as(DeclReferenceExprSyntax.self)?.baseName.text == enteredPlacesParameterName
 	}
 
-	/// The function whose last statement returns `expression`, directly.
+	/// The `if` after the first alternative of `expression` when `expression` is a construction's alternative for a place
+	/// left out, `if __safeDI_entered.isLeftOut { <construction> } else if let safeDIBuilder =
+	/// __safeDI_entered.configuration.safeDIBuilder { … } else { <construction> }`, whose first construction passes what
+	/// the last passes, in order, but the default-valued fields the last reads from the handed configuration
+	/// (`__safeDI_entered.configuration.<label>`, or `…<label>()` where the field is a `@Sendable` autoclosure). A place
+	/// left out is handed a new configuration, whose builder is `nil` and whose default-valued fields hold the defaults the
+	/// first construction leaves the parameters, so the first alternative builds what the rest builds there.
+	fileprivate static func restOfLeftOutAlternative(_ expression: IfExprSyntax) -> IfExprSyntax? {
+		guard expression.conditions.count == 1,
+		      case let .expression(condition) = expression.conditions.first?.condition,
+		      let isLeftOut = condition.as(MemberAccessExprSyntax.self),
+		      isLeftOut.declName.baseName.text == isLeftOutMemberName,
+		      isLeftOut.base?.as(DeclReferenceExprSyntax.self)?.baseName.text == enteredPlacesParameterName,
+		      case let .ifExpr(rest) = expression.elseBody,
+		      rest.conditions.count == 1,
+		      case let .optionalBinding(binding) = rest.conditions.first?.condition,
+		      binding.pattern.as(IdentifierPatternSyntax.self)?.identifier.text == overrideBuilderName,
+		      let read = binding.initializer?.value.as(MemberAccessExprSyntax.self),
+		      read.declName.baseName.text == overrideBuilderName,
+		      isHandedConfiguration(read.base),
+		      case let .codeBlock(restElse) = rest.elseBody,
+		      expression.body.statements.count == 1, let leftOut = expression.body.statements.first.flatMap({ FunctionCallExprSyntax($0.item) }),
+		      restElse.statements.count == 1, let construction = restElse.statements.first.flatMap({ FunctionCallExprSyntax($0.item) }),
+		      leftOut.trailingClosure == nil, construction.trailingClosure == nil,
+		      leftOut.calledExpression.trimmedDescription == construction.calledExpression.trimmedDescription
+		else { return nil }
+		let keptArguments = Array(construction.arguments).filter { argument in
+			guard let label = argument.label?.text else { return true }
+			let value = argument.expression
+			let read: MemberAccessExprSyntax? = if let readCall = value.as(FunctionCallExprSyntax.self), readCall.arguments.isEmpty, readCall.trailingClosure == nil {
+				readCall.calledExpression.as(MemberAccessExprSyntax.self)
+			} else {
+				value.as(MemberAccessExprSyntax.self)
+			}
+			return !(read?.declName.baseName.text == label && isHandedConfiguration(read?.base))
+		}
+		let passed = { (arguments: [LabeledExprSyntax]) in arguments.map { "\($0.label?.text ?? "_"): \($0.expression.trimmedDescription)" } }
+		return passed(Array(leftOut.arguments)) == passed(keptArguments) ? rest : nil
+	}
+
+	/// The function whose last statement returns `expression`, directly, or returns the construction's alternative for a
+	/// place left out whose rest `expression` is (`restOfLeftOutAlternative(_:)`).
 	private static func functionReturning(_ expression: IfExprSyntax) -> FunctionDeclSyntax? {
+		if let outer = expression.parent?.as(IfExprSyntax.self), restOfLeftOutAlternative(outer)?.id == expression.id {
+			return functionReturning(outer)
+		}
 		let statement = expression.parent?.as(ReturnStmtSyntax.self).map(Syntax.init) ?? expression.parent?.as(ExpressionStmtSyntax.self).map(Syntax.init) ?? Syntax(expression)
 		guard let item = statement.parent?.as(CodeBlockItemSyntax.self),
 		      let statements = item.parent?.as(CodeBlockItemListSyntax.self),

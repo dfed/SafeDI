@@ -5709,6 +5709,17 @@ struct SafeDIToolGraphFuzzerTests {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func differences_nameNeitherReason_whenALaidOutMocksAlternativeForAPlaceLeftOutBuildsOtherwiseThanANewConfiguration() async throws {
+		let prefix = Self.mockDifferencePrefix
+		let aspects = try await Self.aspectsOfT7sLaidOutMockWithDroppedField {
+			Self.replacing("if __safeDI_entered.isLeftOut { \(prefix)T7(t8Builder: t8Builder, t4: t4, t5: t5) }", with: "if __safeDI_entered.isLeftOut { \(prefix)T7(t8Builder: t8Builder, t4: t5, t5: t4) }", in: $0)
+		}
+
+		#expect(aspects == [.mockCode])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func differences_nameNeitherReason_whenALaidOutMockEntersADroppedFieldsPlaceNotLeftOutWhereItLeavesPlacesOut() async throws {
 		let aspects = try await Self.aspectsOfT7sLaidOutMockWithDroppedField {
 			Self.replacing("__safeDI_entered.leavingOut.entering(0, \(Self.mockDifferencePrefix)T8.SafeDIMockConfiguration())", with: "__safeDI_entered.entering(0, \(Self.mockDifferencePrefix)T8.SafeDIMockConfiguration())", in: $0)
@@ -7553,7 +7564,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// one compile and one link.
 	static let smokeSeeds: [UInt64] = [4, 5, 12, 18, 25, 30, 40, 53, 59, 62, 70, 86, 94, 97, 98, 99, 133, 161, 212, 267, 304, 327, 378, 466, 520, 582, 691, 705, 731, 930, 2_186, 2_314, 2_420, 2_449, 2_611, 3_360, 4_002, 4_224, 4_516, 5_889, 6_388]
 
-	static let smokeAndKnownIssueFixtureHash: UInt64 = 0x9F68A12D8B0C97CE
+	static let smokeAndKnownIssueFixtureHash: UInt64 = 0x2309FA6D98A8E6CA
 
 	/// The remedies the remedy oracle applies in the smoke batch's rejected graphs. `SafeDIToolGraphFuzzerRemedyTests`
 	/// holds a representative of every kind.
@@ -7563,7 +7574,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// them; `corpusPartitionHash` pins the whole corpus's. The partition draws nothing from the seed, so changing it
 	/// changes neither the graphs nor the pins on them: these pins make a change to the partition deliberate. They
 	/// move with the generator and, this one, with the smoke and known-issue seeds too, as the fixture hashes do.
-	static let smokeAndKnownIssuePartitionHash: UInt64 = 0x93E20EBCF61C3B6A
+	static let smokeAndKnownIssuePartitionHash: UInt64 = 0x56C028D4F7CF59E2
 
 	/// The corpus, seeds `0..<corpusSeedCount`, which ci.yml fuzzes on every pull request and push to main and
 	/// `SAFEDI_GRAPH_FUZZER_ITERATIONS=corpus` selects. `knownIssues` lists every one that fails.
@@ -7815,10 +7826,10 @@ struct SafeDIToolGraphFuzzerTests {
 
 	/// What the base corpus's value oracle compares and skips over the whole corpus (`GraphFuzzerValueOracleCounts`).
 	static let corpusValueOracleCounts = GraphFuzzerValueOracleCounts(
-		rootPairCount: 6_438,
-		rootPairsSum: GraphFuzzerSeedSetSum(value: 0x348CA18D41B5BE14),
-		mirroredPairCount: 6_821,
-		mirroredPairsSum: GraphFuzzerSeedSetSum(value: 0x7B416BB2685E9920),
+		rootPairCount: 6_441,
+		rootPairsSum: GraphFuzzerSeedSetSum(value: 0xA1002BC9DE105045),
+		mirroredPairCount: 6_825,
+		mirroredPairsSum: GraphFuzzerSeedSetSum(value: 0xCFD5A9DE3C2D61F5),
 		skipCounts: [
 			.requiredParameter: 1_666,
 			.twoFormsOfOneLabel: 182,
@@ -7826,35 +7837,35 @@ struct SafeDIToolGraphFuzzerTests {
 			.requiredReceiveOfUncreatedAlias: 40,
 		],
 		shapeCounts: [
-			.rootTreePropertyReceivedByTwoOrMoreTypes: 1_913,
+			.rootTreePropertyReceivedByTwoOrMoreTypes: 1_915,
 			.rootTreeLabelDeclaredAtTwoDepthsAboveReceiver: 285,
-			.promotedDependencyReceivedByTwoOrMoreTypes: 564,
+			.promotedDependencyReceivedByTwoOrMoreTypes: 565,
 			.onlyIfAvailableAliasOfPromotedDependency: 122,
-			.requiredAliasOfPromotedDependency: 401,
+			.requiredAliasOfPromotedDependency: 402,
 			.promotedWrapperReceivedInAnotherForm: 66,
 			.instanceOfPromotedWrapperPassedToMockedType: 4,
 			.onlyIfAvailableReceiveInMockedTypesTreeLeftUnbuilt: 723,
 		],
 		drawnMocksMatchingOnlyAfterNormalizationCount: 953,
-		drawnMocksMatchingOnlyAfterMergingHomesCount: 3,
+		drawnMocksMatchingOnlyAfterMergingHomesCount: 4,
 		mirroredPairsTakingSamplesCount: 972,
-		forwardedPropertiesSampleCount: 2_817,
-		overridePairCount: 8_930,
-		overridePairsSum: GraphFuzzerSeedSetSum(value: 0x6807281FD6B22EE6),
+		forwardedPropertiesSampleCount: 2_818,
+		overridePairCount: 8_935,
+		overridePairsSum: GraphFuzzerSeedSetSum(value: 0x45CD2E97DB835639),
 		overrideFieldKindCounts: [
-			.builder: 5_724,
-			.configuration: 3_206,
+			.builder: 5_727,
+			.configuration: 3_208,
 		],
 		// Not pinned yet: the corpus run that first judges the every-depth override oracle writes these seven.
-		everyDepthOverridePairCount: 7_632,
-		everyDepthOverridePairsSum: GraphFuzzerSeedSetSum(value: 0x0A35710B13F5746F),
-		everyDepthOverrideFieldCount: 26_940,
-		everyDepthOverrideNestedFieldCount: 8_457,
-		everyDepthOverrideInstantiatedFieldCount: 12_968,
-		everyDepthOverrideEveryLapFieldCount: 5_985,
-		everyDepthOverrideLeafPairCount: 4_194,
+		everyDepthOverridePairCount: 7_637,
+		everyDepthOverridePairsSum: GraphFuzzerSeedSetSum(value: 0xAD1F937D9A028010),
+		everyDepthOverrideFieldCount: 26_957,
+		everyDepthOverrideNestedFieldCount: 8_464,
+		everyDepthOverrideInstantiatedFieldCount: 12_977,
+		everyDepthOverrideEveryLapFieldCount: 5_987,
+		everyDepthOverrideLeafPairCount: 4_198,
 		pinnedPlacePairCount: 105,
-		nestedCyclePairCount: 91,
+		nestedCyclePairCount: 92,
 	)
 
 	/// The seeds of `knownIssues` whose value-oracle fixture is known not to compile.
