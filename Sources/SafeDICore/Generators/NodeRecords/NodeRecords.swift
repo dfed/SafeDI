@@ -172,8 +172,8 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	/// builders again: the type key engine declares the cycle's functions together where the cycle is first entered,
 	/// where the tree nests each in the body that builds it.
 	case cycleHoldsLoopRebinding
-	/// Making the records, or laying the root out from them, threw something other than a refusal
-	/// (`NodeRecords.refusingWhatRecordsThrow(_:)`). The world keeps its tree, which reports whatever it reports.
+	/// Making a node's arguments threw, which a valid initializer never does (`NodeRecords.builtByInitializerRecord`).
+	/// Never a reason to keep the tree: `NodeRecords.refusingWhatRecordsThrow(_:)` throws it on.
 	case recordsThrew
 }
 
@@ -282,11 +282,20 @@ protocol NodeRecordParentFacts {
 	/// ahead of its walk (`NodeRecordWholeWorldFacts.answerOverridesLocalParentChains()`); empty for any world that was
 	/// not, which walks each question's chain itself.
 	var overridesLocalParentChainAnswers: [Bool] { get }
+	/// The labels and builder functions of every node but the root (`NodeRecords.takenNames(in:)`), which a local the
+	/// records name is kept apart from (`NodeRecords.freshName(_:apartFrom:)`), found once for a whole world ahead of its
+	/// walk where a node reads its override into a local (`NodeRecordWholeWorldFacts.answerOverridesLocalParentChains()`);
+	/// `nil` for any other world, which finds them where asked.
+	var takenNodeNames: Set<String>? { get }
 }
 
 extension NodeRecordParentFacts {
 	var overridesLocalParentChainAnswers: [Bool] {
 		[]
+	}
+
+	var takenNodeNames: Set<String>? {
+		nil
 	}
 }
 
@@ -532,6 +541,9 @@ extension TypeFactsGraph: NodeRecordSources, NodeRecordWholeWorldFacts, NodeReco
 
 	mutating func answerOverridesLocalParentChains() {
 		overridesLocalParentChainAnswers = NodeRecords.overridesLocalParentChainAnswers(in: self)
+		if NodeRecords.readsOverridesIntoLocal(in: self) {
+			takenNodeNames = NodeRecords.takenNames(in: self)
+		}
 	}
 
 	private func parentsAcrossSharedGraph(of declaration: DeclarationID) -> MockWorldsSharedGraph.ParentsAcrossSharedGraph? {
@@ -578,15 +590,14 @@ extension NodeRecords {
 /// world whose calls of one variant find different answers is refused. Records still carry today's `functionName`, which
 /// the engine's allocator names apart.
 struct NodeRecords: Sendable {
-	/// What `body`, which makes records or lays a root out from them, returns, or the refusal it throws; anything else it
-	/// throws is `NodeRecordRefusal.recordsThrew`. While the tree exists, the records' path never rejects a world: a world
-	/// the records cannot make keeps its tree, which reports the world's errors as it always has. Each call that throws
-	/// is fixed, and this rule goes, once no accepted graph reports `recordsThrew` and the tree goes.
-	static func refusingWhatRecordsThrow<Value>(_ body: () throws -> Value) -> Result<Value, NodeRecordRefusal> {
+	/// What `body`, which makes records or lays a root out from them, returns, or the refusal it throws, which keeps the
+	/// world's tree. Anything else it throws, `NodeRecordRefusal.recordsThrew` among it, is an error the generation
+	/// reports, never a reason to keep the tree, so a defect of the records is seen where it happens.
+	static func refusingWhatRecordsThrow<Value>(_ body: () throws -> Value) throws -> Result<Value, NodeRecordRefusal> {
 		do {
 			return try .success(body())
-		} catch {
-			return .failure(error as? NodeRecordRefusal ?? .recordsThrew)
+		} catch let refusal as NodeRecordRefusal where refusal != .recordsThrew {
+			return .failure(refusal)
 		}
 	}
 
