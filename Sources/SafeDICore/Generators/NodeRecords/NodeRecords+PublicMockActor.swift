@@ -142,7 +142,7 @@ extension NodeRecords {
 			if let slots {
 				// probe: refusal mockDefaultValuedParameter lifted
 			}
-			for local in publicMockActorExtractionLocals(startedBy: start, in: world) {
+			for _ in publicMockActorExtractionLocals(startedBy: start, in: world) {
 				// probe: refusal mockDefaultValuedParameter lifted
 			}
 		}

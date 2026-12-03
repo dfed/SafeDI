@@ -358,7 +358,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 						// callers are of two types). A declaration a later sibling hides the layout passes `nil` for
 						// (`hidesDeclarationsAboveLaterOnes`). Unless the function, or the caller's function it is called in, takes
 						// each such label from its calls as a parameter, the world is refused.
-						if !(labelsSeenHiddenAtOneCall.allSatisfy({ Self.takesAsParameter($0, callee, in: world) || Self.takesAsParameter($0, variant, in: world) })) {
+						if !(labelsSeenHiddenAtOneCall.allSatisfy { Self.takesAsParameter($0, callee, in: world) || Self.takesAsParameter($0, variant, in: world) }) {
 							() // probe: refusal onlyIfAvailableAnsweredApart lifted
 						}
 					}
@@ -848,9 +848,8 @@ struct OnlyIfAvailableAnswers: Sendable {
 		/// Whether a read of `property` is of the instance of the wrapper a seam's root holds.
 		/// - Throws: `lazy` where only some of the calls that see this declaration see that wrapper.
 		func readsRootWrappersInstance(_ property: Property) throws(NodeRecordRefusal) -> Bool {
-			let readsInstance = rootWrappersInstance == property.asUnwrappedProperty
+			rootWrappersInstance == property.asUnwrappedProperty
 			// probe: refusal lazy lifted
-			return readsInstance
 		}
 
 		/// The declaration of the unwrapped form of the property, built as this one is.

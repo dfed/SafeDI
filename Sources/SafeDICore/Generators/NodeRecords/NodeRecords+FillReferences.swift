@@ -86,7 +86,7 @@ struct FillReferences: Sendable {
 		insideFillWithPayloadLabels payloadLabels: Set<String>,
 		enclosingKeys: Set<String>,
 		in world: some NodeRecordSources & NodeRecordWholeWorldFacts,
-		callingTreeHoldsHoles: Bool,
+		callingTreeHoldsHoles _: Bool,
 	) throws(NodeRecordRefusal) -> (referenced: Set<String>, referencedFromSendableFunctions: Set<String>, named: Set<String>) {
 		let scope = world.scope(of: call)
 		let isPublicMockCall = scope.publicMockCall != nil

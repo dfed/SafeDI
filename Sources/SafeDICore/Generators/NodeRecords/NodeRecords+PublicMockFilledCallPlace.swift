@@ -37,7 +37,7 @@ extension NodeRecords {
 		variant: VariantID,
 		in world: some NodeRecordSources & NodeRecordCallSources & NodeRecordVariantCount,
 		records: Result<PublicMockFilledCallRecords, NodeRecordRefusal>,
-		receivesBoundAgain: [MockReceiveBoundAgain],
+		receivesBoundAgain _: [MockReceiveBoundAgain],
 		enteredSlots: MockEnteredSlots?,
 		typesDeclaredEscaping: Set<TypeDescription>,
 		childPlaces: [(declaration: DeclarationID, place: GeneratedCode)],

@@ -1673,10 +1673,9 @@ struct NodeRecords: Sendable {
 			      let members = cycleVariantsByConcreteType[world.scope(of: world.declaration(of: variant)).instantiable.concreteInstantiable],
 			      let firstMember = members.first
 			else { return [] }
-			let parameters = twoWaysParameters(of: firstMember)
+			return twoWaysParameters(of: firstMember)
 			// Members of one type that take other parameters leave the place no one function to be.
 			// probe: refusal cycleMemberBuiltTwoWays lifted
-			return parameters
 		}
 		// The variants on a route to a hole, or to a seam call that reads each path's struct, the tree reaches along several
 		// paths are placed once for each path, after the rest (`placesOfHolesOnSeveralPaths`).
@@ -2113,7 +2112,7 @@ struct NodeRecords: Sendable {
 	/// of builders whose place two parents share apart (`loopMembersSharedApart`): each parent's body binds the member's
 	/// payloads before its own loop, which one shared place cannot follow. Every other loop of a seam's own world binds
 	/// its payloads as the tree does (`seamLoopPayloads`).
-	private static func checkMakesNoLoopMemberAgain(inSeamTree seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, _ declaration: DeclarationID, in world: some NodeRecordSources) throws(NodeRecordRefusal) {
+	private static func checkMakesNoLoopMemberAgain(inSeamTree _: DependencyTreeGenerator.RootScopeInfo.SeamTree?, _: DeclarationID, in _: some NodeRecordSources) throws(NodeRecordRefusal) {
 		// probe: refusal builderLoopBoxed lifted
 	}
 
@@ -2127,7 +2126,7 @@ struct NodeRecords: Sendable {
 		case .erasedInstantiator, .sendableErasedInstantiator:
 			guard let declaredTypeNames, let property = world.property(of: declaration) else { return }
 			let forwardsBuiltTypesProperties = property.firstGenericMatchesForwardedProperties(of: world.scope(of: declaration).instantiable, declaringModuleNames: [], declaredTypeNames: declaredTypeNames)
-			// probe: refusal erased lifted
+		// probe: refusal erased lifted
 		case .constant, .instantiator, .sendableInstantiator, .lazy, .sendableLazy, .alias, .hole:
 			break
 		}
