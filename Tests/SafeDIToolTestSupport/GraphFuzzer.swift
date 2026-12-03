@@ -2773,6 +2773,12 @@ enum GraphFuzzerGenerator {
 		var isStruct = false
 		/// Whether the type is an `actor` rather than a `final class`.
 		var isActor = false
+		/// The global actor the type is isolated to, such as `@MainActor`, written before the type, or `nil`.
+		var globalActor: String?
+		/// Whether the initializer and the hand-written mock spell `globalActor` themselves, beside the type's.
+		var membersSpellGlobalActor = false
+		/// The class the type inherits from, listed before its conformances, whose `init()` its initializer calls, or `nil`.
+		var superclass: String?
 		/// Declarations written before the type's own, in its file.
 		var precedingDeclarations = [String]()
 		/// Modules the type's file imports beyond those of its module's header.
@@ -3081,6 +3087,8 @@ enum GraphFuzzerGenerator {
 			twinRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.twinRandomSeedMask)
 			renamedLazyReaderRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.renamedLazyReaderRandomSeedMask)
 			renameSplitRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.renameSplitRandomSeedMask)
+			lazyInstanceNamedApartRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.lazyInstanceNamedApartRandomSeedMask)
+			mainActorBuilderRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.mainActorBuilderRandomSeedMask)
 			seamDependencyRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ GraphFuzzerSeamDependencyDraw.seamRandomSeedMask)
 			prefix = GraphFuzzerFixture.typeNamePrefix(forSeed: seed)
 			// One draw decides, so graphs that are not mixed draw exactly what they drew before mixed graphs existed.
@@ -3180,6 +3188,10 @@ enum GraphFuzzerGenerator {
 			finalDeclarations = addingMockRootEnteringDenseCycleTwice(to: finalDeclarations)
 			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
 			finalDeclarations = addingErasedBuilderFirstReachingMockedType(to: finalDeclarations)
+			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
+			finalDeclarations = addingLazyInstanceReadBesideLabelNamedApart(to: finalDeclarations)
+			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
+			finalDeclarations = addingMainActorBuilderPassedFromPreview(to: finalDeclarations)
 			// In a graph split across modules, every file names its module and imports the seam's, so that a type of the
 			// caller can name what the seam's module declares, such as the creation stamps' counter.
 			let isSplit = finalDeclarations.contains { $0.module == .seamModule }
@@ -3717,6 +3729,12 @@ enum GraphFuzzerGenerator {
 		/// Draws only `addingRenameFulfilledByValueAndWrapper`'s choices: whether a graph gains `RenameSplitRoot`'s tree, and
 		/// every shape of that tree.
 		private var renameSplitRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingLazyInstanceReadBesideLabelNamedApart`'s choices: whether a graph gains `ApartScreen`'s tree,
+		/// and every shape of that tree.
+		private var lazyInstanceNamedApartRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingMainActorBuilderPassedFromPreview`'s choices: whether a graph gains `MainLoader`'s mocks, and
+		/// every shape of them.
+		private var mainActorBuilderRandom: GraphFuzzerRandomNumberGenerator
 		/// The files `markerFreeFileRandom` moved a declaration into: each named, holding the declaration alone, and in the
 		/// module of the type, `ownerName`, whose file it was drawn in.
 		private var markerFreeFiles = [(ownerName: String, fileName: String, declaration: String)]()
@@ -9277,6 +9295,103 @@ enum GraphFuzzerGenerator {
 
 		private static let renamedLazyReaderRandomSeedMask: UInt64 = 0x52656E4C617A79
 
+		// MARK: A lazy instance read beside a label its mock names apart
+
+		/// The base corpus's draw, in one graph of sixteen, of a rename of a lazy instance whose label a mock names apart.
+		/// `ApartScreen`, whose mock is generated, instantiates or receives `apartValue` as an `ApartLegacy` and receives
+		/// `ApartLogger` and `ApartTracker` (built beneath the screen, a type receiving `apartValue` in another form would be
+		/// hidden by the screen's, which the plugin rejects). The tracker receives `apartValue` as a
+		/// `LazilyInstantiated<ApartValue>` (its `Sendable` kind in a `Sendable` graph), which the mock promotes and names
+		/// apart from the screen's `ApartLegacy`. The logger receives the same wrapper only if available, as an optional,
+		/// and renames its instance, `@Received(fulfilledByDependencyNamed: "apartValue", ofType: ApartValue.self)`. The
+		/// rename must read the instance through the wrapper the mock names apart, never through the logger's optional
+		/// binding, which does not compile. The logger's and the screen's properties come in orders of their own.
+		/// `lazyInstanceNamedApartRandom` draws only for this pass, after every other, and only in the base corpus.
+		private mutating func addingLazyInstanceReadBesideLabelNamedApart(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			guard features.isEmpty, lazyInstanceNamedApartRandom.percentChance(6) else { return declarations }
+			var declarations = declarations
+			let screenInstantiatesLegacy = lazyInstanceNamedApartRandom.percentChance(50)
+			let conformances = sendability == .mixed ? ["@unchecked Sendable"] : []
+			func append(_ name: String, arguments: [String] = [], _ properties: [PropertyDeclaration]) {
+				var properties = properties
+				for index in properties.indices.reversed() {
+					properties.swapAt(index, lazyInstanceNamedApartRandom.integer(in: 0...index))
+				}
+				declarations.append(TypeDeclaration(
+					name: "\(prefix)\(name)",
+					instantiableArguments: arguments,
+					properties: properties,
+					declaresHelperTypes: false,
+					additionalConformances: conformances,
+				))
+			}
+			let valueName = "\(prefix)ApartValue"
+			let wrapped = "\(lazilyInstantiatedWrapper(isSendable: sendability == .sendable))<\(valueName)>"
+			append("ApartValue", [])
+			append("ApartLegacy", [])
+			append("ApartTracker", [PropertyDeclaration(attribute: "@Received", label: "apartValue", type: wrapped)])
+			append("ApartLogger", [
+				PropertyDeclaration(attribute: "@Received(onlyIfAvailable: true)", label: "apartValue", type: "\(wrapped)?"),
+				PropertyDeclaration(attribute: "@Received(fulfilledByDependencyNamed: \"apartValue\", ofType: \(valueName).self)", label: "apartRenamed", type: valueName),
+			])
+			append("ApartScreen", arguments: ["generateMock: true"], [
+				PropertyDeclaration(attribute: screenInstantiatesLegacy ? "@Instantiated" : "@Received", label: "apartValue", type: "\(prefix)ApartLegacy"),
+				PropertyDeclaration(attribute: "@Received", label: "apartLogger", type: "\(prefix)ApartLogger"),
+				PropertyDeclaration(attribute: "@Received", label: "apartTracker", type: "\(prefix)ApartTracker"),
+			])
+			return declarations
+		}
+
+		private static let lazyInstanceNamedApartRandomSeedMask: UInt64 = 0x4170617274
+
+		// MARK: A main-actor builder a preview passes
+
+		/// The base corpus's draw, in one graph of sixteen, of a closure a `@MainActor` preview passes for the builder of a
+		/// main-actor type that an actor's mock builds, which makes the type's override `@Sendable`. `MainLoader` is a
+		/// `@MainActor` class whose `mockAttributes` spell the main actor, now and then with a hand-written mock.
+		/// `MainLibrary`, an actor whose mock spells the main actor too, instantiates it, and so does a second mocked type:
+		/// - in one arm `MainShelf`, a `@MainActor` class whose mock spells the main actor, so every mock that builds the
+		///   loader spells it, while the loader's initializer and mock spell nothing of their own;
+		/// - in the other `MainScreen`, main-actor only through its superclass `MainScreenBase` and spelling no
+		///   `mockAttributes`, while the loader's initializer and hand-written mock spell `@MainActor` themselves.
+		/// The preview, which the compile adds beside the generated code (`GraphFuzzerMainActorPreview`), passes closures
+		/// that touch main-actor state, `MainPainter`'s, so they compile only where the builder is isolated to the main
+		/// actor, as 2.2.0 typed it and 2.4.5 did not. `mainActorBuilderRandom` draws only for this pass, after every
+		/// other, and only in the base corpus. A fixture drawn for comparison with an older release omits it, since 2.3.0
+		/// rejects its actor.
+		private mutating func addingMainActorBuilderPassedFromPreview(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			guard !omitsDrawsOlderReleasesReject, features.isEmpty, mainActorBuilderRandom.percentChance(6) else { return declarations }
+			var declarations = declarations
+			let constructionsSpellIsolation = mainActorBuilderRandom.percentChance(50)
+			let hasHandWrittenMock = mainActorBuilderRandom.percentChance(50)
+			let loaderName = "\(prefix)MainLoader"
+			let painterName = "\(prefix)MainPainter"
+			let libraryName = "\(prefix)MainLibrary"
+			let secondName = constructionsSpellIsolation ? "\(prefix)MainScreen" : "\(prefix)MainShelf"
+			let loaderProperty = PropertyDeclaration(attribute: "@Instantiated", label: "mainLoader", type: loaderName)
+			var loader = TypeDeclaration(name: loaderName, instantiableArguments: ["mockAttributes: \"@MainActor\""], properties: [], declaresHelperTypes: false)
+			loader.globalActor = "@MainActor"
+			loader.membersSpellGlobalActor = constructionsSpellIsolation
+			loader.handWrittenMockName = hasHandWrittenMock ? "mock" : nil
+			loader.additionalDeclarations = ["@MainActor\npublic final class \(painterName) {\n\tpublic init() {}\n\tpublic func paint() -> Int { 1 }\n}"]
+			declarations.append(loader)
+			var library = TypeDeclaration(name: libraryName, instantiableArguments: ["mockAttributes: \"@MainActor\"", "generateMock: true"], properties: [loaderProperty], declaresHelperTypes: false)
+			library.isActor = true
+			declarations.append(library)
+			var second = TypeDeclaration(name: secondName, instantiableArguments: ["generateMock: true"], properties: [loaderProperty], declaresHelperTypes: false)
+			if constructionsSpellIsolation {
+				second.superclass = "\(prefix)MainScreenBase"
+				second.precedingDeclarations = ["@MainActor\nopen class \(prefix)MainScreenBase {\n\tpublic init() {}\n}"]
+			} else {
+				second.instantiableArguments.insert("mockAttributes: \"@MainActor\"", at: 0)
+				second.globalActor = "@MainActor"
+			}
+			declarations.append(second)
+			return declarations
+		}
+
+		private static let mainActorBuilderRandomSeedMask: UInt64 = 0x4D61696E4163
+
 		// MARK: A rename fulfilled by a value and by a wrapper
 
 		/// The base corpus's draw, in one graph of sixteen, of one type whose rename is fulfilled by a label one parent
@@ -11958,8 +12073,10 @@ enum GraphFuzzerGenerator {
 			case (.nonSendable, false), (.mixed, false):
 				"Instantiable"
 			}
-			let conformances = ([baseConformances] + declaration.additionalConformances).joined(separator: ", ")
-			var lines = [instantiableAttribute, "\(declaration.access.modifier)\(declaration.isStruct ? "struct" : declaration.isActor ? "actor" : "final class") \(declaration.name): \(conformances) {"]
+			let conformances = ((declaration.superclass.map { [$0] } ?? []) + [baseConformances] + declaration.additionalConformances).joined(separator: ", ")
+			let memberGlobalActor = declaration.membersSpellGlobalActor ? declaration.globalActor.map { "\($0) " } ?? "" : ""
+			let superInitialization = declaration.superclass == nil ? [String]() : ["\t\tsuper.init()"]
+			var lines = (declaration.globalActor.map { [$0] } ?? []) + [instantiableAttribute, "\(declaration.access.modifier)\(declaration.isStruct ? "struct" : declaration.isActor ? "actor" : "final class") \(declaration.name): \(conformances) {"]
 			// A function-typed parameter is stored, so it escapes.
 			let parameters = (declaration.properties.map { "\($0.label): \(GraphFuzzerSpelling.escapingType(of: $0.type))" } + declaration.defaultValuedParameters.map(\.declaration)).joined(separator: ", ")
 			// The initializer is no wider, once its type caps it, than the narrowest type it names, so that the fixture
@@ -11970,12 +12087,13 @@ enum GraphFuzzerGenerator {
 			let storedParameters = storesEveryParameter ? declaration.defaultValuedParameters.filter(\.isStored) : []
 			if let guardedMockParameter = declaration.guardedMockParameter {
 				lines += guardedMockParameter.bodyLines(ofTypeNamed: declaration.name)
-			} else if declaration.properties.isEmpty, storedParameters.isEmpty {
-				lines.append("\t\(initializerAccess.modifier)init(\(parameters)) {}")
+			} else if declaration.properties.isEmpty, storedParameters.isEmpty, superInitialization.isEmpty {
+				lines.append("\t\(memberGlobalActor)\(initializerAccess.modifier)init(\(parameters)) {}")
 			} else {
-				lines.append("\t\(initializerAccess.modifier)init(\(parameters)) {")
+				lines.append("\t\(memberGlobalActor)\(initializerAccess.modifier)init(\(parameters)) {")
 				lines += declaration.properties.map { "\t\tself.\($0.label) = \($0.label)" }
 				lines += storedParameters.map { "\t\tself.\($0.name) = \($0.name)" }
+				lines += superInitialization
 				lines.append("\t}")
 				lines.append("")
 				lines += declaration.properties.map { "\t\($0.attribute) let \($0.label): \($0.type)" }
@@ -11988,7 +12106,7 @@ enum GraphFuzzerGenerator {
 				lines += [
 					"",
 					"\t#if DEBUG",
-					"\t\(initializerAccess.modifier)static func \(handWrittenMockName)(\(parameters)) -> \(declaration.name) {",
+					"\t\(memberGlobalActor)\(initializerAccess.modifier)static func \(handWrittenMockName)(\(parameters)) -> \(declaration.name) {",
 					"\t\t\(declaration.name)(\(arguments.joined(separator: ", ")))",
 					"\t}",
 					"\t#endif",
@@ -19576,7 +19694,11 @@ enum GraphFuzzerOracle {
 			let fileModules = runs.fixture.modules ?? Array(repeating: .seamModule, count: runs.fixture.swiftFileContent.count)
 			// The hand-written calls `C` of each seam's readable initializer compile with the generated code; the outcomes the
 			// other oracles compare hold none.
-			let generatedFilesWithCalls = GraphFuzzerBuilderSurface.addingBuilderCalls(to: runs.generatedFiles, seamTypeAccess: runs.fixture.seamTypeAccess, modules: Set(runs.fixture.modules ?? []))
+			// The preview of `addingMainActorBuilderPassedFromPreview`'s draw calls the generated mocks, so it compiles with them.
+			let generatedFilesWithCalls = GraphFuzzerMainActorPreview.addingPreview(
+				to: GraphFuzzerBuilderSurface.addingBuilderCalls(to: runs.generatedFiles, seamTypeAccess: runs.fixture.seamTypeAccess, modules: Set(runs.fixture.modules ?? [])),
+				of: runs.fixture,
+			)
 			// A type a module's generated code declares once for the module at file scope, such as the plain form of the
 			// places a mock's cycles enter (`__safeDI_Place`), carries no graph's prefix, so two such graphs in one
 			// invocation would declare it twice: the graph compiles in an invocation of its own.
@@ -19975,5 +20097,39 @@ enum GraphFuzzerHostedHomes {
 			separated[name] = compacted.joined(separator: "\n")
 		}
 		return (separated, homesByModule.mapValues { $0.sorted() })
+	}
+}
+
+/// The preview a person writes for the mocks of the base corpus's draw of a main-actor builder
+/// (`addingMainActorBuilderPassedFromPreview`): a `@MainActor` function that passes each mock a closure for
+/// `MainLoader`'s builder that touches `MainPainter`'s main-actor state and builds the loader with its hand-written mock or
+/// its initializer. It calls the generated mocks, so it compiles beside the generated code, never with the fixture alone.
+enum GraphFuzzerMainActorPreview {
+	/// `generatedFiles` with the preview, in a file named after the graph's prefix, where `fixture` holds the draw in one
+	/// module and the tool generated code for it; `generatedFiles` unchanged otherwise.
+	static func addingPreview(to generatedFiles: [String: String], of fixture: GraphFuzzerFixture) -> [String: String] {
+		let prefix = fixture.typeNamePrefix
+		guard fixture.modules == nil,
+		      generatedFiles.keys.contains(where: { $0.hasPrefix("\(prefix)MainLibrary+") }),
+		      let loaderFile = fixture.swiftFileContent.first(where: { $0.contains("final class \(prefix)MainLoader:") })
+		else { return generatedFiles }
+		let secondName = fixture.swiftFileContent.contains { $0.contains("final class \(prefix)MainScreen:") } ? "\(prefix)MainScreen" : "\(prefix)MainShelf"
+		let build = loaderFile.contains("static func mock(") ? "\(prefix)MainLoader.mock()" : "\(prefix)MainLoader()"
+		let closure = "{\n\t\t\t_ = painter.paint()\n\t\t\treturn \(build)\n\t\t}"
+		var withPreview = generatedFiles
+		withPreview["\(prefix)MainPreview.swift"] = [
+			"#if DEBUG",
+			"@MainActor",
+			"func \(prefix)mainPreview() -> (\(prefix)MainLibrary, \(secondName)) {",
+			"\tlet painter = \(prefix)MainPainter()",
+			"\treturn (",
+			"\t\t\(prefix)MainLibrary.mock(safeDIOverrides: .init(mainLoader: \(closure))),",
+			"\t\t\(secondName).mock(safeDIOverrides: .init(mainLoader: \(closure))),",
+			"\t)",
+			"}",
+			"#endif",
+			"",
+		].joined(separator: "\n")
+		return withPreview
 	}
 }
