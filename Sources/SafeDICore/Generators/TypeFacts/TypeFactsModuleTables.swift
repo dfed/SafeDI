@@ -106,7 +106,8 @@ struct TypeFactsModuleTables: Sendable {
 			}
 			formsRead.append(read)
 			var provided = [Int32]()
-			for form in CycleParameter.forms(providedBy: property).sorted() {
+			// In `Property`'s order (label, then the type's spelling), each form spelled once rather than at each comparison.
+			for (form, _, _) in CycleParameter.forms(providedBy: property).map({ ($0, $0.label, $0.typeDescription.asSource) }).sorted(by: { ($0.1, $0.2) < ($1.1, $1.2) }) {
 				provided.append(properties.id(ofValue: form, hashed: &hashed))
 			}
 			formsProvided.append(provided)

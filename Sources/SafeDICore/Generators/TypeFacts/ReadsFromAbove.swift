@@ -309,37 +309,50 @@ public enum BitColumnSpaceObservation {
 }
 
 /// One row being gathered: a word per 64 columns, allocated once for every row a fold gathers, and the words a bit was set
-/// in, so emptying it costs what it held, never its width.
+/// in, so emptying it costs what it held, never its width. A row of 64 columns or fewer, as every row of a small world is,
+/// is held in one word of its own, which allocates nothing: a world builds a few dozen row sets, each with its accumulators.
 private struct RowAccumulator {
 	init(columnCount: Int) {
-		words = [UInt64](repeating: 0, count: (columnCount + 63) / 64)
+		let wordCount = (columnCount + 63) / 64
+		words = wordCount > 1 ? [UInt64](repeating: 0, count: wordCount) : []
 	}
 
 	func bits(ofWord word: Int32) -> UInt64 {
-		words[Int(word)]
+		words.isEmpty ? onlyWord : words[Int(word)]
 	}
 
 	/// Sets `bits` in `word`, and returns whether any was not set.
 	mutating func add(_ bits: UInt64, toWord word: Int32) -> Bool {
-		let current = words[Int(word)]
+		let current = self.bits(ofWord: word)
 		guard bits & ~current != 0 else {
 			return false
 		}
-		if current == 0 {
-			touchedWords.append(word)
+		if words.isEmpty {
+			onlyWord = current | bits
+		} else {
+			if current == 0 {
+				touchedWords.append(word)
+			}
+			words[Int(word)] = current | bits
 		}
-		words[Int(word)] = current | bits
 		return true
 	}
 
 	/// Hands each word that has a bit set to `body` in increasing order, then empties the accumulator.
 	mutating func drain(_ body: (_ word: Int32, _ bits: UInt64) -> Void) {
-		touchedWords.sort()
-		for word in touchedWords {
-			body(word, words[Int(word)])
-			words[Int(word)] = 0
+		if words.isEmpty {
+			if onlyWord != 0 {
+				body(0, onlyWord)
+				onlyWord = 0
+			}
+		} else {
+			touchedWords.sort()
+			for word in touchedWords {
+				body(word, words[Int(word)])
+				words[Int(word)] = 0
+			}
+			touchedWords.removeAll(keepingCapacity: true)
 		}
-		touchedWords.removeAll(keepingCapacity: true)
 	}
 
 	/// Sets the words of `row` of `rows`, for a mask.
@@ -347,7 +360,10 @@ private struct RowAccumulator {
 		rows.add(row: row, to: &self)
 	}
 
+	/// The words of a row wider than one word; empty for a row of one word, which `onlyWord` holds.
 	private var words: [UInt64]
+	/// The row's one word, where it has no more.
+	private var onlyWord: UInt64 = 0
 	private var touchedWords = [Int32]()
 }
 
