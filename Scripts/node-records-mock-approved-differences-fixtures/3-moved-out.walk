@@ -1,0 +1,59 @@
+#if DEBUG
+extension S4442_ActorHost {
+    /// Overrides for the mock dependency tree.
+    struct SafeDIOverrides {
+        init(
+            actorStore: S4442_ActorStore.SafeDIMockConfiguration = .init(),
+            actorOther: (() -> S4442_ActorOther)? = nil
+        ) {
+            __safeDI_storage = __safeDI_Storage(
+                actorStore: actorStore,
+                actorOther: actorOther
+            )
+        }
+
+        var actorStore: S4442_ActorStore.SafeDIMockConfiguration { __safeDI_storage.actorStore }
+        var actorOther: (() -> S4442_ActorOther)? { __safeDI_storage.actorOther }
+
+        private let __safeDI_storage: __safeDI_Storage
+
+        private final class __safeDI_Storage {
+            init(
+                actorStore: S4442_ActorStore.SafeDIMockConfiguration,
+                actorOther: (() -> S4442_ActorOther)?
+            ) {
+                self.actorStore = actorStore
+                self.actorOther = actorOther
+            }
+
+            let actorStore: S4442_ActorStore.SafeDIMockConfiguration
+            let actorOther: (() -> S4442_ActorOther)?
+        }
+    }
+
+    static func mock(
+        safeDIOverrides: SafeDIOverrides = .init()
+    ) -> S4442_ActorHost {
+        func __safeDI_actorChild() -> S4442_ActorChild {
+            if let safeDIBuilder = __safeDI_actorWorker__overrides.actorHelper.actorChild { safeDIBuilder(actorToken) } else { S4442_ActorChild(actorToken: actorToken) }
+        }
+        func __safeDI_actorHelper() -> S4442_ActorHelper {
+            let actorChild = LazilyInstantiated<S4442_ActorChild>(__safeDI_actorChild)
+            return if let safeDIBuilder = __safeDI_actorWorker__overrides.actorHelper.safeDIBuilder { safeDIBuilder(actorChild) } else { S4442_ActorHelper(actorChild: actorChild) }
+        }
+        func __safeDI_actorStore() -> S4442_ActorStore {
+            let __safeDI_actorWorker__overrides = safeDIOverrides.actorStore.actorWorker
+            let actorWorker: S4442_ActorWorker = __safeDI_actorWorker()
+            return if let safeDIBuilder = safeDIOverrides.actorStore.safeDIBuilder { safeDIBuilder(actorWorker) } else { S4442_ActorStore(actorWorker: actorWorker) }
+        }
+        func __safeDI_actorWorker() -> S4442_ActorWorker {
+            let actorToken = if let safeDIBuilder = __safeDI_actorWorker__overrides.actorToken { safeDIBuilder() } else { S4442_ActorToken() }
+            let actorHelper: S4442_ActorHelper = __safeDI_actorHelper()
+            return if let safeDIBuilder = __safeDI_actorWorker__overrides.safeDIBuilder { safeDIBuilder(actorToken, actorHelper) } else { S4442_ActorWorker(actorToken: actorToken, actorHelper: actorHelper) }
+        }
+        let actorStore: S4442_ActorStore = __safeDI_actorStore()
+        let actorOther = if let safeDIBuilder = safeDIOverrides.actorOther { safeDIBuilder() } else { S4442_ActorOther() }
+        return S4442_ActorHost(actorStore: actorStore, actorOther: actorOther)
+    }
+}
+#endif

@@ -18,6 +18,9 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+import SwiftParser
+import SwiftSyntax
+
 /// Stage D1's core walk: the mock of a root whose tree it lowers, from the root's finished generator and its children in
 /// generation order. The walk writes each node's statements as it reaches the node and keeps no tree of nodes, and it
 /// recurses through `async` functions, whose frames the task allocates, so a tree as deep as the module has types neither
@@ -190,8 +193,15 @@ extension ScopeGenerator {
 			overridesFields: inlineOrdered(nodes, property: \.property).compactMap(\.overridesField),
 			configurations: walk.configurationRecords,
 		)
+		if publicMockRoot != nil {
+			// The members are in inline order: the build's order without a child that holds a place starting after its
+			// siblings (`inlineOrdered(_:property:)`).
+			surface.publicOverridesMembers = inlineOrdered(nodes, property: \.property).compactMap(MockLowering.PublicConstructionRecord.ChildMember.init(of:))
+		}
+		// What the laid-out statements' functions enter places with, where the module declares the places' types once.
+		var moduleEnteredPlacesUse: MockEnteredPlacesUse?
 		// Where a test observes node records, an internal mock that binds nothing but its nodes has the statements that build
-		// them laid out from the records of its world (`nodeRecordsMockStatements(of:worldRoot:mockRootHoles:bindsOnlyNodesBesideNames:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:)`).
+		// them laid out from the records of its world (`nodeRecordsMockStatements(of:worldRoot:worldBuiltWhole:mockRootHoles:bindsOnlyNodesBesideNames:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:publicMockCallParts:declaresEnteredPlacesInModule:)`).
 		if let worldRoot {
 			// `mock()`'s parameters and the overrides it binds before the nodes are the declarations the nodes' reads resolve
 			// to, as a seam's parameters are for its root's body, each by its label: one named apart, or an uncovered
@@ -239,13 +249,40 @@ extension ScopeGenerator {
 					)
 				}
 			}
+			// A place inside a fill of a call of another module's public mock is bound from its builder by the type in the fill
+			// that instantiates it, outside every `@Sendable` function, as the walk binds it (`FillPlaceBindings`). Where the mock
+			// also takes a flat parameter for the property, which its own tree reads outside its fills, the place has no binding,
+			// so that no node outside a fill binds it from the builder.
+			let flatParameterProperties = Set(signature.uncoveredRootParameters.map(\.property))
+			for builder in signature.seamMockBuilders {
+				let builderProperty = Property(label: builder.internalName, typeDescription: builder.parameterType.strippingEscaping)
+				for place in builder.fillPlaces where !place.isInsideSendableFunction && placeBuilderBindings[place.dependency.property] == nil && !flatParameterProperties.contains(place.dependency.property) {
+					placeBuilderBindings[place.dependency.property] = MockPlaceBuilderBinding(
+						dependency: place.dependency.property,
+						property: place.dependency.property,
+						builder: builderProperty,
+						text: SendableAutoclosureParameter(name: place.dependency.property.label, localName: builder.internalName, valueType: place.dependency.property.typeDescription).binding,
+					)
+					// The builder is a parameter of `mock()`, which the fill that binds the place captures.
+					if !outerDeclarations.contains(builderProperty) {
+						outerDeclarations.append(builderProperty)
+					}
+				}
+			}
 			outerDeclarations += rootPlaces.compactMap { placeBuilderBindings[$0]?.property }
 			outerDeclarations += overridesBoundBeforeNodes.map { Property(label: $0.name, typeDescription: $0.typeDescription) }
-			// The override of a property instantiated only if available that nothing fulfills is bound before the nodes where
-			// records lay them out, as a root left unbuilt binds it (`MockLowering.outerDeclarations(of:)`): the walk binds it
-			// in the type that declares the property, among the lines the laid-out statements take the place of.
+			// The override of a property instantiated only if available that nothing fulfills is an ordinary read from above
+			// in the records, so `mock()` binds it before its nodes too, where the walk has the type that declares the
+			// property read `mock()`'s overrides. A public mock takes no override of one: it takes a builder.
 			let unavailableDependencyOverrides = signature.onlyIfAvailableOverrides.filter { signature.unavailableDependencyOverrideNames[$0.receivedProperty] != nil }
 			outerDeclarations += unavailableDependencyOverrides.map { Property(label: $0.name, typeDescription: $0.typeDescription) }
+			// A public mock's root takes each child it promotes as an optional parameter, which the child reads first
+			// (`NodeRecords.publicMockPromotedAlternative(named:of:)`).
+			if publicMockRoot != nil {
+				outerDeclarations += walk.promotedProperties.sorted().map { property in
+					Property(label: walk.promotedParameterNames[property] ?? property.label, typeDescription: .optional(property.typeDescription))
+				}
+			}
 			// The mocked type's own receives bound again follow, then each lazy wrapper `mock()` makes of an instance it takes,
 			// under the name it binds it by.
 			let declarationsAfterReceivesBoundAgain = signature.lazilyInstantiatedBindings.map { Property(label: $0.name, typeDescription: $0.boundType) }
@@ -260,28 +297,28 @@ extension ScopeGenerator {
 				placeBuilderBindings: placeBuilderBindings,
 				wrapperBindingNames: signature.lazilyInstantiatedBindingNamesByLabelAndType,
 				loopMembersBoundNowhere: Set(mockLoweringLoopMembersReadOnlyInsideTheirLoop.compactMap { propertiesToGenerate[$0].property }),
-				filledCallBuilders: Dictionary(
-					signature.seamMockBuilders.filter { !$0.filledCallBuilders.isEmpty }.map { (MockFilledCallBuilder.Family(holeType: $0.family.holeType, isSendable: $0.family.isSendable), MockFilledCallBuilder(name: $0.internalName, isOptional: $0.isOptional)) },
-					uniquingKeysWith: { first, _ in first },
-				),
+				filledCallBuilders: signature.filledCallBuildersByFamily,
 				receivesPassedNil: worldRoot.receivesPassedNil,
+				publicMock: publicMockRoot.map { publicMockRoot in
+					PublicMockRootNames(
+						configurationTypeNameByType: publicMockRoot.context.configurationTypeNameByType,
+						promotedProperties: walk.promotedProperties,
+						promotedParameterNames: walk.promotedParameterNames,
+					)
+				},
 			)
 			// A public mock whose tree holds places is built with builders, whose holes its calls' fills read the levels of, as a
 			// seam's tree's calls do.
 			let mockRootHoles = mockBuilders.flatMap { builders in
 				builders.holes.isEmpty ? nil : SeamHoles(seamType: instantiable.concreteInstantiable, holes: builders.holes, builders: builders.builders, callRoutes: builders.callRoutes, routeMembersBySite: builders.routeMembersBySite)
 			}
-			// A public mock's root is observed, never laid out from its records: only its calls' level functions are made from
-			// them, and it is kept out of node records' reports, whose count of mock bodies laid out it is no part of yet.
-			if publicMockRoot != nil {
-				LevelFunctionRecordsObservation.observe(
-					root: instantiable.concreteInstantiable.asSource,
-					world: TypeFactsGraph(root: worldRoot.scope, forMockGeneration: true, mockRootNames: rootNames),
-					mockRootHoles: mockRootHoles,
-				)
-			} else if let layout = Self.nodeRecordsMockStatements(
+			// A public mock's root is laid out from its records wherever they make every form its world holds
+			// (`NodeRecords.publicMockRootRefusal(in:)`), and keeps the walk's body, with its holes' builders and its calls'
+			// fills, where they refuse it.
+			if let layout = Self.nodeRecordsMockStatements(
 				of: instantiable,
 				worldRoot: worldRoot.scope,
+				worldBuiltWhole: worldRoot.worldBuiltWhole,
 				mockRootHoles: mockRootHoles,
 				bindsOnlyNodesBesideNames: bindsOnlyNodesBesideNames,
 				rootBindings: rootBindings(of:),
@@ -291,27 +328,43 @@ extension ScopeGenerator {
 				levelNamesTaken: walk.rootLevelNamesTaken,
 				renamesAbove: walk.renames,
 				handWrittenMockDefaultParameters: context.handWrittenMockDefaultParameters,
+				publicMockCallParts: context.publicMockCallParts,
+				// A public mock declares its entered places itself: its body is emitted per tier.
+				declaresEnteredPlacesInModule: publicMockRoot == nil,
 			) {
 				if NodeRecordsObservation.observer != nil {
 					walked = (surface: surface, bindingLines: bindingLines, rootRenames: rootRenames)
 				}
+				NodeRecordsOracleObservation.report(.taken(root: instantiable.concreteInstantiable.asSource, path: .mockWalk, exemption: nil))
 				surface = layout.surface
+				moduleEnteredPlacesUse = layout.moduleEnteredPlacesUse
 				rootRenames = layout.bindings.renames
 				let statements = layout.statements
 				// The builders' and the overrides' bindings, and the mocked type's own receives bound again, stay before the nodes
 				// that read them.
-				let linesBoundBesideLaidOutNodes: [String] = signature.lazilyInstantiatedBindingLines(indent: bodyIndent) + layout.bindings.receiverBindingLines
-				let laidOutLines: [String] = statements.isEmpty ? [] : [statements]
 				let unavailableDependencyOverrideLines = unavailableDependencyOverrides.map { override in
 					"\(bodyIndent)let \(override.name): \(override.typeDescription.asSource) = \(ReservedName.mockOverridesParameterName).\(override.name)"
 				}
+				let linesBoundBesideLaidOutNodes: [String] = signature.lazilyInstantiatedBindingLines(indent: bodyIndent) + layout.bindings.receiverBindingLines
+				let laidOutLines: [String] = statements.isEmpty ? [] : [statements]
 				bindingLines = Array(bindingLines.prefix(bindingsBeforeNodes)) + unavailableDependencyOverrideLines + linesBoundBesideLaidOutNodes + laidOutLines
 			}
 		}
 		// A public mock's tiers, overrides and guard (`MockLowering+PublicMocks.swift`).
 		if let publicMockRoot {
 			// A public mock's parameters named apart and its values passed `nil`, as the internal mock's.
-			return publicMockWithTree(of: instantiable, plan: publicMockRoot.plan, publicMockContext: publicMockRoot.context, signature: signature, nodes: nodes, bindingLines: bindingLines, rootRenames: rootRenames, unavailableProperties: unavailableOptionalProperties, instancesReadByValue: rootInstancesReadByValue, configurations: walk.configurationRecords, context: context)
+			let result = Self.publicMock(of: instantiable, plan: publicMockRoot.plan, publicMockContext: publicMockRoot.context, signature: signature, surface: surface, bindingLines: bindingLines, rootRenames: rootRenames, unavailableProperties: unavailableOptionalProperties, instancesReadByValue: rootInstancesReadByValue, context: context)
+			// Where a test observes node records, the whole public mock laid out from them is compared with the walk's, as an
+			// internal mock's is below: without it no text of a public mock laid out from records reaches the approved
+			// differences, and the root's report counts only its places' records.
+			if let walked {
+				DependencyTreeGenerator.reportMockTextDifferences(
+					of: instantiable.concreteInstantiable.asSource,
+					walked: Self.publicMock(of: instantiable, plan: publicMockRoot.plan, publicMockContext: publicMockRoot.context, signature: signature, surface: walked.surface, bindingLines: walked.bindingLines, rootRenames: walked.rootRenames, unavailableProperties: unavailableOptionalProperties, instancesReadByValue: rootInstancesReadByValue, context: context).code,
+					laidOut: result.code,
+				)
+			}
+			return result
 		} else {
 			let code = Self.mockWithTree(of: instantiable, signature: signature, surface: surface, bindingLines: bindingLines, builders: builders, rootRenames: rootRenames, unavailableProperties: unavailableOptionalProperties, instancesReadByValue: rootInstancesReadByValue, context: context)
 			// Where a test observes node records, the whole mock laid out from them is compared with the walk's.
@@ -319,17 +372,33 @@ extension ScopeGenerator {
 				DependencyTreeGenerator.reportMockTextDifferences(
 					of: instantiable.concreteInstantiable.asSource,
 					walked: Self.mockWithTree(of: instantiable, signature: signature, surface: walked.surface, bindingLines: walked.bindingLines, builders: builders, rootRenames: walked.rootRenames, unavailableProperties: unavailableOptionalProperties, instancesReadByValue: rootInstancesReadByValue, context: context),
-					laidOut: code,
+					laidOut: Self.codeDeclaringEnteredPlacesInMock(code, use: moduleEnteredPlacesUse),
 				)
 			}
-			return MockLowering.Result(code: code, configurations: surface.configurations)
+			return MockLowering.Result(code: code, configurations: surface.configurations, moduleEnteredPlacesUse: moduleEnteredPlacesUse)
 		}
+	}
+
+	/// `code` with the plain form of the entered places' types, which the module declares once for every root, declared in
+	/// `mock()` again where they stood before, just before the value with none entered, so the whole-text comparison with
+	/// the walk reads the text the approved differences rewrite (entry 20). Made only where a test observes node records,
+	/// once per mock root.
+	static func codeDeclaringEnteredPlacesInMock(_ code: String, use: MockEnteredPlacesUse?) -> String {
+		guard let use else { return code }
+		let declaration = MockEnteredSlot.mockEnteredPlacesDeclaration(form: .plain, entersNearest: use.entersNearest, passes: use.passes, leavesOut: use.leavesOut, slotCount: use.slotCount)
+		guard let enteredLine = declaration.last, let range = code.range(of: "\n\(TypeKeyBody.rootStatementIndentation)\(enteredLine)\n") else { return code }
+		var withDeclaration = String(code[..<range.lowerBound])
+		for line in declaration.dropLast() {
+			withDeclaration.append("\n\(TypeKeyBody.rootStatementIndentation)\(line)")
+		}
+		withDeclaration.append(contentsOf: code[range.lowerBound...])
+		return withDeclaration
 	}
 
 	/// The mock of `instantiable` whose tree's top-level nodes are `nodes`, in generation order, bound by `bindingLines`:
 	/// its `SafeDIOverrides` where a node has an override, its members in the inline order of `inlineOrderedNodes`, and `mock()`, which takes `signature`'s parameters, the builders
 	/// `builders` (each label and declaration, in label order, listed among the flat received parameters) and the overrides, binds each node and returns the type built from them.
-	static func mockWithTree(of instantiable: Instantiable, signature: MockLowering.RootSignature, surface: MockLowering.RootSurface, bindingLines: [String], builders: [(label: String, declaration: String)], rootRenames: [String: [TypeDescription: String]], unavailableProperties: Set<Property>, instancesReadByValue: Set<Property>, context: MockContext) -> String {
+	static func mockWithTree(of instantiable: Instantiable, signature: MockLowering.RootSignature, surface: MockLowering.RootSurface, bindingLines: [String], builders: [(label: String, declaration: String)], rootRenames: [String: [TypeDescription: String]], unavailableProperties: Set<Property>, instancesReadByValue: Set<Property>, context: MockContext, returnsFromBindingLines: Bool = false) -> String {
 		let indent = standardIndent
 		let bodyIndent = "\(indent)\(indent)"
 		let typeName = instantiable.concreteInstantiable.asSource
@@ -360,6 +429,12 @@ extension ScopeGenerator {
 		// The type the mocked type's hand-written mock returns.
 		lines.append("\(indent)) -> \(MockLowering.rootReturnType(of: instantiable)) {")
 		lines.append(contentsOf: bindingLines)
+		// A `mock()` that is one call of its type's home returns what that call builds (`MockHomes.ownHomeCall(of:fields:indent:)`).
+		guard !returnsFromBindingLines else {
+			lines.append("\(indent)}")
+			lines.append("}")
+			return MockLowering.joinedLines(Self.wrappingInMockCondition(lines, context: context))
+		}
 		// The mocked type built with its hand-written mock where it has one.
 		let argumentList = MockLowering.rootConstructionInitializer(of: instantiable).map { initializer in
 			MockLowering.rootArgumentList(of: initializer, given: instantiable.dependencies, renames: rootRenames, passingNilTo: unavailableProperties, readingInstancesOf: instancesReadByValue)
@@ -368,11 +443,13 @@ extension ScopeGenerator {
 		lines.append("\(bodyIndent)return \(construction)")
 		lines.append("\(indent)}")
 		lines.append("}")
-		if let mockConditionalCompilation = context.mockConditionalCompilation {
-			lines.insert("#if \(mockConditionalCompilation)", at: 0)
-			lines.append("#endif")
-		}
-		return MockLowering.joinedLines(lines)
+		return MockLowering.joinedLines(Self.wrappingInMockCondition(lines, context: context))
+	}
+
+	/// `lines` inside the mock's conditional compilation where it has one.
+	private static func wrappingInMockCondition(_ lines: [String], context: MockContext) -> [String] {
+		guard let mockConditionalCompilation = context.mockConditionalCompilation else { return lines }
+		return ["#if \(mockConditionalCompilation)"] + lines + ["#endif"]
 	}
 
 	/// The mock's `SafeDIOverrides`: the member that configures each node, in generation order.
@@ -1581,7 +1658,7 @@ extension MockLowering {
 
 		/// The type of the closure that overrides how the node is built, handed the values its initializer takes.
 		var builderClosureType: String {
-			"(\(builderParameterTypes)) -> \(property.typeDescription.asInstantiatedTypeSpelledAsDeclared.asSource)"
+			"\(BuilderParameters.attributesPrefix(MockBuilderIsolation.attributes(of: instantiable)))(\(builderParameterTypes)) -> \(property.typeDescription.asInstantiatedTypeSpelledAsDeclared.asSource)"
 		}
 
 		/// The types of the values the node's override is handed, joined: one per argument its construction is passed, which
@@ -2084,6 +2161,19 @@ extension MockLowering {
 			arguments = (usesMockInitializer ? instantiable.mockInitializer : instantiable.initializer)?.arguments ?? []
 			dependencies = instantiable.dependencies
 			sendsArguments = instantiable.declarationType == .actorType && !usesMockInitializer
+			isolation = MockBuilderIsolation.attributes(of: instantiable)
+		}
+
+		/// The closure type of a builder handed these parameters and returning `returnType`: spelled with the type's
+		/// `mockAttributes`, as its `mock()` is, so that a closure a caller writes for it is isolated as the type's own
+		/// construction is, `@Sendable` or not.
+		func closureType(returning returnType: String) -> String {
+			"\(Self.attributesPrefix(isolation))(\(spelled)) -> \(returnType)"
+		}
+
+		/// `attributes`, a type's `mockAttributes`, followed by a space, or nothing where it spells none.
+		static func attributesPrefix(_ attributes: String) -> String {
+			attributes.isEmpty ? "" : "\(attributes) "
 		}
 
 		/// The parameters' types, spelled as the closure's parameter list.
@@ -2103,6 +2193,8 @@ extension MockLowering {
 		/// lets a closure send only a parameter declared `sending`, so an override written as `{ worker in Store(worker: worker) }`
 		/// compiles only so. Each value the mock hands it is a local nothing else holds.
 		private let sendsArguments: Bool
+		/// The type's `mockAttributes`, which the builder's closure type spells.
+		private let isolation: String
 	}
 }
 
@@ -2117,5 +2209,152 @@ extension MockLowering {
 			bindingNamesPassedByName[dependency.property.label] = name
 		}
 		return bindingNamesPassedByName
+	}
+}
+
+/// The attributes a builder closure type of a mock spells, so that a closure a caller writes for the builder, such as a
+/// preview's, runs in the isolation the user spelled: the built type's `mockAttributes`, where either
+/// - every generated function in the module that calls the builder spells those attributes too, or
+/// - the construction the builder replaces, the initializer, `instantiate(…)` or hand-written mock a mock calls where no
+///   builder is given, spells them too: every place that calls the builder calls that construction synchronously where
+///   it is `nil`, so a builder isolated as the construction is callable wherever the construction is. Of the attributes
+///   only those are spelled that both the initializer and the hand-written mock spell, where the type has both, since
+///   the type's one configuration serves every place that builds it.
+/// None otherwise, as before. A closure a caller passes in has no generated caller, so it never counts against this.
+/// SafeDI reads isolation from `mockAttributes` and the attributes a construction spells only, never from a type's
+/// declaration, a superclass or a protocol: a caller isolated only by inheritance counts as spelling nothing.
+///
+/// The functions that call a type's builder are the `mock()` of each mock root whose tree builds the type, which spells
+/// the root's `mockAttributes`, and the local functions inside it, which take its isolation, except a `@Sendable`
+/// function, which is `nonisolated`, and a public mock's or a seam's construction functions, which spell their
+/// construction's attributes. So every generated caller spells the type's `mockAttributes` where every mock root of the
+/// module that reaches it through `@Instantiated` dependencies spells them, and no `Sendable` wrapper, public mock or seam
+/// reaches it. Reaching is read from the module's declarations, which reach at least what any tree builds: a type some
+/// declaration reaches but no tree builds can lose its attributes, never gain wrong ones.
+///
+/// Only an attribute a closure type takes is spelled: none with arguments, such as `@available(…)`, and none of the
+/// declaration attributes `declarationOnlyAttributes` lists.
+enum MockBuilderIsolation {
+	/// The attributes each builder closure type of a concrete type spells, for the module whose mocks are being generated
+	/// (`builderAttributes(among:additionalMocksToGenerate:)`), holding only types whose
+	/// builders spell some; empty outside mock generation.
+	@TaskLocal static var builderAttributesByType = [TypeDescription: String]()
+
+	/// The attributes a builder closure type of `instantiable`'s type spells. Most types spell no `mockAttributes`, so
+	/// those read nothing more.
+	static func attributes(of instantiable: Instantiable) -> String {
+		guard !instantiable.mockAttributes.isEmpty else { return "" }
+		return builderAttributesByType[instantiable.concreteInstantiable] ?? ""
+	}
+
+	/// The attributes of `attributes`, a `mockAttributes` as the user spelled it, that a closure type can spell, each as
+	/// written and in their order: read from its syntax, those without an argument clause whose name
+	/// `declarationOnlyAttributes` does not list.
+	static func closureAttributes(of attributes: String) -> [String] {
+		guard !attributes.isEmpty else { return [] }
+		return attributeSyntaxes(of: attributes)
+			.filter { $0.arguments == nil && !declarationOnlyAttributes.contains($0.attributeName.trimmedDescription) }
+			.map(\.trimmedDescription)
+	}
+
+	/// The attributes `attributes` spells, read as the attributes of a declaration, which a declaration's spelled
+	/// attributes and modifiers (`Initializer.spelledAttributes`) and a `mockAttributes` both are.
+	static func attributeSyntaxes(of attributes: String) -> [AttributeSyntax] {
+		Parser.parse(source: "\(attributes) func declaration() {}").statements
+			.compactMap { $0.item.as(FunctionDeclSyntax.self) }
+			.flatMap(\.attributes)
+			.compactMap { $0.as(AttributeSyntax.self) }
+	}
+
+	/// The compiler's attributes without arguments that a declaration takes and a closure type does not.
+	static let declarationOnlyAttributes: Set<String> = ["discardableResult", "inlinable", "usableFromInline", "objc", "nonobjc", "preconcurrency", "_disfavoredOverload", "warn_unqualified_access", "_spi", "backDeployed", "available"]
+
+	/// The attributes the builders of the module's types spell, by concrete type, for the types whose builders spell some:
+	/// all of a type's closure attributes where every generated caller spells them, else those that each of its
+	/// constructions spells too, its initializer or `instantiate(…)` and its hand-written mock, since the type's one
+	/// configuration serves every place that builds it, whichever construction that place calls. `instantiables` is the
+	/// module's by the types they fulfill; each declaration is read from its entry for its own concrete type, which only it
+	/// fulfills, since a second declaration fulfilling a type is rejected before mocks are generated, so no other entry's
+	/// declaration stands for it. The mock roots are the types that generate a mock, other modules' too, which can only
+	/// leave a builder plain, and those `additionalMocksToGenerate` names.
+	///
+	/// Linear in what the mock roots reach, times the few distinct attribute spellings of the mock roots, and it walks
+	/// nothing where no declaration spells a closure attribute in its `mockAttributes`, or every one that does has
+	/// constructions that spell them all. `stepCount` counts each type the walks take up and each edge they follow, so a
+	/// test can check that the pass grows no faster than the graph.
+	static func builderAttributes(among instantiables: [TypeDescription: Instantiable], additionalMocksToGenerate: Set<String>) -> (builderAttributesByType: [TypeDescription: String], stepCount: Int) {
+		var closureAttributesByType = [TypeDescription: [String]]()
+		for (type, instantiable) in instantiables where !instantiable.mockAttributes.isEmpty && type == instantiable.concreteInstantiable {
+			let attributes = closureAttributes(of: instantiable.mockAttributes)
+			if !attributes.isEmpty {
+				closureAttributesByType[type] = attributes
+			}
+		}
+		var builderAttributesByType = [TypeDescription: String]()
+		// The types whose constructions do not spell every attribute, which only their generated callers can isolate.
+		var typesAwaitingCallers = [TypeDescription: String]()
+		for (type, attributes) in closureAttributesByType {
+			let instantiable = instantiables[type]
+			let spelledByEach = [instantiable?.initializer, instantiable?.mockInitializer]
+				.compactMap { $0.map { Set(attributeSyntaxes(of: $0.spelledAttributes ?? "").map(\.trimmedDescription)) } }
+			let spelledByConstructions = spelledByEach.isEmpty ? [] : attributes.filter { attribute in spelledByEach.allSatisfy { $0.contains(attribute) } }
+			if !spelledByConstructions.isEmpty {
+				builderAttributesByType[type] = spelledByConstructions.joined(separator: " ")
+			}
+			if spelledByConstructions != attributes {
+				typesAwaitingCallers[type] = attributes.joined(separator: " ")
+			}
+		}
+		guard !typesAwaitingCallers.isEmpty else { return (builderAttributesByType, 0) }
+		var stepCount = 0
+
+		// Each reached type's `@Instantiated` children, with whether a `Sendable` wrapper builds the child, read once.
+		var childrenByType = [TypeDescription: [(type: TypeDescription, isSendable: Bool)]]()
+		func children(of type: TypeDescription) -> [(type: TypeDescription, isSendable: Bool)] {
+			if let children = childrenByType[type] {
+				return children
+			} else {
+				let children = (instantiables[type]?.dependencies ?? []).compactMap { dependency -> (type: TypeDescription, isSendable: Bool)? in
+					guard case .instantiated = dependency.source, let child = instantiables[dependency.asInstantiatedType] else { return nil }
+					return (type: child.concreteInstantiable, isSendable: dependency.property.propertyType.isSendable)
+				}
+				childrenByType[type] = children
+				return children
+			}
+		}
+		// The attributes of the mock roots that reach each type, each spelling carried down once per type.
+		var callerAttributesByType = [TypeDescription: Set<String>]()
+		var reached = [(type: TypeDescription, attributes: String)]()
+		for (type, instantiable) in instantiables where type == instantiable.concreteInstantiable {
+			if instantiable.generatesMock || additionalMocksToGenerate.contains(type.asSource) {
+				reached.append((type: type, attributes: closureAttributes(of: instantiable.mockAttributes).joined(separator: " ")))
+			}
+		}
+		while let (type, attributes) = reached.popLast() {
+			stepCount += 1
+			guard callerAttributesByType[type, default: []].insert(attributes).inserted else { continue }
+			reached += children(of: type).map { (type: $0.type, attributes: attributes) }
+		}
+		// What a `Sendable` wrapper, a public mock or a seam reaches among the reached types, whose generated callers do
+		// not take the mock roots' isolation.
+		var excluded = Set<TypeDescription>()
+		var pending = [TypeDescription]()
+		for type in callerAttributesByType.keys {
+			if let instantiable = instantiables[type], instantiable.generateMock == .public || instantiable.generatesDependencyTree {
+				pending.append(type)
+			}
+			for child in children(of: type) where child.isSendable {
+				pending.append(child.type)
+			}
+		}
+		while let type = pending.popLast() {
+			stepCount += 1
+			guard excluded.insert(type).inserted else { continue }
+			pending += children(of: type).map(\.type)
+		}
+		for (type, attributes) in typesAwaitingCallers where !excluded.contains(type) && callerAttributesByType[type] == [attributes] {
+			builderAttributesByType[type] = attributes
+		}
+		return (builderAttributesByType, stepCount)
 	}
 }

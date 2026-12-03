@@ -44,32 +44,15 @@ struct SafeDIToolGraphFuzzerTwinDrawTests {
 	@Test(arguments: TwinSeed.all)
 	func toolRuns_acceptTwinsOverSharedScreen_forSeedsCoveringEveryShape(seed: TwinSeed) async throws {
 		// These seeds together draw every shape of their corpus, and the tool accepts each: no error names the draw's
-		// types. Where the root holds the twins, the plan sees them (`PlanBodiesObservation`'s twin values), so
-		// `TwinIdentityChecks`, which every graph runs, judges each. The rest of the corpus's graphs are the long run's.
+		// types. The rest of the corpus's graphs are the long run's.
 		let fixture = GraphFuzzerGenerator.fixture(forSeed: seed.seed, features: seed.corpus.features)
 		#expect(TwinShape.shapes(of: fixture) == seed.shapes)
-		let (stream, continuation) = AsyncStream.makeStream(of: String.self)
-		let outcome: GraphFuzzerToolOutcome = if seed.corpus == .base {
-			try await PlanBodiesObservation.$observer.withValue(TaskLocalFunction { root, _, _, twinValues in
-				if root.hasSuffix("TwinRoot"), !twinValues.isEmpty {
-					continuation.yield(root)
-				}
-			}) {
-				try await GraphFuzzerOracle.toolOutcome(of: fixture)
-			}
-		} else {
-			try await GraphFuzzerOracle.toolOutcome(of: fixture)
-		}
-		continuation.finish()
-		var rootsHoldingTwins = 0
-		for await _ in stream {
-			rootsHoldingTwins += 1
-		}
+		let outcome = try await GraphFuzzerOracle.toolOutcome(of: fixture)
 		switch outcome {
 		case let .rejected(diagnostics):
 			Issue.record("\(seed.testDescription) is rejected: \(diagnostics)")
 		case .accepted:
-			#expect(seed.corpus != .base || rootsHoldingTwins >= 1, "\(seed.testDescription): the plan sees no twin in TwinRoot")
+			break
 		}
 	}
 

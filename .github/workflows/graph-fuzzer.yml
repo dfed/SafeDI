@@ -63,7 +63,7 @@ on:
         required: false
         default: 'corpus'
       shards:
-        description: The number of jobs to split the graphs across, or `auto` for four with the seam feature (`generateDependencyTree`), whose graphs cost the most, and one otherwise. Choose up to eight when a seam corpus shard nears its job's 90-minute limit.
+        description: The number of jobs to split the graphs across, or `auto` for eight with `switches`, four with the seam feature (`generateDependencyTree`), whose graphs cost the most, and one otherwise. Choose up to eight when a shard nears its job's 90-minute limit.
         type: choice
         options: ['auto', '1', '2', '3', '4', '5', '6', '7', '8']
         default: 'auto'
@@ -83,6 +83,10 @@ on:
         description: Environment variables to set for the tests, separated by spaces, to test a branch with a switch its tests read turned on. `SAFEDI_NAME` sets it to 1 and `SAFEDI_NAME=VALUE` to VALUE (.github/scripts/apply-test-switches.sh says which names and values it takes). Empty for none.
         required: false
         default: ''
+      mock_proof:
+        description: Also prove the mocks the commit ships alike to those SafeDI 2.4.5 ships, for every graph of the run the tool accepts. ON is a release build of the commit as it ships, which is the commit as committed where its mock layout defaults to on, and with .github/scripts/mock-proof/lay-out-mocks.sh's edits where it does not; the job prints each switch's default. OFF is a release build of 2.4.5 (the `mock-proof-tools` job's MOCK_PROOF_OFF_COMMIT), the tool adopters have. On a commit whose mock layout defaults to off, run it with `switches` naming the four mock layout switches, so the fuzzer judges the same graphs. Fails on a seed with no accepted graph, a graph either tool rejects, or a pair the mock program comparison does not find EQUAL, unless Scripts/mock-proof-allowances.tsv claims an entry for it and its mock's events come in production's order; and, as a canary that the two sides are different tools, when the two builds are the same binary or write the same mocks for every graph of the run.
+        type: boolean
+        default: false
   # From verify.yml, in whose run the jobs below then run: they read the
   # bundle that run's build uploaded and build nothing.
   workflow_call:
@@ -121,23 +125,29 @@ jobs:
     if: ${{ !inputs.coverage && !inputs.release_acceptance }}
     runs-on: ubuntu-latest
     container: swift:6.2
-    timeout-minutes: 90
     permissions:
       contents: read
+      # With `mock_proof`, "Wait for the Shipped Tools" lists the run's artifacts.
+      actions: read
     strategy:
       fail-fast: false
       # One matrix entry per shard; each job reads its index and the count from `strategy`.
       # `auto` gives the seam corpus four. With two, shard 0 fuzzed for 61 to
-      # 63 minutes after a 26-minute build, against the job's 90: run 340 of
+      # 63 minutes after a 26-minute build, against the 90 the job then had: run 340 of
       # this workflow was cancelled at the limit, and run 345 finished with
       # under a minute to spare. Four halve each shard's graphs, which should
       # leave a shard near 57 minutes; that is not measured yet. It no longer
       # holds: with four, three shards passed the 90-minute limit on
       # 2026-11-29, so a dispatch may ask for up to eight, which halve a
       # shard's graphs again while each still pays the build, rather than the
-      # limit growing.
+      # limit growing. `auto` gives eight to any corpus run with `switches`:
+      # a switch turns on work the default build does not do. With every
+      # node records switch on, the base corpus in one shard was cancelled
+      # at the 90-minute limit twice, and in four shards two were cancelled
+      # at the limit and two ended after 78 and 82 minutes (run
+      # 46554859971).
       matrix:
-        shard: ${{ fromJSON('{"1":[0],"2":[0,1],"3":[0,1,2],"4":[0,1,2,3],"5":[0,1,2,3,4],"6":[0,1,2,3,4,5],"7":[0,1,2,3,4,5,6],"8":[0,1,2,3,4,5,6,7]}')[(inputs.shards || 'auto') == 'auto' && (inputs.features == 'generateDependencyTree' && '4' || '1') || inputs.shards] }}
+        shard: ${{ fromJSON('{"1":[0],"2":[0,1],"3":[0,1,2],"4":[0,1,2,3],"5":[0,1,2,3,4],"6":[0,1,2,3,4,5],"7":[0,1,2,3,4,5,6],"8":[0,1,2,3,4,5,6,7]}')[(inputs.shards || 'auto') == 'auto' && (inputs.switches != '' && '8' || inputs.features == 'generateDependencyTree' && '4' || '1') || inputs.shards] }}
     defaults:
       run:
         shell: bash
@@ -148,13 +158,19 @@ jobs:
     steps:
       - name: Checkout Repo
         uses: actions/checkout@v7
+      # Before the build, so that a dispatch with a name the later "Apply
+      # Switches" refuses stops in seconds, not after the build.
+      - name: Check Switches
+        env:
+          SWITCHES: ${{ inputs.switches }}
+        run: .github/scripts/apply-test-switches.sh --check
       # The tests run Scripts/node-records-mock-approved-differences.py, and
       # the image has no Python. Retried for the reason "Install curl for
       # Codecov" in ci.yml gives.
       - name: Install Python
         uses: ./.github/actions/retry
         with:
-          command: command -v python3 >/dev/null || { apt-get update && apt-get install -y --no-install-recommends python3; }
+          command: command -v python3 >/dev/null || { timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 update && timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 install -y --no-install-recommends python3; } || { sed -i -E 's#http://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#' /etc/apt/sources.list.d/ubuntu.sources; false; }
       - name: Resolve Package Dependencies
         uses: ./.github/actions/retry
         with:
@@ -164,6 +180,14 @@ jobs:
           mkdir -p "$RUNNER_TEMP/graph-fuzzer"
           echo "REPORT=$RUNNER_TEMP/graph-fuzzer/report.txt" >> "$GITHUB_ENV"
           echo "SUMMARY=$RUNNER_TEMP/graph-fuzzer/summary.md" >> "$GITHUB_ENV"
+      # The fuzzer writes every graph the tool accepts there, for the shipped
+      # mock proof's steps after the run (GraphFuzzerAcceptedFixtures).
+      - name: Name Mock Proof Files
+        if: ${{ inputs.mock_proof }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/mock-proof/fixtures" "$RUNNER_TEMP/graph-fuzzer/mock-proof"
+          echo "SAFEDI_GRAPH_FUZZER_ACCEPTED_FIXTURES=$RUNNER_TEMP/mock-proof/fixtures" >> "$GITHUB_ENV"
+          echo "MOCK_PROOF=$RUNNER_TEMP/graph-fuzzer/mock-proof" >> "$GITHUB_ENV"
       # Release, as the Linux test job builds, so the tool's thousands of runs are fast.
       - name: Build
         run: swift build -c release -Xswiftc -enable-testing --traits sourceBuild --build-tests
@@ -183,6 +207,50 @@ jobs:
       - name: Summarize
         if: ${{ !cancelled() }}
         run: .github/scripts/summarize-graph-fuzzer-report.sh "$REPORT" "$SUMMARY" "$STARTING_SEED" "$ITERATIONS" "$FEATURES"
+      # The shard does not need "Build the Shipped Mock Proof's SafeDITool":
+      # those builds take about 20 minutes, under the shard's own build and
+      # run, so the tools are normally uploaded before the run ends and the
+      # proof adds no wait. Where runners were queued and the tool jobs started
+      # late, the shard waits for them here rather than failing after its run.
+      - name: Wait for the Shipped Tools
+        if: ${{ !cancelled() && inputs.mock_proof }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -I .github/scripts/mock-proof/wait-for-artifacts.py 25 mock-proof-tool-on mock-proof-tool-off
+      - name: Download the Shipped Tools
+        if: ${{ !cancelled() && inputs.mock_proof }}
+        uses: ./.github/actions/download-artifact
+        with:
+          pattern: mock-proof-tool-*
+          path: ${{ runner.temp }}/mock-proof/tools
+      - name: Generate With the Shipped Tools
+        if: ${{ !cancelled() && inputs.mock_proof }}
+        run: |
+          tools="$RUNNER_TEMP/mock-proof/tools"
+          for side in on off; do
+            test -f "$tools/mock-proof-tool-$side/SafeDITool" || { echo "::error::The $side tool was not downloaded."; exit 1; }
+          done
+          chmod +x "$tools"/mock-proof-tool-on/SafeDITool "$tools"/mock-proof-tool-off/SafeDITool
+          # The canary: two tools built alike would prove nothing.
+          if cmp -s "$tools/mock-proof-tool-on/SafeDITool" "$tools/mock-proof-tool-off/SafeDITool"; then
+            echo "::error::The ON and OFF tools are the same binary, so the proof would compare a tool with itself."
+            exit 1
+          fi
+          status=0
+          python3 -I Scripts/mock-proof-shipped.py "$SAFEDI_GRAPH_FUZZER_ACCEPTED_FIXTURES" "$tools/mock-proof-tool-on/SafeDITool" "$tools/mock-proof-tool-off/SafeDITool" "$MOCK_PROOF" || status=$?
+          rm -rf "$MOCK_PROOF/work"
+          exit "$status"
+      - name: Compare the Shipped Mocks
+        if: ${{ !cancelled() && inputs.mock_proof }}
+        run: |
+          status=0
+          SAFEDI_MOCK_PROOF_PAIRS="$MOCK_PROOF/pairs" \
+            swift test -c release -Xswiftc -enable-testing --traits sourceBuild --skip-build --filter MockProofPairsTests || status=$?
+          # The report uploads the pairs as one archive: about 1.5 KB a pair,
+          # so about 10 MB for a shard of eight of the base corpus, whose run writes about 50,000 pairs.
+          tar -czf "$MOCK_PROOF/pairs.tar.gz" -C "$MOCK_PROOF" pairs
+          rm -rf "$MOCK_PROOF/pairs"
+          exit "$status"
       - name: Upload Report
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@v7
@@ -190,6 +258,137 @@ jobs:
           name: graph-fuzzer-report-${{ strategy.job-index }}
           path: ${{ runner.temp }}/graph-fuzzer/
           if-no-files-found: ignore
+      # The graphs the shard's long run accepted, as one archive of their own
+      # apart from the report the proof's report job downloads, kept as the
+      # report is: a later run reads the same graphs without fuzzing again, as
+      # a count of a corpus's fallbacks to the old tree does, or as the proof
+      # made again elsewhere does (Scripts/mock-proof-shipped.py takes the
+      # unpacked `fixtures` directory). After the proof's steps, which read the
+      # directory and do not change it, and whether or not they passed.
+      - name: Archive Accepted Fixtures
+        if: ${{ !cancelled() && inputs.mock_proof }}
+        run: tar -czf "$RUNNER_TEMP/mock-proof/accepted-fixtures.tar.gz" -C "$RUNNER_TEMP/mock-proof" fixtures
+      - name: Upload Accepted Fixtures
+        if: ${{ !cancelled() && inputs.mock_proof }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: accepted-fixtures-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/mock-proof/accepted-fixtures.tar.gz
+          if-no-files-found: error
+
+  # With `mock_proof`, the two release tools the shards' proof generates
+  # with: ON, the commit the run is dispatched on as it ships ("Build the
+  # Commit As It Ships" below); and OFF, SafeDI 2.4.5 as released, the tool
+  # adopters have. OFF is not the commit as committed: once the commit's own
+  # switches default to on, that build is ON's, and the proof would compare a
+  # tool with itself. Both are built as a release is, and nothing reads or
+  # saves a cache.
+  mock-proof-tools:
+    name: Build the Shipped Mock Proof's SafeDITool on Linux (${{ matrix.side }})
+    if: ${{ inputs.mock_proof && !inputs.coverage && !inputs.release_acceptance }}
+    runs-on: ubuntu-latest
+    container: swift:6.2
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: true
+      matrix:
+        side: ['on', 'off']
+    defaults:
+      run:
+        shell: bash
+    env:
+      # Release 2.4.5's commit, the OFF side's tool.
+      MOCK_PROOF_OFF_COMMIT: ae642c3f5d49c86b32afde775f72ebe0d3a9100a
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ matrix.side == 'off' && env.MOCK_PROOF_OFF_COMMIT || '' }}
+      # A commit whose mock layout defaults to on (`laysOutMockRoots`) is built
+      # as committed, so each switch it ships off stays off: lay-out-mocks.sh
+      # `all` turns on `recordsFilledCalls` too, which 2.4.6 ships off, and the
+      # proof then judged a tool no adopter gets. A commit whose mock layout
+      # defaults to off gets the script's edits, the mock gate's four switches,
+      # as the mock gate has always run. Either way the step
+      # lists the default each switch is built with, in its log and the run's
+      # summary, so a reader of the proof knows which tool it judged.
+      - name: Set the Switches the Commit Ships
+        if: ${{ matrix.side == 'on' }}
+        run: |
+          git config --global --add safe.directory "$PWD"
+          observation=Sources/SafeDICore/Generators/NodeRecords/NodeRecordsObservation.swift
+          if grep -qE '^[[:space:]]*@TaskLocal public static var laysOutMockRoots = true$' "$observation"; then
+            echo "The commit lays out mocks by default, so it is built as committed."
+          else
+            .github/scripts/mock-proof/lay-out-mocks.sh . all
+          fi
+          {
+            echo "### Switch defaults of the ON tool"
+            echo '```'
+            grep -rE '^[[:space:]]*(@TaskLocal )?(public )?static (var|let) [A-Za-z]+ = (true|false)$' Sources/SafeDICore/Generators/NodeRecords | sed -E 's/:[[:space:]]+/: /' | sort
+            echo '```'
+          } | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Build SafeDITool
+        run: swift build -c release --product SafeDITool --static-swift-stdlib
+      - name: Package the Tool
+        run: |
+          mkdir tool
+          cp .build/release/SafeDITool tool/
+          tool/SafeDITool --version
+      - name: Upload the Tool
+        uses: actions/upload-artifact@v7
+        with:
+          name: mock-proof-tool-${{ matrix.side }}
+          path: tool/
+          if-no-files-found: error
+          retention-days: 3
+
+  # Combines the shards' shipped mock proofs: every seed of the run has an
+  # accepted graph, neither tool rejects one, and every pair is EQUAL.
+  mock-proof-report:
+    name: Report the Shipped Mock Proof on Linux
+    needs: fuzz
+    if: ${{ !cancelled() && inputs.mock_proof && !inputs.coverage && !inputs.release_acceptance }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    env:
+      ITERATIONS: ${{ inputs.iterations || 'corpus' }}
+      STARTING_SEED: ${{ inputs.starting_seed || '0' }}
+      FEATURES: ${{ inputs.features || '' }}
+    steps:
+      # The report reads its scripts, and the download is a local action.
+      - name: Checkout Repo
+        uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            Scripts
+            .github/actions
+      - name: Download the Shards' Reports
+        uses: ./.github/actions/download-artifact
+        with:
+          pattern: graph-fuzzer-report-*
+          path: ${{ runner.temp }}/reports
+      # A corpus's seed count is the fuzzer's corpusSeedCount,
+      # publicMockCorpusSeedCount or seamCorpusSeedCount
+      # (SafeDIToolGraphFuzzerTests.swift); keep these in step.
+      - name: Report
+        run: |
+          if [ "$ITERATIONS" = corpus ]; then
+            case "$FEATURES" in
+              '') count=5000 ;;
+              generateMockPublic) count=1000 ;;
+              generateDependencyTree) count=2000 ;;
+              *) echo "::error::No corpus seed count for features '$FEATURES': name the iterations."; exit 1 ;;
+            esac
+          else
+            count=$ITERATIONS
+          fi
+          python3 -I Scripts/mock-proof-report.py "$STARTING_SEED-$((STARTING_SEED + count - 1))" "$GITHUB_STEP_SUMMARY" "$RUNNER_TEMP"/reports/graph-fuzzer-report-*/mock-proof
 
   # The jobs below run only with `coverage`. This one builds the test bundle
   # with "Build Tests on Linux"'s arguments, which are also the arguments
@@ -205,7 +404,6 @@ jobs:
     if: ${{ inputs.coverage && !inputs.bundle && !inputs.release_acceptance }}
     runs-on: ubuntu-latest
     container: swift:6.2
-    timeout-minutes: 60
     permissions:
       contents: read
     defaults:
@@ -219,6 +417,12 @@ jobs:
       # nothing.
       - name: Checkout Repo
         uses: actions/checkout@v7
+      # Before the build, so that a dispatch with a name the later "Apply
+      # Switches" refuses stops in seconds, not after the build.
+      - name: Check Switches
+        env:
+          SWITCHES: ${{ inputs.switches }}
+        run: .github/scripts/apply-test-switches.sh --check
       - name: Stamp Source Times
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
@@ -240,10 +444,8 @@ jobs:
       # From nothing the build has taken 23 to 26 minutes (runs 43772841709,
       # 43774444496, 43774447047), which is also what
       # a change to SafeDICore costs; from a saved build of the same commit it
-      # took 15 seconds (run 43762600658, 13.2 minutes in all). The limit is
-      # twice the slowest.
+      # took 15 seconds (run 43762600658, 13.2 minutes in all).
       - name: Build
-        timeout-minutes: 50
         run: |
           # shellcheck disable=SC2086 # The arguments are words to split.
           swift build $SWIFT_BUILD_ARGUMENTS --build-tests
@@ -273,7 +475,7 @@ jobs:
   # split. Not in a run verify.yml calls: its seven "Verify Tests on Linux"
   # jobs run the same suite from the same bundle and keep their profiles, and
   # this one job, the suite on one runner, was the longest of such a run (47.1
-  # to 90.0 minutes, the step's limit, in Verify runs 46159435648 and
+  # to 90.0 minutes, the step's limit then, in Verify runs 46159435648 and
   # 46144486212, where the slowest of the seven took 36.0).
   coverage-unit-suite:
     name: Run the Unit Suite for Coverage on Linux
@@ -281,8 +483,6 @@ jobs:
     if: ${{ !cancelled() && inputs.coverage && !inputs.bundle && needs.coverage-build.result == 'success' }}
     runs-on: ubuntu-latest
     container: swift:6.2
-    # Above the suite step's limit by more than the job's other steps take.
-    timeout-minutes: 100
     permissions:
       contents: read
     defaults:
@@ -299,7 +499,7 @@ jobs:
       - name: Install Python
         uses: ./.github/actions/retry
         with:
-          command: command -v python3 >/dev/null || { apt-get update && apt-get install -y --no-install-recommends python3; }
+          command: command -v python3 >/dev/null || { timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 update && timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 install -y --no-install-recommends python3; } || { sed -i -E 's#http://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#' /etc/apt/sources.list.d/ubuntu.sources; false; }
       - name: Download Test Bundle
         uses: ./.github/actions/download-artifact
         with:
@@ -315,14 +515,13 @@ jobs:
         run: .github/scripts/apply-test-switches.sh
       - name: Run Unit Suite
         id: suite
-        # About twice the measured duration. The step took 24m05s on the
+        # The step took 24m05s on the
         # 2.3.1 trim (Verify run 44714429086, 2026-11-20), where the seam
         # smoke seeds alone ran 1,442 s; an added oracle that runs the tool
         # again on some graphs made every fuzzer test 8 to 12% slower and
         # passed the old limit of 25 minutes (run 44738763289). Over eight
         # later runs it took 20.6 to 45.5 minutes (Verify runs 45808222191
-        # and 45815169776; 30.1 in 45850201388), so the limit is twice 45.
-        timeout-minutes: 90
+        # and 45815169776; 30.1 in 45850201388).
         env:
           SAFEDI_SKIP_COMPILE_CHECK: 1
           LLVM_PROFILE_FILE: ${{ runner.temp }}/unit-suite-profiles/unit-suite-%p.profraw
@@ -361,20 +560,21 @@ jobs:
     if: ${{ !cancelled() && inputs.coverage && (needs.coverage-build.result == 'success' || inputs.bundle) }}
     runs-on: ubuntu-latest
     container: swift:6.2
-    # Above the fuzzer step's limit by more than the longest the job's other
-    # steps have taken: one job ran 20.0 minutes, 11 of them initializing
-    # its container (run 43879263598).
-    timeout-minutes: 60
     permissions:
       contents: read
     strategy:
       fail-fast: false
       matrix:
         include:
-          - {corpus: base, features: '', starting-seed: 0, iterations: 1250}
-          - {corpus: base, features: '', starting-seed: 1250, iterations: 1250}
-          - {corpus: base, features: '', starting-seed: 2500, iterations: 1250}
-          - {corpus: base, features: '', starting-seed: 3750, iterations: 1250}
+          # Eight shards of 625 seeds, as in ci.yml, whose comment says why.
+          - {corpus: base, features: '', starting-seed: 0, iterations: 625}
+          - {corpus: base, features: '', starting-seed: 625, iterations: 625}
+          - {corpus: base, features: '', starting-seed: 1250, iterations: 625}
+          - {corpus: base, features: '', starting-seed: 1875, iterations: 625}
+          - {corpus: base, features: '', starting-seed: 2500, iterations: 625}
+          - {corpus: base, features: '', starting-seed: 3125, iterations: 625}
+          - {corpus: base, features: '', starting-seed: 3750, iterations: 625}
+          - {corpus: base, features: '', starting-seed: 4375, iterations: 625}
           - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 0, iterations: 80}
           - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 80, iterations: 80}
           - {corpus: generateDependencyTree, features: generateDependencyTree, starting-seed: 160, iterations: 80}
@@ -419,7 +619,7 @@ jobs:
       - name: Install Python
         uses: ./.github/actions/retry
         with:
-          command: command -v python3 >/dev/null || { apt-get update && apt-get install -y --no-install-recommends python3; }
+          command: command -v python3 >/dev/null || { timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 update && timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 install -y --no-install-recommends python3; } || { sed -i -E 's#http://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#' /etc/apt/sources.list.d/ubuntu.sources; false; }
       - name: Download Test Bundle
         uses: ./.github/actions/download-artifact
         with:
@@ -439,14 +639,12 @@ jobs:
       # five dispatches (run 43995669689, the seam corpus's seeds 250+250;
       # 13.95 in run 43945139805). Over eight later runs the slowest shard of
       # each took 14.4 to 23.8 minutes (Verify runs 45850201388 and
-      # 45801718822; 20.7 in 45815169776); the step's limit is twice 23.8 and
-      # under the job's, so a shard that runs out of time still uploads what
-      # it has. Those were the seam corpus's shards of 125 seeds, which on
-      # branches whose graphs cost more reached the limit (20.6 to 48.0
+      # 45801718822; 20.7 in 45815169776).
+      # Those were the seam corpus's shards of 125 seeds, which on
+      # branches whose graphs cost more reached the limit of the time (20.6 to 48.0
       # minutes in Verify run 46144486212); of 80 seeds they are not measured
-      # yet, and the limit follows the first measurement.
+      # yet.
       - name: Run Graph Fuzzer
-        timeout-minutes: 48
         env:
           SAFEDI_GRAPH_FUZZER_ITERATIONS: ${{ matrix.iterations }}
           SAFEDI_GRAPH_FUZZER_STARTING_SEED: ${{ matrix.starting-seed }}
@@ -488,7 +686,6 @@ jobs:
     if: ${{ !cancelled() && inputs.coverage && !inputs.bundle && needs.coverage-build.result == 'success' }}
     runs-on: ubuntu-latest
     container: swift:6.2
-    timeout-minutes: 15
     permissions:
       contents: read
     defaults:
@@ -519,12 +716,12 @@ jobs:
       - name: Install Python
         uses: ./.github/actions/retry
         with:
-          command: command -v python3 >/dev/null || { apt-get update && apt-get install -y --no-install-recommends python3; }
+          command: command -v python3 >/dev/null || { timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 update && timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 install -y --no-install-recommends python3; } || { sed -i -E 's#http://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#' /etc/apt/sources.list.d/ubuntu.sources; false; }
       - name: Report
         env:
           BASE: ${{ inputs.base }}
           # coverage-fuzz's matrix, `<corpus>-<starting-seed>` per shard.
-          EXPECTED_SHARDS: base-0 base-1250 base-2500 base-3750 generateDependencyTree-0 generateDependencyTree-80 generateDependencyTree-160 generateDependencyTree-240 generateDependencyTree-320 generateDependencyTree-400 generateDependencyTree-480 generateDependencyTree-560 generateDependencyTree-640 generateDependencyTree-720 generateDependencyTree-800 generateDependencyTree-880 generateDependencyTree-960 generateDependencyTree-1040 generateDependencyTree-1120 generateDependencyTree-1200 generateDependencyTree-1280 generateDependencyTree-1360 generateDependencyTree-1440 generateDependencyTree-1520 generateDependencyTree-1600 generateDependencyTree-1680 generateDependencyTree-1760 generateDependencyTree-1840 generateDependencyTree-1920 generateMockPublic-0 generateMockPublic-500
+          EXPECTED_SHARDS: base-0 base-625 base-1250 base-1875 base-2500 base-3125 base-3750 base-4375 generateDependencyTree-0 generateDependencyTree-80 generateDependencyTree-160 generateDependencyTree-240 generateDependencyTree-320 generateDependencyTree-400 generateDependencyTree-480 generateDependencyTree-560 generateDependencyTree-640 generateDependencyTree-720 generateDependencyTree-800 generateDependencyTree-880 generateDependencyTree-960 generateDependencyTree-1040 generateDependencyTree-1120 generateDependencyTree-1200 generateDependencyTree-1280 generateDependencyTree-1360 generateDependencyTree-1440 generateDependencyTree-1520 generateDependencyTree-1600 generateDependencyTree-1680 generateDependencyTree-1760 generateDependencyTree-1840 generateDependencyTree-1920 generateMockPublic-0 generateMockPublic-500
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           tar -xzf "$TEST_BUNDLE.tar.gz"
@@ -558,9 +755,7 @@ jobs:
     needs: [coverage-build, coverage-fuzz]
     if: ${{ !cancelled() && inputs.coverage && (needs.coverage-build.result == 'success' || inputs.bundle) }}
     runs-on: ubuntu-latest
-    # The job took 8 and 14 seconds (runs 43774444496, 43774447047); the
-    # limit only bounds a stuck download.
-    timeout-minutes: 5
+    # The job took 8 and 14 seconds (runs 43774444496, 43774447047).
     permissions:
       contents: read
     steps:

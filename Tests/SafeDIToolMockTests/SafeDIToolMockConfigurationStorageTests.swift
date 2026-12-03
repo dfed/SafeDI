@@ -114,11 +114,11 @@ struct SafeDIToolMockConfigurationStorageTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_child() -> Child {
-			            let grand = if let safeDIBuilder = safeDIOverrides.child.grand { safeDIBuilder() } else { Grand() }
-			            return if let safeDIBuilder = safeDIOverrides.child.safeDIBuilder { safeDIBuilder(grand, safeDIOverrides.child.capacity) } else { Child(grand: grand, capacity: safeDIOverrides.child.capacity) }
+			        func __safeDI_child(safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
+			            let grand = if let safeDIBuilder = safeDIOverrides.grand { safeDIBuilder() } else { Grand() }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(grand, safeDIOverrides.capacity) } else { Child(grand: grand, capacity: safeDIOverrides.capacity) }
 			        }
-			        let child: Child = __safeDI_child()
+			        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 			        let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { Service() }
 			        return Root(child: child, service: service)
 			    }
@@ -635,11 +635,11 @@ struct SafeDIToolMockConfigurationStorageTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_child() -> Child {
-			            let grand = if let safeDIBuilder = safeDIOverrides.child.grand { safeDIBuilder() } else { Grand() }
-			            return if let safeDIBuilder = safeDIOverrides.child.safeDIBuilder { safeDIBuilder(grand, safeDIOverrides.child.capacity) } else { Child(grand: grand, capacity: safeDIOverrides.child.capacity) }
+			        func __safeDI_child(safeDIOverrides: Child.SafeDIMockConfiguration) -> Child {
+			            let grand = if let safeDIBuilder = safeDIOverrides.grand { safeDIBuilder() } else { Grand() }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(grand, safeDIOverrides.capacity) } else { Child(grand: grand, capacity: safeDIOverrides.capacity) }
 			        }
-			        let child: Child = __safeDI_child()
+			        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 			        return Root(child: child)
 			    }
 			}
@@ -822,11 +822,11 @@ struct SafeDIToolMockConfigurationStorageTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Service {
-			        func __safeDI_child() -> Child {
-			            let grand = if let safeDIBuilder = safeDIOverrides.child.grand { safeDIBuilder() } else { Grand() }
-			            return Child.__safeDI_init(grand: grand, capacity: safeDIOverrides.child.capacity, safeDIBuilder: safeDIOverrides.child.safeDIBuilder)
+			        func __safeDI_child(safeDIOverrides: __safeDI_Child_MockConfiguration) -> Child {
+			            let grand = if let safeDIBuilder = safeDIOverrides.grand { safeDIBuilder() } else { Grand() }
+			            return Child.__safeDI_init(grand: grand, capacity: safeDIOverrides.capacity, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let child: Child = __safeDI_child()
+			        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 			        return Service(child: child)
 			    }
 			}
@@ -846,6 +846,30 @@ struct SafeDIToolMockConfigurationStorageTests: ~Copyable {
 		// per path through them, each of which captures the overrides. A configuration copied by value into each made the
 		// compiler's memory grow with the square of the paths, past 12 GB at this depth.
 		let layerCount = 6
+		// Three layers prove the shape: their walk runs the mock proof (`MockProofSizeBound`), where six, there for the
+		// compiler's memory, may skip it.
+		let (walkSizes, walkSizeContinuation) = AsyncStream.makeStream(of: Int.self)
+		_ = try await NodeRecordsChecks.$wholeMockTextObserver.withValue(TaskLocalFunction { report, _, _ in
+			if report.root == "Root", let texts = report.comparedTexts {
+				walkSizeContinuation.yield(texts.tree.utf8.count)
+			}
+		}) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: Self.chainedSeams(layerCount: 3),
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+				skipCompileVerification: true,
+			)
+		}
+		walkSizeContinuation.finish()
+		if NodeRecordsChecks.laysOutMockRoots {
+			var judgments = [MockProofSizeBound.Judgment]()
+			for await walkSize in walkSizes {
+				judgments.append(MockProofSizeBound.judgment(walkByteCount: walkSize, testName: Test.current?.name))
+			}
+			#expect(!judgments.isEmpty && judgments.allSatisfy { $0 == .runs })
+		}
+
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: Self.chainedSeams(layerCount: layerCount),
 			buildSwiftOutputDirectory: true,
@@ -853,11 +877,12 @@ struct SafeDIToolMockConfigurationStorageTests: ~Copyable {
 			verificationCompilerSettings: VerificationCompilerSettings(memoryLimitInMegabytes: Self.chainedSeamsMemoryLimitInMegabytes),
 		)
 
-		// The mock is thousands of lines long, so its count of builder functions stands in for it: one for each path from
-		// the root to a seam, four in the first layer and three times as many in each layer after it.
+		// The mock's count of builder functions stands in for its text: laid out from node records, it declares one function
+		// per seam, four in each layer. (The walk declared one for each path from the root to a seam, four in the first layer
+		// and three times as many in each layer after it.)
 		let mock = try #require(output.generatedFiles?["Root+SafeDIMock.swift"])
 		let builderFunctionCount = mock.split(separator: "\n").count { $0.trimmingCharacters(in: .whitespaces).hasPrefix("func __safeDI_screen") }
-		#expect(builderFunctionCount == (0..<layerCount).reduce(into: (count: 0, layerPathCount: 4)) { result, _ in result = (result.count + result.layerPathCount, result.layerPathCount * 3) }.count)
+		#expect(builderFunctionCount == layerCount * 4)
 	}
 
 	// MARK: Private

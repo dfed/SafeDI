@@ -791,11 +791,11 @@ struct SafeDIToolTransitiveModuleInfoTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
-			        func __safeDI_feedScreen() -> FeedScreen {
-			            let clock = if let safeDIBuilder = safeDIOverrides.feedScreen.clock { safeDIBuilder() } else { Clock() }
-			            return if let safeDIBuilder = safeDIOverrides.feedScreen.safeDIBuilder { safeDIBuilder(clock) } else { FeedScreen(clock: clock) }
+			        func __safeDI_feedScreen(safeDIOverrides: FeedScreen.SafeDIMockConfiguration) -> FeedScreen {
+			            let clock = if let safeDIBuilder = safeDIOverrides.clock { safeDIBuilder() } else { Clock() }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(clock) } else { FeedScreen(clock: clock) }
 			        }
-			        let feedScreen: FeedScreen = __safeDI_feedScreen()
+			        let feedScreen: FeedScreen = __safeDI_feedScreen(safeDIOverrides: safeDIOverrides.feedScreen)
 			        return Screen(feedScreen: feedScreen)
 			    }
 			}
@@ -1154,15 +1154,15 @@ struct SafeDIToolTransitiveModuleInfoTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_feedScreen() -> FeedScreen {
-		            func __safeDI_innerScreen() -> InnerScreen {
-		                let clock = if let safeDIBuilder = safeDIOverrides.feedScreen.innerScreen.clock { safeDIBuilder() } else { Clock() }
-		                return if let safeDIBuilder = safeDIOverrides.feedScreen.innerScreen.safeDIBuilder { safeDIBuilder(clock) } else { InnerScreen(clock: clock) }
-		            }
-		            let innerScreen: InnerScreen = __safeDI_innerScreen()
-		            return if let safeDIBuilder = safeDIOverrides.feedScreen.safeDIBuilder { safeDIBuilder(innerScreen) } else { FeedScreen(innerScreen: innerScreen) }
+		        func __safeDI_innerScreen(safeDIOverrides: InnerScreen.SafeDIMockConfiguration) -> InnerScreen {
+		            let clock = if let safeDIBuilder = safeDIOverrides.clock { safeDIBuilder() } else { Clock() }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(clock) } else { InnerScreen(clock: clock) }
 		        }
-		        let feedScreen: FeedScreen = __safeDI_feedScreen()
+		        func __safeDI_feedScreen(safeDIOverrides: FeedScreen.SafeDIMockConfiguration) -> FeedScreen {
+		            let innerScreen: InnerScreen = __safeDI_innerScreen(safeDIOverrides: safeDIOverrides.innerScreen)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(innerScreen) } else { FeedScreen(innerScreen: innerScreen) }
+		        }
+		        let feedScreen: FeedScreen = __safeDI_feedScreen(safeDIOverrides: safeDIOverrides.feedScreen)
 		        return Screen(feedScreen: feedScreen)
 		    }
 		}

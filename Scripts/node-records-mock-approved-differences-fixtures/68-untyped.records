@@ -1,0 +1,158 @@
+#if DEBUG
+extension S2514_T2 {
+    /// Overrides for the mock dependency tree.
+    struct SafeDIOverrides {
+        init(
+            t3Builder: S2514_T3.SafeDIMockConfiguration = .init(),
+            anyT3: S2514_T3.SafeDIMockConfiguration = .init()
+        ) {
+            __safeDI_storage = __safeDI_Storage(
+                t3Builder: t3Builder,
+                anyT3: anyT3
+            )
+        }
+
+        var t3Builder: S2514_T3.SafeDIMockConfiguration { __safeDI_storage.t3Builder }
+        var anyT3: S2514_T3.SafeDIMockConfiguration { __safeDI_storage.anyT3 }
+
+        private let __safeDI_storage: __safeDI_Storage
+
+        private final class __safeDI_Storage {
+            init(
+                t3Builder: S2514_T3.SafeDIMockConfiguration,
+                anyT3: S2514_T3.SafeDIMockConfiguration
+            ) {
+                self.t3Builder = t3Builder
+                self.anyT3 = anyT3
+            }
+
+            let t3Builder: S2514_T3.SafeDIMockConfiguration
+            let anyT3: S2514_T3.SafeDIMockConfiguration
+        }
+    }
+
+    static func mock(
+        safeDIOverrides: SafeDIOverrides = .init()
+    ) -> S2514_T2 {
+        final class __safeDI_Made<Configuration> {
+            init(_ make: @escaping () -> Configuration) {
+                self.make = make
+            }
+            lazy var configuration: Configuration = make()
+            let make: () -> Configuration
+        }
+        struct __safeDI_Configured<Configuration> {
+            let made: __safeDI_Made<Configuration>
+        }
+        final class __safeDI_Place {
+            let slot: Int?
+            let isNearestOfType: Bool
+            let configured: Any
+            let above: __safeDI_Place?
+            let jump: __safeDI_Place?
+            let nearestOfTypeAbove: __safeDI_Place?
+            let configuredType: ObjectIdentifier
+            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+            let depth: Int
+            let entered0: UInt64
+            init(slot: Int?, isNearestOfType: Bool, configured: Any, above: __safeDI_Place?) {
+                self.slot = slot
+                self.isNearestOfType = isNearestOfType
+                self.configured = configured
+                self.above = above
+                let depthAbove = above?.depth ?? 0
+                let near = above?.jump
+                let nearDepth = near?.depth ?? 0
+                depth = depthAbove + 1
+                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+                nearestOfTypeAbove = nearestAbove
+                configuredType = ObjectIdentifier(type(of: configured))
+                if isNearestOfType, let nearestAbove {
+                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+                    nearestOfEachTypeAbove = nearestOfEachType
+                } else {
+                    nearestOfEachTypeAbove = [:]
+                }
+                let word = slot.map { $0 >> 6 } ?? -1
+                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+            }
+            func has(_ slot: Int) -> Bool {
+                let bit: UInt64 = 1 << UInt64(slot & 63)
+                switch slot >> 6 {
+                case 0: return entered0 & bit != 0
+                default: return false
+                }
+            }
+        }
+        struct __safeDI_Entered<Configuration> {
+            init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
+                self.init(made: __safeDI_Made(configuration), top: top)
+            }
+            init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
+                self.made = made
+                self.top = top
+            }
+            let made: __safeDI_Made<Configuration>
+            var configuration: Configuration { made.configuration }
+            let top: __safeDI_Place?
+            func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
+                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+                if let candidate = place, candidate.configuredType != type {
+                    place = candidate.nearestOfEachTypeAbove[type]
+                }
+                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
+                return found.made
+            }
+            func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+                if var place = top, place.has(slot) {
+                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+                        place = next
+                    }
+                    if let found = place.configured as? __safeDI_Configured<Handed> {
+                        return .init(made: found.made, top: place)
+                    }
+                }
+                if nearestOfType, let nearest = nearest(Handed.self) {
+                    return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), above: top))
+                }
+                let made = __safeDI_Made(handed)
+                return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), above: top))
+            }
+            func enteringNearest<Handed>(_ handed: @autoclosure @escaping () -> Handed) -> __safeDI_Entered<Handed> {
+                let made = __safeDI_Made(handed)
+                return .init(made: made, top: __safeDI_Place(slot: nil, isNearestOfType: true, configured: __safeDI_Configured(made: made), above: top))
+            }
+        }
+        let __safeDI_entered = __safeDI_Entered(configuration: ())
+        func __safeDI_t3Builder(__safeDI_entered: __safeDI_Entered<S2514_T3.SafeDIMockConfiguration>) -> S2514_T3 {
+            let t4Builder = Instantiator<S2514_T4> {
+                __safeDI_t4Builder(safeDIOverrides: __safeDI_entered.configuration.t4Builder)
+            }
+            let t0Builder = Instantiator<S2514_T1> { __safeDI_t0Builder(t4Builder: t4Builder, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.t0Builder, nearestOfType: true)) }
+            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t0Builder, t4Builder) } else { S2514_T3(t0Builder: t0Builder, t4Builder: t4Builder) }
+        }
+        func __safeDI_t0Builder(t4Builder: Instantiator<S2514_T4>, __safeDI_entered: __safeDI_Entered<S2514_T1.SafeDIMockConfiguration>) -> S2514_T1 {
+            let t3Builder = Instantiator<S2514_T3> { __safeDI_t3Builder(__safeDI_entered: __safeDI_entered.entering(0, S2514_T3.SafeDIMockConfiguration(), nearestOfType: true)) }
+            let t4BuilderAlias: Instantiator<S2514_T4> = t4Builder // Declared as S2514_T1.t4BuilderAlias
+            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t3Builder, t4BuilderAlias) } else { S2514_T1(t3Builder: t3Builder, t4BuilderAlias: t4BuilderAlias) }
+        }
+        func __safeDI_t4Builder(safeDIOverrides: (() -> S2514_T4)?) -> S2514_T4 {
+            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { S2514_T4() }
+        }
+        let t3Builder = Instantiator<S2514_T3> { __safeDI_t3Builder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.t3Builder, nearestOfType: true)) }
+        func __safeDI_anyT3(__safeDI_entered: __safeDI_Entered<S2514_T3.SafeDIMockConfiguration>) -> S2514_AnyT3 {
+            let t4Builder = Instantiator<S2514_T4> {
+                __safeDI_t4Builder(safeDIOverrides: __safeDI_entered.configuration.t4Builder)
+            }
+            let t0Builder = Instantiator<S2514_T1> { __safeDI_t0Builder(t4Builder: t4Builder, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.t0Builder, nearestOfType: true)) }
+            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { S2514_AnyT3(safeDIBuilder(t0Builder, t4Builder)) } else { S2514_AnyT3(S2514_T3(t0Builder: t0Builder, t4Builder: t4Builder)) }
+        }
+        let anyT3: S2514_AnyT3 = __safeDI_anyT3(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.anyT3))
+        return S2514_T2(t3Builder: t3Builder, anyT3: anyT3)
+    }
+}
+#endif

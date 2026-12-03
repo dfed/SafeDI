@@ -19,6 +19,7 @@
 // SOFTWARE.
 
 import Foundation
+import SafeDICore
 
 // MARK: - Properties and types as a fixture spells them
 
@@ -900,6 +901,10 @@ enum GraphFuzzerMirrorSkip: String, CaseIterable, Comparable {
 	/// its chain, nothing builds: a mock binds every property its tree receives only if available, to an override, so
 	/// it creates the alias, which production does not create, and rejects the receive.
 	case requiredReceiveOfUncreatedAlias
+	/// The mocked type is one of the base corpus's draw of a main-actor builder (`addingMainActorBuilderPassedFromPreview`),
+	/// whose tree builds `MainLoader`, whose initializer only a main-actor caller may call: a mirror, a nonisolated root,
+	/// cannot build it. The preview the compile adds judges that draw.
+	case mainActorBuilderDraw
 
 	static func < (lhs: GraphFuzzerMirrorSkip, rhs: GraphFuzzerMirrorSkip) -> Bool {
 		lhs.rawValue < rhs.rawValue
@@ -1173,9 +1178,15 @@ extension GraphFuzzerMockMirrorModel {
 		for child in mockRoot.children {
 			switch child {
 			case let .instantiated(property, scopeTypeName, isErased):
-				// A promoted optional form is built as its non-optional value.
+				// A promoted optional form is built as its non-optional value. A property the mocked type fulfills by another
+				// type than it declares, without erasing it to a concrete existential (`ErasedInstantiator<(), any Api>`), names
+				// that type as the mocked type does.
+				let namesFulfillingType = mockedType.dependencies.contains { dependency in
+					guard dependency.property.label == property.label, case .instantiated(_?, false) = dependency.source else { return false }
+					return true
+				}
 				declarations.append(GraphFuzzerMockMirror.Declaration(
-					attribute: isErased ? "@Instantiated(fulfilledByType: \"\(scopeTypeName)\", erasedToConcreteExistential: true)" : "@Instantiated",
+					attribute: isErased ? "@Instantiated(fulfilledByType: \"\(scopeTypeName)\", erasedToConcreteExistential: true)" : namesFulfillingType ? "@Instantiated(fulfilledByType: \"\(scopeTypeName)\")" : "@Instantiated",
 					property: property.unwrapped,
 					builtTypeName: scopeTypeName,
 				))
@@ -1756,6 +1767,10 @@ struct GraphFuzzerValueOraclePlan {
 				modelFailures.append(disagreement)
 				continue
 			}
+			guard !["MainLibrary", "MainShelf", "MainScreen"].contains(where: { typeName == fixture.typeNamePrefix + $0 }) else {
+				skips.append((typeName, .mainActorBuilderDraw))
+				continue
+			}
 			// The mock's required parameters are handed sample values, which the mirror forwards.
 			let requiredParameters = GraphFuzzerMockOverrides.requiredParameters(mockFile)
 			let mockArguments = requiredParameters.map { parameter in samples.expression(ofType: parameter.type).map { "\(parameter.label): \($0)" } }
@@ -2324,6 +2339,12 @@ enum GraphFuzzerMockOverrides {
 struct GraphFuzzerValueOracleRun {
 	let plan: GraphFuzzerValueOraclePlan
 	let outcome: GraphFuzzerToolOutcome?
+	/// The claims of each `mock()` that calls homes, by the mocked type's spelling, that the corpus run recorded
+	/// (`MockHomeClaimsObservation`), which put its homes back for R6 (`GraphFuzzerRestoredHomes`).
+	var drawnHomeClaims: [String: MockHomeClaims] = [:]
+	/// The same claims of the value-oracle run.
+	var valueOracleHomeClaims: [String: MockHomeClaims] = [:]
+
 	/// The tool's outcome over the same fixture with every mock built by the tree, run only where mock roots are laid out
 	/// from node records (`NodeRecordsChecks.laysOutMockRoots`), or `nil`.
 	var treeOutcome: GraphFuzzerToolOutcome?
@@ -2389,9 +2410,30 @@ struct GraphFuzzerValueOracleRun {
 	/// `GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks` reads them, or not at all (R6): the oracle would judge
 	/// other code than the corpus's.
 	var drawnMockFileNamesChanged: [String] {
-		guard case let .accepted(valueOracleFiles, _) = outcome else { return [] }
-		return plan.drawnMockFiles.keys.sorted().filter { fileName in
-			valueOracleFiles[fileName].map(GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks) != plan.drawnMockFiles[fileName].map(GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks)
+		guard let (drawnMockFiles, valueOracleFiles) = filesWithHomesRestored else { return [] }
+		return drawnMockFiles.keys.sorted().filter { fileName in
+			guard let valueOracleFile = valueOracleFiles[fileName], let drawnFile = drawnMockFiles[fileName] else { return valueOracleFiles[fileName] != drawnMockFiles[fileName] }
+			let comparableValueOracleFile = GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(valueOracleFile, againstCorpusRuns: drawnFile)
+			let comparableDrawnFile = GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(drawnFile)
+			return comparableValueOracleFile != comparableDrawnFile
+				&& !GraphFuzzerMockOverrides.matchOnceBuilderFunctionsAreShapedAlike(comparableValueOracleFile, comparableDrawnFile)
+		}
+	}
+
+	/// The drawn graph's mock files, by name, that R6 passes only because they match once
+	/// `GraphFuzzerMockOverrides.matchOnceBuilderFunctionsAreShapedAlike(_:_:)` merges a type's identical homes or splits
+	/// a builder function several places share: a type the value-oracle graph builds at more or fewer places can have
+	/// more or fewer homes, which hold one construction, and a module that generates more mocks can make two places share
+	/// one builder function, which builds for each what a function of its own would, so the mocks build the same values
+	/// in the same order. The corpus pins their count, so that the allowance stays visible.
+	var drawnMockFileNamesMatchingOnlyAfterMergingHomes: [String] {
+		guard let (drawnMockFiles, valueOracleFiles) = filesWithHomesRestored else { return [] }
+		return drawnMockFiles.keys.sorted().filter { fileName in
+			guard let valueOracleFile = valueOracleFiles[fileName], let drawnFile = drawnMockFiles[fileName] else { return false }
+			let comparableValueOracleFile = GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(valueOracleFile, againstCorpusRuns: drawnFile)
+			let comparableDrawnFile = GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(drawnFile)
+			return comparableValueOracleFile != comparableDrawnFile
+				&& GraphFuzzerMockOverrides.matchOnceBuilderFunctionsAreShapedAlike(comparableValueOracleFile, comparableDrawnFile)
 		}
 	}
 
@@ -2399,12 +2441,24 @@ struct GraphFuzzerValueOracleRun {
 	/// as `GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks` reads them: the files R6's allowance passes, which the
 	/// corpus pins by count so that the allowance stays visible when a generator change widens it.
 	var drawnMockFileNamesMatchingOnlyAfterNormalization: [String] {
-		guard case let .accepted(valueOracleFiles, _) = outcome else { return [] }
-		return plan.drawnMockFiles.keys.sorted().filter { fileName in
-			guard let valueOracleFile = valueOracleFiles[fileName], let drawnFile = plan.drawnMockFiles[fileName] else { return false }
+		guard let (drawnMockFiles, valueOracleFiles) = filesWithHomesRestored else { return [] }
+		return drawnMockFiles.keys.sorted().filter { fileName in
+			guard let valueOracleFile = valueOracleFiles[fileName], let drawnFile = drawnMockFiles[fileName] else { return false }
 			return valueOracleFile != drawnFile
-				&& GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(valueOracleFile) == GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(drawnFile)
+				&& GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(valueOracleFile, againstCorpusRuns: drawnFile) == GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(drawnFile)
 		}
+	}
+
+	/// The corpus run's mock files and the value-oracle run's files, each with its homes put back as the local functions
+	/// of the `mock()`s that reach them (`GraphFuzzerRestoredHomes`), or `nil` where the tool did not accept the fixture.
+	/// Which file hosts a type's home, and whether a module writes a home at all, follow which mocks it generates, so a
+	/// root's mock can move or add a home where no drawn mock changed; each home's text is still compared, inline.
+	private var filesWithHomesRestored: (drawnMockFiles: [String: String], valueOracleFiles: [String: String])? {
+		guard case let .accepted(valueOracleFiles, _) = outcome else { return nil }
+		return (
+			GraphFuzzerRestoredHomes.restoring(plan.drawnMockFiles, claimsByType: drawnHomeClaims),
+			GraphFuzzerRestoredHomes.restoring(valueOracleFiles, claimsByType: valueOracleHomeClaims),
+		)
 	}
 }
 
@@ -2415,6 +2469,129 @@ extension GraphFuzzerMockOverrides {
 		contents.components(separatedBy: "\n#if DEBUG\n").enumerated().compactMap { index, block in
 			index > 0 && block.contains("struct SafeDIMockConfiguration") && !block.contains("static func mock(") ? nil : block
 		}.joined(separator: "\n#if DEBUG\n").trimmingCharacters(in: .whitespacesAndNewlines)
+	}
+
+	/// `valueOracleFile`, a mock file of the value-oracle run, as `comparableWithAnotherRunsMocks(_:)` reads it, and
+	/// without each type's home (an extension that declares its `__safeDI_mockBuilder`) where the corpus run's file of the
+	/// same name, `corpusFile`, declares neither that home nor that type's configuration: a home takes its type's
+	/// configuration, so a root's mock that needs the configuration where no drawn mock did can need its home too (base
+	/// corpus seed 0, `S0_Ext`). Keyed by type: a home whose configuration the corpus run also declares stays compared.
+	static func comparableWithAnotherRunsMocks(_ valueOracleFile: String, againstCorpusRuns corpusFile: String) -> String {
+		let corpusConfiguredTypes = Set(blocks(of: corpusFile).compactMap { declaresConfiguration($0) ? extendedTypeName(of: $0) : nil })
+		let corpusHomedTypes = Set(blocks(of: corpusFile).compactMap { declaresHome($0) ? extendedTypeName(of: $0) : nil })
+		let kept = blocks(of: valueOracleFile).enumerated().compactMap { index, block -> String? in
+			guard index > 0, declaresHome(block), let typeName = extendedTypeName(of: block), !corpusHomedTypes.contains(typeName), !corpusConfiguredTypes.contains(typeName) else { return block }
+			return nil
+		}
+		return comparableWithAnotherRunsMocks(kept.joined(separator: blockSeparator))
+	}
+
+	/// Whether `first` and `second`, two runs' mock files with their homes restored as local functions, are equal once
+	/// each merges a type's homes that one body declares alike: a later home whose parameters and body equal an earlier
+	/// sibling's is dropped and its calls call the earlier one. Only the homes of a type whose count of homes differs
+	/// between the two files merge, so every construction stays compared: a merged home builds what the kept one builds.
+	static func matchOnceHomesMerge(_ first: String, _ second: String) -> Bool {
+		let firstHomes = localHomes(in: first.components(separatedBy: "\n"))
+		let secondHomes = localHomes(in: second.components(separatedBy: "\n"))
+		let firstCounts = Dictionary(firstHomes.map { ($0.builtType, 1) }, uniquingKeysWith: +)
+		let secondCounts = Dictionary(secondHomes.map { ($0.builtType, 1) }, uniquingKeysWith: +)
+		let typesWhoseHomeCountChanged = Set(firstCounts.keys).union(secondCounts.keys).filter { firstCounts[$0] != secondCounts[$0] }
+		guard !typesWhoseHomeCountChanged.isEmpty else { return false }
+		return mergingHomes(of: typesWhoseHomeCountChanged, in: first) == mergingHomes(of: typesWhoseHomeCountChanged, in: second)
+	}
+
+	/// Whether `first` and `second`, two runs' mock files with their homes restored as local functions, are equal once
+	/// each merges a type's identical homes (`matchOnceHomesMerge(_:_:)`), or once each declares its builder functions in
+	/// one form whichever places share them (`GraphFuzzerRestoredHomes.splittingSharedBuilderFunctions(_:)`), then merging
+	/// homes too: every construction stays compared, each where one place builds it.
+	static func matchOnceBuilderFunctionsAreShapedAlike(_ first: String, _ second: String) -> Bool {
+		guard !matchOnceHomesMerge(first, second) else { return true }
+		let splitFirst = GraphFuzzerRestoredHomes.splittingSharedBuilderFunctions(first)
+		let splitSecond = GraphFuzzerRestoredHomes.splittingSharedBuilderFunctions(second)
+		return splitFirst == splitSecond || matchOnceHomesMerge(splitFirst, splitSecond)
+	}
+
+	/// A local function that `GraphFuzzerRestoredHomes` put back: its name, the type it returns, the indentation of its
+	/// declaration, its declaration's line range, and its text after the name.
+	private struct LocalHome {
+		let name: String
+		let builtType: String
+		let indentation: Int
+		let lines: Range<Int>
+		let signatureAndBody: [String]
+	}
+
+	private static func localHomes(in lines: [String]) -> [LocalHome] {
+		var homes = [LocalHome]()
+		for (index, line) in lines.enumerated() {
+			let indentation = line.prefix { $0 == " " || $0 == "\t" }.count
+			let declaration = line.dropFirst(indentation)
+			guard declaration.hasPrefix("func __safeDI_"), declaration.hasSuffix(" {"), let open = declaration.firstIndex(of: "("), let arrow = declaration.range(of: " -> ", options: .backwards) else { continue }
+			let closingLine = lines[(index + 1)...].firstIndex { $0.prefix { $0 == " " || $0 == "\t" }.count <= indentation } ?? lines.endIndex
+			guard closingLine < lines.endIndex, lines[closingLine].dropFirst(indentation) == "}" else { continue }
+			homes.append(LocalHome(
+				name: String(declaration[declaration.index(declaration.startIndex, offsetBy: "func ".count)..<open]),
+				builtType: String(declaration[arrow.upperBound...].dropLast(" {".count)),
+				indentation: indentation,
+				lines: index..<(closingLine + 1),
+				signatureAndBody: [String(declaration[open...])] + lines[(index + 1)...closingLine],
+			))
+		}
+		return homes
+	}
+
+	/// `contents` with each later home of one of `builtTypes` dropped where an earlier sibling (same indentation, no
+	/// shallower line between them) has the same parameters and body, and the dropped home's calls in that body renamed.
+	private static func mergingHomes(of builtTypes: Set<String>, in contents: String) -> String {
+		var lines = contents.components(separatedBy: "\n")
+		var merged = true
+		while merged {
+			merged = false
+			let homes = localHomes(in: lines).filter { builtTypes.contains($0.builtType) }
+			for (laterIndex, later) in homes.enumerated() {
+				let isSibling = { (earlier: LocalHome) in
+					earlier.indentation == later.indentation
+						&& earlier.signatureAndBody == later.signatureAndBody
+						&& !lines[earlier.lines.upperBound..<later.lines.lowerBound].contains { !$0.isEmpty && $0.prefix { $0 == " " || $0 == "\t" }.count < later.indentation }
+				}
+				guard let earlier = homes[..<laterIndex].first(where: isSibling) else { continue }
+				let bodyStart = lines[..<earlier.lines.lowerBound].lastIndex { !$0.isEmpty && $0.prefix { $0 == " " || $0 == "\t" }.count < later.indentation } ?? 0
+				let bodyEnd = lines[later.lines.upperBound...].firstIndex { !$0.isEmpty && $0.prefix { $0 == " " || $0 == "\t" }.count < later.indentation } ?? lines.endIndex
+				lines.removeSubrange(later.lines)
+				let removedCount = later.lines.count
+				// A deeper function that declares a home of the dropped one's name calls its own throughout the body that
+				// declares it.
+				let shadowedBodies = localHomes(in: lines).filter { $0.name == later.name && $0.indentation > later.indentation && (bodyStart..<(bodyEnd - removedCount)).contains($0.lines.lowerBound) }.map { shadowing in
+					let isShallower = { (line: String) in !line.isEmpty && line.prefix { $0 == " " || $0 == "\t" }.count < shadowing.indentation }
+					return (lines[..<shadowing.lines.lowerBound].lastIndex(where: isShallower) ?? 0)..<(lines[shadowing.lines.upperBound...].firstIndex(where: isShallower) ?? lines.endIndex)
+				}
+				for index in bodyStart..<(bodyEnd - removedCount) where !shadowedBodies.contains(where: { $0.contains(index) }) {
+					lines[index] = lines[index].replacingOccurrences(of: "(?<![A-Za-z0-9_])" + later.name + "\\(", with: earlier.name + "(", options: .regularExpression)
+				}
+				merged = true
+				break
+			}
+		}
+		return lines.joined(separator: "\n")
+	}
+
+	private static let blockSeparator = "\n#if DEBUG\n"
+
+	private static func blocks(of contents: String) -> [String] {
+		contents.components(separatedBy: blockSeparator)
+	}
+
+	private static func declaresConfiguration(_ block: String) -> Bool {
+		block.contains("struct SafeDIMockConfiguration") && !block.contains("static func mock(")
+	}
+
+	private static func declaresHome(_ block: String) -> Bool {
+		block.contains("static func __safeDI_mockBuilder(") && !block.contains("static func mock(") && !block.contains("struct SafeDIMockConfiguration")
+	}
+
+	private static func extendedTypeName(of block: String) -> String? {
+		guard block.hasPrefix("extension ") else { return nil }
+		return block.dropFirst("extension ".count).prefix { $0 != " " && $0 != "{" }.description
 	}
 
 	/// `contents`, a generated mock file, as the corpus run and the value-oracle run of one graph both generate it: without
@@ -2463,6 +2640,9 @@ struct GraphFuzzerValueOracleCounts: Equatable {
 	var skipCounts = [GraphFuzzerMirrorSkip: Int]()
 	var shapeCounts = [GraphFuzzerValueOracleShape: Int]()
 	var drawnMocksMatchingOnlyAfterNormalizationCount = 0
+	/// The drawn mock files R6 passes only once a type's identical homes merge
+	/// (`GraphFuzzerValueOracleRun.drawnMockFileNamesMatchingOnlyAfterMergingHomes`).
+	var drawnMocksMatchingOnlyAfterMergingHomesCount = 0
 	var mirroredPairsTakingSamplesCount = 0
 	var forwardedPropertiesSampleCount = 0
 	var overridePairCount = 0
@@ -2495,6 +2675,7 @@ struct GraphFuzzerValueOracleCounts: Equatable {
 			skipCounts[skip, default: 0] += 1
 		}
 		drawnMocksMatchingOnlyAfterNormalizationCount += valueOracle.drawnMockFileNamesMatchingOnlyAfterNormalization.count
+		drawnMocksMatchingOnlyAfterMergingHomesCount += valueOracle.drawnMockFileNamesMatchingOnlyAfterMergingHomes.count
 		guard isCompared else { return }
 		for rootTypeName in plan.rootTypeNames {
 			rootPairCount += 1
@@ -2545,6 +2726,7 @@ struct GraphFuzzerValueOracleCounts: Equatable {
 		fields += GraphFuzzerMirrorSkip.allCases.map { "skip.\($0.rawValue)=\(skipCounts[$0, default: 0])" }
 		fields += GraphFuzzerValueOracleShape.allCases.map { "shape.\($0.rawValue)=\(shapeCounts[$0, default: 0])" }
 		fields.append("drawnMocksMatchingOnlyAfterNormalization=\(drawnMocksMatchingOnlyAfterNormalizationCount)")
+		fields.append("drawnMocksMatchingOnlyAfterMergingHomes=\(drawnMocksMatchingOnlyAfterMergingHomesCount)")
 		fields.append("mirroredPairsTakingSamples=\(mirroredPairsTakingSamplesCount)")
 		fields.append("forwardedPropertiesSamples=\(forwardedPropertiesSampleCount)")
 		fields.append("overridePairs=\(overridePairCount)")

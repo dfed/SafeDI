@@ -1,0 +1,158 @@
+#if DEBUG
+extension S3224_TwinRoot {
+    /// Overrides for the mock dependency tree.
+    struct SafeDIOverrides {
+        init(
+            twinFirstBuilder: S3224_TwinFirst.SafeDIMockConfiguration = .init()
+        ) {
+            __safeDI_storage = __safeDI_Storage(
+                twinFirstBuilder: twinFirstBuilder
+            )
+        }
+
+        var twinFirstBuilder: S3224_TwinFirst.SafeDIMockConfiguration { __safeDI_storage.twinFirstBuilder }
+
+        private let __safeDI_storage: __safeDI_Storage
+
+        private final class __safeDI_Storage {
+            init(
+                twinFirstBuilder: S3224_TwinFirst.SafeDIMockConfiguration
+            ) {
+                self.twinFirstBuilder = twinFirstBuilder
+            }
+
+            let twinFirstBuilder: S3224_TwinFirst.SafeDIMockConfiguration
+        }
+    }
+
+    static func mock(
+        safeDIOverrides: SafeDIOverrides = .init()
+    ) -> S3224_TwinRoot {
+        final class __safeDI_Made<Configuration> {
+            init(_ make: @escaping () -> Configuration) {
+                self.make = make
+            }
+            lazy var configuration: Configuration = make()
+            let make: () -> Configuration
+        }
+        struct __safeDI_Configured<Configuration> {
+            let made: __safeDI_Made<Configuration>
+        }
+        final class __safeDI_Place {
+            let slot: Int?
+            let isNearestOfType: Bool
+            let configured: Any
+            let above: __safeDI_Place?
+            let jump: __safeDI_Place?
+            let nearestOfTypeAbove: __safeDI_Place?
+            let configuredType: ObjectIdentifier
+            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+            let depth: Int
+            let entered0: UInt64
+            init(slot: Int?, isNearestOfType: Bool, configured: Any, above: __safeDI_Place?) {
+                self.slot = slot
+                self.isNearestOfType = isNearestOfType
+                self.configured = configured
+                self.above = above
+                let depthAbove = above?.depth ?? 0
+                let near = above?.jump
+                let nearDepth = near?.depth ?? 0
+                depth = depthAbove + 1
+                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+                nearestOfTypeAbove = nearestAbove
+                configuredType = ObjectIdentifier(type(of: configured))
+                if isNearestOfType, let nearestAbove {
+                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+                    nearestOfEachTypeAbove = nearestOfEachType
+                } else {
+                    nearestOfEachTypeAbove = [:]
+                }
+                let word = slot.map { $0 >> 6 } ?? -1
+                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+            }
+            func has(_ slot: Int) -> Bool {
+                let bit: UInt64 = 1 << UInt64(slot & 63)
+                switch slot >> 6 {
+                case 0: return entered0 & bit != 0
+                default: return false
+                }
+            }
+        }
+        struct __safeDI_Entered<Configuration> {
+            init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
+                self.init(made: __safeDI_Made(configuration), top: top)
+            }
+            init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
+                self.made = made
+                self.top = top
+            }
+            let made: __safeDI_Made<Configuration>
+            var configuration: Configuration { made.configuration }
+            let top: __safeDI_Place?
+            func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
+                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+                if let candidate = place, candidate.configuredType != type {
+                    place = candidate.nearestOfEachTypeAbove[type]
+                }
+                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
+                return found.made
+            }
+            func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+                if var place = top, place.has(slot) {
+                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+                        place = next
+                    }
+                    if let found = place.configured as? __safeDI_Configured<Handed> {
+                        return .init(made: found.made, top: place)
+                    }
+                }
+                if nearestOfType, let nearest = nearest(Handed.self) {
+                    return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), above: top))
+                }
+                let made = __safeDI_Made(handed)
+                return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), above: top))
+            }
+        }
+        let __safeDI_entered = __safeDI_Entered(configuration: ())
+        func __safeDI_twinModel(twinTheme: LazilyInstantiated<S3224_TwinTheme>, __safeDI_entered: __safeDI_Entered<S3224_TwinModel.SafeDIMockConfiguration>) -> S3224_TwinModel {
+            let twinSecondBuilder = Instantiator<S3224_TwinSecond> { __safeDI_twinSecondBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.twinSecondBuilder)) }
+            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(twinSecondBuilder, twinTheme.instance) } else { S3224_TwinModel(twinSecondBuilder: twinSecondBuilder, twinTheme: twinTheme.instance) }
+        }
+        func __safeDI_twinSecondBuilder(__safeDI_entered: __safeDI_Entered<S3224_TwinSecond.SafeDIMockConfiguration>) -> S3224_TwinSecond {
+            let twinTheme = LazilyInstantiated<S3224_TwinTheme> {
+                __safeDI_twinTheme(safeDIOverrides: __safeDI_entered.configuration.twinTheme)
+            }
+            let twinModel = LazilyInstantiated<S3224_TwinModel> {
+                __safeDI_twinModel(twinTheme: twinTheme, __safeDI_entered: __safeDI_entered.entering(0, S3224_TwinModel.SafeDIMockConfiguration()))
+            }
+            let twinScreen: S3224_TwinScreen = __safeDI_twinScreen(twinModel: twinModel, safeDIOverrides: __safeDI_entered.configuration.twinScreen)
+            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(twinTheme, twinScreen, twinModel) } else { S3224_TwinSecond(twinTheme: twinTheme, twinScreen: twinScreen, twinModel: twinModel) }
+        }
+        func __safeDI_twinTheme(safeDIOverrides: (() -> S3224_TwinTheme)?) -> S3224_TwinTheme {
+            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { S3224_TwinTheme() }
+        }
+        func __safeDI_twinScreen(twinModel: LazilyInstantiated<S3224_TwinModel>, safeDIOverrides: S3224_TwinScreen.SafeDIMockConfiguration) -> S3224_TwinScreen {
+            let twinPanel = if let safeDIBuilder = safeDIOverrides.twinPanel { safeDIBuilder(twinModel.instance) } else { S3224_TwinPanel(twinModel: twinModel.instance) }
+            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(twinPanel, twinModel.instance) } else { S3224_TwinScreen(twinPanel: twinPanel, twinModel: twinModel.instance) }
+        }
+        func __safeDI_twinScreen_(twinModel: S3224_TwinModel, safeDIOverrides: S3224_TwinScreen.SafeDIMockConfiguration) -> S3224_TwinScreen {
+            let twinPanel = if let safeDIBuilder = safeDIOverrides.twinPanel { safeDIBuilder(twinModel) } else { S3224_TwinPanel(twinModel: twinModel) }
+            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(twinPanel, twinModel) } else { S3224_TwinScreen(twinPanel: twinPanel, twinModel: twinModel) }
+        }
+        func __safeDI_twinFirstBuilder(safeDIOverrides: S3224_TwinFirst.SafeDIMockConfiguration) -> S3224_TwinFirst {
+            let twinTheme = if let safeDIBuilder = safeDIOverrides.twinTheme { safeDIBuilder() } else { S3224_TwinTheme() }
+            let twinModel: S3224_TwinModel = __safeDI_twinModel(twinTheme: LazilyInstantiated<S3224_TwinTheme> { twinTheme }, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.twinModel))
+            let twinScreen: S3224_TwinScreen = __safeDI_twinScreen_(twinModel: twinModel, safeDIOverrides: safeDIOverrides.twinScreen)
+            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(twinTheme, twinScreen, twinModel) } else { S3224_TwinFirst(twinTheme: twinTheme, twinScreen: twinScreen, twinModel: twinModel) }
+        }
+        let twinFirstBuilder = Instantiator<S3224_TwinFirst> {
+            __safeDI_twinFirstBuilder(safeDIOverrides: safeDIOverrides.twinFirstBuilder)
+        }
+        return S3224_TwinRoot(twinFirstBuilder: twinFirstBuilder)
+    }
+}
+#endif

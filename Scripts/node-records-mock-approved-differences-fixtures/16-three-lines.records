@@ -1,0 +1,211 @@
+#if DEBUG
+extension S3704_Root0 {
+    /// Overrides for the mock dependency tree.
+    struct SafeDIOverrides {
+        init(
+            service: (() -> S3704_Service)? = nil,
+            anyT2Builder: S3704_T2.SafeDIMockConfiguration = .init(),
+            t5Builder: S3704_T5.SafeDIMockConfiguration = .init(),
+            anyT6Builder: ((ErasedInstantiator<(), S3704_AnyT2>?) -> S3704_AnyT6)? = nil,
+            t1_S3704_T1: (() -> S3704_Leaf)? = nil,
+            forwardedTupleChildBuilder: ((@escaping (Int...) -> Void, @escaping () -> Void, @escaping @Sendable (Int) -> String, (x: Int?, y: String)) -> S3704_AnyTupleChild)? = nil
+        ) {
+            __safeDI_storage = __safeDI_Storage(
+                service: service,
+                anyT2Builder: anyT2Builder,
+                t5Builder: t5Builder,
+                anyT6Builder: anyT6Builder,
+                t1_S3704_T1: t1_S3704_T1,
+                forwardedTupleChildBuilder: forwardedTupleChildBuilder
+            )
+        }
+
+        var service: (() -> S3704_Service)? { __safeDI_storage.service }
+        var anyT2Builder: S3704_T2.SafeDIMockConfiguration { __safeDI_storage.anyT2Builder }
+        var t5Builder: S3704_T5.SafeDIMockConfiguration { __safeDI_storage.t5Builder }
+        var anyT6Builder: ((ErasedInstantiator<(), S3704_AnyT2>?) -> S3704_AnyT6)? { __safeDI_storage.anyT6Builder }
+        var t1_S3704_T1: (() -> S3704_Leaf)? { __safeDI_storage.t1_S3704_T1 }
+        var forwardedTupleChildBuilder: ((@escaping (Int...) -> Void, @escaping () -> Void, @escaping @Sendable (Int) -> String, (x: Int?, y: String)) -> S3704_AnyTupleChild)? { __safeDI_storage.forwardedTupleChildBuilder }
+
+        private let __safeDI_storage: __safeDI_Storage
+
+        private final class __safeDI_Storage {
+            init(
+                service: (() -> S3704_Service)?,
+                anyT2Builder: S3704_T2.SafeDIMockConfiguration,
+                t5Builder: S3704_T5.SafeDIMockConfiguration,
+                anyT6Builder: ((ErasedInstantiator<(), S3704_AnyT2>?) -> S3704_AnyT6)?,
+                t1_S3704_T1: (() -> S3704_Leaf)?,
+                forwardedTupleChildBuilder: ((@escaping (Int...) -> Void, @escaping () -> Void, @escaping @Sendable (Int) -> String, (x: Int?, y: String)) -> S3704_AnyTupleChild)?
+            ) {
+                self.service = service
+                self.anyT2Builder = anyT2Builder
+                self.t5Builder = t5Builder
+                self.anyT6Builder = anyT6Builder
+                self.t1_S3704_T1 = t1_S3704_T1
+                self.forwardedTupleChildBuilder = forwardedTupleChildBuilder
+            }
+
+            let service: (() -> S3704_Service)?
+            let anyT2Builder: S3704_T2.SafeDIMockConfiguration
+            let t5Builder: S3704_T5.SafeDIMockConfiguration
+            let anyT6Builder: ((ErasedInstantiator<(), S3704_AnyT2>?) -> S3704_AnyT6)?
+            let t1_S3704_T1: (() -> S3704_Leaf)?
+            let forwardedTupleChildBuilder: ((@escaping (Int...) -> Void, @escaping () -> Void, @escaping @Sendable (Int) -> String, (x: Int?, y: String)) -> S3704_AnyTupleChild)?
+        }
+    }
+
+    static func mock(
+        safeDIOverrides: SafeDIOverrides = .init()
+    ) -> S3704_Root0 {
+        final class __safeDI_Made<Configuration> {
+            init(_ make: @escaping () -> Configuration) {
+                self.make = make
+            }
+            lazy var configuration: Configuration = make()
+            let make: () -> Configuration
+        }
+        struct __safeDI_Configured<Configuration> {
+            let made: __safeDI_Made<Configuration>
+        }
+        final class __safeDI_Place {
+            let slot: Int?
+            let isNearestOfType: Bool
+            let configured: Any
+            let above: __safeDI_Place?
+            let jump: __safeDI_Place?
+            let nearestOfTypeAbove: __safeDI_Place?
+            let configuredType: ObjectIdentifier
+            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+            let depth: Int
+            let entered0: UInt64
+            init(slot: Int?, isNearestOfType: Bool, configured: Any, above: __safeDI_Place?) {
+                self.slot = slot
+                self.isNearestOfType = isNearestOfType
+                self.configured = configured
+                self.above = above
+                let depthAbove = above?.depth ?? 0
+                let near = above?.jump
+                let nearDepth = near?.depth ?? 0
+                depth = depthAbove + 1
+                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+                nearestOfTypeAbove = nearestAbove
+                configuredType = ObjectIdentifier(type(of: configured))
+                if isNearestOfType, let nearestAbove {
+                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+                    nearestOfEachTypeAbove = nearestOfEachType
+                } else {
+                    nearestOfEachTypeAbove = [:]
+                }
+                let word = slot.map { $0 >> 6 } ?? -1
+                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+            }
+            func has(_ slot: Int) -> Bool {
+                let bit: UInt64 = 1 << UInt64(slot & 63)
+                switch slot >> 6 {
+                case 0: return entered0 & bit != 0
+                default: return false
+                }
+            }
+        }
+        struct __safeDI_Entered<Configuration> {
+            init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
+                self.init(made: __safeDI_Made(configuration), top: top)
+            }
+            init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
+                self.made = made
+                self.top = top
+            }
+            let made: __safeDI_Made<Configuration>
+            var configuration: Configuration { made.configuration }
+            let top: __safeDI_Place?
+            func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
+                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+                if let candidate = place, candidate.configuredType != type {
+                    place = candidate.nearestOfEachTypeAbove[type]
+                }
+                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
+                return found.made
+            }
+            func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+                if var place = top, place.has(slot) {
+                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+                        place = next
+                    }
+                    if let found = place.configured as? __safeDI_Configured<Handed> {
+                        return .init(made: found.made, top: place)
+                    }
+                }
+                if nearestOfType, let nearest = nearest(Handed.self) {
+                    return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), above: top))
+                }
+                let made = __safeDI_Made(handed)
+                return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), above: top))
+            }
+            func enteringNearest<Handed>(_ handed: @autoclosure @escaping () -> Handed) -> __safeDI_Entered<Handed> {
+                let made = __safeDI_Made(handed)
+                return .init(made: made, top: __safeDI_Place(slot: nil, isNearestOfType: true, configured: __safeDI_Configured(made: made), above: top))
+            }
+        }
+        let __safeDI_entered = __safeDI_Entered(configuration: ())
+        let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { S3704_Service.mock() }
+        func __safeDI_anyT2Builder(safeDIOverrides: S3704_T2.SafeDIMockConfiguration, __safeDI_S3704_Root0_loopConfiguration: SafeDIOverrides) -> S3704_AnyT2 {
+            let t5Builder = Instantiator<S3704_T5> { __safeDI_t5Builder(t1: $0, __safeDI_entered: __safeDI_entered.enteringNearest(__safeDI_S3704_Root0_loopConfiguration.t5Builder), __safeDI_S3704_Root0_loopConfiguration: __safeDI_S3704_Root0_loopConfiguration) }
+            let t1Builder = Instantiator<S3704_T1> {
+                __safeDI_t1Builder(safeDIOverrides: safeDIOverrides.t1Builder)
+            }
+            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { S3704_AnyT2(safeDIBuilder(t1Builder, t5Builder)) } else { S3704_AnyT2(S3704_T2(t1Builder: t1Builder, t5Builder: t5Builder)) }
+        }
+        func __safeDI_t5Builder(t1: S3704_T1, __safeDI_entered: __safeDI_Entered<S3704_T5.SafeDIMockConfiguration>, __safeDI_S3704_Root0_loopConfiguration: SafeDIOverrides) -> S3704_T5 {
+            let anyT2Builder = ErasedInstantiator<(), S3704_AnyT2> {
+                __safeDI_anyT2Builder(safeDIOverrides: __safeDI_S3704_Root0_loopConfiguration.anyT2Builder, __safeDI_S3704_Root0_loopConfiguration: __safeDI_S3704_Root0_loopConfiguration)
+            }
+            let anyT6Builder = ErasedInstantiator<(), S3704_AnyT6> {
+                __safeDI_anyT6Builder(__safeDI_S3704_Root0_loopConfiguration: __safeDI_S3704_Root0_loopConfiguration)
+            }
+            let t3Builder = Instantiator<S3704_T3> {
+                __safeDI_t3Builder(t1: t1, anyT2Builder: anyT2Builder, anyT6Builder: anyT6Builder, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.t3Builder))
+            }
+            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t1, t3Builder, anyT2Builder, anyT6Builder) } else { S3704_T5(t1: t1, t3Builder: t3Builder, anyT2Builder: anyT2Builder, anyT6Builder: anyT6Builder) }
+        }
+        func __safeDI_anyT6Builder(__safeDI_S3704_Root0_loopConfiguration: SafeDIOverrides) -> S3704_AnyT6 {
+            let anyT2Builder = ErasedInstantiator<(), S3704_AnyT2> {
+                __safeDI_anyT2Builder(safeDIOverrides: __safeDI_S3704_Root0_loopConfiguration.anyT2Builder, __safeDI_S3704_Root0_loopConfiguration: __safeDI_S3704_Root0_loopConfiguration)
+            }
+            return if let safeDIBuilder = safeDIOverrides.anyT6Builder { safeDIBuilder(anyT2Builder) } else { S3704_AnyT6(S3704_T6(anyT2Builder: anyT2Builder)) }
+        }
+        func __safeDI_t1Builder(safeDIOverrides: (() -> S3704_T1)?) -> S3704_T1 {
+            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { S3704_T1() }
+        }
+        func __safeDI_t3Builder(t1: S3704_T1?, anyT2Builder: ErasedInstantiator<(), S3704_AnyT2>, anyT6Builder: ErasedInstantiator<(), S3704_AnyT6>, __safeDI_entered: __safeDI_Entered<S3704_T3.SafeDIMockConfiguration>) -> S3704_T3 {
+            let anyT5Builder = ErasedInstantiator<S3704_T1, S3704_AnyT5> { __safeDI_anyT5Builder(t1: $0, anyT2Builder: anyT2Builder, anyT6Builder: anyT6Builder, __safeDI_entered: __safeDI_entered.entering(1, S3704_T5.SafeDIMockConfiguration(), nearestOfType: true)) }
+            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(anyT5Builder, t1, service) } else { S3704_T3(anyT5Builder: anyT5Builder, t1: t1, service: service) }
+        }
+        func __safeDI_anyT5Builder(t1: S3704_T1, anyT2Builder: ErasedInstantiator<(), S3704_AnyT2>, anyT6Builder: ErasedInstantiator<(), S3704_AnyT6>, __safeDI_entered: __safeDI_Entered<S3704_T5.SafeDIMockConfiguration>) -> S3704_AnyT5 {
+            let t3Builder = Instantiator<S3704_T3> {
+                __safeDI_t3Builder(t1: t1, anyT2Builder: anyT2Builder, anyT6Builder: anyT6Builder, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.t3Builder))
+            }
+            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { S3704_AnyT5(safeDIBuilder(t1, t3Builder, anyT2Builder, anyT6Builder)) } else { S3704_AnyT5(S3704_T5(t1: t1, t3Builder: t3Builder, anyT2Builder: anyT2Builder, anyT6Builder: anyT6Builder)) }
+        }
+        let anyT2Builder = ErasedInstantiator<(), S3704_AnyT2> {
+            __safeDI_anyT2Builder(safeDIOverrides: safeDIOverrides.anyT2Builder, __safeDI_S3704_Root0_loopConfiguration: safeDIOverrides)
+        }
+        let t5Builder = Instantiator<S3704_T5> { __safeDI_t5Builder(t1: $0, __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.t5Builder), __safeDI_S3704_Root0_loopConfiguration: safeDIOverrides) }
+        let anyT6Builder = ErasedInstantiator<(), S3704_AnyT6> {
+            __safeDI_anyT6Builder(__safeDI_S3704_Root0_loopConfiguration: safeDIOverrides)
+        }
+        let t1_S3704_T1 = if let safeDIBuilder = safeDIOverrides.t1_S3704_T1 { safeDIBuilder() } else { S3704_Leaf() }
+        func __safeDI_forwardedTupleChildBuilder(`default`: (x: Int?, y: String), firstValue: @escaping (Int...) -> Void, secondValue: @escaping () -> Void, thirdValue: @escaping @Sendable (Int) -> String) -> S3704_AnyTupleChild {
+            if let safeDIBuilder = safeDIOverrides.forwardedTupleChildBuilder { safeDIBuilder(firstValue, secondValue, thirdValue, `default`) } else { S3704_AnyTupleChild(S3704_TupleChild(firstValue: firstValue, secondValue: secondValue, thirdValue: thirdValue, default: `default`)) }
+        }
+        let forwardedTupleChildBuilder = ErasedInstantiator<(`default`: (x: Int?, y: String), firstValue: (Int...) -> Void, secondValue: () -> Void, thirdValue: @Sendable (Int) -> String), S3704_AnyTupleChild> {
+            __safeDI_forwardedTupleChildBuilder(default: $0.`default`, firstValue: $0.firstValue, secondValue: $0.secondValue, thirdValue: $0.thirdValue)
+        }
+        return S3704_Root0(anyT2Builder: anyT2Builder, t1_S3704_T1: t1_S3704_T1, t5Builder: t5Builder, anyT6Builder: anyT6Builder, forwardedTupleChildBuilder: forwardedTupleChildBuilder, service: service)
+    }
+}
+#endif

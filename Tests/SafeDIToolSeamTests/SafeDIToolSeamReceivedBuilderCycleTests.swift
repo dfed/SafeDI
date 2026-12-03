@@ -333,15 +333,15 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 		            return if let safeDIBuilder = safeDIOverrides.t4Builder { safeDIBuilder(t4BuilderAlias, nil) } else { T4(t4BuilderAlias: t4BuilderAlias, t2Builder: nil) }
 		        }
 		        let t4Builder = Instantiator<T4>(__safeDI_t4Builder)
-		        func __safeDI_t3() -> T3 {
-		            func __safeDI_t4() -> T4 {
-		                let t4BuilderAlias: Instantiator<T4> = t4Builder // Declared as T4.t4BuilderAlias
-		                return if let safeDIBuilder = safeDIOverrides.t3.t4 { safeDIBuilder(t4BuilderAlias, nil) } else { T4(t4BuilderAlias: t4BuilderAlias, t2Builder: nil) }
-		            }
-		            let t4: T4 = __safeDI_t4()
-		            return T3.__safeDI_init(t4: t4, safeDIBuilder: safeDIOverrides.t3.safeDIBuilder)
+		        func __safeDI_t4(safeDIOverrides: ((Instantiator<T4>, Instantiator<T2>?) -> T4)?) -> T4 {
+		            let t4BuilderAlias: Instantiator<T4> = t4Builder // Declared as T4.t4BuilderAlias
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(t4BuilderAlias, nil) } else { T4(t4BuilderAlias: t4BuilderAlias, t2Builder: nil) }
 		        }
-		        let t3: T3 = __safeDI_t3()
+		        func __safeDI_t3(safeDIOverrides: __safeDI_Feature_T3_MockConfiguration) -> T3 {
+		            let t4: T4 = __safeDI_t4(safeDIOverrides: safeDIOverrides.t4)
+		            return T3.__safeDI_init(t4: t4, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        let t3: T3 = __safeDI_t3(safeDIOverrides: safeDIOverrides.t3)
 		        func __safeDI_t2Builder() -> T2 {
 		            if let safeDIBuilder = safeDIOverrides.t2Builder { safeDIBuilder(t3) } else { T2(t3: t3) }
 		        }
@@ -1930,133 +1930,133 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
 			        let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { Service() }
-			        func __safeDI_screen0Builder(id: Int) -> Screen {
+			        func __safeDI_screen0Builder(id: Int, safeDIOverrides: Screen0.SafeDIMockConfiguration, __safeDI_Root_loopConfiguration: SafeDIOverrides) -> Screen {
 			            let screen2Builder = ErasedInstantiator<Int, Screen> {
-			                __safeDI_screen2Builder(id: $0)
+			                __safeDI_screen2Builder(id: $0, safeDIOverrides: __safeDI_Root_loopConfiguration.screen2Builder, __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration)
 			            }
 			            let screen3Builder = ErasedInstantiator<Int, Screen> {
-			                __safeDI_screen3Builder(id: $0)
+			                __safeDI_screen3Builder(id: $0, safeDIOverrides: __safeDI_Root_loopConfiguration.screen3Builder, __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration)
 			            }
 			            let screen4Builder = ErasedInstantiator<Int, Screen> {
-			                __safeDI_screen4Builder(id: $0)
+			                __safeDI_screen4Builder(id: $0, safeDIOverrides: __safeDI_Root_loopConfiguration.screen4Builder, __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration)
 			            }
-			            let model0 = if let safeDIBuilder = safeDIOverrides.screen0Builder.model0 { safeDIBuilder(id, service) } else { Model0(id: id, service: service) }
-			            return if let safeDIBuilder = safeDIOverrides.screen0Builder.safeDIBuilder { safeDIBuilder(id, service, model0, screen2Builder, screen3Builder, screen4Builder) } else { Screen0(id: id, service: service, model0: model0, screen2Builder: screen2Builder, screen3Builder: screen3Builder, screen4Builder: screen4Builder) }
+			            let model0 = if let safeDIBuilder = safeDIOverrides.model0 { safeDIBuilder(id, service) } else { Model0(id: id, service: service) }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(id, service, model0, screen2Builder, screen3Builder, screen4Builder) } else { Screen0(id: id, service: service, model0: model0, screen2Builder: screen2Builder, screen3Builder: screen3Builder, screen4Builder: screen4Builder) }
 			        }
-			        func __safeDI_screen1Builder(id: Int) -> Screen {
+			        func __safeDI_screen1Builder(id: Int, safeDIOverrides: Screen1.SafeDIMockConfiguration, __safeDI_Root_loopConfiguration: SafeDIOverrides) -> Screen {
 			            let screen2Builder = ErasedInstantiator<Int, Screen> {
-			                __safeDI_screen2Builder(id: $0)
+			                __safeDI_screen2Builder(id: $0, safeDIOverrides: __safeDI_Root_loopConfiguration.screen2Builder, __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration)
 			            }
 			            let screen3Builder = ErasedInstantiator<Int, Screen> {
-			                __safeDI_screen3Builder(id: $0)
+			                __safeDI_screen3Builder(id: $0, safeDIOverrides: __safeDI_Root_loopConfiguration.screen3Builder, __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration)
 			            }
 			            let screen7Builder = ErasedInstantiator<Int, Screen> {
-			                __safeDI_screen7Builder(id: $0)
+			                __safeDI_screen7Builder(id: $0, safeDIOverrides: __safeDI_Root_loopConfiguration.screen7Builder, __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration)
 			            }
-			            let model1 = if let safeDIBuilder = safeDIOverrides.screen1Builder.model1 { safeDIBuilder(id, service) } else { Model1(id: id, service: service) }
-			            return if let safeDIBuilder = safeDIOverrides.screen1Builder.safeDIBuilder { safeDIBuilder(id, service, model1, screen2Builder, screen3Builder, screen7Builder) } else { Screen1(id: id, service: service, model1: model1, screen2Builder: screen2Builder, screen3Builder: screen3Builder, screen7Builder: screen7Builder) }
+			            let model1 = if let safeDIBuilder = safeDIOverrides.model1 { safeDIBuilder(id, service) } else { Model1(id: id, service: service) }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(id, service, model1, screen2Builder, screen3Builder, screen7Builder) } else { Screen1(id: id, service: service, model1: model1, screen2Builder: screen2Builder, screen3Builder: screen3Builder, screen7Builder: screen7Builder) }
 			        }
-			        func __safeDI_screen2Builder(id: Int) -> Screen {
+			        func __safeDI_screen2Builder(id: Int, safeDIOverrides: Screen2.SafeDIMockConfiguration, __safeDI_Root_loopConfiguration: SafeDIOverrides) -> Screen {
 			            let screen1Builder = ErasedInstantiator<Int, Screen> {
-			                __safeDI_screen1Builder(id: $0)
+			                __safeDI_screen1Builder(id: $0, safeDIOverrides: __safeDI_Root_loopConfiguration.screen1Builder, __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration)
 			            }
 			            let screen4Builder = ErasedInstantiator<Int, Screen> {
-			                __safeDI_screen4Builder(id: $0)
+			                __safeDI_screen4Builder(id: $0, safeDIOverrides: __safeDI_Root_loopConfiguration.screen4Builder, __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration)
 			            }
 			            let screen7Builder = ErasedInstantiator<Int, Screen> {
-			                __safeDI_screen7Builder(id: $0)
+			                __safeDI_screen7Builder(id: $0, safeDIOverrides: __safeDI_Root_loopConfiguration.screen7Builder, __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration)
 			            }
-			            let model2 = if let safeDIBuilder = safeDIOverrides.screen2Builder.model2 { safeDIBuilder(id, service) } else { Model2(id: id, service: service) }
-			            return if let safeDIBuilder = safeDIOverrides.screen2Builder.safeDIBuilder { safeDIBuilder(id, service, model2, screen1Builder, screen4Builder, screen7Builder) } else { Screen2(id: id, service: service, model2: model2, screen1Builder: screen1Builder, screen4Builder: screen4Builder, screen7Builder: screen7Builder) }
+			            let model2 = if let safeDIBuilder = safeDIOverrides.model2 { safeDIBuilder(id, service) } else { Model2(id: id, service: service) }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(id, service, model2, screen1Builder, screen4Builder, screen7Builder) } else { Screen2(id: id, service: service, model2: model2, screen1Builder: screen1Builder, screen4Builder: screen4Builder, screen7Builder: screen7Builder) }
 			        }
-			        func __safeDI_screen3Builder(id: Int) -> Screen {
+			        func __safeDI_screen3Builder(id: Int, safeDIOverrides: Screen3.SafeDIMockConfiguration, __safeDI_Root_loopConfiguration: SafeDIOverrides) -> Screen {
 			            let screen0Builder = ErasedInstantiator<Int, Screen> {
-			                __safeDI_screen0Builder(id: $0)
+			                __safeDI_screen0Builder(id: $0, safeDIOverrides: __safeDI_Root_loopConfiguration.screen0Builder, __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration)
 			            }
 			            let screen2Builder = ErasedInstantiator<Int, Screen> {
-			                __safeDI_screen2Builder(id: $0)
+			                __safeDI_screen2Builder(id: $0, safeDIOverrides: __safeDI_Root_loopConfiguration.screen2Builder, __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration)
 			            }
 			            let screen6Builder = ErasedInstantiator<Int, Screen> {
-			                __safeDI_screen6Builder(id: $0)
+			                __safeDI_screen6Builder(id: $0, safeDIOverrides: __safeDI_Root_loopConfiguration.screen6Builder, __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration)
 			            }
-			            let model3 = if let safeDIBuilder = safeDIOverrides.screen3Builder.model3 { safeDIBuilder(id, service) } else { Model3(id: id, service: service) }
-			            return if let safeDIBuilder = safeDIOverrides.screen3Builder.safeDIBuilder { safeDIBuilder(id, service, model3, screen0Builder, screen2Builder, screen6Builder) } else { Screen3(id: id, service: service, model3: model3, screen0Builder: screen0Builder, screen2Builder: screen2Builder, screen6Builder: screen6Builder) }
+			            let model3 = if let safeDIBuilder = safeDIOverrides.model3 { safeDIBuilder(id, service) } else { Model3(id: id, service: service) }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(id, service, model3, screen0Builder, screen2Builder, screen6Builder) } else { Screen3(id: id, service: service, model3: model3, screen0Builder: screen0Builder, screen2Builder: screen2Builder, screen6Builder: screen6Builder) }
 			        }
-			        func __safeDI_screen4Builder(id: Int) -> Screen {
+			        func __safeDI_screen4Builder(id: Int, safeDIOverrides: Screen4.SafeDIMockConfiguration, __safeDI_Root_loopConfiguration: SafeDIOverrides) -> Screen {
 			            let screen2Builder = ErasedInstantiator<Int, Screen> {
-			                __safeDI_screen2Builder(id: $0)
+			                __safeDI_screen2Builder(id: $0, safeDIOverrides: __safeDI_Root_loopConfiguration.screen2Builder, __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration)
 			            }
 			            let screen3Builder = ErasedInstantiator<Int, Screen> {
-			                __safeDI_screen3Builder(id: $0)
+			                __safeDI_screen3Builder(id: $0, safeDIOverrides: __safeDI_Root_loopConfiguration.screen3Builder, __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration)
 			            }
 			            let screen5Builder = ErasedInstantiator<Int, Screen> {
-			                __safeDI_screen5Builder(id: $0)
+			                __safeDI_screen5Builder(id: $0, safeDIOverrides: __safeDI_Root_loopConfiguration.screen5Builder, __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration)
 			            }
-			            let model4 = if let safeDIBuilder = safeDIOverrides.screen4Builder.model4 { safeDIBuilder(id, service) } else { Model4(id: id, service: service) }
-			            return if let safeDIBuilder = safeDIOverrides.screen4Builder.safeDIBuilder { safeDIBuilder(id, service, model4, screen2Builder, screen3Builder, screen5Builder) } else { Screen4(id: id, service: service, model4: model4, screen2Builder: screen2Builder, screen3Builder: screen3Builder, screen5Builder: screen5Builder) }
+			            let model4 = if let safeDIBuilder = safeDIOverrides.model4 { safeDIBuilder(id, service) } else { Model4(id: id, service: service) }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(id, service, model4, screen2Builder, screen3Builder, screen5Builder) } else { Screen4(id: id, service: service, model4: model4, screen2Builder: screen2Builder, screen3Builder: screen3Builder, screen5Builder: screen5Builder) }
 			        }
-			        func __safeDI_screen5Builder(id: Int) -> Screen {
+			        func __safeDI_screen5Builder(id: Int, safeDIOverrides: Screen5.SafeDIMockConfiguration, __safeDI_Root_loopConfiguration: SafeDIOverrides) -> Screen {
 			            let screen3Builder = ErasedInstantiator<Int, Screen> {
-			                __safeDI_screen3Builder(id: $0)
+			                __safeDI_screen3Builder(id: $0, safeDIOverrides: __safeDI_Root_loopConfiguration.screen3Builder, __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration)
 			            }
 			            let screen6Builder = ErasedInstantiator<Int, Screen> {
-			                __safeDI_screen6Builder(id: $0)
+			                __safeDI_screen6Builder(id: $0, safeDIOverrides: __safeDI_Root_loopConfiguration.screen6Builder, __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration)
 			            }
 			            let screen7Builder = ErasedInstantiator<Int, Screen> {
-			                __safeDI_screen7Builder(id: $0)
+			                __safeDI_screen7Builder(id: $0, safeDIOverrides: __safeDI_Root_loopConfiguration.screen7Builder, __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration)
 			            }
-			            let model5 = if let safeDIBuilder = safeDIOverrides.screen5Builder.model5 { safeDIBuilder(id, service) } else { Model5(id: id, service: service) }
-			            return if let safeDIBuilder = safeDIOverrides.screen5Builder.safeDIBuilder { safeDIBuilder(id, service, model5, screen3Builder, screen6Builder, screen7Builder) } else { Screen5(id: id, service: service, model5: model5, screen3Builder: screen3Builder, screen6Builder: screen6Builder, screen7Builder: screen7Builder) }
+			            let model5 = if let safeDIBuilder = safeDIOverrides.model5 { safeDIBuilder(id, service) } else { Model5(id: id, service: service) }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(id, service, model5, screen3Builder, screen6Builder, screen7Builder) } else { Screen5(id: id, service: service, model5: model5, screen3Builder: screen3Builder, screen6Builder: screen6Builder, screen7Builder: screen7Builder) }
 			        }
-			        func __safeDI_screen6Builder(id: Int) -> Screen {
+			        func __safeDI_screen6Builder(id: Int, safeDIOverrides: Screen6.SafeDIMockConfiguration, __safeDI_Root_loopConfiguration: SafeDIOverrides) -> Screen {
 			            let screen0Builder = ErasedInstantiator<Int, Screen> {
-			                __safeDI_screen0Builder(id: $0)
+			                __safeDI_screen0Builder(id: $0, safeDIOverrides: __safeDI_Root_loopConfiguration.screen0Builder, __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration)
 			            }
 			            let screen4Builder = ErasedInstantiator<Int, Screen> {
-			                __safeDI_screen4Builder(id: $0)
+			                __safeDI_screen4Builder(id: $0, safeDIOverrides: __safeDI_Root_loopConfiguration.screen4Builder, __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration)
 			            }
 			            let screen5Builder = ErasedInstantiator<Int, Screen> {
-			                __safeDI_screen5Builder(id: $0)
+			                __safeDI_screen5Builder(id: $0, safeDIOverrides: __safeDI_Root_loopConfiguration.screen5Builder, __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration)
 			            }
-			            let model6 = if let safeDIBuilder = safeDIOverrides.screen6Builder.model6 { safeDIBuilder(id, service) } else { Model6(id: id, service: service) }
-			            return if let safeDIBuilder = safeDIOverrides.screen6Builder.safeDIBuilder { safeDIBuilder(id, service, model6, screen0Builder, screen4Builder, screen5Builder) } else { Screen6(id: id, service: service, model6: model6, screen0Builder: screen0Builder, screen4Builder: screen4Builder, screen5Builder: screen5Builder) }
+			            let model6 = if let safeDIBuilder = safeDIOverrides.model6 { safeDIBuilder(id, service) } else { Model6(id: id, service: service) }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(id, service, model6, screen0Builder, screen4Builder, screen5Builder) } else { Screen6(id: id, service: service, model6: model6, screen0Builder: screen0Builder, screen4Builder: screen4Builder, screen5Builder: screen5Builder) }
 			        }
-			        func __safeDI_screen7Builder(id: Int) -> Screen {
+			        func __safeDI_screen7Builder(id: Int, safeDIOverrides: Screen7.SafeDIMockConfiguration, __safeDI_Root_loopConfiguration: SafeDIOverrides) -> Screen {
 			            let screen0Builder = ErasedInstantiator<Int, Screen> {
-			                __safeDI_screen0Builder(id: $0)
+			                __safeDI_screen0Builder(id: $0, safeDIOverrides: __safeDI_Root_loopConfiguration.screen0Builder, __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration)
 			            }
 			            let screen2Builder = ErasedInstantiator<Int, Screen> {
-			                __safeDI_screen2Builder(id: $0)
+			                __safeDI_screen2Builder(id: $0, safeDIOverrides: __safeDI_Root_loopConfiguration.screen2Builder, __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration)
 			            }
 			            let screen3Builder = ErasedInstantiator<Int, Screen> {
-			                __safeDI_screen3Builder(id: $0)
+			                __safeDI_screen3Builder(id: $0, safeDIOverrides: __safeDI_Root_loopConfiguration.screen3Builder, __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration)
 			            }
-			            let model7 = if let safeDIBuilder = safeDIOverrides.screen7Builder.model7 { safeDIBuilder(id, service) } else { Model7(id: id, service: service) }
-			            return if let safeDIBuilder = safeDIOverrides.screen7Builder.safeDIBuilder { safeDIBuilder(id, service, model7, screen0Builder, screen2Builder, screen3Builder) } else { Screen7(id: id, service: service, model7: model7, screen0Builder: screen0Builder, screen2Builder: screen2Builder, screen3Builder: screen3Builder) }
+			            let model7 = if let safeDIBuilder = safeDIOverrides.model7 { safeDIBuilder(id, service) } else { Model7(id: id, service: service) }
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(id, service, model7, screen0Builder, screen2Builder, screen3Builder) } else { Screen7(id: id, service: service, model7: model7, screen0Builder: screen0Builder, screen2Builder: screen2Builder, screen3Builder: screen3Builder) }
 			        }
 			        let screen0Builder = ErasedInstantiator<Int, Screen> {
-			            __safeDI_screen0Builder(id: $0)
+			            __safeDI_screen0Builder(id: $0, safeDIOverrides: safeDIOverrides.screen0Builder, __safeDI_Root_loopConfiguration: safeDIOverrides)
 			        }
 			        let screen1Builder = ErasedInstantiator<Int, Screen> {
-			            __safeDI_screen1Builder(id: $0)
+			            __safeDI_screen1Builder(id: $0, safeDIOverrides: safeDIOverrides.screen1Builder, __safeDI_Root_loopConfiguration: safeDIOverrides)
 			        }
 			        let screen2Builder = ErasedInstantiator<Int, Screen> {
-			            __safeDI_screen2Builder(id: $0)
+			            __safeDI_screen2Builder(id: $0, safeDIOverrides: safeDIOverrides.screen2Builder, __safeDI_Root_loopConfiguration: safeDIOverrides)
 			        }
 			        let screen3Builder = ErasedInstantiator<Int, Screen> {
-			            __safeDI_screen3Builder(id: $0)
+			            __safeDI_screen3Builder(id: $0, safeDIOverrides: safeDIOverrides.screen3Builder, __safeDI_Root_loopConfiguration: safeDIOverrides)
 			        }
 			        let screen4Builder = ErasedInstantiator<Int, Screen> {
-			            __safeDI_screen4Builder(id: $0)
+			            __safeDI_screen4Builder(id: $0, safeDIOverrides: safeDIOverrides.screen4Builder, __safeDI_Root_loopConfiguration: safeDIOverrides)
 			        }
 			        let screen5Builder = ErasedInstantiator<Int, Screen> {
-			            __safeDI_screen5Builder(id: $0)
+			            __safeDI_screen5Builder(id: $0, safeDIOverrides: safeDIOverrides.screen5Builder, __safeDI_Root_loopConfiguration: safeDIOverrides)
 			        }
 			        let screen6Builder = ErasedInstantiator<Int, Screen> {
-			            __safeDI_screen6Builder(id: $0)
+			            __safeDI_screen6Builder(id: $0, safeDIOverrides: safeDIOverrides.screen6Builder, __safeDI_Root_loopConfiguration: safeDIOverrides)
 			        }
 			        let screen7Builder = ErasedInstantiator<Int, Screen> {
-			            __safeDI_screen7Builder(id: $0)
+			            __safeDI_screen7Builder(id: $0, safeDIOverrides: safeDIOverrides.screen7Builder, __safeDI_Root_loopConfiguration: safeDIOverrides)
 			        }
 			        return Root(service: service, screen0Builder: screen0Builder, screen1Builder: screen1Builder, screen2Builder: screen2Builder, screen3Builder: screen3Builder, screen4Builder: screen4Builder, screen5Builder: screen5Builder, screen6Builder: screen6Builder, screen7Builder: screen7Builder)
 			    }
@@ -2361,6 +2361,74 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 		expectGeneratedFiles(generatedFiles, try ["App.swift": Self.expectedScreenRootFile(edges: edges, units: [Array(1..<screenCount), [0]], output: output, rootGeneratesMock: rootGeneratesMock)])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutSeamsOwnRootFromNodeRecords_whenOnlyLaterLoopMemberHoldsHole() async throws {
+		// The loop of `generate_bindsLaterMembersPayloadBeforeLoop_whenOnlyLaterLoopMemberHoldsHole`, too small for a box:
+		// node records bind `bBuilder`'s payload before `aBuilder`'s function, the loop's first, as the tree does, so `Flow`'s
+		// own root is laid out from them.
+		let feature = [
+			"public protocol Widget {}",
+			seamFixtureType(named: "Mark", isFinalClass: true, declarations: []),
+			seamFixtureType(named: "A", declarations: ["@Instantiated let mark: Mark", "@Received let bBuilder: Instantiator<B>"]),
+			seamFixtureType(named: "B", declarations: ["@Instantiated let mark: Mark", "@Received let aBuilder: Instantiator<A>", "@Instantiated let widget: any Widget"]),
+			seamFixtureType(named: "Flow", isSeam: true, declarations: ["@Instantiated let aBuilder: Instantiator<A>", "@Instantiated let bBuilder: Instantiator<B>"]),
+		]
+		let fulfillers = [Self.fulfillingType(named: "DefaultWidget", fulfilling: "Widget", declarations: ["@Received let mark: Mark"])]
+		let modules = Self.modules(feature: feature, app: fulfillers + [Self.flowRoot])
+		let reports = try await Self.flowReports(laidOutFrom: modules, filesToDelete: &filesToDelete)
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(reports.flatMap(\.differences) == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutSeamsOwnRootFromNodeRecords_whenSeamTakesDeferredParameterOfReceivedFunctionsName() async throws {
+		// The seam of `generate_namesReceivedFunctionApart_whenSeamTakesDeferredParameterOfItsName`: node records name the
+		// `_received` function apart from the deferred parameter the seam binds, as the tree does.
+		let feature = [
+			seamFixtureType(named: "Session", declarations: []),
+			seamFixtureType(named: "Thing", declarations: []),
+			seamFixtureType(named: "Other", declarations: ["@Received let screenBuilder_received: Thing"]),
+			seamFixtureType(named: "Screen", isFinalClass: true, declarations: ["@Received let session: Session", "@Instantiated let stepBuilder: Instantiator<Step>", "@Instantiated let detail: Detail"]),
+			seamFixtureType(named: "Detail", declarations: ["@Received let screenBuilder: Instantiator<Screen>"]),
+			seamFixtureType(named: "Step", declarations: ["@Instantiated let session: Session", "@Instantiated let screenBuilder: Instantiator<Screen>"]),
+			seamFixtureType(named: "Flow", isSeam: true, declarations: ["@Instantiated let session: Session", "@Instantiated let screenBuilder: Instantiator<Screen>", "@Instantiated let other: Other"]),
+		]
+		let root = seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let screenBuilder_received: Thing", "@Instantiated let flow: Flow"])
+		let modules = Self.modules(feature: feature, app: [root])
+		let reports = try await Self.flowReports(laidOutFrom: modules, filesToDelete: &filesToDelete)
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(reports.flatMap(\.differences) == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_keepsSeamsOwnRootOnTree_whenLoopMemberIsAlsoBuiltOutsideItsLoop() async throws {
+		// `Other` builds `aBuilder` outside any loop, while `Flow` builds it in its loop with `bBuilder`. A record of a member is
+		// shared by every parent that builds it, so it cannot leave its payloads to the loop under one parent only: `Flow`'s
+		// own root keeps the tree's layout, refused as a boxed loop, until a member's record is made per parent.
+		let feature = [
+			"public protocol Widget {}",
+			"public protocol Gadget {}",
+			seamFixtureType(named: "Mark", isFinalClass: true, declarations: []),
+			seamFixtureType(named: "A", declarations: ["@Instantiated let mark: Mark", "@Received let bBuilder: Instantiator<B>", "@Instantiated let widget: any Widget"]),
+			seamFixtureType(named: "B", declarations: ["@Instantiated let mark: Mark", "@Received let aBuilder: Instantiator<A>", "@Instantiated let gadget: any Gadget"]),
+			seamFixtureType(named: "Other", declarations: ["@Instantiated let aBuilder: Instantiator<A>"]),
+			seamFixtureType(named: "Flow", isSeam: true, declarations: ["@Instantiated let aBuilder: Instantiator<A>", "@Instantiated let bBuilder: Instantiator<B>", "@Instantiated let other: Other"]),
+		]
+		let fulfillers = [
+			Self.fulfillingType(named: "DefaultWidget", fulfilling: "Widget", declarations: ["@Received let mark: Mark"]),
+			Self.fulfillingType(named: "DefaultGadget", fulfilling: "Gadget", declarations: ["@Received let mark: Mark"]),
+		]
+		let modules = Self.modules(feature: feature, app: fulfillers + [Self.flowRoot])
+		let reports = try await Self.flowReports(laidOutFrom: modules, filesToDelete: &filesToDelete)
+		#expect(reports.map(\.refusal) == ["builderLoopBoxed"])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [false])
+	}
+
 	// MARK: Private
 
 	/// The feature module of a seam, `Flow`, declared with `generateDependencyTree: true` and `seamAttributes`, whose `T4`
@@ -2517,22 +2585,36 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 		lines += screens.map { "            let screen\($0)Builder: Screen\($0).SafeDIMockConfiguration" }
 		lines += ["        }", "    }", "", "    static func mock(", "        safeDIOverrides: SafeDIOverrides = .init()", "    ) -> Root {"]
 		lines.append("        let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { Service() }")
-		// A loop's members declare every function first, then every wrapper.
+		// A loop's members declare every function first, then every wrapper. Each function takes its screen's configuration,
+		// and a loop's members take the root's overrides too, which they hand the members they make again, so every line is
+		// one per screen.
+		let loopConfiguration = "__safeDI_Root_loopConfiguration"
+		func mockWrapper(of screen: Int, indentation: String, insideLoopMember: Bool) -> [String] {
+			let isLoopMember = units[unitOfScreen[screen] ?? 0].count > 1
+			let overrides = insideLoopMember ? loopConfiguration : "safeDIOverrides"
+			let arguments = "id: $0, safeDIOverrides: \(overrides).screen\(screen)Builder" + (isLoopMember ? ", \(loopConfiguration): \(overrides)" : "")
+			return [
+				"\(indentation)let screen\(screen)Builder = ErasedInstantiator<Int, Screen> {",
+				"\(indentation)    __safeDI_screen\(screen)Builder(\(arguments))",
+				"\(indentation)}",
+			]
+		}
 		for unit in units {
 			for screen in unit {
 				let opened = edges[screen].map { "screen\($0)Builder" }
-				lines.append("        func __safeDI_screen\(screen)Builder(id: Int) -> Screen {")
+				let loopParameter = unit.count > 1 ? ", \(loopConfiguration): SafeDIOverrides" : ""
+				lines.append("        func __safeDI_screen\(screen)Builder(id: Int, safeDIOverrides: Screen\(screen).SafeDIMockConfiguration\(loopParameter)) -> Screen {")
 				for openedScreen in screensRebound(by: screen) {
-					lines += wrapper(of: openedScreen, indentation: "            ")
+					lines += mockWrapper(of: openedScreen, indentation: "            ", insideLoopMember: true)
 				}
-				lines.append("            let model\(screen) = if let safeDIBuilder = safeDIOverrides.screen\(screen)Builder.model\(screen) { safeDIBuilder(id, service) } else { Model\(screen)(id: id, service: service) }")
+				lines.append("            let model\(screen) = if let safeDIBuilder = safeDIOverrides.model\(screen) { safeDIBuilder(id, service) } else { Model\(screen)(id: id, service: service) }")
 				let builderArguments = (["id", "service", "model\(screen)"] + opened).joined(separator: ", ")
 				let initializerArguments = (["id: id", "service: service", "model\(screen): model\(screen)"] + opened.map { "\($0): \($0)" }).joined(separator: ", ")
-				lines.append("            return if let safeDIBuilder = safeDIOverrides.screen\(screen)Builder.safeDIBuilder { safeDIBuilder(\(builderArguments)) } else { Screen\(screen)(\(initializerArguments)) }")
+				lines.append("            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(\(builderArguments)) } else { Screen\(screen)(\(initializerArguments)) }")
 				lines.append("        }")
 			}
 			for screen in unit {
-				lines += wrapper(of: screen, indentation: "        ")
+				lines += mockWrapper(of: screen, indentation: "        ", insideLoopMember: false)
 			}
 		}
 		lines += ["        return Root(\(rootArguments))", "    }", "}", "#endif", "", "#if DEBUG"]
@@ -2579,6 +2661,25 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 		}
 		lines += ["#endif", ""]
 		return generatedFileHeader + lines.joined(separator: "\n")
+	}
+
+	/// The reports of node records of `Flow`'s own root, laid out from them, in a run of `modules`. A seam's own root also
+	/// reports how its place graph's drafts differ from its places, which compares no records and is left out.
+	private static func flowReports(laidOutFrom modules: [ModuleFixture], filesToDelete: inout [URL]) async throws -> [NodeRecordsReport] {
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		_ = try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
+			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
+			}
+		}
+		continuation.finish()
+		var reports = [NodeRecordsReport]()
+		for await report in stream where report.root == "Flow" && report.placesDraftDifferences == nil {
+			reports.append(report)
+		}
+		return reports
 	}
 
 	private static func modules(feature: [String], app: [String]) -> [ModuleFixture] {

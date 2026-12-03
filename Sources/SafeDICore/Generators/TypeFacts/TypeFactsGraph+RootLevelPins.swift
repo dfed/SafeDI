@@ -33,7 +33,7 @@ extension TypeFactsGraph {
 	/// pins its label's declaration receives nothing, as `ScopeGenerator` counts it (`receivesPassedNil`), so it orders no
 	/// sibling and the root neither binds nor offers it. `nil` where the world pins nothing, so the world's own rows
 	/// answer. Only the rows of the root and of the children it builds are filled; the sibling order of the root's level
-	/// and the root's inputs (`MockTreeNamesFromWorld.rootInputs(ofWorld:spelledAs:)`) read them.
+	/// and the root's inputs (`MockTreeNamesFromWorld.rootInputs(ofWorld:spelledAs:at:declaring:)`) read them.
 	///
 	/// A pin is a fact of a place, never of a node (`TypeFactsMockRootPins.receivesPassedNil(alongPath:)`), but what
 	/// reaches the root's level is not: a receive only if available reaches it only along a path on which no type declares
@@ -56,10 +56,11 @@ extension TypeFactsGraph {
 		ownOnlyIfAvailableReceives: [[OwnOnlyIfAvailableReceive]],
 		properties: [Property],
 		unwrapped: [Int32],
+		requiredSetsBeneath: (Int) -> [MockWorldsPinColumns.RequiredSet],
 		hiddenExactly: (_ node: Int, _ insert: (Int32) -> Void) -> Void,
 		hiddenUnwrapped: (_ node: Int, _ insert: (Int32) -> Void) -> Void,
 	) -> TypeFactsReceives? {
-		let pins = TypeFactsMockRootPins(graph: graph, root: 0, edgeIsFill: edgeIsFill)
+		let pins = TypeFactsMockRootPins(graph: graph, root: 0, edgeIsFill: edgeIsFill, requiredSetsBeneath: requiredSetsBeneath)
 		guard pins.pinsAnyReceive else { return nil }
 		let nodes = graph.nodes
 		func isPinnable(_ property: Int32) -> Bool {
@@ -205,7 +206,7 @@ extension TypeFactsGraph {
 			},
 			required: receives.required,
 			requiredIncludingFills: receives.requiredIncludingFills,
-			fillStructRows: receives.fillStructRows,
+			fillRows: receives.fillRows,
 			onlyIfAvailableUnwrapped: BitRows(rowCount: nodes.count, columnCount: properties.count) { node, insert in
 				guard let unwrappedRow = unwrappedRows[node] else { return }
 				let requiredUnwrapped = Set(receives.required.columns(inRow: node).map { unwrapped[Int($0)] })

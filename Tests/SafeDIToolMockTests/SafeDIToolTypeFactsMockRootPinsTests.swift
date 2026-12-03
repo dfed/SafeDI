@@ -262,19 +262,18 @@ struct SafeDIToolTypeFactsMockRootPinsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mockRootPins_leaveTheRingToTheWalk_whenRequiredReceiveOnLazyCycleIsAboveTheReceiveOnlyOnTheSecondLap() async throws {
+	mutating func mockRootPins_layOutTheRingFromNodeRecords_whenRequiredReceiveOnLazyCycleIsAboveTheReceiveOnlyOnTheSecondLap() async throws {
 		// The ring's `token: Token?` override is named apart from `B`'s `token: Instantiator<Token>` (`token_Token`). The pin
-		// keys no variant, so the ring's laps share the reader's variant, whose calls answer its read only if available apart,
-		// which the node records do not lay out yet, so the mock keeps the walk's code: lap two's `Leaf` reads lap one's
-		// override, as production reads the one declaration above both.
+		// keys no variant, so the ring's laps share the reader's variant. `B`'s call of `A` closes the ring on the member
+		// the root enters it at, whose one function every lap calls, so `B`'s required receive pins nothing beneath it:
+		// lap two's `Leaf` reads lap one's override, as the walk and production read the one declaration above both, and
+		// the node records lay the mock out. `SafeDIToolNodeRecordsMockOnlyIfAvailableApartTests` compares lap two's values.
 		let fixture = Self.secondLapRingFixture
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+		let (_, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 
-		#expect(reports.filter(\.isMockRoot).map(\.refusal) == ["onlyIfAvailableAnsweredApart"])
-		#expect(output.generatedFiles == walkOutput.generatedFiles)
+		#expect(reports.filter(\.isMockRoot).map(\.refusal) == [nil])
 	}
 
 	@Test(arguments: [false, true])
@@ -373,16 +372,20 @@ struct SafeDIToolTypeFactsMockRootPinsTests: ~Copyable {
 			)
 		}
 		continuation.finish()
-		var worldsByDebt = [String: Int]()
-		var worlds = 0
+		// A root laid out from its node records is reported from its records, and again from a tree built beside them
+		// where one is: each world counts once.
+		var reportByWorld = [String: TypeFactsReport]()
 		for await report in stream {
-			worlds += 1
+			reportByWorld["\(report.root) \(report.forMockGeneration)"] = report
+		}
+		var worldsByDebt = [String: Int]()
+		for report in reportByWorld.values {
 			for debt in report.formDebts {
 				worldsByDebt[debt, default: 0] += 1
 			}
 		}
-		#expect(worlds > 0)
-		#expect(worldsByDebt == ["wrapperKind": 1], "\(worlds) worlds")
+		#expect(!reportByWorld.isEmpty)
+		#expect(worldsByDebt == ["wrapperKind": 1], "\(reportByWorld.count) worlds")
 	}
 
 	// MARK: Private

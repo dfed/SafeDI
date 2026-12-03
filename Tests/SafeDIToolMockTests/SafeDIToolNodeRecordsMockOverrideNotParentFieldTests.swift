@@ -136,7 +136,7 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenEveryPlaceOfTreeNamedApartIsOverridden() async throws {
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, _) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
@@ -313,7 +313,7 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 			\(labels.indices.map { "@Instantiable\npublic final class Thing\($0): Instantiable {\n    public init() {}\n}" }.joined(separator: "\n\n"))
 			""",
 		]
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		var runs = [String]()
 		for _ in 0..<2 {
 			let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
@@ -783,7 +783,7 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		case .pinnedBesideNoDeclaration: Self.fixtureOfReceivePinnedWhereverBuilt
 		case .pinnedBesidePromotedChild: Self.fixtureOfReceiveOnlyIfAvailable.merging(Self.fixtureOfReceivePinnedWhereverBuilt.filter { $0.key == "Third.swift" }) { $1 }
 		}
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, _) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
@@ -815,16 +815,14 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsTheWalksStatements_whenPinnedReceiveInChildsTreeWouldOrderPromotedChildAheadOfIt() async throws {
+	mutating func mock_laysOutTheWalksStatements_whenOnlyOneCallOfLeafSeesFormRootPromotes() async throws {
 		// `Holder`’s required `token: Instantiator<Token>` pins the `Leaf` beneath it, which reads no `Token`, so the walk
-		// builds `holder` before the `token_Token` the root promotes for `Source`’s `Reader`. The world orders the root’s
-		// children by every receive, `Leaf`’s only-if-available one included, and would build `token_Token` first, which
-		// would reorder `mock()`’s overrides, so the world is refused, and the walk writes it. The refusal reported first is
-		// `Leaf`’s: the pins read from the root-level receives pass the `Leaf` beneath `Holder` `nil` and hand the one
-		// beneath `Source` `token_Token`, which one function cannot serve, as in
-		// `mock_keepsTheWalksStatements_whenPinnedReceiveIsBuiltBesidePromotedChildAndBesideNoDeclaration`.
+		// builds `holder` before the `token_Token` the root promotes for `Source`’s `Reader`. The `Leaf` beneath `Holder`
+		// sees only the `Instantiator`, and the one beneath `Source` sees `token_Token` too, a form of the label the root
+		// binds after `holder` and before `source`. Both read `token_Token`, which `Holder`’s function binds to `nil`, so
+		// the records lay the mock out, with approved differences 1+2 and 25, and its values are compared with the walk’s.
 		let fixture = [
-			"""
+			"Screen.swift": """
 			@Instantiable(generateMock: true)
 			public final class Screen: Instantiable {
 			    public init(holder: Holder, source: Source) {
@@ -836,7 +834,7 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 			    @Received let source: Source
 			}
 			""",
-			"""
+			"Holder.swift": """
 			@Instantiable
 			public final class Holder: Instantiable {
 			    public init(token: Instantiator<Token>, leaf: Leaf) {
@@ -848,7 +846,7 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 			    @Instantiated let leaf: Leaf
 			}
 			""",
-			"""
+			"Source.swift": """
 			@Instantiable
 			public final class Source: Instantiable {
 			    public init(reader: Reader, leaf: Leaf) {
@@ -860,7 +858,7 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 			    @Instantiated let leaf: Leaf
 			}
 			""",
-			"""
+			"Reader.swift": """
 			@Instantiable
 			public final class Reader: Instantiable {
 			    public init(token: Token) {
@@ -870,7 +868,7 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 			    @Received let token: Token
 			}
 			""",
-			"""
+			"Leaf.swift": """
 			@Instantiable
 			public final class Leaf: Instantiable {
 			    public init(token: Token?) {
@@ -880,30 +878,132 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 			    @Received(onlyIfAvailable: true) let token: Token?
 			}
 			""",
-			"""
+			"Token.swift": """
 			@Instantiable
 			public final class Token: Instantiable {
 			    public init() {}
 			}
 			""",
 		]
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 
-		#expect(reports.filter(\.isMockRoot).map(\.refusal) == ["onlyIfAvailableAnsweredApart"])
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [false])
-		#expect(output.generatedFiles == walkOutput.generatedFiles)
+		#expect(reports.filter(\.isMockRoot).map(\.refusal) == [nil])
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.mockFiles["Screen+SafeDIMock.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if DEBUG
+		extension Screen {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            token_Instantiator__Token: (() -> Token)? = nil,
+		            holder: Holder.SafeDIMockConfiguration = .init(),
+		            token_Token: (() -> Token)? = nil,
+		            source: Source.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                token_Instantiator__Token: token_Instantiator__Token,
+		                holder: holder,
+		                token_Token: token_Token,
+		                source: source
+		            )
+		        }
+
+		        var token_Instantiator__Token: (() -> Token)? { __safeDI_storage.token_Instantiator__Token }
+		        var holder: Holder.SafeDIMockConfiguration { __safeDI_storage.holder }
+		        var token_Token: (() -> Token)? { __safeDI_storage.token_Token }
+		        var source: Source.SafeDIMockConfiguration { __safeDI_storage.source }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                token_Instantiator__Token: (() -> Token)?,
+		                holder: Holder.SafeDIMockConfiguration,
+		                token_Token: (() -> Token)?,
+		                source: Source.SafeDIMockConfiguration
+		            ) {
+		                self.token_Instantiator__Token = token_Instantiator__Token
+		                self.holder = holder
+		                self.token_Token = token_Token
+		                self.source = source
+		            }
+
+		            let token_Instantiator__Token: (() -> Token)?
+		            let holder: Holder.SafeDIMockConfiguration
+		            let token_Token: (() -> Token)?
+		            let source: Source.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Screen {
+		        func __safeDI_token_Instantiator__Token() -> Token {
+		            if let safeDIBuilder = safeDIOverrides.token_Instantiator__Token { safeDIBuilder() } else { Token() }
+		        }
+		        let token_Instantiator__Token = Instantiator<Token>(__safeDI_token_Instantiator__Token)
+		        func __safeDI_holder(safeDIOverrides: Holder.SafeDIMockConfiguration) -> Holder {
+		            let token_Token: Token? = nil
+		            let token: Instantiator<Token> = token_Instantiator__Token
+		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(token_Token) } else { Leaf(token: token_Token) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, leaf) } else { Holder(token: token, leaf: leaf) }
+		        }
+		        let holder: Holder = __safeDI_holder(safeDIOverrides: safeDIOverrides.holder)
+		        let token_Token = if let safeDIBuilder = safeDIOverrides.token_Token { safeDIBuilder() } else { Token() }
+		        func __safeDI_reader(safeDIOverrides: ((Token) -> Reader)?) -> Reader {
+		            let token: Token = token_Token
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(token) } else { Reader(token: token) }
+		        }
+		        func __safeDI_source(safeDIOverrides: Source.SafeDIMockConfiguration) -> Source {
+		            let reader: Reader = __safeDI_reader(safeDIOverrides: safeDIOverrides.reader)
+		            let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(token_Token) } else { Leaf(token: token_Token) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(reader, leaf) } else { Source(reader: reader, leaf: leaf) }
+		        }
+		        let source: Source = __safeDI_source(safeDIOverrides: safeDIOverrides.source)
+		        return Screen(holder: holder, source: source)
+		    }
+		}
+		#endif
+		""")
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("{ let screen = Screen.mock(); return screen.holder.leaf.token == nil }()"),
+				DifferentialValueProbe("{ let screen = Screen.mock(); return screen.source.leaf.token === screen.source.reader.token }()"),
+				DifferentialValueProbe("{ let token = Token(); let screen = Screen.mock(safeDIOverrides: .init(token_Token: { token })); return screen.source.leaf.token === token && screen.source.reader.token === token && screen.holder.leaf.token == nil }()"),
+				DifferentialValueProbe("{ let token = Token(); let screen = Screen.mock(safeDIOverrides: .init(holder: .init(leaf: { Leaf(token: $0 ?? token) }))); return screen.holder.leaf.token === token }()"),
+				DifferentialValueProbe("{ let token = Token(); let screen = Screen.mock(safeDIOverrides: .init(source: .init(leaf: { _ in Leaf(token: token) }))); return screen.source.leaf.token === token && screen.holder.leaf.token == nil }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsTheWalksStatements_whenPinnedReceiveIsBuiltBesidePromotedChildAndBesideNoDeclaration() async throws {
+	mutating func mock_passesNilFromCallerBesideNoDeclaration_whenPinnedReceiveIsBuiltBesidePromotedChildAndBesideNoDeclaration() async throws {
 		// The root builds `Third` after the child it promotes for the form `Third` reads, and `Holder` builds it beside no
-		// declaration of the label: the one is handed the name and the other `nil`. One function serves both, so the
-		// world is refused, and the walk writes it.
+		// declaration of the label: the one is handed the name and the other `nil`. One function serves both, which takes
+		// the name as a parameter, and `Holder`'s function binds the name to `nil` before it calls it, where the walk writes
+		// two functions. `Recorder` logs each node as its override builds it, so the probe compares creation order too.
 		let fixture = Self.fixtureOfReceivePinnedWhereverBuilt.merging([
+			"Recorder.swift": """
+			public final class Recorder {
+			    public init() {}
+			    public private(set) var log = [String]()
+			    public func record(_ entry: String) { log.append(entry) }
+			}
+			""",
 			"Root.swift": """
 			@Instantiable(generateMock: true)
 			public final class Root: Instantiable, Marked {
@@ -920,14 +1020,39 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 			}
 			""",
 		]) { $1 }
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 
-		#expect(reports.filter(\.isMockRoot).map(\.refusal) == ["onlyIfAvailableAnsweredApart"])
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [false])
-		#expect(output.generatedFiles == walkOutput.generatedFiles)
+		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == [[]])
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("{ let root = Root.mock(); return root.holder.third.thing == nil && root.third.thing != nil }()"),
+				DifferentialValueProbe("Root.mock()"),
+				DifferentialValueProbe("Root.mock(safeDIOverrides: .init(thing_Instantiator__Thing: { marked(Thing(), \"overridden\") }))"),
+				DifferentialValueProbe(#"""
+				{
+				    let recorder = Recorder()
+				    _ = Root.mock(safeDIOverrides: .init(
+				        thing_Thing: { recorder.record("thing_Thing"); return Thing() },
+				        thing_Instantiator__Thing: { recorder.record("thing_Instantiator__Thing"); return Thing() },
+				        leaf: .init(first: { recorder.record("leaf.first"); return First(thing: $0) }, second: { recorder.record("leaf.second"); return Second(thing: $0) }) { recorder.record("leaf"); return Leaf(first: $0, second: $1) },
+				        third: .init(first: { recorder.record("third.first"); return First(thing: $0) }) { recorder.record("third, thing \($0 == nil ? "nil" : "built")"); return Third(thing: $0, first: $1) },
+				        holder: .init(third: .init(first: { recorder.record("holder.third.first"); return First(thing: $0) }) { recorder.record("holder.third, thing \($0 == nil ? "nil" : "built")"); return Third(thing: $0, first: $1) }) { recorder.record("holder"); return Holder(third: $0) },
+				    ))
+				    return recorder.log
+				}()
+				"""#),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 	}
 
 	@Test
@@ -946,7 +1071,7 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 			"T0.swift": seamFixtureType(named: "T0", isFinalClass: true, declarations: ["@Instantiated let t1Builder: Instantiator<T1>", "@Instantiated let t3Builder: Instantiator<T3>"]),
 			"T1.swift": seamFixtureType(named: "T1", isFinalClass: true, declarations: []),
 		]
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
@@ -1173,7 +1298,7 @@ struct SafeDIToolNodeRecordsMockOverrideNotParentFieldTests: ~Copyable {
 		case .onePlaceOfTwo: Self.fixtureOfReceivePinnedFromAboveInOnePlace
 		case .onePlaceOfTwoBuiltInPlace: Self.fixtureOfReceivePinnedFromAboveInOnePlace.merging(Self.fixtureOfReceivePinnedFromAbove.filter { $0.key == "Lower.swift" }) { $1 }
 		}
-		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}

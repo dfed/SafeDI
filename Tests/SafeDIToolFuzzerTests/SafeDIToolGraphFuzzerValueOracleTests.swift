@@ -19,6 +19,7 @@
 // SOFTWARE.
 
 import Foundation
+import SafeDICore
 import Testing
 @testable import SafeDIToolTestSupport
 
@@ -906,6 +907,358 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 	}
 
 	@Test
+	func matchOnceHomesMerge_matches_whenOneFileBuildsATypeThroughTwoIdenticalHomes() {
+		#expect(GraphFuzzerMockOverrides.matchOnceHomesMerge(Self.mockWithOneHome(calledAs: "__safeDI_aBuilder"), Self.mockWithTwoIdenticalHomes))
+	}
+
+	@Test
+	func matchOnceHomesMerge_doesNotMatch_whenBothFilesHaveAsManyHomes() {
+		#expect(!GraphFuzzerMockOverrides.matchOnceHomesMerge(Self.mockWithTwoIdenticalHomes.replacingOccurrences(of: "__safeDI_bBuilder", with: "__safeDI_cBuilder"), Self.mockWithTwoIdenticalHomes))
+	}
+
+	@Test
+	func matchOnceHomesMerge_doesNotMatch_whenTheSecondHomeBuildsOtherwise() {
+		let secondHomeBuildingOtherwise = Self.mockWithTwoIdenticalHomes.replacingOccurrences(
+			of: "func __safeDI_bBuilder(parent: S1_Root) -> S1_Leaf {\n            S1_Leaf(parent: parent)",
+			with: "func __safeDI_bBuilder(parent: S1_Root) -> S1_Leaf {\n            S1_Leaf(parent: S1_Root())",
+		)
+		#expect(secondHomeBuildingOtherwise != Self.mockWithTwoIdenticalHomes)
+		#expect(!GraphFuzzerMockOverrides.matchOnceHomesMerge(Self.mockWithOneHome(calledAs: "__safeDI_aBuilder"), secondHomeBuildingOtherwise))
+	}
+
+	@Test
+	func matchOnceHomesMerge_doesNotMatch_whenTheMergedHomeIsCalledWithAnotherArgument() {
+		let secondCallHandingAnotherValue = Self.mockWithTwoIdenticalHomes.replacingOccurrences(of: "__safeDI_bBuilder(parent: $0)", with: "__safeDI_bBuilder(parent: S1_Root())")
+		#expect(secondCallHandingAnotherValue != Self.mockWithTwoIdenticalHomes)
+		#expect(!GraphFuzzerMockOverrides.matchOnceHomesMerge(Self.mockWithOneHome(calledAs: "__safeDI_aBuilder"), secondCallHandingAnotherValue))
+	}
+
+	@Test
+	func matchOnceHomesMerge_matches_whenCorpusSeed1544sValueOracleRunBuildsATypeThroughOneHomeOfTwo() {
+		// Base corpus seed 1544 with node records laying out mocks and writing homes: the `mock()` of `S1544_T0` as each run
+		// generates it, with its homes restored, read as `comparableWithAnotherRunsMocks` reads it.
+		#expect(Self.seed1544ValueOracleMock != Self.seed1544DrawnMock)
+		#expect(GraphFuzzerMockOverrides.matchOnceHomesMerge(Self.seed1544ValueOracleMock, Self.seed1544DrawnMock))
+	}
+
+	@Test
+	func matchOnceHomesMerge_matches_whenADeeperFunctionDeclaresAHomeOfTheMergedName() {
+		// The deeper `__safeDI_bBuilder` is another function, and keeps its name and its calls in both texts.
+		let deeperHome = "        func __safeDI_inner() -> S1_Leaf {\n            func __safeDI_bBuilder(parent: S1_Root) -> S1_Leaf {\n                S1_Leaf(parent: S1_Root())\n            }\n            return __safeDI_bBuilder(parent: S1_Root())\n        }\n        let b = "
+		let oneHome = Self.mockWithOneHome(calledAs: "__safeDI_aBuilder").replacingOccurrences(of: "        let b = ", with: deeperHome)
+		let twoHomes = Self.mockWithTwoIdenticalHomes.replacingOccurrences(of: "        let b = ", with: deeperHome)
+		#expect(oneHome.contains("__safeDI_inner") && twoHomes.contains("__safeDI_inner"))
+		#expect(GraphFuzzerMockOverrides.matchOnceHomesMerge(oneHome, twoHomes))
+	}
+
+	@Test
+	func matchOnceBuilderFunctionsAreShapedAlike_matches_whenCorpusSeed1544sValueOracleRunSharesOneBuilderFunctionBetweenTwoPlaces() {
+		// Base corpus seed 1544: the value-oracle run's `mock()` of `S1544_T0`, homes restored, builds `S1544_T3` at both
+		// places through one function handed each place's override, where the corpus run's declares one function per place
+		// that reads its override in place, after a statement.
+		#expect(Self.seed1544SharingValueOracleMock != Self.seed1544PerPlaceDrawnMock)
+		#expect(!GraphFuzzerMockOverrides.matchOnceHomesMerge(Self.seed1544SharingValueOracleMock, Self.seed1544PerPlaceDrawnMock))
+		#expect(GraphFuzzerMockOverrides.matchOnceBuilderFunctionsAreShapedAlike(Self.seed1544SharingValueOracleMock, Self.seed1544PerPlaceDrawnMock))
+	}
+
+	@Test
+	func matchOnceBuilderFunctionsAreShapedAlike_doesNotMatch_whenTheSharedFunctionIsHandedOnePlacesOverrideAtBoth() {
+		let secondPlaceReadingFirstPlacesOverride = Self.seed1544SharingValueOracleMock.replacingOccurrences(of: "safeDIOverrides: safeDIOverrides.t2.t2Builder)", with: "safeDIOverrides: safeDIOverrides.t2.t5Builder.t3Builder)")
+		#expect(secondPlaceReadingFirstPlacesOverride != Self.seed1544SharingValueOracleMock)
+		#expect(!GraphFuzzerMockOverrides.matchOnceBuilderFunctionsAreShapedAlike(secondPlaceReadingFirstPlacesOverride, Self.seed1544PerPlaceDrawnMock))
+	}
+
+	@Test
+	func matchOnceBuilderFunctionsAreShapedAlike_doesNotMatch_whenOnePlacesFunctionBuildsOtherwise() {
+		let secondPlaceBuildingOtherwise = Self.seed1544PerPlaceDrawnMock.replacingOccurrences(
+			of: "safeDIOverrides.t2.t2Builder { safeDIBuilder(t0, service) } else { S1544_T3(t0: t0, service: service) }",
+			with: "safeDIOverrides.t2.t2Builder { safeDIBuilder(t0, service) } else { S1544_T3(t0: t0, service: S1544_Service.mock()) }",
+		)
+		#expect(secondPlaceBuildingOtherwise != Self.seed1544PerPlaceDrawnMock)
+		#expect(!GraphFuzzerMockOverrides.matchOnceBuilderFunctionsAreShapedAlike(Self.seed1544SharingValueOracleMock, secondPlaceBuildingOtherwise))
+	}
+
+	@Test
+	func matchOnceBuilderFunctionsAreShapedAlike_matches_whenCorpusSeed1633sValueOracleRunHandsItsOverrideThroughALocal() {
+		// Base corpus seed 1633: the value-oracle run's `mock()` of `S1633_T1` is its own home inlined, whose `@Sendable`
+		// function takes the override the corpus run's reads through the local it binds.
+		#expect(Self.seed1633HandingValueOracleMock != Self.seed1633ReadingDrawnMock)
+		#expect(!GraphFuzzerMockOverrides.matchOnceHomesMerge(Self.seed1633HandingValueOracleMock, Self.seed1633ReadingDrawnMock))
+		#expect(GraphFuzzerMockOverrides.matchOnceBuilderFunctionsAreShapedAlike(Self.seed1633HandingValueOracleMock, Self.seed1633ReadingDrawnMock))
+	}
+
+	@Test
+	func matchOnceBuilderFunctionsAreShapedAlike_doesNotMatch_whenTheFunctionHandedItsOverrideBuildsOtherwise() {
+		let buildingWithoutService = Self.seed1633HandingValueOracleMock.replacingOccurrences(of: "S1633_AnyT2(S1633_T2(service: service))", with: "S1633_AnyT2(S1633_T2(service: nil))")
+		#expect(buildingWithoutService != Self.seed1633HandingValueOracleMock)
+		#expect(!GraphFuzzerMockOverrides.matchOnceBuilderFunctionsAreShapedAlike(buildingWithoutService, Self.seed1633ReadingDrawnMock))
+	}
+
+	private static let seed1544PerPlaceDrawnMock = """
+	    static func mock(
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> S1544_T0 {
+	        let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { S1544_Service.mock() }
+	        func __safeDI_t5Builder() -> S1544_T5 {
+	            let t3Builder = Instantiator<S1544_T3> {
+	                __safeDI_t3Builder(t0: $0)
+	            }
+	            return if let safeDIBuilder = safeDIOverrides.t2.t5Builder.safeDIBuilder { safeDIBuilder(t3Builder) } else { S1544_T5(t3Builder: t3Builder) }
+	        }
+	        func __safeDI_t3Builder(t0: S1544_T0) -> S1544_T3 {
+	            if let safeDIBuilder = safeDIOverrides.t2.t5Builder.t3Builder { safeDIBuilder(t0, service) } else { S1544_T3(t0: t0, service: service) }
+	        }
+	        func __safeDI_t2() -> S1544_T2 {
+	            let t5Builder = Instantiator<S1544_T5>(__safeDI_t5Builder)
+	            let t2Builder = Instantiator<S1544_T3> {
+	                __safeDI_t2Builder(t0: $0)
+	            }
+	            return if let safeDIBuilder = safeDIOverrides.t2.safeDIBuilder { safeDIBuilder(t5Builder, t2Builder) } else { S1544_T2(t5Builder: t5Builder, t2Builder: t2Builder) }
+	        }
+	        let t2: S1544_T2 = __safeDI_t2()
+	        let t2Protocol: S1544_T2Protocol = t2 // Declared as S1544_T0.t2Protocol
+	        func __safeDI_t2Builder(t0: S1544_T0) -> S1544_T3 {
+	            if let safeDIBuilder = safeDIOverrides.t2.t2Builder { safeDIBuilder(t0, service) } else { S1544_T3(t0: t0, service: service) }
+	        }
+	        return S1544_T0(t2Protocol: t2Protocol)
+	    }
+	"""
+
+	private static let seed1544SharingValueOracleMock = """
+	    static func mock(
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> S1544_T0 {
+	        let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { S1544_Service.mock() }
+	        func __safeDI_t5Builder() -> S1544_T5 {
+	            let t3Builder = Instantiator<S1544_T3> {
+	                __safeDI_t3Builder(t0: $0, safeDIOverrides: safeDIOverrides.t2.t5Builder.t3Builder)
+	            }
+	            return if let safeDIBuilder = safeDIOverrides.t2.t5Builder.safeDIBuilder { safeDIBuilder(t3Builder) } else { S1544_T5(t3Builder: t3Builder) }
+	        }
+	        func __safeDI_t3Builder(t0: S1544_T0, safeDIOverrides: ((S1544_T0, S1544_Service) -> S1544_T3)?) -> S1544_T3 {
+	            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(t0, service) } else { S1544_T3(t0: t0, service: service) }
+	        }
+	        func __safeDI_t2() -> S1544_T2 {
+	            let t5Builder = Instantiator<S1544_T5>(__safeDI_t5Builder)
+	            let t2Builder = Instantiator<S1544_T3> {
+	                __safeDI_t3Builder(t0: $0, safeDIOverrides: safeDIOverrides.t2.t2Builder)
+	            }
+	            return if let safeDIBuilder = safeDIOverrides.t2.safeDIBuilder { safeDIBuilder(t5Builder, t2Builder) } else { S1544_T2(t5Builder: t5Builder, t2Builder: t2Builder) }
+	        }
+	        let t2: S1544_T2 = __safeDI_t2()
+	        let t2Protocol: S1544_T2Protocol = t2 // Declared as S1544_T0.t2Protocol
+	        return S1544_T0(t2Protocol: t2Protocol)
+	    }
+	"""
+
+	private static let seed1633ReadingDrawnMock = """
+	    static func mock(
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> S1633_T1 {
+	        let service: S1633_Service? = safeDIOverrides.service
+	        let __safeDI_anyT2Builder__safeDIBuilder = safeDIOverrides.anyT2Builder
+	        @Sendable nonisolated func __safeDI_anyT2Builder() -> S1633_AnyT2 {
+	            if let safeDIBuilder = __safeDI_anyT2Builder__safeDIBuilder { safeDIBuilder(service) } else { S1633_AnyT2(S1633_T2(service: service)) }
+	        }
+	        let anyT2Builder = SendableErasedInstantiator<(), S1633_AnyT2>(__safeDI_anyT2Builder)
+	        return S1633_T1(anyT2Builder: anyT2Builder)
+	    }
+	"""
+
+	private static let seed1633HandingValueOracleMock = """
+	    static func mock(
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> S1633_T1 {
+	        let service: S1633_Service? = safeDIOverrides.service
+	        @Sendable nonisolated func __safeDI_anyT2Builder(safeDIOverrides: (@Sendable (S1633_Service?) -> S1633_AnyT2)?) -> S1633_AnyT2 {
+	            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(service) } else { S1633_AnyT2(S1633_T2(service: service)) }
+	        }
+	        let __safeDI_anyT2Builder__safeDIBuilder = safeDIOverrides.anyT2Builder
+	        let anyT2Builder = SendableErasedInstantiator<(), S1633_AnyT2> {
+	            __safeDI_anyT2Builder(safeDIOverrides: __safeDI_anyT2Builder__safeDIBuilder)
+	        }
+	        return S1633_T1(anyT2Builder: anyT2Builder)
+	    }
+	"""
+
+	private static let seed1544DrawnMock = """
+	    static func mock(
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> S1544_T0 {
+	        let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { S1544_Service.mock() }
+	        func __safeDI_t5Builder() -> S1544_T5 {
+	            let t3Builder = Instantiator<S1544_T3> {
+	                __safeDI_t3Builder(t0: $0, safeDIOverrides: safeDIOverrides.t2.t5Builder.t3Builder)
+	            }
+	            return if let safeDIBuilder = safeDIOverrides.t2.t5Builder.safeDIBuilder { safeDIBuilder(t3Builder) } else { S1544_T5(t3Builder: t3Builder) }
+	        }
+	        func __safeDI_t3Builder(t0: S1544_T0, safeDIOverrides: ((S1544_T0, S1544_Service) -> S1544_T3)?) -> S1544_T3 {
+	            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(t0, service) } else { S1544_T3(t0: t0, service: service) }
+	        }
+	        func __safeDI_t2() -> S1544_T2 {
+	            let t5Builder = Instantiator<S1544_T5>(__safeDI_t5Builder)
+	            let t2Builder = Instantiator<S1544_T3> {
+	                __safeDI_t2Builder(t0: $0, safeDIOverrides: safeDIOverrides.t2.t2Builder)
+	            }
+	            return if let safeDIBuilder = safeDIOverrides.t2.safeDIBuilder { safeDIBuilder(t5Builder, t2Builder) } else { S1544_T2(t5Builder: t5Builder, t2Builder: t2Builder) }
+	        }
+	        let t2: S1544_T2 = __safeDI_t2()
+	        let t2Protocol: S1544_T2Protocol = t2 // Declared as S1544_T0.t2Protocol
+	        func __safeDI_t2Builder(t0: S1544_T0, safeDIOverrides: ((S1544_T0, S1544_Service) -> S1544_T3)?) -> S1544_T3 {
+	            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(t0, service) } else { S1544_T3(t0: t0, service: service) }
+	        }
+	        return S1544_T0(t2Protocol: t2Protocol)
+	    }
+	"""
+
+	private static let seed1544ValueOracleMock = """
+	    static func mock(
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> S1544_T0 {
+	        let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { S1544_Service.mock() }
+	        func __safeDI_t5Builder() -> S1544_T5 {
+	            let t3Builder = Instantiator<S1544_T3> {
+	                __safeDI_t3Builder(t0: $0, safeDIOverrides: safeDIOverrides.t2.t5Builder.t3Builder)
+	            }
+	            return if let safeDIBuilder = safeDIOverrides.t2.t5Builder.safeDIBuilder { safeDIBuilder(t3Builder) } else { S1544_T5(t3Builder: t3Builder) }
+	        }
+	        func __safeDI_t3Builder(t0: S1544_T0, safeDIOverrides: ((S1544_T0, S1544_Service) -> S1544_T3)?) -> S1544_T3 {
+	            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(t0, service) } else { S1544_T3(t0: t0, service: service) }
+	        }
+	        func __safeDI_t2() -> S1544_T2 {
+	            let t5Builder = Instantiator<S1544_T5>(__safeDI_t5Builder)
+	            let t2Builder = Instantiator<S1544_T3> {
+	                __safeDI_t3Builder(t0: $0, safeDIOverrides: safeDIOverrides.t2.t2Builder)
+	            }
+	            return if let safeDIBuilder = safeDIOverrides.t2.safeDIBuilder { safeDIBuilder(t5Builder, t2Builder) } else { S1544_T2(t5Builder: t5Builder, t2Builder: t2Builder) }
+	        }
+	        let t2: S1544_T2 = __safeDI_t2()
+	        let t2Protocol: S1544_T2Protocol = t2 // Declared as S1544_T0.t2Protocol
+	        return S1544_T0(t2Protocol: t2Protocol)
+	    }
+	"""
+
+	private static func mockWithOneHome(calledAs name: String) -> String {
+		"""
+		extension S1_Root {
+		    static func mock() -> S1_Root {
+		        let a = Instantiator<S1_Leaf> {
+		            \(name)(parent: $0)
+		        }
+		        func __safeDI_aBuilder(parent: S1_Root) -> S1_Leaf {
+		            S1_Leaf(parent: parent)
+		        }
+		        let b = Instantiator<S1_Leaf> {
+		            \(name)(parent: $0)
+		        }
+		        return S1_Root(a: a, b: b)
+		    }
+		}
+		"""
+	}
+
+	private static let mockWithTwoIdenticalHomes = """
+	extension S1_Root {
+	    static func mock() -> S1_Root {
+	        let a = Instantiator<S1_Leaf> {
+	            __safeDI_aBuilder(parent: $0)
+	        }
+	        func __safeDI_aBuilder(parent: S1_Root) -> S1_Leaf {
+	            S1_Leaf(parent: parent)
+	        }
+	        let b = Instantiator<S1_Leaf> {
+	            __safeDI_bBuilder(parent: $0)
+	        }
+	        return S1_Root(a: a, b: b)
+	        func __safeDI_bBuilder(parent: S1_Root) -> S1_Leaf {
+	            S1_Leaf(parent: parent)
+	        }
+	    }
+	}
+	"""
+
+	@Test
+	func comparableWithAnotherRunsMocks_dropsHome_whenCorpusRunDeclaresNeitherItNorItsConfiguration() {
+		// Base corpus seed 0 with mock worlds shared and homes written: a root's mock builds `S0_Ext`, so the value-oracle
+		// run declares `S0_Ext`'s configuration and the home that takes it, neither of which the corpus run needs.
+		#expect(GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(Self.mockFileWithConfigurationAndHome, againstCorpusRuns: Self.mockFileWithMockAlone) == GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(Self.mockFileWithMockAlone))
+	}
+
+	@Test
+	func comparableWithAnotherRunsMocks_keepsHome_whenCorpusRunDeclaresItsConfiguration() {
+		// The allowance goes with the configuration's: a home the value-oracle run adds beside a configuration the corpus
+		// run already declares is a change of the drawn mock.
+		#expect(GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(Self.mockFileWithConfigurationAndHome, againstCorpusRuns: Self.mockFileWithConfiguration) != GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(Self.mockFileWithConfiguration))
+	}
+
+	private static let mockFileWithMockAlone = """
+	// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+	// Any modifications made to this file will be overwritten on subsequent builds.
+	// Please refrain from editing this file directly.
+
+	#if DEBUG
+	extension S0_Ext {
+	    static func mock(
+	        title: String = "default"
+	    ) -> S0_Ext {
+	        return S0_Ext.instantiate(title: title)
+	    }
+	}
+	#endif
+	"""
+
+	private static let configurationBlock = """
+	#if DEBUG
+	extension S0_Ext {
+	    /// Configuration for how this type is constructed within a mock tree.
+	    struct SafeDIMockConfiguration {
+	        init(
+	            title: String = "default",
+	            _ safeDIBuilder: ((String) -> S0_Ext)? = nil
+	        ) {
+	            __safeDI_storage = __safeDI_Storage(
+	                title: title,
+	                safeDIBuilder: safeDIBuilder
+	            )
+	        }
+
+	        var title: String { __safeDI_storage.title }
+	        var safeDIBuilder: ((String) -> S0_Ext)? { __safeDI_storage.safeDIBuilder }
+
+	        private let __safeDI_storage: __safeDI_Storage
+
+	        private final class __safeDI_Storage {
+	            init(
+	                title: String,
+	                safeDIBuilder: ((String) -> S0_Ext)?
+	            ) {
+	                self.title = title
+	                self.safeDIBuilder = safeDIBuilder
+	            }
+
+	            let title: String
+	            let safeDIBuilder: ((String) -> S0_Ext)?
+	        }
+	    }
+	}
+	#endif
+	"""
+
+	private static let mockFileWithConfiguration = mockFileWithMockAlone + "\n" + configurationBlock + "\n"
+
+	private static let mockFileWithConfigurationAndHome = mockFileWithConfiguration + """
+
+	#if DEBUG
+	extension S0_Ext {
+	    static func __safeDI_mockBuilder(safeDIOverrides: S0_Ext.SafeDIMockConfiguration) -> S0_Ext {
+	        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.title) } else { S0_Ext.instantiate(title: safeDIOverrides.title) }
+	    }
+	}
+	#endif
+
+	"""
+
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func valueOracleFixtureFailure_isNil_whenRootsMockMakesStorageOfDrawnMocksOverridesSendable() async throws {
 		// The root's mock builds `S1_Screen` in a `Sendable` builder, which makes `S1_Detail`'s configuration `@Sendable`-typed,
@@ -988,6 +1341,94 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		let failure = try #require(runs.valueOracleFixtureFailure)
 		#expect(failure.kind == .rootMockTakesParameter)
 		#expect(failure.details.prefix { $0 != "\n" } == "`S1_Root.mock` takes detail: S1_Detail,")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func valueOracleFixtureFailure_reportsNoChangedDrawnMock_whenValueOracleRunWritesHomeTheCorpusRunDoesNot() async throws {
+		// The value-oracle run mocks `S1_Root`, whose mock shares `S1_Screen`'s world, so `S1_Screen` gets a home its own mock
+		// calls, which the corpus run, mocking `S1_Screen` alone, does not write: with the homes put back inline, the two
+		// mocks are one.
+		let (runs, drawnMockFiles, valueOracleFiles) = try await Self.valueOracleToolRunsWritingHomes(of: Self.rootOfMockedScreenWithReceivingPanelFixture)
+
+		let fileName = "S1_Screen+SafeDIMock.swift"
+		#expect(valueOracleFiles.values.contains { $0.contains("static func __safeDI_mockBuilder") })
+		let valueOracleFile = try #require(valueOracleFiles[fileName])
+		#expect(valueOracleFile != drawnMockFiles[fileName])
+		#expect(try #require(runs.valueOracle).drawnMockFileNamesChanged == [])
+		#expect(runs.valueOracleFixtureFailure == nil)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func valueOracleFixtureFailure_reportsNoChangedDrawnMock_whenValueOracleRunsMockIsOneCallOfItsOwnHome() async throws {
+		// The value-oracle run mocks `S1_Root`, whose world calls the screen's and the feature's homes, so each of their
+		// mocks is one call of its own type's home, the screen's calling the feature's, while the corpus run writes neither
+		// home: with the homes put back inline, the two runs' mocks are one.
+		let (runs, drawnMockFiles, valueOracleFiles) = try await Self.valueOracleToolRunsWritingHomes(of: Self.rootOfTwoParentsOfMockedScreenFixture)
+
+		let fileName = "S1_Screen+SafeDIMock.swift"
+		#expect(try #require(valueOracleFiles[fileName]).contains("return S1_Screen.__safeDI_mockBuilder(safeDIOverrides: .init(feature: safeDIOverrides.feature, mark: safeDIOverrides.mark))"))
+		#expect(valueOracleFiles[fileName] != drawnMockFiles[fileName])
+		#expect(try #require(runs.valueOracle).drawnMockFileNamesChanged == [])
+		#expect(runs.valueOracleFixtureFailure == nil)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func valueOracleFixtureFailure_reportsNoChangedDrawnMock_whenValueOracleRunsOwnHomeHandsItsLocalFunctionItsOverrides() async throws {
+		// The screen's own home declares the leaf's builder function taking the leaf's override as a parameter, which its
+		// instantiator's closure hands it, where the corpus run's `mock()` reads the override in the function and hands
+		// the instantiator the function itself: the two build alike.
+		let (runs, drawnMockFiles, valueOracleFiles) = try await Self.valueOracleToolRunsWritingHomes(of: Self.rootOfTwoParentsOfMockedScreenWithLeafBuilderFixture)
+
+		let fileName = "S1_Screen+SafeDIMock.swift"
+		let valueOracleFile = try #require(valueOracleFiles[fileName])
+		#expect(valueOracleFile.contains("func __safeDI_leafBuilder(safeDIOverrides: (() -> S1_Leaf)?) -> S1_Leaf {"))
+		#expect(try #require(drawnMockFiles[fileName]).contains("let leafBuilder = Instantiator<S1_Leaf>(__safeDI_leafBuilder)"))
+		#expect(try #require(runs.valueOracle).drawnMockFileNamesChanged == [])
+		#expect(runs.valueOracleFixtureFailure == nil)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func valueOracleFixtureFailure_reportsChangedDrawnMock_whenValueOracleRunsOwnHomeLocalFunctionReadsAnotherOverride() async throws {
+		// The leaf's builder function in the screen's own home ignores the override it is handed.
+		let (runs, _, _) = try await Self.valueOracleToolRunsWritingHomes(
+			of: Self.rootOfTwoParentsOfMockedScreenWithLeafBuilderFixture,
+			editingValueOracleHomesReplacing: "if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { S1_Leaf() }",
+			with: "S1_Leaf()",
+		)
+
+		#expect(try #require(runs.valueOracle).drawnMockFileNamesChanged == ["S1_Screen+SafeDIMock.swift"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func valueOracleFixtureFailure_reportsChangedDrawnMock_whenValueOracleRunsOwnHomeBuildsAnotherValue() async throws {
+		// The feature's home, which the screen's own home calls, builds its mark anew.
+		let (runs, _, _) = try await Self.valueOracleToolRunsWritingHomes(
+			of: Self.rootOfTwoParentsOfMockedScreenFixture,
+			editingValueOracleHomesReplacing: "S1_Feature(mark: mark)",
+			with: "S1_Feature(mark: S1_Mark())",
+		)
+
+		#expect(try #require(runs.valueOracle).drawnMockFileNamesChanged == ["S1_Feature+SafeDIMock.swift", "S1_Screen+SafeDIMock.swift"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func valueOracleFixtureFailure_reportsChangedDrawnMock_whenValueOracleRunsHomeBuildsAnotherValue() async throws {
+		// The home's text and its claim both say the other value, so the home is put back as it was edited.
+		let (runs, _, _) = try await Self.valueOracleToolRunsWritingHomes(
+			of: Self.rootOfMockedScreenWithReceivingPanelFixture,
+			editingValueOracleHomesReplacing: "S1_Panel(token: token, leaf: leaf)",
+			with: "S1_Panel(token: S1_Token(), leaf: leaf)",
+		)
+
+		let failure = try #require(runs.valueOracleFixtureFailure)
+		#expect(failure.kind == .valueOracleFixtureChangesDrawnMocks)
+		#expect(runs.valueOracle?.drawnMockFileNamesChanged == ["S1_Screen+SafeDIMock.swift"])
 	}
 
 	@Test
@@ -1291,8 +1732,8 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		let runs = try await Self.valueOracleToolRuns(
 			of: Self.twoParentsOfConfiguredDetailFixture,
 			editingValueOracleFile: "S1_Root+SafeDIMock.swift",
-			replacing: "let first = if let safeDIBuilder = safeDIOverrides.panel.detail.pair.first {",
-			with: "let first = if let safeDIBuilder = safeDIOverrides.screen.detail.pair.first {",
+			replacing: "let panel: S1_Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)",
+			with: try Self.mutatingInlineBuild(Self.twoParentsPanelBuiltInline, replacing: "let first = if let safeDIBuilder = safeDIOverrides.panel.detail.pair.first {", with: "let first = if let safeDIBuilder = safeDIOverrides.screen.detail.pair.first {"),
 		)
 
 		let failure = try #require(try await GraphFuzzerOracle.valueComparisons(of: [runs]).failures[1]?.first)
@@ -1328,8 +1769,8 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		let runs = try await Self.valueOracleToolRuns(
 			of: Self.twoParentsOfConfiguredDetailFixture,
 			editingValueOracleFile: "S1_Root+SafeDIMock.swift",
-			replacing: "let second = if let safeDIBuilder = safeDIOverrides.panel.detail.pair.second { safeDIBuilder() } else { S1_Part() }",
-			with: "let second = S1_Part()",
+			replacing: "let panel: S1_Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)",
+			with: try Self.mutatingInlineBuild(Self.twoParentsPanelBuiltInline, replacing: "let second = if let safeDIBuilder = safeDIOverrides.panel.detail.pair.second { safeDIBuilder() } else { S1_Part() }", with: "let second = S1_Part()"),
 		)
 
 		let failure = try #require(try await GraphFuzzerOracle.valueComparisons(of: [runs]).failures[1]?.first)
@@ -1356,8 +1797,8 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		let runs = try await Self.valueOracleToolRuns(
 			of: Self.twoParentsOfConfiguredDetailFixture,
 			editingValueOracleFile: "S1_Root+SafeDIMock.swift",
-			replacing: "safeDIOverrides.panel.detail.pair.safeDIBuilder { safeDIBuilder(first, second) } else { S1_Pair(first: first, second: second) }",
-			with: "safeDIOverrides.panel.detail.pair.safeDIBuilder { safeDIBuilder(second, first) } else { S1_Pair(first: second, second: first) }",
+			replacing: "let panel: S1_Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)",
+			with: try Self.mutatingInlineBuild(Self.twoParentsPanelBuiltInline, replacing: "safeDIOverrides.panel.detail.pair.safeDIBuilder { safeDIBuilder(first, second) } else { S1_Pair(first: first, second: second) }", with: "safeDIOverrides.panel.detail.pair.safeDIBuilder { safeDIBuilder(second, first) } else { S1_Pair(first: second, second: first) }"),
 		)
 
 		let failure = try #require(try await GraphFuzzerOracle.valueComparisons(of: [runs]).failures[1]?.first)
@@ -1394,8 +1835,8 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		let runs = try await Self.valueOracleToolRuns(
 			of: Self.twoParentsOfConfiguredDetailFixture,
 			editingValueOracleFile: "S1_Root+SafeDIMock.swift",
-			replacing: "safeDIOverrides.panel.safeDIBuilder { safeDIBuilder(detail) }",
-			with: "safeDIOverrides.panel.safeDIBuilder { safeDIBuilder(__safeDI_detail()) }",
+			replacing: "return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(detail) } else { S1_Panel(detail: detail) }",
+			with: "return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(__safeDI_detail(safeDIOverrides: safeDIOverrides.detail)) } else { S1_Panel(detail: detail) }",
 		)
 
 		let failure = try #require(try await GraphFuzzerOracle.valueComparisons(of: [runs]).failures[1]?.first)
@@ -1460,8 +1901,8 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		let runs = try await Self.valueOracleToolRuns(
 			of: Self.configuredDetailBehindInstantiatorsFixture,
 			editingValueOracleFile: "S1_Root+SafeDIMock.swift",
-			replacing: "safeDIOverrides.screenBuilder.panelBuilder.detail.safeDIBuilder { safeDIBuilder(part) }",
-			with: "safeDIOverrides.screenBuilder.detail.safeDIBuilder { safeDIBuilder(part) }",
+			replacing: "__safeDI_screenBuilder(safeDIOverrides: safeDIOverrides.screenBuilder)",
+			with: try Self.mutatingInlineBuild(Self.screenBuiltInlineAboveInstantiatedPanel, replacing: "safeDIOverrides.screenBuilder.panelBuilder.detail.safeDIBuilder { safeDIBuilder(part) }", with: "safeDIOverrides.screenBuilder.detail.safeDIBuilder { safeDIBuilder(part) }"),
 		)
 
 		let failure = try #require(try await GraphFuzzerOracle.valueComparisons(of: [runs]).failures[1]?.first)
@@ -1488,8 +1929,8 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		let runs = try await Self.valueOracleToolRuns(
 			of: Self.configuredDetailBehindInstantiatorsFixture,
 			editingValueOracleFile: "S1_Root+SafeDIMock.swift",
-			replacing: "let part = if let safeDIBuilder = safeDIOverrides.screenBuilder.panelBuilder.detail.part { safeDIBuilder() } else { S1_Part() }",
-			with: "let part = S1_Part()",
+			replacing: "__safeDI_screenBuilder(safeDIOverrides: safeDIOverrides.screenBuilder)",
+			with: try Self.mutatingInlineBuild(Self.screenBuiltInlineAboveInstantiatedPanel, replacing: "let part = if let safeDIBuilder = safeDIOverrides.screenBuilder.panelBuilder.detail.part { safeDIBuilder() } else { S1_Part() }", with: "let part = S1_Part()"),
 		)
 
 		let failure = try #require(try await GraphFuzzerOracle.valueComparisons(of: [runs]).failures[1]?.first)
@@ -1562,7 +2003,7 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		let runs = try await Self.valueOracleToolRuns(
 			of: Self.configuredTypesOnLazyCycleFixture,
 			editingValueOracleFile: "S1_Root+SafeDIMock.swift",
-			replacing: "if let safeDIBuilder = safeDIOverrides.first.model.safeDIBuilder { safeDIBuilder(secondBuilder) } else { S1_Model(secondBuilder: secondBuilder) }",
+			replacing: "if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(secondBuilder) } else { S1_Model(secondBuilder: secondBuilder) }",
 			with: "S1_Model(secondBuilder: secondBuilder)",
 		)
 
@@ -1585,8 +2026,11 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		let runs = try await Self.valueOracleToolRuns(
 			of: Self.configuredTypesOnLazyCycleFixture,
 			editingValueOracleFile: "S1_Root+SafeDIMock.swift",
-			replacing: "safeDIOverrides.first.model.secondBuilder.screen.panel { safeDIBuilder() }",
-			with: "safeDIOverrides.first.screen.panel { safeDIBuilder() }",
+			replacing: "let screen: S1_Screen = __safeDI_screen(model: model, safeDIOverrides: __safeDI_entered.configuration.screen)",
+			with: """
+			let panel = if let safeDIBuilder = safeDIOverrides.first.screen.panel { safeDIBuilder() } else { S1_Panel() }
+			let screen = if let safeDIBuilder = __safeDI_entered.configuration.screen.safeDIBuilder { safeDIBuilder(panel, model.instance) } else { S1_Screen(panel: panel, model: model.instance) }
+			""",
 		)
 
 		let failure = try #require(try await GraphFuzzerOracle.valueComparisons(of: [runs]).failures[1]?.first)
@@ -1652,8 +2096,8 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		let runs = try await Self.valueOracleToolRuns(
 			of: Self.instantiatorOnThreePathsFixture,
 			editingValueOracleFile: "S1_Root+SafeDIMock.swift",
-			replacing: "safeDIOverrides.middle.shared.rowBuilder.part { safeDIBuilder() }",
-			with: "safeDIOverrides.left.shared.rowBuilder.part { safeDIBuilder() }",
+			replacing: "let middle: S1_Middle = __safeDI_middle(safeDIOverrides: safeDIOverrides.middle)",
+			with: try Self.mutatingInlineBuild(Self.middleBuiltInlineBesideTwoPaths, replacing: "safeDIOverrides.middle.shared.rowBuilder.part { safeDIBuilder() }", with: "safeDIOverrides.left.shared.rowBuilder.part { safeDIBuilder() }"),
 		)
 
 		let failure = try #require(try await GraphFuzzerOracle.valueComparisons(of: [runs]).failures[1]?.first)
@@ -1720,8 +2164,8 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		let runs = try await Self.valueOracleToolRuns(
 			of: Self.twoParentsOfConfiguredDetailFixture,
 			editingValueOracleFile: "S1_Root+SafeDIMock.swift",
-			replacing: "safeDIOverrides.panel.detail.pair.safeDIBuilder { safeDIBuilder(first, second) } else { S1_Pair(first: first, second: second) }",
-			with: "safeDIOverrides.panel.detail.pair.safeDIBuilder { safeDIBuilder(first, second) } else { S1_Pair(first: first, second: S1_Part()) }",
+			replacing: "let panel: S1_Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)",
+			with: try Self.mutatingInlineBuild(Self.twoParentsPanelBuiltInline, replacing: "safeDIOverrides.panel.detail.pair.safeDIBuilder { safeDIBuilder(first, second) } else { S1_Pair(first: first, second: second) }", with: "safeDIOverrides.panel.detail.pair.safeDIBuilder { safeDIBuilder(first, second) } else { S1_Pair(first: first, second: S1_Part()) }"),
 		)
 
 		let failure = try #require(try await GraphFuzzerOracle.valueComparisons(of: [runs]).failures[1]?.first)
@@ -1753,7 +2197,7 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		let runs = try await Self.valueOracleToolRuns(
 			of: Self.configuredDetailBehindForwardingInstantiatorFixture,
 			editingValueOracleFile: "S1_Root+SafeDIMock.swift",
-			replacing: "let part = if let safeDIBuilder = safeDIOverrides.screenBuilder.detail.part { safeDIBuilder() } else { S1_Part() }",
+			replacing: "let part = if let safeDIBuilder = safeDIOverrides.part { safeDIBuilder() } else { S1_Part() }",
 			with: "let part = S1_Part()",
 		)
 
@@ -2052,6 +2496,37 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		type("S1_Detail", properties: []),
 	])
 
+	/// A root whose two children each build a mocked screen, which builds its leaf through an instantiator: the
+	/// value-oracle run mocks the root too, whose world calls the screen's home.
+	private static let rootOfTwoParentsOfMockedScreenWithLeafBuilderFixture = fixture([
+		type("S1_Root", arguments: "isRoot: true", properties: ["@Instantiated let first: S1_First", "@Instantiated let second: S1_Second"]),
+		type("S1_First", properties: ["@Instantiated let screen: S1_Screen"]),
+		type("S1_Second", properties: ["@Instantiated let screen: S1_Screen"]),
+		type("S1_Screen", arguments: "generateMock: true", properties: ["@Instantiated let leafBuilder: Instantiator<S1_Leaf>"]),
+		type("S1_Leaf", properties: []),
+	])
+
+	/// A root whose two children each build a mocked screen, which builds a mocked feature and a mark: the value-oracle
+	/// run mocks the root too, whose world calls the screen's and the feature's homes.
+	private static let rootOfTwoParentsOfMockedScreenFixture = fixture([
+		type("S1_Root", arguments: "isRoot: true", properties: ["@Instantiated let first: S1_First", "@Instantiated let second: S1_Second"]),
+		type("S1_First", properties: ["@Instantiated let screen: S1_Screen"]),
+		type("S1_Second", properties: ["@Instantiated let screen: S1_Screen"]),
+		type("S1_Screen", arguments: "generateMock: true", properties: ["@Instantiated let feature: S1_Feature", "@Instantiated let mark: S1_Mark"]),
+		type("S1_Feature", arguments: "generateMock: true", properties: ["@Instantiated let mark: S1_Mark"]),
+		type("S1_Mark", properties: []),
+	])
+
+	/// A root that builds a token and a mocked screen, whose panel receives the token and builds a leaf: the value-oracle
+	/// run mocks the root too, whose world shares the screen's, so the panel gets a home.
+	private static let rootOfMockedScreenWithReceivingPanelFixture = fixture([
+		type("S1_Root", arguments: "isRoot: true", properties: ["@Instantiated let token: S1_Token", "@Instantiated let screen: S1_Screen"]),
+		type("S1_Screen", arguments: "generateMock: true", properties: ["@Instantiated let panel: S1_Panel"]),
+		type("S1_Panel", properties: ["@Received let token: S1_Token", "@Instantiated let leaf: S1_Leaf"]),
+		type("S1_Leaf", properties: []),
+		type("S1_Token", properties: []),
+	])
+
 	/// A root that builds two leaves, `screen` and `panel`, which its mock builds in that order, each class storing a
 	/// creation stamp (`DifferentialValueCreationStamp`).
 	private static let rootOfTwoLeavesFixture = fixture([
@@ -2302,6 +2777,52 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		)
 	}
 
+	/// `panel` of `twoParentsOfConfiguredDetailFixture`, built inline where the mock calls `panel`'s function, reading
+	/// each field at its path from the root as the tree's mock read it. The laid-out mock builds `detail` and `pair` with
+	/// one function shared by both parents, so a defect on `panel`'s path alone is planted in this copy of the path.
+	private static let twoParentsPanelBuiltInline = """
+	let panel: S1_Panel = {
+	    let first = if let safeDIBuilder = safeDIOverrides.panel.detail.pair.first { safeDIBuilder() } else { S1_Part() }
+	    let second = if let safeDIBuilder = safeDIOverrides.panel.detail.pair.second { safeDIBuilder() } else { S1_Part() }
+	    let pair = if let safeDIBuilder = safeDIOverrides.panel.detail.pair.safeDIBuilder { safeDIBuilder(first, second) } else { S1_Pair(first: first, second: second) }
+	    let detail = if let safeDIBuilder = safeDIOverrides.panel.detail.safeDIBuilder { safeDIBuilder(pair) } else { S1_Detail(pair: pair) }
+	    return if let safeDIBuilder = safeDIOverrides.panel.safeDIBuilder { safeDIBuilder(detail) } else { S1_Panel(detail: detail) }
+	}()
+	"""
+
+	/// `screen` of `configuredDetailBehindInstantiatorsFixture`, built inline inside its instantiator, reading each field at
+	/// its path from the root, so that a defect reaches the `detail` beneath `panel`'s instantiator and not `screen`'s own,
+	/// which the laid-out mock builds with one function.
+	private static let screenBuiltInlineAboveInstantiatedPanel = """
+	let part = if let safeDIBuilder = safeDIOverrides.screenBuilder.detail.part { safeDIBuilder() } else { S1_Part() }
+	let detail = if let safeDIBuilder = safeDIOverrides.screenBuilder.detail.safeDIBuilder { safeDIBuilder(part) } else { S1_Detail(part: part) }
+	let panelBuilder = Instantiator<S1_Panel> {
+	    let part = if let safeDIBuilder = safeDIOverrides.screenBuilder.panelBuilder.detail.part { safeDIBuilder() } else { S1_Part() }
+	    let detail = if let safeDIBuilder = safeDIOverrides.screenBuilder.panelBuilder.detail.safeDIBuilder { safeDIBuilder(part) } else { S1_Detail(part: part) }
+	    return if let safeDIBuilder = safeDIOverrides.screenBuilder.panelBuilder.safeDIBuilder { safeDIBuilder(detail) } else { S1_Panel(detail: detail) }
+	}
+	return if let safeDIBuilder = safeDIOverrides.screenBuilder.safeDIBuilder { safeDIBuilder(detail, panelBuilder) } else { S1_Screen(detail: detail, panelBuilder: panelBuilder) }
+	"""
+
+	/// `middle` of `instantiatorOnThreePathsFixture`, built inline where the mock calls `middle`'s function, reading each
+	/// field at its path from the root. The laid-out mock builds `shared` and its row with functions all three paths share.
+	private static let middleBuiltInlineBesideTwoPaths = """
+	let middle: S1_Middle = {
+	    let rowBuilder = Instantiator<S1_Row> {
+	        let part = if let safeDIBuilder = safeDIOverrides.middle.shared.rowBuilder.part { safeDIBuilder() } else { S1_Part() }
+	        return if let safeDIBuilder = safeDIOverrides.middle.shared.rowBuilder.safeDIBuilder { safeDIBuilder(part) } else { S1_Row(part: part) }
+	    }
+	    let shared = if let safeDIBuilder = safeDIOverrides.middle.shared.safeDIBuilder { safeDIBuilder(rowBuilder) } else { S1_Shared(rowBuilder: rowBuilder) }
+	    return if let safeDIBuilder = safeDIOverrides.middle.safeDIBuilder { safeDIBuilder(shared) } else { S1_Middle(shared: shared) }
+	}()
+	"""
+
+	/// `inlineBuild` with its one `original` replaced by `replacement`: a generator defect planted in a path built inline.
+	private static func mutatingInlineBuild(_ inlineBuild: String, replacing original: String, with replacement: String) throws -> String {
+		try #require(inlineBuild.components(separatedBy: original).count == 2, "\(inlineBuild)")
+		return inlineBuild.replacingOccurrences(of: original, with: replacement)
+	}
+
 	/// The runs of `fixture` with its value-oracle run, in which the value-oracle run's generated file `fileName`, when
 	/// given, is edited to replace `original` with `replacement`.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -2325,6 +2846,43 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 			secondOutcome: outcome,
 			valueOracle: GraphFuzzerValueOracleRun(plan: plan, outcome: valueOracleOutcome),
 		)
+	}
+
+	/// The runs of `fixture` with its value-oracle run, each with its mocks laid out from records, sharing mock worlds and
+	/// writing homes, and the claims each records, with the corpus run's mock files and the value-oracle run's files as
+	/// generated. Where `original` is given, each home of the value-oracle run that holds it, and its claim's declaration,
+	/// hold `replacement` in its place, as a generator defect inside the home would generate it.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private static func valueOracleToolRunsWritingHomes(of fixture: GraphFuzzerFixture, editingValueOracleHomesReplacing original: String? = nil, with replacement: String = "") async throws -> (runs: GraphFuzzerToolRuns, drawnMockFiles: [String: String], valueOracleFiles: [String: String]) {
+		try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+				try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
+					let (outcome, drawnHomeClaims) = try await GraphFuzzerOracle.collectingHomeClaims(if: true) { try await GraphFuzzerOracle.toolOutcome(of: fixture) }
+					guard case let .accepted(generatedFiles, _) = outcome else { throw ValueOracleTestError.graphRejected("\(outcome)") }
+					let plan = GraphFuzzerValueOraclePlan(fixture: fixture, generatedFiles: generatedFiles, storingFixture: fixture)
+					#expect(plan.modelFailures == [])
+					var (valueOracleOutcome, valueOracleHomeClaims) = try await GraphFuzzerOracle.collectingHomeClaims(if: true) { try await GraphFuzzerOracle.toolOutcome(of: plan.valueOracleFixture(storingEveryParameter: false)) }
+					guard case .accepted(var valueOracleFiles, let warnings) = valueOracleOutcome else { throw ValueOracleTestError.graphRejected("\(valueOracleOutcome)") }
+					if let original {
+						// A claim's declaration is edited through its coding, which keeps every other field as it is.
+						let encoder = JSONEncoder()
+						encoder.outputFormatting = .withoutEscapingSlashes
+						let encodedClaims = try #require(String(data: encoder.encode(valueOracleHomeClaims), encoding: .utf8))
+						try #require(encodedClaims.contains(original), "\(encodedClaims)")
+						valueOracleHomeClaims = try JSONDecoder().decode([String: MockHomeClaims].self, from: Data(encodedClaims.replacingOccurrences(of: original, with: replacement).utf8))
+						valueOracleFiles = valueOracleFiles.mapValues { $0.replacingOccurrences(of: original, with: replacement) }
+						valueOracleOutcome = .accepted(generatedFiles: valueOracleFiles, warnings: warnings)
+					}
+					let runs = GraphFuzzerToolRuns(
+						fixture: fixture,
+						firstOutcome: outcome,
+						secondOutcome: outcome,
+						valueOracle: GraphFuzzerValueOracleRun(plan: plan, outcome: valueOracleOutcome, drawnHomeClaims: drawnHomeClaims, valueOracleHomeClaims: valueOracleHomeClaims),
+					)
+					return (runs, plan.drawnMockFiles, valueOracleFiles)
+				}
+			}
+		}
 	}
 
 	/// `outcome` with the two lines of its generated file `fileName` that contain `first` and `second` swapped.

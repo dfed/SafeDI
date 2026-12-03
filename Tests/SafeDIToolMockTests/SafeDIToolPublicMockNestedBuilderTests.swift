@@ -2264,41 +2264,48 @@ struct SafeDIToolPublicMockNestedBuilderTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsError_whenFillCallsPublicMockGeneratedUnderAnotherMockCondition() async {
 		// `App` fills `Panel`'s places with `DefaultService`, whose public mock `Impl` generates under `TESTING`.
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!["Screen.swift"]):10:5: error: `DefaultService.mock()` is generated under `#if TESTING` in `Impl`, but this module’s mocks compile under `#if DEBUG`. Give both modules one `mockConditionalCompilation`.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(
-				modules: [
-					ModuleFixture(name: "Core", packageName: "pkg", swiftFileContent: [Self.panel]),
-					ModuleFixture(
-						name: "Impl",
-						packageName: "impl",
-						swiftFileContentByFilePath: [
-							"DefaultService.swift": """
-							import Core
-							import SafeDI
+		// Each mode is pinned on: a root laid out from records keeps its tree where a call inside a fill needs it.
+		await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(true) {
+			await NodeRecordsChecks.$pinnedSharesMockWorlds.withValue(true) {
+				await NodeRecordsChecks.$pinnedRecordsFilledCalls.withValue(true) {
+					await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+						"""
+						\(fixtures["App"]!["Screen.swift"]):10:5: error: `DefaultService.mock()` is generated under `#if TESTING` in `Impl`, but this module’s mocks compile under `#if DEBUG`. Give both modules one `mockConditionalCompilation`.
+						"""
+					}) {
+						try await executeSafeDIToolMultiModuleTest(
+							modules: [
+								ModuleFixture(name: "Core", packageName: "pkg", swiftFileContent: [Self.panel]),
+								ModuleFixture(
+									name: "Impl",
+									packageName: "impl",
+									swiftFileContentByFilePath: [
+										"DefaultService.swift": """
+										import Core
+										import SafeDI
 
-							@Instantiable(fulfillingAdditionalTypes: [Service.self], generateMock: .public)
-							public struct DefaultService: Service, Instantiable {
-							    package init(token: Token) {
-							        self.token = token
-							    }
+										@Instantiable(fulfillingAdditionalTypes: [Service.self], generateMock: .public)
+										public struct DefaultService: Service, Instantiable {
+										    package init(token: Token) {
+										        self.token = token
+										    }
 
-							    @Instantiated let token: Token
-							}
-							""",
-							"SafeDIConfiguration.swift": "#SafeDIConfiguration(mockConditionalCompilation: \"TESTING\")",
-						],
-						dependencies: ["Core"],
-						mockConditionalCompilation: "TESTING",
-					),
-					ModuleFixture(name: "App", packageName: "app", swiftFileContent: [Self.screen], dependencies: ["Core", "Impl"]),
-				],
-				integration: .moduleInfo,
-				filesToDelete: &filesToDelete,
-			)
+										    @Instantiated let token: Token
+										}
+										""",
+										"SafeDIConfiguration.swift": "#SafeDIConfiguration(mockConditionalCompilation: \"TESTING\")",
+									],
+									dependencies: ["Core"],
+									mockConditionalCompilation: "TESTING",
+								),
+								ModuleFixture(name: "App", packageName: "app", swiftFileContent: [Self.screen], dependencies: ["Core", "Impl"]),
+							],
+							integration: .moduleInfo,
+							filesToDelete: &filesToDelete,
+						)
+					}
+				}
+			}
 		}
 	}
 
@@ -2340,37 +2347,44 @@ struct SafeDIToolPublicMockNestedBuilderTests: ~Copyable {
 		// which the inline mock would hand the `filter` `Panel` receives. `Panel`'s root level holds it, so the fill is handed
 		// it there, and the error is located where `Screen` builds `Panel`, naming the value as `Panel`'s mock hands it, which
 		// `Screen` forwards.
-		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!["Screen.swift"]):12:5: error: `Panel`’s mock hands this fill `filter: [3 of Int]`, but the `public` mock SafeDI generated for `DefaultService` in module `Impl`, the narrowest one module `App` can call, does not take it: `DefaultService.mock` takes `filter` only on its `package` tier, so this call would pass `nil` to `TokenCache`, which the inline mock would hand `filter`. `[3 of Int]` is `package` as far as SafeDI can tell: SafeDI cannot read its spelling, and every initializer, `instantiate(…)` and mock method that mentions it in module `Impl` or on a type that receives it is `package` (`TokenCache.init(filter:)`); a mention on any other declaration matches it by name alone, so it does not count. Widen `TokenCache.init(filter:)` to `public`; mention `[3 of Int]` in a `public` initializer, `instantiate(…)` or mock method SafeDI records; or stop providing `filter` on this path.
-			\(fixtures["Impl"]!["TokenCache.swift"]):10:5: note: `TokenCache` receives `filter: [3 of Int]?` here.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(
-				modules: [
-					ModuleFixture(name: "Core", packageName: "pkg", swiftFileContent: [Self.panelReceivingFilter]),
-					ModuleFixture(name: "Impl", packageName: "impl", swiftFileContent: [Self.defaultServiceWithTokenCache], dependencies: ["Core"]),
-					ModuleFixture(name: "App", packageName: "app", swiftFileContent: [
+		// Each mode is pinned on: a root laid out from records keeps its tree where a call inside a fill needs it.
+		await NodeRecordsChecks.$pinnedLaysOutMockRoots.withValue(true) {
+			await NodeRecordsChecks.$pinnedSharesMockWorlds.withValue(true) {
+				await NodeRecordsChecks.$pinnedRecordsFilledCalls.withValue(true) {
+					await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 						"""
-						import Core
-						import SafeDI
+						\(fixtures["App"]!["Screen.swift"]):12:5: error: `Panel`’s mock hands this fill `filter: [3 of Int]`, but the `public` mock SafeDI generated for `DefaultService` in module `Impl`, the narrowest one module `App` can call, does not take it: `DefaultService.mock` takes `filter` only on its `package` tier, so this call would pass `nil` to `TokenCache`, which the inline mock would hand `filter`. `[3 of Int]` is `package` as far as SafeDI can tell: SafeDI cannot read its spelling, and every initializer, `instantiate(…)` and mock method that mentions it in module `Impl` or on a type that receives it is `package` (`TokenCache.init(filter:)`); a mention on any other declaration matches it by name alone, so it does not count. Widen `TokenCache.init(filter:)` to `public`; mention `[3 of Int]` in a `public` initializer, `instantiate(…)` or mock method SafeDI records; or stop providing `filter` on this path.
+						\(fixtures["Impl"]!["TokenCache.swift"]):10:5: note: `TokenCache` receives `filter: [3 of Int]?` here.
+						"""
+					}) {
+						try await executeSafeDIToolMultiModuleTest(
+							modules: [
+								ModuleFixture(name: "Core", packageName: "pkg", swiftFileContent: [Self.panelReceivingFilter]),
+								ModuleFixture(name: "Impl", packageName: "impl", swiftFileContent: [Self.defaultServiceWithTokenCache], dependencies: ["Core"]),
+								ModuleFixture(name: "App", packageName: "app", swiftFileContent: [
+									"""
+									import Core
+									import SafeDI
 
-						@Instantiable(generateMock: true)
-						public struct Screen: Instantiable {
-						    public init(filter: [3 of Int], panel: Panel) {
-						        self.filter = filter
-						        self.panel = panel
-						    }
+									@Instantiable(generateMock: true)
+									public struct Screen: Instantiable {
+									    public init(filter: [3 of Int], panel: Panel) {
+									        self.filter = filter
+									        self.panel = panel
+									    }
 
-						    @Forwarded let filter: [3 of Int]
-						    @Instantiated let panel: Panel
-						}
-						""",
-					], dependencies: ["Core", "Impl"]),
-				],
-				integration: .moduleInfo,
-				filesToDelete: &filesToDelete,
-			)
+									    @Forwarded let filter: [3 of Int]
+									    @Instantiated let panel: Panel
+									}
+									""",
+								], dependencies: ["Core", "Impl"]),
+							],
+							integration: .moduleInfo,
+							filesToDelete: &filesToDelete,
+						)
+					}
+				}
+			}
 		}
 	}
 
@@ -2619,17 +2633,17 @@ struct SafeDIToolPublicMockNestedBuilderTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let __safeDI_serviceBuilder_ = serviceBuilder
-		        func __safeDI_middle() -> Middle {
-		            let serviceBuilder = if let safeDIBuilder = safeDIOverrides.middle.serviceBuilder { safeDIBuilder() } else { Thing() }
-		            _ = Panel.__safeDI_Panel_mock_4401C36B70302082.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            func __safeDI_panel() -> Panel {
-		                let serviceBuilder: () -> any Service = __safeDI_serviceBuilder_
-		                return Panel.__safeDI_mock(serviceBuilder: .init(__safeDI_noScope: serviceBuilder), safeDIOverrides: safeDIOverrides.middle.panel)
-		            }
-		            let panel: Panel = __safeDI_panel()
-		            return if let safeDIBuilder = safeDIOverrides.middle.safeDIBuilder { safeDIBuilder(serviceBuilder, panel) } else { Middle(serviceBuilder: serviceBuilder, panel: panel) }
+		        _ = Panel.__safeDI_Panel_mock_4401C36B70302082.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		        func __safeDI_panel(safeDIOverrides: Panel.SafeDIOverrides) -> Panel {
+		            let serviceBuilder: () -> any Service = __safeDI_serviceBuilder_
+		            return Panel.__safeDI_mock(serviceBuilder: .init(__safeDI_noScope: serviceBuilder), safeDIOverrides: safeDIOverrides)
 		        }
-		        let middle: Middle = __safeDI_middle()
+		        func __safeDI_middle(safeDIOverrides: Middle.SafeDIMockConfiguration) -> Middle {
+		            let serviceBuilder = if let safeDIBuilder = safeDIOverrides.serviceBuilder { safeDIBuilder() } else { Thing() }
+		            let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(serviceBuilder, panel) } else { Middle(serviceBuilder: serviceBuilder, panel: panel) }
+		        }
+		        let middle: Middle = __safeDI_middle(safeDIOverrides: safeDIOverrides.middle)
 		        return Screen(middle: middle)
 		    }
 		}

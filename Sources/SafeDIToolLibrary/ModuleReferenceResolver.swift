@@ -163,6 +163,7 @@ actor ModuleReferenceResolver {
 		}
 		var headsByModuleName = [String: [(path: String, ownEntryChecksum: UInt64?)]]()
 		if let transitiveModuleInfoListPath {
+			// safedi-source-rule: allow outsideRead — the transitive module info list, before the module is assembled, which every run makes again, one the generate skip admits included; the generate skip admits no run given module info (`GenerateSkip.isAdmitted(by:manifest:)`).
 			let paths = try Set(String(contentsOfFile: transitiveModuleInfoListPath, encoding: .utf8).parsedPathListCSV()).sorted()
 			let reads = await withTaskGroup(
 				of: HeadRead.self,

@@ -580,29 +580,33 @@ struct SafeDIToolSeamCarriedWrapperReadTests: ~Copyable {
 		    public static func __safeDI_mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Top {
-		        func __safeDI_outer() -> Outer {
-		            let __safeDI_token__safeDIBuilder = safeDIOverrides.outer.token
-		            @Sendable nonisolated func __safeDI_token() -> Token {
-		                if let safeDIBuilder = __safeDI_token__safeDIBuilder { safeDIBuilder() } else { Token() }
-		            }
-		            let token = SendableLazilyInstantiated<Token>(__safeDI_token)
-		            func __safeDI_inner() -> Inner {
-		                let __safeDI_leafBuilder__safeDIBuilder = safeDIOverrides.outer.inner.leafBuilder
-		                @Sendable nonisolated func __safeDI_leafBuilder() -> Leaf {
-		                    if let safeDIBuilder = __safeDI_leafBuilder__safeDIBuilder { safeDIBuilder(token.instance) } else { Leaf(token: token.instance) }
-		                }
-		                let leafBuilder = SendableInstantiator<Leaf>(__safeDI_leafBuilder)
-		                func __safeDI_service() -> any Service {
-		                    let wrapperReader = if let safeDIBuilder = safeDIOverrides.outer.inner.service.wrapperReader { safeDIBuilder(token) } else { WrapperReader(token: token) }
-		                    return ServiceImpl.__safeDI_init(token: token.instance, wrapperReader: wrapperReader, safeDIBuilder: safeDIOverrides.outer.inner.service.safeDIBuilder)
-		                }
-		                let service: any Service = __safeDI_service()
-		                return Inner.__safeDI_init(leafBuilder: leafBuilder, service: service, safeDIBuilder: safeDIOverrides.outer.inner.safeDIBuilder)
-		            }
-		            let inner: Inner = __safeDI_inner()
-		            return Outer.__safeDI_init(token: token, inner: inner, safeDIBuilder: safeDIOverrides.outer.safeDIBuilder)
+		        @Sendable nonisolated func __safeDI_token(safeDIOverrides: (@Sendable () -> Token)?) -> Token {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Token() }
 		        }
-		        let outer: Outer = __safeDI_outer()
+		        func __safeDI_inner(token: SendableLazilyInstantiated<Token>, safeDIOverrides: __safeDI_Feature_Inner_MockConfiguration) -> Inner {
+		            let __safeDI_leafBuilder__safeDIBuilder = safeDIOverrides.leafBuilder
+		            let leafBuilder = SendableInstantiator<Leaf> {
+		                __safeDI_leafBuilder(token: token, safeDIOverrides: __safeDI_leafBuilder__safeDIBuilder)
+		            }
+		            let service: any Service = __safeDI_service(token: token, safeDIOverrides: safeDIOverrides.service)
+		            return Inner.__safeDI_init(leafBuilder: leafBuilder, service: service, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_leafBuilder(token: SendableLazilyInstantiated<Token>, safeDIOverrides: (@Sendable (Token) -> Leaf)?) -> Leaf {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(token.instance) } else { Leaf(token: token.instance) }
+		        }
+		        func __safeDI_service(token: SendableLazilyInstantiated<Token>, safeDIOverrides: __safeDI_Feature_ServiceImpl_MockConfiguration) -> any Service {
+		            let wrapperReader = if let safeDIBuilder = safeDIOverrides.wrapperReader { safeDIBuilder(token) } else { WrapperReader(token: token) }
+		            return ServiceImpl.__safeDI_init(token: token.instance, wrapperReader: wrapperReader, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        func __safeDI_outer(safeDIOverrides: __safeDI_Feature_Outer_MockConfiguration) -> Outer {
+		            let __safeDI_token__safeDIBuilder = safeDIOverrides.token
+		            let token = SendableLazilyInstantiated<Token> {
+		                __safeDI_token(safeDIOverrides: __safeDI_token__safeDIBuilder)
+		            }
+		            let inner: Inner = __safeDI_inner(token: token, safeDIOverrides: safeDIOverrides.inner)
+		            return Outer.__safeDI_init(token: token, inner: inner, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        let outer: Outer = __safeDI_outer(safeDIOverrides: safeDIOverrides.outer)
 		        return Top(outer: outer)
 		    }
 		}
@@ -796,33 +800,37 @@ struct SafeDIToolSeamCarriedWrapperReadTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_top() -> Top {
-		            func __safeDI_outer() -> Outer {
-		                let __safeDI_token__safeDIBuilder = safeDIOverrides.top.outer.token
-		                @Sendable nonisolated func __safeDI_token() -> Token {
-		                    if let safeDIBuilder = __safeDI_token__safeDIBuilder { safeDIBuilder() } else { Token() }
-		                }
-		                let token = SendableLazilyInstantiated<Token>(__safeDI_token)
-		                func __safeDI_inner() -> Inner {
-		                    let __safeDI_leafBuilder__safeDIBuilder = safeDIOverrides.top.outer.inner.leafBuilder
-		                    @Sendable nonisolated func __safeDI_leafBuilder() -> Leaf {
-		                        if let safeDIBuilder = __safeDI_leafBuilder__safeDIBuilder { safeDIBuilder(token.instance) } else { Leaf(token: token.instance) }
-		                    }
-		                    let leafBuilder = SendableInstantiator<Leaf>(__safeDI_leafBuilder)
-		                    func __safeDI_service() -> any Service {
-		                        let wrapperReader = if let safeDIBuilder = safeDIOverrides.top.outer.inner.service.wrapperReader { safeDIBuilder(token) } else { WrapperReader(token: token) }
-		                        return if let safeDIBuilder = safeDIOverrides.top.outer.inner.service.safeDIBuilder { safeDIBuilder(token.instance, wrapperReader) } else { ServiceImpl(token: token.instance, wrapperReader: wrapperReader) }
-		                    }
-		                    let service: any Service = __safeDI_service()
-		                    return if let safeDIBuilder = safeDIOverrides.top.outer.inner.safeDIBuilder { safeDIBuilder(leafBuilder, service) } else { Inner(leafBuilder: leafBuilder, service: service) }
-		                }
-		                let inner: Inner = __safeDI_inner()
-		                return if let safeDIBuilder = safeDIOverrides.top.outer.safeDIBuilder { safeDIBuilder(token, inner) } else { Outer(token: token, inner: inner) }
+		        func __safeDI_outer(safeDIOverrides: Outer.SafeDIMockConfiguration) -> Outer {
+		            let __safeDI_token__safeDIBuilder = safeDIOverrides.token
+		            let token = SendableLazilyInstantiated<Token> {
+		                __safeDI_token(safeDIOverrides: __safeDI_token__safeDIBuilder)
 		            }
-		            let outer: Outer = __safeDI_outer()
-		            return if let safeDIBuilder = safeDIOverrides.top.safeDIBuilder { safeDIBuilder(outer) } else { Top(outer: outer) }
+		            let inner: Inner = __safeDI_inner(token: token, safeDIOverrides: safeDIOverrides.inner)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, inner) } else { Outer(token: token, inner: inner) }
 		        }
-		        let top: Top = __safeDI_top()
+		        @Sendable nonisolated func __safeDI_token(safeDIOverrides: (@Sendable () -> Token)?) -> Token {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { Token() }
+		        }
+		        func __safeDI_inner(token: SendableLazilyInstantiated<Token>, safeDIOverrides: Inner.SafeDIMockConfiguration) -> Inner {
+		            let __safeDI_leafBuilder__safeDIBuilder = safeDIOverrides.leafBuilder
+		            let leafBuilder = SendableInstantiator<Leaf> {
+		                __safeDI_leafBuilder(token: token, safeDIOverrides: __safeDI_leafBuilder__safeDIBuilder)
+		            }
+		            let service: any Service = __safeDI_service(token: token, safeDIOverrides: safeDIOverrides.service)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leafBuilder, service) } else { Inner(leafBuilder: leafBuilder, service: service) }
+		        }
+		        @Sendable nonisolated func __safeDI_leafBuilder(token: SendableLazilyInstantiated<Token>, safeDIOverrides: (@Sendable (Token) -> Leaf)?) -> Leaf {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(token.instance) } else { Leaf(token: token.instance) }
+		        }
+		        func __safeDI_service(token: SendableLazilyInstantiated<Token>, safeDIOverrides: ServiceImpl.SafeDIMockConfiguration) -> any Service {
+		            let wrapperReader = if let safeDIBuilder = safeDIOverrides.wrapperReader { safeDIBuilder(token) } else { WrapperReader(token: token) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token.instance, wrapperReader) } else { ServiceImpl(token: token.instance, wrapperReader: wrapperReader) }
+		        }
+		        func __safeDI_top(safeDIOverrides: Top.SafeDIMockConfiguration) -> Top {
+		            let outer: Outer = __safeDI_outer(safeDIOverrides: safeDIOverrides.outer)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(outer) } else { Top(outer: outer) }
+		        }
+		        let top: Top = __safeDI_top(safeDIOverrides: safeDIOverrides.top)
 		        return Root(top: top)
 		    }
 		}
@@ -1850,7 +1858,7 @@ struct SafeDIToolSeamCarriedWrapperReadTests: ~Copyable {
 	///     wrapper in its place.
 	///   - fillingSeam: Whether `Hub`, a seam of `Feature`, a module of its own beside `GizmoImpl`, builds `Outer` and fills
 	///     the place, under `Root`, which builds `Hub`.
-	private static func carriedWrapperModules(
+	static func carriedWrapperModules(
 		outerWrapper: String = "SendableLazilyInstantiated",
 		innerDefersSendable: Bool = true,
 		gizmoReadsOnlyIfAvailable: Bool = false,

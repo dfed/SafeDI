@@ -42,7 +42,7 @@ extension NodeRecords {
 		guard world.kind(of: declaration) == .alias else { return nil }
 		// A rename is bound from its fulfilling property, as a rename of a value is, also where a loop of builders holds it:
 		// each member whose tree receives it rebinds it at its top as a wrapper made again of the member it renames
-		// (`loopRebindings(of:in:)`).
+		// (`loopRebindings(of:functionName:cycleParameters:in:mockLoopLevels:ownFunctionArguments:enteredSlots:)`).
 		return NodeRecordClaim(kind: .rename, discharges: renameDischarges, refusals: [])
 	}
 
@@ -77,6 +77,7 @@ extension NodeRecords {
 		answers: OnlyIfAvailableAnswers,
 		autoclosureCall: String? = nil,
 		nameReadApart: String? = nil,
+		wrapperReadApart: String? = nil,
 	) throws(NodeRecordRefusal) -> AliasPlaceRecord {
 		guard let (declaredProperty, renamedProperty, erasedToConcreteExistential, _, declarationReference) = rename(of: declaration, in: world) else { throw .renameOrHole }
 		// A rename of a mock root's level whose label another value of the level binds is bound under the name the root gives
@@ -85,28 +86,35 @@ extension NodeRecords {
 		// A rename beneath the root's level declares its label for what its scope builds, as the walk binds it, whatever the
 		// root names apart.
 		let isOnRootsLevel = world.edges(from: world.rootDeclaration).contains(declaration)
-		let property = (isOnRootsLevel ? world.mockRootNames.nameApart(of: declaredProperty) : nil).map { Property(label: $0, typeDescription: declaredProperty.typeDescription) } ?? declaredProperty
+		let property = (isOnRootsLevel ? world.rootLevelNames.nameApart(of: declaredProperty) : nil).map { Property(label: $0, typeDescription: declaredProperty.typeDescription) } ?? declaredProperty
 		// A rename of a wrapper a mock binds around an instance it takes, or of a value a mock root names apart, reads it by
 		// that name, as the walk reads it (`mockNamesReadApart(in:)`).
 		// A rename of the root's level reads a fulfilling label the root names apart by its name apart, as the walk reads it
 		// (`MockLowering.rootLevelBindingNames(of:besideNamesTaken:)`).
-		let fulfillingNameApart = isOnRootsLevel ? world.mockRootNames.nameApart(of: renamedProperty) : nil
-		let fulfillingProperty = (nameReadApart ?? fulfillingNameApart).map { Property(label: $0, typeDescription: renamedProperty.typeDescription) } ?? renamedProperty
+		let fulfillingNameApart = isOnRootsLevel ? world.rootLevelNames.nameApart(of: renamedProperty) : nil
 		// A rename of the wrapper itself is bound from the wrapper; only one of its value reads the instance. A rename that
 		// keeps its label reads the label past its own declaration, so its key names what it renames, as any rename's does.
 		guard let fulfillingKeyIsLazyWrapper = fulfillingKeyIsLazyWrapper(declaration, variant: variant, in: world) else { throw .lazy }
-		let readsWrappersInstance = fulfillingProperty.asUnwrappedProperty.propertyType.isConstant && fulfillingKeyIsLazyWrapper
+		// A rename of the instance of a lazy wrapper the root names apart reads it through the wrapper's name apart
+		// (`MockNamesReadApart.wrapperNamesReadByRenames`), as the walk reads it, whatever its key says: where the rename is
+		// declared before its type's receive of the label, its read keys by the label's other binding on the root's level,
+		// a value the root names apart too (base corpus seed 224's `ApartLogger`).
+		let readsWrappersInstance = renamedProperty.asUnwrappedProperty.propertyType.isConstant && (fulfillingKeyIsLazyWrapper || wrapperReadApart != nil)
+		let fulfillingProperty = (nameReadApart ?? fulfillingNameApart ?? (readsWrappersInstance ? wrapperReadApart : nil)).map { Property(label: $0, typeDescription: renamedProperty.typeDescription) } ?? renamedProperty
 		switch answers.renameBinding(of: variant) {
 		case .boundToNil:
 			// A rename only if available is still declared, so that the type declaring it reads it, `nil` included.
 			let text = ScopeGenerator.referencingDeclaration(of: "let \(property.asSource) = nil", by: declarationReference)
 			return AliasPlaceRecord(property: property, fulfillingProperty: nil, text: text, reads: [])
-		case let .bound(fulfillingBindingIsOptional, readsRootWrappersInstance):
+		case let .bound(fulfillingBindingIsOptional, fulfillingBindingIsLazyWrapper, readsRootWrappersInstance):
 			// A seam's root is handed a deferred parameter as a `LazilyInstantiated` of its declared form, optional or not,
 			// whose instance the tree reads (`DependencyTreeGenerator.seamRootDeclarations(of:seamRoot:)`); rule 1 keys that
 			// read as it keys `nil`, so the answers say which declaration binds it.
 			// Any other wrapper's instance is read from a non-optional wrapper, which the tree binds the rename from as itself.
-			guard readsRootWrappersInstance || !(readsWrappersInstance && fulfillingBindingIsOptional) else { throw .lazy }
+			// A read rule 1 keys as `nil` takes a wrapper's key from the receives beneath (`TypeFactsGraph`'s `nilKey`), where a
+			// mock root's own value of the label, which it takes as a parameter, answers it: the walk reads that value, which
+			// has no instance, and the records keep the walk.
+			guard readsRootWrappersInstance || !(readsWrappersInstance && (fulfillingBindingIsOptional || !fulfillingBindingIsLazyWrapper)) else { throw .lazy }
 			return renameRecord(of: property, fulfilledBy: fulfillingProperty, readsWrappersInstance: readsWrappersInstance || readsRootWrappersInstance, autoclosureCall: autoclosureCall, erasedToConcreteExistential: erasedToConcreteExistential, fulfillingBindingIsOptional: fulfillingBindingIsOptional || world.isMockWorld, declarationReference: declarationReference)
 		case nil:
 			// A required rename is bound from its fulfilling property, which its scope requires.

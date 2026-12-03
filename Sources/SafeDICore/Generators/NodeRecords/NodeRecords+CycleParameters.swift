@@ -24,12 +24,13 @@ extension NodeRecords {
 	/// parameter, for a parameter by value, the instance of the call's wrapper where it holds one; else the label's
 	/// binding. Calls of one variant share its keys but not what declares each label at them, so each call passes its own.
 	///
-	/// No call passes a parameter `nil` here: a cycle's variant whose read some call passes `nil` is refused first
-	/// (`checkVariantsPartitionAlike`, `cycleVariantsPartitionApart`). And a lazily instantiated parameter is bound at every
-	/// call: while the records are compared with today's tree, a parameter whose fact is a wrapper answering a read by value
-	/// takes the generator's by-value form (`cycleParameters(of:)`), so a wrapper parameter is one the body receives as the
-	/// wrapper, which a call whose nearest declaration is the value would hide, the hidden-receive error. Once the tree goes,
-	/// the records take the fact's wrapper, and a call holding the value passes a wrapper made of it.
+	/// No call passes a parameter `nil` here: a label today's function takes only if available that the facts take no
+	/// parameter for keeps the world's tree (`labelsTodaysFunctionTakesOnlyIfAvailable(of:)` in `NodeRecords.init`). And a
+	/// lazily instantiated parameter is bound at every call: while the records are compared with today's tree, a parameter
+	/// whose fact is a wrapper answering a read by value takes the generator's by-value form (`cycleParameters(of:)`), so a
+	/// wrapper parameter is one the body receives as the wrapper, which a call whose nearest declaration is the value would
+	/// hide, the hidden-receive error. Once the tree goes, the records take the fact's wrapper, and a call holding the value
+	/// passes a wrapper made of it.
 	static func cycleArguments(
 		of parameters: [TypeFactsParameter],
 		lazilyInstantiatedInstanceProperties: Set<Property>,

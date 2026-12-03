@@ -70,9 +70,11 @@ struct BuiltPlaceRecord: Sendable {
 	let concreteType: TypeDescription
 	/// Whether the built type is declared through an extension, which decides how its bindings are annotated.
 	let isExtension: Bool
-	let target: ConstructionTarget
+	/// What the construction calls: a kind may set another function of the built type, which takes the same arguments
+	/// and more (`NodeRecords+PublicMockRoot.swift`).
+	var target: ConstructionTarget
 	/// The construction's arguments, in the initializer's order.
-	let arguments: [PlaceRead]
+	var arguments: [PlaceRead]
 	/// The properties the place's wrapper forwards, sorted.
 	let forwardedProperties: [Property]
 	/// The parameters the path key's function takes for a lazy cycle that closes on it.
@@ -91,7 +93,7 @@ struct BuiltPlaceRecord: Sendable {
 	var children: [GeneratedCode]
 	/// The place's code as one node of the plan: made once each time a generator writes its code for a context, and
 	/// shared by every place that reads that code from the generator's cache.
-	let node: PlanNode
+	var node: PlanNode
 	/// What a place records beyond a call of its target, held in one box that most places leave `nil`, so a record stays
 	/// as small to copy as one that holds none of it.
 	var sharingFields: PlaceSharingFields?
@@ -110,7 +112,9 @@ struct BuiltPlaceRecord: Sendable {
 	/// line, `Instantiator<T> { f(…) }`, rather than the call on a line of its own between the braces.
 	var wrapsCallOnOneLine = false
 	/// Whether the place declares its builder function and binds its value nowhere: other places call the function, and
-	/// nothing reads the value.
+	/// nothing reads the value. A member of a root's loop of builders that nothing outside its loop reads is one, and
+	/// so is a loop member whose function takes cycle parameters, which the statement after it binds through a function of
+	/// its own that calls this one (`AliasPlaceRecord.function`).
 	var declaresOnlyItsFunction = false
 	/// Whether the place binds no wrapper of its property but returns what the wrapper would wrap: the value a lazy
 	/// wrapper's function builds, or the builder an instantiator keeps, a closure that hands the function what it is
@@ -265,6 +269,10 @@ struct AliasPlaceRecord: Sendable {
 	var reads: [PlaceRead]?
 	/// The labels the text binds besides `property`, which code after it may read.
 	var otherBindings = [Property]()
+	/// Whether the text binds payloads of a seam's loop of builders before the loop's first member, or the box that holds
+	/// them (`ScopeGenerator`'s `valuesBindingPlacesByLoop`, `SeamLoopPayloads`), which the type key lays out only where
+	/// the path key writes the loop once (`TypeKeyLayout.holdsLoopPayloadBindings`).
+	var bindsLoopPayloads = false
 	/// Whether the rename reads `fulfillingProperty` only if available where the path key binds it optionally, so the
 	/// text takes `nil` and requires nothing of the function it is in: the path key takes that cycle parameter
 	/// optionally. A rename only if available of a value the path holds non-optional is written for that value, and
@@ -279,6 +287,10 @@ struct AliasPlaceRecord: Sendable {
 	/// The names of the root functions the text calls (`RootFunctionRecord`), which the text does not declare: the root
 	/// declares them, from the place's plan, and nothing renames them, so none is among `calledFunctionNames`.
 	var calledRootFunctionNames = [String]()
+	/// Whether `calledRootFunctionNames` lists every root function the place's plan reaches, in the order a walk of the
+	/// plan reaches them (`RootFunctionHoisting.names(in:)`), so that a walk of code holding the place takes
+	/// the list rather than reading the plan again.
+	var listsEveryRootFunctionOfPlan = false
 	/// The names of the functions a seam call's text declares inside its builder function: the fills and dispatchers it
 	/// keeps in place rather than leaving to the root, and the level functions a builder argument's closure declares
 	/// (`BuilderCallArgument.levelFunctionNames`). The text calls them where it declares them, so nothing outside the text
@@ -287,6 +299,39 @@ struct AliasPlaceRecord: Sendable {
 	/// The call the engine spells where the place is written, in place of `text`, which it equals; `nil` where the engine
 	/// writes `text`.
 	var call: InPlaceCall?
+	/// The function the place declares before its binding, which is among `declaredFunctionNames` and which the binding
+	/// hands its wrapper: a body of its own whose value is a call of another function; `nil` where the place declares none
+	/// the engine plans. Where it is set, `text` is the binding alone, which the engine writes after the function it
+	/// spells.
+	var function: CallingFunction?
+}
+
+/// A function whose body is a call of another function (`AliasPlaceRecord.function`):
+/// `func <name>(<parameters>) -> <returnType> { <call> }`. A reference, as `InPlaceCall` is, so
+/// that an alias place that holds none stays as small as it was.
+final class CallingFunction: Sendable {
+	let name: String
+	let isSendable: Bool
+	/// The values the function takes, which a wrapper forwards, sorted.
+	let parameters: [Property]
+	let typesDeclaredEscaping: Set<TypeDescription>
+	let returnType: TypeDescription
+	/// The call the body returns: a closing place on the function it calls, whose cycle arguments read the declarations
+	/// around the function.
+	let returnedCall: ClosingPlaceRecord
+	/// Whether the wrapper the place binds around the function erases what it returns, which the engine spells after
+	/// the function (`TypeKeyBody.spelledBinding(ofFunctionOf:)`): the place's text is empty.
+	let bindingIsErased: Bool
+
+	init(name: String, isSendable: Bool, parameters: [Property], typesDeclaredEscaping: Set<TypeDescription>, returnType: TypeDescription, returnedCall: ClosingPlaceRecord, bindingIsErased: Bool) {
+		self.name = name
+		self.isSendable = isSendable
+		self.parameters = parameters
+		self.typesDeclaredEscaping = typesDeclaredEscaping
+		self.returnType = returnType
+		self.returnedCall = returnedCall
+		self.bindingIsErased = bindingIsErased
+	}
 }
 
 /// A call written where its place is, in the body that holds it: its builder function, which declares the statements of
@@ -424,11 +469,6 @@ struct PassedArgument: Hashable, Sendable {
 	/// Whether the value cannot cross into a `@Sendable` function: a call made inside one cannot hand it on, so no
 	/// function sharing moves such a call into one.
 	let staysOutsideSendableFunctions: Bool
-	/// Whether the call binds the value to a local of its own before it calls the function, and hands it the local. A
-	/// call made inside a `Sendable` wrapper's closure then captures the local, never what the value reads: so the value
-	/// may read what stays outside `@Sendable` functions only where the local is itself `Sendable`, which whoever sets
-	/// this says.
-	var bindsBeforeCall = false
 }
 
 /// A construction that is a value other than a call of the built type: `value`, wrapped in `resultWrapper` where set.
@@ -474,8 +514,13 @@ struct ConstructionAlternative: Sendable {
 		case calledWithConstructionArguments
 		/// Called with no arguments.
 		case calledWithNoArguments
+		/// The value itself, once it is bound: `if let <bindingName> { <bindingName> }`.
+		case boundValue
 		/// Handed to the place's wrapper of this type, which calls it with what it forwards.
 		case wrapped(in: TypeDescription)
+		/// No closure: the closure is a flag, and where it is set the place is the construction itself, called with only
+		/// the arguments at these positions, which leaves the others to their defaults.
+		case constructionWhenSet(keepingArgumentsAt: [Int])
 	}
 }
 

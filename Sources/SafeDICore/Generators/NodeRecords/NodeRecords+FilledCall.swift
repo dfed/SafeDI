@@ -54,13 +54,7 @@ struct FilledCallRecords: Sendable {
 	///   one whose inner scope levels they do not make.
 	static func of(call: DeclarationID, variant: VariantID, in world: TypeFactsGraph, reservedNames: [String]) throws(NodeRecordRefusal) -> FilledCallRecords {
 		GenerationWork.record(1, by: .makingRecordsOfAFilledCall)
-		let allFacts: [FillFacts]
-		switch FillFacts.of(call: call, in: world) {
-		case let .facts(facts):
-			allFacts = facts
-		case let .refused(refusal):
-			throw refusal
-		}
+		let allFacts = try FillFacts.of(call: call, in: world).facts()
 		guard !FillFindingFacts.mayBeReported(allFacts, in: world) else { throw .fillFinding }
 		guard !allFacts.contains(where: { $0.mayCaptureBoundWrapperInSendableFunction(in: world) }) else { throw .sendableFunctionCapturesWrapper }
 		let innerScopes = try FillInnerScopes.of(call: call, in: world, seamTree: nil)
@@ -114,10 +108,14 @@ struct FilledCallRecords: Sendable {
 			callerArguments: callerArguments,
 			callerMemoArguments: [:],
 		)
-		// A call some route builds inside a `@Sendable` function calls its dispatchers there, so each of them is `@Sendable`,
-		// and each function their cases lead to, but a fill held in place, a closure of its dispatcher.
+		// A call some route builds inside a `@Sendable` function calls its dispatchers there. Each one the root declares once
+		// at its top, outside that function (`RootFunctionHoisting`), is `@Sendable`, since a `@Sendable` function calls no
+		// other local function, and so is each such function their cases lead to, but a fill held in place, a closure of its
+		// dispatcher. A dispatcher or fill the call declares where it is spelled is inside that function, and stays plain.
 		let keysInsideSendableFunction = world.isBuiltInsideSendableFunction(call)
-			? FillEmissionDecisions.keysReached(from: levels.dispatchers).subtracting(decisions.inlinedFillKeys)
+			? FillEmissionDecisions.keysReached(from: levels.dispatchers)
+			.subtracting(decisions.inlinedFillKeys)
+			.intersection(decisions.rootFunctionFillKeys.union(decisions.rootFunctionDispatcherKeys))
 			: []
 		var fills = [Fill]()
 		var seenCaseKeys = Set<String>()
@@ -340,12 +338,12 @@ public struct FilledCallRecordsObservation: Sendable {
 	}
 }
 
-/// The records of each filled call of one world (`NodeRecordSources.filledCallRecords(of:)`), each made once: a call's claim
+/// The records of each filled call of one world (`NodeRecordWholeWorldFacts.filledCallRecords(of:)`), each made once: a call's claim
 /// (`NodeRecords.filledSeamCallClaim(of:in:filledCalls:)`) and its place (`NodeRecords.filledSeamCallRecord`) both read
 /// them, and made for each, every filled call's records were made twice.
 struct FilledCallRecordsMemo {
 	/// The records of `call`, a filled seam call of `world`, made the first time they are asked for.
-	mutating func records(of call: DeclarationID, in world: some NodeRecordVariantFacts) -> Result<FilledCallRecords, NodeRecordRefusal> {
+	mutating func records(of call: DeclarationID, in world: some NodeRecordWholeWorldFacts) -> Result<FilledCallRecords, NodeRecordRefusal> {
 		if let records = recordsByCall[call] {
 			return records
 		} else {
@@ -358,7 +356,7 @@ struct FilledCallRecordsMemo {
 	/// The records of `call`, a call of another module's public mock in `world` that fills places, made the first time they
 	/// are asked for: the call's claim (`NodeRecords.publicMockCallClaim(of:in:filledCalls:)`) and its place
 	/// (`NodeRecords.publicMockFilledCallRecord`) both read them.
-	mutating func publicMockRecords(of call: DeclarationID, in world: some NodeRecordVariantFacts) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal> {
+	mutating func publicMockRecords(of call: DeclarationID, in world: some NodeRecordWholeWorldFacts) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal> {
 		if let records = publicMockRecordsByCall[call] {
 			return records
 		} else {
@@ -389,6 +387,35 @@ struct FilledCallRecordsMemo {
 		}
 	}
 
+	/// Whether the tree rooted at `declaration`, a node beneath a fill, holds a call of a public mock or a seam call that
+	/// re-enters an enclosing call's levels (`FillFacts.isReenteringCall(_:in:)`): found for every node beneath a fill of
+	/// `world` in one walk up from each such call, the first time it is asked.
+	mutating func treeHoldsReenteringCall(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordRouteFacts) -> Bool {
+		if let holdsReenteringCallByDeclaration {
+			return holdsReenteringCallByDeclaration[Int(declaration)]
+		} else {
+			var parentsByDeclaration = Array(repeating: [DeclarationID](), count: world.declarationCount)
+			var pending = [DeclarationID]()
+			for parent in 0..<DeclarationID(world.declarationCount) {
+				for child in world.edges(from: parent) {
+					parentsByDeclaration[Int(child)].append(parent)
+				}
+				// A tree beneath a fill reaches only nodes beneath a fill.
+				if isBuiltBeneathFill(parent, in: world), FillFacts.isReenteringCall(parent, in: world) {
+					pending.append(parent)
+				}
+			}
+			var holdsReenteringCall = Array(repeating: false, count: world.declarationCount)
+			while let node = pending.popLast() {
+				guard !holdsReenteringCall[Int(node)] else { continue }
+				holdsReenteringCall[Int(node)] = true
+				pending.append(contentsOf: parentsByDeclaration[Int(node)])
+			}
+			holdsReenteringCallByDeclaration = holdsReenteringCall
+			return holdsReenteringCall[Int(declaration)]
+		}
+	}
+
 	/// Whether one call of `world` passes one fill that builds `fill`'s type: counted over every edge of the world to a
 	/// fill in one pass, the first time it is asked.
 	mutating func isOnlyFillOfItsType(_ fill: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts) -> Bool {
@@ -407,8 +434,24 @@ struct FilledCallRecordsMemo {
 		}
 	}
 
+	/// The labels and functions of every node of `world` but the root (`NodeRecords.takenNames(in:)`), found the first time
+	/// they are asked: each node a mock root's world builds in a `@Sendable` function asks whether a name of the local its
+	/// override is read into is among them (`NodeRecords.mockSendableRefusals(of:in:filledCalls:)`), and found for each,
+	/// every such node read every node of the world.
+	mutating func takenNames(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts) -> Set<String> {
+		if let takenNames {
+			return takenNames
+		} else {
+			let names = NodeRecords.takenNames(in: world)
+			takenNames = names
+			return names
+		}
+	}
+
 	private var fillCountByType: [TypeDescription: Int]?
+	private var takenNames: Set<String>?
 	private var isBeneathFillByDeclaration: [Bool]?
+	private var holdsReenteringCallByDeclaration: [Bool]?
 	private var recordsByCall = [DeclarationID: Result<FilledCallRecords, NodeRecordRefusal>]()
 	private var publicMockRecordsByCall = [DeclarationID: Result<PublicMockFilledCallRecords, NodeRecordRefusal>]()
 }

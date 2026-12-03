@@ -107,10 +107,12 @@ struct SafeDIToolSeamFillSendabilityFactsTests: ~Copyable {
 			}
 			work.append(count)
 		}
-		// 13 visits per call: the two graphs that hold every call visit five per call, and three graphs per call that hold
-		// one call visit one each. `Root`'s world passes a fill, so it goes to its tree with no graph of its own while records
-		// of filled calls are off (`DependencyTreeGenerator.seamWorldRootLayout(of:constructionScope:declaredTypeNames:readersOfEveryTree:)`).
-		#expect(work == [104, 416])
+		// Three graphs per call that hold one call visit one each. While records of filled calls are off, `Root`'s world
+		// passes a fill, so it goes to its tree, whose fill judge folds a graph of its own beside the module's: two graphs
+		// that hold every call, five visits per call each, 13 per call. Where they are on, records lay `Root` out and judge
+		// its fills with no tree (`DependencyTreeGenerator.seamWorldRootLayout(of:constructionScope:declaredTypeNames:readersOfEveryTree:)`),
+		// so one graph holds every call, read by both the fill judge and the layout: 8 per call.
+		#expect(work == (NodeRecordsChecks.recordsFilledCalls ? [64, 256] : [104, 416]))
 	}
 
 	@Test
@@ -153,7 +155,8 @@ struct SafeDIToolSeamFillSendabilityFactsTests: ~Copyable {
 			seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let credential: Credential", "@Instantiated let alphaBuilder: Instantiator<Alpha>"]),
 		]
 		let report = try await Self.report(ofRoot: "Root") {
-			try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			// A root laid out from its node records builds no tree; the DOT graph reads every root's tree.
+			try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, buildDOTFileOutput: true, filesToDelete: &filesToDelete)
 		}
 
 		#expect(Self.nodeSendability(of: report) == [
@@ -182,13 +185,16 @@ struct SafeDIToolSeamFillSendabilityFactsTests: ~Copyable {
 				types.append(seamFixtureType(named: "Link\(index)", isFinalClass: true, declarations: declarations))
 			}
 			types.append(seamFixtureType(named: "Tail", isFinalClass: true, declarations: ["@Instantiated let link\(length - 1)Builder: Instantiator<Link\(length - 1)>"]))
+			// The run's own work, with no tree: a root laid out from its node records builds none.
 			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			let report = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				try await Self.report(ofRoot: "Root") {
-					try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: length != 8)
-				}
+			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
 			}
 			continuation.finish()
+			// The tree's decisions, beside the column: the DOT graph reads every root's tree.
+			let report = try await Self.report(ofRoot: "Root") {
+				try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, buildDOTFileOutput: true, filesToDelete: &filesToDelete, skipCompileVerification: length != 8)
+			}
 			var count = 0
 			for await step in stream where step.step == .foldingFillSendability {
 				count += step.elementCount

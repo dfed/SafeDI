@@ -100,15 +100,26 @@ enum TypeKeyRefusal: Error, Hashable, Sendable {
 	case placeNotRead
 	/// A view's reads from outside it do not resolve (`computeReads`).
 	case readsNotResolved
-	/// A variant's body reads a label it takes no cycle parameter of.
+	/// A variant's body reads a label it takes no cycle parameter of, of a declaration other than a statement of the
+	/// root's body its function captures.
 	case variantReadsLabelItTakesNoParameterOf
+	/// A class beneath a row read as a leaf could share a class with one the layout reads itself
+	/// (`readLeafDescendants()`), which only a walk into the row tells apart: `rowsToWalk` are the rows to walk instead.
+	case leafDescendantMeetsReadClass(rowsToWalk: Set<Int32>)
 	/// A loop of builders the path key writes once (`laysOutLoops`).
 	case loopWrittenOnce
+	/// A seam's loop of builders that binds its members' payloads before it is written more than once
+	/// (`TypeKeyLayout.holdsLoopPayloadBindings`).
+	case loopPayloadsBoundBeforeLoopBuiltTwice
 	/// A function has no place every call of it sees (`computePlacement`).
 	case functionNotPlaced
-	/// A loop member declared as the path key declares it calls a function that captures what the root binds after its
-	/// statement (`keepsCapturesOfLoopMembersDeclaredAsThePathKeyDoes`).
+	/// A loop member declared as the path key declares it, or a function that reaches one a place written as text
+	/// declares, calls a function that captures what the root binds after its statement
+	/// (`keepsCapturesOfLoopMembersDeclaredAsThePathKeyDoes`).
 	case loopMemberCapturesLaterBinding
+	/// A function a place written as text declares would take a parameter, which the text's binding does not pass
+	/// (`callingFunctionsTakeNoParameters`).
+	case callingFunctionTakesParameter
 	/// No one type takes what every call of a function passes for a label (`computeParameterTypes`).
 	case parameterHasNoType
 	/// A read resolves at a place to another declaration than its view's (`checkEveryRead`).
@@ -144,7 +155,7 @@ extension TypeKeyBody {
 	/// `statements`, the places of body `body`'s root, with each call place `plan` gives the body a closing record of the
 	/// body it calls, at every depth. Throws where a call's path names no place, a place is not one a call place can be, or a
 	/// call is of the root's own body, which no function builds.
-	private static func resolvingCalls(in statements: [GeneratedCode], ofBody body: Int, plan: some TypeKeyVariantPlan) throws(TypeKeyRefusal) -> [GeneratedCode] {
+	static func resolvingCalls(in statements: [GeneratedCode], ofBody body: Int, plan: some TypeKeyVariantPlan) throws(TypeKeyRefusal) -> [GeneratedCode] {
 		let calls = plan.calls(of: body)
 		var callsByPath = [[Int]: VariantCall]()
 		for call in calls {

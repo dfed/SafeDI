@@ -59,11 +59,14 @@
 enum MockTreeNamesFromWorld {
 	/// Why the world of a mock root cannot answer its tree's names exactly.
 	enum Refusal: String, Sendable {
-		/// A public mock's tree is built with builders for its holes, which its world, built from the tree without them,
-		/// does not hold.
+		/// A public mock's root, which keeps its tree for its plan and its body, so that no generation path reads its world's
+		/// names yet; the tree names comparison answers it (`answerWithInputs(of:world:spelledAs:declarationVisits:)`). A public mock that
+		/// builds a hole is refused as `callOrPlace`.
 		case publicMockRoot
-		/// A call of another module's public mock or of a seam, a fill it passes, or a hole's site: the places and passed-up
-		/// builders the tree reads from its generator, which the world does not hold.
+		/// A call of a seam, a call of another module's public mock that passes a builder up, a hole's site, or a fill whose
+		/// tree holds a call, a place or a fill of its own: the places and passed-up builders the tree reads from its
+		/// generator, which the world does not hold. A call of another module's public mock that fills every builder it
+		/// takes, each fill's tree building only types, is answered (`filledFamilies`).
 		case callOrPlace
 		/// A declaration whose cycle identity another declaration of the world shares (a value and a lazy wrapper of one
 		/// label and type): the tree closes a cycle on the other declaration, which the world holds no edge to.
@@ -75,15 +78,32 @@ enum MockTreeNamesFromWorld {
 		/// through that declaration to the dependency's creator without repeating a declaration, which the world bounds
 		/// from below and above and the two bounds differ.
 		case hiddenOnCycle
-		/// A property the root's subtree receives, by the world's row, that `createMockRootScopeGenerator` binds in no
-		/// spelling (`MockRootPromotion.received`), so the world has no spelling of it to hand the signature.
-		case spelling
 	}
 
 	/// The world's answer for one mock root: its tree's names, or why it refuses.
 	enum Answer {
 		case names(ScopeGenerator.TreeNames)
 		case refused(Refusal)
+	}
+
+	/// The world's answer for one mock root with the inputs of its signature (`rootInputs(ofWorld:spelledAs:)`), or why it
+	/// refuses.
+	enum AnswerWithInputs {
+		case answered(names: ScopeGenerator.TreeNames, inputs: MockRootParameterInputs, childrenInBuildOrder: [Property])
+		case refused(Refusal)
+	}
+
+	/// The names of `instantiable`'s tree and its signature's inputs, read from `world`, its received properties spelled as
+	/// the root binds them (`received`), for the comparison only (`MockTreeNamesObservation`), which answers a public mock.
+	static func answerWithInputs(of instantiable: Instantiable, world: TypeFactsGraph, spelledAs received: Set<Property>, declarationVisits: inout Int) -> AnswerWithInputs {
+		var noNameListReader: MockWorldsTreeNameListReader?
+		switch treeNames(of: instantiable, world: world, declarationVisits: &declarationVisits, nameListReader: &noNameListReader, answersPublicMockRoot: true) {
+		case let .names(names):
+			let inputs = rootInputs(ofWorld: world, spelledAs: received)
+			return .answered(names: names, inputs: inputs.inputs, childrenInBuildOrder: inputs.childrenInBuildOrder)
+		case let .refused(refusal):
+			return .refused(refusal)
+		}
 	}
 
 	/// The children a declaration's type builds, in generation order: those that build a type, each property once, and
@@ -97,53 +117,13 @@ enum MockTreeNamesFromWorld {
 		var labels = Set<String>()
 	}
 
-	/// The names of `instantiable`'s mock's tree, read from the world whose root is `worldRoot`
-	/// (`MockRootPlan.freezingRoot()`).
-	/// - Parameters:
-	///   - declarationVisits: Incremented once for each declaration a walk visits, which a test reads to show the work
-	///     grows with the world rather than with the tree's paths.
-	static func treeNames(of instantiable: Instantiable, worldRoot: ConstructionScope, declarationVisits: inout Int) -> Answer {
-		guard instantiable.generateMock != .public else { return .refused(.publicMockRoot) }
-		return treeNames(of: instantiable, world: TypeFactsGraph(root: worldRoot, forMockGeneration: true), declarationVisits: &declarationVisits)
-	}
-
-	/// The same, read from `world`, the mock root's world (`TypeFactsGraph(root:forMockGeneration:)`), which a caller that
-	/// reads the world again builds once.
-	static func treeNames(of instantiable: Instantiable, world: TypeFactsGraph, declarationVisits: inout Int) -> Answer {
-		guard instantiable.generateMock != .public else { return .refused(.publicMockRoot) }
-		let declarationCount = world.declarationCount
-
-		// Each reached declaration's children, read once; the reach refuses what the world cannot answer.
-		var childrenByDeclaration = [Children?](repeating: nil, count: declarationCount)
-		func children(of declaration: DeclarationID, declaredBy dependencies: [Dependency]) -> Children {
-			var candidates = [(declaration: DeclarationID, property: Property, generationIndex: Int32, isUnavailable: Bool)]()
-			// The reach refuses a world with a fill before it reads any declaration’s children.
-			for edge in world.edgeFacts(from: declaration) {
-				guard world.kind(of: edge.child) != .alias, let property = world.property(of: edge.child) else { continue }
-				candidates.append((edge.child, property, edge.buildPosition, world.scope(of: edge.child).isUnavailableDependency))
-			}
-			candidates.sort { $0.generationIndex < $1.generationIndex }
-			var result = Children()
-			var listed = Set<Property>()
-			// A child that lists a property a sibling before it lists is never built (`orderedPropertiesToGenerate`).
-			for candidate in candidates where listed.insert(candidate.property).inserted {
-				result.labels.insert(candidate.property.label)
-				if candidate.isUnavailable {
-					result.unavailable.append(candidate.property)
-				} else {
-					result.built.append((
-						declaration: candidate.declaration,
-						property: candidate.property,
-						declarationIndex: dependencies.firstIndex { $0.property.label == candidate.property.label } ?? Int.max,
-						generationIndex: candidate.generationIndex,
-					))
-				}
-			}
-			return result
-		}
-		func dependencies(of declaration: DeclarationID) -> [Dependency] {
-			declaration == 0 ? instantiable.dependencies : world.scope(of: declaration).instantiable.dependencies
-		}
+	/// Adds to `namesDeclaredInFills` the labels the types of the trees of the fills `call` passes declare, each fill's own
+	/// property's among them, as the tree reads them (`ScopeGenerator.fillPlaces(insideSendableFunction:)`), or returns
+	/// `false` where a fill's tree holds what the world's names do not answer: a call, a fill, a hole's site, or a
+	/// dependency its type instantiates that no child builds, a place of a builder `mock()` takes. Each declaration of the
+	/// fills' trees not yet in `isVisitedInFill` is visited once. `world` is a world built whole: a top graph ends a fill's
+	/// tree at each frontier.
+	static func readsLabelsDeclaredInFills(of call: DeclarationID, in world: TypeFactsGraph, isVisitedInFill: inout [Bool], namesDeclaredInFills: inout Set<String>, declarationVisits: inout Int) -> Bool {
 		func isCall(_ construction: TypeFactsConstruction) -> Bool {
 			switch construction {
 			case .publicMockCall, .seamCall, .fill:
@@ -152,39 +132,110 @@ enum MockTreeNamesFromWorld {
 				false
 			}
 		}
-		var reached = [DeclarationID]()
-		var isReached = [Bool](repeating: false, count: declarationCount)
-		var pending: [DeclarationID] = [0]
-		isReached[0] = true
-		while let declaration = pending.popLast() {
+		// A fill's own declaration is built as a fill; every declaration beneath it is built as its type is.
+		var pendingInFills = world.edgeFacts(from: call).filter(\.isFill).map { (declaration: $0.child, isFill: true) }
+		while let (declaration, isFill) = pendingInFills.popLast() {
+			guard !isVisitedInFill[Int(declaration)] else { continue }
+			isVisitedInFill[Int(declaration)] = true
 			declarationVisits += 1
-			reached.append(declaration)
+			guard world.kind(of: declaration) != .hole, isFill ? world.construction(of: declaration) == .fill : !isCall(world.construction(of: declaration)) else { return false }
+			if let property = world.property(of: declaration) {
+				namesDeclaredInFills.insert(property.label)
+			}
+			var builtLabels = Set<String>()
 			for edge in world.edgeFacts(from: declaration) {
-				guard !edge.isFill, world.kind(of: edge.child) != .hole, !isCall(world.construction(of: edge.child)) else { return .refused(.callOrPlace) }
+				guard !edge.isFill else { return false }
+				if let property = world.property(of: edge.child) {
+					builtLabels.insert(property.label)
+				}
+				pendingInFills.append((edge.child, false))
 			}
-			let declarationChildren = children(of: declaration, declaredBy: dependencies(of: declaration))
-			childrenByDeclaration[Int(declaration)] = declarationChildren
-			for child in declarationChildren.built where !isReached[Int(child.declaration)] {
-				guard world.twins[Int(child.declaration)] < 0 else { return .refused(.twin) }
-				isReached[Int(child.declaration)] = true
-				pending.append(child.declaration)
+			for dependency in world.scope(of: declaration).instantiable.dependencies {
+				namesDeclaredInFills.insert(dependency.property.label)
+				guard !dependency.source.isInstantiated || builtLabels.contains(dependency.property.label) else { return false }
 			}
 		}
-		func childrenOf(_ declaration: DeclarationID) -> Children {
-			childrenByDeclaration[Int(declaration)] ?? Children()
+		return true
+	}
+
+	/// The children `declaration`, whose type declares `dependencies`, builds in `world`, as the tree generates them.
+	private static func children(of declaration: DeclarationID, declaredBy dependencies: [Dependency], in world: TypeFactsGraph) -> Children {
+		var candidates = [(declaration: DeclarationID, property: Property, generationIndex: Int32, isUnavailable: Bool)]()
+		// A fill is no child of the call that passes it: the call is a leaf of the tree's names, and its fills' trees are
+		// read apart (`readsLabelsDeclaredInFills(of:)`).
+		for edge in world.edgeFacts(from: declaration) where !edge.isFill {
+			guard world.kind(of: edge.child) != .alias, let property = world.property(of: edge.child) else { continue }
+			candidates.append((edge.child, property, edge.buildPosition, world.scope(of: edge.child).isUnavailableDependency))
 		}
-		/// The dependencies a declaration's type instantiates that none of its children builds.
-		func uncoveredDependencies(of declaration: DeclarationID) -> [Dependency] {
-			let labels = childrenOf(declaration).labels
-			return dependencies(of: declaration).filter { $0.source.isInstantiated && !labels.contains($0.property.label) }
+		candidates.sort { $0.generationIndex < $1.generationIndex }
+		var result = Children()
+		var listed = Set<Property>()
+		// A child that lists a property a sibling before it lists is never built (`orderedPropertiesToGenerate`).
+		for candidate in candidates where listed.insert(candidate.property).inserted {
+			result.labels.insert(candidate.property.label)
+			if candidate.isUnavailable {
+				result.unavailable.append(candidate.property)
+			} else {
+				result.built.append((
+					declaration: candidate.declaration,
+					property: candidate.property,
+					declarationIndex: dependencies.firstIndex { $0.property.label == candidate.property.label } ?? Int.max,
+					generationIndex: candidate.generationIndex,
+				))
+			}
+		}
+		return result
+	}
+
+	/// The names of `instantiable`'s mock's tree, read from `world`, a mock root's world or its world's top graph, whose
+	/// frontiers' builder function names and declared labels `nameListReader` reads beneath each frontier from the mock
+	/// worlds' shared graph (`MockWorldsTreeNameListReader`), starting the root's reads; `nil` for a world with no frontier.
+	/// - Parameters:
+	///   - declarationVisits: Incremented once for each declaration a walk visits, which a test reads to show the work
+	///     grows with the world rather than with the tree's paths.
+	///   - answersPublicMockRoot: Whether a public mock's root is answered rather than refused: only the tree names
+	///     comparison reads one (`MockTreeNamesObservation`), since a public mock keeps its tree for its plan and its body.
+	static func treeNames(of instantiable: Instantiable, world: TypeFactsGraph, declarationVisits: inout Int, nameListReader: inout MockWorldsTreeNameListReader?, answersPublicMockRoot: Bool = false) -> Answer {
+		guard answersPublicMockRoot || instantiable.generateMock != .public else { return .refused(.publicMockRoot) }
+		nameListReader?.startRoot()
+		let declarationCount = world.declarationCount
+		// The visits of each walk, which `declarationVisits` sums and `GenerationWork` counts step by step.
+		var reachVisits = 0
+		// The declarations of the fills' trees a call that fills every builder passes, read for the labels they declare.
+		var fillVisits = 0
+		var generationOrderVisits = 0
+		var declarationOrderVisits = 0
+		var hiddenVisits = 0
+		defer {
+			declarationVisits += reachVisits + fillVisits + generationOrderVisits + declarationOrderVisits + hiddenVisits
+			GenerationWork.record(reachVisits, by: .readingMockTreeNamesReach)
+			GenerationWork.record(generationOrderVisits, by: .readingMockTreeNamesInGenerationOrder)
+			GenerationWork.record(declarationOrderVisits, by: .readingMockTreeNamesInDeclarationOrder)
+			GenerationWork.record(hiddenVisits, by: .readingMockTreeNamesHidden)
 		}
 
-		// The built edges alone, whose components are the tree's cycles; a node of it is named by its position.
-		let built = OrderedGraph<DeclarationID>(root: 0) { childrenOf($0).built.map(\.declaration) }
-		for node in built.nodes.indices {
-			for (target, child) in zip(built.edges(from: node), childrenOf(built.nodes[node]).built) where child.property.propertyType.isSendable {
-				guard built.componentByNode[Int(target)] != built.componentByNode[node] else { return .refused(.sendableCycle) }
-			}
+		let reach: Reach
+		switch Self.reach(of: instantiable, world: world, from: world.rootDeclaration, visits: &reachVisits, fillVisits: &fillVisits, labelsDeclaredInFillsByCall: nameListReader?.labelsDeclaredInFillsByCall ?? [:], callParts: nameListReader?.callParts ?? MockWorldsCallParts()) {
+		case let .reached(reached):
+			reach = reached
+		case let .refused(refusal):
+			return .refused(refusal)
+		}
+		let reached = reach.reached
+		let namesDeclaredInFills = reach.namesDeclaredInFills
+		let built = reach.built
+		func dependencies(of declaration: DeclarationID) -> [Dependency] {
+			declaration == 0 ? instantiable.dependencies : world.scope(of: declaration).instantiable.dependencies
+		}
+		func childrenOf(_ declaration: DeclarationID) -> Children {
+			reach.children(of: declaration)
+		}
+		/// The dependencies a declaration's type instantiates that none of its children builds. A frontier of a mock world's
+		/// top graph is a leaf there, whose own and whose subtree's are the shared graph's (`frontierTreeNames(of:)`).
+		func uncoveredDependencies(of declaration: DeclarationID) -> [Dependency] {
+			guard world.frontierTreeNames(of: declaration) == nil else { return [] }
+			let labels = childrenOf(declaration).labels
+			return dependencies(of: declaration).filter { $0.source.isInstantiated && !labels.contains($0.property.label) }
 		}
 
 		// The mocked type's own, in its declaration order, which its root's children and their instances cover.
@@ -213,6 +264,8 @@ enum MockTreeNamesFromWorld {
 		var unavailableProperties = rootChildren.unavailable
 		var visitedOutside = [Bool](repeating: false, count: declarationCount)
 		var visitedInside = [Bool](repeating: false, count: declarationCount)
+		// The calls that fill builders, in the order the walk first meets each inside and outside a `@Sendable` function.
+		var filledCalls = [(call: PublicMockCall, record: ObjectIdentifier, isInsideSendableFunction: Bool)]()
 		var visits = rootChildren.built.reversed().map { (declaration: $0.declaration, isInside: $0.property.propertyType.isSendable) }
 		while let visit = visits.popLast() {
 			let index = Int(visit.declaration)
@@ -227,9 +280,12 @@ enum MockTreeNamesFromWorld {
 					unavailableProperties.append(property)
 				}
 			}
-			declarationVisits += 1
+			generationOrderVisits += 1
 			if let property = world.property(of: visit.declaration) {
 				builderFunctionNames.insert(ScopeGenerator.functionName(toBuildPropertyNamed: property.label))
+			}
+			if Self.isCallThatFillsEveryBuilder(visit.declaration, in: world), let call = world.scope(of: visit.declaration).publicMockCall {
+				filledCalls.append((call, ObjectIdentifier(world.scope(of: visit.declaration).identity), visit.isInside))
 			}
 			for dependency in dependencies(of: visit.declaration) {
 				namesDeclaredInBuilderFunctions.insert(dependency.property.label)
@@ -243,9 +299,33 @@ enum MockTreeNamesFromWorld {
 					propertiesInstantiatedInSendableFunction.insert(dependency.property)
 				}
 			}
+			// A frontier answers for its whole subtree, whose walk from the frontier the shared graph made once.
+			if let beneath = world.frontierTreeNames(of: visit.declaration) {
+				// Its builder function names and declared labels are read once the walk ends, each declaration beneath the root's
+				// frontiers once.
+				if let sharedDeclaration = beneath.sharedDeclaration {
+					nameListReader?.read(beneath: sharedDeclaration)
+				}
+				for uncovered in beneath.uncoveredDependencies where dependencyByProperty[uncovered.dependency.property] == nil {
+					properties.append(uncovered.dependency.property)
+					dependencyByProperty[uncovered.dependency.property] = uncovered.dependency
+				}
+				// Inside a `@Sendable` function where the walk enters the frontier inside one, or where the subtree builds it in one.
+				propertiesInstantiatedInSendableFunction.formUnion(beneath.uncoveredDependencies.lazy.filter { visit.isInside || $0.isInstantiatedInSendableFunctionBeneath }.map(\.dependency.property))
+				if !visit.isInside {
+					for property in beneath.unavailablePropertiesOutsideSendableFunctions where !unavailableProperties.contains(property) {
+						unavailableProperties.append(property)
+					}
+				}
+			}
 			visits.append(contentsOf: childrenOf(visit.declaration).built.reversed().map { child in
 				(declaration: child.declaration, isInside: visit.isInside || child.property.propertyType.isSendable)
 			})
+		}
+
+		if let namesBeneathFrontiers = nameListReader?.namesRead() {
+			builderFunctionNames.formUnion(namesBeneathFrontiers.builderFunctionNames)
+			namesDeclaredInBuilderFunctions.formUnion(namesBeneathFrontiers.namesDeclaredInBuilderFunctions)
 		}
 
 		// Whether a builder function around a creator declares the dependency's label on some path that repeats no
@@ -255,10 +335,20 @@ enum MockTreeNamesFromWorld {
 			for dependency in uncoveredDependencies(of: declaration) {
 				uncoveredLabels.insert(dependency.property.label)
 			}
+			for uncovered in world.frontierTreeNames(of: declaration)?.uncoveredDependencies ?? [] {
+				uncoveredLabels.insert(uncovered.dependency.property.label)
+			}
 		}
 		var hiddenProperties = Set<Property>()
 		if !uncoveredLabels.isEmpty {
-			switch hidden(in: built, uncoveredLabels: uncoveredLabels, dependenciesOf: dependencies(of:), uncoveredDependenciesOf: uncoveredDependencies(of:), declarationVisits: &declarationVisits) {
+			switch hidden(
+				in: built,
+				uncoveredLabels: uncoveredLabels,
+				dependenciesOf: dependencies(of:),
+				uncoveredDependenciesOf: uncoveredDependencies(of:),
+				uncoveredBeneathFrontier: { world.frontierTreeNames(of: $0)?.uncoveredDependencies ?? [] },
+				declarationVisits: &hiddenVisits,
+			) {
 			case let .some(hidden):
 				hiddenProperties = hidden
 			case .none:
@@ -280,10 +370,15 @@ enum MockTreeNamesFromWorld {
 		while let declaration = creators.popLast() {
 			guard !visitedInDeclarationOrder[Int(declaration)] else { continue }
 			visitedInDeclarationOrder[Int(declaration)] = true
-			declarationVisits += 1
+			declarationOrderVisits += 1
 			let type = world.scope(of: declaration).instantiable.concreteInstantiable
 			for dependency in uncoveredDependencies(of: declaration) where !(creatingTypesByProperty[dependency.property]?.contains(type) ?? false) {
 				creatingTypesByProperty[dependency.property, default: []].append(type)
+			}
+			for uncovered in world.frontierTreeNames(of: declaration)?.uncoveredDependencies ?? [] {
+				for creatingType in uncovered.creatingTypes where !(creatingTypesByProperty[uncovered.dependency.property]?.contains(creatingType) ?? false) {
+					creatingTypesByProperty[uncovered.dependency.property, default: []].append(creatingType)
+				}
 			}
 			creators.append(contentsOf: inDeclarationOrder(childrenOf(declaration).built).reversed())
 		}
@@ -307,17 +402,164 @@ enum MockTreeNamesFromWorld {
 		)
 		names.unavailableDependencyProperties = unavailableProperties
 		names.rootHoleSiteProperties = rootChildren.unavailable
+		if !filledCalls.isEmpty {
+			names.namesDeclaredInFills = namesDeclaredInFills
+			// A root whose one filled call the module's roots share holds the lists the driver made for the call.
+			if filledCalls.count == 1, let stored = nameListReader?.callParts.filledCallBuilders(ofCallWithRecord: filledCalls[0].record, isInsideSendableFunction: filledCalls[0].isInsideSendableFunction) {
+				names.filledFamiliesOfWorld = stored.families
+				names.sharedFilledCallBuilders = stored
+			} else {
+				names.filledFamiliesOfWorld = FilledFamily.families(ofCallsFillingEveryBuilder: filledCalls)
+			}
+		}
 		return .names(ScopeGenerator.TreeNames(names: names, mockedTypeUncoveredProperties: Set(mockedTypeUncoveredDependencies.map(\.property))))
+	}
+
+	/// Whether the world of the internal mock root of `instantiable` answers its tree's reach, read before any name is: the
+	/// reach of its built edges from the root (`reach(of:world:visits:)`) meets no call or place, twin, or `Sendable`
+	/// wrapper on a cycle, so that the names, read later, refuse the root only for an uncovered dependency a declaration on
+	/// a cycle may hide (`Refusal.hiddenOnCycle`) or a received property with no spelling (`Refusal.spelling`), neither of
+	/// which a root whose tree instantiates nothing it does not build, and that receives nothing, can meet. The mock
+	/// worlds' pre-pass reads it to leave a candidate's naming until its world is laid out (`MockWorldsTopGraphNaming`),
+	/// counting the reach in `GenerationWork.Step.readingMockTreeNamesReach`. No candidate is known to meet a refusal
+	/// here: the table shares nothing reaching a twin, and a world that calls is built whole; the check keeps a root that
+	/// would from being left unnamed.
+	/// `world` is the graph the root's tree is reached in from `start`: the mock worlds' rows graph, from the declaration of
+	/// the root's type that builds its children (`MockWorldsCandidacies.rowsDeclaration(of:)`).
+	static func reachesBeforeNames(of instantiable: Instantiable, world: TypeFactsGraph, from start: DeclarationID) -> Bool {
+		var reachVisits = 0
+		var fillVisits = 0
+		defer {
+			GenerationWork.record(reachVisits, by: .readingMockTreeNamesReach)
+		}
+		guard case .reached = reach(of: instantiable, world: world, from: start, visits: &reachVisits, fillVisits: &fillVisits) else { return false }
+		return true
+	}
+
+	/// The declarations the root of a mock's tree reaches along its built edges, each with its children, and the built edges'
+	/// graph, whose components are the tree's cycles; a node of it is named by its position.
+	private struct Reach {
+		let reached: [DeclarationID]
+		let childrenByDeclaration: [Children?]
+		let built: OrderedGraph<DeclarationID>
+		/// The labels the trees of the fills of each call that fills every builder declare (`MockRootNames.namesDeclaredInFills`).
+		let namesDeclaredInFills: Set<String>
+
+		func children(of declaration: DeclarationID) -> Children {
+			childrenByDeclaration[Int(declaration)] ?? Children()
+		}
+	}
+
+	/// Whether `declaration` is a call of another module's public mock that fills a builder and passes none up, whose
+	/// filled builders `mock()` takes optional builders for (`filledFamilies`).
+	private static func isCallThatFillsEveryBuilder(_ declaration: DeclarationID, in world: TypeFactsGraph) -> Bool {
+		let scope = world.scope(of: declaration)
+		return world.construction(of: declaration) == .publicMockCall
+			&& !scope.holeArguments.isEmpty
+			&& scope.publicMockCall?.passedUpBuilders.isEmpty == true
+			&& scope.holeArguments.allSatisfy { argument in
+				switch argument {
+				case .fill: true
+				case .passUp: false
+				}
+			}
+	}
+
+	/// A reach, or why the world cannot answer it.
+	private enum ReachOutcome {
+		case reached(Reach)
+		case refused(Refusal)
+	}
+
+	/// The reach of the root of `instantiable`'s mock's tree in `world`, each reached declaration's children read once, or
+	/// what the world cannot answer that the reach meets: a call or a place, a twin, or a `Sendable` wrapper on a cycle.
+	/// `visits` counts the declarations reached. The reach starts at `start`, the declaration the root's dependencies are
+	/// read of: the world's root, or a declaration of the root's type that builds the root's children.
+	private static func reach(of instantiable: Instantiable, world: TypeFactsGraph, from start: DeclarationID, visits: inout Int, fillVisits: inout Int, labelsDeclaredInFillsByCall answered: [PublicMockCallKey: Set<String>] = [:], callParts: MockWorldsCallParts = MockWorldsCallParts()) -> ReachOutcome {
+		let declarationCount = world.declarationCount
+		var childrenByDeclaration = [Children?](repeating: nil, count: declarationCount)
+		func dependencies(of declaration: DeclarationID) -> [Dependency] {
+			declaration == start ? instantiable.dependencies : world.scope(of: declaration).instantiable.dependencies
+		}
+		func isCall(_ construction: TypeFactsConstruction) -> Bool {
+			switch construction {
+			case .publicMockCall, .seamCall, .fill:
+				true
+			case .initializer, .handWrittenMock, .constructionFunction:
+				false
+			}
+		}
+		/// Whether `declaration` is a call of another module's public mock that fills no builder and passes none up: a leaf
+		/// the tree names as it names any node, by the receives its scope declares.
+		func isCallThatBindsNothing(_ declaration: DeclarationID) -> Bool {
+			let scope = world.scope(of: declaration)
+			return world.construction(of: declaration) == .publicMockCall && scope.holeArguments.isEmpty
+		}
+		func isCallThatFillsEveryBuilder(_ declaration: DeclarationID) -> Bool {
+			Self.isCallThatFillsEveryBuilder(declaration, in: world)
+		}
+		/// The labels the types of the trees of the fills `call` passes declare, each fill's own property's among them, as
+		/// the tree reads them (`ScopeGenerator.fillPlaces(insideSendableFunction:)`), or `nil` where a fill's tree holds what
+		/// the world's names do not answer: a call, a fill, a hole's site, or a dependency its type instantiates that no
+		/// child builds, a place of a builder `mock()` takes. Each declaration of the fills' trees is visited once.
+		var isVisitedInFill = [Bool](repeating: false, count: declarationCount)
+		var namesDeclaredInFills = Set<String>()
+		func readsLabelsDeclaredInFills(of call: DeclarationID) -> Bool {
+			// A top graph ends a fill's tree at each frontier, so the labels of a call the module answered once are read from
+			// that answer (`MockWorldsTreeNameListReader.labelsDeclaredInFillsByCall`), which a world built whole gave.
+			if !answered.isEmpty, let key = callParts.key(ofCallOf: world.scope(of: call)), let labels = answered[key] {
+				fillVisits += 1
+				namesDeclaredInFills.formUnion(labels)
+				return true
+			} else {
+				return Self.readsLabelsDeclaredInFills(of: call, in: world, isVisitedInFill: &isVisitedInFill, namesDeclaredInFills: &namesDeclaredInFills, declarationVisits: &fillVisits)
+			}
+		}
+		var reached = [DeclarationID]()
+		var isReached = [Bool](repeating: false, count: declarationCount)
+		var pending: [DeclarationID] = [start]
+		isReached[Int(start)] = true
+		while let declaration = pending.popLast() {
+			visits += 1
+			reached.append(declaration)
+			if declaration != start, isCallThatFillsEveryBuilder(declaration) {
+				guard readsLabelsDeclaredInFills(of: declaration) else { return .refused(.callOrPlace) }
+			} else {
+				for edge in world.edgeFacts(from: declaration) {
+					guard !edge.isFill, world.kind(of: edge.child) != .hole, !isCall(world.construction(of: edge.child)) || isCallThatBindsNothing(edge.child) || isCallThatFillsEveryBuilder(edge.child) else { return .refused(.callOrPlace) }
+				}
+			}
+			let declarationChildren = children(of: declaration, declaredBy: dependencies(of: declaration), in: world)
+			childrenByDeclaration[Int(declaration)] = declarationChildren
+			for child in declarationChildren.built where !isReached[Int(child.declaration)] {
+				// A mock world's top graph holds both twins of every pair its world holds: the mock worlds' table shares no twin of
+				// the union of the worlds, nor anything that reaches one (`MockWorldsTable`), so no twin is beneath a frontier.
+				guard world.twins[Int(child.declaration)] < 0 else { return .refused(.twin) }
+				isReached[Int(child.declaration)] = true
+				pending.append(child.declaration)
+			}
+		}
+		let built = OrderedGraph<DeclarationID>(root: start) { (childrenByDeclaration[Int($0)] ?? Children()).built.map(\.declaration) }
+		for node in built.nodes.indices {
+			for (target, child) in zip(built.edges(from: node), (childrenByDeclaration[Int(built.nodes[node])] ?? Children()).built) where child.property.propertyType.isSendable {
+				guard built.componentByNode[Int(target)] != built.componentByNode[node] else { return .refused(.sendableCycle) }
+			}
+		}
+		return .reached(Reach(reached: reached, childrenByDeclaration: childrenByDeclaration, built: built, namesDeclaredInFills: namesDeclaredInFills))
 	}
 
 	/// The uncovered dependencies a builder function around their creators hides, over `built`, the world's built edges:
 	/// exact where the labels are declared on no cycle, and `nil` where a declaration on a cycle hides one on some
-	/// bound of the paths that repeat no declaration and not on the other.
+	/// bound of the paths that repeat no declaration and not on the other. `uncoveredBeneathFrontier` gives what a frontier
+	/// of a mock world's top graph leaves uncovered in its subtree, hidden where the subtree hides it or where a label
+	/// handed down to the frontier names it: the table shares nothing on or beneath a cycle (`MockWorldsTable`), so no
+	/// declaration on a cycle reaches a frontier.
 	private static func hidden(
 		in built: OrderedGraph<DeclarationID>,
 		uncoveredLabels: Set<String>,
 		dependenciesOf: (DeclarationID) -> [Dependency],
 		uncoveredDependenciesOf: (DeclarationID) -> [Dependency],
+		uncoveredBeneathFrontier: (DeclarationID) -> [TypeFactsGraph.FrontierRows.TreeNames.UncoveredDependency],
 		declarationVisits: inout Int,
 	) -> Set<Property>? {
 		let nodeCount = built.nodes.count
@@ -340,6 +582,9 @@ enum MockTreeNamesFromWorld {
 				declarationVisits += 1
 				for dependency in uncoveredDependenciesOf(built.nodes[node]) where declaredAroundByComponent[component].contains(dependency.property.label) {
 					hidden.insert(dependency.property)
+				}
+				for uncovered in uncoveredBeneathFrontier(built.nodes[node]) where uncovered.isHiddenBeneath || declaredAroundByComponent[component].contains(uncovered.dependency.property.label) {
+					hidden.insert(uncovered.dependency.property)
 				}
 				var handedDown = declaredAroundByComponent[component]
 				if node != 0, !built.isOnCycle(node) {
@@ -408,52 +653,222 @@ enum MockTreeNamesFromWorld {
 }
 
 extension MockTreeNamesFromWorld {
-	/// The inputs the world whose root is `worldRoot` holds for its root: what the root's subtree receives from above it,
-	/// the names it declares `@escaping`, and its children in the order the world builds them; or `nil` where a property
-	/// the subtree receives has no spelling in `bound`.
-	/// What the subtree receives is the world's rows, each received property spelled as `bound` spells it: the properties
+	/// What a mock root's tree names read beneath each declaration of `graph`, the mock worlds' shared graph built for its
+	/// rows, by its position there (`TypeFactsGraph.FrontierRows.TreeNames`), so that a world's top graph, which holds a
+	/// shared declaration as a leaf, names its root's tree as the world built whole does
+	/// (`treeNames(of:world:declarationVisits:nameListReader:answersPublicMockRoot:)`).
+	///
+	/// One pass over the built edges, each declaration after every declaration it builds: the table shares nothing on or
+	/// beneath a cycle (`MockWorldsTable`), so each declaration is a component of its own, and its walk from it is its own
+	/// facts, then each child's walk in generation order, each property once. That is the order a depth-first walk with a
+	/// visited set meets them in, since what such a walk visited before it reaches a declaration is closed under the edges
+	/// it took: the first meetings left are those of the walk from the declaration, in that walk's order. The facts depend
+	/// on the subtree alone, never on a world or on the keys a world's call hands a variant, so they are one per shared
+	/// declaration. Beside them it returns each declaration's own builder function name, declared labels and built
+	/// children (`MockWorldsTreeNameLists`), which a root's walk reads beneath each frontier as a union.
+	/// - Parameter declarationVisits: Incremented once per declaration the pass computes.
+	static func treeNamesBeneath(eachDeclarationOf graph: TypeFactsGraph, declarationVisits: inout Int) -> (treeNames: [TypeFactsGraph.FrontierRows.TreeNames], lists: MockWorldsTreeNameLists) {
+		typealias TreeNames = TypeFactsGraph.FrontierRows.TreeNames
+		let declarationCount = graph.declarationCount
+		var childrenByDeclaration = [Children](repeating: Children(), count: declarationCount)
+		let built = OrderedGraph<DeclarationID>(roots: (0..<Int32(declarationCount)).filter { graph.kind(of: $0) != .alias }) { declaration in
+			childrenByDeclaration[Int(declaration)] = children(of: declaration, declaredBy: graph.scope(of: declaration).instantiable.dependencies, in: graph)
+			return childrenByDeclaration[Int(declaration)].built.map(\.declaration)
+		}
+		// Each declaration's own names, as the walk of a root's tree names takes them where it visits the declaration: the
+		// builder function it is built in, and the labels that function declares, its dependencies'; and its built children.
+		var nameIDs = [String: Int32]()
+		var names = [String]()
+		func nameID(_ name: String) -> Int32 {
+			if let id = nameIDs[name] {
+				return id
+			} else {
+				let id = Int32(names.count)
+				nameIDs[name] = id
+				names.append(name)
+				return id
+			}
+		}
+		var ownBuilderFunctionNames = [Int32]()
+		var ownNamesDeclaredOffsets = [Int32]()
+		var ownNamesDeclared = [Int32]()
+		var builtChildOffsets = [Int32]()
+		var builtChildren = [Int32]()
+		for declaration in 0..<Int32(declarationCount) {
+			ownNamesDeclaredOffsets.append(Int32(ownNamesDeclared.count))
+			builtChildOffsets.append(Int32(builtChildren.count))
+			guard graph.kind(of: declaration) != .alias, let property = graph.property(of: declaration) else {
+				ownBuilderFunctionNames.append(-1)
+				continue
+			}
+			ownBuilderFunctionNames.append(nameID(ScopeGenerator.functionName(toBuildPropertyNamed: property.label)))
+			ownNamesDeclared.append(contentsOf: graph.scope(of: declaration).instantiable.dependencies.map { nameID($0.property.label) })
+			builtChildren.append(contentsOf: childrenByDeclaration[Int(declaration)].built.map(\.declaration))
+		}
+		ownNamesDeclaredOffsets.append(Int32(ownNamesDeclared.count))
+		builtChildOffsets.append(Int32(builtChildren.count))
+		let lists = MockWorldsTreeNameLists(
+			names: names,
+			ownBuilderFunctionNames: ownBuilderFunctionNames,
+			ownNamesDeclaredOffsets: ownNamesDeclaredOffsets,
+			ownNamesDeclared: ownNamesDeclared,
+			builtChildOffsets: builtChildOffsets,
+			builtChildren: builtChildren,
+		)
+		var membersByComponent = [[Int]](repeating: [], count: built.componentCount)
+		for node in built.nodes.indices {
+			membersByComponent[Int(built.componentByNode[node])].append(node)
+		}
+		var treeNamesByDeclaration = [TreeNames](repeating: TreeNames(), count: declarationCount)
+		// A component's number is lower than that of every other component that reaches it, so each declaration is computed
+		// after every declaration it builds.
+		for members in membersByComponent {
+			for node in members {
+				declarationVisits += 1
+				let declaration = built.nodes[node]
+				let scope = graph.scope(of: declaration)
+				let declarationChildren = childrenByDeclaration[Int(declaration)]
+				let dependencies = scope.instantiable.dependencies
+				let ownUncovered = dependencies.filter { $0.source.isInstantiated && !declarationChildren.labels.contains($0.property.label) }
+				let ownUncoveredLabels = Set(ownUncovered.map(\.property.label))
+				// The labels the declaration hides from what it builds: those it declares and does not leave uncovered.
+				let declaredLabels = Set(dependencies.map(\.property.label).filter { !ownUncoveredLabels.contains($0) })
+				var treeNames = TreeNames()
+				var indexByProperty = [Property: Int]()
+				func meet(_ uncovered: TreeNames.UncoveredDependency) {
+					if let index = indexByProperty[uncovered.dependency.property] {
+						treeNames.uncoveredDependencies[index].isHiddenBeneath = treeNames.uncoveredDependencies[index].isHiddenBeneath || uncovered.isHiddenBeneath
+						treeNames.uncoveredDependencies[index].isInstantiatedInSendableFunctionBeneath = treeNames.uncoveredDependencies[index].isInstantiatedInSendableFunctionBeneath || uncovered.isInstantiatedInSendableFunctionBeneath
+					} else {
+						indexByProperty[uncovered.dependency.property] = treeNames.uncoveredDependencies.count
+						treeNames.uncoveredDependencies.append(TreeNames.UncoveredDependency(dependency: uncovered.dependency, isHiddenBeneath: uncovered.isHiddenBeneath, isInstantiatedInSendableFunctionBeneath: uncovered.isInstantiatedInSendableFunctionBeneath, creatingTypes: []))
+					}
+				}
+				for dependency in ownUncovered {
+					meet(TreeNames.UncoveredDependency(dependency: dependency, isHiddenBeneath: false, isInstantiatedInSendableFunctionBeneath: false, creatingTypes: []))
+				}
+				treeNames.unavailablePropertiesOutsideSendableFunctions = declarationChildren.unavailable
+				for child in declarationChildren.built {
+					let isSendable = child.property.propertyType.isSendable
+					let beneath = treeNamesByDeclaration[Int(child.declaration)]
+					for uncovered in beneath.uncoveredDependencies {
+						meet(TreeNames.UncoveredDependency(
+							dependency: uncovered.dependency,
+							isHiddenBeneath: uncovered.isHiddenBeneath || declaredLabels.contains(uncovered.dependency.property.label),
+							isInstantiatedInSendableFunctionBeneath: uncovered.isInstantiatedInSendableFunctionBeneath || isSendable,
+							creatingTypes: [],
+						))
+					}
+					// A child built in a `@Sendable` builder function binds to `nil` there nothing the walk outside lists.
+					if !isSendable {
+						for property in beneath.unavailablePropertiesOutsideSendableFunctions where !treeNames.unavailablePropertiesOutsideSendableFunctions.contains(property) {
+							treeNames.unavailablePropertiesOutsideSendableFunctions.append(property)
+						}
+					}
+				}
+				// The creating types in declaration order: the declaration's own type, then each child's, its children sorted by
+				// declaration index, then generation index.
+				let type = scope.instantiable.concreteInstantiable
+				for dependency in ownUncovered {
+					if let index = indexByProperty[dependency.property] {
+						treeNames.uncoveredDependencies[index].creatingTypes.append(type)
+					}
+				}
+				for child in declarationChildren.built.sorted(by: { ($0.declarationIndex, $0.generationIndex) < ($1.declarationIndex, $1.generationIndex) }) {
+					for uncovered in treeNamesByDeclaration[Int(child.declaration)].uncoveredDependencies {
+						for creatingType in uncovered.creatingTypes {
+							if let index = indexByProperty[uncovered.dependency.property], !treeNames.uncoveredDependencies[index].creatingTypes.contains(creatingType) {
+								treeNames.uncoveredDependencies[index].creatingTypes.append(creatingType)
+							}
+						}
+					}
+				}
+				treeNamesByDeclaration[Int(declaration)] = treeNames
+			}
+		}
+		return (treeNamesByDeclaration, lists)
+	}
+
+	/// The inputs `world`, a mock root's world, holds for its root: what the root's subtree receives from above it,
+	/// the names it declares `@escaping`, and its children in the order the world builds them.
+	/// What the subtree receives is the world's rows, each received property spelled as `bound` spells it, or as the world
+	/// spells it where `bound` holds no spelling of it: the properties
 	/// `createMockRootScopeGenerator` binds at the mock root (`MockRootPromotion.received`), each in the most explicit
 	/// spelling its receivers give, before the tree is built. Only the received properties' spellings reach the signature
 	/// (`MockedTypeSpellings` respells them); the required and only-if-available rows are read for membership alone, which
 	/// `Property`'s `==` reads without `any`, so they keep the world's spellings.
 	/// A root the world answers calls no public mock and is none, so it receives nothing only such a call does and takes no
 	/// builder.
-	static func rootInputs(of worldRoot: ConstructionScope, spelledAs bound: Set<Property>) -> (inputs: MockRootParameterInputs, childrenInBuildOrder: [Property])? {
-		rootInputs(ofWorld: TypeFactsGraph(root: worldRoot, forMockGeneration: true), spelledAs: bound)
-	}
-
-	/// The same, read from `world`, the mock root's world, which a caller that reads the world again builds once.
-	static func rootInputs(ofWorld world: TypeFactsGraph, spelledAs bound: Set<Property>) -> (inputs: MockRootParameterInputs, childrenInBuildOrder: [Property])? {
+	/// `declaration` is the root's declaration in `world`: its root, or, in the mock worlds' rows graph, a declaration of the
+	/// root's type that builds the root's children, whose root declares `propertiesToDeclare` (its scope's in a world).
+	static func rootInputs(ofWorld world: TypeFactsGraph, spelledAs bound: Set<Property>, at declaration: DeclarationID = 0, declaring propertiesToDeclare: Set<Property>? = nil) -> (inputs: MockRootParameterInputs, childrenInBuildOrder: [Property]) {
 		// The world tells every two spellings apart, and a set of received properties keeps the most explicit of each.
+		// The elements of the root's rows read, which `GenerationWork` counts with the root's edges.
+		var rowElementsRead = 0
 		func properties(_ rows: BitRows) -> Set<Property> {
 			var properties = Set<Property>()
-			properties.formUnionKeepingMostExplicitSpelling(rows.columns(inRow: 0).map { world.propertyTable[Int($0)] })
+			let columns = rows.columns(inRow: Int(declaration))
+			rowElementsRead += columns.count
+			properties.formUnionKeepingMostExplicitSpelling(columns.map { world.propertyTable[Int($0)] })
 			return properties
 		}
 		// `==` reads two spellings of one property as one, so the bound set holds at most one spelling of each.
+		// A receive promotion binds nothing for is one a property the mocked type forwards fulfills (itself, its optional
+		// form, or the instance of a forwarded wrapper), so it keeps its own spelling, which the classification reads as
+		// forwarded, as it reads the tree's (`isFulfilledByForwardedProperty` in `mockRootParameters`).
 		var receivedProperties = Set<Property>()
-		for property in properties(world.rootReceives.received) {
-			guard let index = bound.firstIndex(of: property) else { return nil }
-			receivedProperties.insert(bound[index])
+		// A declaration beneath a world's root reads no root-level pins.
+		let receives = declaration == 0 ? world.rootReceives : world.receives
+		for property in properties(receives.received) {
+			if let index = bound.firstIndex(of: property) {
+				receivedProperties.insert(bound[index])
+			} else {
+				receivedProperties.insert(property)
+			}
 		}
 		// A child that lists a property a sibling before it lists is never built (`orderedPropertiesToGenerate`).
 		var listed = Set<Property>()
-		let childrenInBuildOrder = world.edgeFacts(from: 0)
+		let childrenInBuildOrder = world.edgeFacts(from: Int(declaration))
 			.sorted { $0.buildPosition < $1.buildPosition }
 			.compactMap { world.property(of: $0.child) }
 			.filter { listed.insert($0).inserted }
+		GenerationWork.record(rowElementsRead + childrenInBuildOrder.count, by: .readingMockRootInputs)
 		let inputs = MockRootParameterInputs(
 			receivedProperties: receivedProperties,
-			requiredReceivedProperties: properties(world.rootReceives.required),
-			onlyIfAvailableUnwrappedReceivedProperties: properties(world.rootReceives.onlyIfAvailableUnwrapped),
-			typesDeclaredEscaping: Set(world.typesDeclaredEscapingBeneathRoot().map { world.typeTable[Int($0)] }),
-			propertiesToDeclare: world.scope(of: 0).propertiesToDeclare,
+			requiredReceivedProperties: properties(receives.required),
+			onlyIfAvailableUnwrappedReceivedProperties: properties(receives.onlyIfAvailableUnwrapped),
+			typesDeclaredEscaping: Set(world.typesDeclaredEscapingBeneathRoot(from: Int(declaration)).map { world.typeTable[Int($0)] }),
+			propertiesToDeclare: propertiesToDeclare ?? world.scope(of: declaration).propertiesToDeclare,
 			receivedOnlyByPublicMockCalls: [],
 			passedByPublicMockCalls: [],
 			passedByPublicMockCallLabelsReadInsideSendableFunctions: [],
 			mockBuilders: nil,
 		)
 		return (inputs, childrenInBuildOrder)
+	}
+
+	/// The declaration each type the mock root's tree builds is built from, beneath its root, each once, in the order the
+	/// tree's property nodes first meet them (`MockTreeNames.propertyNodes`: each node before its children, depth first in
+	/// generation order), which is the order a depth-first walk of the world's built edges with a visited set first visits
+	/// them, by the argument for first meetings. A public mock's plan reads its receivers' modules from them, and its
+	/// findings their receives (`ScopeGenerator.receiverModules(in:context:)`, `treeReceivers(in:mockedType:)`); a node
+	/// that closes a cycle repeats an ancestor's declaration, which the walk has met.
+	static func builtInstantiables(ofWorld world: TypeFactsGraph) -> [Instantiable] {
+		var instantiables = [Instantiable]()
+		var isVisited = [Bool](repeating: false, count: world.declarationCount)
+		isVisited[0] = true
+		func builtChildren(of declaration: DeclarationID) -> [DeclarationID] {
+			children(of: declaration, declaredBy: world.scope(of: declaration).instantiable.dependencies, in: world).built.map(\.declaration)
+		}
+		// Each child before the next, so the last pushed is visited first.
+		var pending = Array(builtChildren(of: 0).reversed())
+		while let declaration = pending.popLast() {
+			guard !isVisited[Int(declaration)] else { continue }
+			isVisited[Int(declaration)] = true
+			instantiables.append(world.scope(of: declaration).instantiable)
+			pending.append(contentsOf: builtChildren(of: declaration).reversed())
+		}
+		return instantiables
 	}
 }
 
@@ -604,6 +1019,82 @@ public enum MockTreeNamesObservation {
 		]
 	}
 
+	/// Every field of the plan of a public mock its module stores for its callers, `tree`, computed from its tree, beside the
+	/// same field of `world`, computed from its world with no tree
+	/// (`ScopeGenerator.publicMockPlan(of:parameters:parameterNames:rootLevelProperties:builtInstantiables:treePropertyNodes:context:)`),
+	/// each projected to text: its guard, which hashes its signature, its tiers, and each parameter with its access.
+	static func fields(of tree: PublicMockPlan, besideThoseOf world: PublicMockPlan) -> [MockTreeNamesReport.Field] {
+		func parameters(_ parameters: [PublicMockParameter]) -> String {
+			parameters.map { "\($0.name): \($0.typeSource) = \($0.defaultSource ?? "none") \($0.access)" }.joined(separator: "; ")
+		}
+		return [
+			MockTreeNamesReport.Field(field: "publicMockGuardTypeName", tree: tree.guardTypeName, world: world.guardTypeName),
+			MockTreeNamesReport.Field(field: "publicMockTiers", tree: tree.tiers.map { "\($0)" }.joined(separator: ", "), world: world.tiers.map { "\($0)" }.joined(separator: ", ")),
+			MockTreeNamesReport.Field(field: "publicMockParameters", tree: parameters(tree.parameters), world: parameters(world.parameters)),
+			MockTreeNamesReport.Field(field: "publicMockNoTierParameters", tree: parameters(tree.noTierParameters), world: parameters(world.noTierParameters)),
+		]
+	}
+
+	/// What the public mock of `instantiable` reads of the declarations its tree builds its types from, from the tree's
+	/// nodes, `tree`, beside the same read from the world's, `world`, each projected to text: the modules of each label's
+	/// receivers, which its plan admits (`ScopeGenerator.receiverModules(ofTypesBuiltFrom:context:)`), and its receivers in
+	/// tree order, which its findings name (`ScopeGenerator.treeReceivers(ofTypesBuiltFrom:mockedType:)`).
+	static func fields(ofPublicMock instantiable: Instantiable, treeBuiltFrom tree: [Instantiable], worldBuiltFrom world: [Instantiable], context: PublicMockContext) -> [MockTreeNamesReport.Field] {
+		func receiverModules(_ instantiables: [Instantiable]) -> String {
+			ScopeGenerator.receiverModules(ofTypesBuiltFrom: instantiables, context: context)
+				.map { label, modules in "\(label): \(modules.map { $0 ?? "none" }.sorted().joined(separator: ", "))" }
+				.sorted()
+				.joined(separator: "; ")
+		}
+		func receivers(_ instantiables: [Instantiable]) -> String {
+			ScopeGenerator.treeReceivers(ofTypesBuiltFrom: instantiables, mockedType: instantiable)
+				.map { "\($0.declaringType.asSource) \($0.dependency.property.asSource)" }
+				.joined(separator: "; ")
+		}
+		return [
+			MockTreeNamesReport.Field(field: "publicMockReceiverModules", tree: receiverModules(tree), world: receiverModules(world)),
+			MockTreeNamesReport.Field(field: "publicMockTreeReceivers", tree: receivers(tree), world: receivers(world)),
+		]
+	}
+
+	/// The report of the public mock of `instantiable` that its tree's findings, `treeFindings`, keep from being generated, so
+	/// that it is lowered with no report of its own (`report(of:tree:inputs:childrenInBuildOrder:rootLevelNodes:signature:flatParameterMockDefaults:worldRoot:promotion:publicMockContext:)`),
+	/// beside the findings its world answers with no tree, `worldRoot` its world's root and `received` what its promotion
+	/// binds: a type narrower than `public`, an enclosing one, or the required parameters no `public` tier can take
+	/// (`ScopeGenerator.publicMockParameterFindings(of:parameters:builtInstantiables:context:)`). A world that answers holds
+	/// no hole, so no hole's site is bound apart.
+	static func findingsReport(
+		of instantiable: Instantiable,
+		treeFindings: [PublicMockFinding],
+		flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault],
+		worldRoot: ConstructionScope,
+		received: Set<Property>,
+		context: PublicMockContext,
+	) -> MockTreeNamesReport {
+		func diagnostics(_ findings: [PublicMockFinding]) -> String {
+			findings.map(\.sourceDiagnostics.description).joined(separator: "; ")
+		}
+		let world = TypeFactsGraph(root: worldRoot, forMockGeneration: true)
+		var declarationVisits = 0
+		switch MockTreeNamesFromWorld.answerWithInputs(of: instantiable, world: world, spelledAs: received, declarationVisits: &declarationVisits) {
+		case let .answered(names, inputs, _):
+			let worldFindings = ScopeGenerator.publicMockEnclosingTypeFindings(of: instantiable, context: context) ?? ScopeGenerator.publicMockParameterFindings(
+				of: instantiable,
+				parameters: ScopeGenerator.mockRootParameters(instantiable: instantiable, mockDefaults: flatParameterMockDefaults, treeNames: names.names, inputs: inputs),
+				builtInstantiables: MockTreeNamesFromWorld.builtInstantiables(ofWorld: world),
+				context: context,
+			)
+			return MockTreeNamesReport(
+				root: instantiable.concreteInstantiable.asSource,
+				refusal: nil,
+				fields: [MockTreeNamesReport.Field(field: "publicMockFindings", tree: diagnostics(treeFindings), world: diagnostics(worldFindings))],
+				declarationVisits: declarationVisits,
+			)
+		case let .refused(refusal):
+			return MockTreeNamesReport(root: instantiable.concreteInstantiable.asSource, refusal: refusal.rawValue, fields: [], declarationVisits: declarationVisits)
+		}
+	}
+
 	/// The report of the mocked type `instantiable`, whose tree's names are `tree`, whose generator's other inputs to
 	/// `mockRootParameters(instantiable:mockDefaults:treeNames:inputs:)` are `inputs`, whose root builds its children in
 	/// `childrenInBuildOrder`, and whose signature the generator lowered as `signature` with `flatParameterMockDefaults`,
@@ -619,30 +1110,63 @@ public enum MockTreeNamesObservation {
 		flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault],
 		worldRoot: ConstructionScope,
 		promotion: MockRootPromotion,
+		publicMockContext: PublicMockContext? = nil,
 	) -> MockTreeNamesReport {
 		var declarationVisits = 0
-		let answer = MockTreeNamesFromWorld.treeNames(of: instantiable, worldRoot: worldRoot, declarationVisits: &declarationVisits)
-		let refusal: MockTreeNamesFromWorld.Refusal
-		switch answer {
-		case let .names(world):
-			if let worldInputs = MockTreeNamesFromWorld.rootInputs(of: worldRoot, spelledAs: promotion.received) {
-				let worldSignature = ScopeGenerator.lowerRootSignature(of: instantiable, flatParameterMockDefaults: flatParameterMockDefaults, tree: world, inputs: worldInputs.inputs)
-				var comparedFields = fields(of: tree, besideThoseOf: world)
-				comparedFields.append(contentsOf: fields(of: inputs, besideThoseOf: worldInputs.inputs, childrenInBuildOrder: (childrenInBuildOrder, worldInputs.childrenInBuildOrder)))
-				comparedFields.append(contentsOf: fields(of: signature, besideThoseOf: worldSignature))
-				// What the root's level binds, which node records' acceptance reads (`bindsOnlyNodes`).
+		let worldGraph = TypeFactsGraph(root: worldRoot, forMockGeneration: true)
+		switch MockTreeNamesFromWorld.answerWithInputs(of: instantiable, world: worldGraph, spelledAs: promotion.received, declarationVisits: &declarationVisits) {
+		case let .answered(world, worldInputs, worldChildrenInBuildOrder):
+			let worldSignature = ScopeGenerator.lowerRootSignature(of: instantiable, flatParameterMockDefaults: flatParameterMockDefaults, tree: world, inputs: worldInputs)
+			var comparedFields = fields(of: tree, besideThoseOf: world)
+			comparedFields.append(contentsOf: fields(of: inputs, besideThoseOf: worldInputs, childrenInBuildOrder: (childrenInBuildOrder, worldChildrenInBuildOrder)))
+			comparedFields.append(contentsOf: fields(of: signature, besideThoseOf: worldSignature))
+			// What the root's level binds, which node records' acceptance reads (`bindsOnlyNodes`).
+			comparedFields.append(contentsOf: fields(
+				of: rootLevel(of: instantiable, signature: signature, rootLevelNodes: rootLevelNodes),
+				besideThoseOf: rootLevel(of: instantiable, signature: worldSignature, rootLevelNodes: MockLowering.rootLevelNodes(ofWorld: worldGraph)),
+			))
+			if let publicMockContext {
+				// What a public mock's plan and findings read of the types its tree builds, and the findings.
+				let worldBuiltFrom = MockTreeNamesFromWorld.builtInstantiables(ofWorld: worldGraph)
 				comparedFields.append(contentsOf: fields(
-					of: rootLevel(of: instantiable, signature: signature, rootLevelNodes: rootLevelNodes),
-					besideThoseOf: rootLevel(of: instantiable, signature: worldSignature, rootLevelNodes: MockLowering.rootLevelNodes(ofWorld: TypeFactsGraph(root: worldRoot, forMockGeneration: true))),
+					ofPublicMock: instantiable,
+					treeBuiltFrom: tree.names.propertyNodes.map(\.instantiable),
+					worldBuiltFrom: worldBuiltFrom,
+					context: publicMockContext,
 				))
-				return MockTreeNamesReport(root: instantiable.concreteInstantiable.asSource, refusal: nil, fields: comparedFields, declarationVisits: declarationVisits)
-			} else {
-				refusal = .spelling
+				func findings(_ parameters: ScopeGenerator.MockRootParameters, builtFrom instantiables: [Instantiable]) -> String {
+					ScopeGenerator.publicMockParameterFindings(of: instantiable, parameters: parameters, builtInstantiables: instantiables, context: publicMockContext)
+						.map(\.sourceDiagnostics.description)
+						.joined(separator: "; ")
+				}
+				let treeParameters = ScopeGenerator.mockRootParameters(instantiable: instantiable, mockDefaults: flatParameterMockDefaults, treeNames: tree.names, inputs: inputs)
+				let worldParameters = ScopeGenerator.mockRootParameters(instantiable: instantiable, mockDefaults: flatParameterMockDefaults, treeNames: world.names, inputs: worldInputs)
+				var worldRootLevelProperties = [Property]()
+				for case let .property(property, isUnavailableDependency: false) in MockLowering.rootLevelNodes(ofWorld: worldGraph) {
+					worldRootLevelProperties.append(property)
+				}
+				comparedFields.append(contentsOf: fields(
+					of: ScopeGenerator.publicMockPlan(of: instantiable, parameters: treeParameters, parameterNames: ScopeGenerator.mockRootParameterNames(of: treeParameters), context: publicMockContext),
+					besideThoseOf: ScopeGenerator.publicMockPlan(
+						of: instantiable,
+						parameters: worldParameters,
+						parameterNames: ScopeGenerator.mockRootParameterNames(of: worldParameters),
+						rootLevelProperties: worldRootLevelProperties,
+						builtInstantiables: worldBuiltFrom,
+						treePropertyNodes: [],
+						context: publicMockContext,
+					),
+				))
+				comparedFields.append(MockTreeNamesReport.Field(
+					field: "publicMockParameterFindings",
+					tree: findings(treeParameters, builtFrom: tree.names.propertyNodes.map(\.instantiable)),
+					world: findings(worldParameters, builtFrom: worldBuiltFrom),
+				))
 			}
-		case let .refused(refusalOfNames):
-			refusal = refusalOfNames
+			return MockTreeNamesReport(root: instantiable.concreteInstantiable.asSource, refusal: nil, fields: comparedFields, declarationVisits: declarationVisits)
+		case let .refused(refusal):
+			return MockTreeNamesReport(root: instantiable.concreteInstantiable.asSource, refusal: refusal.rawValue, fields: [], declarationVisits: declarationVisits)
 		}
-		return MockTreeNamesReport(root: instantiable.concreteInstantiable.asSource, refusal: refusal.rawValue, fields: [], declarationVisits: declarationVisits)
 	}
 }
 
@@ -661,7 +1185,7 @@ public struct MockTreeNamesReport: Sendable {
 	public let refusal: String?
 	/// Every field compared, in a fixed order, empty where the world refused.
 	public let fields: [Field]
-	/// How many declarations the world's walks visited (`MockTreeNamesFromWorld.treeNames(of:worldRoot:declarationVisits:)`).
+	/// How many declarations the world's walks visited (`MockTreeNamesFromWorld.answerWithInputs(of:world:spelledAs:declarationVisits:)`).
 	public let declarationVisits: Int
 
 	/// The fields whose two values differ.

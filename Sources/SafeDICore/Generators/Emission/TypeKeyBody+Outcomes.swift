@@ -31,6 +31,13 @@ extension TypeKeyLayout {
 			.forwarded(owner: owner, label: label)
 		} else if outcomes[owner][label] == .passed {
 			.read(owner: owner, label: label)
+		} else if hidesDeclarationsAboveLaterOnes, outcomes[owner][label] == ReadOutcome.none || (bodies[membersByClass[owner][0]].positionsByLabel[label]?.last ?? index) > index {
+			// A body that declares the label after the statement answers a read of it inside the body, as the tree does
+			// (`bodyAnswers`): the declaration is not built yet, and hides every one above it, so the read finds none. A
+			// function no call provides the label reads none either, though a body its calls are made in hides a
+			// declaration where the function is declared. Production keeps the look-up below
+			// (`hidesDeclarationsAboveLaterOnes`).
+			.none
 		} else {
 			// A function that captures its read, or reads none, sees the declarations of the body that declares it
 			// (`computePlacement`) before its own: the root's, or, as the path key nests a loop's, a function's. One that
@@ -38,28 +45,6 @@ extension TypeKeyLayout {
 			// read to none.
 			typeLookUp(label, inClass: placementOwner[owner], before: placementIndex[owner])
 		}
-	}
-
-	/// The declaration a call made before the statement at `index` of `owner`'s body passes `callee`'s parameter `label`:
-	/// the nearest declaration of the label, or none where that declaration provides no form of the optional parameter's
-	/// type. Hiding is by label, so the nearest declaration hides every one above it whatever its form, and a forward of
-	/// `mark: Mark?` above a parameter `mark: Stamp?` passes `nil`, as today's tree does.
-	func passedDeclaration(_ label: String, toParameterOf callee: Int, inClass owner: Int, before index: Int) -> TypeDeclaration {
-		let declaration = typeLookUp(label, inClass: owner, before: index)
-		guard let parameterType = parameterTypes[callee][label],
-		      parameterType.isOptional,
-		      let declaredType = type(of: declaration, label: label),
-		      !Self.provides(declaredType, parameterType)
-		else { return declaration }
-		return .none
-	}
-
-	/// Whether a declaration typed `declaredType` provides a parameter typed `parameterType`: the type itself, its
-	/// unwrapped type where the parameter is optional, or the instance of the lazy wrapper the parameter takes.
-	static func provides(_ declaredType: TypeDescription, _ parameterType: TypeDescription) -> Bool {
-		declaredType == parameterType
-			|| (parameterType.isOptional && parameterType.unwrapped == declaredType)
-			|| (parameterType.unwrapped.lazilyInstantiatedInstanceType == declaredType && !declaredType.isOptional)
 	}
 
 	/// The position of the last statement of `owner`'s body before `index` that declares `label`.
@@ -112,6 +97,21 @@ extension TypeKeyLayout {
 		}
 	}
 
+	/// Where `owner`'s function is declared: its placement, or, for a function a place written as text declares, each
+	/// member's statement, since each member is spelled where its statement is.
+	func declarationSites(ofClass owner: Int) -> [CallSite] {
+		guard isCallingFunctionClass(owner) else { return [CallSite(owner: placementOwner[owner], index: placementIndex[owner])] }
+		return membersByClass[owner].map { member in CallSite(owner: classByBody[bodies[member].parent], index: bodies[member].position) }
+	}
+
+	/// Whether no function a place written as text declares reads a label its calls pass: the text's binding hands its
+	/// wrapper the function by name, with only what the wrapper forwards.
+	func callingFunctionsTakeNoParameters() -> Bool {
+		membersByClass.indices.allSatisfy { owner in
+			!isCallingFunctionClass(owner) || !outcomes[owner].values.contains(.passed)
+		}
+	}
+
 	/// What each class's function does with each label it reads. A cycle parameter is read from the caller, or, where a
 	/// variant captures it, is the root's statement, so the variants' classes are settled first. Every other class's
 	/// outcomes depend only on those of the functions declaring it (`computePlacement`), so one pass after them, outer
@@ -128,7 +128,23 @@ extension TypeKeyLayout {
 				// the root's body, declared before the function, and takes every other one.
 				let capturedPositions = Set(membersByClass[owner].map { rootStatementsCapturedByVariant[$0]?[label] })
 				if !bodies[variant].cycleParameterLabels.contains(label) {
-					outcomes[owner][label] = ReadOutcome.none
+					// A read of a statement of the root's body is of that one declaration at every call, which the function
+					// captures where it is declared after it, and takes otherwise, which `variantsCaptureTheRootStatementsTheyRead`
+					// refuses: no call passes it.
+					let rootPositions = Set(membersByClass[owner].map { member -> Int? in
+						guard case let .statement(body, index) = escapingReads[member][label], body == 0 else { return nil }
+						return index
+					})
+					outcomes[owner][label] = if rootPositions == [nil] {
+						ReadOutcome.none
+					} else if rootPositions.count == 1,
+					          let position = rootPositions.first ?? nil,
+					          typeLookUp(label, inClass: placementOwner[owner], before: placementIndex[owner]) == .statement(owner: 0, index: position)
+					{
+						.captured(.statement(owner: 0, index: position))
+					} else {
+						.passed
+					}
 				} else if capturedPositions.count == 1,
 				          let position = capturedPositions.first ?? nil,
 				          typeLookUp(label, inClass: placementOwner[owner], before: placementIndex[owner]) == .statement(owner: 0, index: position)
@@ -145,7 +161,8 @@ extension TypeKeyLayout {
 				for member in membersByClass[owner] {
 					// A view's places can resolve a label to other declarations outside it, alike in kind and type, each of
 					// which its call passes.
-					for edge in bodies[member].edges {
+					// A place that declares only its function makes no call of it: only its closers pass it anything.
+					for edge in bodies[member].edges where bodies[member].record?.declaresOnlyItsFunction != true {
 						declarations.append(typeDeclaration(for: resolution(of: label, atPlace: member, edge: edge)))
 					}
 					for closer in closersByTarget[member] ?? [] {
@@ -156,13 +173,25 @@ extension TypeKeyLayout {
 					.none
 				} else if let first = declarations.first,
 				          declarations.allSatisfy({ $0 == first }),
-				          typeLookUp(label, inClass: placementOwner[owner], before: placementIndex[owner]) == first
+				          declarationSites(ofClass: owner).allSatisfy({ typeLookUp(label, inClass: $0.owner, before: $0.index) == first })
 				{
 					.captured(first)
 				} else {
 					.passed
 				}
 				outcomes[owner][label] = outcome
+			}
+		}
+	}
+
+	/// Whether every variant of the per-type plan captures each statement of the root's body it reads without taking it
+	/// as a cycle parameter (`computeOutcomes`): no call passes it such a value, so a function that would take one reads
+	/// what the path key does not.
+	func variantsCaptureTheRootStatementsTheyRead() -> Bool {
+		membersByClass.indices.dropFirst().allSatisfy { owner in
+			guard let variant = membersByClass[owner].first(where: { variantBodies.contains($0) }) else { return true }
+			return outcomes[owner].allSatisfy { label, outcome in
+				outcome != .passed || bodies[variant].cycleParameterLabels.contains(label)
 			}
 		}
 	}
@@ -262,6 +291,10 @@ extension TypeKeyLayout {
 		// The labels a rename in each class reads, which the class takes as their declarations type them, so that the
 		// rename reads the type the path key binds it from. A cycle parameter is typed as the path key types it, optional
 		// where nothing requires it, whatever reads it.
+		// The closures below read these copies, not `self`: a closure in a mutating function copies the whole layout each
+		// time it is made.
+		let bodies = bodies
+		let requiredReads = requiredReads
 		let labelsReadByRenames = membersByClass.map { members in
 			Set(members.flatMap { member in
 				bodies[member].statements.compactMap { statement -> String? in
@@ -321,10 +354,15 @@ extension TypeKeyLayout {
 
 	/// The parameter labeled `label` of the variant of the per-type plan among the members of class `owner`, if any.
 	func variantParameter(labeled label: String, inClass owner: Int) -> Property? {
-		membersByClass[owner].lazy
-			.filter { variantBodies.contains($0) }
-			.compactMap { self.bodies[$0].cycleParameters.first(where: { $0.label == label }) }
-			.first
+		// A loop, not a lazy chain, whose closures would copy the whole layout.
+		for member in membersByClass[owner] where variantBodies.contains(member) {
+			if let parameter = bodies[member].cycleParameters.first(where: { $0.label == label }) {
+				return parameter
+			} else {
+				continue
+			}
+		}
+		return nil
 	}
 
 	/// The parameter type that takes each of `types`, `nil` for a call that passes `nil`; `nil` where none does.

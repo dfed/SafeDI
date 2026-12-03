@@ -377,6 +377,57 @@ struct SafeDIToolSeamTreeReadsTests: ~Copyable {
 		#expect(fromFacts.code == fromTree.code)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsParameterLabelsOfFactsWithWorkFlatInModulesOtherDeclarations_whenModuleAddsTypesSeamsTreeDoesNotReach() async throws {
+		// The facts' reads of a seam's parameters read the labels the seam's world reads or binds, never the graph's label
+		// table, which holds the module's labels once its IDs are the module's: so twenty-four types beside the seams, each
+		// declaring labels of its own that no seam's tree reaches, add no work. Before the table holds the module's labels
+		// this equality holds either way; it fails on a branch that makes the table the module's where a walk reads it.
+		var work = [Int]()
+		for extraTypeCount in [0, 24] {
+			var modules = Self.modules
+			let feature = try #require(modules.firstIndex { $0.name == "Feature" })
+			var extraFiles = [String]()
+			for index in 0..<extraTypeCount {
+				extraFiles.append("""
+				@Instantiable
+				public final class ExtraPart\(index): Instantiable {
+				    public init() {}
+				}
+				""")
+				extraFiles.append("""
+				@Instantiable
+				public final class Extra\(index): Instantiable {
+				    public init(extraPart\(index): ExtraPart\(index), extraLabel\(index): Theme?) { self.extraPart\(index) = extraPart\(index); self.extraLabel\(index) = extraLabel\(index) }
+				    @Instantiated let extraPart\(index): ExtraPart\(index)
+				    @Received(onlyIfAvailable: true) let extraLabel\(index): Theme?
+				}
+				""")
+			}
+			modules[feature] = ModuleFixture(name: modules[feature].name, packageName: modules[feature].packageName, swiftFileContent: modules[feature].swiftFileContent + extraFiles, dependencies: modules[feature].dependencies)
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			_ = try await SeamTreeReadsObservation.$producer.withValue(.facts) {
+				try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [modules] in
+					try await executeSafeDIToolMultiModuleTest(
+						modules: modules,
+						integration: .moduleInfo,
+						compileVerification: .skipped,
+						filesToDelete: &filesToDelete,
+					)
+				}
+			}
+			continuation.finish()
+			var elements = 0
+			for await counted in stream where counted.step == .readingParameterLabelsOfFacts {
+				elements += counted.elementCount
+			}
+			work.append(elements)
+		}
+		#expect(work[0] > 0)
+		#expect(work[1] == work[0])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

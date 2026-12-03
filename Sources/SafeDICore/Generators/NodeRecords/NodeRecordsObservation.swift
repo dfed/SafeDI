@@ -42,10 +42,27 @@ public enum NodeRecordsObservation {
 	/// whatever this says. A prototype's switch, for timing such a module: off unless the tool's environment turns it on.
 	@TaskLocal public static var laysOutSeamWorldRootsInRun = false
 
-	/// Whether node records make the record of a root's seam call that fills places of the seam it calls
+	/// Whether node records make the record of a production root's seam call that fills places of the seam it calls
 	/// (`NodeRecords.filledSeamCallRecord`) where its records assemble, rather than refusing it as `fill`. Off until the
-	/// engine lays every such call out as the tree writes it: only a test turns it on.
+	/// engine lays every such call out as the tree writes it, in every run, observed or not: only a test turns it on. A
+	/// mock root's filled calls have a switch of their own (`recordsMockFilledCalls`).
 	@TaskLocal public static var recordsFilledCalls = false
+
+	/// Whether node records make the records of a mock root's calls that fill places, of another module's public mock
+	/// (`PublicMockFilledCallRecords`), and the claims of the fills and the nodes of their trees in a mock root's world,
+	/// rather than leaving the world to the walk. On by default, with mock roots laid out from node records
+	/// (`laysOutMockRoots`).
+	@TaskLocal public static var recordsMockFilledCalls = true
+
+	/// `recordsMockFilledCalls` in a mock root's world, `recordsFilledCalls` in any other.
+	static func recordsFilledCalls(inMockWorld isMockWorld: Bool) -> Bool {
+		isMockWorld ? recordsMockFilledCalls : recordsFilledCalls
+	}
+
+	/// Whether, where `recordsFilledCalls` holds, node records make the record of a filled call in a seam's own tree too,
+	/// rather than refusing it as `fill`. Off until the records of every such call write code that compiles and builds the
+	/// tree's values: only a test turns it on.
+	@TaskLocal public static var recordsFilledCallsInSeamTrees = false
 
 	/// Whether a seam's place graph is the one its facts drafts assemble (`SeamPlacesDrafts.assembledPlaces`), rather than
 	/// the walk's, where the walk drafts one. Off unless a test turns it on: the oracle of the places from facts.
@@ -55,11 +72,31 @@ public enum NodeRecordsObservation {
 	/// with the raw values of the refusals the claim discharges. Only a test sets it.
 	@TaskLocal public static var claimsForTesting = [String: [String]]()
 
+	/// Whether a public mock root that builds a place, as its builder's site, is laid out from its node records where they
+	/// write the place as the walk does (`NodeRecords.isPlaceLaidOutAsWalkWritesIt(_:in:)`), rather than keeping the walk's
+	/// body. Off in 2.4.6, where a public mock that holds a place keeps the walk: laid out, each such root builds its
+	/// places' sites and its type-key layout from its own world, which cost the module that generates a public mock with
+	/// 160 places 1.4 times 2.4.5's. 2.4.7 turns it on with the places as per-type facts (debt row 47); until
+	/// then only a test turns it on.
+	@TaskLocal public static var laysOutPublicMockPlaces = false
+
 	/// Whether a mock root whose world node records accept has the statements that build its nodes laid out from them,
 	/// rather than written by the mock's walk, whether or not `observer` is set, which only records. Off unless a test turns
 	/// it on: the two write other text for a node beneath a function, which is handed its override where the walk's
 	/// captures the root's.
-	@TaskLocal public static var laysOutMockRoots = false
+	@TaskLocal public static var laysOutMockRoots = true
+
+	/// Whether a module's mock generation runs the mock worlds' pre-pass (`MockWorldsSharing`) before it lowers any mock
+	/// root, where it has two mock roots or more: the worlds' table, their shared graph and its rows, once per module, and
+	/// the complete names of each mock root left unbuilt, which its lowering reads, and each root whose world the pre-pass
+	/// decides clean is laid out from its top graph and its rows, with no world built whole
+	/// (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:cleanWorld:prelaidRows:)`). The driver reads it once per module.
+	/// `sharesMockWorldsInProduction` unless a test turns it on.
+	@TaskLocal public static var sharesMockWorlds = sharesMockWorldsInProduction
+
+	/// Whether a run no test sets `sharesMockWorlds` in shares its mock worlds: the one switch of production's sharing, off
+	/// so that no run's output can move until the sharing path is proven byte-equal on every test and corpus graph.
+	static let sharesMockWorldsInProduction = true
 
 	/// Whether a mock root's world joins the terms that claim a node in the reverse of their order
 	/// (`NodeRecords.joiningProductionMarks(_:to:of:in:)`), so that a test shows the order cannot matter. Only a test sets it.
@@ -99,11 +136,6 @@ public enum NodeRecordsObservation {
 	/// tree that the plan would lay out. Only a test sets it.
 	@TaskLocal public static var cycleVariantsWalkObserver: TaskLocalFunction<@Sendable (_ root: String, _ walkFindsMemberBuiltTwoWays: Bool, _ planHoldsCycleVariant: Bool) -> Void>?
 
-	/// Handed the count of worlds the module's type facts keep for steps after a root's own (`TypeFactsModuleSet`), as
-	/// the driver freezes them, before any root's code is planned: each one is alive until every root is planned. Only a
-	/// test sets it.
-	@TaskLocal static var heldWorldsObserver: TaskLocalFunction<@Sendable (_ heldWorldCount: Int) -> Void>?
-
 	/// Handed the body of the root a tree's places build, beside the node records made for the same root, where a root's
 	/// plan is observed: set by the generator around one root's plan.
 	@TaskLocal static var rootBodyObserver: TaskLocalFunction<@Sendable (_ rootBody: [GeneratedCode]) -> Void>?
@@ -114,12 +146,16 @@ public enum NodeRecordsObservation {
 	static func differences(between treeBody: [GeneratedCode], and nodeRecordsBody: [GeneratedCode]) -> (differences: [String], treePlaceCount: Int) {
 		var differences = [String]()
 		var treePlaceCount = 0
+		// The tree writes a loop member wrapped through a `_received` function as text with no record (`ScopeGenerator`'s
+		// loop rebindings), where node records hold the places the engine lays out: the member's, which declares only its
+		// function, then the `_received` function's (`NodeRecords.receivedFunctionPlace`). Those places are left to the layout's bytes, which the tests
+		// that lay out records compare with the tree's.
 		var pending = [(tree: treeBody, nodeRecords: nodeRecordsBody, path: "root")]
 		while let (treeCodes, nodeRecordsCodes, path) = pending.popLast() {
 			// A hole's place, and a place on the route to one, is a sequence of places: the payloads bound before it, each
 			// a place written as text, then the place itself. Each is compared as a statement of its own.
 			let tree = treeCodes.flatMap(statements(of:))
-			let nodeRecords = nodeRecordsCodes.flatMap(statements(of:))
+			let nodeRecords = Self.foldingReceivedFunctionMembers(nodeRecordsCodes.flatMap(statements(of:)))
 			guard tree.count == nodeRecords.count else {
 				differences.append("\(path): the tree builds \(tree.count) statements, node records \(nodeRecords.count)")
 				continue
@@ -140,6 +176,9 @@ public enum NodeRecordsObservation {
 				// The tree keeps a call that fills a place as its text (`ScopeGenerator.seamCallRecord`), where node records
 				// hold the call the engine spells: the root's text, which the engine lays out from it, is compared instead.
 				guard !fillsAPlace(nodeRecordsRecord) else { continue }
+				if case let .place(treePlan) = treeInner.node, treePlan.record == nil, Self.isReceivedFunctionPlace(nodeRecordsRecord) {
+					continue
+				}
 				guard case let .place(treePlan) = treeInner.node, let treeRecord = treePlan.record else {
 					differences.append("\(placePath): the tree writes no place’s record")
 					continue
@@ -210,6 +249,38 @@ public enum NodeRecordsObservation {
 		return functions
 	}
 
+	/// `statements`, with each member's place that declares only its function and is followed by the place of its
+	/// `_received` function left out: the tree writes the two as one statement.
+	private static func foldingReceivedFunctionMembers(_ statements: [GeneratedCode]) -> [GeneratedCode] {
+		var folded = [GeneratedCode]()
+		for (index, statement) in statements.enumerated() {
+			if index + 1 < statements.count,
+			   case let .built(built)? = record(of: statement),
+			   built.declaresOnlyItsFunction,
+			   case let .alias(alias)? = record(of: statements[index + 1]),
+			   alias.function != nil
+			{
+				continue
+			} else {
+				folded.append(statement)
+			}
+		}
+		return folded
+	}
+
+	/// The record of the place `code` is, under its indentation.
+	private static func record(of code: GeneratedCode) -> PlaceRecord? {
+		guard case let .place(plan) = unindented(code).code.node else { return nil }
+		return plan.record
+	}
+
+	/// Whether `record` is a `_received` function's place. No call that closes a cycle calls such a function, and no place
+	/// the tree writes as text holds one.
+	private static func isReceivedFunctionPlace(_ record: PlaceRecord) -> Bool {
+		guard case let .alias(alias) = record else { return false }
+		return alias.function != nil
+	}
+
 	/// Whether `record` is a call that fills a place, whose record only node records make (`ScopeGenerator.seamCallRecord`).
 	private static func fillsAPlace(_ record: PlaceRecord) -> Bool {
 		guard case let .alias(alias) = record, let call = alias.call else { return false }
@@ -238,7 +309,7 @@ public enum NodeRecordsObservation {
 		compare("isExtension", tree.isExtension, nodeRecords.isExtension)
 		compare("closedOnFunctionName", tree.closedOnFunctionName, nodeRecords.closedOnFunctionName)
 		compare("forwardedProperties", tree.forwardedProperties, nodeRecords.forwardedProperties)
-		compare("cycleArguments", tree.cycleArguments, nodeRecords.cycleArguments)
+		compare(differOnlyWhereTreeReadsNilOfLabel(tree.cycleArguments, nodeRecords.cycleArguments) ? NodeRecordsReport.argumentsOfOptionalParameterDifferenceName : "cycleArguments", tree.cycleArguments, nodeRecords.cycleArguments)
 		compare("passedArguments", tree.passedArguments, nodeRecords.passedArguments)
 		compare("rebindsLoopMember", tree.rebindsLoopMember, nodeRecords.rebindsLoopMember)
 		compare("rebindsRenameAs", tree.rebindsRenameAs, nodeRecords.rebindsRenameAs)
@@ -285,13 +356,14 @@ public enum NodeRecordsObservation {
 	/// `tree`'s, the same argument otherwise, reads `nil`, by value or, where the declaration is a lazily instantiated
 	/// wrapper, as its instance (a wrapper still being built where `tree` reads `nil`, which the facts key as the wrapper);
 	/// or, where the parameter is a lazily instantiated wrapper some call passes `nil` (rule 3), the wrapper's instance
-	/// through the optional where `tree`'s reads `nil` or the instance.
+	/// through the optional where `tree`'s reads `nil` or the instance, or reads the parameter itself, as the tree records a
+	/// read of a function's optional wrapper parameter in the form of the value a receive only if available reads.
 	static func differOnlyWhereTreeReadsNilOfLabel(_ tree: [PlaceRead], _ nodeRecords: [PlaceRead]) -> Bool {
 		guard tree.count == nodeRecords.count else { return false }
 		for (treeRead, nodeRecordsRead) in zip(tree, nodeRecords) where treeRead != nodeRecordsRead {
 			let readsValue = treeRead.source == .nil
 				&& (nodeRecordsRead.source == .binding(label: treeRead.label) || nodeRecordsRead.source == .lazyInstance(label: treeRead.label, throughOptional: false))
-			let readsWrappersInstance = (treeRead.source == .nil || treeRead.source == .lazyInstance(label: treeRead.label, throughOptional: false))
+			let readsWrappersInstance = (treeRead.source == .nil || treeRead.source == .lazyInstance(label: treeRead.label, throughOptional: false) || treeRead.source == .binding(label: treeRead.label))
 				&& nodeRecordsRead.source == .lazyInstance(label: treeRead.label, throughOptional: true)
 			let treeReadWithRecordsSource = PlaceRead(argumentLabel: treeRead.argumentLabel, label: treeRead.label, property: treeRead.property, source: nodeRecordsRead.source, staysOutsideSendableFunctions: treeRead.staysOutsideSendableFunctions)
 			guard readsValue || readsWrappersInstance, treeReadWithRecordsSource == nodeRecordsRead else { return false }
@@ -319,7 +391,13 @@ public enum NodeRecordsObservation {
 		compare("forwardedProperties", tree.forwardedProperties, nodeRecords.forwardedProperties)
 		compare("cycleParameters", tree.cycleParameters, nodeRecords.cycleParameters)
 		compare("callCycleArguments", tree.callCycleArguments, nodeRecords.callCycleArguments)
-		compare("functionName", tree.functionName, nodeRecords.functionName)
+		// One variant's place serves every body that holds it, so its function takes the name apart that any of them gives it
+		// (`CycleFunctionNames`), while the tree's place in a body that gives none names the function by its label, and calls
+		// the function the place's shared generator declares under the name apart: such a difference has a name of its own,
+		// which a test may approve where the two texts are equal. A tree's place that names its function apart keeps the
+		// plain name.
+		let namesApartWhereTreeKeepsLabel = tree.functionName == ScopeGenerator.functionName(toBuildPropertyNamed: tree.property.label) && nodeRecords.functionName != tree.functionName
+		compare(namesApartWhereTreeKeepsLabel ? NodeRecordsReport.functionNamedApartByAnotherBodyDifferenceName : "functionName", tree.functionName, nodeRecords.functionName)
 		compare("isSendable", tree.isSendable, nodeRecords.isSendable)
 		compare("typesDeclaredEscaping", tree.typesDeclaredEscaping, nodeRecords.typesDeclaredEscaping)
 		compare("lineEnd", tree.lineEnd, nodeRecords.lineEnd)
@@ -337,6 +415,14 @@ public struct NodeRecordsReport: Sendable {
 	/// optional parameter makes them differ: the tree's place reads `nil` where the records read the nearest declaration
 	/// of the argument's label.
 	public static let argumentsOfOptionalParameterDifferenceName = "arguments of an optional parameter"
+	/// The name, in a line of `differences`, of a place's function name where the records' variant takes a name apart that
+	/// another body gives it and the tree's place, in a body that gives none, names it by its label.
+	public static let functionNamedApartByAnotherBodyDifferenceName = "functionName of a variant another body names apart"
+	/// Whether `difference`, a line of `differences`, is of a kind a test approves where the two texts are equal.
+	public static func isApprovedWhereTextsAreEqual(_ difference: String) -> Bool {
+		// safedi-source-rule: allow stringScan — only where a test observes node records, once for each difference of a root.
+		difference.contains(": \(argumentsOfOptionalParameterDifferenceName) is ") || difference.contains(": \(functionNamedApartByAnotherBodyDifferenceName) is ")
+	}
 
 	/// The root's concrete type.
 	public let root: String
@@ -369,13 +455,35 @@ public struct NodeRecordsReport: Sendable {
 	/// The root's code as its tree spells it and as it is laid out from node records, where both were laid out: what a
 	/// test rewrites by the approved differences before it reports the root as differing.
 	public var comparedTexts: NodeRecordsComparedTexts?
+	/// Where the root's text laid out from node records calls homes: what puts them back as the local functions the walk
+	/// declares, which a test does before it compares the two texts.
+	public var homesToRestore: NodeRecordsHomesToRestore?
 	/// The differences among `differences` that no text shows, a capture or a label only the tree's checks see: no
 	/// approved difference of the texts accounts for one.
 	public var differencesNoTextShows = [String]()
+	/// Whether node records write a shared place once where today's tree builds it again beneath a twin's place above
+	/// (`NodeRecords.writesSharedPlaceOnce`): the records' places there differ from the tree's, while one function lays out
+	/// both twins, so a test compares the two through their texts, and the place differences fail nothing where those are
+	/// equal. No approved difference is counted for it.
+	public var writesSharedPlaceOnce = false
 }
 
 /// One root's code, spelled from its tree and laid out from its node records (`NodeRecordsReport.comparedTexts`).
+/// The homes a mock root's text laid out from node records calls, for a test to put back before it compares the text with
+/// the walk's: the root's claims (`MockHomeClaims`) and the module's homes as its files declare them.
+public struct NodeRecordsHomesToRestore: Sendable {
+	/// The claims of the root's `mock()`, `nil` where it recorded none, which leaves its homes in place.
+	public let claims: MockHomeClaims?
+	/// Each extension of the module that declares homes, as a file writes it.
+	public let homeDeclarations: [String]
+}
+
 public struct NodeRecordsComparedTexts: Sendable {
+	public init(tree: String, nodeRecords: String) {
+		self.tree = tree
+		self.nodeRecords = nodeRecords
+	}
+
 	/// The code the tree's places spell.
 	public let tree: String
 	/// The code laid out from node records.
@@ -389,4 +497,7 @@ public struct NodeRecordsComparedTexts: Sendable {
 struct MockWorldRoot: Sendable {
 	let scope: ConstructionScope
 	let receivesPassedNil: MockReceivesPassedNil
+	/// The world built whole that the mock worlds' pre-pass named the root from, where the root keeps its tree, which its
+	/// walk lays it out from (`DependencyTreeGenerator.generateMockCode`); `nil` for every other root.
+	var worldBuiltWhole: TypeFactsGraph?
 }

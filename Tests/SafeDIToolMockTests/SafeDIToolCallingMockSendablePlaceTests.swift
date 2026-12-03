@@ -276,6 +276,27 @@ struct SafeDIToolCallingMockSendablePlaceTests: ~Copyable {
 
 	@Test(arguments: SendablePlaceCaller.allCases, CalledTypeDeclaration.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func generate_fillsSendablePlaceAsTwin_whenTypeThatCallsCalledTypeReceivesValueFillReads(caller: SendablePlaceCaller, calledTypes: CalledTypeDeclaration) async throws {
+		// `Mid`, between `Root` and `F`, receives `db` rather than instantiating it, and passes it to `F`, so the fill of `api`
+		// reads the `db` `Mid` receives: a receive of the type that makes the call binds what the place leaves to its
+		// caller’s argument, as a declaration it builds does.
+		let result = try await GraphFuzzerCallingMockCheck.run(Self.graph(
+			caller: caller,
+			calledTypes: calledTypes,
+			rootDeclarations: ["@Instantiated let db: Db", "@Instantiated let mid: Mid"],
+			appDeclarations: """
+			@Instantiable
+			public final class Mid: Instantiable {
+			\(Self.typeBody(initializerAccess: "public ", declarations: ["@Received let db: Db", "@Instantiated let f: F"]))
+			}
+			""",
+		), seed: 0)
+
+		Self.expectFillsAsTwin(result)
+	}
+
+	@Test(arguments: SendablePlaceCaller.allCases, CalledTypeDeclaration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func generate_fillsSendablePlaceAsTwin_whenCalledTypeReceivesValueLazily(caller: SendablePlaceCaller, calledTypes: CalledTypeDeclaration) async throws {
 		// `F` receives `db` in a `SendableLazilyInstantiated`, and the fill reads the caller’s wrapper. A call of a public
 		// mock hands it the wrapper’s instance, which it wraps again, a known difference from the twin (“A lazy value a call
@@ -432,6 +453,7 @@ struct SafeDIToolCallingMockSendablePlaceTests: ~Copyable {
 		kDeclarations: [String] = ["@Instantiated let api: any Api"],
 		liveDeclarations: [String] = ["@Received let db: Db"],
 		rootDeclarations: [String] = ["@Instantiated let db: Db", "@Instantiated let f: F"],
+		appDeclarations: String = "",
 		declaresLiveInCalledTypesModule: Bool = false,
 		flatParameterLabels: Set<String> = [],
 		expectedTwinInitializerLabels: [String] = [],
@@ -481,6 +503,9 @@ struct SafeDIToolCallingMockSendablePlaceTests: ~Copyable {
 			\(typeBody(initializerAccess: "public ", declarations: rootDeclarations))
 			}
 			"""
+			if !appDeclarations.isEmpty {
+				content += "\n\n" + appDeclarations
+			}
 			return content
 		}
 		// The twin declares the called types seams, however the calling mock’s form declares them.

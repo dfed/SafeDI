@@ -244,6 +244,18 @@
    "conditions": "Each differing root is listed here by the commit that frees it, with executed values equal; the count goes in the release notes.",
    "tests": [],
    "shapes": []
+  },
+  {
+   "id": "39-one-builder-per-mocked-type",
+   "ruling": "lead 2026-11-29 13:42Z: entry 39, the claims-based restore, guarded by the emitted text",
+   "summary": "A mock() laid out from the facts calls the home of each mocked type of its module that it may call: a static func __safeDI_mockBuilder in that type's own extension, which spells the type's mockAttributes, takes as parameters the bindings the type's function captured, then the function's own parameters, then the type's configuration, and builds what the function built. The tree, and the layout before this entry, declare that function in the body of every mock() that reaches the type. The rewrite puts each called home back as a local function of the calling body, under the local name the layout claims for it there, from the homeClaims the head recorded; the declaration it restores is the text of the home in the emitted file of that type's module, never the claim's, and a claim whose text is not there fails. A mock() whose text after the rewrite is not the base's, byte for byte, still differs.",
+   "conditions": "Homes stay behind the tests-only switch (MockBuilderHomesObservation.writesHomes) until the composed switch commit. Entry 40 (a mock()'s names no longer count what a builder holds) is the follow-up.",
+   "steps": [
+    {
+     "restoreHomes": true
+    }
+   ],
+   "scope": "mock"
   }
  ]
 }

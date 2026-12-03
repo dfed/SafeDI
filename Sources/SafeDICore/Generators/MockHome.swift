@@ -19,15 +19,15 @@
 // SOFTWARE.
 
 /// Whether a mock may call the one builder of a mocked type its module would write (one builder per mocked type per
-/// module, the release after the mock switch), read from what SafeDI reads today and from nothing else. Nothing reads
-/// it yet: a test observes it (`MockHomeObservation`).
+/// module, the release after the mock switch), read from what SafeDI reads today and from nothing else. A test observes
+/// it (`MockHomeObservation`), and the module's pass of rows reads `typeRefusal(of:)` (`MockWorldsSharing.homes()`).
 ///
 /// A home is a static function in the mocked type B's own extension, spelling B's `mockAttributes` as B's `mock()`
 /// spells them, so it has the isolation B's extension has, however B got it. A mock that builds B calls B's home where
 /// all four conditions hold, and builds B inline as today where one does not:
 /// 1. B's construction (its initializer, `instantiate()`, or the hand-written mock a generated mock calls) is not spelled
 ///    `nonisolated`: a main-actor B's nonisolated initializer can be called from a nonisolated mock, its home cannot.
-/// 2. The calling mock spells the same attributes as B's, compared as text, or B spells none.
+/// 2. The calling mock spells the same attributes as B's, compared as text, none and none alike.
 /// 3. The call is not inside a `@Sendable` function: a home on the main actor cannot be called from one.
 /// 4. The module run writes B's own `mock()`, the witness that B's extension, with B's attributes, builds everything
 ///    beneath B as this module sees it. A type another module mocks has no home here.
@@ -134,7 +134,7 @@ enum MockHome {
 		case nil:
 			break
 		}
-		guard called.mockAttributes.isEmpty || called.mockAttributes == caller.mockAttributes else { return .attributesDiffer }
+		guard called.mockAttributes == caller.mockAttributes else { return .attributesDiffer }
 		guard !isInsideSendableFunction else { return .insideSendableFunction }
 		return nil
 	}
