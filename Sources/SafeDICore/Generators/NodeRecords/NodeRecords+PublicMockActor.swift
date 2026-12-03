@@ -211,6 +211,13 @@ extension NodeRecords {
 			return PublicMockActorLocal(local: PlaceRead(argumentLabel: name, label: name, property: Property(label: name, typeDescription: type), source: .binding(label: name)), value: value)
 		}
 		let builderName = ReservedName.configurationBuilderPropertyName
+		// A call of another module's public mock reads its member of its parent's configuration whole into one local, named as
+		// a builder is, in the form that configuration holds it (`callReadsOverridesOfSendableForm(_:in:)`), as the walk's does.
+		if world.scope(of: declaration).publicMockCall != nil {
+			guard let member = mockPublicMockCallChildField(of: declaration, in: world) else { return nil }
+			let typeSource = callReadsOverridesOfSendableForm(declaration, in: world) == true ? member.sendableForm?.typeSource ?? member.typeSource : member.typeSource
+			return (local(named: "\(path)_\(builderName)", type: .unknown(text: typeSource), value: configurationValue), [])
+		}
 		let isConfigured = isOverriddenByConfiguration(declaration, in: world)
 		// The builder of a node's configuration, or the closure that overrides it, each `@Sendable`, as a configuration built
 		// for an actor's argument holds it (`publicMockChildMembers(of:requiresSendable:childrenAreBuiltForActorArgument:in:)`):

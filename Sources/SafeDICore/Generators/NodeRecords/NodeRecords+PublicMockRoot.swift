@@ -185,7 +185,7 @@ extension NodeRecords {
 					members.append(MockLowering.PublicConstructionRecord.ChildMember(
 						name: field.name,
 						concreteType: world.scope(of: childDeclaration).instantiable.concreteInstantiable,
-						source: .calledMockOverrides(typeSource: field.typeSource, defaultValue: field.defaultValue),
+						source: .calledMockOverrides(typeSource: field.typeSource, defaultValue: field.defaultValue, sendableForm: field.sendableForm),
 					))
 				}
 				continue
@@ -195,7 +195,7 @@ extension NodeRecords {
 					members.append(MockLowering.PublicConstructionRecord.ChildMember(
 						name: field.name,
 						concreteType: world.scope(of: childDeclaration).instantiable.concreteInstantiable,
-						source: .calledMockOverrides(typeSource: field.typeSource, defaultValue: field.defaultValue),
+						source: .calledMockOverrides(typeSource: field.typeSource, defaultValue: field.defaultValue, sendableForm: field.sendableForm),
 					))
 				}
 				continue
