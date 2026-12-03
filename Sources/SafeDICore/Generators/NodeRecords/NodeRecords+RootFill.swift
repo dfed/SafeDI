@@ -313,8 +313,9 @@ struct FillFacts: Sendable {
 			let everyMemoIsSendable = memoDeferrals.allSatisfy { $0 == .deferred(isSendable: true) }
 			// A fill's tree that reads the caller's `SendableLazilyInstantiated` of a label it takes a `@Sendable` memo of reads
 			// that memo as the wrapper, as the tree's pass before finds (`ScopeGenerator.fillSendableWrapperReads`), so its
-			// dispatchers hand the caller's wrapper itself; a read of any other `Sendable` wrapper of a label handed as a memo
-			// keeps the tree.
+			// dispatchers hand the caller's wrapper itself, where its tree reads the label's value too; a read of any other
+			// `Sendable` wrapper of a label handed as a memo keeps the tree, the wrapper alone included, where the tree's fill
+			// takes no memo and reads the caller's declaration, which the world does not hold.
 			var sendableWrapperReads = [String: [String: Property]]()
 			// Walked only for a call that hands a memo, each fill's tree once.
 			for place in fillPlaces {
@@ -322,7 +323,7 @@ struct FillFacts: Sendable {
 				let key = ScopeGenerator.fillKey(of: place.hole)
 				let sendableMemoLabels = Set((worldMemosByKey[key] ?? [:]).filter { $0.value.deferral == .deferred(isSendable: true) }.keys)
 				let sendableFunction = Self.sendableFunction(beneath: place.node, readingSendableWrapperOf: labelsHandedAsMemo, in: world)
-				let readsTakenMemo = { (read: Property) in sendableMemoLabels.contains(read.label) && read.propertyType == .sendableLazilyInstantiated && !read.typeDescription.isOptional }
+				let readsTakenMemo = { (read: Property) in sendableMemoLabels.contains(read.label) && sendableFunction.valueReadLabels.contains(read.label) && read.propertyType == .sendableLazilyInstantiated && !read.typeDescription.isOptional }
 				guard sendableFunction.sendableWrapperReads.allSatisfy(readsTakenMemo), !sendableFunction.opens || everyMemoIsSendable else {
 					return .refused(.fillHandedSendableMemo)
 				}
@@ -353,10 +354,12 @@ struct FillFacts: Sendable {
 	/// or calls a seam that takes a parameter as a `@Sendable` closure, which opens a `@Sendable` function; and the `Sendable`
 	/// wrappers it receives of `labels`, the labels some route hands a fill of the call a memo of, which the fill reads as
 	/// the `@Sendable` memo it takes of the label where the wrapper is that memo's
-	/// (`ScopeGenerator.FillDispatcher.sendableWrapperReads(ofLabelsHandedAsMemo:labelsReadOnlyAsPlaceField:among:)`).
-	private static func sendableFunction(beneath node: DeclarationID, readingSendableWrapperOf labels: Set<String>, in world: TypeFactsGraph) -> (opens: Bool, sendableWrapperReads: Set<Property>) {
+	/// (`ScopeGenerator.FillDispatcher.sendableWrapperReads(ofLabelsHandedAsMemo:labelsReadOnlyAsPlaceField:among:)`); and the
+	/// labels among `labels` it receives by value.
+	private static func sendableFunction(beneath node: DeclarationID, readingSendableWrapperOf labels: Set<String>, in world: TypeFactsGraph) -> (opens: Bool, sendableWrapperReads: Set<Property>, valueReadLabels: Set<String>) {
 		var opens = false
 		var sendableWrapperReads = Set<Property>()
+		var valueReadLabels = Set<String>()
 		var pending = [node]
 		var visited: Set = [node]
 		while let declaration = pending.popLast() {
@@ -374,15 +377,19 @@ struct FillFacts: Sendable {
 				case .instantiated, .forwarded:
 					nil
 				}
-				if let read, labels.contains(read.label), read.propertyType.isSendable {
-					sendableWrapperReads.insert(read)
+				if let read, labels.contains(read.label) {
+					if read.propertyType.isSendable {
+						sendableWrapperReads.insert(read)
+					} else if read.propertyType.isConstant {
+						valueReadLabels.insert(read.label)
+					}
 				}
 			}
 			for child in world.edges(from: declaration) where visited.insert(child).inserted {
 				pending.append(child)
 			}
 		}
-		return (opens: opens, sendableWrapperReads: sendableWrapperReads)
+		return (opens: opens, sendableWrapperReads: sendableWrapperReads, valueReadLabels: valueReadLabels)
 	}
 
 	/// Whether the fill whose node is `node` is handed the structs of its own level (`ScopeGenerator.readsFillInnerScopes`):
