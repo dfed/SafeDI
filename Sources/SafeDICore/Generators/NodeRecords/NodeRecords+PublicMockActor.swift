@@ -85,7 +85,9 @@ extension NodeRecords {
 	/// Never in a row of the mock worlds' shared graph, which has no root (`TypeFactsGraph.noRoot`): the walk names each
 	/// local by the path from its mock root, which two worlds sharing the row reach by different paths, so such a row
 	/// stays in each world's own layout. Never at a call of another module's public mock, whose overrides are the called
-	/// mock's `SafeDIOverrides`, which hold no builder and no field of its construction: the call passes them whole.
+	/// mock's `SafeDIOverrides`, which hold no builder and no field of its construction: the call passes them whole. Never
+	/// at a node whose configuration is of the `Sendable` form, which the autoclosure captures
+	/// (`readsSendableAutoclosureFieldsOfSendableConfiguration(_:in:)`).
 	static func startsSendableAutoclosureExtraction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
 		guard world.isMockWorld,
 		      world.rootDeclaration != TypeFactsGraph.noRoot,
@@ -96,6 +98,7 @@ extension NodeRecords {
 		      world.hasExactlyOneParent(declaration),
 		      isOverriddenByConfiguration(declaration, in: world),
 		      !isBuiltInSendableFunction(declaration, in: world),
+		      !readsSendableAutoclosureFieldsOfSendableConfiguration(declaration, in: world),
 		      !isBuiltForPublicMockActorArgument(declaration, in: world),
 		      mockConfigurationFieldArguments(of: declaration, in: world).contains(where: { MockLowering.isSendableAutoclosure($0.argument.typeDescription) })
 		else { return false }
@@ -133,6 +136,7 @@ extension NodeRecords {
 		      !world.hasExactlyOneParent(declaration),
 		      isOverriddenByConfiguration(declaration, in: world),
 		      !isBuiltInSendableFunction(declaration, in: world),
+		      !readsSendableAutoclosureFieldsOfSendableConfiguration(declaration, in: world),
 		      !isBuiltForPublicMockActorArgument(declaration, in: world),
 		      mockConfigurationFieldArguments(of: declaration, in: world).contains(where: { MockLowering.isSendableAutoclosure($0.argument.typeDescription) })
 		else { return false }

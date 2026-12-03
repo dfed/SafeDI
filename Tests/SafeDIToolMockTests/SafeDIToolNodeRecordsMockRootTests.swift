@@ -2311,6 +2311,110 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_readsLocalsOfSendableAutoclosureFieldsBeforeWrapperFunction_whenErasedInstantiatorBuildsTypeTakingSendableAutoclosureDefault() async throws {
+		// As an `Instantiator`'s, but the wrapper erases what it builds, so the override's value is wrapped in the eraser too
+		// (graph fuzzer public mock corpus, seed 411).
+		let fixture = [
+			"""
+			public protocol LeafProtocol {}
+
+			public struct AnyLeaf: LeafProtocol {
+			    public init(_ value: any LeafProtocol) {
+			        self.value = value
+			    }
+
+			    public let value: any LeafProtocol
+			}
+
+			@Instantiable(generateMock: true)
+			public struct Root: Instantiable {
+			    public init(anyLeafBuilder: ErasedInstantiator<(), AnyLeaf>) {
+			        self.anyLeafBuilder = anyLeafBuilder
+			    }
+
+			    @Instantiated(fulfilledByType: "Leaf", erasedToConcreteExistential: true) let anyLeafBuilder: ErasedInstantiator<(), AnyLeaf>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Leaf: Instantiable, LeafProtocol, Sendable {
+			    public init(detail: Detail, tag: @autoclosure @escaping @Sendable () -> String = "tag") {
+			        self.detail = detail
+			        self.tag = tag
+			    }
+
+			    @Instantiated let detail: Detail
+			    let tag: @Sendable () -> String
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Detail: Instantiable, Sendable {
+			    public init(count: Int = 1) {
+			        self.count = count
+			    }
+
+			    let count: Int
+			}
+			""",
+		]
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            anyLeafBuilder: Leaf.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                anyLeafBuilder: anyLeafBuilder
+		            )
+		        }
+
+		        var anyLeafBuilder: Leaf.SafeDIMockConfiguration { __safeDI_storage.anyLeafBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                anyLeafBuilder: Leaf.SafeDIMockConfiguration
+		            ) {
+		                self.anyLeafBuilder = anyLeafBuilder
+		            }
+
+		            let anyLeafBuilder: Leaf.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let __safeDI_anyLeafBuilder__anyLeafBuilder_detail_safeDIBuilder = safeDIOverrides.anyLeafBuilder.detail.safeDIBuilder
+		        let __safeDI_anyLeafBuilder__anyLeafBuilder_detail_count = safeDIOverrides.anyLeafBuilder.detail.count
+		        let __safeDI_anyLeafBuilder__anyLeafBuilder_tag = safeDIOverrides.anyLeafBuilder.tag
+		        let __safeDI_anyLeafBuilder__safeDIBuilder = safeDIOverrides.anyLeafBuilder.safeDIBuilder
+		        func __safeDI_detail() -> Detail {
+		            return if let safeDIBuilder = __safeDI_anyLeafBuilder__anyLeafBuilder_detail_safeDIBuilder { safeDIBuilder(__safeDI_anyLeafBuilder__anyLeafBuilder_detail_count) } else { Detail(count: __safeDI_anyLeafBuilder__anyLeafBuilder_detail_count) }
+		        }
+		        func __safeDI_anyLeafBuilder() -> AnyLeaf {
+		            let detail: Detail = __safeDI_detail()
+		            return if let safeDIBuilder = __safeDI_anyLeafBuilder__safeDIBuilder { AnyLeaf(safeDIBuilder(detail, __safeDI_anyLeafBuilder__anyLeafBuilder_tag())) } else { AnyLeaf(Leaf(detail: detail, tag: __safeDI_anyLeafBuilder__anyLeafBuilder_tag())) }
+		        }
+		        let anyLeafBuilder = ErasedInstantiator<(), AnyLeaf>(__safeDI_anyLeafBuilder)
+		        return Root(anyLeafBuilder: anyLeafBuilder)
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
+		#expect(reports.filter(\.isMockRoot).map(\.refusal) == [nil])
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_readsLocalsOfSendableAutoclosureFieldsBeforeWrapperFunction_whenInstantiatorBuildsTypeTakingSendableAutoclosureDefault() async throws {
 		// `Leaf`, which an `Instantiator` builds, passes a field of its configuration to a `@Sendable` `@autoclosure`, so the
 		// walk reads its fields, and those of `Detail` beneath it, into locals before the function the wrapper calls, which
