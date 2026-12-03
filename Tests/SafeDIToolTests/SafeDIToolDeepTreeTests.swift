@@ -262,6 +262,27 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 		#expect(steps == [100: 2 * 100 - 1, 200: 2 * 200 - 1, 400: 2 * 400 - 1])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func run_collectsEachChildsReceivesWithWorkLinearInTheChildren_whenMockedRootInstantiatesManySiblingsEachReceivingThePrevious() async throws {
+		// The walk of received properties looks each receive of a child up in the root's declarations. Subtracting the
+		// root's declarations for each child read every one of them each time, which grew with the square of the children.
+		// The walk may run more than once a tree, so the work is checked to grow by the same amount for each added hundred
+		// children, which a count that grows with the square does not.
+		let steps = try await countedWork(of: .collectingReceivedPropertiesOfChild, forChainsOfLengths: [100, 200, 300])
+		#expect(steps[100, default: 0] > 0)
+		#expect(steps[300, default: 0] - steps[200, default: 0] == steps[200, default: 0] - steps[100, default: 0])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func run_checksForwardedPropertiesWithWorkLinearInTheChildren_whenMockedRootInstantiatesManySiblingsEachReceivingThePrevious() async throws {
+		// The check of the forwarded properties of what the mock's tree builds finds each child's dependency by property in
+		// an index of the root's dependencies. Scanning the dependencies for each child grew with the square of the children.
+		let steps = try await countedWork(of: .checkingForwardedPropertiesOfMockTree, forChainsOfLengths: [100, 200, 300])
+		#expect(steps == [100: 2 * 100, 200: 2 * 200, 300: 2 * 300])
+	}
+
 	// MARK: Mock Tests
 
 	@Test
@@ -721,6 +742,69 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 				    }
 
 				    @Received(onlyIfAvailable: true) let service\(index - 1): Service\(index - 1)?
+				}
+				""")
+			} else {
+				swiftFileContent.append("""
+				@Instantiable
+				public struct Service\(index): Instantiable {
+				    public init() {}
+				}
+				""")
+			}
+		}
+		return swiftFileContent
+	}
+
+	/// The work of `step` in a run over `receivedSiblingChain(length:)` for each of `lengths`.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func countedWork(of step: GenerationWork.Step, forChainsOfLengths lengths: [Int]) async throws -> [Int: Int] {
+		var steps = [Int: Int]()
+		for length in lengths {
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				_ = try await executeSafeDIToolTest(
+					swiftFileContent: Self.receivedSiblingChain(length: length),
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					// Only the counted work is checked.
+					skipCompileVerification: true,
+				)
+			}
+			continuation.finish()
+			for await work in stream where work.step == step {
+				steps[length, default: 0] += work.elementCount
+			}
+		}
+		return steps
+	}
+
+	/// A root whose mock is generated, instantiating `length` siblings, each of which after the first receives the one
+	/// before it.
+	private static func receivedSiblingChain(length: Int) -> [String] {
+		let services = (0..<length).map { (label: "service\($0)", type: "Service\($0)") }
+		var swiftFileContent = [
+			"""
+			@Instantiable(generateMock: true)
+			public struct Root: Instantiable {
+			    public init(\(services.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			\(services.map { "    @Instantiated let \($0.label): \($0.type)" }.joined(separator: "\n"))
+			}
+			""",
+		]
+		for index in 0..<length {
+			if index > 0 {
+				swiftFileContent.append("""
+				@Instantiable
+				public struct Service\(index): Instantiable {
+				    public init(service\(index - 1): Service\(index - 1)) {
+				        fatalError("SafeDI doesn't inspect the initializer body")
+				    }
+
+				    @Received let service\(index - 1): Service\(index - 1)
 				}
 				""")
 			} else {
