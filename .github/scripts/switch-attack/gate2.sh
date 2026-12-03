@@ -67,7 +67,7 @@ worker() { # worker INDEX
     "$here/two-module-generate.sh" "$off" "$d/g.swift" "$d/off" >/dev/null 2>&1; eo=$?
     TWO_MODULE_FORCERS=1 "$here/two-module-generate.sh" "$on" "$d/g.swift" "$d/on" >/dev/null 2>&1; en=$?
     cp "$d/off/all.swift" "$d/off.swift"; cp "$d/on/all.swift" "$d/on.swift"; cp "$d/off/all.err" "$d/off.err"; cp "$d/on/all.err" "$d/on.err"; cp "$d/on/f.txt" "$d/f.txt" 2>/dev/null || : > "$d/f.txt"
-    forcers=$(grep -v "^roots that" "$d/f.txt" 2>/dev/null | cut -f2- | sort -u | tr '\n' ';')
+    forcers=$(grep -v -e "^roots that" -e "^mock root	" "$d/f.txt" 2>/dev/null | cut -f2- | sort -u | tr '\n' ';')
     if [ $eo != $en ]; then r=EXITDIFF; elif ! cmp -s "$d/off.err" "$d/on.err"; then r=ERRDIFF; elif [ $eo != 0 ]; then r=ERRSAME
     elif cmp -s "$d/off.swift" "$d/on.swift"; then r=SAME; elif [ $mode = mocks ]; then
       r=DIFF; v=""
@@ -94,7 +94,7 @@ worker() { # worker INDEX
         case $w in "equal after rewrite (entries: "*) r=APPROVED; v="entries=$(printf '%s' "${w#*entries: }" | tr -d ') ' )";; esac
       fi
     fi
-    echo "$s$o $r $eo $en [$forcers] ${v:-}" >> "$d/log"; v=""
+    echo "$s$o $r $eo $en [$forcers] ${v:-}$("$here/root-counts.sh" graph "$d/f.txt")" >> "$d/log"; v=""
     keep=$r; [ "${GATE_KEEP_APPROVED:-0}" = 1 ] && [ $r = APPROVED ] && keep=DIFF
     case $keep in DIFF|EXITDIFF|ERRDIFF) mkdir -p "$out/keep/$s$o"; cp -r "$d/off" "$d/on" "$out/keep/$s$o/" 2>/dev/null; cp "$d/g.swift" "$d/off.swift" "$d/on.swift" "$d/off.err" "$d/on.err" "$d/f.txt" "$out/keep/$s$o/" 2>/dev/null;; esac
   done; s=$(( s + workers )); done
@@ -108,6 +108,9 @@ records=$(grep " SAME " "$out/all.log" | grep -c '\[none;\]')
 echo "graphs $graphs of $expected (seeds $first...$last, two orders)"
 echo "SAME $same  APPROVED $approved  ERRSAME $errsame  DIFF $diff  EXITDIFF $exitdiff  ERRDIFF $errdiff"
 echo "accepted graphs with every root laid out from records: $records of $same"
+# By root, in two kinds (root-counts.sh): production roots and seams, and mock roots, which fail the run at none, or
+# below GATE_MOCK_RECORDS_BAR, the last release candidate's count for these seeds and flags.
+mockroots=1; "$here/root-counts.sh" sum "$out/all.log" "${GATE_MOCK_RECORDS_BAR:-}" || mockroots=0
 if [ $mode = mocks ]; then
   echo "graphs the reader leaves: $diff"
 fi
@@ -119,7 +122,7 @@ grep -o ' entries=[^ ]*' "$out/all.log" | sed 's/ entries=//' | tr ',' '\n' | so
 echo "unexplained: $(( diff + exitdiff + errdiff )) (DIFF $diff, EXITDIFF $exitdiff, ERRDIFF $errdiff)"
 [ $mode = mocks ] || echo "of SAME, graphs whose production text is equal and whose text inside #if DEBUG differs (not judged in this mode): $(grep -c ' debug-text-differs' "$out/all.log")"
 echo "accepted graphs by the kinds that kept a root off records:"
-grep " SAME " "$out/all.log" | sed 's/^[^[]*//' | sort | uniq -c | sort -rn
+grep " SAME " "$out/all.log" | sed 's/^[^[]*//; s/ *roots=[0-9]*\/[0-9]* mockroots=[^ ]*$//' | sort | uniq -c | sort -rn
 lifted=1
 # A production run needs no graph laid out from records: the 2.4.6 ship set keeps laysOutRoots off, so a production
 # root is never laid out and no gen3 graph reports one (0 of 9880 on the switches-off line). GATE_REQUIRE_RECORDS=1
@@ -146,8 +149,8 @@ if [ $mode = mocks ]; then
   else surface_note="; configuration surface not checked (GATE_SURFACE_RELEASE)"; fi
 fi
 # A DIFF graph makes the run unclean in every mode.
-if [ "$graphs" = "$expected" ] && [ $diff = 0 ] && [ $exitdiff = 0 ] && [ $errdiff = 0 ] && [ $records_ok = 1 ] && [ $laidout = 1 ] && [ $lifted = 1 ] && [ $surface = 1 ]; then verdict=CLEAN; status=0
-else verdict="NOT CLEAN ($(( diff + exitdiff + errdiff )) unexplained$( [ $lifted = 1 ] || printf '; a lift no draw reaches' )$( [ $surface = 1 ] || printf '; mock configurations differ from the release' )$whynot$( [ $records_ok = 1 ] || printf '; no accepted graph has every root laid out from records (GATE_REQUIRE_RECORDS=1)' )$( [ "$graphs" = "$expected" ] || printf '; not every graph ran' )): differing graphs are under $out/keep/"; status=1; fi
+if [ "$graphs" = "$expected" ] && [ $diff = 0 ] && [ $exitdiff = 0 ] && [ $errdiff = 0 ] && [ $records_ok = 1 ] && [ $laidout = 1 ] && [ $lifted = 1 ] && [ $surface = 1 ] && [ $mockroots = 1 ]; then verdict=CLEAN; status=0
+else verdict="NOT CLEAN ($(( diff + exitdiff + errdiff )) unexplained$( [ $lifted = 1 ] || printf '; a lift no draw reaches' )$( [ $surface = 1 ] || printf '; mock configurations differ from the release' )$( [ $mockroots = 1 ] || printf '; mock roots laid out from records are none, below the bar or not counted' )$whynot$( [ $records_ok = 1 ] || printf '; no accepted graph has every root laid out from records (GATE_REQUIRE_RECORDS=1)' )$( [ "$graphs" = "$expected" ] || printf '; not every graph ran' )): differing graphs are under $out/keep/"; status=1; fi
 echo "$verdict"
 [ -n "$head" ] || head=0000000000000000000000000000000000000000
 switches=${GATE_SWITCHES:-}; [ -n "$switches" ] || { [ $mode = mocks ] && switches="not stated (GATE_SWITCHES)" || switches=none; }
