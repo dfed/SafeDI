@@ -20,6 +20,11 @@ few bytes more of a small file are not what the check is for. Storing seam signa
 E24-fill's `Feature.safedi` 400 times the size it had been, and no check saw it. A module listed with an accepted size
 (`ACCEPTED_MODULE_INFO_BYTES`) passes while HEAD_TOOL's file is at most that many bytes, whatever the ratio.
 
+A shape with a code ceiling (`CODE_CEILINGS`) reports, and fails nothing on, HEAD_TOOL writing more characters of
+generated code, over all its modules, than the ceiling, whatever BASE_TOOL writes: a ratio against a release that writes
+a copy of a mock for each path through its cycles cannot tell a change that removes those copies from one that keeps
+them, so the figure is read beside each change that lays such a shape's roots out.
+
 DIRECTORY, which must not exist, receives the shapes' sources and each run's output; keep it out of the system
 temporary directory. Each shape is generated as Bazel and Tuist generate: `generate --combined-output
 --module-info-output` once per module, in dependency order, each module reading the `.safedi` files of the modules
@@ -53,6 +58,13 @@ The shapes (every name invented; `--shapes` picks among them, default all):
   H1200-seam           twelve hundred seams in module `Feature`, seam i instantiating leaf i and `any Api`, which
                        only `DefaultApi` in module `App` fulfills, so each seam has a hole and the root in `App`,
                        which instantiates every seam, fills twelve hundred of them.
+  SC400-seam-calls-with-fills
+                       four hundred seams in module `Feature`, seam i instantiating leaf i and `any Api`; in module
+                       `Mid`, `DefaultApi`, which fulfills `Api` and receives `Token`, and four hundred seams, seam i
+                       instantiating `Token` and seam i of `Feature`, so each seam of `Mid` calls a seam of another
+                       module from its own tree and fills its hole with a value that reads what the calling seam
+                       declares; and a root in module `App` that instantiates every seam of `Mid`. No other shape
+                       has a seam whose own tree calls a seam with a fill.
   M80x80-calling-mocks eighty protocols in module `Base`; `F` in module `Feat`, `generateMock: .public`, instantiating
                        one value of each, none of which its module fulfills; and in module `App` an implementation
                        of each protocol and eighty types with `generateMock: true` that each instantiate `F`, so
@@ -386,6 +398,15 @@ SIZE_NOISE_FLOOR_BYTES = 4096
 # for the one change that grows a file on purpose: once that change is on main, main's own tool is the base and
 # writes files of that size, so the entry is removed. None is needed now.
 ACCEPTED_MODULE_INFO_BYTES = {}
+# Characters of generated code, over every module, that HEAD_TOOL is reported writing more than, for a shape: advisory,
+# failing nothing. A ceiling is what the shape writes today and only falls: a change that writes less lowers it to its
+# new figure, and none raises it.
+CODE_CEILINGS = {
+    # S12-mocks writes a copy of a mock for each path through its cycles of `Instantiator`s: 26,541,019 characters for
+    # 13 mocks of 13 types, from the 2.4.5 release and from the 2.4.7 line at 5b47dd77b alike, whose node records lay out
+    # none of its roots. A change that lays them out from records must write less than this, not a copy for each path.
+    "S12-mocks": 26_541_019,
+}
 
 
 # MARK: Shapes
@@ -517,6 +538,20 @@ def shape_h(count):
     app = declaration("@Instantiable(fulfillingAdditionalTypes: [Api.self])", "DefaultApi", [], conformances="Api, Instantiable")
     app += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", f"seam{seam}", f"Seam{seam}") for seam in range(count)])
     return [("Feature", [], feature), ("App", ["Feature"], "import Feature\nimport SafeDI\n\n" + app)]
+
+
+def shape_seam_calls_with_fills(count):
+    """Three modules: `count` seams in `Mid` that each call a seam of `Feature` whose hole `any Api` `Mid` fills, the fill
+    reading a value the calling seam declares, and a root in `App` that builds every seam of `Mid`."""
+    feature = "import SafeDI\n\npublic protocol Api {}\n\n" + declaration("@Instantiable", "Token", [])
+    for seam in range(count):
+        feature += declaration("@Instantiable", f"Leaf{seam}", [])
+        feature += declaration("@Instantiable(generateDependencyTree: true)", f"FeatureSeam{seam}", [("@Instantiated", "leaf", f"Leaf{seam}"), ("@Instantiated", "api", "any Api")])
+    middle = declaration("@Instantiable(fulfillingAdditionalTypes: [Api.self])", "DefaultApi", [("@Received", "token", "Token")], conformances="Api, Instantiable")
+    for seam in range(count):
+        middle += declaration("@Instantiable(generateDependencyTree: true)", f"MidSeam{seam}", [("@Instantiated", "token", "Token"), ("@Instantiated", "feature", f"FeatureSeam{seam}")])
+    app = declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", f"midSeam{seam}", f"MidSeam{seam}") for seam in range(count)])
+    return [("Feature", [], feature), ("Mid", ["Feature"], "import Feature\nimport SafeDI\n\n" + middle), ("App", ["Feature", "Mid"], "import Feature\nimport Mid\nimport SafeDI\n\n" + app)]
 
 
 def shape_m(hole_types, mocks):
@@ -1362,6 +1397,7 @@ SHAPES = {
     "E24-lazy": lambda: shape_e(24, seam=True, variant="lazy"),
     "I800-seam": lambda: shape_i(800),
     "H1200-seam": lambda: shape_h(1200),
+    "SC400-seam-calls-with-fills": lambda: shape_seam_calls_with_fills(400),
     "M80x80-calling-mocks": lambda: shape_m(80, 80),
     "R10x10-referenced-modules": lambda: shape_r(10, 10, 20),
     "S12-mocks": lambda: shape_s(12, seed=5, mocks=True),
@@ -1710,7 +1746,7 @@ def generated_code(modules, output, under_plugin=None):
 # MARK: Comparing
 
 
-def compare(base_tool, head_tool, directory, shapes, runs, limit, memory_limit, size_limit, large_memory_limit=1.1, large_memory_shapes=LARGE_MEMORY_SHAPES, large_memory_runs=LARGE_MEMORY_RUNS, accepted_sizes=ACCEPTED_MODULE_INFO_BYTES, one_arena_only_shapes=ONE_ARENA_ONLY_SHAPES):
+def compare(base_tool, head_tool, directory, shapes, runs, limit, memory_limit, size_limit, large_memory_limit=1.1, large_memory_shapes=LARGE_MEMORY_SHAPES, large_memory_runs=LARGE_MEMORY_RUNS, accepted_sizes=ACCEPTED_MODULE_INFO_BYTES, one_arena_only_shapes=ONE_ARENA_ONLY_SHAPES, code_ceilings=CODE_CEILINGS):
     """Returns (the time and memory table's rows, the size table's rows, the failures)."""
     rows = []
     size_rows = []
@@ -1745,6 +1781,11 @@ def compare(base_tool, head_tool, directory, shapes, runs, limit, memory_limit, 
                 rows.append(f"| {shape} | | | did not generate | | | | | **failed** |")
                 failures.append(f"{shape}: the head tool did not generate it: {failure}")
             continue
+        code_ceiling = code_ceilings.get(shape)
+        head_code = sum(length for length, _ in code["head"])
+        code_over = code_ceiling is not None and head_code > code_ceiling
+        if code_over:
+            print(f"::warning::{shape}: the head tool wrote {head_code} characters of generated code, over its ceiling of {code_ceiling} (reported, not failed)", flush=True)
         for (name, _, _), base_size, head_size in zip(modules, sizes["base"], sizes["head"]):
             size_ratio = head_size / base_size if base_size else float("inf") if head_size else 1.0
             accepted_size = accepted_sizes.get(shape, {}).get(name)
@@ -1784,7 +1825,7 @@ def compare(base_tool, head_tool, directory, shapes, runs, limit, memory_limit, 
                 print(f"{shape}: {label}'s peak memory of each run with one arena, lowest first, in MB: {' '.join(f'{peak / 1024 / 1024:.1f}' for peak in sorted(peaks[label]))}", flush=True)
         figure = lambda label: f"{median[label][0]:.3f} s / {median[label][1]:.3f} s"
         verdict = " and ".join(name for name, failed in (("time", over), ("memory", memory_over)) if failed)
-        rows.append(f"| {shape} | {runs}{f', and {one_arena_runs} with one arena' if one_arena_runs else ''} | {figure('base')} | {figure('head')} | {ratio:.2f} | {megabytes(median['base'][2])} | {megabytes(median['head'][2])} | {memory_ratio:.2f}{one_arena} | {'identical' if code['base'] == code['head'] else 'differs'} | {f'**{verdict} over the limit**' if verdict else 'within the limits'} |")
+        rows.append(f"| {shape} | {runs}{f', and {one_arena_runs} with one arena' if one_arena_runs else ''} | {figure('base')} | {figure('head')} | {ratio:.2f} | {megabytes(median['base'][2])} | {megabytes(median['head'][2])} | {memory_ratio:.2f}{one_arena} | {'identical' if code['base'] == code['head'] else 'differs'}{f"; {head_code} characters, {'over its' if code_over else 'within its'} ceiling of {code_ceiling}" if code_ceiling is not None else ''} | {f'**{verdict} over the limit**' if verdict else 'within the limits'} |")
         print(f"{shape}: base {figure('base')}, head {figure('head')} (wall / CPU), ratio {ratio:.2f}; peak memory base {megabytes(median['base'][2])}, head {megabytes(median['head'][2])}, ratio {memory_ratio:.2f}{one_arena}", flush=True)
     return rows, size_rows, failures
 
@@ -1922,8 +1963,8 @@ def self_test(directory):
         os.chmod(path, 0o755)
         return path
 
-    def expect(name, base, head, expected_failures, expected_row, expected_size_row=None, memory_limit=1.3, large_memory_shapes=frozenset(), large_memory_runs=3, accepted_sizes={}, one_arena_only_shapes=frozenset()):
-        rows, size_rows, found = compare(base, head, f"{directory}/{name}", ["E16-seam"], 3, 2.0, memory_limit, 2.0, large_memory_shapes=large_memory_shapes, large_memory_runs=large_memory_runs, accepted_sizes=accepted_sizes, one_arena_only_shapes=one_arena_only_shapes)
+    def expect(name, base, head, expected_failures, expected_row, expected_size_row=None, memory_limit=1.3, large_memory_shapes=frozenset(), large_memory_runs=3, accepted_sizes={}, one_arena_only_shapes=frozenset(), code_ceilings={}):
+        rows, size_rows, found = compare(base, head, f"{directory}/{name}", ["E16-seam"], 3, 2.0, memory_limit, 2.0, large_memory_shapes=large_memory_shapes, large_memory_runs=large_memory_runs, accepted_sizes=accepted_sizes, one_arena_only_shapes=one_arena_only_shapes, code_ceilings=code_ceilings)
         if len(found) != expected_failures or expected_row not in rows[0] or (expected_size_row and expected_size_row not in size_rows[0]):
             failures.append(f"{name}: expected {expected_failures} failure(s), a row with {expected_row!r} and a size row with {expected_size_row!r}, got {found}, {rows} and {size_rows}")
 
@@ -1973,6 +2014,10 @@ def self_test(directory):
     if not same_file(held, held) or not same_file(held, f"{directory}/copy-of-holds-memory") or same_file(held, holds_more):
         failures.append("same_file: a tool and its copy must be the same file, and two tools must not")
     expect("runs-of-an-ordinary-shape", held, held, 0, "| E16-seam | 3 |", large_memory_runs=5)
+    # A stand-in writes 13 characters of code for each of the shape's two modules: 26 in all. A ceiling of 26 holds it,
+    # and one of 25 is reported and fails nothing.
+    expect("code-at-its-ceiling", fast, fast, 0, "; 26 characters, within its ceiling of 26 | within the limits", code_ceilings={"E16-seam": 26})
+    expect("code-over-its-ceiling", fast, fast, 0, "; 26 characters, over its ceiling of 25 | within the limits", code_ceilings={"E16-seam": 25})
     expect("slower-and-more-memory", fast, tool("slower-and-more-memory", 0.2, allocates=64 * 1024 * 1024), 2, "**time and memory over the limit**")
     expect("head-refuses", fast, tool("head-refuses", 0.0, refuses=True), 1, "**failed**")
     expect("base-refuses", tool("base-refuses", 0.0, refuses=True), fast, 0, "not compared")
@@ -2056,6 +2101,8 @@ def self_test(directory):
     for shape, accepted in ACCEPTED_MODULE_INFO_BYTES.items():
         if shape not in SHAPES or not set(accepted) <= {name for name, _, _ in SHAPES[shape]()}:
             failures.append(f"the accepted sizes name {shape} {sorted(accepted)}, which are not a shape and its modules")
+    if not set(CODE_CEILINGS) <= set(SHAPES):
+        failures.append(f"the code ceilings name {sorted(set(CODE_CEILINGS) - set(SHAPES))}, which are not shapes")
     if not LARGE_MEMORY_SHAPES <= set(SHAPES):
         failures.append(f"the large shapes name {sorted(LARGE_MEMORY_SHAPES - set(SHAPES))}, which are not shapes")
     if not ONE_ARENA_ONLY_SHAPES <= set(SHAPES):

@@ -7223,6 +7223,175 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		return (output.modules["App"]?.generatedFiles.values.first, reports)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTheWalksValues_whenCallBuiltInsideSendableFunctionTakesSendableBuilderAndOverride() async throws {
+		// `Second` builds `Hub`, which calls `F`’s public mock, inside `hubBuilder`’s `@Sendable` function, so `mock()`’s
+		// builder for the places `F` fills is of the `@Sendable` family (`apiSendableBuilder`), and `hubBuilder.f` is handed a
+		// function that prefers it. `First` builds the same call outside any `@Sendable` function, from `apiBuilder`.
+		let (comparison, reports) = try await sendableCallComparison(
+			roots: ["First", "Second"],
+			probes: [
+				DifferentialValueProbe("First.mock().hub.f.api"),
+				DifferentialValueProbe(name: "First’s apiBuilder", expression: #"First.mock(apiBuilder: { marked(Made(), "First.apiBuilder") }).hub.f.api"#),
+				DifferentialValueProbe(name: "First’s hub.f", expression: #"First.mock(safeDIOverrides: .init(hub: .init(f: { marked(F.mock(apiBuilder: $0), "First.hub.f") }))).hub.f"#),
+				DifferentialValueProbe(name: "First’s hub.f and apiBuilder", expression: #"First.mock(apiBuilder: { marked(Made(), "First.both.apiBuilder") }, safeDIOverrides: .init(hub: .init(f: { marked(F.mock(apiBuilder: $0), "First.both.hub.f") }))).hub.f"#),
+				DifferentialValueProbe("Second.mock().hubBuilder.instantiate().f.api"),
+				DifferentialValueProbe(name: "Second’s apiSendableBuilder", expression: #"Second.mock(apiSendableBuilder: { marked(Made(), "Second.apiSendableBuilder") }).hubBuilder.instantiate().f.api"#),
+				DifferentialValueProbe(name: "Second’s hubBuilder.f", expression: #"Second.mock(safeDIOverrides: .init(hubBuilder: .init(f: { marked(F.mock(apiBuilder: $0), "Second.hubBuilder.f") }))).hubBuilder.instantiate().f"#),
+				DifferentialValueProbe(name: "Second’s hubBuilder.f and apiSendableBuilder", expression: #"Second.mock(apiSendableBuilder: { marked(Made(), "Second.both.apiSendableBuilder") }, safeDIOverrides: .init(hubBuilder: .init(f: { marked(F.mock(apiBuilder: $0), "Second.both.hubBuilder.f") }))).hubBuilder.instantiate().f"#),
+			],
+		)
+		#expect(reports == ["First": [true], "Second": [true]])
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Every override was read: each marks the value its closure built.
+		for marker in ["First.apiBuilder", "First.hub.f", "First.both.apiBuilder", "First.both.hub.f", "Second.apiSendableBuilder", "Second.hubBuilder.f", "Second.both.apiSendableBuilder", "Second.both.hubBuilder.f"] {
+			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_keepsTheWalk_whenCallIsBuiltInsideAndOutsideSendableFunction() async throws {
+		// `Third` builds `Hub` both as a constant and inside `hubBuilder`’s `@Sendable` function: one record of `F`’s call
+		// cannot spell both families’ builders and overrides, so the root keeps the walk, which spells each apart.
+		let (comparison, reports) = try await sendableCallComparison(
+			roots: ["Third"],
+			probes: [
+				DifferentialValueProbe(name: "Third’s apiBuilder", expression: #"Third.mock(apiBuilder: { marked(Made(), "Third.apiBuilder") }).hub.f.api"#),
+				DifferentialValueProbe(name: "Third’s apiSendableBuilder", expression: #"Third.mock(apiSendableBuilder: { marked(Made(), "Third.apiSendableBuilder") }).hubBuilder.instantiate().f.api"#),
+				DifferentialValueProbe(name: "Third’s hub.f", expression: #"Third.mock(safeDIOverrides: .init(hub: .init(f: { marked(F.mock(apiBuilder: $0), "Third.hub.f") }))).hub.f"#),
+				DifferentialValueProbe(name: "Third’s hubBuilder.f", expression: #"Third.mock(safeDIOverrides: .init(hubBuilder: .init(f: { marked(F.mock(apiBuilder: $0), "Third.hubBuilder.f") }))).hubBuilder.instantiate().f"#),
+			],
+		)
+		#expect(reports == ["Third": [false]])
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		for marker in ["Third.apiBuilder", "Third.apiSendableBuilder", "Third.hub.f", "Third.hubBuilder.f"] {
+			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
+		}
+	}
+
+	/// The values of `probes` of the mocks of the roots of `sendableCallFeed` and `sendableCallApp` laid out from node records,
+	/// compared with the walk’s, and whether each of `roots` is laid out from node records.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func sendableCallComparison(roots: Set<String>, probes: [DifferentialValueProbe]) async throws -> (DifferentialValueComparison?, [String: [Bool]]) {
+		let modules = [
+			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: Self.sendableCallFeed),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: Self.sendableCallApp, dependencies: ["Feed"]),
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete) }
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		var filesMade = [URL]()
+		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade)
+			}
+		}
+		filesToDelete += filesMade
+		continuation.finish()
+		var reports = [String: [Bool]]()
+		for await report in stream where report.isMockRoot && roots.contains(report.root) {
+			reports[report.root, default: []].append(report.isLaidOutFromNodeRecords)
+		}
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(output: output, modules: modules),
+			knownRight: DifferentialValuePath(output: walkOutput, modules: modules),
+			probes: probes,
+			filesToDelete: &filesToDelete,
+		)
+		return (comparison, reports)
+	}
+
+	/// `Feed` of the `@Sendable` call tests: `F`’s public mock, which `App` calls, instantiates `api`.
+	private static let sendableCallFeed: [String: String] = [
+		"F.swift": """
+		import SafeDI
+
+		public protocol Marked: AnyObject {
+		    var marker: String { get set }
+		}
+
+		public func marked<Value: Marked>(_ value: Value, _ marker: String) -> Value {
+		    value.marker = marker
+		    return value
+		}
+
+		public protocol Api: Marked, Sendable {}
+
+		public final class Made: Api, @unchecked Sendable {
+		    public init() {}
+
+		    public var marker = "made"
+		}
+
+		@Instantiable(generateMock: .public)
+		public final class F: Instantiable, Marked, @unchecked Sendable {
+		    init(api: any Api) {
+		        self.api = api
+		    }
+
+		    @Instantiated public let api: any Api
+		    public var marker = "built"
+		}
+		""",
+	]
+
+	/// `App` of the `@Sendable` call tests: `First` builds `Hub`, which calls `F`’s public mock, outside any `@Sendable`
+	/// function, `Second` inside one, and `Third` both.
+	private static let sendableCallApp: [String: String] = [
+		"Roots.swift": """
+		import Feed
+		import SafeDI
+
+		@Instantiable(fulfillingAdditionalTypes: [Api.self])
+		public final class Live: Api, Instantiable, @unchecked Sendable {
+		    public init() {}
+
+		    public var marker = "built"
+		}
+
+		@Instantiable
+		public final class Hub: Instantiable, @unchecked Sendable {
+		    public init(f: F) {
+		        self.f = f
+		    }
+
+		    @Instantiated public let f: F
+		}
+
+		@Instantiable(generateMock: true)
+		public final class First: Instantiable {
+		    public init(hub: Hub) {
+		        self.hub = hub
+		    }
+
+		    @Instantiated public let hub: Hub
+		}
+
+		@Instantiable(generateMock: true)
+		public final class Second: Instantiable {
+		    public init(hubBuilder: SendableInstantiator<Hub>) {
+		        self.hubBuilder = hubBuilder
+		    }
+
+		    @Instantiated public let hubBuilder: SendableInstantiator<Hub>
+		}
+
+		@Instantiable(generateMock: true)
+		public final class Third: Instantiable {
+		    public init(hub: Hub, hubBuilder: SendableInstantiator<Hub>) {
+		        self.hub = hub
+		        self.hubBuilder = hubBuilder
+		    }
+
+		    @Instantiated public let hub: Hub
+		    @Instantiated public let hubBuilder: SendableInstantiator<Hub>
+		}
+		""",
+	]
+
 	/// `Feed` of the value test: `Panel` and `Screen`, whose public mocks `App` calls, each receive `session` and instantiate
 	/// `analytics`, and `Screen` forwards `id`. Each type carries a marker an override's closure sets.
 	private static let valueFeed: [String: String] = [
