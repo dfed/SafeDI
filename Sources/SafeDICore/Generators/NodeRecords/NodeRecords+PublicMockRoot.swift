@@ -36,6 +36,9 @@ struct PublicMockRootNames: Sendable {
 	/// The parameter `mock()` takes for a promoted child where it is not the child's binding name
 	/// (`PublicMockPlan.promotedParameterNames`).
 	let promotedParameterNames: [Property: String]
+	/// The values the tree receives by value whose wrapper `mock()` takes in their place, which the tree reads as the
+	/// wrapper's instance (`MockLowering.RootSignature.instancesReadThroughWrapperParameters`).
+	let instancesReadThroughWrapperParameters: Set<Property>
 
 	/// The module-level configuration of `type`, a configured type, as a node's function takes it.
 	func configurationType(of type: TypeDescription) -> TypeDescription? {
@@ -54,11 +57,12 @@ extension NodeRecords {
 	/// does (`isPlaceLaidOutAsWalkWritesIt(_:in:)`)
 	/// (a default-valued parameter is read from the node's configuration, as its construction function takes it); a child
 	/// the root promotes is a constant built by its initializer or its hand-written mock and overridden by a closure, in place and by no other
-	/// parent, since its record reads the value `mock()` takes wherever it is built; and `mock()` makes no lazy wrapper of
-	/// a value it takes. Each form the records do not yet lay out keeps the walk's body.
+	/// parent, since its record reads the value `mock()` takes wherever it is built. A wrapper `mock()` takes in place of a
+	/// value its tree receives is read as its instance wherever the tree reads the value
+	/// (`PublicMockRootNames.instancesReadThroughWrapperParameters`). Each form the records do not yet lay out keeps the
+	/// walk's body.
 	static func publicMockRootRefusal(in world: some NodeRecordSources) -> NodeRecordRefusal? {
 		guard let publicMock = world.mockRootNames.publicMock else { return nil }
-		guard world.mockRootNames.wrapperBindingNames.isEmpty else { return .publicMockForm }
 		let rootChildren = Set(world.edges(from: world.rootDeclaration))
 		// The names the world's nodes take, found once, the first time a node built in a `@Sendable` function asks.
 		var takenNames: Set<String>?
