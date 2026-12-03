@@ -107,11 +107,6 @@ extension ScopeGenerator {
 		if let ownHome, let cleanWorld, let laidOut = MockLowering.ownHomeCallStatements(ownHome: ownHome, bindings: bindings, bindsOnlyNodes: bindsOnlyNodes, homeWorld: cleanWorld.ownHomeCallWorld) {
 			return laidOut
 		}
-		// A public mock's root keeps the walk's body wherever its world holds a form the records do not lay out yet.
-		if let refusal = NodeRecords.publicMockRootRefusal(in: world) {
-			report(refusal: refusal, everyRefusal: { [refusal] }, isLaidOut: false, recordCount: 0)
-			return nil
-		}
 		let nodeRecords: NodeRecords
 		// The world whose records are laid out: the clean world's top graph, read with the root's names, or the world.
 		let laidOutWorld = world
