@@ -329,8 +329,13 @@ extension NodeRecords {
 		let readsOverridesAsFunction = hasFunction && !isSpelledInPlace
 		// The call's override: the called mock's own overrides, or the override closure that builds the called type, which
 		// a call spelled in place that cannot hand it a function over each fill has none of.
+		// A call in a public mock's `@Sendable` function that starts an extraction reads its override from the extraction's
+		// local, which the function captures (`publicMockSendableExtractionRefusal(startedBy:in:)`): the `@Sendable` closure
+		// that makes the called mock's overrides, as a configuration built in a `@Sendable` function holds them
+		// (`publicMockChildMembers(of:requiresSendable:childrenAreBuiltForActorArgument:in:)`), which the call calls.
+		let extractionLocals = publicMockSendableExtractionStart(of: declaration, in: world).flatMap { publicMockActorLocals(of: declaration, startedBy: $0, in: world) }
 		let slot: (value: ValuePath, passedArguments: [PassedArgument])? = call.takesOverrides || !isSpelledInPlace || takesOverrideFills
-			? mockOverrideSlot(of: declaration, labeled: property.label, typed: publicMockCallOverrideType(of: call, calledType: instantiable.concreteInstantiable, instantiable: instantiable, calledFunction: initializer, builtAs: property), in: world, hasFunction: readsOverridesAsFunction, handsOverridesToChildren: false, isSendable: false, slots: enteredSlots)
+			? extractionLocals.map { (ValuePath.read($0.builder.local), []) } ?? mockOverrideSlot(of: declaration, labeled: property.label, typed: publicMockCallOverrideType(of: call, calledType: instantiable.concreteInstantiable, instantiable: instantiable, calledFunction: initializer, builtAs: property), in: world, hasFunction: readsOverridesAsFunction, handsOverridesToChildren: false, isSendable: false, slots: enteredSlots)
 			: nil
 		return PublicMockCallInputs(
 			scope: scope,
@@ -340,7 +345,7 @@ extension NodeRecords {
 			passedUpBuilderLabels: passedUpBuilderLabels,
 			hasFunction: hasFunction,
 			slot: slot,
-			callsField: call.takesOverrides && callReadsOverridesOfSendableForm(declaration, in: world) == true,
+			callsField: call.takesOverrides && (extractionLocals != nil || callReadsOverridesOfSendableForm(declaration, in: world) == true),
 			isErased: world.isErased(declaration),
 			isMockErased: isMockErased(declaration, in: world),
 			typesDeclaredEscaping: typesDeclaredEscaping,

@@ -302,19 +302,21 @@ extension NodeRecords {
 	}
 
 	/// Why the records of a public mock's world leave the extraction of a `@Sendable` function to the walk, or `nil` where
-	/// they make it: no node of its tree has another parent, is on a cycle, calls another module's public mock or is built
-	/// for an actor's argument, which the records of such an extraction do not lay out yet; no node reads a field of its
-	/// configuration, unless the root alone builds the starting node, as for an actor's argument; and no node's label or
-	/// function takes a local's name, and no two locals share one, which the walk names apart.
+	/// they make it: no node of its tree has another parent, is on a cycle or is built for an actor's argument, which the
+	/// records of such an extraction do not lay out yet; no node reads a field of its configuration, and none calls
+	/// another module's public mock, unless the root alone builds the starting node, so that the functions capture the
+	/// locals and none is handed one, whose type the records spell for a node's builder alone; a call builds no child;
+	/// and no node's label or function takes a local's name, and no two locals share one, which the walk names apart.
 	static func publicMockSendableExtractionRefusal(startedBy start: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> NodeRecordRefusal? {
-		let readsFieldsOnlyByCapture = world.isBuiltByRootAlone(start)
+		let readsLocalsOnlyByCapture = world.isBuiltByRootAlone(start)
 		var stack = [start]
 		while let node = stack.popLast() {
+			let isCall = world.construction(of: node) == .publicMockCall
 			guard world.hasExactlyOneParent(node),
 			      !world.isOnCycle(node),
-			      world.construction(of: node) != .publicMockCall,
+			      !isCall || (readsLocalsOnlyByCapture && world.edges(from: node).isEmpty),
 			      publicMockActorExtractionStart(of: node, in: world) == nil,
-			      readsFieldsOnlyByCapture || mockConfigurationFieldArguments(of: node, in: world).isEmpty
+			      readsLocalsOnlyByCapture || mockConfigurationFieldArguments(of: node, in: world).isEmpty
 			else { return .publicMockForm }
 			stack.append(contentsOf: world.edges(from: node))
 		}

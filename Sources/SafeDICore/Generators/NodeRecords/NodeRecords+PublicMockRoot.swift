@@ -259,10 +259,13 @@ extension NodeRecords {
 			guard case let .place(childDeclaration, record?, isOverriddenByConfiguration) = child else { continue }
 			if record.target.isPublicMockCall {
 				if let field = mockPublicMockCallChildField(of: childDeclaration, in: world) {
+					// A configuration read in a `@Sendable` function holds the call's override as a `@Sendable` closure, as the walk's
+					// call node offers it there (`MockLowering.PublicMockCallNode.sendableConfigurationFieldForm`).
+					let form = requiresSendable ? field.sendableForm : nil
 					members.append(MockLowering.PublicConstructionRecord.ChildMember(
 						name: field.name,
 						concreteType: world.scope(of: childDeclaration).instantiable.concreteInstantiable,
-						source: .calledMockOverrides(typeSource: field.typeSource, defaultValue: field.defaultValue),
+						source: .calledMockOverrides(typeSource: form?.typeSource ?? field.typeSource, defaultValue: form?.defaultValue ?? field.defaultValue),
 					))
 				}
 				continue
