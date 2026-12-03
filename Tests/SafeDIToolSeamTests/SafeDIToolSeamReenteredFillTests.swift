@@ -5304,11 +5304,10 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_presentsPlaceUpFromTheTree_whenFillCallsSeamWhoseFillBuildsSeamAgain() async throws {
+	mutating func generate_presentsPlaceUpFromTheFacts_whenFillCallsSeamWhoseFillBuildsSeamAgain() async throws {
 		// `DefaultFirst` calls `Relay`, whose hole `third` `DefaultThird` fills, building `SubB` again: the path from the reused
-		// fill to that call crosses `Relay`'s fill, whose fields only its level holds, so the walk of `Host`'s facts finds no
-		// route to the call and the tree's walk presents it. Match-the-tree debt 41: the facts' walk declares the nested
-		// fill's fields in 2.4.7, before it is the only reader.
+		// fill to that call crosses `Relay`'s fill, so the walk of `Host`'s facts declares along it what `Relay`'s leaf, its
+		// fill and `DefaultThird` declare, as the tree's walk does, and presents the call as the tree does.
 		let fixture = Fixture(
 			featureTypes: ["public protocol Gizmo {}", seamFixtureType(named: "Inner", isSeam: true, declarations: ["@Instantiated let gizmo: any Gizmo"]), "public protocol Third {}", seamFixtureType(named: "Relay", isSeam: true, declarations: ["@Instantiated let third: any Third"])],
 			middleTypes: [SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultThird", fulfilling: "Third", declarations: ["@Instantiated let subB: SubB"])],
@@ -5316,13 +5315,8 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 			defaultSecondDeclarations: ["@Instantiated let inner: Inner", "@Instantiated let gadget: any Gadget"],
 			appTypes: [SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultGizmo", fulfilling: "Gizmo", declarations: [])],
 		)
-		var output: MultiModuleTestOutput?
-		try await withKnownIssue("Match-the-tree debt 41: the facts of `Host` walk no route through `Relay`'s fill to the call that builds `SubB` again") {
-			output = try await executeSafeDIToolMultiModuleTest(modules: fixture.modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-		} matching: { issue in
-			issue.comments.contains { $0.rawValue == "The facts of `Host` walk no route to a call that passes places up, which the tree presents" }
-		}
-		expectGeneratedFiles(output?.modules["Middle"]?.generatedFiles, ["Middle.swift": generatedFileHeader + """
+		let output = try await executeSafeDIToolMultiModuleTest(modules: fixture.modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		expectGeneratedFiles(output.modules["Middle"]?.generatedFiles, ["Middle.swift": generatedFileHeader + """
 		#if canImport(Feature)
 		import Feature
 		#endif

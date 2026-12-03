@@ -93,6 +93,21 @@ struct TypeFactsPropertyFacts: Sendable {
 		return formsRead(by: fulfilling).contains(where: provided.contains)
 	}
 
+	/// The same facts with each column as one run of exactly its count (`TypeFactsSharedValues.compacted()`).
+	func compacted() -> Self {
+		var compacted = self
+		compacted.labels = labels.compacted()
+		compacted.unwrapped = unwrapped.compacted()
+		compacted.isOptional = isOptional.compacted()
+		compacted.instances = instances.compacted()
+		compacted.isBuilder = isBuilder.compacted()
+		compacted.formsReadStarts = formsReadStarts.compacted()
+		compacted.formsRead = formsRead.compacted()
+		compacted.formsProvidedStarts = formsProvidedStarts.compacted()
+		compacted.formsProvided = formsProvided.compacted()
+		return compacted
+	}
+
 	private func run(of property: Int32, starts: TypeFactsSharedValues<Int32>, columnCount: Int) -> Range<Int> {
 		guard comparesForms else { return 0..<0 }
 		let next = Int(property) + 1
@@ -320,13 +335,24 @@ enum SiblingOrder {
 				graph.dependencies[index].insert(sibling.index)
 			}
 		}
+		// The siblings each property a receive only if available reads names, by the sibling's unwrapped property and by the
+		// instance it wraps, each list in the siblings' order: a child looks up the few its row reads rather than testing every
+		// sibling, which made the order quadratic in a scope's children.
+		var siblingPositionsByReadProperty = [Int32: [Int]]()
+		for (position, sibling) in graph.siblings.enumerated() {
+			siblingPositionsByReadProperty[facts.unwrapped[Int(sibling.property)], default: []].append(position)
+			if sibling.instance >= 0, sibling.instance != facts.unwrapped[Int(sibling.property)] {
+				siblingPositionsByReadProperty[sibling.instance, default: []].append(position)
+			}
+		}
 		for considersAliases in [true, false] {
 			for (index, child) in children.enumerated() where (child.onlyIfAvailableAliasFulfilling >= 0) == considersAliases {
 				let node = Int(child.node)
-				for sibling in graph.siblings
-					where receives.onlyIfAvailableUnwrapped.contains(facts.unwrapped[Int(sibling.property)], inRow: node)
-					|| (sibling.instance >= 0 && receives.onlyIfAvailableUnwrapped.contains(sibling.instance, inRow: node))
-				{
+				var positions = Set<Int>()
+				for property in receives.onlyIfAvailableUnwrapped.columns(inRow: node) {
+					positions.formUnion(siblingPositionsByReadProperty[property, default: []])
+				}
+				for sibling in positions.sorted().map({ graph.siblings[$0] }) {
 					if reaches(index, from: sibling.index, graph.dependencies) {
 						graph.receivesLeftNil.append((receiver: index, sibling: sibling.index))
 					} else {

@@ -54,6 +54,16 @@ public struct GenerationWork: Sendable {
 		/// Finding the dispatchers of a filled call for its node records (`FillDispatchers.of`): one element each time,
 		/// which a call's records ask once, naming what they found (`FillDispatchers.named(by:)`).
 		case findingDispatchersOfAFilledCall
+		/// Mapping each variant of a world to its first caller for the sources of its fills' caller reads
+		/// (`FillCallerSources.init(world:seamTree:)`): one element per variant each time. A world makes them once for all of
+		/// its filled calls (`FilledCallRecordsMemo`), so the step grows with the variants, never with the variants times the calls.
+		case findingCallersOfVariants
+		/// Counting the routes to each declaration of a world (`FillFacts.routeCounts(in:)`): one element per variant each time.
+		/// A world counts them once for all of its filled calls' claims (`FilledCallRecordsMemo.routeCount(of:in:)`).
+		case countingRoutesOfDeclarations
+		/// Finding the first variant of each declaration of a world, which a filled call's records are made on
+		/// (`FilledCallRecordsMemo`): one element per variant each time, once per world.
+		case findingFirstVariantsOfDeclarations
 		/// Making the node records of a filled call (`FilledCallRecords.of`, `PublicMockFilledCallRecords.of`): one element
 		/// each time.
 		case makingRecordsOfAFilledCall
@@ -234,6 +244,10 @@ public struct GenerationWork: Sendable {
 		/// (`DeclarationsAnsweringReads`, where `DependencyTreeGenerator.worldAnswers(of:boundProperties:instancesReadThroughWrapperParameters:)`
 		/// asks it): each declaration the check scans, and each variant it visits.
 		case findingMockSendableCapture
+		/// Finding the nodes that read the locals of a `@Sendable` `@autoclosure` extraction in an internal mock's world
+		/// (`NodeRecords.checkSendableAutoclosureExtractions(in:slots:)`): each node beneath a starting node that the pass
+		/// visits, once per world.
+		case findingSendableAutoclosureExtractionNodes
 		/// Promoting a mock root's received dependencies and checking its promoted scope
 		/// (`DependencyTreeGenerator.promoteMockRootScope`): each scope each walk of the mock root's tree visits there (the
 		/// order of the promoted children, the forwarded-property check, the hand-written mocks' parameters and
@@ -380,6 +394,11 @@ public struct GenerationWork: Sendable {
 		/// (`MockRootCycleSubtrees`): each label inserted into a subtree's set of labels that might close a cycle. A subtree
 		/// keeps its largest child's set, so a chain inserts each label once; a mock root reads the subtrees it shares.
 		case foldingMockRootCycleSubtrees
+		/// Folding, once per frozen mock scope map, the labels each record's subtree may close a cycle on with a value that is
+		/// no builder, and whether one closes inside it (`MockRootCycleSubtrees.Subtree.errorLabels`, `closesInside`): each
+		/// label inserted into a subtree's set, each subtree keeping its largest child's, and each child entry checked
+		/// against its subtree's set. A mock root's cycle check skips each subtree in which no error can arise.
+		case foldingMockRootCycleErrorReach
 		/// Folding, once per frozen mock scope map, what the reach of unpassable cycle labels reads of each record's subtree
 		/// (`MockRootCycleSubtrees.CycleLabelReach`): each label and each received form inserted into a subtree's sets, each
 		/// subtree keeping its largest child's.
@@ -417,6 +436,10 @@ public struct GenerationWork: Sendable {
 		/// (`TypeFactsModuleGraph`): the elements each world's build adds, which a declaration an earlier world reached adds
 		/// nothing to.
 		case holdingModuleGraphColumns
+		/// Numbering the declarations no freeze numbers (`TypeFactsModuleIDs.DeclarationBuilder`): a world's root, its own
+		/// slots, and a record a table holds beyond its map's, counted as each world first gives one, so that the builder
+		/// grows only by what each root itself adds.
+		case numberingDeclarationsBeyondFreeze
 		/// Holding what each declaration is and how it builds its edges: its kind and construction, and each edge's child,
 		/// build position and opened function. A world counts what it holds itself, once per world, and the module what each
 		/// world's build adds to its rows of clean declarations (`TypeFactsModuleEdges`).
@@ -568,6 +591,11 @@ public struct GenerationWork: Sendable {
 		/// flat in the module's other declarations once the table's IDs are the module's. Counted only where a signature
 		/// pass proceeds with the facts' reads (`SeamTreeReadsObservation.Producer.facts`).
 		case readingParameterLabelsOfFacts
+		/// Reading whether a mock root's node reads its overrides beneath a child of a `@Sendable` function that captures the
+		/// local (`NodeRecords.readsOverridesOfChildCapturingLocal(_:in:)`): each node whose one-parent chain is asked, once per
+		/// node of a world that answers its nodes ahead of its walk, and once for each ancestor a question walks through on
+		/// any other world.
+		case readingOverridesLocalParentChain
 	}
 
 	/// The step that did the work.

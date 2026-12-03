@@ -42,6 +42,7 @@ extension NodeRecords {
 		typesDeclaredEscaping: Set<TypeDescription>,
 		childPlaces: [(declaration: DeclarationID, place: GeneratedCode)],
 		typesDeclaredEscapingOf: (DeclarationID) -> Set<TypeDescription>,
+		variantIsBuiltInSendableFunction: Bool,
 	) throws(NodeRecordRefusal) -> AliasPlaceRecord {
 		let scope = world.scope(of: declaration)
 		guard let call = scope.publicMockCall, case let .success(records) = records else { throw NodeRecordRefusal.publicMockCallFills }
@@ -53,7 +54,7 @@ extension NodeRecords {
 		// (`FilledCall.filledBuilders`).
 		var builders = [String: MockFilledCallBuilder]()
 		for label in records.rootCallsByLabel.keys {
-			let family = call.builders.first { $0.label == label }.map { MockFilledCallBuilder.Family(holeType: $0.enumKey.holeType, isSendable: $0.enumKey.isSendable || records.isBuiltInsideSendableFunction) }
+			let family = call.builders.first { $0.label == label }.map { MockFilledCallBuilder.Family(holeType: $0.enumKey.holeType, isSendable: $0.enumKey.isSendable || records.isBuiltInsideSendableFunction || variantIsBuiltInSendableFunction) }
 			builders[label] = family.flatMap { world.rootLevelNames.filledCallBuilder(of: $0) }
 		}
 		let inputs = try publicMockCallInputs(

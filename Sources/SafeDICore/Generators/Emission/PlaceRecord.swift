@@ -128,6 +128,11 @@ struct BuiltPlaceRecord: Sendable {
 	/// Every place built from one row records the same, so a layout can spell the row's function once and replay it in
 	/// another world with that world's names.
 	var row: Int32?
+	/// The labels this place's call passes `nil` though a declaration of each is visible where it is made: a mock root's call
+	/// beneath a required receive of its own type that pins the binding the callee's function reads, where another call of
+	/// that function is not beneath it (`NodeRecords.MockNamesReadApart.namesPassedNilByRootCall`). Its function takes each as
+	/// a parameter, and the call resolves each to none.
+	var labelsCallPassesNil: Set<String> = []
 
 	/// The statement the place's builder function begins with, before its children.
 	var leadingStatement: CallGuard? {

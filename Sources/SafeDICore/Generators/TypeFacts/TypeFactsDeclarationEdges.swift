@@ -36,20 +36,57 @@ extension TypeFactsDeclaration {
 		var edges = [Edge]()
 		// A mock root can list a property again, where a promoted scope receives one it instantiates, and the tree
 		// generates only the first child listing it (`ScopeGenerator.siblingGraph`), so the declaration's edges hold only that one.
+		// Each target's module ID, where the freeze gave one: through this record's slot where it is one of its map's own
+		// records, one array read; otherwise, for a child that is one, by what builds it (`FrozenModuleDeclarations`).
+		let table = scope.table
+		let moduleDeclarations = table.moduleDeclarations
+		let record = scope.identity
+		let baseRecordIndex = baseRecordIndex
+		func slotID(_ slot: Int) -> Int32 {
+			baseRecordIndex < 0 ? -1 : moduleDeclarations.id(ofSlot: slot, ofRecord: baseRecordIndex)
+		}
+		func childID(_ slot: Int, child: Int32, propertyID: PropertyID, erasedToConcreteExistential: Bool, isFill: Bool) -> Int32 {
+			if child < 0 {
+				-1
+			} else if baseRecordIndex >= 0 {
+				moduleDeclarations.id(ofSlot: slot, ofRecord: baseRecordIndex)
+			} else {
+				moduleDeclarations.id(of: FrozenModuleDeclarations.Child(record: child, property: propertyID.raw, erasedToConcreteExistential: erasedToConcreteExistential, isFill: isFill))
+			}
+		}
 		var listedProperties = Set<Property>()
-		for (index, propertyToGenerate) in scope.propertiesToGenerate.enumerated() where listedProperties.insert(propertyToGenerate.listedProperty).inserted {
+		for (index, propertyToGenerate) in record.propertiesToGenerate.enumerated() where listedProperties.insert(propertyToGenerate.property).inserted {
 			let target = switch propertyToGenerate {
-			case let .instantiated(property, child, erasedToConcreteExistential, propertyID):
-				TypeFactsDeclaration(scope: child, property: property, propertyID: propertyID, erasedToConcreteExistential: erasedToConcreteExistential, isFill: false)
+			case let .instantiated(property, id, erasedToConcreteExistential, propertyID):
+				TypeFactsDeclaration(
+					scope: ConstructionScope(table: table, record: table[id]),
+					property: property,
+					propertyID: propertyID,
+					erasedToConcreteExistential: erasedToConcreteExistential,
+					isFill: false,
+					moduleID: childID(index, child: table.baseRecordIndex(of: id), propertyID: propertyID, erasedToConcreteExistential: erasedToConcreteExistential, isFill: false),
+					baseRecordIndex: table.baseRecordIndex(of: id),
+				)
 			case let .aliased(property, fulfillingProperty, erasedToConcreteExistential, onlyIfAvailable, _):
-				TypeFactsDeclaration(leafOf: scope, property: property, at: index, erasedToConcreteExistential: erasedToConcreteExistential, aliasOf: fulfillingProperty, onlyIfAvailable: onlyIfAvailable)
+				TypeFactsDeclaration(leafOf: scope, property: property, at: index, erasedToConcreteExistential: erasedToConcreteExistential, aliasOf: fulfillingProperty, onlyIfAvailable: onlyIfAvailable, moduleID: slotID(index))
 			case let .hole(property, erasedToConcreteExistential):
-				TypeFactsDeclaration(leafOf: scope, property: property, at: index, erasedToConcreteExistential: erasedToConcreteExistential, aliasOf: nil, onlyIfAvailable: false)
+				TypeFactsDeclaration(leafOf: scope, property: property, at: index, erasedToConcreteExistential: erasedToConcreteExistential, aliasOf: nil, onlyIfAvailable: false, moduleID: slotID(index))
 			}
 			edges.append(Edge(target: target, entry: Int32(index), filledHole: nil))
 		}
-		for case let (index, .fill(hole, child, fillContext)) in scope.holeArguments.enumerated() {
-			edges.append(Edge(target: TypeFactsDeclaration(scope: child, property: hole.property, propertyID: fillContext.propertyID, erasedToConcreteExistential: hole.erasedToConcreteExistential, isFill: true), entry: Int32(index), filledHole: hole))
+		let fillSlotOffset = record.propertiesToGenerate.count
+		for case let (index, .fill(hole, id, fillContext)) in record.holeArguments.enumerated() {
+			let child = table.baseRecordIndex(of: id)
+			let target = TypeFactsDeclaration(
+				scope: ConstructionScope(table: table, record: table[id]),
+				property: hole.property,
+				propertyID: fillContext.propertyID,
+				erasedToConcreteExistential: hole.erasedToConcreteExistential,
+				isFill: true,
+				moduleID: childID(fillSlotOffset + index, child: child, propertyID: fillContext.propertyID, erasedToConcreteExistential: hole.erasedToConcreteExistential, isFill: true),
+				baseRecordIndex: child,
+			)
+			edges.append(Edge(target: target, entry: Int32(index), filledHole: hole))
 		}
 		return edges
 	}

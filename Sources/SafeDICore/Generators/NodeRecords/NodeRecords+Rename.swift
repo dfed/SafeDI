@@ -103,10 +103,12 @@ extension NodeRecords {
 		let publicMocksWrapperName = readsPublicMocksWrapperParameter ? world.mockRootNames.wrapperBindingNames[renamedProperty.label]?.first { type, _ in
 			Property(label: renamedProperty.label, typeDescription: type.unwrapped).asLazilyInstantiatedInstanceProperty == renamedProperty
 		}?.value : nil
-		let readsWrappersInstance = renamedProperty.asUnwrappedProperty.propertyType.isConstant
-			&& (fulfillingKeyIsLazyWrapper || readsPublicMocksWrapperParameter)
 		// A rename of the instance of a lazy wrapper the root names apart reads it through the wrapper's name apart
-		// (`MockNamesReadApart.wrapperNamesReadByRenames`) where its key says a wrapper answers the read, as the walk reads it.
+		// (`MockNamesReadApart.wrapperNamesReadByRenames`), as the walk reads it, whatever its key says: where the rename is
+		// declared before its type's receive of the label, its read keys by the label's other binding on the root's level,
+		// a value the root names apart too (base corpus seed 224's `ApartLogger`).
+		let readsWrappersInstance = renamedProperty.asUnwrappedProperty.propertyType.isConstant
+			&& (fulfillingKeyIsLazyWrapper || wrapperReadApart != nil || readsPublicMocksWrapperParameter)
 		let fulfillingProperty = (nameReadApart ?? fulfillingNameApart ?? (readsWrappersInstance ? wrapperReadApart ?? publicMocksWrapperName : nil)).map { Property(label: $0, typeDescription: renamedProperty.typeDescription) } ?? renamedProperty
 		switch answers.renameBinding(of: variant) {
 		case .boundToNil:
