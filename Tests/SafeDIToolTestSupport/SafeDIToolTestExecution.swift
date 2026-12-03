@@ -708,6 +708,12 @@ func generateUnderTestObservers(
 			try await generate()
 		}
 	}
+	observers.append { generate in
+		// Every seam's overlay must read what its world reads (`SeamSignatureOverlayChecks`).
+		try await SeamSignatureOverlayChecks.comparing(handingOn: SeamSignatureOverlayObservation.comparesWorld) {
+			try await generate()
+		}
+	}
 	// No row of a column space drops an ID, and no fold masks its reads with rows numbered otherwise (`BitColumnSpaceChecks`).
 	observers.append { generate in
 		try await BitColumnSpaceChecks.checking(handingOn: BitColumnSpaceObservation.observer) {

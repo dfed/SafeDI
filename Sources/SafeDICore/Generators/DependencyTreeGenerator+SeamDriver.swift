@@ -2172,19 +2172,35 @@ extension DependencyTreeGenerator {
 			}
 		}
 		let fromFacts = signature(reading: reads, generator: nil, rootScope: constructionScope)
+		func outcome(_ result: Result<ScopeGenerator.SeamRoot?, any Error>) -> SeamTreeReadsComparison.Signatures.Outcome {
+			switch result {
+			case let .success(seamRoot):
+				.signature(StoredSeamSignature(seamType: seam.concreteInstantiable, signature: seamRoot?.signature), emission: emissionSpelling(of: seamRoot))
+			case let .failure(error):
+				.threw((error as? any SourceLocatedError)?.sourceDiagnostics ?? [])
+			}
+		}
+		if let observer = SeamSignatureOverlayObservation.comparesWorld {
+			// The overlay, and its signature, are made only for a test, so they count no work of the run's.
+			GenerationWork.$observer.withValue(nil) {
+				let overlay = SeamSignatureOverlay(root: constructionScope, recordFacts: &recordFacts, world: graph)
+				var overlayReads = SeamTreeReads(facts: overlay, instantiables: instantiables, workObserver: nil)
+				if let field = SeamSignatureOverlayObservation.perturbsOverlayField {
+					overlayReads = overlayReads.emptying(field)
+				}
+				observer(SeamTreeReadsComparison(
+					seam: seam.concreteInstantiable.asSource,
+					differences: fieldDifferences(treeReads: reads, factsReads: overlayReads),
+					drawnFillKeys: [],
+					signatures: SeamTreeReadsComparison.Signatures(tree: outcome(fromFacts), facts: outcome(signature(reading: overlayReads, generator: nil, rootScope: constructionScope))),
+				))
+			}
+		}
 		if let observer = SeamTreeReadsObservation.comparesFacts {
 			// The tree, and the reads and signature of it, are made only for a test, so they count no work of the run's. Building
 			// the tree throws what the pass would have thrown building it, which is the outcome.
 			do {
 				try GenerationWork.$observer.withValue(nil) {
-					func outcome(_ result: Result<ScopeGenerator.SeamRoot?, any Error>) -> SeamTreeReadsComparison.Signatures.Outcome {
-						switch result {
-						case let .success(seamRoot):
-							.signature(StoredSeamSignature(seamType: seam.concreteInstantiable, signature: seamRoot?.signature), emission: emissionSpelling(of: seamRoot))
-						case let .failure(error):
-							.threw((error as? any SourceLocatedError)?.sourceDiagnostics ?? [])
-						}
-					}
 					let tree = try comparedTree ?? seamRootGenerator(rootScope: rootScope, in: world, seamRoot: treeSeamRoot, declaredTypeNames: declaredTypeNames, fallback: nil)
 					let treeReads = SeamTreeReads(tree: tree.generator, of: seam, instantiables: instantiables)
 					let comparedFromFacts = SeamTreeReadsObservation.perturbsFactsField.map { signature(reading: reads.emptying($0), generator: nil, rootScope: constructionScope) } ?? fromFacts

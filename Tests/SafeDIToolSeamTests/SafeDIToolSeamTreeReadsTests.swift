@@ -661,7 +661,7 @@ struct SafeDIToolSeamTreeReadsTests: ~Copyable {
 		return comparisons
 	}
 
-	private static let modules = [
+	static let modules = [
 		ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
 			"""
 			public typealias OnTap = (Int) -> Void
