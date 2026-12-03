@@ -1447,9 +1447,10 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 	/// Each member's override at a loop's level, set in turn and then all together, is read on every lap: the values
 	/// equal the walk's after the loop is walked twice. In `cycle`, a type of a world with a cycle receives a builder the
 	/// cycle builds, whose loop the records rebind. In `selfAtLevelOnCycle`, a member that makes only itself again is
-	/// built by a level on a cycle of the mock, and each lap enters the cycle again. In `sendableLevel`, the members are `@Sendable`, and are handed the
+	/// built by a level on a cycle of the mock, and each lap enters the cycle again. In `leftOutAtLevelOnCycle`, a level on
+	/// a cycle of the mock builds the loop, and its configuration leaves one member out. In `sendableLevel`, the members are `@Sendable`, and are handed the
 	/// `Sendable` struct their level makes of its overrides.
-	@Test(arguments: ["level", "sendableLevel", "root", "twoLevels", "twoTypes", "cycle", "selfAtLevelOnCycle"])
+	@Test(arguments: ["level", "sendableLevel", "root", "twoLevels", "twoTypes", "cycle", "selfAtLevelOnCycle", "leftOutAtLevelOnCycle"])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenEveryMemberOfLoopIsOverriddenOnEveryLap(name: String) async throws {
 		let fixture = try #require(Self.valueFixtures[name])
@@ -1599,6 +1600,143 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 
 		            let bBuilder: B.SafeDIMockConfiguration
 		            let safeDIBuilder: ((Instantiator<B>, Instantiator<C>?) -> A)?
+		        }
+		    }
+		}
+		#endif
+		""")
+	}
+
+	/// A loop built by a level on a cycle of the mock, whose configuration leaves out its edge to a member, has one function
+	/// per member: a member makes the one left out again with an empty configuration, as the walk builds it beneath such an
+	/// edge, and hands it the places entered, so that its builder of the level closes on the level as the walk's does; the
+	/// member that makes it again, which a closure overrides, takes that closure with the places. So the root is laid out
+	/// from its records.
+	@Test
+	mutating func mock_makesMemberAgainWithNoOverride_whenLevelOnCycleLeavesMemberOutOfItsConfiguration() async throws {
+		let fixture = [
+			"""
+			@Instantiable(generateMock: true)
+			public final class A: Instantiable {
+			    public init(holderBuilder: Instantiator<Holder>, bBuilder: Instantiator<B>?) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+			    @Instantiated let holderBuilder: Instantiator<Holder>
+			    @Received(onlyIfAvailable: true) let bBuilder: Instantiator<B>?
+			}
+			""",
+			"""
+			@Instantiable
+			public final class B: Instantiable {
+			    public init(aBuilder: Instantiator<A>) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+			    @Received let aBuilder: Instantiator<A>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Holder: Instantiable {
+			    public init(aBuilder: Instantiator<A>, bBuilder: Instantiator<B>) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+			    @Instantiated let aBuilder: Instantiator<A>
+			    @Instantiated let bBuilder: Instantiator<B>
+			}
+			""",
+		]
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == [[]])
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.mockFiles["A+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension A {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            holderBuilder: Holder.SafeDIMockConfiguration = .init(),
+		            bBuilder: Instantiator<B>? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                holderBuilder: holderBuilder
+		            )
+		            self.bBuilder = bBuilder
+		        }
+
+		        var holderBuilder: Holder.SafeDIMockConfiguration { __safeDI_storage.holderBuilder }
+		        let bBuilder: Instantiator<B>?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                holderBuilder: Holder.SafeDIMockConfiguration
+		            ) {
+		                self.holderBuilder = holderBuilder
+		            }
+
+		            let holderBuilder: Holder.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> A {
+		        let bBuilder: Instantiator<B>? = safeDIOverrides.bBuilder
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_holderBuilder(__safeDI_entered: __safeDI_Entered<Holder.SafeDIMockConfiguration>) -> Holder {
+		            let aBuilder = Instantiator<A> { __safeDI_aBuilder(__safeDI_entered: __safeDI_entered.entering(1, A.SafeDIMockConfiguration()), __safeDI_Holder_loopConfiguration: __safeDI_entered.configuration) }
+		            let bBuilder = Instantiator<B> { __safeDI_bBuilder(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.configuration.bBuilder), __safeDI_Holder_loopConfiguration: __safeDI_entered.configuration) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(aBuilder, bBuilder) } else { Holder(aBuilder: aBuilder, bBuilder: bBuilder) }
+		        }
+		        func __safeDI_aBuilder(__safeDI_entered: __safeDI_Entered<A.SafeDIMockConfiguration>, __safeDI_Holder_loopConfiguration: Holder.SafeDIMockConfiguration) -> A {
+		            let bBuilder = Instantiator<B> { __safeDI_bBuilder(__safeDI_entered: __safeDI_entered.passing(__safeDI_Holder_loopConfiguration.bBuilder), __safeDI_Holder_loopConfiguration: __safeDI_Holder_loopConfiguration) }
+		            let holderBuilder = Instantiator<Holder> { __safeDI_holderBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.holderBuilder)) }
+		            return A(holderBuilder: holderBuilder, bBuilder: bBuilder)
+		        }
+		        func __safeDI_bBuilder(__safeDI_entered: __safeDI_Entered<((Instantiator<A>) -> B)?>, __safeDI_Holder_loopConfiguration: Holder.SafeDIMockConfiguration) -> B {
+		            let aBuilder = Instantiator<A> { __safeDI_aBuilder(__safeDI_entered: __safeDI_entered.entering(1, A.SafeDIMockConfiguration()), __safeDI_Holder_loopConfiguration: __safeDI_Holder_loopConfiguration) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration { safeDIBuilder(aBuilder) } else { B(aBuilder: aBuilder) }
+		        }
+		        let holderBuilder = Instantiator<Holder> { __safeDI_holderBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.holderBuilder)) }
+		        return A(holderBuilder: holderBuilder, bBuilder: bBuilder)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension A {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            holderBuilder: Holder.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((Instantiator<Holder>, Instantiator<B>?) -> A)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                holderBuilder: holderBuilder,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var holderBuilder: Holder.SafeDIMockConfiguration { __safeDI_storage.holderBuilder }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Instantiator<Holder>, Instantiator<B>?) -> A)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                holderBuilder: Holder.SafeDIMockConfiguration,
+		                safeDIBuilder: ((Instantiator<Holder>, Instantiator<B>?) -> A)?
+		            ) {
+		                self.holderBuilder = holderBuilder
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let holderBuilder: Holder.SafeDIMockConfiguration
+		            let safeDIBuilder: ((Instantiator<Holder>, Instantiator<B>?) -> A)?
 		        }
 		    }
 		}
@@ -1936,6 +2074,57 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 
 	/// The fixtures of the value cells: a loop at a level below the root, and one at the root with a configured member.
 	private static let valueFixtures: [String: [String: String]] = [
+		"leftOutAtLevelOnCycle": [
+			"A.swift": """
+			@Instantiable(generateMock: true)
+			public struct A: Instantiable, Marked {
+			    public init(holderBuilder: Instantiator<Holder>, bBuilder: Instantiator<B>?) {
+			        self.holderBuilder = holderBuilder
+			        self.bBuilder = bBuilder
+			    }
+
+			    @Instantiated public let holderBuilder: Instantiator<Holder>
+			    @Received(onlyIfAvailable: true) public let bBuilder: Instantiator<B>?
+
+			    public var marker = "built"
+			}
+			""",
+			"Types.swift": """
+			public protocol Marked {
+			    var marker: String { get set }
+			}
+
+			func marked<Value: Marked>(_ value: Value, _ marker: String) -> Value {
+			    var value = value
+			    value.marker = marker
+			    return value
+			}
+
+			@Instantiable
+			public struct B: Instantiable, Marked {
+			    public init(aBuilder: Instantiator<A>) {
+			        self.aBuilder = aBuilder
+			    }
+
+			    @Received public let aBuilder: Instantiator<A>
+
+			    public var marker = "built"
+			}
+
+			@Instantiable
+			public struct Holder: Instantiable, Marked {
+			    public init(aBuilder: Instantiator<A>, bBuilder: Instantiator<B>) {
+			        self.aBuilder = aBuilder
+			        self.bBuilder = bBuilder
+			    }
+
+			    @Instantiated public let aBuilder: Instantiator<A>
+			    @Instantiated public let bBuilder: Instantiator<B>
+
+			    public var marker = "built"
+			}
+			""",
+		],
 		"selfAtLevelOnCycle": [
 			"A.swift": """
 			@Instantiable(generateMock: true)
@@ -2414,6 +2603,21 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 
 	/// What each value cell evaluates, and the markers its overrides set.
 	private static let valueProbes: [String: (probes: [DifferentialValueProbe], markers: [String])] = [
+		"leftOutAtLevelOnCycle": (
+			[
+				DifferentialValueProbe(name: "all overridden, the level", expression: "A.mock(safeDIOverrides: .init(holderBuilder: .init(bBuilder: { marked(B(aBuilder: $0), \"holderB\") }, { marked(Holder(aBuilder: $0, bBuilder: $1), \"holder\") }))).holderBuilder.instantiate()"),
+				DifferentialValueProbe(name: "all overridden, the level's member", expression: "A.mock(safeDIOverrides: .init(holderBuilder: .init(bBuilder: { marked(B(aBuilder: $0), \"holderB\") }, { marked(Holder(aBuilder: $0, bBuilder: $1), \"holder\") }))).holderBuilder.instantiate().bBuilder.instantiate()"),
+				DifferentialValueProbe(name: "nothing overridden, the left-out member", expression: "A.mock().holderBuilder.instantiate().aBuilder.instantiate()"),
+				DifferentialValueProbe(name: "all overridden, the left-out member", expression: "A.mock(safeDIOverrides: .init(holderBuilder: .init(bBuilder: { marked(B(aBuilder: $0), \"holderB\") }, { marked(Holder(aBuilder: $0, bBuilder: $1), \"holder\") }))).holderBuilder.instantiate().aBuilder.instantiate()"),
+				DifferentialValueProbe(name: "nothing overridden, the left-out member's received builder", expression: "A.mock().holderBuilder.instantiate().aBuilder.instantiate().bBuilder?.instantiate()"),
+				DifferentialValueProbe(name: "all overridden, the left-out member's received builder", expression: "A.mock(safeDIOverrides: .init(holderBuilder: .init(bBuilder: { marked(B(aBuilder: $0), \"holderB\") }, { marked(Holder(aBuilder: $0, bBuilder: $1), \"holder\") }))).holderBuilder.instantiate().aBuilder.instantiate().bBuilder?.instantiate()"),
+				DifferentialValueProbe(name: "nothing overridden, the left-out member made again, lap 2", expression: "A.mock().holderBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().holderBuilder.instantiate().bBuilder.instantiate()"),
+				DifferentialValueProbe(name: "all overridden, the left-out member made again, lap 2", expression: "A.mock(safeDIOverrides: .init(holderBuilder: .init(bBuilder: { marked(B(aBuilder: $0), \"holderB\") }, { marked(Holder(aBuilder: $0, bBuilder: $1), \"holder\") }))).holderBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().holderBuilder.instantiate().bBuilder.instantiate()"),
+				DifferentialValueProbe(name: "nothing overridden, the left-out member made again, its level", expression: "A.mock().holderBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().holderBuilder.instantiate()"),
+				DifferentialValueProbe(name: "all overridden, the left-out member made again, its level", expression: "A.mock(safeDIOverrides: .init(holderBuilder: .init(bBuilder: { marked(B(aBuilder: $0), \"holderB\") }, { marked(Holder(aBuilder: $0, bBuilder: $1), \"holder\") }))).holderBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().holderBuilder.instantiate()"),
+			],
+			["holder", "holderB"],
+		),
 		"selfAtLevelOnCycle": (
 			[
 				DifferentialValueProbe("A.mock().bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate().cBuilder?.instantiate()"),

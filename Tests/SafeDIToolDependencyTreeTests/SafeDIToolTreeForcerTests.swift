@@ -50,10 +50,51 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 		Looping\tkind cycle
 		Plain\tnone
 		roots that built a tree: 1 of 2
+		mock roots listed: 0
 
 		""")
 		// A tree's code tasks are counted once its code is planned: only `Looping` built one.
 		#expect(heldTaskCounts == [0])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_listsEachMockRootWithWhatItsWalkFellBackFor_whenRunGeneratesMocks() async throws {
+		let (forcers, _) = try await treeForcersAndGeneratedFiles(of: [
+			"""
+			public protocol Api: Sendable {}
+
+			@Instantiable(generateMock: .public)
+			public struct Holder: Instantiable {
+			    init(api: any Api) {
+			        self.api = api
+			    }
+
+			    @Instantiated let api: any Api
+			}
+			""",
+			"""
+			@Instantiable(generateMock: true)
+			public struct Plain: Instantiable {
+			    public init(service: Service) {
+			        self.service = service
+			    }
+
+			    @Instantiated let service: Service
+			}
+			""",
+			seamFixtureType(named: "Service", declarations: []),
+		], generatesAsRunNoTestObserves: true)
+		// As a build runs it: `Plain`'s mock is laid out from its node records; `Holder`'s public mock instantiates a
+		// protocol no type in the module fulfills, a hole its tree's check keeps the tree for, so its body is walked from
+		// that tree. Neither counts toward the roots that built a tree, which are the module's production roots and seams.
+		#expect(forcers == """
+		mock root\tHolder\tmock keeps tree (treeCheck), public mock needs tree
+		mock root\tPlain\tnone
+		roots that built a tree: 0 of 0
+		mock roots listed: 2
+
+		""")
 	}
 
 	@Test
@@ -64,6 +105,7 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 		Looping\tkind cycle, DOT graph
 		Plain\tDOT graph
 		roots that built a tree: 2 of 2
+		mock roots listed: 0
 
 		""")
 		#expect(heldTaskCounts == [0, 0])
@@ -86,6 +128,7 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 		Root\tnone
 		Screen\tnone
 		roots that built a tree: 0 of 2
+		mock roots listed: 0
 
 		""")
 		#expect(heldTaskCounts == [])
@@ -110,6 +153,7 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 		Root\tseam world
 		Screen\tseam world
 		roots that built a tree: 2 of 2
+		mock roots listed: 0
 
 		""")
 	}
@@ -135,6 +179,7 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 		Root\tseam world
 		Screen\tseam world
 		roots that built a tree: 2 of 2
+		mock roots listed: 0
 
 		""")
 		#expect(unobserved.generatedFiles == observed.generatedFiles)
@@ -156,6 +201,7 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 		Root\tnone
 		Screen\tnone
 		roots that built a tree: 0 of 2
+		mock roots listed: 0
 
 		""")
 		#expect(unobserved.generatedFiles == observed.generatedFiles)
@@ -179,6 +225,7 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 		Panel\tnone
 		Screen\tseam world
 		roots that built a tree: 1 of 3
+		mock roots listed: 0
 
 		""")
 	}
@@ -193,6 +240,7 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 		#expect(forcers == """
 		Home\tnone
 		roots that built a tree: 0 of 1
+		mock roots listed: 0
 
 		""")
 	}
@@ -207,6 +255,7 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 		#expect(forcers == """
 		Home\tseam world
 		roots that built a tree: 1 of 1
+		mock roots listed: 0
 
 		""")
 	}
@@ -226,6 +275,7 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 		#expect(forcers == """
 		Home\tseam world
 		roots that built a tree: 1 of 1
+		mock roots listed: 0
 
 		""")
 	}
@@ -277,6 +327,7 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 		Root\tDOT graph
 		Screen\tseam world
 		roots that built a tree: 2 of 2
+		mock roots listed: 0
 
 		""")
 	}
@@ -297,6 +348,7 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 		Root\tkind cycleMemberBuiltTwoWays
 		Screen\tnone
 		roots that built a tree: 1 of 2
+		mock roots listed: 0
 
 		""")
 	}
@@ -317,6 +369,7 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 		Root\tnone
 		Screen\tnone
 		roots that built a tree: 0 of 2
+		mock roots listed: 0
 
 		""")
 	}
@@ -341,6 +394,7 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 		Root\tkind cycle
 		Screen\tnone
 		roots that built a tree: 1 of 2
+		mock roots listed: 0
 
 		""")
 	}
@@ -366,6 +420,7 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 		Root\tnone
 		Screen\tseam world, kind cycleReentersTypeAsAnotherProperty
 		roots that built a tree: 1 of 2
+		mock roots listed: 0
 
 		""")
 	}
@@ -386,6 +441,7 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 		#expect(forcers == """
 		Root\tnone
 		roots that built a tree: 0 of 1
+		mock roots listed: 0
 
 		""")
 	}
@@ -410,6 +466,7 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 		Root\tnone
 		Screen\tnone
 		roots that built a tree: 0 of 2
+		mock roots listed: 0
 
 		""")
 	}
@@ -447,6 +504,7 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 		#expect(forcers == """
 		Root\tnone
 		roots that built a tree: 0 of 1
+		mock roots listed: 0
 
 		""")
 	}
@@ -464,6 +522,7 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 		#expect(forcers == """
 		Layer0_0\tnone
 		roots that built a tree: 0 of 1
+		mock roots listed: 0
 
 		""")
 	}
@@ -536,6 +595,7 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 		#expect(forcers == """
 		Root\tnone
 		roots that built a tree: 0 of 1
+		mock roots listed: 0
 
 		""")
 	}
@@ -574,6 +634,7 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 		#expect(forcers == """
 		Root\tnone
 		roots that built a tree: 0 of 1
+		mock roots listed: 0
 
 		""")
 	}
@@ -691,6 +752,7 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 		#expect(forcers == """
 		Root\tkind cycleMemberBuiltTwoWays
 		roots that built a tree: 1 of 1
+		mock roots listed: 0
 
 		""")
 	}
@@ -705,6 +767,7 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 		#expect(forcers == """
 		Root\tnone
 		roots that built a tree: 0 of 1
+		mock roots listed: 0
 
 		""")
 	}
@@ -756,6 +819,7 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 		#expect(forcers == """
 		Root\tnone
 		roots that built a tree: 0 of 1
+		mock roots listed: 0
 
 		""")
 	}
@@ -803,6 +867,7 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 		#expect(forcers == """
 		Root\tnone
 		roots that built a tree: 0 of 1
+		mock roots listed: 0
 
 		""")
 	}
@@ -817,6 +882,7 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 		#expect(forcers == """
 		Root\tnone
 		roots that built a tree: 0 of 1
+		mock roots listed: 0
 
 		""")
 	}
@@ -835,6 +901,7 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 		#expect(forcers == """
 		Root\tnone
 		roots that built a tree: 0 of 1
+		mock roots listed: 0
 
 		""")
 	}
