@@ -292,7 +292,7 @@ extension NodeRecords {
 		}
 		if let property = world.property(of: declaration), publicMock.promotedProperties.contains(property), world.edges(from: world.rootDeclaration).contains(declaration) {
 			let parameterName = publicMock.promotedParameterNames[property] ?? record.property.label
-			if property.propertyType.isConstant && !isConfigured {
+			if property.propertyType.isConstant, !isConfigured {
 				record.alternatives.insert(publicMockPromotedAlternative(named: parameterName, of: record.property.typeDescription), at: 0)
 			} else {
 				// A promoted lazy wrapper or `Instantiator`, the only promoted wrappers laid out (`publicMockRootRefusal(in:)`):
