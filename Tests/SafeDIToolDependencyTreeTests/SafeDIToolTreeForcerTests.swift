@@ -497,6 +497,77 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRoot_whenSendableCycleMemberIsCalledFromPlainFunctionOfAnotherProperty() async throws {
+		// `Middle` is built by value beneath `Root`'s `Top`, a plain function, and beneath `Top`'s own `topBuilder`, inside
+		// the `@Sendable` function `Middle`'s `SendableInstantiator<Loop>` opens: the tree writes one body of `Middle`, as
+		// `middle`, which its `@Sendable` call marks, and both calls make it. The plan's one `@Sendable` function of `Middle`
+		// is that body, so the root is laid out from its records.
+		let (forcers, _) = try await treeForcers(of: [
+			"""
+			@Instantiable(isRoot: true) public final class Root: Instantiable {
+			    @Instantiated let top: Top
+			    public init(top: Top) { self.top = top }
+			}
+
+			@Instantiable public final class Top: Instantiable, @unchecked Sendable {
+			    @Instantiated let middle: Middle
+			    @Instantiated let loopBuilder: Instantiator<Loop>
+			    public init(middle: Middle, loopBuilder: Instantiator<Loop>) { self.middle = middle; self.loopBuilder = loopBuilder }
+			}
+
+			@Instantiable public final class Middle: Instantiable, @unchecked Sendable {
+			    @Instantiated let loopBuilder: SendableInstantiator<Loop>
+			    public init(loopBuilder: SendableInstantiator<Loop>) { self.loopBuilder = loopBuilder }
+			}
+
+			@Instantiable public final class Loop: Instantiable, @unchecked Sendable {
+			    @Instantiated let topBuilder: Instantiator<Top>
+			    public init(topBuilder: Instantiator<Top>) { self.topBuilder = topBuilder }
+			}
+			""",
+		])
+		#expect(forcers == """
+		Root\tnone
+		roots that built a tree: 0 of 1
+
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsRootsTree_whenRootBuildsCycleMemberThroughPlainAndSendableBuilder() async throws {
+		// `Root` builds `Step` through an `Instantiator` and through a `SendableInstantiator`, and `Step`'s `Detail` closes the
+		// cycle on the nearest builder of `Step` above it: the tree writes `Step`'s cycle twice, a plain family closing on
+		// `stepBuilder` and a `@Sendable` one closing on `sendableStepBuilder`, where the plan holds one function of each
+		// member, so the root keeps its tree.
+		let (forcers, _) = try await treeForcers(of: [
+			"""
+			@Instantiable(isRoot: true) public final class Root: Instantiable {
+			    @Instantiated let stepBuilder: Instantiator<Step>
+			    @Instantiated let sendableStepBuilder: SendableInstantiator<Step>
+			    public init(stepBuilder: Instantiator<Step>, sendableStepBuilder: SendableInstantiator<Step>) { self.stepBuilder = stepBuilder; self.sendableStepBuilder = sendableStepBuilder }
+			}
+
+			@Instantiable public final class Step: Instantiable, @unchecked Sendable {
+			    @Instantiated let detailBuilder: Instantiator<Detail>
+			    public init(detailBuilder: Instantiator<Detail>) { self.detailBuilder = detailBuilder }
+			}
+
+			@Instantiable public final class Detail: Instantiable, @unchecked Sendable {
+			    @Instantiated let stepBuilder: Instantiator<Step>
+			    public init(stepBuilder: Instantiator<Step>) { self.stepBuilder = stepBuilder }
+			}
+			""",
+		])
+		#expect(forcers == """
+		Root\tkind cycleMemberBuiltTwoWays
+		roots that built a tree: 1 of 1
+
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutRoot_whenRenameOfSharedTypeIsFulfilledByWrapperOnFirstPathAndValueOnSecond() async throws {
 		let (forcers, _) = try await treeForcers(of: Self.renameFulfilledByWrapperAndValue(lazyParentFirst: true))
 		// The rename beneath both parents keys its read of `x` by the form that answers it, so it has a variant beneath each,
