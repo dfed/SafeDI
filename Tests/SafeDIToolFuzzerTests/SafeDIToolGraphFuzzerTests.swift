@@ -10297,10 +10297,12 @@ struct SafeDIToolGraphFuzzerTests {
 	/// `lazyCycleConfigurationFieldReason` too, which the run without layout shows alone. 836's is the twin draw's
 	/// `TwinHome` (`drawTwinsPublicMock`), listed by seed alone (lead, 2026-12-02): in every naming its mocks build the
 	/// values, sharing and default evaluations release 2.4.5's do, whose namings differ from one another the same way, so
-	/// it is kept under seed 114's debt for 2.4.7 or later, never a rule for any other seed.
+	/// it is kept under seed 114's debt for 2.4.7 or later, never a rule for any other seed. 93, 118, 272, 331, 371 and 402
+	/// follow the name in 2.4.5 too, under the same renamings, and build the values 2.4.5's mocks build in every naming
+	/// (lead, 2026-12-03).
 	static let publicMockCycleEdgeChosenByNameSeeds: [UInt64] = [
-		6, 171, 212, 219, 241, 265, 296, 319, 343, 362, 372, 406, 425, 440, 498, 516, 562, 571, 646, 674, 681, 786, 814, 823,
-		836, 887, 917,
+		6, 93, 118, 171, 212, 219, 241, 265, 272, 296, 319, 331, 343, 362, 371, 372, 402, 406, 425, 440, 498, 516, 562, 571,
+		646, 674, 681, 786, 814, 823, 836, 887, 917,
 	]
 
 	/// `issues` with `cycleEdgeChosenByNameReason`'s shape, combined with its seeds' other shapes, where the run lays out
