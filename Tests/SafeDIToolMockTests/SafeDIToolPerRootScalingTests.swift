@@ -261,6 +261,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.foldingMockRootCycleLabelReach: Unit(of: .record, asserting: .flatInRoots),
 		.foldingMockRootCycleErrorReach: Unit(of: .record, asserting: .flatInRoots),
 		.walkingMockRootCycleSubtrees: Unit(of: .record, asserting: .flatInRoots),
+		.findingRecordsMockRootCycleWalksReach: Unit(of: .record, asserting: .flatInRoots),
+		.findingMockRootCycleErrorSites: Unit(of: .record, asserting: .flatInRoots),
 		.judgingSeamTierOmissionsFromPlaces: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.judgingSeamTierOmissionsByWalkForProviderIsCycleParameter: Unit(of: .seam, asserting: .zeroWithoutSeams),
