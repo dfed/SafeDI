@@ -96,6 +96,8 @@ extension NodeRecords {
 	/// - Parameters:
 	///   - isInSeamTree: Whether the world is a seam's own tree, whose fills a seam's own tree would reach otherwise: the claim
 	///     accepts a filled call only where its records assemble (`filledSeamCallClaim(of:in:filledCalls:)`), as a root's call.
+	///   - loopRebindings: What the call's function binds before its guard: the member calls of builder structs a
+	///     `@Sendable` builder function makes on a route to a hole's place, and the members of a loop of builders made again.
 	///   - childPlaces: The declaration and place of each of the node's children, in the order its body builds them.
 	///   - typesDeclaredEscapingOf: The types a node's tree declares `@escaping`, as the tree's generator of the node unions
 	///     them over its children.
@@ -109,6 +111,7 @@ extension NodeRecords {
 		isInSeamTree: Bool,
 		lazilyInstantiatedInstanceProperties: Set<Property>,
 		typesDeclaredEscaping: Set<TypeDescription>,
+		loopRebindings: [GeneratedCode],
 		childPlaces: [(declaration: DeclarationID, place: GeneratedCode)],
 		typesDeclaredEscapingOf: (DeclarationID) -> Set<TypeDescription>,
 	) throws(NodeRecordRefusal) -> AliasPlaceRecord {
@@ -189,7 +192,10 @@ extension NodeRecords {
 		// call reads the list, not the call's plan, so the calls nested k deep are read once each, not k times.
 		alias.calledRootFunctionNames = RootFunctionHoisting.names(in: statements)
 		alias.listsEveryRootFunctionOfPlan = true
-		alias.call = InPlaceCall(record: record, statementsBeforeLeadingStatement: [], statementsAfterLeadingStatement: statements)
+		// What the call's function binds before its guard, as a call that fills nothing binds it (`seamCallRecord`): the
+		// calling seam's builder structs read at the call's level, which the call hands up to its fills, and the members of a
+		// loop of builders made again.
+		alias.call = InPlaceCall(record: record, statementsBeforeLeadingStatement: loopRebindings, statementsAfterLeadingStatement: statements)
 		return alias
 	}
 }
