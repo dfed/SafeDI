@@ -290,16 +290,34 @@ struct FillFacts: Sendable {
 			callFills = makeCallFills(labelsReadOnlyAsPlaceField: labelsReadOnlyAsPlaceField)
 		}
 		// A fill handed a memo where a `@Sendable` function is involved keeps its tree (`NodeRecordRefusal.fillHandedSendableMemo`).
-		let carriesDeferredFields = callFills.dispatchers.contains { dispatcher in
-			dispatcher.cases.contains { $0.carriesDeferredFields && $0.values?.contains(where: \.isDeferredParameter) == true }
+		// Every deferral of a deferred field some case carries, then of a memo some fill takes.
+		var memoDeferrals = [SeamSignature.Parameter.Deferral]()
+		for dispatcher in callFills.dispatchers {
+			for dispatcherCase in dispatcher.cases where dispatcherCase.carriesDeferredFields {
+				for field in dispatcherCase.values ?? [] where field.isDeferredParameter {
+					memoDeferrals.append(field.deferral)
+				}
+			}
 		}
-		if carriesDeferredFields || !worldMemosByKey.isEmpty {
-			// A case that carries a `@Sendable` deferred field hands it on as the `SendableLazilyInstantiated` the struct holds,
-			// as the tree does, so only a fill that takes a `@Sendable` memo or opens a `@Sendable` function keeps its tree.
-			let takesSendableMemo = worldMemosByKey.values.contains { $0.values.contains { $0.deferral == .deferred(isSendable: true) } }
+		for memos in worldMemosByKey.values {
+			memoDeferrals += memos.values.map(\.deferral)
+		}
+		if !memoDeferrals.isEmpty {
+			// A memo that is `@Sendable`, carried in a case's struct or handed to a fill, is bound as the memo, which a `@Sendable`
+			// function in the fill's tree captures, as the tree does (`Scope.fillUnderConstruction`'s `isBoundByValue`). A
+			// `LazilyInstantiated` memo read inside a `@Sendable` function the tree binds by value instead
+			// (`ScopeGenerator.fillDeferredLabelsReadInsideSendableFunction`), which the world does not hold. So the call's
+			// fills keep their tree where a `@Sendable` builder builds a place, where a fill's tree reads the caller's
+			// `SendableLazilyInstantiated` of a label handed as a memo, or where a fill's tree opens a `@Sendable` function while
+			// some memo of the call is a `LazilyInstantiated`.
+			let everyMemoIsSendable = memoDeferrals.allSatisfy { $0 == .deferred(isSendable: true) }
 			// Walked only for a call that hands a memo, each fill's tree once.
-			let opensSendableFunction = fillPlaces.contains { $0.hole.enumPlace?.isBuiltBySendableBuilder == true || Self.opensSendableFunction(beneath: $0.node, orReadsSendableWrapperOf: labelsHandedAsMemo, in: world) }
-			guard !takesSendableMemo, !opensSendableFunction else {
+			let keepsTree = fillPlaces.contains { place in
+				guard place.hole.enumPlace?.isBuiltBySendableBuilder != true else { return true }
+				let sendableFunction = Self.sendableFunction(beneath: place.node, readingSendableWrapperOf: labelsHandedAsMemo, in: world)
+				return sendableFunction.readsSendableWrapper || (sendableFunction.opens && !everyMemoIsSendable)
+			}
+			guard !keepsTree else {
 				return .refused(.fillHandedSendableMemo)
 			}
 		}
@@ -321,14 +339,15 @@ struct FillFacts: Sendable {
 	/// or calls a seam that takes a parameter as a `@Sendable` closure, which opens a `@Sendable` function, or receives a `SendableLazilyInstantiated` of one of `labels`, the labels some
 	/// route hands a fill of the call a memo of, which the tree reads of the caller where the memo is a `LazilyInstantiated`
 	/// (`ScopeGenerator.FillDispatcher.sendableWrapperReads(ofLabelsHandedAsMemo:labelsReadOnlyAsPlaceField:among:)`).
-	private static func opensSendableFunction(beneath node: DeclarationID, orReadsSendableWrapperOf labels: Set<String>, in world: TypeFactsGraph) -> Bool {
+	private static func sendableFunction(beneath node: DeclarationID, readingSendableWrapperOf labels: Set<String>, in world: TypeFactsGraph) -> (opens: Bool, readsSendableWrapper: Bool) {
+		var opens = false
 		var pending = [node]
 		var visited: Set = [node]
 		while let declaration = pending.popLast() {
 			// A `Sendable`-typed declaration, or a seam call that takes a parameter as a `@Sendable` closure, opens a `@Sendable`
 			// function, as the tree's `treeHoldsSendableFunction` finds them.
 			if world.property(of: declaration)?.propertyType.isSendable == true || world.scope(of: declaration).seamCall?.parameters.contains(where: { $0.deferral == .deferred(isSendable: true) }) == true {
-				return true
+				opens = true
 			}
 			for dependency in world.scope(of: declaration).instantiable.dependencies {
 				let read: Property? = switch dependency.source {
@@ -340,14 +359,14 @@ struct FillFacts: Sendable {
 					nil
 				}
 				if let read, labels.contains(read.label), read.propertyType.isSendable {
-					return true
+					return (opens: opens, readsSendableWrapper: true)
 				}
 			}
 			for child in world.edges(from: declaration) where visited.insert(child).inserted {
 				pending.append(child)
 			}
 		}
-		return false
+		return (opens: opens, readsSendableWrapper: false)
 	}
 
 	/// Whether the fill whose node is `node` is handed the structs of its own level (`ScopeGenerator.readsFillInnerScopes`):
