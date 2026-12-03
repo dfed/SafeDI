@@ -1112,6 +1112,7 @@ public enum MockProofSizeBound {
 	public static let testsSkippingWalksAboveBound: Set<String> = [
 		"run_writesMock_whenTypeWhoseMockIsGeneratedStartsAChainOfFifteenHundredFeaturesEachInstantiatingTheNext()",
 		"run_keepsReadLogsGrowingWithTheChain_whenTypeWhoseMockIsGeneratedStartsAChainOfFeaturesEachInstantiatingTheNext()",
+		"run_readsEachNodesParentChainOnce_whenTypeWhoseMockIsGeneratedStartsAChainOfFeaturesEachInstantiatingTheNext()",
 		// Layers of three screens, each building every screen of the next: the walk nests a copy of each layer's builders in
 		// every caller, so its text grows threefold a layer (7 MB at eight). The four-layer case of the same test proves the
 		// shape, and expects its walk to run the proof; eight layers are there for the cost of fan-out.

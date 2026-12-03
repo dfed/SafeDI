@@ -258,6 +258,23 @@ jobs:
           name: graph-fuzzer-report-${{ strategy.job-index }}
           path: ${{ runner.temp }}/graph-fuzzer/
           if-no-files-found: ignore
+      # The graphs the shard's long run accepted, as one archive of their own
+      # apart from the report the proof's report job downloads, kept as the
+      # report is: a later run reads the same graphs without fuzzing again, as
+      # a count of a corpus's fallbacks to the old tree does, or as the proof
+      # made again elsewhere does (Scripts/mock-proof-shipped.py takes the
+      # unpacked `fixtures` directory). After the proof's steps, which read the
+      # directory and do not change it, and whether or not they passed.
+      - name: Archive Accepted Fixtures
+        if: ${{ !cancelled() && inputs.mock_proof }}
+        run: tar -czf "$RUNNER_TEMP/mock-proof/accepted-fixtures.tar.gz" -C "$RUNNER_TEMP/mock-proof" fixtures
+      - name: Upload Accepted Fixtures
+        if: ${{ !cancelled() && inputs.mock_proof }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: accepted-fixtures-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/mock-proof/accepted-fixtures.tar.gz
+          if-no-files-found: error
 
   # With `mock_proof`, the two release tools the shards' proof generates
   # with: ON, the commit the run is dispatched on with

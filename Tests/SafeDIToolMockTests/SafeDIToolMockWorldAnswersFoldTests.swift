@@ -89,6 +89,81 @@ struct SafeDIToolMockWorldAnswersFoldTests: ~Copyable {
 	}
 
 	@Test
+	mutating func mock_clearsSendableCapture_whenSendableFunctionReadsOnlyIfAvailableWrapperStillBeingBuilt() async throws {
+		// The worker built in a `@Sendable` function inside `Helper`'s tree receives, only if available, the
+		// `LazilyInstantiated<Helper>` its root is building around it, which it is passed `nil`: no capture, which the tree
+		// confirms by generating. The world's scan does not see that the wrapper is being built and finds one; the fold, which
+		// does, clears it. A label received while it is being built leaves the cycle-label question open, as the world does.
+		let clearances = try await clearanceByRoot(of: [
+			"""
+			@Instantiable(generateMock: true)
+			public final class Screen: Instantiable {
+			    public init(helper: LazilyInstantiated<Helper>) {
+			        self.helper = helper
+			    }
+
+			    @Instantiated let helper: LazilyInstantiated<Helper>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Helper: Instantiable {
+			    public init(workerBuilder: SendableInstantiator<Worker>) {
+			        self.workerBuilder = workerBuilder
+			    }
+
+			    @Instantiated let workerBuilder: SendableInstantiator<Worker>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Worker: Instantiable {
+			    public init(helper: LazilyInstantiated<Helper>?) {
+			        self.helper = helper
+			    }
+
+			    @Received(onlyIfAvailable: true) let helper: LazilyInstantiated<Helper>?
+			}
+			""",
+		])
+		#expect(clearances == ["Screen": Clearance(sendableCapture: (foldClears: true, worldFinds: true), cycleLabel: (foldClears: false, worldFinds: false))])
+	}
+
+	@Test
+	mutating func mock_clearsSendableCapture_whenSendableFunctionReadsSendableWrapperBesideOtherKindItsRootBinds() async throws {
+		// The mock binds both wrapper kinds of `clock` at its root; the worker built in a `@Sendable` function reads the
+		// `SendableLazilyInstantiated`, which the root declares beside the `LazilyInstantiated` the reader reads: no capture.
+		// `clock` is received in two forms, so the world answers yes to the cycle-label question and the fold leaves it open.
+		let clearances = try await clearanceByRoot(of: [
+			"""
+			@Instantiable(generateMock: true)
+			public final class Screen: Instantiable {
+			    public init(reader: Reader, workerBuilder: SendableInstantiator<Worker>) {
+			        self.reader = reader
+			        self.workerBuilder = workerBuilder
+			    }
+
+			    @Instantiated let reader: Reader
+			    @Instantiated let workerBuilder: SendableInstantiator<Worker>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Reader: Instantiable {
+			    public init(clock: LazilyInstantiated<Clock>) {
+			        self.clock = clock
+			    }
+
+			    @Received let clock: LazilyInstantiated<Clock>
+			}
+			""",
+			Self.worker(receiving: "clock: SendableLazilyInstantiated<Clock>"),
+			Self.leaf(named: "Clock", conformingToSendable: true),
+		])
+		#expect(clearances == ["Screen": Clearance(sendableCapture: (foldClears: true, worldFinds: false), cycleLabel: (foldClears: false, worldFinds: true))])
+	}
+
+	@Test
 	mutating func mock_leavesCycleLabelOpen_whenWorldHoldsCycle() async throws {
 		// `A` builds `B` lazily, which builds `A` again: a declaration on a cycle, of which the world answers, here no.
 		let clearances = try await clearanceByRoot(of: [

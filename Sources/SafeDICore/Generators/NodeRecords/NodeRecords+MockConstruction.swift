@@ -354,7 +354,9 @@ extension NodeRecords {
 		// A `@Sendable` function can neither capture the overrides nor be handed them: its value is read into a local before
 		// it (`mockOverridesBindingPlace(of:record:in:slots:hasConfigurationByDeclaration:)`), which the function captures where the root's body declares both,
 		// and is handed elsewhere. A wrapper an actor is sent reads its value so too, since its closure is sent with it.
-		guard !isSendable, !isWrapperSentToActor(declaration, in: world) else { return mockSendableOverrideSlot(of: declaration, labeled: label, typed: type, in: world) }
+		// A node built in a `@Sendable` function of its own beneath a `@Sendable` function that captures its local reads its field
+		// of that local, as a plain function there does: the walk nests its function in its parent's, which reads the local.
+		guard !isSendable || readsCapturedLocalAsSendableNode(declaration, in: world, slots: slots), !isWrapperSentToActor(declaration, in: world) else { return mockSendableOverrideSlot(of: declaration, labeled: label, typed: type, in: world) }
 		// A function a `@Sendable` function calls captures the local that function captures, as the walk's reads do
 		// (`readsOverridesCapturedBySendableFunction(_:in:slots:)`); the type-key layout declares it in the root's body.
 		if readsOverridesCapturedBySendableFunction(declaration, in: world, slots: slots) {

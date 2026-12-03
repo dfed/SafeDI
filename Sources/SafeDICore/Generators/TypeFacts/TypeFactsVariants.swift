@@ -187,7 +187,11 @@ struct TypeFactsVariants: Sendable {
 			!isSeedVariant[variant] && callsOfVariant[variant] == 1 && !graph.isOnCycle(Int(columns.nodes[variant]))
 		}
 		seedVariants = worklist.seedVariants
-		self.columns = columns
+		// No round adds to the variants after this, and a world keeps them until its root is lowered, so each column holds
+		// its count and no more.
+		var trimmed = columns
+		trimmed.trimStorage()
+		self.columns = trimmed
 		work = worklist.work
 	}
 
@@ -483,6 +487,23 @@ struct TypeFactsVariants: Sendable {
 		var sourceOffsets = [Int32]()
 		var sources = [AnswerSource]()
 		var rootSources = [AnswerSource]()
+
+		/// Gives each column its own count as its capacity (`Array.trimmedToCount()`).
+		mutating func trimStorage() {
+			nodes = nodes.trimmedToCount()
+			families = families.trimmedToCount()
+			sets = sets.trimmedToCount()
+			loopContexts = loopContexts.trimmedToCount()
+			keyOffsets = keyOffsets.trimmedToCount()
+			keys = keys.trimmedToCount()
+			offered = offered.trimmedToCount()
+			callOffsets = callOffsets.trimmedToCount()
+			madeAgainOffsets = madeAgainOffsets.trimmedToCount()
+			callees = callees.trimmedToCount()
+			sourceOffsets = sourceOffsets.trimmedToCount()
+			sources = sources.trimmedToCount()
+			rootSources = rootSources.trimmedToCount()
+		}
 
 		func key(ofVariant variant: Int, at position: Int) -> Int32 {
 			keys[Int(keyOffsets[variant]) + position]
