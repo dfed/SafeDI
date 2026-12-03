@@ -596,17 +596,17 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 			extension Root {
 			    public init() {
+			        @Sendable nonisolated func __safeDI_gearBuilder_GearHost() -> GearHost.__safeDI_GearCarrier<any Gear> {
+			            .init(gear: {
+			                let gear: any Gear = DefaultGear()
+			                return gear
+			            })
+			        }
 			        let analytics = Analytics()
 			        let token = Token()
 			        func __safeDI_shell() -> Shell {
 			            _ = Shell.__safeDI_Shell_FAD8E6B8C1E0198E.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 			            @Sendable nonisolated func __safeDI_panelBuilder_Host_part(analytics: Analytics) -> Instantiator<Panel>.Builder {
-			                @Sendable nonisolated func __safeDI_gearBuilder_GearHost() -> GearHost.__safeDI_GearCarrier<any Gear> {
-			                    .init(gear: {
-			                        let gear: any Gear = DefaultGear()
-			                        return gear
-			                    })
-			                }
 			                func __safeDI_part(name: String) -> DefaultPanel {
 			                    func __safeDI_gearHost() -> GearHost {
 			                        _ = GearHost.__safeDI_GearHost_3306B0475BD7CA86.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
