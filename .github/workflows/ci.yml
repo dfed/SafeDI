@@ -4409,6 +4409,10 @@ jobs:
       # named only by reading the log of the step it was stopped in.
       - name: Check the Unfinished Tests Script Against Its Fixtures
         run: python3 -I Scripts/unfinished-tests.py --self-test
+      # The push hook refuses a branch whose pull request contains another
+      # open pull request; the rule it applies is checked here on stand-ins.
+      - name: Check the Stacked Pull Request Script Against Its Fixtures
+        run: python3 -I Scripts/stacked-pull-request-check.py --self-test
       # Scripts/changed-line-coverage.sh is how a change is checked before it
       # is pushed; its report of the files no report records must agree with
       # this job's, or a change passes there and fails here.
