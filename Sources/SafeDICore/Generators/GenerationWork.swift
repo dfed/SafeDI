@@ -257,6 +257,19 @@ public struct GenerationWork: Sendable {
 		/// access check collects. The walks memoized across mock roots (the received properties, the children that
 		/// require one another, the promoted scopes' hidden receives) count as steps of their own.
 		case promotingMockRoot
+		/// Ordering a scope's children by their union facts (`SiblingOrder.siblingGraph(of:receives:facts:)`): each child
+		/// once, and each sibling a child's receives only if available name, which the child looks up rather than testing every
+		/// sibling. Testing every sibling for each child made the order quadratic in a scope's children.
+		case orderingSiblings
+		/// Collecting what a scope's child receives from above it in the walk of received properties
+		/// (`UnfinishedReceivedPropertiesWalk.record(_:)`): each property the child receives, looked up in the scope's
+		/// declarations. Subtracting the declarations instead read every one for each child, quadratic in a scope's children.
+		case collectingReceivedPropertiesOfChild
+		/// Checking the forwarded properties of what a mock root's tree builds
+		/// (`validateDeclarations(inMockTreeOf:rows:compilesGeneratedMocks:recordsWithValidatedDeclarations:)`): each node's
+		/// dependencies once, indexed by property, and each child once. Scanning the dependencies for each child was
+		/// quadratic in a node's children.
+		case checkingForwardedPropertiesOfMockTree
 		/// Checking that no record of a mock root's children's trees has children that require one another
 		/// (`validateChildrenDoNotRequireEachOther(inTreesRootedAt:rows:validation:)`): each record checked, once per module's
 		/// mock roots while it passes.
@@ -415,6 +428,19 @@ public struct GenerationWork: Sendable {
 		/// cycle error a mock root's cycle validation finds in it (`MockRootCycleSubtrees.setFirstErrorInside(_:of:)`): each
 		/// record walked. The walk reads the subtrees beneath it it walked before, so a chain walks each record once.
 		case walkingMockRootCycleSubtrees
+		/// Finding, once per frozen mock scope map, the records a mock root's cycle validation can reach
+		/// (`MockRootCycleSubtrees.reached`), from the children and the dependencies it may promote of each mock root the map
+		/// serves, before the module decides what the walk finds in their subtrees: each record reached, and each property
+		/// read of what a record's tree receives. Only those records' subtrees are walked (`walkingMockRootCycleSubtrees`), so
+		/// a subtree no mock root reaches is never walked.
+		case findingRecordsMockRootCycleWalksReach
+		/// Finding, once per frozen mock scope map, the records some mock root's cycle walk can reach whose subtree holds a
+		/// record at which the walk can find an error (`DependencyTreeGenerator.recordsReachingCycleErrorSites`): each child
+		/// edge and type of the reached records read for their cycles of constant instantiations, each record each received
+		/// property's search meets in each of its two states, with each parent edge read, and each record found above a site.
+		/// A mock root none of whose children reaches one walks nothing, so layers of builders that link back up cost their
+		/// records and edges, not their paths.
+		case findingMockRootCycleErrorSites
 		/// Walking the declarations and the bodies of the functions lazy cycles close on (`TypeFactsGraph.cycleFunctionParameters(in:)`):
 		/// each place the walk from the root meets, and each state each pass's walk of a function's body visits. A place
 		/// keeps only the members above it that a call beneath can close on, and a body visits each state once, so layers
@@ -562,8 +588,9 @@ public struct GenerationWork: Sendable {
 		/// (`TypeFactsRecordFacts.ByRecord.init(reading:)`): each record once per task that reaches it.
 		case makingRecordFactsMissingFromModule
 		/// Making the dispatchers a call's record declares, which decide its fills' sendability
-		/// (`TypeFactsFillSendability.recordDispatchers(of:)`): once per call record for each store of record facts, so once
-		/// per call for the module's mock graphs however many worlds reach it, and once per walk that keeps no store.
+		/// (`TypeFactsFillSendability.callDispatchers(of:)`): once per call record for each store of record facts, so once
+		/// per call for the module's mock graphs however many worlds reach it, and once per walk that keeps no store. The
+		/// same list is the one a call's fills bind their structs with (`FillsOfCall.structBindings(receivedByFillTarget:)`).
 		case makingFillSendabilityDispatchers
 		/// Building a mock world's top graph in a task of its own (`MockWorldsSharedGraph.makeTopGraphs(ofWorlds:)`): one per
 		/// world asked for, each batch of worlds asked for built at once rather than one after another in the mock driver's

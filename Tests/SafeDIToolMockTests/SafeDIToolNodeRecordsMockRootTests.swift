@@ -3269,6 +3269,112 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		""")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_wrapsExtractedBuilderInEraser_whenErasedConstantPassesFieldToSendableAutoclosure() async throws {
+		// `Leaf`, built erased to `AnyLeaf`, passes a field of its configuration to a `@Sendable` `@autoclosure`, so the walk
+		// reads its fields, and its builder, into locals before its function; the builder's local returns the concrete type,
+		// so its value is wrapped in the eraser, as the configuration's builder is (graph fuzzer public mock corpus, seed
+		// 836).
+		let fixture = [
+			"""
+			public protocol LeafProtocol {}
+
+			public struct AnyLeaf: LeafProtocol {
+			    public init(_ value: any LeafProtocol) {
+			        self.value = value
+			    }
+
+			    public let value: any LeafProtocol
+			}
+
+			@Instantiable(generateMock: true)
+			public struct Root: Instantiable {
+			    public init(anyLeaf: AnyLeaf) {
+			        self.anyLeaf = anyLeaf
+			    }
+
+			    @Instantiated(fulfilledByType: "Leaf", erasedToConcreteExistential: true) let anyLeaf: AnyLeaf
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Leaf: Instantiable, LeafProtocol, Sendable {
+			    public init(detail: Detail, tag: @autoclosure @escaping @Sendable () -> String = "tag") {
+			        self.detail = detail
+			        self.tag = tag
+			    }
+
+			    @Instantiated let detail: Detail
+			    let tag: @Sendable () -> String
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Detail: Instantiable, Sendable {
+			    public init(count: Int = 1) {
+			        self.count = count
+			    }
+
+			    let count: Int
+			}
+			""",
+		]
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            anyLeaf: Leaf.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                anyLeaf: anyLeaf
+		            )
+		        }
+
+		        var anyLeaf: Leaf.SafeDIMockConfiguration { __safeDI_storage.anyLeaf }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                anyLeaf: Leaf.SafeDIMockConfiguration
+		            ) {
+		                self.anyLeaf = anyLeaf
+		            }
+
+		            let anyLeaf: Leaf.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let __safeDI_anyLeaf__anyLeaf_detail_safeDIBuilder = safeDIOverrides.anyLeaf.detail.safeDIBuilder
+		        let __safeDI_anyLeaf__anyLeaf_detail_count = safeDIOverrides.anyLeaf.detail.count
+		        let __safeDI_anyLeaf__safeDIBuilder = safeDIOverrides.anyLeaf.safeDIBuilder
+		        let __safeDI_anyLeaf__anyLeaf_tag = safeDIOverrides.anyLeaf.tag
+		        func __safeDI_detail() -> Detail {
+		            return if let safeDIBuilder = __safeDI_anyLeaf__anyLeaf_detail_safeDIBuilder { safeDIBuilder(__safeDI_anyLeaf__anyLeaf_detail_count) } else { Detail(count: __safeDI_anyLeaf__anyLeaf_detail_count) }
+		        }
+		        func __safeDI_anyLeaf() -> AnyLeaf {
+		            let detail: Detail = __safeDI_detail()
+		            return if let safeDIBuilder = __safeDI_anyLeaf__safeDIBuilder { AnyLeaf(safeDIBuilder(detail, __safeDI_anyLeaf__anyLeaf_tag())) } else { AnyLeaf(Leaf(detail: detail, tag: __safeDI_anyLeaf__anyLeaf_tag())) }
+		        }
+		        let anyLeaf: AnyLeaf = __safeDI_anyLeaf()
+		        return Root(anyLeaf: anyLeaf)
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
+		#expect(reports.filter(\.isMockRoot).map(\.refusal) == [nil])
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
