@@ -373,38 +373,38 @@ final class Scope: Hashable {
 		return instantiable
 			.dependencies
 			.compactMap {
-			switch $0.source {
-			case let .received(onlyIfAvailable):
-				if onlyIfAvailable {
+				switch $0.source {
+				case let .received(onlyIfAvailable):
+					if onlyIfAvailable {
+						nil
+					} else {
+						RequiredReceivedProperty(
+							property: $0.property,
+							aliasProperty: nil,
+							declarationLocation: $0.declarationLocation,
+							identifierRange: $0.identifierRange,
+							typeAnnotationRange: $0.typeAnnotationRange,
+							bareAttributeRange: $0.bareAttributeRange,
+						)
+					}
+				case let .aliased(fulfillingProperty, _, onlyIfAvailable):
+					if onlyIfAvailable || createdProperties.contains(fulfillingProperty) {
+						nil
+					} else {
+						RequiredReceivedProperty(
+							property: fulfillingProperty,
+							aliasProperty: $0.property,
+							declarationLocation: $0.declarationLocation,
+							identifierRange: nil,
+							typeAnnotationRange: nil,
+							bareAttributeRange: nil,
+						)
+					}
+				case .forwarded,
+				     .instantiated:
 					nil
-				} else {
-					RequiredReceivedProperty(
-						property: $0.property,
-						aliasProperty: nil,
-						declarationLocation: $0.declarationLocation,
-						identifierRange: $0.identifierRange,
-						typeAnnotationRange: $0.typeAnnotationRange,
-						bareAttributeRange: $0.bareAttributeRange,
-					)
 				}
-			case let .aliased(fulfillingProperty, _, onlyIfAvailable):
-				if onlyIfAvailable || createdProperties.contains(fulfillingProperty) {
-					nil
-				} else {
-					RequiredReceivedProperty(
-						property: fulfillingProperty,
-						aliasProperty: $0.property,
-						declarationLocation: $0.declarationLocation,
-						identifierRange: nil,
-						typeAnnotationRange: nil,
-						bareAttributeRange: nil,
-					)
-				}
-			case .forwarded,
-			     .instantiated:
-				nil
 			}
-		}
 	}
 }
 
