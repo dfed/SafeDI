@@ -278,6 +278,17 @@ protocol NodeRecordParentFacts {
 	/// from the shared graph, which no world logs, so such a world keeps refusing the `@Sendable` shapes whose records read
 	/// a node's parents (`NodeRecords.mockSendableRefusals(of:in:filledCalls:)`).
 	var takesRows: Bool { get }
+	/// Whether each declaration reads its overrides beneath a child of a `@Sendable` function that captures the local
+	/// (`NodeRecords.readsOverridesOfChildCapturingLocal(_:in:)`), folded once for every declaration of a whole world
+	/// ahead of its walk (`NodeRecordWholeWorldFacts.answerOverridesLocalParentChains()`); empty for any world that was
+	/// not, which walks each question's chain itself.
+	var overridesLocalParentChainAnswers: [Bool] { get }
+}
+
+extension NodeRecordParentFacts {
+	var overridesLocalParentChainAnswers: [Bool] {
+		[]
+	}
 }
 
 /// The members a declaration of a loop of builders makes again, and the calls each makes: what the loop kinds read.
@@ -364,6 +375,9 @@ protocol NodeRecordWholeWorldFacts: NodeRecordRootBody, NodeRecordCallSources, N
 	/// The records of `call`, a call of another module's public mock at a mock root's level that fills places of the mock it
 	/// calls (`PublicMockFilledCallRecords`), or why node records leave the call to the walk.
 	func publicMockFilledCallRecords(of call: DeclarationID) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal>
+	/// Folds `overridesLocalParentChainAnswers` for every declaration, once, so that a mock root's walk, which asks it of
+	/// each node, never walks a chain of parents again for each node beneath it.
+	mutating func answerOverridesLocalParentChains()
 }
 
 /// The root's body, which only a whole world has: a row of the mock worlds' shared graph holds declarations built beneath
@@ -512,6 +526,10 @@ extension TypeFactsGraph: NodeRecordSources, NodeRecordWholeWorldFacts, NodeReco
 		}
 	}
 
+	mutating func answerOverridesLocalParentChains() {
+		overridesLocalParentChainAnswers = NodeRecords.overridesLocalParentChainAnswers(in: self)
+	}
+
 	private func parentsAcrossSharedGraph(of declaration: DeclarationID) -> MockWorldsSharedGraph.ParentsAcrossSharedGraph? {
 		parentsAcrossSharedGraph.isEmpty ? nil : parentsAcrossSharedGraph[Int(declaration)]
 	}
@@ -603,6 +621,13 @@ struct NodeRecords: Sendable {
 	/// `init(cleanWorld:frontierCalls:rows:rowOfVariant:expandedRows:outerDeclarations:)`, whose world is a mock world's top graph and
 	/// whose frontier's variants take the rows' records (`FrontierRowRecords`) where any other walk makes one.
 	init(world: some NodeRecordWholeWorld, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, seamHoles: SeamHoles?, outerDeclarations: [Property], declaredTypeNames: DeclaredTypeNames?, frontierRows: FrontierRowRecords?) throws {
+		// A mock root's walk asks each node whether it reads its overrides beneath a child of a `@Sendable` function that
+		// captures the local, whose answer is its chain of parents up to the root: folded once here, the chain is read once
+		// for the world rather than once for each node beneath it.
+		var world = world
+		if world.isMockWorld {
+			world.answerOverridesLocalParentChains()
+		}
 		let declarationCount = world.declarationCount
 		var kinds = [NodeRecordKind]()
 		kinds.reserveCapacity(declarationCount)

@@ -572,6 +572,11 @@ public struct GenerationWork: Sendable {
 		/// flat in the module's other declarations once the table's IDs are the module's. Counted only where a signature
 		/// pass proceeds with the facts' reads (`SeamTreeReadsObservation.Producer.facts`).
 		case readingParameterLabelsOfFacts
+		/// Reading whether a mock root's node reads its overrides beneath a child of a `@Sendable` function that captures the
+		/// local (`NodeRecords.readsOverridesOfChildCapturingLocal(_:in:)`): each node whose one-parent chain is asked, once per
+		/// node of a world that answers its nodes ahead of its walk, and once for each ancestor a question walks through on
+		/// any other world.
+		case readingOverridesLocalParentChain
 	}
 
 	/// The step that did the work.
