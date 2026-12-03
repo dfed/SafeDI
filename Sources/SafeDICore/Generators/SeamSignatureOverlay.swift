@@ -90,6 +90,11 @@ struct SeamSignatureOverlay: SeamSignatureFacts {
 		DependencyTreeGenerator.ParameterReads(facts: folds)
 	}
 
+	/// Whether each fill and node of the walk builds in a `@Sendable` function, which a world of the same walk reads.
+	var fillSendability: TypeFactsFillSendability.Columns {
+		folds.fillSendability
+	}
+
 	/// The receives, receivers and parameter reads, folded over the walk of the seam's root.
 	private let folds: SeamSignatureFolds
 }

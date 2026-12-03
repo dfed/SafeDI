@@ -218,9 +218,11 @@ struct TypeFactsGraph: Sendable {
 	/// - Parameters:
 	///   - recordFacts: What each record gives its facts, made once per record however many worlds reach it, where the
 	///     module's type facts hand one to every world they build (`TypeFactsModuleSet.Builder`).
-	init(walk: TypeFactsWalk, forMockGeneration: Bool, mockRootNames: MockRootNames, seeds: [Seed]?, rootDeclarations: [Property] = [], recordFacts: inout TypeFactsRecordFacts.ByRecord) {
+	///   - fillSendability: Whether each fill and node of `walk` builds in a `@Sendable` function, where a fold of `walk`
+	///     already found it (`SeamSignatureFolds.fillSendability`); `nil` folds it.
+	init(walk: TypeFactsWalk, forMockGeneration: Bool, mockRootNames: MockRootNames, seeds: [Seed]?, rootDeclarations: [Property] = [], recordFacts: inout TypeFactsRecordFacts.ByRecord, fillSendability: TypeFactsFillSendability.Columns? = nil) {
 		var discarded = SeedInputs()
-		self.init(walk: walk, forMockGeneration: forMockGeneration, mockRootNames: mockRootNames, seeds: seeds, rootDeclarations: rootDeclarations, recordFacts: &recordFacts, seedInputs: &discarded)
+		self.init(walk: walk, forMockGeneration: forMockGeneration, mockRootNames: mockRootNames, seeds: seeds, rootDeclarations: rootDeclarations, recordFacts: &recordFacts, seedInputs: &discarded, fillSendability: fillSendability)
 	}
 
 	/// - Parameters:
@@ -315,7 +317,7 @@ struct TypeFactsGraph: Sendable {
 		/// The module's columns of the world's mode, once the world's set has frozen (`TypeFactsGraph.attaching(_:)`).
 		var moduleColumns: TypeFactsFrozenModuleColumns?
 
-		init(walk: TypeFactsWalk, forMockGeneration: Bool, mockRootNames: MockRootNames, seeds: [Seed]?, rootDeclarations: [Property], recordFacts recordFactsByRecord: inout TypeFactsRecordFacts.ByRecord, seedInputs: inout SeedInputs) {
+		init(walk: TypeFactsWalk, forMockGeneration: Bool, mockRootNames: MockRootNames, seeds: [Seed]?, rootDeclarations: [Property], recordFacts recordFactsByRecord: inout TypeFactsRecordFacts.ByRecord, seedInputs: inout SeedInputs, fillSendability: TypeFactsFillSendability.Columns?) {
 			let graph = walk.graph
 			GenerationWork.record(graph.nodes.count, by: .buildingTypeFactsGraphs)
 			let edgeEntries = walk.edgeEntries
@@ -394,7 +396,7 @@ struct TypeFactsGraph: Sendable {
 			let parentOffsets = edgeColumns.parentOffsets
 			let parents = edgeColumns.parents
 
-			let fillColumns = TypeFactsGraph.fillColumns(of: walk, forMockGeneration: forMockGeneration, builtTypes: builtTypes, handedMemoByLabelByEdge: receiveColumns.handedMemoByLabelByEdge, fillKeys: &fillKeys, ids: &ids)
+			let fillColumns = TypeFactsGraph.fillColumns(of: walk, forMockGeneration: forMockGeneration, builtTypes: builtTypes, handedMemoByLabelByEdge: receiveColumns.handedMemoByLabelByEdge, fillKeys: &fillKeys, ids: &ids, fillSendability: fillSendability)
 			let fills = fillColumns.fills
 			let fillFields = fillColumns.fillFields
 			let sendability = fillColumns.sendability
@@ -643,8 +645,8 @@ struct TypeFactsGraph: Sendable {
 		storage = Storage(fields)
 	}
 
-	init(walk: TypeFactsWalk, forMockGeneration: Bool, mockRootNames: MockRootNames, seeds: [Seed]?, rootDeclarations: [Property], recordFacts recordFactsByRecord: inout TypeFactsRecordFacts.ByRecord, seedInputs: inout SeedInputs) {
-		storage = Storage(Fields(walk: walk, forMockGeneration: forMockGeneration, mockRootNames: mockRootNames, seeds: seeds, rootDeclarations: rootDeclarations, recordFacts: &recordFactsByRecord, seedInputs: &seedInputs))
+	init(walk: TypeFactsWalk, forMockGeneration: Bool, mockRootNames: MockRootNames, seeds: [Seed]?, rootDeclarations: [Property], recordFacts recordFactsByRecord: inout TypeFactsRecordFacts.ByRecord, seedInputs: inout SeedInputs, fillSendability: TypeFactsFillSendability.Columns? = nil) {
+		storage = Storage(Fields(walk: walk, forMockGeneration: forMockGeneration, mockRootNames: mockRootNames, seeds: seeds, rootDeclarations: rootDeclarations, recordFacts: &recordFactsByRecord, seedInputs: &seedInputs, fillSendability: fillSendability))
 		GenerationWork.record(columnElementCount, by: .holdingWorldFacts)
 		GenerationWork.record(readColumnsElementCount, by: .holdingReadColumns)
 		GenerationWork.record(storage.fields.edgeRows.ownElementCount, by: .holdingEdgeColumns)

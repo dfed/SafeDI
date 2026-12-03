@@ -186,7 +186,7 @@ extension DependencyTreeGenerator {
 	private static func compareOverlay(of seam: Instantiable, rootScope: ConstructionScope, instantiables: [TypeDescription: Instantiable], with observer: TaskLocalFunction<@Sendable (SeamTreeReadsComparison) -> Void>) {
 		GenerationWork.$observer.withValue(nil) {
 			var recordFacts = TypeFactsRecordFacts.ByRecord()
-			let walk = TypeFactsWalk(root: rootScope, recordFacts: &recordFacts)
+			let walk = seamOwnRootWalk(rootedAt: rootScope, recordFacts: &recordFacts)
 			let world = TypeFactsGraph(walk: walk, forMockGeneration: false, mockRootNames: MockRootNames(), seeds: nil, recordFacts: &recordFacts)
 			let worldReads = SeamTreeReads(facts: world, instantiables: instantiables, workObserver: nil)
 			var overlayReads = SeamTreeReads(facts: SeamSignatureOverlay(root: rootScope, walk: walk, recordFacts: &recordFacts), instantiables: instantiables, workObserver: nil)

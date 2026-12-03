@@ -276,6 +276,7 @@ struct SeamSignatureFolds: SeamTreeFoldInputs {
 			calls: walk.sendabilityCalls,
 			keyCount: walk.fillKeys.values.count,
 		)
+		fillSendability = sendability
 		buildsInSendableFunction = sendability.nodeBuildsInSendableFunction
 		fillEdgesBuiltInSendableFunction = Set(walk.fillHoles.lazy.map(\.edge).filter { sendability.fillBuildsInSendableFunction[Int($0)] })
 		boundLabelsByNode = nodes.indices.map { index in
@@ -298,6 +299,9 @@ struct SeamSignatureFolds: SeamTreeFoldInputs {
 	}
 
 	let graph: OrderedGraph<TypeFactsDeclaration>
+	/// Whether each fill and node of the walk builds in a `@Sendable` function, which a world built from the same walk reads
+	/// rather than folding it again (`TypeFactsGraph.init(walk:…fillSendability:)`).
+	let fillSendability: TypeFactsFillSendability.Columns
 	let cycleIDs: [CycleID]
 	let buildsInSendableFunction: [Bool]
 	let holdsHoleBeneathRoot: Bool
