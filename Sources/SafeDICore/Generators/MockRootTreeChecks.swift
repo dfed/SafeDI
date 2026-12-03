@@ -79,6 +79,7 @@ struct MockRootTreeChecks: Sendable {
 			asksWorldForFills = false
 			needingTreeByRecords = needingTree
 			callsNeedTreeByRecords = true
+			recordsRefuseCallersOwnValue = false
 			return
 		}
 		// The mock root itself calls no tree; what it holds is its type's dependencies and its children's properties,
@@ -140,6 +141,9 @@ struct MockRootTreeChecks: Sendable {
 		}
 		self.needingTreeBesideFills = needingTreeBesideFills
 		self.asksWorldForFills = asksWorldForFills
+		// The tree holdings do not yet find a call whose fill reads a value of the caller’s own, which the root’s records
+		// refuse, so every root read here builds its world.
+		recordsRefuseCallersOwnValue = false
 	}
 
 	/// Whether the tree of `plan` can hold an unpassable cycle label, read from the subtrees folded once per map
@@ -161,6 +165,25 @@ struct MockRootTreeChecks: Sendable {
 
 	/// The checks that need the root's generator tree.
 	private(set) var needingTree: Set<MockRootTreeCheck>
+
+	/// Whether the root keeps its tree whatever its world answers of these checks: its world is not asked for its fills
+	/// (`asksWorldForFills`), and a call in it needs the tree or the check of fills does, neither of which the world's
+	/// answers leave out (`answering(fromWorld:)`).
+	var keepsTreeWhateverWorldAnswers: Bool {
+		!asksWorldForFills && (callsThatNeedTree || needingTree.contains(.fills))
+	}
+
+	/// Whether a call of another module's public mock in the tree, outside every fill, fills a place whose fill reads a
+	/// value of the caller's own, which the root's records refuse (`fillReadsCallersOwnValue`); `false` where the scopes are
+	/// not read.
+	let recordsRefuseCallersOwnValue: Bool
+
+	/// Whether the root's world is built at all: a root that keeps its tree whatever its world answers, and whose records
+	/// refuse it, builds none, as 2.4.5 built none. Its tree's checks walk its tree, its world names nothing, and its walk
+	/// lays out no records.
+	var buildsNoWorld: Bool {
+		keepsTreeWhateverWorldAnswers && recordsRefuseCallersOwnValue
+	}
 
 	/// Whether a scope of the tree calls another module's seam or public mock, or holds a fill, whose fills only the tree's
 	/// walk judges (`validateFills`); `true` where the scopes are not read. The world answers the other two checks of such a
