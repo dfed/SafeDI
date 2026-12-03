@@ -24,14 +24,16 @@
 // levels of the call a fill sits under, are the fold's parameters (`SeamPlacesAbove`), not row content.
 //
 // The type and its reading interface come first, so that the parts can write rows against it at once: A (place tree)
-// fills `SeamPlaceRow.Call.seamCall`, B (iggd67) and C (fills) fill `SeamFillRow`, D (Entry) fills
-// `SeamPlaceRow.Call.publicMockCall`, and E (C3) the own sites' fold. A part not written yet reads as
-// `SeamPlaceRow.Unread`, which makes the fold decline the seam (`SeamPlacesFold.holesAndPlaces`), so its seam keeps
-// today's path until the part is written.
+// fills `SeamPlaceRow.Call.seamCall`, B (iggd67) and C (fills) fill `SeamFillRow`, and E (C3) the own sites' fold. Part D
+// (Entry) writes rows of mock worlds, not of seams: no seam's tree calls another module's public mock. A part not written
+// yet reads as `SeamPlaceRow.Unread`, which makes the fold decline the seam (`SeamPlacesFold.holesAndPlaces`), so its seam
+// keeps today's path until the part is written.
 
 /// What one record holds of a seam's places, read from the record alone: its children in the order it lists them, each a
 /// hole site of its own, an alias, or a child built in line whose own row continues the fold, and the call the record
-/// makes, if any, with what that call presents up.
+/// makes, if any, with what that call presents up. No record a seam's tree reaches calls another module's public mock: only
+/// a mock's scope map makes a scope of such a call (`DependencyTreeGenerator.createMockTypeDescriptionToScopeMapping`), so a
+/// seam's row never holds one.
 struct SeamPlaceRow: Sendable {
 	/// The row of `scope`'s record. Made once per record by the store (`SeamPlaceRows`).
 	init(of scope: ConstructionScope) {
@@ -47,8 +49,6 @@ struct SeamPlaceRow: Sendable {
 		}
 		call = if scope.seamCall != nil {
 			.unread(.seamCall)
-		} else if scope.publicMockCall != nil {
-			.unread(.publicMockCall)
 		} else {
 			.none
 		}
@@ -84,20 +84,18 @@ struct SeamPlaceRow: Sendable {
 		let isHeldInSendableWrapper: Bool
 	}
 
-	/// The call a record makes, and what it presents of the called seam's or public mock's places.
+	/// The call a record makes, and what it presents of the called seam's places.
 	enum Call: Sendable {
 		/// A record that calls nothing.
 		case none
 		/// A seam call (part A): the places of the called seam it passes up, the fills of an enclosing call it passes again,
 		/// and what it adds to the caller's own sites' holes. Its fills are read as fill rows (`SeamPlaceRows.fillRows(of:)`).
 		case seamCall(Presentation)
-		/// A call of another module's public mock (part D), likewise.
-		case publicMockCall(Presentation)
 		/// A call whose part is not written yet: the fold declines every seam whose tree reaches it.
 		case unread(Unread)
 	}
 
-	/// What a call presents up of the called seam's or public mock's places. Every list is in the order the call passes its
+	/// What a call presents up of the called seam's places. Every list is in the order the call passes its
 	/// builders (`ConstructionScope.holeArguments`), never in an order a set or dictionary gives.
 	struct Presentation: Sendable {
 		/// The called seam's holes the call passes up rather than fills: each becomes a place of the caller's tree, reached
@@ -126,8 +124,6 @@ struct SeamPlaceRow: Sendable {
 	enum Unread: Sendable {
 		/// Part A, place tree.
 		case seamCall
-		/// Part D, Entry.
-		case publicMockCall
 	}
 }
 
