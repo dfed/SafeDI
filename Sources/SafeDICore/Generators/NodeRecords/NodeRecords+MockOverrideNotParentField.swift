@@ -98,8 +98,13 @@ struct MockRootNames: Sendable {
 	///     root's promotion found them (`DependencyTreeGenerator.receivesPassedNilInMockTree`), which the walk reads from
 	///     the mock root's bindings (`NearestDeclarations.binding(_:passingNilTo:)`).
 	///   - publicMock: What a public mock's root names beside these (`PublicMockRootNames`); `nil` for an internal mock's.
-	init(namesApart: [String: [TypeDescription: String]] = [:], unavailableDependencyOverrides: [(property: Property, name: String)] = [], passedUpBuilderNames: [Property: String] = [:], uncoveredParameterNames: [Property: String] = [:], edgesConfigurationsLeaveOut: Set<ScopeGenerator.CycleEdge> = [], placeBuilderBindings: [Property: MockPlaceBuilderBinding] = [:], wrapperBindingNames: [String: [TypeDescription: String]] = [:], loopMembersBoundNowhere: Set<Property> = [], filledCallBuilders: [MockFilledCallBuilder.Family: MockFilledCallBuilder] = [:], receivesPassedNil: MockReceivesPassedNil = MockReceivesPassedNil(), publicMock: PublicMockRootNames? = nil) {
+	///   - onlyIfAvailableOverrideNames: The name an internal mock binds each override of what its tree receives only if
+	///     available under before its nodes, by the label of the property it overrides
+	///     (`MockLowering.RootSignature.onlyIfAvailableOverrides`), which a call of another module's public mock at the
+	///     root's level is passed where nothing above the call declares the label.
+	init(namesApart: [String: [TypeDescription: String]] = [:], unavailableDependencyOverrides: [(property: Property, name: String)] = [], onlyIfAvailableOverrideNames: [String: String] = [:], passedUpBuilderNames: [Property: String] = [:], uncoveredParameterNames: [Property: String] = [:], edgesConfigurationsLeaveOut: Set<ScopeGenerator.CycleEdge> = [], placeBuilderBindings: [Property: MockPlaceBuilderBinding] = [:], wrapperBindingNames: [String: [TypeDescription: String]] = [:], loopMembersBoundNowhere: Set<Property> = [], filledCallBuilders: [MockFilledCallBuilder.Family: MockFilledCallBuilder] = [:], receivesPassedNil: MockReceivesPassedNil = MockReceivesPassedNil(), publicMock: PublicMockRootNames? = nil) {
 		self.publicMock = publicMock
+		self.onlyIfAvailableOverrideNames = onlyIfAvailableOverrideNames
 		self.receivesPassedNil = receivesPassedNil
 		self.loopMembersBoundNowhere = loopMembersBoundNowhere
 		self.filledCallBuilders = filledCallBuilders
@@ -111,6 +116,10 @@ struct MockRootNames: Sendable {
 		self.uncoveredParameterNames = uncoveredParameterNames
 		unavailableDependencyOverrideNames = Dictionary(unavailableDependencyOverrides.map { ($0.property, $0.name) }) { first, _ in first }
 	}
+
+	/// The name of each override of what an internal mock's tree receives only if available that it binds before its nodes,
+	/// by label (`init`'s `onlyIfAvailableOverrideNames`).
+	let onlyIfAvailableOverrideNames: [String: String]
 
 	/// The members of the root's loops of builders whose wrapper the root binds nowhere (`init`'s `loopMembersBoundNowhere`).
 	let loopMembersBoundNowhere: Set<Property>

@@ -60,12 +60,18 @@ struct PromotionRecordFacts: Sendable {
 		/// A seam's call, a hole argument of a scope that is no call of another module's public mock, or a call that passes
 		/// a builder up.
 		var placeOrFillBesidePublicMockCalls = false
-		/// A call of another module's public mock whose module's mock condition is another, or whose leaf receives a value
-		/// only if available (each parameter its tier omits and each `T? = nil` parameter it takes), in the tree or inside a
-		/// fill a record of it passes, at any depth (`foldTreeOrders(of:table:into:)`).
+		/// A call of another module's public mock whose module's mock condition is another, or whose tier omits a parameter
+		/// its leaf receives only if available, which the module's checks of calls walk the tree for, in the tree or inside a
+		/// fill a record of it passes, at any depth (`foldTreeOrders(of:table:into:)`). A `T? = nil` parameter the tier takes
+		/// is `callPassingOnlyIfAvailable`.
 		var callThatNeedsTree = false
 		/// A call, a fill, a hole or a received wrapper, which only the tree of a public mock holds (`MockRootTreeChecks`).
 		var publicMockTreeOnly = false
+		/// A call of another module's public mock that passes a `T? = nil` parameter of its tier, which its leaf receives
+		/// only if available, in the tree or inside a fill a record of it passes, at any depth: an internal mock binds its
+		/// override, but leaves it out where a call reads it inside a `@Sendable` function, which only the tree tells
+		/// (`ScopeGenerator.passedByPublicMockCallLabelsReadInsideSendableFunctions(of:)`).
+		var callPassingOnlyIfAvailable = false
 
 		init(sendableWrapper: Bool = false) {
 			self.sendableWrapper = sendableWrapper
@@ -87,7 +93,8 @@ struct PromotionRecordFacts: Sendable {
 				|| Self.holdsHole(record.propertiesToGenerate)
 				|| record.instantiable.dependencies.contains(where: { $0.source.isReceived && $0.property.propertyType.isLazilyInstantiated })
 			if let publicMockCall = record.publicMockCall {
-				callThatNeedsTree = !publicMockCall.mockConditionsAgree || record.instantiable.dependencies.contains(where: { $0.source == .received(onlyIfAvailable: true) })
+				callThatNeedsTree = !publicMockCall.mockConditionsAgree || publicMockCall.omitsReceivedParameter
+				callPassingOnlyIfAvailable = publicMockCall.passedParameters.contains { $0.dependency.source == .received(onlyIfAvailable: true) }
 			}
 		}
 
@@ -98,6 +105,7 @@ struct PromotionRecordFacts: Sendable {
 			placeOrFillBesidePublicMockCalls = placeOrFillBesidePublicMockCalls || other.placeOrFillBesidePublicMockCalls
 			callThatNeedsTree = callThatNeedsTree || other.callThatNeedsTree
 			publicMockTreeOnly = publicMockTreeOnly || other.publicMockTreeOnly
+			callPassingOnlyIfAvailable = callPassingOnlyIfAvailable || other.callPassingOnlyIfAvailable
 		}
 
 		/// Whether `propertiesToGenerate` holds a hole's site.
@@ -415,18 +423,25 @@ extension DependencyTreeGenerator {
 				}
 			}
 		}
-		var reachesCallThatNeedsTree = ownHoldings.map(\.callThatNeedsTree)
-		var indicesToWalk = records.indices.filter { reachesCallThatNeedsTree[$0] }
-		work += records.count
-		while let index = indicesToWalk.popLast() {
-			work += parentIndices[index].count
-			for parentIndex in parentIndices[index] where !reachesCallThatNeedsTree[parentIndex] {
-				reachesCallThatNeedsTree[parentIndex] = true
-				indicesToWalk.append(parentIndex)
+		// So is whether a call that passes a value its leaf receives only if available is.
+		func reaching(_ ownReaches: [Bool]) -> [Bool] {
+			var reaches = ownReaches
+			var indicesToWalk = records.indices.filter { reaches[$0] }
+			work += records.count
+			while let index = indicesToWalk.popLast() {
+				work += parentIndices[index].count
+				for parentIndex in parentIndices[index] where !reaches[parentIndex] {
+					reaches[parentIndex] = true
+					indicesToWalk.append(parentIndex)
+				}
 			}
+			return reaches
 		}
+		let reachesCallThatNeedsTree = reaching(ownHoldings.map(\.callThatNeedsTree))
+		let reachesCallPassingOnlyIfAvailable = reaching(ownHoldings.map(\.callPassingOnlyIfAvailable))
 		for index in records.indices {
 			holdingsByIndex[index].callThatNeedsTree = reachesCallThatNeedsTree[index]
+			holdingsByIndex[index].callPassingOnlyIfAvailable = reachesCallPassingOnlyIfAvailable[index]
 		}
 
 		for (index, record) in records.enumerated() {
