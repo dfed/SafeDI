@@ -428,10 +428,10 @@ ACCEPTED_MODULE_INFO_BYTES = {}
 # failing nothing. A ceiling is what the shape writes today and only falls: a change that writes less lowers it to its
 # new figure, and none raises it.
 CODE_CEILINGS = {
-    # S12-mocks writes a copy of a mock for each path through its cycles of `Instantiator`s: 26,541,019 characters for
-    # 13 mocks of 13 types, from the 2.4.5 release and from the 2.4.7 line at 5b47dd77b alike, whose node records lay out
-    # none of its roots. A change that lays them out from records must write less than this, not a copy for each path.
-    "S12-mocks": 26_541_019,
+    # S12-mocks: the 2.4.5 release writes a copy of a mock for each path through its cycles of `Instantiator`s,
+    # 26,541,019 characters for 13 mocks of 13 types. Node records lay out all 13 roots, with one function per type:
+    # 246,444 characters.
+    "S12-mocks": 246_444,
 }
 
 

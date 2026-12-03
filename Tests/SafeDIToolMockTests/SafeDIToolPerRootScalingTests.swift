@@ -78,7 +78,9 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"answeringWorldParents": 9, // world parents answered per world, until the content split
 			"buildingTypeFactsGraphs": 9, // the top graph built per world, until it reads the module's fact set
 			"collectingImportsOfLaidOutRoots": 9, // imports collected per laid-out root
+			"countingRoutesOfDeclarations": 9, // routes to a world’s declarations counted once per world over its variants, until the content split
 			"drawingFills": 18, // fills drawn per world, until the content split
+			"findingCallersOfVariants": 9, // a world’s variants mapped to their callers once per world, until the content split
 			"findingOwedFacts": 18, // owed facts found per world, until the content split
 			"foldingFillSendability": 36, // fill sendability folded per world, until the content split
 			"givingWorldIDs": 36, // IDs given per world, until module-wide IDs
@@ -128,7 +130,9 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"askingMockWorldsRowQuestions": 18, // row questions asked per world, until the content split
 			"buildingTypeFactsGraphs": 9, // the top graph built per world, until it reads the module's fact set
 			"collectingImportsOfLaidOutRoots": 9, // imports collected per laid-out root
+			"countingRoutesOfDeclarations": 9, // routes to a world’s declarations counted once per world over its variants, until the content split
 			"drawingFills": 18, // fills drawn per world, until the content split
+			"findingCallersOfVariants": 18, // a world’s variants mapped to their callers once per world, until the content split
 			"findingOwedFacts": 18, // owed facts found per world, until the content split
 			"foldingFillSendability": 36, // fill sendability folded per world, until the content split
 			"givingWorldIDs": 45, // IDs given per world, until module-wide IDs
@@ -208,6 +212,9 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.gatheringFillsOfACall: Unit(of: .seam, asserting: .noInteraction),
 		.findingRootEnumOfAFamily: Unit(of: .seam, asserting: .noInteraction),
 		.findingDispatchersOfAFilledCall: Unit(of: .world, asserting: .noInteraction),
+		.findingCallersOfVariants: Unit(of: .world, asserting: .noInteraction),
+		.countingRoutesOfDeclarations: Unit(of: .world, asserting: .noInteraction),
+		.findingFirstVariantsOfDeclarations: Unit(of: .world, asserting: .noInteraction),
 		.makingRecordsOfAFilledCall: Unit(of: .world, asserting: .noInteraction),
 		.spellingFillFunction: Unit(of: .world, asserting: .noInteraction),
 		.spellingFilledCallStatements: Unit(of: .world, asserting: .noInteraction),
@@ -244,6 +251,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.scanningMockWorldForErased: Unit(of: .world, asserting: .noInteraction),
 		.foldingMockSendableConfigurations: Unit(of: .worldBuiltWhole, asserting: .listedDebt),
 		.findingMockSendableCapture: Unit(of: .world, asserting: .noInteraction),
+		.findingSendableAutoclosureExtractionNodes: Unit(of: .world, asserting: .noInteraction),
 		.promotingMockRoot: Unit(of: .tree, asserting: .listedDebt),
 		// Accepted by the growth fuzzer lane (12-02): the steps of mock root promotion from records. All but the ordering of
 		// promoted children fold each record of the map once, however many mock roots reach it.
