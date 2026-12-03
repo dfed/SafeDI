@@ -33,30 +33,35 @@ enum TypeFactsErasedInstantiatorMismatch {
 	static func firstError(in world: TypeFactsGraph, declaredTypeNames: DeclaredTypeNames) -> ErasedInstantiatorForwardedPropertiesMismatchError? {
 		let nodes = world.graph.nodes
 		for declaration in nodes.indices.dropFirst() where nodes[declaration].key.leaf == .none {
-			guard let parent = world.parents(of: DeclarationID(declaration)).first?.parent else { continue }
-			let parentScope = nodes[Int(parent)].scope
-			let builtInstantiable = nodes[declaration].scope.instantiable
-			if nodes[declaration].key.isFill {
-				guard let hole = filledHole(of: declaration, from: Int(parent), in: world) else { continue }
-				if let error = ErasedInstantiatorForwardedPropertiesMismatchError(
-					property: hole.property,
-					declarationLocation: hole.declarationLocation,
-					parent: hole.ownerType,
-					builtInstantiable: builtInstantiable,
-					declaringModuleNames: hole.declaringModuleNames,
-					declaredTypeNames: declaredTypeNames,
-				) {
+			for parent in world.parents(of: DeclarationID(declaration)).prefix(1).map({ Int($0.parent) }) {
+				let builtInstantiable = nodes[declaration].scope.instantiable
+				let error = if nodes[declaration].key.isFill {
+					filledHoles(of: declaration, from: parent, in: world).prefix(1).lazy.compactMap { hole in
+						ErasedInstantiatorForwardedPropertiesMismatchError(
+							property: hole.property,
+							declarationLocation: hole.declarationLocation,
+							parent: hole.ownerType,
+							builtInstantiable: builtInstantiable,
+							declaringModuleNames: hole.declaringModuleNames,
+							declaredTypeNames: declaredTypeNames,
+						)
+					}.first
+				} else {
+					nodes[declaration].property.flatMap { property in
+						let parentInstantiable = nodes[parent].scope.instantiable
+						return ErasedInstantiatorForwardedPropertiesMismatchError(
+							property: property,
+							declarationLocation: parentInstantiable.dependencies.first(where: { $0.property == property })?.declarationLocation,
+							parent: parentInstantiable.concreteInstantiable,
+							builtInstantiable: builtInstantiable,
+							declaringModuleNames: [],
+							declaredTypeNames: declaredTypeNames,
+						)
+					}
+				}
+				if let error {
 					return error
 				}
-			} else if let property = nodes[declaration].property, let error = ErasedInstantiatorForwardedPropertiesMismatchError(
-				property: property,
-				declarationLocation: parentScope.instantiable.dependencies.first(where: { $0.property == property })?.declarationLocation,
-				parent: parentScope.instantiable.concreteInstantiable,
-				builtInstantiable: builtInstantiable,
-				declaringModuleNames: [],
-				declaredTypeNames: declaredTypeNames,
-			) {
-				return error
 			}
 		}
 		return nil
@@ -83,11 +88,9 @@ enum TypeFactsErasedInstantiatorMismatch {
 		return false
 	}
 
-	/// The hole of the fill `declaration` that `parent`, a call of a seam, passes by its first edge to it: a call's edges
-	/// are its scope's properties to generate, then its fills in the order of its hole arguments.
-	private static func filledHole(of declaration: Int, from parent: Int, in world: TypeFactsGraph) -> SeamSignature.Hole? {
-		let edges = world.graph.edges(from: parent)
-		guard let edge = edges.firstIndex(of: Int32(declaration)) else { return nil }
+	/// The hole of the fill `declaration` that `parent`, a call of a seam, passes by each of its edges to it, in edge order:
+	/// a call's edges are its scope's properties to generate, then its fills in the order of its hole arguments.
+	private static func filledHoles(of declaration: Int, from parent: Int, in world: TypeFactsGraph) -> [SeamSignature.Hole] {
 		let scope = world.graph.nodes[parent].scope
 		let fills = scope.holeArguments.compactMap { argument -> SeamSignature.Hole? in
 			switch argument {
@@ -97,7 +100,8 @@ enum TypeFactsErasedInstantiatorMismatch {
 				nil
 			}
 		}
-		let fillIndex = edge - edges.startIndex - scope.propertiesToGenerate.count
-		return fills.indices.contains(fillIndex) ? fills[fillIndex] : nil
+		return zip(fills, world.graph.edges(from: parent).dropFirst(scope.propertiesToGenerate.count)).compactMap { hole, target in
+			target == Int32(declaration) ? hole : nil
+		}
 	}
 }
