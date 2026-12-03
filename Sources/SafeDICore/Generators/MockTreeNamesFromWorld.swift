@@ -1064,6 +1064,33 @@ public enum MockTreeNamesObservation {
 		]
 	}
 
+	/// What a public mock's root level holds (`DependencyTreeGenerator.publicMockRootLevel(of:parameters:holeSiteProperties:rootChildProperties:builtInstantiables:context:)`),
+	/// read from the tree's names, `tree`, beside the same read from the world's, `world`, each projected to text: its fields,
+	/// what the root binds only under names apart, and each field's receivers.
+	static func fields(of tree: DependencyTreeGenerator.PublicMockRootLevel, besideThoseOf world: DependencyTreeGenerator.PublicMockRootLevel) -> [MockTreeNamesReport.Field] {
+		func parameters(_ level: DependencyTreeGenerator.PublicMockRootLevel) -> String {
+			level.parameters
+				.map { "\($0.property.asSource) \($0.access)\($0.isOnlyIfAvailable ? " = nil" : "")" }
+				.joined(separator: "; ")
+		}
+		func namesApart(_ level: DependencyTreeGenerator.PublicMockRootLevel) -> String {
+			level.namesApart.labels.sorted().joined(separator: ", ") + " | " + level.namesApart.wrappers.map(\.asSource).sorted().joined(separator: ", ")
+		}
+		func receivers(_ level: DependencyTreeGenerator.PublicMockRootLevel) -> String {
+			level.receiversByField
+				.map { property, receivers in
+					"\(property.asSource): " + receivers.map { "\($0.declaringType.asSource) \($0.property.asSource)" }.joined(separator: ", ")
+				}
+				.sorted()
+				.joined(separator: "; ")
+		}
+		return [
+			MockTreeNamesReport.Field(field: "publicMockRootLevelFields", tree: parameters(tree), world: parameters(world)),
+			MockTreeNamesReport.Field(field: "publicMockRootLevelNamesApart", tree: namesApart(tree), world: namesApart(world)),
+			MockTreeNamesReport.Field(field: "publicMockRootLevelReceivers", tree: receivers(tree), world: receivers(world)),
+		]
+	}
+
 	/// The report of the public mock of `instantiable` that its tree's findings, `treeFindings`, keep from being generated, so
 	/// that it is lowered with no report of its own (`report(of:tree:inputs:childrenInBuildOrder:rootLevelNodes:signature:flatParameterMockDefaults:worldRoot:promotion:publicMockContext:)`),
 	/// beside the findings its world answers with no tree, `worldRoot` its world's root and `received` what its promotion
@@ -1161,6 +1188,24 @@ public enum MockTreeNamesObservation {
 						rootLevelProperties: worldRootLevelProperties,
 						builtInstantiables: worldBuiltFrom,
 						treePropertyNodes: [],
+						context: publicMockContext,
+					),
+				))
+				comparedFields.append(contentsOf: fields(
+					of: DependencyTreeGenerator.publicMockRootLevel(
+						of: instantiable,
+						parameters: treeParameters,
+						holeSiteProperties: Set(tree.names.rootHoleSiteProperties),
+						rootChildProperties: childrenInBuildOrder + tree.names.rootHoleSiteProperties,
+						builtInstantiables: tree.names.propertyNodes.map(\.instantiable),
+						context: publicMockContext,
+					),
+					besideThoseOf: DependencyTreeGenerator.publicMockRootLevel(
+						of: instantiable,
+						parameters: worldParameters,
+						holeSiteProperties: Set(world.names.rootHoleSiteProperties),
+						rootChildProperties: worldChildrenInBuildOrder + world.names.rootHoleSiteProperties,
+						builtInstantiables: worldBuiltFrom,
 						context: publicMockContext,
 					),
 				))

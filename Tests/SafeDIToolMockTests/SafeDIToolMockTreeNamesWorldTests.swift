@@ -459,6 +459,45 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 
 	@Test(.mocksByTheWalk)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func treeNames_equalTreesRootLevel_whenPublicMockBuildsHoleBesideForwardedAndReceivedValues() async throws {
+		// `Service`'s root level holds its forwarded `id`, the `token` its child receives, which the mock cannot build, and
+		// its child: the world reads that level, and each field's receivers, from its names, as the tree does.
+		let report = try await report(of: "Service", in: [
+			"""
+			@Instantiable(generateMock: .public)
+			public struct Service: Instantiable {
+			    public init(id: String, child: Child, widget: Widget) {
+			        self.id = id
+			        self.child = child
+			        self.widget = widget
+			    }
+
+			    @Forwarded let id: String
+			    @Instantiated let child: Child
+			    @Instantiated let widget: Widget
+			}
+			""",
+			"""
+			@Instantiable
+			public struct Child: Instantiable {
+			    public init(token: Token) {
+			        self.token = token
+			    }
+
+			    @Received let token: Token
+			}
+			""",
+			"public struct Token {}",
+			"public struct Widget {}",
+		])
+		#expect(report.refusal == nil)
+		#expect(report.differences.filter { !Self.fieldsTheBuildersDecide.contains($0.field) } == [])
+		#expect(report.worldValue(of: "publicMockRootLevelFields") == "id: String public; token: Token public")
+		#expect(report.worldValue(of: "publicMockRootLevelReceivers") == "token: Token: Child token: Token")
+	}
+
+	@Test(.mocksByTheWalk)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func treeNames_equalTreesNames_whenPublicMockBuildsHoleBeneathItsRoot() async throws {
 		// No declaration fulfills `Widget`, so `Child`'s `widget` is a site of a hole beneath the root: the world counts its
 		// label among `Child`'s children, so it is no uncovered dependency, as the tree does.

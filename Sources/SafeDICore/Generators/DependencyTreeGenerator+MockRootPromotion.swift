@@ -765,10 +765,13 @@ extension DependencyTreeGenerator {
 		}
 		// The root level holds what `mock()` binds under its bare label before its tree, as a seam's holds its parameters; the
 		// builders do not change what it binds, so the generator built without them gives it.
-		let rootLevel = await Self.publicMockRootLevel(
+		let rootLevelParameters = await generator.mockRootParameters(instantiable: instantiable, mockDefaults: flatParameterMockDefaults)
+		let rootLevel = Self.publicMockRootLevel(
 			of: instantiable,
-			parameters: generator.mockRootParameters(instantiable: instantiable, mockDefaults: flatParameterMockDefaults),
-			generator: generator,
+			parameters: rootLevelParameters,
+			holeSiteProperties: Set(generator.children.compactMap { child in child.holeSite == nil ? nil : child.property }),
+			rootChildProperties: generator.children.compactMap(\.property),
+			builtInstantiables: rootLevelParameters.treeNames.propertyNodes.map(\.instantiable),
 			context: publicMockContext,
 		)
 		let holes = Self.holes(
@@ -963,7 +966,11 @@ extension DependencyTreeGenerator {
 		}
 	}
 
-	/// The root level of `instantiable`'s public mock, whose `mock()` takes `parameters` and whose tree is `generator`'s.
+	/// The root level of `instantiable`'s public mock, whose `mock()` takes `parameters`, read from its tree's names alone, so
+	/// that its world answers it too: `holeSiteProperties`, the root's children that are sites of holes, and
+	/// `rootChildProperties`, every property the root's children list, in build order (`ScopeGenerator.children`, or the
+	/// world's root edges), and `builtInstantiables`, the declarations the tree builds its types from, in the order the tree
+	/// first meets them (`MockTreeNames.propertyNodes`, or `MockTreeNamesFromWorld.builtInstantiables(ofWorld:)`).
 	///
 	/// A parameter `mock()` names apart has no field: the other holder of its label keeps the field, and a type beneath that
 	/// receives the named-apart form binds it again (`mockBindsAgain(receiving:beneath:)`), or, where no binding holds the
@@ -973,12 +980,14 @@ extension DependencyTreeGenerator {
 	static func publicMockRootLevel(
 		of instantiable: Instantiable,
 		parameters: ScopeGenerator.MockRootParameters,
-		generator: ScopeGenerator,
+		holeSiteProperties: Set<Property>,
+		rootChildProperties: [Property],
+		builtInstantiables: [Instantiable],
 		context: PublicMockContext,
 	) -> PublicMockRootLevel {
 		let parameterNames = ScopeGenerator.mockRootParameterNames(of: parameters)
 		let mockedTypeAccess = parameterAccess(instantiable.effectiveTypeAccess)
-		let receiverModulesByLabel = ScopeGenerator.receiverModules(in: parameters.treeNames.propertyNodes, context: context)
+		let receiverModulesByLabel = ScopeGenerator.receiverModules(ofTypesBuiltFrom: builtInstantiables, context: context)
 		// The wrapper `mock()` binds around each instance it takes for a type that receives a `LazilyInstantiated`, by the
 		// instance's property, the first `mock()` binds where wrappers of two kinds share an instance.
 		var wrapperByInstance = [Property: Property]()
@@ -1038,7 +1047,6 @@ extension DependencyTreeGenerator {
 		// builders only. Only the mocked type's own: one a type in its tree instantiates is a parameter `mock()` binds at its
 		// root too, but on no level, so a fill beneath that type that reads it is passed up, a written limit
 		// `public-mocks.md` states.
-		let holeSiteProperties = Set(generator.children.compactMap { child in child.holeSite == nil ? nil : child.property })
 		let mockedTypeInstantiatedProperties = Set(instantiable.dependencies.compactMap { dependency -> Property? in
 			if case .instantiated = dependency.source, !holeSiteProperties.contains(dependency.property) {
 				dependency.property
@@ -1055,8 +1063,8 @@ extension DependencyTreeGenerator {
 		}
 		let fieldLabels = Set(fields.map(\.property.label))
 		// A child holds its label bare unless the root's children share it, or a field holds it.
-		let labelsChildrenShare = generator.labelsChildrenShare
-		let labelsChildrenHoldBare = Set(generator.children.compactMap(\.property?.label)).subtracting(labelsChildrenShare)
+		let labelsChildrenShare = ScopeGenerator.labelsShared(among: rootChildProperties)
+		let labelsChildrenHoldBare = Set(rootChildProperties.map(\.label)).subtracting(labelsChildrenShare)
 		// The declarations in the tree that receive each field's own form, in tree order, as a seam's parameter records them. A
 		// form the mocked type's own received or forwarded property provides is received by the mocked type alone, as the
 		// twin's seam takes that property as its own parameter, whose receiver is the seam: the types beneath it receive the
@@ -1067,7 +1075,7 @@ extension DependencyTreeGenerator {
 			formsMockedTypeProvides.formUnion(Self.formsProvided(by: dependency.property))
 		}
 		var receiversByField = [Property: [SeamSignature.Receiver]]()
-		for (index, receiver) in ScopeGenerator.treeReceivers(in: parameters.treeNames.propertyNodes, mockedType: instantiable).enumerated() {
+		for (index, receiver) in ScopeGenerator.treeReceivers(ofTypesBuiltFrom: builtInstantiables, mockedType: instantiable).enumerated() {
 			// An alias received only if available spells its fulfilling property non-optional, as its receiver records it, and
 			// receives the field's optional form.
 			let (receivedProperty, receivedForm, aliasProperty): (Property?, Property?, Property?) = switch receiver.dependency.source {

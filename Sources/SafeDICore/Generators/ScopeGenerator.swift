@@ -7021,9 +7021,15 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	/// promotes every form its tree receives of a label (`user: User` and `user: Draft`), and names each apart
 	/// (`user_User`, `user_Draft`), so no declaration of the label is in scope there.
 	nonisolated var labelsChildrenShare: Set<String> {
+		Self.labelsShared(among: propertiesToGenerate.compactMap(\.property))
+	}
+
+	/// The labels two of `properties` share with other types or forms (`labelsChildrenShare`), read from a list of a
+	/// scope's children's properties, so that a mock root's world answers it with no generator.
+	nonisolated static func labelsShared(among properties: [Property]) -> Set<String> {
 		var propertyByLabel = [String: Property]()
 		var sharedLabels = Set<String>()
-		for property in propertiesToGenerate.compactMap(\.property) {
+		for property in properties {
 			if let other = propertyByLabel.updateValue(property, forKey: property.label), other != property {
 				sharedLabels.insert(property.label)
 			}
