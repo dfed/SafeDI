@@ -471,6 +471,15 @@ struct MockHomes: Sendable {
 		var pending = references.indices.filter { !references[$0].isLeafDescendant }.reversed().map(\.self)
 		while let index = pending.popLast() {
 			let reference = references[index]
+			if let home = homeByRow[reference.key.row] {
+				MockHomeLossCounts.countReference(
+					home.key.isSendable != reference.key.isSendable ? "reads its homed row in the @Sendable form"
+						: home.key != reference.key ? "reads its homed row with other parameters"
+						: !Self.may(callFromAttributes: mockAttributes, home) ? "spells other attributes than the home"
+						: reference.ownName == nil ? "reads its homed row under no name of its own"
+						: "calls the home",
+				)
+			}
 			if let home = homeByRow[reference.key.row], home.key == reference.key, Self.may(callFromAttributes: mockAttributes, home), let name = reference.ownName {
 				if openings[name] == nil {
 					openings[name] = Self.callOpening(of: home)
@@ -482,7 +491,10 @@ struct MockHomes: Sendable {
 			isKept[index] = true
 			pending += reference.calleeNames.compactMap { $0.flatMap { referenceByName[$0] } }.reversed()
 		}
-		guard !calledRows.isEmpty else { return nil }
+		guard !calledRows.isEmpty else {
+			MockHomeLossCounts.countWorld("reads no homed row it may call")
+			return nil
+		}
 		// A row the world no longer declares leaves no line behind: its marker stands alone on its line.
 		var leftOut = Set<String>()
 		for index in references.indices where !isKept[index] {
@@ -508,7 +520,14 @@ struct MockHomes: Sendable {
 		}
 		appendLine(Substring(laidText[lineStart...]).utf8)
 		keptText = lines.joined(separator: "\n")
-		guard let spelled = NameSlots.replacingRowReferences(in: keptText, references: references, texts: texts), let called = Self.replacingCalls(in: spelled, openings: openings) else { return nil }
+		guard let spelled = NameSlots.replacingRowReferences(in: keptText, references: references, texts: texts) else {
+			MockHomeLossCounts.countWorld("its rows' text cannot be spelled, so it calls no home")
+			return nil
+		}
+		guard let called = Self.replacingCalls(in: spelled, openings: openings) else {
+			MockHomeLossCounts.countWorld("a homed function's name is read otherwise than as a call, so it calls no home")
+			return nil
+		}
 		let recordedClaims = MockHomeClaimsObservation.recorded { claims(laidText: laidText, references: references, isKept: isKept, calledRows: calledRows, callNames: called.names) }
 		return (called.text, calledRows, recordedClaims)
 	}
@@ -665,6 +684,13 @@ extension TypeKeyBody {
 		let callsEveryHomeItReads = laidCallingHomes.map { laid in
 			laid.references.allSatisfy { reference in prelaid.homes?.homeByRow[reference.key.row].map { !MockHomes.may(callFromAttributes: mockAttributes, $0) || $0.key == reference.key } ?? true }
 		} == true
+		MockHomeLossCounts.countWorld(
+			prelaid.homes == nil ? "module has no homes"
+				: laidCallingHomes == nil ? "cannot be laid out reading homed rows as calls"
+				: !callsEveryHomeItReads ? "reads a homed row under another key than its home's, so keeps every function"
+				: laidCallingHomes?.readsRowsAsLeaves != true ? "does not read its rows as leaves"
+				: "reaches the homes' calls (counted again below by what it does)",
+		)
 		if callsEveryHomeItReads, let laid = laidCallingHomes, laid.readsRowsAsLeaves, let homes = prelaid.homes, let world = homes.world(laidText: laid.text, references: laid.references, mockAttributes: mockAttributes, texts: prelaid.texts) {
 			// The claims a review restores the world's local functions from name every row beneath its homes, which a world
 			// that calls them reads none of: a test that observes them has them of the world read with its rows. Where that world
@@ -834,6 +860,23 @@ extension MockHomes {
 		private var capturedLabelsByRow = [Int32: [String]]()
 		private var rowsByCapturedLabel = [String: [Int32]]()
 		private var typeSourcesByLabel = [String: Set<String>]()
+
+		/// Why a row whose decision homes it has no home in this table, for the counts-only report (`MockHomeLossCounts`):
+		/// `nil` where it has one.
+		func lossCause(ofHomedRow row: Int32) -> String? {
+			guard let home = homingDecisionByRow[row] else { return "not homed by its decision" }
+			if let count = homedRowsByType[home.type]?.count, count > 1 {
+				return "another row of its type is homed"
+			}
+			if capturedLabelsByRow[row] != nil {
+				return isTakenInput(row) ? nil : "captures a label another row captures under another type"
+			}
+			let reaching = reachingInputsByRow[row] ?? []
+			if reaching.isEmpty {
+				return "no function in the pass and no input places it"
+			}
+			return reaching.contains(where: isTakenInput) ? nil : "every input placing it captures a label under two types"
+		}
 
 		/// Whether `row` may have a home: its decision homes it, no other row of its type has such a decision, and it is an
 		/// input the pass takes or a row placed by one.
