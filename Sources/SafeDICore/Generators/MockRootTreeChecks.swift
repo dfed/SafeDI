@@ -139,7 +139,7 @@ struct MockRootTreeChecks: Sendable {
 		self.asksWorldForFills = asksWorldForFills
 		// The tree holdings do not yet find a call whose fill reads a value of the caller’s own, which the root’s records
 		// refuse, so every root read here builds its world.
-		self.recordsRefuseCallersOwnValue = false
+		recordsRefuseCallersOwnValue = false
 	}
 
 	/// Whether the tree of `plan` can hold an unpassable cycle label, read from the subtrees folded once per map
