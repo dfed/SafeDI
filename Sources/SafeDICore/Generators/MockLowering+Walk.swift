@@ -206,7 +206,8 @@ extension ScopeGenerator {
 			let overridesBoundBeforeNodes = signature.onlyIfAvailableOverrides.filter { signature.unavailableDependencyOverrideNames[$0.receivedProperty] == nil }
 			// The mocked type's own places of a seam's own mock, each bound from its builder before the nodes.
 			let rootPlaces = mockedTypeUncoveredProperties.filter { property in signature.passedUpBuilders.contains { $0.places.contains { $0.property == property } } }
-			let bindingsBeforeNodes = builderBindingCount + rootPlaces.count + overridesBoundBeforeNodes.count
+			// A public mock binds no override before its nodes: it takes each as a parameter of `mock()`.
+			let bindingsBeforeNodes = builderBindingCount + rootPlaces.count + (instantiable.generateMock == .public ? 0 : overridesBoundBeforeNodes.count)
 			// Whether `mock()` binds nothing before its nodes but what node records bind there too, by the one rule a root left
 			// unbuilt reads from its world's signature (`MockLowering.bindsOnlyNodesBesideNames(of:signature:callsBindNothing:)`):
 			// a place of another module's public mock the tree builds inline reads a builder `mock()` takes, which no record

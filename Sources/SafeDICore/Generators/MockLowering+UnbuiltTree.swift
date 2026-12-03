@@ -607,7 +607,9 @@ extension ScopeGenerator {
 			)
 		}
 		guard let layout = laidOut else { return nil }
-		var bindingLines = overridesBoundBeforeNodes.map { override in
+		// A public mock takes each override as a parameter of `mock()` under the override's name, which binds it, as the walk
+		// binds none (`lowerMockRootWithTree(of:context:worldRoot:)`).
+		var bindingLines = (instantiable.generateMock == .public ? [] : overridesBoundBeforeNodes).map { override in
 			"\(bodyIndent)let \(override.name): \(override.typeDescription.asSource) = \(ReservedName.mockOverridesParameterName).\(override.name)"
 		}
 		bindingLines += unavailableDependencyOverrides.map { override in
