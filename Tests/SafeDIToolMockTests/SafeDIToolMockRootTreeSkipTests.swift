@@ -2775,11 +2775,12 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		let shared = try await worldsBuilt(sharesMockWorlds: true)
 		let unshared = try await worldsBuilt(sharesMockWorlds: false)
 		// `Screen` keeps its tree, and its walk lays it out from its world's records. Where the module shares its mock worlds,
-		// the pre-pass builds that world whole to name the root, and refuses it; the tree's checks and the walk read that
-		// world, so sharing builds one world where the run without it builds one for the tree's checks and one for the walk.
+		// the pre-pass builds that world whole to name the root, and refuses it; the walk reads that world, so sharing builds
+		// one world. The run without it builds one too, for the walk: the tree's checks read the records' tree holdings
+		// (`PromotionRecordFacts.TreeHoldings`) and ask this root's world nothing.
 		#expect(shared.reports == [MockRootTreeSkipReport(root: "Screen", outcome: "treeCheck")])
 		#expect(shared.worlds == 1)
-		#expect(unshared.worlds == 2)
+		#expect(unshared.worlds == 1)
 	}
 
 	@Test
