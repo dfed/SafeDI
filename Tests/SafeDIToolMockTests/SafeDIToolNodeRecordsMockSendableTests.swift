@@ -985,8 +985,9 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		}
 	}
 
-	/// A node built in a `@Sendable` function has two parents, and builds a child that builds a child of its own: the
-	/// node's function is handed each parent's configuration, and the nodes beneath it read their fields of it.
+	/// A node built in a `@Sendable` function has two parents, and builds a child that builds a child that builds a child
+	/// of its own: the node's function is handed each parent's configuration, and the nodes beneath it read their fields
+	/// of it, at every depth.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenSendableNodeWithTwoParentsBuildsGrandchild() async throws {
@@ -1045,6 +1046,16 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 
 			@Instantiable
 			public struct Gauge: Instantiable, Sendable {
+			    public init(pin: Pin) {
+			        self.pin = pin
+			    }
+
+			    @Instantiated let pin: Pin
+			    public var marker = ""
+			}
+
+			@Instantiable
+			public struct Pin: Instantiable, Sendable {
 			    public init() {}
 			    public var marker = ""
 			}
@@ -1058,12 +1069,15 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		let overridden = """
 		Root.mock(safeDIOverrides: .init(\
 		first: .init(childBuilder: .init(\
-		helper: .init(gauge: { var gauge = Gauge(); gauge.marker = "firstGauge"; return gauge }), \
+		helper: .init(gauge: .init(pin: { var pin = Pin(); pin.marker = "firstPin"; return pin })), \
 		{ helper in var child = Child(helper: helper); child.marker = "firstChild"; return child }\
 		)), \
 		second: .init(childBuilder: .init(\
 		helper: .init(\
-		gauge: { var gauge = Gauge(); gauge.marker = "secondGauge"; return gauge }, \
+		gauge: .init(\
+		pin: { var pin = Pin(); pin.marker = "secondPin"; return pin }, \
+		{ pin in var gauge = Gauge(pin: pin); gauge.marker = "secondGauge"; return gauge }\
+		), \
 		{ gauge in var helper = Helper(gauge: gauge); helper.marker = "secondHelper"; return helper }\
 		)\
 		))\
@@ -1083,7 +1097,7 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		guard let comparison else { return }
 		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 		// Every override was read, each by its own parent's path: each marks the value its closure built.
-		for marker in ["firstGauge", "firstChild", "secondGauge", "secondHelper"] {
+		for marker in ["firstPin", "firstChild", "secondPin", "secondGauge", "secondHelper"] {
 			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
 		}
 	}
