@@ -674,7 +674,7 @@ extension DependencyTreeGenerator {
 				let foldedScopes = Set(scopes)
 				var facts = Self.Builder()
 				for scope in foldedScopes {
-					facts.fold(scope.instantiable)
+					facts.fold(scope)
 				}
 				(propertiesBuiltByAScope, declaredRequiredProperties) = (facts.propertiesBuiltByAScope, facts.declaredRequiredProperties)
 				foldedCount = foldedScopes.count
@@ -708,17 +708,48 @@ extension DependencyTreeGenerator {
 				var propertiesBuiltByAScope = Set<Property>()
 				var declaredRequiredProperties = Set<Property>()
 
-				mutating func fold(_ instantiable: Instantiable) {
-					for requiredReceivedProperty in Scope.requiredReceivedProperties(of: instantiable) {
+				/// Folds what `scope` declares, reading what it requires from above as the scope lists it, once for every reader.
+				mutating func fold(_ scope: Scope) {
+					for requiredReceivedProperty in scope.requiredReceivedProperties {
 						declaredRequiredProperties.insert(requiredReceivedProperty.property)
 					}
-					for dependency in instantiable.dependencies {
+					for dependency in scope.instantiable.dependencies {
 						switch dependency.source {
 						case .instantiated, .aliased:
 							propertiesBuiltByAScope.insert(dependency.property.asValidatedForDependencyCycles)
 						case .received, .forwarded:
 							continue
 						}
+					}
+				}
+
+				/// Folds what `instantiable` declares, in one pass over its dependencies: what it builds, and what it requires
+				/// from above, as `Scope.requiredReceivedProperties` lists it (a receive not only if available, and the property
+				/// an alias not only if available renames, unless the declaration creates that property itself). The set of
+				/// what the declaration creates is made only for a declaration with such an alias.
+				mutating func fold(_ instantiable: Instantiable) {
+					var renamedProperties = [Property]()
+					for dependency in instantiable.dependencies {
+						switch dependency.source {
+						case let .received(onlyIfAvailable):
+							if !onlyIfAvailable {
+								declaredRequiredProperties.insert(dependency.property)
+							}
+						case let .aliased(fulfillingProperty, _, onlyIfAvailable):
+							propertiesBuiltByAScope.insert(dependency.property.asValidatedForDependencyCycles)
+							if !onlyIfAvailable {
+								renamedProperties.append(fulfillingProperty)
+							}
+						case .instantiated:
+							propertiesBuiltByAScope.insert(dependency.property.asValidatedForDependencyCycles)
+						case .forwarded:
+							continue
+						}
+					}
+					guard !renamedProperties.isEmpty else { return }
+					let createdProperties = Scope.createdProperties(of: instantiable)
+					for renamedProperty in renamedProperties where !createdProperties.contains(renamedProperty) {
+						declaredRequiredProperties.insert(renamedProperty)
 					}
 				}
 			}

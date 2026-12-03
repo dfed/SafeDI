@@ -363,49 +363,41 @@ final class Scope: Hashable {
 	/// refers to that property, so it requires nothing of an ancestor: what that property needs, its own declaration
 	/// requires. No alias of this scope renames another (SafeDITool rejects that before it validates a tree that builds
 	/// the scope), so such a property is one the scope instantiates or is forwarded.
-	private(set) lazy var requiredReceivedProperties = Self.requiredReceivedProperties(of: instantiable)
-
-	/// The received properties a scope of `instantiable` requires an ancestor to provide: a scope's own
-	/// (`requiredReceivedProperties`), and what a record's declaration requires, which the fold of received properties reads
-	/// (`FulfillmentFold.ReceivedCycleFacts`), are this.
-	static func requiredReceivedProperties(of instantiable: Instantiable) -> [RequiredReceivedProperty] {
-		let createdProperties = Self.createdProperties(of: instantiable)
-		return instantiable
-			.dependencies
-			.compactMap {
-				switch $0.source {
-				case let .received(onlyIfAvailable):
-					if onlyIfAvailable {
-						nil
-					} else {
-						RequiredReceivedProperty(
-							property: $0.property,
-							aliasProperty: nil,
-							declarationLocation: $0.declarationLocation,
-							identifierRange: $0.identifierRange,
-							typeAnnotationRange: $0.typeAnnotationRange,
-							bareAttributeRange: $0.bareAttributeRange,
-						)
-					}
-				case let .aliased(fulfillingProperty, _, onlyIfAvailable):
-					if onlyIfAvailable || createdProperties.contains(fulfillingProperty) {
-						nil
-					} else {
-						RequiredReceivedProperty(
-							property: fulfillingProperty,
-							aliasProperty: $0.property,
-							declarationLocation: $0.declarationLocation,
-							identifierRange: nil,
-							typeAnnotationRange: nil,
-							bareAttributeRange: nil,
-						)
-					}
-				case .forwarded,
-				     .instantiated:
+	private(set) lazy var requiredReceivedProperties: [RequiredReceivedProperty] = instantiable
+		.dependencies
+		.compactMap {
+			switch $0.source {
+			case let .received(onlyIfAvailable):
+				if onlyIfAvailable {
 					nil
+				} else {
+					RequiredReceivedProperty(
+						property: $0.property,
+						aliasProperty: nil,
+						declarationLocation: $0.declarationLocation,
+						identifierRange: $0.identifierRange,
+						typeAnnotationRange: $0.typeAnnotationRange,
+						bareAttributeRange: $0.bareAttributeRange,
+					)
 				}
+			case let .aliased(fulfillingProperty, _, onlyIfAvailable):
+				if onlyIfAvailable || createdProperties.contains(fulfillingProperty) {
+					nil
+				} else {
+					RequiredReceivedProperty(
+						property: fulfillingProperty,
+						aliasProperty: $0.property,
+						declarationLocation: $0.declarationLocation,
+						identifierRange: nil,
+						typeAnnotationRange: nil,
+						bareAttributeRange: nil,
+					)
+				}
+			case .forwarded,
+			     .instantiated:
+				nil
 			}
-	}
+		}
 }
 
 extension ScopeRecord {
