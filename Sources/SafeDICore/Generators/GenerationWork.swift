@@ -390,6 +390,12 @@ public struct GenerationWork: Sendable {
 		/// (`PromotionRecordFacts`): each property and fill each record's lists hold and each child it reads, for every
 		/// record of the map.
 		case foldingPromotionRecordFacts
+		/// Checking the forwarded properties of a mock root's tree on promotion's records path
+		/// (`DependencyTreeGenerator.validateDeclarations(inMockTreeOf:rows:compilesGeneratedMocks:recordsWithValidatedDeclarations:)`):
+		/// each dependency a node indexes by property and each child it looks up, for every node the walk visits, a record once
+		/// per module's mock roots. Searching a node's dependencies for each child instead made a node of many children
+		/// quadratic.
+		case checkingMockTreeForwardedProperties
 		/// Folding, once per frozen mock scope map, the subtree of each record for a mock root's cycle validation
 		/// (`MockRootCycleSubtrees`): each label inserted into a subtree's set of labels that might close a cycle. A subtree
 		/// keeps its largest child's set, so a chain inserts each label once; a mock root reads the subtrees it shares.

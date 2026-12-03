@@ -1193,6 +1193,34 @@ struct SafeDIToolMockRootPromotionRecordsTests: ~Copyable {
 		#expect(foldingWorkByLength == [16: [6 * 17 + 5], 64: [6 * 65 + 5], 256: [6 * 257 + 5]])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func promoteMockRoot_checksForwardedPropertiesInWorkLinearInSiblings_whenEachSiblingReceivesThePrevious() async throws {
+		// A mock root instantiates `count` siblings, each but the first receiving the one before it. The check of the
+		// forwarded properties of its tree indexes the root's `count` dependencies once and looks each of its `count`
+		// children up, then reads each sibling's dependencies, one for each but the first, with no child: 3 × count − 1,
+		// where a search of the root's dependencies for each child grew with the square of the siblings.
+		var workBySiblingCount = [Int: [Int]]()
+		for count in [16, 64, 256] {
+			var types = [String]()
+			for sibling in 0..<count {
+				let declarations = sibling == 0 ? [] : ["@Received let leaf\(sibling - 1): Leaf\(sibling - 1)"]
+				types.append(seamFixtureType(named: "Leaf\(sibling)", isFinalClass: true, declarations: declarations))
+			}
+			types.append("""
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(\((0..<count).map { "leaf\($0): Leaf\($0)" }.joined(separator: ", "))) {
+			        \((0..<count).map { "self.leaf\($0) = leaf\($0)" }.joined(separator: "; "))
+			    }
+			\((0..<count).map { "    @Instantiated let leaf\($0): Leaf\($0)" }.joined(separator: "\n"))
+			}
+			""")
+			workBySiblingCount[count] = try await promotionWork(of: types)[.checkingMockTreeForwardedProperties, default: []]
+		}
+		#expect(workBySiblingCount == [16: [3 * 16 - 1], 64: [3 * 64 - 1], 256: [3 * 256 - 1]])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -1241,7 +1269,7 @@ struct SafeDIToolMockRootPromotionRecordsTests: ~Copyable {
 		}
 		continuation.finish()
 		var workByStep = [GenerationWork.Step: [Int]]()
-		for await work in stream where work.step == .orderingPromotedChildren || work.step == .foldingPromotionRecordFacts {
+		for await work in stream where work.step == .orderingPromotedChildren || work.step == .foldingPromotionRecordFacts || work.step == .checkingMockTreeForwardedProperties {
 			workByStep[work.step, default: []].append(work.elementCount)
 		}
 		return workByStep

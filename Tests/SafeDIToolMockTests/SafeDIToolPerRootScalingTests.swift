@@ -257,6 +257,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.foldingPromotedTreesHiddenReceives: Unit(of: .record, asserting: .flatInRoots),
 		.orderingPromotedChildren: Unit(of: .world, asserting: .noInteraction),
 		.foldingPromotionRecordFacts: Unit(of: .record, asserting: .flatInRoots),
+		.checkingMockTreeForwardedProperties: Unit(of: .record, asserting: .flatInRoots),
 		.foldingMockRootCycleSubtrees: Unit(of: .record, asserting: .flatInRoots),
 		.foldingMockRootCycleLabelReach: Unit(of: .record, asserting: .flatInRoots),
 		.foldingMockRootCycleErrorReach: Unit(of: .record, asserting: .flatInRoots),

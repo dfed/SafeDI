@@ -141,6 +141,7 @@ extension DependencyTreeGenerator {
 		var visitedRecords = [ObjectIdentifier]()
 		var nodesToVisit = [mockRoot]
 		var forwardedPropertyErrors = [DependencyTreeGeneratorError]()
+		var forwardedPropertyWork = 0
 		while let node = nodesToVisit.popLast() {
 			// A tree an earlier mock root's walk validated is not walked again.
 			guard visitedNodes.insert(node.identity).inserted else { continue }
@@ -155,7 +156,9 @@ extension DependencyTreeGenerator {
 			for dependency in node.instantiable.dependencies where dependency.source.isInstantiated && instantiatedDependencyByProperty[dependency.property] == nil {
 				instantiatedDependencyByProperty[dependency.property] = dependency
 			}
-			for (property, child) in node.instantiatedChildren {
+			let instantiatedChildren = node.instantiatedChildren
+			forwardedPropertyWork += node.instantiable.dependencies.count + instantiatedChildren.count
+			for (property, child) in instantiatedChildren {
 				nodesToVisit.append(child)
 				// A promoted dependency is one the mocked type receives, which production builds above it.
 				if let dependency = instantiatedDependencyByProperty[property],
@@ -166,6 +169,7 @@ extension DependencyTreeGenerator {
 			}
 		}
 		GenerationWork.record(instantiablesInMockTree.count, by: .promotingMockRoot)
+		GenerationWork.record(forwardedPropertyWork, by: .checkingMockTreeForwardedProperties)
 		if let error = DependencyTreeGeneratorError.reportingAll(of: forwardedPropertyErrors) {
 			throw error
 		}
