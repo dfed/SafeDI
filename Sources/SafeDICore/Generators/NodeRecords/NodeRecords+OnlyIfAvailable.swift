@@ -326,8 +326,8 @@ struct OnlyIfAvailableAnswers: Sendable {
 					for (label, bindings) in calleeContext {
 						let isHidden = Self.isHidden(bindings)
 						callersByHiddenByVariant[Int(callee)][label, default: [:]][isHidden, default: []].insert(variant)
-						if !(!(callersByHiddenByVariant[Int(callee)][label]?[!isHidden] ?? []).contains(where: { $0 != variant && world.scope(of: world.declaration(of: $0)).instantiable.concreteInstantiable == callerType })) {
-							() // probe: refusal onlyIfAvailableAnsweredApart lifted
+						guard !(callersByHiddenByVariant[Int(callee)][label]?[!isHidden] ?? []).contains(where: { $0 != variant && world.scope(of: world.declaration(of: $0)).instantiable.concreteInstantiable == callerType }) else {
+							throw .onlyIfAvailableAnsweredApart
 						}
 					}
 				}
@@ -358,8 +358,8 @@ struct OnlyIfAvailableAnswers: Sendable {
 						// callers are of two types). A declaration a later sibling hides the layout passes `nil` for
 						// (`hidesDeclarationsAboveLaterOnes`). Unless the function, or the caller's function it is called in, takes
 						// each such label from its calls as a parameter, the world is refused.
-						if !(labelsSeenHiddenAtOneCall.allSatisfy { Self.takesAsParameter($0, callee, in: world) || Self.takesAsParameter($0, variant, in: world) }) {
-							() // probe: refusal onlyIfAvailableAnsweredApart lifted
+						guard labelsSeenHiddenAtOneCall.allSatisfy({ Self.takesAsParameter($0, callee, in: world) || Self.takesAsParameter($0, variant, in: world) }) else {
+							throw .onlyIfAvailableAnsweredApart
 						}
 					}
 					// A rename only if available is bound where its scope is built, to the declaration or to `nil`, by one
