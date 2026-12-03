@@ -304,6 +304,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.holdingWorldFacts: Unit(of: .world, asserting: .noInteraction),
 		// One construction per scope and construction of each world, never one per place a configuration walk enters.
 		.makingMockConstruction: Unit(of: .world, asserting: .noInteraction),
+		// At most sixteen entries per declaration of each world, never one per path to a place.
+		.enteringMockConfigurationPlaces: Unit(of: .world, asserting: .noInteraction),
 		// Provisional, until the growth fuzzer confirms it: a fold's columns and its space are the IDs one world touches.
 		.sizingWorldFoldColumns: Unit(of: .world, asserting: .noInteraction),
 		.hashingWorldValues: Unit(of: .world, asserting: .noInteraction),

@@ -634,6 +634,18 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 		])
 	}
 
+	@Test
+	mutating func mock_entersEachConfigurationPlaceOnBoundedEntries_whenEveryScreenBuildsEveryScreenOfNextLayer() async throws {
+		// A mocked root builds three screens, each of which builds every screen of the next layer through an instantiator, so
+		// the root's world holds a path to a screen of layer i for each of 3^(i + 1) choices. The configuration walk enters a
+		// place again only on a new entry (`NodeRecords.mockConfigurationItems(in:frontier:handWrittenMockDefaultParameters:)`),
+		// at most sixteen per declaration, where it entered one per path, over a thousand at six layers.
+		for layerCount in [3, 6] {
+			let declarationCount = 3 * layerCount + 2
+			#expect(try await configurationWalkWork(layerCount: layerCount) <= 16 * declarationCount)
+		}
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -884,4 +896,29 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 	    public init() {}
 	}
 	"""], dependencies: ["Contracts"])
+
+	/// The places the configuration walk of a mocked root enters, whose three screens each build every screen of the next
+	/// of `layerCount` layers through an instantiator, the last layer's building a gadget.
+	private mutating func configurationWalkWork(layerCount: Int) async throws -> Int {
+		var fixture = [seamFixtureType(named: "Root", isRoot: true, declarations: (0..<3).map { "@Instantiated let screen0x\($0)Builder: Instantiator<Screen0x\($0)>" })
+			.replacingOccurrences(of: "@Instantiable(isRoot: true)", with: "@Instantiable(isRoot: true, generateMock: true)")]
+		for layer in 0..<layerCount {
+			for screen in 0..<3 {
+				fixture.append(seamFixtureType(named: "Screen\(layer)x\(screen)", isFinalClass: true, declarations: layer + 1 < layerCount
+						? (0..<3).map { "@Instantiated let screen\(layer + 1)x\($0)Builder: Instantiator<Screen\(layer + 1)x\($0)>" }
+						: ["@Instantiated let gadget: Gadget"]))
+			}
+		}
+		fixture.append(seamFixtureType(named: "Gadget", declarations: []))
+		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [fixture] in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+		}
+		continuation.finish()
+		var enteredPlaces = 0
+		for await work in stream where work.step == .enteringMockConfigurationPlaces {
+			enteredPlaces += work.elementCount
+		}
+		return enteredPlaces
+	}
 }

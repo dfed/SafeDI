@@ -865,12 +865,13 @@ extension DependencyTreeGenerator {
 	}
 
 	/// How `clean`, the lowering of a root's clean world, differs from `whole`, the lowering of its world built whole, or
-	/// `nil` where they are equal (code and configuration records), starting with `mockedType`.
+	/// `nil` where they are equal (code and the first configuration record of each construction), starting with `mockedType`.
 	private static func difference(ofCleanLowering clean: MockLowering.Result, from whole: MockLowering.Result?, of mockedType: String) -> String? {
 		guard let whole else { return "\(mockedType): laid out from its clean world, but its world built whole is refused" }
-		// Code and configuration records only: what the module declares once of the places entered is read from the root's
-		// lowering, never from the oracle's.
-		return clean.code == whole.code && clean.configurations == whole.configurations ? nil : "\(mockedType): its clean world lays out otherwise than its world built whole, \(clean.configurations == whole.configurations ? "configurations alike" : "configurations apart"):\n\(clean.code)\nagainst\n\(whole.code)"
+		// Code and the configuration records every reader takes: what the module declares once of the places entered is read
+		// from the root's lowering, never from the oracle's.
+		let configurationsAlike = MockWorldsSharing.firstRecordOfEachConstruction(in: [clean.configurations]) == MockWorldsSharing.firstRecordOfEachConstruction(in: [whole.configurations])
+		return clean.code == whole.code && configurationsAlike ? nil : "\(mockedType): its clean world lays out otherwise than its world built whole, \(configurationsAlike ? "configurations alike" : "configurations apart"):\n\(clean.code)\nagainst\n\(whole.code)"
 	}
 }
 

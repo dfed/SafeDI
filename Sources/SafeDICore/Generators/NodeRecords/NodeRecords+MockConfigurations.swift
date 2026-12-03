@@ -79,6 +79,15 @@ extension NodeRecords {
 		var configuredAncestorTypes = Set<String>()
 		var isBeneathRepeatedAncestor = false
 		var walkOrder = 0
+		// Without a frontier, the walk enters a place again only where the place's entry differs: its declaration, the pair
+		// it is built with, whether a cycle edge left out lies above it, and whether it lies beneath a repeated ancestor. A
+		// place entered again on the same entry makes the records of its first entry again, later in the walk's order, and
+		// every reader of the records takes the first record of a type, or of a type and its construction, in that order
+		// (`MockLowering.configurationCode`, `recordsReadingConfiguration`, `configurationsBuiltTwoWays`,
+		// `configurationsBeneathRepeatedAncestors`), so the walk enters at most sixteen places per declaration, where it
+		// entered one per path to each place. A frontier's walk
+		// enters every place, since its rows count the places their subtrees enter in walk order.
+		var enteredEntries = Set<MockConfigurationEntry>()
 		var stack = [MockConfigurationFrame(variant: world.rootVariant, parentConcreteType: nil, requiresSendable: false, childrenAreBuiltForActorArgument: Self.childrenAreBuiltForActorArgument(of: world.rootDeclaration, isBuiltForActorArgument: false, in: world), isReachable: true, insertedType: nil, wasBeneathRepeatedAncestor: false, recordsConfiguration: false, walkOrder: -1)]
 		while let top = stack.last {
 			let entries = bodyEntries[Int(top.variant)]
@@ -101,13 +110,17 @@ extension NodeRecords {
 					walkOrder += frontier.enteredCountByRow[Int(row)]
 					continue
 				}
-				let repeatsAncestor = !configuredAncestorTypes.insert(concreteType).inserted
+				let isReachable = top.isReachable && !isLeftOut(childDeclaration, beneath: ownConcreteType)
+				let repeatsAncestor = configuredAncestorTypes.contains(concreteType)
+				guard frontier != nil || enteredEntries.insert(MockConfigurationEntry(declaration: childDeclaration, requiresSendable: requiresSendable, childrenAreBuiltForActorArgument: childrenAreBuiltForActorArgument, isReachable: isReachable, isBeneathRepeatedAncestor: isBeneathRepeatedAncestor || repeatsAncestor)).inserted else { continue }
+				GenerationWork.record(1, by: .enteringMockConfigurationPlaces)
+				configuredAncestorTypes.insert(concreteType)
 				stack.append(MockConfigurationFrame(
 					variant: child,
 					parentConcreteType: ownConcreteType,
 					requiresSendable: requiresSendable,
 					childrenAreBuiltForActorArgument: childrenAreBuiltForActorArgument,
-					isReachable: top.isReachable && !isLeftOut(childDeclaration, beneath: ownConcreteType),
+					isReachable: isReachable,
 					insertedType: repeatsAncestor ? nil : concreteType,
 					wasBeneathRepeatedAncestor: isBeneathRepeatedAncestor,
 					recordsConfiguration: !repeatsAncestor && !isBeneathRepeatedAncestor,
@@ -285,6 +298,17 @@ extension NodeRecords {
 			isBeneathCycleEdge: isBeneathCycleEdge,
 			walkOrder: walkOrder,
 		)
+	}
+
+	/// How the walk of `mockConfigurationRecords(in:handWrittenMockDefaultParameters:)` enters a place: what the records of
+	/// the place's subtree are made from, beside the configured types above it, which a place entered again on the same
+	/// entry has already recorded earlier in the walk's order.
+	private struct MockConfigurationEntry: Hashable {
+		let declaration: DeclarationID
+		let requiresSendable: Bool
+		let childrenAreBuiltForActorArgument: Bool
+		let isReachable: Bool
+		let isBeneathRepeatedAncestor: Bool
 	}
 
 	/// A configured node the walk of `mockConfigurationRecords(in:handWrittenMockDefaultParameters:)` is in.

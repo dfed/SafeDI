@@ -409,6 +409,11 @@ public struct GenerationWork: Sendable {
 		/// (`MockConfigurationFieldArgumentColumn.mockConstruction(of:)`). Each configured place a configuration walk entered
 		/// made it twice, so a world whose cycles unroll into many places made it once per place.
 		case makingMockConstruction
+		/// Entering a place in the walk of a mock world's configuration records
+		/// (`NodeRecords.mockConfigurationItems(in:frontier:handWrittenMockDefaultParameters:)`): at most once per declaration
+		/// and entry of each world without a frontier. The walk entered every path to a place, so a world whose cycles unroll
+		/// into layers of linked screens entered a number of places that grew with the paths through the layers.
+		case enteringMockConfigurationPlaces
 		/// Sizing the bit-set folds of a world's graph whose columns are the module's read or label IDs (`TypeFactsGraph.readColumns`,
 		/// `ReadsBeneathFills`): the columns of each such fold, and the entries of the column space that numbers the module's
 		/// IDs the world touches, once per world. A fold whose columns spanned the module's IDs set aside a word per 64 of them

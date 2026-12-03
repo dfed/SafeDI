@@ -168,8 +168,10 @@ extension MockWorldsSharing {
 	/// worlds built whole, each line starting with the mocked type, filling `configurations` as the clean worlds' walks ask
 	/// it, in the order of `worlds`. For each clean world, its surface expanded whole, once per path as the tree builds it
 	/// (an expansion as large as the tree, made only here), against the records and the root's overrides of the world built
-	/// whole (`NodeRecords.mockRootSurface(in:handWrittenMockDefaultParameters:)`), record by record as text; then, over every
-	/// world, the first record of each concrete type and construction in root order, which every reader of the records
+	/// whole (`NodeRecords.mockRootSurface(in:handWrittenMockDefaultParameters:)`), the first record of each concrete type
+	/// and construction as text, since the walk of a world built whole enters a place again only on a new entry
+	/// (`NodeRecords.mockConfigurationItems(in:frontier:handWrittenMockDefaultParameters:)`) and so leaves out the records a
+	/// path repeats, which no reader takes; then, over every world, the first record of each concrete type and construction in root order, which every reader of the records
 	/// takes (`MockWorldsConfigurationRecords.configurationRecordsInRootOrder(of:)`), against the same of the worlds built
 	/// whole, a world built whole giving its own records to both.
 	private func configurationDifferences(
@@ -198,10 +200,9 @@ extension MockWorldsSharing {
 			itemsByWorld.append(surface.items)
 			var expandedOnThisPath = [Bool](repeating: false, count: configurations.entries.count)
 			let expanded = configurations.records(expanding: surface.items, expanded: &expandedOnThisPath, skipsExpanded: false)
-			differences += Self.difference(if: expanded.count != wholeRecords.count, "\(name): \(expanded.count) configuration records, the world built whole’s \(wholeRecords.count)")
-			for (position, (clean, whole)) in zip(expanded, wholeRecords).enumerated() {
-				differences += Self.difference(if: "\(clean)" != "\(whole)", "\(name): configuration record \(position) is \(clean), built whole \(whole)")
-			}
+			let cleanFirstRecords = Self.firstRecordOfEachConstruction(in: [expanded])
+			let wholeWorldFirstRecords = Self.firstRecordOfEachConstruction(in: [wholeRecords])
+			differences += Self.difference(if: cleanFirstRecords != wholeWorldFirstRecords, "\(name): the first configuration record of each construction is \(cleanFirstRecords), built whole \(wholeWorldFirstRecords)")
 			let wholeOverridesFields = wholeSurface?.overridesFields.map { "\($0)" } ?? []
 			differences += Self.difference(if: surface.overridesFields.map { "\($0)" } != wholeOverridesFields, "\(name): the root’s overrides are \(surface.overridesFields), built whole \(wholeOverridesFields)")
 		}
@@ -211,9 +212,11 @@ extension MockWorldsSharing {
 		return differences
 	}
 
-	/// The first record of each concrete type and construction across `recordsByRoot`,
-	/// in root order and then each root's order, as text.
-	private static func firstRecordOfEachConstruction(in recordsByRoot: [[MockLowering.ConfigurationRecord]]) -> [String] {
+	/// The first record of each concrete type and construction across `recordsByRoot`, in root order and then each root's
+	/// order, as text: what every reader of configuration records takes, which the oracles compare rather than every record,
+	/// since a walk of a world built whole leaves out the records a path repeats
+	/// (`NodeRecords.mockConfigurationItems(in:frontier:handWrittenMockDefaultParameters:)`).
+	static func firstRecordOfEachConstruction(in recordsByRoot: [[MockLowering.ConfigurationRecord]]) -> [String] {
 		struct Construction: Hashable {
 			let concreteType: TypeDescription
 			let usesMockInitializer: Bool
