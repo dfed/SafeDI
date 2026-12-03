@@ -79,7 +79,7 @@ extension NodeRecords {
 		var configuredAncestorTypes = Set<String>()
 		var isBeneathRepeatedAncestor = false
 		var walkOrder = 0
-		// Without a frontier, the walk enters a place again only where the place's entry differs: its declaration, the pair
+		// The walk enters a place again only where the place's entry differs: its declaration, the pair
 		// it is built with, whether a cycle edge left out lies above it, and whether it lies beneath a repeated ancestor, at
 		// most sixteen entries per declaration where it entered one per path to each place. The entry leaves out the
 		// configured types above the place, so a place skipped on a second path could make records its first entry did not,
@@ -90,8 +90,17 @@ extension NodeRecords {
 		// node's own scope, its key and the property its parent's type declares, all of which t fixes. Every reader of the records takes the first record of a
 		// type, or of a type and its construction, in the walk's order (`MockLowering.configurationCode`,
 		// `recordsReadingConfiguration`, `configurationsBuiltTwoWays`, `configurationsBeneathRepeatedAncestors`), so the
-		// code is unchanged. A frontier's walk enters every place, since its rows count the places their subtrees enter in
-		// walk order.
+		// code is unchanged. Beside a frontier the walk keys its places the same way, which is exact for three reasons. A
+		// frontier variant is recorded before the key is read, so each path still records its row and pair, and a place
+		// skipped is never above a frontier variant whose pair its first entry did not record, since the entry fixes the
+		// pair the place is built with. A row's records are made by the module's walk of the rows
+		// (`MockWorldsConfigurationRecords.entry(ofRow:reachedWith:handWrittenMockDefaultParameters:)`), once for every world
+		// that reaches the row, which never reads this walk's entries. And the walk records a row without descending into
+		// it, so no place of a row enters this walk's entries, and no place outside the rows is skipped as one a row
+		// entered. A
+		// row's walk order advances by every place its subtree enters (`MockWorldsConfigurationRecords.enteredCountByRow`)
+		// while the walk's own advances only by the places it enters, so walk order still rises in the walk's order, which
+		// is all its readers compare.
 		var enteredEntries = Set<MockConfigurationEntry>()
 		var stack = [MockConfigurationFrame(variant: world.rootVariant, parentConcreteType: nil, requiresSendable: false, childrenAreBuiltForActorArgument: Self.childrenAreBuiltForActorArgument(of: world.rootDeclaration, isBuiltForActorArgument: false, in: world), isReachable: true, insertedType: nil, wasBeneathRepeatedAncestor: false, recordsConfiguration: false, walkOrder: -1)]
 		while let top = stack.last {
@@ -117,7 +126,7 @@ extension NodeRecords {
 				}
 				let isReachable = top.isReachable && !isLeftOut(childDeclaration, beneath: ownConcreteType)
 				let repeatsAncestor = configuredAncestorTypes.contains(concreteType)
-				guard frontier != nil || enteredEntries.insert(MockConfigurationEntry(declaration: childDeclaration, requiresSendable: requiresSendable, childrenAreBuiltForActorArgument: childrenAreBuiltForActorArgument, isReachable: isReachable, isBeneathRepeatedAncestor: isBeneathRepeatedAncestor || repeatsAncestor)).inserted else { continue }
+				guard enteredEntries.insert(MockConfigurationEntry(declaration: childDeclaration, requiresSendable: requiresSendable, childrenAreBuiltForActorArgument: childrenAreBuiltForActorArgument, isReachable: isReachable, isBeneathRepeatedAncestor: isBeneathRepeatedAncestor || repeatsAncestor)).inserted else { continue }
 				GenerationWork.record(1, by: .enteringMockConfigurationPlaces)
 				configuredAncestorTypes.insert(concreteType)
 				stack.append(MockConfigurationFrame(

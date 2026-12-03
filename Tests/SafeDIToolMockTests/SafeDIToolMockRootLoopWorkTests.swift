@@ -649,6 +649,20 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 		}
 	}
 
+	@Test
+	mutating func mock_entersEachConfigurationPlaceOnBoundedEntriesBesideFrontiers_whenScreensOfEachLayerBuildEachOther() async throws {
+		// Each screen has a generated mock and builds the other two screens of its layer and its twin in the next layer, so
+		// every world is on a cycle, and paths through the cycles multiply with the layers; each screen also instantiates a
+		// gadget, which the worlds share, so each world's walk is beside a frontier. The configuration walk enters a place
+		// again only on a new entry there too (`NodeRecords.mockConfigurationItems(in:frontier:handWrittenMockDefaultParameters:)`),
+		// at most sixteen per declaration in each world.
+		for layerCount in [2, 4] {
+			let declarationCount = 3 * layerCount + 2
+			let worldCount = 3 * layerCount + 1
+			#expect(try await frontierConfigurationWalkWork(layerCount: layerCount) <= 16 * declarationCount * worldCount)
+		}
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -902,6 +916,37 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 
 	/// The places the configuration walk of a mocked root enters, whose three screens each build every screen of the next
 	/// of `layerCount` layers through an instantiator, the last layer's building a gadget.
+	/// The places the configuration walks enter in a module of `layerCount` layers of three screens with generated mocks,
+	/// each building the other two screens of its layer, its twin in the next layer, and a gadget the worlds share, with
+	/// the mock worlds shared, so that each world's walk is beside a frontier.
+	private mutating func frontierConfigurationWalkWork(layerCount: Int) async throws -> Int {
+		var fixture = [seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let screen0x0Builder: Instantiator<Screen0x0>"])
+			.replacingOccurrences(of: "@Instantiable(isRoot: true)", with: "@Instantiable(isRoot: true, generateMock: true)")]
+		for layer in 0..<layerCount {
+			for screen in 0..<3 {
+				let builders = (0..<3).filter { $0 != screen }.map { "@Instantiated let screen\(layer)x\($0)Builder: Instantiator<Screen\(layer)x\($0)>" }
+					+ (layer + 1 < layerCount ? ["@Instantiated let screen\(layer + 1)x\(screen)Builder: Instantiator<Screen\(layer + 1)x\(screen)>"] : [])
+				fixture.append(seamFixtureType(named: "Screen\(layer)x\(screen)", isFinalClass: true, declarations: ["@Instantiated let gadget: Gadget"] + builders)
+					.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: true)\n"))
+			}
+		}
+		fixture.append(seamFixtureType(named: "Gadget", declarations: []))
+		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		_ = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) { [fixture] in
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+				try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+				}
+			}
+		}
+		continuation.finish()
+		var enteredPlaces = 0
+		for await work in stream where work.step == .enteringMockConfigurationPlaces {
+			enteredPlaces += work.elementCount
+		}
+		return enteredPlaces
+	}
+
 	private mutating func configurationWalkWork(layerCount: Int) async throws -> Int {
 		var fixture = [seamFixtureType(named: "Root", isRoot: true, declarations: (0..<3).map { "@Instantiated let screen0x\($0)Builder: Instantiator<Screen0x\($0)>" })
 			.replacingOccurrences(of: "@Instantiable(isRoot: true)", with: "@Instantiable(isRoot: true, generateMock: true)")]

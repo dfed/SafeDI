@@ -626,6 +626,84 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_takesFirstRecordOfEachConstructionAsWholeWorldDoes_whenTypeIsInRowAndBeneathCycleOfWalkBesideIt() async throws {
+		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable
+					public final class Gadget: Instantiable {
+					    public init() {}
+					}
+					""",
+					"""
+					@Instantiable
+					public final class Panel: Instantiable {
+					    public init(gadget: Gadget) {
+					        self.gadget = gadget
+					    }
+
+					    @Instantiated let gadget: Gadget
+					}
+					""",
+					"""
+					@Instantiable
+					public final class LoopA: Instantiable {
+					    public init(gadget: Gadget, loopBBuilder: Instantiator<LoopB>) {
+					        self.gadget = gadget
+					        self.loopBBuilder = loopBBuilder
+					    }
+
+					    @Instantiated let gadget: Gadget
+					    @Instantiated let loopBBuilder: Instantiator<LoopB>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class LoopB: Instantiable {
+					    public init(loopABuilder: Instantiator<LoopA>) {
+					        self.loopABuilder = loopABuilder
+					    }
+
+					    @Instantiated let loopABuilder: Instantiator<LoopA>
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public final class Screen: Instantiable {
+					    public init(panel: Panel) {
+					        self.panel = panel
+					    }
+
+					    @Instantiated let panel: Panel
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public final class Home: Instantiable {
+					    public init(panel: Panel, loopABuilder: Instantiator<LoopA>) {
+					        self.panel = panel
+					        self.loopABuilder = loopABuilder
+					    }
+
+					    @Instantiated let panel: Panel
+					    @Instantiated let loopABuilder: Instantiator<LoopA>
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// `panel` is a row of both worlds, and `Gadget` beneath it. Home's world also builds a `Gadget` beneath the cycle of
+		// `LoopA` and `LoopB`, which no world shares, so Home's walk, which enters each place once for each entry beside its
+		// frontier, records a `Gadget` of its own after the row's: the first record of each construction is the one the
+		// world built whole takes first.
+		#expect(report.differences == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_bindsOverridesLocalBeforeSendableFunctionInRow_whenOneRootBuildsSharedSubtreeALevelDeeper() async throws {
 		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
