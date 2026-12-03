@@ -9,7 +9,8 @@
 			"Bash(gh api \"repos/*/*/actions/runs/*/artifacts*)",
 			"Bash(gh api repos/*/*/actions/artifacts/*/zip*)",
 			"Bash(gh api repos/*/*/actions/jobs/*/logs*)",
-			"Bash(gh run download *)"
+			"Bash(gh run download *)",
+			"Bash(gh run cancel *)"
 		],
 		"deny": [
 			"Bash(git push * main)",
