@@ -2141,7 +2141,8 @@ extension DependencyTreeGenerator {
 		recordFacts.tables = passTables
 		var inputs = TypeFactsGraph.SeedInputs()
 		let walk = TypeFactsWalk(root: constructionScope, recordFacts: &recordFacts)
-		let graph = TypeFactsGraph(walk: walk, forMockGeneration: false, mockRootNames: MockRootNames(), seeds: nil, rootDeclarations: [], recordFacts: &recordFacts, seedInputs: &inputs)
+		// The signature reads no outcome, and the layout answers a held world again, making its own: none are made here.
+		let graph = TypeFactsGraph(walk: walk, forMockGeneration: false, mockRootNames: MockRootNames(), seeds: nil, rootDeclarations: [], makesOutcomes: false, recordFacts: &recordFacts, seedInputs: &inputs)
 		let heldWorld = holdsWorld ? HeldSeamRootWorld(world: graph, inputs: inputs, walk: walk, constructionScope: constructionScope, rootScope: rootScope) : nil
 		let reads = SeamTreeReads(facts: graph, instantiables: instantiables, workObserver: GenerationWork.observer)
 		let factsView = SeamFactsView(ofSeamWorld: graph)

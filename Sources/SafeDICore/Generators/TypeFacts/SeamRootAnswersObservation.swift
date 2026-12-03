@@ -33,8 +33,13 @@ public enum SeamRootAnswersObservation {
 		let differences = GenerationWork.$observer.withValue(nil) {
 			var recordFacts = TypeFactsRecordFacts.ByRecord()
 			var inputs = TypeFactsGraph.SeedInputs()
-			let unanswered = TypeFactsGraph(walk: walk, forMockGeneration: false, mockRootNames: MockRootNames(), seeds: nil, rootDeclarations: [], recordFacts: &recordFacts, seedInputs: &inputs)
-			return world.answerColumnDifferences(from: unanswered.answering(rootDeclarations: rootDeclarations, inputs: inputs))
+			// Built as the signature pass builds it, making no outcomes, whose outcomes made when read are compared with
+			// those of the world built from the same walk making them.
+			let unanswered = TypeFactsGraph(walk: walk, forMockGeneration: false, mockRootNames: MockRootNames(), seeds: nil, rootDeclarations: [], makesOutcomes: false, recordFacts: &recordFacts, seedInputs: &inputs)
+			var madeRecordFacts = TypeFactsRecordFacts.ByRecord()
+			var madeInputs = TypeFactsGraph.SeedInputs()
+			let made = TypeFactsGraph(walk: walk, forMockGeneration: false, mockRootNames: MockRootNames(), seeds: nil, rootDeclarations: [], recordFacts: &madeRecordFacts, seedInputs: &madeInputs)
+			return unanswered.outcomeDifferences(from: made) + world.answerColumnDifferences(from: unanswered.answering(rootDeclarations: rootDeclarations, inputs: inputs))
 		}
 		observer(SeamRootAnswersComparison(seamType: seamType.asSource, differences: differences))
 	}
