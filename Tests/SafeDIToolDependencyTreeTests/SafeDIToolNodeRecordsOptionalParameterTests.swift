@@ -312,6 +312,19 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 		#expect(outcome.approvedEntries == [])
 	}
 
+	@Test(arguments: [
+		"root.b.viewModel: arguments of an optional parameter is [] in the tree, [] by node records",
+		"root.b.sheetBuilder: arguments of an optional parameter is [] in the tree, [] by node records",
+	])
+	func outcome_failsRootsDifferences_whenEveryDifferenceIsAnOptionalParametersAndItsTextsDiffer(difference: String) {
+		// The call that should pass `nil` passes the binding instead, so the texts differ: no difference is approved.
+		var report = NodeRecordsReport(root: "Root", refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: [difference], recordCount: 2, treePlaceCount: 2, treeForcers: [])
+		report.comparedTexts = NodeRecordsComparedTexts(tree: "Sheet(__safeDI_panel: nil)", nodeRecords: "Sheet(__safeDI_panel: panel)")
+		let outcome = NodeRecordsChecks.outcome(of: report)
+		#expect(outcome.differences == report.differences)
+		#expect(outcome.approvedEntries == [])
+	}
+
 	/// What the records read where the tree reads `nil` of `mark`, with whether the comparison names the difference an
 	/// optional parameter's.
 	enum RecordsArguments: CaseIterable {
