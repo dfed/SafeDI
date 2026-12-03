@@ -187,7 +187,17 @@ extension TypeKeyLayout {
 					case let .enclosing(target):
 						statement = .closer(closer, target: target)
 						recordCloser(closer, at: (body: body, index: position), closing: target)
-					case let .statement(declaringBody, index, _):
+					case let .statement(_, _, call, isInPlaceCall: true):
+						// A member of a loop of builders that a seam call written where its place is makes again calls the call's
+						// function, which takes nothing a closer passes: the closer is the wrapper of the function, as the tree writes it.
+						guard closer.forwardedProperties.isEmpty, closer.cycleArguments.isEmpty, closer.passedArguments.isEmpty, closer.rebindsRenameAs == nil else { return false }
+						statement = .alias(AliasPlaceRecord(
+							property: closer.property,
+							fulfillingProperty: nil,
+							text: ScopeGenerator.instantiatorDeclaration(of: closer.property, isExtension: closer.isExtension, isErased: closer.isErased && !call.returnsPropertyType, handing: call.functionName, forwardedArguments: ""),
+							reads: [],
+						))
+					case let .statement(declaringBody, index, _, isInPlaceCall: false):
 						if index < bodies[declaringBody].statements.count {
 							guard case let .built(target) = bodies[declaringBody].statements[index] else { return false }
 							statement = .closer(closer, target: target)
@@ -301,7 +311,11 @@ extension TypeKeyLayout {
 				guard !built.declaresOnlyItsFunction else { continue }
 			case let .alias(alias):
 				// A function a place written as text declares, its `AliasPlaceRecord.function` included, is no closer's: no call that
-				// closes a cycle calls a `_received` function.
+				// closes a cycle calls a `_received` function. The function of a call written where its place is is a member of a
+				// loop of builders' that the call makes again (`InPlaceCall`), which the member's rebinding calls.
+				if let call = alias.call, functions[call.record.functionName] == nil {
+					functions[call.record.functionName] = .inPlaceCall(index: first + offset, record: call.record)
+				}
 				for name in alias.declaredFunctionNames where functions[name] == nil {
 					functions[name] = .text
 				}
@@ -324,6 +338,8 @@ extension TypeKeyLayout {
 	/// written as text declares, which no closer's function resolves to.
 	enum DeclaredFunction: Sendable {
 		case statement(index: Int, record: BuiltPlaceRecord)
+		/// The function of a call written where its place is (`InPlaceCall`), whose record is `record`.
+		case inPlaceCall(index: Int, record: BuiltPlaceRecord)
 		case text
 	}
 
@@ -331,7 +347,8 @@ extension TypeKeyLayout {
 	/// body declares, at its position in that body, which the walk may not have reached yet.
 	enum ResolvedFunction {
 		case enclosing(Int)
-		case statement(body: Int, index: Int, record: BuiltPlaceRecord)
+		/// A function a statement declares: a place's, or a call's written where its place is (`InPlaceCall`).
+		case statement(body: Int, index: Int, record: BuiltPlaceRecord, isInPlaceCall: Bool)
 	}
 
 	/// What `function`, which a place written as text declares, looks up outside itself: what the call it returns reads
@@ -367,7 +384,9 @@ extension TypeKeyLayout {
 		while let body = next {
 			switch declaredFunctionsByBody[body]?[name] {
 			case let .statement(index, record):
-				return .statement(body: body, index: index, record: record)
+				return .statement(body: body, index: index, record: record, isInPlaceCall: false)
+			case let .inPlaceCall(index, record):
+				return .statement(body: body, index: index, record: record, isInPlaceCall: true)
 			case .text:
 				return nil
 			case nil:
@@ -421,7 +440,7 @@ extension TypeKeyLayout {
 				labels.formUnion(bodies[target].domainLabels)
 				resolutions.append(-1)
 				keysByKind = false
-			case let .statement(declaringBody, index, record):
+			case let .statement(declaringBody, index, record, _):
 				if let position = positionByStatement[[declaringBody, index]] {
 					resolutions.append(position)
 					continue
