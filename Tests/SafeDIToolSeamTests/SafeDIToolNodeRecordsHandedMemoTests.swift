@@ -195,6 +195,51 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutAFillWhoseCaseCarriesASendableMemo_whenTheSeamDefersTheValueForASendableFunction() async throws {
+		// `Inner` builds `Reader` in a `SendableInstantiator`, so it defers `token` as a `@Sendable` closure: the case of the
+		// place `serviceBuilder` carries that `SendableLazilyInstantiated`, and `ServiceImpl`, built in plain code, reads its
+		// instance.
+		let (output, reports) = try await Self.layingOutRoots(Self.sendableTokenModules, filesToDelete: &filesToDelete)
+		#expect(output.modules["Other"]?.generatedFiles == ["Other.swift": generatedFileHeader + """
+		#if canImport(Core)
+		import Core
+		#endif
+		#if canImport(Feature)
+		import Feature
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_serviceImpl_ServiceBuilder_Inner_serviceBuilder(token: SendableLazilyInstantiated<Token>) -> ErasedInstantiator<(), any Service>.Builder {
+		            func __safeDI_serviceBuilder() -> ServiceImpl {
+		                ServiceImpl(token: token.instance)
+		            }
+		            return { _ in __safeDI_serviceBuilder() }
+		        }
+		        func __safeDI_serviceImpl_ServiceBuilder_Outer() -> Outer.__safeDI_ServiceImpl_ServiceCarrier<any Service> {
+		            .init(inner: __safeDI_serviceImpl_ServiceBuilder_Inner())
+		        }
+		        func __safeDI_serviceImpl_ServiceBuilder_Inner() -> Inner.__safeDI_ServiceImpl_ServiceCarrier<any Service> {
+		            .init(serviceBuilder: { values_token, values_reader in __safeDI_serviceImpl_ServiceBuilder_Inner_serviceBuilder(token: values_token) })
+		        }
+		        let token = Token()
+		        func __safeDI_outer() -> Outer {
+		            _ = Outer.__safeDI_Outer_006526674BF107E7.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Outer(__safeDI_token: token, __safeDI_serviceImpl_ServiceBuilder: __safeDI_serviceImpl_ServiceBuilder_Outer())
+		        }
+		        let outer: Outer = __safeDI_outer()
+		        self.init(token: token, outer: outer)
+		    }
+		}
+		"""])
+		Self.expectLaidOut(reports, root: "Root")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_keepsTheTree_whenAFillHandedAMemoReadsTheCallersSendableWrapper() async throws {
 		// `ThingImpl` receives `chainToken` as a `SendableLazilyInstantiated`, which the fill reads from `TopRoot`'s scope
 		// beside the plain memo `Seam` hands it.
@@ -264,6 +309,42 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		#expect(workPerCall.allSatisfy { $0 <= workPerCall[0] * 1.1 }, "work per call at 10, 20 and 40 calls: \(workPerCall)")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_findsCallersRoutesAndFirstVariantsInWorkLinearInTheSeamCalls_whenRootMakesManyFilledCalls() async throws {
+		// `Root` makes n calls of the seam `S`, each filling its place `api`. A world maps its variants to their callers,
+		// counts the routes to its declarations and finds each declaration's first variant once for all of its filled calls,
+		// so each step's work per call stays the same from 10 calls to 20 and 40. Made for each call, each grew with the
+		// calls times the variants.
+		let steps: [GenerationWork.Step] = [.findingCallersOfVariants, .countingRoutesOfDeclarations, .findingFirstVariantsOfDeclarations]
+		var workPerCallByStep = [GenerationWork.Step: [Double]]()
+		for callCount in [10, 20, 40] {
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			var filesMade = [URL]()
+			_ = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+				try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
+					try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+						try await executeSafeDIToolMultiModuleTest(modules: Self.modulesOfRootMakingFilledCalls(count: callCount), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade)
+					}
+				}
+			}
+			filesToDelete += filesMade
+			continuation.finish()
+			var workByStep = [GenerationWork.Step: Int]()
+			for await counted in stream where steps.contains(counted.step) {
+				workByStep[counted.step, default: 0] += counted.elementCount
+			}
+			for step in steps {
+				workPerCallByStep[step, default: []].append(Double(workByStep[step, default: 0]) / Double(callCount))
+			}
+		}
+		for step in steps {
+			let workPerCall = workPerCallByStep[step, default: []]
+			#expect(workPerCall.count == 3 && workPerCall.allSatisfy { $0 > 0 }, "\(step.rawValue): \(workPerCall)")
+			#expect(workPerCall.allSatisfy { $0 <= workPerCall[0] * 1.1 }, "\(step.rawValue) work per call at 10, 20 and 40 calls: \(workPerCall)")
+		}
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -283,6 +364,18 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		let rootReports = reports.filter { $0.root == root }
 		#expect(rootReports.map(\.refusal) == ["fillHandedSendableMemo"], sourceLocation: sourceLocation)
 		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [false], sourceLocation: sourceLocation)
+	}
+
+	/// `SafeDIToolSeamPassedUpDeferredFieldTests.tokenModules(isRequired: true)`, with `Inner` building `Reader` in a
+	/// `SendableInstantiator`, so that it defers `token` as a `@Sendable` closure.
+	private static var sendableTokenModules: [ModuleFixture] {
+		var modules = SafeDIToolSeamPassedUpDeferredFieldTests.tokenModules(isRequired: true)
+		let feature = modules[1]
+		modules[1] = ModuleFixture(name: feature.name, packageName: feature.packageName, swiftFileContent: [feature.swiftFileContent[0]
+				.replacingOccurrences(of: "public final class Reader: Instantiable {", with: "public final class Reader: Instantiable, Sendable {")
+				.replacingOccurrences(of: "public init(reader: Reader, serviceBuilder:", with: "public init(reader: SendableInstantiator<Reader>, serviceBuilder:")
+				.replacingOccurrences(of: "@Instantiated let reader: Reader", with: "@Instantiated let reader: SendableInstantiator<Reader>")], dependencies: feature.dependencies)
+		return modules
 	}
 
 	/// `S`, a seam of module `Feature` whose place `api` the calling module fills, and `Root`, of module `App`, which makes

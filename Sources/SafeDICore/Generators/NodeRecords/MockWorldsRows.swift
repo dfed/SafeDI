@@ -456,6 +456,8 @@ struct MockWorldsRows: Sendable {
 				// Only a seam's own root binds a rename from a deferred parameter's autoclosure, and no mock world is one.
 				autoclosureCallByLabel: [:],
 				hasConfigurationByDeclaration: nil,
+				// A row of the shared graph has no root, so no node in it starts an extraction (`startsSendableAutoclosureExtraction`).
+				sendableAutoclosureExtractionStartByDeclaration: nil,
 			)
 			let made = try maker.record(
 				of: variant,
