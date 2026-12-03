@@ -145,7 +145,10 @@ extension NodeRecords {
 			construction: handWrittenMock,
 			typeFunctionReturns: boundProperty?.typeDescription.asInstantiatedTypeSpelledAsDeclared,
 			boundProperty: boundProperty,
-			argumentsOfOtherValues: fieldArgumentsPassed,
+			// An argument without a default nothing names is passed the value of its own name (`argumentsPassedTheirOwnName(of:given:)`).
+			argumentsOfOtherValues: fieldArgumentsPassed + argumentsPassedTheirOwnName(of: mockConstructionFunction(of: declaration, in: world), given: instantiable.dependencies),
+			// An argument a dependency's label names without fulfilling it is passed that dependency, as the walk passes it.
+			argumentsPassedDependencyOfTheirLabel: argumentsPassedDependencyOfTheirLabel(of: mockConstructionFunction(of: declaration, in: world), given: instantiable.dependencies),
 			// A dependency `mock()` takes is read by the name it takes it under, and a wrapper `mock()` binds around a value it
 			// takes by the name it binds it under (`mockNamesReadApart(in:)`).
 			argumentNamesApart: uncoveredArgumentNames(of: declaration, in: world).merging(wrapperArgumentNames) { uncovered, _ in uncovered },
@@ -238,7 +241,23 @@ extension NodeRecords {
 			}
 			record.alternatives.insert(leftOut, at: 0)
 		}
-		guard let publicMock else { return record }
+		guard let publicMock else {
+			// An internal mock's node that passes a field to a `@Sendable` `@autoclosure` reads the locals its parent's body
+			// binds before its function, which captures them, and is handed nothing (`startsSendableAutoclosureExtraction(_:in:)`).
+			guard startsSendableAutoclosureExtraction(declaration, in: world), let locals = publicMockActorLocals(of: declaration, startedBy: declaration, in: world) else { return record }
+			record.passedArguments = []
+			for ((position, argument), field) in zip(fieldArguments, locals.fields) {
+				record.argumentValues[position] = publicMockSendableFieldValue(of: argument, readFrom: field.local, storesFieldsAsClosures: storesFieldsAsClosures)
+			}
+			record.alternatives = [ConstructionAlternative(
+				closure: .read(locals.builder.local),
+				bindingName: ReservedName.configurationBuilderPropertyName,
+				requiresAbsent: [],
+				use: .calledWithConstructionArguments,
+				resultWrapper: nil,
+			)]
+			return record
+		}
 		if let start = publicMockActorExtractionStart(of: declaration, in: world), let locals = publicMockActorLocals(of: declaration, startedBy: start, in: world) {
 			// A node built for an actor's argument reads the locals of its extraction (`NodeRecords+PublicMockActor.swift`),
 			// which its function captures, and is handed nothing.

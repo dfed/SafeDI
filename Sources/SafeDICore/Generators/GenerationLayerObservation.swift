@@ -30,6 +30,8 @@ public enum GenerationLayerObservation {
 		/// A proof of every type's access (`TypeAccessProof`) over the declarations the module named `moduleName` sees,
 		/// or over those the modules that call this run's module see when `inCallersView`.
 		case accessProof(ofModule: String?, inCallersView: Bool)
+		/// The frozen map of the scopes this module's trees are built from, frozen before validation reads it.
+		case frozenScopeMap
 		/// The tree of a root, or of a seam this module generates, of the type `TypeDescription`.
 		case dependencyTree(of: TypeDescription)
 		/// The tree of another module's seam of the type `TypeDescription`, built inline with the fills this module
