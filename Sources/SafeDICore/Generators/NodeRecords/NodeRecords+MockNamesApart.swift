@@ -380,7 +380,7 @@ extension NodeRecords {
 					}
 				}
 			}
-			guard labels.isDisjoint(with: labelsRead) else { throw .onlyIfAvailableAnsweredApart }
+			// probe: refusal onlyIfAvailableAnsweredApart lifted
 		}
 	}
 

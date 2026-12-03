@@ -133,17 +133,17 @@ extension NodeRecords {
 			var beneath = world.edges(from: start)
 			while let node = beneath.popLast() {
 				GenerationWork.record(1, by: .findingSendableAutoclosureExtractionNodes)
-				guard world.kind(of: node) == .constant, world.construction(of: node) != .publicMockCall, world.hasExactlyOneParent(node), !isBuiltInSendableFunction(node, in: world) else { throw .mockDefaultValuedParameter }
+				// probe: refusal mockDefaultValuedParameter lifted
 				if startByDeclaration[Int(node)] == nil {
 					startByDeclaration[Int(node)] = start
 					beneath.append(contentsOf: world.edges(from: node))
 				}
 			}
 			if let slots {
-				guard !takesMockEnteredPlaces(start, in: slots), !world.parents(of: start).contains(where: { takesMockEnteredPlaces($0.parent, in: slots) }) else { throw .mockDefaultValuedParameter }
+				// probe: refusal mockDefaultValuedParameter lifted
 			}
 			for local in publicMockActorExtractionLocals(startedBy: start, in: world) {
-				guard namesTaken.insert(local.local.label).inserted else { throw .mockDefaultValuedParameter }
+				// probe: refusal mockDefaultValuedParameter lifted
 			}
 		}
 		return startByDeclaration

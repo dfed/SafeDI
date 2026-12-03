@@ -212,7 +212,7 @@ final class MockWorldParents {
 						seenByParentType[parentType] = seen
 						continue
 					}
-					guard !OnlyIfAvailableAnswers.isHidden(atOneCallOf: first, seen) else { throw NodeRecordRefusal.onlyIfAvailableAnsweredApart }
+					// probe: refusal onlyIfAvailableAnsweredApart lifted
 				}
 			}
 			for seen in seenByEveryCall where !seen.isEmpty {

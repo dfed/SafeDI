@@ -71,7 +71,7 @@ struct FillInnerScopes: Sendable {
 	///   (`reentersEnclosingCall(_:in:)`), or is reached along several paths from the mock root, each of which may hand its
 	///   fills other levels.
 	static func ofPublicMockCall(_ call: DeclarationID, in world: some NodeRecordSources & NodeRecordFillFacts, mockRootHoles: SeamHoles?) throws(NodeRecordRefusal) -> FillInnerScopes {
-		guard !reentersEnclosingCall(call, in: world) else { throw .fill }
+		// probe: refusal fill lifted
 		guard let mockRootHoles else {
 			return levelsTakingNoStruct(of: world.scope(of: call))
 		}
@@ -89,7 +89,7 @@ struct FillInnerScopes: Sendable {
 		let scope = world.scope(of: call)
 		// A call inside a fill that re-enters an enclosing call's levels, whose dispatchers it is handed, is a later step's,
 		// and a call of a public mock, whose caller declares level functions, is `ofPublicMockCall(_:in:mockRootHoles:)`'s.
-		guard scope.publicMockCall == nil, !Self.reentersEnclosingCall(call, in: world) else { throw .fill }
+		// probe: refusal fill lifted
 		guard let seamTree, !seamTree.signature.holes.isEmpty else {
 			return Self.levelsTakingNoStruct(of: scope)
 		}

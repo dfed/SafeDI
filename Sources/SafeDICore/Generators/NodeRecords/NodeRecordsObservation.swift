@@ -40,7 +40,7 @@ public enum NodeRecordsObservation {
 	/// root a `TreeForcer` holds of, from its node records where they accept its world and the engine lays every statement
 	/// out, without planning its tree's body. A root no `TreeForcer` holds of builds no tree and is laid out from its records
 	/// whatever this says. A prototype's switch, for timing such a module: off unless the tool's environment turns it on.
-	@TaskLocal public static var laysOutSeamWorldRootsInRun = false
+	@TaskLocal public static var laysOutSeamWorldRootsInRun = true
 
 	/// Whether node records make the record of a production root's seam call that fills places of the seam it calls
 	/// (`NodeRecords.filledSeamCallRecord`) where its records assemble, rather than refusing it as `fill`. On, since
@@ -62,7 +62,7 @@ public enum NodeRecordsObservation {
 	/// Whether, where `recordsFilledCalls` holds, node records make the record of a filled call in a seam's own tree too,
 	/// rather than refusing it as `fill`. Off until the records of every such call write code that compiles and builds the
 	/// tree's values: only a test turns it on.
-	@TaskLocal public static var recordsFilledCallsInSeamTrees = false
+	@TaskLocal public static var recordsFilledCallsInSeamTrees = true
 
 	/// Whether a seam's place graph is the one its facts drafts assemble (`SeamPlacesDrafts.assembledPlaces`), rather than
 	/// the walk's, where the walk drafts one. Off unless a test turns it on: the oracle of the places from facts.

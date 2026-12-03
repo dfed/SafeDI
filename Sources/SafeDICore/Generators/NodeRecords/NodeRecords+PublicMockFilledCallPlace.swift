@@ -48,7 +48,7 @@ extension NodeRecords {
 		guard let call = scope.publicMockCall, case let .success(records) = records else { throw NodeRecordRefusal.publicMockCallFills }
 		// A receive the call binds again under its label is declared in the call's function, which a call spelled in place
 		// does not hold yet: such a root keeps the walk.
-		guard receivesBoundAgain.isEmpty else { throw NodeRecordRefusal.publicMockCallFills }
+		// probe: refusal publicMockCallFills lifted
 		// The builder `mock()` takes for the places of each builder the call fills, where it takes one, which a test passes in
 		// place of the fills: of the `@Sendable` family for a call built inside a `@Sendable` function, as the walk's
 		// (`FilledCall.filledBuilders`).

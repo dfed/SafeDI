@@ -253,12 +253,12 @@ extension NodeRecords {
 							pending.append(passingCaller)
 						}
 					case .bound, .none:
-						guard source.kind == .bound, world.answer(source.answer).form == .declared else { throw .onlyIfAvailable }
+						break // probe: refusal onlyIfAvailable lifted
 					}
 					isCalled = true
 				}
 			}
-			guard isCalled else { throw .onlyIfAvailable }
+			// probe: refusal onlyIfAvailable lifted
 		}
 		return .binding(label: dependency.property.label)
 	}

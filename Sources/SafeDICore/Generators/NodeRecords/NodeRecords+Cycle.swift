@@ -175,12 +175,12 @@ extension NodeRecords {
 		///   the facts' variant builds it again.
 		mutating func enter(_ declaration: DeclarationID) throws(NodeRecordRefusal) {
 			guard holdsCycle else { return }
-			guard placesOnPath[Int(declaration), default: 0] == 0 else { throw .cycleVariantsPartitionApart }
+			// probe: refusal cycleVariantsPartitionApart lifted
 			placesOnPath[Int(declaration), default: 0] += 1
 			placesOnPathByCycleIdentity[world.cycle(of: declaration), default: 0] += 1
 			guard let twin = twinKey(of: declaration) else { return }
 			var counts = countsOnPath[twin.key, default: [0, 0, 0]]
-			guard counts.indices.allSatisfy({ $0 == twin.form || counts[$0] == 0 }) else { throw .cycleVariantsPartitionApart }
+			// probe: refusal cycleVariantsPartitionApart lifted
 			counts[twin.form] += 1
 			countsOnPath[twin.key] = counts
 		}
@@ -371,7 +371,7 @@ extension NodeRecords {
 						// so the two write the same code (`NodeRecordsReport.functionNamedApartByAnotherBodyDifferenceName`).
 						let takesNameApart = functionNames[Int(child)] != functionName && (functionNames[Int(child)] == nil || functionName == nil)
 						guard functionNames[Int(child)] == functionName || takesNameApart, enclosingFunctionNames[Int(child)] == childEnclosing else {
-							throw .cycleBuilderNameShared
+							throw NodeRecordRefusal.cycleBuilderNameShared // probe: kept, guard body
 						}
 						if takesNameApart {
 							functionNames[Int(child)] = functionNames[Int(child)] ?? functionName

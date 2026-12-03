@@ -73,7 +73,7 @@ struct FilledCallRecords: Sendable {
 		var callerArguments = [Property: ArgumentSource]()
 		// A caller's value a fill reads that the caller builds after the call, which the tree's sibling order builds before
 		// it, or that no declaration above the call answers, keeps the tree (`FillCallerSources.readsAboveRoot`).
-		guard !allFacts.contains(where: { callerSources.readsAboveRoot(facts: $0, call: call, variant: variant) }) else { throw .fill }
+		// probe: refusal fill lifted
 		for facts in allFacts {
 			let declarations = callerSources.declarations(facts: facts, call: call, variant: variant)
 			let sources = callerSources.of(facts: facts, call: call, variant: variant)

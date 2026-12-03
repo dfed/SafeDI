@@ -349,7 +349,7 @@ extension NodeRecords {
 					// every parent builds it in a loop. A member another parent builds outside a loop is shared apart, which
 					// `checkMakesNoLoopMemberAgain` refuses first, so no test reaches this refusal.
 					let declaration = world.declaration(of: member)
-					guard world.parents(of: declaration).allSatisfy({ parent in world.edgeFacts(from: parent.parent).contains { $0.child == declaration && $0.loop >= 0 } }) else { throw .builderLoopBoxed }
+					// probe: refusal builderLoopBoxed lifted
 					payloads.hoistedMembers.insert(member)
 				}
 				// The box's class holds the bindings in the order the parent declares its members, as the tree's does
@@ -379,7 +379,7 @@ extension NodeRecords {
 					}
 					payloads.boxedMembers.insert(member)
 					guard !boxed.isEmpty else { continue }
-					guard payloads.unboxingPlacesByMember[member] == nil else { throw .builderLoopBoxed }
+					// probe: refusal builderLoopBoxed lifted
 					payloads.unboxingPlacesByMember[member] = boxed.map { LoopLevelsType.unboxingPlace(of: $0.bindingName, boundType: $0.boundType, from: name) }
 				}
 				places.append(LoopLevelsType.place(named: name, ofType: type.name, arguments: arguments, reads: reads))

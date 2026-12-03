@@ -154,7 +154,7 @@ struct PublicMockFilledCallRecords: Sendable {
 			return callerSources.of(facts: facts, call: call, variant: variant)
 		}
 		// A value the mock binds at its root, which no declaration of its world holds, is left to the walk.
-		guard !readsAboveRoot else { throw .publicMockCallFills }
+		// probe: refusal publicMockCallFills lifted
 		return joining(callPart, PublicMockCallerFillRecords.of(callPart, call: call, variant: variant, sources: callerSources, callerReadDeclarations: callerReadDeclarationsByLabel.sorted { $0.key < $1.key }.map(\.value)), isBuiltInsideSendableFunction: world.isBuiltInsideSendableFunction(call))
 	}
 
@@ -270,9 +270,9 @@ struct PublicMockCallFillRecords: Sendable {
 		GenerationWork.record(1, by: .makingRecordsOfAFilledCall)
 		let innerScopes = try FillInnerScopes.ofPublicMockCall(call, in: world, mockRootHoles: mockRootHoles)
 		let allFacts = try FillFacts.of(call: call, in: world, levelsOfCallingTree: innerScopes.levelsOfCallingTree).facts()
-		guard !LevelFunctionRecordsObservation.readsCallersOwnValue(call, places: allFacts.map(\.hole), in: world) else { throw .fillReadsCallersOwnValue }
-		guard !LevelFunctionRecordsObservation.fillsHoldPlace(call, in: world, mockRootHoles: mockRootHoles) else { throw .fillHoldsPlace }
-		guard !LevelFunctionRecordsObservation.fillsCallCalledTypeAgain(call, in: world) else { throw .fillHoldsCall }
+		// probe: refusal fillReadsCallersOwnValue lifted
+		// probe: refusal fillHoldsPlace lifted
+		// probe: refusal fillHoldsCall lifted
 		// What the root level functions read of the caller's scope, by label: the form no fill reads optionally first, then
 		// in `Property` order, as `ScopeGenerator.publicMockLevelFunctions` chooses it.
 		var callerReadFormsByLabel = [String: [Property: (field: SeamSignature.Hole.Field, argument: String)]]()

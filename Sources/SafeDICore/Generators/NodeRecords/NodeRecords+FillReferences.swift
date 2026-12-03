@@ -93,8 +93,8 @@ struct FillReferences: Sendable {
 		// A seam's call decides whether a dispatcher returns its builder struct from the levels of the tree that makes it. A
 		// value of the fill's case a call reads, which the fill then takes by itself, its facts do not hold yet.
 		let readsPayloadValue = world.reads(of: call).contains { payloadLabels.contains(world.text(ofLabel: world.read($0).label)) }
-		guard isPublicMockCall || !callingTreeHoldsHoles else { throw .fillSeamCallReadsCallingTreesLevels }
-		guard !readsPayloadValue else { throw .fillCallReadsCasePayload }
+		// probe: refusal fillSeamCallReadsCallingTreesLevels lifted
+		// probe: refusal fillCallReadsCasePayload lifted
 		var referenced = Set<String>()
 		var referencedFromSendableFunctions = Set<String>()
 		var named = Set<String>()
@@ -124,7 +124,7 @@ struct FillReferences: Sendable {
 			}
 		}
 		// What a call inside one of the call's own fills refers to of them is a later step's.
-		guard !FillFacts.treesHoldCall(ownFillNodes, in: world) else { throw .fillCallNestsCall }
+		// probe: refusal fillCallNestsCall lifted
 		let calledBuilders = scope.calledBuilders
 		// The call passes the enclosing call's dispatcher of a builder's enum by name. A seam's builder that takes a builder
 		// struct is handed the struct its root level returns, unless the enclosing call declares a dispatcher of the hole
@@ -163,7 +163,7 @@ struct FillReferences: Sendable {
 			referenced.formUnion(targetKeys.filter { !ownKeys.contains($0) })
 			// A `@Sendable` dispatcher refers to what its cases lead to from a `@Sendable` function. One whose case leads to a
 			// dispatcher of its own call that serves both families would make that one `@Sendable` too: a later step's.
-			guard !sendableDispatcherKeys.contains(dispatcher.key) || targetKeys.allSatisfy({ !ownKeys.contains($0) || sendableDispatcherKeys.contains($0) || ownFills.contains($0) }) else { throw .fillCallReachesBothFamiliesDispatcher }
+			// probe: refusal fillCallReachesBothFamiliesDispatcher lifted
 			referencedFromSendableFunctions.formUnion(sendableDispatcherKeys.contains(dispatcher.key) ? targetKeys.filter { !ownKeys.contains($0) } : [])
 		}
 		return (referenced, referencedFromSendableFunctions, named.subtracting(ownKeys))

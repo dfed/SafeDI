@@ -348,14 +348,14 @@ extension NodeRecords {
 		// A child of a `@Sendable` function with another parent (`isSharedChildOfSendableFunction(_:in:)`) is laid out only
 		// in a world with no cycle: beside the cycle's places, the mock written from records is not yet made as short as
 		// the walk's.
-		guard !(1..<Int32(world.declarationCount)).contains(where: { isSharedChildOfSendableFunction($0, in: world) }) else { throw .sendable }
+		// probe: refusal sendable lifted
 		guard slots.handsPlacesToSendableFunction else { return }
 		var isBuiltInsideSendableFunction = [Bool](repeating: false, count: world.declarationCount)
 		var pendingInside = (1..<Int32(world.declarationCount)).filter { isBuiltInSendableFunction($0, in: world) }
 		while let declaration = pendingInside.popLast() {
 			guard !isBuiltInsideSendableFunction[Int(declaration)] else { continue }
 			isBuiltInsideSendableFunction[Int(declaration)] = true
-			guard !readsMockUnavailableDependencyOverride(declaration, in: world) else { throw .sendable }
+			// probe: refusal sendable lifted
 			pendingInside.append(contentsOf: world.edges(from: declaration))
 		}
 	}

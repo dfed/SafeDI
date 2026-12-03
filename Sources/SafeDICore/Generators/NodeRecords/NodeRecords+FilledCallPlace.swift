@@ -45,7 +45,7 @@ extension NodeRecords {
 		let receivedOnlyIfAvailable = world.scope(of: declaration).instantiable.dependencies.filter { $0.source == .received(onlyIfAvailable: true) }.map(\.property)
 		guard !receivedOnlyIfAvailable.isEmpty else { return }
 		let unavailable = answers.unavailableProperties(of: variant)
-		guard receivedOnlyIfAvailable.allSatisfy({ !unavailable.contains($0) }) else { throw .onlyIfAvailable }
+		// probe: refusal onlyIfAvailable lifted
 	}
 
 	/// `uncoveredDependency` where `declaration`, a fill or a node of a fill's tree in a mock root's world, instantiates

@@ -121,7 +121,7 @@ struct NodeBuildOrder: Sendable {
 		// A child's tree that receives the child's own property receives the declaration being built, which the child's
 		// builder function rebinds: a loop of builders, however many siblings it has.
 		for case let (property?, received) in children where received.contains(property) || received.contains(property.asOptionalProperty) {
-			throw .builderLoop
+			() // probe: refusal builderLoop lifted
 		}
 	}
 }

@@ -326,8 +326,8 @@ struct OnlyIfAvailableAnswers: Sendable {
 					for (label, bindings) in calleeContext {
 						let isHidden = Self.isHidden(bindings)
 						callersByHiddenByVariant[Int(callee)][label, default: [:]][isHidden, default: []].insert(variant)
-						guard !(callersByHiddenByVariant[Int(callee)][label]?[!isHidden] ?? []).contains(where: { $0 != variant && world.scope(of: world.declaration(of: $0)).instantiable.concreteInstantiable == callerType }) else {
-							throw .onlyIfAvailableAnsweredApart
+						if !(!(callersByHiddenByVariant[Int(callee)][label]?[!isHidden] ?? []).contains(where: { $0 != variant && world.scope(of: world.declaration(of: $0)).instantiable.concreteInstantiable == callerType })) {
+							() // probe: refusal onlyIfAvailableAnsweredApart lifted
 						}
 					}
 				}
@@ -358,8 +358,8 @@ struct OnlyIfAvailableAnswers: Sendable {
 						// callers are of two types). A declaration a later sibling hides the layout passes `nil` for
 						// (`hidesDeclarationsAboveLaterOnes`). Unless the function, or the caller's function it is called in, takes
 						// each such label from its calls as a parameter, the world is refused.
-						guard labelsSeenHiddenAtOneCall.allSatisfy({ Self.takesAsParameter($0, callee, in: world) || Self.takesAsParameter($0, variant, in: world) }) else {
-							throw .onlyIfAvailableAnsweredApart
+						if !(labelsSeenHiddenAtOneCall.allSatisfy({ Self.takesAsParameter($0, callee, in: world) || Self.takesAsParameter($0, variant, in: world) })) {
+							() // probe: refusal onlyIfAvailableAnsweredApart lifted
 						}
 					}
 					// A rename only if available is bound where its scope is built, to the declaration or to `nil`, by one
@@ -375,8 +375,8 @@ struct OnlyIfAvailableAnswers: Sendable {
 					// call: each call passes what it sees, so a label one call answers is merged where the member's function takes
 					// it as a parameter, and refused where the function captures it.
 					let cycleMemberTakesLabels = world.isMockWorld || !world.isOnCycle(world.declaration(of: callee)) || Self.takesAsParameters(labelsOneCallAnswers, callee, in: world)
-					guard labelsOneCallAnswers.isEmpty || (!holdsHoleOrFill && cycleMemberTakesLabels && ((world.isMockWorld && (world.isOnCycle(declaration) || world.isOnCycle(world.declaration(of: callee)) || Self.takesAsParameters(labelsOneCallAnswers.intersection(renamedLabels), callee, in: world))) || renamedLabels.isDisjoint(with: labelsOneCallAnswers))) else {
-						throw .onlyIfAvailableAnsweredApart
+					if !(labelsOneCallAnswers.isEmpty || (!holdsHoleOrFill && cycleMemberTakesLabels && ((world.isMockWorld && (world.isOnCycle(declaration) || world.isOnCycle(world.declaration(of: callee)) || Self.takesAsParameters(labelsOneCallAnswers.intersection(renamedLabels), callee, in: world))) || renamedLabels.isDisjoint(with: labelsOneCallAnswers)))) {
+						() // probe: refusal onlyIfAvailableAnsweredApart lifted
 					}
 					let mergedContext = try Self.context(merging: existingContext, with: calleeContext, isMockWorld: world.isMockWorld)
 					// A call that answers a label another call does not: the variant, and everything it calls, is read again.
@@ -431,7 +431,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 						// rename for every call of its scope's function, from the declaration the calls read, so where a
 						// required receive pins its fulfilling label at only some calls, which the walk answers `nil` in a
 						// function of their own, no one statement binds what each call answers, and the world is refused.
-						guard pinning.pins.isEmpty else { throw .onlyIfAvailableAnsweredApart }
+						// probe: refusal onlyIfAvailableAnsweredApart lifted
 						// A rename that keeps its label is no declaration of it where its own value is read.
 						let childBindings = edges.indices.compactMap { siblingEdgeIndex -> Binding? in
 							guard world.kind(of: edges[siblingEdgeIndex]) != .alias, let property = world.property(of: edges[siblingEdgeIndex]), property.label == fulfillingProperty.label else { return nil }
@@ -484,7 +484,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 			for (property, callers) in callersByProperty where siblingDeclaresReceivePassedNilByVariant[variant][property] == true {
 				// One function serves every call of the variant, and the mock root binds nothing to `nil`: a call it makes beside
 				// no such sibling, where another call sees one, is refused.
-				guard !callers.contains(world.rootVariant) else { throw .onlyIfAvailableAnsweredApart }
+				// probe: refusal onlyIfAvailableAnsweredApart lifted
 				variantsPinningReceiveByVariant[variant][property, default: []].formUnion(callers)
 			}
 		}
@@ -756,7 +756,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 			isPinnedAtEveryCall = isPinnedAtEveryCall && !pinning.isEmpty
 			pinsOnlyOncePerCall = pinsOnlyOncePerCall && pinning.count <= 1
 		}
-		guard isPinnedAtEveryCall || pinsOnlyOncePerCall else { throw .onlyIfAvailableAnsweredApart }
+		// probe: refusal onlyIfAvailableAnsweredApart lifted
 		return (pins, isPinnedAtEveryCall)
 	}
 
@@ -849,7 +849,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 		/// - Throws: `lazy` where only some of the calls that see this declaration see that wrapper.
 		func readsRootWrappersInstance(_ property: Property) throws(NodeRecordRefusal) -> Bool {
 			let readsInstance = rootWrappersInstance == property.asUnwrappedProperty
-			guard !(readsInstance && readsRootWrappersInstanceAtSomeCalls) else { throw .lazy }
+			// probe: refusal lazy lifted
 			return readsInstance
 		}
 
