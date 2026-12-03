@@ -10294,8 +10294,9 @@ struct SafeDIToolGraphFuzzerTests {
 	/// one naming only; Kinds found 2.4.5's mocks change the same way under the same renamings and the values both namings
 	/// build equal (lead, 2026-12-02). 390's `T3` and 1004's `T0` follow the name in the last release too: 2.4.5's mocks
 	/// change under the same renamings, and the values both namings build equal 2.4.5's (lead, 2026-12-02). Each also shows
-	/// `lazyCycleConfigurationFieldReason` without layout, in both namings, and is listed there too.
-	static let seamCycleEdgeChosenByNameSeeds: [UInt64] = [390, 595, 869, 1_004]
+	/// `lazyCycleConfigurationFieldReason` without layout, in both namings, and is listed there too. 1145's `T0` follows the
+	/// name in the last release too: 2.4.5's mocks change the same way under the same renamings (lead, 2026-12-03).
+	static let seamCycleEdgeChosenByNameSeeds: [UInt64] = [390, 595, 869, 1_004, 1_145]
 
 	/// Why a seam corpus graph's hole build creates a hole's fill, or a value beside it, at another point than its visible
 	/// build and its inline build: a seam's body builds a hole's fill once every value the hole's builder is handed exists, after its later
