@@ -128,8 +128,8 @@ extension DependencyTreeGenerator {
 	/// except where a seam call of the world passes a fill (`SeamCallCheck.passesFill`): node records refuse every such
 	/// world (`NodeRecordRefusal.fill`), so the root goes to its tree without them. That walk only narrows: the records'
 	/// own refusal still judges every other world. Where records of filled calls are on
-	/// (`NodeRecordsObservation.recordsFilledCalls`) in a run that names what records refuse, records judge a world that
-	/// passes a fill too, and `validatesFillsOnTree`
+	/// (`NodeRecordsObservation.recordsFilledCalls`, which only a test turns on), records judge a world that passes a fill
+	/// too, and `validatesFillsOnTree`
 	/// says so: the root laid out from them builds no tree, since records refuse every fill `validateFills` may report, and a
 	/// test judges the tree it builds beside them (`RootScopeInfo.fillValidationTree`).
 	/// - Throws: What an initializer's arguments throw, as the tree's construction of the same place throws it.
@@ -140,27 +140,22 @@ extension DependencyTreeGenerator {
 		readersOfEveryTree: [TreeForcer],
 	) throws -> (layout: NodeRecordsLayout?, treeForcers: [TreeForcer], validatesFillsOnTree: Bool) {
 		guard NodeRecordsObservation.laysOutSeamWorldRoots else { return (nil, [.seamWorld] + readersOfEveryTree, false) }
+		// With filled calls off, as they are in every run no test turns them on in, records refuse every filled call, so the
+		// checks read only the world's scopes, and a world that goes to its tree for a fill builds no facts it never reads,
+		// nor the records of each call (`makingRecordsOfAFilledCall`).
+		let checksOfScopes = NodeRecordsObservation.recordsFilledCalls ? [] : seamCallChecks(of: constructionScope.scopesOfWorld)
+		guard checksOfScopes.isEmpty else { return (nil, checksOfScopes + readersOfEveryTree, false) }
 		// A root that a reader forces, or whose world holds a cycle, is built from its tree whatever its records say, so
 		// only a run that names what they refuse walks its world and builds its records: one that a test observes, or that
 		// reports what forced each tree. Any other run would pay for both and then for the tree.
 		let namesRefusal = NodeRecordsObservation.observer != nil || RootScopeInfo.keepsRootScopes
-		// A production root is not laid out from the records of its filled seam calls in a run that names no refusal: such
-		// a run refuses a world that passes a fill before building it, as one with filled calls off does, and builds the
-		// tree, whose bytes the records write, without making the records of each call first (`makingRecordsOfAFilledCall`
-		// once per call, each reading its caller's sources and sibling order anew). Records of filled calls stay on for
-		// mock roots, and for a run that names what records refuse, which compares them with the tree.
-		let recordsFilledSeamCalls = NodeRecordsObservation.recordsFilledCalls && namesRefusal
-		// With filled seam calls off, records refuse every filled call, so the checks read only the world's scopes, and a
-		// world that goes to its tree for a fill builds no facts it never reads.
-		let checksOfScopes = recordsFilledSeamCalls ? [] : seamCallChecks(of: constructionScope.scopesOfWorld)
-		guard checksOfScopes.isEmpty else { return (nil, checksOfScopes + readersOfEveryTree, false) }
 		guard namesRefusal || readersOfEveryTree.isEmpty else { return (nil, readersOfEveryTree, false) }
 		let walk = TypeFactsWalk(root: constructionScope)
 		let holdsCycle = walk.cycleShape != .none
 		guard namesRefusal || !holdsCycle else { return (nil, [.nodeRecordKind(NodeRecordRefusal.cycle.rawValue)], false) }
 		let world = TypeFactsGraph(walk: walk, forMockGeneration: false)
 		// With filled calls on, every world's records are made, so the checks read the scopes of the facts' own walk.
-		let checks = recordsFilledSeamCalls ? seamCallChecks(of: (0..<Int32(world.declarationCount)).lazy.map { world.scope(of: $0) }) : []
+		let checks = NodeRecordsObservation.recordsFilledCalls ? seamCallChecks(of: (0..<Int32(world.declarationCount)).lazy.map { world.scope(of: $0) }) : []
 		let passesFill = checks.contains(.seamCallCheck(.passesFill))
 		let (layout, treeForcers) = try acceptedLayout(of: instantiable, world: world, declaredTypeNames: declaredTypeNames, forcers: checks.filter { $0 != .seamCallCheck(.passesFill) } + readersOfEveryTree)
 		return (layout, treeForcers, passesFill)
