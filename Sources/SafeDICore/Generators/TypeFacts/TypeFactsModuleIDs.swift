@@ -19,9 +19,9 @@
 // SOFTWARE.
 
 /// The module's IDs of what its worlds of type facts read, which mean one value in every world of the module, where a
-/// world's own IDs (`TypeFactsWorldIDs`) mean one only in that world. Every ID but a declaration's is dense here, in the order the module's
-/// worlds first give each value, worlds in the order the driver builds them: never hash order, and never an order of
-/// identities. Labels, reads, types and properties are numbered in the module's tables (`TypeFactsModuleTables`), where
+/// world's own IDs (`TypeFactsWorldIDs`) mean one only in that world. Every ID but a declaration's is dense here, in the
+/// order the module's worlds first give each value, worlds in the order the driver builds them: never hash order, and never
+/// an order of identities. Labels, reads, types and properties are numbered in the module's tables (`TypeFactsModuleTables`), where
 /// a world's ID of each is already the module's; module names and locations are found here by value. Declarations are
 /// numbered at two sites alone: the freeze of a map's records (`FrozenModuleDeclarations`), and the tables' serial builder
 /// for the rest (`DeclarationBuilder`); a world holds each node's (`TypeFactsGraph.moduleDeclarationID(ofNode:)`). No ID
