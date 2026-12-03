@@ -357,7 +357,7 @@ func executeSafeDIToolTest(
 		}
 		if let treeForcersReportPath, let treeForcersPath, let lines = try? String(contentsOf: treeForcersPath, encoding: .utf8) {
 			let testName = Test.current?.name ?? "unknown test"
-			TreeForcerSweep.append(lines.split(separator: "\n").filter { !$0.hasPrefix("roots that built a tree") }.map { "\(testName)\t\($0)\n" }.joined(), toFileAt: treeForcersReportPath)
+			TreeForcerSweep.append(lines.split(separator: "\n").filter { !$0.hasPrefix("roots that built a tree") && !$0.hasPrefix("mock root") }.map { "\(testName)\t\($0)\n" }.joined(), toFileAt: treeForcersReportPath)
 			if treeForcersOutput == nil {
 				try? FileManager.default.removeItem(at: treeForcersPath)
 			}

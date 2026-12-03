@@ -28,9 +28,11 @@ extension TypeFactsGraph {
 	/// more, since one form is always carried by a parameter of that form. A call that closes a cycle on a declaration of
 	/// the same property is an edge of the world to a declaration on a cycle with it, so the function, the declaration
 	/// between and the caller are in one strongly connected component of the world. So a world none of whose declarations
-	/// on a cycle receives from above, in two forms, a label its component declares holds no such label, and the tree's
-	/// walk can find nothing. Its answer may be `true` where the tree holds none: counting forms, rather than judging them
-	/// as `CycleParameter.parameters` does, keeps it right where more forms make a label passable.
+	/// on a cycle receives from above, in forms one parameter cannot pass, a label its component declares holds no such
+	/// label, and the tree's walk can find nothing. The world holds every form the declaration's subtree receives, but not
+	/// which of them the function's body receives or requires, so the forms are judged as `CycleParameter.parameters`
+	/// judges them under every such choice (`passesEveryReceive(of:)`): fewer forms, or other forms required, can leave a
+	/// label unpassable that all of them would pass. Its answer may be `true` where the tree holds none.
 	///
 	/// - A cycle the tree closes through twins, a value and a lazy wrapper of one label that cycle validation sees as one
 	///   property (`twins`), has no edge back in the world, so the declarations between the two are on no cycle of it. A
@@ -61,11 +63,50 @@ extension TypeFactsGraph {
 			for mate in madeAgain?.targets(of: index) ?? [] {
 				receivedForms.formUnion(receives.received.columns(inRow: Int(mate)))
 			}
-			var receivedLabels = Set<String>()
+			var formsByLabel = [String: Set<Property>]()
 			for property in receivedForms where declaredLabels.contains(propertyTable[Int(property)].label) {
-				guard receivedLabels.insert(propertyTable[Int(property)].label).inserted else { return true }
+				formsByLabel[propertyTable[Int(property)].label, default: []].insert(propertyTable[Int(property)])
+			}
+			for forms in formsByLabel.values where forms.count > 1 {
+				guard Self.passesEveryReceive(of: forms) else { return true }
 			}
 		}
 		return false
 	}
+
+	/// Whether one parameter passes the forms of a label a function's body receives, whichever of them the tree's body
+	/// receives and whichever of those a receiver requires (`CycleParameter.property(passing:requiredForms:)`): the
+	/// world holds the forms the function's subtree receives, not which receives the body makes or which of them only if
+	/// available, so the label is passable only where every such choice is. A label received in more than
+	/// `largestJudgedFormCount` forms is not judged.
+	///
+	/// Constant per label: at most 3^`largestJudgedFormCount` choices.
+	private static func passesEveryReceive(of forms: Set<Property>) -> Bool {
+		let sortedForms = forms.count <= largestJudgedFormCount ? forms.sorted() : []
+		guard !sortedForms.isEmpty else { return false }
+		// Each form is not received, received only if available, or required: three choices a form.
+		var choices = [0]
+		for _ in sortedForms {
+			choices = choices.flatMap { [$0 * 3, $0 * 3 + 1, $0 * 3 + 2] }
+		}
+		return choices.allSatisfy { choice in
+			var receivedForms = Set<Property>()
+			var requiredForms = Set<Property>()
+			var remaining = choice
+			for form in sortedForms.reversed() {
+				let receive = remaining % 3
+				remaining /= 3
+				if receive > 0 {
+					receivedForms.insert(form)
+				}
+				if receive == 2 {
+					requiredForms.insert(form)
+				}
+			}
+			return receivedForms.isEmpty || CycleParameter.property(passing: receivedForms, requiredForms: requiredForms) != nil
+		}
+	}
+
+	/// The most forms of one label `passesEveryReceive(of:)` judges.
+	private static let largestJudgedFormCount = 3
 }
