@@ -63,23 +63,19 @@ extension DependencyTreeGenerator {
 			builderFunctionNameSource = .tree(generator)
 		}
 
-		/// What the facts of the seam's tree, `graph`, hold at its root, for each `FactsField`.
+		/// What the facts of the seam's tree, `facts`, hold at its root, for each `FactsField`.
 		/// - Parameter workObserver: Where the work of reading the parameters' labels is counted
 		///   (`GenerationWork.Step.readingParameterLabelsOfFacts`): the run's observer where the pass proceeds with these
 		///   reads, else none.
-		init(facts graph: TypeFactsGraph, instantiables: [TypeDescription: Instantiable], workObserver: TaskLocalFunction<@Sendable (GenerationWork) -> Void>?) {
-			// The root is the graph's first node.
-			func properties(in rows: BitRows) -> Set<Property> {
-				Set(rows.columns(inRow: 0).map { graph.propertyTable[Int($0)] })
-			}
-			requiredReceivedProperties = properties(in: graph.receives.requiredIncludingFills)
-			requiredAliasFulfillingProperties = properties(in: graph.receives.requiredAliasFulfilling)
-			typesDeclaredEscaping = Set(graph.typesDeclaredEscapingBeneathRoot().map { graph.typeTable[Int($0)] })
-			receivers = FactsReceiversWalk(graph: graph, instantiables: instantiables).receivers
+		init(facts: some SeamSignatureFacts, instantiables: [TypeDescription: Instantiable], workObserver: TaskLocalFunction<@Sendable (GenerationWork) -> Void>?) {
+			requiredReceivedProperties = facts.requiredReceivedPropertiesOfRoot
+			requiredAliasFulfillingProperties = facts.requiredAliasFulfillingPropertiesOfRoot
+			typesDeclaredEscaping = facts.typesDeclaredEscapingOfRoot
+			receivers = facts.receiversOfRoot(instantiables: instantiables)
 			parameterReads = GenerationWork.$observer.withValue(workObserver) {
-				ParameterReads(facts: graph)
+				facts.parameterReadsOfRoot
 			}
-			let names = Self.builderFunctionNames(in: graph)
+			let names = facts.builderFunctionNamesOfRoot
 			builderFunctionNameSource = .facts(includingHoleSites: names.includingHoleSites, excludingHoleSites: names.excludingHoleSites)
 		}
 
@@ -92,36 +88,6 @@ extension DependencyTreeGenerator {
 			case let .facts(namesIncludingHoleSites, namesExcludingHoleSites):
 				includingHoleSites ? namesIncludingHoleSites : namesExcludingHoleSites
 			}
-		}
-
-		/// The builder function names of the declarations `graph`'s root reaches, as the tree's walk names them: every
-		/// declaration built as a property, a fill's among them, since a call's fills are its generator's children, and its
-		/// hole sites only where they are counted. The set of declarations visited dies with the walk.
-		private static func builderFunctionNames(in graph: TypeFactsGraph) -> (includingHoleSites: Set<String>, excludingHoleSites: Set<String>) {
-			var includingHoleSites = Set<String>()
-			var excludingHoleSites = Set<String>()
-			let nodes = graph.graph.nodes
-			var visited = [Bool](repeating: false, count: nodes.count)
-			visited[0] = true
-			var nodesToVisit = [0]
-			while let node = nodesToVisit.popLast() {
-				if let property = nodes[node].property {
-					let name = ScopeGenerator.functionName(toBuildPropertyNamed: property.label)
-					includingHoleSites.insert(name)
-					switch nodes[node].key.leaf {
-					case .none, .alias:
-						excludingHoleSites.insert(name)
-					case .hole:
-						break
-					}
-				}
-				for edge in graph.graph.edgeIndices(from: node) where !visited[Int(graph.edgeFacts[edge].child)] {
-					let child = Int(graph.edgeFacts[edge].child)
-					visited[child] = true
-					nodesToVisit.append(child)
-				}
-			}
-			return (includingHoleSites, excludingHoleSites)
 		}
 
 		/// The field as the comparison reads it, sorted. The required sets are spelled as `==` reads them, `any P` as `P`:
@@ -221,7 +187,7 @@ extension DependencyTreeGenerator {
 	/// declaration of the cycle identity of one above it since the root or its fill (`TypeFactsGraph.cycleIDs`), as the
 	/// tree closes a cycle there: the declaration's own receives are judged, and nothing beneath it. Lives only while the
 	/// facts' `SeamTreeReads` is made.
-	private struct FactsReceiversWalk {
+	fileprivate struct FactsReceiversWalk {
 		init(graph: TypeFactsGraph, instantiables: [TypeDescription: Instantiable]) {
 			let nodes = graph.graph.nodes
 			let readsFromAbove = Self.readsFromAbove(of: graph)
@@ -1057,5 +1023,80 @@ extension Property {
 	/// The property as `TypeDescription`'s `==` reads it: `any P` as `P`.
 	fileprivate var spelledAsEqualityReadsIt: String {
 		Property(label: label, typeDescription: typeDescription.withoutAny).asSource
+	}
+}
+
+/// What a seam's signature reads of the facts of its tree, at its root, one requirement for each
+/// `SeamTreeReadsObservation.FactsField` (`DependencyTreeGenerator.SeamTreeReads.init(facts:instantiables:workObserver:)`).
+protocol SeamSignatureFacts {
+	/// The properties the tree requires of the seam's caller, the receives inside the fills of its seam calls among them.
+	var requiredReceivedPropertiesOfRoot: Set<Property> { get }
+	/// The properties the tree requires through `onlyIfAvailable` aliases.
+	var requiredAliasFulfillingPropertiesOfRoot: Set<Property> { get }
+	/// The names the tree's declarations declare `@escaping`, a fill's excluded.
+	var typesDeclaredEscapingOfRoot: Set<TypeDescription> { get }
+	/// Every receive that leaves the seam, each declaration once, where a walk from the root first reaches it.
+	func receiversOfRoot(instantiables: [TypeDescription: Instantiable]) -> [DependencyTreeGenerator.SeamReceiver]
+	/// The reads of the seam's parameters the tree makes.
+	var parameterReadsOfRoot: DependencyTreeGenerator.ParameterReads { get }
+	/// The name of every builder function the tree declares, with and without the functions that build its hole sites'
+	/// wrappers.
+	var builderFunctionNamesOfRoot: (includingHoleSites: Set<String>, excludingHoleSites: Set<String>) { get }
+}
+
+extension TypeFactsGraph: SeamSignatureFacts {
+	/// The properties of the root's row of `rows`; the root is the graph's first node.
+	private func propertiesOfRoot(in rows: BitRows) -> Set<Property> {
+		Set(rows.columns(inRow: 0).map { propertyTable[Int($0)] })
+	}
+
+	var requiredReceivedPropertiesOfRoot: Set<Property> {
+		propertiesOfRoot(in: receives.requiredIncludingFills)
+	}
+
+	var requiredAliasFulfillingPropertiesOfRoot: Set<Property> {
+		propertiesOfRoot(in: receives.requiredAliasFulfilling)
+	}
+
+	var typesDeclaredEscapingOfRoot: Set<TypeDescription> {
+		Set(typesDeclaredEscapingBeneathRoot().map { typeTable[Int($0)] })
+	}
+
+	func receiversOfRoot(instantiables: [TypeDescription: Instantiable]) -> [DependencyTreeGenerator.SeamReceiver] {
+		DependencyTreeGenerator.FactsReceiversWalk(graph: self, instantiables: instantiables).receivers
+	}
+
+	var parameterReadsOfRoot: DependencyTreeGenerator.ParameterReads {
+		DependencyTreeGenerator.ParameterReads(facts: self)
+	}
+
+	/// The builder function names of the declarations the root reaches, as the tree's walk names them: every
+	/// declaration built as a property, a fill's among them, since a call's fills are its generator's children, and its
+	/// hole sites only where they are counted. The set of declarations visited dies with the walk.
+	var builderFunctionNamesOfRoot: (includingHoleSites: Set<String>, excludingHoleSites: Set<String>) {
+		var includingHoleSites = Set<String>()
+		var excludingHoleSites = Set<String>()
+		let nodes = graph.nodes
+		var visited = [Bool](repeating: false, count: nodes.count)
+		visited[0] = true
+		var nodesToVisit = [0]
+		while let node = nodesToVisit.popLast() {
+			if let property = nodes[node].property {
+				let name = ScopeGenerator.functionName(toBuildPropertyNamed: property.label)
+				includingHoleSites.insert(name)
+				switch nodes[node].key.leaf {
+				case .none, .alias:
+					excludingHoleSites.insert(name)
+				case .hole:
+					break
+				}
+			}
+			for edge in graph.edgeIndices(from: node) where !visited[Int(edgeFacts[edge].child)] {
+				let child = Int(edgeFacts[edge].child)
+				visited[child] = true
+				nodesToVisit.append(child)
+			}
+		}
+		return (includingHoleSites, excludingHoleSites)
 	}
 }
