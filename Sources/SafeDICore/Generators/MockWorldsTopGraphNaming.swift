@@ -23,10 +23,9 @@
 /// such a root where its world's own graph holds no hole and no cycle through its root
 /// (`MockWorldsSharing.reasonOwnGraphIsBuiltWhole(of:)`), whether or not the table shares its calls into the shared graph,
 /// which only the layout's rounds tell; every other root is named from its world built whole
-/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:recordFacts:)`).
+/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:foreignPublicMockTypes:worldsBuiltWhole:recordFacts:)`).
 /// Its refusals are decided before any facts are built for the root: a public mock and a check of its tree from its
-/// promotion, an erased instantiator from one pass over the graphs, which, where it finds one, names every root from its
-/// world built whole (`init(graphs:scansForErasedInstantiators:)` is `nil`), and its tree's names from its top graph,
+/// promotion, and its tree's names from its top graph,
 /// each frontier answering for its shared subtree (`TypeFactsGraph.FrontierRows.TreeNames`). Where the mocks call their
 /// types' homes, a root the facts say may be one call of its own type's home (`MockWorldsCandidacies`) and whose reach
 /// in the rows graph refuses nothing (`MockTreeNamesFromWorld.reachesBeforeNames(of:world:from:)`) is not named here,
@@ -36,11 +35,10 @@
 /// It holds the candidacies, the rows graph's union facts once a root asks them, and the module's one reader
 /// of the names beneath the frontiers, for as long as `generateMockCode` names its roots.
 struct MockWorldsTopGraphNaming {
-	/// `nil` where the module shares no mock worlds, or where `scansForErasedInstantiators` says some world holds an erased
-	/// instantiator whose first generic argument is not the forwarded properties of the type it builds.
+	/// `nil` where the module shares no mock worlds.
 	/// `candidacies` are the module's (`MockWorldsCandidacies`), `nil` where the mocks call no home.
-	init?(graphs: MockWorldsGraph?, candidacies: MockWorldsCandidacies?, scansForErasedInstantiators: Bool) {
-		guard let graphs, !scansForErasedInstantiators else { return nil }
+	init?(graphs: MockWorldsGraph?, candidacies: MockWorldsCandidacies?) {
+		guard let graphs else { return nil }
 		self.candidacies = candidacies
 		nameListReader = MockWorldsTreeNameListReader(lists: graphs.shared.treeNameLists, labelsDeclaredInFillsByCall: graphs.labelsDeclaredInFillsByCall, callParts: graphs.callParts)
 		var indexByMockedType = [TypeDescription: Int]()

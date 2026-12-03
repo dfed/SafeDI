@@ -24,7 +24,7 @@
 /// world's names (`MockWorldsRows`), and the complete names of each mock root left unbuilt
 /// (`UnbuiltMockRoot.completeNames(of:cycleEdges:sendableConfigurationTypeNames:)`), which that root's lowering reads rather than naming the root again.
 /// A root that keeps its generator tree is named from its world too where its world names it
-/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:recordFacts:)`), though its lowering still reads the names its walk
+/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:foreignPublicMockTypes:worldsBuiltWhole:recordFacts:)`), though its lowering still reads the names its walk
 /// computes; where its world does not, its world takes no row (`MockWorldSharingReport.BuiltWholeReason.rootKeepsTree`).
 ///
 /// Immutable and `Sendable`: the driver builds it on one task and hands it to every root's lowering through the closure
@@ -692,7 +692,7 @@ extension DependencyTreeGenerator {
 	/// The mock worlds' pre-pass of a module (`MockWorldsSharing`), made from `graphs`, or `nil` where there are none
 	/// (`MockWorldsGraph`: sharing is off or fewer than two mock roots were promoted). Each root left unbuilt among `unbuiltMockRoots` is named
 	/// here, and each root that keeps its tree where `treeMockRootsNamedFromWorld` holds the root its world names
-	/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:recordFacts:)`), in the
+	/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:foreignPublicMockTypes:worldsBuiltWhole:recordFacts:)`), in the
 	/// graphs' order. `treeRootRefusals` holds why each root that keeps its tree does, `promotedReceivedByType` what each
 	/// root left unbuilt binds of what its trees receive (`PromotedMockRoot.allReceived`), and `sendableConfigurations` how
 	/// the module's `Sendable` configuration names were folded, all three only where a test observes the roots' names from
@@ -801,11 +801,9 @@ extension DependencyTreeGenerator {
 struct MockWorldsGraph: Sendable {
 	/// - Parameters:
 	///   - worlds: The mocked type and world root of each promoted mock root, in any order.
-	///   - declaredTypeNames: The names of the types the module sees, which the columns' erased instantiators are checked
-	///     through (`MockWorldsSharedColumns`).
 	///   - recordFacts: The driver's store of record facts for the module's mock graphs, which the shared graph reads and
 	///     makes into.
-	init?(worlds: [(mockedType: TypeDescription, root: ConstructionScope)], declaredTypeNames: DeclaredTypeNames, recordFacts: inout TypeFactsRecordFacts.ByRecord) async {
+	init?(worlds: [(mockedType: TypeDescription, root: ConstructionScope)], recordFacts: inout TypeFactsRecordFacts.ByRecord) async {
 		guard NodeRecordsObservation.sharesMockWorlds, worlds.count >= 2 else { return nil }
 		let worlds = worlds.sorted { $0.mockedType < $1.mockedType }
 		let table = MockWorldsTable(worlds: worlds)
@@ -814,35 +812,15 @@ struct MockWorldsGraph: Sendable {
 		self.worlds = worlds
 		self.table = table
 		self.shared = shared
-		let columns = MockWorldsSharedColumns(shared: shared.graph, declaredTypeNames: declaredTypeNames)
+		let columns = MockWorldsSharedColumns(shared: shared.graph)
 		self.columns = columns
 		var indexByMockedType = [TypeDescription: Int]()
 		for (index, world) in worlds.enumerated() {
 			indexByMockedType[world.mockedType] = index
 		}
 		self.indexByMockedType = indexByMockedType
-		holdsErasedInstantiatorForwardingOtherProperties = Self.holdsErasedInstantiatorForwardingOtherProperties(table: table, shared: shared.graph, columns: columns)
 	}
 
-	/// Whether any world of `table` holds an erased instantiator whose first generic argument is not the forwarded
-	/// properties of the type it builds, read with no top graph: each world's own declarations scanned
-	/// (`MockWorldsSharedColumns.isErasedInstantiatorForwardingOtherProperties(_:declaredTypeNames:)`) and each frontier's
-	/// column read, as each world's join reads its top graph's (`MockWorldJoin`), each declaration counted in
-	/// `GenerationWork.Step.scanningMockWorldForErased`.
-	private static func holdsErasedInstantiatorForwardingOtherProperties(table: MockWorldsTable, shared: TypeFactsGraph, columns: MockWorldsSharedColumns) -> Bool {
-		var declarationsScanned = 0
-		defer { GenerationWork.record(declarationsScanned, by: .scanningMockWorldForErased) }
-		return (0..<table.worldCount).contains { world in
-			table.topDeclarations(ofWorld: world).contains { id in
-				declarationsScanned += 1
-				return MockWorldsSharedColumns.isErasedInstantiatorForwardingOtherProperties(table.declaration(ofID: id), declaredTypeNames: columns.declaredTypeNames)
-			} || table.frontierDeclarations(ofWorld: world).contains { id in
-				declarationsScanned += 1
-				// The shared graph is walked from every world's frontier declarations, so each is one of its nodes.
-				return shared.graph.index(of: table.declaration(ofID: id)).map { columns.holdsErased[$0] } ?? false
-			}
-		}
-	}
 
 	/// The stand-in world at `index` with why it would be built whole for its calls, from `builtWholeReasons`
 	/// (`MockWorldsSharedGraph.builtWholeReasonsSeedingEveryWorld()`): what the oracles of a test that observes the layout
@@ -852,9 +830,7 @@ struct MockWorldsGraph: Sendable {
 		return MockWorldsSharedGraph.World(topGraph: world.topGraph, frontiers: world.frontiers, isFrontier: world.isFrontier, frontierCalls: world.frontierCalls, top: world.top, topDeclarationByTableID: world.topDeclarationByTableID, builtWholeReason: builtWholeReasons[index])
 	}
 
-	/// The join of the world of `mockedType`'s root, from which a root its world does not decide clean reads its
-	/// erased instantiators (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:recordFacts:)`),
-	/// and a root named answering its filled calls reads its calls' answers
+	/// The join of the world of `mockedType`'s root, from which a root named answering its filled calls reads its calls' answers
 	/// (`MockWorldsTopGraphNaming.namedAnsweringFilledCalls(_:join:answeredByCall:flatParameterMockDefaults:foreignPublicMockTypes:graphs:)`),
 	/// its world's top graph made where no reader made it before (`madeWorld(ofWorld:)`): a root that reads it is named
 	/// before the rounds, so its world is laid out, and the round that adds it takes that top graph.
@@ -908,12 +884,6 @@ struct MockWorldsGraph: Sendable {
 	/// its root reads it, and empty once every root is named; it holds no graph.
 	private var topGraphsMadeBeforeNamesUnread = Set<Int>()
 
-	/// Whether any world holds an erased instantiator whose first generic argument is not the forwarded properties of the
-	/// type it builds: each world's join read once, its own declarations scanned and each frontier's column read
-	/// (`MockWorldJoin`), so the module's one pass is bounded by the worlds' own declarations and the columns' fold. Where
-	/// none does, no root scans its world for one (`UnbuiltMockRoot.namedFromWorld`), and the pre-pass names the roots its
-	/// worlds decide clean from their top graphs (`MockWorldsTopGraphNaming`).
-	let holdsErasedInstantiatorForwardingOtherProperties: Bool
 	/// Each world's mocked type and root, in type order, the table's order of worlds.
 	let worlds: [(mockedType: TypeDescription, root: ConstructionScope)]
 	let table: MockWorldsTable
