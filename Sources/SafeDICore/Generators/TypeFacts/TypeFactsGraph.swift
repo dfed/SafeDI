@@ -2983,7 +2983,7 @@ struct TypeFactsGraph: Sendable {
 		}
 		// What the fold including fills counts already holds what a fill's caller requires: only sibling order reads the
 		// rows made again.
-		return TypeFactsReceives(received: received, required: required, requiredIncludingFills: receives.requiredIncludingFills, fillRows: receives.fillRows, onlyIfAvailableUnwrapped: receives.onlyIfAvailableUnwrapped, requiredAliasFulfilling: receives.requiredAliasFulfilling)
+		return TypeFactsReceives(received: received, required: required, requiredIncludingFills: receives.requiredIncludingFills, fillRows: receives.fillRows, onlyIfAvailableUnwrapped: receives.onlyIfAvailableUnwrapped, requiredAliasFulfilling: receives.requiredAliasFulfilling, publicMockCallRows: receives.publicMockCallRows)
 	}
 
 	/// A run of a call's fill fields in one world: the type the call calls, which names its `PublicMockCall` in the module,
