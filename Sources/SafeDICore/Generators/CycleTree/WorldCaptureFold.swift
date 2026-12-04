@@ -18,7 +18,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-
 /// The `@Sendable` captures of a root's world (`ScopeGenerator.NonSendableWrapperCapture`): each read, inside a
 /// `@Sendable` function, of a wrapper that is not `Sendable` declared outside that function, found by one fold over the
 /// world's variants and the calls between them, with no walk per path, as `PlanCaptureFold` finds a plan's.

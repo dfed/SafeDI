@@ -935,7 +935,7 @@ extension DependencyTreeGenerator {
 			mayHoldUnpassableCycleLabel: asksCycleLabel ? !clearance.clearsCycleLabel && worldMayHoldUnpassableCycleLabel == true : nil,
 			worldComparedForFillFindings: FillFindingsObservation.boundObserver == nil ? nil : builtWorld(),
 			foldedCapturesComparedWithTree: comparesCaptures ? GenerationWork.$observer.withValue(nil) {
-				return WorldCaptureFold.captures(
+				WorldCaptureFold.captures(
 					in: builtWorld(),
 					rootDeclarations: Dictionary(grouping: mockRoot.wrapperParameters.map { PlanCaptureFold.Declaration(property: $0.property, instanceProperty: $0.instanceProperty, declaringType: nil, declarationLocation: nil) }, by: \.property.label),
 					mockBoundProperties: boundProperties,

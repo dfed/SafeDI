@@ -687,6 +687,11 @@ func generateUnderTestObservers(
 		}
 	}
 	observers.append { generate in
+		try await WorldCaptureChecks.comparing {
+			try await generate()
+		}
+	}
+	observers.append { generate in
 		try await PlanCaptureChecks.comparing(handingOn: PlanCaptureObservation.observer) {
 			try await generate()
 		}
