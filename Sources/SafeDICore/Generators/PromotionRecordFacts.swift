@@ -61,6 +61,9 @@ struct PromotionRecordFacts: Sendable {
 		var sendableWrapper = false
 		/// A seam's call, or a scope with a hole argument: a fill the check of fills judges, or a place.
 		var fillOrPlace = false
+		/// A hole's site (`holdsHole(_:)`): a place of the public mock or seam whose tree holds it, which `MockRootTreeChecks`
+		/// counts as a place of a public mock's own.
+		var holeSite = false
 		/// A seam's call, a hole argument of a scope that is no call of another module's public mock, or a call that passes
 		/// a builder up.
 		var placeOrFillBesidePublicMockCalls = false
@@ -68,7 +71,7 @@ struct PromotionRecordFacts: Sendable {
 		/// only if available (each parameter its tier omits and each `T? = nil` parameter it takes), in the tree or inside a
 		/// fill a record of it passes, at any depth (`foldTreeOrders(of:table:into:)`).
 		var callThatNeedsTree = false
-		/// A call, a fill or a hole, which only the tree of a public mock holds (`MockRootTreeChecks`).
+		/// A call or a fill, which only the tree of a public mock holds (`MockRootTreeChecks`).
 		var publicMockTreeOnly = false
 		/// A call of another module’s public mock one of whose fills reads a value of the caller’s own, which the mock root’s
 		/// records refuse (`LevelFunctionRecordsObservation.readsCallersOwnValue(of:fillReceivedProperties:places:)`).
@@ -90,8 +93,8 @@ struct PromotionRecordFacts: Sendable {
 				}
 			}
 			placeOrFillBesidePublicMockCalls = record.seamCall != nil || (record.publicMockCall == nil && !record.holeArguments.isEmpty) || passesBuilderUp
+			holeSite = Self.holdsHole(record.propertiesToGenerate)
 			publicMockTreeOnly = record.publicMockCall != nil || record.seamCall != nil || !record.holeArguments.isEmpty
-				|| Self.holdsHole(record.propertiesToGenerate)
 			if let publicMockCall = record.publicMockCall {
 				callThatNeedsTree = !publicMockCall.mockConditionsAgree || record.instantiable.dependencies.contains(where: { $0.source == .received(onlyIfAvailable: true) })
 				let places = record.holeArguments.compactMap { argument -> SeamSignature.Hole? in
@@ -108,6 +111,7 @@ struct PromotionRecordFacts: Sendable {
 			call = call || other.call
 			sendableWrapper = sendableWrapper || other.sendableWrapper
 			fillOrPlace = fillOrPlace || other.fillOrPlace
+			holeSite = holeSite || other.holeSite
 			placeOrFillBesidePublicMockCalls = placeOrFillBesidePublicMockCalls || other.placeOrFillBesidePublicMockCalls
 			callThatNeedsTree = callThatNeedsTree || other.callThatNeedsTree
 			publicMockTreeOnly = publicMockTreeOnly || other.publicMockTreeOnly

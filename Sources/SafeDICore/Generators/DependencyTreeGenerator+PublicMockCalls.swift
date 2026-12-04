@@ -563,9 +563,9 @@ extension DependencyTreeGenerator {
 	/// for the modules that call it, both read from the root's world with no tree, as `ownPublicMockPlan(of:mockRoot:mockDefaults:publicMockContext:)`
 	/// and `ScopeGenerator.publicMockFindings(of:context:mockDefaults:)` read them from its tree: a world that answers holds
 	/// no call (`MockTreeNamesFromWorld`), and the plan takes the builders its facts shape for its holes, `builders`
-	/// (`publicMockBuilders(of:unbuilt:mockDefaults:publicMockContext:recordFacts:)`), or none. Only a plan another
-	/// module computes passes builders, and reads no findings: generate keeps the tree of a root that holds a hole, whose
-	/// findings include its sites bound apart.
+	/// (`publicMockBuilders(of:unbuilt:mockDefaults:publicMockContext:recordFacts:)`), or none: generate's own run passes
+	/// the builders its root left unbuilt takes (`UnbuiltMockRoot.takingBuilders(_:of:flatParameterMockDefaults:)`), and a
+	/// plan another module computes those it reads.
 	static func publicMockOfWorld(
 		of instantiable: Instantiable,
 		unbuilt: UnbuiltMockRoot,
