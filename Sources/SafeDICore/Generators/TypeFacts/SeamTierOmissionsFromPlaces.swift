@@ -70,7 +70,6 @@ enum SeamTierOmissionsFromPlaces {
 		guard !drafts.levels.isEmpty else { return .omissions([]) }
 		let assembly = drafts.assembledLevels(parameters: parameters, solvesCycleFunctionParameters: true)
 		let places = SeamSignature.Places(levels: assembly.levels, cases: [], declarationLists: assembly.declarationLists)
-		guard !(assembly.takesDifferentCycleParametersAtSomePlace && places.holdsCycleParameterReachedAlongSeveralRoutes) else { return .fallback(.cycleParameterReachedAlongSeveralRoutes) }
 		var children = [[Int]](repeating: [], count: places.levels.count)
 		for (index, level) in places.levels.enumerated() {
 			for parent in level.parents {
