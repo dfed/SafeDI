@@ -1354,7 +1354,7 @@ extension DependencyTreeGenerator {
 	}
 
 	/// The fills in the tree `root` roots whose code is generated and whose tree leads to a place, by key
-	/// (`ScopeGenerator.fillKey`): those a call inside a fill of the same call can pass by name and so re-enter. A fill leads
+	/// (`SeamSignature.Hole.fillKey`): those a call inside a fill of the same call can pass by name and so re-enter. A fill leads
 	/// to a place where its tree builds one or a call that passes one up, or holds a call that re-enters such a fill, found as
 	/// a fixed point, so a chain of re-entries leads there too.
 	static func emittingFillsByKey<Node: SeamShapingNode>(inTreeRootedAt root: Node) -> [String: Node] {
