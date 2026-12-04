@@ -306,9 +306,11 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 extension Array {
 	/// This array in a buffer that holds its count and no more. An array grown by appending keeps up to twice the bytes its
 	/// elements take, and a world's graph keeps its columns until its root is lowered: on a module of many mock roots, the
-	/// unused halves of every world's columns stayed in the allocator's small blocks all at once.
+	/// unused halves of every world's columns stayed in the allocator's small blocks all at once. An array whose unused
+	/// capacity takes less than 64 bytes keeps it: the allocator's block for it would shrink by a few bytes or not at all,
+	/// and a module of many small worlds, a seam's each, paid a new buffer and a copy for every column of every world.
 	func trimmedToCount() -> [Element] {
-		guard capacity > count else { return self }
+		guard (capacity - count) * MemoryLayout<Element>.stride >= 64 else { return self }
 		return Array(unsafeUninitializedCapacity: count) { buffer, initializedCount in
 			initializedCount = buffer.initialize(fromContentsOf: self)
 		}
