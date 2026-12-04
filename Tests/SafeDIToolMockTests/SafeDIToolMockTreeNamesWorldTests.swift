@@ -19,8 +19,8 @@
 // SOFTWARE.
 
 import Foundation
-@testable import SafeDICore
 import Testing
+@testable import SafeDICore
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
@@ -999,36 +999,36 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 		defer { filesToDelete += filesMade }
 		try await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { _, fallback in continuation.yield(fallback) }) {
 			_ = try await executeSafeDIToolTest(swiftFileContent: [
-			"""
-			@Instantiable(generateMock: true)
-			public final class Root: Instantiable {
-			    public init(aBuilder: Instantiator<A>) {
-			        fatalError("SafeDI doesn't inspect the initializer body")
-			    }
+				"""
+				@Instantiable(generateMock: true)
+				public final class Root: Instantiable {
+				    public init(aBuilder: Instantiator<A>) {
+				        fatalError("SafeDI doesn't inspect the initializer body")
+				    }
 
-			    @Instantiated let aBuilder: Instantiator<A>
-			}
-			""",
-			"""
-			@Instantiable
-			public final class A: Instantiable {
-			    public init(bBuilder: SendableInstantiator<B>) {
-			        fatalError("SafeDI doesn't inspect the initializer body")
-			    }
+				    @Instantiated let aBuilder: Instantiator<A>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class A: Instantiable {
+				    public init(bBuilder: SendableInstantiator<B>) {
+				        fatalError("SafeDI doesn't inspect the initializer body")
+				    }
 
-			    @Instantiated let bBuilder: SendableInstantiator<B>
-			}
-			""",
-			"""
-			@Instantiable
-			public final class B: Instantiable {
-			    public init(aBuilder: Instantiator<A>) {
-			        fatalError("SafeDI doesn't inspect the initializer body")
-			    }
+				    @Instantiated let bBuilder: SendableInstantiator<B>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class B: Instantiable {
+				    public init(aBuilder: Instantiator<A>) {
+				        fatalError("SafeDI doesn't inspect the initializer body")
+				    }
 
-			    @Instantiated let aBuilder: Instantiator<A>
-			}
-			""",
+				    @Instantiated let aBuilder: Instantiator<A>
+				}
+				""",
 			], buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
 		}
 		continuation.finish()
