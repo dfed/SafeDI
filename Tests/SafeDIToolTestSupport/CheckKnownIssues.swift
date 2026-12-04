@@ -48,29 +48,17 @@ enum CheckKnownIssues {
 	enum Check: String {
 		case unpassableCycleLabels = "UnpassableCycleLabelChecks"
 		case planFactsKey = "PlanFactsKeyChecks"
-		case nodeRecords = "NodeRecordsChecks"
 
 		/// Whether the check judges each root once, so that a listed root it judges without the issue is stale.
 		var judgesEachRootOnce: Bool {
 			switch self {
 			case .unpassableCycleLabels: true
 			case .planFactsKey: false
-			// Node records judge only roots whose records differ, so a passing root is never judged and no entry goes stale.
-			case .nodeRecords: false
 			}
 		}
 	}
 
 	static let entries: [Entry] = [
-		// Owner: C3’s registration of seed 16 (S16), accepted for 2.4.6 as a 2.4.5 defect that 2.4.6 fixes; the entry goes
-		// with the tree’s mock walk in 2.4.7.
-		Entry(
-			seed: 16,
-			check: .nodeRecords,
-			kind: "other",
-			judged: ["BadgeCycleHost"],
-			reason: "Entry 78. The tree’s mock walk, as 2.4.5’s, hands a cycle’s function a lazy wrapper’s instance, so building the function’s type makes the wrapped value; node records hand the wrapper, as production does (SafeDIToolNodeRecordsMockLazyTests’ BadgeCycleHost; the fuzzer judges no root’s records against the tree’s, so the base corpus’s S16_Root0 and S16_Root1 are no longer judged).",
-		),
 		// Owner: the facts core, which fixes it before declaresLoopOfBuilders lifts and deletes this entry.
 		Entry(
 			seed: 4_636,
