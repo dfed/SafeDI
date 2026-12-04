@@ -203,7 +203,9 @@ extension NodeRecords {
 	/// The member that configures `declaration`, a call of another module's public mock in a mock root's world, under its
 	/// label: the called mock's own overrides where it takes them, else the closure that builds the called type
 	/// (`publicMockCallOverrideType(of:calledType:instantiable:calledFunction:builtAs:)`), as its own record reads it, never `@Sendable`;
-	/// in a configuration `@Sendable`-typed, always a `@Sendable` closure (`MockLowering.PublicMockCallNode.sendableConfigurationFieldForm`).
+	/// in a configuration `@Sendable`-typed, and for a call built in a `@Sendable` function of its own wherever it is held,
+	/// always a `@Sendable` closure (`MockLowering.PublicMockCallNode.sendableConfigurationFieldForm`), as the walk spells it
+	/// (`MockLowering.PublicMockCallNode.overridesField`).
 	static func mockPublicMockCallChildField(of declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> MockLowering.ConfigurationRecord.ChildField? {
 		let scope = world.scope(of: declaration)
 		guard let property = world.property(of: declaration), let call = scope.publicMockCall, let calledFunction = calledMockFunction(of: scope.instantiable, builtAs: property) else { return nil }
@@ -212,10 +214,11 @@ extension NodeRecords {
 		let sendableTypeSource = call.takesOverrides
 			? "(@Sendable () -> \(calledType.asSource).\(ReservedName.mockOverridesTypeName))?"
 			: "(@Sendable \(publicMockCallOverrideClosureType(of: call, instantiable: scope.instantiable, calledFunction: calledFunction, builtAs: property)))?"
+		let isBuiltInSendableFunction = isBuiltInSendableFunction(declaration, in: world)
 		return .init(
 			name: property.label,
-			typeSource: type.asSource,
-			defaultValue: call.takesOverrides ? ".init()" : "nil",
+			typeSource: isBuiltInSendableFunction ? sendableTypeSource : type.asSource,
+			defaultValue: isBuiltInSendableFunction || !call.takesOverrides ? "nil" : ".init()",
 			sendableForm: .init(typeSource: sendableTypeSource, defaultValue: "nil", configuredTypeName: nil),
 		)
 	}
@@ -247,7 +250,11 @@ extension MockLowering.ConfigurationRecord.ChildFieldSource {
 		case let .built(_, hasConfiguration, requiresSendable, concreteType, _, _):
 			hasConfiguration ? .whenConfigurationIsTypedSendable(concreteType.asSource) : requiresSendable ? .always : .never
 		case let .spelled(childField):
-			childField.sendableForm?.configuredTypeName.map { .whenConfigurationIsTypedSendable($0) } ?? .never
+			// A field already of its form in a configuration `@Sendable`-typed with no configuration is that `@Sendable`
+			// closure (`MockLowering.ConfigurationRecord.ChildField.SendableForm.configuredTypeName`).
+			childField.sendableForm.map { form in
+				form.configuredTypeName.map { .whenConfigurationIsTypedSendable($0) } ?? (form.typeSource == childField.typeSource ? .always : .never)
+			} ?? .never
 		}
 		return MockLowering.OverridesField(name: field.name, typeSource: field.typeSource, defaultValue: field.defaultValue, sendability: sendability)
 	}
