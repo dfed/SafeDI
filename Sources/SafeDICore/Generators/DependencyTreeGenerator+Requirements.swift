@@ -62,6 +62,10 @@ extension DependencyTreeGenerator {
 		// What every type's mock root is built from, once the first type's call has built it.
 		// `defaultsReadEmittingModule` says whether its flat parameter defaults were decided by a module's access.
 		var built: (mockScopes: MockScopes, receivedPropertiesCache: ReceivedPropertiesCache, defaultsReadEmittingModule: Bool)?
+		// The facts of the records every type's world is built from, made once for the run, as `generateMockCode` makes a
+		// module's once for all its mock roots (`moduleRecordFacts`): each is keyed by its record, which the scope map
+		// every type is built from holds.
+		var recordFacts = TypeFactsRecordFacts.ByRecord()
 		for (index, query) in queries.enumerated() {
 			do {
 				let mockEmittingModule = constructsOnlyPublicDeclarations ? nil : query.mockEmittingModule
@@ -96,6 +100,7 @@ extension DependencyTreeGenerator {
 					generatesMock: query.generatesMock,
 					mockScopes: mockScopes,
 					receivedPropertiesCache: &receivedPropertiesCache,
+					recordFacts: &recordFacts,
 				)
 				// Only complete results outlive a walk, so the cache serves every later type.
 				built = (mockScopes, receivedPropertiesCache, mockEmittingModule != nil)
@@ -115,6 +120,7 @@ extension DependencyTreeGenerator {
 		generatesMock: Bool,
 		mockScopes: MockScopes,
 		receivedPropertiesCache: inout ReceivedPropertiesCache,
+		recordFacts: inout TypeFactsRecordFacts.ByRecord,
 	) async throws -> TypeRequirements? {
 		// The type's own entry in the scope map, which `generateMockCode` builds each mock root from. The name is
 		// matched as `additionalMocksToGenerate` matches it, and the entry is chosen by type, never by map order.
@@ -152,6 +158,7 @@ extension DependencyTreeGenerator {
 			publicMockContext: publicMockContext,
 			mockScopes: mockScopes,
 			receivedPropertiesCache: &receivedPropertiesCache,
+			recordFacts: &recordFacts,
 		)
 		let parameters = laidOut.parameters
 		let treeNodes = laidOut.nodes
@@ -312,19 +319,19 @@ extension DependencyTreeGenerator {
 	/// may not pass, `MockRootTreeCheck.cycleLabels`), or where the world cannot name the root
 	/// (`UnbuiltMockRoot.Refusal`). That root is recorded as a tree fallback (`TreeFallbackObservation`). The module's
 	/// passes over every mock root (the checks of fills and of `@Sendable` captures) are not run here
-	/// (`requirements(of:)`), so they keep no tree.
+	/// (`requirements(of:)`), so they keep no tree. The world's record facts are read from and kept in `recordFacts`, the
+	/// run's, which its public mock's findings and its nodes read again.
 	private func mockRootLaidOut(
 		_ promoted: PromotedMockRoot,
 		generatesMock: Bool,
 		publicMockContext: PublicMockContext?,
 		mockScopes: MockScopes,
 		receivedPropertiesCache: inout ReceivedPropertiesCache,
+		recordFacts: inout TypeFactsRecordFacts.ByRecord,
 	) async throws -> (parameters: ScopeGenerator.MockRootParameters, nodes: [MockTreeNamesFromWorld.BuiltNode]) {
 		let instantiable = promoted.instantiable
 		let mockDefaults = mockScopes.flatParameterMockDefaults
 		var worldAnswersFold = TypeFactsWorldAnswersFold()
-		// The facts of the records of the world the root is named from, which its public mock's findings and its nodes read again.
-		var recordFacts = TypeFactsRecordFacts.ByRecord()
 		var worldsBuiltWhole = 0
 		let checks = Self.worldAnswersCountingQuestions(of: promoted, boundProperties: promoted.allReceived, instancesReadThroughWrapperParameters: [], fold: &worldAnswersFold)
 			.map(promoted.scopeTreeChecks.answering(fromWorld:)) ?? promoted.scopeTreeChecks
