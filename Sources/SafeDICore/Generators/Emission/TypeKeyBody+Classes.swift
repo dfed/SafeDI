@@ -223,9 +223,9 @@ extension TypeKeyLayout {
 		switch statement {
 		case let .built(child):
 			guard let record = bodies[child].record else { return .text("") }
-			return .call(property: record.property.asSource, isErased: callErases(record.isErased, theFunctionOf: child), isExtension: record.isExtension, rebindsRenameAs: nil, declaresOnlyItsFunction: record.declaresOnlyItsFunction)
+			return .call(property: record.property.asSource, isErased: callErases(record.isErased, theFunctionOf: child), isExtension: record.isExtension, rebindsRenameAs: nil, declaresOnlyItsFunction: record.declaresOnlyItsFunction, triedFirst: record.wrapperValueTriedFirst)
 		case let .closer(record, target):
-			return .call(property: record.property.asSource, isErased: callErases(record.isErased, theFunctionOf: target), isExtension: record.isExtension, rebindsRenameAs: record.rebindsRenameAs?.asSource, declaresOnlyItsFunction: false)
+			return .call(property: record.property.asSource, isErased: callErases(record.isErased, theFunctionOf: target), isExtension: record.isExtension, rebindsRenameAs: record.rebindsRenameAs?.asSource, declaresOnlyItsFunction: false, triedFirst: record.wrapperValueTriedFirst)
 		case let .function(record, function):
 			return .functionStatement(
 				property: record.property.asSource,
@@ -272,9 +272,17 @@ extension TypeKeyLayout {
 		for (position, argument) in record.arguments.enumerated() {
 			shape.append("argument|\(argument.argumentLabel)|\(argument.label)|\(argument.property.asSource)|\(record.argumentValues[position].map { "\($0)" } ?? "")")
 		}
-		shape.append("before|\(call.statementsBeforeLeadingStatement.map { $0.spelled() }.joined())")
+		// A rebinding of a member of a loop of builders spells nothing of its own: what it calls, and binds, tell it apart.
+		shape.append("before|\(call.statementsBeforeLeadingStatement.map { code in code.placeRecord.flatMap(Self.rebindingShape) ?? code.spelled() }.joined())")
 		shape.append("after|\(call.statementsAfterLeadingStatement.map { $0.spelled() }.joined())")
 		return shape.joined(separator: ";")
+	}
+
+	/// What tells two rebindings of members of loops of builders in calls written where their places are apart
+	/// (`spelledRebinding(_:inClass:at:)`); `nil` for any other record.
+	private static func rebindingShape(_ record: PlaceRecord) -> String? {
+		guard case let .closer(closer) = record else { return nil }
+		return "rebinding|\(closer.property.asSource)|\(closer.boundProperty.asSource)|\(closer.closedOnFunctionName)|\(closer.isErased)|\(closer.isExtension)|\(closer.rebindsLoopMember)|\(closer.cycleArguments.count)|\(closer.passedArguments.count)\n"
 	}
 
 	/// `classes` refined until alike places' bodies call alike places: a place's class joins the classes its body's calls

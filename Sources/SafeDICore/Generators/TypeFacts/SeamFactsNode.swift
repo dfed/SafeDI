@@ -54,9 +54,10 @@ final class SeamFactsNode: SeamShapingNode {
 	let closesPropertyCycle: Bool
 	let levelCycleParameters: [DependencyTreeGenerator.LevelCycleParameter]
 	let reboundProperties: [Property]
-	// OWED (C3): the only-if-available receives, from the facts' receives. At their default until then, which the composed
-	// gate counts apart.
-	let onlyIfAvailableUnwrappedReceivedProperties = Set<Property>()
+	/// The properties every receiver in the scope's tree receives only if available, unwrapped, from the facts' receives
+	/// (`TypeFactsGraph.receives`), as the tree's generator holds them; empty for a scope that declares no builder function,
+	/// whose level rebinds nothing (`DependencyTreeGenerator.reboundPropertiesOfAnyBuild(inTreeRootedAt:)`, the one reader).
+	let onlyIfAvailableUnwrappedReceivedProperties: Set<Property>
 
 	var fillKey: String? {
 		fillHole.map(ScopeGenerator.fillKey(of:))
@@ -113,6 +114,7 @@ final class SeamFactsNode: SeamShapingNode {
 		closesPropertyCycle = builderFunction.closesCycle
 		levelCycleParameters = builderFunction.cycleParameters
 		reboundProperties = builderFunction.reboundProperties
+		onlyIfAvailableUnwrappedReceivedProperties = builderFunction.onlyIfAvailableUnwrappedReceivedProperties
 		containsBuildSite = holeSite != nil || children.contains(where: \.containsBuildSite)
 		passesUpBuilder = !passedUpHoles.isEmpty || children.contains(where: \.passesUpBuilder)
 		holdsCallReenteringEnclosingFill = !enclosingFillsPassed.isEmpty || children.contains(where: \.holdsCallReenteringEnclosingFill)
@@ -131,6 +133,7 @@ final class SeamFactsNode: SeamShapingNode {
 		var closesCycle = false
 		var cycleParameters = [DependencyTreeGenerator.LevelCycleParameter]()
 		var reboundProperties = [Property]()
+		var onlyIfAvailableUnwrappedReceivedProperties = Set<Property>()
 	}
 
 	/// The nodes of a seam's tree by route key, each key's children found once.
@@ -208,6 +211,7 @@ final class SeamFactsNode: SeamShapingNode {
 					DependencyTreeGenerator.LevelCycleParameter(property: parameter.parameter.property, receivingType: parameter.receiver.type, declarationLocation: parameter.receiver.declarationLocation)
 				},
 				reboundProperties: cycleParameters.reboundProperties(atVariant: variant, rootVariant: rootVariant, takingCycleParameters: parameters, in: world).map(\.property),
+				onlyIfAvailableUnwrappedReceivedProperties: Set(world.receives.onlyIfAvailableUnwrapped.columns(inRow: Int(declaration)).map { world.propertyTable[Int($0)] }),
 			)
 		}
 
