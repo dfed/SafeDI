@@ -120,6 +120,10 @@ struct BuiltPlaceRecord: Sendable {
 	/// wrapper's function builds, or the builder an instantiator keeps, a closure that hands the function what it is
 	/// forwarded. A fill of a wrapper's place is such a place (`NodeRecordsObservation.recordsFilledCalls`).
 	var returnsInsteadOfBindingItsWrapper = false
+	/// The parameter a public mock's `mock()` takes for the place, a lazy wrapper its root promotes, which the place's
+	/// binding reads before it wraps the place's function: `let x = if let x { x } else { LazilyInstantiated<X>(f) }`, as the
+	/// walk binds it (`MockLowering.promotedWrapperBindingLine`). `nil` for every other place.
+	var promotedWrapperParameterName: String?
 	/// The row of the module's shared subtrees the place is built from, or `nil` for a place its world makes of its own.
 	/// Every place built from one row records the same, so a layout can spell the row's function once and replay it in
 	/// another world with that world's names.

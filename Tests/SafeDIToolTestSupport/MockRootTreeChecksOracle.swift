@@ -99,7 +99,18 @@ enum MockRootTreeChecksOracle {
 		// world judges through the first caller), so a capture the fold clears must be one the tree does not find; a cycle
 		// label it clears, one the world answers no to.
 		let rootsWhoseTreeFindsCapture = Set(treeComparisons.filter(\.sendableCaptureFinding.tree).map(\.root))
+		// A root's world is asked again where an answer depends on what only a later step knows: a public mock left unbuilt
+		// is asked first without the wrappers it takes, whose instances its tree reads, and again with them
+		// (`DependencyTreeGenerator.publicMockWorldFindsCaptureOfWrapperParameter`), and the later answer decides. So each
+		// root's last answer is judged.
+		var lastFoldComparisonByRoot = [String: MockRootWorldAnswersFoldComparison]()
+		var rootsInOrderAsked = [String]()
 		for await comparison in foldComparisons {
+			if lastFoldComparisonByRoot.updateValue(comparison, forKey: comparison.root) == nil {
+				rootsInOrderAsked.append(comparison.root)
+			}
+		}
+		for comparison in rootsInOrderAsked.compactMap({ lastFoldComparisonByRoot[$0] }) {
 			if let path = ProcessInfo.processInfo.environment["SAFEDI_SENDABLE_CAPTURE_LOG"], !path.isEmpty {
 				TypeFactsChecks.append("world answers fold: scopes ask \(comparison.scopesAsk.sendableCapture ? "capture" : "-") \(comparison.scopesAsk.cycleLabel ? "cycle" : "-"), sendable capture \(comparison.sendableCapture.foldClears ? "cleared" : "open") world: \(comparison.sendableCapture.worldFinds.map(String.init) ?? "unasked"), cycle label \(comparison.cycleLabel.foldClears ? "cleared" : "open") world: \(comparison.cycleLabel.worldFinds.map(String.init) ?? "unasked") \(comparison.root)\n", toFileAt: path)
 			}

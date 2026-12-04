@@ -434,7 +434,7 @@ extension NodeRecords {
 	static func mockOverrideClosureType(of declaration: DeclarationID, builtAs property: Property, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> TypeDescription {
 		let instantiable = world.scope(of: declaration).instantiable
 		let usesHandWrittenMock = world.construction(of: declaration) == .handWrittenMock && instantiable.mockInitializer != nil
-		return .unknown(text: "(\(property.propertyType.isSendable ? "@Sendable " : "")(\(MockLowering.BuilderParameters(of: instantiable, usesMockInitializer: usesHandWrittenMock).spelled)) -> \(property.typeDescription.asInstantiatedTypeSpelledAsDeclared.asSource))?")
+		return .unknown(text: "(\(property.propertyType.isSendable ? "@Sendable " : "")\(MockLowering.BuilderParameters(of: instantiable, usesMockInitializer: usesHandWrittenMock).closureType(returning: property.typeDescription.asInstantiatedTypeSpelledAsDeclared.asSource)))?")
 	}
 
 	/// Whether `declaration` is a member of a loop of builders in a mock root's world: its function makes another member
