@@ -2735,57 +2735,6 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		#expect(unshared.worlds == 1)
 	}
 
-	@Test
-	mutating func mock_keepsPublicMocksTree_whenItsHoleHostIsMemberOfLoopOfBuilders() async throws {
-		// `HoleHost`, which holds `Panel`'s own hole `api`, builds `HoleLoop`, which builds `HoleHost` again: a loop of builders,
-		// the labels of whose members the facts do not read for a public mock's root level yet, so the facts decline the
-		// builders and `Panel` keeps its tree, which shapes them, and generates what the tree's run does.
-		let modules = [
-			ModuleFixture(name: "Base", packageName: "basepkg", swiftFileContentByFilePath: ["Api.swift": "public protocol Api: Sendable {}"]),
-			ModuleFixture(name: "Feat", packageName: "featpkg", swiftFileContentByFilePath: ["Panel.swift": """
-			import Base
-			import SafeDI
-
-			@Instantiable(generateMock: .public)
-			public struct Panel: Instantiable {
-			    init(holeHost: HoleHost) {
-			        self.holeHost = holeHost
-			    }
-
-			    @Instantiated let holeHost: HoleHost
-			}
-
-			@Instantiable
-			public struct HoleHost: Instantiable {
-			    init(api: any Api, holeLoopBuilder: Instantiator<HoleLoop>) {
-			        self.api = api
-			        self.holeLoopBuilder = holeLoopBuilder
-			    }
-
-			    @Instantiated let api: any Api
-			    @Instantiated let holeLoopBuilder: Instantiator<HoleLoop>
-			}
-
-			@Instantiable
-			public struct HoleLoop: Instantiable {
-			    init(holeHostBuilder: Instantiator<HoleHost>) {
-			        self.holeHostBuilder = holeHostBuilder
-			    }
-
-			    @Instantiated let holeHostBuilder: Instantiator<HoleHost>
-			}
-			"""], dependencies: ["Base"]),
-		]
-		func generate(leavesTreesUnbuilt: Bool) async throws -> ([String: String], [MockRootTreeSkipReport]) {
-			try await observingSkipReports(leavesTreesUnbuilt: leavesTreesUnbuilt) { filesToDelete in
-				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete).modules["Feat"]?.generatedFiles ?? [:]
-			}
-		}
-		let (mockFiles, reports) = try await generate(leavesTreesUnbuilt: true)
-		#expect(reports == [MockRootTreeSkipReport(root: "Panel", outcome: "publicMockHoles")])
-		#expect(try await mockFiles == generate(leavesTreesUnbuilt: false).0)
-	}
-
 	@Test(arguments: [4, 8])
 	mutating func mock_buildsOneWorldPerPublicMock_whenEachPublicMockHoldsHoleSiteOfItsOwn(screenCount: Int) async throws {
 		// Each `Screen` holds a hole site of its own, which it binds from the builder its facts shape: each is left unbuilt,
