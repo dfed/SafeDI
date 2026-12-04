@@ -66,6 +66,24 @@ extension LevelFunctionRecordsObservation {
 		return false
 	}
 
+	/// Whether a fill `call` passes builds, somewhere in its tree, the type `call` calls again through a call of its public
+	/// mock, which re-enters `call`'s root level function. Where such a fill reads a value of the caller's scope that its
+	/// case's payload does not carry, the tree's fill takes no parameter for it but captures it from the scope its function is
+	/// declared in (`Scope.callerReads(of:child:labelsHandedToReenteredFunctions:log:)`), while the world's reads of the fill
+	/// hold it.
+	fileprivate static func fillsCallCalledTypeAgain(_ call: DeclarationID, in world: TypeFactsGraph) -> Bool {
+		let calledType = world.scope(of: call).publicMockCall?.type
+		var pending = world.edges(from: call).filter { world.construction(of: $0) == .fill }
+		var visited = Set(pending)
+		while let declaration = pending.popLast() {
+			guard world.construction(of: declaration) != .publicMockCall || world.scope(of: declaration).publicMockCall?.type != calledType else { return true }
+			for target in world.edges(from: declaration) where visited.insert(target).inserted {
+				pending.append(target)
+			}
+		}
+		return false
+	}
+
 	/// Whether a fill of one of `places`, those `call` fills, may read a value of the caller’s own: a field of a label the call
 	/// hands the called mock from the caller's scope, bound by the called mock's root, whose form the fill reads, where the
 	/// case's payload does not carry the label or the copy does not provide every form the fill reads, as `Scope`'s
@@ -329,6 +347,7 @@ struct PublicMockCallFillRecords: Sendable {
 		let allFacts = try FillFacts.of(call: call, in: world, levelsOfCallingTree: innerScopes.levelsOfCallingTree).facts()
 		guard !LevelFunctionRecordsObservation.readsCallersOwnValue(call, places: allFacts.map(\.hole), in: world) else { throw .fillReadsCallersOwnValue }
 		guard !LevelFunctionRecordsObservation.fillsHoldPlace(call, in: world, mockRootHoles: mockRootHoles) else { throw .fillHoldsPlace }
+		guard !allFacts.contains(where: { !$0.parametersTaken.isEmpty }) || !LevelFunctionRecordsObservation.fillsCallCalledTypeAgain(call, in: world) else { throw .fillHoldsCall }
 		// What the root level functions read of the caller's scope, by label: the form no fill reads optionally first, then
 		// in `Property` order, as `ScopeGenerator.publicMockLevelFunctions` chooses it.
 		var callerReadFormsByLabel = [String: [Property: (field: SeamSignature.Hole.Field, argument: String)]]()
