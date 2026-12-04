@@ -2275,6 +2275,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 		#expect(comparison.featureDescription.contains("\"built overridden child\""), "\(comparison.featureDescription)")
 	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_listsActorArgumentsLocalsInWorkLinearInLayers_whenEachLayerBuildsTheNextUnderTwoParentsOnACycle() async throws {
@@ -2359,7 +2360,6 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		#expect(visits[0] > 0, "\(visits)")
 		#expect(visits[2] - visits[1] == 2 * (visits[1] - visits[0]), "\(visits)")
 	}
-
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
