@@ -1084,8 +1084,9 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_hashesNoValueForTypeRenameBuilds_whenRootRenamesItsValueAgain() async throws {
 		// Each rename is a leaf of the world, and the type it builds is its property's instantiated type, which the root's
-		// record holds by ID (`ScopeRecord.instantiatedTypeIDs`): the world hashes no value for it. The 18 values each rename
-		// still costs are values other facts read by value; reading the type by value made it 19.
+		// record holds by ID (`ScopeRecord.instantiatedTypeIDs`): the world hashes no value for it. The 13 values each rename
+		// still costs are values other facts read by value; reading the type by value made it 14, and looking each of a
+		// property's forms up again for every fact that names it made it 18.
 		var valuesHashedByRenames = [Int: Int]()
 		for renameCount in [4, 8] {
 			var declarations = ["@Instantiated let session: Session"]
@@ -1113,7 +1114,7 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 			}
 			valuesHashedByRenames[renameCount] = valuesHashed
 		}
-		#expect(valuesHashedByRenames[8, default: 0] - valuesHashedByRenames[4, default: 0] == 4 * 18, "\(valuesHashedByRenames)")
+		#expect(valuesHashedByRenames[8, default: 0] - valuesHashedByRenames[4, default: 0] == 4 * 13, "\(valuesHashedByRenames)")
 	}
 
 	@Test
