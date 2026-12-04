@@ -46,6 +46,8 @@ enum TreeFallback: Hashable, Sendable {
 	case drawnGraphTree
 	/// Census only: a tree built at `site` (`Scope.createScopeGenerator`), named or not by another case.
 	case treeBuilt(site: String)
+	/// Census only: the step of `laidOutRootCode` that could not lay a root out.
+	case notLaidOutStep(String)
 
 	/// The kind of fallback, which a baseline counts by.
 	var kind: String {
@@ -72,6 +74,8 @@ enum TreeFallback: Hashable, Sendable {
 			"drawn graph tree"
 		case .treeBuilt:
 			"tree built"
+		case .notLaidOutStep:
+			"not laid out at"
 		}
 	}
 
@@ -97,6 +101,8 @@ enum TreeFallback: Hashable, Sendable {
 			refusal?.rawValue ?? "no refusal recorded"
 		case let .treeBuilt(site):
 			site
+		case let .notLaidOutStep(step):
+			step
 		}
 	}
 }
