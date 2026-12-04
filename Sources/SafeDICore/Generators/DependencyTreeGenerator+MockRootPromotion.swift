@@ -82,6 +82,12 @@ extension DependencyTreeGenerator {
 			promotedTreesValidation: &promotedTreesValidation,
 			recordsWithValidatedDeclarations: &recordsWithValidatedDeclarations,
 		)
+		// The query and a call of another module's public mock build the root here, not in the mock pass, which asks the same
+		// before it builds a root (`generateMockCode`): the first erased instantiator of the root's world that forwards other
+		// properties is reported before anything of the root is built (`TypeFactsErasedInstantiatorMismatch`).
+		if TypeFactsErasedInstantiatorMismatch.mayHoldMismatch(inScopes: [promoted.mockRootScope], declaredTypeNames: declaredTypeNames), let error = TypeFactsErasedInstantiatorMismatch.firstError(fromRoot: promoted.worldRoot, declaredTypeNames: declaredTypeNames) {
+			throw error
+		}
 		// One root's world is asked here, so the fold is its alone.
 		var worldAnswersFold = TypeFactsWorldAnswersFold()
 		return try await buildMockRootTree(of: promoted, receivedPropertiesCache: &cache, constructionMemo: &constructionMemo, worldAnswersFold: &worldAnswersFold)
