@@ -262,14 +262,31 @@ extension NodeRecords {
 	/// another path's overrides. Each node beneath a start visited once.
 	static func checkPublicMockActorExtractions(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) throws(NodeRecordRefusal) {
 		guard world.isMockWorld, world.mockRootNames.publicMock != nil else { return }
-		var visited = Set<DeclarationID>()
+		// The start of the extraction each node beneath a start is a member of, found the first time a walk from a start
+		// meets it: a node a second start meets too is built by parents in two extractions.
+		var startByMember = [DeclarationID: DeclarationID]()
 		for start in 1..<Int32(world.declarationCount) where publicMockActorExtractionStart(of: start, in: world) == start {
+			var members = [DeclarationID]()
 			var beneath = world.edges(from: start)
 			while let node = beneath.popLast() {
-				guard node != start, visited.insert(node).inserted else { continue }
+				guard node != start else { continue }
+				if let memberOf = startByMember[node] {
+					guard memberOf == start || world.isOnCycle(node) else { throw .sendable }
+					continue
+				}
 				GenerationWork.record(1, by: .findingPublicMockActorExtractionLocals)
-				guard world.hasExactlyOneParent(node) || world.isOnCycle(node) else { throw .sendable }
+				startByMember[node] = start
+				members.append(node)
 				beneath.append(contentsOf: world.edges(from: node))
+			}
+			// A parent outside the extraction builds the node with its own overrides, as the walk does; only two parents in
+			// it would hand the one function two paths' locals.
+			for node in members where !world.isOnCycle(node) {
+				var parentsInExtraction = 0
+				for parent in world.parents(of: node) where parent.parent == start || startByMember[parent.parent] == start {
+					parentsInExtraction += 1
+				}
+				guard parentsInExtraction <= 1 else { throw .sendable }
 			}
 		}
 	}
