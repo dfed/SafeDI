@@ -188,8 +188,12 @@ struct DeclarationsAnsweringReads: Sendable {
 					let label = world.text(ofLabel: read.label)
 					// A read handed the nearest declaration of its label reads a wrapper's instance where that declaration's
 					// scope declares one, or where what the root is handed offers one.
-					if Self.isHandedNearestDeclaration(read.channel) {
-						let instanceProperties = answeringDeclaration >= 0 ? world.scope(of: answeringDeclaration).declaredLazilyInstantiatedInstanceProperties : rootLazilyInstantiatedInstanceProperties
+					// A rename in a mock's world that nothing beneath the root answers reads what the root is handed too, where
+					// the root's own declarations of the label are of other forms: a public mock's wrapper parameter offers its
+					// instance (`NodeRecords.renameRecord`).
+					let isRenameReadingRoot = mockRoot != nil && (answeringDeclaration < 0 || answeringDeclaration == root) && read.channel == .alias
+					if Self.isHandedNearestDeclaration(read.channel) || isRenameReadingRoot {
+						let instanceProperties = answeringDeclaration >= 0 && !isRenameReadingRoot ? world.scope(of: answeringDeclaration).declaredLazilyInstantiatedInstanceProperties : rootLazilyInstantiatedInstanceProperties
 						for property in instanceProperties where property.label == label {
 							lazilyInstantiatedInstancePropertiesByVariant[Int(callee)].insert(property)
 						}
