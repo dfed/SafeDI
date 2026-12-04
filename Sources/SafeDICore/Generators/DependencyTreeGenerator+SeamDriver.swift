@@ -2081,8 +2081,9 @@ extension DependencyTreeGenerator {
 	/// call's fills among them, each a child of the call: a fill's tree, whose receives the facts fold through the fill's
 	/// edge (`SeamTreeReads`), is read as any other; it holds no erased instantiator whose first generic argument building
 	/// the tree would reject, so that the tree's error is the one reported; and where it holds a hole site or makes a seam
-	/// call that passes a place up (`fillsAndPassUps(of:)`), it closes no cycle where it calls a seam. A cycle that re-enters one of the seam's own places hands its owner what the facts
-	/// give its hole (`SeamSiteWalk.HoleContents.cycleReentryDeclarations`); what a cycle hands a place a call presents or
+	/// call that passes a place up (`fillsAndPassUps(of:)`), it closes no cycle where it calls a seam. A cycle that re-enters
+	/// one of the seam's own places hands its owner what the facts give its hole
+	/// (`SeamSiteWalk.HoleContents.cycleReentryDeclarations`); what a cycle hands a place a call presents or
 	/// passes up, the facts do not read yet. Then the seam's signature reads no tree (`seamRootFromFacts`): `seamRoot`
 	/// reads of a generator only the holes and builders of its places, its own sites' and those its calls pass up, which
 	/// the facts give such a tree (`ownHolesFromFacts`). `nil` where they do not. Each scope is visited once, depth first,
