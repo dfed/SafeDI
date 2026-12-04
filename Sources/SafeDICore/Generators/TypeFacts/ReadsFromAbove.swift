@@ -429,7 +429,8 @@ struct ReadsFromAbove: Sendable {
 		}
 		// A cycle's rows while it is folded, a row per member, each pointed at its words again whenever it gains a read.
 		var memberRows = BitRows(sharingColumnsOf: own)
-		var memberSlotByNode = [Int32](repeating: -1, count: graph.nodes.count)
+		// Made where the first component on a cycle is folded: a world with none, as most are, allocates none.
+		var memberSlotByNode = [Int32]()
 		var work = 0
 		/// Adds the row of `target`, a node outside the component being folded, without what `exclusion` holds, and
 		/// returns whether that set a bit the accumulator lacked: the row served of it, or the one folded.
@@ -479,6 +480,9 @@ struct ReadsFromAbove: Sendable {
 				// only a member of its own loop, whose way back to the maker is an edge of the reads closure.
 				rows.appendWords(ofRow: index, from: &accumulator)
 			} else {
+				if memberSlotByNode.isEmpty {
+					memberSlotByNode = [Int32](repeating: -1, count: graph.nodes.count)
+				}
 				memberRows.reserveRows(members.count)
 				memberRows.removeAllWords()
 				for (slot, index) in members.enumerated() {

@@ -82,7 +82,8 @@ extension TypeFactsGraph {
 		var madeAgainByEdge = [[LoopTarget]](repeating: [], count: graph.edgeCount)
 		var hasLoop = false
 		var rootLoopMembersReadOutsideTheirLoop = [DeclarationID]()
-		for index in nodes.indices {
+		// A node with no edge, a leaf among them, has no child to order.
+		for index in nodes.indices where !graph.edgeIndices(from: index).isEmpty {
 			let edges = graph.edgeIndices(from: index)
 			let childEdges = edges.filter(followsEdge)
 			let children = childEdges.map { edge -> SiblingOrder.Child in
