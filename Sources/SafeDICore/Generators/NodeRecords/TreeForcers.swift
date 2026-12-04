@@ -29,7 +29,7 @@
 /// - `nonSendableWrapperCaptures` judges a `@Sendable` builder function, which only a `Sendable` wrapper or a cycle makes:
 ///   node records refuse a world in which one captures a wrapper (`NodeRecordRefusal.sendableFunctionCapturesWrapper`,
 ///   from `DeclarationsAnsweringReads`, which reads a seam call's `@Sendable` deferrals as one more such function), and
-///   every cycle (`.cycle`), which `unpassableCycleLabelsInTree` judges too.
+///   every cycle (`.cycle`), whose labels no one parameter can pass the world's facts find (`unpassableCycleLabels(of:)`).
 /// - `fulfillersOfTree`, the imports, is folded over the root's declarations (`TypeFactsImports`).
 ///
 /// Where a test observes node records, the tree is built beside the records all the same, and each of these is checked

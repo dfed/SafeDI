@@ -97,7 +97,8 @@ enum MockRootTreeChecksOracle {
 		}
 		// The fold judges reads the world over-refuses (a read only if available that a later call answers, which the
 		// world judges through the first caller), so a capture the fold clears must be one the tree does not find; a cycle
-		// label it clears, one the world answers no to.
+		// label it clears, one the world answers no to. A label the world's facts find must pass every gate before them:
+		// the root's scopes, the fold and the world's own.
 		let rootsWhoseTreeFindsCapture = Set(treeComparisons.filter(\.sendableCaptureFinding.tree).map(\.root))
 		// A root's world is asked again where an answer depends on what only a later step knows: a public mock left unbuilt
 		// is asked first without the wrappers it takes, whose instances its tree reads, and again with them
@@ -120,11 +121,13 @@ enum MockRootTreeChecksOracle {
 			if comparison.cycleLabel.foldClears, comparison.cycleLabel.worldFinds == true {
 				Issue.record(Comment(rawValue: "The fold clears the cycle label check of the mock of \(comparison.root), whose world may hold an unpassable label"))
 			}
+			if comparison.cycleLabel.factsFind, !comparison.scopesAsk.cycleLabel || comparison.cycleLabel.foldClears || comparison.cycleLabel.worldFinds != true {
+				Issue.record(Comment(rawValue: "The facts of the world of the mock of \(comparison.root) find a label no one parameter can pass that a gate before them leaves out: scopes ask \(comparison.scopesAsk.cycleLabel), fold clears \(comparison.cycleLabel.foldClears), world may hold \(comparison.cycleLabel.worldFinds.map(String.init) ?? "unasked")"))
+			}
 		}
 		for comparison in treeComparisons {
 			if let path = ProcessInfo.processInfo.environment["SAFEDI_SENDABLE_CAPTURE_LOG"], !path.isEmpty {
 				TypeFactsChecks.append("sendable capture world: \(comparison.sendableCaptureFinding.world.map(String.init) ?? "unchecked") tree: \(comparison.sendableCaptureFinding.tree) \(comparison.root)\n", toFileAt: path)
-				TypeFactsChecks.append("cycle label world: \(comparison.cycleLabelFinding.world.map(String.init) ?? "unchecked") tree: \(comparison.cycleLabelFinding.tree) \(comparison.root)\n", toFileAt: path)
 			}
 			switch (world: comparison.sendableCaptureFinding.world, tree: comparison.sendableCaptureFinding.tree) {
 			case (world: nil, tree: _):
@@ -133,9 +136,6 @@ enum MockRootTreeChecksOracle {
 				Issue.record(Comment(rawValue: "The tree of the mock of \(comparison.root) finds a Sendable capture its world misses"))
 			case (world: true, tree: false), (world: true, tree: true), (world: false, tree: false):
 				break
-			}
-			if comparison.cycleLabelFinding == (world: false, tree: true) {
-				Issue.record(Comment(rawValue: "The tree of the mock of \(comparison.root) reports a label no one parameter can pass that its world says it cannot hold"))
 			}
 			guard !comparison.findingInTreeWithoutNeed.isEmpty else { continue }
 			Issue.record(Comment(rawValue: """
