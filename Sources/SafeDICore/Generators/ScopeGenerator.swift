@@ -3031,12 +3031,14 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	static func fillKey(of hole: SeamSignature.Hole) -> String {
 		// A fill's hole is a place of a seam whose builders are shaped, so it has its case nested by type (`enumPlace`),
 		// which every place of its type's property shares: the site's path tells the places apart.
-		"\(fillCaseKey(of: hole)) \(hole.sitePath.map(\.asSource).joined(separator: " "))"
+		// The hole spells it once (`SeamSignature.Hole.fillKey`).
+		hole.fillKey
 	}
 
 	/// What identifies the case a fill fills: one fill of a call generates the code of every place of a case nested by type.
 	static func fillCaseKey(of hole: SeamSignature.Hole) -> String {
-		"\(hole.scopeSeamType.asSource) \(hole.enumPlace.map { $0.enumType(qualifiedBy: nil).asSource } ?? hole.scopeTypeName) \(hole.enumPlace?.caseName ?? "")"
+		// The hole spells it once (`SeamSignature.Hole.fillCaseKey`).
+		hole.fillCaseKey
 	}
 
 	// MARK: CustomStringConvertible
@@ -7023,13 +7025,14 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		}
 	}
 
-	/// The labels two or more of this scope's children declare, each as another property. Only a mock root has any: it
+	/// The labels two of `properties` share with other types or forms, read from a list of a scope's children's
+	/// properties, so that a mock root's world answers it with no generator. Only a mock root's children have any: it
 	/// promotes every form its tree receives of a label (`user: User` and `user: Draft`), and names each apart
 	/// (`user_User`, `user_Draft`), so no declaration of the label is in scope there.
-	nonisolated var labelsChildrenShare: Set<String> {
+	nonisolated static func labelsShared(among properties: [Property]) -> Set<String> {
 		var propertyByLabel = [String: Property]()
 		var sharedLabels = Set<String>()
-		for property in propertiesToGenerate.compactMap(\.property) {
+		for property in properties {
 			if let other = propertyByLabel.updateValue(property, forKey: property.label), other != property {
 				sharedLabels.insert(property.label)
 			}
@@ -12524,8 +12527,13 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	/// also receives (`publicMockWrapperParameters(…)`): the tree reads each as the wrapper's instance, which
 	/// `DependencyTreeGenerator.createMockRootScopeGenerator` builds the tree again to read.
 	func instancesReadThroughPublicMockWrapperParameters(of instantiable: Instantiable, mockDefaults: [TypeDescription: FlatParameterMockDefault]) async -> Set<Property> {
-		let parameters = mockRootParameters(instantiable: instantiable, mockDefaults: mockDefaults)
-		return Set(parameters.publicMockWrapperParameterByInstance.keys.filter { instance in
+		Self.instancesReadThroughPublicMockWrapperParameters(of: mockRootParameters(instantiable: instantiable, mockDefaults: mockDefaults), receivedProperties: receivedProperties)
+	}
+
+	/// The values of `parameters`, a public mock's, taken as a wrapper (`publicMockWrapperParameters(…)`) that its tree,
+	/// which receives `receivedProperties`, also receives by value, and so reads as the wrapper's instance.
+	static func instancesReadThroughPublicMockWrapperParameters(of parameters: MockRootParameters, receivedProperties: Set<Property>) -> Set<Property> {
+		Set(parameters.publicMockWrapperParameterByInstance.keys.filter { instance in
 			receivedProperties.contains(instance) || receivedProperties.contains(instance.asOptionalProperty)
 		})
 	}

@@ -250,6 +250,12 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.foldingMockSendableConfigurations: Unit(of: .worldBuiltWhole, asserting: .listedDebt),
 		.findingMockSendableCapture: Unit(of: .world, asserting: .noInteraction),
 		.findingSendableAutoclosureExtractionNodes: Unit(of: .world, asserting: .noInteraction),
+		// Each a tree's own work, no debt: ordering a scope's children once per scope, each child's received properties looked
+		// up once in its scope's declarations, and each node of a mock tree's dependencies indexed once and its children
+		// checked once. None interacts in any shape here.
+		.orderingSiblings: Unit(of: .tree, asserting: .noInteraction),
+		.collectingReceivedPropertiesOfChild: Unit(of: .tree, asserting: .noInteraction),
+		.checkingForwardedPropertiesOfMockTree: Unit(of: .tree, asserting: .noInteraction),
 		.promotingMockRoot: Unit(of: .tree, asserting: .listedDebt),
 		// Accepted by the growth fuzzer lane (12-02): the steps of mock root promotion from records. All but the ordering of
 		// promoted children fold each record of the map once, however many mock roots reach it.
@@ -261,6 +267,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.foldingMockRootCycleLabelReach: Unit(of: .record, asserting: .flatInRoots),
 		.foldingMockRootCycleErrorReach: Unit(of: .record, asserting: .flatInRoots),
 		.walkingMockRootCycleSubtrees: Unit(of: .record, asserting: .flatInRoots),
+		.findingRecordsMockRootCycleWalksReach: Unit(of: .record, asserting: .flatInRoots),
+		.findingMockRootCycleErrorSites: Unit(of: .record, asserting: .flatInRoots),
 		.judgingSeamTierOmissionsFromPlaces: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.judgingSeamTierOmissionsByWalkForProviderIsCycleParameter: Unit(of: .seam, asserting: .zeroWithoutSeams),
@@ -355,7 +363,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 	]
 
 	/// A shape: its smaller point, and its modules at any point.
-	private struct Shape: Sendable {
+	struct Shape: Sendable {
 		let rootCount: Int
 		let sharedCount: Int
 		let modules: @Sendable (_ rootCount: Int, _ sharedCount: Int) -> [ModuleFixture]
@@ -466,7 +474,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 	/// protocols; module `Feat` declares `F`, with a public mock, instantiating one of each; module `App` fulfills each and
 	/// declares R mocked roots that each instantiate `F`, so that each root's mock calls `F`'s public mock and fills its T
 	/// holes.
-	private static let callingPublicMock = Shape(rootCount: 3, sharedCount: 3) { rootCount, holeCount in
+	static let callingPublicMock = Shape(rootCount: 3, sharedCount: 3) { rootCount, holeCount in
 		let holes = (0..<holeCount).map { (label: "api\($0)", type: "any Api\($0)") }
 		let base = (0..<holeCount).map { "public protocol Api\($0): Sendable { func value() -> Int }" }.joined(separator: "\n")
 		let feat = """
@@ -514,7 +522,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 
 	/// One module: R mocked roots `Screen<i>`, each with a leaf of its own and a `Shared` that builds a chain of T
 	/// declarations, `Chain0` to `Chain<T − 1>`, which every root's world holds.
-	private static let rootsSharingChain = Shape(rootCount: 3, sharedCount: 3) { rootCount, chainLength in
+	static let rootsSharingChain = Shape(rootCount: 3, sharedCount: 3) { rootCount, chainLength in
 		var files = [String]()
 		for root in 0..<rootCount {
 			files.append(seamFixtureType(
@@ -538,7 +546,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 	/// fulfills each and declares R mocked roots that each instantiate `Screen` and a `Shared0` that builds a chain of T
 	/// declarations, `Shared0` to `Shared<T − 1>`, so that each root's mock both holds what the roots share and calls
 	/// `Screen`'s public mock, filling its T places.
-	private static let rootsSharingChainAndCallingPublicMock = Shape(rootCount: 3, sharedCount: 3) { rootCount, sharedCount in
+	static let rootsSharingChainAndCallingPublicMock = Shape(rootCount: 3, sharedCount: 3) { rootCount, sharedCount in
 		let screen = """
 		\((0..<sharedCount).map { "public protocol Service\($0) {}" }.joined(separator: "\n"))
 
