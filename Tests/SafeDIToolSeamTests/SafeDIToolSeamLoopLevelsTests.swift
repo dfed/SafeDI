@@ -1609,6 +1609,85 @@ struct SafeDIToolSeamLoopLevelsTests: ~Copyable {
 		#expect(reports.flatMap(\.differences) == [])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_declaresSharedFunctionBeforeEveryStatementReachingIt_whenSeamWithLoopBuildsTypeInPlaceAndInBuilderOfNestedPlace() async throws {
+		// `Home` holds a loop of builders, `ScreenA` and `ScreenB`, so its functions nest as the path key nests them. `Model` is
+		// built by the builders `Desk` and `Shelf` declare, two functions down in `Wing`'s, behind two statements of `Wing`'s
+		// body, so the function both call is declared in `Home`'s body before `Wing`'s statement, which reaches both calls.
+		let feature = [
+			seamFixtureType(named: "Mark", isFinalClass: true, declarations: []),
+			"public protocol Service {}",
+			seamFixtureType(named: "Token", isFinalClass: true, declarations: []),
+			seamFixtureType(named: "ServiceImpl", isFinalClass: true, declarations: ["@Received let token: Token"], conformances: ", Service").replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [Service.self])\n"),
+			seamFixtureType(named: "Model", isFinalClass: true, declarations: ["@Instantiated let service: any Service"]),
+			seamFixtureType(named: "Desk", isFinalClass: true, declarations: ["@Instantiated let token: LazilyInstantiated<Token>", "@Instantiated let modelBuilder: Instantiator<Model>"]),
+			seamFixtureType(named: "Shelf", isFinalClass: true, declarations: ["@Instantiated let token: LazilyInstantiated<Token>", "@Instantiated let modelBuilder: Instantiator<Model>"]),
+			seamFixtureType(named: "Wing", isFinalClass: true, declarations: ["@Instantiated let markA: Mark", "@Instantiated let markB: Mark", "@Instantiated let desk: Desk", "@Instantiated let shelf: Shelf"]),
+			seamFixtureType(named: "Home", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let wing: Wing", "@Instantiated let screenABuilder: Instantiator<ScreenA>", "@Instantiated let screenBBuilder: Instantiator<ScreenB>"]),
+			seamFixtureType(named: "ScreenA", isFinalClass: true, declarations: ["@Instantiated let mark: Mark", "@Received let screenBBuilder: Instantiator<ScreenB>"]),
+			seamFixtureType(named: "ScreenB", isFinalClass: true, declarations: ["@Instantiated let mark: Mark", "@Received let screenABuilder: Instantiator<ScreenA>"]),
+		]
+		let modules = Self.modules(feature: feature, app: [Self.root])
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		expectGeneratedFiles(output.modules["Feature"]?.generatedFiles, [
+			"Feature.swift": generatedFileHeader + """
+			extension Home {
+			    /// Code you write and code SafeDI generates can both call this initializer.
+			    public convenience init() {
+			        @inline(never) func __safeDI_token() -> Token {
+			            Token()
+			        }
+			        @inline(never) func __safeDI_modelBuilder(token: LazilyInstantiated<Token>) -> Model {
+			            let service: any Service = ServiceImpl(token: token.instance)
+			            return Model(service: service)
+			        }
+			        @inline(never) func __safeDI_wing() -> Wing {
+			            let markA = Mark()
+			            let markB = Mark()
+			            @inline(never) func __safeDI_desk() -> Desk {
+			                let token = LazilyInstantiated<Token>(__safeDI_token)
+			                let modelBuilder = Instantiator<Model> {
+			                    __safeDI_modelBuilder(token: token)
+			                }
+			                return Desk(token: token, modelBuilder: modelBuilder)
+			            }
+			            let desk: Desk = __safeDI_desk()
+			            @inline(never) func __safeDI_shelf() -> Shelf {
+			                let token = LazilyInstantiated<Token>(__safeDI_token)
+			                let modelBuilder = Instantiator<Model> {
+			                    __safeDI_modelBuilder(token: token)
+			                }
+			                return Shelf(token: token, modelBuilder: modelBuilder)
+			            }
+			            let shelf: Shelf = __safeDI_shelf()
+			            return Wing(markA: markA, markB: markB, desk: desk, shelf: shelf)
+			        }
+			        let wing: Wing = __safeDI_wing()
+			        @inline(never) func __safeDI_screenABuilder() -> ScreenA {
+			            let screenBBuilder = Instantiator<ScreenB>(__safeDI_screenBBuilder)
+			            let mark = Mark()
+			            return ScreenA(mark: mark, screenBBuilder: screenBBuilder)
+			        }
+			        let screenABuilder = Instantiator<ScreenA>(__safeDI_screenABuilder)
+			        @inline(never) func __safeDI_screenBBuilder() -> ScreenB {
+			            let screenABuilder = Instantiator<ScreenA>(__safeDI_screenABuilder)
+			            let mark = Mark()
+			            return ScreenB(mark: mark, screenABuilder: screenABuilder)
+			        }
+			        let screenBBuilder = Instantiator<ScreenB>(__safeDI_screenBBuilder)
+			        self.init(wing: wing, screenABuilder: screenABuilder, screenBBuilder: screenBBuilder)
+			    }
+			}
+
+			extension Home {
+			    public enum __safeDI_Home_CBF29CE484222325 {}
+			}
+			""",
+		])
+		try await expectValuesAndRetentionEqualInlineBuild(output, modules: modules, inlineModules: Self.modules(feature: inlineFixture(feature), app: [Self.root]))
+	}
+
 	// MARK: Fixtures
 
 	/// The feature module of `generate_sharesFunctionOfTypeBuiltBesideLoop_whenStatementOfSeamsRootHoldsLoopThatBindsPayloads`.

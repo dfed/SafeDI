@@ -62,6 +62,18 @@ extension TypeKeyLayout {
 		return sites
 	}
 
+	/// The position in `owner`'s body of the statement that reaches `site`: the site's own where the site is in that body,
+	/// and otherwise that of the function declaring the site's body, out along the functions placed already. Under
+	/// `declaresLoopMembersAsThePathKeyDoes` a function can be declared in another function's body, whose positions are not
+	/// the root's.
+	func position(inBodyOf owner: Int, reaching site: CallSite) -> Int {
+		var (current, index) = (site.owner, site.index)
+		while current != owner, placementOwner[current] >= 0 {
+			(current, index) = (placementOwner[current], placementIndex[current])
+		}
+		return index
+	}
+
 	/// The statements of a class's body, which every member's body shares: its first member's, or the root's.
 	func statements(ofClass owner: Int) -> [Statement] {
 		owner == 0 ? bodies[0].statements : bodies[membersByClass[owner][0]].statements
@@ -138,10 +150,10 @@ extension TypeKeyLayout {
 			let isNested = declaresLoopMembersAsThePathKeyDoes && externalSites.allSatisfy { $0.owner == firstSite.owner }
 			let owner = isNested ? firstSite.owner : 0
 			let isAttached = members.count == 1 && externalSites.count == 1 && allSites.count == 1 && firstSite.owner == owner
-			// The functions are declared before the first statement of the root's body that reaches them: one that calls a
+			// The functions are declared before the first statement of the owner's body that reaches them: one that calls a
 			// member, or one that reaches a function that calls one, which is placed already, since callers are placed first.
 			let index = externalSites.reduce(Int.max) { first, site in
-				min(first, site.owner == owner ? site.index : placementIndex[site.owner])
+				min(first, position(inBodyOf: owner, reaching: site))
 			}
 			for member in members {
 				placementOwner[member] = owner
