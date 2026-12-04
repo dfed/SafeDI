@@ -506,6 +506,23 @@ struct FillFacts: Sendable {
 	/// The facts of `fill`, a fill `call` passes, whose node is `node`, which is handed the structs of its own level where `readsInnerScopes`, and
 	/// whose tree reads `formsRead` where they are known: a field of a label the tree reads is received only where the tree
 	/// reads its form. `nil` reads every field of a label the tree reads.
+	/// The labels a call of another module's public mock in the tree beneath `node` reads of the scopes above it.
+	private static func labelsReadByPublicMockCalls(beneath node: DeclarationID, in world: TypeFactsGraph) -> Set<String> {
+		var labels = Set<String>()
+		var visited: Set = [node]
+		var pending = Array(world.edges(from: node))
+		while let declaration = pending.popLast() {
+			guard visited.insert(declaration).inserted else { continue }
+			if world.construction(of: declaration) == .publicMockCall {
+				for readID in world.reads(of: declaration) where world.read(readID).channel == .value || world.read(readID).channel == .optionalValue {
+					labels.insert(world.text(ofLabel: world.read(readID).label))
+				}
+			}
+			pending.append(contentsOf: world.edges(from: declaration))
+		}
+		return labels
+	}
+
 	private static func facts(of fill: ScopeGeneratorUnderConstruction.Fill, node: DeclarationID, call: DeclarationID, readingForms formsRead: Set<Property>?, in world: TypeFactsGraph, readsInnerScopes: Bool, log: inout ConstructionLog) -> FillFacts {
 		// What the fill's tree reads from above it, by label: required where a read asks for the label's value.
 		var readLabels = Set<String>()
@@ -541,8 +558,11 @@ struct FillFacts: Sendable {
 			}
 		}
 		let (boundFill, _) = ScopeGeneratorUnderConstruction.boundFill(fill, readsDeferredFieldsFromStruct: fill.hole.innerSeamType != nil, deferredLabelsBoundFromStruct: [], deferredLabelsBoundByValue: [])
+		// A call of a public mock inside the fill's tree hands the called mock the value of each label it reads in the form the
+		// field gives it, which the forms the fill's own tree receives (`formsRead`) leave out.
+		let labelsReadByPublicMockCalls = labelsReadByPublicMockCalls(beneath: node, in: world)
 		let received = Set(boundFill.fields.map(\.property).filter { field in
-			readLabels.contains(field.label) && formsRead.map { FillTreeReadFacts.reads(field, among: $0) } != false
+			readLabels.contains(field.label) && (labelsReadByPublicMockCalls.contains(field.label) || formsRead.map { FillTreeReadFacts.reads(field, among: $0) } != false)
 		})
 		let treeReads = FillTreeReadFacts(
 			received: received,
@@ -850,6 +870,12 @@ struct FillCallerSources {
 			}
 		}
 		return rootDeclarations.first { $0.label == label }
+	}
+
+	/// What `call`, reached as `variant`, hands `parameter` read of its own scope: its own declaration of the label, else the
+	/// nearest declaration above it.
+	func argument(reading parameter: Property, call: DeclarationID, variant: VariantID) -> ArgumentSource {
+		(callsOwnDeclaration(of: parameter.label, call: call) ?? nearestDeclaration(of: parameter.label, above: variant)).map { Self.argument(reading: parameter, declaredAs: $0) } ?? .nil
 	}
 
 	/// What a call hands `parameter` where `declared` is the nearest declaration of its label, as
