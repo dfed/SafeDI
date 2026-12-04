@@ -91,9 +91,10 @@ struct FillInnerScopes: Sendable {
 	static func of(call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts & NodeRecordParentFacts, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, enclosing: EnclosingFilledCalls) throws(NodeRecordRefusal) -> FillInnerScopes {
 		let scope = world.scope(of: call)
 		// A call inside a fill that re-enters an enclosing call's levels is handed that call's fills and dispatchers, which
-		// `enclosing` holds; a call of a public mock, whose caller declares level functions, is
+		// `enclosing` holds, unless it is on a cycle: some route then reaches it beneath no call that takes the fill it passes,
+		// where it builds that fill itself. A call of a public mock, whose caller declares level functions, is
 		// `ofPublicMockCall(_:in:mockRootHoles:)`'s.
-		guard scope.publicMockCall == nil, !enclosing.names.isEmpty || !Self.reentersEnclosingCall(call, in: world) else { throw .fill }
+		guard scope.publicMockCall == nil, !Self.reentersEnclosingCall(call, in: world) || !enclosing.names.isEmpty && !world.isOnCycle(call) else { throw .fill }
 		guard let seamTree, !seamTree.signature.holes.isEmpty else {
 			return Self.levelsTakingNoStruct(of: scope, enclosing: enclosing)
 		}
@@ -505,7 +506,9 @@ extension FillLevelsObservation {
 						fillNameByKey[ScopeGenerator.fillKey(of: hole)] = "fill \(ScopeGenerator.fillCaseKey(of: hole))"
 					}
 					let dispatchers = FillDispatchers.of(call: call, in: world, fillParameters: [], innerScopes: innerScopes, enclosing: enclosing)
-					return enclosing.enclosing(fillNameByKey: fillNameByKey, dispatchers: dispatchers.dispatchers.map(\.dispatcher))
+					// The levels compared do not depend on where the call declares its functions, or on their attributes.
+					let keys = Set(fillNameByKey.keys).union(dispatchers.dispatchers.map(\.key))
+					return enclosing.enclosing(fillNameByKey: fillNameByKey, dispatchers: dispatchers.dispatchers.map(\.dispatcher), rootFunctionKeys: keys, sendableKeys: keys)
 				}
 				beneathByCall[call] = beneath
 				return beneath

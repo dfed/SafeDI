@@ -109,6 +109,11 @@ struct FilledCallRecords: Sendable {
 		// The names are claimed from the dispatchers' stems, which do not depend on names; the dispatchers are then named,
 		// each other and their fills, as the call names them.
 		let unnamedLevels = FillDispatchers.of(call: call, in: world, fillParameters: fillParameters, innerScopes: innerScopes, enclosing: enclosing)
+		// A function an enclosing call declares in its body, rather than at the root's top, is out of reach of a fill the root
+		// declares at its top, where the call's code may stand, as the tree declares such a fill beside it: a call that would
+		// name one keeps the tree.
+		let keysNamed = allFacts.map(\.key) + unnamedLevels.dispatchers.flatMap { [$0.key] + $0.dispatcher.cases.compactMap(\.target?.key) }
+		guard enclosing.keysDeclaredInPlace.isDisjoint(with: keysNamed) else { throw .fillHoldsCall }
 		let names = FillNames(
 			reserving: enclosing.names,
 			fills: allFacts.map { FillNames.Fill(caseKey: ScopeGenerator.fillCaseKey(of: $0.hole), functionNameStem: $0.functionNameStem, labelsReadOrDeclared: $0.labelsReadOrDeclared) },
@@ -163,6 +168,32 @@ struct FilledCallRecords: Sendable {
 			))
 		}
 		let dispatchers = levels.dispatchers.map { DispatcherRecord(dispatcher: $0.dispatcher, parameters: $0.parameters, isSendable: decisions.sendableKeys.contains($0.key) || keysInsideSendableFunction.contains($0.key)) }
+		// A call that names a function an enclosing call declares keeps the tree where a function of either call is
+		// `@Sendable`, whose attributes the tree decides across the calls (a plain function a `@Sendable` one captures is made
+		// `@Sendable` for it, along a chain of fills), where a level of either takes a struct of the calling tree's levels,
+		// whose fields the tree reads where the call re-enters it, or where the call passes a place up: node records decide
+		// each call's attributes, structs and places alone.
+		// A call that passes a fill an enclosing call declares re-enters that call's levels, and may name any of its functions.
+		let reentersEnclosingCall = world.scope(of: call).holeArguments.contains { argument in
+			switch argument {
+			case let .fill(hole, _, _):
+				enclosing.declares(ScopeGenerator.fillKey(of: hole))
+			case .passUp:
+				false
+			}
+		}
+		let keysNamedOfEnclosing = reentersEnclosingCall ? Set(enclosing.functionNameByKey.keys) : Set(keysNamed).filter(enclosing.declares)
+		let callIsSendable = world.isBuiltInsideSendableFunction(call) || dispatchers.contains(where: \.isSendable) || fills.contains(where: \.signature.isSendable)
+		let passesUpAPlace = world.scope(of: call).holeArguments.contains { argument in
+			switch argument {
+			case .passUp:
+				true
+			case .fill:
+				false
+			}
+		}
+		guard enclosing.keysDeclaredInPlace.isDisjoint(with: keysNamedOfEnclosing) else { throw .fillHoldsCall }
+		guard keysNamedOfEnclosing.isEmpty || !callIsSendable && !passesUpAPlace && !enclosing.declaresSendableOrPassesStructs && innerScopes.fills.allSatisfy(\.innerScopeParameters.isEmpty) else { throw .fillHoldsCall }
 		let dispatcherByKey = Dictionary(dispatchers.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
 		var closureArguments = [ClosureArgumentEntry]()
 		var builtClosures = [BuiltClosure]()
@@ -399,10 +430,21 @@ struct EnclosingFilledCalls: Sendable {
 	private(set) var functionNameByKey = [String: String]()
 	/// The structs each enclosing dispatcher's level functions take, by the dispatcher's key, where it takes any.
 	private(set) var carriedInnerScopesByKey = [String: [ScopeGenerator.FillDispatcher.CarriedInnerScope]]()
+	/// The keys of the fills and dispatchers the nearest enclosing call that declares each declares in its body, rather than
+	/// as a root function the root declares at its top (`FillEmissionDecisions.rootFunctionFillKeys`, `rootFunctionDispatcherKeys`).
+	private(set) var keysDeclaredInPlace = Set<String>()
+	/// The keys of the fills and dispatchers the nearest enclosing call that declares each declares `@Sendable`.
+	private(set) var sendableKeys = Set<String>()
 
 	/// The names of the enclosing calls' functions, which no function of the call takes, in name order.
 	var names: [String] {
 		Set(functionNameByKey.values).sorted()
+	}
+
+	/// Whether an enclosing call declares a function `@Sendable`, or a dispatcher whose level functions take structs of the
+	/// calling tree's levels.
+	var declaresSendableOrPassesStructs: Bool {
+		!sendableKeys.isEmpty || !carriedInnerScopesByKey.isEmpty
 	}
 
 	/// Whether an enclosing call declares the fill or dispatcher of `key`.
@@ -412,8 +454,23 @@ struct EnclosingFilledCalls: Sendable {
 
 	/// These, beneath a call that declares the fills of `fillNameByKey` and `dispatchers`, which hide an outer call's of
 	/// the same key, as the tree's `enclosingFillsOfThisCall` does.
-	func enclosing(fillNameByKey: [String: String], dispatchers: [ScopeGenerator.FillDispatcher]) -> EnclosingFilledCalls {
+	/// - Parameters:
+	///   - rootFunctionKeys: The keys of the fills and dispatchers the call declares as root functions.
+	///   - sendableKeys: The keys of the fills and dispatchers the call declares `@Sendable`.
+	func enclosing(fillNameByKey: [String: String], dispatchers: [ScopeGenerator.FillDispatcher], rootFunctionKeys: Set<String>, sendableKeys: Set<String>) -> EnclosingFilledCalls {
 		var enclosing = self
+		for key in Array(fillNameByKey.keys) + dispatchers.map(\.key) {
+			if rootFunctionKeys.contains(key) {
+				enclosing.keysDeclaredInPlace.remove(key)
+			} else {
+				enclosing.keysDeclaredInPlace.insert(key)
+			}
+			if sendableKeys.contains(key) {
+				enclosing.sendableKeys.insert(key)
+			} else {
+				enclosing.sendableKeys.remove(key)
+			}
+		}
 		enclosing.functionNameByKey.merge(fillNameByKey, uniquingKeysWith: { _, nearest in nearest })
 		for dispatcher in dispatchers {
 			enclosing.functionNameByKey[dispatcher.key] = dispatcher.functionName
@@ -467,7 +524,12 @@ struct FilledCallRecordsMemo {
 		for enclosingCall in EnclosingFilledCalls.calls(enclosing: call, in: world) {
 			switch records(of: enclosingCall, in: world) {
 			case let .success(enclosingRecords):
-				enclosing = enclosing.enclosing(fillNameByKey: enclosingRecords.fillNameByKey, dispatchers: enclosingRecords.dispatchers.map(\.dispatcher))
+				enclosing = enclosing.enclosing(
+					fillNameByKey: enclosingRecords.fillNameByKey,
+					dispatchers: enclosingRecords.dispatchers.map(\.dispatcher),
+					rootFunctionKeys: enclosingRecords.decisions.rootFunctionFillKeys.union(enclosingRecords.decisions.rootFunctionDispatcherKeys),
+					sendableKeys: Set(enclosingRecords.dispatchers.filter(\.isSendable).map(\.key) + enclosingRecords.fills.filter(\.signature.isSendable).map(\.facts.key)),
+				)
 			case let .failure(refusal):
 				return .failure(refusal)
 			}

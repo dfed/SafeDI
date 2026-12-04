@@ -2579,6 +2579,14 @@ struct TypeFactsGraph: Sendable {
 			owed[Int(declaration)].insert(.fillBeingBuilt)
 			pending.append(Int(declaration))
 		}
+		// A fill a call inside an enclosing call's fill re-enters (`OrderedGraph.isReenteredFill`) is being built there, as a
+		// fill on a cycle is.
+		for source in graph.nodes.indices where graph.holdsReenteredFill {
+			for edge in graph.edgeIndices(from: source) where graph.isReentered(edge) && !owed[Int(graph.edgeTargets[edge])].contains(.fillBeingBuilt) {
+				owed[Int(graph.edgeTargets[edge])].insert(.fillBeingBuilt)
+				pending.append(Int(graph.edgeTargets[edge]))
+			}
+		}
 		while let current = pending.popLast() {
 			visits += 1
 			for target in graph.edges(from: current) where !owed[Int(target)].contains(.fillBeingBuilt) {
@@ -3807,6 +3815,9 @@ struct TypeFactsWalk {
 		// its scope's properties to generate, or among its fills, is appended in edge order.
 		var edgeEntries = [Int32]()
 		var edgeIsFill = [Bool]()
+		// The ID of each fill edge's key, -1 for an edge that is no fill (`OrderedGraph.leaveReenteredFillsOutOfComponents`).
+		var edgeFillKeys = [Int32]()
+		var reenteredFillKeys = TypeFactsInterner<String>()
 		var fillHoles = [(edge: Int32, hole: SeamSignature.Hole)]()
 		// Each call that passes fills, with what the memos it hands them read (`FillsOfCall`).
 		var fillsOfCalls = [FillsOfCall]()
@@ -3831,6 +3842,7 @@ struct TypeFactsWalk {
 				}
 				edgeEntries.append(edge.entry)
 				edgeIsFill.append(edge.filledHole != nil)
+				edgeFillKeys.append(edge.filledHole.map { reenteredFillKeys.id(of: ScopeGenerator.fillKey(of: $0)) } ?? -1)
 			}
 			if !fillEdges.isEmpty {
 				fillHoles += fillEdges
@@ -3841,7 +3853,7 @@ struct TypeFactsWalk {
 			return edges.map(\.target)
 		}
 		// In every world: the tree never builds a fill a call inside an enclosing call's fill passes by name.
-		graph.leaveReenteredFillsOutOfComponents(edgeIsFill: edgeIsFill)
+		graph.leaveReenteredFillsOutOfComponents(edgeFillKeys: edgeFillKeys)
 		self.graph = graph
 		self.edgeEntries = edgeEntries
 		self.edgeIsFill = edgeIsFill

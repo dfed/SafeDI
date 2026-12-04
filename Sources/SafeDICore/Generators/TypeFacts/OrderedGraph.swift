@@ -170,7 +170,7 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 	/// Whether each edge is a fill a call above every route to the edge's source already takes beneath one of its fills: a
 	/// call inside a fill that re-enters an enclosing call's levels passes that call's fill by name and never builds it
 	/// again (`EnclosingFilledCalls`), so the edge closes no cycle of the tree and the components leave it out. Empty
-	/// where no edge is one (`leaveReenteredFillsOutOfComponents(edgeIsFill:)`).
+	/// where no edge is one (`leaveReenteredFillsOutOfComponents(edgeFillKeys:)`).
 	private(set) var isReenteredFill = [Bool]()
 
 	/// How many components the graph has.
@@ -279,13 +279,22 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 		!isReenteredFill.isEmpty && isReenteredFill[edge]
 	}
 
-	/// Marks each fill edge (`edgeIsFill`, a column parallel to the edges) that a call above every route to its source
-	/// already takes beneath one of its fills, and numbers the components again without those edges: one fold over the
-	/// edges, then one pass of Tarjan's algorithm over them, only where some edge is such a fill. The fold meets the fills
-	/// taken above each node over every route that reaches it, which is what `TypeFactsGraph.carrierEdges` reads too.
-	mutating func leaveReenteredFillsOutOfComponents(edgeIsFill: [Bool]) {
-		guard edgeIsFill.contains(true) else { return }
-		// The fills a call above every route to each node takes beneath one of its fills (`nil` before a route arrives).
+	/// Whether some edge is a re-entered fill (`isReenteredFill`): the components leave out none where none is.
+	var holdsReenteredFill: Bool {
+		!isReenteredFill.isEmpty
+	}
+
+	/// Marks each fill edge that a call above every route to its source already takes, by its fill's key, beneath one of its
+	/// fills, and numbers the components again without those edges: one fold over the edges, then one pass of Tarjan's
+	/// algorithm over them, only where some edge is such a fill. The fold meets the fills taken above each node over every
+	/// route that reaches it, which is what `TypeFactsGraph.carrierEdges` reads too.
+	/// - Parameter edgeFillKeys: A column parallel to the edges: the ID of the key of each fill edge's fill
+	///   (`ScopeGenerator.fillKey(of:)`), which a call inside the fill passes by name, and -1 for an edge that is no fill.
+	mutating func leaveReenteredFillsOutOfComponents(edgeFillKeys: [Int32]) {
+		guard edgeFillKeys.contains(where: { $0 >= 0 }) else { return }
+		let edgeIsFill = edgeFillKeys.map { $0 >= 0 }
+		// The keys of the fills a call above every route to each node takes beneath one of its fills (`nil` before a route
+		// arrives).
 		var fillsTakenAbove = [Set<Int32>?](repeating: nil, count: nodes.count)
 		var nodesToFold = [Int]()
 		for root in nodes.indices where isRoot(root) {
@@ -296,9 +305,9 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 			let above = fillsTakenAbove[source] ?? []
 			var beneathFills = above
 			for edge in edgeIndices(from: source) where edgeIsFill[edge] {
-				beneathFills.insert(edgeTargets[edge])
+				beneathFills.insert(edgeFillKeys[edge])
 			}
-			for edge in edgeIndices(from: source) where !edgeIsFill[edge] || !above.contains(edgeTargets[edge]) {
+			for edge in edgeIndices(from: source) where !edgeIsFill[edge] || !above.contains(edgeFillKeys[edge]) {
 				let target = Int(edgeTargets[edge])
 				let arriving = edgeIsFill[edge] ? beneathFills : above
 				let met = fillsTakenAbove[target].map { $0.intersection(arriving) } ?? arriving
@@ -310,7 +319,7 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 		var isReenteredFill = [Bool](repeating: false, count: edgeTargets.count)
 		for source in nodes.indices {
 			for edge in edgeIndices(from: source) where edgeIsFill[edge] {
-				isReenteredFill[edge] = fillsTakenAbove[source]?.contains(edgeTargets[edge]) == true
+				isReenteredFill[edge] = fillsTakenAbove[source]?.contains(edgeFillKeys[edge]) == true
 			}
 		}
 		guard isReenteredFill.contains(true) else { return }

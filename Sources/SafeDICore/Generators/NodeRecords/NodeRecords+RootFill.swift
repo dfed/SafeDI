@@ -121,7 +121,7 @@ struct FillFacts: Sendable {
 	/// Why node records leave `call`, a seam call of a production world that fills a place, to the tree, or `nil`.
 	/// A call inside a fill is its own claim's, made with what the calls whose fills hold it declare (`EnclosingFilledCalls`).
 	/// - Parameter routeCount: The number of variants of `call`.
-	static func refusal(ofCall call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts, routeCount: Int) -> NodeRecordRefusal? {
+	static func refusal(ofCall call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordRouteFacts, routeCount: Int) -> NodeRecordRefusal? {
 		// A production world's call is no public mock's: only mock orchestration makes a scope of a public mock call
 		// (`DependencyTreeGenerator.publicMockLeafInstantiable(of:calling:takesBuildersFromOwnEnums:)`'s scope, built for mock
 		// roots alone), and both callers judge production worlds (`filledSeamCallClaim(of:in:filledCalls:)` refuses a mock world).
@@ -129,11 +129,51 @@ struct FillFacts: Sendable {
 			.fillCycleMember
 		} else if routeCount > 1 {
 			.fillCallSeveralVariants
-		} else if fillNodeCallsPassingBuilders(call, in: world) {
+		} else if fillNodeCallsPassingBuilders(call, in: world) || fillsHoldReenteringCallBeyondPlainShape(call, in: world) {
 			.fillHoldsCall
 		} else {
 			nil
 		}
+	}
+
+	/// Whether the tree beneath a fill `call` passes holds a seam call that re-enters the levels of an enclosing call
+	/// (`FillInnerScopes.reentersEnclosingCall(_:ancestors:in:)`) where the fills between are not of the plain shape node
+	/// records make: some node from the fill down, or a field a place of `call` or of a seam call beneath hands its fill,
+	/// is a `@Sendable` or lazily built wrapper, whose attributes and deferred reads the tree decides across the calls, or
+	/// such a call passes a place up. Such a fill's facts are the tree's, which records do not make yet.
+	static func fillsHoldReenteringCallBeyondPlainShape(_ call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordRouteFacts) -> Bool {
+		func isPlain(_ propertyType: Property.PropertyType) -> Bool {
+			!propertyType.isSendable && (propertyType.isConstant || propertyType.isAnyInstantiator)
+		}
+		// Whether the call's places hand their fills only plain fields, and it passes no place up.
+		func holeArgumentsArePlain(of declaration: DeclarationID) -> Bool {
+			world.scope(of: declaration).holeArguments.allSatisfy { argument in
+				switch argument {
+				case let .fill(hole, _, _):
+					!hole.isSendable && hole.fields.allSatisfy { $0.deferral == .none && !$0.bindsMemo && isPlain($0.property.propertyType) }
+				case .passUp:
+					false
+				}
+			}
+		}
+		var pending = world.edges(from: call).filter { world.construction(of: $0) == .fill }
+		var visited = Set(pending)
+		var holdsReenteringCall = false
+		var isPlainShape = holeArgumentsArePlain(of: call)
+		while let declaration = pending.popLast() {
+			if let propertyType = world.property(of: declaration)?.propertyType, !isPlain(propertyType) {
+				isPlainShape = false
+			}
+			let scope = world.scope(of: declaration)
+			if scope.seamCall != nil {
+				isPlainShape = isPlainShape && holeArgumentsArePlain(of: declaration)
+				holdsReenteringCall = holdsReenteringCall || FillInnerScopes.reentersEnclosingCall(declaration, ancestors: world.firstRoute(to: declaration).dropLast(), in: world)
+			}
+			for target in world.edges(from: declaration) where visited.insert(target).inserted {
+				pending.append(target)
+			}
+		}
+		return holdsReenteringCall && !isPlainShape
 	}
 
 	/// Whether a fill `call` passes is itself a call of a public mock, or of a seam it passes a builder: the fill's node is
@@ -393,25 +433,32 @@ struct FillFacts: Sendable {
 	/// of the calling tree's holes or a call that passes a place up.
 	private static func readsInnerScopes(_ node: DeclarationID, in world: TypeFactsGraph, readsCallingTreesLevels: Bool, keysDeclaredAbove: Set<String>) -> Bool {
 		guard world.property(of: node)?.propertyType.isSendable != true else { return false }
-		var pending = [node]
-		var visited: Set = [node]
-		while let declaration = pending.popLast() {
+		// Each declaration with the keys of the fills the calls above it declare, the fill's own call's and those of the calls
+		// between: a call beneath the fill re-enters a fill a call inside the fill declares too, as the tree's
+		// `holdsCallReenteringEnclosingFill` holds of it. A declaration is visited again where it is met beneath a key it was
+		// not met beneath before, as a fill's tree that calls its seam again meets its own declarations beneath that call.
+		var pending = [(declaration: node, keysAbove: keysDeclaredAbove)]
+		var keysVisitedBeneath: [DeclarationID: Set<String>] = [node: keysDeclaredAbove]
+		while let (declaration, keysAbove) = pending.popLast() {
 			if readsCallingTreesLevels, world.kind(of: declaration) == .hole {
 				return true
 			}
 			var passesUpAPlace = false
 			var reentersFill = false
+			var keysBeneath = keysAbove
 			for argument in world.scope(of: declaration).holeArguments {
 				switch argument {
 				case .passUp:
 					passesUpAPlace = true
 				case let .fill(hole, _, _):
-					reentersFill = reentersFill || keysDeclaredAbove.contains(ScopeGenerator.fillKey(of: hole))
+					reentersFill = reentersFill || keysAbove.contains(ScopeGenerator.fillKey(of: hole))
+					keysBeneath.insert(ScopeGenerator.fillKey(of: hole))
 				}
 			}
 			guard declaration == node || !(readsCallingTreesLevels && passesUpAPlace || reentersFill) else { return true }
-			for child in world.edges(from: declaration) where visited.insert(child).inserted {
-				pending.append(child)
+			for child in world.edges(from: declaration) where !(keysVisitedBeneath[child]?.isSuperset(of: keysBeneath) ?? false) {
+				keysVisitedBeneath[child, default: []].formUnion(keysBeneath)
+				pending.append((child, keysVisitedBeneath[child, default: []]))
 			}
 		}
 		return false
@@ -855,7 +902,9 @@ public struct FillFactsObservation: Sendable {
 					false
 				}
 			}) else { continue }
-			if let refusal = FillFacts.refusal(ofCall: declaration, in: world, routeCount: routeCounts[Int(declaration)]) {
+			// A call inside a fill of a call records leave to the tree is the tree's too, as its root is.
+			let ownAndEnclosingRefusals = ([declaration] + EnclosingFilledCalls.calls(enclosing: declaration, in: world)).lazy.compactMap { FillFacts.refusal(ofCall: $0, in: world, routeCount: routeCounts[Int($0)]) }
+			if let refusal = ownAndEnclosingRefusals.first {
 				refusals.append(refusal)
 			} else if case let .failure(refusal) = filledCalls.enclosing(of: declaration, in: world) {
 				refusals.append(refusal)

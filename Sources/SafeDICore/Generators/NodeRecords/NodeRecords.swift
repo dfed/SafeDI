@@ -70,7 +70,8 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	case fillCycleMember
 	/// The node's call fills a place, and is reached on more than one route, whose caller's declarations may differ.
 	case fillCallSeveralVariants
-	/// A fill of the node's call is, or makes, a call of a seam or a public mock whose fills records do not make yet.
+	/// A fill of the node's call is, or makes, a call of a seam or a public mock whose fills records do not make yet, or the
+	/// call is inside a fill of a call that declares a function in its body, which a fill declared at the root's top cannot name.
 	case fillHoldsCall
 	/// A fill of the node's call reads what `DependencyTreeGenerator.validateFills` judges on the tree
 	/// (`FillFindingFacts.mayBeReported(_:in:)`), so the root keeps its tree for the check.
