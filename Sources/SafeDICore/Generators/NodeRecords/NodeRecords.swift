@@ -96,9 +96,10 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	case fillHandedSendableMemo
 	/// The node is on a cycle, and no kind that makes a node on a cycle claims it (`cycleClaim(of:in:)`).
 	case cycle
-	/// A variant of a node on a cycle holds an optional parameter's key (`TypeFactsGraph.optionalParameterKey`, a value
-	/// or `nil`), or a cycle's identity is twinned (a value and a lazily instantiated wrapper of it), where the facts'
-	/// variants and today's bodies may partition the cycle's places apart.
+	/// In a mock's world, a place of a declaration on a cycle is built beneath a place of itself or of its twin (a value
+	/// and a lazily instantiated wrapper of one label and type), whose records lay the mock out other than the walk does
+	/// under some naming of its types; or a production world's function on a cycle takes a label only if available that
+	/// its records take no parameter for.
 	case cycleVariantsPartitionApart
 	/// A node on a cycle is built at two places whose trees close the cycle on different places above them, in a production
 	/// world whose loops of builders the per-type plan's calls do not make again, so that one place of its variant cannot stand
@@ -1063,13 +1064,9 @@ struct NodeRecords: Sendable {
 					if !mockKeepsPlacesOfTwins, !variantsClosedOn[Int(callee)].allSatisfy({ isOnPath[Int($0)] }) || calleesCycleVariantsBuilt.contains(where: { isOnPath[Int($0)] }) {
 						isBuiltTwoWays = true
 					}
-					// In a seam's own tree, where the shared place builds the declaration, or its twin, again beneath a place of
-					// it on the path, the function the shared place's closer calls takes the seam's cycle parameters, which the
-					// records leave out (seam corpus seeds 35 and 84), so the seam's own world keeps its tree. Any other root
-					// writes the shared place once, building its own variant: its text differs from the tree's, its values do not.
-					guard seamTree == nil || calleesCycleVariantsBuilt.allSatisfy({ !twins.holdsPlaceOfItOrItsTwin(world.declaration(of: $0)) }) else {
-						throw NodeRecordRefusal.cycleVariantsPartitionApart
-					}
+					// Today's tree closes the cycle on a place of the declaration, or of its twin, above, where the shared place
+					// builds it again; the records write the shared place once, building its own variant: other text, the same
+					// values.
 					// The shared place's closers close on places above on this path too, so what this path's places between
 					// declare is what those functions take as parameters, as a closer walked on this path registers it.
 					for closedOnVariant in variantsClosedOn[Int(callee)] where isOnPath[Int(closedOnVariant)] {
@@ -1137,6 +1134,9 @@ struct NodeRecords: Sendable {
 		// tree for such a type (it writes today's two functions); a world whose cycle members are built two ways calls its
 		// own variants by index, and refuses a world whose families today's tree writes apart below (`cycleMemberBuiltTwoWays`).
 		let sharedAcrossFamilies = try holdsCycle && !isBuiltTwoWays && !world.isMockWorld ? VariantSharedAcrossFamilies(entries: entries, isInSeamTree: seamTree != nil, arrivals: arrivals(), in: world) : nil
+		// The per-type plan writes one function per variant whichever property builds it, so a call that closes a cycle on a
+		// type re-entered as another property closes on the enclosing function of the type, where the tree can keep the path
+		// key's body and write a function for the inner property: the same values, in one function fewer.
 		// The variants on a cycle, each the body of one function of the per-type plan, by its index among them.
 		var cycleVariantIndex = [Int?](repeating: nil, count: world.variantCount)
 		var cycleVariants = [VariantID]()

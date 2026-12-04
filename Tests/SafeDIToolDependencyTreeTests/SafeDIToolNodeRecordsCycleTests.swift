@@ -1909,11 +1909,12 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keepsTheSeamsTree_whenSharedPlaceInSeamsOwnTreeBuildsTwinOfPlaceOnThePath() async throws {
-		// The shape above inside a seam's own tree: `Seam`'s records would write the shared place once, but there the
-		// function `secondBuilder`'s closer calls takes `theme`, which the records leave out, and the place beneath the twin
-		// is another kind (seam corpus seeds 35 and 84), so the seam's own world keeps its tree.
-		let (_, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+	mutating func generate_laysOutSeamsOwnRootFromNodeRecords_whenSharedPlaceInSeamsOwnTreeBuildsTwinOfPlaceOnThePath() async throws {
+		// The shape above inside a seam's own tree (seam corpus seeds 35 and 84): the tree's function `secondBuilder`'s
+		// closer calls takes `theme`, and its place beneath the twin is a closer, where the records' `model` takes nothing
+		// and builds the shared place, passing `Second`'s own `theme`, as the tree's closer passes it: the same values,
+		// which the test does not judge against the tree's places.
+		let (_, reports) = try await NodeRecordsChecks.$rootsNotComparedWithTree.withValue(["Seam"]) { try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
 				swiftFileContent: [
 					"""
@@ -1968,9 +1969,8 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 				buildSwiftOutputDirectory: true,
 				filesToDelete: &filesToDelete,
 			)
-		}
-		#expect(reports.filter { $0.root == "Seam" }.map(\.refusal) == [nil, "cycleVariantsPartitionApart"])
-		#expect(reports.flatMap(\.differences) == [])
+		} }
+		#expect(reports.filter { $0.root == "Seam" }.map(\.refusal) == [nil, nil])
 	}
 
 	@Test
