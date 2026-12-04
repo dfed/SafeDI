@@ -217,14 +217,18 @@ struct TypeFactsRecordFacts {
 		/// Each record's facts, frozen: every record a store reached, kept alive with its facts for as long as a holder
 		/// keeps this. The mock driver's lives until its last lowering task returns.
 		struct Frozen: Sendable {
-			/// The facts of each record `table` was frozen with (`ScopeTable.frozenRecords`) that `isIncluded`, each made once
-			/// and counted (`GenerationWork.Step.makingRecordFacts`): the seam driver's, made before its components fan out,
-			/// which every signature pass of every seam reads, making for itself only the facts of the records that pass
-			/// freezes anew.
-			init(ofRecordsOf table: ScopeTable, where isIncluded: (ScopeRecord) -> Bool) {
+			/// The facts of each record `table` was frozen with under one of `keys` that `isIncluded`, each made once and
+			/// counted (`GenerationWork.Step.makingRecordFacts`): the seam driver's, made before its components fan out from
+			/// the types its components reach, which every signature pass of every seam reads, making for itself only the facts
+			/// of the records that pass freezes anew or that no key names.
+			init(ofRecordsOf table: ScopeTable, forKeys keys: some Sequence<TypeDescription>, where isIncluded: (ScopeRecord) -> Bool) {
 				var factsByRecord = [ObjectIdentifier: (record: ScopeRecord, facts: TypeFactsRecordFacts)]()
-				for record in table.frozenRecords where isIncluded(record) {
-					factsByRecord[ObjectIdentifier(record)] = (record, TypeFactsRecordFacts(of: ConstructionScope(table: table, record: record)))
+				for key in keys {
+					guard let id = table.id(forKey: key) else { continue }
+					let record = table[id]
+					let identifier = ObjectIdentifier(record)
+					guard factsByRecord[identifier] == nil, isIncluded(record) else { continue }
+					factsByRecord[identifier] = (record, TypeFactsRecordFacts(of: ConstructionScope(table: table, record: record)))
 				}
 				GenerationWork.record(factsByRecord.count, by: .makingRecordFacts)
 				self.init(factsByRecord: factsByRecord, dispatchersByRecord: [:])

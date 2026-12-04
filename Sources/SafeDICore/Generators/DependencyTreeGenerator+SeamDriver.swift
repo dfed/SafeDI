@@ -987,8 +987,11 @@ extension DependencyTreeGenerator {
 		}
 		var plans = [SeamComponentPlan]()
 		var levelOfComponent = [Int]()
+		// Every type some component reaches, whose records the run's store of record facts holds.
+		var typesAnyComponentReaches = Set<TypeDescription>()
 		for (index, component) in seamComponents.components.enumerated() {
 			let reachableTypeDescriptions = Self.typesReachable(fromRoots: component, in: instantiables)
+			typesAnyComponentReaches.formUnion(reachableTypeDescriptions)
 			var level = 0
 			var reachedSeamTypes = [TypeDescription]()
 			for typeDescription in reachableTypeDescriptions.sorted() {
@@ -1020,9 +1023,10 @@ extension DependencyTreeGenerator {
 			keepsFirstPassTrees: keepsFirstPassTrees,
 			ownRootLayout: ownRootLayout,
 			seamsReachingThemselves: seamComponents.seamsReachingThemselves,
-			// A record of the module's own seam, or of a seam call, is one no pass reads: each pass freezes its seams' roots and
-			// the calls they reach anew (`FrozenScopeMap.freezing(seamRoots:)` and `overlaying`).
-			recordFacts: TypeFactsRecordFacts.ByRecord.Frozen(ofRecordsOf: baseFrozenScopeMap.table) { record in
+			// Only the records of the types some component reaches: a module's other types no pass reads. A record of the
+			// module's own seam, or of a seam call, is one no pass reads either: each pass freezes its seams' roots and the
+			// calls they reach anew (`FrozenScopeMap.freezing(seamRoots:)` and `overlaying`).
+			recordFacts: TypeFactsRecordFacts.ByRecord.Frozen(ofRecordsOf: baseFrozenScopeMap.table, forKeys: typesAnyComponentReaches) { record in
 				record.seamCall == nil && !ownSeamTypes.contains(record.instantiable.concreteInstantiable)
 			},
 		)
