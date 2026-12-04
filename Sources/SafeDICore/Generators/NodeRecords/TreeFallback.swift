@@ -44,6 +44,8 @@ enum TreeFallback: Hashable, Sendable {
 	case mockBuiltAfterRecordsRefused(NodeRecordRefusal?)
 	/// A production root's tree built to draw the dependency graph (`--dot-file-output`), whatever its code is laid out from.
 	case drawnGraphTree
+	/// Census only: a tree built at `site` (`Scope.createScopeGenerator`), named or not by another case.
+	case treeBuilt(site: String)
 
 	/// The kind of fallback, which a baseline counts by.
 	var kind: String {
@@ -68,6 +70,8 @@ enum TreeFallback: Hashable, Sendable {
 			"mock built after records refused"
 		case .drawnGraphTree:
 			"drawn graph tree"
+		case .treeBuilt:
+			"tree built"
 		}
 	}
 
@@ -91,6 +95,8 @@ enum TreeFallback: Hashable, Sendable {
 			check.rawValue
 		case let .mockBuiltAfterRecordsRefused(refusal):
 			refusal?.rawValue ?? "no refusal recorded"
+		case let .treeBuilt(site):
+			site
 		}
 	}
 }
