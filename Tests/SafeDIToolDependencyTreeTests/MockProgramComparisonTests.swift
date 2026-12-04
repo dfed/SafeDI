@@ -226,6 +226,67 @@ struct MockProgramComparisonTests {
 	}
 
 	@Test
+	func generatedDeclarationSurface_differencesAreEmpty_whenOnlyBodiesFormattingAndPrivateDeclarationsDiffer() {
+		// The records split the extension in two, wrap a signature, rename a plain local function and a private
+		// storage member: no caller sees any of it.
+		var records = Self.edited(Self.moduleOutput, replacing: "    static func mock(safeDIOverrides: SafeDIOverrides = .init()) -> Leaf {\n", with: "}\n\nextension Leaf {\n    static func mock(\n        safeDIOverrides: SafeDIOverrides = .init()\n    ) -> Leaf {\n")
+		records = records.replacingOccurrences(of: "__safeDI_kindBuilder", with: "__safeDI_kind")
+		records = Self.edited(records, replacing: "        private let __safeDI_storage: Kind?\n", with: "        private var __safeDI_stored: Kind?\n")
+		#expect(records != Self.moduleOutput)
+		#expect(GeneratedDeclarationSurface.differences(records: records, walk: Self.moduleOutput) == [])
+	}
+
+	@Test
+	func generatedDeclarationSurface_reportsDifference_whenMockParameterLosesItsDefault() {
+		let records = Self.edited(Self.moduleOutput, replacing: "mock(safeDIOverrides: SafeDIOverrides = .init())", with: "mock(safeDIOverrides: SafeDIOverrides)")
+		#expect(GeneratedDeclarationSurface.differences(records: records, walk: Self.moduleOutput) == [
+			"#if DEBUG / extension Leaf / func mock(safeDIOverrides:): the records declare static func mock ( safeDIOverrides : SafeDIOverrides ) -> Leaf against static func mock ( safeDIOverrides : SafeDIOverrides = . init ( ) ) -> Leaf",
+		])
+	}
+
+	@Test
+	func generatedDeclarationSurface_reportsDifference_whenLocalFunctionOfMockBecomesSendable() {
+		// Values and order are the same; where the builder may run is not.
+		let records = Self.edited(Self.moduleOutput, replacing: "        func __safeDI_kindBuilder() -> Kind {", with: "        @Sendable func __safeDI_kindBuilder() -> Kind {")
+		#expect(GeneratedDeclarationSurface.differences(records: records, walk: Self.moduleOutput) == [
+			"#if DEBUG / extension Leaf / func mock(safeDIOverrides:): the records declare static func mock ( safeDIOverrides : SafeDIOverrides = . init ( ) ) -> Leaf { func @Sendable } against static func mock ( safeDIOverrides : SafeDIOverrides = . init ( ) ) -> Leaf",
+		])
+	}
+
+	@Test
+	func generatedDeclarationSurface_reportsDifference_whenClosureInMockCapturesWeakly() {
+		let records = Self.edited(Self.moduleOutput, replacing: "Instantiator<Kind> { __safeDI_kindBuilder() }", with: "Instantiator<Kind> { [weak safeDIOverrides] in __safeDI_kindBuilder() }")
+		#expect(GeneratedDeclarationSurface.differences(records: records, walk: Self.moduleOutput).count == 1)
+	}
+
+	@Test
+	func generatedDeclarationSurface_reportsDifference_whenConfigurationFieldBecomesConfiguration() {
+		// A field another module's callers pass a closure to now takes a configuration: facts core's change to seed 564's.
+		let records = Self.edited(Self.moduleOutput, replacing: "    public var kind: (@Sendable () -> Kind)? = nil\n", with: "    public var kind: Kind.SafeDIOverrides = .init()\n")
+		#expect(GeneratedDeclarationSurface.differences(records: records, walk: Self.moduleOutput) == [
+			"#if DEBUG / struct __safeDI_Feature_Leaf_MockConfiguration / var kind: the records declare public var kind : Kind . SafeDIOverrides = . init ( ) against public var kind : ( @Sendable ( ) -> Kind ) ? = nil",
+		])
+	}
+
+	@Test
+	func generatedDeclarationSurface_reportsDifference_whenDeclarationIsNarrowedOrIsolated() {
+		var records = Self.edited(Self.moduleOutput, replacing: "public struct __safeDI_Feature_Leaf_MockConfiguration {", with: "struct __safeDI_Feature_Leaf_MockConfiguration {")
+		records = Self.edited(records, replacing: "    struct SafeDIOverrides {", with: "    @MainActor struct SafeDIOverrides {")
+		#expect(GeneratedDeclarationSurface.differences(records: records, walk: Self.moduleOutput) == [
+			"#if DEBUG / extension Leaf / struct SafeDIOverrides / : the records declare @MainActor struct SafeDIOverrides against struct SafeDIOverrides",
+			"only the walk declares #if DEBUG / struct __safeDI_Feature_Leaf_MockConfiguration / ",
+			"only the walk declares #if DEBUG / struct __safeDI_Feature_Leaf_MockConfiguration / init(kind:)",
+			"only the walk declares #if DEBUG / struct __safeDI_Feature_Leaf_MockConfiguration / var kind",
+		])
+	}
+
+	@Test
+	func generatedDeclarationSurface_reportsDifference_whenImportIsDropped() {
+		let records = Self.edited(Self.moduleOutput, replacing: "#if canImport(Feature)\nimport Feature\n#endif\n", with: "")
+		#expect(GeneratedDeclarationSurface.differences(records: records, walk: Self.moduleOutput) == ["only the walk declares #if canImport ( Feature ) / import Feature"])
+	}
+
+	@Test
 	func compare_isEqual_whenOneTextGuardsTheSameDeclarationTwice() {
 		// The walk guards the declaration again where it builds the place a second time; the records guard it once.
 		let guardLine = "            _ = S6_OverriddenDetail.__safeDI_S6_OverriddenDetail_mock_2D5FDF86027E0A43.self // If this line does not compile, add the SafeDI plugin to the target that declares S6_OverriddenDetail.\n"
@@ -2656,5 +2717,44 @@ struct MockProgramComparisonTests {
 	    }
 	}
 	#endif
+	"""
+
+	/// A module's combined output in 2.4.5's form: an import under its condition, a mock with its overrides and a builder,
+	/// and a public mock's configuration.
+	private static let moduleOutput = """
+	// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+
+	#if canImport(Feature)
+	import Feature
+	#endif
+
+	#if DEBUG
+	extension Leaf {
+	    struct SafeDIOverrides {
+	        init(kind: (() -> Kind)? = nil) {
+	            __safeDI_storage = kind?()
+	        }
+
+	        private let __safeDI_storage: Kind?
+	    }
+
+	    static func mock(safeDIOverrides: SafeDIOverrides = .init()) -> Leaf {
+	        func __safeDI_kindBuilder() -> Kind {
+	            Kind()
+	        }
+	        let kindBuilder = Instantiator<Kind> { __safeDI_kindBuilder() }
+	        return Leaf(kindBuilder: kindBuilder)
+	    }
+	}
+
+	public struct __safeDI_Feature_Leaf_MockConfiguration {
+	    public init(kind: (@Sendable () -> Kind)? = nil) {
+	        self.kind = kind
+	    }
+
+	    public var kind: (@Sendable () -> Kind)? = nil
+	}
+	#endif
+
 	"""
 }

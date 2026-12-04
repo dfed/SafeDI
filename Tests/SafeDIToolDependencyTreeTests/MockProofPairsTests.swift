@@ -101,4 +101,30 @@ struct MockProofPairsTests {
 			Issue.record("\(folder): \(verdict)")
 		}
 	}
+
+	/// Compares, for each module whose two outputs differ (`OUT/modules` beside `SAFEDI_MOCK_PROOF_PAIRS`), every
+	/// declaration code outside the generated code reaches (`GeneratedDeclarationSurface`): its access, attributes,
+	/// isolation and signature, the attributes and capture lists of the functions and closures in its body, and the
+	/// imports. Writes one line per module to `modules.verdicts.tsv` in folder order, `EQUAL` or `DIFFERENT:` with every
+	/// difference, and records an issue for every module not EQUAL. Does nothing where the variable is unset or no
+	/// module differs.
+	@Test
+	func compareDeclarations_provesEveryModule_inTheFolderBesideThePairs() throws {
+		guard let pairs = ProcessInfo.processInfo.environment["SAFEDI_MOCK_PROOF_PAIRS"] else { return }
+		let directory = URL(fileURLWithPath: pairs).deletingLastPathComponent().appendingPathComponent("modules").path
+		guard FileManager.default.fileExists(atPath: directory) else { return }
+		let folders = try FileManager.default.contentsOfDirectory(atPath: directory).sorted()
+		let differences = try folders.map { folder in
+			let records = try String(contentsOfFile: directory + "/" + folder + "/records.swift", encoding: .utf8)
+			let walk = try String(contentsOfFile: directory + "/" + folder + "/walk.swift", encoding: .utf8)
+			return GeneratedDeclarationSurface.differences(records: records, walk: walk)
+		}
+		let lines = zip(folders, differences).map { folder, differences in
+			"\(folder)\t\(differences.isEmpty ? "EQUAL" : "DIFFERENT: " + differences.joined(separator: " | ").replacingOccurrences(of: "\n", with: " "))\n"
+		}
+		try lines.joined().write(toFile: directory + ".verdicts.tsv", atomically: true, encoding: .utf8)
+		for (folder, differences) in zip(folders, differences) where !differences.isEmpty {
+			Issue.record("\(folder): \(differences.joined(separator: "\n"))")
+		}
+	}
 }

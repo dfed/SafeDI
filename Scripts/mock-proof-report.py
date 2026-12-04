@@ -4,7 +4,8 @@
 Combines the shards of a corpus's shipped mock proof (graph-fuzzer.yml's `mock_proof`). Each SHARD_OUT is one shard's
 Scripts/mock-proof-shipped.py output: its graphs.tsv, and pairs.verdicts.tsv, which MockProofPairsTests wrote for its
 pairs. Every seed FIRST…LAST must have an accepted graph in some shard, no graph may be rejected by either tool, and
-every pair must be EQUAL, as must every module's configurations (`configurations.verdicts.tsv`). A seed the fuzzer marked as one whose graph the tool rejects by design (its shard's seeds.tsv
+every pair must be EQUAL, as must every module's configurations (`configurations.verdicts.tsv`) and the declarations
+every module's code outside it reaches (`modules.verdicts.tsv`). A seed the fuzzer marked as one whose graph the tool rejects by design (its shard's seeds.tsv
 says `rejected by design`) has nothing to prove: it is skipped, and named with the count in the summary. Writes the counts, each seed with no accepted graph, each rejected graph and each pair that is
 not EQUAL to SUMMARY (Markdown, for the job summary) and to standard output, and exits 1 when any is listed: nothing is
 skipped without a line. As a canary that ON and OFF are different tools, it also fails when the two wrote the same mocks
@@ -55,6 +56,8 @@ def main():
     production_orders = {}
     configuration_rows = []
     configuration_count = 0
+    module_rows = []
+    module_count = 0
     faults = []
     allowances = [row[:3] for row in rows(ALLOWANCES) or [] if not row[0].startswith('#') and len(row) >= 3]
     for shard in sys.argv[3:]:
@@ -76,6 +79,14 @@ def main():
             faults.append(f'{shard}: configurations were written and no configurations.verdicts.tsv, so their comparison did not run')
         configuration_rows += [row for row in configuration_verdicts or [] if len(row) > 1 and row[1] != 'EQUAL']
         configuration_count += len(shard_configurations)
+        # Every module whose two outputs differ (`modules.tsv`), compared declaration by declaration by MockProofPairsTests
+        # (`modules.verdicts.tsv`, `GeneratedDeclarationSurface`): each must be EQUAL as a pair is.
+        shard_modules = rows(os.path.join(shard, 'modules.tsv')) or []
+        module_verdicts = rows(os.path.join(shard, 'modules.verdicts.tsv'))
+        if shard_modules and module_verdicts is None:
+            faults.append(f'{shard}: modules were written and no modules.verdicts.tsv, so their declarations were not compared')
+        module_rows += [row for row in module_verdicts or [] if len(row) > 1 and row[1] != 'EQUAL']
+        module_count += len(shard_modules)
         for row in rows(os.path.join(shard, 'pairs.production-order.tsv')) or []:
             production_orders[row[0]] = row[1] if len(row) > 1 else ''
 
@@ -102,7 +113,8 @@ def main():
         f'Shipped mock proof of seeds {first}…{last}: {len(graphs)} accepted graphs, {dict(sorted(outcomes.items()))};'
         f' {len(verdicts)} pairs, {len(verdicts) - len(unequal) - len(allowed)} EQUAL, {len(allowed)} allowed by an entry;'
         f' {len(skipped)} seeds rejected by design, skipped; {len(missing)} seeds with no accepted graph;'
-        f' {configuration_count} modules declare their configurations differently, {configuration_count - len(configuration_rows)} of them alike to callers.',
+        f' {configuration_count} modules declare their configurations differently, {configuration_count - len(configuration_rows)} of them alike to callers;'
+        f' {module_count} modules generate other code, {module_count - len(module_rows)} of them with the same declarations.',
         '',
     ]
     # The canary: a run whose two tools write the same mocks for every graph compared nothing, as when both sides were
@@ -116,13 +128,14 @@ def main():
     lines += [f'- not EQUAL: {row[0]}: {row[1]}' for row in unequal]
     lines += [f'- allowed: {row[0]}: {row[2]}; {row[1]}' for row in allowed]
     lines += [f'- configurations not EQUAL: {row[0]}: {row[1]}' for row in configuration_rows]
+    lines += [f'- declarations not EQUAL: {row[0]}: {row[1]}' for row in module_rows]
     if skipped:
         lines.append(f'- rejected by design, nothing to prove ({len(skipped)} seeds): ' + ', '.join(str(seed) for seed in skipped))
     text = '\n'.join(lines) + '\n'
     print(text, end='')
     with open(summary_path, 'a') as file:
         file.write(text)
-    return 1 if faults or missing or rejected or unequal or configuration_rows else 0
+    return 1 if faults or missing or rejected or unequal or configuration_rows or module_rows else 0
 
 
 if __name__ == '__main__':

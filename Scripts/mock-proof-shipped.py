@@ -32,6 +32,12 @@ type's extension, and another module's callers name their fields: for each modul
 differently, OUT/configurations/<seed>-<UUID>-<module>/ holds records.swift (ON_TOOL's) and walk.swift (OFF_TOOL's),
 which MockProofPairsTests compares as callers read them, and OUT/configurations.tsv lists those folders.
 
+Every declaration of a module's generated code that code outside it can reach (`GeneratedDeclarationSurface`): for each
+module whose two outputs differ at all, OUT/modules/<seed>-<UUID>-<module>/ holds records.swift and walk.swift, the
+whole combined outputs, which MockProofPairsTests compares declaration by declaration (access, attributes, isolation,
+signature, the attributes and capture lists of the closures in its body) and import by import, and OUT/modules.tsv lists
+those folders.
+
 OUT/graphs.tsv lists every graph: seed, graph file, and `pairs N`, `identical`, `rejected by both`, `rejected by ON`
 or `rejected by OFF` with the first error. OUT/seeds.tsv lists every seed of --seeds (or every seed a graph or a
 `<seed>.rejected` mark names): seed, graphs, and, where the run wrote no graph, `rejected by design` where the fuzzer
@@ -152,7 +158,7 @@ def prove(job):
     row = [str(graph['seed']), os.path.basename(path)]
     if on_outputs is None or off_outputs is None:
         verdict = 'rejected by both' if on_outputs is None and off_outputs is None else ('rejected by ON' if on_outputs is None else 'rejected by OFF')
-        return graph['seed'], row + [verdict, on_error or off_error], []
+        return graph['seed'], row + [verdict, on_error or off_error], [], []
     on_blocks = {module: blocks(text) for module, text in on_outputs.items()}
     off_blocks = {module: blocks(text) for module, text in off_outputs.items()}
     dependencies_of = {module['name']: module['dependencies'] for module in graph['modules']}
@@ -170,6 +176,7 @@ def prove(job):
         return list(dict.fromkeys(homes.values()))
     pairs = 0
     configuration_folders = []
+    module_folders = []
     for module in on_outputs:
         on_configurations = configurations(on_outputs[module])
         off_configurations = configurations(off_outputs.get(module, ''))
@@ -180,6 +187,13 @@ def prove(job):
                 with open(os.path.join(folder, file_name), 'w') as file:
                     file.write('\n\n'.join(found[name] for name in sorted(found)) + '\n')
             configuration_folders.append(os.path.basename(folder))
+        if on_outputs[module] != off_outputs.get(module, ''):
+            folder = os.path.join(out, 'modules', f'{identity}-{module}')
+            os.makedirs(folder, exist_ok=True)
+            for file_name, text in [('records.swift', on_outputs[module]), ('walk.swift', off_outputs.get(module, ''))]:
+                with open(os.path.join(folder, file_name), 'w') as file:
+                    file.write(text)
+            module_folders.append(os.path.basename(folder))
     for module in on_outputs:
         on_extensions, off_extensions = on_blocks[module][0], off_blocks[module][0]
         declarations = on_blocks[module][1]
@@ -207,7 +221,7 @@ def prove(job):
             with open(os.path.join(pair, 'meta.tsv'), 'w') as file:
                 file.write('\t'.join([str(graph['seed']), os.path.basename(path), module, name]) + '\n')
             pairs += 1
-    return graph['seed'], row + [f'pairs {pairs}' if pairs else 'identical', ''], configuration_folders
+    return graph['seed'], row + [f'pairs {pairs}' if pairs else 'identical', ''], configuration_folders, module_folders
 
 
 def seeds_named(text):
@@ -236,17 +250,21 @@ def main():
     rejected_by_design = {int(name[:-len('.rejected')]) for name in names if name.endswith('.rejected')}
     rows = []
     configuration_folders = []
+    module_folders = []
     graphs_by_seed = collections.Counter()
     with concurrent.futures.ProcessPoolExecutor(max_workers=arguments.jobs) as executor:
-        for seed, row, folders in executor.map(prove, [(path, on, off, out) for path in paths], chunksize=8):
+        for seed, row, folders, modules in executor.map(prove, [(path, on, off, out) for path in paths], chunksize=8):
             rows.append(row)
             configuration_folders += folders
+            module_folders += modules
             graphs_by_seed[seed] += 1
     rows.sort(key=lambda row: (int(row[0]), row[1]))
     with open(os.path.join(out, 'graphs.tsv'), 'w') as file:
         file.write(''.join('\t'.join(row) + '\n' for row in rows))
     with open(os.path.join(out, 'configurations.tsv'), 'w') as file:
         file.write(''.join(folder + '\n' for folder in sorted(configuration_folders)))
+    with open(os.path.join(out, 'modules.tsv'), 'w') as file:
+        file.write(''.join(folder + '\n' for folder in sorted(module_folders)))
     seeds = seeds_named(arguments.seeds) if arguments.seeds else sorted(set(graphs_by_seed) | rejected_by_design)
     def outcome(seed):
         if graphs_by_seed[seed]:
