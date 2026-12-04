@@ -103,6 +103,8 @@ public struct Generate: AsyncParsableCommand {
 			("unusedInputsListOutput", Self.digested(unusedInputsListOutput)),
 			("moduleTypesOutput", Self.digested(moduleTypesOutput)),
 			("moduleTypesBesideModuleInfo", Self.digested(moduleTypesBesideModuleInfo)),
+			("moduleProjectionOutput", Self.digested(moduleProjectionOutput)),
+			("moduleProjectionsBesideModuleInfo", Self.digested(moduleProjectionsBesideModuleInfo)),
 			("swiftManifest", Self.digested(swiftManifest)),
 			("outputDirectory", Self.digested(outputDirectory)),
 			("mockScopedFiles", Self.digested(mockScopedFiles)),
