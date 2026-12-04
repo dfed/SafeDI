@@ -86,8 +86,9 @@ extension DependencyTreeGenerator {
 		// its module.
 		guard !seams.isEmpty, let emittingModule else { return }
 		// A root laid out from its plan by type or from its node records has no tree per path, and records refuse a root
-		// whose seam call drops a value its world holds (`NodeRecordRefusal.seamCallOmitsProvidedValue`).
-		let omissions = roots.flatMap { root in
+		// whose seam call drops a value its world holds (`NodeRecordRefusal.seamCallOmitsProvidedValue`): what its world
+		// finds is only compared, where a test builds a tree beside its records.
+		let omissions = roots.filter { $0.scopeGenerator != nil }.flatMap { root in
 			providedValueOmissions(root.seamTierOmissions ?? [], callingType: root.typeDescription, isReadableFile: emittingModule.isReadableFile)
 		}
 		if !omissions.isEmpty {
@@ -100,18 +101,29 @@ extension DependencyTreeGenerator {
 	/// - Parameters:
 	///   - rootScope: The root's scope, which its world is built from.
 	///   - seamSignature: The signature of the seam whose own tree this is; `nil` for any other root.
-	///   - tree: The tree built for the root. Only a tree that holds a seam call omitting a parameter builds a world, so a
-	///     module whose calls omit none builds none for this check.
-	func seamTierOmissionsFromWorld(of instantiable: Instantiable, rootScope: ConstructionScope, seamSignature: SeamSignature?, tree: ScopeGenerator) -> [ScopeGenerator.SeamTierOmission]? {
+	///   - tree: The tree built for the root. Only a tree that holds a seam call omitting a parameter reads a world, so a
+	///     module whose calls omit none reads none for this check.
+	///   - typeFacts: The module's set, whose world of the root this reads, building it unheld where no step before built it.
+	func seamTierOmissionsFromWorld(of instantiable: Instantiable, rootScope: ConstructionScope, seamSignature: SeamSignature?, tree: ScopeGenerator, typeFacts: inout TypeFactsModuleSet.Builder) -> [ScopeGenerator.SeamTierOmission]? {
 		guard !seams.isEmpty, let emittingModule else { return nil }
 		guard tree.holdsSeamCallOmittingParameter else { return [] }
 		return TierOmissionsFromFacts.seamTierOmissions(
 			of: instantiable,
 			seamSignature: seamSignature,
-			world: TypeFactsGraph(root: rootScope, forMockGeneration: false),
+			world: typeFacts.build(rootedAt: rootScope, forMockGeneration: false, holds: false).world,
 			isReadableFile: emittingModule.isReadableFile,
 			isOwnFile: emittingModule.isOwnFile,
 		)
+	}
+
+	/// What the world of the production root `instantiable`, laid out from its node records, finds of the tier omissions
+	/// of `comparisonTree`, the tree a test builds beside the records, which the test compares with what the records see
+	/// (`NodeRecordsReport.differencesNoTextShows`); `nil` where no test builds one. Finding them is no run's work.
+	func comparedSeamTierOmissions(of instantiable: Instantiable, rootScope: ConstructionScope, comparisonTree: ScopeGenerator?, typeFacts: inout TypeFactsModuleSet.Builder) -> [ScopeGenerator.SeamTierOmission]? {
+		guard let comparisonTree else { return nil }
+		return GenerationWork.$observer.withValue(nil) {
+			seamTierOmissionsFromWorld(of: instantiable, rootScope: rootScope, seamSignature: nil, tree: comparisonTree, typeFacts: &typeFacts) ?? []
+		}
 	}
 
 	/// The errors `omissions`, found in the tree of the root `callingType`, report.

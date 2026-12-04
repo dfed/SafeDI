@@ -586,6 +586,7 @@ extension DependencyTreeGenerator {
 				receivedValueSupplies: TypeFactsReceivedValueSupplies.whereRead(root: constructionScope),
 				rootScope: RootScopeInfo.kept(constructionScope),
 				treeForcers: treeForcers,
+				seamTierOmissions: comparedSeamTierOmissions(of: scope.instantiable, rootScope: constructionScope, comparisonTree: comparisonTree, typeFacts: &typeFacts),
 			)
 			rootInfo.fillValidationTree = fillValidationTree
 			roots.append(rootInfo)
@@ -706,7 +707,7 @@ extension DependencyTreeGenerator {
 				fulfillers = TypeFactsImports(root: tree.rootScope, buildingMock: false).fulfillers
 				receivedValueSupplies = TypeFactsReceivedValueSupplies.whereRead(root: tree.rootScope)
 				rootScope = RootScopeInfo.kept(tree.rootScope)
-				seamTierOmissions = seamTierOmissionsFromWorld(of: seam, rootScope: tree.rootScope, seamSignature: finalSeamRoot.signature, tree: tree.generator)
+				seamTierOmissions = seamTierOmissionsFromWorld(of: seam, rootScope: tree.rootScope, seamSignature: finalSeamRoot.signature, tree: tree.generator, typeFacts: &typeFacts)
 			}
 			// A test compares the records of a seam's own tree with its tree's places, and no run lays the seam's
 			// initializers out from them: they are written around its tree's body (`ScopeGenerator.generateSeamRootCode`).

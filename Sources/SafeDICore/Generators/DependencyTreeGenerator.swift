@@ -847,7 +847,8 @@ public actor DependencyTreeGenerator {
 		var planCaptures: [ScopeGenerator.NonSendableWrapperCapture]?
 
 		/// What the root's world finds of the values the tiers its tree calls omit, read where the tree is built
-		/// (`TierOmissionsFromFacts`), in a run that checks them; `nil` where the run builds no tree of the root.
+		/// (`TierOmissionsFromFacts`), in a run that checks them; `nil` where the run builds no tree of the root. For a root
+		/// laid out from its node records, only what a test compares with them (`comparedSeamTierOmissions`).
 		var seamTierOmissions: [ScopeGenerator.SeamTierOmission]?
 
 		init(typeDescription: TypeDescription, instantiable: Instantiable, sourceFilePath: String?, built: Built, fulfillers: Set<FulfillerImports.Fulfiller>, receivedValueSupplies: ReceivedValueSupplies?, rootScope: ConstructionScope?, ownSeamRoot: ScopeGenerator.SeamRoot? = nil, treeForcers: [TreeForcer] = [.seamWorld], drawnTree: ScopeGenerator? = nil, planCaptures: [ScopeGenerator.NonSendableWrapperCapture]? = nil, seamTierOmissions: [ScopeGenerator.SeamTierOmission]? = nil) {
@@ -1163,6 +1164,7 @@ public actor DependencyTreeGenerator {
 					receivedValueSupplies: TypeFactsReceivedValueSupplies.whereRead(root: constructionScope),
 					rootScope: RootScopeInfo.kept(constructionScope),
 					treeForcers: treeForcers,
+					seamTierOmissions: comparedSeamTierOmissions(of: scope.instantiable, rootScope: constructionScope, comparisonTree: comparisonTree, typeFacts: &typeFacts),
 				))
 			}
 			guard nodeRecordsLayout == nil else { continue }
@@ -1286,7 +1288,7 @@ public actor DependencyTreeGenerator {
 				)
 				todaysTree = scopeGenerator
 				built = .tree(scopeGenerator)
-				seamTierOmissions = seamTierOmissionsFromWorld(of: scope.instantiable, rootScope: constructionScope, seamSignature: nil, tree: scopeGenerator)
+				seamTierOmissions = seamTierOmissionsFromWorld(of: scope.instantiable, rootScope: constructionScope, seamSignature: nil, tree: scopeGenerator, typeFacts: &typeFacts)
 			}
 			roots.append(RootScopeInfo(
 				typeDescription: typeDescription,
