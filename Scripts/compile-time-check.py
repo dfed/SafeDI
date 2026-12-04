@@ -32,6 +32,10 @@ The shapes (every name invented; `--shapes` picks among them, default all), at 4
   N1-40, N1-200    seam `Home`, in module `Feature`, instantiates an `Instantiator` of each screen; each screen
                    instantiates `any Api`, which `App` fulfills, and receives the builders of the three screens after
                    it, so the screens are in a loop.
+  AF-60, AF-120    an app's feature module of screens with generated mocks (`shape_feature_module_mocks` in
+                   `generate-time-check.py`), at 60 and 120 screens: half the mocks spell `@MainActor`, and every
+                   view model holds a `SendableInstantiator` of one of five shared workers. Both make the mocks write
+                   their shared functions again, which is the compile time this shape measures.
 
 How it measures: each tool generates each shape once, and the generated files' lines are counted, which has no noise.
 Then, for each optimization level (default `-Onone` and `-O`, whole-module), N (default 3) compiles of each tool's
@@ -141,6 +145,8 @@ SHAPES = {
     "P2-200": (lambda: shape_wide(200, screens_are_seams=False), False),
     "N1-40": (lambda: shape_loop(40), True),
     "N1-200": (lambda: shape_loop(200), True),
+    "AF-60": (lambda: generate_time_check.shape_feature_module_mocks(60), True),
+    "AF-120": (lambda: generate_time_check.shape_feature_module_mocks(120), True),
 }
 
 
