@@ -63,19 +63,6 @@ enum SeamTierOmissionsFromPlaces {
 		case fallback(Fallback)
 	}
 
-	/// - Parameters:
-	///   - rootScope: The root of the seam's own tree.
-	///   - seam: The seam.
-	///   - signature: The seam's signature, whose parameters its root declares first.
-	///   - isReadableFile: Whether the run can read a file a declaration records.
-	///   - isOwnFile: Whether a file a declaration records is one of the module's own files.
-	static func judgement(ofSeamRootedAt rootScope: ConstructionScope, seam: Instantiable, signature: SeamSignature, isReadableFile: (String) -> Bool, isOwnFile: (String) -> Bool) -> Judgement {
-		// Building the world is no run's work, as the world is the root's own only until the seam world reads the module's set,
-		// so the tests that count a run's graph work count none of it; judging from it is counted.
-		let world = GenerationWork.$observer.withValue(nil) { TypeFactsGraph(root: rootScope, forMockGeneration: false) }
-		return judgement(ofTreeIn: world, root: seam, parameters: signature.parameters, isReadableFile: isReadableFile, isOwnFile: isOwnFile)
-	}
-
 	/// What the graph finds of the production tree `world` was built from: a seam's own tree, or any other root's.
 	/// - Parameters:
 	///   - world: The root's world, built with `forMockGeneration: false`.

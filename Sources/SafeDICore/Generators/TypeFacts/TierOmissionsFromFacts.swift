@@ -46,6 +46,18 @@ enum TierOmissionsFromFacts {
 		case judged([Finding])
 		/// Facts do not judge the root yet: the walk does.
 		case declined(Unread)
+
+		/// The findings, where facts judged the root.
+		var judged: [Finding]? {
+			guard case let .judged(findings) = self else { return nil }
+			return findings
+		}
+
+		/// Why facts declined, where they did.
+		var declined: Unread? {
+			guard case let .declined(unread) = self else { return nil }
+			return unread
+		}
 	}
 
 	/// Every value the production tree of `instantiable` holds for a parameter a seam tier it calls omits, as
@@ -68,17 +80,22 @@ enum TierOmissionsFromFacts {
 	) -> Outcome<ScopeGenerator.SeamTierOmission> {
 		switch SeamTierOmissionsFromPlaces.judgement(ofTreeIn: world, root: instantiable, parameters: seamSignature?.parameters ?? [], isReadableFile: isReadableFile, isOwnFile: isOwnFile) {
 		case let .omissions(omissions):
-			.judged(omissions.map { omission in
+			return .judged(omissions.map { omission in
 				// A provider no type declares is a parameter of the seam, which the seam's signature names the receives of.
 				guard omission.providerDeclaringType == nil else { return omission }
 				var omission = omission
 				omission.providerReceivers = seamSignature?.parameters.first { $0.property == omission.providerProperty }?.receivers ?? []
 				return omission
 			})
-		case .fallback(.cycleParameterReachedAlongSeveralRoutes):
-			.declined(.cycleParameterReachedAlongSeveralRoutes)
-		case .fallback(.providerIsCycleParameter):
-			.declined(.providerIsCycleParameter)
+		case let .fallback(fallback):
+			// The walk judges the tree instead, and the step counts it.
+			GenerationWork.record(1, by: fallback.workStep)
+			switch fallback {
+			case .cycleParameterReachedAlongSeveralRoutes:
+				return .declined(.cycleParameterReachedAlongSeveralRoutes)
+			case .providerIsCycleParameter:
+				return .declined(.providerIsCycleParameter)
+			}
 		}
 	}
 
