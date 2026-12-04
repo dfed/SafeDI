@@ -187,9 +187,10 @@ struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_namesCallBindingBuilderSite_whenFillsTreeBindsBuildersLabel() async throws {
+	mutating func mock_namesNoSite_whenFillsTreeBindsBuildersLabel() async throws {
 		// `Root`'s mock fills the place of `F`'s public mock with `Live`, and takes an optional builder for it, `apiBuilder`,
-		// which `Live` instantiates a property of, so the walk binds the builder apart before the nodes.
+		// which `Live` instantiates a property of, so `mock()` binds the builder apart before the nodes, under the name the
+		// call's record reads: the records lay the root out.
 		let (_, sites) = try await NodeRecordRefusalSiteChecks.layingOutMockRoots(recordsFilledCalls: true, filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolMultiModuleTest(
 				modules: Self.feedAndApp(
@@ -229,6 +230,63 @@ struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 					    }
 
 					    @Instantiated let f: F
+					}
+					""",
+				),
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+
+		#expect(sites == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_namesInlinePlaceBuilderSite_whenRootBuildsAnotherModulesPublicMockInline() async throws {
+		// `Root`'s mock calls `F`'s public mock and builds `G`'s inline, whose place `api` reads the builder `mock()` takes for
+		// its hole type, which no record reads.
+		let (_, sites) = try await NodeRecordRefusalSiteChecks.layingOutMockRoots(recordsFilledCalls: true, filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolMultiModuleTest(
+				modules: Self.feedAndApp(
+					feed: """
+					import SafeDI
+
+					public protocol Api {}
+
+					@Instantiable(generateMock: .public)
+					public struct F: Instantiable {
+					    init(api: any Api) {
+					        self.api = api
+					    }
+
+					    @Instantiated public let api: any Api
+					}
+
+					@Instantiable(generateMock: .public)
+					public struct G: Instantiable {
+					    public init(api: any Api) {
+					        self.api = api
+					    }
+
+					    @Instantiated public let api: any Api
+					}
+					""",
+					app: """
+					@Instantiable(fulfillingAdditionalTypes: [Api.self])
+					public struct Live: Api, Instantiable {
+					    public init() {}
+					}
+
+					@Instantiable(generateMock: true)
+					public struct Root: Instantiable {
+					    public init(f: F, g: G) {
+					        self.f = f
+					        self.g = g
+					    }
+
+					    @Instantiated let f: F
+					    @Instantiated let g: G
 					}
 					""",
 				),
