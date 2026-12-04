@@ -350,6 +350,7 @@ func executeSafeDIToolTest(
 		// Each seam's place graph is compared after the run, for its last settling pass only (`LastSettlingPassPlaces`).
 		let lastSettlingPassPlaces = LastSettlingPassPlaces()
 		do {
+			await FallbackCensus.run(arguments: generateArguments)
 			generateOutput = try await generateUnderTestObservers(tool: tool, placeGraphComparison: placeGraphComparison, lastSettlingPassPlaces: lastSettlingPassPlaces, sweepsMockTreeNames: true, generatesAsRunNoTestObserves: generatesAsRunNoTestObserves, keepsEveryTree: keepsEveryTree, homeClaimsObserver: recordDirectory == nil ? MockHomeClaimsObservation.observer : TaskLocalFunction { homeClaimsContinuation.yield($0) })
 			await lastSettlingPassPlaces.recordMismatches()
 		} catch {
