@@ -960,36 +960,36 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 		defer { filesToDelete += filesMade }
 		try await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { _, fallback in continuation.yield(fallback) }) {
 			_ = try await executeSafeDIToolTest(swiftFileContent: [
-			"""
-			@Instantiable(generateMock: true)
-			public final class Root: Instantiable {
-			    public init(a: A) {
-			        fatalError("SafeDI doesn't inspect the initializer body")
-			    }
+				"""
+				@Instantiable(generateMock: true)
+				public final class Root: Instantiable {
+				    public init(a: A) {
+				        fatalError("SafeDI doesn't inspect the initializer body")
+				    }
 
-			    @Instantiated let a: A
-			}
-			""",
-			"""
-			@Instantiable
-			public final class A: Instantiable {
-			    public init(bBuilder: Instantiator<B>) {
-			        fatalError("SafeDI doesn't inspect the initializer body")
-			    }
+				    @Instantiated let a: A
+				}
+				""",
+				"""
+				@Instantiable
+				public final class A: Instantiable {
+				    public init(bBuilder: Instantiator<B>) {
+				        fatalError("SafeDI doesn't inspect the initializer body")
+				    }
 
-			    @Instantiated let bBuilder: Instantiator<B>
-			}
-			""",
-			"""
-			@Instantiable
-			public final class B: Instantiable {
-			    public init(a: LazilyInstantiated<A>) {
-			        fatalError("SafeDI doesn't inspect the initializer body")
-			    }
+				    @Instantiated let bBuilder: Instantiator<B>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class B: Instantiable {
+				    public init(a: LazilyInstantiated<A>) {
+				        fatalError("SafeDI doesn't inspect the initializer body")
+				    }
 
-			    @Instantiated let a: LazilyInstantiated<A>
-			}
-			""",
+				    @Instantiated let a: LazilyInstantiated<A>
+				}
+				""",
 			], buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
 		}
 		continuation.finish()
