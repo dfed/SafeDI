@@ -495,11 +495,9 @@ extension DependencyTreeGenerator {
 				recordFacts: &recordFacts,
 			) {
 			case let .leftUnbuilt(unbuilt):
-				// As `generateMockCode` asks: a world that finds a capture of a wrapper parameter keeps the tree.
-				guard !Self.publicMockWorldFindsCaptureOfWrapperParameter(of: unbuilt, promoted: promoted, flatParameterMockDefaults: mockScopes.flatParameterMockDefaults, worldAnswersFold: &worldAnswersFold) else {
-					TreeFallbackObservation.record(.mockKeepsTree(.treeCheck), root: instantiable.concreteInstantiable.asSource)
-					break
-				}
+				// `generateMockCode` also keeps the tree of a root whose world finds a capture of a wrapper parameter
+				// (`publicMockWorldFindsCaptureOfWrapperParameter`), whose walk reports it there: that module generates no mock,
+				// so no plan of it reaches generated code, and this one is not asked again.
 				return Self.publicMockOfWorld(of: instantiable, unbuilt: unbuilt, mockDefaults: mockScopes.flatParameterMockDefaults, publicMockContext: publicMockContext, recordFacts: &recordFacts).ownPlan
 			case let .keepsTree(refusal, _):
 				TreeFallbackObservation.record(.mockKeepsTree(refusal), root: instantiable.concreteInstantiable.asSource)
