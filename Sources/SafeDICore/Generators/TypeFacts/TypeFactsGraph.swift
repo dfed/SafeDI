@@ -1027,6 +1027,7 @@ struct TypeFactsGraph: Sendable {
 				fillFields: graph.fillFields,
 				rootDeclarations: [],
 				hasRoot: false,
+				rootHandsValues: false,
 			)
 			worklist = TypeFactsVariants.Worklist(tracksOffered: true, rootSources: [])
 			edgeOpens = graph.edgeFacts.map(\.opens)
@@ -1392,6 +1393,9 @@ struct TypeFactsGraph: Sendable {
 			fills: fills,
 			fillFields: fillFields,
 			rootDeclarations: rootDeclarations,
+			// A mock root binds every label its tree reads from above it before its nodes (`mock()`'s parameters and the
+			// overrides it binds), so what reaches a read from above the root is a value, never `nil` (rule A).
+			rootHandsValues: forMockGeneration,
 			seeds: seeds,
 		)
 		let joined = Self.joinedFacts(of: variants, seeds: seeds ?? [], graph: graph, edgeFacts: edgeFacts, madeAgain: madeAgain, cycleIDs: cycleIDs, twins: twins, readRow: readRows.readRow(ofNode:))
@@ -1521,6 +1525,7 @@ struct TypeFactsGraph: Sendable {
 		fills: [TypeFactsFill],
 		fillFields: [TypeFactsFillField],
 		rootDeclarations: [(property: Property, id: Int32)],
+		rootHandsValues: Bool,
 		seeds: [Seed]?,
 	) -> (variants: TypeFactsVariants, table: AnswerTable) {
 		var table = AnswerTable(
@@ -1537,6 +1542,7 @@ struct TypeFactsGraph: Sendable {
 			fillFields: fillFields,
 			rootDeclarations: rootDeclarations,
 			hasRoot: seeds == nil,
+			rootHandsValues: rootHandsValues,
 		)
 		if let seeds {
 			var worklist = TypeFactsVariants.Worklist(tracksOffered: true, rootSources: [])
@@ -1580,6 +1586,7 @@ struct TypeFactsGraph: Sendable {
 			fillFields: [TypeFactsFillField],
 			rootDeclarations: [(property: Property, id: Int32)],
 			hasRoot: Bool,
+			rootHandsValues: Bool,
 		) {
 			self.graph = graph
 			self.reads = reads
@@ -1749,12 +1756,14 @@ struct TypeFactsGraph: Sendable {
 						} else if let callerSlot = optionalSlot(of: read, in: node) {
 							edgeClasses.append((Int(target), slot, 0, callerSlot))
 						} else {
-							edgeClasses.append((Int(target), slot, 8, nil))
+							// A mock root hands its own calls a value for every label its tree reads from above it.
+							edgeClasses.append((Int(target), slot, node == 0 && hasRoot && rootHandsValues ? 1 : 8, nil))
 						}
 					}
 				}
 			}
-			// The root's slots come first: what the root is handed answers its own reads, and nothing answers the rest. The
+			// The root's slots come first: what the root is handed answers its own reads, and nothing answers the rest, but in a
+			// mock root's world, whose root binds a value for each of them (`rootHandsValues`). The
 			// shared graph has no root: its seeds' reads are answered by the calls into it, and the table shares nothing whose
 			// `nil` keys apart (`MockWorldsTable`).
 			if hasRoot {
@@ -1762,6 +1771,10 @@ struct TypeFactsGraph: Sendable {
 					guard let slot = optionalSlot(of: read, in: 0) else { continue }
 					reaching[slot] = if let bound = rootAnswer(of: read) {
 						bit(of: bound.answer)
+					} else if rootHandsValues {
+						// A mock root's parameter or override: a value of the declared form, which no wrapper's optional
+						// parameter takes, so a call it reaches keys apart from a wrapper's.
+						1
 					} else {
 						8
 					}
