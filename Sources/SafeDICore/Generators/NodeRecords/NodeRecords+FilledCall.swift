@@ -78,6 +78,10 @@ struct FilledCallRecords: Sendable {
 		let innerScopes = try FillInnerScopes.of(call: call, in: world, seamTree: seamTree)
 		let allFacts = try FillFacts.of(call: call, in: world, levelsOfCallingTree: innerScopes.levelsOfCallingTree).facts()
 		guard !FillFindingFacts.refuses(allFacts, call: call, in: world) else { throw .fillFinding }
+		// In a seam's own tree, a case whose places both of the inner seam's root enums reach, and whose fill's tree builds a
+		// place or passes one up, is reported (`placeInsideFillOfCaseOfBothRootEnums`), which the world does not answer yet
+		// (`FillFindingsFromFacts.answeredKindNames`): the tree's check reports it.
+		guard innerScopes.levelsOfCallingTree == nil || !allFacts.contains(where: { $0.placesComeFromBothRootEnums && FillFacts.holdsPlace(beneath: $0.declaration, in: world) }) else { throw .fillFinding }
 		guard !allFacts.contains(where: { $0.mayCaptureBoundWrapperInSendableFunction(in: world) }) else { throw .sendableFunctionCapturesWrapper }
 		// What the root dispatcher hands each parameter of the caller's scope a fill takes: the first fill that reads it bound.
 		var callerArguments = [Property: ArgumentSource]()
