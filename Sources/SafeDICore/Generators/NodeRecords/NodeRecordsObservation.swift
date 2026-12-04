@@ -104,7 +104,7 @@ public enum NodeRecordsObservation {
 
 	/// Handed each mocked type and its mock root's world (`MockWorldRoot`) as the mock root is built, where a test observes
 	/// node records or `laysOutMockRoots` is on
-	/// (`DependencyTreeGenerator.createMockRootScopeGenerator`). A task local rather than a parameter: an optional closure
+	/// (`DependencyTreeGenerator.promoteMockRootScope`). A task local rather than a parameter: an optional closure
 	/// threaded through the mock roots' construction raised the peak memory of a run that sets none by a fifth on Linux.
 	@TaskLocal static var recordsMockWorldRoot: TaskLocalFunction<@Sendable (TypeDescription, MockWorldRoot) -> Void>?
 

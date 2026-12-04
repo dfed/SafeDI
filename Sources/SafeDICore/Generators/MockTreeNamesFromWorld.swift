@@ -800,7 +800,7 @@ extension MockTreeNamesFromWorld {
 	/// the names it declares `@escaping`, and its children in the order the world builds them.
 	/// What the subtree receives is the world's rows, each received property spelled as `bound` spells it, or as the world
 	/// spells it where `bound` holds no spelling of it: the properties
-	/// `createMockRootScopeGenerator` binds at the mock root (`MockRootPromotion.received`), each in the most explicit
+	/// `promoteMockRootScope` binds at the mock root (`MockRootPromotion.received`), each in the most explicit
 	/// spelling its receivers give, before the tree is built. Only the received properties' spellings reach the signature
 	/// (`MockedTypeSpellings` respells them); the required and only-if-available rows are read for membership alone, which
 	/// `Property`'s `==` reads without `any`, so they keep the world's spellings.
@@ -925,7 +925,7 @@ extension MockTreeNamesFromWorld {
 	}
 }
 
-/// What `createMockRootScopeGenerator` decides of a mock root before its tree is built, which the tree names comparison
+/// What `promoteMockRootScope` decides of a mock root before its tree is built, which the tree names comparison
 /// reads (`MockTreeNamesObservation.recordsMockRootPromotion`).
 struct MockRootPromotion: Sendable {
 	let mockedType: TypeDescription
@@ -939,7 +939,7 @@ struct MockRootPromotion: Sendable {
 /// world for it and compares nothing.
 public enum MockTreeNamesObservation {
 	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (MockTreeNamesReport) -> Void>?
-	/// Handed what `createMockRootScopeGenerator` decides of each mock root before its tree is built, where an `observer` is
+	/// Handed what `promoteMockRootScope` decides of each mock root before its tree is built, where an `observer` is
 	/// set (`DependencyTreeGenerator.generateMockCode`).
 	@TaskLocal static var recordsMockRootPromotion: TaskLocalFunction<@Sendable (MockRootPromotion) -> Void>?
 
@@ -1178,7 +1178,7 @@ public enum MockTreeNamesObservation {
 	/// `mockRootParameters(instantiable:mockDefaults:treeNames:inputs:)` are `inputs`, whose root builds its children in
 	/// `childrenInBuildOrder`, and whose signature the generator lowered as `signature` with `flatParameterMockDefaults`,
 	/// against its world's answer and the signature that answer lowers with no generator. `promotion` is what
-	/// `createMockRootScopeGenerator` decided of the root before its tree was built.
+	/// `promoteMockRootScope` decided of the root before its tree was built.
 	static func report(
 		of instantiable: Instantiable,
 		tree: ScopeGenerator.TreeNames,
