@@ -343,9 +343,16 @@ struct OnlyIfAvailableAnswers: Sendable {
 				for (label, bindings) in childBindingsByLabel where bindings.contains(where: { $0.state == .builtLater }) {
 					calleeLabelsDeclaredOutOfReach.insert(label)
 				}
+				// The fills one node builds share its one construction, so a field some of them bind and another does not answers
+				// none of them there.
+				var labelsBoundByEveryFill: Set<String>?
+				var labelsBoundBySomeFill = Set<String>()
 				for fill in filledCallRecords?.fills ?? [] where fill.facts.declaration == world.declaration(of: callee) {
 					calleeLabelsDeclaredOutOfReach.formUnion(fill.facts.labelsDeclaredOutOfReachAtPlaces)
+					labelsBoundByEveryFill = labelsBoundByEveryFill.map { $0.intersection(fill.facts.boundLabels) } ?? Set(fill.facts.boundLabels)
+					labelsBoundBySomeFill.formUnion(fill.facts.boundLabels)
 				}
+				calleeLabelsDeclaredOutOfReach.formUnion(labelsBoundBySomeFill.subtracting(labelsBoundByEveryFill ?? []))
 				calleeLabelsDeclaredOutOfReach = calleeLabelsDeclaredOutOfReach.filter { label in !(calleeContext[label] ?? []).contains { $0.state == .available } }
 				if !labelsDeclaredOutOfReachAboveByVariant[Int(callee)].isSuperset(of: calleeLabelsDeclaredOutOfReach) {
 					labelsDeclaredOutOfReachAboveByVariant[Int(callee)].formUnion(calleeLabelsDeclaredOutOfReach)
