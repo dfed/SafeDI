@@ -130,29 +130,6 @@ enum WorldCaptureFold {
 		mockBoundProperties: Set<Property>?,
 		mockReceivesPinned: [String: [TypeDescription: Set<Property>]] = [:],
 	) -> [ScopeGenerator.NonSendableWrapperCapture] {
-		// Where the world shares a variant between paths whose cycles close apart, the fold goes path by path, as today's
-		// tree does, while it takes no more items than that tree may hold places; past them, and in every other world, it
-		// reads each variant as its first path does, in work linear in the world.
-		if world.dropsClosingOfVariantMetAgain, let captures = captures(
-			in: world,
-			rootDeclarations: rootDeclarations,
-			mockBoundProperties: mockBoundProperties,
-			mockReceivesPinned: mockReceivesPinned,
-			perPathItemLimit: RootTreeChoiceObservation.scopeGeneratorLimitOverride ?? DependencyTreeGenerator.scopeGeneratorLimitOfTodaysTree,
-		) {
-			return captures
-		}
-		return captures(in: world, rootDeclarations: rootDeclarations, mockBoundProperties: mockBoundProperties, mockReceivesPinned: mockReceivesPinned, perPathItemLimit: nil) ?? []
-	}
-
-	/// The fold, path by path where `perPathItemLimit` is set, and then `nil` once it takes more items than that.
-	private static func captures(
-		in world: some NodeRecordWholeWorld,
-		rootDeclarations: [String: [CaptureFold.Declaration]],
-		mockBoundProperties: Set<Property>?,
-		mockReceivesPinned: [String: [TypeDescription: Set<Property>]],
-		perPathItemLimit: Int?,
-	) -> [ScopeGenerator.NonSendableWrapperCapture]? {
 		let isMockWorld = mockBoundProperties != nil
 		let mockBoundLabels = mockBoundProperties.map { Set($0.map(\.label)) }
 		let mockBoundForms = Set((mockBoundProperties ?? []).map(\.asUnwrappedProperty))
@@ -241,9 +218,10 @@ enum WorldCaptureFold {
 			}
 		}
 		// Where the world shares a variant between paths whose cycles close apart, its marks and the walk above hold for the
-		// first path alone, so a fold per path carries each state's stack of cycle members and closes cycles on it, as the
-		// tree does per path. Its work then grows with those paths, up to its limit.
-		let foldsPerPath = perPathItemLimit != nil
+		// first path alone, so the fold carries each state's stack of cycle members and closes cycles on it, as the tree
+		// does per path. Its work then grows with those paths, as the tree's did, in such worlds alone: a fold that stopped
+		// early would let a graph's size decide whether it builds.
+		let foldsPerPath = world.dropsClosingOfVariantMetAgain
 		/// The variant a call of `edgeIndex` of `variant`, beneath `stack`, closes a cycle on, or `nil` where it builds its
 		/// callee.
 		func closedOn(ofCall edgeIndex: Int, of variant: VariantID, beneath stack: [VariantID]) -> VariantID? {
@@ -410,10 +388,6 @@ enum WorldCaptureFold {
 		var itemsTaken = 0
 		while let item = stack.popLast() {
 			itemsTaken += 1
-			if let perPathItemLimit, itemsTaken > perPathItemLimit {
-				GenerationWork.record(itemsTaken, by: .foldingWorldCaptures)
-				return nil
-			}
 			switch item {
 			case let .report(capture, stateIndex):
 				let projection = CaptureFold.Projection(capture)

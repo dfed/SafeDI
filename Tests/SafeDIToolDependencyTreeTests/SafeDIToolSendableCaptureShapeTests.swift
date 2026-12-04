@@ -433,79 +433,6 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func run_reportsEachFunctionMadeSendableAlongFirstPath_whenFoldPerPathPassesItsLimit() async {
-		// The graph of the test above, with the fold per path limited to no items: past its limit, the fold reads each type
-		// as its first path does, so only the function that path makes `@Sendable` is reported.
-		await assertThrowsError(
-			diagnostics: { fixtures in
-				"""
-				\(fixtures["Tab.swift"]):8:5: error: @Received property `tagBuilder: Instantiator<Tag>` cannot be received inside a `@Sendable` function in chain: Root -> Tile -> Tray -> Tab. SafeDI builds `trayBuilder: Instantiator<Tray>` on `Tile` in a `@Sendable` function (a `@Sendable` builder function in the tree of `Tray` builds it again), which cannot capture `tagBuilder: Instantiator<Tag>` on `Root`, because `Instantiator<Tag>` is not `Sendable`. Declare `tagBuilder` on `Root`, and this property, as `SendableInstantiator<Tag>` to fix. `SendableInstantiator<Tag>` builds `Tag` in a `@Sendable` function, so what the tree of `Tag` receives from outside that function must be `Sendable` too.
-				\(fixtures["Root.swift"]):8:5: note: `tagBuilder: Instantiator<Tag>` is declared here
-				"""
-			},
-		) {
-			try await RootTreeChoiceObservation.$scopeGeneratorLimitOverride.withValue(0) {
-				try await executeSafeDIToolTest(
-					swiftFileContent: [
-						"""
-						@Instantiable(isRoot: true)
-						public final class Root: Instantiable {
-						    public init(tileBuilder: Instantiator<Tile>, tagBuilder: Instantiator<Tag>, trayRootBuilder: Instantiator<Tray>) {
-						        fatalError("SafeDI doesn't inspect the initializer body")
-						    }
-
-						    @Instantiated let tileBuilder: Instantiator<Tile>
-						    @Instantiated let tagBuilder: Instantiator<Tag>
-						    @Instantiated let trayRootBuilder: Instantiator<Tray>
-						}
-						""",
-						"""
-						@Instantiable
-						public final class Tab: Instantiable {
-						    public init(tileBuilder: SendableInstantiator<Tile>, tagBuilder: Instantiator<Tag>) {
-						        fatalError("SafeDI doesn't inspect the initializer body")
-						    }
-
-						    @Instantiated let tileBuilder: SendableInstantiator<Tile>
-						    @Received let tagBuilder: Instantiator<Tag>
-						}
-						""",
-						"""
-						@Instantiable
-						public final class Tag: Instantiable {
-						    public init() {}
-						}
-						""",
-						"""
-						@Instantiable
-						public final class Tile: Instantiable {
-						    public init(trayBuilder: Instantiator<Tray>) {
-						        fatalError("SafeDI doesn't inspect the initializer body")
-						    }
-
-						    @Instantiated let trayBuilder: Instantiator<Tray>
-						}
-						""",
-						"""
-						@Instantiable
-						public final class Tray: Instantiable {
-						    public init(tabBuilder: Instantiator<Tab>) {
-						        fatalError("SafeDI doesn't inspect the initializer body")
-						    }
-
-						    @Instantiated let tabBuilder: Instantiator<Tab>
-						}
-						""",
-					],
-					buildSwiftOutputDirectory: true,
-					filesToDelete: &filesToDelete,
-				)
-			}
-		}
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func run_reportsReadOfEachCallOfCycleParameter_whenCallsOfOneTypeOnCyclePassItApart() async {
 		// `Sheet` is built by `Root`, which has no `lazyStamp` to pass, and by `Slot`, which passes its own: the function
 		// `anySheetBuilder` closes on reads each, so each is reported, once through its first chain.
@@ -575,6 +502,87 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 				buildSwiftOutputDirectory: true,
 				filesToDelete: &filesToDelete,
 			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func run_foldsCapturesWithWorkLinearInRungs_whenLadderOfDiamondsSitsInCycleWhoseVariantPathsCloseApart() async throws {
+		// The graph of `run_reportsEachFunctionMadeSendable_whenTypeOnCycleIsReachedOnPathsThatCloseItsCycleApart`, with a ladder
+		// of diamonds between `Tray` and `Tab`: the world shares variants between paths whose cycles close apart, so the fold
+		// goes path by path, and its work doubles with each rung, as the tree's walk did. Only `Tile` and `Tray` are ever closed
+		// on, so a fold keyed by the closings a variant can meet would be linear: a known issue until it is.
+		var workByRungCount = [Int: Int]()
+		var errorCounts = [Int]()
+		for rungCount in [3, 6] {
+			var swiftFileContent = ["""
+			@Instantiable(isRoot: true) public final class Root: Instantiable {
+			    @Instantiated let tileBuilder: Instantiator<Tile>
+			    @Instantiated let tagBuilder: Instantiator<Tag>
+			    @Instantiated let trayRootBuilder: Instantiator<Tray>
+			    public init(tileBuilder: Instantiator<Tile>, tagBuilder: Instantiator<Tag>, trayRootBuilder: Instantiator<Tray>) { self.tileBuilder = tileBuilder; self.tagBuilder = tagBuilder; self.trayRootBuilder = trayRootBuilder }
+			}
+			""", """
+			@Instantiable public final class Tab: Instantiable {
+			    @Instantiated let tileBuilder: SendableInstantiator<Tile>
+			    @Received let tagBuilder: Instantiator<Tag>
+			    public init(tileBuilder: SendableInstantiator<Tile>, tagBuilder: Instantiator<Tag>) { self.tileBuilder = tileBuilder; self.tagBuilder = tagBuilder }
+			}
+			""", """
+			@Instantiable public final class Tag: Instantiable { public init() {} }
+			""", """
+			@Instantiable public final class Tile: Instantiable {
+			    @Instantiated let trayBuilder: Instantiator<Tray>
+			    public init(trayBuilder: Instantiator<Tray>) { self.trayBuilder = trayBuilder }
+			}
+			""", """
+			@Instantiable public final class Tray: Instantiable {
+			    @Instantiated let l0Builder: Instantiator<L0>
+			    public init(l0Builder: Instantiator<L0>) { self.l0Builder = l0Builder }
+			}
+			"""]
+			for rung in 0..<rungCount {
+				swiftFileContent.append("""
+				@Instantiable public final class L\(rung): Instantiable {
+				    @Instantiated let aBuilder: Instantiator<A\(rung)>
+				    @Instantiated let bBuilder: Instantiator<B\(rung)>
+				    public init(aBuilder: Instantiator<A\(rung)>, bBuilder: Instantiator<B\(rung)>) { self.aBuilder = aBuilder; self.bBuilder = bBuilder }
+				}
+				""")
+				let next = rung + 1 < rungCount ? "L\(rung + 1)" : "Tab"
+				let nextLabel = rung + 1 < rungCount ? "l\(rung + 1)Builder" : "tabBuilder"
+				for opener in ["A", "B"] {
+					swiftFileContent.append("""
+					@Instantiable public final class \(opener)\(rung): Instantiable {
+					    @Instantiated let \(nextLabel): Instantiator<\(next)>
+					    public init(\(nextLabel): Instantiator<\(next)>) { self.\(nextLabel) = \(nextLabel) }
+					}
+					""")
+				}
+			}
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			let errorCount: Int = await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				do {
+					_ = try await executeSafeDIToolTest(swiftFileContent: swiftFileContent, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+					return 0
+				} catch {
+					return "\(error)".components(separatedBy: "\n").count { $0.contains(": error: ") }
+				}
+			}
+			continuation.finish()
+			var work = 0
+			for await counted in stream where counted.step == .foldingWorldCaptures {
+				work += counted.elementCount
+			}
+			workByRungCount[rungCount] = work
+			errorCounts.append(errorCount)
+		}
+		#expect(errorCounts == [2, 2])
+		let smallerWork = try #require(workByRungCount[3])
+		let largerWork = try #require(workByRungCount[6])
+		#expect(smallerWork > 0)
+		withKnownIssue("The fold goes path by path in a world that shares variants between paths whose cycles close apart") {
+			#expect(Double(largerWork) / Double(smallerWork) <= 2 * 1.1, "The fold does \(smallerWork) units of work over 3 rungs and \(largerWork) over 6")
 		}
 	}
 
