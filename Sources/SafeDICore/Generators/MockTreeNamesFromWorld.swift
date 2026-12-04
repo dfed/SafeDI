@@ -842,7 +842,10 @@ extension MockTreeNamesFromWorld {
 		// What only the root's calls of other modules' public mocks receive, and pass, as the generator folds them.
 		let receivedOnlyByCalls = receives.publicMockCallRows?.receivedOnlyByCalls(inRow: Int(declaration)) ?? []
 		let passedByCalls = receives.publicMockCallRows?.passedByCalls(inRow: Int(declaration), receivedOnlyByCalls: receivedOnlyByCalls) ?? []
-		rowElementsRead += receivedOnlyByCalls.count + passedByCalls.count
+		// Of those, the labels a call built inside a `@Sendable` function passes: the mock binds no override of them and its
+		// calls pass `nil` (`ScopeGenerator.passedByPublicMockCallLabelsReadInsideSendableFunctions(of:)`).
+		let passedInsideSendableFunctions = receives.publicMockCallRows?.passedInsideSendableFunctions(inRow: Int(declaration), passedByCalls: passedByCalls) ?? []
+		rowElementsRead += receivedOnlyByCalls.count + passedByCalls.count + passedInsideSendableFunctions.count
 		GenerationWork.record(rowElementsRead + childrenInBuildOrder.count, by: .readingMockRootInputs)
 		let inputs = MockRootParameterInputs(
 			receivedProperties: receivedProperties,
@@ -852,7 +855,7 @@ extension MockTreeNamesFromWorld {
 			propertiesToDeclare: propertiesToDeclare ?? world.scope(of: declaration).propertiesToDeclare,
 			receivedOnlyByPublicMockCalls: Set(receivedOnlyByCalls.map { world.propertyTable[Int($0)] }),
 			passedByPublicMockCalls: Set(passedByCalls.map { world.propertyTable[Int($0)] }),
-			passedByPublicMockCallLabelsReadInsideSendableFunctions: [],
+			passedByPublicMockCallLabelsReadInsideSendableFunctions: Set(passedInsideSendableFunctions.map { world.propertyTable[Int($0)].label }),
 			mockBuilders: nil,
 		)
 		return (inputs, childrenInBuildOrder)

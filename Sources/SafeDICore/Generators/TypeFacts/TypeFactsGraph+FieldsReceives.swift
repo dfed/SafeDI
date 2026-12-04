@@ -47,6 +47,7 @@ extension TypeFactsGraph {
 		mockRootPins: TypeFactsMockRootPins?,
 		nodeProperties: [Int32],
 		builtTypes: [Int32],
+		buildsInsideSendableFunction: [Bool],
 		ids: inout TypeFactsWorldIDs,
 		recordFacts recordFactsByRecord: inout TypeFactsRecordFacts.ByRecord,
 	) -> ReceiveColumns {
@@ -280,6 +281,15 @@ extension TypeFactsGraph {
 				passedByCalls: ReadsFromAbove(
 					graph: graph,
 					own: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in ownPassedOnlyIfAvailableByCall[node].forEach(insert) },
+					hidden: onlyIfAvailableHidden,
+					followsEdge: followsEdge,
+				).rows,
+				passedInsideSendableFunctions: ReadsFromAbove(
+					graph: graph,
+					own: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in
+						guard buildsInsideSendableFunction[node] else { return }
+						ownPassedOnlyIfAvailableByCall[node].forEach(insert)
+					},
 					hidden: onlyIfAvailableHidden,
 					followsEdge: followsEdge,
 				).rows,
