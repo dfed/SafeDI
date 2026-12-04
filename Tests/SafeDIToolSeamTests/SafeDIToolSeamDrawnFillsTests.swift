@@ -128,12 +128,12 @@ struct SafeDIToolSeamDrawnFillsTests: ~Copyable {
 			#expect(drawn.facts == (0..<length).map(Self.key).sorted())
 			#expect(drawn.differences == [])
 		}
-		// 70 per link of the chain, less 31, summed over every world the run builds that holds the chain: each `Sub<i>`
-		// holds a site of its own and calls no seam, so its signature reads its facts, which draw its fills; and `Top`,
-		// which calls every `Sub<i>` and passes their places up, reads its passed-up places from its facts too, which draw
-		// the chain's fills again, where its signature used to read its tree, whose walk counted none. No world of node
-		// records is built for a seam's own tree that fills a seam's holes, which its records would refuse (`fill`).
-		#expect(work == [529, 1_649])
+		// 80 per link of the chain, less 37, summed over every world the run builds that holds the chain: each `Sub<i>`
+		// holds a site of its own and calls no seam, so its signature reads its facts, which draw its fills; `Top`, which
+		// calls every `Sub<i>` and passes their places up, reads its passed-up places from its facts too, which draw the
+		// chain's fills again, where its signature used to read its tree, whose walk counted none; and a seam's own tree
+		// that fills a seam's holes lays out its filled calls from node records, whose world draws them once more.
+		#expect(work == [603, 1_883])
 	}
 
 	// MARK: Private
