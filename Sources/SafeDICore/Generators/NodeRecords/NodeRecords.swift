@@ -272,14 +272,20 @@ extension NodeRecordParentFacts {
 	}
 }
 
-/// The members a declaration of a loop of builders makes again, and the calls each makes: what the loop kinds read.
-protocol NodeRecordLoopFacts {
-	func madeAgain(from declaration: DeclarationID) -> ArraySlice<Int32>
+/// What the members of a mock's loops of builders are found by (`NodeRecords.isMockLoopMember(_:in:)`): only a whole world
+/// answers it, since a row of the mock worlds' shared graph holds no part of a loop of builders (`MockWorldsRows`).
+protocol NodeRecordMockLoopFacts: NodeRecordVariantFacts, NodeRecordWorldCounts, NodeRecordParentFacts, NodeRecordLoopFacts {
+	/// The members any variant of `declaration` makes again (`TypeFactsWorld.madeAgainByAnyVariant(from:)`).
 	func madeAgainByAnyVariant(from declaration: DeclarationID) -> ArraySlice<Int32>
-	var loopMembersSharedApart: [Int32] { get }
 	/// The strongly connected component of `declaration` over the world's edges (`TypeFactsWorld.component(of:)`): a
 	/// member of a loop on a cycle is built by a parent of its own component only where a call closes the cycle on it.
 	func component(of declaration: DeclarationID) -> ComponentID
+}
+
+/// The members a declaration of a loop of builders makes again, and the calls each makes: what the loop kinds read.
+protocol NodeRecordLoopFacts {
+	func madeAgain(from declaration: DeclarationID) -> ArraySlice<Int32>
+	var loopMembersSharedApart: [Int32] { get }
 	/// Whether the world has a loop of builders: where it has none, `madeAgain(from:)` and `madeAgain(of:)` answer nothing
 	/// for every node, so a loop's ask answers without walking the world (`NodeRecords.isMockLoopMember(_:in:)`).
 	var hasLoopOfBuilders: Bool { get }
@@ -347,7 +353,7 @@ protocol NodeRecordSources: TypeFactsRecordReads, NodeRecordVariantFacts, NodeRe
 /// What only a world whose records are made whole answers: the calls of each variant, the cycles, the routes to holes, the
 /// fills and the records of filled calls, which the walk, the claims of production's kinds and of public mock calls, and
 /// their records read. A row of the mock worlds' shared graph is asked none of them (`NodeRecordSources.wholeWorld`).
-protocol NodeRecordWholeWorldFacts: NodeRecordRootBody, NodeRecordCallSources, NodeRecordCycleFacts, NodeRecordRouteFacts, NodeRecordFillFacts {
+protocol NodeRecordWholeWorldFacts: NodeRecordRootBody, NodeRecordCallSources, NodeRecordCycleFacts, NodeRecordRouteFacts, NodeRecordFillFacts, NodeRecordMockLoopFacts {
 	/// Whether the edge at `edgeIndex` among `declaration`'s edges is a fill a call inside an enclosing call's fill passes by
 	/// name, which no record builds (`OrderedGraph.isReenteredFill`).
 	func isReenteredFill(from declaration: DeclarationID, edgeIndex: Int) -> Bool
@@ -636,7 +642,7 @@ struct NodeRecords: Sendable {
 			try Self.checkMakesNoLoopMemberAgain(inSeamTree: seamTree, declaration, in: world)
 		}
 		// Which members of a mock's loops of builders take their level's overrides, and under which names.
-		let mockLoopLevels = Self.mockLoopLevels(in: world)
+		let mockLoopLevels = world.wholeWorld.map { Self.mockLoopLevels(in: $0) } ?? MockLoopLevels()
 		let rootLazilyInstantiatedInstanceProperties = seamTree?.rootLazilyInstantiatedInstanceProperties ?? world.mockRootNames.publicMock?.instancesReadThroughWrapperParameters ?? []
 		// A seam's tree binds the payloads of its holes, and of the cases its calls' cases are nested in, before the scopes on
 		// their routes (`placeOnRouteToHole`).
@@ -799,8 +805,11 @@ struct NodeRecords: Sendable {
 			}
 			// The record reads its configuration of the overrides the body that places it hands its children, which each
 			// body resolves (`mockPlace(_:record:of:builtBy:in:slots:)`); its place stands for it in its first parent's body.
-			let firstParentsOverrides = world.isMockWorld ? Self.mockOverridesOfChildren(of: world.parents(of: declaration).first?.parent ?? world.rootDeclaration, in: world, slots: enteredSlots) : nil
-			let placedRecord: PlaceRecord = if let firstParentsOverrides, case let .built(built) = record {
+			let firstParent = world.parents(of: declaration).first?.parent ?? world.rootDeclaration
+			let firstParentsOverrides = world.isMockWorld ? Self.mockOverridesOfChildren(of: firstParent, in: world, slots: enteredSlots) : nil
+			// A level that leaves out a member of a loop its home holds hands the member's function its own level argument.
+			let firstParentsRecord = Self.mockLoopLevelValue(of: declaration, placedBy: firstParent, in: world, levels: mockLoopLevels).map { Self.mockLoopRecord(record, handingLevelValue: $0, of: declaration, levels: mockLoopLevels) } ?? record
+			let placedRecord: PlaceRecord = if let firstParentsOverrides, case let .built(built) = firstParentsRecord {
 				.built(built.resolvingHandedToChildrenByPlacingBody(to: firstParentsOverrides))
 			} else if let firstParentsOverrides, case let .alias(alias) = record {
 				// A call written where its place is reads its configuration as a built record does.
@@ -834,7 +843,7 @@ struct NodeRecords: Sendable {
 			let binding = publicMockBindings == nil ? Self.mockOverridesBindingPlace(of: declaration, record: record, in: world, slots: enteredSlots, hasConfigurationByDeclaration: hasConfigurationByDeclaration).map(bindingPlace) : nil
 			// A member of a loop of builders calls the functions of the others, which capture their locals, so its level
 			// binds every member's local before the first member (`mockLoopOverridesBindings`).
-			let loopOverridesBinding = Self.isMockLoopMember(declaration, in: world) ? binding : nil
+			let loopOverridesBinding = world.wholeWorld.map { Self.isMockLoopMember(declaration, in: $0) } == true ? binding : nil
 			let boundPlace: GeneratedCode = if let publicMockBindings {
 				.sequence(publicMockBindings.map(bindingPlace) + [place])
 			} else if let binding, loopOverridesBinding == nil {
@@ -1274,6 +1283,14 @@ struct NodeRecords: Sendable {
 			}
 			if !followedLabels.isEmpty, !world.isMockWorld {
 				parameters = joiningLabelsNoCallAnswers(to: parameters, of: variant, in: cycleFacts)
+			}
+			// A mock's member of a loop of builders that takes its level's overrides makes its mates again from them
+			// (`loopRebindings(of:functionName:cycleParameters:in:mockLoopLevels:ownFunctionArguments:enteredSlots:)`), and a
+			// call that closes a cycle on it from a level of its loop hands that level's overrides, as a place there does: it
+			// takes no mate as a parameter, where the walk wraps it in a `_received` function at each level that makes them again.
+			if world.isMockWorld, mockLoopLevels.takingLevel.contains(world.declaration(of: variant)) {
+				let mates = Set(world.madeAgainProperties(of: variant).map(\.label))
+				parameters.removeAll { mates.contains($0.property.label) }
 			}
 			cycleParametersByVariant[Int(variant)] = parameters
 			return parameters
@@ -1718,7 +1735,10 @@ struct NodeRecords: Sendable {
 					// that function was handed, which the bodies around the call take under the same name: a closer is no level
 					// of the member (`mockLoopLevelsByMember(ofComponent:in:)`).
 					if enteredSlots != nil, case var .closer(record) = closer, let level = Self.mockLoopLevelArgument(of: closedOnDeclaration, variant: nil, in: world, levels: mockLoopLevels) {
-						record.passedArguments.append(PassedArgument(parameterName: level.parameterName, type: level.type, value: .passedArgument(level.parameterName), staysOutsideSendableFunctions: level.staysOutsideSendableFunctions))
+						// A call in the body of a level of the member's loop hands that level's overrides, as a place there does.
+						let value = Self.mockLoopCloserLevelValue(of: closedOnDeclaration, closedFrom: world.declaration(of: variant), in: world, levels: mockLoopLevels)
+							.map { $0.resolvingHandedToChildrenByPlacingBody(to: Self.mockOverridesOfChildren(of: world.declaration(of: variant), in: world, slots: enteredSlots)) }
+						record.passedArguments.append(PassedArgument(parameterName: level.parameterName, type: level.type, value: value ?? .passedArgument(level.parameterName), staysOutsideSendableFunctions: level.staysOutsideSendableFunctions))
 						closer = .closer(record)
 					}
 					children.append(.indented(.place(PlacePlan(code: .empty, record: sharedAcrossFamilies?.callingSharedVariant(closer, closingOn: callee) ?? closer)), by: indentation))
@@ -1736,6 +1756,17 @@ struct NodeRecords: Sendable {
 					if let binding = loopOverridesBindings[Int(callee)] {
 						loopBindingsIndex = loopBindingsIndex ?? children.count
 						loopBindings.append(.indented(binding, by: indentation))
+					}
+					// A `@Sendable` member of a loop whose level's body binds the configuration it hands the member's function to a
+					// local, as on a cycle of the mock (`mockEnteredConfigurationLocal(of:labeled:handedBy:in:slots:)`), is a field of
+					// the struct the level hands the loop's members, which every member's place reads: the local is bound with the
+					// loop's other locals, ahead of the struct and of the first member's place.
+					let enteredConfigurationAhead = enteredSlots.flatMap { slots in
+						Self.mockLoopEnteredConfigurationBinding(of: world.declaration(of: callee), atLevel: world.declaration(of: variant), record: records[Int(callee)], in: world, levels: mockLoopLevels, slots: slots)
+					}
+					if let enteredConfigurationAhead {
+						loopBindingsIndex = loopBindingsIndex ?? children.count
+						loopBindings.append(.indented(.place(PlacePlan(code: .empty, record: .built(enteredConfigurationAhead))), by: indentation))
 					}
 					var placeOnPath = placesOnPath[callee]?.place ?? places[Int(callee)]
 					var record = records[Int(callee)]
@@ -1755,13 +1786,28 @@ struct NodeRecords: Sendable {
 						placeOnPath = Self.passingNil(toLabels: labelsPassedNil, in: placeOnPath)
 						record = Self.passingNil(toLabels: labelsPassedNil, in: record)
 					}
+					// A level that leaves out a member of a loop its home holds hands the member's function its own level argument,
+					// which the place its first parent's body holds may not (`mockLoopLevelValue(of:placedBy:in:levels:)`).
+					let levelValue = Self.mockLoopLevelValue(of: world.declaration(of: callee), placedBy: world.declaration(of: variant), in: world, levels: mockLoopLevels)
+					let firstParentsLevelValue = Self.mockLoopLevelValue(of: world.declaration(of: callee), placedBy: world.parents(of: world.declaration(of: callee)).first?.parent ?? world.rootDeclaration, in: world, levels: mockLoopLevels)
+					if let levelValue {
+						record = Self.mockLoopRecord(record, handingLevelValue: levelValue, of: world.declaration(of: callee), levels: mockLoopLevels)
+					}
+					// A member of the root's loop that the root binds nowhere (`declaresOnlyItsFunction`) is bound by every other
+					// level that builds it, as the walk binds it there.
+					var bindsMemberTheRootBindsNowhere = false
+					if variant != world.rootVariant, case var .built(built) = record, built.declaresOnlyItsFunction {
+						built.declaresOnlyItsFunction = false
+						record = .built(built)
+						bindsMemberTheRootBindsNowhere = true
+					}
 					// A child a public mock's root promotes reads the value `mock()` takes only where the root builds it: another
 					// parent builds its own, as the walk does.
 					if world.declaration(of: variant) != world.rootDeclaration, case let .built(built) = record, built.wrapperValueTriedFirst != nil {
 						placeOnPath = Self.withoutPromotedValue(placeOnPath)
 						record = Self.withoutPromotedValue(record)
 					}
-					let builtPlace = enteredSlots != nil || world.isMockWorld ? Self.mockPlace(placeOnPath, record: record, of: world.declaration(of: callee), builtBy: world.declaration(of: variant), in: world, slots: enteredSlots) : placeOnPath
+					let builtPlace = enteredSlots != nil || world.isMockWorld ? Self.mockPlace(placeOnPath, record: record, of: world.declaration(of: callee), builtBy: world.declaration(of: variant), in: world, slots: enteredSlots, bindsEnteredConfigurationAhead: enteredConfigurationAhead != nil, differsFromFirstParentsPlace: levelValue != firstParentsLevelValue || bindsMemberTheRootBindsNowhere) : placeOnPath
 					let payloadPlaces = placesOnPath[callee]?.payloadsBefore ?? payloadPlacesBeforeVariant[Int(callee)]
 					let place: GeneratedCode = payloadPlaces.isEmpty ? builtPlace : .sequence(payloadPlaces + [builtPlace])
 					children.append(.indented(place, by: indentation))
@@ -1786,36 +1832,17 @@ struct NodeRecords: Sendable {
 		let holesOnSeveralPaths = Self.holesPlacedOnSeveralPaths(entries: entries, postOrder: postOrder, kinds: kinds, seamCallsPlacedPerPath: seamCallRoutes.callsPlacedPerPath, in: world)
 		let isPlacedPerPath = Self.variantsPlacedPerPath(holesOnSeveralPaths: holesOnSeveralPaths, entries: entries, postOrder: postOrder, in: world)
 		// The calls `variant`'s function makes of the members of its loop it makes again at its top, by declaration, where a
-		// call by name would find no function: a member its parent wraps calls its `_received` function, and a member the
-		// parent calls as a variant of the per-type plan calls that variant's function, passing what `variant`'s body holds.
+		// call by name would find no function: a member its parent wraps calls its `_received` function.
 		func rebindingCalls(of variant: VariantID) throws -> [DeclarationID: ClosingPlaceRecord] {
 			guard isBuiltTwoWays, !world.isMockWorld, let parent = parentByVariant[variant], makesMatesAgain(variant) else { return [:] }
 			var calls = [DeclarationID: ClosingPlaceRecord]()
 			let declaration = world.declaration(of: variant)
 			for member in world.madeAgain(of: variant) where member != declaration && calls[member] == nil {
 				guard let property = world.property(of: member) else { continue }
-				if let name = receivedFunctionNames[parent]?[member] {
-					calls[member] = Self.rebindingRecord(of: member, property: property, closedOnFunctionName: name, cycleArguments: [], in: world)
-					continue
-				}
-				let calledVariant = entries[Int(parent)].lazy.compactMap { entry -> VariantID? in
-					switch entry {
-					case let .place(placed):
-						world.declaration(of: placed) == member ? placed : nil
-					case let .closer(closingOn: callee, building: declaration):
-						declaration == member ? callee : nil
-					}
-				}.first
-				guard let calledVariant, let index = cycleVariantIndex[Int(calledVariant)], case var .closer(call) = try Self.callPlaceRecord(
-					callingVariant: index,
-					of: member,
-					cycleArguments: Self.cycleArguments(of: twoWaysParameters(of: calledVariant), lazilyInstantiatedInstanceProperties: instancePropertiesInBody(of: variant)),
-					from: variant,
-					in: world,
-					enteredSlots: nil,
-				) else { continue }
-				call.rebindsLoopMember = true
-				calls[member] = call
+				// A member its parent builds as a variant of the per-type plan is never one a loop's mate makes again here: across
+				// every graph of the base corpus, no such member is a variant of the plan's cycle, so it is rebound by name.
+				guard let name = receivedFunctionNames[parent]?[member] else { continue }
+				calls[member] = Self.rebindingRecord(of: member, property: property, closedOnFunctionName: name, cycleArguments: [], in: world)
 			}
 			return calls
 		}
@@ -2471,9 +2498,10 @@ extension NodeRecords {
 					: .built(NodeRecords.publicMockCallRecord(of: declaration, variant: variant, in: wholeWorld, receivesBoundAgain: mockNamesReadApart.receivesBoundAgain[Int(variant)], enteredSlots: enteredSlots, typesDeclaredEscaping: escaping, ownStructRoute: ownStructRoute, children: children))
 			}
 			var madeRecord = try makeRecord(children: childrenRebindingItself(with: []))
-			// A member that makes only itself again rebinds itself with what its own function takes, which the record says
-			// once it is made (`loopRebindings(of:functionName:cycleParameters:in:mockLoopLevels:ownFunctionArguments:enteredSlots:)`).
-			if world.madeAgain(from: declaration).contains(declaration), NodeRecords.mockLoopLevelArgument(of: declaration, variant: nil, in: world, levels: mockLoopLevels) == nil, case let .built(built) = madeRecord, !built.passedArguments.isEmpty {
+			// A member whose variant makes only itself again rebinds itself with what its own function takes, which the record
+			// says once it is made (`loopRebindings(of:functionName:cycleParameters:in:mockLoopLevels:ownFunctionArguments:enteredSlots:)`).
+			// The variant's own set says so: another variant of the member may make nothing again.
+			if world.madeAgain(of: variant).contains(declaration), NodeRecords.mockLoopLevelArgument(of: declaration, variant: nil, in: world, levels: mockLoopLevels) == nil, case let .built(built) = madeRecord, !built.passedArguments.isEmpty {
 				madeRecord = try makeRecord(children: childrenRebindingItself(with: built.passedArguments))
 			}
 			var record = NodeRecords.record(madeRecord, functionName: functionName, isMadeSendable: isMadeSendable, cycleParameters: cycleParameters, callCycleArguments: callCycleArguments)

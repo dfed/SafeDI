@@ -243,9 +243,6 @@ protocol TypeFactsRecordReads {
 	func madeAgainProperties(of variant: VariantID) -> [Property]
 	/// Until node records write per variant: `madeAgain(of:)` of every variant of the declaration, empty where they differ.
 	func madeAgain(from declaration: DeclarationID) -> ArraySlice<Int32>
-	/// The members any variant of `declaration` makes again, in declaration order where its variants differ
-	/// (`loopMembersSharedApart`): `madeAgain(from:)` for every other node.
-	func madeAgainByAnyVariant(from declaration: DeclarationID) -> ArraySlice<Int32>
 	/// The loop members whose variants make different sets again, which a stage that writes from nodes refuses.
 	var loopMembersSharedApart: [Int32] { get }
 	func edgeFacts(from declaration: DeclarationID) -> TypeFactsNodeEdges
@@ -278,6 +275,9 @@ protocol TypeFactsWorld: TypeFactsRecordReads, NodeRecordVariantCount {
 	func builtType(of declaration: DeclarationID) -> TypeID
 	func cycle(of declaration: DeclarationID) -> CycleID
 	func component(of declaration: DeclarationID) -> ComponentID
+	/// The members any variant of `declaration` makes again, in declaration order where its variants differ
+	/// (`loopMembersSharedApart`): `madeAgain(from:)` for every other node.
+	func madeAgainByAnyVariant(from declaration: DeclarationID) -> ArraySlice<Int32>
 	/// The first route from the root in declaration order, root first: diagnostics only.
 	func firstRoute(to declaration: DeclarationID) -> [DeclarationID]
 

@@ -498,18 +498,15 @@ extension TypeKeyLayout {
 		guard closer.rebindsLoopMember, closer.cycleArguments.isEmpty, closer.passedArguments.isEmpty else { return nil }
 		var spelled: String?
 		for member in owner == 0 ? [0] : membersByClass[owner] {
+			// A rebinding resolves to the function a sibling's place declares, built or called where its place is: the
+			// loop's members are siblings of one body (`NodeRecords+Loops.swift`).
+			let resolved = resolvedFunction(named: closer.closedOnFunctionName, from: member)
 			let memberSpelling: String?
-			switch resolvedFunction(named: closer.closedOnFunctionName, from: member) {
-			case let .enclosing(target):
-				memberSpelling = spelledCall(of: classByBody[target], binding: closer.property, rebindingRenameAs: closer.rebindsRenameAs, isErased: callErases(closer.isErased, theFunctionOf: target), isExtension: closer.isExtension, inClass: owner, at: index)
-			case let .statement(declaringBody, statementIndex, _):
-				guard case let .built(target) = bodies[declaringBody].statements[statementIndex] else { return nil }
-				memberSpelling = spelledCall(of: classByBody[target], binding: closer.property, rebindingRenameAs: closer.rebindsRenameAs, isErased: callErases(closer.isErased, theFunctionOf: target), isExtension: closer.isExtension, inClass: owner, at: index)
-			case let .inPlaceCall(sibling):
+			if case let .inPlaceCall(sibling) = resolved {
 				memberSpelling = Self.spelledRebinding(closer, callingInPlace: sibling)
-			case .callingFunction,
-			     nil:
-				return nil
+			} else {
+				guard case let .statement(declaringBody, statementIndex, _) = resolved, case let .built(target) = bodies[declaringBody].statements[statementIndex] else { return nil }
+				memberSpelling = spelledCall(of: classByBody[target], binding: closer.property, rebindingRenameAs: closer.rebindsRenameAs, isErased: callErases(closer.isErased, theFunctionOf: target), isExtension: closer.isExtension, inClass: owner, at: index)
 			}
 			guard let memberSpelling, spelled == nil || spelled == memberSpelling else { return nil }
 			spelled = memberSpelling
@@ -522,25 +519,16 @@ extension TypeKeyLayout {
 	/// value unless the function returns the property's type (`bindingOfInPlaceCall(of:)`). `nil` for a member that is no
 	/// builder.
 	static func spelledRebinding(_ closer: ClosingPlaceRecord, callingInPlace call: InPlaceCall) -> String? {
+		guard closer.property.propertyType.isAnyInstantiator else { return nil }
 		let record = call.record
-		switch closer.property.propertyType {
-		case .instantiator,
-		     .erasedInstantiator,
-		     .sendableInstantiator,
-		     .sendableErasedInstantiator:
-			return ScopeGenerator.instantiatorDeclaration(
-				of: closer.property,
-				isExtension: closer.isExtension,
-				isErased: closer.isErased && !record.returnsPropertyType,
-				handing: record.functionName,
-				forwardedArguments: spreadForwardedArguments(of: record.forwardedProperties).joined(separator: ", "),
-				declaringRename: closer.rebindsRenameAs,
-			)
-		case .lazilyInstantiated,
-		     .sendableLazilyInstantiated,
-		     .constant:
-			return nil
-		}
+		return ScopeGenerator.instantiatorDeclaration(
+			of: closer.property,
+			isExtension: closer.isExtension,
+			isErased: closer.isErased && !record.returnsPropertyType,
+			handing: record.functionName,
+			forwardedArguments: spreadForwardedArguments(of: record.forwardedProperties).joined(separator: ", "),
+			declaringRename: closer.rebindsRenameAs,
+		)
 	}
 
 	/// The binding of `record`'s property, a call written where its place is, to its builder function's result: by the rule

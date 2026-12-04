@@ -40,7 +40,7 @@ extension TypeKeyLayout {
 		var frames = [(body: 0, children: rootChildren, records: [PlaceRecord]?.none, next: 0)]
 		// Closers on the function of a statement the walk has not reached yet: a member of a loop of builders rebinds the
 		// members declared after it in the loop's body.
-		var closersOnLaterStatements = [(body: Int, position: Int, declaringBody: Int, index: Int)]()
+		var closersOnLaterStatements = [(body: Int, position: Int, declaringBody: Int, index: Int, callsFunctionStatement: Bool)]()
 		while let frame = frames.last {
 			guard frame.next < frame.records?.count ?? frame.children.count else {
 				frames.removeLast()
@@ -197,7 +197,7 @@ extension TypeKeyLayout {
 							recordCloser(closer, at: (body: body, index: position), closing: target)
 						} else {
 							statement = .closer(closer, target: 0)
-							closersOnLaterStatements.append((body: body, position: position, declaringBody: declaringBody, index: index))
+							closersOnLaterStatements.append((body: body, position: position, declaringBody: declaringBody, index: index, callsFunctionStatement: false))
 						}
 					case let .callingFunction(declaringBody, index):
 						// A member of a loop of builders made again in a `_received` function calls its own `_received` function,
@@ -209,7 +209,7 @@ extension TypeKeyLayout {
 							recordCloser(closer, at: (body: body, index: position), closing: target)
 						} else {
 							statement = .closer(closer, target: 0)
-							closersOnLaterStatements.append((body: body, position: position, declaringBody: declaringBody, index: index))
+							closersOnLaterStatements.append((body: body, position: position, declaringBody: declaringBody, index: index, callsFunctionStatement: true))
 						}
 					case let .inPlaceCall(call):
 						// A member of a loop of builders whose sibling is a call written where its place is rebinds it around the
@@ -270,15 +270,17 @@ extension TypeKeyLayout {
 			}
 			bodies[body].statements.append(statement)
 		}
+		// A later statement is read as one at the closer's own position is: a place's function is a built place's, and a
+		// `_received` function is a function statement's.
 		for closer in closersOnLaterStatements {
+			let statement = bodies[closer.declaringBody].statements[closer.index]
 			let target: Int
-			switch bodies[closer.declaringBody].statements[closer.index] {
-			case let .built(built):
-				target = built
-			case let .function(_, function):
+			if closer.callsFunctionStatement {
+				guard case let .function(_, function) = statement else { return false }
 				target = function
-			case .closer, .inline, .alias:
-				return false
+			} else {
+				guard case let .built(built) = statement else { return false }
+				target = built
 			}
 			guard case let .closer(record, _) = bodies[closer.body].statements[closer.position] else { return false }
 			bodies[closer.body].statements[closer.position] = .closer(record, target: target)
@@ -616,11 +618,10 @@ extension TypeKeyLayout {
 						for read in closer.callSiteReads where !parameterLabels.contains(read.label) {
 							lookUp(read)
 						}
-						for rebinding in function.rebindings {
-							close(rebinding.closedOnFunctionName, beneathTheBody: true, rebindsLoopMember: true)
-						}
-						if closer.targetVariant == nil {
-							close(closer.closedOnFunctionName, beneathTheBody: true, rebindsLoopMember: closer.rebindsLoopMember)
+						// Each rebinding calls a member's function by name, as the returned call does
+						// (`NodeRecords.rebindingRecord(of:property:closedOnFunctionName:cycleArguments:in:)`).
+						for call in function.rebindings + [closer] where call.targetVariant == nil {
+							close(call.closedOnFunctionName, beneathTheBody: true, rebindsLoopMember: call.rebindsLoopMember)
 						}
 					}
 					boundBefore.insert(alias.property.label)
