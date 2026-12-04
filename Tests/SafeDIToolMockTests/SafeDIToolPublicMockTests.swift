@@ -2101,10 +2101,10 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 			        let __safeDI_childBuilder__childBuilder_grand_capacity = safeDIOverrides.childBuilder.grand.capacity
 			        let __safeDI_childBuilder__childBuilder_grand_label = safeDIOverrides.childBuilder.grand.label
 			        let __safeDI_childBuilder__safeDIBuilder = safeDIOverrides.childBuilder.safeDIBuilder
+			        @Sendable nonisolated func __safeDI_grand() -> Grand {
+			            return Grand.__safeDI_init(capacity: __safeDI_childBuilder__childBuilder_grand_capacity(), label: __safeDI_childBuilder__childBuilder_grand_label(), safeDIBuilder: __safeDI_childBuilder__childBuilder_grand_safeDIBuilder)
+			        }
 			        @Sendable nonisolated func __safeDI_childBuilder() -> Child {
-			            func __safeDI_grand() -> Grand {
-			                return Grand.__safeDI_init(capacity: __safeDI_childBuilder__childBuilder_grand_capacity(), label: __safeDI_childBuilder__childBuilder_grand_label(), safeDIBuilder: __safeDI_childBuilder__childBuilder_grand_safeDIBuilder)
-			            }
 			            let grand: Grand = __safeDI_grand()
 			            return Child.__safeDI_init(grand: grand, safeDIBuilder: __safeDI_childBuilder__safeDIBuilder)
 			        }
@@ -8142,17 +8142,21 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Service {
 			        let __safeDI_userServiceBuilder_profileBuilder = __safeDI_userServiceBuilder.profileBuilder(SafeDIMockScope_UserService.profileBuilder_Values())
-			        func __safeDI_profileBuilder() -> Profile {
+			        func __safeDI_profileBuilder(safeDIOverrides: ((UserService) -> Profile)?) -> Profile {
 			            let userService: UserService = __safeDI_userServiceBuilder_profileBuilder.userService(SafeDIMockScope_UserService.Profile_Scope.userService_Values())
-			            return if let safeDIBuilder = safeDIOverrides.profileBuilder { safeDIBuilder(userService) } else { Profile(userService: userService) }
+			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(userService) } else { Profile(userService: userService) }
 			        }
-			        let profileBuilder = Instantiator<Profile>(__safeDI_profileBuilder)
+			        let profileBuilder = Instantiator<Profile> {
+			            __safeDI_profileBuilder(safeDIOverrides: safeDIOverrides.profileBuilder)
+			        }
 			        let __safeDI_clockBuilder_settings = __safeDI_clockBuilder.settings(SafeDIMockScope_Clock.settings_Values(profileBuilder: profileBuilder))
-			        func __safeDI_settings() -> Settings {
+			        func __safeDI_settings(safeDIOverrides: ((Clock) -> Settings)?) -> Settings {
 			            let clock: Clock = __safeDI_clockBuilder_settings.clock(SafeDIMockScope_Clock.Settings_Scope.clock_Values())
-			            return if let safeDIBuilder = safeDIOverrides.settings { safeDIBuilder(clock) } else { Settings(clock: clock) }
+			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(clock) } else { Settings(clock: clock) }
 			        }
-			        let settings = LazilyInstantiated<Settings>(__safeDI_settings)
+			        let settings = LazilyInstantiated<Settings> {
+			            __safeDI_settings(safeDIOverrides: safeDIOverrides.settings)
+			        }
 			        return Service(profileBuilder: profileBuilder, settings: settings)
 			    }
 			}
@@ -12144,8 +12148,8 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let analytics = if let safeDIBuilder = safeDIOverrides.analytics { safeDIBuilder() } else { Analytics() }
-		        _ = Service.__safeDI_Service_mock_040B79113D51A243.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		        let __safeDI_serviceBuilder__safeDIBuilder = safeDIOverrides.serviceBuilder
+		        _ = Service.__safeDI_Service_mock_040B79113D51A243.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		        @Sendable nonisolated func __safeDI_serviceBuilder() -> Service {
 		            let defaultUserService_AnyUserServiceBuilder: () -> AnyUserService = defaultUserService_AnyUserServiceSendableBuilder
 		            return Service.__safeDI_mock(defaultUserService_AnyUserServiceBuilder: .init(__safeDI_noScope: defaultUserService_AnyUserServiceBuilder), analytics: analytics, safeDIOverrides: __safeDI_serviceBuilder__safeDIBuilder?() ?? .init())
@@ -14277,8 +14281,8 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 		            AnyServicing(Service.__safeDI_mock(analytics: analytics, safeDIOverrides: safeDIOverrides.erased))
 		        }
 		        let erased = ErasedInstantiator<(), AnyServicing>(__safeDI_erased)
-		        _ = Service.__safeDI_Service_mock_81027395670D1D21.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		        let __safeDI_sendableErased__safeDIBuilder = safeDIOverrides.sendableErased
+		        _ = Service.__safeDI_Service_mock_81027395670D1D21.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		        @Sendable nonisolated func __safeDI_sendableErased() -> AnyServicing {
 		            AnyServicing(Service.__safeDI_mock(analytics: analytics, safeDIOverrides: __safeDI_sendableErased__safeDIBuilder?() ?? .init()))
 		        }
