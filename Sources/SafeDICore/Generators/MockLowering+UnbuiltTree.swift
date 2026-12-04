@@ -251,6 +251,7 @@ struct UnbuiltMockRoot: Sendable {
 			declarationVisits: &declarationVisits,
 			nameListReader: &noNameListReader,
 			answersPublicMockRoot: answersPublicMockRoot,
+			surfacedByPublicMockCalls: promoted.instantiable.generateMock == .public ? [] : promoted.surfacedByPublicMockCalls,
 		) else { return .keepsTree(.treeNames, worldBuiltWhole: world) }
 		// A builder `mock()` takes for the places its calls fill that it binds apart from its label is bound before its
 		// nodes, which the walk writes (`ScopeGenerator.filledCallBuilders(of:context:seamMockBuilders:optionalBuilderNames:)`).
@@ -282,11 +283,12 @@ struct UnbuiltMockRoot: Sendable {
 		declarationVisits: inout Int,
 		nameListReader: inout MockWorldsTreeNameListReader?,
 		answersPublicMockRoot: Bool = false,
+		surfacedByPublicMockCalls: Set<Property> = [],
 	) -> UnbuiltMockRoot? {
 		let world = graph.graph
 		GenerationWork.record(1, by: .namingMockRoots)
 		guard case let .names(names) = MockTreeNamesFromWorld.treeNames(of: instantiable, world: world, declarationVisits: &declarationVisits, nameListReader: &nameListReader, answersPublicMockRoot: answersPublicMockRoot) else { return nil }
-		let rootInputs = MockTreeNamesFromWorld.rootInputs(ofWorld: world, spelledAs: allReceived)
+		let rootInputs = MockTreeNamesFromWorld.rootInputs(ofWorld: world, spelledAs: allReceived, surfacedByPublicMockCalls: surfacedByPublicMockCalls)
 		return UnbuiltMockRoot(
 			worldRoot: worldRoot,
 			namedFrom: graph,
@@ -403,6 +405,14 @@ extension UnbuiltMockRoot {
 	) -> UnbuiltMockRootNames {
 		var names = MockRootNames(
 			unavailableDependencyOverrides: signature.onlyIfAvailableOverrides.compactMap { override in signature.unavailableDependencyOverrideNames[override.receivedProperty].map { (override.receivedProperty, $0) } },
+			onlyIfAvailableOverrideNames: instantiable.generateMock == .public ? [:] : Dictionary(
+				signature.onlyIfAvailableOverrides.filter { signature.unavailableDependencyOverrideNames[$0.receivedProperty] == nil }.map { ($0.receivedProperty.label, $0.name) },
+				uniquingKeysWith: { first, _ in first },
+			),
+			flatReceivedParameterNames: instantiable.generateMock == .public ? [:] : Dictionary(
+				signature.flatReceivedParameters.map { ($0.property.asUnwrappedProperty, $0.name) },
+				uniquingKeysWith: { first, _ in first },
+			),
 			passedUpBuilderNames: signature.passedUpBuilderNames,
 			uncoveredParameterNames: Dictionary(
 				signature.uncoveredRootParameters.filter { !$0.isSendableAutoclosure }.map { ($0.property, $0.label) },
@@ -626,15 +636,16 @@ extension ScopeGenerator {
 		if !layout.statements.isEmpty {
 			bindingLines.append(layout.statements)
 		}
-		// The mocked type is passed the instance of each lazy wrapper at the root's level it reads by value, as the walk passes
-		// the instances its root's generators declare (`rootInstancesReadByValue(of:among:)`).
+		// The mocked type is passed the instance of each lazy wrapper at the root's level it reads by value, and of each wrapper
+		// a public mock takes in place of what it receives by value, as the walk passes the instances its root's generators
+		// declare (`rootInstancesReadByValue(of:among:)`).
 		let instancesReadByValue = MockLowering.rootInstancesReadByValue(of: instantiable, among: Set(root.rootLevelNodes.compactMap { node -> Property? in
 			switch node {
 			case let .property(property, _): property.asLazilyInstantiatedInstanceProperty
 			case let .alias(property): property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding
 			case .other: nil
 			}
-		}))
+		}).union(signature.instancesReadThroughWrapperParameters))
 		if let publicMockRoot {
 			// A public mock's tiers, overrides and guard, as the walk of a tree writes them (`MockLowering+PublicMocks.swift`).
 			let lowered = publicMock(of: instantiable, plan: publicMockRoot.plan, publicMockContext: publicMockRoot.context, signature: signature, surface: layout.surface, bindingLines: bindingLines, rootRenames: layout.bindings.renames, unavailableProperties: unavailableProperties, instancesReadByValue: instancesReadByValue, context: context)
@@ -686,7 +697,7 @@ extension ScopeGenerator {
 		return (
 			plan,
 			publicMockContext,
-			PublicMockRootNames(configurationTypeNameByType: publicMockContext.configurationTypeNameByType, promotedProperties: promotedProperties, promotedParameterNames: plan.promotedParameterNames),
+			PublicMockRootNames(configurationTypeNameByType: publicMockContext.configurationTypeNameByType, promotedProperties: promotedProperties, promotedParameterNames: plan.promotedParameterNames, instancesReadThroughWrapperParameters: signature.instancesReadThroughWrapperParameters),
 		)
 	}
 }

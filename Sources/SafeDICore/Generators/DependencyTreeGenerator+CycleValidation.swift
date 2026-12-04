@@ -1160,7 +1160,7 @@ extension DependencyTreeGenerator {
 		var scopesLeftToWalk = Set<ObjectIdentifier>()
 		/// Whether a scope's received properties are completed by component before any walk, and what is told of each
 		/// scope whose received properties are collected: both the tests', read once per cache. The cache the promotion facts
-		/// fold their records with, made afresh beside validation's, tells nothing
+		/// fold their records with, made beside validation's from its complete results, tells nothing
 		/// (`promotionRecordFacts(of:in:erasedToConcreteTypeMap:emittingModule:receivedPropertiesCache:)`), so the collections
 		/// a test counts are validation's.
 		let completesByComponent = ValidationWalkObservation.completesReceivedPropertiesByComponent
@@ -1495,15 +1495,17 @@ extension DependencyTreeGenerator {
 			childRequiredAliasFulfillingProperties.formUnion(walkedChild.receivedProperties.requiredAliasFulfillingProperties)
 			// A forwarded `x: X` fulfills an `x: X?` beneath it, as a declared one does. A receive only if available reads
 			// any form of its label this scope declares that it reads, as `ScopeGenerator` has it.
-			let childReceivedFromAncestors = childReceived
-				.subtracting(propertiesToDeclare)
-				.subtracting(forwardedProperties)
-				.filter { property in
-					(
+			// Each of the child's receives is looked up in this scope's declarations: subtracting the declarations instead reads
+			// every one of them for each child, which grew with the square of a wide scope's children.
+			GenerationWork.record(childReceived.count, by: .collectingReceivedPropertiesOfChild)
+			let childReceivedFromAncestors = childReceived.filter { property in
+				!propertiesToDeclare.contains(property)
+					&& !forwardedProperties.contains(property)
+					&& (
 						!property.typeDescription.isOptional
 							|| (!propertiesToDeclare.contains(property.asUnwrappedProperty) && !forwardedProperties.contains(property.asUnwrappedProperty))
 					) && (!childOnlyIfAvailable.contains(property) || !declarations.providesAFormReadByOnlyIfAvailableReceive(of: property))
-				}
+			}
 			received.formUnionKeepingMostExplicitSpelling(childReceivedFromAncestors)
 			required.formUnion(childReceivedFromAncestors.subtracting(childOnlyIfAvailable))
 			for property in walkedChild.receivedProperties.passedByPublicMockCalls where !declarations.providesWhatPublicMockCallPasses(property) {

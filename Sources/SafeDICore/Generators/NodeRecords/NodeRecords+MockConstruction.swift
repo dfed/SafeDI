@@ -253,12 +253,15 @@ extension NodeRecords {
 			for ((position, argument), field) in zip(fieldArguments, locals.fields) {
 				record.argumentValues[position] = publicMockSendableFieldValue(of: argument, readFrom: field.local, storesFieldsAsClosures: storesFieldsAsClosures)
 			}
+			// The local holds the configuration's builder, which returns the concrete type, so an erased node wraps what it
+			// returns in its eraser, as `mockErasedDecoration(of:)` wraps the configuration's member; a closure that overrides
+			// an unconfigured node, read into a local of the same name, returns the property's type and is left alone there.
 			record.alternatives = [ConstructionAlternative(
 				closure: .read(locals.builder.local),
 				bindingName: ReservedName.configurationBuilderPropertyName,
 				requiresAbsent: [],
 				use: .calledWithConstructionArguments,
-				resultWrapper: nil,
+				resultWrapper: record.isErased ? record.property.typeDescription.asInstantiatedTypeSpelledAsDeclared : nil,
 			)]
 			return record
 		}
@@ -291,7 +294,14 @@ extension NodeRecords {
 			record = publicMockConstruction(of: record, instantiable: instantiable, usesMockInitializer: handWrittenMock != nil, builderValue: builderValue)
 		}
 		if let property = world.property(of: declaration), publicMock.promotedProperties.contains(property), world.edges(from: world.rootDeclaration).contains(declaration) {
-			record.alternatives.insert(publicMockPromotedAlternative(named: publicMock.promotedParameterNames[property] ?? record.property.label, of: record.property.typeDescription), at: 0)
+			let parameterName = publicMock.promotedParameterNames[property] ?? record.property.label
+			if property.propertyType.isConstant {
+				record.alternatives.insert(publicMockPromotedAlternative(named: parameterName, of: record.property.typeDescription), at: 0)
+			} else {
+				// A promoted lazy wrapper, the only promoted wrapper laid out (`publicMockRootRefusal(in:)`): `mock()` takes the
+				// wrapper, which the binding reads before it wraps the place's function.
+				record.promotedWrapperParameterName = parameterName
+			}
 		}
 		return record
 	}
@@ -321,7 +331,7 @@ extension NodeRecords {
 		if isConfigured {
 			mockConfigurationType(of: instantiable)
 		} else {
-			.unknown(text: "(\(isSendable ? "@Sendable " : "")(\(MockLowering.BuilderParameters(of: instantiable, usesMockInitializer: usesHandWrittenMock).spelled)) -> \(record.property.typeDescription.asInstantiatedTypeSpelledAsDeclared.asSource))?")
+			.unknown(text: "(\(isSendable ? "@Sendable " : "")\(MockLowering.BuilderParameters(of: instantiable, usesMockInitializer: usesHandWrittenMock).closureType(returning: record.property.typeDescription.asInstantiatedTypeSpelledAsDeclared.asSource)))?")
 		}
 	}
 
@@ -383,7 +393,7 @@ extension NodeRecords {
 	/// field under that label of the overrides the body hands its children (`.handedToChildrenByPlacingBody`), which
 	/// each body that places the node's record resolves to its own (`mockOverridesOfChildren(of:in:slots:)`): the overrides
 	/// its function was handed, which the root's body reads of `mock()`'s own, or the local a `@Sendable` function
-	/// captures (`mockPlace(_:record:of:builtBy:in:slots:)`).
+	/// captures (`mockPlace(_:record:of:builtBy:in:slots:hasConfigurationByDeclaration:)`).
 	static func mockConfigurationField(named label: String) -> ValuePath {
 		.member(label, of: .handedToChildrenByPlacingBody)
 	}

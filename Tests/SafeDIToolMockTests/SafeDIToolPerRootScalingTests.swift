@@ -91,6 +91,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"makingModulePropertyFacts": 18, // a mock world built off the module's set makes its properties' facts again, until mock worlds number on the module set
 			"sizingWorldFoldColumns": 45, // fold columns per mock world, until mock worlds number on the module set
 			"readingOverridesLocalParentChain": 18, // parent chains folded per mock world (its walk, the prelay's top graph), until the content split
+			"readingSendableHandedConfigurationParentChain": 18, // parent chains folded per mock world beside the overrides local's, until the content split
 			"scanningMockWorldForErased": 9, // the erased scan per mock world
 		])
 		#expect(verdict.debt == [:])
@@ -143,6 +144,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"sizingWorldFoldColumns": 45, // fold columns per mock world, until mock worlds number on the module set
 			"matchingMockWorldsRows": 9, // rows matched per world, until the content split
 			"readingOverridesLocalParentChain": 27, // parent chains folded per mock world (its walk, the world built whole beside it, the prelay's top graph), until the content split
+			"readingSendableHandedConfigurationParentChain": 27, // parent chains folded per mock world beside the overrides local's, until the content split
 			"scanningMockWorldForErased": 9, // the erased scan per mock world
 			"writingMockWorldsRowColumns": 18, // row columns written per world, until the content split
 		])
@@ -250,6 +252,12 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.foldingMockSendableConfigurations: Unit(of: .worldBuiltWhole, asserting: .listedDebt),
 		.findingMockSendableCapture: Unit(of: .world, asserting: .noInteraction),
 		.findingSendableAutoclosureExtractionNodes: Unit(of: .world, asserting: .noInteraction),
+		// Each a tree's own work, no debt: ordering a scope's children once per scope, each child's received properties looked
+		// up once in its scope's declarations, and each node of a mock tree's dependencies indexed once and its children
+		// checked once. None interacts in any shape here.
+		.orderingSiblings: Unit(of: .tree, asserting: .noInteraction),
+		.collectingReceivedPropertiesOfChild: Unit(of: .tree, asserting: .noInteraction),
+		.checkingForwardedPropertiesOfMockTree: Unit(of: .tree, asserting: .noInteraction),
 		.promotingMockRoot: Unit(of: .tree, asserting: .listedDebt),
 		// Accepted by the growth fuzzer lane (12-02): the steps of mock root promotion from records. All but the ordering of
 		// promoted children fold each record of the map once, however many mock roots reach it.
@@ -300,6 +308,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.rebuildingTopGraphInputs: Unit(of: .world, asserting: .noInteraction),
 		.readingParameterLabelsOfFacts: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.readingOverridesLocalParentChain: Unit(of: .world, asserting: .noInteraction),
+		.readingSendableHandedConfigurationParentChain: Unit(of: .world, asserting: .noInteraction),
 		.foldingPublicMockSendableExtractionStarts: Unit(of: .world, asserting: .noInteraction),
 		.askingConfigurationFieldArgument: Unit(of: .world, asserting: .noInteraction),
 		.collectingImportsOfLaidOutRoots: Unit(of: .world, asserting: .noInteraction),
