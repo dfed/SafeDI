@@ -2545,7 +2545,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
-	mutating func mock_keepsTreeToReportMismatch_whenErasedInstantiatorDoesNotForwardTheBuiltTypesProperties() async {
+	mutating func mock_reportsMismatchFromWorldBeforeDecidingTree_whenErasedInstantiatorDoesNotForwardTheBuiltTypesProperties() async {
 		let fixture = [
 			"Service.swift": """
 			public protocol Service {}
@@ -2593,7 +2593,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		for await report in stream {
 			reports.append(report)
 		}
-		#expect(reports.filter { $0.root == "Screen" } == [MockRootTreeSkipReport(root: "Screen", outcome: "erasedInstantiator")])
+		#expect(reports.filter { $0.root == "Screen" }.isEmpty)
 	}
 
 	@Test
@@ -2608,9 +2608,9 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
-	mutating func mock_keepsEveryTreeToReportMismatch_whenSharedSubtreesErasedInstantiatorDoesNotForwardTheBuiltTypesProperties() async {
-		// As above, but the erased instantiator builds `NamedService`, which forwards a `String` it does not take: the
-		// shared subtree's column holds the mismatch, so each root keeps its tree, whose build reports it.
+	mutating func mock_reportsMismatchFromWorldBeforeDecidingTree_whenSharedSubtreesErasedInstantiatorDoesNotForwardTheBuiltTypesProperties() async {
+		// As above, but the erased instantiator builds `NamedService`, which forwards a `String` it does not take: the first
+		// root's world reports the mismatch before the root decides whether it keeps its tree.
 		let (stream, continuation) = AsyncStream.makeStream(of: MockRootTreeSkipReport.self)
 		await assertThrowsError(
 			diagnostics: { fixtures in
@@ -2634,13 +2634,13 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		for await report in stream {
 			reports.append(report)
 		}
-		#expect(reports == [MockRootTreeSkipReport(root: "Screen0", outcome: "erasedInstantiator")])
+		#expect(reports.isEmpty)
 	}
 
 	@Test
-	mutating func mock_keepsEveryTreeToReportMismatch_whenErasedInstantiatorBeneathFrontierDoesNotForwardTheBuiltTypesProperties() async {
-		// As above, but `Shared` reaches the erased instantiator through `Link`, so the frontier `Link`'s column holds the
-		// mismatch of a declaration beneath it.
+	mutating func mock_reportsMismatchFromWorldBeforeDecidingTree_whenErasedInstantiatorBeneathFrontierDoesNotForwardTheBuiltTypesProperties() async {
+		// As above, but `Shared` reaches the erased instantiator through `Link`: the first root's world holds the declaration
+		// beneath `Link` and reports its mismatch.
 		let (stream, continuation) = AsyncStream.makeStream(of: MockRootTreeSkipReport.self)
 		await assertThrowsError(
 			diagnostics: { fixtures in
@@ -2664,7 +2664,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		for await report in stream {
 			reports.append(report)
 		}
-		#expect(reports == [MockRootTreeSkipReport(root: "Screen0", outcome: "erasedInstantiator")])
+		#expect(reports.isEmpty)
 	}
 
 	@Test

@@ -118,7 +118,7 @@ extension ScopeGenerator {
 			} else {
 				// A public mock's places are written as a seam's tree writes its sites, from the builders its tree is built
 				// with (`seamHolePlace(of:in:seamHoles:rootLazilyInstantiatedInstanceProperties:)`).
-				try NodeRecords(world: world, seamHoles: mockRootHoles, outerDeclarations: outerDeclarations, declaredTypeNames: nil)
+				try NodeRecords(world: world, seamHoles: mockRootHoles, outerDeclarations: outerDeclarations)
 			}
 		}) {
 		case let .success(made):
@@ -127,7 +127,7 @@ extension ScopeGenerator {
 				MockWorldsRowsObservation.recordsWorldBuiltWhole?(instantiable.concreteInstantiable, MockWorldBuiltWhole(mockedType: instantiable.concreteInstantiable.asSource, world: world, records: made, outerDeclarations: outerDeclarations))
 			}
 		case let .failure(refusal):
-			report(refusal: refusal, everyRefusal: { NodeRecords.refusals(in: world, outerDeclarations: outerDeclarations, declaredTypeNames: nil) }, isLaidOut: false, recordCount: 0)
+			report(refusal: refusal, everyRefusal: { refusal == .recordsThrew ? [.recordsThrew] : NodeRecords.refusals(in: world, outerDeclarations: outerDeclarations, declaredTypeNames: nil) }, isLaidOut: false, recordCount: 0)
 			return nil
 		}
 		// A read of a value the mock binds beside its nodes would resolve to no declaration of the records' body.

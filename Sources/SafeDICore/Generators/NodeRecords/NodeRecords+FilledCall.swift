@@ -416,7 +416,7 @@ public struct FilledCallRecordsObservation: Sendable {
 			}
 			return escaping
 		}
-		let holdsBuilderLoop = NodeRecords.refusals(in: world, declaredTypeNames: nil).contains(.builderLoop)
+		let holdsBuilderLoop = NodeRecords.refusals(in: world).contains(.builderLoop)
 		var filledCalls = FilledCallRecordsMemo()
 		let callerSources = FillCallerSources(world: world)
 		for declaration in 0..<Int32(world.declarationCount) where world.construction(of: declaration) == .seamCall {

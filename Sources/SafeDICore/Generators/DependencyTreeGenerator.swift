@@ -1152,9 +1152,15 @@ public actor DependencyTreeGenerator {
 		// Only a module that names a wrapper that is not `Sendable` and a `Sendable` builder walks a plan's bodies for a
 		// capture, as only such a module walks today's trees (`validateSendableBuildersCaptureNoNonSendableWrapper`).
 		let walksPlansForCaptures = namesNonSendableWrapperAndSendableBuilder
+		// Whether some root's world may hold an erased instantiator that forwards other properties, whose error each such
+		// root's world finds before anything of the root is built (`TypeFactsErasedInstantiatorMismatch`).
+		let mayHoldErasedInstantiatorMismatch = TypeFactsErasedInstantiatorMismatch.mayHoldMismatch(inScopes: rootScopes.map(\.scope), declaredTypeNames: declaredTypeNames)
 		for (index, (typeDescription, scope)) in rootScopes.enumerated() {
 			let (table, record) = frozenRoots.isEmpty ? frozenScopeMap.freezing(rootScope: scope) : frozenRoots[index]
 			let constructionScope = ConstructionScope(table: table, record: record)
+			if mayHoldErasedInstantiatorMismatch, let error = TypeFactsErasedInstantiatorMismatch.firstError(fromRoot: constructionScope, declaredTypeNames: declaredTypeNames) {
+				throw error
+			}
 			// A root whose world node records accept, and whose tree nothing forces, is laid out from them and builds no
 			// tree. Node records refuse a world with a cycle (`cycle`), so no such root has a plan by type.
 			var treeForcers: [TreeForcer] = [.seamWorld]

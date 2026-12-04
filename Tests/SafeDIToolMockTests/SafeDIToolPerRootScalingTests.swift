@@ -91,7 +91,6 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"makingModulePropertyFacts": 18, // a mock world built off the module's set makes its properties' facts again, until mock worlds number on the module set
 			"sizingWorldFoldColumns": 45, // fold columns per mock world, until mock worlds number on the module set
 			"readingOverridesLocalParentChain": 18, // parent chains folded per mock world (its walk, the prelay's top graph), until the content split
-			"scanningMockWorldForErased": 9, // the erased scan per mock world
 		])
 		#expect(verdict.debt == [:])
 		#expect(verdict.besideOutput == [:])
@@ -143,7 +142,6 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"sizingWorldFoldColumns": 45, // fold columns per mock world, until mock worlds number on the module set
 			"matchingMockWorldsRows": 9, // rows matched per world, until the content split
 			"readingOverridesLocalParentChain": 27, // parent chains folded per mock world (its walk, the world built whole beside it, the prelay's top graph), until the content split
-			"scanningMockWorldForErased": 9, // the erased scan per mock world
 			"writingMockWorldsRowColumns": 18, // row columns written per world, until the content split
 		])
 		#expect(verdict.debt == [
@@ -245,7 +243,6 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.readingMockTreeNamesInDeclarationOrder: Unit(of: .world, asserting: .noInteraction),
 		.readingMockTreeNamesHidden: Unit(of: .world, asserting: .noInteraction),
 		.readingMockRootInputs: Unit(of: .world, asserting: .noInteraction),
-		.scanningMockWorldForErased: Unit(of: .world, asserting: .noInteraction),
 		.foldingMockSendableConfigurations: Unit(of: .worldBuiltWhole, asserting: .listedDebt),
 		.findingMockSendableCapture: Unit(of: .world, asserting: .noInteraction),
 		.findingSendableAutoclosureExtractionNodes: Unit(of: .world, asserting: .noInteraction),
