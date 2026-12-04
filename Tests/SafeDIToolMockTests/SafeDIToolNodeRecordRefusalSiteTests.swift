@@ -300,6 +300,92 @@ struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_namesNoSite_whenRootBuildingAnotherModulesPublicMockInlineAlsoBuildsSharedTypeAndRename() async throws {
+		// Beside `G`'s public mock built inline, `First` and `Second` each build `Leaf`, and `Second` reads `leaf` renamed:
+		// the search for the places that read a builder meets `Leaf` twice, alike, and passes the rename by.
+		let (_, sites) = try await NodeRecordRefusalSiteChecks.layingOutMockRoots(recordsFilledCalls: true, filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolMultiModuleTest(
+				modules: Self.feedAndApp(
+					feed: """
+					import SafeDI
+
+					public protocol Api {}
+
+					@Instantiable(generateMock: .public)
+					public struct F: Instantiable {
+					    init(api: any Api) {
+					        self.api = api
+					    }
+
+					    @Instantiated public let api: any Api
+					}
+
+					@Instantiable(generateMock: .public)
+					public struct G: Instantiable {
+					    public init(api: any Api) {
+					        self.api = api
+					    }
+
+					    @Instantiated public let api: any Api
+					}
+					""",
+					app: """
+					@Instantiable(fulfillingAdditionalTypes: [Api.self])
+					public struct Live: Api, Instantiable {
+					    public init() {}
+					}
+
+					@Instantiable
+					public struct Leaf: Instantiable {
+					    public init() {}
+					}
+
+					@Instantiable
+					public struct First: Instantiable {
+					    public init(leaf: Leaf) {
+					        self.leaf = leaf
+					    }
+
+					    @Instantiated let leaf: Leaf
+					}
+
+					@Instantiable
+					public struct Second: Instantiable {
+					    public init(leaf: Leaf, renamedLeaf: Leaf) {
+					        self.leaf = leaf
+					        self.renamedLeaf = renamedLeaf
+					    }
+
+					    @Instantiated let leaf: Leaf
+					    @Received(fulfilledByDependencyNamed: "leaf", ofType: Leaf.self) let renamedLeaf: Leaf
+					}
+
+					@Instantiable(generateMock: true)
+					public struct Root: Instantiable {
+					    public init(f: F, g: G, first: First, second: Second) {
+					        self.f = f
+					        self.g = g
+					        self.first = first
+					        self.second = second
+					    }
+
+					    @Instantiated let f: F
+					    @Instantiated let g: G
+					    @Instantiated let first: First
+					    @Instantiated let second: Second
+					}
+					""",
+				),
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+
+		#expect(sites == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_findsInlinePlaceBuildersInWorkLinearInWorld_whenRootBuildsMoreTypes() async throws {
 		// `Root` builds `G`'s public mock inline beside `count` types of its own, so its world grows by one declaration per type.
 		var visits = [Int]()
