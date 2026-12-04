@@ -462,6 +462,128 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 		], probes: [DifferentialValueProbe("Root().p.mBuilder.instantiate(Root().x)")])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutOneFunctionTakingTheLabel_whenTwoCallsAnswerARenameOnlyIfAvailableApart() async throws {
+		// `C` renames `x` only if available. `A` builds `C` where nothing declares `x`, and `B` where its own `x` is
+		// declared: the tree writes a function per call, and the records write one, which takes `x` optionally, each call
+		// passing its own answer.
+		try await expectValuesOfOneFunction(fixtureFiles: [
+			"Root.swift": seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let a: A", "@Instantiated let b: B"]),
+			"A.swift": seamFixtureType(named: "A", isFinalClass: true, declarations: ["@Instantiated let c: C"]),
+			"B.swift": seamFixtureType(named: "B", isFinalClass: true, declarations: ["@Instantiated let x: X", "@Instantiated let c: C"]),
+			"C.swift": seamFixtureType(named: "C", isFinalClass: true, declarations: [#"@Received(fulfilledByDependencyNamed: "x", ofType: X.self, onlyIfAvailable: true) let y: X?"#]),
+			"X.swift": seamFixtureType(named: "X", isFinalClass: true, declarations: []),
+		], nodeRecordsFiles: [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_c(x: X?) -> C {
+			            let y: X? = x // Declared as C.y
+			            return C(y: y)
+			        }
+			        func __safeDI_a() -> A {
+			            let c: C = __safeDI_c(x: nil)
+			            return A(c: c)
+			        }
+			        let a: A = __safeDI_a()
+			        func __safeDI_b() -> B {
+			            let x = X()
+			            let c: C = __safeDI_c(x: x)
+			            return B(x: x, c: c)
+			        }
+			        let b: B = __safeDI_b()
+			        self.init(a: a, b: b)
+			    }
+			}
+			""",
+		], treeFiles: [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_c() -> C {
+			            let y: X? = nil // Declared as C.y
+			            return C(y: y)
+			        }
+			        func __safeDI_a() -> A {
+			            let c: C = __safeDI_c()
+			            return A(c: c)
+			        }
+			        let a: A = __safeDI_a()
+			        func __safeDI_c_(x: X) -> C {
+			            let y: X? = x // Declared as C.y
+			            return C(y: y)
+			        }
+			        func __safeDI_b() -> B {
+			            let x = X()
+			            let c: C = __safeDI_c_(x: x)
+			            return B(x: x, c: c)
+			        }
+			        let b: B = __safeDI_b()
+			        self.init(a: a, b: b)
+			    }
+			}
+			""",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesEachCallsAnswerToTheRename_whenTheCallThatSeesTheLabelIsReachedFirst() async throws {
+		// `Note` renames `editorBuilder` only if available. The root builds `Note` where nothing declares it, and `Page`,
+		// declared after, builds it beneath its own `editorBuilder`. Every call of the rename's one statement reads the
+		// function's parameter, whichever call the answers reach first.
+		try await expectValuesOfOneFunction(fixtureFiles: [
+			"Root.swift": seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let noteBuilder: Instantiator<Note>", "@Instantiated let pageBuilder: Instantiator<Page>"]),
+			"Page.swift": seamFixtureType(named: "Page", isFinalClass: true, declarations: ["@Instantiated let draft: Note", "@Received let noteBuilder: Instantiator<Note>", #"@Received(fulfilledByDependencyNamed: "noteBuilder", ofType: Instantiator<Note>.self) let editorBuilder: Instantiator<Note>"#]),
+			"Note.swift": seamFixtureType(named: "Note", isFinalClass: true, declarations: [#"@Received(fulfilledByDependencyNamed: "editorBuilder", ofType: Instantiator<Note>.self, onlyIfAvailable: true) let editor: Instantiator<Note>?"#]),
+		], nodeRecordsFiles: [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_noteBuilder(editorBuilder: Instantiator<Note>?) -> Note {
+			            let editor: Instantiator<Note>? = editorBuilder // Declared as Note.editor
+			            return Note(editor: editor)
+			        }
+			        let noteBuilder = Instantiator<Note> {
+			            __safeDI_noteBuilder(editorBuilder: nil)
+			        }
+			        func __safeDI_pageBuilder() -> Page {
+			            let editorBuilder: Instantiator<Note> = noteBuilder // Declared as Page.editorBuilder
+			            let draft: Note = __safeDI_noteBuilder(editorBuilder: editorBuilder)
+			            return Page(draft: draft, noteBuilder: noteBuilder, editorBuilder: editorBuilder)
+			        }
+			        let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder)
+			        self.init(noteBuilder: noteBuilder, pageBuilder: pageBuilder)
+			    }
+			}
+			""",
+		], treeFiles: [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_noteBuilder() -> Note {
+			            let editor: Instantiator<Note>? = nil // Declared as Note.editor
+			            return Note(editor: editor)
+			        }
+			        let noteBuilder = Instantiator<Note>(__safeDI_noteBuilder)
+			        func __safeDI_draft(editorBuilder: Instantiator<Note>) -> Note {
+			            let editor: Instantiator<Note>? = editorBuilder // Declared as Note.editor
+			            return Note(editor: editor)
+			        }
+			        func __safeDI_pageBuilder() -> Page {
+			            let editorBuilder: Instantiator<Note> = noteBuilder // Declared as Page.editorBuilder
+			            let draft: Note = __safeDI_draft(editorBuilder: editorBuilder)
+			            return Page(draft: draft, noteBuilder: noteBuilder, editorBuilder: editorBuilder)
+			        }
+			        let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder)
+			        self.init(noteBuilder: noteBuilder, pageBuilder: pageBuilder)
+			    }
+			}
+			""",
+		], probes: [DifferentialValueProbe("Root().noteBuilder.instantiate()"), DifferentialValueProbe("Root().pageBuilder.instantiate()")])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -493,6 +615,31 @@ struct SafeDIToolNodeRecordsRenameTests: ~Copyable {
 			let nodeRecordsText = try #require(generatedFiles[path], sourceLocation: sourceLocation)
 			#expect(ApprovedDifferences.normalized(nodeRecordsText: nodeRecordsText, treeText: treeText)?.entries == [52], sourceLocation: sourceLocation)
 		}
+		try await expectDifferentialValuesAgree(
+			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles),
+			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles.merging(treeFiles) { $1 }),
+			probes: probes,
+			filesToDelete: &filesToDelete,
+			sourceLocation: sourceLocation,
+		)
+	}
+
+	/// Expects node records to lay out `fixtureFiles` as `nodeRecordsFiles`, one function where the tree, which `treeFiles`
+	/// holds as 2.4.5 generates it, writes one per call, and to build the values the tree's code builds.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func expectValuesOfOneFunction(
+		fixtureFiles: [String: String],
+		nodeRecordsFiles: [String: String],
+		treeFiles: [String: String],
+		probes: [DifferentialValueProbe] = [DifferentialValueProbe("Root()")],
+		sourceLocation: SourceLocation = #_sourceLocation,
+	) async throws {
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		let generatedFiles = output.generatedFiles ?? [:]
+		#expect(generatedFiles.filter { nodeRecordsFiles.keys.contains($0.key) } == nodeRecordsFiles, sourceLocation: sourceLocation)
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true], sourceLocation: sourceLocation)
 		try await expectDifferentialValuesAgree(
 			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles),
 			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles.merging(treeFiles) { $1 }),
