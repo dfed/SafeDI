@@ -331,7 +331,7 @@ extension NodeRecords {
 		if isConfigured {
 			mockConfigurationType(of: instantiable)
 		} else {
-			.unknown(text: "(\(isSendable ? "@Sendable " : "")(\(MockLowering.BuilderParameters(of: instantiable, usesMockInitializer: usesHandWrittenMock).spelled)) -> \(record.property.typeDescription.asInstantiatedTypeSpelledAsDeclared.asSource))?")
+			.unknown(text: "(\(isSendable ? "@Sendable " : "")\(MockLowering.BuilderParameters(of: instantiable, usesMockInitializer: usesHandWrittenMock).closureType(returning: record.property.typeDescription.asInstantiatedTypeSpelledAsDeclared.asSource)))?")
 		}
 	}
 

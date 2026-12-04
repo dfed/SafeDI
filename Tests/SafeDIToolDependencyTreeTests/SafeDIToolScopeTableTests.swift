@@ -95,7 +95,8 @@ struct SafeDIToolScopeTableTests: ~Copyable {
 	mutating func generate_overlaysOnlyTheCallsEachPassesSeamsReach_whenSeamsCallEachOtherInAChain() async throws {
 		// Each seam calls the next through a type of its own tree. The pass map of the first seam's component holds the call
 		// scopes of every seam after it, which the first seam's tree does not reach: only its own call of the second seam is
-		// recorded again from the pass.
+		// recorded again from the pass. The seam world, overlaid on the same base once the signatures are final, records
+		// every call the module's trees make: the root's of the first seam, and each seam's of the next.
 		let (stream, continuation) = AsyncStream.makeStream(of: [String].self)
 		try await ScopeTableObservation.$overlaidCallRecords.withValue(TaskLocalFunction { calledTypes in
 			continuation.yield(calledTypes)
@@ -113,6 +114,7 @@ struct SafeDIToolScopeTableTests: ~Copyable {
 		}
 		#expect(overlaidCallRecords.sorted { $0.joined(separator: ",") < $1.joined(separator: ",") } == [
 			[],
+			["FirstSeam", "SecondSeam", "ThirdSeam"],
 			["SecondSeam"],
 			["ThirdSeam"],
 		])
