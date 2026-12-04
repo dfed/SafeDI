@@ -328,15 +328,23 @@ extension NodeRecords {
 			let declaration = world.declaration(of: callee)
 			if world.kind(of: declaration) == .alias {
 				guard let (fulfillingProperty, onlyIfAvailable) = renaming(of: declaration, in: world), fulfillingProperty.label == label else { continue }
-				if onlyIfAvailable, isPinnedToNil(readingForms: fulfillingProperty.formsReadByOnlyIfAvailableReceive, beneath: calleePins) { continue }
-				if namesApart[fulfillingProperty.typeDescription] == nil { return true }
+				if onlyIfAvailable, isPinnedToNil(readingForms: fulfillingProperty.formsReadByOnlyIfAvailableReceive, beneath: calleePins) {
+					continue
+				}
+				if namesApart[fulfillingProperty.typeDescription] == nil {
+					return true
+				}
 				continue
 			}
 			let instantiable = world.scope(of: declaration).instantiable
 			let pinsBeneath = pins(of: instantiable, adding: calleePins)
 			for dependency in instantiable.dependencies where dependency.source.isReceived && dependency.property.label == label {
-				if dependency.source == .received(onlyIfAvailable: true), isPinnedToNil(readingForms: [dependency.property, dependency.property.asUnwrappedProperty], beneath: pinsBeneath) { continue }
-				if namesApart[dependency.property.typeDescription] == nil, namesApart[dependency.property.asUnwrappedProperty.typeDescription] == nil { return true }
+				if dependency.source == .received(onlyIfAvailable: true), isPinnedToNil(readingForms: [dependency.property, dependency.property.asUnwrappedProperty], beneath: pinsBeneath) {
+					continue
+				}
+				if namesApart[dependency.property.typeDescription] == nil, namesApart[dependency.property.asUnwrappedProperty.typeDescription] == nil {
+					return true
+				}
 			}
 			guard !instantiable.dependencies.contains(where: { !$0.source.isReceived && $0.property.label == label }) else { continue }
 			variantsToVisit.append(contentsOf: world.calls(of: callee).map { (variant: $0, pins: pinsBeneath) })
