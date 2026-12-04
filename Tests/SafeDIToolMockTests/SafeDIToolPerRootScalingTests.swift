@@ -250,6 +250,12 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.foldingMockSendableConfigurations: Unit(of: .worldBuiltWhole, asserting: .listedDebt),
 		.findingMockSendableCapture: Unit(of: .world, asserting: .noInteraction),
 		.findingSendableAutoclosureExtractionNodes: Unit(of: .world, asserting: .noInteraction),
+		// Each a tree's own work, no debt: ordering a scope's children once per scope, each child's received properties looked
+		// up once in its scope's declarations, and each node of a mock tree's dependencies indexed once and its children
+		// checked once. None interacts in any shape here.
+		.orderingSiblings: Unit(of: .tree, asserting: .noInteraction),
+		.collectingReceivedPropertiesOfChild: Unit(of: .tree, asserting: .noInteraction),
+		.checkingForwardedPropertiesOfMockTree: Unit(of: .tree, asserting: .noInteraction),
 		.promotingMockRoot: Unit(of: .tree, asserting: .listedDebt),
 		// Accepted by the growth fuzzer lane (12-02): the steps of mock root promotion from records. All but the ordering of
 		// promoted children fold each record of the map once, however many mock roots reach it.
@@ -261,6 +267,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.foldingMockRootCycleLabelReach: Unit(of: .record, asserting: .flatInRoots),
 		.foldingMockRootCycleErrorReach: Unit(of: .record, asserting: .flatInRoots),
 		.walkingMockRootCycleSubtrees: Unit(of: .record, asserting: .flatInRoots),
+		.findingRecordsMockRootCycleWalksReach: Unit(of: .record, asserting: .flatInRoots),
+		.findingMockRootCycleErrorSites: Unit(of: .record, asserting: .flatInRoots),
 		.judgingSeamTierOmissionsFromPlaces: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.judgingSeamTierOmissionsByWalkForProviderIsCycleParameter: Unit(of: .seam, asserting: .zeroWithoutSeams),

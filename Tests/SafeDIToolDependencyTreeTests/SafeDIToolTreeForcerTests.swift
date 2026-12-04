@@ -19,8 +19,8 @@
 // SOFTWARE.
 
 import Foundation
-import SafeDICore
 import Testing
+@testable import SafeDICore
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
@@ -209,7 +209,7 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_buildsTreeForSeamsOwnRoot_whenItsWorldCallsAnotherSeam() async throws {
+	mutating func generate_buildsNoTreeForSeamsOwnRoot_whenItsWorldCallsAnotherSeam() async throws {
 		let (forcers, _) = try await treeForcers(
 			of: [
 				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let screen: Screen"]),
@@ -219,12 +219,14 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 			],
 			moduleMembershipArguments: ["--module-name", "Feature"],
 		)
-		// A call of a seam is checked on the tree of the seam that makes it (`validateNoSeamTierOmitsProvidedValue`).
+		// Node records answer a call of a seam as the tree's checks would: they refuse a filled call, and their reads refuse a
+		// call whose tier omits a value the world provides (`ownSeamRootLayout`), so the seam that makes the call builds no
+		// tree either.
 		#expect(forcers == """
 		Root\tnone
 		Panel\tnone
-		Screen\tseam world
-		roots that built a tree: 1 of 3
+		Screen\tnone
+		roots that built a tree: 0 of 3
 		mock roots listed: 0
 
 		""")
@@ -243,6 +245,47 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 		mock roots listed: 0
 
 		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsNoTreeOfPlacelessSeam_whenRunNoTestObservesLaysItsOwnRootOutFromNodeRecords() async throws {
+		// `Screen`'s tree holds no place, so its signature is read from its facts, and a run no test observes, which names
+		// no refusal, lays its own root out from its node records: no tree is built of it, or of the root that calls it.
+		let fallbacks = try await treeFallbacksOfRunNoTestObserves(of: Self.rootCallingPlacelessSeam)
+
+		#expect(fallbacks == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsNoTreeOfSeamHoldingHoleSite_whenRunNoTestObservesLaysItsOwnRootOutFromNodeRecords() async throws {
+		// `Home`'s `Screen` instantiates `any Api`, which `Feature` does not fulfill: a site of `Home`'s own, whose hole its
+		// facts give, so its signature's pass builds no tree, and a run no test observes lays its own root out from its node
+		// records, which write the site's code from the seam's holes.
+		let fallbacks = try await treeFallbacksOfRunNoTestObserves(of: [
+			"public protocol Api {}",
+			seamFixtureType(named: "Home", isSeam: true, declarations: ["@Instantiated let screen: Screen"]),
+			seamFixtureType(named: "Screen", declarations: ["@Instantiated let api: any Api"]),
+		])
+
+		#expect(fallbacks == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_countsTreeOfPlacelessSeamWithItsReason_whenSeamWorldLayoutIsSwitchedOff() async throws {
+		// The same run with the seam world's layout switched off builds both trees, each counted with why.
+		let fallbacks = try await NodeRecordsObservation.$laysOutSeamWorldRoots.withValue(false) {
+			try await treeFallbacksOfRunNoTestObserves(of: Self.rootCallingPlacelessSeam)
+		}
+
+		// The root's tree counts as a seam-world root's and as a production root's (`TreeFallback`).
+		#expect(fallbacks == [
+			"Root\tproduction root tree\tseam world",
+			"Root\tseam-world root tree\tseam world",
+			"Screen\tseam own root tree\tseam world layout switched off",
+		])
 	}
 
 	@Test
@@ -641,6 +684,91 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsRootsTree_whenAFunctionOfThePerTypePlanWouldTakeALabelALoopOfBuildersMakesAgain() async throws {
+		// `T2` and `T3` are built two ways, and `Root`'s `t5Builder` and `anyT3Builder` form a loop whose member `T5` makes
+		// `anyT3Builder` again inside its function, where `T1` receives it only if available. The per-type plan's function of
+		// `T5` would take `anyT3Builder` as a parameter, which `Root`'s call passes `nil` before `anyT3Builder` is built, where
+		// the tree builds it afresh: the root keeps its tree.
+		let (forcers, _) = try await treeForcers(of: [
+			"""
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(t5Builder: SendableInstantiator<T5>, t1: T1, t0: T0, anyT3Builder: SendableErasedInstantiator<T3?, AnyT3>) {
+			        self.t5Builder = t5Builder
+			        self.t1 = t1
+			        self.t0 = t0
+			        self.anyT3Builder = anyT3Builder
+			    }
+			    @Instantiated let t5Builder: SendableInstantiator<T5>
+			    @Instantiated let t1: T1
+			    @Instantiated let t0: T0
+			    @Instantiated(fulfilledByType: "T3", erasedToConcreteExistential: true) let anyT3Builder: SendableErasedInstantiator<T3?, AnyT3>
+			}
+			@Instantiable
+			public final class T1: Instantiable, @unchecked Sendable {
+			    public init(anyT5Builder: ErasedInstantiator<T2, AnyT5>, anyT3Builder: SendableErasedInstantiator<T3?, AnyT3>?) {
+			        self.anyT5Builder = anyT5Builder
+			        self.anyT3Builder = anyT3Builder
+			    }
+			    @Instantiated(fulfilledByType: "T5", erasedToConcreteExistential: true) let anyT5Builder: ErasedInstantiator<T2, AnyT5>
+			    @Received(onlyIfAvailable: true) let anyT3Builder: SendableErasedInstantiator<T3?, AnyT3>?
+			}
+			@Instantiable
+			public final class T2: Instantiable, @unchecked Sendable {
+			    public init(t3Builder: Instantiator<T3>, t5Builder: SendableInstantiator<T5>) {
+			        self.t3Builder = t3Builder
+			        self.t5Builder = t5Builder
+			    }
+			    @Instantiated let t3Builder: Instantiator<T3>
+			    @Received let t5Builder: SendableInstantiator<T5>
+			}
+			@Instantiable
+			public final class T3: Instantiable, @unchecked Sendable {
+			    public init(t1: T3?, t2Builder: SendableInstantiator<T2>, t5Builder: SendableInstantiator<T5>) {
+			        self.t1 = t1
+			        self.t2Builder = t2Builder
+			        self.t5Builder = t5Builder
+			    }
+			    @Forwarded let t1: T3?
+			    @Instantiated let t2Builder: SendableInstantiator<T2>
+			    @Received let t5Builder: SendableInstantiator<T5>
+			}
+			@Instantiable
+			public final class T5: Instantiable, @unchecked Sendable {
+			    public init(t2: T2, t1Builder: SendableInstantiator<T1>) {
+			        self.t2 = t2
+			        self.t1Builder = t1Builder
+			    }
+			    @Forwarded let t2: T2
+			    @Instantiated let t1Builder: SendableInstantiator<T1>
+			}
+			public final class AnyT3: Sendable {
+			    public init(_ value: T3) { self.value = value }
+			    public let value: T3
+			}
+			public final class AnyT5: Sendable {
+			    public init(_ value: T5) { self.value = value }
+			    public let value: T5
+			}
+			@Instantiable
+			public final class T0: Instantiable, @unchecked Sendable {
+			    public init(t2: T2) {
+			        self.t2 = t2
+			    }
+			    @Instantiated let t2: T2
+			}
+			""",
+		])
+		#expect(forcers == """
+		Root\tkind cycleMemberBuiltTwoWays
+		roots that built a tree: 1 of 1
+		mock roots listed: 0
+
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsRootsTree_whenRootBuildsCycleMemberThroughPlainAndSendableBuilder() async throws {
 		// `Root` builds `Step` through an `Instantiator` and through a `SendableInstantiator`, and `Step`'s `Detail` closes the
 		// cycle on the nearest builder of `Step` above it: the tree writes `Step`'s cycle twice, a plain family closing on
@@ -974,7 +1102,34 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 
 	/// What `--tree-forcers-output` lists of a run of `files` in a module named `Feature`, and the files the run generates,
 	/// read from the run a test observes or from one no test observes.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *) private static let rootCallingPlacelessSeam = [
+		seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let screen: Screen"]),
+		seamFixtureType(named: "Screen", isSeam: true, declarations: ["@Instantiated let service: Service"]),
+		seamFixtureType(named: "Service", declarations: []),
+	]
+
+	/// Each fallback to the place tree a run no test observes makes over `files`, as `root`, kind and reason, sorted
+	/// (`TreeFallbackObservation`).
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func treeFallbacksOfRunNoTestObserves(of files: [String]) async throws -> [String] {
+		let (stream, continuation) = AsyncStream.makeStream(of: String.self)
+		_ = try await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in continuation.yield("\(root)\t\(fallback.kind)\t\(fallback.reason)") }) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: files,
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+				moduleMembershipArguments: ["--module-name", "Feature"],
+				generatesAsRunNoTestObserves: true,
+			)
+		}
+		continuation.finish()
+		var fallbacks = [String]()
+		for await fallback in stream {
+			fallbacks.append(fallback)
+		}
+		return fallbacks.sorted()
+	}
+
 	private mutating func treeForcersAndGeneratedFiles(of files: [String], generatesAsRunNoTestObserves: Bool) async throws -> (forcers: String, generatedFiles: [String: String]?) {
 		let output = TestTemporaryDirectory.uniquePath(prefix: "TreeForcers", pathExtension: "txt")
 		filesToDelete.append(output)

@@ -124,6 +124,119 @@ struct SafeDIToolSeamTreeReadsTests: ~Copyable {
 
 	@Test(arguments: MultiModuleIntegration.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsSignatureFromFactsAlone_whenSeamsTreeHoldsNoPlace(integration: MultiModuleIntegration) async throws {
+		// `Screen` and `Panel` hold no place, so every pass reads their signatures from the facts and builds no tree, but the
+		// one this oracle builds beside them; the signatures read from each encode alike.
+		let comparisons = try await observedComparisons(under: integration)
+		#expect(Set(comparisons.map(\.seam)) == ["Panel", "Screen"])
+		for comparison in comparisons {
+			let signatures = try #require(comparison.signatures)
+			#expect(SeamTreeReadsChecks.spelling(of: signatures.tree) == SeamTreeReadsChecks.spelling(of: signatures.facts))
+		}
+	}
+
+	@Test(arguments: MultiModuleIntegration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsSignatureOfHoleSiteFromFactsAlone_whenSeamsTreeHoldsHoleSiteAndCallsNoSeam(integration: MultiModuleIntegration) async throws {
+		// `Inner` builds a hole site and calls no seam, so its signature, holes included, is read from the facts too, and the
+		// two encode alike, with the sites and routes emission reads; `Top` calls `Inner`, which it passes a builder, so it
+		// reads its tree alone.
+		let comparisons = try await observedComparisons(of: Self.holeAndFillModules, under: integration)
+		#expect(Set(comparisons.map(\.seam)) == ["Inner", "Top"])
+		#expect(comparisons.filter { $0.seam == "Top" }.allSatisfy { $0.signatures == nil })
+		// A pass that builds `Inner`'s tree compares its fields too, with no signature.
+		let innerSignatures = comparisons.filter { $0.seam == "Inner" }.compactMap(\.signatures)
+		#expect(!innerSignatures.isEmpty)
+		for signatures in innerSignatures {
+			#expect(SeamTreeReadsChecks.spelling(of: signatures.tree) == SeamTreeReadsChecks.spelling(of: signatures.facts))
+			#expect(SeamTreeReadsChecks.spelling(of: signatures.facts).contains("\nsite: [\"service\"]"))
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_writesSameCode_whenRunNoTestObservesReadsHoleSitesFromFacts() async throws {
+		// `Inner` holds its own places, `service` and `child`'s `service`, and calls no seam: a run no test observes reads its
+		// signature, holes included, from the facts alone and builds no signature tree, so every comparison it hands on
+		// carries a signature, and writes the code the run a test observes, which reads the tree, writes.
+		let files = [
+			"""
+			public protocol Service {}
+			""",
+			"""
+			@Instantiable
+			public final class Token: Instantiable {
+			    public init() {}
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Child: Instantiable {
+			    public init(token: Token, service: any Service) { self.token = token; self.service = service }
+			    @Received public let token: Token
+			    @Instantiated public let service: any Service
+			}
+			""",
+			"""
+			@Instantiable(generateDependencyTree: true)
+			public final class Inner: Instantiable {
+			    public init(child: Child, service: any Service) { self.child = child; self.service = service }
+			    @Instantiated public let child: Child
+			    @Instantiated public let service: any Service
+			}
+			""",
+		]
+		let (observedComparisons, observedFiles) = try await comparisonsAndGeneratedFiles(of: files, generatesAsRunNoTestObserves: false)
+		let (unobservedComparisons, unobservedFiles) = try await comparisonsAndGeneratedFiles(of: files, generatesAsRunNoTestObserves: true)
+		#expect(observedComparisons.contains { $0.seam == "Inner" && $0.signatures == nil })
+		#expect(!unobservedComparisons.isEmpty)
+		#expect(unobservedComparisons.allSatisfy { $0.seam == "Inner" && $0.signatures != nil })
+		#expect(unobservedFiles != nil)
+		#expect(unobservedFiles == observedFiles)
+	}
+
+	@Test(arguments: MultiModuleIntegration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_reportsSignatureDifference_whenBuilderFunctionNamesOfSeamWithHoleSiteArePerturbed(integration: MultiModuleIntegration) async throws {
+		// The harness records an issue for each signature that differs, which is what this test makes happen: `Inner`'s
+		// builder for its hole `service` is named apart from the builder function `__safeDI_serviceBuilder` of its
+		// `serviceBuilder`, which the facts, emptied, no longer name.
+		var comparisons = [SeamTreeReadsComparison]()
+		try await withKnownIssue {
+			comparisons = try await SeamTreeReadsObservation.$perturbsFactsField.withValue(.builderFunctionNames) {
+				try await observedComparisons(of: Self.holeNamedLikeBuilderFunctionModules, under: integration)
+			}
+		}
+		let innerSignatures = comparisons.filter { $0.seam == "Inner" }.compactMap(\.signatures)
+		#expect(!innerSignatures.isEmpty)
+		for signatures in innerSignatures {
+			#expect(SeamTreeReadsChecks.spelling(of: signatures.tree).contains("\"__safeDI_serviceBuilder_\""))
+			#expect(!SeamTreeReadsChecks.spelling(of: signatures.facts).contains("\"__safeDI_serviceBuilder_\""))
+		}
+	}
+
+	@Test(arguments: MultiModuleIntegration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_reportsSignatureDifference_whenReceiversOfPlacelessSeamsFactsArePerturbed(integration: MultiModuleIntegration) async throws {
+		// The harness records an issue for each signature that differs, which is what this test makes happen: emptied, the
+		// facts' receivers give `Screen` no pass-through.
+		var comparisons = [SeamTreeReadsComparison]()
+		try await withKnownIssue {
+			comparisons = try await SeamTreeReadsObservation.$perturbsFactsField.withValue(.receivers) {
+				try await observedComparisons(under: integration)
+			}
+		}
+		let screenComparisons = comparisons.filter { $0.seam == "Screen" }
+		#expect(!screenComparisons.isEmpty)
+		for comparison in screenComparisons {
+			let signatures = try #require(comparison.signatures)
+			#expect(SeamTreeReadsChecks.spelling(of: signatures.tree).contains("\"config\""))
+			#expect(!SeamTreeReadsChecks.spelling(of: signatures.facts).contains("\"config\""))
+		}
+	}
+
+	@Test(arguments: MultiModuleIntegration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_reportsNoDifference_whenSeamsTreeHoldsHoleSiteAndFillOfSeamCall(integration: MultiModuleIntegration) async throws {
 		let comparisons = try await observedComparisons(of: Self.holeAndFillModules, under: integration)
 		#expect(Set(comparisons.map(\.seam)) == ["Inner", "Top"])
@@ -280,6 +393,80 @@ struct SafeDIToolSeamTreeReadsTests: ~Copyable {
 		}
 		#expect(!comparisons.isEmpty)
 		#expect(comparisons.flatMap(\.differences).isEmpty)
+	}
+
+	@Test(arguments: MultiModuleIntegration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_overlayReadsWhatWorldReads_whenFillOfSeamCallRequiresValueOfSeamsCaller(integration: MultiModuleIntegration) async throws {
+		// `Desk`'s fill of `Drawer`'s place builds `PenImpl`, which requires `clock` of `Desk`'s caller: the overlay's
+		// receives, folded from record facts (`SeamSignatureFolds`), hand it up through the fill as the world's do.
+		let (stream, continuation) = AsyncStream.makeStream(of: SeamTreeReadsComparison.self)
+		try await SeamSignatureOverlayObservation.$comparesWorld.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			_ = try await executeSafeDIToolMultiModuleTest(
+				modules: Self.fillRequiringCallersValueModules,
+				integration: integration,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		continuation.finish()
+		var comparisons = [SeamTreeReadsComparison]()
+		for await comparison in stream where comparison.seam == "Desk" {
+			comparisons.append(comparison)
+		}
+		#expect(!comparisons.isEmpty)
+		#expect(comparisons.flatMap(\.differences).isEmpty)
+		#expect(comparisons.allSatisfy { $0.signatures.flatMap(SeamTreeReadsChecks.firstDifference(of:)) == nil })
+	}
+
+	@Test(arguments: MultiModuleIntegration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_overlayReadsWhatWorldReads_whenSiblingOfOnlyIfAvailableAliasRequiresValueThroughAlias(integration: MultiModuleIntegration) async throws {
+		// `Board` declares the alias `renamedTheme` only if available, which no child requires, beside `gauge`, whose
+		// `Needle` requires `Gauge`'s alias `renamedClock`: the overlay judges `renamedTheme` against what `gauge`'s tree
+		// requires through aliases (`SeamSignatureFolds`), as the world does, and both hand `clock` up.
+		let (stream, continuation) = AsyncStream.makeStream(of: SeamTreeReadsComparison.self)
+		try await SeamSignatureOverlayObservation.$comparesWorld.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			_ = try await executeSafeDIToolMultiModuleTest(
+				modules: Self.siblingOfOnlyIfAvailableAliasModules,
+				integration: integration,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		continuation.finish()
+		var comparisons = [SeamTreeReadsComparison]()
+		for await comparison in stream where comparison.seam == "Console" {
+			comparisons.append(comparison)
+		}
+		#expect(!comparisons.isEmpty)
+		#expect(comparisons.flatMap(\.differences).isEmpty)
+		#expect(comparisons.allSatisfy { $0.signatures.flatMap(SeamTreeReadsChecks.firstDifference(of:)) == nil })
+	}
+
+	@Test(arguments: MultiModuleIntegration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_reportsDifferenceOnTreePath_whenOverlayFieldOfSeamWithFillIsPerturbed(integration: MultiModuleIntegration) async throws {
+		// `Desk`'s pass builds its tree, since its call passes a fill, so its overlay is compared where the tree's reads
+		// are made (`seamTreeReads`): handed its required receives emptied, the gate reports that field of `Desk`. The
+		// harness records an issue for each comparison that differs, which is what this test makes happen.
+		let (stream, continuation) = AsyncStream.makeStream(of: SeamTreeReadsComparison.self)
+		try await withKnownIssue(isIntermittent: true) {
+			try await SeamSignatureOverlayObservation.$perturbsOverlayField.withValue(.requiredReceivedProperties) {
+				try await SeamSignatureOverlayObservation.$comparesWorld.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					_ = try await executeSafeDIToolMultiModuleTest(
+						modules: Self.fillRequiringCallersValueModules,
+						integration: integration,
+						filesToDelete: &filesToDelete,
+					)
+				}
+			}
+		}
+		continuation.finish()
+		var differences = [String]()
+		for await comparison in stream where comparison.seam == "Desk" {
+			differences += comparison.differences.map(\.field)
+		}
+		#expect(!differences.isEmpty)
+		#expect(differences.allSatisfy { $0 == SeamTreeReadsObservation.FactsField.requiredReceivedProperties.rawValue })
 	}
 
 	@Test(arguments: MultiModuleIntegration.allCases)
@@ -507,6 +694,28 @@ struct SafeDIToolSeamTreeReadsTests: ~Copyable {
 		}
 	}
 
+	/// The comparisons a run of `files` in a module named `Feature` hands on, and the files it generates, from the run a test
+	/// observes or from one no test observes.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func comparisonsAndGeneratedFiles(of files: [String], generatesAsRunNoTestObserves: Bool) async throws -> (comparisons: [SeamTreeReadsComparison], generatedFiles: [String: String]?) {
+		let (stream, continuation) = AsyncStream.makeStream(of: SeamTreeReadsComparison.self)
+		let testOutput = try await SeamTreeReadsObservation.$comparesFacts.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: files,
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+				moduleMembershipArguments: ["--module-name", "Feature"],
+				generatesAsRunNoTestObserves: generatesAsRunNoTestObserves,
+			)
+		}
+		continuation.finish()
+		var comparisons = [SeamTreeReadsComparison]()
+		for await comparison in stream {
+			comparisons.append(comparison)
+		}
+		return (comparisons, testOutput.generatedFiles)
+	}
+
 	/// Every comparison the oracle makes while `modules`, `App` and `Feature` by default, generate.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func observedComparisons(of modules: [ModuleFixture] = Self.modules, under integration: MultiModuleIntegration) async throws -> [SeamTreeReadsComparison] {
@@ -526,7 +735,7 @@ struct SafeDIToolSeamTreeReadsTests: ~Copyable {
 		return comparisons
 	}
 
-	private static let modules = [
+	static let modules = [
 		ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
 			"""
 			public typealias OnTap = (Int) -> Void
@@ -692,6 +901,28 @@ struct SafeDIToolSeamTreeReadsTests: ~Copyable {
 		    @Instantiated public let inner: Inner
 		}
 		"""], dependencies: ["Core"]),
+	]
+
+	/// `Inner`, a seam of `Core`, takes a builder for its hole `service`, named `serviceBuilder`, the label of a property it
+	/// instantiates, whose builder function `__safeDI_serviceBuilder` the builder's internal name is named apart from.
+	private static let holeNamedLikeBuilderFunctionModules = [
+		ModuleFixture(name: "Core", packageName: "Hub", swiftFileContent: ["""
+		import SafeDI
+
+		public protocol Service {}
+
+		@Instantiable
+		public final class Leaf: Instantiable {
+		    public init() {}
+		}
+
+		@Instantiable(generateDependencyTree: true)
+		public final class Inner: Instantiable {
+		    public init(serviceBuilder: Instantiator<Leaf>, service: any Service) { self.serviceBuilder = serviceBuilder; self.service = service }
+		    @Instantiated public let serviceBuilder: Instantiator<Leaf>
+		    @Instantiated public let service: any Service
+		}
+		"""]),
 	]
 
 	/// `Inner`, a seam of `Core`, takes a builder for `service`; `Outer`, a seam of `Session`, declares `token` and calls
@@ -1070,6 +1301,68 @@ struct SafeDIToolSeamTreeReadsTests: ~Copyable {
 			    public init(unit: Unit, label: Label, console: Console) { self.unit = unit; self.label = label; self.console = console }
 			    @Instantiated let unit: Unit
 			    @Instantiated let label: Label
+			    @Instantiated let console: Console
+			}
+			""",
+		], dependencies: ["Panel"]),
+	]
+
+	/// `Console`, a seam of `Panel`, builds `Board`, which declares the alias `renamedTheme` only if available beside
+	/// `gauge`, whose `Needle` requires `Gauge`'s alias `renamedClock`, declared only if available.
+	private static let siblingOfOnlyIfAvailableAliasModules = [
+		ModuleFixture(name: "Panel", packageName: "Desk", swiftFileContent: [
+			"""
+			@Instantiable
+			public final class Clock: Instantiable {
+			    public init() {}
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Theme: Instantiable {
+			    public init() {}
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Needle: Instantiable {
+			    public init(renamedClock: Clock?) { self.renamedClock = renamedClock }
+			    @Received let renamedClock: Clock?
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Gauge: Instantiable {
+			    public init(renamedClock: Clock?, needle: Needle) { self.renamedClock = renamedClock; self.needle = needle }
+			    @Received(fulfilledByDependencyNamed: "clock", ofType: Clock.self, onlyIfAvailable: true) let renamedClock: Clock?
+			    @Instantiated let needle: Needle
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Board: Instantiable {
+			    public init(renamedTheme: Theme?, gauge: Gauge) { self.renamedTheme = renamedTheme; self.gauge = gauge }
+			    @Received(fulfilledByDependencyNamed: "theme", ofType: Theme.self, onlyIfAvailable: true) let renamedTheme: Theme?
+			    @Instantiated let gauge: Gauge
+			}
+			""",
+			"""
+			@Instantiable(generateDependencyTree: true)
+			public final class Console: Instantiable {
+			    public init(board: Board) { self.board = board }
+			    @Instantiated let board: Board
+			}
+			""",
+		]),
+		ModuleFixture(name: "App", packageName: "Desk", swiftFileContent: [
+			"""
+			import Panel
+
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+			    public init(clock: Clock, theme: Theme, console: Console) { self.clock = clock; self.theme = theme; self.console = console }
+			    @Instantiated let clock: Clock
+			    @Instantiated let theme: Theme
 			    @Instantiated let console: Console
 			}
 			""",

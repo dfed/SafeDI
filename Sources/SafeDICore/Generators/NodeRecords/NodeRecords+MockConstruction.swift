@@ -295,11 +295,12 @@ extension NodeRecords {
 		if let property = world.property(of: declaration), publicMock.promotedProperties.contains(property), world.edges(from: world.rootDeclaration).contains(declaration) {
 			let name = publicMock.promotedParameterNames[property] ?? record.property.label
 			if record.property.propertyType.isConstant {
+				// Built in line, the constant reads the value as its first alternative; built in a function, its call
+				// reads it first (`BuiltPlaceRecord.wrapperValueTriedFirst`), so that nothing beneath it is built when it is passed.
 				record.alternatives.insert(publicMockPromotedAlternative(named: name, of: record.property.typeDescription), at: 0)
-			} else {
-				// A wrapper's function builds the wrapped value, so the wrapper `mock()` takes is tried around the binding.
-				record.wrapperValueTriedFirst = name
 			}
+			// A wrapper's function builds the wrapped value, so the wrapper `mock()` takes is tried around the binding.
+			record.wrapperValueTriedFirst = name
 		}
 		return record
 	}
@@ -329,7 +330,7 @@ extension NodeRecords {
 		if isConfigured {
 			mockConfigurationType(of: instantiable)
 		} else {
-			.unknown(text: "(\(isSendable ? "@Sendable " : "")(\(MockLowering.BuilderParameters(of: instantiable, usesMockInitializer: usesHandWrittenMock).spelled)) -> \(record.property.typeDescription.asInstantiatedTypeSpelledAsDeclared.asSource))?")
+			.unknown(text: "(\(isSendable ? "@Sendable " : "")\(MockLowering.BuilderParameters(of: instantiable, usesMockInitializer: usesHandWrittenMock).closureType(returning: record.property.typeDescription.asInstantiatedTypeSpelledAsDeclared.asSource)))?")
 		}
 	}
 
