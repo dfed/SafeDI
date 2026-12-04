@@ -122,6 +122,40 @@ struct TypeFactsPropertyFacts: Sendable {
 /// `ScopeGenerator`'s `receivedProperties`, `requiredReceivedProperties`, `onlyIfAvailableUnwrappedReceivedProperties` and
 /// `requiredAliasFulfillingProperties` hold them, a row of property IDs per node. One fold per row over the world's graph,
 /// each a least fixed point per component (`ReadsFromAbove`), so a node on a cycle receives what its cycle receives.
+/// What the calls of other modules' public mocks in each node's subtree receive only if available, apart from every other
+/// receiver, and what they pass, each folded from above as `TypeFactsReceives.received` is: the world's answer to which
+/// `T? = nil` overrides `mock()` takes only for calls, and which of those a call passes, as the generator folds them
+/// (`ScopeGenerator.publicMockCallReceives(children:ownDependencies:publicMockCall:ownReceivedProperties:propertiesToDeclare:forwardedProperties:)`).
+/// A property is received only by calls at a node where some call's receive of it reaches the node and no other
+/// receive does: a receive no node beneath it provides reaches every node above it up to one that provides it, so a
+/// property another receiver receives anywhere in the subtree is the other receiver's at every node it reaches.
+struct PublicMockCallReceiveRows: Sendable {
+	/// What each node's subtree receives only if available, read by a call of another module's public mock.
+	let receivedOnlyIfAvailableByCalls: BitRows
+	/// What each node's subtree receives only if available, read by any receiver but such a call.
+	let receivedOnlyIfAvailableByOthers: BitRows
+	/// What each node's subtree requires (`TypeFactsReceives.required`).
+	let required: BitRows
+	/// What each node's subtree passes to the public mocks it calls of what they receive only if available.
+	let passedByCalls: BitRows
+
+	/// What only the calls in the subtree of `node` receive, by the world's property ID.
+	func receivedOnlyByCalls(inRow node: Int) -> Set<Int32> {
+		var properties = Set(receivedOnlyIfAvailableByCalls.columns(inRow: node))
+		guard !properties.isEmpty else { return [] }
+		properties.subtract(receivedOnlyIfAvailableByOthers.columns(inRow: node))
+		properties.subtract(required.columns(inRow: node))
+		return properties
+	}
+
+	/// Of what only the calls in the subtree of `node` receive (`receivedOnlyByCalls`), what some call passes, by the
+	/// world's property ID.
+	func passedByCalls(inRow node: Int, receivedOnlyByCalls: Set<Int32>) -> Set<Int32> {
+		guard !receivedOnlyByCalls.isEmpty else { return [] }
+		return receivedOnlyByCalls.intersection(passedByCalls.columns(inRow: node))
+	}
+}
+
 struct TypeFactsReceives: Sendable {
 	let received: BitRows
 	let required: BitRows
@@ -138,6 +172,9 @@ struct TypeFactsReceives: Sendable {
 	let fillRows: (bound: BitRows, hiddenFromCaller: BitRows, onlyIfAvailableIncludingFills: BitRows)?
 	let onlyIfAvailableUnwrapped: BitRows
 	let requiredAliasFulfilling: BitRows
+	/// What only the calls of other modules' public mocks in each node's subtree receive, and what they pass; `nil` in a
+	/// world that calls no public mock.
+	var publicMockCallRows: PublicMockCallReceiveRows? = nil
 
 	/// What the subtree of `node` receives from above it with the receives inside fills counted, as the generator's
 	/// `receivedProperties` holds them, where a seam call's fills are among its children: `received`, in a world without

@@ -804,8 +804,8 @@ extension MockTreeNamesFromWorld {
 	/// spelling its receivers give, before the tree is built. Only the received properties' spellings reach the signature
 	/// (`MockedTypeSpellings` respells them); the required and only-if-available rows are read for membership alone, which
 	/// `Property`'s `==` reads without `any`, so they keep the world's spellings.
-	/// A root the world answers calls no public mock and is none, so it receives nothing only such a call does and takes no
-	/// builder.
+	/// What only the root's calls of other modules' public mocks receive, and which of those they pass, are the world's
+	/// `PublicMockCallReceiveRows` at the root's row. A root the world answers is no public mock, so it takes no builder.
 	/// `declaration` is the root's declaration in `world`: its root, or, in the mock worlds' rows graph, a declaration of the
 	/// root's type that builds the root's children, whose root declares `propertiesToDeclare` (its scope's in a world).
 	static func rootInputs(ofWorld world: TypeFactsGraph, spelledAs bound: Set<Property>, at declaration: DeclarationID = 0, declaring propertiesToDeclare: Set<Property>? = nil) -> (inputs: MockRootParameterInputs, childrenInBuildOrder: [Property]) {
@@ -839,6 +839,10 @@ extension MockTreeNamesFromWorld {
 			.sorted { $0.buildPosition < $1.buildPosition }
 			.compactMap { world.property(of: $0.child) }
 			.filter { listed.insert($0).inserted }
+		// What only the root's calls of other modules' public mocks receive, and pass, as the generator folds them.
+		let receivedOnlyByCalls = receives.publicMockCallRows?.receivedOnlyByCalls(inRow: Int(declaration)) ?? []
+		let passedByCalls = receives.publicMockCallRows?.passedByCalls(inRow: Int(declaration), receivedOnlyByCalls: receivedOnlyByCalls) ?? []
+		rowElementsRead += receivedOnlyByCalls.count + passedByCalls.count
 		GenerationWork.record(rowElementsRead + childrenInBuildOrder.count, by: .readingMockRootInputs)
 		let inputs = MockRootParameterInputs(
 			receivedProperties: receivedProperties,
@@ -846,8 +850,8 @@ extension MockTreeNamesFromWorld {
 			onlyIfAvailableUnwrappedReceivedProperties: properties(receives.onlyIfAvailableUnwrapped),
 			typesDeclaredEscaping: Set(world.typesDeclaredEscapingBeneathRoot(from: Int(declaration)).map { world.typeTable[Int($0)] }),
 			propertiesToDeclare: propertiesToDeclare ?? world.scope(of: declaration).propertiesToDeclare,
-			receivedOnlyByPublicMockCalls: [],
-			passedByPublicMockCalls: [],
+			receivedOnlyByPublicMockCalls: Set(receivedOnlyByCalls.map { world.propertyTable[Int($0)] }),
+			passedByPublicMockCalls: Set(passedByCalls.map { world.propertyTable[Int($0)] }),
 			passedByPublicMockCallLabelsReadInsideSendableFunctions: [],
 			mockBuilders: nil,
 		)
