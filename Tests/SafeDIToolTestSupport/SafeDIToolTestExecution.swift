@@ -745,13 +745,6 @@ func generateUnderTestObservers(
 			try await generate()
 		}
 	}
-	// Every mock root’s `Sendable` configurations from its world’s fold must equal the walk of its generator tree’s
-	// (`TypeFactsSendableConfigurationsChecks`).
-	observers.append { generate in
-		try await TypeFactsSendableConfigurationsChecks.comparing(handingOn: TypeFactsSendableConfigurationsObservation.comparesWalk) {
-			try await generate()
-		}
-	}
 	if sweepsMockTreeNames {
 		// Where a sweep names a report, each mock root's tree names beside its world's (`MockTreeNamesChecks`).
 		observers.append { generate in

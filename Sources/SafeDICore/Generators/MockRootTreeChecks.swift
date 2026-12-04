@@ -293,6 +293,9 @@ struct MockRootWorldAnswers: Sendable {
 	/// The world, kept only where a test compares the fill findings it answers with the tree's
 	/// (`FillFindingsObservation`); `nil` otherwise.
 	let worldComparedForFillFindings: TypeFactsGraph?
+	/// The `@Sendable` captures the fold over the world finds (`WorldCaptureFold`), kept only where a test compares them
+	/// with the tree's (`WorldCaptureObservation`); `nil` otherwise.
+	let foldedCapturesComparedWithTree: [ScopeGenerator.NonSendableWrapperCapture]?
 }
 
 /// What the tree checks of a mock root found in its generator tree beside what its scopes said needed the tree

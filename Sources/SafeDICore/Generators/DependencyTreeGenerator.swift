@@ -510,6 +510,7 @@ public actor DependencyTreeGenerator {
 		}
 		// Before the check that throws, so a test compares the two walks of every root, those that capture included.
 		await observePlanCaptures(of: roots)
+		await observeWorldCaptures(of: roots, typeFacts: typeFacts)
 		try await validateSendableBuildersCaptureNoNonSendableWrapper(
 			inTreesRootedAt: roots.compactMap(\.tree),
 			planCaptures: roots.flatMap { root -> [ScopeGenerator.NonSendableWrapperCapture] in

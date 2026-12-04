@@ -1804,7 +1804,7 @@ struct NodeRecords: Sendable {
 		}
 		// A member reached from a `@Sendable` function and from one that is not is one function, `@Sendable` once any call
 		// builds it inside one, as today's tree writes one body of it and folds `@Sendable` over that body's calls
-		// (`WrittenVariantPlan.sendableFamily(of:callsByBody:)`). Today's tree writes a cycle twice only where two builders
+		// (`VariantBodies.isSendable(_:)`). Today's tree writes a cycle twice only where two builders
 		// of a member's type, neither beneath the other, are built in different families: a call beneath each closes the
 		// cycle on the nearest builder of the type above it, so each family's bodies call their own builder's function,
 		// where the plan's shared variant closes on one (`twoWaysFamiliesSplitApart()`). Such a world keeps its tree. A mock's
@@ -1848,7 +1848,7 @@ struct NodeRecords: Sendable {
 				guard !parameters.contains(where: { labelsMadeAgain.contains($0.label) }) else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
 				// A member reached from a `@Sendable` function and from one that is not is one function, `@Sendable` once any call
 				// builds it inside one, as the facts fold it over every call (`TypeFactsGraph.sendableMarks(of:graph:edgeOpens:oneFunctionGroups:initiallyMarked:)`)
-				// and today's tree's plan marks its body (`WrittenVariantPlan.sendableFamily(of:callsByBody:)`).
+				// and today's tree's plan marks its body (`VariantBodies.isSendable(_:)`).
 				return CycleVariantRecord(record: built, isInSendableFamily: try ownSendableMark(of: variant), parameters: parameters)
 			}
 		}

@@ -514,6 +514,16 @@ extension DependencyTreeGenerator {
 		func mockRootsNeedingTree(for check: MockRootTreeCheck) -> [(instantiable: Instantiable, scopeGenerator: ScopeGenerator)] {
 			mockRoots.filter { treeChecksByMockedType[$0.instantiable.concreteInstantiable]?.needsTree(check) ?? true }
 		}
+		if let observer = WorldCaptureObservation.observer {
+			for (instantiable, mockRoot) in mockRoots {
+				guard let foldedCaptures = worldAnswersByMockedType[instantiable.concreteInstantiable]?.foldedCapturesComparedWithTree else {
+					observer("NO WORLD mock of " + instantiable.concreteInstantiable.asSource, [], [])
+					continue
+				}
+				let lines = await WorldCaptureObservation.lines(todaysCaptures: mockRoot.nonSendableWrapperCaptures(ofTreeRootedAt: instantiable), foldedCaptures: foldedCaptures)
+				observer("mock of " + instantiable.concreteInstantiable.asSource, lines.todays, lines.folded)
+			}
+		}
 		if let observer = MockRootTreeChecksObservation.comparesTree {
 			await Self.compareTreeChecks(of: mockRoots, treeChecksByMockedType: treeChecksByMockedType, worldAnswersByMockedType: worldAnswersByMockedType, handingTo: observer.function)
 		}
@@ -586,8 +596,8 @@ extension DependencyTreeGenerator {
 			}
 		}
 		let sendableConfigurationTypeNamesOfUnbuiltRoots = sendableConfigurationTypeNames
-		for (instantiable, mockRoot) in mockRoots {
-			sendableConfigurationTypeNames.formUnion(treeFactsByMockedType[instantiable.concreteInstantiable]?.sendableConfigurationTypeNames(of: instantiable, tree: mockRoot) ?? [])
+		for (instantiable, _) in mockRoots {
+			sendableConfigurationTypeNames.formUnion(treeFactsByMockedType[instantiable.concreteInstantiable]?.sendableConfigurationTypeNames ?? [])
 		}
 		sendableConfigurationTypeNames = Self.sendableConfigurationTypeNames(sendableConfigurationTypeNames, closedOverConfigurationsNestedIn: typeDescriptionToScopeMap, cycleEdges: cycleEdges)
 		// Where a test compares the roots' names with those read from facts, the oracle of the module's names from facts: the
@@ -1877,7 +1887,7 @@ extension DependencyTreeGenerator {
 			for case let .instantiated(childProperty, childScope, _) in scope.propertiesToGenerate {
 				let child = childScope.instantiable.concreteInstantiable.asSource
 				// Only a type with a configuration struct is a field of the struct above it: one with a child of its own,
-				// a cycle-closing one included, or default-valued construction parameters (`sendableConfigurationTypeNames(ofMockRootOf:)`).
+				// a cycle-closing one included, or default-valued construction parameters (`TypeFactsSendableConfigurations`).
 				let hasConfigurationStruct = childScope.propertiesToGenerate.contains(where: {
 					if case .instantiated = $0 {
 						true

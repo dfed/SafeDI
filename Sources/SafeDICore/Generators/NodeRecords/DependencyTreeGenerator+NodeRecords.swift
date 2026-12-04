@@ -710,6 +710,9 @@ extension DependencyTreeGenerator {
 			if FillFindingsObservation.boundObserver != nil, root.scopeGenerator != nil, root.ownSeamRoot == nil {
 				typeFacts.readIfHeld(rootedAt: rootScope, forMockGeneration: false, by: .fillFindings)
 			}
+			if WorldCaptureObservation.observer != nil, root.scopeGenerator != nil, root.ownSeamRoot == nil {
+				typeFacts.read(rootedAt: rootScope, forMockGeneration: false, by: .sendableCaptures)
+			}
 		}
 	}
 

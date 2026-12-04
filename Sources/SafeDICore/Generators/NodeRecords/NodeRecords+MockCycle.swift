@@ -314,7 +314,7 @@ extension NodeRecords {
 	/// function built beneath one that takes the places is then handed a field of a configuration handed with them
 	/// (`mockOverridesStayOutsideSendableFunctions(of:in:)`). That field is of the `Sendable` form too: a type whose
 	/// configuration takes that form is built inside a `@Sendable` function somewhere in a mock's tree, and so is every
-	/// type it configures beneath it there (`ScopeGenerator.sendableConfigurationTypeNames(ofMockRootOf:)`), so only the
+	/// type it configures beneath it there (`TypeFactsSendableConfigurations`), so only the
 	/// types handed the places are listed.
 	///
 	/// Where only some groups of the functions that take the places build a value an actor is sent, only those groups take

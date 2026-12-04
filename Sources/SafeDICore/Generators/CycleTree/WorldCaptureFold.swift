@@ -1,0 +1,720 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+/// The `@Sendable` captures of a root's world (`ScopeGenerator.NonSendableWrapperCapture`): each read, inside a
+/// `@Sendable` function, of a wrapper that is not `Sendable` declared outside that function, found by one fold over the
+/// world's variants and the calls between them, with no walk per path, as `PlanCaptureFold` finds a plan's.
+///
+/// Each variant is a body one level deep: its type's receives are its reads from above, and each call hands its callee,
+/// for each label the callee reads, the declaration the caller binds or what answers the caller itself
+/// (`TypeFactsWorld.sources(ofCall:of:)`). The fold walks the states (variant, label, the scope that declares the label,
+/// the outermost `@Sendable` function beneath that scope), each once, from the calls that bind a label a wrapper may
+/// answer, on through each call that hands the label on. A read of the label in a state with such a function is a
+/// capture of the declaration the scope makes that provides the read's form.
+///
+/// What is reported is one capture per receive, wrapper and capturing function (`PlanCaptureFold.Projection`), each with
+/// the chain of the first walk that meets it: the walk is depth first, each variant's reads before its calls, its calls
+/// in the order its type builds them.
+///
+/// Memory: the states visited, and the declarations of each declaring scope looked up, while the fold runs.
+enum WorldCaptureFold {
+	/// A `@Sendable` function that encloses a read: the property it builds and the type that declares that property, and,
+	/// for a seam's `@Sendable` deferred parameter, the seam.
+	private struct Builder: Hashable {
+		let property: Property
+		let declaringType: TypeDescription
+		var seamType: TypeDescription?
+		var fillSeamType: TypeDescription?
+		var fillIsPassedOn = false
+	}
+
+	/// What answers a label for a state: the scope that declares it, and the functions around the read that it is outside.
+	private struct Context: Hashable {
+		let label: String
+		/// The declaration whose scope declares the label, or `aboveRoot` where what the root is handed answers it.
+		let declaring: DeclarationID
+		/// The field a fill binds the label to, which answers it in place of `declaring`'s declarations.
+		let field: PlanCaptureFold.Declaration?
+		/// The outermost `@Sendable` function beneath the declaring scope and around the state's body.
+		let builder: Builder?
+		/// The outermost `@Sendable` function around the state's body, which a mock's read of a form no declaration of the
+		/// label provides is captured by; `nil` outside a mock world.
+		let outermost: Builder?
+		/// Whether a receive only if available of the label is passed `nil` here: the declaration is still being built
+		/// around the body, or bound after it.
+		let isPassedNilOnlyIfAvailable: Bool
+		/// Whether the body is inside a fill's function: a fill of a call inside it is declared where the outermost fill is.
+		var isInsideFill = false
+		/// Inside a fill, `builder` as it was where the outermost fill is declared, which a fill of a call inside it is built in.
+		var builderOutsideFills: Builder?
+		/// For a fill's field, the declarations of its label on every other route to the place's case that other types
+		/// make: one fill fills the case for every route, and each capture names the declaration it reads.
+		var routeWrappers = [PlanCaptureFold.Declaration]()
+	}
+
+	private enum Item {
+		/// `outerFillCaller`: inside a fill, the state whose body calls the outermost fill.
+		case state(State, parent: Int?, segment: [TypeDescription], outerFillCaller: Int? = nil)
+		case report(ScopeGenerator.NonSendableWrapperCapture, stateIndex: Int)
+	}
+
+	/// What a call of `edgeIndex` of `variant` builds inside: where it fills a hole, the hole and whether the fill's own
+	/// function is `@Sendable`.
+	private struct CallFunctions {
+		/// The outermost `@Sendable` function the call opens, if any.
+		let outermost: Builder?
+		/// The `@Sendable` function inside the fill's own, in which it builds its property, if any.
+		let builtInside: Builder?
+		let hole: SeamSignature.Hole?
+		/// The labels of the fields the fill binds.
+		let fieldLabels: Set<String>
+	}
+
+	private struct State: Hashable {
+		let variant: VariantID
+		let context: Context?
+		/// In a mock world, the outermost `@Sendable` function around a body walked with no label.
+		let outermost: Builder?
+		/// Whether a body walked with no label is inside a fill's function.
+		var isInsideFill = false
+	}
+
+	/// The answer of a read that what the root is handed answers.
+	private static let aboveRoot: DeclarationID = -2
+
+	/// - Parameters:
+	///   - world: A root's world.
+	///   - rootDeclarations: What the root is handed, by label: a seam's own root's parameters, a public mock's wrapper
+	///     parameters. Declared outside every function.
+	///   - mockBoundProperties: In a mock root's world, what `mock()` binds for the receives nothing in the tree declares,
+	///     each in the form it binds; `nil` in every other world. A receive of another form of such a label, which a
+	///     required receive pins, is passed `nil`.
+	///   - mockReceivesPinned: In a mock root's world, by label and then by the concrete type that declares each, the
+	///     receives only if available a required receive pins, which the mock passes `nil` wherever their type is built
+	///     (`MockReceivesPassedNil.pinnedWhereverBuilt`).
+	static func captures(
+		in world: some NodeRecordWholeWorld,
+		rootDeclarations: [String: [PlanCaptureFold.Declaration]],
+		mockBoundProperties: Set<Property>?,
+		mockReceivesPinned: [String: [TypeDescription: Set<Property>]] = [:],
+	) -> [ScopeGenerator.NonSendableWrapperCapture] {
+		let isMockWorld = mockBoundProperties != nil
+		let mockBoundLabels = mockBoundProperties.map { Set($0.map(\.label)) }
+		let mockBoundForms = Set((mockBoundProperties ?? []).map(\.asUnwrappedProperty))
+		// The labels a wrapper that is not `Sendable` can answer: those any scope declares as one, or, in a mock world,
+		// any type receives as one, which `mock()` may bind.
+		var wrapperLabels = Set(rootDeclarations.filter { $0.value.contains { $0.property.propertyType.isNonSendableWrapper } }.keys)
+		for declaration in 0..<Int32(world.declarationCount) {
+			let scope = world.scope(of: declaration)
+			for dependency in scope.instantiable.dependencies where dependency.property.propertyType.isNonSendableWrapper {
+				if !dependency.source.isReceived || isMockWorld {
+					wrapperLabels.insert(dependency.property.label)
+				}
+			}
+			for edge in world.edgeFacts(from: declaration) {
+				if let property = world.property(of: edge.child), property.propertyType.isNonSendableWrapper {
+					wrapperLabels.insert(property.label)
+				}
+			}
+			for case let .fill(hole, _, _) in scope.holeArguments {
+				for field in hole.fields where field.property.propertyType.isNonSendableWrapper {
+					wrapperLabels.insert(field.property.label)
+				}
+			}
+		}
+		guard !wrapperLabels.isEmpty else { return [] }
+
+		var declarationsByDeclaration = [DeclarationID: [String: [PlanCaptureFold.Declaration]]]()
+		func declarations(ofLabel label: String, declaredBy declaration: DeclarationID) -> [PlanCaptureFold.Declaration] {
+			guard declaration >= 0 else { return rootDeclarations[label] ?? [] }
+			if let declarations = declarationsByDeclaration[declaration] {
+				return declarations[label] ?? []
+			}
+			let declarations = declarationsByLabel(madeBy: declaration, in: world)
+			declarationsByDeclaration[declaration] = declarations
+			return declarations[label] ?? []
+		}
+
+		func type(of declaration: DeclarationID) -> TypeDescription {
+			world.scope(of: declaration).instantiable.concreteInstantiable
+		}
+
+		// Each fill by the position of its edge among the world's edges.
+		var fillByEdge = [Int32: TypeFactsFill]()
+		var fillIndexByEdge = [Int32: Int]()
+		for index in 0..<world.fillCount {
+			let fill = world.fill(index)
+			fillByEdge[fill.edge] = fill
+			fillIndexByEdge[fill.edge] = index
+		}
+
+		// The calls that close a cycle on a body being built above them, in a walk of the variants from the root in the
+		// order each body builds its calls: such a call builds nothing, and hands the function only its parameters.
+		var closingCalls = Set<Int64>()
+		// The variant whose builder function each closing call calls.
+		var closedOnVariantByCall = [Int64: VariantID]()
+		func callKey(_ variant: VariantID, _ edgeIndex: Int) -> Int64 {
+			Int64(variant) << 32 | Int64(edgeIndex)
+		}
+		if (0..<Int32(world.declarationCount)).contains(where: world.isOnCycle) {
+			// The variant on the walk's stack of each cycle identity (the property and the concrete type built): a call of one
+			// being built calls its function, as today's tree closes the cycle on that place, whichever variant it reaches.
+			var variantOnStack = [CycleID: VariantID]()
+			var isVisited = [Bool](repeating: false, count: world.variantCount)
+			var walk: [(variant: VariantID, next: Int, order: [Int])] = []
+			func enter(_ variant: VariantID) {
+				isVisited[Int(variant)] = true
+				variantOnStack[world.cycle(of: world.declaration(of: variant))] = variant
+				let order = world.edgeFacts(from: world.declaration(of: variant)).enumerated().sorted { $0.element.buildPosition < $1.element.buildPosition }.map(\.offset)
+				walk.append((variant, 0, order))
+			}
+			enter(world.rootVariant)
+			while let top = walk.last {
+				guard top.next < top.order.count else {
+					variantOnStack[world.cycle(of: world.declaration(of: top.variant))] = nil
+					walk.removeLast()
+					continue
+				}
+				walk[walk.count - 1].next += 1
+				let edgeIndex = top.order[top.next]
+				let calls = world.calls(of: top.variant)
+				let callee = calls[calls.startIndex + edgeIndex]
+				if let closedOn = variantOnStack[world.cycle(of: world.declaration(of: callee))] {
+					closingCalls.insert(callKey(top.variant, edgeIndex))
+					closedOnVariantByCall[callKey(top.variant, edgeIndex)] = closedOn
+				} else if !isVisited[Int(callee)] {
+					enter(callee)
+				}
+			}
+		}
+		func functions(ofCall edgeIndex: Int, of variant: VariantID) -> CallFunctions {
+			let declaration = world.declaration(of: variant)
+			let edgeFacts = world.edgeFacts(from: declaration)
+			let edge = edgeFacts[edgeFacts.startIndex + edgeIndex]
+			let calls = world.calls(of: variant)
+			// The builder function a lazy cycle closes on is `@Sendable` where a call of it is made in a `@Sendable` function,
+			// though no `Sendable` wrapper opens it; any other body built in such a function opens nothing of its own.
+			let callee = calls[calls.startIndex + edgeIndex]
+			let opens = edge.opens.isSendable || world.isMadeSendableByClosingCall(callee)
+			guard let property = world.property(of: edge.child) else { return CallFunctions(outermost: nil, builtInside: nil, hole: nil, fieldLabels: []) }
+			let edges = world.edges(from: declaration)
+			if edge.isFill, let fill = fillByEdge[Int32(edges.startIndex + edgeIndex)] {
+				// A fill is declared where the seam is called, and builds the hole's property inside its own function.
+				let childScope = world.scope(of: edge.child)
+				let hole = world.scope(of: declaration).holeArguments.lazy.compactMap { argument -> SeamSignature.Hole? in
+					guard case let .fill(hole, scope, _) = argument, hole.property == property, scope.identity === childScope.identity else { return nil }
+					return hole
+				}.first
+				if let hole {
+					// The edge's function is the fill's own; the property it builds opens one of its own only where it is a
+					// `Sendable` wrapper's, or the function a cycle marks `@Sendable` closes on it.
+					let builtOpens = property.propertyType.isSendable || world.isMadeSendableByClosingCall(callee)
+					let builtInside = builtOpens ? Builder(property: property, declaringType: hole.ownerType) : nil
+					let fillBuilder = fill.buildsInSendableFunction ? Builder(property: hole.property, declaringType: hole.ownerType, fillSeamType: hole.scopeSeamType, fillIsPassedOn: hole.enumPlace?.isBuiltBySendableBuilder != true) : nil
+					let fieldLabels = Set(world.fields(ofFill: Int(fillIndexByEdge[fill.edge] ?? 0)).map { world.text(ofLabel: WorldLabelID($0.label)) })
+					return CallFunctions(outermost: fillBuilder ?? builtInside, builtInside: builtInside, hole: hole, fieldLabels: fieldLabels)
+				}
+			}
+			let builder = opens ? Builder(property: property, declaringType: type(of: declaration)) : nil
+			return CallFunctions(outermost: builder, builtInside: builder, hole: nil, fieldLabels: [])
+		}
+
+		/// The receives of `variant`'s type of `label`, each with whether it is only if available and where it is declared.
+		func receives(ofLabel label: String, in variant: VariantID) -> [(property: Property, isOnlyIfAvailable: Bool, declarationLocation: Dependency.DeclarationLocation?)] {
+			let declaration = world.declaration(of: variant)
+			let scope = world.scope(of: declaration)
+			switch world.kind(of: declaration) {
+			case .alias:
+				// An alias is bound in its parent's body, whose scope it holds, where it reads its fulfilling property.
+				guard let aliasProperty = world.property(of: declaration),
+				      let aliasDependency = scope.instantiable.dependencies.first(where: { $0.property == aliasProperty }),
+				      case let .aliased(fulfillingProperty, _, onlyIfAvailable) = aliasDependency.source,
+				      fulfillingProperty.label == label
+				else { return [] }
+				return [(fulfillingProperty, onlyIfAvailable, aliasDependency.declarationLocation)]
+			case .hole:
+				return []
+			case .constant, .instantiator, .erasedInstantiator, .lazy, .sendableInstantiator, .sendableErasedInstantiator, .sendableLazy:
+				return scope.instantiable.dependencies.compactMap { dependency in
+					guard case let .received(onlyIfAvailable) = dependency.source, dependency.property.label == label else { return nil }
+					return (dependency.property, onlyIfAvailable, dependency.declarationLocation)
+				}
+			}
+		}
+
+		/// The function a call of a seam's generated initializer by `variant` takes `label` in, where the seam defers it
+		/// `@Sendable`.
+		func seamDeferralBuilder(ofLabel label: String, in variant: VariantID) -> Builder? {
+			let declaration = world.declaration(of: variant)
+			guard let seamCall = world.scope(of: declaration).seamCall,
+			      seamCall.parameters.contains(where: { $0.property.label == label && $0.deferral == .deferred(isSendable: true) }),
+			      let property = world.property(of: declaration)
+			else { return nil }
+			return Builder(property: property, declaringType: type(of: declaration), seamType: type(of: declaration))
+		}
+
+		// The parameters each function a lazy cycle closes on takes, by label.
+		let cycleParameters = world.cycleFacts.map { world.placeCycleParameters(in: $0) }
+		func parameter(ofLabel label: String, of variant: VariantID) -> TypeFactsVariantCycleParameters.Parameter? {
+			cycleParameters?.parameters(of: variant).first { $0.parameter.property.label == label }
+		}
+		var parameterContextsMade = Set<String>()
+
+		/// Whether `source` hands the callee what answers the caller: a pass-through, or a member of a loop of builders the
+		/// caller rebinds at the top of its builder function, which reads the declaration the caller reads.
+		func isHandedOn(_ source: AnswerSource) -> Bool {
+			switch source.kind {
+			case .passedThrough:
+				true
+			case .bound:
+				world.answer(source.answer).form == .madeAgain
+			case .none:
+				false
+			}
+		}
+
+		var visited = Set<State>()
+		var outerFillCallerByState = [Int?]()
+		var parentByState = [Int?]()
+		var segmentByState = [[TypeDescription]]()
+		func chain(toState index: Int) -> [TypeDescription] {
+			var segments = [[TypeDescription]]()
+			var current: Int? = index
+			while let state = current {
+				segments.append(segmentByState[state])
+				current = parentByState[state]
+			}
+			return segments.reversed().flatMap(\.self)
+		}
+		var captureByProjection = [PlanCaptureFold.Projection: ScopeGenerator.NonSendableWrapperCapture]()
+		var projections = [PlanCaptureFold.Projection]()
+
+		func segmentOfVariant(_ variant: VariantID) -> [TypeDescription] {
+			switch world.kind(of: world.declaration(of: variant)) {
+			case .alias, .hole:
+				[]
+			case .constant, .instantiator, .erasedInstantiator, .lazy, .sendableInstantiator, .sendableErasedInstantiator, .sendableLazy:
+				[type(of: world.declaration(of: variant))]
+			}
+		}
+
+		let rootReads = world.reads(of: world.rootDeclaration)
+		var rootItems = [Item]()
+		rootItems.append(.state(State(variant: world.rootVariant, context: nil, outermost: nil), parent: nil, segment: segmentOfVariant(world.rootVariant)))
+		var rootLabels = Set<String>()
+		for readID in rootReads {
+			let read = world.read(readID)
+			guard read.channel.asksAboutLabel else { continue }
+			let label = world.text(ofLabel: read.label)
+			guard wrapperLabels.contains(label), rootLabels.insert(label).inserted else { continue }
+			let isBound = rootDeclarations[label] != nil || mockBoundLabels?.contains(label) == true
+			rootItems.append(.state(State(variant: world.rootVariant, context: Context(label: label, declaring: aboveRoot, field: nil, builder: nil, outermost: nil, isPassedNilOnlyIfAvailable: !isBound), outermost: nil), parent: nil, segment: segmentOfVariant(world.rootVariant)))
+		}
+		var stack = Array(rootItems.reversed())
+		while let item = stack.popLast() {
+			switch item {
+			case let .report(capture, stateIndex):
+				let projection = PlanCaptureFold.Projection(capture)
+				guard captureByProjection[projection] == nil else { continue }
+				captureByProjection[projection] = capture.withChain(chain(toState: stateIndex) + capture.chain)
+				projections.append(projection)
+			case let .state(state, parent, segment, outerFillCaller):
+				guard visited.insert(state).inserted else { continue }
+				let stateIndex = parentByState.count
+				parentByState.append(parent)
+				segmentByState.append(segment)
+				outerFillCallerByState.append(outerFillCaller)
+				let isInsideFill = state.context?.isInsideFill ?? state.isInsideFill
+				/// The state a call of `functions` from this body descends from, and the outermost fill's caller beneath it: a
+				/// fill of a call inside a fill is declared where the outermost fill is, so its chain goes from there.
+				func descent(through functions: CallFunctions) -> (parent: Int?, outerFillCaller: Int?) {
+					guard functions.hole != nil else { return (stateIndex, outerFillCaller) }
+					return isInsideFill ? (outerFillCaller, outerFillCaller) : (stateIndex, stateIndex)
+				}
+				/// Where `callee`, called at `edgeIndex`, takes `label` as a parameter of the function a lazy cycle closes on: the
+				/// capture the call makes reading it among `declarations`, inside `builder`, and the body's own reads of the
+				/// parameter, declared inside the function, which the first call met makes.
+				func passParameter(_ cycleParameter: TypeFactsVariantCycleParameters.Parameter, ofLabel label: String, to callee: VariantID, at edgeIndex: Int, declaredBy declaring: DeclarationID, declarations: [PlanCaptureFold.Declaration], isPassedNil: Bool, builder: Builder?, functions: CallFunctions) {
+					let parameterProperty = cycleParameter.parameter.property
+					let unwrappedParameter = parameterProperty.asUnwrappedProperty
+					if let builder, let declaration = declarations.first(where: { $0.provides(unwrappedParameter) && !$0.property.propertyType.isNonSendableWrapper }) ?? declarations.first(where: { $0.provides(unwrappedParameter) }), declaration.property.propertyType.isNonSendableWrapper {
+						let calleeType = type(of: world.declaration(of: callee))
+						items.append(.report(ScopeGenerator.NonSendableWrapperCapture(
+							receivedProperty: parameterProperty,
+							declarationLocation: cycleParameter.receiver.declarationLocation,
+							chain: cycleParameter.receiver.type == calleeType ? [calleeType] : [calleeType, cycleParameter.receiver.type],
+							sendableBuilder: builder.property,
+							sendableBuilderDeclaringType: builder.declaringType,
+							capturingSeamType: builder.seamType,
+							capturingFillSeamType: builder.fillSeamType,
+							capturingFillIsPassedOn: builder.fillIsPassedOn,
+							wrapperProperty: declaration.property,
+							wrapperDeclaringType: declaration.declaringType,
+							wrapperDeclarationLocation: declaration.declarationLocation,
+						), stateIndex: stateIndex))
+					}
+					// A call that closes the cycle only passes the argument: the body is the one the call that enters the function
+					// builds, which reads the parameter as that call passes it.
+					guard !closingCalls.contains(callKey(state.variant, edgeIndex)), parameterContextsMade.insert("\(callee) \(label)").inserted else { return }
+					// The body reads the parameter as the first call met passes it: the declaration it passes, or, where it passes
+					// `nil`, the function's own parameter, which no scope of the tree declares.
+					let passed = isPassedNil ? nil : declarations.first { $0.property.asUnwrappedProperty == unwrappedParameter }
+					let field = PlanCaptureFold.Declaration(
+						property: passed?.property ?? parameterProperty,
+						instanceProperty: parameterProperty.asLazilyInstantiatedInstancePropertyOfDeclaredBinding,
+						declaringType: passed?.declaringType,
+						declarationLocation: passed?.declarationLocation,
+					)
+					items.append(.state(State(variant: callee, context: Context(
+						label: label,
+						declaring: declaring,
+						field: field,
+						builder: nil,
+						outermost: nil,
+						isPassedNilOnlyIfAvailable: false,
+					), outermost: nil), parent: descent(through: functions).parent, segment: segmentOfVariant(callee), outerFillCaller: descent(through: functions).outerFillCaller))
+				}
+				let variant = state.variant
+				let declaration = world.declaration(of: variant)
+				var items = [Item]()
+				let calls = world.calls(of: variant)
+				let edgeOrder = world.edgeFacts(from: declaration).enumerated().sorted { $0.element.buildPosition < $1.element.buildPosition }.map(\.offset)
+				if var context = state.context {
+					// A member of a loop of builders the body rebinds at the top of its function is given, never still being built.
+					if context.isPassedNilOnlyIfAvailable, world.hasLoopOfBuilders, world.madeAgainProperties(of: variant).contains(where: { $0.label == context.label }) {
+						context = Context(label: context.label, declaring: context.declaring, field: context.field, builder: context.builder, outermost: context.outermost, isPassedNilOnlyIfAvailable: false, isInsideFill: context.isInsideFill, builderOutsideFills: context.builderOutsideFills, routeWrappers: context.routeWrappers)
+					}
+					// The body's own receives of the label.
+					for receive in receives(ofLabel: context.label, in: variant) where mockReceivesPinned[context.label]?[type(of: declaration)]?.contains(receive.property) != true {
+						guard let builder = context.builder ?? seamDeferralBuilder(ofLabel: context.label, in: variant) else { continue }
+						let unwrappedReceive = receive.property.asUnwrappedProperty
+						let declarations = context.field.map { [$0] } ?? declarations(ofLabel: context.label, declaredBy: context.declaring)
+						let wrapper: PlanCaptureFold.Declaration
+						let capturingBuilder: Builder
+						if let declaration = declarations.first(where: { $0.provides(unwrappedReceive) && !$0.property.propertyType.isNonSendableWrapper }) ?? declarations.first(where: { $0.provides(unwrappedReceive) }) {
+							// A receive only if available that the call passes `nil` reads nothing.
+							guard declaration.property.propertyType.isNonSendableWrapper, !receive.isOnlyIfAvailable || !context.isPassedNilOnlyIfAvailable else { continue }
+							wrapper = declaration
+							capturingBuilder = builder
+						} else if mockBoundForms.contains(unwrappedReceive), receive.property.propertyType.isNonSendableWrapper {
+							// No declaration provides the receive's form: `mock()` binds it at the root, also where the declaration of
+							// its label above passes `nil` for that form.
+							wrapper = PlanCaptureFold.Declaration(property: receive.property, instanceProperty: nil, declaringType: nil, declarationLocation: nil)
+							capturingBuilder = context.outermost ?? builder
+						} else {
+							continue
+						}
+						let capture = ScopeGenerator.NonSendableWrapperCapture(
+							receivedProperty: receive.property,
+							declarationLocation: receive.declarationLocation,
+							chain: [],
+							sendableBuilder: capturingBuilder.property,
+							sendableBuilderDeclaringType: capturingBuilder.declaringType,
+							capturingSeamType: capturingBuilder.seamType,
+							capturingFillSeamType: capturingBuilder.fillSeamType,
+							capturingFillIsPassedOn: capturingBuilder.fillIsPassedOn,
+							wrapperProperty: wrapper.property,
+							wrapperDeclaringType: wrapper.declaringType,
+							wrapperDeclarationLocation: wrapper.declarationLocation,
+						)
+						items.append(.report(capture, stateIndex: stateIndex))
+						if wrapper == context.field {
+							for routeWrapper in context.routeWrappers {
+								if let declaringType = routeWrapper.declaringType {
+									items.append(.report(capture.readingWrapper(declaredBy: declaringType, at: routeWrapper.declarationLocation), stateIndex: stateIndex))
+								}
+							}
+						}
+					}
+					// Each call that hands the label on.
+					for edgeIndex in edgeOrder {
+						let callee = calls[calls.startIndex + edgeIndex]
+						let calleeReads = world.reads(of: world.declaration(of: callee))
+						let handingSources = zip(world.sources(ofCall: edgeIndex, of: variant), calleeReads).filter { source, readID in
+							let read = world.read(readID)
+							return isHandedOn(source) && read.channel.asksAboutLabel && world.text(ofLabel: read.label) == context.label
+						}.map(\.0)
+						guard !handingSources.isEmpty else { continue }
+						// A member of a loop of builders the caller makes again is given, never still being built.
+						let isMadeAgain = handingSources.contains { $0.kind == .bound }
+						let functions = functions(ofCall: edgeIndex, of: variant)
+						// A fill's field hides the caller's declaration of its label.
+						guard !functions.fieldLabels.contains(context.label) else { continue }
+						if let cycleParameter = parameter(ofLabel: context.label, of: closedOnVariantByCall[callKey(variant, edgeIndex)] ?? callee) {
+							// The call evaluates the argument at its place, inside the callee's own `Sendable` wrapper's closure.
+							let argumentBuilder = context.builder ?? (world.property(of: world.declaration(of: callee))?.propertyType.isSendable == true ? functions.builtInside : nil)
+							passParameter(cycleParameter, ofLabel: context.label, to: callee, at: edgeIndex, declaredBy: context.declaring, declarations: context.field.map { [$0] } ?? declarations(ofLabel: context.label, declaredBy: context.declaring), isPassedNil: context.isPassedNilOnlyIfAvailable, builder: argumentBuilder, functions: functions)
+							continue
+						}
+						// A call that closes a cycle builds nothing: the body is read where its function is declared.
+						guard !closingCalls.contains(callKey(variant, edgeIndex)) else { continue }
+						let edgeBuilder = functions.outermost
+						// A fill of a call inside a fill is declared where the outermost fill is, outside the functions between.
+						let isFillCall = functions.hole != nil
+						let builderAround = isFillCall && context.isInsideFill ? context.builderOutsideFills : context.builder
+						let calleeBuilder = builderAround ?? edgeBuilder
+						items.append(.state(State(variant: callee, context: Context(
+							label: context.label,
+							declaring: context.declaring,
+							field: context.field,
+							builder: calleeBuilder,
+							outermost: isMockWorld ? context.outermost ?? edgeBuilder : nil,
+							isPassedNilOnlyIfAvailable: context.isPassedNilOnlyIfAvailable && !isMadeAgain,
+							isInsideFill: context.isInsideFill || isFillCall,
+							builderOutsideFills: context.isInsideFill ? context.builderOutsideFills : (isFillCall ? context.builder : calleeBuilder),
+							routeWrappers: context.routeWrappers,
+						), outermost: nil), parent: descent(through: functions).parent, segment: segmentOfVariant(callee), outerFillCaller: descent(through: functions).outerFillCaller))
+					}
+				} else {
+					for edgeIndex in edgeOrder {
+						let callee = calls[calls.startIndex + edgeIndex]
+						let calleeDeclaration = world.declaration(of: callee)
+						let functions = functions(ofCall: edgeIndex, of: variant)
+						let edgeBuilder = functions.outermost
+						let outermost = isMockWorld ? state.outermost ?? edgeBuilder : nil
+						let isFillCall = functions.hole != nil
+						let calleeIsInsideFill = state.isInsideFill || isFillCall
+						let isClosingCall = closingCalls.contains(callKey(variant, edgeIndex))
+						if !isClosingCall {
+							items.append(.state(State(variant: callee, context: nil, outermost: outermost, isInsideFill: calleeIsInsideFill), parent: descent(through: functions).parent, segment: segmentOfVariant(callee), outerFillCaller: descent(through: functions).outerFillCaller))
+						}
+						// Each label the call binds that a wrapper may answer, once.
+						var boundLabels = [String: (declaring: DeclarationID, isPassedNilOnlyIfAvailable: Bool)]()
+						for (source, readID) in zip(world.sources(ofCall: edgeIndex, of: variant), world.reads(of: calleeDeclaration)) where source.kind == .bound {
+							let read = world.read(readID)
+							guard read.channel.asksAboutLabel else { continue }
+							let label = world.text(ofLabel: read.label)
+							guard wrapperLabels.contains(label) else { continue }
+							if isHandedOn(source) {
+								// A member of a loop of builders the caller declares, which the member's function makes again: given.
+								guard !declarations(ofLabel: label, declaredBy: declaration).isEmpty else { continue }
+								if boundLabels[label] == nil {
+									// The function a lazy cycle closes on takes such a member as a parameter, which the caller, building it
+									// after the call, passes `nil`.
+									boundLabels[label] = (declaration, parameter(ofLabel: label, of: closedOnVariantByCall[callKey(variant, edgeIndex)] ?? callee) != nil)
+								}
+								continue
+							}
+							let isStillBeingBuilt = world.property(of: calleeDeclaration)?.label == label && source.payload == declaration
+							let answerForm = world.answer(source.answer).form
+							let isPassedNil = isStillBeingBuilt || answerForm == .none || answerForm == .beingBuilt
+							if let bound = boundLabels[label] {
+								boundLabels[label] = (bound.declaring, bound.isPassedNilOnlyIfAvailable || (read.channel == .optional && isPassedNil))
+							} else {
+								boundLabels[label] = (source.payload, isStillBeingBuilt || (read.channel == .optional && isPassedNil))
+							}
+						}
+						for (label, bound) in boundLabels.sorted(by: { $0.key < $1.key }) where !functions.fieldLabels.contains(label) {
+							if let cycleParameter = parameter(ofLabel: label, of: closedOnVariantByCall[callKey(variant, edgeIndex)] ?? callee) {
+								let argumentBuilder = world.property(of: calleeDeclaration)?.propertyType.isSendable == true ? functions.builtInside : nil
+								passParameter(cycleParameter, ofLabel: label, to: callee, at: edgeIndex, declaredBy: bound.declaring, declarations: declarations(ofLabel: label, declaredBy: bound.declaring), isPassedNil: bound.isPassedNilOnlyIfAvailable, builder: argumentBuilder, functions: functions)
+								continue
+							}
+							guard !isClosingCall else { continue }
+							items.append(.state(State(variant: callee, context: Context(
+								label: label,
+								declaring: bound.declaring,
+								field: nil,
+								builder: edgeBuilder,
+								outermost: outermost,
+								isPassedNilOnlyIfAvailable: bound.isPassedNilOnlyIfAvailable,
+								isInsideFill: calleeIsInsideFill,
+								builderOutsideFills: calleeIsInsideFill ? nil : edgeBuilder,
+							), outermost: nil), parent: descent(through: functions).parent, segment: segmentOfVariant(callee), outerFillCaller: descent(through: functions).outerFillCaller))
+						}
+						// Each label nothing in the tree binds for the call that `mock()` binds at the root, read outside every
+						// function between the root and the call: inside the outermost `@Sendable` one around the call.
+						if let mockBoundLabels, !isClosingCall {
+							var unboundLabels = Set<String>()
+							for (source, readID) in zip(world.sources(ofCall: edgeIndex, of: variant), world.reads(of: calleeDeclaration)) where source.kind == .none {
+								let read = world.read(readID)
+								guard read.channel.asksAboutLabel else { continue }
+								let label = world.text(ofLabel: read.label)
+								guard mockBoundLabels.contains(label), wrapperLabels.contains(label), boundLabels[label] == nil, !functions.fieldLabels.contains(label) else { continue }
+								unboundLabels.insert(label)
+							}
+							for label in unboundLabels.sorted() {
+								items.append(.state(State(variant: callee, context: Context(
+									label: label,
+									declaring: aboveRoot,
+									field: nil,
+									builder: outermost,
+									outermost: outermost,
+									isPassedNilOnlyIfAvailable: false,
+									isInsideFill: calleeIsInsideFill,
+									builderOutsideFills: calleeIsInsideFill ? nil : outermost,
+								), outermost: nil), parent: descent(through: functions).parent, segment: segmentOfVariant(callee), outerFillCaller: descent(through: functions).outerFillCaller))
+							}
+						}
+						// The fields a fill binds, declared inside its own function, outside the one it builds its property in.
+						if let hole = functions.hole {
+							let callerScope = world.scope(of: declaration)
+							let calledBuilders = callerScope.seamCall?.calledBuilders ?? callerScope.publicMockCall?.calledBuilders
+							let holding = calledBuilders.flatMap { calledBuilders in
+								calledBuilders.places.cases.isEmpty ? nil : calledBuilders.holdingCase(ofSite: hole.site, in: calledBuilders.placesQuery)
+							}
+							for field in hole.fields where functions.fieldLabels.contains(field.property.label) && field.property.propertyType.isNonSendableWrapper {
+								var routeWrappers = [PlanCaptureFold.Declaration]()
+								if let holding {
+									for answer in holding.query.answers(ofLabel: field.property.label, at: holding.caseIndex) {
+										guard case let .field(level, routeDeclaration) = answer else { continue }
+										let routeField = holding.query.places.declaration(level: level, declaration: routeDeclaration).field
+										guard routeField.property == field.property, routeField.declaringType != field.declaringType || routeField.declarationLocation != field.declarationLocation else { continue }
+										let routeWrapper = PlanCaptureFold.Declaration(property: routeField.property, instanceProperty: nil, declaringType: routeField.declaringType, declarationLocation: routeField.declarationLocation)
+										if !routeWrappers.contains(routeWrapper) {
+											routeWrappers.append(routeWrapper)
+										}
+									}
+								}
+								items.append(.state(State(variant: callee, context: Context(
+									label: field.property.label,
+									declaring: aboveRoot,
+									field: PlanCaptureFold.Declaration(property: field.property, instanceProperty: field.property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding, declaringType: field.declaringType, declarationLocation: field.declarationLocation),
+									builder: functions.builtInside,
+									outermost: outermost,
+									isPassedNilOnlyIfAvailable: false,
+									isInsideFill: true,
+									routeWrappers: routeWrappers,
+								), outermost: nil), parent: descent(through: functions).parent, segment: segmentOfVariant(callee), outerFillCaller: descent(through: functions).outerFillCaller))
+							}
+						}
+					}
+				}
+				stack.append(contentsOf: items.reversed())
+			}
+		}
+		return projections.compactMap { captureByProjection[$0] }
+	}
+
+	/// The declarations `declaration` makes for the scopes it builds, by label, each label's in the order the tree looks
+	/// a receive up among them: what its type forwards, what a mock root cannot build, its children in the order it
+	/// builds them. Each names the type that declares it where
+	/// that type's declaration of the property is not a receive.
+	private static func declarationsByLabel(madeBy declaration: DeclarationID, in world: some NodeRecordWholeWorld) -> [String: [PlanCaptureFold.Declaration]] {
+		let scope = world.scope(of: declaration)
+		let declaringType = scope.instantiable.concreteInstantiable
+		var declarationLocationByProperty = [Property: Dependency.DeclarationLocation?]()
+		for dependency in scope.instantiable.dependencies where !dependency.source.isReceived {
+			declarationLocationByProperty[dependency.property] = dependency.declarationLocation
+		}
+		var declarations = [String: [PlanCaptureFold.Declaration]]()
+		func append(_ property: Property, instanceProperty: Property?) {
+			let declarationLocation = declarationLocationByProperty[property]
+			declarations[property.label, default: []].append(PlanCaptureFold.Declaration(
+				property: property,
+				instanceProperty: instanceProperty,
+				declaringType: declarationLocation == nil ? nil : declaringType,
+				declarationLocation: declarationLocation ?? nil,
+			))
+		}
+		for dependency in scope.instantiable.dependencies.filter({ $0.source == .forwarded }) + scope.instantiatedDependenciesNotGenerated {
+			append(dependency.property, instanceProperty: dependency.lazilyInstantiatedInstanceProperty)
+		}
+		for edge in world.edgeFacts(from: declaration).sorted(by: { $0.buildPosition < $1.buildPosition }) {
+			guard let property = world.property(of: edge.child) else { continue }
+			let instanceProperty = switch world.kind(of: edge.child) {
+			case .alias:
+				property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding
+			case .constant, .instantiator, .erasedInstantiator, .lazy, .sendableInstantiator, .sendableErasedInstantiator, .sendableLazy, .hole:
+				property.asLazilyInstantiatedInstanceProperty
+			}
+			append(property, instanceProperty: instanceProperty)
+		}
+		return declarations
+	}
+}
+
+extension ScopeGenerator.NonSendableWrapperCapture {
+	/// This capture, with `chain` as its chain.
+	fileprivate func withChain(_ chain: [TypeDescription]) -> ScopeGenerator.NonSendableWrapperCapture {
+		ScopeGenerator.NonSendableWrapperCapture(
+			receivedProperty: receivedProperty,
+			declarationLocation: declarationLocation,
+			chain: chain,
+			sendableBuilder: sendableBuilder,
+			sendableBuilderDeclaringType: sendableBuilderDeclaringType,
+			capturingSeamType: capturingSeamType,
+			capturingFillSeamType: capturingFillSeamType,
+			capturingFillIsPassedOn: capturingFillIsPassedOn,
+			wrapperProperty: wrapperProperty,
+			wrapperDeclaringType: wrapperDeclaringType,
+			wrapperDeclarationLocation: wrapperDeclarationLocation,
+		)
+	}
+}
+
+/// Lets a test compare, for each root whose tree is built, the captures the walk of its tree finds
+/// (`ScopeGenerator.nonSendableWrapperCaptures(ofTreeRootedAt:)`) with those the fold over its world finds
+/// (`WorldCaptureFold`). Test only, until the fold replaces the walk.
+public enum WorldCaptureObservation {
+	/// Called once per such root with the root's type and each side's captures, one sorted line per receive, wrapper and
+	/// capturing function: the whole capture, chain included, where the walk finds one chain for it, and the projection
+	/// alone where it finds several.
+	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (_ root: String, _ todaysCaptures: [String], _ foldedCaptures: [String]) -> Void>?
+
+	/// The lines of `todaysCaptures` and of `foldedCaptures` the observer compares.
+	static func lines(todaysCaptures: [ScopeGenerator.NonSendableWrapperCapture], foldedCaptures: [ScopeGenerator.NonSendableWrapperCapture]) -> (todays: [String], folded: [String]) {
+		let todaysByProjection = Dictionary(grouping: Set(todaysCaptures), by: PlanCaptureFold.Projection.init)
+		func line(of capture: ScopeGenerator.NonSendableWrapperCapture) -> String {
+			let projection = PlanCaptureFold.Projection(capture)
+			func location(_ location: Dependency.DeclarationLocation?) -> String {
+				location.map { "\($0.filePath):\($0.position?.line ?? -1)" } ?? "-"
+			}
+			let projectionText = "receive \(capture.receivedProperty.asSource) at \(location(capture.declarationLocation)); builder \(capture.sendableBuilder.asSource) on \(capture.sendableBuilderDeclaringType.asSource) seam \(capture.capturingSeamType?.asSource ?? "-") fill \(capture.capturingFillSeamType?.asSource ?? "-") passedOn \(capture.capturingFillIsPassedOn); wrapper \(capture.wrapperProperty.asSource) on \(capture.wrapperDeclaringType?.asSource ?? "-") at \(location(capture.wrapperDeclarationLocation))"
+			return todaysByProjection[projection]?.count == 1 ? "\(projectionText); chain \(capture.chain.map(\.asSource).joined(separator: " > "))" : "\(projectionText) (several chains)"
+		}
+		return (Set(todaysCaptures.map(line)).sorted(), Set(foldedCaptures.map(line)).sorted())
+	}
+}
+
+extension ScopeGenerator.SeamRoot {
+	/// What a seam's own root is handed, by label, as the walk of its tree declares it
+	/// (`ScopeGenerator.nonSendableWrapperCaptures(ofTreeRootedAt:)`): each parameter, outside every function, a deferred
+	/// one as the `LazilyInstantiated` its body holds it in.
+	func captureDeclarations(of seam: Instantiable) -> [String: [PlanCaptureFold.Declaration]] {
+		let autoclosureCallByLabel = autoclosureCallByLabel(of: seam)
+		var declarationsByLabel = [String: [PlanCaptureFold.Declaration]]()
+		for parameter in signature.parameters {
+			let declaration = if case let .deferred(isSendable) = parameter.deferral, autoclosureCallByLabel[parameter.property.label] == nil {
+				PlanCaptureFold.Declaration(
+					property: Property(
+						label: parameter.property.label,
+						typeDescription: .simple(
+							name: isSendable ? Dependency.sendableLazilyInstantiatedType : Dependency.lazilyInstantiatedType,
+							generics: [parameter.property.typeDescription],
+						),
+					),
+					instanceProperty: parameter.property,
+					declaringType: nil,
+					declarationLocation: nil,
+				)
+			} else {
+				PlanCaptureFold.Declaration(
+					property: parameter.property,
+					instanceProperty: parameter.property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding,
+					declaringType: nil,
+					declarationLocation: nil,
+				)
+			}
+			declarationsByLabel[parameter.property.label, default: []].append(declaration)
+		}
+		return declarationsByLabel
+	}
+}

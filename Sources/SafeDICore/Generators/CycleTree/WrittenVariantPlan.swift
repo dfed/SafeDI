@@ -186,7 +186,7 @@ struct WrittenVariantPlan: TypeKeyVariantPlan {
 		labelsByBody = unplanned.labels
 		answersByBody = unplanned.answers
 		childIndicesByPath = zip(unplanned.generators, unplanned.calls).map { Self.childIndicesByPath(of: $0, toward: $1) }
-		sendableFamily = Self.sendableFamily(of: unplanned.generators, callsByBody: unplanned.calls)
+		sendableFamily = unplanned.sendableMarks
 	}
 
 	func record(ofBody body: Int) -> BuiltPlaceRecord? {
@@ -230,31 +230,5 @@ struct WrittenVariantPlan: TypeKeyVariantPlan {
 			}
 		}
 		return childIndicesByPath
-	}
-
-	/// Whether each body's function is `@Sendable`: where the body's own generator builds in a `@Sendable` function, or
-	/// some call of it is made inside one, at its call place or on the path to it, or in a body whose function is.
-	static func sendableFamily(of generators: [ScopeGenerator], callsByBody: [[VariantCall]]) -> [Bool] {
-		var sendableFamily = generators.map(\.buildsInSendableFunction)
-		// Each pass only turns bodies `@Sendable`, so the passes end within a pass per body.
-		var changed = true
-		while changed {
-			changed = false
-			for (body, calls) in callsByBody.enumerated() {
-				for call in calls where !sendableFamily[call.calledBody] {
-					var generator = generators[body]
-					var isInsideSendableFunction = sendableFamily[body]
-					for index in call.path {
-						generator = generator.propertiesToGenerate[index]
-						isInsideSendableFunction = isInsideSendableFunction || generator.buildsInSendableFunction
-					}
-					if isInsideSendableFunction {
-						sendableFamily[call.calledBody] = true
-						changed = true
-					}
-				}
-			}
-		}
-		return sendableFamily
 	}
 }

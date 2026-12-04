@@ -68,6 +68,39 @@ extension DependencyTreeGenerator {
 		}
 	}
 
+	/// Hands `WorldCaptureObservation` each root of `roots` whose tree is built, with what the `@Sendable` capture walk of
+	/// its tree finds and what the fold over its world finds. Does nothing where no test observes it.
+	func observeWorldCaptures(of roots: [RootScopeInfo], typeFacts: TypeFactsModuleSet) async {
+		guard let observer = WorldCaptureObservation.observer else { return }
+		for root in roots {
+			guard let tree = root.scopeGenerator else {
+				observer("NO TREE " + root.instantiable.concreteInstantiable.asSource, [], [])
+				continue
+			}
+			guard let rootScope = root.rootScope else {
+				observer("NO ROOT SCOPE " + root.instantiable.concreteInstantiable.asSource, [], [])
+				continue
+			}
+			let todaysCaptures = await tree.nonSendableWrapperCaptures(ofTreeRootedAt: root.instantiable)
+			let world: TypeFactsGraph
+			if root.ownSeamRoot == nil {
+				guard let view = await typeFacts.facts(of: rootScope, forMockGeneration: false, readBy: .sendableCaptures) else {
+					observer("NO WORLD " + root.instantiable.concreteInstantiable.asSource, [], [])
+					continue
+				}
+				world = view.world
+			} else {
+				// A seam's own root reads no world of the module's set, so its world is built here as node records build it.
+				world = GenerationWork.$observer.withValue(nil) { Self.ownSeamRootWorld(of: root, rootScope: rootScope) }
+			}
+			let foldedCaptures = GenerationWork.$observer.withValue(nil) {
+				WorldCaptureFold.captures(in: world, rootDeclarations: root.ownSeamRoot?.captureDeclarations(of: root.instantiable) ?? [:], mockBoundProperties: nil)
+			}
+			let lines = WorldCaptureObservation.lines(todaysCaptures: todaysCaptures, foldedCaptures: foldedCaptures)
+			observer(root.instantiable.concreteInstantiable.asSource, lines.todays, lines.folded)
+		}
+	}
+
 	/// Whether the module's types name both a wrapper that is not `Sendable` and a `Sendable` builder. Walking the trees
 	/// for a `@Sendable` builder function's captures costs a pass over every scope, so only such a module pays for it.
 	var namesNonSendableWrapperAndSendableBuilder: Bool {
