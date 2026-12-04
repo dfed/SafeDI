@@ -286,9 +286,9 @@ extension DependencyTreeGenerator {
 					// (`MockRootTreeChecks.keepsTreeWhateverWorldAnswers`). Either asks its world only for its labels.
 					let asksWorldOnlyForCycleLabels = promoted.scopeTreeChecks.asksWorldForFills || promoted.scopeTreeChecks.keepsTreeWhateverWorldAnswers
 					let worldAnswers = Self.worldAnswersCountingQuestions(of: promoted, boundProperties: promoted.allReceived, instancesReadThroughWrapperParameters: [], fold: &worldAnswersFold, leavesSendableCaptureToTree: asksWorldOnlyForCycleLabels,
-						// Such a root hands the fold none of its wrapper parameters, so its clearance of the `Sendable` question
-						// is compared where the root's tree is built, if it is.
-						comparesWithFold: !asksWorldOnlyForCycleLabels)
+					                                                      // Such a root hands the fold none of its wrapper parameters, so its clearance of the `Sendable` question
+					                                                      // is compared where the root's tree is built, if it is.
+					                                                      comparesWithFold: !asksWorldOnlyForCycleLabels)
 					// The labels the world's facts find no one parameter can pass are reported before anything else of the root,
 					// whatever it is made from.
 					if let unpassableCycleLabels = worldAnswers?.unpassableCycleLabels {

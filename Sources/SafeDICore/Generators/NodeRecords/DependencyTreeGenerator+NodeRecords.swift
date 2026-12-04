@@ -129,8 +129,8 @@ extension DependencyTreeGenerator {
 			laysOutCycle = !walk.readsValueOnlyIfAvailable
 		}
 		let unpassableCycleLabels = holdsCycle ? Self.unpassableCycleLabels(of: world()) : []
-		guard laysOut, laysOutCycle, readersOfEveryTree.isEmpty else { return (nil, unpassableCycleLabels) }
-		guard case let .success(nodeRecords) = NodeRecords.refusingWhatRecordsThrow({ try NodeRecords(world: world(), seamTree: seamTree, seamHoles: seamHoles, declaredTypeNames: declaredTypeNames) }),
+		guard laysOut, laysOutCycle, readersOfEveryTree.isEmpty,
+		      case let .success(nodeRecords) = NodeRecords.refusingWhatRecordsThrow({ try NodeRecords(world: world(), seamTree: seamTree, seamHoles: seamHoles, declaredTypeNames: declaredTypeNames) }),
 		      !holdsCycle || !nodeRecords.cycleVariants.isEmpty,
 		      !nodeRecords.holdsSeamCall,
 		      let code = try laidOutSeamRootCode(of: seam, seamRoot: seamRoot, nodeRecords: nodeRecords)
