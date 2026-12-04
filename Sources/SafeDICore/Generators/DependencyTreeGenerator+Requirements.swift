@@ -44,9 +44,10 @@ extension DependencyTreeGenerator {
 	/// Each type is built as the mock root `generateMockCode` builds for a type listed in `additionalMocksToGenerate`,
 	/// from every declaration this generator knows, so over every declaration the result is what the type's mock needs
 	/// (or would need, were it generated), and over the declarations with every hand-written mock removed it is what the
-	/// type needs in production; see `TypeRequirements`. The type's tree is validated as `generateMockCode` validates a
-	/// listed type's root, through the same `mockScopes` and `createMockRoot`, so the result is the error building that
-	/// root throws. The passes `generateMockCode` runs over every mock root together once its loop is done – that no
+	/// type needs in production; see `TypeRequirements`. The type's root is validated as `generateMockCode` validates a
+	/// listed type's root, through the same `mockScopes` and `promoteMockRoot`, and read from its world as
+	/// `generateMockCode` reads a root it leaves with no tree, its tree built only where `generateMockCode` would build it
+	/// for a check that tree's build runs (`mockRootLaidOut`), so the result is the error that root throws. The passes `generateMockCode` runs over every mock root together once its loop is done – that no
 	/// `@Sendable` builder captures a non-`Sendable` wrapper, and that each `SafeDIMockConfiguration` is built one way –
 	/// gate emitting the module's mocks and change nothing in the report, so they are deliberately not run here: a module
 	/// they reject has no generated mock for the report to disagree with, and `generate` reports them with their fix-its.
@@ -61,6 +62,10 @@ extension DependencyTreeGenerator {
 		// What every type's mock root is built from, once the first type's call has built it.
 		// `defaultsReadEmittingModule` says whether its flat parameter defaults were decided by a module's access.
 		var built: (mockScopes: MockScopes, receivedPropertiesCache: ReceivedPropertiesCache, defaultsReadEmittingModule: Bool)?
+		// The facts of the records every type's world is built from, made once for the run, as `generateMockCode` makes a
+		// module's once for all its mock roots (`moduleRecordFacts`): each is keyed by its record, which the scope map
+		// every type is built from holds.
+		var recordFacts = TypeFactsRecordFacts.ByRecord()
 		for (index, query) in queries.enumerated() {
 			do {
 				let mockEmittingModule = constructsOnlyPublicDeclarations ? nil : query.mockEmittingModule
@@ -95,6 +100,7 @@ extension DependencyTreeGenerator {
 					generatesMock: query.generatesMock,
 					mockScopes: mockScopes,
 					receivedPropertiesCache: &receivedPropertiesCache,
+					recordFacts: &recordFacts,
 				)
 				// Only complete results outlive a walk, so the cache serves every later type.
 				built = (mockScopes, receivedPropertiesCache, mockEmittingModule != nil)
@@ -114,6 +120,7 @@ extension DependencyTreeGenerator {
 		generatesMock: Bool,
 		mockScopes: MockScopes,
 		receivedPropertiesCache: inout ReceivedPropertiesCache,
+		recordFacts: inout TypeFactsRecordFacts.ByRecord,
 	) async throws -> TypeRequirements? {
 		// The type's own entry in the scope map, which `generateMockCode` builds each mock root from. The name is
 		// matched as `additionalMocksToGenerate` matches it, and the entry is chosen by type, never by map order.
@@ -128,8 +135,7 @@ extension DependencyTreeGenerator {
 		var childrenRequiringEachOtherValidation = ChildrenRequiringEachOtherValidation()
 		var promotedTreesValidation = PromotedTreesValidation()
 		var recordsWithValidatedDeclarations = Set<ObjectIdentifier>()
-		var constructionMemo = ConstructionMemo()
-		let mockRoot = try await createMockRoot(
+		let promoted = try await promoteMockRoot(
 			for: instantiable,
 			scope: scope,
 			rootRecord: rootRecord,
@@ -145,18 +151,17 @@ extension DependencyTreeGenerator {
 			childrenRequiringEachOtherValidation: &childrenRequiringEachOtherValidation,
 			promotedTreesValidation: &promotedTreesValidation,
 			recordsWithValidatedDeclarations: &recordsWithValidatedDeclarations,
-			constructionMemo: &constructionMemo,
-		).generator
-		// Whether a public mock can be generated is decided for one root and needs no emitting module, as
-		// `generateMockCode` decides it, so the query reports it too.
-		if generatesMock, let publicMockContext {
-			let findings = await mockRoot.publicMockFindings(of: instantiable, context: publicMockContext, mockDefaults: mockScopes.flatParameterMockDefaults)
-			guard findings.isEmpty else {
-				throw DependencyTreeGeneratorError.publicMockCannotBeGenerated(findings)
-			}
-		}
-		let parameters = await mockRoot.mockRootParameters(instantiable: instantiable, mockDefaults: mockScopes.flatParameterMockDefaults)
-		let treeNodes = parameters.treeNames.propertyNodes
+		)
+		let laidOut = try await mockRootLaidOut(
+			promoted,
+			generatesMock: generatesMock,
+			publicMockContext: publicMockContext,
+			mockScopes: mockScopes,
+			receivedPropertiesCache: &receivedPropertiesCache,
+			recordFacts: &recordFacts,
+		)
+		let parameters = laidOut.parameters
+		let treeNodes = laidOut.nodes
 		// The declarations the mock calls, each once, in the order the mock reaches them.
 		var declarations = [TypeRequirements.Declaration]()
 		var recordedDeclarations = Set<TypeRequirements.Declaration>()
@@ -199,7 +204,7 @@ extension DependencyTreeGenerator {
 		let rootInstantiatedProperties = Set(instantiable.dependencies.filter(\.isInstantiated).map(\.property))
 		var erasures = [TypeRequirements.Erasure]()
 		for node in treeNodes
-			where node.parentIndex == nil && node.erasedToConcreteExistential && !rootInstantiatedProperties.contains(node.property)
+			where node.isRootLevel && node.erasedToConcreteExistential && !rootInstantiatedProperties.contains(node.property)
 		{
 			let nodeConcreteType = node.instantiable.concreteInstantiable
 			erasures.append(TypeRequirements.Erasure(
@@ -303,5 +308,93 @@ extension DependencyTreeGenerator {
 			forwardedParameters: forwardedParameters,
 			requiredParameters: requiredParameters,
 		)
+	}
+
+	/// What `query needs` reads of the mock root `promoted` holds: its parameters, as `generateMockRootCode` classifies them
+	/// (`MockRootParameters`), and the nodes its tree builds, each before its children, depth first in build order.
+	/// Both are read from the root's world, as `generateMockCode` reads a root it leaves with no tree
+	/// (`UnbuiltMockRoot.namedFromWorld`), and a public mock's findings with them (`publicMockOfWorld`). The root's tree
+	/// is built, as `generateMockCode` builds it, only where its world cannot answer: where a check the tree's build
+	/// runs needs it (a call that needs the tree, `MockRootTreeChecks.callsThatNeedTree`, or a label a cycle's function
+	/// may not pass, `MockRootTreeCheck.cycleLabels`), or where the world cannot name the root
+	/// (`UnbuiltMockRoot.Refusal`). That root is recorded as a tree fallback (`TreeFallbackObservation`). The module's
+	/// passes over every mock root (the checks of fills and of `@Sendable` captures) are not run here
+	/// (`requirements(of:)`), so they keep no tree. The world's record facts are read from and kept in `recordFacts`, the
+	/// run's, which its public mock's findings and its nodes read again.
+	private func mockRootLaidOut(
+		_ promoted: PromotedMockRoot,
+		generatesMock: Bool,
+		publicMockContext: PublicMockContext?,
+		mockScopes: MockScopes,
+		receivedPropertiesCache: inout ReceivedPropertiesCache,
+		recordFacts: inout TypeFactsRecordFacts.ByRecord,
+	) async throws -> (parameters: ScopeGenerator.MockRootParameters, nodes: [MockTreeNamesFromWorld.BuiltNode]) {
+		let instantiable = promoted.instantiable
+		let mockDefaults = mockScopes.flatParameterMockDefaults
+		var worldAnswersFold = TypeFactsWorldAnswersFold()
+		var worldsBuiltWhole = 0
+		let checks = Self.worldAnswersCountingQuestions(of: promoted, boundProperties: promoted.allReceived, instancesReadThroughWrapperParameters: [], fold: &worldAnswersFold)
+			.map(promoted.scopeTreeChecks.answering(fromWorld:)) ?? promoted.scopeTreeChecks
+		// Each reason the root keeps its tree, recorded as `generateMockCode` records it. The query builds the declarations
+		// of every module it reads as one, so another module's public mock is built inline rather than called, and
+		// unfulfilled dependencies are parameters of `mock()` rather than holes: no query root holds what
+		// `MockTreeNamesFromWorld.Refusal.callOrPlace` names, and `MockRootTreeChecks.callsThatNeedTree` keeps a tree for
+		// beyond the module's own checks of calls, which the query does not run. A world that held a call or a place the
+		// names cannot answer would refuse to name the root (`callOrPlace`), which keeps its tree.
+		var fallbacks = [TreeFallback]()
+		if checks.needsTree(.cycleLabels) {
+			fallbacks.append(.mockTreeCheck(.cycleLabels))
+		}
+		if fallbacks.isEmpty {
+			switch UnbuiltMockRoot.namedFromWorld(
+				promoted,
+				flatParameterMockDefaults: mockDefaults,
+				declaredTypeNames: declaredTypeNames,
+				scansForErasedInstantiators: true,
+				foreignPublicMockTypes: Set(seams.foreignPublicMocks.keys),
+				join: nil,
+				answersPublicMockRoot: instantiable.generateMock == .public,
+				worldsBuiltWhole: &worldsBuiltWhole,
+				recordFacts: &recordFacts,
+			) {
+			case let .leftUnbuilt(named):
+				// Whether a public mock can be generated is decided for one root and needs no emitting module, as
+				// `generateMockCode` decides it, so the query reports it too.
+				if generatesMock, let publicMockContext {
+					try Self.requireNoPublicMockFindings(Self.publicMockOfWorld(of: instantiable, unbuilt: named, mockDefaults: mockDefaults, publicMockContext: publicMockContext, recordFacts: &recordFacts).findings)
+				}
+				return (
+					ScopeGenerator.mockRootParameters(instantiable: instantiable, mockDefaults: mockDefaults, treeNames: named.treeNames.names, inputs: named.inputs),
+					MockTreeNamesFromWorld.builtNodes(ofWorld: named.worldBuiltWhole(recordFacts: &recordFacts)),
+				)
+			case let .keepsTree(refusal, _):
+				fallbacks.append(.mockKeepsTree(refusal))
+			}
+		}
+		for fallback in fallbacks {
+			TreeFallbackObservation.record(fallback, root: instantiable.concreteInstantiable.asSource)
+		}
+		var constructionMemo = ConstructionMemo()
+		let mockRoot = try await buildMockRootTree(of: promoted, receivedPropertiesCache: &receivedPropertiesCache, constructionMemo: &constructionMemo, worldAnswersFold: &worldAnswersFold).generator
+		if generatesMock, let publicMockContext {
+			try await Self.requireNoPublicMockFindings(mockRoot.publicMockFindings(of: instantiable, context: publicMockContext, mockDefaults: mockDefaults))
+		}
+		let parameters = await mockRoot.mockRootParameters(instantiable: instantiable, mockDefaults: mockDefaults)
+		return (parameters, parameters.treeNames.propertyNodes.map { node in
+			MockTreeNamesFromWorld.BuiltNode(
+				property: node.property,
+				instantiable: node.instantiable,
+				isRootLevel: node.parentIndex == nil,
+				erasedToConcreteExistential: node.erasedToConcreteExistential,
+				usesMockInitializer: node.usesMockInitializer,
+			)
+		})
+	}
+
+	/// Throws what keeps a public mock from being generated, read from its world or its tree, where anything does.
+	private static func requireNoPublicMockFindings(_ findings: [PublicMockFinding]) throws {
+		guard findings.isEmpty else {
+			throw DependencyTreeGeneratorError.publicMockCannotBeGenerated(findings)
+		}
 	}
 }

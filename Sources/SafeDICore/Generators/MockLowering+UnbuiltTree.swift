@@ -586,7 +586,7 @@ extension ScopeGenerator {
 			// its tree (`DependencyTreeGenerator.lowering(of:of:names:nameRoot:cleanWorld:ownHomeCallWorld:prelaidRows:context:oracle:)`).
 			let bindings = rootBindings(levelNames)
 			laidOut = ownHome.flatMap { ownHome in
-				homeWorld.flatMap { MockLowering.ownHomeCallStatements(ownHome: ownHome, bindings: bindings, bindsOnlyNodes: MockLowering.bindsOnlyNodes(besideNames: bindsOnlyNodesBesideNames, bindings: bindings), homeWorld: $0) }
+				homeWorld.flatMap { MockLowering.ownHomeCallStatements(ownHome: ownHome, bindings: bindings, bindsOnlyNodes: bindsOnlyNodesBesideNames, homeWorld: $0) }
 			}
 		} else {
 			// A clean world's records are its top graph's with its rows, so no world is built whole for it; any other root's
