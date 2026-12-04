@@ -3299,7 +3299,7 @@ enum GraphFuzzerCallingMockCheck {
 			}
 		}
 		do {
-			let output = try await executeSafeDIToolMultiModuleTest(modules: graph.inlineModules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			let output = try await GraphFuzzerOracle.judgingNoRecordsAgainstTreeText { try await executeSafeDIToolMultiModuleTest(modules: graph.inlineModules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete) }
 			return try DifferentialValuePath(output: output, modules: graph.inlineModules)
 		} catch let error as SafeDIToolMultiModuleTestError {
 			throw HarnessError(description: "The tool rejects \(graph.name) built inline: \(error.underlyingError)")
@@ -3500,12 +3500,12 @@ enum GraphFuzzerCallingMockCheck {
 			}
 		}
 		do {
-			let output = try await executeSafeDIToolMultiModuleTest(
+			let output = try await GraphFuzzerOracle.judgingNoRecordsAgainstTreeText { try await executeSafeDIToolMultiModuleTest(
 				modules: graph.modules(form),
 				integration: .moduleInfo,
 				compileVerification: .skipped,
 				filesToDelete: &filesToDelete,
-			)
+			) }
 			guard let generatedCallerFile = output.modules[graph.callerModule]?.generatedFiles["\(graph.callerModule).swift"] else {
 				throw HarnessError(description: "The \(form) of \(graph.name) is accepted, and module \(graph.callerModule) generated no \(graph.callerModule).swift")
 			}

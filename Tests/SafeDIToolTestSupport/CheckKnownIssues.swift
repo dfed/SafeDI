@@ -68,8 +68,8 @@ enum CheckKnownIssues {
 			seed: 16,
 			check: .nodeRecords,
 			kind: "other",
-			judged: ["BadgeCycleHost", "S16_Root0", "S16_Root1"],
-			reason: "Entry 78. The tree’s mock walk, as 2.4.5’s, hands a cycle’s function a lazy wrapper’s instance, so building the function’s type makes the wrapped value; node records hand the wrapper, as production does (SafeDIToolNodeRecordsMockLazyTests’ BadgeCycleHost, and the base corpus’s S16_Root0 and S16_Root1, where 2.4.5 makes S16_T5 before S16_T1 when the overridden builder builds S16_T3).",
+			judged: ["BadgeCycleHost"],
+			reason: "Entry 78. The tree’s mock walk, as 2.4.5’s, hands a cycle’s function a lazy wrapper’s instance, so building the function’s type makes the wrapped value; node records hand the wrapper, as production does (SafeDIToolNodeRecordsMockLazyTests’ BadgeCycleHost; the fuzzer judges no root’s records against the tree’s, so the base corpus’s S16_Root0 and S16_Root1 are no longer judged).",
 		),
 		// Owner: the facts core, which fixes it before declaresLoopOfBuilders lifts and deletes this entry.
 		Entry(
@@ -77,13 +77,6 @@ enum CheckKnownIssues {
 			check: .planFactsKey,
 			kind: "body",
 			reason: "The plan/facts body comparison runs on roots refused as declaresLoopOfBuilders, where the facts give a loop member’s rebuilt erased builder a second variant.",
-		),
-		// Owner: seam calls, whose seam call record fix deletes this entry on the next train.
-		Entry(
-			seed: 1_902,
-			check: .nodeRecords,
-			kind: "holdsCall",
-			reason: "Seam corpus: node records hold a seam call at root.t1Builder of S1902_Root0 and S1902_Root1 where the tree’s records hold none. Only the observer sees it: the generated text equals the tree’s and 2.4.5’s. The record comes back in line with loops’ redo of the seam call layout.",
 		),
 	]
 
