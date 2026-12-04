@@ -500,7 +500,7 @@ public actor DependencyTreeGenerator {
 				return root.planCaptures ?? []
 			},
 		)
-		try await validateNoSeamTierOmitsProvidedValue(inTreesRootedAt: roots)
+		try validateNoSeamTierOmitsProvidedValue(inTreesRootedAt: roots)
 	}
 
 	/// What a test observes of `rootInfo`'s facts once its code is planned: its imports and received values, compared with
@@ -848,9 +848,9 @@ public actor DependencyTreeGenerator {
 
 		/// What the root's world finds of the values the tiers its tree calls omit, read where the tree is built
 		/// (`TierOmissionsFromFacts`), in a run that checks them; `nil` where the run builds no tree of the root.
-		var seamTierOmissions: TierOmissionsFromFacts.Outcome<ScopeGenerator.SeamTierOmission>?
+		var seamTierOmissions: [ScopeGenerator.SeamTierOmission]?
 
-		init(typeDescription: TypeDescription, instantiable: Instantiable, sourceFilePath: String?, built: Built, fulfillers: Set<FulfillerImports.Fulfiller>, receivedValueSupplies: ReceivedValueSupplies?, rootScope: ConstructionScope?, ownSeamRoot: ScopeGenerator.SeamRoot? = nil, treeForcers: [TreeForcer] = [.seamWorld], drawnTree: ScopeGenerator? = nil, planCaptures: [ScopeGenerator.NonSendableWrapperCapture]? = nil, seamTierOmissions: TierOmissionsFromFacts.Outcome<ScopeGenerator.SeamTierOmission>? = nil) {
+		init(typeDescription: TypeDescription, instantiable: Instantiable, sourceFilePath: String?, built: Built, fulfillers: Set<FulfillerImports.Fulfiller>, receivedValueSupplies: ReceivedValueSupplies?, rootScope: ConstructionScope?, ownSeamRoot: ScopeGenerator.SeamRoot? = nil, treeForcers: [TreeForcer] = [.seamWorld], drawnTree: ScopeGenerator? = nil, planCaptures: [ScopeGenerator.NonSendableWrapperCapture]? = nil, seamTierOmissions: [ScopeGenerator.SeamTierOmission]? = nil) {
 			self.typeDescription = typeDescription
 			self.instantiable = instantiable
 			self.sourceFilePath = sourceFilePath
@@ -1253,7 +1253,7 @@ public actor DependencyTreeGenerator {
 			var drawnTree: ScopeGenerator?
 			// Only a root built as a tree is judged: node records refuse a world whose seam call omits a value it holds
 			// (`NodeRecordRefusal.seamCallOmitsProvidedValue`), and no root laid out from its plan by type is checked.
-			var seamTierOmissions: TierOmissionsFromFacts.Outcome<ScopeGenerator.SeamTierOmission>?
+			var seamTierOmissions: [ScopeGenerator.SeamTierOmission]?
 			if passedLimit, let perTypeTree {
 				built = perTypeTree
 				if drawsTrees || comparesWithTodaysTree {

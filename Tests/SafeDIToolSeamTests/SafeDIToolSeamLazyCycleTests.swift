@@ -758,65 +758,6 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_judgesSeamsOwnTreeFromPlaces_whenValueTierOmitsIsParameterOfFunctionCycleClosesOn() async {
-		// The seam's tree above: its place graph judges the omitted `theme`, a parameter of `A`'s builder function, at the
-		// calls of the function, and hands nothing to the walk in any of the three runs of `generate` over `App`.
-		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-		await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			_ = try? await executeSafeDIToolMultiModuleTest(modules: Self.tierOmissionModules(appPackage: "Other", appFiles: [
-				seamFixtureType(named: "Root", isSeam: true, declarations: ["@Instantiated let aBuilder: Instantiator<A>"]),
-				seamFixtureType(named: "A", declarations: ["@Instantiated let service: Service", "@Instantiated let midBuilder: Instantiator<Mid>", "@Instantiated let detourBuilder: Instantiator<Detour>"]),
-				seamFixtureType(named: "Mid", declarations: ["@Forwarded let theme: [3 of Int]", "@Instantiated let aBuilder: Instantiator<A>"]),
-				seamFixtureType(named: "Detour", declarations: ["@Instantiated let aBuilder: Instantiator<A>"]),
-			]), integration: .moduleInfo, filesToDelete: &filesToDelete)
-		}
-		continuation.finish()
-		let fallbackSteps: [GenerationWork.Step] = [
-			.judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes,
-		]
-		var fallbacks = Dictionary(uniqueKeysWithValues: fallbackSteps.map { ($0, 0) })
-		for await work in stream where fallbackSteps.contains(work.step) {
-			fallbacks[work.step, default: 0] += work.elementCount
-		}
-		#expect(fallbacks == [
-			.judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes: 0,
-		])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_judgesSeamsOwnTreeFromPlaces_whenFunctionCycleClosesOnTakesDifferentParametersAtPlacesOfLevelReachedAlongSeveralRoutes() async {
-		// The seam `Root` builds a ring of three members, each declaring a mark of its own, receiving the other two's,
-		// building the other two and calling `Service`'s `public` tier, which omits `theme`. Where a member's function is
-		// entered decides which members above a call closes the cycle on, and so where its body ends: each member's function
-		// takes different marks at different places, while its level, reached along several routes, holds one list of them.
-		// The place graph judges the tree from that list, and hands nothing to the walk.
-		let members = ["M0", "M1", "M2"]
-		var appFiles = [seamFixtureType(named: "Root", isSeam: true, declarations: members.map { "@Instantiated let mark\($0): Mark\($0)" } + members.map { "@Instantiated let \($0.lowercased())Builder: Instantiator<\($0)>" })]
-		for member in members {
-			let others = members.filter { $0 != member }
-			appFiles.append(seamFixtureType(named: "Mark\(member)", isFinalClass: true, declarations: []))
-			appFiles.append(seamFixtureType(named: member, declarations: ["@Instantiated let mark\(member): Mark\(member)"] + others.map { "@Received let mark\($0): Mark\($0)" } + others.map { "@Instantiated let \($0.lowercased())Builder: Instantiator<\($0)>" } + ["@Instantiated let service: Service"]))
-		}
-		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-		await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			_ = try? await executeSafeDIToolMultiModuleTest(modules: Self.tierOmissionModules(appPackage: "Other", appFiles: appFiles), integration: .moduleInfo, filesToDelete: &filesToDelete)
-		}
-		continuation.finish()
-		let fallbackSteps: [GenerationWork.Step] = [
-			.judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes,
-		]
-		var fallbacks = Dictionary(uniqueKeysWithValues: fallbackSteps.map { ($0, 0) })
-		for await work in stream where fallbackSteps.contains(work.step) {
-			fallbacks[work.step, default: 0] += work.elementCount
-		}
-		#expect(fallbacks == [
-			.judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes: 0,
-		])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsErrorAtEachProvider_whenRingMembersFunctionTakesOmittedValueAtSomePlacesOfLevelReachedAlongSeveralRoutes() async {
 		// The ring above, with the seam `Root` and `M0` forwarding `theme` and `M1` and `M2` receiving it: where a call closes
 		// the cycle on a member's function decides whether the function takes `theme` there, while its level, reached along

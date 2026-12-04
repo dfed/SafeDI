@@ -24,43 +24,13 @@
 /// existing message code prints it (`DependencyTreeGeneratorError.seamTierOmitsProvidedValue`,
 /// `.publicMockTierOmitsProvidedValue`), and the text and order of the diagnostics cannot drift.
 ///
-/// Each writer lands beside its walk with an oracle on the printed diagnostics (`TierOmissionsOracleObservation`); the walk
-/// and every guard the writer retires go in the same head. Production: `seamTierOmissions(of:seamSignature:world:isReadableFile:isOwnFile:)`
-/// (tier omissions lane). The mock twin, a writer for `ScopeGenerator.publicMockTierOmissions(ofTreeRootedAt:)`, lands
-/// here beside it (cycles).
+/// Production: `seamTierOmissions(of:seamSignature:world:isReadableFile:isOwnFile:)`, which replaced the walk of each tree.
+/// The mock twin, a writer for `ScopeGenerator.publicMockTierOmissions(ofTreeRootedAt:)`, lands here beside its walk with
+/// an oracle on the printed diagnostics (`TierOmissionsOracleObservation`).
 enum TierOmissionsFromFacts {
-	/// Why facts do not judge a root yet, where the walk still does. Every case is a reason a later head removes; no case
-	/// stays once its writer lands.
-	enum Unread: String, Sendable, Hashable, CaseIterable {
-		/// A level that lists a parameter of a builder function a lazy cycle closes on is reached along several routes,
-		/// and the function takes different parameters at different places (`SeamTierOmissionsFromPlaces.Fallback`).
-		case cycleParameterReachedAlongSeveralRoutes
-	}
-
-	/// What facts find of one root.
-	enum Outcome<Finding: Sendable>: Sendable {
-		/// Every finding, each once, in the order the walk reports them.
-		case judged([Finding])
-		/// Facts do not judge the root yet: the walk does.
-		case declined(Unread)
-
-		/// The findings, where facts judged the root.
-		var judged: [Finding]? {
-			guard case let .judged(findings) = self else { return nil }
-			return findings
-		}
-
-		/// Why facts declined, where they did.
-		var declined: Unread? {
-			guard case let .declined(unread) = self else { return nil }
-			return unread
-		}
-	}
-
-	/// Every value the production tree of `instantiable` holds for a parameter a seam tier it calls omits, as
-	/// `ScopeGenerator.seamTierOmissions(ofTreeRootedAt:isOwnFile:)` finds it, each with the receives that make its
-	/// provider a parameter of the seam (`ScopeGenerator.withProviderReceivers(_:)`), read from `world`, the root's world
-	/// built with `forMockGeneration: false`.
+	/// Every value the production tree of `instantiable` holds for a parameter a seam tier it calls omits, or no tier takes,
+	/// that the call's leaf would be handed a binding for rather than `nil`, each once, with the receives that make its
+	/// provider a parameter of the seam, read from `world`, the root's world built with `forMockGeneration: false`.
 	/// - Parameters:
 	///   - instantiable: The root's type.
 	///   - seamSignature: The signature of the seam whose own tree this is, whose parameters its root declares first;
@@ -74,23 +44,13 @@ enum TierOmissionsFromFacts {
 		world: TypeFactsGraph,
 		isReadableFile: (String) -> Bool,
 		isOwnFile: (String) -> Bool,
-	) -> Outcome<ScopeGenerator.SeamTierOmission> {
-		switch SeamTierOmissionsFromPlaces.judgement(ofTreeIn: world, root: instantiable, parameters: seamSignature?.parameters ?? [], isReadableFile: isReadableFile, isOwnFile: isOwnFile) {
-		case let .omissions(omissions):
-			return .judged(omissions.map { omission in
-				// A provider no type declares is a parameter of the seam, which the seam's signature names the receives of.
-				guard omission.providerDeclaringType == nil else { return omission }
-				var omission = omission
-				omission.providerReceivers = seamSignature?.parameters.first { $0.property == omission.providerProperty }?.receivers ?? []
-				return omission
-			})
-		case let .fallback(fallback):
-			// The walk judges the tree instead, and the step counts it.
-			GenerationWork.record(1, by: fallback.workStep)
-			switch fallback {
-			case .cycleParameterReachedAlongSeveralRoutes:
-				return .declined(.cycleParameterReachedAlongSeveralRoutes)
-			}
+	) -> [ScopeGenerator.SeamTierOmission] {
+		SeamTierOmissionsFromPlaces.omissions(ofTreeIn: world, root: instantiable, parameters: seamSignature?.parameters ?? [], isReadableFile: isReadableFile, isOwnFile: isOwnFile).map { omission in
+			// A provider no type declares is a parameter of the seam, which the seam's signature names the receives of.
+			guard omission.providerDeclaringType == nil else { return omission }
+			var omission = omission
+			omission.providerReceivers = seamSignature?.parameters.first { $0.property == omission.providerProperty }?.receivers ?? []
+			return omission
 		}
 	}
 }
@@ -115,7 +75,7 @@ public enum TierOmissionsOracleObservation {
 		public let walk: [String]
 		/// Facts' findings printed the same way, or `nil` where facts declined.
 		public let facts: [String]?
-		/// Why facts declined (`TierOmissionsFromFacts.Unread`), or `nil` where they judged.
+		/// Why facts declined, or `nil` where they judged.
 		public let declined: String?
 	}
 }

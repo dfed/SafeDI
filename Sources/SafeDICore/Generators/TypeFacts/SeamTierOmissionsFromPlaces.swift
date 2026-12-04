@@ -19,8 +19,7 @@
 // SOFTWARE.
 
 /// The values a seam's own tree holds for parameters that the tiers of the seams it calls omit, or that no tier takes,
-/// judged from a place graph of its facts rather than by the walk of its tree (`ScopeGenerator.seamTierOmissions(ofTreeRootedAt:isOwnFile:)`),
-/// which they equal.
+/// judged from a place graph of its facts.
 ///
 /// The graph is drafted to the calls whose tier omits a parameter (`SeamPlacesDrafts.Targets.callsOmittingParameters`),
 /// never stored. A call's leaf reads its label from the nearest level above it on each route that declares the label, as
@@ -31,43 +30,24 @@
 /// found once per label, from the root down, so the work grows with the levels and the labels, never with the routes.
 ///
 /// A provider in a file the run cannot read is reported where the module refers to what leads to the call, on each route
-/// the level that declares it decides the label on. Where the graph cannot answer yet, the walk judges the tree (`Fallback`).
+/// the level that declares it decides the label on.
+///
+/// A read of a parameter of a builder function a lazy cycle closes on is the value each call of the function passes: the
+/// level that builds the function in line, and each call beneath its scope that closes the cycle on it. A level reached
+/// along several routes lists what its variant's function takes at any of its places; a place that takes fewer reads the
+/// value its caller holds, which the calls of the function provide, so the one list judges every route.
 enum SeamTierOmissionsFromPlaces {
-	/// Why the walk of a seam's tree judges its omissions instead of its graph.
-	enum Fallback: String, Sendable {
-		/// A level that lists a parameter of a builder function a lazy cycle closes on is reached along several routes, and
-		/// some variant's function takes different parameters at different places, while the graph holds one list for each
-		/// level (`SeamSignature.Places.holdsCycleParameterReachedAlongSeveralRoutes`,
-		/// `SeamPlacesCycleParameters.takesDifferentParametersAtSomePlace`).
-		case cycleParameterReachedAlongSeveralRoutes
-
-		/// The step a tree that falls back for this reason counts.
-		var workStep: GenerationWork.Step {
-			switch self {
-			case .cycleParameterReachedAlongSeveralRoutes:
-				.judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes
-			}
-		}
-	}
-
-	/// What the graph finds of a seam's own tree.
-	enum Judgement: Sendable {
-		/// Every omission the walk finds, each one once.
-		case omissions([ScopeGenerator.SeamTierOmission])
-		/// The walk judges the tree.
-		case fallback(Fallback)
-	}
-
-	/// What the graph finds of the production tree `world` was built from: a seam's own tree, or any other root's.
+	/// Every omission the graph finds of the production tree `world` was built from, a seam's own tree or any other root's,
+	/// each once.
 	/// - Parameters:
 	///   - world: The root's world, built with `forMockGeneration: false`.
 	///   - root: The root's type. A seam's own dependencies declare those of its parameters that are not passed through.
 	///   - parameters: The seam's parameters, which its root declares first; empty for a root that is no seam.
 	///   - isReadableFile: Whether the run can read a file a declaration records.
 	///   - isOwnFile: Whether a file a declaration records is one of the module's own files.
-	static func judgement(ofTreeIn world: TypeFactsGraph, root seam: Instantiable, parameters: [SeamSignature.Parameter], isReadableFile: (String) -> Bool, isOwnFile: (String) -> Bool) -> Judgement {
+	static func omissions(ofTreeIn world: TypeFactsGraph, root seam: Instantiable, parameters: [SeamSignature.Parameter], isReadableFile: (String) -> Bool, isOwnFile: (String) -> Bool) -> [ScopeGenerator.SeamTierOmission] {
 		let drafts = SeamPlacesDrafts(world: world, targets: .callsOmittingParameters)
-		guard !drafts.levels.isEmpty else { return .omissions([]) }
+		guard !drafts.levels.isEmpty else { return [] }
 		let assembly = drafts.assembledLevels(parameters: parameters, solvesCycleFunctionParameters: true)
 		let places = SeamSignature.Places(levels: assembly.levels, cases: [], declarationLists: assembly.declarationLists)
 		var children = [[Int]](repeating: [], count: places.levels.count)
@@ -250,7 +230,7 @@ enum SeamTierOmissionsFromPlaces {
 				}
 			}
 		}
-		return .omissions(omissions)
+		return omissions
 	}
 
 	/// Whether a read of `unwrappedProperty`, or of its optional form, resolves to `declaration`: its property, or the

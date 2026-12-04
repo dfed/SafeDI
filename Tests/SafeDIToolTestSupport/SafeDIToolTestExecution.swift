@@ -634,7 +634,7 @@ func generateUnderTestObservers(
 			try await generate()
 		}
 	}
-	// Every root’s tier omissions from its world must print as the walk of its generator tree’s do (`TierOmissionsOracleChecks`).
+	// Every root’s tier omissions from its world must print as the walk of its generator tree’s do, wherever a walk still judges one (`TierOmissionsOracleChecks`).
 	observers.append { generate in
 		try await TierOmissionsOracleChecks.comparing(handingOn: TierOmissionsOracleObservation.observer) {
 			try await generate()
