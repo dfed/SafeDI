@@ -995,25 +995,23 @@ final class FrozenModuleDeclarations: Sendable {
 		}
 		for record in records {
 			slotOffsets.append(Int32(localIDBySlot.count))
-			// As `TypeFactsDeclaration.edges` lists them: a property listed again makes no declaration.
+			// As `TypeFactsDeclaration.edges` lists them: a property listed again makes no declaration, and its slot keeps -1.
+			let recordStart = localIDBySlot.count
+			localIDBySlot.append(contentsOf: repeatElement(-1, count: record.propertiesToGenerate.count))
 			var listedProperties = Set<Property>()
-			for propertyToGenerate in record.propertiesToGenerate {
-				if !listedProperties.insert(propertyToGenerate.property).inserted {
-					localIDBySlot.append(-1)
-				} else {
-					switch propertyToGenerate {
-					case let .instantiated(_, childID, erasedToConcreteExistential, propertyID):
-						let child = Child(record: childID.index, property: propertyID.raw, erasedToConcreteExistential: erasedToConcreteExistential, isFill: false)
-						if let id = localIDByChild[child] {
-							localIDBySlot.append(id)
-						} else {
-							let id = newID()
-							localIDByChild[child] = id
-							localIDBySlot.append(id)
-						}
-					case .hole, .aliased:
-						localIDBySlot.append(newID())
+			for (index, propertyToGenerate) in record.propertiesToGenerate.enumerated() where listedProperties.insert(propertyToGenerate.property).inserted {
+				switch propertyToGenerate {
+				case let .instantiated(_, childID, erasedToConcreteExistential, propertyID):
+					let child = Child(record: childID.index, property: propertyID.raw, erasedToConcreteExistential: erasedToConcreteExistential, isFill: false)
+					if let id = localIDByChild[child] {
+						localIDBySlot[recordStart + index] = id
+					} else {
+						let id = newID()
+						localIDByChild[child] = id
+						localIDBySlot[recordStart + index] = id
 					}
+				case .hole, .aliased:
+					localIDBySlot[recordStart + index] = newID()
 				}
 			}
 			for holeArgument in record.holeArguments {
