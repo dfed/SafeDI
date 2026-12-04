@@ -452,12 +452,10 @@ extension TypeFactsGraph {
 			}
 			for label in labels.sorted() where pathLabels?.contains(label) ?? true {
 				var visitedWithFirst = Set<Visit>()
-				var rootFirstDeclaration: Int?
-				if componentByState[root] != nil {
-					guard let parameters = entryParameters(of: root) else { return .closesCycle }
-					rootFirstDeclaration = parameters.first { declarations[$0].property.label == label }
-				}
-				var frames = [Frame(state: root, firstDeclaration: rootFirstDeclaration, parent: nil, cycleEntry: componentByState[root] == nil ? nil : root)]
+				// A fill's root is the declaration its fill edge leads to, which no property step reaches, so no walk enters a cycle
+				// at it, and its function takes no cycle parameter there (`SafeDIToolFillFindingsComparisonTests`' cell whose fill's
+				// root is on the cycle).
+				var frames = [Frame(state: root, firstDeclaration: nil, parent: nil, cycleEntry: componentByState[root] == nil ? nil : root)]
 				while let frame = frames.popLast() {
 					work += 1
 					if let firstDeclaration = frame.firstDeclaration, let parent = frame.parent, let property = property(of: stateKeys[frame.state].declaration) {
