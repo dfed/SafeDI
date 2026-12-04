@@ -35,7 +35,8 @@ The shapes (every name invented; `--shapes` picks among them, default all), at 4
   AF-60, AF-120    an app's feature module of screens with generated mocks (`shape_feature_module_mocks` in
                    `generate-time-check.py`), at 60 and 120 screens: half the mocks spell `@MainActor`, and every
                    view model holds a `SendableInstantiator` of one of five shared workers. Both make the mocks write
-                   their shared functions again, which is the compile time this shape measures.
+                   their shared functions again. Each screen's tree also receives 24 services, so every mock's overrides
+                   are about as wide as an app's: some thirty fields.
 
 How it measures: each tool generates each shape once, and the generated files' lines are counted, which has no noise.
 Then, for each optimization level (default `-Onone` and `-O`, whole-module), N (default 3) compiles of each tool's
