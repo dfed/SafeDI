@@ -706,7 +706,14 @@ struct NodeRecords: Sendable {
 		func edgeIndices(of declaration: DeclarationID) -> [Int] {
 			order?.edgeIndices(of: declaration) ?? world.edgeFacts(from: declaration).enumerated().sorted { $0.element.buildPosition < $1.element.buildPosition }.map(\.offset)
 		}
-		let seamCallRoutes = seamTree.map { SeamCallRoutes(world: world, seamTree: $0) } ?? SeamCallRoutes()
+		// A public mock root's calls of other modules' public mocks pass up the members of its own struct by the same routes.
+		let seamCallRoutes = if let seamTree {
+			SeamCallRoutes(world: world, seamTree: seamTree)
+		} else if world.mockRootNames.publicMock != nil, let seamHoles, !seamHoles.callRoutes.isEmpty {
+			SeamCallRoutes(world: world, callRoutes: seamHoles.callRoutes, seamHoles: seamHoles)
+		} else {
+			SeamCallRoutes()
+		}
 		let recordMaker = VariantRecordMaker(
 			world: world,
 			seamCallRoutes: seamCallRoutes,
@@ -2468,7 +2475,7 @@ extension NodeRecords {
 			func publicMockCallPlace(children: [GeneratedCode]) throws(NodeRecordRefusal) -> PlaceRecord {
 				guard let wholeWorld = world.wholeWorld else { throw NodeRecordRefusal.publicMockCallFills }
 				// A public mock root's call passes up the members of the root's own struct on its route.
-				let ownStructRoute = publicMockRootHoles.flatMap { seamHoles in sitePath.map { PublicMockCallRoute(seamHoles: seamHoles, sitePath: $0) } }
+				let ownStructRoute = publicMockRootHoles == nil ? nil : PublicMockCallRoute(routes: seamCallRoutes, sitePath: sitePath)
 				// A call that fills a builder declares its fills and level functions in its function (`publicMockFilledCallRecord`).
 				return try NodeRecords.fillsAPlace(declaration, in: wholeWorld)
 					? .alias(NodeRecords.publicMockFilledCallRecord(of: declaration, variant: variant, in: wholeWorld, records: filledCalls.publicMockRecords(of: declaration, in: wholeWorld), receivesBoundAgain: mockNamesReadApart.receivesBoundAgain[Int(variant)], enteredSlots: enteredSlots, typesDeclaredEscaping: escaping, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf, variantIsBuiltInSendableFunction: wholeWorld.sendableMarkOfOwnCalls(variant) ?? false, ownStructRoute: ownStructRoute))

@@ -159,18 +159,22 @@ struct SeamCallRoutes: Sendable {
 
 	/// The routes of `seamTree`, whose world is `world`.
 	init(world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordLoopFacts, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree) {
-		guard !seamTree.callRoutes.isEmpty else {
-			readsByCall = [:]
-			readsByCallPath = [:]
-			callsPlacedPerPath = []
-			return
+		if seamTree.callRoutes.isEmpty {
+			self.init()
+		} else {
+			self.init(world: world, callRoutes: seamTree.callRoutes, seamHoles: seamTree.makeSeamHoles())
 		}
-		let seamHoles = seamTree.makeSeamHoles()
+	}
+
+	/// The routes `callRoutes` of a tree whose holes are `seamHoles` and whose world is `world`: a seam's own tree, or a
+	/// public mock root's, whose calls of other modules' public mocks pass up the members of the root's own struct as a
+	/// seam's calls pass up its builders' (`NodeRecords.publicMockCallInputs`).
+	init(world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordLoopFacts, callRoutes: [SeamSignature.CallRoute], seamHoles: SeamHoles) {
 		var readsByPathByCall = [Call: [[Property]: PassedUp?]]()
 		var callsInWalkOrder = [Call]()
 		// The calls whose case is nested in another's, whose route binds payloads before the scopes that lead to them.
 		var nestedCalls = Set<Call>()
-		for callRoute in seamTree.callRoutes where !callRoute.reentersEnclosingFill {
+		for callRoute in callRoutes where !callRoute.reentersEnclosingFill {
 			// The node at the end of the route's path: each step the child of the step before built as the step's property. A
 			// path into a fill names no edge's property, and leaves its call without a read.
 			var declaration: DeclarationID? = world.rootDeclaration
@@ -178,7 +182,7 @@ struct SeamCallRoutes: Sendable {
 				declaration = declaration.flatMap { node in world.edges(from: node).first { world.property(of: $0) == property } }
 			}
 			guard let declaration, declaration != world.rootDeclaration,
-			      let calledBuilder = world.scope(of: declaration).seamCall?.calledBuilders.builders.first(where: { $0.enumKey == callRoute.innerKey })
+			      let calledBuilder = world.scope(of: declaration).calledBuilders?.builders.first(where: { $0.enumKey == callRoute.innerKey })
 			else { continue }
 			// A call whose case is nested in another's reads the struct the member of the last case on its route returns, whose
 			// payloads the records of the scopes on the route bind before them (`SeamHoles.bindsPayloads`). One inside a fill
