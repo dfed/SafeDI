@@ -127,6 +127,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 		var unavailablePropertiesAnsweredByNothingByVariant = [Set<Property>](repeating: [], count: world.variantCount)
 		var renameBindingByVariant = [RenameBinding?](repeating: nil, count: world.variantCount)
 		var receivesReadingRootWrappersInstanceByVariant = [Set<Property>](repeating: [], count: world.variantCount)
+		var optionalWrappersInstancesReadByVariant = [Set<Property>](repeating: [], count: world.variantCount)
 		followedLabels = labels
 		guard !labels.isEmpty else {
 			oneVariantsAnswers = nil
@@ -134,6 +135,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 			self.unavailablePropertiesAnsweredByNothingByVariant = unavailablePropertiesAnsweredByNothingByVariant
 			self.renameBindingByVariant = renameBindingByVariant
 			self.receivesReadingRootWrappersInstanceByVariant = receivesReadingRootWrappersInstanceByVariant
+			self.optionalWrappersInstancesReadByVariant = optionalWrappersInstancesReadByVariant
 			variantsPinningReceiveByVariant = []
 			rootCallsPinningReceiveByVariant = []
 			return
@@ -319,7 +321,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 				if world.construction(of: world.declaration(of: callee)) == .fill, let fill = filledCallRecords?.fills.first(where: { $0.facts.declaration == world.declaration(of: callee) }) {
 					let capturedLabels = Set(fill.capturedCallerDeclarations.map(\.label))
 					for property in fill.outerDeclarations where labels.contains(property.label) && !capturedLabels.contains(property.label) {
-						calleeContext[property.label] = [Binding(property: property, state: .available)]
+						// A wrapper the fill takes optionally offers a receive only if available its instance through the optional.
+						let optionalWrappersInstance = property.typeDescription.isOptional ? property.asUnwrappedProperty.asLazilyInstantiatedInstanceProperty?.asOptionalProperty : nil
+						calleeContext[property.label] = [Binding(property: property, state: .available, optionalWrappersInstance: optionalWrappersInstance)]
 					}
 				}
 				// A call hands its callee only the labels its subtree reads, so two calls that differ in a label nothing the callee
@@ -426,6 +430,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 					if pinning.isPinnedAtEveryCall {
 						unavailablePropertiesByVariant[Int(variant)].insert(dependency.property)
 					} else if let binding = Self.declaration(reading: dependency.property, in: context) {
+						if let optionalWrappersInstance = binding.optionalWrappersInstance, optionalWrappersInstance == dependency.property.asUnwrappedProperty.asOptionalProperty {
+							optionalWrappersInstancesReadByVariant[Int(variant)].insert(optionalWrappersInstance)
+						}
 						if try binding.readsRootWrappersInstance(dependency.property) {
 							receivesReadingRootWrappersInstanceByVariant[Int(variant)].insert(dependency.property)
 						}
@@ -494,6 +501,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 		self.unavailablePropertiesAnsweredByNothingByVariant = unavailablePropertiesAnsweredByNothingByVariant
 		self.renameBindingByVariant = renameBindingByVariant
 		self.receivesReadingRootWrappersInstanceByVariant = receivesReadingRootWrappersInstanceByVariant
+		self.optionalWrappersInstancesReadByVariant = optionalWrappersInstancesReadByVariant
 		// The callee a pin the mock root makes after it binds the label moves to binds `nil` for every call of it, where each
 		// of its calls is beneath the pin. Where another call of the callee is not, the one function that serves both takes the
 		// mock root's binding as a parameter, which the mock root's own call passes `nil` and every other call the binding:
@@ -767,7 +775,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// its loop instead, the loop's member rebinds it at its top, which its context holds (`TypeFactsWorld.madeAgain(of:)`).
 	private static func declaration(reading property: Property, in context: [String: [Binding]]) -> Binding? {
 		(context[property.label] ?? []).first { binding in
-			binding.state == .available && ScopeGenerator.provides(binding.property, aFormReadBy: property)
+			binding.state == .available && (ScopeGenerator.provides(binding.property, aFormReadBy: property) || binding.optionalWrappersInstance.map(property.formsReadByOnlyIfAvailableReceive.contains) == true)
 		}
 	}
 
@@ -818,6 +826,14 @@ struct OnlyIfAvailableAnswers: Sendable {
 		receivesReadingRootWrappersInstanceByVariant.indices.contains(Int(variant)) ? Set(receivesReadingRootWrappersInstanceByVariant[Int(variant)].map(\.asUnwrappedProperty)) : []
 	}
 
+	/// The receives only if available `variant`'s construction reads through a `LazilyInstantiated` a fill takes optionally,
+	/// where that wrapper is the nearest declaration of the label: each in its optional form, which the construction reads
+	/// as the wrapper's instance through the optional (`token?.instance`), as the tree does
+	/// (`Scope.Fill.optionalLazilyInstantiatedLabels`, `lazilyInstantiatedInstanceSource(of:boundAs:)`).
+	func optionalWrappersInstancesRead(by variant: VariantID) -> Set<Property> {
+		optionalWrappersInstancesReadByVariant.indices.contains(Int(variant)) ? optionalWrappersInstancesReadByVariant[Int(variant)] : []
+	}
+
 	/// The receives only if available of `variant` that only some of its calls are beneath a required receive that pins
 	/// them (`MockRootNames.pinsFromAbove(label:)`), each with the variants whose types declare those receives: the one
 	/// function that serves every call reads the mock root's binding as a parameter, which each of those variants binds
@@ -845,6 +861,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 		renameBindingByVariant = []
 		// A row holds no column by variant, which `rootWrappersInstancesRead(by:)` reads as no wrapper's instance read.
 		receivesReadingRootWrappersInstanceByVariant = []
+		optionalWrappersInstancesReadByVariant = []
 		followedLabels = []
 		variantsPinningReceiveByVariant = []
 		rootCallsPinningReceiveByVariant = []
@@ -878,6 +895,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 		/// around the call, rather than built after it: the type key's layout passes `nil` for a declaration a later sibling
 		/// hides (`hidesDeclarationsAboveLaterOnes`), and has no such rule for one a scope being built hides.
 		var isHiddenByScopeBeingBuilt = false
+		/// Where the property is a `LazilyInstantiated` a fill takes optionally, the optional instance a receive only if
+		/// available reads through it (`optionalWrappersInstancesRead(by:)`).
+		var optionalWrappersInstance: Property?
 
 		/// This declaration as two calls' declarations are compared when they merge: why a declaration is hidden is no part
 		/// of what a call sees, and a merge keeps it if either call's declaration has it.
@@ -913,6 +933,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 	private let unavailablePropertiesAnsweredByNothingByVariant: [Set<Property>]
 	/// By variant.
 	private let receivesReadingRootWrappersInstanceByVariant: [Set<Property>]
+	/// By variant: the receives only if available whose nearest declaration is a wrapper a fill takes optionally, each in
+	/// the optional form the construction reads through it (`optionalWrappersInstancesRead(by:)`).
+	private let optionalWrappersInstancesReadByVariant: [Set<Property>]
 	/// By variant: set for a rename only if available.
 	private let renameBindingByVariant: [RenameBinding?]
 	/// By variant, the receives only if available that only some calls of it are beneath a pin of, with the variants whose
