@@ -286,7 +286,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		}
 		// A call's place lists the root functions of the calls nested in it, which a call holding it takes as listed: each
 		// level adds what its own call and fill hold, and the root's hoisting reads every level once.
-		#expect(work == [500, 1_044, 2_132])
+		#expect(work == [453, 957, 1_965])
 	}
 
 	@Test
