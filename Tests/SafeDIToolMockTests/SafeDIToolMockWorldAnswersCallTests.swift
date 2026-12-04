@@ -49,7 +49,8 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 	@Test(arguments: MockLayout.allCases)
 	mutating func mock_worldAnswersNoToBothQuestions_whenRootCallsPublicMockWhoseFillHoldsNoWrapper(layout: MockLayout) async throws {
 		// `Root` calls `F`'s public mock, filling its hole with `Live`: no `@Sendable` function and no cycle anywhere. The
-		// fold leaves a call to the world, which answers no to both.
+		// fold leaves the call's capture question to the world, which answers no, and clears the cycle label question, since
+		// no cycle is reached through any edge.
 		let answers = try await answersOfRoot(layout: layout, feat: Self.featHoldingHole, app: """
 		@Instantiable(fulfillingAdditionalTypes: [Api.self])
 		public struct Live: Api, Instantiable {
@@ -63,7 +64,7 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 			#expect(answers == Answers(
 				questionsAskedOfWorld: 2,
 				sendableCapture: Finding(foldClears: false, world: false, tree: false),
-				cycleLabel: Finding(foldClears: false, world: false, tree: false),
+				cycleLabel: Finding(foldClears: true, world: false, tree: false),
 			))
 		case .laidOut:
 			// A root laid out from node records compares no tree with its world, so nothing answers for it.
@@ -109,7 +110,7 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 			))
 		case .laidOut:
 			#expect(answers == Answers(
-				questionsAskedOfWorld: 4,
+				questionsAskedOfWorld: 2,
 				sendableCapture: Finding(foldClears: false, world: false, tree: false),
 				cycleLabel: Finding(foldClears: false, world: false, tree: false),
 			))
@@ -135,13 +136,13 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 			#expect(answers == Answers(
 				questionsAskedOfWorld: 2,
 				sendableCapture: Finding(foldClears: false, world: true, tree: true),
-				cycleLabel: Finding(foldClears: false, world: false, tree: false),
+				cycleLabel: Finding(foldClears: true, world: false, tree: false),
 			))
 		case .laidOut:
 			#expect(answers == Answers(
-				questionsAskedOfWorld: 4,
+				questionsAskedOfWorld: 2,
 				sendableCapture: Finding(foldClears: false, world: true, tree: true),
-				cycleLabel: Finding(foldClears: false, world: false, tree: false),
+				cycleLabel: Finding(foldClears: true, world: false, tree: false),
 			))
 		}
 	}
@@ -167,9 +168,9 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 		}
 		""", expectsError: true)
 		#expect(answers == Answers(
-			questionsAskedOfWorld: 3,
+			questionsAskedOfWorld: 1,
 			sendableCapture: Finding(foldClears: false, world: true, tree: true),
-			cycleLabel: Finding(foldClears: false, world: false, tree: false),
+			cycleLabel: Finding(foldClears: true, world: false, tree: false),
 		))
 	}
 
@@ -205,13 +206,13 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 			#expect(answers == Answers(
 				questionsAskedOfWorld: 2,
 				sendableCapture: Finding(foldClears: false, world: true, tree: true),
-				cycleLabel: Finding(foldClears: false, world: false, tree: false),
+				cycleLabel: Finding(foldClears: true, world: false, tree: false),
 			))
 		case .laidOut:
 			#expect(answers == Answers(
-				questionsAskedOfWorld: 4,
+				questionsAskedOfWorld: 2,
 				sendableCapture: Finding(foldClears: false, world: true, tree: true),
-				cycleLabel: Finding(foldClears: false, world: false, tree: false),
+				cycleLabel: Finding(foldClears: true, world: false, tree: false),
 			))
 		}
 	}
