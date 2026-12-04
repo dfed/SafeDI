@@ -128,7 +128,7 @@ struct FillFacts: Sendable {
 	/// A call inside a fill is its own claim's, made with what the calls whose fills hold it declare (`EnclosingFilledCalls`).
 	/// A call reached as several variants is judged here once, for every route: each route's records are made apart
 	/// (`FilledCallRecordsMemo.records(of:variant:in:)`).
-	static func refusal(ofCall call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordRouteFacts) -> NodeRecordRefusal? {
+	static func refusal(ofCall call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordRouteFacts & NodeRecordFillFacts) -> NodeRecordRefusal? {
 		// A production world's call is no public mock's: only mock orchestration makes a scope of a public mock call
 		// (`DependencyTreeGenerator.publicMockLeafInstantiable(of:calling:takesBuildersFromOwnEnums:)`'s scope, built for mock
 		// roots alone), and both callers judge production worlds (`filledSeamCallClaim(of:in:filledCalls:)` refuses a mock world).
@@ -211,6 +211,21 @@ struct FillFacts: Sendable {
 			guard !world.edgeFacts(from: node).contains(where: \.opens.isSendable) else { return true }
 			for child in world.edges(from: node) where visited.insert(child).inserted {
 				pending.append(child)
+			}
+		}
+		return false
+	}
+
+	/// Whether the tree of a fill whose node is one of `fillNodes` builds a call of a seam or a public mock.
+	static func treesHoldCall(_ fillNodes: [DeclarationID], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordRouteFacts & NodeRecordFillFacts) -> Bool {
+		// A fill's node is built as its call builds it, a call of a seam or a public mock too, which its scope says.
+		var pending = fillNodes
+		var visited = Set(pending)
+		while let declaration = pending.popLast() {
+			let scope = world.scope(of: declaration)
+			guard scope.seamCall == nil, scope.publicMockCall == nil else { return true }
+			for target in world.edges(from: declaration) where visited.insert(target).inserted {
+				pending.append(target)
 			}
 		}
 		return false
@@ -389,7 +404,7 @@ struct FillFacts: Sendable {
 		var visited: Set = [node]
 		while let declaration = pending.popLast() {
 			// A `Sendable`-typed declaration, or a seam call that takes a parameter as a `@Sendable` closure, opens a `@Sendable`
-			// function, as the tree's `treeHoldsSendableFunction` finds them.
+			// function.
 			if world.property(of: declaration)?.propertyType.isSendable == true || world.scope(of: declaration).seamCall?.parameters.contains(where: { $0.deferral == .deferred(isSendable: true) }) == true {
 				opens = true
 			}

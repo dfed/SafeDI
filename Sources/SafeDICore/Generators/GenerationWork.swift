@@ -212,7 +212,7 @@ public struct GenerationWork: Sendable {
 		/// in a tree that holds one only a place whose subtree holds such a call or a scope that closes a lazy cycle.
 		case findingSeamTierOmissions
 		/// Building the world of a mock root in `generateMockCode`'s loop over its mock roots
-		/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:recordFacts:)`,
+		/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:foreignPublicMockTypes:worldsBuiltWhole:recordFacts:)`,
 		/// `DependencyTreeGenerator.worldAnswers(of:boundProperties:instancesReadThroughWrapperParameters:)`): each
 		/// declaration of each `TypeFactsGraph` built there. The steps that count this loop's work per mock root
 		/// (`SafeDIToolMockRootLoopWorkTests`) show what each root added to a module costs, which grows with the trees the
@@ -233,10 +233,6 @@ public struct GenerationWork: Sendable {
 		/// Reading a mock root's inputs from its world (`MockTreeNamesFromWorld.rootInputs(ofWorld:spelledAs:at:declaring:)`): each
 		/// element of the root's received row and each edge from the root.
 		case readingMockRootInputs
-		/// Scanning a mock root's world for an erased instantiator (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:recordFacts:)`):
-		/// each declaration scanned, of its world built whole, or of its top graph, where a frontier stands for its shared
-		/// subtree with its column's bit (`MockWorldJoin`).
-		case scanningMockWorldForErased
 		/// Folding the types whose configuration takes the `Sendable` form over a mock root's world
 		/// (`TypeFactsSendableConfigurations`): each declaration of the world, and each (declaration, context) state folded.
 		case foldingMockSendableConfigurations
@@ -248,6 +244,11 @@ public struct GenerationWork: Sendable {
 		/// (`NodeRecords.checkSendableAutoclosureExtractions(in:slots:)`): each node beneath a starting node that the pass
 		/// visits, once per world.
 		case findingSendableAutoclosureExtractionNodes
+		/// Listing the locals an extraction binds before its starting node's function, for an actor's argument in a public
+		/// mock's world or a `@Sendable` `@autoclosure` in an internal mock's
+		/// (`NodeRecords.publicMockActorExtractionLocals(startedBy:in:)`): each node beneath the starting node the walk
+		/// visits, once per extraction it is asked for.
+		case findingPublicMockActorExtractionLocals
 		/// Promoting a mock root's received dependencies and checking its promoted scope
 		/// (`DependencyTreeGenerator.promoteMockRootScope`): each scope each walk of the mock root's tree visits there (the
 		/// order of the promoted children, the forwarded-property check, the hand-written mocks' parameters and
@@ -493,10 +494,10 @@ public struct GenerationWork: Sendable {
 		/// keys, of a component of keys as one, or of a component laid out per path, each at most once per context for the
 		/// module.
 		case foldingMockWorldsSendableNames
-		/// Each state the fold of a per-type plan's `@Sendable` captures walks (`PlanCaptureFold`), and each read and call of
-		/// the state's body it takes: a state is a body with a label a wrapper outside it answers, or none, so the work grows
-		/// with the plan's bodies, calls and labels, never with the paths through the root's cycles.
-		case foldingPlanCaptures
+		/// Each state the fold of a root's `@Sendable` captures visits over its world (`WorldCaptureFold`), and each capture it
+		/// reports: a state is a variant with a label a wrapper outside it answers, or none, so the work grows with the
+		/// world's variants, calls and labels, never with the paths through the root's cycles.
+		case foldingWorldCaptures
 		/// Folding what the fold of received properties reads of every scope it may meet (`FulfillmentFold`'s
 		/// `ReceivedCycleFacts`), for a mock root's promotion: each scope folded, once per mock scope map, and each scope of a
 		/// promotion's validation the map does not hold.

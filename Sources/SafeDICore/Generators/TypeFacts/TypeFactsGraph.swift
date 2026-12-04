@@ -259,6 +259,7 @@ struct TypeFactsGraph: Sendable {
 		var answerIsMadeAgain: [Bool]
 		let madeAgain: MadeAgainEdges?
 		var loopMembersSharedApart: [Int32]
+		var loopMembersSharedApartMadeAgain: [[Int32]]
 		var madeAgainSetByNode: [Int32]
 		let rootLoopMembersReadOutsideTheirLoop: [DeclarationID]
 		var answerTexts: [String]
@@ -389,7 +390,7 @@ struct TypeFactsGraph: Sendable {
 			let bindingOffsets = worldBindings.bindingOffsets
 			let bindingsBefore = worldBindings.bindingsBefore
 
-			let edgeColumns = TypeFactsGraph.edgeColumns(of: graph, fillHoles: fillHoles, edgeIsFill: edgeIsFill, positions: buildOrder.positions, loops: buildOrder.loops, carrierEdges: buildOrder.carrierEdges, bindingOffsets: bindingOffsets, bindingsBefore: bindingsBefore)
+			let edgeColumns = TypeFactsGraph.edgeColumns(of: graph, fillHoles: fillHoles, edgeIsFill: edgeIsFill, positions: buildOrder.positions, inlinePositions: buildOrder.inlinePositions, loops: buildOrder.loops, carrierEdges: buildOrder.carrierEdges, bindingOffsets: bindingOffsets, bindingsBefore: bindingsBefore)
 			let cycleIDs = edgeColumns.cycleIDs
 			let twins = edgeColumns.twins
 			let edgeFacts = edgeColumns.edgeFacts
@@ -447,7 +448,7 @@ struct TypeFactsGraph: Sendable {
 				holesArePlaces: holesArePlaces,
 				ids: &ids,
 			)
-			edgeFlags = edgeFacts.map { TypeFactsEdgeFlags(loop: $0.loop, isFill: $0.isFill, bindingsBefore: $0.bindingsBefore, isCallEdge: $0.isCallEdge, isCarrier: $0.isCarrier) }
+			edgeFlags = edgeFacts.map { TypeFactsEdgeFlags(loop: $0.loop, isFill: $0.isFill, bindingsBefore: $0.bindingsBefore, isCallEdge: $0.isCallEdge, isCarrier: $0.isCarrier, inlinePosition: $0.inlinePosition) }
 			let served = TypeFactsGraph.servedReadRows(of: graph, isCleanNode: isCleanNode, moduleDeclarationIDs: moduleDeclarationIDs, hasLoop: buildOrder.hasLoop, forMockGeneration: forMockGeneration, ids: ids)
 			let readColumns = TypeFactsGraph.readColumns(of: walk, forMockGeneration: forMockGeneration, bindings: bindings, bindingOffsets: bindingOffsets, fills: fills, fillFields: fillFields, hasLoop: buildOrder.hasLoop, madeAgainByEdge: buildOrder.madeAgainByEdge, served: served, ids: &ids, recordFacts: &recordFactsByRecord)
 			// Every read of the world has its ID once its read columns are made: the world keeps the reads as published.
@@ -603,6 +604,7 @@ struct TypeFactsGraph: Sendable {
 			dropsClosingOfVariantMetAgain = seedAnswers.joined.dropsClosingOfVariantMetAgain
 			madeAgainSetByNode = seedAnswers.joined.madeAgainSetByNode
 			loopMembersSharedApart = seedAnswers.joined.loopMembersSharedApart
+			loopMembersSharedApartMadeAgain = seedAnswers.joined.loopMembersSharedApartMadeAgain
 			outcomes = seedAnswers.outcomes
 			GenerationWork.record(valuesHashed, by: .hashingWorldValues)
 			GenerationWork.record(worldIDsGiven, by: .givingWorldIDs)
@@ -859,6 +861,14 @@ struct TypeFactsGraph: Sendable {
 	private(set) var loopMembersSharedApart: [Int32] {
 		get { storage.fields.loopMembersSharedApart }
 		set { changeFields { $0.loopMembersSharedApart = newValue } }
+	}
+
+	/// For each member of `loopMembersSharedApart`, in its order, the members any of its variants makes again, in
+	/// declaration order: the union of its variants' sets, which a mock's loop levels read where a member's levels make
+	/// different members of it again.
+	private(set) var loopMembersSharedApartMadeAgain: [[Int32]] {
+		get { storage.fields.loopMembersSharedApartMadeAgain }
+		set { changeFields { $0.loopMembersSharedApartMadeAgain = newValue } }
 	}
 
 	/// Per node, the set every variant of it makes again, 0 for none or for a member shared apart, -1 for a node with no
@@ -1139,6 +1149,7 @@ struct TypeFactsGraph: Sendable {
 			finished.dropsClosingOfVariantMetAgain = joined.dropsClosingOfVariantMetAgain
 			finished.madeAgainSetByNode = joined.madeAgainSetByNode
 			finished.loopMembersSharedApart = joined.loopMembersSharedApart
+			finished.loopMembersSharedApartMadeAgain = joined.loopMembersSharedApartMadeAgain
 			return finished
 		}
 
@@ -1325,6 +1336,7 @@ struct TypeFactsGraph: Sendable {
 		let dropsClosingOfVariantMetAgain: Bool
 		let madeAgainSetByNode: [Int32]
 		let loopMembersSharedApart: [Int32]
+		let loopMembersSharedApartMadeAgain: [[Int32]]
 	}
 
 	/// The answers, variants and outcomes a graph's seeds, or its root where `seeds` is `nil`, start from.
@@ -1441,13 +1453,28 @@ struct TypeFactsGraph: Sendable {
 		for node in membersSharedApart {
 			madeAgainSetByNode[Int(node)] = 0
 		}
+		// The members each member shared apart makes again under any of its parents, gathered in one pass over the variants.
+		let sharedApart = membersSharedApart.sorted()
+		var madeAgainBySharedApart = [Set<Int32>](repeating: [], count: sharedApart.count)
+		if let madeAgain, !sharedApart.isEmpty {
+			var indexByNode = [Int32: Int]()
+			for (index, node) in sharedApart.enumerated() {
+				indexByNode[node] = index
+			}
+			for variant in 0..<variants.count {
+				if let index = indexByNode[variants.node(of: variant)] {
+					madeAgainBySharedApart[index].formUnion(madeAgain.targets(ofSet: variants.madeAgainSet(of: variant)))
+				}
+			}
+		}
 		return JoinedFacts(
 			oneFunctionGroups: oneFunctionGroups,
 			variantBuildsInSendableFunction: variantBuildsInSendableFunction,
 			variantIsMadeSendableByClosingCall: variantIsMadeSendableByClosingCall,
 			dropsClosingOfVariantMetAgain: dropsClosingOfVariantMetAgain,
 			madeAgainSetByNode: madeAgainSetByNode,
-			loopMembersSharedApart: membersSharedApart.sorted(),
+			loopMembersSharedApart: sharedApart,
+			loopMembersSharedApartMadeAgain: madeAgainBySharedApart.map { $0.sorted() },
 		)
 	}
 
@@ -3624,11 +3651,8 @@ struct FillsOfCall {
 	init(scope: ConstructionScope, fillEdges: [(edge: Int32, hole: SeamSignature.Hole)], dispatchers: [ScopeGenerator.FillDispatcher]) {
 		self.scope = scope
 		self.fillEdges = fillEdges
-		self.dispatchers = dispatchers
 		isPublicMockCall = scope.publicMockCall != nil
-		calledBuilders = scope.calledBuilders
-		caseFieldsByCaseKey = scope.caseFieldsByCaseKey
-		labelsSomeInnerRouteLacksBySite = scope.labelsSomeInnerRouteLacksBySite
+		inputs = FillStructBindingInputs(of: scope, dispatchers: dispatchers)
 	}
 
 	/// For a call of another module's public mock, what each fill edge's fill binds from its site's scope struct, by the
@@ -3643,8 +3667,35 @@ struct FillsOfCall {
 	}
 
 	/// What each fill edge's fill binds from its site's scope struct, and the memo it takes of each label some route hands
-	/// it one of, by the edge's position: `receivedByFillTarget` gives what the subtree of an edge's target reads from above
-	/// it, along the edges that are no fills; the call's dispatchers are those the walk's store made for its record.
+	/// it one of, by the edge's position (`FillStructBindingInputs.structBindings(ofFills:receivedByFillTarget:)`).
+	func structBindings(receivedByFillTarget: (_ edge: Int32) -> Set<Property>) -> (bindingsByEdge: [Int32: ScopeGenerator.FillStructBindings], handedMemoByLabelByEdge: [Int32: [String: ScopeGenerator.FillDispatcher.HandedMemo]]) {
+		inputs.structBindings(ofFills: fillEdges, receivedByFillTarget: receivedByFillTarget)
+	}
+
+	/// The call, whose record's facts hold what a public mock call's fills bind.
+	let scope: ConstructionScope
+	private let fillEdges: [(edge: Int32, hole: SeamSignature.Hole)]
+	let isPublicMockCall: Bool
+	private let inputs: FillStructBindingInputs
+}
+
+/// What a call's record alone decides of what each of its fills binds from its site's scope struct. The rest depends on what
+/// each fill's target reads from above it, which only a world holds, so a fill row (`SeamFillRow`) keeps this, and a world
+/// asks it with its targets' reads (`structBindings(ofFills:receivedByFillTarget:)`). Holds the call's dispatchers and the
+/// record's case fields and inner routes, as long as its holder lives.
+struct FillStructBindingInputs: Sendable {
+	/// `dispatchers` are the call's (`TypeFactsFillSendability.callDispatchers(of:)`).
+	init(of scope: ConstructionScope, dispatchers: [ScopeGenerator.FillDispatcher]) {
+		self.dispatchers = dispatchers
+		calledBuilders = scope.calledBuilders
+		caseFieldsByCaseKey = scope.caseFieldsByCaseKey
+		labelsSomeInnerRouteLacksBySite = scope.labelsSomeInnerRouteLacksBySite
+	}
+
+	/// What each of `fillEdges`' fills binds from its site's scope struct, and the memo it takes of each label some route
+	/// hands it one of, by the edge's position (a fill row's index, where a fold reads the call's rows): `receivedByFillTarget`
+	/// gives what the subtree of an edge's target reads from above it, along the edges that are no fills, which only a world
+	/// holds.
 	///
 	/// Where some route hands a fill a memo, the fill binds the memo's forms of its label in place of the place's field
 	/// (`ScopeGenerator.FillDispatcher.memosHanded(toFills:ofPublicMockCall:labelsReadOnlyAsPlaceField:readingSendableWrapper:among:)`,
@@ -3662,8 +3713,8 @@ struct FillsOfCall {
 	/// fill edge's received row is read once.
 	///
 	/// A call of another module's public mock hands its fills no memo, so each fill binds what its place's fields give it,
-	/// which the call's record decides alone (`publicMockCallBindingIDsByEdge()`): this is asked only of a seam's call.
-	func structBindings(receivedByFillTarget: (_ edge: Int32) -> Set<Property>) -> (bindingsByEdge: [Int32: ScopeGenerator.FillStructBindings], handedMemoByLabelByEdge: [Int32: [String: ScopeGenerator.FillDispatcher.HandedMemo]]) {
+	/// which the call's record decides alone (`FillsOfCall.publicMockCallBindingIDsByEdge()`): this is asked only of a seam's call.
+	func structBindings(ofFills fillEdges: [(edge: Int32, hole: SeamSignature.Hole)], receivedByFillTarget: (_ edge: Int32) -> Set<Property>) -> (bindingsByEdge: [Int32: ScopeGenerator.FillStructBindings], handedMemoByLabelByEdge: [Int32: [String: ScopeGenerator.FillDispatcher.HandedMemo]]) {
 		var handedMemosByKey = [String: ScopeGenerator.FillDispatcher.HandedMemos]()
 		var emittedFills = [(fill: ScopeGenerator.FillDispatcher.EmittedFill, edge: Int32, placeFields: [SeamSignature.Hole.Field])]()
 		// The labels the one fill of each case nested by type reads of the caller's scope on a route no level of which
@@ -3741,10 +3792,6 @@ struct FillsOfCall {
 		return (bindingsByEdge, memoByLabelByEdge)
 	}
 
-	/// The call, whose record's facts hold what a public mock call's fills bind.
-	let scope: ConstructionScope
-	private let fillEdges: [(edge: Int32, hole: SeamSignature.Hole)]
-	let isPublicMockCall: Bool
 	private let calledBuilders: CalledBuilders?
 	private let dispatchers: [ScopeGenerator.FillDispatcher]
 	/// See `ScopeRecord.caseFieldsByCaseKey`.

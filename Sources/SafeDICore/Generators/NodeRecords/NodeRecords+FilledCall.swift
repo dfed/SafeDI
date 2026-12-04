@@ -87,7 +87,6 @@ struct FilledCallRecords: Sendable {
 		let innerScopes = try FillInnerScopes.of(call: call, in: world, seamTree: seamTree, enclosing: enclosing)
 		let allFacts = try FillFacts.of(call: call, in: world, levelsOfCallingTree: innerScopes.levelsOfCallingTree, enclosing: enclosing).facts()
 		guard !FillFindingFacts.refuses(allFacts, call: call, in: world) else { throw .fillFinding }
-		guard !allFacts.contains(where: { $0.mayCaptureBoundWrapperInSendableFunction(in: world) }) else { throw .sendableFunctionCapturesWrapper }
 		// What the root dispatcher hands each parameter of the caller's scope a fill takes: the first fill that reads it bound.
 		var callerArguments = [Property: ArgumentSource]()
 		// A caller's value a fill reads that the caller builds after the call, which the tree's sibling order builds before
@@ -416,7 +415,7 @@ public struct FilledCallRecordsObservation: Sendable {
 			}
 			return escaping
 		}
-		let holdsBuilderLoop = NodeRecords.refusals(in: world, declaredTypeNames: nil).contains(.builderLoop)
+		let holdsBuilderLoop = NodeRecords.refusals(in: world).contains(.builderLoop)
 		var filledCalls = FilledCallRecordsMemo()
 		let callerSources = FillCallerSources(world: world)
 		for declaration in 0..<Int32(world.declarationCount) where world.construction(of: declaration) == .seamCall {
@@ -699,6 +698,7 @@ struct FilledCallRecordsMemo {
 	/// The sources of the world's fills' caller reads, made the first time a filled call's records are (`FillCallerSources`).
 	private var callerSources: FillCallerSources?
 	private var fillCountByType: [TypeDescription: Int]?
+	private var firstVariantByDeclaration: [VariantID?]?
 	private var takenNames: Set<String>?
 	private var isBeneathFillByDeclaration: [Bool]?
 	private let seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?

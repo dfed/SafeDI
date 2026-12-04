@@ -38,7 +38,7 @@
 /// is made from a placeholder per call (its function is declared where it calls anything), never from a child's place.
 ///
 /// The whole-world passes of a world's walk
-/// (`NodeRecords.init(world:seamTree:seamHoles:outerDeclarations:declaredTypeNames:)`) are decided here, each where it
+/// (`NodeRecords.init(world:seamTree:seamHoles:outerDeclarations:)`) are decided here, each where it
 /// is used: `mockLoopLevels` runs over the shared graph as it is (the table shares no member of a loop of builders), and
 /// `NodeBuildOrder`'s order is the edges' build positions, read as they are; `MockEnteredSlots` is none, since the table
 /// shares nothing a cycle reaches; what a variant reads of `mockNamesReadApart` is a question of the names (`labelsReadApart(by:in:)`),
@@ -479,6 +479,7 @@ struct MockWorldsRows: Sendable {
 				functionName: nil,
 				isMadeSendable: false,
 				cycleParameters: [],
+				labelsTakenAsParameters: [],
 				callCycleArguments: [],
 				// No row is on a cycle, so no function's parameter hides its type's own reads.
 				instanceProperties: NodeRecords.lazilyInstantiatedInstanceProperties(of: declaration, variant: variant, in: world),
@@ -804,6 +805,14 @@ struct MockWorldsRowWorld: NodeRecordSources {
 
 	func madeAgain(from declaration: DeclarationID) -> ArraySlice<Int32> {
 		graph.madeAgain(from: declaration)
+	}
+
+	func madeAgainByAnyVariant(from declaration: DeclarationID) -> ArraySlice<Int32> {
+		graph.madeAgainByAnyVariant(from: declaration)
+	}
+
+	func component(of declaration: DeclarationID) -> ComponentID {
+		graph.component(of: declaration)
 	}
 
 	var hasLoopOfBuilders: Bool {
