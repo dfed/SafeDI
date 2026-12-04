@@ -65,10 +65,11 @@ struct SafeDIToolSeamTreeFallbackCountTests: ~Copyable {
 	/// Each fallback's count, by shape, kind and reason.
 	private static let baseline = [
 		"layeredFeatureInFillModules: production root tree (seam world)": 1,
-		"layeredFeatureInFillModules: seam own root tree": 4,
+		"layeredFeatureInFillModules: seam own root tree (signature reads tree)": 4,
 		"layeredFeatureInFillModules: seam-world root tree (kind notLaidOut)": 1,
-		"shapeE: seam own root tree": 3,
-		"shapeEPlacesInFillsOfInnerSeam: seam own root tree": 5,
+		"shapeE: seam own root tree (signature reads tree)": 2,
+		"shapeEPlacesInFillsOfInnerSeam: seam own root tree (fill)": 1,
+		"shapeEPlacesInFillsOfInnerSeam: seam own root tree (signature reads tree)": 4,
 	]
 
 	/// The fallbacks generating `modules` makes, in no order.

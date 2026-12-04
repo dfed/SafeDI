@@ -639,6 +639,355 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutPublicMockAsTheWalkWritesIt_whenRootPromotesLazilyInstantiatedChild() async throws {
+		// `Feed` receives `session` as a `LazilyInstantiated<Session>`, which the root promotes: `mock()` takes the wrapper, and
+		// the root's binding reads it before it wraps the function that builds `Session`, as the walk binds it.
+		let fixture = [
+			"""
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    public init(feed: Feed) {
+			        self.feed = feed
+			    }
+
+			    @Instantiated let feed: Feed
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Feed: Instantiable {
+			    public init(session: LazilyInstantiated<Session>) {
+			        self.session = session
+			    }
+
+			    @Received let session: LazilyInstantiated<Session>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Session: Instantiable {
+			    public init() {}
+			}
+			""",
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.mockFiles == walkOutput.mockFiles)
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_keepsWalksBody_whenRootPromotesLazilyInstantiatedChildItNamesApart() async throws {
+		// `Feed` receives `formSession` as a `LazilyInstantiated<FormSession>` and `Mark` receives a `FormMark` under the same
+		// label, both of which the root promotes: the root binds the wrapper apart (`formSession_FormSession`), while `mock()`
+		// takes it as `formSession`, which `Reader`'s rename of the value would read, so the root keeps the walk's body.
+		let fixture = [
+			"""
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    public init(feed: Feed, mark: Mark, reader: Reader) {
+			        self.feed = feed
+			        self.mark = mark
+			        self.reader = reader
+			    }
+
+			    @Instantiated let feed: Feed
+			    @Instantiated let mark: Mark
+			    @Instantiated let reader: Reader
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Feed: Instantiable {
+			    public init(formSession: LazilyInstantiated<FormSession>) {
+			        self.formSession = formSession
+			    }
+
+			    @Received let formSession: LazilyInstantiated<FormSession>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Mark: Instantiable {
+			    public init(formSession: FormMark) {
+			        self.formSession = formSession
+			    }
+
+			    @Received let formSession: FormMark
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Reader: Instantiable {
+			    public init(currentFormSession: FormSession) {
+			        self.currentFormSession = currentFormSession
+			    }
+
+			    @Received(fulfilledByDependencyNamed: "formSession", ofType: FormSession.self) let currentFormSession: FormSession
+			}
+			""",
+			"""
+			@Instantiable
+			public final class FormSession: Instantiable {
+			    public init() {}
+			}
+			""",
+			"""
+			@Instantiable
+			public final class FormMark: Instantiable {
+			    public init() {}
+			}
+			""",
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.mockFiles == walkOutput.mockFiles)
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["publicMockForm false"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutPublicMockAsTheWalkWritesIt_whenHandWrittenMockReturnsAnotherType() async throws {
+		// `ConcreteService`'s hand-written mock returns `ServiceProtocol`, which its construction function returns as it is, so
+		// both properties, held as that protocol, take what the function returns, as the walk writes them.
+		let fixture = [
+			"""
+			public protocol ServiceProtocol {}
+
+			@Instantiable(fulfillingAdditionalTypes: [ServiceProtocol.self])
+			public final class ConcreteService: ServiceProtocol, Instantiable {
+			    public init() {}
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [ServiceProtocol.self], mockOnly: true)
+			extension ConcreteService {
+			    public static func mock(name: String = "mock") -> ServiceProtocol {
+			        ConcreteService()
+			    }
+			}
+			""",
+			"""
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    public init(service: ServiceProtocol, serviceBuilder: ErasedInstantiator<(), ServiceProtocol>) {
+			        self.service = service
+			        self.serviceBuilder = serviceBuilder
+			    }
+
+			    @Instantiated let service: ServiceProtocol
+			    @Instantiated(fulfilledByType: "ConcreteService") let serviceBuilder: ErasedInstantiator<(), ServiceProtocol>
+			}
+			""",
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.mockFiles == walkOutput.mockFiles)
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_declaresHandWrittenMocksConstructionFunction_whenTypeBuiltByItsInitializerIsBuiltBeneathItselfByItsMock() async throws {
+		// `Screen` builds `ShareService` by its initializer, and beneath it `Ticker` builds `shareApi` with `ShareService`'s
+		// hand-written mock, which returns `ShareApi`. The second place repeats its type, so it has no configuration of its own,
+		// and still calls the construction function `__safeDI_mock` and reads the mock's default `mood`, which the module declares.
+		let fixture = [
+			"""
+			public protocol ShareApi {}
+
+			public struct ShareStub: ShareApi {}
+
+			@Instantiable(fulfillingAdditionalTypes: [ShareApi.self])
+			public final class ShareService: Instantiable, ShareApi {
+			    public init(tickerBuilder: Instantiator<Ticker>) {
+			        self.tickerBuilder = tickerBuilder
+			    }
+
+			    @Instantiated let tickerBuilder: Instantiator<Ticker>
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [ShareApi.self], mockOnly: true)
+			extension ShareService {
+			    public static func mock(mood: String? = "calm") -> ShareApi {
+			        ShareStub()
+			    }
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Ticker: Instantiable {
+			    public init(shareApi: ShareApi) {
+			        self.shareApi = shareApi
+			    }
+
+			    @Instantiated let shareApi: ShareApi
+			}
+			""",
+			"""
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    public init(shareService: ShareService) {
+			        self.shareService = shareService
+			    }
+
+			    @Instantiated let shareService: ShareService
+			}
+			""",
+		]
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.mockFiles == ["Screen+SafeDIMock.swift": generatedFileHeader + """
+		#if DEBUG
+		extension Screen {
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            shareService: __safeDI_ShareService_MockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                shareService: shareService
+		            )
+		        }
+
+		        public var shareService: __safeDI_ShareService_MockConfiguration { __safeDI_storage.shareService }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                shareService: __safeDI_ShareService_MockConfiguration
+		            ) {
+		                self.shareService = shareService
+		            }
+
+		            let shareService: __safeDI_ShareService_MockConfiguration
+		        }
+		    }
+
+		    public static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Screen {
+		        Screen.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Screen {
+		        func __safeDI_tickerBuilder(safeDIOverrides: __safeDI_Ticker_MockConfiguration) -> Ticker {
+		            let shareApi: ShareApi = __safeDI_shareApi()
+		            return Ticker.__safeDI_init(shareApi: shareApi, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        func __safeDI_shareApi() -> ShareApi {
+		            return ShareService.__safeDI_mock(mood: ShareService.__safeDI_mockDefault_mood(), safeDIBuilder: nil)
+		        }
+		        func __safeDI_shareService(safeDIOverrides: __safeDI_ShareService_MockConfiguration) -> ShareService {
+		            let tickerBuilder = Instantiator<Ticker> {
+		                __safeDI_tickerBuilder(safeDIOverrides: safeDIOverrides.tickerBuilder)
+		            }
+		            return ShareService.__safeDI_init(tickerBuilder: tickerBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        let shareService: ShareService = __safeDI_shareService(safeDIOverrides: safeDIOverrides.shareService)
+		        return Screen(shareService: shareService)
+		    }
+		}
+
+		extension Screen {
+		    public enum __safeDI_Screen_mock_51799E6AA5E7B634 {}
+		}
+		#endif
+		"""])
+		#expect(output.mockConfigurationFile == generatedFileHeader + """
+		#if DEBUG
+		/// Configuration for how `Ticker` is constructed within the public mock trees of this module.
+		nonisolated public struct __safeDI_Ticker_MockConfiguration {
+		    public init(
+		        _ safeDIBuilder: ((ShareApi) -> Ticker)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    /// Overrides how `Ticker` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: ((ShareApi) -> Ticker)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage {
+		        init(
+		            safeDIBuilder: ((ShareApi) -> Ticker)?
+		        ) {
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let safeDIBuilder: ((ShareApi) -> Ticker)?
+		    }
+		}
+
+		extension Ticker {
+		    static func __safeDI_init(shareApi: ShareApi, safeDIBuilder: ((ShareApi) -> Ticker)?) -> Ticker {
+		        if let safeDIBuilder { safeDIBuilder(shareApi) } else { Ticker(shareApi: shareApi) }
+		    }
+		}
+
+		/// Configuration for how `ShareService` is constructed within the public mock trees of this module.
+		nonisolated public struct __safeDI_ShareService_MockConfiguration {
+		    public init(
+		        tickerBuilder: __safeDI_Ticker_MockConfiguration = .init(),
+		        _ safeDIBuilder: ((Instantiator<Ticker>) -> ShareService)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            tickerBuilder: tickerBuilder,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var tickerBuilder: __safeDI_Ticker_MockConfiguration { __safeDI_storage.tickerBuilder }
+		    /// Overrides how `ShareService` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: ((Instantiator<Ticker>) -> ShareService)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage {
+		        init(
+		            tickerBuilder: __safeDI_Ticker_MockConfiguration,
+		            safeDIBuilder: ((Instantiator<Ticker>) -> ShareService)?
+		        ) {
+		            self.tickerBuilder = tickerBuilder
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let tickerBuilder: __safeDI_Ticker_MockConfiguration
+		        let safeDIBuilder: ((Instantiator<Ticker>) -> ShareService)?
+		    }
+		}
+
+		extension ShareService {
+		    nonisolated static func __safeDI_mockDefault_mood() -> String? { "calm" }
+		    static func __safeDI_init(tickerBuilder: Instantiator<Ticker>, safeDIBuilder: ((Instantiator<Ticker>) -> ShareService)?) -> ShareService {
+		        if let safeDIBuilder { safeDIBuilder(tickerBuilder) } else { ShareService(tickerBuilder: tickerBuilder) }
+		    }
+		    static func __safeDI_mock(mood: String?, safeDIBuilder: ((String?) -> ShareService)?) -> ShareApi {
+		        if let safeDIBuilder { safeDIBuilder(mood) } else { ShareService.mock(mood: mood) }
+		    }
+		}
+		#endif
+
+		""")
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutPublicMockAsTheWalkWritesIt_whenPublicMocksRootBuildsPlaceByValue() async throws {
 		// A place is its builder's site, which the records write as a seam's tree writes it, so a root that builds one by value
 		// is laid out, in the walk's text.
