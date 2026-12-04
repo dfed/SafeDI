@@ -506,8 +506,10 @@ struct SafeDIToolSeamFillSharedBetweenPlacesTests: ~Copyable {
 	mutating func generate_throwsFindingOfOnePlace_whenAnotherPlacesFillStandsForPlaceThatBindsValueAfterIt(buildsFillOfEveryPlace: Bool) async {
 		// Only `Third` declares `token`, which receives `panel` and so is built after it: no place hands its fill a `token`, so
 		// the three places' fills are alike and `Second`'s stands for `Third`'s, whose own record alone says that the value
-		// `LiveApi` reads is bound after it.
-		let (fills, error) = await fillsOfCalls { filesToDelete in
+		// `LiveApi` reads is bound after it. A root whose world answers its fills' findings builds no tree
+		// (`FillFindingsFromFacts.reportedInPlaceOfTree`): with seam-world roots on their trees, `Root`'s is built, whose
+		// call's fills this test counts.
+		let (fills, error) = await NodeRecordsObservation.$laysOutSeamWorldRoots.withValue(false) { await fillsOfCalls { filesToDelete in
 			_ = try await SeamFillSharing.$buildsFillOfEveryPlace.withValue(buildsFillOfEveryPlace) {
 				try await executeSafeDIToolMultiModuleTest(
 					modules: Self.modules(
@@ -524,7 +526,7 @@ struct SafeDIToolSeamFillSharedBetweenPlacesTests: ~Copyable {
 					filesToDelete: &filesToDelete,
 				)
 			}
-		}
+		} }
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
 			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: `LiveApi` receives `token: Token?`, which `Third` builds only after `Home`’s tree calls the builder for `Panel`’s `api: any Api` (`api` of `apiBuilder`), so SafeDI does not hand it to that builder. Declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies.

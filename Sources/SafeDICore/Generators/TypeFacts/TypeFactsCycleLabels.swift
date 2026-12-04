@@ -36,7 +36,11 @@ extension TypeFactsGraph {
 	///
 	/// - A cycle the tree closes through twins, a value and a lazy wrapper of one label that cycle validation sees as one
 	///   property (`twins`), has no edge back in the world, so the declarations between the two are on no cycle of it. A
-	///   world with a twin answers `true`.
+	///   world with a twin answers `true`. A fill and a child of one property and type are twins too, but such a pair
+	///   closes a cycle in the tree only where one is on the other's path, and then the world holds the cycle itself: the
+	///   two build one record, so the edges beneath the upper one lead back to the lower one. So a twin counts only where
+	///   it is a twin among the declarations that are no fill (`holdsTwinOutsideFills`), which the module's fold of the
+	///   mock roots' worlds sees from each declaration alone (`TypeFactsWorldAnswersFold`).
 	/// - A loop of builders (`madeAgain`) closes no cycle in the tree: a scope closes one only where it repeats a
 	///   declaration on its path of instantiations, while a loop member rebinds the builders it receives at the top of its
 	///   function, which declares nothing between a function and a call of it. A member's body passes its mates' functions
@@ -47,12 +51,11 @@ extension TypeFactsGraph {
 	///   (`TypeFactsReceives.receivedIncludingFills(inRow:)`): the received rows alone leave fills out, so a fill's
 	///   receive of a second form, on a cycle around its call, went unreported and the mock did not compile. A second
 	///   form of a label that only a fill's receive makes, on a cycle that declares the label, is one a mock reports hidden
-	///   before any tree is checked (`ReceivedPropertyHiddenInMockTree`), as it reports a plain receive's; the oracle
-	///   compares this answer with the tree's on every mock root, call roots included (`MockRootTreeChecksOracle`).
+	///   before any tree is checked (`ReceivedPropertyHiddenInMockTree`), as it reports a plain receive's.
 	///
 	/// Linear in the world's declarations, their received rows and the members their loops make again.
 	var mayHoldUnpassableCycleLabel: Bool {
-		guard !twins.contains(where: { $0 >= 0 }) else { return true }
+		guard !holdsTwinOutsideFills else { return true }
 		let nodes = graph.nodes
 		// The labels the declarations of each component on a cycle declare or forward.
 		var declaredLabelsByComponent = [Int: Set<String>]()
@@ -75,6 +78,14 @@ extension TypeFactsGraph {
 			}
 		}
 		return false
+	}
+
+	/// Whether two declarations of the world that are no fill are twins (`TypeFactsGraph.cycleIdentitiesAndTwins`): the
+	/// twins with a fill set aside. Linear in the world's declarations, and asked only of a world that holds a twin.
+	private var holdsTwinOutsideFills: Bool {
+		guard twins.contains(where: { $0 >= 0 }) else { return false }
+		let nodes = graph.nodes
+		return Self.cycleIdentitiesAndTwins(count: nodes.count) { nodes[$0].key.isFill ? nil : nodes[$0] }.twins.contains { $0 >= 0 }
 	}
 
 	/// Whether one parameter passes the forms of a label a function's body receives, whichever of them the tree's body
