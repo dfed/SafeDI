@@ -2354,7 +2354,12 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 
 	@Test
 	mutating func mock_keepsTree_whenWorldRefusesTreeNames() async throws {
+		// `B`'s lazy `a` is a twin of `Root`'s `a`, and `B` instantiates an `Engine` nothing fulfills, whose name reads which
+		// path reached it: the world refuses its names (`MockTreeNamesFromWorld.Refusal.twin`), so the root keeps its tree.
 		try await expectTreeKept(of: "Root", outcome: "treeNames", in: [
+			"""
+			public final class Engine {}
+			""",
 			"""
 			@Instantiable(generateMock: true)
 			public final class Root: Instantiable {
@@ -2378,11 +2383,12 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			"""
 			@Instantiable
 			public final class B: Instantiable {
-			    public init(a: LazilyInstantiated<A>) {
+			    public init(a: LazilyInstantiated<A>, engine: Engine) {
 			        fatalError("SafeDI doesn't inspect the initializer body")
 			    }
 
 			    @Instantiated let a: LazilyInstantiated<A>
+			    @Instantiated let engine: Engine
 			}
 			""",
 		])
