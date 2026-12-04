@@ -673,13 +673,6 @@ struct TypeFactsGraph: Sendable {
 		storage.fields.moduleDeclarationIDs
 	}
 
-	/// The module ID of node `node`'s declaration, which every world of the module gives it alike: the freeze's for a slot
-	/// of one of its map's own records (`FrozenModuleDeclarations`), the tables' serial builder's for the rest
-	/// (`TypeFactsModuleIDs.DeclarationBuilder`).
-	func moduleDeclarationID(ofNode node: Int) -> Int32 {
-		storage.fields.moduleDeclarationIDs[node]
-	}
-
 	/// Each node's cycle identity, dense in first-reach order: the property as cycle validation sees it and the
 	/// concrete type built, by the run's IDs, so two nodes of one identity close cycles on each other. A leaf's is its own.
 	var cycleIDs: [CycleID] {
