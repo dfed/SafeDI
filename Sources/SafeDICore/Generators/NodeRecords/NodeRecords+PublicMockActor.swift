@@ -111,7 +111,7 @@ extension NodeRecords {
 		      world.rootDeclaration != TypeFactsGraph.noRoot,
 		      world.mockRootNames.publicMock == nil,
 		      declaration != world.rootDeclaration,
-		      world.kind(of: declaration) == .constant,
+		      startsExtractionAsKind(world.kind(of: declaration)),
 		      world.construction(of: declaration) != .publicMockCall,
 		      world.hasExactlyOneParent(declaration),
 		      isOverriddenByConfiguration(declaration, in: world),
@@ -131,6 +131,18 @@ extension NodeRecords {
 			&& world.mockRootNames.publicMock != nil
 			&& world.construction(of: declaration) != .publicMockCall
 			&& isOverriddenByConfiguration(declaration, in: world)
+	}
+
+	/// Whether a node of `kind` can start an extraction for a `@Sendable` `@autoclosure` (`startsSendableAutoclosureExtraction(_:in:)`):
+	/// a constant, or a wrapper whose function is not `@Sendable`, around which the walk starts it as it does before a
+	/// constant's function. A `Sendable` wrapper's function is `@Sendable`, which starts an extraction of its own.
+	private static func startsExtractionAsKind(_ kind: TypeFactsKind) -> Bool {
+		switch kind {
+		case .constant, .instantiator, .erasedInstantiator, .lazy:
+			true
+		case .sendableInstantiator, .sendableErasedInstantiator, .sendableLazy, .alias, .hole:
+			false
+		}
 	}
 
 	/// Throws `mockDefaultValuedParameter` where a node that starts an extraction of its own
