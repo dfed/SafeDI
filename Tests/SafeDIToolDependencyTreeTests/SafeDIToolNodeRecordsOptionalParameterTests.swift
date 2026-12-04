@@ -128,10 +128,11 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_reportsWorldAsRefused_whenRootThatCannotBeLaidOutDiffersOnlyByOptionalParametersArguments() async throws {
+	mutating func generate_laysOutRootFromNodeRecords_whenLoopOfBuildersCalledFromSeveralBodiesDiffersOnlyByOptionalParametersArguments() async throws {
 		// `Leaf` is built by `A`, which builds a `mark` first, and by `B` and `Flow`, which build none, so one function with
-		// an optional parameter serves its `widget`. `A`, `B` and `C` are a loop of builders, which keeps the root's tree
-		// in a plain run, and the engine lays out no text of it to approve the difference against.
+		// an optional parameter serves its `widget`. `A`, `B` and `C` are a loop of builders whose functions the bodies of
+		// `Flow` and of each `Leaf` call, which the engine declares once, in the body enclosing every caller, so it lays out
+		// the text the difference is approved against.
 		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
@@ -232,17 +233,16 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 			reports.append(report)
 		}
 		#expect(reports.map(\.root) == ["Root"])
-		#expect(reports.map(\.refusal) == ["onlyIfAvailableAnsweredApart"])
-		#expect(reports.map(\.everyRefusal) == [["onlyIfAvailableAnsweredApart"]])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [false])
-		#expect(reports.map(\.differences) == [[]])
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.everyRefusal) == [[]])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_reportsWorldAsRefused_whenRootTheEngineCannotLayOutBesideLoopOfBuildersDiffersOnlyByOptionalParameter() async throws {
-		// Beside the root's loop of builders, which the engine does not lay out, no text shows the call that finds no
-		// declaration passing `nil`, so its world is reported as one function cannot serve (`onlyIfAvailableAnsweredApart`) and the root keeps its tree's code.
+	mutating func generate_laysOutRootFromNodeRecords_whenRootBesideLoopOfBuildersDiffersOnlyByOptionalParameter() async throws {
+		// Beside the root's loop of builders, which the engine lays out, the text shows the call that finds no declaration
+		// passing `nil`, so the difference is approved and the root is laid out from its records.
 		let fixture = ShapeLaidOut.callerDeclaresNothing.fixture.replacingOccurrences(
 			of: """
 			    @Instantiated let b: B
@@ -275,8 +275,8 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 		for await report in stream where report.root == "Root" {
 			reports.append(report)
 		}
-		#expect(reports.map(\.refusal) == [NodeRecordRefusal.onlyIfAvailableAnsweredApart.rawValue])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [false])
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test(arguments: 0..<6)

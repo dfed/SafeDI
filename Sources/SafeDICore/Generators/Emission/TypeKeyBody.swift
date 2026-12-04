@@ -137,6 +137,9 @@ enum TypeKeyBody {
 		// observed run returns, reads the same.
 		if !laysOutEveryLoop, !layout.rootStatementsBindingLoopPayloads.isEmpty, case .failure = { () -> Result<[GeneratedCode], TypeKeyRefusal> in
 			var everyLoop = given
+			// A component called from several bodies refuses this layout, as before the type key declared one in the body
+			// enclosing them: the layout below then declares it once in the root's body and hands it what each body binds.
+			everyLoop.declaresComponentsOfSeveralBodiesInEnclosingBody = false
 			return layOut(rootBody, in: &everyLoop, laysOutEveryLoop: true, declaresLoopMembersAsThePathKeyDoes: true, hoisting: hoisting)
 		}() {
 			let kept = layout.rootStatementsBindingLoopPayloads
@@ -447,6 +450,10 @@ struct TypeKeyLayout {
 	/// Whether each member of a loop of builders whose function one statement of the root's body alone reaches is declared
 	/// right before that statement (`TypeKeyBody.statements(ofRootBody:…)`), and the members so declared.
 	var declaresLoopMembersAsThePathKeyDoes = false
+	/// Whether, under `declaresLoopMembersAsThePathKeyDoes`, a component of calls the path key writes once per calling body
+	/// is declared once, in the nearest body enclosing every calling body (`nearestBodyEnclosing(_:)`), or refuses the
+	/// layout (`functionNotPlaced`).
+	var declaresComponentsOfSeveralBodiesInEnclosingBody = true
 	var loopMembersDeclaredAsThePathKeyDoes = [Int]()
 	var outcomes = [[String: ReadOutcome]]()
 	/// For each variant body of the per-type plan, the labels of its cycle parameters that every call passes one

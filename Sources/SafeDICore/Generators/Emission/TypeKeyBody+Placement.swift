@@ -128,15 +128,19 @@ extension TypeKeyLayout {
 			guard let firstSite = externalSites.first else { return false }
 			// Where the path key writes each loop once, it declares each function in the body that calls it, a loop's
 			// functions in the body that builds the loop. A component the path key writes once per calling body, which the
-			// type key keys as one view, has no one body to be declared in, so the root keeps the path key's body.
+			// type key keys as one view, is declared once, in the nearest body that encloses every calling body
+			// (`nearestBodyEnclosing(_:)`): no deeper than any copy the path key writes, so it adds no depth, and what a
+			// calling body binds that the enclosing one does not is handed to it as it is to a function the root declares.
 			let isNested = declaresLoopMembersAsThePathKeyDoes
-			guard !isNested || externalSites.allSatisfy({ $0.owner == firstSite.owner }) else { return false }
-			let owner = isNested ? firstSite.owner : 0
+			let callsFromOneBody = externalSites.allSatisfy { $0.owner == firstSite.owner }
+			guard !isNested || callsFromOneBody || declaresComponentsOfSeveralBodiesInEnclosingBody else { return false }
+			let owner = !isNested ? 0 : callsFromOneBody ? firstSite.owner : nearestBodyEnclosing(externalSites.map(\.owner))
 			let isAttached = members.count == 1 && externalSites.count == 1 && allSites.count == 1 && firstSite.owner == owner
-			// The functions are declared before the first statement of the root's body that reaches them: one that calls a
+			// The functions are declared before the first statement of the declaring body that reaches them: one that calls a
 			// member, or one that reaches a function that calls one, which is placed already, since callers are placed first.
+			// Where the calls are made in several bodies, that is the statement leading to the nested body that makes one.
 			let index = externalSites.reduce(Int.max) { first, site in
-				min(first, site.owner == owner ? site.index : placementIndex[site.owner])
+				min(first, site.owner == owner ? site.index : callsFromOneBody || !isNested ? placementIndex[site.owner] : indexOfStatement(leadingTo: site.owner, in: owner))
 			}
 			for member in members {
 				placementOwner[member] = owner
@@ -199,6 +203,35 @@ extension TypeKeyLayout {
 			}
 		}
 		return true
+	}
+
+	/// The class of the deepest body that encloses the body of each of `owners`, itself included, as placement has
+	/// declared them so far. Callers are placed before what they call, so each owner and every body enclosing it is placed.
+	/// A calling function's class has no depth yet, so a body enclosing one may come out as the root's, which encloses
+	/// every body. Its work is the depth of the bodies' nesting per owner.
+	func nearestBodyEnclosing(_ owners: [Int]) -> Int {
+		var nearest = owners[0]
+		for owner in owners.dropFirst() {
+			var other = owner
+			while nearest != other {
+				if placementDepth[nearest] >= placementDepth[other], nearest != 0 {
+					nearest = placementOwner[nearest]
+				} else {
+					other = placementOwner[other]
+				}
+			}
+		}
+		return nearest
+	}
+
+	/// The index, in the body of `owner`, of the statement before which the nested body leading to `nestedOwner` is
+	/// declared, where `owner`'s body encloses `nestedOwner`'s and is not it.
+	func indexOfStatement(leadingTo nestedOwner: Int, in owner: Int) -> Int {
+		var current = nestedOwner
+		while placementOwner[current] != owner, current != 0 {
+			current = placementOwner[current]
+		}
+		return placementIndex[current]
 	}
 
 	/// The member of `members`, a component of the calls between classes, that a body outside it calls, and each other
