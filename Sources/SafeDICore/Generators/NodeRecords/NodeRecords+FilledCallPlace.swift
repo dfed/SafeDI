@@ -86,8 +86,6 @@ extension NodeRecords {
 	/// (`RootFunctionHoisting`), and whose construction passes each builder it fills the call of its root dispatcher. A fill's
 	/// body is its place laid out by the engine with what the fill binds and takes declared around it.
 	/// - Parameters:
-	///   - isInSeamTree: Whether the world is a seam's own tree, whose fills a seam's own tree would reach otherwise: the claim
-	///     accepts a filled call only where its records assemble (`filledSeamCallClaim(of:in:filledCalls:)`), as a root's call.
 	///   - answers: Which of the parameters the call's leaf receives only if available the call is passed `nil` for, as
 	///     `seamCallRecord` reads them.
 	///   - statementsBeforeGuard: What the call's function binds before its guard, as `seamCallRecord`'s `loopRebindings`:
@@ -103,7 +101,6 @@ extension NodeRecords {
 		variant: VariantID,
 		in world: some NodeRecordVariantFacts,
 		records filledCallRecords: Result<FilledCallRecords, NodeRecordRefusal>,
-		isInSeamTree: Bool,
 		answers: OnlyIfAvailableAnswers,
 		lazilyInstantiatedInstanceProperties: Set<Property>,
 		typesDeclaredEscaping: Set<TypeDescription>,
@@ -111,7 +108,7 @@ extension NodeRecords {
 		childPlaces: [(declaration: DeclarationID, place: GeneratedCode)],
 		typesDeclaredEscapingOf: (DeclarationID) -> Set<TypeDescription>,
 	) throws(NodeRecordRefusal) -> AliasPlaceRecord {
-		guard !isInSeamTree, case let .success(records) = filledCallRecords else { throw NodeRecordRefusal.fill }
+		guard case let .success(records) = filledCallRecords else { throw NodeRecordRefusal.fill }
 		let scope = world.scope(of: declaration)
 		let construction = try builtByInitializerRecord(of: declaration, variant: variant, in: world, unavailableProperties: answers.unavailableProperties(of: variant), lazilyInstantiatedInstanceProperties: lazilyInstantiatedInstanceProperties.union(answers.rootWrappersInstancesRead(by: variant)), alwaysDeclaresFunction: true, typesDeclaredEscaping: typesDeclaredEscaping, children: [])
 		let indent = ScopeGenerator.standardIndent

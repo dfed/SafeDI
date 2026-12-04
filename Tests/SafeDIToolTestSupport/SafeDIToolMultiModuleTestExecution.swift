@@ -966,7 +966,6 @@ enum UnobservedRun {
 		let sharesMockWorlds = NodeRecordsChecks.sharesMockWorlds
 		let writesHomes = NodeRecordsChecks.writesHomes
 		let recordsFilledCalls = NodeRecordsChecks.recordsFilledCalls
-		let recordsFilledCallsInSeamTrees = NodeRecordsChecks.recordsFilledCallsInSeamTrees
 		let recordsMockFilledCalls = NodeRecordsObservation.recordsMockFilledCalls
 		let unobservedRun: Result<Generate.Output, any Error> = await Task.detached {
 			do {
@@ -994,11 +993,6 @@ enum UnobservedRun {
 				}
 				observers.append { generate in
 					try await NodeRecordsObservation.$recordsFilledCalls.withValue(recordsFilledCalls) {
-						try await generate()
-					}
-				}
-				observers.append { generate in
-					try await NodeRecordsObservation.$recordsFilledCallsInSeamTrees.withValue(recordsFilledCallsInSeamTrees) {
 						try await generate()
 					}
 				}

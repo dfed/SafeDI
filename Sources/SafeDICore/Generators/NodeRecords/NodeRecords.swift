@@ -718,7 +718,6 @@ struct NodeRecords: Sendable {
 			onlyIfAvailableAnswers: onlyIfAvailableAnswers,
 			mockLoopLevels: mockLoopLevels,
 			enteredSlots: enteredSlots,
-			refusesFilledCalls: seamTree != nil && !NodeRecordsObservation.recordsFilledCallsInSeamTrees,
 			autoclosureCallByLabel: autoclosureCallByLabel,
 			hasConfigurationByDeclaration: hasConfigurationByDeclaration,
 			sendableAutoclosureExtractionStartByDeclaration: sendableAutoclosureExtractionStartByDeclaration,
@@ -2310,10 +2309,6 @@ extension NodeRecords {
 		let onlyIfAvailableAnswers: OnlyIfAvailableAnswers
 		let mockLoopLevels: MockLoopLevels
 		let enteredSlots: MockEnteredSlots?
-		/// Whether a call that fills a place keeps its tree (`filledSeamCallRecord`): in a seam's own tree. A call on a cycle,
-		/// or reached on several routes, is refused by its own claim (`FillFacts.refusal(ofCall:in:routeCount:)`), so a world with a
-		/// cycle elsewhere, or with several variants of other declarations, makes the call's record.
-		let refusesFilledCalls: Bool
 		/// The call of each deferred parameter's autoclosure that the seam's own rename keeping its label is bound from.
 		let autoclosureCallByLabel: [String: String]
 		/// By declaration, whether it has a configuration to read its overrides from; `nil` where every declaration has one.
@@ -2401,7 +2396,7 @@ extension NodeRecords {
 					// children after it. A filled call's record holds its fills and dispatchers (`filledSeamCallRecord`), whose
 					// escaping types it reads by declaration, each fill's node reached on the call's one route.
 					try .alias(NodeRecords.fillsAPlace(declaration, in: world)
-						? NodeRecords.filledSeamCallRecord(of: declaration, variant: variant, in: world, records: filledSeamCallRecords(), isInSeamTree: refusesFilledCalls, answers: onlyIfAvailableAnswers, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, statementsBeforeGuard: Array(children.dropLast(builtChildren.count)), childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf)
+						? NodeRecords.filledSeamCallRecord(of: declaration, variant: variant, in: world, records: filledSeamCallRecords(), answers: onlyIfAvailableAnswers, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, statementsBeforeGuard: Array(children.dropLast(builtChildren.count)), childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf)
 						: NodeRecords.seamCallRecord(of: declaration, variant: variant, in: world, routes: seamCallRoutes, sitePath: sitePath, answers: onlyIfAvailableAnswers, lazilyInstantiatedInstanceProperties: instanceProperties, typesDeclaredEscaping: escaping, loopRebindings: Array(children.dropLast(builtChildren.count)), children: builtChildren))
 				case .receivesOnlyIfAvailable:
 					try .built(NodeRecords.receivesOnlyIfAvailableRecord(
