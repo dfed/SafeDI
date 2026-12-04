@@ -47,9 +47,11 @@ extension TypeFactsGraph {
 	///   what they receive from its own scope, which no edge leads to, so a member counts the forms its mates' subtrees
 	///   receive with its own.
 	/// - A fill's subtree is reached along the fill's edge (`TypeFactsDeclaration.edges`), so a cycle through it is the
-	///   world's too. A second form of a label that only a fill's receive makes, on a cycle that declares the label, is
-	///   one a mock reports hidden before any tree is checked (`ReceivedPropertyHiddenInMockTree`), as it reports a plain
-	///   receive's.
+	///   world's too, and what a fill's tree receives is counted with what its call's subtree receives
+	///   (`TypeFactsReceives.receivedIncludingFills(inRow:)`): the received rows alone leave fills out, so a fill's
+	///   receive of a second form, on a cycle around its call, went unreported and the mock did not compile. A second
+	///   form of a label that only a fill's receive makes, on a cycle that declares the label, is one a mock reports hidden
+	///   before any tree is checked (`ReceivedPropertyHiddenInMockTree`), as it reports a plain receive's.
 	///
 	/// Linear in the world's declarations, their received rows and the members their loops make again.
 	var mayHoldUnpassableCycleLabel: Bool {
@@ -62,9 +64,10 @@ extension TypeFactsGraph {
 		}
 		for index in nodes.indices where nodes[index].key.leaf == .none && graph.isOnCycle(index) {
 			let declaredLabels = declaredLabelsByComponent[graph.component(of: index), default: []]
-			var receivedForms = Set(receives.received.columns(inRow: index))
+			// What the subtree receives with the receives inside fills counted: a fill's receive is the function's body's too.
+			var receivedForms = Set(receives.receivedIncludingFills(inRow: index))
 			for mate in madeAgain?.targets(of: index) ?? [] {
-				receivedForms.formUnion(receives.received.columns(inRow: Int(mate)))
+				receivedForms.formUnion(receives.receivedIncludingFills(inRow: Int(mate)))
 			}
 			var formsByLabel = [String: Set<Property>]()
 			for property in receivedForms where declaredLabels.contains(propertyTable[Int(property)].label) {

@@ -506,8 +506,9 @@ struct SafeDIToolSeamFillSharedBetweenPlacesTests: ~Copyable {
 	mutating func generate_throwsFindingOfOnePlace_whenAnotherPlacesFillStandsForPlaceThatBindsValueAfterIt(buildsFillOfEveryPlace: Bool) async {
 		// Only `Third` declares `token`, which receives `panel` and so is built after it: no place hands its fill a `token`, so
 		// the three places' fills are alike and `Second`'s stands for `Third`'s, whose own record alone says that the value
-		// `LiveApi` reads is bound after it. With seam-world roots on their trees, `Root`'s is built, whose call's fills this
-		// test counts (`FillFindingsFromFacts.reportedInPlaceOfTree`).
+		// `LiveApi` reads is bound after it. A root whose world answers its fills' findings builds no tree
+		// (`FillFindingsFromFacts.reportedInPlaceOfTree`): with seam-world roots on their trees, `Root`'s is built, whose
+		// call's fills this test counts.
 		let (fills, error) = await NodeRecordsObservation.$laysOutSeamWorldRoots.withValue(false) { await fillsOfCalls { filesToDelete in
 			_ = try await SeamFillSharing.$buildsFillOfEveryPlace.withValue(buildsFillOfEveryPlace) {
 				try await executeSafeDIToolMultiModuleTest(

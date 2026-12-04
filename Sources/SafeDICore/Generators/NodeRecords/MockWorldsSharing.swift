@@ -897,7 +897,7 @@ struct MockWorldsGraph: Sendable {
 	/// Whether the fills of each call a part was made for have no finding the tree's check of fills would report
 	/// (`TypeFactsGraph.filledCallFindsNothing(_:callerModule:compilesGeneratedMocks:)`), by the call's key, answered once
 	/// for the module beside the part (`makeCallParts(callerModule:compilesGeneratedMocks:recordFacts:)`), so a root that makes the call
-	/// judges its fills no more (`TypeFactsGraph.filledCallsNeedNoTree(answeredByCall:callerModule:compilesGeneratedMocks:)`).
+	/// judges its fills no more (`TypeFactsGraph.filledCallsNeedNoTree(answeredByCall:callParts:boundLabels:callerModule:compilesGeneratedMocks:)`).
 	/// A key whose answer is each caller's own has none. Filled and read as `callParts` is.
 	var filledCallsFindingNothing = [PublicMockCallKey: Bool]()
 	/// The labels the trees of the fills of each call a part was made for declare
