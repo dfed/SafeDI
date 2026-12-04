@@ -49,19 +49,14 @@ public enum NodeRecordsObservation {
 
 	/// Whether node records make the record of a production root's seam call that fills places of the seam it calls
 	/// (`NodeRecords.filledSeamCallRecord`) where its records assemble, rather than refusing it as `fill`. On, since
-	/// production roots are laid out from records. A mock root's filled calls have a switch of their own
-	/// (`recordsMockFilledCalls`).
+	/// production roots are laid out from records. A mock root's filled calls are recorded always.
 	@TaskLocal public static var recordsFilledCalls = true
 
-	/// Whether node records make the records of a mock root's calls that fill places, of another module's public mock
-	/// (`PublicMockFilledCallRecords`), and the claims of the fills and the nodes of their trees in a mock root's world,
-	/// rather than leaving the world to the walk. On by default, with mock roots laid out from node records
-	/// (`laysOutMockRoots`).
-	@TaskLocal public static var recordsMockFilledCalls = true
-
-	/// `recordsMockFilledCalls` in a mock root's world, `recordsFilledCalls` in any other.
+	/// Whether node records make the records of filled calls in a world: always in a mock root's world, whose calls of
+	/// another module's public mock (`PublicMockFilledCallRecords`) are recorded with no switch, and `recordsFilledCalls`
+	/// in any other.
 	static func recordsFilledCalls(inMockWorld isMockWorld: Bool) -> Bool {
-		isMockWorld ? recordsMockFilledCalls : recordsFilledCalls
+		isMockWorld || recordsFilledCalls
 	}
 
 	/// Whether, where `recordsFilledCalls` holds, node records make the record of a filled call in a seam's own tree too,
@@ -76,14 +71,6 @@ public enum NodeRecordsObservation {
 	/// The nodes a test claims as a kind would (`NodeRecords.claim(of:in:)`), by their concrete type's name, each
 	/// with the raw values of the refusals the claim discharges. Only a test sets it.
 	@TaskLocal public static var claimsForTesting = [String: [String]]()
-
-	/// Whether a public mock root that builds a place, as its builder's site, is laid out from its node records where they
-	/// write the place as the walk does (`NodeRecords.isPlaceLaidOutAsWalkWritesIt(_:in:)`), rather than keeping the walk's
-	/// body. Off, where a public mock that holds a place keeps the walk: laid out, each such root builds its places' sites
-	/// and its type-key layout from its own world, which costs the module that generates M80's public mock 1.11 times the
-	/// walk's instructions. It turns on with the places as per-type facts (debt row 47), which the walk's deletion waits on;
-	/// until then only a test turns it on.
-	@TaskLocal public static var laysOutPublicMockPlaces = false
 
 	/// Whether a mock root whose world node records accept has the statements that build its nodes laid out from them,
 	/// rather than written by the mock's walk, whether or not `observer` is set, which only records. Off unless a test turns
@@ -349,7 +336,11 @@ public enum NodeRecordsObservation {
 		compare("calledFunctionNames", tree.calledFunctionNames, nodeRecords.calledFunctionNames)
 		compare("declaredFunctionNames", tree.declaredFunctionNames, nodeRecords.declaredFunctionNames)
 		compare("calledRootFunctionNames", tree.calledRootFunctionNames, nodeRecords.calledRootFunctionNames)
-		compare("holdsCall", tree.call != nil, nodeRecords.call != nil)
+		// The tree writes a call that makes a member of a loop of builders again as text, which the engine spells from the call
+		// node records hold (`TypeKeyBody.spelledInPlace(_:inClass:at:)`).
+		if !Self.rebindsLoopMember(nodeRecords.call) {
+			compare("holdsCall", tree.call != nil, nodeRecords.call != nil)
+		}
 		if let treeCall = tree.call, let nodeRecordsCall = nodeRecords.call {
 			differences += fieldDifferences(between: treeCall.record, and: nodeRecordsCall.record).map { "call: \($0)" }
 			compare("call: argumentValues", treeCall.record.argumentValues, nodeRecordsCall.record.argumentValues)
@@ -357,6 +348,14 @@ public enum NodeRecordsObservation {
 			compare("call: statements after the leading statement", treeCall.statementsAfterLeadingStatement.count, nodeRecordsCall.statementsAfterLeadingStatement.count)
 		}
 		return differences
+	}
+
+	/// Whether `call` makes a member of a loop of builders again before its guard.
+	static func rebindsLoopMember(_ call: InPlaceCall?) -> Bool {
+		call?.statementsBeforeLeadingStatement.contains { code in
+			guard case let .closer(closer)? = code.placeRecord else { return false }
+			return closer.rebindsLoopMember
+		} ?? false
 	}
 
 	/// Whether each argument of `nodeRecords` is `tree`'s, or reads the optional parameter of one function that serves a

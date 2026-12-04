@@ -107,11 +107,6 @@ extension ScopeGenerator {
 		if let ownHome, let cleanWorld, let laidOut = MockLowering.ownHomeCallStatements(ownHome: ownHome, bindings: bindings, bindsOnlyNodes: bindsOnlyNodes, homeWorld: cleanWorld.ownHomeCallWorld) {
 			return laidOut
 		}
-		// A public mock's root keeps the walk's body wherever its world holds a form the records do not lay out yet.
-		if let refusal = NodeRecords.publicMockRootRefusal(in: world) {
-			report(refusal: refusal, everyRefusal: { [refusal] }, isLaidOut: false, recordCount: 0)
-			return nil
-		}
 		let nodeRecords: NodeRecords
 		// The world whose records are laid out: the clean world's top graph, read with the root's names, or the world.
 		let laidOutWorld = world
@@ -123,7 +118,7 @@ extension ScopeGenerator {
 			} else {
 				// A public mock's places are written as a seam's tree writes its sites, from the builders its tree is built
 				// with (`seamHolePlace(of:in:seamHoles:rootLazilyInstantiatedInstanceProperties:)`).
-				try NodeRecords(world: world, seamHoles: mockRootHoles, outerDeclarations: outerDeclarations, declaredTypeNames: nil)
+				try NodeRecords(world: world, seamHoles: mockRootHoles, outerDeclarations: outerDeclarations)
 			}
 		}) {
 		case let .success(made):
@@ -132,7 +127,7 @@ extension ScopeGenerator {
 				MockWorldsRowsObservation.recordsWorldBuiltWhole?(instantiable.concreteInstantiable, MockWorldBuiltWhole(mockedType: instantiable.concreteInstantiable.asSource, world: world, records: made, outerDeclarations: outerDeclarations))
 			}
 		case let .failure(refusal):
-			report(refusal: refusal, everyRefusal: { NodeRecords.refusals(in: world, outerDeclarations: outerDeclarations, declaredTypeNames: nil) }, isLaidOut: false, recordCount: 0)
+			report(refusal: refusal, everyRefusal: { refusal == .recordsThrew ? [.recordsThrew] : NodeRecords.refusals(in: world, outerDeclarations: outerDeclarations) }, isLaidOut: false, recordCount: 0)
 			return nil
 		}
 		// A read of a value the mock binds beside its nodes would resolve to no declaration of the records' body.
@@ -152,7 +147,9 @@ extension ScopeGenerator {
 		// which every type built beneath an actor takes: a function handed the places whose type is built beneath none, as
 		// one on another cycle of the mock's is, keeps the walk's statements.
 		let placesThatMustBeSendable = nodeRecords.mockConfigurationTypeNamesHandedWithPlacesThatMustBeSendable
-		let refusalOfPlaces = placesThatMustBeSendable?.refusal(whereConfigurationsOfSendableFormAre: sendableConfigurationTypeNames)
+		// A public mock's configurations are its module-level ones (`publicConfigurationDeclarations`), which hold their fields in
+		// a class and are never of the `Sendable` form, so places that must be `Sendable` refuse its world.
+		let refusalOfPlaces = placesThatMustBeSendable?.refusal(whereConfigurationsOfSendableFormAre: world.mockRootNames.publicMock == nil ? sendableConfigurationTypeNames : [])
 		guard refusalOfPlaces == nil else {
 			report(refusal: refusalOfPlaces, everyRefusal: { [refusalOfPlaces].compactMap(\.self) }, isLaidOut: false, recordCount: 0)
 			return nil
