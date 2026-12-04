@@ -273,7 +273,6 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.judgingSeamTierOmissionsFromPlaces: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.judgingSeamTierOmissionsByWalkForProviderIsCycleParameter: Unit(of: .seam, asserting: .zeroWithoutSeams),
-		.judgingSeamTierOmissionsByWalkForProviderInUnreadableFile: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.foldingFillSendability: Unit(of: .world, asserting: .noInteraction),
 		.drawingFills: Unit(of: .world, asserting: .noInteraction),
 		.walkingTreeForFills: Unit(of: .tree, asserting: .noInteraction),

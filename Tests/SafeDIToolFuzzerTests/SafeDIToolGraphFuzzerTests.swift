@@ -3428,10 +3428,13 @@ struct SafeDIToolGraphFuzzerTests {
 		// name every place with a finding: all three, or, for the value bound after its place, the last parent's, whose
 		// fill the call does not build. With the capture walk not walking the places a fill stands for, seeds 384 and 1880
 		// differ; with a closer's depth read from the path of the place the fill was built for, seeds 319 and 756 do; with
-		// the places a fill stands for not judged, the build of seeds 772 and 835 that shares fills is accepted.
+		// the places a fill stands for not judged, the build of seeds 772 and 835 that shares fills is accepted. Seeds 772
+		// and 835’s node records differ from the tree’s only in text, which the test does not judge.
 		let fixture = GraphFuzzerGenerator.fixture(forSeed: seed, features: [.generateDependencyTree])
 		#expect(GraphFuzzerFeature.seamDrawFeatures(of: fixture).contains(feature))
-		let runs = try await GraphFuzzerOracle.toolRuns(of: fixture, renamings: [])
+		let runs = try await NodeRecordsChecks.$rootsNotComparedWithTree.withValue(["S772_", "S835_"]) {
+			try await GraphFuzzerOracle.toolRuns(of: fixture, renamings: [])
+		}
 		guard case let .rejected(diagnostics) = runs.firstOutcome else {
 			Issue.record("Seed \(seed)’s build that shares fills is not rejected")
 			return

@@ -3929,6 +3929,12 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	/// such call, since a scope that closes a lazy cycle only records calls, which judge the reads of an omitting call
 	/// alone: a tree without one reports nothing, and a lazy cycle in it would have the walk enter every path to it again.
 	/// Each generator is visited once, from the leaves up; the set dies with the walk.
+	/// Whether the tree rooted at this scope holds a call of a seam tier that omits a parameter, or one no tier takes: the
+	/// only tree whose world `validateNoSeamTierOmitsProvidedValue` builds to judge it. One pass over the tree's generators.
+	nonisolated var holdsSeamCallOmittingParameter: Bool {
+		Self.generatorsLeadingToSeamTierOmissions(inTreeRootedAt: self).contains(ObjectIdentifier(self))
+	}
+
 	private static func generatorsLeadingToSeamTierOmissions(inTreeRootedAt root: ScopeGenerator) -> Set<ObjectIdentifier> {
 		var leadingToOmissions = Set<ObjectIdentifier>()
 		var holdsCallOmittingParameter = false

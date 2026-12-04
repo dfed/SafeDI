@@ -82,38 +82,76 @@ extension DependencyTreeGenerator {
 	/// (`ScopeGenerator.seamTierOmissions(ofTreeRootedAt:)`), before any code is generated, and reports every finding
 	/// of every root, in source order.
 	func validateNoSeamTierOmitsProvidedValue(inTreesRootedAt roots: [RootScopeInfo]) async throws {
-		// A module that calls no seam's tier omitting a parameter has nothing to walk. A run that knows of a seam knows
+		// A module that calls no seam's tier omitting a parameter has nothing to judge. A run that knows of a seam knows
 		// its module.
 		guard !seams.isEmpty, let emittingModule else { return }
 		var omissions = [DependencyTreeGeneratorError.ProvidedValueOmission]()
 		// A root laid out from its plan by type or from its node records has no tree per path.
 		for (root, scopeGenerator) in roots.compactMap({ root in root.scopeGenerator.map { (root, $0) } }) {
-			// A seam's own tree is judged from its place graph where the graph can judge it, and by the walk otherwise.
-			let rootOmissions: [ScopeGenerator.SeamTierOmission]
-			switch root.seamTierOmissions {
-			case let .omissions(omissions):
-				rootOmissions = scopeGenerator.withProviderReceivers(omissions)
-			case let .fallback(fallback):
-				GenerationWork.record(1, by: fallback.workStep)
-				rootOmissions = await scopeGenerator.seamTierOmissions(ofTreeRootedAt: root.instantiable, isOwnFile: emittingModule.isOwnFile)
-			case nil:
-				rootOmissions = await scopeGenerator.seamTierOmissions(ofTreeRootedAt: root.instantiable, isOwnFile: emittingModule.isOwnFile)
+			// Each root's world judges its tree where it can, and the walk otherwise; a test walks every tree, to compare.
+			let walked: [ScopeGenerator.SeamTierOmission]? = if root.seamTierOmissions?.judged == nil {
+				await scopeGenerator.seamTierOmissions(ofTreeRootedAt: root.instantiable, isOwnFile: emittingModule.isOwnFile)
+			} else if TierOmissionsOracleObservation.observer != nil {
+				// No run walks a tree its world judged, so the tests that count a run's work count none of it.
+				await GenerationWork.$observer.withValue(nil) {
+					await scopeGenerator.seamTierOmissions(ofTreeRootedAt: root.instantiable, isOwnFile: emittingModule.isOwnFile)
+				}
+			} else {
+				nil
 			}
-			for omission in rootOmissions {
-				// A provider in a file this run cannot read – another module's, in a build that hands this run that
-				// module's declarations but not its files – is reported where this module refers to what leads to the
-				// call, naming the provider's module.
-				let providerIsReadable = omission.providerDeclarationLocation.map { emittingModule.isReadableFile($0.filePath) } == true
-				omissions.append(DependencyTreeGeneratorError.ProvidedValueOmission(
-					omission: omission,
-					callingType: root.typeDescription,
-					location: providerIsReadable ? omission.providerDeclarationLocation : omission.referenceLocation,
-					unreadableProviderModuleName: providerIsReadable ? nil : omission.providerDeclaringType.flatMap { typeDescriptionToFulfillingInstantiableMap[$0]?.moduleName },
+			let rootOmissions = root.seamTierOmissions?.judged ?? walked ?? []
+			omissions.append(contentsOf: providedValueOmissions(rootOmissions, callingType: root.typeDescription, isReadableFile: emittingModule.isReadableFile))
+			if let observer = TierOmissionsOracleObservation.observer, let walked {
+				// A test compares what the root's world finds with what the walk found, as each prints.
+				func printed(_ omissions: [ScopeGenerator.SeamTierOmission]) -> [String] {
+					DependencyTreeGeneratorError.seamTierOmitsProvidedValue(providedValueOmissions(omissions, callingType: root.typeDescription, isReadableFile: emittingModule.isReadableFile)).sourceDiagnostics.map(\.formatted)
+				}
+				observer(TierOmissionsOracleObservation.Report(
+					root: root.typeDescription.asSource,
+					kind: .seamTier,
+					walk: printed(walked),
+					facts: root.seamTierOmissions?.judged.map(printed),
+					declined: root.seamTierOmissions?.declined?.rawValue,
 				))
 			}
 		}
 		if !omissions.isEmpty {
 			throw DependencyTreeGeneratorError.seamTierOmitsProvidedValue(omissions)
+		}
+	}
+
+	/// What the world of the root `instantiable` finds of the tier omissions of the tree built for it, in a run that checks
+	/// them (`validateNoSeamTierOmitsProvidedValue(inTreesRootedAt:)`): one that knows of a seam. `nil` in any other run.
+	/// - Parameters:
+	///   - rootScope: The root's scope, which its world is built from.
+	///   - seamSignature: The signature of the seam whose own tree this is; `nil` for any other root.
+	///   - tree: The tree built for the root. Only a tree that holds a seam call omitting a parameter builds a world, so a
+	///     module whose calls omit none builds none for this check.
+	func seamTierOmissionsFromWorld(of instantiable: Instantiable, rootScope: ConstructionScope, seamSignature: SeamSignature?, tree: ScopeGenerator) -> TierOmissionsFromFacts.Outcome<ScopeGenerator.SeamTierOmission>? {
+		guard !seams.isEmpty, let emittingModule else { return nil }
+		guard tree.holdsSeamCallOmittingParameter else { return .judged([]) }
+		return TierOmissionsFromFacts.seamTierOmissions(
+			of: instantiable,
+			seamSignature: seamSignature,
+			world: TypeFactsGraph(root: rootScope, forMockGeneration: false),
+			isReadableFile: emittingModule.isReadableFile,
+			isOwnFile: emittingModule.isOwnFile,
+		)
+	}
+
+	/// The errors `omissions`, found in the tree of the root `callingType`, report.
+	private func providedValueOmissions(_ omissions: [ScopeGenerator.SeamTierOmission], callingType: TypeDescription, isReadableFile: (String) -> Bool) -> [DependencyTreeGeneratorError.ProvidedValueOmission] {
+		omissions.map { omission in
+			// A provider in a file this run cannot read – another module's, in a build that hands this run that
+			// module's declarations but not its files – is reported where this module refers to what leads to the
+			// call, naming the provider's module.
+			let providerIsReadable = omission.providerDeclarationLocation.map { isReadableFile($0.filePath) } == true
+			return DependencyTreeGeneratorError.ProvidedValueOmission(
+				omission: omission,
+				callingType: callingType,
+				location: providerIsReadable ? omission.providerDeclarationLocation : omission.referenceLocation,
+				unreadableProviderModuleName: providerIsReadable ? nil : omission.providerDeclaringType.flatMap { typeDescriptionToFulfillingInstantiableMap[$0]?.moduleName },
+			)
 		}
 	}
 
