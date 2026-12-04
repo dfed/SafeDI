@@ -971,9 +971,11 @@ struct SeamSiteWalk {
 				leadsOn[Int(variant)] = true
 			}
 			// A fill edge links even where no route builds it in line: a call that passes a fill an enclosing call built enters
-			// that fill again, and leads on where it does.
+			// that fill again, and leads on where it does. So does a call that closes a cycle: the builders that lead to it carry
+			// the place it re-enters, as the tree's do through its cycle-closing scope (`SeamDeclarationGraph`'s plain edge into
+			// the scope a cycle closes on).
 			let facts = world.edgeFacts(from: declaration)
-			for (index, (target, callee)) in zip(world.edges(from: declaration), world.calls(of: variant)).enumerated() where buildsInLine[callOffset + index] || facts[facts.startIndex + index].isFill {
+			for (index, (target, callee)) in zip(world.edges(from: declaration), world.calls(of: variant)).enumerated() where buildsInLine[callOffset + index] || facts[facts.startIndex + index].isFill || facts[facts.startIndex + index].isCallEdge {
 				if world.graph.nodes[Int(target)].key.leaf == .hole {
 					leadsOn[Int(variant)] = true
 				}
