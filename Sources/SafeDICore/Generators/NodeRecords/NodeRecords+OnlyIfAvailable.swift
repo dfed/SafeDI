@@ -183,9 +183,10 @@ struct OnlyIfAvailableAnswers: Sendable {
 		// those whose calls see it (`false`) (`isHidden(atOneCallOf:_:)`).
 		var callersByHiddenByVariant = [[String: [Bool: Set<VariantID>]]](repeating: [:], count: world.isMockWorld ? world.variantCount : 0)
 		// By variant, the followed labels something on some path to it declares where the variant cannot read it, with no
-		// declaration of the label it can read nearer: a caller that declares the label after the call on that path, which
-		// the walk builds before a seam call whose fills read it, and a seam tree whose fill is on that path and declares the
-		// label where its place's path cannot carry it (`unavailablePropertiesAnsweredByNothing(of:)`).
+		// declaration of the label it can read nearer: a seam tree whose fill is on that path and declares the label where its
+		// place's path cannot carry it (`unavailablePropertiesAnsweredByNothing(of:)`). A caller that declares the label after
+		// the call is no such declaration: the world's sibling order, as the tree's, builds what a call's fills read before
+		// the call wherever it can, so one built after it answers the read nothing there.
 		var labelsDeclaredOutOfReachAboveByVariant = [Set<String>](repeating: [], count: world.variantCount)
 		var variantsToVisit = [world.rootVariant]
 		// The records of the world's filled calls, each made once, with what every call reads made once for the world.
@@ -344,9 +345,6 @@ struct OnlyIfAvailableAnswers: Sendable {
 					}
 				}
 				var calleeLabelsDeclaredOutOfReach = labelsDeclaredOutOfReachAboveByVariant[Int(variant)]
-				for (label, bindings) in childBindingsByLabel where bindings.contains(where: { $0.state == .builtLater }) {
-					calleeLabelsDeclaredOutOfReach.insert(label)
-				}
 				// The fills one node builds share its one construction, so a field some of them bind and another does not answers
 				// none of them there.
 				var labelsBoundByEveryFill: Set<String>?
@@ -810,9 +808,8 @@ struct OnlyIfAvailableAnswers: Sendable {
 	}
 
 	/// The receives only if available `variant`'s construction is passed `nil` for that no declaration answers in any form
-	/// anywhere on its path: none the variant sees, none a caller on its path declares after the call (which the walk builds
-	/// before a seam call whose fills read it), and none the seam tree of a fill on its path declares where the place's path
-	/// cannot carry it. A fill, or a node a fill's tree builds, passes `nil` for these alone; any other receive the world
+	/// anywhere on its path: none the variant sees, and none the seam tree of a fill on its path declares where the place's
+	/// path cannot carry it. A fill, or a node a fill's tree builds, passes `nil` for these alone; any other receive the world
 	/// finds unavailable keeps the tree (`NodeRecords.fillOnlyIfAvailableDischarges`).
 	func unavailablePropertiesAnsweredByNothing(of variant: VariantID) -> Set<Property> {
 		unavailablePropertiesAnsweredByNothingByVariant.indices.contains(Int(variant)) ? unavailablePropertiesAnsweredByNothingByVariant[Int(variant)] : []

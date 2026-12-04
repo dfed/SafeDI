@@ -2950,7 +2950,19 @@ struct TypeFactsGraph: Sendable {
 	}
 
 	/// `receives` where each node also requires `addingRequired`'s row of it, folded up its tree again as `ownRequired` is.
-	static func receives(addingRequired: [[Int32]], to receives: TypeFactsReceives, ownRequired: [[Int32]], onlyIfAvailableRows: BitRows, graph: OrderedGraph<TypeFactsDeclaration>, hidden: BitRows, followsEdge: (Int) -> Bool) -> TypeFactsReceives {
+	static func receives(
+		addingRequired: [[Int32]],
+		addingOnlyIfAvailableUnwrapped: [[Int32]],
+		to receives: TypeFactsReceives,
+		ownRequired: [[Int32]],
+		ownOnlyIfAvailableUnwrapped: [[Int32]],
+		onlyIfAvailableRows: BitRows,
+		unwrapped: TypeFactsSharedValues<Int32>,
+		graph: OrderedGraph<TypeFactsDeclaration>,
+		hidden: BitRows,
+		hiddenFromOnlyIfAvailableUnwrapped: BitRows,
+		followsEdge: (Int) -> Bool,
+	) -> TypeFactsReceives {
 		let required = ReadsFromAbove(
 			graph: graph,
 			own: BitRows(rowCount: graph.nodes.count, columnsOf: hidden) { node, insert in
@@ -2964,9 +2976,24 @@ struct TypeFactsGraph: Sendable {
 			required.columns(inRow: node).forEach(insert)
 			onlyIfAvailableRows.columns(inRow: node).forEach(insert)
 		}
+		let onlyIfAvailableUnwrappedIncludingRequired = ReadsFromAbove(
+			graph: graph,
+			own: BitRows(rowCount: graph.nodes.count, columnsOf: hidden) { node, insert in
+				ownOnlyIfAvailableUnwrapped[node].forEach(insert)
+				addingOnlyIfAvailableUnwrapped[node].forEach(insert)
+			},
+			hidden: hiddenFromOnlyIfAvailableUnwrapped,
+			followsEdge: followsEdge,
+		).rows
+		let onlyIfAvailableUnwrapped = BitRows(rowCount: graph.nodes.count, columnsOf: hidden) { node, insert in
+			let requiredUnwrapped = Set(required.columns(inRow: node).map { unwrapped[Int($0)] })
+			for property in onlyIfAvailableUnwrappedIncludingRequired.columns(inRow: node) where !requiredUnwrapped.contains(property) {
+				insert(property)
+			}
+		}
 		// What the fold including fills counts already holds what a fill's caller requires: only sibling order reads the
 		// rows made again.
-		return TypeFactsReceives(received: received, required: required, requiredIncludingFills: receives.requiredIncludingFills, fillRows: receives.fillRows, onlyIfAvailableUnwrapped: receives.onlyIfAvailableUnwrapped, requiredAliasFulfilling: receives.requiredAliasFulfilling)
+		return TypeFactsReceives(received: received, required: required, requiredIncludingFills: receives.requiredIncludingFills, fillRows: receives.fillRows, onlyIfAvailableUnwrapped: onlyIfAvailableUnwrapped, requiredAliasFulfilling: receives.requiredAliasFulfilling)
 	}
 
 	/// A run of a call's fill fields in one world: the type the call calls, which names its `PublicMockCall` in the module,
