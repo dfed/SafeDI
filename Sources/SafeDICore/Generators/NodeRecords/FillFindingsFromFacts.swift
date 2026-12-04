@@ -786,7 +786,8 @@ enum FillFindingsFromFacts {
 	///
 	/// A cycle of the world beneath the fill closes where it re-enters the one scope of it the fill's paths enter first,
 	/// as cycle validation closes it on the scope above that it repeats. Where route-built scopes are beneath the fill, the
-	/// world declines a cycle entered at two scopes, and a call's fill, whose closers are its own fill's to judge.
+	/// world declines a cycle entered at two scopes, and a scope it reaches both inside and outside a call's fill; and
+	/// wherever the fill closes a cycle on its path, a call's fill, whose closers are its own fill's to judge.
 	private static func treeReads(
 		beneath fill: DeclarationID,
 		closedOnDeclaration: (DeclarationID, Property) -> ScopeGenerator.BuiltDeclaration?,
@@ -915,7 +916,30 @@ enum FillFindingsFromFacts {
 		// The fill's own scope is the first ancestor of every scope beneath it; a set holds the others.
 		let fillAncestorIndex = ancestorIndexByScope[fill]
 		let tracksRouteBuiltScopes = ancestorIndexByScope.keys.contains { $0 != fill }
-		guard declaredByFillNode.isEmpty || (!tracksRouteBuiltScopes && closers.isEmpty) else { return .declined(.fillOfRouteBuiltScopeHoldsCycleOrFill) }
+		guard declaredByFillNode.isEmpty || closers.isEmpty else { return .declined(.fillOfRouteBuiltScopeHoldsCycleOrFill) }
+		// The scopes inside a fill a call beneath the fill passes: the tree walks on into such a fill for receives, but records
+		// no open scope there, whose closers are that fill's to judge (`FillTreeReads.init(walking:recordsOpenScopes:)`). A
+		// scope the tree reaches both inside and outside such a fill is one declaration of the world for two of the tree's.
+		var scopesInsideFills = Set<DeclarationID>()
+		if tracksRouteBuiltScopes, !declaredByFillNode.isEmpty {
+			var outside: Set = [fill]
+			var toVisit = [fill]
+			while let declaration = toVisit.popLast() {
+				work += 1
+				for target in built(from: declaration) where providedByScope[target] != nil && declaredByFillNode[target] == nil && outside.insert(target).inserted {
+					toVisit.append(target)
+				}
+			}
+			toVisit = Array(declaredByFillNode.keys)
+			scopesInsideFills = Set(toVisit)
+			while let declaration = toVisit.popLast() {
+				work += 1
+				for target in built(from: declaration) where providedByScope[target] != nil && scopesInsideFills.insert(target).inserted {
+					toVisit.append(target)
+				}
+			}
+			guard scopesInsideFills.isDisjoint(with: outside) else { return .declined(.fillOfRouteBuiltScopeHoldsCycleOrFill) }
+		}
 		// The scopes that re-enter a cycle of the world beneath the fill, by the scope they re-enter, and the scopes in an
 		// order where each comes after every scope that declares it but those.
 		var closingSourcesByScope = [DeclarationID: Set<DeclarationID>]()
@@ -983,7 +1007,8 @@ enum FillFindingsFromFacts {
 		for receive in receives where reachedByProperty[receive.property] == nil {
 			let property = receive.property
 			guard !tracksRouteBuiltScopes else {
-				let above = routeBuiltScopesAbove(passingOnFrom: { !provides($0, property) }, into: { _ in true })
+				// A fill's node is entered only beneath what the fill declares.
+				let above = routeBuiltScopesAbove(passingOnFrom: { !provides($0, property) }, into: { !holds(declaredByFillNode[$0], property) })
 				reachedByProperty[property] = (above, Set(above.keys.filter { provides($0, property) }))
 				continue
 			}
@@ -1036,7 +1061,7 @@ enum FillFindingsFromFacts {
 		if tracksRouteBuiltScopes {
 			let setsByScope = routeBuiltScopesAbove(passingOnFrom: { _ in true }, into: { _ in true })
 			// Every scope but the fill's own is a dependency of the scope that declares it, so it has a property.
-			for (scope, property) in scopes.compactMap({ scope in world.property(of: scope).map { (scope, $0) } }) where scope != fill {
+			for (scope, property) in scopes.compactMap({ scope in world.property(of: scope).map { (scope, $0) } }) where scope != fill && !scopesInsideFills.contains(scope) {
 				for source in sourcesByScope[scope] ?? [] where builds(scope, beneath: source) {
 					for set in (setsByScope[source] ?? []).sorted(by: { $0.lexicographicallyPrecedes($1) }) {
 						openScopes.append(.init(
