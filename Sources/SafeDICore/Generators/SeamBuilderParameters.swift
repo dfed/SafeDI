@@ -3154,7 +3154,24 @@ extension DependencyTreeGenerator {
 		callerModule: ModuleIdentity,
 		compilesGeneratedMocks: Bool = true,
 	) throws {
-		let findings = fillFindings(inTreesRootedAt: generators, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks)
+		try validateFills(of: generators.map { .tree($0) }, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks)
+	}
+
+	/// What a root's fills are judged from: its tree, or the findings its world answers in the tree's place
+	/// (`FillFindingsFromFacts.reportedInPlaceOfTree(in:callerModule:)`).
+	enum FillFindingsSource {
+		case tree(ScopeGenerator)
+		case facts(FillFindingsFromFacts.Recorded)
+	}
+
+	/// Reports the findings of `sources`' fills, in their order, merged as one walk of them all would merge them, as
+	/// `validateFills(inTreesRootedAt:callerModule:compilesGeneratedMocks:)` does.
+	static func validateFills(
+		of sources: [FillFindingsSource],
+		callerModule: ModuleIdentity,
+		compilesGeneratedMocks: Bool = true,
+	) throws {
+		let findings = fillFindings(of: sources, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks)
 		if !findings.isEmpty {
 			throw DependencyTreeGeneratorError.fillFindings(findings)
 		}
@@ -3167,6 +3184,17 @@ extension DependencyTreeGenerator {
 		callerModule: ModuleIdentity,
 		compilesGeneratedMocks: Bool,
 	) -> [DependencyTreeGeneratorError.FillFinding] {
+		fillFindings(of: generators.map { .tree($0) }, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks)
+	}
+
+	/// The findings of the fills of `sources`, in their order: a tree's walked here, and a root's its world answers recorded
+	/// as the walk of its tree would have recorded them (`FillFindingsMerge` merges a finding recorded again as it merged it
+	/// the first time).
+	private static func fillFindings(
+		of sources: [FillFindingsSource],
+		callerModule: ModuleIdentity,
+		compilesGeneratedMocks: Bool,
+	) -> [DependencyTreeGeneratorError.FillFinding] {
 		var merge = FillFindingsMerge()
 		func record(_ finding: DependencyTreeGeneratorError.FillFinding) {
 			merge.record(finding)
@@ -3176,8 +3204,19 @@ extension DependencyTreeGenerator {
 		var seamTreeReceives = SeamTreeReceives()
 		var walkWork = 0
 		defer { GenerationWork.record(walkWork, by: .walkingTreeForFills) }
-		// A tree that holds no call of another module's seam or public mock, and no fill, has nothing to judge.
-		for root in generators where root.treeHoldsCallOrFill {
+		// A tree that holds no call of another module's seam or public mock, and no fill, has nothing to judge. A root's
+		// findings its world answers are recorded where the walk of its tree would have recorded them.
+		for source in sources {
+			let root: ScopeGenerator
+			switch source {
+			case let .tree(generator):
+				root = generator
+			case let .facts(recorded):
+				recorded.findings.forEach(record)
+				seamTreeReceives.add(recorded.seamTreeReceives)
+				continue
+			}
+			guard root.treeHoldsCallOrFill else { continue }
 			// Each generator with what the calls inside every fill of its seam call hide from it, when it is such a fill, the
 			// children of its parent, which are the fills of that call, and what the calls inside the fills of public mock calls
 			// enclosing it hide from the fills of public mock calls nested in those fills (`inheritedCalledCopyDeclarations`).
@@ -4508,6 +4547,20 @@ extension DependencyTreeGenerator {
 		mutating func addTwoForms(of origin: SeamSignature.Hole.Field.SeamParameterOrigin, requiredProperties: Set<Property>, to key: Key) {
 			receivesByKey[key, default: Receives()].origin = receivesByKey[key]?.origin ?? origin
 			receivesByKey[key, default: Receives()].originRequiredProperties.formUnion(requiredProperties)
+		}
+
+		/// Adds what `other`, recorded by the walks of another root's fills, holds, after what this holds, as one walk of
+		/// both roots' fills, this one's first, would have recorded it.
+		mutating func add(_ other: SeamTreeReceives) {
+			// Each key's receives are appended in the order the other root's walks met them, so no key's order follows the
+			// dictionary's.
+			for (key, receives) in other.receivesByKey {
+				receivesByKey[key, default: Receives()].fillTreeReceivers.append(contentsOf: receives.fillTreeReceivers)
+				if let origin = receives.origin {
+					receivesByKey[key, default: Receives()].origin = receivesByKey[key]?.origin ?? origin
+				}
+				receivesByKey[key, default: Receives()].originRequiredProperties.formUnion(receives.originRequiredProperties)
+			}
 		}
 
 		/// `finding`, where it is a seam's two forms, naming the parameter's receivers and every receive of the label in the
