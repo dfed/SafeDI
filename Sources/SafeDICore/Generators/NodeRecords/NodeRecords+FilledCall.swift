@@ -78,7 +78,7 @@ struct FilledCallRecords: Sendable {
 	///     fills then take the structs of their levels (`FillInnerScopes.of(call:in:seamTree:)`); `nil` for any other root.
 	///   - enclosing: What the filled calls whose fills hold the call declare, which it names rather than declares again,
 	///     and whose names no function of the call takes: nothing for a call no fill holds.
-	/// - Throws: The refusal of a call node records leave to the tree (`FillFacts.refusal(ofCall:in:routeCount:)`), and of
+	/// - Throws: The refusal of a call node records leave to the tree (`FillFacts.refusal(ofCall:in:)`), and of
 	///   one whose inner scope levels they do not make.
 	///   - callerSources: The sources of `world`'s fills' caller reads (`FillCallerSources`), which every filled call of the
 	///     world reads, so the world makes them once.
@@ -589,6 +589,7 @@ struct FilledCallRecordsMemo {
 		if let callerByVariant {
 			return callerByVariant
 		} else {
+			GenerationWork.record(world.variantCount, by: .findingCallersOfVariants)
 			var callers = [VariantID?](repeating: nil, count: world.variantCount)
 			var isReached = [Bool](repeating: false, count: world.variantCount)
 			isReached[Int(world.rootVariant)] = true
@@ -674,19 +675,6 @@ struct FilledCallRecordsMemo {
 		}
 	}
 
-	/// The number of variants `declaration` is reached as in `world`, its routes (`FillFacts.routeCounts(in:)`), counted for
-	/// every declaration in one pass the first time it is asked: each filled call's claim reads its own.
-	mutating func routeCount(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount) -> Int {
-		if let routeCountByDeclaration {
-			return routeCountByDeclaration[Int(declaration)]
-		} else {
-			let counts = FillFacts.routeCounts(in: world)
-			routeCountByDeclaration = counts
-			return counts[Int(declaration)]
-		}
-	}
-
-	private var routeCountByDeclaration: [Int]?
 	/// The sources of the world's fills' caller reads, made the first time a filled call's records are (`FillCallerSources`).
 	private var callerSources: FillCallerSources?
 	private var fillCountByType: [TypeDescription: Int]?

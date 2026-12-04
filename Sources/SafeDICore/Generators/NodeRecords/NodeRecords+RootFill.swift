@@ -126,8 +126,9 @@ struct FillFacts: Sendable {
 
 	/// Why node records leave `call`, a seam call of a production world that fills a place, to the tree, or `nil`.
 	/// A call inside a fill is its own claim's, made with what the calls whose fills hold it declare (`EnclosingFilledCalls`).
-	/// - Parameter routeCount: The number of variants of `call`.
-	static func refusal(ofCall call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordRouteFacts, routeCount _: Int) -> NodeRecordRefusal? {
+	/// A call reached as several variants is judged here once, for every route: each route's records are made apart
+	/// (`FilledCallRecordsMemo.records(of:variant:in:)`).
+	static func refusal(ofCall call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordRouteFacts) -> NodeRecordRefusal? {
 		// A production world's call is no public mock's: only mock orchestration makes a scope of a public mock call
 		// (`DependencyTreeGenerator.publicMockLeafInstantiable(of:calling:takesBuildersFromOwnEnums:)`'s scope, built for mock
 		// roots alone), and both callers judge production worlds (`filledSeamCallClaim(of:in:filledCalls:)` refuses a mock world).
@@ -935,7 +936,6 @@ public struct FillFactsObservation: Sendable {
 	/// (`ScopeGenerator.fillFactsProjections()`).
 	static func observe(root: String, world: TypeFactsGraph, treeProjections: [String: String]) {
 		guard let observer else { return }
-		let routeCounts = FillFacts.routeCounts(in: world)
 		var fromRecords = [String: String]()
 		var refusals = [NodeRecordRefusal]()
 		let callerSources = FillCallerSources(world: world)
@@ -950,11 +950,12 @@ public struct FillFactsObservation: Sendable {
 				}
 			}) else { continue }
 			// A call inside a fill of a call records leave to the tree is the tree's too, as its root is.
-			let ownAndEnclosingRefusals = ([declaration] + EnclosingFilledCalls.calls(enclosing: declaration, in: world)).lazy.compactMap { FillFacts.refusal(ofCall: $0, in: world, routeCount: routeCounts[Int($0)]) }
+			let ownAndEnclosingRefusals = ([declaration] + EnclosingFilledCalls.calls(enclosing: declaration, in: world)).lazy.compactMap { FillFacts.refusal(ofCall: $0, in: world) }
+			let variant = (0..<Int32(world.variantCount)).first { world.declaration(of: $0) == declaration } ?? world.rootVariant
 			let enclosingOfCall: Result<EnclosingFilledCalls, NodeRecordRefusal> = if let refusal = ownAndEnclosingRefusals.first {
 				.failure(refusal)
 			} else {
-				filledCalls.enclosing(of: declaration, in: world)
+				filledCalls.enclosing(of: variant, in: world)
 			}
 			switch enclosingOfCall {
 			case let .failure(refusal):
@@ -962,7 +963,6 @@ public struct FillFactsObservation: Sendable {
 			case let .success(enclosing):
 				switch FillFacts.of(call: declaration, in: world, enclosing: enclosing) {
 				case let .facts(allFacts):
-					let variant = (0..<Int32(world.variantCount)).first { world.declaration(of: $0) == declaration } ?? world.rootVariant
 					for facts in allFacts {
 						let sources = callerSources.of(facts: facts, call: declaration, variant: variant)
 						fromRecords[facts.key] = facts.projection + "; sources: " + zip(facts.callerReads, sources).map { "\($0.label) \($1.spelled)" }.joined(separator: ", ")
@@ -980,13 +980,12 @@ extension NodeRecords {
 	/// The claim of `declaration` as `seamCall` where it calls another module's seam and fills a place of it, in a production
 	/// world, above `seamCallClaim(of:in:)`, which claims a call that passes every builder up. It discharges what that claim
 	/// does, a receive only if available among them, which the call is passed `nil` for where `OnlyIfAvailableAnswers` finds
-	/// it unavailable (`filledSeamCallRecord`), but `fill`, and refuses the call with why node records leave it to the tree (`FillFacts.refusal(ofCall:in:routeCount:)`),
+	/// it unavailable (`filledSeamCallRecord`), but `fill`, and refuses the call with why node records leave it to the tree (`FillFacts.refusal(ofCall:in:)`),
 	/// or `fill` where no reason holds, until the call's record is assembled.
 	static func filledSeamCallClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount & NodeRecordWholeWorldFacts, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordClaim? {
 		// A mock root's world builds every seam inline, so it holds no seam call to fill (`seamCallClaim(of:in:)`), and its nodes
 		// are the mock writer's alone (`claim(of:in:)`): the same check guards both seam call claims.
 		guard !world.isMockWorld, world.construction(of: declaration) == .seamCall, fillsAPlace(declaration, in: world) else { return nil }
-		let routeCount = filledCalls.routeCount(of: declaration, in: world)
 		// A call held in a wrapper, erased or not, or in a `@Sendable` function is bound as a built place of its form is, which
 		// discharges what each claim of its form does: the three claim apart kinds of wrapper today, and their union stays
 		// right where a form is claimed by more than one.
@@ -996,15 +995,15 @@ extension NodeRecords {
 		return NodeRecordClaim(
 			kind: .seamCall,
 			discharges: Set<NodeRecordRefusal>([.construction, .fill, .onlyIfAvailable]).union(wrapperDischarges),
-			refusals: fillRefusals(ofCall: declaration, in: world, routeCount: routeCount, filledCalls: &filledCalls),
+			refusals: fillRefusals(ofCall: declaration, in: world, filledCalls: &filledCalls),
 		)
 	}
 
-	/// Why node records leave `declaration`, a filled seam call, to the tree: what `FillFacts.refusal(ofCall:in:routeCount:)`
+	/// Why node records leave `declaration`, a filled seam call, to the tree: what `FillFacts.refusal(ofCall:in:)`
 	/// says, else `fill` until a test turns on records of filled calls (`NodeRecordsObservation.recordsFilledCalls`), and then
 	/// why the call's records do not assemble.
-	private static func fillRefusals(ofCall declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount & NodeRecordWholeWorldFacts, routeCount: Int, filledCalls: inout FilledCallRecordsMemo) -> [NodeRecordRefusal] {
-		if let refusal = FillFacts.refusal(ofCall: declaration, in: world, routeCount: routeCount) {
+	private static func fillRefusals(ofCall declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount & NodeRecordWholeWorldFacts, filledCalls: inout FilledCallRecordsMemo) -> [NodeRecordRefusal] {
+		if let refusal = FillFacts.refusal(ofCall: declaration, in: world) {
 			[refusal]
 		} else if NodeRecordsObservation.recordsFilledCalls {
 			// Each route the call is reached on is spelled from its own records.
