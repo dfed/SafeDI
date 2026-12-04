@@ -680,10 +680,10 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsWalksBody_whenRootPromotesLazilyInstantiatedChildItNamesApart() async throws {
+	mutating func mock_laysOutWalksBody_whenRootPromotesLazilyInstantiatedChildItNamesApart() async throws {
 		// `Feed` receives `formSession` as a `LazilyInstantiated<FormSession>` and `Mark` receives a `FormMark` under the same
 		// label, both of which the root promotes: the root binds the wrapper apart (`formSession_FormSession`), while `mock()`
-		// takes it as `formSession`, which `Reader`'s rename of the value would read, so the root keeps the walk's body.
+		// takes it as `formSession`, which `Reader`'s rename of the value reads. The records lay the root out as the walk does.
 		let fixture = [
 			"""
 			@Instantiable(generateMock: .public)
@@ -747,7 +747,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 		#expect(output.mockFiles == walkOutput.mockFiles)
-		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["publicMockForm false"])
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
 	}
 
 	@Test
@@ -1074,9 +1074,9 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsWalksBody_whenPublicMocksPlaceIsTheOnlyChildOfItsParent() async throws {
-		// The walk counts a place as no child with an override, so `Row`, which builds only the place, takes an override
-		// closure in the walk, where the records would configure it: the root keeps the walk's body.
+	mutating func mock_laysOutRoot_whenPublicMocksPlaceIsTheOnlyChildOfItsParent() async throws {
+		// `Row` builds only the place, which the records lay out, handing `Row`'s function its override closure where the walk
+		// reads it from the root's overrides: the same value, so the root is laid out from its records.
 		let fixture = [
 			"""
 			public protocol Service {}
@@ -1102,12 +1102,10 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 			}
 			""",
 		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+		let (_, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		#expect(output.mockFiles == walkOutput.mockFiles)
-		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["publicMockForm false"])
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
 	}
 
 	@Test
@@ -1139,9 +1137,9 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsWalksBody_whenPublicMocksPlaceIsBesideALazyWrapper() async throws {
-		// The records bind `Row`'s `LazilyInstantiated` in the root's body, where the walk declares it in `Row`'s, so the root
-		// keeps the walk's body.
+	mutating func mock_laysOutRoot_whenPublicMocksPlaceIsBesideALazyWrapper() async throws {
+		// `Row` holds a `LazilyInstantiated` beside the place, which the records lay out: the root is laid out from its
+		// records.
 		let fixture = [
 			"""
 			public protocol Service {}
@@ -1175,12 +1173,10 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 			}
 			""",
 		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+		let (_, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		#expect(output.mockFiles == walkOutput.mockFiles)
-		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["publicMockForm false"])
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
 	}
 
 	@Test
