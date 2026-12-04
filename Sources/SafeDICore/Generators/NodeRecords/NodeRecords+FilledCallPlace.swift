@@ -31,22 +31,14 @@ extension NodeRecords {
 
 	/// `onlyIfAvailable` where the node is a fill, or a node a fill's tree builds: its construction passes each receive only
 	/// if available of its type the declaration of its label the fill binds, takes or captures, or one its tree declares, as
-	/// the walk does, where the world finds that receive answered on the node's path
-	/// (`requireReceivesOnlyIfAvailableAnswered(of:variant:in:answers:)`, which the record asks). In a seam's own tree the
-	/// declaration a fill takes can be the seam's parameter, which the call hands it as the seam's initializer binds it
-	/// (`FillCallerSources`).
+	/// the walk does, and `nil` where no declaration answers it anywhere on the node's path
+	/// (`OnlyIfAvailableAnswers.unavailablePropertiesAnsweredByNothing(of:)`), as `receivesOnlyIfAvailableRecord` passes it.
+	/// In a seam's own tree the declaration a fill takes can be the seam's parameter, which the call hands it as the seam's
+	/// initializer binds it (`FillCallerSources`). A receive the world finds unavailable that some declaration on the path
+	/// would answer keeps the tree: one a caller builds after the call, which the walk builds before it, one the fill's seam
+	/// tree declares where the place cannot read it, which `validateFills` judges, or one the node sees in a form it cannot
+	/// read, as a loop's builder being built or a memo the fill takes.
 	static let fillOnlyIfAvailableDischarges: Set<NodeRecordRefusal> = [.onlyIfAvailable]
-
-	/// Throws `onlyIfAvailable` where `answers` finds a receive only if available of `declaration`'s type unavailable at
-	/// `variant`: the record passes no receive `nil`, so such a node keeps its tree. That covers a receive nothing the fill
-	/// binds, takes, captures or builds answers, and one the world's build order finds unanswered where the walk orders the
-	/// caller's value before the call, since the fill reads it.
-	static func requireReceivesOnlyIfAvailableAnswered(of declaration: DeclarationID, variant: VariantID, in world: some NodeRecordVariantFacts, answers: OnlyIfAvailableAnswers) throws(NodeRecordRefusal) {
-		let receivedOnlyIfAvailable = world.scope(of: declaration).instantiable.dependencies.filter { $0.source == .received(onlyIfAvailable: true) }.map(\.property)
-		guard !receivedOnlyIfAvailable.isEmpty else { return }
-		let unavailable = answers.unavailableProperties(of: variant)
-		guard receivedOnlyIfAvailable.allSatisfy({ !unavailable.contains($0) }) else { throw .onlyIfAvailable }
-	}
 
 	/// `uncoveredDependency` where `declaration`, a fill or a node of a fill's tree in a mock root's world, instantiates
 	/// places of an internal mock's builders (`ScopeGenerator.FillPlace`) and binds each from its builder at the top of its
@@ -96,6 +88,8 @@ extension NodeRecords {
 	/// - Parameters:
 	///   - isInSeamTree: Whether the world is a seam's own tree, whose fills a seam's own tree would reach otherwise: the claim
 	///     accepts a filled call only where its records assemble (`filledSeamCallClaim(of:in:filledCalls:)`), as a root's call.
+	///   - answers: Which of the parameters the call's leaf receives only if available the call is passed `nil` for, as
+	///     `seamCallRecord` reads them.
 	///   - childPlaces: The declaration and place of each of the node's children, in the order its body builds them.
 	///   - typesDeclaredEscapingOf: The types a node's tree declares `@escaping`, as the tree's generator of the node unions
 	///     them over its children.
@@ -107,6 +101,7 @@ extension NodeRecords {
 		in world: some NodeRecordVariantFacts,
 		records filledCallRecords: Result<FilledCallRecords, NodeRecordRefusal>,
 		isInSeamTree: Bool,
+		answers: OnlyIfAvailableAnswers,
 		lazilyInstantiatedInstanceProperties: Set<Property>,
 		typesDeclaredEscaping: Set<TypeDescription>,
 		childPlaces: [(declaration: DeclarationID, variant: VariantID, place: GeneratedCode)],
@@ -114,7 +109,7 @@ extension NodeRecords {
 	) throws(NodeRecordRefusal) -> AliasPlaceRecord {
 		guard !isInSeamTree, case let .success(records) = filledCallRecords else { throw NodeRecordRefusal.fill }
 		let scope = world.scope(of: declaration)
-		let construction = try builtByInitializerRecord(of: declaration, variant: variant, in: world, lazilyInstantiatedInstanceProperties: lazilyInstantiatedInstanceProperties, alwaysDeclaresFunction: true, typesDeclaredEscaping: typesDeclaredEscaping, children: [])
+		let construction = try builtByInitializerRecord(of: declaration, variant: variant, in: world, unavailableProperties: answers.unavailableProperties(of: variant), lazilyInstantiatedInstanceProperties: lazilyInstantiatedInstanceProperties.union(answers.rootWrappersInstancesRead(by: variant)), alwaysDeclaresFunction: true, typesDeclaredEscaping: typesDeclaredEscaping, children: [])
 		let indent = ScopeGenerator.standardIndent
 		// The names a fill's body sees where the call declares it, which a function laid out inside it is named apart from:
 		// the call's function, its other children and their functions, its dispatchers and its fills.
