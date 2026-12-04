@@ -2026,9 +2026,10 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		let (_, reports) = try await observingSkipReports(leavesTreesUnbuilt: true) { filesToDelete in
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete).modules["App"]?.generatedFiles ?? [:]
 		}
-		// `Screen`'s records refuse the value it receives only if available, so its tree is built after all.
+		// `Screen`'s mock takes the value it receives only if available as a parameter, which its records read: it builds no
+		// tree.
 		#expect(reports == [
-			MockRootTreeSkipReport(root: "Screen", outcome: MockRootTreeSkipReport.builtAfterRecordsRefused),
+			MockRootTreeSkipReport(root: "Screen", outcome: MockRootTreeSkipReport.leftUnbuilt),
 			MockRootTreeSkipReport(root: "Root", outcome: "treeCheck"),
 		])
 	}
