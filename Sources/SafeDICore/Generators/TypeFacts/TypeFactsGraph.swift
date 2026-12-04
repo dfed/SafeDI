@@ -2175,71 +2175,91 @@ struct TypeFactsGraph: Sendable {
 		private var graph: OrderedGraph<TypeFactsDeclaration> {
 			fixed.graph
 		}
+
 		private var reads: TypeFactsWorldReads {
 			fixed.reads
 		}
+
 		private var readTable: TypeFactsSharedValues<Read> {
 			fixed.readTable
 		}
+
 		/// The graph's IDs, which every binding, child property and declaration is among; a seed's properties are looked up
 		/// in the IDs its round is handed.
 		private var ids: TypeFactsWorldIDs
 		private var nodeProperties: [Int32] {
 			fixed.nodeProperties
 		}
+
 		private var propertyLabels: TypeFactsSharedValues<Int32> {
 			fixed.propertyLabels
 		}
+
 		private var bindings: [TypeFactsWorldBinding] {
 			fixed.bindings
 		}
+
 		private var bindingOffsets: [Int32] {
 			fixed.bindingOffsets
 		}
+
 		private var bindingsBefore: [Int32] {
 			fixed.bindingsBefore
 		}
+
 		private var forms: (table: [OnlyIfAvailableForm], rows: BitRows) {
 			fixed.forms
 		}
+
 		private var onlyIfAvailableReceivesByLabel: [[Int32: [Int32]]] {
 			fixed.onlyIfAvailableReceivesByLabel
 		}
+
 		private var propertyFacts: TypeFactsPropertyFacts {
 			fixed.propertyFacts
 		}
+
 		private var madeAgain: MadeAgainEdges? {
 			fixed.madeAgain
 		}
+
 		private var sourceByEdge: [Int32] {
 			fixed.sourceByEdge
 		}
+
 		private var declarationsByLabelByNode: [[Int32: [(property: Property, worldProperty: Int32, forms: String)]]] {
 			fixed.declarationsByLabelByNode
 		}
+
 		private var edgeTargets: [Int32] {
 			fixed.edgeTargets
 		}
+
 		/// Each fill edge's run of `fillFields`: where it starts and how many of its fields the fill binds.
 		private var fieldsByEdge: [Int: (start: Int32, count: Int32)] {
 			fixed.fieldsByEdge
 		}
+
 		/// The first field of each label in each run of `fillFields`, by where the run starts, with its position in the run.
 		private var fieldsByLabelByStart: [Int32: [Int32: (property: Property, id: Int32, position: Int32)]] {
 			fixed.fieldsByLabelByStart
 		}
+
 		/// The world's fill fields, which a fill of a call's run reads at its label's first position in the run.
 		private var fillFields: [TypeFactsFillField] {
 			fixed.fillFields
 		}
+
 		/// The module's first position of each label in each run of a call's fill fields, by where the run starts.
 		private var firstFieldPositionByLabelByRunStart: [Int32: [String: Int32]] {
 			fixed.firstFieldPositionByLabelByRunStart
 		}
+
 		/// The world's label texts and properties when the table is made, which name every fill field and every read's label.
 		private var fillFieldLabelTexts: [String] {
 			fixed.fillFieldLabelTexts
 		}
+
 		private var fillFieldPropertyTable: TypeFactsSharedValues<Property> {
 			fixed.fillFieldPropertyTable
 		}
@@ -2259,9 +2279,11 @@ struct TypeFactsGraph: Sendable {
 		private var reboundByLabelBySet: [[Int32: Rebound]] {
 			fixed.reboundByLabelBySet
 		}
+
 		private var rootDeclarationByLabel: [Int32: (property: Property, id: Int32, forms: String)] {
 			fixed.rootDeclarationByLabel
 		}
+
 		private var isOptionalRead: OptionalReads {
 			fixed.isOptionalRead
 		}
@@ -2280,9 +2302,11 @@ struct TypeFactsGraph: Sendable {
 		private var rankOffsets: [Int32] {
 			fixed.rankOffsets
 		}
+
 		private var slotByRank: [Int32] {
 			fixed.slotByRank
 		}
+
 		/// What reaches each slot, beneath its call too (rule A's bits).
 		private var beneath = [UInt8]()
 		private var answerIDByText = [String: Int32]()
