@@ -83,8 +83,12 @@ struct FilledCallRecords: Sendable {
 	static func of(call: DeclarationID, variant: VariantID, in world: TypeFactsGraph, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, reservedNames: [String], callerSources: FillCallerSources, findingRoutes: inout FillFindingsFromFacts.Routes?) throws(NodeRecordRefusal) -> FilledCallRecords {
 		GenerationWork.record(1, by: .makingRecordsOfAFilledCall)
 		let innerScopes = try FillInnerScopes.of(call: call, in: world, seamTree: seamTree)
-		// Found once, with placeholder names, for both the fills' facts and the dispatchers' records.
-		let unnamedDispatchers = FillDispatchers.unnamed(of: call, in: world, innerScopes: innerScopes)
+		// Found once, with placeholder names, for both the fills' facts and the dispatchers' records: those the world's store
+		// made once for the call's record where the call hands no enum a level's scope or struct, which the store's leave out
+		// alike, so the fills' findings, their re-entry hidings and the records of every world that reaches the call read one set.
+		let unnamedDispatchers = innerScopes.enums.isEmpty
+			? world.callDispatchers(ofCall: call) ?? FillDispatchers.unnamed(of: call, in: world, innerScopes: innerScopes)
+			: FillDispatchers.unnamed(of: call, in: world, innerScopes: innerScopes)
 		let allFacts = try FillFacts.of(call: call, in: world, levelsOfCallingTree: innerScopes.levelsOfCallingTree, madeDispatchers: unnamedDispatchers).facts()
 		guard !FillFindingFacts.refuses(allFacts, call: call, in: world, routes: &findingRoutes) else { throw .fillFinding }
 		guard !allFacts.contains(where: { $0.mayCaptureBoundWrapperInSendableFunction(in: world) }) else { throw .sendableFunctionCapturesWrapper }
