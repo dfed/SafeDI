@@ -611,6 +611,12 @@ func generateUnderTestObservers(
 			try await generate()
 		}
 	}
+	// Every seam's own root answered after its build must equal the world built with its parameters (`SeamRootAnswersChecks`).
+	observers.append { generate in
+		try await SeamRootAnswersObservation.$comparesAnsweredWorld.withValue(SeamRootAnswersChecks.recordingDifferences(handingOn: SeamRootAnswersObservation.comparesAnsweredWorld)) {
+			try await generate()
+		}
+	}
 	// Interned in the order `SAFEDI_INTERNER_ORDER` names, if any: the output must not change (`ConstructionInternerOrder`).
 	// Every value a freeze interns must be one the interner is designed to meet there (`ConstructionInternerClosure`).
 	observers.append { generate in
@@ -702,6 +708,12 @@ func generateUnderTestObservers(
 			try await generate()
 		}
 	}
+	observers.append { generate in
+		// Every seam's overlay must read what its world reads (`SeamSignatureOverlayChecks`).
+		try await SeamSignatureOverlayChecks.comparing(handingOn: SeamSignatureOverlayObservation.comparesWorld) {
+			try await generate()
+		}
+	}
 	// No row of a column space drops an ID, and no fold masks its reads with rows numbered otherwise (`BitColumnSpaceChecks`).
 	observers.append { generate in
 		try await BitColumnSpaceChecks.checking(handingOn: BitColumnSpaceObservation.observer) {
@@ -774,7 +786,10 @@ func generateUnderTestObservers(
 			? NodeRecordsObservation.$observer.withValue(nil) {
 				try await NodeRecordsOracleObservation.$observer.withValue(nil) {
 					try await TestObservation.$bindsObservers.withValue(false) {
-						try await NodeRecordsObservation.$laysOutRoots.withValue(false) { try await tool.generate() }
+						try await NodeRecordsObservation.$laysOutRoots.withValue(false) {
+							// Nor observes the place graph, so it reads a seam whose tree holds its own place from the facts, as a build does.
+							try await SeamPlaceLevels.$observer.withValue(nil) { try await tool.generate() }
+						}
 					}
 				}
 			}

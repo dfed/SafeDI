@@ -3018,12 +3018,14 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	static func fillKey(of hole: SeamSignature.Hole) -> String {
 		// A fill's hole is a place of a seam whose builders are shaped, so it has its case nested by type (`enumPlace`),
 		// which every place of its type's property shares: the site's path tells the places apart.
-		"\(fillCaseKey(of: hole)) \(hole.sitePath.map(\.asSource).joined(separator: " "))"
+		// The hole spells it once (`SeamSignature.Hole.fillKey`).
+		hole.fillKey
 	}
 
 	/// What identifies the case a fill fills: one fill of a call generates the code of every place of a case nested by type.
 	static func fillCaseKey(of hole: SeamSignature.Hole) -> String {
-		"\(hole.scopeSeamType.asSource) \(hole.enumPlace.map { $0.enumType(qualifiedBy: nil).asSource } ?? hole.scopeTypeName) \(hole.enumPlace?.caseName ?? "")"
+		// The hole spells it once (`SeamSignature.Hole.fillCaseKey`).
+		hole.fillCaseKey
 	}
 
 	// MARK: CustomStringConvertible
@@ -12508,8 +12510,13 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	/// also receives (`publicMockWrapperParameters(…)`): the tree reads each as the wrapper's instance, which
 	/// `DependencyTreeGenerator.createMockRootScopeGenerator` builds the tree again to read.
 	func instancesReadThroughPublicMockWrapperParameters(of instantiable: Instantiable, mockDefaults: [TypeDescription: FlatParameterMockDefault]) async -> Set<Property> {
-		let parameters = mockRootParameters(instantiable: instantiable, mockDefaults: mockDefaults)
-		return Set(parameters.publicMockWrapperParameterByInstance.keys.filter { instance in
+		Self.instancesReadThroughPublicMockWrapperParameters(of: mockRootParameters(instantiable: instantiable, mockDefaults: mockDefaults), receivedProperties: receivedProperties)
+	}
+
+	/// The values of `parameters`, a public mock's, taken as a wrapper (`publicMockWrapperParameters(…)`) that its tree,
+	/// which receives `receivedProperties`, also receives by value, and so reads as the wrapper's instance.
+	static func instancesReadThroughPublicMockWrapperParameters(of parameters: MockRootParameters, receivedProperties: Set<Property>) -> Set<Property> {
+		Set(parameters.publicMockWrapperParameterByInstance.keys.filter { instance in
 			receivedProperties.contains(instance) || receivedProperties.contains(instance.asOptionalProperty)
 		})
 	}

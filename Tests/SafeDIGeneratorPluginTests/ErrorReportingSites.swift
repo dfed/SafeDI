@@ -68,6 +68,17 @@ extension ErrorReportingSite {
 			path: "Sources/SafeDICore/Generators/NodeRecords/DependencyTreeGenerator+NodeRecords.swift",
 			code: "refusal: refusal.rawValue",
 		),
+		// Never reported: a seam whose own sites the facts give no hole of is read from its tree instead, which a test
+		// observes as the tree's reason (`SeamOwnRootTreeReason.ownSitesNotReadFromFacts`).
+		"DependencyTreeGenerator.OwnSitesNotReadFromFacts": ErrorReportingSite(
+			path: "Sources/SafeDICore/Generators/DependencyTreeGenerator+SeamDriver.swift",
+			code: "} catch is OwnSitesNotReadFromFacts {",
+		),
+		// Never reported: why a seam's own root is built as a tree, which only a test that lists the trees observes.
+		"SeamOwnRootTreeReason": ErrorReportingSite(
+			path: "Sources/SafeDICore/Generators/NodeRecords/TreeFallback.swift",
+			code: "case seamOwnRootTree(SeamOwnRootTreeReason)",
+		),
 		// The `@Instantiable` macro reports it as diagnostics. Generation builds a type only with an initializer that
 		// fulfills its dependencies, so generation never throws it.
 		"Initializer.GenerationError": ErrorReportingSite(

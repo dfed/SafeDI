@@ -26,8 +26,8 @@ enum TreeFallback: Hashable, Sendable {
 	case productionRootTree(TreeForcer)
 	/// A root of a module with seams, built from its tree in the seam world, with what forced it.
 	case seamWorldRootTree(TreeForcer)
-	/// A seam's own initializer, which only its tree builds.
-	case seamOwnRootTree
+	/// A seam's own root built as a tree, and why.
+	case seamOwnRootTree(SeamOwnRootTreeReason)
 	/// A cycle variant's body built as a tree inside a root its node records lay out.
 	case cycleVariantTreeView
 	/// A mock root that keeps its tree before its records are asked, and why.
@@ -81,7 +81,9 @@ enum TreeFallback: Hashable, Sendable {
 		switch self {
 		case let .productionRootTree(forcer), let .seamWorldRootTree(forcer):
 			forcer.description
-		case .seamOwnRootTree, .cycleVariantTreeView, .mockCallsNeedTree, .mockPublicMockNeedsTree, .drawnGraphTree:
+		case let .seamOwnRootTree(reason):
+			reason.description
+		case .cycleVariantTreeView, .mockCallsNeedTree, .mockPublicMockNeedsTree, .drawnGraphTree:
 			""
 		case let .mockKeepsTree(refusal):
 			refusal.rawValue
@@ -89,6 +91,62 @@ enum TreeFallback: Hashable, Sendable {
 			check.rawValue
 		case let .mockBuiltAfterRecordsRefused(refusal):
 			refusal?.rawValue ?? "no refusal recorded"
+		}
+	}
+}
+
+/// Why a seam's own root is built as a tree (`TreeFallback.seamOwnRootTree`): by its signature's pass, or for its code
+/// where node records do not lay its initializers out. An `Error` only so that a layout's outcome is a `Result`
+/// (`DependencyTreeGenerator.ownSeamRootLayout`): nothing throws it.
+enum SeamOwnRootTreeReason: Error, Hashable, Sendable, CustomStringConvertible {
+	/// Its signature's pass built it: the tree holds what its facts do not read
+	/// (`DependencyTreeGenerator.treeReadFromFacts(of:declaredTypeNames:)`), a test reads every signature from its tree, or
+	/// a test observes the places of a seam whose own sites the facts read.
+	case signatureReadsTree
+	/// Its signature's pass built it after the facts of its tree gave no hole of one of its own sites
+	/// (`DependencyTreeGenerator.ownHolesFromFacts`).
+	case ownSitesNotReadFromFacts
+	/// Built for its code with its node records not asked: its tree holds a place, so the signature's pass kept a tree, and
+	/// the run names no refusal.
+	case recordsNotAsked
+	/// Built for its code where a test switched the seam world's layout from node records off
+	/// (`NodeRecordsObservation.laysOutSeamWorldRoots`).
+	case seamWorldLayoutSwitchedOff
+	/// Built for its code where something reads every tree.
+	case readersOfEveryTree([TreeForcer])
+	/// Built for its code where every member of a cycle of its world is built one way.
+	case cycleMemberBuiltOneWay
+	/// Built for its code where its world holds a cycle and a declaration reads a value only if available.
+	case cycleReadsValueOnlyIfAvailable
+	/// Built for its code where its node records refuse its world.
+	case recordsRefused(NodeRecordRefusal)
+	/// Built for its code where its world holds a cycle its node records made no variant of.
+	case cycleWithoutVariants
+	/// Built for its code where its node records accept its world but leave a statement of its body out.
+	case notLaidOut
+
+	var description: String {
+		switch self {
+		case .signatureReadsTree:
+			"signature reads tree"
+		case .ownSitesNotReadFromFacts:
+			"own sites not read from facts"
+		case .recordsNotAsked:
+			"records not asked"
+		case .seamWorldLayoutSwitchedOff:
+			"seam world layout switched off"
+		case let .readersOfEveryTree(forcers):
+			forcers.map(\.description).joined(separator: ", ")
+		case .cycleMemberBuiltOneWay:
+			"cycle member built one way"
+		case .cycleReadsValueOnlyIfAvailable:
+			"cycle reads value only if available"
+		case let .recordsRefused(refusal):
+			refusal.rawValue
+		case .cycleWithoutVariants:
+			"cycle without variants"
+		case .notLaidOut:
+			"not laid out"
 		}
 	}
 }

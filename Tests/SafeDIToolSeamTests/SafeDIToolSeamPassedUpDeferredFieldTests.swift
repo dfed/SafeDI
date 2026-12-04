@@ -9920,7 +9920,7 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 	/// A `thingImpl` for `chainTokenModules` that receives `chainToken` and builds `WrapperReader`, which receives the
 	/// `SendableLazilyInstantiated` the root declares: `ThingImpl` logs whether the reader's wrapper holds the instance it
 	/// was handed, so the creation log compares the values too.
-	private static let thingImplReadingValueAndSendableWrapper = """
+	static let thingImplReadingValueAndSendableWrapper = """
 	@Instantiable(fulfillingAdditionalTypes: [ThingService.self])
 	public final class ThingImpl: Instantiable, ThingService {
 		public init(chainToken: ChainToken, reader: WrapperReader) {
@@ -10126,7 +10126,7 @@ struct SafeDIToolSeamPassedUpDeferredFieldTests: ~Copyable {
 	}
 
 	/// A `thingImpl` for `chainTokenModules` that builds `WrapperReader` and receives no `chainToken` itself.
-	private static let thingImplReadingOnlySendableWrapper = """
+	static let thingImplReadingOnlySendableWrapper = """
 	@Instantiable(fulfillingAdditionalTypes: [ThingService.self])
 	public final class ThingImpl: Instantiable, ThingService {
 		public init(reader: WrapperReader) { self.reader = reader; log.append("ThingImpl") }
