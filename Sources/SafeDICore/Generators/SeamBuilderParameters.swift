@@ -738,8 +738,8 @@ extension DependencyTreeGenerator {
 	///     (`SeamTreeReads.builderFunctionNames(includingHoleSites:)`), which a builder's internal name is named apart from.
 	///   - callsSeam: Whether the seam's tree calls a seam, whose calls the facts walk for the places they pass up.
 	/// - Throws: `PlacesNotReadFromFacts`, with the reason the tree's walk is needed: the facts hold no contents for a site,
-	///   no declaration of its owner, or no route to a call; or a site is inside a fill of a call, whose enclosing fills'
-	///   re-entries the facts do not give a site yet.
+	///   no declaration of its owner, no dependency of its owner that instantiates its property, or no route to a call; or a
+	///   site is inside a fill of a call, whose enclosing fills' re-entries the facts do not give a site yet.
 	static func ownHolesFromFacts(
 		of seam: Instantiable,
 		assembledPlaces: SeamAssembledPlaces,
@@ -767,19 +767,15 @@ extension DependencyTreeGenerator {
 			} else {
 				owner = seam
 			}
-			let dependency = owner.dependencies.first { $0.property == property }
-			let erasedToConcreteExistential = if case let .instantiated(_, erasedToConcreteExistential)? = dependency?.source {
-				erasedToConcreteExistential
-			} else {
-				false
-			}
+			// A hole site is a property its owner instantiates.
+			guard let dependency = owner.dependencies.first(where: { $0.property == property }), case let .instantiated(_, erasedToConcreteExistential) = dependency.source else { throw PlacesNotReadFromFacts(reason: .ownSitesNotReadFromFacts) }
 			ownSites.append(OwnSite(
 				owner: owner,
 				dependency: dependency,
 				property: property,
 				erasedToConcreteExistential: erasedToConcreteExistential,
 				sitePath: placedSite.path,
-				declaredSitePath: contents.declaredPathToOwner + [SeamSignature.Hole.DeclaredProperty(property: property, declaringType: owner.concreteInstantiable, declarationLocation: dependency?.declarationLocation)],
+				declaredSitePath: contents.declaredPathToOwner + [SeamSignature.Hole.DeclaredProperty(property: property, declaringType: owner.concreteInstantiable, declarationLocation: dependency.declarationLocation)],
 				fillPropertyStack: contents.stack.map(\.property),
 				fillConcreteTypeStack: contents.stack.map(\.concreteType),
 				typesToOwner: contents.typesToOwner,
