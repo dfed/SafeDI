@@ -97,6 +97,18 @@ enum WorldCaptureFold {
 		let outermost: Builder?
 		/// Whether a body walked with no label is inside a fill's function.
 		var isInsideFill = false
+		/// Where the world shares a variant between paths whose cycles close apart
+		/// (`TypeFactsWorld.dropsClosingOfVariantMetAgain`), the variants on cycles on the path to the body, root first; empty
+		/// in every other world.
+		var stack = [VariantID]()
+	}
+
+	/// A function a lazy cycle closes on whose parameter's reads a call made: its variant, the label, and the cycle members on
+	/// the path to it, empty unless the fold goes path by path.
+	private struct ParameterContextKey: Hashable {
+		let callee: VariantID
+		let label: String
+		let stack: [VariantID]
 	}
 
 	/// The answer of a read that what the root is handed answers.
@@ -118,6 +130,29 @@ enum WorldCaptureFold {
 		mockBoundProperties: Set<Property>?,
 		mockReceivesPinned: [String: [TypeDescription: Set<Property>]] = [:],
 	) -> [ScopeGenerator.NonSendableWrapperCapture] {
+		// Where the world shares a variant between paths whose cycles close apart, the fold goes path by path, as today's
+		// tree does, while it takes no more items than that tree may hold places; past them, and in every other world, it
+		// reads each variant as its first path does, in work linear in the world.
+		if world.dropsClosingOfVariantMetAgain, let captures = captures(
+			in: world,
+			rootDeclarations: rootDeclarations,
+			mockBoundProperties: mockBoundProperties,
+			mockReceivesPinned: mockReceivesPinned,
+			perPathItemLimit: RootTreeChoiceObservation.scopeGeneratorLimitOverride ?? DependencyTreeGenerator.scopeGeneratorLimitOfTodaysTree,
+		) {
+			return captures
+		}
+		return captures(in: world, rootDeclarations: rootDeclarations, mockBoundProperties: mockBoundProperties, mockReceivesPinned: mockReceivesPinned, perPathItemLimit: nil) ?? []
+	}
+
+	/// The fold, path by path where `perPathItemLimit` is set, and then `nil` once it takes more items than that.
+	private static func captures(
+		in world: some NodeRecordWholeWorld,
+		rootDeclarations: [String: [CaptureFold.Declaration]],
+		mockBoundProperties: Set<Property>?,
+		mockReceivesPinned: [String: [TypeDescription: Set<Property>]],
+		perPathItemLimit: Int?,
+	) -> [ScopeGenerator.NonSendableWrapperCapture]? {
 		let isMockWorld = mockBoundProperties != nil
 		let mockBoundLabels = mockBoundProperties.map { Set($0.map(\.label)) }
 		let mockBoundForms = Set((mockBoundProperties ?? []).map(\.asUnwrappedProperty))
@@ -169,9 +204,8 @@ enum WorldCaptureFold {
 		}
 
 		// The calls that close a cycle on a body being built above them, in a walk of the variants from the root in the
-		// order each body builds its calls: such a call builds nothing, and hands the function only its parameters.
-		var closingCalls = Set<Int64>()
-		// The variant whose builder function each closing call calls.
+		// order each body builds its calls: such a call builds nothing, and hands the function only its parameters. By each
+		// closing call, the variant whose builder function it calls.
 		var closedOnVariantByCall = [Int64: VariantID]()
 		func callKey(_ variant: VariantID, _ edgeIndex: Int) -> Int64 {
 			Int64(variant) << 32 | Int64(edgeIndex)
@@ -200,14 +234,57 @@ enum WorldCaptureFold {
 				let calls = world.calls(of: top.variant)
 				let callee = calls[calls.startIndex + edgeIndex]
 				if let closedOn = variantOnStack[world.cycle(of: world.declaration(of: callee))] {
-					closingCalls.insert(callKey(top.variant, edgeIndex))
 					closedOnVariantByCall[callKey(top.variant, edgeIndex)] = closedOn
 				} else if !isVisited[Int(callee)] {
 					enter(callee)
 				}
 			}
 		}
-		func functions(ofCall edgeIndex: Int, of variant: VariantID) -> CallFunctions {
+		// Where the world shares a variant between paths whose cycles close apart, its marks and the walk above hold for the
+		// first path alone, so a fold per path carries each state's stack of cycle members and closes cycles on it, as the
+		// tree does per path. Its work then grows with those paths, up to its limit.
+		let foldsPerPath = perPathItemLimit != nil
+		/// The variant a call of `edgeIndex` of `variant`, beneath `stack`, closes a cycle on, or `nil` where it builds its
+		/// callee.
+		func closedOn(ofCall edgeIndex: Int, of variant: VariantID, beneath stack: [VariantID]) -> VariantID? {
+			guard foldsPerPath else { return closedOnVariantByCall[callKey(variant, edgeIndex)] }
+			let calls = world.calls(of: variant)
+			let identity = world.cycle(of: world.declaration(of: calls[calls.startIndex + edgeIndex]))
+			return stack.last { world.cycle(of: world.declaration(of: $0)) == identity }
+		}
+		/// `stack` with `callee` pushed where the fold is per path and `callee` is on a cycle.
+		func pushing(_ callee: VariantID, onto stack: [VariantID]) -> [VariantID] {
+			foldsPerPath && world.isOnCycle(world.declaration(of: callee)) ? stack + [callee] : stack
+		}
+		/// Per stack of cycle members, beneath which `callee`'s own body is built: whether a call beneath it closes a cycle on
+		/// it inside a `@Sendable` function, which makes its function `@Sendable` too.
+		var isMadeSendableByStack = [[VariantID]: Bool]()
+		func isMadeSendableByClosingCall(_ callee: VariantID, beneath stack: [VariantID]) -> Bool {
+			guard foldsPerPath else { return world.isMadeSendableByClosingCall(callee) }
+			guard world.isOnCycle(world.declaration(of: callee)) else { return false }
+			let calleeStack = stack + [callee]
+			if let isMadeSendable = isMadeSendableByStack[calleeStack] {
+				return isMadeSendable
+			}
+			var isMadeSendable = false
+			var bodies: [(variant: VariantID, stack: [VariantID], isInsideSendableFunction: Bool)] = [(callee, calleeStack, false)]
+			while !isMadeSendable, let body = bodies.popLast() {
+				let calls = world.calls(of: body.variant)
+				let edgeFacts = world.edgeFacts(from: world.declaration(of: body.variant))
+				for edgeIndex in 0..<calls.count {
+					let child = calls[calls.startIndex + edgeIndex]
+					let opensSendableFunction = body.isInsideSendableFunction || edgeFacts[edgeFacts.startIndex + edgeIndex].opens.isSendable
+					if let closed = closedOn(ofCall: edgeIndex, of: body.variant, beneath: body.stack) {
+						isMadeSendable = isMadeSendable || (closed == callee && opensSendableFunction)
+					} else {
+						bodies.append((child, pushing(child, onto: body.stack), opensSendableFunction || isMadeSendableByClosingCall(child, beneath: body.stack)))
+					}
+				}
+			}
+			isMadeSendableByStack[calleeStack] = isMadeSendable
+			return isMadeSendable
+		}
+		func functions(ofCall edgeIndex: Int, of variant: VariantID, beneath stack: [VariantID]) -> CallFunctions {
 			let declaration = world.declaration(of: variant)
 			let edgeFacts = world.edgeFacts(from: declaration)
 			let edge = edgeFacts[edgeFacts.startIndex + edgeIndex]
@@ -215,7 +292,7 @@ enum WorldCaptureFold {
 			// The builder function a lazy cycle closes on is `@Sendable` where a call of it is made in a `@Sendable` function,
 			// though no `Sendable` wrapper opens it; any other body built in such a function opens nothing of its own.
 			let callee = calls[calls.startIndex + edgeIndex]
-			let opens = edge.opens.isSendable || world.isMadeSendableByClosingCall(callee)
+			let opens = edge.opens.isSendable || isMadeSendableByClosingCall(callee, beneath: stack)
 			guard let property = world.property(of: edge.child) else { return CallFunctions(outermost: nil, builtInside: nil, hole: nil, holes: [], fieldLabels: []) }
 			let edges = world.edges(from: declaration)
 			if edge.isFill, let fill = fillByEdge[Int32(edges.startIndex + edgeIndex)] {
@@ -228,7 +305,7 @@ enum WorldCaptureFold {
 				if let hole = holes.first {
 					// The edge's function is the fill's own; the property it builds opens one of its own only where it is a
 					// `Sendable` wrapper's, or the function a cycle marks `@Sendable` closes on it.
-					let builtOpens = property.propertyType.isSendable || world.isMadeSendableByClosingCall(callee)
+					let builtOpens = property.propertyType.isSendable || isMadeSendableByClosingCall(callee, beneath: stack)
 					let builtInside = builtOpens ? Builder(property: property, declaringType: hole.ownerType) : nil
 					let fillBuilder = fill.buildsInSendableFunction ? Builder(property: hole.property, declaringType: hole.ownerType, fillSeamType: hole.scopeSeamType, fillIsPassedOn: hole.enumPlace?.isBuiltBySendableBuilder != true) : nil
 					let fieldLabels = Set(world.fields(ofFill: Int(fillIndexByEdge[fill.edge] ?? 0)).map { world.text(ofLabel: WorldLabelID($0.label)) })
@@ -277,7 +354,7 @@ enum WorldCaptureFold {
 		func parameter(ofLabel label: String, of variant: VariantID) -> TypeFactsVariantCycleParameters.Parameter? {
 			cycleParameters?.parameters(of: variant).first { $0.parameter.property.label == label }
 		}
-		var parameterContextsMade = Set<String>()
+		var parameterContextsMade = Set<ParameterContextKey>()
 
 		/// Whether `source` hands the callee what answers the caller: a pass-through, or a member of a loop of builders the
 		/// caller rebinds at the top of its builder function, which reads the declaration the caller reads.
@@ -319,7 +396,7 @@ enum WorldCaptureFold {
 
 		let rootReads = world.reads(of: world.rootDeclaration)
 		var rootItems = [Item]()
-		rootItems.append(.state(State(variant: world.rootVariant, context: nil, outermost: nil), parent: nil, segment: segmentOfVariant(world.rootVariant)))
+		rootItems.append(.state(State(variant: world.rootVariant, context: nil, outermost: nil, stack: pushing(world.rootVariant, onto: [])), parent: nil, segment: segmentOfVariant(world.rootVariant)))
 		var rootLabels = Set<String>()
 		for readID in rootReads {
 			let read = world.read(readID)
@@ -327,12 +404,16 @@ enum WorldCaptureFold {
 			let label = world.text(ofLabel: read.label)
 			guard wrapperLabels.contains(label), rootLabels.insert(label).inserted else { continue }
 			let isBound = rootDeclarations[label] != nil || mockBoundLabels?.contains(label) == true
-			rootItems.append(.state(State(variant: world.rootVariant, context: Context(label: label, declaring: aboveRoot, field: nil, builder: nil, outermost: nil, isPassedNilOnlyIfAvailable: !isBound), outermost: nil), parent: nil, segment: segmentOfVariant(world.rootVariant)))
+			rootItems.append(.state(State(variant: world.rootVariant, context: Context(label: label, declaring: aboveRoot, field: nil, builder: nil, outermost: nil, isPassedNilOnlyIfAvailable: !isBound), outermost: nil, stack: pushing(world.rootVariant, onto: [])), parent: nil, segment: segmentOfVariant(world.rootVariant)))
 		}
 		var stack = Array(rootItems.reversed())
 		var itemsTaken = 0
 		while let item = stack.popLast() {
 			itemsTaken += 1
+			if let perPathItemLimit, itemsTaken > perPathItemLimit {
+				GenerationWork.record(itemsTaken, by: .foldingWorldCaptures)
+				return nil
+			}
 			switch item {
 			case let .report(capture, stateIndex):
 				let projection = CaptureFold.Projection(capture)
@@ -375,8 +456,10 @@ enum WorldCaptureFold {
 						), stateIndex: stateIndex))
 					}
 					// A call that closes the cycle only passes the argument: the body is the one the call that enters the function
-					// builds, which reads the parameter as that call passes it.
-					guard !closingCalls.contains(callKey(state.variant, edgeIndex)), parameterContextsMade.insert("\(callee) \(label)").inserted else { return }
+					// builds, which reads the parameter as that call passes it. Where the world shares the callee between paths,
+					// each path's call enters a function of its own.
+					let calleeStack = pushing(callee, onto: state.stack)
+					guard closedOn(ofCall: edgeIndex, of: state.variant, beneath: state.stack) == nil, parameterContextsMade.insert(ParameterContextKey(callee: callee, label: label, stack: calleeStack)).inserted else { return }
 					// The body reads the parameter as the first call met passes it: the declaration it passes, or, where it passes
 					// `nil`, the function's own parameter, which no scope of the tree declares.
 					let passed = isPassedNil ? nil : declarations.first { $0.property.asUnwrappedProperty == unwrappedParameter }
@@ -393,7 +476,7 @@ enum WorldCaptureFold {
 						builder: nil,
 						outermost: nil,
 						isPassedNilOnlyIfAvailable: false,
-					), outermost: nil), parent: descent(through: functions).parent, segment: segmentOfVariant(callee), outerFillCaller: descent(through: functions).outerFillCaller))
+					), outermost: nil, stack: calleeStack), parent: descent(through: functions).parent, segment: segmentOfVariant(callee), outerFillCaller: descent(through: functions).outerFillCaller))
 				}
 				let variant = state.variant
 				let declaration = world.declaration(of: variant)
@@ -454,17 +537,17 @@ enum WorldCaptureFold {
 						guard !handingSources.isEmpty else { continue }
 						// A member of a loop of builders the caller makes again is given, never still being built.
 						let isMadeAgain = handingSources.contains { $0.kind == .bound }
-						let functions = functions(ofCall: edgeIndex, of: variant)
+						let functions = functions(ofCall: edgeIndex, of: variant, beneath: state.stack)
 						// A fill's field hides the caller's declaration of its label.
 						guard !functions.fieldLabels.contains(context.label) else { continue }
-						if let cycleParameter = parameter(ofLabel: context.label, of: closedOnVariantByCall[callKey(variant, edgeIndex)] ?? callee) {
+						if let cycleParameter = parameter(ofLabel: context.label, of: closedOn(ofCall: edgeIndex, of: variant, beneath: state.stack) ?? callee) {
 							// The call evaluates the argument at its place, inside the callee's own `Sendable` wrapper's closure.
 							let argumentBuilder = context.builder ?? (world.property(of: world.declaration(of: callee))?.propertyType.isSendable == true ? functions.builtInside : nil)
 							passParameter(cycleParameter, ofLabel: context.label, to: callee, at: edgeIndex, declaredBy: context.declaring, declarations: context.field.map { [$0] } ?? declarations(ofLabel: context.label, declaredBy: context.declaring), isPassedNil: context.isPassedNilOnlyIfAvailable, builder: argumentBuilder, functions: functions)
 							continue
 						}
 						// A call that closes a cycle builds nothing: the body is read where its function is declared.
-						guard !closingCalls.contains(callKey(variant, edgeIndex)) else { continue }
+						guard closedOn(ofCall: edgeIndex, of: variant, beneath: state.stack) == nil else { continue }
 						let edgeBuilder = functions.outermost
 						// A fill of a call inside a fill is declared where the outermost fill is, outside the functions between.
 						let isFillCall = functions.hole != nil
@@ -480,20 +563,20 @@ enum WorldCaptureFold {
 							isInsideFill: context.isInsideFill || isFillCall,
 							builderOutsideFills: context.isInsideFill ? context.builderOutsideFills : (isFillCall ? context.builder : calleeBuilder),
 							routeWrappers: context.routeWrappers,
-						), outermost: nil), parent: descent(through: functions).parent, segment: segmentOfVariant(callee), outerFillCaller: descent(through: functions).outerFillCaller))
+						), outermost: nil, stack: pushing(callee, onto: state.stack)), parent: descent(through: functions).parent, segment: segmentOfVariant(callee), outerFillCaller: descent(through: functions).outerFillCaller))
 					}
 				} else {
 					for edgeIndex in edgeOrder {
 						let callee = calls[calls.startIndex + edgeIndex]
 						let calleeDeclaration = world.declaration(of: callee)
-						let functions = functions(ofCall: edgeIndex, of: variant)
+						let functions = functions(ofCall: edgeIndex, of: variant, beneath: state.stack)
 						let edgeBuilder = functions.outermost
 						let outermost = isMockWorld ? state.outermost ?? edgeBuilder : nil
 						let isFillCall = functions.hole != nil
 						let calleeIsInsideFill = state.isInsideFill || isFillCall
-						let isClosingCall = closingCalls.contains(callKey(variant, edgeIndex))
+						let isClosingCall = closedOn(ofCall: edgeIndex, of: variant, beneath: state.stack) != nil
 						if !isClosingCall {
-							items.append(.state(State(variant: callee, context: nil, outermost: outermost, isInsideFill: calleeIsInsideFill), parent: descent(through: functions).parent, segment: segmentOfVariant(callee), outerFillCaller: descent(through: functions).outerFillCaller))
+							items.append(.state(State(variant: callee, context: nil, outermost: outermost, isInsideFill: calleeIsInsideFill, stack: pushing(callee, onto: state.stack)), parent: descent(through: functions).parent, segment: segmentOfVariant(callee), outerFillCaller: descent(through: functions).outerFillCaller))
 						}
 						// Each label the call binds that a wrapper may answer, once.
 						var boundLabels = [String: (declaring: DeclarationID, isPassedNilOnlyIfAvailable: Bool)]()
@@ -508,7 +591,7 @@ enum WorldCaptureFold {
 								if boundLabels[label] == nil {
 									// The function a lazy cycle closes on takes such a member as a parameter, which the caller, building it
 									// after the call, passes `nil`.
-									boundLabels[label] = (declaration, parameter(ofLabel: label, of: closedOnVariantByCall[callKey(variant, edgeIndex)] ?? callee) != nil)
+									boundLabels[label] = (declaration, parameter(ofLabel: label, of: closedOn(ofCall: edgeIndex, of: variant, beneath: state.stack) ?? callee) != nil)
 								}
 								continue
 							}
@@ -522,7 +605,7 @@ enum WorldCaptureFold {
 							}
 						}
 						for (label, bound) in boundLabels.sorted(by: { $0.key < $1.key }) where !functions.fieldLabels.contains(label) {
-							if let cycleParameter = parameter(ofLabel: label, of: closedOnVariantByCall[callKey(variant, edgeIndex)] ?? callee) {
+							if let cycleParameter = parameter(ofLabel: label, of: closedOn(ofCall: edgeIndex, of: variant, beneath: state.stack) ?? callee) {
 								let argumentBuilder = world.property(of: calleeDeclaration)?.propertyType.isSendable == true ? functions.builtInside : nil
 								passParameter(cycleParameter, ofLabel: label, to: callee, at: edgeIndex, declaredBy: bound.declaring, declarations: declarations(ofLabel: label, declaredBy: bound.declaring), isPassedNil: bound.isPassedNilOnlyIfAvailable, builder: argumentBuilder, functions: functions)
 								continue
@@ -537,7 +620,7 @@ enum WorldCaptureFold {
 								isPassedNilOnlyIfAvailable: bound.isPassedNilOnlyIfAvailable,
 								isInsideFill: calleeIsInsideFill,
 								builderOutsideFills: calleeIsInsideFill ? nil : edgeBuilder,
-							), outermost: nil), parent: descent(through: functions).parent, segment: segmentOfVariant(callee), outerFillCaller: descent(through: functions).outerFillCaller))
+							), outermost: nil, stack: pushing(callee, onto: state.stack)), parent: descent(through: functions).parent, segment: segmentOfVariant(callee), outerFillCaller: descent(through: functions).outerFillCaller))
 						}
 						// Each label nothing in the tree binds for the call that `mock()` binds at the root, read outside every
 						// function between the root and the call: inside the outermost `@Sendable` one around the call.
@@ -560,7 +643,7 @@ enum WorldCaptureFold {
 									isPassedNilOnlyIfAvailable: false,
 									isInsideFill: calleeIsInsideFill,
 									builderOutsideFills: calleeIsInsideFill ? nil : outermost,
-								), outermost: nil), parent: descent(through: functions).parent, segment: segmentOfVariant(callee), outerFillCaller: descent(through: functions).outerFillCaller))
+								), outermost: nil, stack: pushing(callee, onto: state.stack)), parent: descent(through: functions).parent, segment: segmentOfVariant(callee), outerFillCaller: descent(through: functions).outerFillCaller))
 							}
 						}
 						// The fields a fill binds, declared inside its own function, outside the one it builds its property in.
@@ -592,7 +675,7 @@ enum WorldCaptureFold {
 									isPassedNilOnlyIfAvailable: false,
 									isInsideFill: true,
 									routeWrappers: routeWrappers,
-								), outermost: nil), parent: descent(through: functions).parent, segment: segmentOfVariant(callee), outerFillCaller: descent(through: functions).outerFillCaller))
+								), outermost: nil, stack: pushing(callee, onto: state.stack)), parent: descent(through: functions).parent, segment: segmentOfVariant(callee), outerFillCaller: descent(through: functions).outerFillCaller))
 							}
 						}
 					}
