@@ -235,6 +235,14 @@ struct TypeFactsRecordFacts {
 		/// label in each of them.
 		var tables = TypeFactsModuleTables.empty
 
+		/// Empties the store of everything it made, as a store made anew would be, keeping the module it reads: a seam
+		/// signature pass's store, emptied at each pass, whose records are the pass's own freeze.
+		mutating func removeAll() {
+			tables = .empty
+			factsByRecord.removeAll(keepingCapacity: true)
+			dispatchersByRecord.removeAll(keepingCapacity: true)
+		}
+
 		private let module: Frozen?
 		private var factsByRecord = [ObjectIdentifier: (record: ScopeRecord, facts: TypeFactsRecordFacts)]()
 		/// The dispatchers of each call record a walk this store served reached, each kept with its record, as the facts are.
