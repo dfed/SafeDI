@@ -1930,6 +1930,91 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 		#expect(comparison.featureDescription.contains("\"built overridden child\""), "\(comparison.featureDescription)")
 	}
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_listsActorArgumentsLocalsInWorkLinearInLayers_whenEachLayerBuildsTheNextUnderTwoParentsOnACycle() async throws {
+		// The actor's argument builds a ladder in which two types of each layer build the next layer's type, and the last
+		// layer builds the first again, so every layer is on a cycle and the paths to the last layer double with each layer.
+		// The walk that lists the extraction's locals visits each node once, so adding layers adds work in proportion.
+		var visits = [Int]()
+		for layerCount in [3, 6, 12] {
+			var fixture = [
+				"""
+				@Instantiable(generateMock: .public)
+				public final class Screen: Instantiable {
+				    public init(store: Store) {
+				        self.store = store
+				    }
+
+				    @Instantiated let store: Store
+				}
+				""",
+				"""
+				@Instantiable
+				public actor Store: Instantiable {
+				    public init(layer0: Layer0) {
+				        self.layer0 = layer0
+				    }
+
+				    @Instantiated let layer0: Layer0
+				}
+				""",
+			]
+			for layer in 0..<layerCount {
+				let isLast = layer + 1 == layerCount
+				fixture.append(isLast ? """
+				@Instantiable
+				public final class Layer\(layer): Instantiable {
+				    public init(layer0Builder: Instantiator<Layer0>) {
+				        self.layer0Builder = layer0Builder
+				    }
+
+				    @Instantiated let layer0Builder: Instantiator<Layer0>
+				}
+				""" : """
+				@Instantiable
+				public final class Layer\(layer): Instantiable {
+				    public init(left\(layer): Left\(layer), right\(layer): Right\(layer)) {
+				        self.left\(layer) = left\(layer)
+				        self.right\(layer) = right\(layer)
+				    }
+
+				    @Instantiated let left\(layer): Left\(layer)
+				    @Instantiated let right\(layer): Right\(layer)
+				}
+				""")
+				guard !isLast else { continue }
+				for side in ["Left", "Right"] {
+					fixture.append("""
+					@Instantiable
+					public final class \(side)\(layer): Instantiable {
+					    public init(layer\(layer + 1): Layer\(layer + 1)) {
+					        self.layer\(layer + 1) = layer\(layer + 1)
+					    }
+
+					    @Instantiated let layer\(layer + 1): Layer\(layer + 1)
+					}
+					""")
+				}
+			}
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			let (_, reports) = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [fixture] in
+				try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+					try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+				}
+			}
+			continuation.finish()
+			var visitCount = 0
+			for await work in stream where work.step == .findingPublicMockActorExtractionLocals {
+				visitCount += work.elementCount
+			}
+			visits.append(visitCount)
+			#expect(reports.contains { $0.root == "Screen" })
+		}
+		#expect(visits[0] > 0, "\(visits)")
+		#expect(visits[2] - visits[1] == 2 * (visits[1] - visits[0]), "\(visits)")
+	}
+
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)

@@ -255,6 +255,25 @@ extension NodeRecords {
 		return valueType.isOptional ? valueType : .optional(valueType)
 	}
 
+	/// Throws `sendable` where a node beneath the start of an extraction of a public mock's world, for an actor's argument
+	/// or a `@Sendable` function (`publicMockActorExtractionStart(of:in:)`), is built by two parents off every cycle: the walk
+	/// builds it once per path, each reading the override of its own path, while the records' one function reads the locals
+	/// the walk names by the first path (`publicMockActorExtractionLocals(startedBy:in:)`), so a second parent would hand it
+	/// another path's overrides. Each node beneath a start visited once.
+	static func checkPublicMockActorExtractions(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) throws(NodeRecordRefusal) {
+		guard world.isMockWorld, world.mockRootNames.publicMock != nil else { return }
+		var visited = Set<DeclarationID>()
+		for start in 1..<Int32(world.declarationCount) where publicMockActorExtractionStart(of: start, in: world) == start {
+			var beneath = world.edges(from: start)
+			while let node = beneath.popLast() {
+				guard node != start, visited.insert(node).inserted else { continue }
+				GenerationWork.record(1, by: .findingPublicMockActorExtractionLocals)
+				guard world.hasExactlyOneParent(node) || world.isOnCycle(node) else { throw .sendable }
+				beneath.append(contentsOf: world.edges(from: node))
+			}
+		}
+	}
+
 	/// The locals the extraction `start` starts binds before its function, in the order the walk reads them: each node
 	/// beneath it its builder, its fields, then its children's; the starting node its children's, then its builder and
 	/// its fields, or, for a wrapper, its fields and its builder.
@@ -262,21 +281,24 @@ extension NodeRecords {
 		var locals = [PublicMockActorLocal]()
 		// Each node with the labels from the start's child down to it: a node the start's function builds again, whose
 		// first parent is above the start, is named along this path.
-		// A child already on its path closes a cycle there, calling the function it closes on, which reads the locals bound
-		// for that node, so the walk binds nothing for it and goes no deeper.
-		func children(of node: DeclarationID, labels: [String], path: [DeclarationID]) -> [(DeclarationID, [String], [DeclarationID])] {
+		// Each node is visited once, along the first path the walk meets it on, which names its locals: a child already
+		// visited closes a cycle there or is built by another parent too, and its function reads the locals bound the first
+		// time, so the walk binds nothing for it again and goes no deeper. The walk grows with the nodes, never the paths.
+		var visited: Set<DeclarationID> = [start]
+		func children(of node: DeclarationID, labels: [String]) -> [(DeclarationID, [String])] {
 			world.edges(from: node).reversed().compactMap { child in
-				guard !path.contains(child), let property = world.property(of: child) else { return nil }
-				return (child, labels + [property.label], path)
+				world.property(of: child).map { (child, labels + [$0.label]) }
 			}
 		}
-		var stack = children(of: start, labels: [], path: [start])
-		while let (node, labelsBeneathStart, path) = stack.popLast() {
+		var stack = children(of: start, labels: [])
+		while let (node, labelsBeneathStart) = stack.popLast() {
+			guard visited.insert(node).inserted else { continue }
+			GenerationWork.record(1, by: .findingPublicMockActorExtractionLocals)
 			if let own = publicMockActorLocals(of: node, startedBy: start, labelsBeneathStart: labelsBeneathStart, in: world) {
 				locals.append(own.builder)
 				locals.append(contentsOf: own.fields)
 			}
-			stack.append(contentsOf: children(of: node, labels: labelsBeneathStart, path: path + [node]))
+			stack.append(contentsOf: children(of: node, labels: labelsBeneathStart))
 		}
 		if let own = publicMockActorLocals(of: start, startedBy: start, in: world) {
 			if world.kind(of: start) == .constant {
