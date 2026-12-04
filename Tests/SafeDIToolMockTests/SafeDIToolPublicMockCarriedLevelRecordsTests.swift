@@ -82,6 +82,42 @@ struct SafeDIToolPublicMockCarriedLevelRecordsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesLevelFunctionsFromRecords_whenInternalMocksFillHoldsPlaceItCannotFill() async throws {
+		// `Outer`'s internal mock calls `Inner`'s public mock and fills `Inner`'s hole `service` with `DefaultService`, whose
+		// `gadget` nothing `Middle` sees fulfills: a place inside the fill, which `Outer`'s mock takes a builder for and
+		// `DefaultService` binds from it at the top of its function, with no hole records of the mock root's own.
+		let modules = [
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+				"public protocol Service {}\npublic protocol Gadget {}",
+				Self.publicMockType(named: "Inner", declarations: ["@Instantiated public let service: any Service"]),
+			]),
+			ModuleFixture(name: "Middle", packageName: "Mid", swiftFileContent: [
+				Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let gadget: any Gadget"]),
+				seamFixtureType(named: "Outer", declarations: ["@Instantiated public let inner: Inner"])
+					.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: true)\n"),
+			].map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
+		]
+		let (stream, continuation) = AsyncStream.makeStream(of: LevelFunctionRecordsObservation.self)
+		_ = try await LevelFunctionRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+		continuation.finish()
+		var treeProjections = Set<String>()
+		var recordsProjections = [String]()
+		for await observation in stream {
+			if observation.root == "Outer" {
+				recordsProjections.append(observation.projection)
+			} else if observation.root == nil {
+				treeProjections.insert(observation.projection)
+			}
+		}
+
+		#expect(recordsProjections.count == 1, "\(treeProjections)")
+		#expect(recordsProjections.allSatisfy { treeProjections.contains($0) }, "\(recordsProjections)\n\(treeProjections)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_makesLevelFunctionsFillingInPlaceFromRecords_whenPublicMocksCallPassesUpBuilderItDoesNotFill() async throws {
 		// `Screen`'s public mock calls `Detail`'s, fills its place of `Store` and passes its place of `Api` up as a builder of
 		// its own: a public mock's body holds only the struct its caller built, so the call hands no override closure a

@@ -385,8 +385,11 @@ public struct FilledCallRecordsObservation: Sendable {
 struct FilledCallRecordsMemo {
 	/// - Parameter seamTree: What the world's root, where it is a seam, is handed (`FilledCallRecords.of(call:variant:in:seamTree:reservedNames:)`);
 	///   `nil` for any other root.
-	init(seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree? = nil) {
+	/// - Parameter mockRootHoles: The holes of the world's root, where it is a public mock whose tree holds places, which the
+	///   records of its calls of other modules' public mocks read (`publicMockRecords(of:in:)`); `nil` for any other root.
+	init(seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree? = nil, mockRootHoles: SeamHoles? = nil) {
 		self.seamTree = seamTree
+		self.mockRootHoles = mockRootHoles
 	}
 
 	/// The records of `call`, a filled seam call of `world`, made the first time they are asked for.
@@ -407,7 +410,7 @@ struct FilledCallRecordsMemo {
 		if let records = publicMockRecordsByCall[call] {
 			return records
 		} else {
-			let records = world.publicMockFilledCallRecords(of: call)
+			let records = world.publicMockFilledCallRecords(of: call, mockRootHoles: mockRootHoles)
 			publicMockRecordsByCall[call] = records
 			return records
 		}
@@ -531,6 +534,7 @@ struct FilledCallRecordsMemo {
 	private var takenNames: Set<String>?
 	private var isBeneathFillByDeclaration: [Bool]?
 	private let seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?
+	private let mockRootHoles: SeamHoles?
 	private var holdsReenteringCallByDeclaration: [Bool]?
 	private var recordsByCall = [DeclarationID: Result<FilledCallRecords, NodeRecordRefusal>]()
 	private var publicMockRecordsByCall = [DeclarationID: Result<PublicMockFilledCallRecords, NodeRecordRefusal>]()

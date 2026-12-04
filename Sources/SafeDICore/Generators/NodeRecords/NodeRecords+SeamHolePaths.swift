@@ -141,6 +141,7 @@ extension NodeRecords {
 			let sitePathCount = sitePath.count
 			// Every node a call reaches is built as a property: the root is called by none.
 			if let property = world.property(of: world.declaration(of: callee)) {
+				sitePath.append(contentsOf: pathBeforePropertyInItsFill(of: world.declaration(of: callee), passedBy: world.declaration(of: frame.variant), in: world))
 				sitePath.append(property)
 			}
 			stack.append(SeamHolePathFrame(

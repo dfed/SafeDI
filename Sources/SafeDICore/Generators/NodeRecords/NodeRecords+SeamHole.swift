@@ -178,6 +178,9 @@ extension NodeRecords {
 		var node = declaration
 		while node != world.rootDeclaration, let property = world.property(of: node), let parent = world.parents(of: node).first {
 			path.append(property)
+			// A site inside a fill is keyed by the filled site's own path (`Hole.pathBeforePropertyInItsFill`), which comes
+			// between the call and what the fill builds, as the tree's fill generator puts it on its path.
+			path.append(contentsOf: pathBeforePropertyInItsFill(of: node, passedBy: parent.parent, in: world).reversed())
 			node = parent.parent
 			scopesAbove.append(node)
 		}
@@ -190,6 +193,22 @@ extension NodeRecords {
 			)
 		}
 		return (path.reversed(), lazilyInstantiatedInstanceProperties)
+	}
+
+	/// What a site's path holds between `call` and the property `node` builds, where `node` is a fill `call` passes: the
+	/// filled hole's path before its property (`SeamSignature.Hole.pathBeforePropertyInItsFill`), which keys every site
+	/// inside the fill (`SeamHoles.site(at:)`). Empty for any other node.
+	static func pathBeforePropertyInItsFill(of node: DeclarationID, passedBy call: DeclarationID, in world: some NodeRecordSources) -> [Property] {
+		guard world.construction(of: node) == .fill else { return [] }
+		// The call's fill edges follow its properties' in the order of its `holeArguments` (`TypeFactsGraph`), one per fill.
+		let fillNodes = world.edges(from: call).filter { world.construction(of: $0) == .fill }
+		let filledHoles = world.scope(of: call).holeArguments.compactMap { argument -> SeamSignature.Hole? in
+			switch argument {
+			case let .fill(hole, _, _): hole
+			case .passUp: nil
+			}
+		}
+		return zip(fillNodes, filledHoles).first { $0.0 == node }?.1.pathBeforePropertyInItsFill ?? []
 	}
 
 	/// What `scope` hands its children as the instances of `LazilyInstantiated` properties, where the scopes above it hand

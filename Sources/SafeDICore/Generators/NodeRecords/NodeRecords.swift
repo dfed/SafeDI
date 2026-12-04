@@ -378,7 +378,10 @@ protocol NodeRecordWholeWorldFacts: NodeRecordRootBody, NodeRecordCallSources, N
 	func filledCallRecords(of call: DeclarationID, variant: VariantID, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, callerSources: inout FillCallerSources?) -> Result<FilledCallRecords, NodeRecordRefusal>
 	/// The records of `call`, a call of another module's public mock at a mock root's level that fills places of the mock it
 	/// calls (`PublicMockFilledCallRecords`), or why node records leave the call to the walk.
-	func publicMockFilledCallRecords(of call: DeclarationID) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal>
+	/// - Parameter mockRootHoles: The mock root's holes, where it is a public mock whose tree holds places, whose places
+	///   inside the call's fills the records lay out (`FillInnerScopes.ofPublicMockCall(_:in:mockRootHoles:)`); `nil` for
+	///   any other root.
+	func publicMockFilledCallRecords(of call: DeclarationID, mockRootHoles: SeamHoles?) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal>
 	/// Folds `overridesLocalParentChainAnswers` for every declaration, once, so that a mock root's walk, which asks it of
 	/// each node, never walks a chain of parents again for each node beneath it.
 	mutating func answerOverridesLocalParentChains()
@@ -460,19 +463,19 @@ extension TypeFactsGraph: NodeRecordSources, NodeRecordWholeWorldFacts, NodeReco
 		return Result { () throws(NodeRecordRefusal) -> FilledCallRecords in try FilledCallRecords.of(call: call, variant: variant, in: self, seamTree: seamTree, reservedNames: [], callerSources: sources) }
 	}
 
-	func publicMockFilledCallRecords(of call: DeclarationID) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal> {
+	func publicMockFilledCallRecords(of call: DeclarationID, mockRootHoles: SeamHoles?) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal> {
 		// A call the records make is a child of the root alone, reached on one route.
 		let variant = (0..<Int32(variantCount)).first { declaration(of: $0) == call } ?? rootVariant
 		// A call some route builds inside a `@Sendable` function, reached on more than one route, may be built outside one
 		// too, where `mock()`'s builder for its places is of another family and its override is read on another path: one
 		// record cannot spell both, so the root keeps the walk, which spells each route apart.
 		guard !isBuiltInsideSendableFunction(call) || (0..<Int32(variantCount)).count(where: { declaration(of: $0) == call }) == 1 else { return .failure(.fillCallSeveralVariants) }
-		// Only an internal mock's root is laid out from records, which takes no builders of its own places.
-		// A call of a key the module's store holds is made of its part (`MockWorldsCallParts`), once for the module.
-		if let records = PublicMockFilledCallRecords.ofStoredCallPart(call: call, variant: variant, in: self) {
+		// A call of a key the module's store holds is made of its part (`MockWorldsCallParts`), once for the module, where the
+		// root takes no builders of its own places: the store's parts are made with none.
+		if mockRootHoles == nil, let records = PublicMockFilledCallRecords.ofStoredCallPart(call: call, variant: variant, in: self) {
 			return .success(records)
 		} else {
-			return Result { () throws(NodeRecordRefusal) -> PublicMockFilledCallRecords in try PublicMockFilledCallRecords.of(call: call, variant: variant, in: self, mockRootHoles: nil) }
+			return Result { () throws(NodeRecordRefusal) -> PublicMockFilledCallRecords in try PublicMockFilledCallRecords.of(call: call, variant: variant, in: self, mockRootHoles: mockRootHoles) }
 		}
 	}
 
@@ -635,7 +638,7 @@ struct NodeRecords: Sendable {
 		let declarationCount = world.declarationCount
 		var kinds = [NodeRecordKind]()
 		kinds.reserveCapacity(declarationCount)
-		var filledCalls = FilledCallRecordsMemo(seamTree: seamTree)
+		var filledCalls = FilledCallRecordsMemo(seamTree: seamTree, mockRootHoles: world.mockRootNames.publicMock != nil ? seamHoles : nil)
 		for declaration in 0..<Int32(declarationCount) {
 			try kinds.append(Self.kind(of: declaration, in: world, filledCalls: &filledCalls))
 			try Self.checkMakesNoLoopMemberAgain(inSeamTree: seamTree, declaration, in: world)
@@ -2075,9 +2078,11 @@ struct NodeRecords: Sendable {
 
 	/// Every refusal `world` holds, each once, in the order of `NodeRecordRefusal`'s cases: what a test reports of a world, so
 	/// that each stage counts the worlds it frees.
-	static func refusals(in world: some NodeRecordWholeWorld, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree? = nil, outerDeclarations: [Property] = [], declaredTypeNames: DeclaredTypeNames?) -> [NodeRecordRefusal] {
+	/// - Parameter mockRootHoles: The holes of a public mock root whose tree holds places, which the records read as
+	///   `init(world:seamTree:seamHoles:outerDeclarations:declaredTypeNames:)` reads them; `nil` for any other root.
+	static func refusals(in world: some NodeRecordWholeWorld, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree? = nil, mockRootHoles: SeamHoles? = nil, outerDeclarations: [Property] = [], declaredTypeNames: DeclaredTypeNames?) -> [NodeRecordRefusal] {
 		var refusals = Set<NodeRecordRefusal>()
-		var filledCalls = FilledCallRecordsMemo(seamTree: seamTree)
+		var filledCalls = FilledCallRecordsMemo(seamTree: seamTree, mockRootHoles: world.mockRootNames.publicMock != nil ? mockRootHoles : nil)
 		for declaration in 0..<Int32(world.declarationCount) {
 			refusals.formUnion(kindAndRefusals(of: declaration, in: world, filledCalls: &filledCalls).refusals)
 			if owesFacts(declaration, in: world) {
