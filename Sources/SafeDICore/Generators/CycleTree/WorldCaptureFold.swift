@@ -168,8 +168,7 @@ enum WorldCaptureFold {
 		// The calls that close a cycle on a body being built above them, in a walk of the variants from the root in the
 		// order each body builds its calls: such a call builds nothing, and hands the function only its parameters.
 		var closingCalls = Set<Int64>()
-		// The variants whose builder functions those calls close on, and the one each closing call calls.
-		var closedOnVariants = Set<VariantID>()
+		// The variant whose builder function each closing call calls.
 		var closedOnVariantByCall = [Int64: VariantID]()
 		func callKey(_ variant: VariantID, _ edgeIndex: Int) -> Int64 {
 			Int64(variant) << 32 | Int64(edgeIndex)
@@ -199,7 +198,6 @@ enum WorldCaptureFold {
 				let callee = calls[calls.startIndex + edgeIndex]
 				if let closedOn = variantOnStack[world.cycle(of: world.declaration(of: callee))] {
 					closingCalls.insert(callKey(top.variant, edgeIndex))
-					closedOnVariants.insert(closedOn)
 					closedOnVariantByCall[callKey(top.variant, edgeIndex)] = closedOn
 				} else if !isVisited[Int(callee)] {
 					enter(callee)
@@ -214,7 +212,7 @@ enum WorldCaptureFold {
 			// The builder function a lazy cycle closes on is `@Sendable` where a call of it is made in a `@Sendable` function,
 			// though no `Sendable` wrapper opens it; any other body built in such a function opens nothing of its own.
 			let callee = calls[calls.startIndex + edgeIndex]
-			let opens = edge.opens.isSendable || (closedOnVariants.contains(callee) && world.sendableMarkOfOwnCalls(callee) == true)
+			let opens = edge.opens.isSendable || world.isMadeSendableByClosingCall(callee)
 			guard let property = world.property(of: edge.child) else { return CallFunctions(outermost: nil, builtInside: nil, hole: nil, fieldLabels: []) }
 			let edges = world.edges(from: declaration)
 			if edge.isFill, let fill = fillByEdge[Int32(edges.startIndex + edgeIndex)] {
@@ -225,7 +223,10 @@ enum WorldCaptureFold {
 					return hole
 				}.first
 				if let hole {
-					let builtInside = opens ? Builder(property: property, declaringType: hole.ownerType) : nil
+					// The edge's function is the fill's own; the property it builds opens one of its own only where it is a
+					// `Sendable` wrapper's, or the function a cycle marks `@Sendable` closes on it.
+					let builtOpens = property.propertyType.isSendable || world.isMadeSendableByClosingCall(callee)
+					let builtInside = builtOpens ? Builder(property: property, declaringType: hole.ownerType) : nil
 					let fillBuilder = fill.buildsInSendableFunction ? Builder(property: hole.property, declaringType: hole.ownerType, fillSeamType: hole.scopeSeamType, fillIsPassedOn: hole.enumPlace?.isBuiltBySendableBuilder != true) : nil
 					let fieldLabels = Set(world.fields(ofFill: Int(fillIndexByEdge[fill.edge] ?? 0)).map { world.text(ofLabel: WorldLabelID($0.label)) })
 					return CallFunctions(outermost: fillBuilder ?? builtInside, builtInside: builtInside, hole: hole, fieldLabels: fieldLabels)
