@@ -741,12 +741,9 @@ struct FillCallerSources {
 	/// The key of the case whose fill argument `call`'s edge at `edge`, an index of the world's edges, carries, or `nil` where
 	/// the edge carries none.
 	static func caseKey(ofFillEdge edge: Int, of call: DeclarationID, in world: TypeFactsGraph) -> String? {
-		let holeArguments = world.scope(of: call).holeArguments
-		return world.fillIndices(ofEdgesIn: edge..<(edge + 1)).lazy.compactMap { index -> String? in
-			// The world makes a fill of each `.fill` among the call's `holeArguments`, recording its index there as `holeIndex`.
-			guard case let .fill(hole, _, _) = holeArguments[Int(world.fill(index).holeIndex)] else { return nil }
-			return ScopeGenerator.fillCaseKey(of: hole)
-		}.first
+		let scope = world.scope(of: call)
+		// The world makes a fill of each `.fill` among the call's `holeArguments`, recording its index there as `holeIndex`.
+		return world.fillIndices(ofEdgesIn: edge..<(edge + 1)).first.map { ScopeGenerator.fillCaseKey(of: scope.hole(ofArgumentAt: Int(world.fill($0).holeIndex))) }
 	}
 
 	/// Whether what the mock's body is declared inside declares `parameter`'s label in a form that provides it.
