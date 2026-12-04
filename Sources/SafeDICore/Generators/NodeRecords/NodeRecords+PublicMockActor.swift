@@ -229,7 +229,7 @@ extension NodeRecords {
 		let isBuilderSendable = !isInternalMock || storesFieldsAsClosures
 		let builder = local(
 			named: declaration == start ? builderName : "\(path)_\(builderName)",
-			type: .unknown(text: "(\(isBuilderSendable ? "@Sendable " : "")(\(builderParameters.spelled)) -> \(returnType))?"),
+			type: .unknown(text: "(\(isBuilderSendable ? "@Sendable " : "")\(builderParameters.closureType(returning: returnType)))?"),
 			value: isConfigured ? .member(builderName, of: configurationValue) : configurationValue,
 		)
 		let fields = mockConfigurationFieldArguments(of: declaration, in: world).map { _, argument in

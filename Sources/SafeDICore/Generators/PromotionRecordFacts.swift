@@ -65,7 +65,7 @@ struct PromotionRecordFacts: Sendable {
 		/// only if available (each parameter its tier omits and each `T? = nil` parameter it takes), in the tree or inside a
 		/// fill a record of it passes, at any depth (`foldTreeOrders(of:table:into:)`).
 		var callThatNeedsTree = false
-		/// A call, a fill, a hole or a received wrapper, which only the tree of a public mock holds (`MockRootTreeChecks`).
+		/// A call, a fill or a hole, which only the tree of a public mock holds (`MockRootTreeChecks`).
 		var publicMockTreeOnly = false
 		/// A call of another module’s public mock one of whose fills reads a value of the caller’s own, which the mock root’s
 		/// records refuse (`LevelFunctionRecordsObservation.readsCallersOwnValue(of:fillReceivedProperties:places:)`).
@@ -89,7 +89,6 @@ struct PromotionRecordFacts: Sendable {
 			placeOrFillBesidePublicMockCalls = record.seamCall != nil || (record.publicMockCall == nil && !record.holeArguments.isEmpty) || passesBuilderUp
 			publicMockTreeOnly = record.publicMockCall != nil || record.seamCall != nil || !record.holeArguments.isEmpty
 				|| Self.holdsHole(record.propertiesToGenerate)
-				|| record.instantiable.dependencies.contains(where: { $0.source.isReceived && $0.property.propertyType.isLazilyInstantiated })
 			if let publicMockCall = record.publicMockCall {
 				callThatNeedsTree = !publicMockCall.mockConditionsAgree || record.instantiable.dependencies.contains(where: { $0.source == .received(onlyIfAvailable: true) })
 				let places = record.holeArguments.compactMap { argument -> SeamSignature.Hole? in
@@ -154,12 +153,15 @@ extension DependencyTreeGenerator {
 	///     `nil` a mock promotes, or `nil` when no access is checked.
 	///   - receivedPropertiesCache: The cache the map's validation filled, whose choice of whether a walk enters a seam
 	///     call's fills the records' fold keeps; its results are the scopes', which the fold does not read.
+	///   - mockRootRecords: The record of each mock root the map's facts can serve, whose cycle validation reads the walks
+	///     decided here (`recordsMockRootCycleWalksReach(from:table:facts:erasedToConcreteTypeMap:)`).
 	func promotionRecordFacts(
 		of frozenScopeMap: FrozenScopeMap,
 		in typeDescriptionToScopeMap: [TypeDescription: Scope],
 		erasedToConcreteTypeMap: [TypeDescription: TypeDescription],
 		emittingModule: EmittingModule?,
 		receivedPropertiesCache: ReceivedPropertiesCache,
+		mockRootRecords: [ScopeRecord],
 	) -> PromotionRecordFacts {
 		var facts = PromotionRecordFacts()
 		var cache = ReceivedPropertiesCache()
@@ -173,9 +175,6 @@ extension DependencyTreeGenerator {
 		}
 		Self.foldTreeOrders(of: records, table: frozenScopeMap.table, into: &facts)
 		facts.cycleSubtrees = MockRootCycleSubtrees(folding: records, table: frozenScopeMap.table, candidateLabels: candidateCycleLabels(of: records))
-		// What the walk of each subtree on no cycle finds from its own record, each after the subtrees beneath it, whose
-		// walks it reads.
-		var recordsWalked = 0
 		let table = frozenScopeMap.table
 		func children(of record: ScopeRecord) -> [(property: Property, record: ScopeRecord)] {
 			var children = [(property: Property, record: ScopeRecord)]()
@@ -184,7 +183,23 @@ extension DependencyTreeGenerator {
 			}
 			return children
 		}
-		for record in facts.cycleSubtrees.recordsOnNoCycleInFoldOrder {
+		// What the walk of each subtree on no cycle that some mock root's walk can reach finds from its own record, each
+		// after the subtrees beneath it, whose walks it reads. A reached record's children are reached, so the walk of a
+		// reached subtree reads only reached subtrees. A subtree no mock root reaches is never walked: a cycle's subtree can
+		// take a walk per path through it, which grows exponentially with layers of builders that link back up.
+		let reach = Self.recordsMockRootCycleWalksReach(from: mockRootRecords, table: table, facts: facts, erasedToConcreteTypeMap: erasedToConcreteTypeMap)
+		facts.cycleSubtrees.setReachedRecords(reach.reachedRecords)
+		// Before any walk, the reached records beneath which a walk can find an error: the walk skips every other child, and
+		// a mock root none of whose children is one walks nothing.
+		facts.cycleSubtrees.setRecordsReachingErrorSites(Self.recordsReachingCycleErrorSites(
+			in: records.filter { reach.reachedRecords.contains(ObjectIdentifier($0)) },
+			table: table,
+			rootChildLabels: reach.rootChildLabels,
+		))
+		var recordsWalked = 0
+		// The precomputation reaches only reached records by construction, so it counts no ask outside the reach.
+		var recordsAskedOutsideReach: Int?
+		for record in facts.cycleSubtrees.recordsOnNoCycleInFoldOrder where facts.cycleSubtrees.isReached(record) {
 			let error = firstCycleError(
 				beneath: record.instantiable,
 				children: children(of: record),
@@ -192,6 +207,7 @@ extension DependencyTreeGenerator {
 				childrenOfRecord: children(of:),
 				cycleSubtrees: facts.cycleSubtrees,
 				recordsWalked: &recordsWalked,
+				recordsAskedOutsideReach: &recordsAskedOutsideReach,
 			)
 			facts.cycleSubtrees.setFirstErrorInside(error, of: record)
 		}
@@ -448,6 +464,89 @@ extension DependencyTreeGenerator {
 			facts.treeHoldingsByRecord[ObjectIdentifier(record)] = holdingsByIndex[index]
 		}
 		GenerationWork.record(work, by: .foldingPromotionRecordFacts)
+	}
+
+	/// The records a mock root's cycle validation can ask `MockRootCycleSubtrees.replay(_:beneath:)` about, of the mock roots
+	/// whose records are `mockRootRecords`, found in one pass over the records before any walk is decided. The validation
+	/// walks from the mock root's children (`MockRootPromotionPlan.rootChildren(rows:)`): its own instantiated children, and
+	/// each dependency it promotes, a record that `MockRootPromotionPlan` finds by the type of a property the tree of the
+	/// root or of a record it promotes receives, passes to another module's public mock, or that such a call builds when
+	/// passed `nil`, or by the instance of a `LazilyInstantiated` of one (`recordToPromote(for:)`: the record keyed by the
+	/// property's instantiated type, else by the concrete type erased to it). So the pass reads those properties of the root
+	/// and of each record found so, and takes every record either key finds, which may be more than the plan promotes, and
+	/// every record those reach through their instantiated children, structurally, as no repeated entry or skipped subtree
+	/// of the walk stops it: the walk reads no record outside the set, so a test that counts what each walk asks about
+	/// outside it finds nothing (`MockRootCycleValidationComparison.recordsAskedOutsideReach`). Beside the set, the labels a
+	/// mock root may build each record it finds so as, its own children's and each promoted property's, which the search
+	/// for receives a walk can close on reads (`recordsReachingCycleErrorSites`).
+	/// Cost: each record once, and each property the received sets of the roots and the records found by promotion hold,
+	/// counted in `GenerationWork.Step.findingRecordsMockRootCycleWalksReach`. Memory: the set, held by the map's facts, and the labels, until the records reaching error sites are found.
+	static func recordsMockRootCycleWalksReach(
+		from mockRootRecords: [ScopeRecord],
+		table: ScopeTable,
+		facts: PromotionRecordFacts,
+		erasedToConcreteTypeMap: [TypeDescription: TypeDescription],
+	) -> MockRootCycleReach {
+		var work = 0
+		var reachedRecords = Set<ObjectIdentifier>()
+		var rootChildLabels = [ObjectIdentifier: Set<String>]()
+		var recordsToVisit = [ScopeRecord]()
+		func reach(_ record: ScopeRecord) {
+			if reachedRecords.insert(ObjectIdentifier(record)).inserted {
+				recordsToVisit.append(record)
+			}
+		}
+		var recordsWhosePromotionsAreRead = Set<ObjectIdentifier>()
+		var recordsToReadPromotionsOf = [ScopeRecord]()
+		func readPromotions(of record: ScopeRecord) {
+			if recordsWhosePromotionsAreRead.insert(ObjectIdentifier(record)).inserted {
+				recordsToReadPromotionsOf.append(record)
+			}
+		}
+		func promote(_ property: Property) {
+			work += 1
+			for form in [property, property.asUnwrappedProperty] {
+				var types = [form.typeDescription.asInstantiatedType]
+				if let concreteType = concreteTypeErased(to: form, in: erasedToConcreteTypeMap) {
+					types.append(concreteType)
+				}
+				for type in types {
+					if let id = table.id(forKey: type) {
+						rootChildLabels[ObjectIdentifier(table[id]), default: []].insert(property.label)
+						reach(table[id])
+						readPromotions(of: table[id])
+					}
+				}
+			}
+		}
+		for record in mockRootRecords {
+			readPromotions(of: record)
+			for case let .instantiated(property, childID, _, _) in record.propertiesToGenerate {
+				rootChildLabels[ObjectIdentifier(table[childID]), default: []].insert(property.label)
+				reach(table[childID])
+			}
+		}
+		while let record = recordsToReadPromotionsOf.popLast() {
+			// Every record of the map has its received properties (`promotionRecordFacts`).
+			let receivedProperties = facts.receivedProperties(of: record)
+			for property in receivedProperties?.received ?? [] {
+				promote(property)
+			}
+			for property in receivedProperties?.passedByPublicMockCalls ?? [] {
+				promote(property)
+			}
+			for property in receivedProperties?.builtWhenNilByPublicMockCalls ?? [] {
+				promote(property)
+			}
+		}
+		while let record = recordsToVisit.popLast() {
+			work += 1
+			for case let .instantiated(_, childID, _, _) in record.propertiesToGenerate {
+				reach(table[childID])
+			}
+		}
+		GenerationWork.record(work, by: .findingRecordsMockRootCycleWalksReach)
+		return MockRootCycleReach(reachedRecords: reachedRecords, rootChildLabels: rootChildLabels)
 	}
 
 	/// The labels some of `records`, the records of a mock scope map, or some declaration of the module receives in two
