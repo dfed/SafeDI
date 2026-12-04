@@ -56,6 +56,28 @@ extension TypeFactsGraph {
 		// `@Sendable` function, keeps its tree only where a `@Sendable` function captures a wrapper that is not `Sendable`,
 		// which the tree's check then reports.
 		guard !holdsSendableWrapper || !DeclarationsAnsweringReads(world: self, mockRoot: DeclarationsAnsweringReads.MockRoot(boundLabels: boundLabels, wrapperParameters: []), countingWorkAs: .answeringFilledCalls).sendableFunctionCapturesWrapper else { return false }
+		return filledCallsFindNothing(callsPassingFills, answeredByCall: answeredByCall, callParts: callParts, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks)
+	}
+
+	/// Whether the tree's check of fills finds nothing in the tree of this world's root, a root whose calls of other modules'
+	/// public mocks are its only fills (`MockRootTreeChecks.asksWorldForFills`), which keeps its tree for another of its
+	/// checks: the world answers its fills' findings and finds none, and every fill built in a `@Sendable` function is one
+	/// whose edge opens it, as the judge reads it. `answeredByCall` stands for the world's answer as it does in
+	/// `filledCallsNeedNoTree(answeredByCall:callParts:boundLabels:callerModule:compilesGeneratedMocks:)`.
+	func filledCallsFindNothing(answeredByCall: [PublicMockCallKey: Bool], callParts: MockWorldsCallParts, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool) -> Bool {
+		var callsPassingFills = [DeclarationID]()
+		for declaration in 0..<Int32(declarationCount) where edges(from: declaration).contains(where: { construction(of: $0) == .fill }) {
+			callsPassingFills.append(declaration)
+		}
+		GenerationWork.record(declarationCount, by: .answeringFilledCalls)
+		guard !fills.contains(where: { $0.buildsInSendableFunction && !edgeFacts[Int($0.edge)].opens.isSendable }) else { return false }
+		return filledCallsFindNothing(callsPassingFills, answeredByCall: answeredByCall, callParts: callParts, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks)
+	}
+
+	/// Whether the fills of `callsPassingFills`, every call of this world that passes fills, find nothing: from what the module
+	/// answered once of each call's fills, where it answers every call in no fill and each is reached on one route, and else
+	/// from the world's own findings, a world that declines them finding something.
+	private func filledCallsFindNothing(_ callsPassingFills: [DeclarationID], answeredByCall: [PublicMockCallKey: Bool], callParts: MockWorldsCallParts, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool) -> Bool {
 		if !answeredByCall.isEmpty {
 			let routeCounts = FillFacts.routeCounts(in: self)
 			var everyCallIsAnswered = true

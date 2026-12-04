@@ -61,8 +61,10 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 		""")
 		switch layout {
 		case .byTheWalk:
+			// The root keeps its tree, laid out by the walk, so its world also answers the check of its fills
+			// (`MockRootTreeChecks.asksWorldForFillFindings`).
 			#expect(answers == Answers(
-				questionsAskedOfWorld: 2,
+				questionsAskedOfWorld: 3,
 				sendableCapture: Finding(foldClears: false, world: false, tree: false),
 				cycleLabel: Finding(foldClears: true, world: false, tree: false),
 			))
@@ -103,8 +105,10 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 		""")
 		switch layout {
 		case .byTheWalk:
+			// The root keeps its tree, laid out by the walk, so its world also answers the check of its fills
+			// (`MockRootTreeChecks.asksWorldForFillFindings`).
 			#expect(answers == Answers(
-				questionsAskedOfWorld: 2,
+				questionsAskedOfWorld: 3,
 				sendableCapture: Finding(foldClears: false, world: false, tree: false),
 				cycleLabel: Finding(foldClears: false, world: false, tree: false),
 			))
@@ -131,8 +135,10 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 		""", expectsError: true)
 		switch layout {
 		case .byTheWalk:
+			// The root keeps its tree, laid out by the walk, so its world also answers the check of its fills
+			// (`MockRootTreeChecks.asksWorldForFillFindings`).
 			#expect(answers == Answers(
-				questionsAskedOfWorld: 2,
+				questionsAskedOfWorld: 3,
 				sendableCapture: Finding(foldClears: false, world: true, tree: true),
 				cycleLabel: Finding(foldClears: true, world: false, tree: false),
 			))
@@ -203,8 +209,10 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 		""", expectsError: true)
 		switch layout {
 		case .byTheWalk:
+			// The root keeps its tree, laid out by the walk, so its world also answers the check of its fills
+			// (`MockRootTreeChecks.asksWorldForFillFindings`).
 			#expect(answers == Answers(
-				questionsAskedOfWorld: 2,
+				questionsAskedOfWorld: 3,
 				sendableCapture: Finding(foldClears: false, world: true, tree: true),
 				cycleLabel: Finding(foldClears: true, world: false, tree: false),
 			))
