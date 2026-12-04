@@ -1309,7 +1309,10 @@ struct TypeFactsGraph: Sendable {
 		let sharedApart = membersSharedApart.sorted()
 		var madeAgainBySharedApart = [Set<Int32>](repeating: [], count: sharedApart.count)
 		if let madeAgain, !sharedApart.isEmpty {
-			let indexByNode = Dictionary(uniqueKeysWithValues: sharedApart.enumerated().map { ($0.element, $0.offset) })
+			var indexByNode = [Int32: Int]()
+			for (index, node) in sharedApart.enumerated() {
+				indexByNode[node] = index
+			}
 			for variant in 0..<variants.count {
 				if let index = indexByNode[variants.node(of: variant)] {
 					madeAgainBySharedApart[index].formUnion(madeAgain.targets(ofSet: variants.madeAgainSet(of: variant)))
