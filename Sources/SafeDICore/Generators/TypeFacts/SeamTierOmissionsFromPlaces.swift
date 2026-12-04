@@ -136,11 +136,8 @@ enum SeamTierOmissionsFromPlaces {
 			let decidingLevel: Int?
 			let location: Dependency.DeclarationLocation?
 		}
-		var routeReferencesByLabel = [String: [Set<RouteReference>]]()
+		// Found again for each omission whose provider is unreadable, which only an error reports.
 		func routeReferences(ofLabel label: String) -> [Set<RouteReference>] {
-			if let known = routeReferencesByLabel[label] {
-				return known
-			}
 			var references = [Set<RouteReference>](repeating: [], count: places.levels.count)
 			let declares = places.levels.indices.map { !hidingDeclarations(ofLabel: label, at: $0).isEmpty }
 			let rootLevels = places.levels.indices.filter { places.levels[$0].parents.isEmpty }
@@ -163,7 +160,6 @@ enum SeamTierOmissionsFromPlaces {
 					levelsToVisit.append(child)
 				}
 			}
-			routeReferencesByLabel[label] = references
 			return references
 		}
 

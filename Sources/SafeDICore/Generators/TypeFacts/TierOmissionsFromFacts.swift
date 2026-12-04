@@ -26,13 +26,12 @@
 ///
 /// Each writer lands beside its walk with an oracle on the printed diagnostics (`TierOmissionsOracleObservation`); the walk
 /// and every guard the writer retires go in the same head. Production: `seamTierOmissions(of:seamSignature:world:isReadableFile:isOwnFile:)`
-/// (tier omissions lane). Mock: `publicMockTierOmissions(ofMockRoot:world:)` (cycles).
+/// (tier omissions lane). The mock twin, a writer for `ScopeGenerator.publicMockTierOmissions(ofTreeRootedAt:)`, lands
+/// here beside it (cycles).
 enum TierOmissionsFromFacts {
 	/// Why facts do not judge a root yet, where the walk still does. Every case is a reason a later head removes; no case
 	/// stays once its writer lands.
 	enum Unread: String, Sendable, Hashable, CaseIterable {
-		/// The writer of this kind has not landed.
-		case notWrittenYet
 		/// A level that lists a parameter of a builder function a lazy cycle closes on is reached along several routes,
 		/// and the function takes different parameters at different places (`SeamTierOmissionsFromPlaces.Fallback`).
 		case cycleParameterReachedAlongSeveralRoutes
@@ -97,15 +96,6 @@ enum TierOmissionsFromFacts {
 				return .declined(.providerIsCycleParameter)
 			}
 		}
-	}
-
-	/// Every value the mock tree of `instantiable` holds for a parameter a tier of a public mock it calls omits, as
-	/// `ScopeGenerator.publicMockTierOmissions(ofTreeRootedAt:)` finds it, read from `world`, the mock root's world.
-	static func publicMockTierOmissions(
-		ofMockRoot _: Instantiable,
-		world _: TypeFactsGraph,
-	) -> Outcome<ScopeGenerator.PublicMockTierOmission> {
-		.declined(.notWrittenYet)
 	}
 }
 
