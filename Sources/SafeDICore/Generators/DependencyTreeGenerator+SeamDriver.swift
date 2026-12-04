@@ -639,6 +639,10 @@ extension DependencyTreeGenerator {
 					return try passLayout.outcome.get()
 				}
 				guard NodeRecordsObservation.laysOutSeamWorldRoots else { return .failure(.seamWorldLayoutSwitchedOff) }
+				// The records of a seam's own tree refuse each call that fills a seam's holes as `fill`, until
+				// `NodeRecordsObservation.recordsFilledCallsInSeamTrees` holds, so a tree that fills one is built at that
+				// refusal without building records that would make it.
+				guard NodeRecordsObservation.recordsFilledCallsInSeamTrees || !Self.fillsSeamHoles(inTreeRootedAt: seamRootScope) else { return .failure(.recordsRefused(.fill)) }
 				let (table, record) = seamWorld.frozenScopeMap.freezing(rootScope: seamRootScope)
 				let constructionScope = ConstructionScope(table: table, record: record)
 				return try Self.ownSeamRootLayout(of: seam, seamRoot: finalSeamRoot, constructionScope: constructionScope, declaredTypeNames: declaredTypeNames, readersOfEveryTree: readersOfEveryTree, mayHaveUnpassableCycleLabel: { Self.mayHaveUnpassableCycleLabel(inTreeOf: seamRootScope, cache: &receivedPropertiesCache) }).map { Self.laidOut($0, constructionScope: constructionScope) }
@@ -2138,6 +2142,21 @@ extension DependencyTreeGenerator {
 		// A cycle of builders carries a place it re-enters through plain builders the facts' carriers leave out (part E).
 		guard !(holdsOwnSites || passesUp) || !closesCycle else { return nil }
 		return TreeReadFromFacts(callsSeam: callsSeam, holdsOwnSites: holdsOwnSites, passesUp: passesUp, fillsSeamHoles: fillsSeamHoles)
+	}
+
+	/// Whether a seam call of the tree rooted at `rootScope` fills a seam's holes, walking each scope the tree generates
+	/// once, until the first call that fills one.
+	private static func fillsSeamHoles(inTreeRootedAt rootScope: Scope) -> Bool {
+		var visited: Set<ObjectIdentifier> = [ObjectIdentifier(rootScope)]
+		var pending = [rootScope]
+		while let scope = pending.popLast() {
+			let (fills, _) = fillsAndPassUps(of: scope)
+			guard fills.isEmpty else { return true }
+			for case let .instantiated(_, childScope, _) in scope.propertiesToGenerate where visited.insert(ObjectIdentifier(childScope)).inserted {
+				pending.append(childScope)
+			}
+		}
+		return false
 	}
 
 	/// The scopes of the fills `scope`'s seam call passes, each a child of the call, and whether it passes a hole up, whose
