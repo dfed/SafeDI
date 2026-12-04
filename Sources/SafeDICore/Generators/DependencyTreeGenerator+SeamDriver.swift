@@ -624,13 +624,15 @@ extension DependencyTreeGenerator {
 			let declaredTypeNames = declaredTypeNames
 			// The seam's own root's captures, folded from its world whatever its code is laid out from, where the module
 			// checks captures (`validateSendableBuildersCaptureNoNonSendableWrapper(capturing:)`).
+			// The seam's root scope frozen in the seam world's table, for its records or, where its tree kept no scope, its
+			// captures.
+			func frozenSeamRootScope() -> ConstructionScope {
+				let (table, record) = seamWorld.frozenScopeMap.freezing(rootScope: seamRootScope)
+				return ConstructionScope(table: table, record: record)
+			}
 			func sendableCaptures(rootScope: ConstructionScope?) -> [ScopeGenerator.NonSendableWrapperCapture]? {
 				guard foldsCaptures else { return nil }
-				let rootScope = rootScope ?? {
-					let (table, record) = seamWorld.frozenScopeMap.freezing(rootScope: seamRootScope)
-					return ConstructionScope(table: table, record: record)
-				}()
-				return Self.ownSeamRootCaptures(of: seam, seamRoot: finalSeamRoot, rootScope: rootScope)
+				return Self.ownSeamRootCaptures(of: seam, seamRoot: finalSeamRoot, rootScope: rootScope ?? frozenSeamRootScope())
 			}
 			// A layout its last signature pass made is read in the seams' order, whichever pass finished first. An enum
 			// that holds itself is marked once every seam is settled, so a seam with one is laid out here.
@@ -660,8 +662,7 @@ extension DependencyTreeGenerator {
 				}
 				guard NodeRecordsObservation.laysOutSeamWorldRoots else { return .failure(.seamWorldLayoutSwitchedOff) }
 				guard NodeRecordsObservation.observer != nil || RootScopeInfo.keepsRootScopes || (!SeamSignatureObservation.readsEverySignatureFromItsTree && firstPassTrees[seam.concreteInstantiable] == nil && Self.treeReadFromFacts(of: seamRootScope, declaredTypeNames: declaredTypeNames) != nil) else { return .failure(.recordsNotAsked) }
-				let (table, record) = seamWorld.frozenScopeMap.freezing(rootScope: seamRootScope)
-				let constructionScope = ConstructionScope(table: table, record: record)
+				let constructionScope = frozenSeamRootScope()
 				return try Self.ownSeamRootLayout(of: seam, seamRoot: finalSeamRoot, constructionScope: constructionScope, declaredTypeNames: declaredTypeNames, readersOfEveryTree: readersOfEveryTree, mayHaveUnpassableCycleLabel: { Self.mayHaveUnpassableCycleLabel(inTreeOf: seamRootScope, cache: &receivedPropertiesCache) }).map { Self.laidOut($0, constructionScope: constructionScope) }
 			}
 			let treeFallback: SeamOwnRootTreeReason
@@ -688,7 +689,7 @@ extension DependencyTreeGenerator {
 					rootScope: laidOut.rootScope,
 					ownSeamRoot: finalSeamRoot,
 					treeForcers: [],
-					sendableCaptures: sendableCaptures(rootScope: laidOut.rootScope),
+					sendableCaptures: sendableCaptures(rootScope: laidOut.constructionScope),
 				))
 				continue
 			}
@@ -709,7 +710,7 @@ extension DependencyTreeGenerator {
 				rootScope = firstPassTree.rootScope
 				// Nor any call of a seam's tier.
 				seamTierOmissions = .omissions([])
-				capturesOfRoot = sendableCaptures(rootScope: rootScope)
+				capturesOfRoot = sendableCaptures(rootScope: firstPassTree.rootScope)
 				if let observer = SeamTreeReuseObservation.comparesBuiltTrees {
 					let treeBuiltAnew = try builtTree(fallback: nil).generator
 					observer(ReusedSeamTree(
@@ -1537,6 +1538,9 @@ extension DependencyTreeGenerator {
 		let fulfillers: Set<FulfillerImports.Fulfiller>
 		let receivedValueSupplies: ReceivedValueSupplies?
 		let rootScope: ConstructionScope?
+		/// The world the layout was made of, which the root's captures are folded from (`ownSeamRootCaptures`), held only
+		/// until the root's info is made.
+		let constructionScope: ConstructionScope
 	}
 
 	/// `layout`, with what emission reads of the world `constructionScope` roots.
@@ -1546,6 +1550,7 @@ extension DependencyTreeGenerator {
 			fulfillers: TypeFactsImports(root: constructionScope, buildingMock: false).fulfillers,
 			receivedValueSupplies: TypeFactsReceivedValueSupplies.whereRead(root: constructionScope),
 			rootScope: RootScopeInfo.kept(constructionScope),
+			constructionScope: constructionScope,
 		)
 	}
 

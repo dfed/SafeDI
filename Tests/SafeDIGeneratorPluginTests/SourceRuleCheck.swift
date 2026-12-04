@@ -273,7 +273,7 @@ enum SourceRuleCheck {
 		"Sources/SafeDICore/Generators/MockLowering+NodeRecords.swift": PendingRootedSites(count: 3, growsWith: "mock roots", lane: "node records integrator"),
 		"Sources/SafeDICore/Generators/MockLowering+UnbuiltTree.swift": PendingRootedSites(count: 1, growsWith: "mock roots", lane: "scaling"),
 		"Sources/SafeDICore/Generators/MockRootNamesFromFactsObservation.swift": PendingRootedSites(count: 1, growsWith: "unbuilt mock roots whose imports a test compares", lane: "diff 46 imports"),
-		"Sources/SafeDICore/Generators/MockRootTreeFacts.swift": PendingRootedSites(count: 10, growsWith: "mock roots", lane: "scaling"),
+		"Sources/SafeDICore/Generators/MockRootTreeFacts.swift": PendingRootedSites(count: 9, growsWith: "mock roots", lane: "scaling"),
 		"Sources/SafeDICore/Generators/MockTreeNamesFromWorld.swift": PendingRootedSites(count: 2, growsWith: "mock roots", lane: "lane 7"),
 		"Sources/SafeDICore/Generators/NodeRecords/DependencyTreeGenerator+NodeRecords.swift": PendingRootedSites(count: 15, growsWith: "production and seam-world roots the records lay out, and seams a test observes the place drafts of", lane: "node records integrator; C1 for the place drafts, until the seam world reads the set (Mon Nov 30, 10 AM PT)"),
 		"Sources/SafeDICore/Generators/NodeRecords/MockWorldsSharing+Report.swift": PendingRootedSites(count: 2, growsWith: "mock worlds a sharing report observes", lane: "scaling"),
