@@ -457,11 +457,20 @@ struct SeamSiteWalk {
 			}
 			return contexts.reversed()
 		}
-		/// `declarations`, a level's, in the order the tree's walk of calls binds them on the path to a call
-		/// (`DependencyTreeGenerator.declarationsBound(by:includingForwardedProperties:reason:)`): a type's own in the order it
-		/// declares its dependencies, then the rest as the level lists them. A route holds one level per scope it reaches, and
-		/// the scope at `position` past the root is the one its step before enters; a fill's own scope keeps the level's order.
-		func inDeclarationOrder(_ declarations: [SeamSignature.Places.Declaration], ofScopeAt position: Int) -> [SeamSignature.Places.Declaration] {
+		/// Each level's declarations bound on the path to a call, ordered for the scope's variant, by level and variant: a cycle's
+		/// calls present places at many routes through the same levels, which the walk would otherwise order again at each.
+		struct LevelOfVariant: Hashable {
+			let level: Int
+			let variant: VariantID
+		}
+		var boundInDeclarationOrder = [LevelOfVariant: [SeamSignature.Places.Declaration]]()
+		/// The declarations of `level` bound before any next property, in the order the tree's walk of calls binds them on the
+		/// path to a call (`DependencyTreeGenerator.declarationsBound(by:includingForwardedProperties:reason:)`): a type's own in
+		/// the order it declares its dependencies, then the rest as the level lists them. A route holds one level per scope it
+		/// reaches, and the scope at `position` past the root is the one its step before enters; a fill's own scope keeps the
+		/// level's order.
+		func boundDeclarationsInDeclarationOrder(ofLevel level: Int, ofScopeAt position: Int) -> [SeamSignature.Places.Declaration] {
+			let declarations = places.places.declarationsBeforeAnyNextProperty(ofLevel: level)
 			let variant: VariantID
 			if position == 0 {
 				variant = view.rootVariant
@@ -470,16 +479,22 @@ struct SeamSiteWalk {
 				guard step.kind == .property || step.kind == .filled else { return declarations }
 				variant = step.callee
 			}
+			let key = LevelOfVariant(level: level, variant: variant)
+			if let ordered = boundInDeclarationOrder[key] {
+				return ordered
+			}
 			let dependencies = world.graph.nodes[Int(world.declaration(of: variant))].scope.instantiable.dependencies
 			var rankByLabel = [String: Int]()
 			for (rank, dependency) in dependencies.enumerated() where rankByLabel[dependency.property.label] == nil {
 				rankByLabel[dependency.property.label] = rank
 			}
-			return declarations.enumerated().sorted { first, second in
+			let ordered = declarations.enumerated().sorted { first, second in
 				let firstRank = rankByLabel[first.element.field.property.label] ?? dependencies.count
 				let secondRank = rankByLabel[second.element.field.property.label] ?? dependencies.count
 				return firstRank != secondRank ? firstRank < secondRank : first.offset < second.offset
 			}.map(\.element)
+			boundInDeclarationOrder[key] = ordered
+			return ordered
 		}
 		while let event = walk.next() {
 			switch event {
@@ -506,7 +521,7 @@ struct SeamSiteWalk {
 					var boundOnPath = [SeamSignature.Hole.UncarriedDeclaration]()
 					for (position, level) in levels.enumerated() {
 						// The seam's own forwarded properties come from its caller, which fills the builder.
-						for declaration in inDeclarationOrder(places.places.declarationsBeforeAnyNextProperty(ofLevel: level), ofScopeAt: position) where !(position == 0 && declaration.isSeamParameter) {
+						for declaration in boundDeclarationsInDeclarationOrder(ofLevel: level, ofScopeAt: position) where !(position == 0 && declaration.isSeamParameter) {
 							boundOnPath.append(SeamSignature.Hole.UncarriedDeclaration(
 								property: declaration.field.property,
 								declaringType: declaration.field.declaringType,
