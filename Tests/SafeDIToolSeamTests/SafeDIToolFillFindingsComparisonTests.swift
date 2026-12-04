@@ -531,6 +531,70 @@ struct SafeDIToolFillFindingsComparisonTests: ~Copyable {
 	}
 
 	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_answersReadEscapingOneOfTwoCallsFills_whenTwoCallsInsideFillShareFulfiller() async {
+		// `Live` builds `Panel` and `Gauge`, two seams of `Feat`, and `LiveTool` fills the `tool` of both: one declaration of
+		// the world beneath two fills that declare different fields. `LiveTool` receives `cache`, a field of `Panel`'s place
+		// and not of `Gauge`'s, so beneath `Gauge`'s fill it reads the `cache` that `Screen` declares again on the cycle: the
+		// world enters the shared node for every label some fill above it leaves undeclared, and reports what the tree
+		// reports.
+		let comparisons = await fillFindingsComparisons(
+			homeAttribute: "@Instantiable(generateDependencyTree: true)",
+			rootAttribute: "@Instantiable(isRoot: true)",
+			live: """
+			@Instantiable(fulfillingAdditionalTypes: [(any Api).self])
+			public final class Live: Instantiable, Api {
+			    public init(panel: Panel, gauge: Gauge) {
+			        self.panel = panel
+			        self.gauge = gauge
+			    }
+
+			    @Instantiated let panel: Panel
+			    @Instantiated let gauge: Gauge
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [(any Tool).self])
+			public final class LiveTool: Instantiable, Tool {
+			    public init(cache: Cache) {
+			        self.cache = cache
+			    }
+
+			    @Received let cache: Cache
+			}
+			""",
+			otherSeam: """
+			public protocol Tool {}
+
+			@Instantiable(generateDependencyTree: true)
+			public final class Panel: Instantiable {
+			    init(cache: Cache, tool: any Tool) {
+			        self.cache = cache
+			        self.tool = tool
+			    }
+
+			    @Instantiated public let cache: Cache
+			    @Instantiated let tool: any Tool
+			}
+
+			@Instantiable(generateDependencyTree: true)
+			public final class Gauge: Instantiable {
+			    init(token: Cache, tool: any Tool) {
+			        self.token = token
+			        self.tool = tool
+			    }
+
+			    @Instantiated public let token: Cache
+			    @Instantiated let tool: any Tool
+			}
+			""",
+		)
+		let ofRoot = comparisons.filter { $0.root == "Root" }
+		#expect(ofRoot.map(\.declined) == [nil, nil])
+		#expect(ofRoot.flatMap(\.tree).map(\.kindName) == ["declarationBoundOnCycleReentry", "declarationBoundOnCycleReentry"])
+		#expect(ofRoot.flatMap(\.facts) == ofRoot.flatMap(\.tree))
+	}
+
+	@Test
 	func issues_isEmpty_whenWorldDeclinesRoot() {
 		let finding = FillFindingsComparison.Finding(kindName: "fieldNotReadable", diagnostics: ["File.swift:1:1: error: unreadable"])
 		#expect(FillFindingsOracle.issues(of: FillFindingsComparison(root: "Root", answeredKindNames: ["fieldNotReadable"], tree: [finding], facts: [], declined: "a route hands a fill a memo")) == [])

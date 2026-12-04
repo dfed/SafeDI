@@ -835,8 +835,9 @@ enum FillFindingsFromFacts {
 				guard let declaredByNode = declaredByFills.of(declaration, in: world) else { return .declined(.fillWithoutNode) }
 				work += declaredByNode.count
 				for (node, declared) in declaredByNode where targets.contains(node) {
-					// One node filled by two calls is declared the same fields by both, or the world holds no one node for the fill.
-					guard declaredByFillNode.updateValue(declared, forKey: node).map({ $0 == declared }) ?? true else { return .declined(.fillWithoutNode) }
+					// One node two calls fill is one declaration of the world beneath both fills: a receive there leaves the
+					// fills wherever one of them declares no form it reads, so the node holds what every fill declares.
+					declaredByFillNode[node] = declaredByFillNode[node].map { $0.intersection(declared) } ?? declared
 				}
 			}
 			for target in targets.reversed() {
