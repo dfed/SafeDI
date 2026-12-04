@@ -638,13 +638,16 @@ extension DependencyTreeGenerator {
 			// whose pass built a tree keeps it for its code (`SeamOwnRootTreeReason.recordsNotAsked`): its signature read the
 			// tree, or its facts gave no hole of a site (`SeamOwnRootTreeReason.ownSitesNotReadFromFacts`), so only a run that
 			// names what node records refuse lays it out from them: one a test observes, or that reports what forced each
-			// tree. Any other run freezes no record for it.
+			// tree. Any other run freezes no record for it, but for a seam whose tree reaches a filled call on several paths
+			// (`reachesFilledCallOnSeveralPaths(_:)`): its records declare the builder function of each type the paths share
+			// once, where its tree declares one on each path, so every run lays it out from them where they accept its world,
+			// or a run a test observes would generate other code than one no test observes.
 			func recordsLayout() throws -> Result<SeamOwnRootLaidOut, SeamOwnRootTreeReason> {
 				if let passLayout, !finalSeamRoot.signature.scopeEnums.contains(where: { cyclicEnumKeys[$0.key] != nil }) {
 					return try passLayout.outcome.get()
 				}
 				guard NodeRecordsObservation.laysOutSeamWorldRoots else { return .failure(.seamWorldLayoutSwitchedOff) }
-				guard NodeRecordsObservation.observer != nil || RootScopeInfo.keepsRootScopes || (!SeamSignatureObservation.readsEverySignatureFromItsTree && firstPassTrees[seam.concreteInstantiable] == nil && Self.treeReadFromFacts(of: seamRootScope, declaredTypeNames: declaredTypeNames) != nil) else { return .failure(.recordsNotAsked) }
+				guard NodeRecordsObservation.observer != nil || RootScopeInfo.keepsRootScopes || Self.reachesFilledCallOnSeveralPaths(seamRootScope) || (!SeamSignatureObservation.readsEverySignatureFromItsTree && firstPassTrees[seam.concreteInstantiable] == nil && Self.treeReadFromFacts(of: seamRootScope, declaredTypeNames: declaredTypeNames) != nil) else { return .failure(.recordsNotAsked) }
 				let (table, record) = seamWorld.frozenScopeMap.freezing(rootScope: seamRootScope)
 				let constructionScope = ConstructionScope(table: table, record: record)
 				return try Self.ownSeamRootLayout(of: seam, seamRoot: finalSeamRoot, constructionScope: constructionScope, declaredTypeNames: declaredTypeNames, readersOfEveryTree: readersOfEveryTree, mayHaveUnpassableCycleLabel: { Self.mayHaveUnpassableCycleLabel(inTreeOf: seamRootScope, cache: &receivedPropertiesCache) }).map { Self.laidOut($0, constructionScope: constructionScope) }
@@ -2125,6 +2128,64 @@ extension DependencyTreeGenerator {
 		}
 		guard !holdsOwnSites || !callsSeam && !closesCycle && !receivesBuilder else { return nil }
 		return TreeReadFromFacts(callsSeam: callsSeam, holdsOwnSites: holdsOwnSites)
+	}
+
+	/// Whether the tree rooted at `root` reaches a call of a seam that fills a place (`Scope.HoleArgument.fill`) on more than one
+	/// path through its instantiated children, a cycle-closing child building nothing. One walk of the reachable scopes,
+	/// on an explicit stack, then one pass over them in topological order: a scope is reached on several paths where two
+	/// edges reach it, or one edge from a scope that is.
+	static func reachesFilledCallOnSeveralPaths(_ root: Scope) -> Bool {
+		var isOnStack = [ObjectIdentifier: Bool]()
+		var incomingEdges = [ObjectIdentifier: Int]()
+		var childrenByScope = [ObjectIdentifier: [Scope]]()
+		var finishedOrder = [Scope]()
+		var stack = [(scope: root, nextChild: 0)]
+		isOnStack[ObjectIdentifier(root)] = true
+		while let (scope, nextChild) = stack.last {
+			guard nextChild < scope.propertiesToGenerate.count else {
+				isOnStack[ObjectIdentifier(scope)] = false
+				finishedOrder.append(scope)
+				stack.removeLast()
+				continue
+			}
+			stack[stack.count - 1].nextChild += 1
+			switch scope.propertiesToGenerate[nextChild] {
+			case let .instantiated(_, childScope, _):
+				let child = ObjectIdentifier(childScope)
+				switch isOnStack[child] {
+				case true?:
+					continue
+				case false?:
+					incomingEdges[child, default: 0] += 1
+					childrenByScope[ObjectIdentifier(scope), default: []].append(childScope)
+				case nil:
+					incomingEdges[child, default: 0] += 1
+					childrenByScope[ObjectIdentifier(scope), default: []].append(childScope)
+					isOnStack[child] = true
+					stack.append((childScope, 0))
+				}
+			case .hole, .aliased:
+				continue
+			}
+		}
+		var isReachedOnSeveralPaths = [ObjectIdentifier: Bool]()
+		for scope in finishedOrder.reversed() {
+			let identifier = ObjectIdentifier(scope)
+			let isOnSeveralPaths = isReachedOnSeveralPaths[identifier, default: false] || incomingEdges[identifier, default: 0] > 1
+			let fillsAPlace = scope.holeArguments.contains { argument in
+				switch argument {
+				case .fill:
+					true
+				case .passUp:
+					false
+				}
+			}
+			guard !isOnSeveralPaths || !fillsAPlace else { return true }
+			for child in childrenByScope[identifier, default: []] where isOnSeveralPaths {
+				isReachedOnSeveralPaths[ObjectIdentifier(child)] = true
+			}
+		}
+		return false
 	}
 
 	/// Whether `scope`'s type receives an instantiator, itself or through a rename: a loop of builders the tree rebinds
