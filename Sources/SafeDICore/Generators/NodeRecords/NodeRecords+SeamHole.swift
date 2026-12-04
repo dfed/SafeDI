@@ -110,7 +110,13 @@ extension NodeRecords {
 		heldInstanceProperties: HeldInstanceProperties,
 	) -> [GeneratedCode] {
 		let (path, lazilyInstantiatedInstanceProperties) = pathFacts(of: declaration, in: world, heldInstanceProperties: heldInstanceProperties)
-		return HoleSitePlaces.valuesBindingPlaces(of: seamHoles.valuesBindings(at: path), readingInstancesOf: lazilyInstantiatedInstanceProperties) ?? []
+		return payloadPlacesOnRouteToHole(seamHoles: seamHoles, at: path, readingInstancesOf: lazilyInstantiatedInstanceProperties)
+	}
+
+	/// The same at `path`, read with `lazilyInstantiatedInstanceProperties` as the instances the scopes above hold: the
+	/// payloads bound before the node's place on one of its paths (`PlaceOnPath.payloadsBefore`).
+	static func payloadPlacesOnRouteToHole(seamHoles: SeamHoles, at path: [Property], readingInstancesOf lazilyInstantiatedInstanceProperties: Set<Property>) -> [GeneratedCode] {
+		HoleSitePlaces.valuesBindingPlaces(of: seamHoles.valuesBindings(at: path), readingInstancesOf: lazilyInstantiatedInstanceProperties) ?? []
 	}
 
 	/// The place of a node built at `path`, after the payloads the seam's tree binds just before building it there, read
