@@ -96,7 +96,8 @@ enum MockRootTreeChecksOracle {
 			treeComparisons.append(comparison)
 		}
 		// A capture the fold clears is never reported, so it must be one the fold over the root's world does not find; a
-		// cycle label it clears, one the world answers no to.
+		// cycle label it clears, one the world answers no to. A label the world's facts find must pass every gate before them:
+		// the root's scopes, the fold and the world's own.
 		// A root's world is asked again where an answer depends on what only a later step knows: a public mock left unbuilt
 		// is asked first without the wrappers it takes, whose instances its tree reads, and again with them
 		// (`DependencyTreeGenerator.instancesReadThroughWrapperParameters`), and the later answer decides. So each
@@ -118,14 +119,11 @@ enum MockRootTreeChecksOracle {
 			if comparison.cycleLabel.foldClears, comparison.cycleLabel.worldFinds == true {
 				Issue.record(Comment(rawValue: "The fold clears the cycle label check of the mock of \(comparison.root), whose world may hold an unpassable label"))
 			}
+			if comparison.cycleLabel.factsFind, !comparison.scopesAsk.cycleLabel || comparison.cycleLabel.foldClears || comparison.cycleLabel.worldFinds != true {
+				Issue.record(Comment(rawValue: "The facts of the world of the mock of \(comparison.root) find a label no one parameter can pass that a gate before them leaves out: scopes ask \(comparison.scopesAsk.cycleLabel), fold clears \(comparison.cycleLabel.foldClears), world may hold \(comparison.cycleLabel.worldFinds.map(String.init) ?? "unasked")"))
+			}
 		}
 		for comparison in treeComparisons {
-			if let path = ProcessInfo.processInfo.environment["SAFEDI_SENDABLE_CAPTURE_LOG"], !path.isEmpty {
-				TypeFactsChecks.append("cycle label world: \(comparison.cycleLabelFinding.world.map(String.init) ?? "unchecked") tree: \(comparison.cycleLabelFinding.tree) \(comparison.root)\n", toFileAt: path)
-			}
-			if comparison.cycleLabelFinding == (world: false, tree: true) {
-				Issue.record(Comment(rawValue: "The tree of the mock of \(comparison.root) reports a label no one parameter can pass that its world says it cannot hold"))
-			}
 			guard !comparison.findingInTreeWithoutNeed.isEmpty else { continue }
 			Issue.record(Comment(rawValue: """
 			The scopes of the mock of \(comparison.root) said these checks need no tree, but each finds something in it: \

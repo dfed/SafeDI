@@ -4807,6 +4807,54 @@ struct SafeDIToolGraphFuzzerTests {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func renamedGraphFailures_nameThePresenceOfAConfigurationField_whenALaidOutMockHandsTheDroppedFieldToASiblingBuilderFunction() async throws {
+		// Public mock seed 566's `ShareHolderA`: under one naming the cycle through `ShareService` and `ShareTicker` keeps
+		// `ShareService`'s `shareTickerBuilder` field, and its mock's builder function for `ShareTicker` takes that
+		// configuration, is handed it by `ShareService`'s function inside `Instantiator<…> { … }`, and builds with its
+		// `safeDIBuilder`; under the other the field is gone, the function takes nothing, the wrapper is handed the
+		// function itself, and the construction passes `nil`.
+		let toolRuns = try await Self.sharedConstructionCycleRuns.value
+		let differences = Self.sharedConstructionCycleDifferences(toolRuns)
+
+		#expect(differences.filter { $0.fileName == "FuzzOther/S566_ShareHolderA+SafeDIMock.swift" }.map(\.aspect) == [.mockConfigurationFieldPresence])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func differences_nameNeitherReason_whenALaidOutMockAlsoDropsAFieldTheOtherNamingKeeps() async throws {
+		// The same pair, with the field the dropped one's owner keeps (`shareName`) no longer passed: no reason explains it.
+		let toolRuns = try await Self.sharedConstructionCycleRuns.value
+		let read = "shareName: safeDIOverrides.shareName, "
+		guard case let .accepted(generatedFiles, warnings) = toolRuns.firstOutcome else {
+			Issue.record("Seed 566 is rejected: \(toolRuns.firstOutcome.description)")
+			return
+		}
+		var editedFiles = generatedFiles
+		let fileName = "FuzzOther/S566_ShareHolderA+SafeDIMock.swift"
+		#expect(generatedFiles[fileName, default: ""].components(separatedBy: read).count == 2)
+		editedFiles[fileName] = generatedFiles[fileName, default: ""].replacingOccurrences(of: read, with: "")
+		let differences = Self.sharedConstructionCycleDifferences(toolRuns, first: .accepted(generatedFiles: editedFiles, warnings: warnings))
+
+		// Every renaming now differs in that file, and each only by code no reason explains.
+		let aspects = differences.filter { $0.fileName == fileName }.map(\.aspect)
+		#expect(!aspects.isEmpty && aspects.allSatisfy { $0 == .mockCode })
+	}
+
+	/// Public mock seed 566's runs, whose cycle through `ShareService` and `ShareTicker` drops a field by type name.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *) private static let sharedConstructionCycleRuns = SharedTestWork {
+		try await GraphFuzzerOracle.toolRuns(of: GraphFuzzerGenerator.fixture(forSeed: 566, features: [.generateMockPublic]))
+	}
+
+	/// The differences between `first`, seed 566's own outcome by default, and each renamed outcome of `toolRuns`.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private static func sharedConstructionCycleDifferences(_ toolRuns: GraphFuzzerToolRuns, first: GraphFuzzerToolOutcome? = nil) -> [GraphFuzzerOutcomeDifference] {
+		toolRuns.renamedOutcomes.flatMap { renaming, outcome in
+			GraphFuzzerToolOutcome.differences(between: first ?? toolRuns.firstOutcome, and: outcome, comparingCode: .inAnyOrderOfExtensions, renaming: renaming, of: toolRuns.fixture)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func renamedGraphFailures_nameBothReasonsForOneFile_whenAReversalOfEveryOrderShowsBoth() async throws {
 		let toolRuns = try await GraphFuzzerOracle.toolRuns(of: Self.lazyCycleWithTwoLabelsFixture, multiModuleRenamings: [])
 		let reversalOfEveryOrder = try #require(toolRuns.renamedOutcomes.first { $0.renaming.reversesTypeNames && $0.renaming.reversesLabels })
@@ -10338,10 +10386,11 @@ struct SafeDIToolGraphFuzzerTests {
 	/// it is kept under seed 114's debt for 2.4.7 or later, never a rule for any other seed. 619, 934 and 974,
 	/// the twin draw's `TwinHome` too, are listed by seed alone under the same debt. The ring seeds 93, 118, 272, 331, 371,
 	/// 402, 509, 603, 620, 757, 808, 812, 975 and 995, and those three, follow the name in 2.4.5 too, under the same
-	/// renamings, and build the values 2.4.5's mocks build in every naming (lead, 2026-12-03).
+	/// renamings, and build the values 2.4.5's mocks build in every naming (lead, 2026-12-03). 12, 104, 112 and 194, whose
+	/// mocks lay out a place beside a cycle, follow the name in 2.4.5 too, under the same renamings (lead, 2026-12-04).
 	static let publicMockCycleEdgeChosenByNameSeeds: [UInt64] = [
-		6, 93, 118, 171, 212, 219, 241, 265, 272, 296, 319, 331, 343, 362, 371, 372, 402, 406, 425, 440, 498, 509, 516, 562,
-		571, 603, 619, 620, 646, 674, 681, 757, 786, 808, 812, 814, 823, 836, 887, 917, 934, 974, 975, 995,
+		6, 12, 93, 104, 112, 118, 171, 194, 212, 219, 241, 265, 272, 296, 319, 331, 343, 362, 371, 372, 402, 406, 425, 440, 498, 509,
+		516, 562, 571, 603, 619, 620, 646, 674, 681, 757, 786, 808, 812, 814, 823, 836, 887, 917, 934, 974, 975, 995,
 	]
 
 	/// `issues` with `cycleEdgeChosenByNameReason`'s shape, combined with its seeds' other shapes, where the run lays out

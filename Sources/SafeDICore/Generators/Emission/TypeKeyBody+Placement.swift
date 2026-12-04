@@ -115,10 +115,14 @@ extension TypeKeyLayout {
 			// A call made in a function a place written as text declares is made, for placement, where that function's
 			// statement is.
 			// A loop rather than `flatMap`, whose closure in this mutating method copied the whole layout for every component.
+			// A call made in a `_received` function of the component, which makes a member of a loop of builders again
+			// (`CallingFunction.rebindings`), is made where that function's statement is too.
 			var externalSites = Set<CallSite>()
-			for site in allSites where !memberSet.contains(site.owner) {
-				for declaringSite in declaringSites(of: site) where !memberSet.contains(declaringSite.owner) {
-					externalSites.insert(declaringSite)
+			for member in members {
+				for site in callSitesByClass[member] where !memberSet.contains(site.owner) || isCallingFunctionClass(site.owner) {
+					for declaringSite in declaringSites(of: site) where !memberSet.contains(declaringSite.owner) {
+						externalSites.insert(declaringSite)
+					}
 				}
 			}
 			// Every function is declared in the root's body, never nested in another, but under

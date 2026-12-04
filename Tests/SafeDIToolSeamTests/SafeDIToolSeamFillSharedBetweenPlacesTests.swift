@@ -142,7 +142,9 @@ struct SafeDIToolSeamFillSharedBetweenPlacesTests: ~Copyable {
 		// `Home` builds `Panel` beneath `First`, `Second` and `Third`, so `Panel`'s `api` is three places of one case, each
 		// handed the same values, as is `Row`'s. `LiveApi` receives `rowBuilder`, which `Panel` builds after `api` and is
 		// building at `Row`'s `api`, at every one of them.
-		let (fills, error) = await fillsOfCalls { filesToDelete in
+		// A root whose world answers its fills' findings builds no tree (`FillFindingsFromFacts.reportedInPlaceOfTree`): with
+		// seam-world roots on their trees, `Root`'s is built, whose call's fills this test counts.
+		let (fills, error) = await NodeRecordsObservation.$laysOutSeamWorldRoots.withValue(false) { await fillsOfCalls { filesToDelete in
 			_ = try await executeSafeDIToolMultiModuleTest(
 				modules: Self.modules(
 					parentDeclarations: [["@Instantiated let panel: Panel"], ["@Instantiated let panel: Panel"], ["@Instantiated let panel: Panel"]],
@@ -152,7 +154,7 @@ struct SafeDIToolSeamFillSharedBetweenPlacesTests: ~Copyable {
 				integration: .moduleInfo,
 				filesToDelete: &filesToDelete,
 			)
-		}
+		} }
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			"""
 			\(fixtures["App"]!["LiveApi.swift"]):9:5: error: `LiveApi` receives `rowBuilder: Instantiator<Row>?`, which `Panel` builds only after `Home`’s tree calls the builder for `Panel`’s `api: any Api` (`api` of `apiBuilder`), so SafeDI does not hand it to that builder. Instantiate `rowBuilder` on a type above `Home`, and receive it on `Panel` in place of its @Instantiated declaration, so that the caller’s tree builds it, or declare an @Instantiable type that fulfills `Api` in module `Feature` or a module it lists among its SafeDI dependencies.

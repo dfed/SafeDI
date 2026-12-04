@@ -34,24 +34,20 @@ extension NodeRecords {
 		// A call held in a wrapper, erased or not, or in a `@Sendable` function is bound as a built place of its form is, which
 		// discharges what that form's claim does.
 		let wrapperDischarges = (erasedClaim(of: declaration, in: world) ?? lazyClaim(of: declaration, in: world) ?? sendableClaim(of: declaration, in: world))?.discharges ?? []
-		// A call that makes a member of a loop of builders again rebinds it in the call's body, which the tree writes as text
-		// rather than spelling the call where its place is (`ScopeGenerator`'s `seamCallRecord`). The record holds the
-		// rebindings (`seamCallRecord`'s `loopRebindings`), but the call spelled from it passes `nil` for a member it rebinds
-		// where the member is an `ErasedInstantiator` another module's seam receives, so the call is refused until it reads them.
-		let rebindsLoopMember = !world.madeAgain(from: declaration).isEmpty
+		// A call that makes a member of a loop of builders again rebinds it before its guard (`seamCallRecord`'s
+		// `loopRebindings`), which the engine spells where the call is (`TypeKeyBody.spelledInPlace(_:inClass:at:)`).
 		return NodeRecordClaim(
 			kind: .seamCall,
 			// Every builder the call passes is passed up: a call that fills a place is claimed above (`filledSeamCallClaim(of:in:filledCalls:)`).
 			discharges: Set<NodeRecordRefusal>([.construction, .fill, .onlyIfAvailable]).union(wrapperDischarges),
-			refusals: rebindsLoopMember ? [.builderLoop] : [],
+			refusals: [],
 		)
 	}
 
 	/// Whether `declaration` is built as a call of another module's seam that fills none of its places: a node whose
 	/// construction is the call, or, once records of filled calls are on, a fill's node, which its call builds as the
 	/// fill's tree builds it, a call of a seam too, which its scope says (`FillFacts.treesHoldCall(_:in:)`), where the call
-	/// passes the seam no builder: one it passes up reads the levels the fill is handed, which no record reads yet
-	/// (`FillFacts.fillsHoldCall(_:in:)`).
+	/// passes the seam no builder: one it passes up reads the levels the fill is handed, which no record reads yet.
 	static func callsSeamPassingEveryBuilderUp(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts) -> Bool {
 		switch world.construction(of: declaration) {
 		case .seamCall:
@@ -159,18 +155,22 @@ struct SeamCallRoutes: Sendable {
 
 	/// The routes of `seamTree`, whose world is `world`.
 	init(world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordLoopFacts, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree) {
-		guard !seamTree.callRoutes.isEmpty else {
-			readsByCall = [:]
-			readsByCallPath = [:]
-			callsPlacedPerPath = []
-			return
+		if seamTree.callRoutes.isEmpty {
+			self.init()
+		} else {
+			self.init(world: world, callRoutes: seamTree.callRoutes, seamHoles: seamTree.makeSeamHoles())
 		}
-		let seamHoles = seamTree.makeSeamHoles()
+	}
+
+	/// The routes `callRoutes` of a tree whose holes are `seamHoles` and whose world is `world`: a seam's own tree, or a
+	/// public mock root's, whose calls of other modules' public mocks pass up the members of the root's own struct as a
+	/// seam's calls pass up its builders' (`NodeRecords.publicMockCallInputs`).
+	init(world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordLoopFacts, callRoutes: [SeamSignature.CallRoute], seamHoles: SeamHoles) {
 		var readsByPathByCall = [Call: [[Property]: PassedUp?]]()
 		var callsInWalkOrder = [Call]()
 		// The calls whose case is nested in another's, whose route binds payloads before the scopes that lead to them.
 		var nestedCalls = Set<Call>()
-		for callRoute in seamTree.callRoutes where !callRoute.reentersEnclosingFill {
+		for callRoute in callRoutes where !callRoute.reentersEnclosingFill {
 			// The node at the end of the route's path: each step the child of the step before built as the step's property. A
 			// path into a fill names no edge's property, and leaves its call without a read.
 			var declaration: DeclarationID? = world.rootDeclaration
@@ -178,7 +178,7 @@ struct SeamCallRoutes: Sendable {
 				declaration = declaration.flatMap { node in world.edges(from: node).first { world.property(of: $0) == property } }
 			}
 			guard let declaration, declaration != world.rootDeclaration,
-			      let calledBuilder = world.scope(of: declaration).seamCall?.calledBuilders.builders.first(where: { $0.enumKey == callRoute.innerKey })
+			      let calledBuilder = world.scope(of: declaration).calledBuilders?.builders.first(where: { $0.enumKey == callRoute.innerKey })
 			else { continue }
 			// A call whose case is nested in another's reads the struct the member of the last case on its route returns, whose
 			// payloads the records of the scopes on the route bind before them (`SeamHoles.bindsPayloads`). One inside a fill

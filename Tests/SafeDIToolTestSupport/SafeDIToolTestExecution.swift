@@ -693,7 +693,7 @@ func generateUnderTestObservers(
 		}
 	}
 	observers.append { generate in
-		try await UnpassableCycleLabelChecks.checking(handingOn: UnpassableCycleLabelObservation.observer) {
+		try await UnpassableCycleLabelChecks.checking(handingOn: UnpassableCycleLabelObservation.detectorObserver) {
 			try await generate()
 		}
 	}
