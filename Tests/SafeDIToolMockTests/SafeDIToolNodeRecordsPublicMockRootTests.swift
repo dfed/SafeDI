@@ -2405,9 +2405,10 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsWalk_whenTwoSendableFunctionsBuildOneType() async throws {
-		// `Screen` holds two `SendableInstantiator`s, of `Left` and `Right`, each of which builds `Shared`. `Shared` is a member of
-		// both extractions, whose overrides the one function would be handed for the other's path.
+	mutating func mock_laysOutPublicMockWithWalksValues_whenTwoSendableFunctionsBuildOneType() async throws {
+		// `Screen` holds two `SendableInstantiator`s, of `Left` and `Right`, each of which builds `Shared`, whose default-valued
+		// `timeout` each path overrides apart. `Shared` is built in one function, which each `@Sendable` function hands the
+		// locals of its own extraction.
 		let fixture = [
 			"""
 			@Instantiable(generateMock: .public)
@@ -2444,16 +2445,34 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 			"""
 			@Instantiable
 			public final class Shared: Instantiable, @unchecked Sendable {
-			    public init(timeout: Int = 30) {}
+			    public init(timeout: Int = 30) {
+			        self.timeout = timeout
+			    }
+
+			    let timeout: Int
 			}
 			""",
 		]
+		let fixtureFiles = Dictionary(uniqueKeysWithValues: zip(["Screen.swift", "Left.swift", "Right.swift", "Shared.swift"], fixture))
 		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		#expect(output.mockFiles == walkOutput.mockFiles)
-		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["sendable false"])
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Screen.mock()"),
+				DifferentialValueProbe(name: "left", expression: "Screen.mock(safeDIOverrides: .init(leftBuilder: .init(shared: .init(timeout: 5)), rightBuilder: .init(shared: .init(timeout: 7)))).leftBuilder.instantiate()"),
+				DifferentialValueProbe(name: "right", expression: "Screen.mock(safeDIOverrides: .init(leftBuilder: .init(shared: .init(timeout: 5)), rightBuilder: .init(shared: .init(timeout: 7)))).rightBuilder.instantiate()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		#expect(comparison.featureDescription.contains("7"), "\(comparison.featureDescription)")
 	}
 
 	/// `Node`'s public mock, whose `Link` receives the `SendableInstantiator` of `Node` the mock promotes, so `Node` and its
