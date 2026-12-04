@@ -156,6 +156,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 			rootContext[parameter.label, default: []].append(Binding(property: parameter, state: .available, rootWrappersInstance: rootWrappersInstance))
 		}
 		contextByVariant[Int(world.rootVariant)] = rootContext
+		let rootParameterSet = Set(rootParameters)
 		// By variant, whether a sibling built before some call of it declares each receive it is otherwise passed `nil` for.
 		var siblingDeclaresReceivePassedNilByVariant = [[Property: Bool]](repeating: [:], count: receivesPassedNil.count)
 		// By variant, for each such receive, the variants whose calls of it see no such sibling: where another call sees one,
@@ -388,7 +389,11 @@ struct OnlyIfAvailableAnswers: Sendable {
 					let renamesTakeLabelsPerCall = if world.isMockWorld {
 						world.isOnCycle(declaration) || world.isOnCycle(world.declaration(of: callee)) || Self.takesAsParameters(renamedLabelsAnsweredApart, callee, in: world)
 					} else {
-						renamedLabelsAnsweredApart.allSatisfy { Self.takesAsParameter($0, callee, in: world) }
+						// A seam's parameter is captured wherever the tree reads it, never taken from the calls of a function, so a
+						// label one call answers with it cannot be passed `nil` by another call.
+						renamedLabelsAnsweredApart.allSatisfy { label in
+							Self.takesAsParameter(label, callee, in: world) && !(existingContext[label] ?? []).contains { rootParameterSet.contains($0.property) } && !(calleeContext[label] ?? []).contains { rootParameterSet.contains($0.property) }
+						}
 					}
 					guard labelsOneCallAnswers.isEmpty || (!holdsHoleOrFill && cycleMemberTakesLabels && (renamesTakeLabelsPerCall || renamedLabelsAnsweredApart.isEmpty)) else {
 						throw .onlyIfAvailableAnsweredApart

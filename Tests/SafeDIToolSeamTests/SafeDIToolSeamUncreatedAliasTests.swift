@@ -3373,6 +3373,117 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 
 	// MARK: Across modules
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesNilToAliasBeneathFulfillingPropertyBeingBuilt_whenSeamsLazyPropertyAndChildBuildFulfillingType() async throws {
+		// `Screen` builds `authToken` lazily and `Left`, which builds `token`; each `Secret` builds `Detail`, whose alias reads
+		// `token`: the seam's pass-through inside `authToken`, `nil` inside `token`, which is still being built.
+		let fixture = Self.fixture(rootHolds: ["@Instantiated let token: Secret"], screen: ["@Instantiated let authToken: LazilyInstantiated<Secret>", "@Instantiated let left: Left"], left: ["@Instantiated let token: Secret"], secret: ["@Instantiated let detailBuilder: Instantiator<Detail>"])
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.dependencyTreeFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_detailBuilder() -> Detail {
+			            let authToken: Secret? = nil // Declared as Detail.authToken
+			            let reader = Reader(authToken: authToken)
+			            return Detail(authToken: authToken, reader: reader)
+			        }
+			        func __safeDI_token() -> Secret {
+			            let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+			            return Secret(detailBuilder: detailBuilder)
+			        }
+			        let token: Secret = __safeDI_token()
+			        func __safeDI_screen() -> Screen {
+			            _ = Screen.__safeDI_Screen_8763BEDE3E51EBC4.self
+			            return Screen(__safeDI_token: token)
+			        }
+			        let screen: Screen = __safeDI_screen()
+			        self.init(token: token, screen: screen)
+			    }
+			}
+			""",
+			"Screen+SafeDI.swift": generatedFileHeader + """
+			extension Screen {
+			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+			    public convenience init(__safeDI_token __safeDI_token_: @autoclosure @escaping () -> Secret?) {
+			        let token = LazilyInstantiated<Secret?>(__safeDI_token_)
+			        @inline(never) func __safeDI_detailBuilder() -> Detail {
+			            let authToken: Secret? = token.instance // Declared as Detail.authToken
+			            let reader = Reader(authToken: authToken)
+			            return Detail(authToken: authToken, reader: reader)
+			        }
+			        @inline(never) func __safeDI_authToken() -> Secret {
+			            let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+			            return Secret(detailBuilder: detailBuilder)
+			        }
+			        let authToken = LazilyInstantiated<Secret>(__safeDI_authToken)
+			        @inline(never) func __safeDI_token() -> Secret {
+			            let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder_)
+			            return Secret(detailBuilder: detailBuilder)
+			        }
+			        @inline(never) func __safeDI_detailBuilder_() -> Detail {
+			            let authToken: Secret? = nil // Declared as Detail.authToken
+			            let reader = Reader(authToken: authToken)
+			            return Detail(authToken: authToken, reader: reader)
+			        }
+			        @inline(never) func __safeDI_left() -> Left {
+			            let token: Secret = __safeDI_token()
+			            return Left(token: token)
+			        }
+			        let left: Left = __safeDI_left()
+			        self.init(authToken: authToken, left: left)
+			    }
+			}
+
+			extension Screen {
+			    public enum __safeDI_Screen_8763BEDE3E51EBC4 {}
+			}
+			""",
+		])
+		let inlineOutput = try await executeSafeDIToolTest(swiftFileContent: inlineFixture(fixture), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(inlineOutput.dependencyTreeFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_token() -> Secret {
+			            let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+			            return Secret(detailBuilder: detailBuilder)
+			        }
+			        func __safeDI_detailBuilder() -> Detail {
+			            let authToken: Secret? = nil // Declared as Detail.authToken
+			            let reader = Reader(authToken: authToken)
+			            return Detail(authToken: authToken, reader: reader)
+			        }
+			        let token: Secret = __safeDI_token()
+			        func __safeDI_authToken() -> Secret {
+			            let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder_)
+			            return Secret(detailBuilder: detailBuilder)
+			        }
+			        func __safeDI_detailBuilder_() -> Detail {
+			            let authToken: Secret? = token // Declared as Detail.authToken
+			            let reader = Reader(authToken: authToken)
+			            return Detail(authToken: authToken, reader: reader)
+			        }
+			        func __safeDI_left() -> Left {
+			            let token: Secret = __safeDI_token()
+			            return Left(token: token)
+			        }
+			        func __safeDI_screen() -> Screen {
+			            let authToken = LazilyInstantiated<Secret>(__safeDI_authToken)
+			            let left: Left = __safeDI_left()
+			            return Screen(authToken: authToken, left: left)
+			        }
+			        let screen: Screen = __safeDI_screen()
+			        self.init(token: token, screen: screen)
+			    }
+			}
+			""",
+		])
+		try await expectSeamBuildsInlineValues(of: fixture, seamOutput: output, inlineOutput: inlineOutput, filesToDelete: &filesToDelete)
+	}
+
 	@Test(arguments: MultiModuleIntegration.allCases, Holder.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_passesReaderAliasBindingInSeamsModule_whateverAnotherModuleHolds(integration: MultiModuleIntegration, holder: Holder) async throws {
