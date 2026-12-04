@@ -22,7 +22,8 @@ extension NodeRecords {
 	/// The builder each place of another module's public mock that `world`, an internal mock root's world built whole,
 	/// builds inline reads, by the place's declaration (`MockRootNames.inlinePlaceBuilders`): the builder of `mock()` among
 	/// `buildersByFamily` for the place's hole type and family, where the module that declares the public mock nearest above
-	/// the place, among `foreignPublicMocks`, sees no instantiable of the type the place instantiates, as the walk finds them
+	/// the place, among `foreignPublicMocks`, sees no instantiable of the type the place instantiates, as
+	/// `declaringModulesSight`, what the walk resolved, answers, and as the walk finds them
 	/// by node (`ScopeGenerator.holeBuildersByInlinePlace(in:buildersByFamily:foreignPublicMocks:)`). A call's places are
 	/// the call's, and a rename or a hole builds nothing.
 	///
@@ -35,9 +36,10 @@ extension NodeRecords {
 		in world: TypeFactsGraph,
 		buildersByFamily: [MockFilledCallBuilder.Family: MockFilledCallBuilder],
 		foreignPublicMocks: [TypeDescription: SeamResolution.ForeignPublicMock],
+		declaringModulesSight: ScopeGenerator.DeclaringModulesSight,
 	) throws -> [DeclarationID: MockFilledCallBuilder]? {
 		var builders = [DeclarationID: MockFilledCallBuilder]()
-		var declaringModulesSight = ScopeGenerator.DeclaringModulesSight()
+		var declaringModulesSight = declaringModulesSight
 		// The public mock built inline nearest above each declaration visited, `.some(nil)` where none is.
 		var enclosingByDeclaration = [TypeDescription??](repeating: nil, count: world.declarationCount)
 		// Each declaration with the public mock built inline nearest above it, and the type it instantiates, which a

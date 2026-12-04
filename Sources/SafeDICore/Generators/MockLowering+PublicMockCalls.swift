@@ -125,7 +125,8 @@ extension ScopeGenerator {
 		parameters.sort { $0.label < $1.label }
 		// A place of another module's public mock the tree builds inline reads the builder `mock()` takes for its hole type and
 		// family: inside a fill, where the fill's code reads it, and outside every fill, where the walk's node reads it.
-		let inlinePlaceBuildersOutsideFills = try holeBuildersByInlinePlaceOutsideFills(of: orderedChildren, buildersByFamily: buildersByFamily, foreignPublicMocks: context.foreignPublicMocks)
+		var declaringModulesSight = ScopeGenerator.DeclaringModulesSight()
+		let inlinePlaceBuildersOutsideFills = try holeBuildersByInlinePlaceOutsideFills(of: orderedChildren, buildersByFamily: buildersByFamily, foreignPublicMocks: context.foreignPublicMocks, declaringModulesSight: &declaringModulesSight)
 		let holeBuildersByInlinePlaceInFills = try Self.holeBuildersByInlinePlaceInFills(of: found.filledCalls, buildersByFamily: buildersByFamily, foreignPublicMocks: context.foreignPublicMocks)
 		var filledCallBuilders = MockLowering.FilledCallBuilders(
 			calls: found.calls,
@@ -134,6 +135,7 @@ extension ScopeGenerator {
 		)
 		filledCallBuilders.families = families
 		filledCallBuilders.holeBuildersByInlinePlace = inlinePlaceBuildersOutsideFills
+		filledCallBuilders.declaringModulesSight = declaringModulesSight
 		filledCallBuilders.namesFillsDeclare = found.namesFillsDeclare
 		filledCallBuilders.builderBindingLines = builderBindingLines
 		return filledCallBuilders
@@ -167,10 +169,10 @@ extension ScopeGenerator {
 		of orderedChildren: [OrderedChild],
 		buildersByFamily: [MockRootParameters.SeamMockBuilder.Family: FillPlaceBindings.HoleBuilder],
 		foreignPublicMocks: [TypeDescription: SeamResolution.ForeignPublicMock],
+		declaringModulesSight: inout ScopeGenerator.DeclaringModulesSight,
 	) throws -> [[Int]: FillPlaceBindings.HoleBuilder] {
 		guard !buildersByFamily.isEmpty, !foreignPublicMocks.isEmpty else { return [:] }
 		var holeBuilderByPath = [[Int]: FillPlaceBindings.HoleBuilder]()
-		var declaringModulesSight = ScopeGenerator.DeclaringModulesSight()
 		// Each scope with its path, whether a `@Sendable` builder function encloses it, the public mock built inline nearest
 		// above it, and the type its declaration instantiates, which a `fulfilledByType:` names.
 		var generatorsToVisit = orderedChildren.map { (generator: $0.generator, path: [$0.index], isInsideSendableFunction: false, publicMockBuiltInline: SeamResolution.ForeignPublicMock?.none, instantiatedType: TypeDescription?.none) }
@@ -695,6 +697,10 @@ extension MockLowering {
 		/// The name `mock()` binds each builder a call passes up under, by the property the call's leaf receives it as
 		/// (`RootSignature.passedUpBuilders`).
 		var passedUpBuilderNames: [Property: String] = [:]
+		/// What each module that declares a public mock built inline sees, as the walk resolved it finding the places that read
+		/// builders, which the records' search for those places reads again rather than resolve it once more
+		/// (`NodeRecords.mockInlinePlaceBuilders(in:buildersByFamily:foreignPublicMocks:declaringModulesSight:)`).
+		var declaringModulesSight = ScopeGenerator.DeclaringModulesSight()
 		/// The families of hole type the calls fill, in the order `filledFamilies(of:)` gives, which a public mock's plan names.
 		var families = [FilledFamily]()
 		/// The labels the calls' fills declare, which a public mock's optional builders are named apart from.

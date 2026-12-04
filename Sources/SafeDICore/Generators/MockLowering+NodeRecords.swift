@@ -37,14 +37,14 @@ extension ScopeGenerator {
 	///
 	/// A place of another module's public mock the walk builds inline that reads a builder `mock()` takes
 	/// (`walkBuildsInlinePlaces`) reads, in the records, the builder of `inlinePlaceBuildersByFamily` its world finds for it
-	/// (`NodeRecords.mockInlinePlaceBuilders(in:buildersByFamily:foreignPublicMocks:)`); where the world finds none it can
+	/// (`NodeRecords.mockInlinePlaceBuilders(in:buildersByFamily:foreignPublicMocks:declaringModulesSight:)`); where the world finds none it can
 	/// read so, `mock()` binds what no record reads, which `bindsOnlyNodesBesideNames` and `sitesOfBindingsBeforeNodes` are
 	/// asked with (`MockLowering.bindsOnlyNodesBesideNames(of:signature:callsBindNothing:)`).
 	///
 	/// The function awaits nothing and is kept out of the frame of the mock's walk, which every root's lowering holds.
 	/// Anything the records throw refuses the world (`NodeRecords.refusingWhatRecordsThrow(_:)`), whose walk reports it.
 	@inline(never)
-	static func nodeRecordsMockStatements(of instantiable: Instantiable, worldRoot: ConstructionScope, worldBuiltWhole: TypeFactsGraph?, mockRootHoles: SeamHoles?, walkBuildsInlinePlaces: Bool, inlinePlaceBuildersByFamily: [MockFilledCallBuilder.Family: MockFilledCallBuilder], foreignPublicMocks: [TypeDescription: SeamResolution.ForeignPublicMock], bindsOnlyNodesBesideNames: (_ callsBindNothing: Bool) -> Bool, sitesOfBindingsBeforeNodes: @escaping (_ callsBindNothing: Bool) -> [NodeRecordRefusalSite], rootBindings: (MockLowering.RootLevelNames) -> MockLowering.RootBindings, sendableConfigurationTypeNames: Set<String>, rootNames: MockRootNames, outerDeclarations: (beforeReceivesBoundAgain: [Property], afterReceivesBoundAgain: [Property]), levelNamesTaken: MockLowering.RootLevelNamesTaken, renamesAbove: [String: [TypeDescription: String]], handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]], publicMockCallParts: MockWorldsCallParts, declaresEnteredPlacesInModule: Bool) -> (statements: String, surface: MockLowering.RootSurface, bindings: MockLowering.RootBindings, calledHomeRows: [Int32], homeClaims: MockHomeClaims?, callsOwnHome: Bool, moduleEnteredPlacesUse: MockEnteredPlacesUse?)? {
+	static func nodeRecordsMockStatements(of instantiable: Instantiable, worldRoot: ConstructionScope, worldBuiltWhole: TypeFactsGraph?, mockRootHoles: SeamHoles?, walkBuildsInlinePlaces: Bool, inlinePlaceBuildersByFamily: [MockFilledCallBuilder.Family: MockFilledCallBuilder], foreignPublicMocks: [TypeDescription: SeamResolution.ForeignPublicMock], declaringModulesSight: ScopeGenerator.DeclaringModulesSight, bindsOnlyNodesBesideNames: (_ callsBindNothing: Bool) -> Bool, sitesOfBindingsBeforeNodes: @escaping (_ callsBindNothing: Bool) -> [NodeRecordRefusalSite], rootBindings: (MockLowering.RootLevelNames) -> MockLowering.RootBindings, sendableConfigurationTypeNames: Set<String>, rootNames: MockRootNames, outerDeclarations: (beforeReceivesBoundAgain: [Property], afterReceivesBoundAgain: [Property]), levelNamesTaken: MockLowering.RootLevelNamesTaken, renamesAbove: [String: [TypeDescription: String]], handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]], publicMockCallParts: MockWorldsCallParts, declaresEnteredPlacesInModule: Bool) -> (statements: String, surface: MockLowering.RootSurface, bindings: MockLowering.RootBindings, calledHomeRows: [Int32], homeClaims: MockHomeClaims?, callsOwnHome: Bool, moduleEnteredPlacesUse: MockEnteredPlacesUse?)? {
 		// The world the pre-pass named the root from, where it built it whole, holds what one built now would: a world's
 		// build reads no names.
 		var world: TypeFactsGraph
@@ -62,7 +62,7 @@ extension ScopeGenerator {
 		world.mockRootNames.namesApart = levelNames.namesApart
 		LevelFunctionRecordsObservation.observe(root: instantiable.concreteInstantiable.asSource, world: world, mockRootHoles: mockRootHoles)
 		let inlinePlaceBuilders: [DeclarationID: MockFilledCallBuilder]? = if walkBuildsInlinePlaces {
-			try? NodeRecords.mockInlinePlaceBuilders(in: world, buildersByFamily: inlinePlaceBuildersByFamily, foreignPublicMocks: foreignPublicMocks)
+			try? NodeRecords.mockInlinePlaceBuilders(in: world, buildersByFamily: inlinePlaceBuildersByFamily, foreignPublicMocks: foreignPublicMocks, declaringModulesSight: declaringModulesSight)
 		} else {
 			[:]
 		}

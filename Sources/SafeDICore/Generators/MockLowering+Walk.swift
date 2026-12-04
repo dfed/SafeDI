@@ -202,7 +202,7 @@ extension ScopeGenerator {
 		// What the laid-out statements' functions enter places with, where the module declares the places' types once.
 		var moduleEnteredPlacesUse: MockEnteredPlacesUse?
 		// Where a test observes node records, an internal mock that binds nothing but its nodes has the statements that build
-		// them laid out from the records of its world (`nodeRecordsMockStatements(of:worldRoot:worldBuiltWhole:mockRootHoles:walkBuildsInlinePlaces:inlinePlaceBuildersByFamily:foreignPublicMocks:bindsOnlyNodesBesideNames:sitesOfBindingsBeforeNodes:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:publicMockCallParts:declaresEnteredPlacesInModule:)`).
+		// them laid out from the records of its world (`nodeRecordsMockStatements(of:worldRoot:worldBuiltWhole:mockRootHoles:walkBuildsInlinePlaces:inlinePlaceBuildersByFamily:foreignPublicMocks:declaringModulesSight:bindsOnlyNodesBesideNames:sitesOfBindingsBeforeNodes:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:publicMockCallParts:declaresEnteredPlacesInModule:)`).
 		if let worldRoot {
 			// `mock()`'s parameters and the overrides it binds before the nodes are the declarations the nodes' reads resolve
 			// to, as a seam's parameters are for its root's body, each by its label: one named apart, or an uncovered
@@ -344,6 +344,7 @@ extension ScopeGenerator {
 					uniquingKeysWith: { first, _ in first },
 				) : rootNames.filledCallBuilders,
 				foreignPublicMocks: context.foreignPublicMocks,
+				declaringModulesSight: walk.filledCallBuilders.declaringModulesSight,
 				bindsOnlyNodesBesideNames: { MockLowering.bindsOnlyNodesBesideNames(of: instantiable, signature: signature, callsBindNothing: $0) },
 				sitesOfBindingsBeforeNodes: { MockLowering.sitesOfBindingsBeforeNodes(of: instantiable, signature: signature, callsBindNothing: $0) },
 				rootBindings: rootBindings(of:),

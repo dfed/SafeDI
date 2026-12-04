@@ -1961,7 +1961,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsWalk_whenTreeBuildsPlaceOfPublicMockInlineFromPassedUpBuilder() async throws {
+	mutating func mock_laysOutFromNodeRecords_whenTreeBuildsPlaceOfPublicMockInlineFromPassedUpBuilder() async throws {
 		let (output, reports) = try await mockOfRoot(
 			feed: """
 			import SafeDI
@@ -2111,11 +2111,11 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		            return Panel.__safeDI_mock(navigatorBuilder: .init(__safeDI_noScope: navigatorBuilder), trackerServiceBuilder: .init(__safeDI_noScope: trackerServiceBuilder), safeDIOverrides: safeDIOverrides.panel)
 		        }
 		        let panel: Panel = __safeDI_panel()
-		        func __safeDI_dock() -> Dock {
-		            let trackerService: any TrackerService = if safeDIOverrides.dock.trackerService == nil { __safeDI_trackerServiceBuilder() } else if let safeDIBuilder = safeDIOverrides.dock.trackerService { safeDIBuilder(session.instance) } else { StubTracker(session: session.instance) }
-		            return if let safeDIBuilder = safeDIOverrides.dock.safeDIBuilder { safeDIBuilder(trackerService) } else { Dock(trackerService: trackerService) }
+		        func __safeDI_dock(safeDIOverrides: Dock.SafeDIMockConfiguration) -> Dock {
+		            let trackerService: any TrackerService = if safeDIOverrides.trackerService == nil { __safeDI_trackerServiceBuilder() } else if let safeDIBuilder = safeDIOverrides.trackerService { safeDIBuilder(session.instance) } else { StubTracker(session: session.instance) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(trackerService) } else { Dock(trackerService: trackerService) }
 		        }
-		        let dock: Dock = __safeDI_dock()
+		        let dock: Dock = __safeDI_dock(safeDIOverrides: safeDIOverrides.dock)
 		        return Root(session: session, panel: panel, dock: dock)
 		    }
 		}
@@ -2158,8 +2158,8 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#endif
 
 		""")
-		#expect(reports.map(\.refusal) == ["mockRootBindsOtherThanNodes"])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [false])
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test

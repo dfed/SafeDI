@@ -721,6 +721,14 @@ struct MockProgramSyntaxReader {
 		return fault
 	}
 
+	/// The value `condition` compares with `nil`, where it is `value == nil`.
+	private static func nilComparison(of condition: ConditionElementSyntax.Condition) -> ExprSyntax? {
+		guard case let .expression(comparison) = condition, let sequence = comparison.as(SequenceExprSyntax.self), sequence.elements.count == 3 else { return nil }
+		let elements = Array(sequence.elements)
+		guard elements[1].as(BinaryOperatorExprSyntax.self)?.operator.text == "==", elements[2].is(NilLiteralExprSyntax.self) else { return nil }
+		return elements[0]
+	}
+
 	private func fault(_ node: some SyntaxProtocol, _ reason: String) -> MockProgramFault {
 		MockProgramFault(stage: "read", line: line(of: node), reason: reason)
 	}
@@ -996,17 +1004,9 @@ struct MockProgramSyntaxReader {
 		if let closure = node.as(ClosureExprSyntax.self) {
 			return try .closure(self.closure(closure))
 		}
-		// `if condition { value } else …`, whose condition the run knows: a place entered left out builds as the walk does.
-		if let conditional = node.as(IfExprSyntax.self), conditional.conditions.count == 1, case let .expression(condition)? = conditional.conditions.first?.condition, let elseBody = conditional.elseBody {
-			let otherwise: MockProgramExpression = switch elseBody {
-			case let .codeBlock(block): try onlyValue(of: block.statements, in: node)
-			case let .ifExpr(nested): try expression(ExprSyntax(nested))
-			}
-			return try .conditional(expression(condition), then: onlyValue(of: conditional.body.statements, in: node), else: otherwise, line: line(of: node))
-		}
-		// `if let name = value, other == nil, … { … } else …`, as a place of another module's public mock built inline reads
+		// `if let name = value, other == nil, … { … } else …` and `if value == nil { … } else …`, as a place of another module's public mock built inline reads
 		// the builder `mock()` takes where its own override is not set: each condition in turn, the `else` where one fails.
-		if let conditional = node.as(IfExprSyntax.self), conditional.conditions.count > 1, let elseBody = conditional.elseBody {
+		if let conditional = node.as(IfExprSyntax.self), conditional.conditions.count > 1 || conditional.conditions.contains(where: { Self.nilComparison(of: $0.condition) != nil }), let elseBody = conditional.elseBody {
 			let otherwise: [MockProgramStatement] = switch elseBody {
 			case let .codeBlock(block): try statements(block.statements)
 			case let .ifExpr(nested): try [.expression(expression(ExprSyntax(nested)))]
@@ -1020,15 +1020,23 @@ struct MockProgramSyntaxReader {
 						.name(pattern.identifier.unescapedText, line: line(of: node))
 					}
 					body = [.expression(.ifLet(name: pattern.identifier.unescapedText, value: value, then: body, else: otherwise, line: line(of: node)))]
-				} else if case let .expression(comparison) = condition.condition, let sequence = comparison.as(SequenceExprSyntax.self), sequence.elements.count == 3, Array(sequence.elements)[1].as(BinaryOperatorExprSyntax.self)?.operator.text == "==", Array(sequence.elements)[2].is(NilLiteralExprSyntax.self) {
+				} else if let compared = Self.nilComparison(of: condition.condition) {
 					// `value == nil`: the `else` where the value is set.
-					body = try [.expression(.ifLet(name: "__compared\(identifier())", value: expression(Array(sequence.elements)[0]), then: otherwise, else: body, line: line(of: node)))]
+					body = try [.expression(.ifLet(name: "__compared\(identifier())", value: expression(compared), then: otherwise, else: body, line: line(of: node)))]
 				} else {
 					throw fault(node, "an `if` condition other than `let name = value` or `value == nil` among several")
 				}
 			}
 			guard case let .expression(value) = body.first, body.count == 1 else { throw fault(node, "an `if` with no condition") }
 			return value
+		}
+		// `if condition { value } else …`, whose condition the run knows: a place entered left out builds as the walk does.
+		if let conditional = node.as(IfExprSyntax.self), conditional.conditions.count == 1, case let .expression(condition)? = conditional.conditions.first?.condition, let elseBody = conditional.elseBody {
+			let otherwise: MockProgramExpression = switch elseBody {
+			case let .codeBlock(block): try onlyValue(of: block.statements, in: node)
+			case let .ifExpr(nested): try expression(ExprSyntax(nested))
+			}
+			return try .conditional(expression(condition), then: onlyValue(of: conditional.body.statements, in: node), else: otherwise, line: line(of: node))
 		}
 		if let conditional = node.as(IfExprSyntax.self) {
 			guard conditional.conditions.count == 1, let binding = conditional.conditions.first?.condition.as(OptionalBindingConditionSyntax.self),

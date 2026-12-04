@@ -128,7 +128,7 @@ struct MockRootNames: Sendable {
 	}
 
 	/// The builder each place of another module's public mock built inline reads, by the place's declaration in the root's
-	/// world built whole (`NodeRecords.mockInlinePlaceBuilders(in:buildersByFamily:foreignPublicMocks:)`): its record tries
+	/// world built whole (`NodeRecords.mockInlinePlaceBuilders(in:buildersByFamily:foreignPublicMocks:declaringModulesSight:)`): its record tries
 	/// the builder before its override and its construction, as a call of that public mock hands the place the builder.
 	var inlinePlaceBuilders = [DeclarationID: MockFilledCallBuilder]()
 

@@ -271,7 +271,7 @@ extension MockLowering {
 	/// the places of a seam's own mock and the overrides of what its tree receives only if available. `callsBindNothing`
 	/// says every place of another module's public mock that its tree builds inline and that reads a builder `mock()` takes
 	/// (`FilledCallBuilders.holeBuildersByInlinePlace`) reads it in its record too
-	/// (`NodeRecords.mockInlinePlaceBuilders(in:buildersByFamily:foreignPublicMocks:)`); a builder its calls' places read, bound apart
+	/// (`NodeRecords.mockInlinePlaceBuilders(in:buildersByFamily:foreignPublicMocks:declaringModulesSight:)`); a builder its calls' places read, bound apart
 	/// from its label, is a declaration the records read. A root in a module that calls no other module's public mock
 	/// reads none (`filledCallBuilders(of:context:seamMockBuilders:optionalBuilderNames:)`).
 	static func bindsOnlyNodesBesideNames(of instantiable: Instantiable, signature: RootSignature, callsBindNothing: Bool) -> Bool {
