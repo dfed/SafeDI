@@ -40,7 +40,8 @@ enum CheckKnownIssues {
 			if let judged {
 				judged.contains(judgedText)
 			} else {
-				judgedText.contains("S\(seed)_") || judgedText.contains("Z\(seed)_")
+				// The rename oracle's runs name a seed's types with `Z` and `A` for `S`.
+				judgedText.contains("S\(seed)_") || judgedText.contains("Z\(seed)_") || judgedText.contains("A\(seed)_")
 			}
 		}
 	}
@@ -70,6 +71,20 @@ enum CheckKnownIssues {
 			kind: "other",
 			judged: ["BadgeCycleHost", "S16_Root0", "S16_Root1"],
 			reason: "Entry 78. The tree’s mock walk, as 2.4.5’s, hands a cycle’s function a lazy wrapper’s instance, so building the function’s type makes the wrapped value; node records hand the wrapper, as production does (SafeDIToolNodeRecordsMockLazyTests’ BadgeCycleHost, and the base corpus’s S16_Root0 and S16_Root1, where 2.4.5 makes S16_T5 before S16_T1 when the overridden builder builds S16_T3).",
+		),
+		// Owner: derisk (fact 1). Text only, which no longer gates a release (ruling of 2026-12-03); the entries go with the
+		// tree's comparison.
+		Entry(
+			seed: 300,
+			check: .nodeRecords,
+			kind: "other",
+			reason: "Base corpus: S300_T0's erased rename only if available of `t0` is answered apart by its two calls, one beneath S300_T1's forwarded `t0` and one beneath a root that declares none. The tree lays the function out once per call; node records lay it out once, taking `t0` as an optional parameter the second call passes `nil`, so their record of the rename reads `t0` where the tree's binds `nil`. The values and their order are the tree's and 2.4.5's (the corpus's value oracles pass).",
+		),
+		Entry(
+			seed: 472,
+			check: .nodeRecords,
+			kind: "other",
+			reason: "Base corpus: as seed 300's, for the renames only if available `t2BuilderAliasAlias` and `t7BuilderAliasAlias`, which node records read from an optional parameter where the tree binds `nil`. The values and their order are the tree's and 2.4.5's (the corpus's value oracles pass).",
 		),
 		// Owner: the facts core, which fixes it before declaresLoopOfBuilders lifts and deletes this entry.
 		Entry(

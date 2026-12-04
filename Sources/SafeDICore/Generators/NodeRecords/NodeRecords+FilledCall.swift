@@ -27,12 +27,13 @@ struct FilledCallRecords: Sendable {
 	/// a fill, which laying out a call's record makes of each of its fills, retains one reference rather than each of its
 	/// facts' many fields.
 	final class Fill: Sendable {
-		init(facts: FillFacts, signature: FillSignature, functionName: String, scopeParameterName: String, callerDeclarations: [Property]) {
+		init(facts: FillFacts, signature: FillSignature, functionName: String, scopeParameterName: String, callerDeclarations: [Property], variant: VariantID?) {
 			self.facts = facts
 			self.signature = signature
 			self.functionName = functionName
 			self.scopeParameterName = scopeParameterName
 			self.callerDeclarations = callerDeclarations
+			self.variant = variant
 		}
 
 		let facts: FillFacts
@@ -42,6 +43,10 @@ struct FilledCallRecords: Sendable {
 		/// The declaration visible where the call declares the fill of each label its tree reads from above it, as declared
 		/// there, which the fill's function captures where it takes no parameter of the label.
 		let callerDeclarations: [Property]
+		/// The variant of the fill's node whose place the fill's function is laid out from: one the call reaches on an edge
+		/// that carries the fill's case, and whose every case takes the caller's reads as this one does. Each is a callee of
+		/// the call's variant, so its place is among the call's children. `nil` where the call is a public mock's.
+		let variant: VariantID?
 	}
 
 	/// The call's node.
@@ -141,6 +146,28 @@ struct FilledCallRecords: Sendable {
 			.subtracting(decisions.inlinedFillKeys)
 			.intersection(decisions.rootFunctionDispatcherKeys)
 			: []
+		// The variant each case's fill is laid out as. A fill node is one declaration for every case of the call that fills
+		// it, and its variants are told apart by what answers its reads, not by the case: two cases can reach one variant
+		// while their functions take a label of the caller's in other forms (one a wrapper a route's level binds, the other
+		// the value). Each case is laid out as the first variant, in edge order, that it reaches and every case reaching
+		// which takes the caller's reads as it does; where none does, no one place serves the case, and the call keeps the
+		// tree.
+		let edges = world.edges(from: call)
+		var calleesByCaseKey = [String: [VariantID]]()
+		var caseKeysByCallee = [VariantID: Set<String>]()
+		for (offset, callee) in world.calls(of: variant).enumerated() {
+			guard let caseKey = FillCallerSources.caseKey(ofFillEdge: edges.startIndex + offset, of: call, in: world) else { continue }
+			calleesByCaseKey[caseKey, default: []].append(callee)
+			caseKeysByCallee[callee, default: []].insert(caseKey)
+		}
+		let callerReadParametersByCaseKey = Dictionary(allFacts.map { (ScopeGenerator.fillCaseKey(of: $0.hole), $0.parametersTakenOfCallerReads) }, uniquingKeysWith: { first, _ in first })
+		var fillVariantsByCaseKey = [String: VariantID]()
+		for (caseKey, callees) in calleesByCaseKey {
+			guard let callee = callees.first(where: { callee in
+				caseKeysByCallee[callee, default: []].allSatisfy { callerReadParametersByCaseKey[$0] == callerReadParametersByCaseKey[caseKey] }
+			}) else { throw .fill }
+			fillVariantsByCaseKey[caseKey] = callee
+		}
 		var fills = [Fill]()
 		var seenCaseKeys = Set<String>()
 		for facts in allFacts {
@@ -156,6 +183,7 @@ struct FilledCallRecords: Sendable {
 				functionName: functionName,
 				scopeParameterName: scopeParameterName,
 				callerDeclarations: callerSources.visibleDeclarations(facts: facts, call: call, variant: variant),
+				variant: fillVariantsByCaseKey[caseKey],
 			))
 		}
 		let dispatchers = levels.dispatchers.map { DispatcherRecord(dispatcher: $0.dispatcher, parameters: $0.parameters, isSendable: decisions.sendableKeys.contains($0.key) || keysInsideSendableFunction.contains($0.key)) }
@@ -389,13 +417,15 @@ struct FilledCallRecordsMemo {
 		self.seamTree = seamTree
 	}
 
-	/// The records of `call`, a filled seam call of `world`, made the first time they are asked for.
-	mutating func records(of call: DeclarationID, in world: some NodeRecordWholeWorldFacts & NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount) -> Result<FilledCallRecords, NodeRecordRefusal> {
-		if let records = recordsByCall[call] {
+	/// The records of `call`, a filled seam call of `world`, as it is reached as `variant`, made the first time they are asked
+	/// for: a call reached on several routes is spelled on each from that route's records, since its callers' bindings and
+	/// `@Sendable` family may differ between them.
+	mutating func records(of call: DeclarationID, variant: VariantID, in world: some NodeRecordWholeWorldFacts & NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount) -> Result<FilledCallRecords, NodeRecordRefusal> {
+		if let records = recordsByVariant[variant] {
 			return records
 		} else {
-			let records = world.filledCallRecords(of: call, variant: firstVariant(of: call, in: world), seamTree: seamTree, callerSources: &callerSources)
-			recordsByCall[call] = records
+			let records = world.filledCallRecords(of: call, variant: variant, seamTree: seamTree, callerSources: &callerSources)
+			recordsByVariant[variant] = records
 			return records
 		}
 	}
@@ -507,24 +537,7 @@ struct FilledCallRecordsMemo {
 		}
 	}
 
-	/// The first variant `declaration` is reached as in `world`, or the root's where none is, found for every declaration in
-	/// one pass the first time it is asked: a filled call's records are made on it.
-	private mutating func firstVariant(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount & NodeRecordRootBody) -> VariantID {
-		if let firstVariantByDeclaration {
-			return firstVariantByDeclaration[Int(declaration)] ?? world.rootVariant
-		} else {
-			GenerationWork.record(world.variantCount, by: .findingFirstVariantsOfDeclarations)
-			var firstVariants = [VariantID?](repeating: nil, count: world.declarationCount)
-			for variant in 0..<Int32(world.variantCount) where firstVariants[Int(world.declaration(of: variant))] == nil {
-				firstVariants[Int(world.declaration(of: variant))] = variant
-			}
-			firstVariantByDeclaration = firstVariants
-			return firstVariants[Int(declaration)] ?? world.rootVariant
-		}
-	}
-
 	private var routeCountByDeclaration: [Int]?
-	private var firstVariantByDeclaration: [VariantID?]?
 	/// The sources of the world's fills' caller reads, made the first time a filled call's records are (`FillCallerSources`).
 	private var callerSources: FillCallerSources?
 	private var fillCountByType: [TypeDescription: Int]?
@@ -532,6 +545,6 @@ struct FilledCallRecordsMemo {
 	private var isBeneathFillByDeclaration: [Bool]?
 	private let seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?
 	private var holdsReenteringCallByDeclaration: [Bool]?
-	private var recordsByCall = [DeclarationID: Result<FilledCallRecords, NodeRecordRefusal>]()
+	private var recordsByVariant = [VariantID: Result<FilledCallRecords, NodeRecordRefusal>]()
 	private var publicMockRecordsByCall = [DeclarationID: Result<PublicMockFilledCallRecords, NodeRecordRefusal>]()
 }
