@@ -67,12 +67,12 @@ extension TypeFactsGraph {
 	/// The module's rows a world built over the module's tables reads rather than folds: each clean node off every cycle
 	/// that an earlier world handed the module a row of (`TypeFactsModuleReads`), or `nil` where it serves none. A world
 	/// with a loop of builders folds every node.
-	static func servedReadRows(of graph: OrderedGraph<TypeFactsDeclaration>, isCleanNode: [Bool], hasLoop: Bool, forMockGeneration: Bool, ids: TypeFactsWorldIDs) -> ServedReadRows? {
+	static func servedReadRows(of graph: OrderedGraph<TypeFactsDeclaration>, isCleanNode: [Bool], moduleDeclarationIDs: [Int32], hasLoop: Bool, forMockGeneration: Bool, ids: TypeFactsWorldIDs) -> ServedReadRows? {
 		guard !hasLoop else { return nil }
 		var rowByNode = [Int32](repeating: -1, count: graph.nodes.count)
 		var servesANode = false
 		for index in graph.nodes.indices where isCleanNode[index] && !graph.isOnCycle(index) {
-			if let row = ids.servedReadRow(of: graph.nodes[index], forMockGeneration: forMockGeneration) {
+			if let row = ids.servedReadRow(of: moduleDeclarationIDs[index], forMockGeneration: forMockGeneration) {
 				rowByNode[index] = row
 				servesANode = true
 			}

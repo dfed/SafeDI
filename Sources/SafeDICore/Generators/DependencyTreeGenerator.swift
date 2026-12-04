@@ -370,7 +370,7 @@ public actor DependencyTreeGenerator {
 		// at once: making them beside the plans raised a mock-heavy module's peak memory by a fifth.
 		var forcersByRoot = [(root: String, forcers: [TreeForcer])]()
 		for root in trees?.roots ?? [] {
-			let refusal = request.namesNodeRecordRefusals ? await Self.nodeRecordRefusal(ofSeamWorldRoot: root, typeFacts: trees?.typeFacts, declaredTypeNames: declaredTypeNames) : []
+			let refusal = request.namesNodeRecordRefusals ? await try Self.nodeRecordRefusal(ofSeamWorldRoot: root, typeFacts: trees?.typeFacts, declaredTypeNames: declaredTypeNames) : []
 			forcersByRoot.append((root: root.instantiable.concreteInstantiable.asSource, forcers: root.treeForcers + refusal))
 		}
 		var treeForcers = TreeForcerReport(forcersByRoot: forcersByRoot)
@@ -1134,7 +1134,7 @@ public actor DependencyTreeGenerator {
 			// world; a seam world's root has them from the step that decided its layout (`seamWorldRootLayout`).
 			var unpassableCycleLabels = [UnpassableCycleLabel]()
 			if let readersOfEveryTree {
-				(nodeRecordsLayout, treeForcers, worldWalk, unpassableCycleLabels) = Self.nodeRecordsLayout(
+				(nodeRecordsLayout, treeForcers, worldWalk, unpassableCycleLabels) = try Self.nodeRecordsLayout(
 					of: scope.instantiable,
 					constructionScope: constructionScope,
 					declaredTypeNames: declaredTypeNames,
