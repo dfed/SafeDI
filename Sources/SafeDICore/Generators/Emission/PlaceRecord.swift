@@ -120,10 +120,11 @@ struct BuiltPlaceRecord: Sendable {
 	/// wrapper's function builds, or the builder an instantiator keeps, a closure that hands the function what it is
 	/// forwarded. A fill of a wrapper's place is such a place (`NodeRecordsObservation.recordsFilledCalls`).
 	var returnsInsteadOfBindingItsWrapper = false
-	/// The parameter a public mock's `mock()` takes for the place, a lazy wrapper its root promotes, which the place's
-	/// binding reads before it wraps the place's function: `let x = if let x { x } else { LazilyInstantiated<X>(f) }`, as the
-	/// walk binds it (`MockLowering.promotedWrapperBindingLine`). `nil` for every other place.
-	var promotedWrapperParameterName: String?
+	/// The optional value a binding reads first, `if let <name> { <name> } else { <call> }`: the value a public mock's
+	/// caller passes for a property its root promotes. A wrapper's function, building the wrapped value, cannot return
+	/// it, and a constant's function would build its children before reading it, so each binding of a call reads it
+	/// first, as the walk does; a constant built in line reads it as its first alternative. `nil` for every other place.
+	var wrapperValueTriedFirst: String?
 	/// The row of the module's shared subtrees the place is built from, or `nil` for a place its world makes of its own.
 	/// Every place built from one row records the same, so a layout can spell the row's function once and replay it in
 	/// another world with that world's names.
@@ -233,6 +234,10 @@ struct ClosingPlaceRecord: Sendable {
 	/// property, which the place declares, with its type annotated, bound to the wrapper made again of the member's function;
 	/// `nil` for every other place.
 	var rebindsRenameAs: Property?
+	/// The optional value the place's binding reads first, `if let <name> { <name> } else { <wrapper> }`: the member a
+	/// public mock's caller passes for a loop member its root promotes, which every rebinding of the member reads, as the
+	/// root's binding does (`BuiltPlaceRecord.wrapperValueTriedFirst`). `nil` for every other place.
+	var wrapperValueTriedFirst: String?
 
 	/// The property the place declares: the rename it rebinds, or else `property`.
 	var boundProperty: Property {
@@ -325,6 +330,10 @@ final class CallingFunction: Sendable {
 	let parameters: [Property]
 	let typesDeclaredEscaping: Set<TypeDescription>
 	let returnType: TypeDescription
+	/// The statements before the call: each a member of the function's loop of builders made again, a call of that
+	/// member's own `_received` function, which the call's cycle arguments read in place of the declarations around the
+	/// function.
+	let rebindings: [ClosingPlaceRecord]
 	/// The call the body returns: a closing place on the function it calls, whose cycle arguments read the declarations
 	/// around the function.
 	let returnedCall: ClosingPlaceRecord
@@ -332,12 +341,13 @@ final class CallingFunction: Sendable {
 	/// the function (`TypeKeyBody.spelledBinding(ofFunctionOf:)`): the place's text is empty.
 	let bindingIsErased: Bool
 
-	init(name: String, isSendable: Bool, parameters: [Property], typesDeclaredEscaping: Set<TypeDescription>, returnType: TypeDescription, returnedCall: ClosingPlaceRecord, bindingIsErased: Bool) {
+	init(name: String, isSendable: Bool, parameters: [Property], typesDeclaredEscaping: Set<TypeDescription>, returnType: TypeDescription, rebindings: [ClosingPlaceRecord], returnedCall: ClosingPlaceRecord, bindingIsErased: Bool) {
 		self.name = name
 		self.isSendable = isSendable
 		self.parameters = parameters
 		self.typesDeclaredEscaping = typesDeclaredEscaping
 		self.returnType = returnType
+		self.rebindings = rebindings
 		self.returnedCall = returnedCall
 		self.bindingIsErased = bindingIsErased
 	}

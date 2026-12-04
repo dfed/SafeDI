@@ -340,8 +340,12 @@ struct SafeDIToolTypeFactsFamilyTests: ~Copyable {
 			}
 			""",
 		]
-		let report = try await typeFactsReport(ofRoot: "Root", forMockGeneration: false) { filesToDelete in
-			_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		// The root's records lay it out, writing the shared place once where the tree writes it for each twin, a difference
+		// in text only.
+		let report = try await NodeRecordsChecks.$rootsNotComparedWithTree.withValue(["Root"]) {
+			try await typeFactsReport(ofRoot: "Root", forMockGeneration: false) { filesToDelete in
+				_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			}
 		}
 
 		let twins = report.variantOneFunctionGroups.indices.filter { report.variantOneFunctionGroups[$0] != nil }

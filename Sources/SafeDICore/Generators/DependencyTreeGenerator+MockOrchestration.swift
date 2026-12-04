@@ -165,7 +165,7 @@ extension DependencyTreeGenerator {
 		var foldedFactsOfUnbuiltRoots = [TypeDescription: MockRootTreeFacts.Folded]()
 		let foldsMockRootWorlds = NodeRecordsObservation.laysOutMockRoots
 		// Each mock root that keeps its tree whose world names it, by mocked type, which the pre-pass names it with
-		// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:recordFacts:)`): only where it runs.
+		// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:foreignPublicMockTypes:worldsBuiltWhole:recordFacts:)`): only where it runs.
 		var treeMockRootsNamedFromWorld = [TypeDescription: (instantiable: Instantiable, named: UnbuiltMockRoot)]()
 		// Each world the pre-pass built whole to name a root that keeps its tree, named or refused, which the root's walk lays it
 		// out from (`MockWorldRoot.worldBuiltWhole`), so the world is built once for both: one world per such root, held from
@@ -183,6 +183,12 @@ extension DependencyTreeGenerator {
 		var treeChecksByMockedType = [TypeDescription: MockRootTreeChecks]()
 		// What each mock root's world answers of its tree's checks, where a test compares them with the tree.
 		var worldAnswersByMockedType = [TypeDescription: MockRootWorldAnswers]()
+		// The `@Sendable` captures of a wrapper that is not `Sendable` each mock root's world holds, folded where the root is
+		// made, whatever its code is laid out from, in the order the roots are made.
+		var capturesOfMockRoots = [(mockedType: TypeDescription, captures: [ScopeGenerator.NonSendableWrapperCapture])]()
+		// Only a module that names a wrapper that is not `Sendable` and a `Sendable` builder folds each root's world for a
+		// capture.
+		let foldsCaptures = namesNonSendableWrapperAndSendableBuilder
 		// What each declaration the mock roots' worlds reach shows of the questions their scopes ask their worlds, folded
 		// once for the module (`TypeFactsWorldAnswersFold`).
 		var worldAnswersFold = TypeFactsWorldAnswersFold()
@@ -260,10 +266,7 @@ extension DependencyTreeGenerator {
 		}
 		// Where the module shares its mock worlds, the worlds' table and shared graph, with each world's top graph, are built
 		// from every promoted root's world root before any root is named, with the columns folded once over the shared graph
-		// (`MockWorldsGraph`); and each world's join with them finds whether any world holds an erased instantiator whose
-		// first generic argument is not the forwarded properties of the type it builds. Where one does, every root is named
-		// as it is without sharing, so the tree that reports the mismatch is built exactly where it is then, and the module's
-		// first error is the same.
+		// (`MockWorldsGraph`).
 		// Its call parts (`MockWorldsGraph.callParts`) are made here, in this serial phase, before any root is named, and the
 		// graph is read only from then on.
 		// Every mock graph this serial phase builds (the shared graph with each world's top graph, and each world built
@@ -272,13 +275,12 @@ extension DependencyTreeGenerator {
 		// once for the module. It holds every record it reached, with its facts, until it is frozen after the roots are
 		// named, for the lowering to read (`ScopeGenerator.MockContext.moduleRecordFacts`).
 		var moduleRecordFacts = TypeFactsRecordFacts.ByRecord()
-		var graphsMakingCallParts = await MockWorldsGraph(worlds: promotedMockRoots.map { (mockedType: $0.instantiable.concreteInstantiable, root: $0.promoted.worldRoot) }, declaredTypeNames: declaredTypeNames, recordFacts: &moduleRecordFacts)
+		var graphsMakingCallParts = await MockWorldsGraph(worlds: promotedMockRoots.map { (mockedType: $0.instantiable.concreteInstantiable, root: $0.promoted.worldRoot) }, recordFacts: &moduleRecordFacts)
 		await graphsMakingCallParts?.makeCallParts(callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks, recordFacts: &moduleRecordFacts)
 		// Changed only in this serial phase, where a root named before the rounds makes its world's top graph, and read only
 		// from then on.
 		var graphsNamingRoots = graphsMakingCallParts
 		graphsMakingCallParts = nil
-		let scansWorldsForErasedInstantiators = graphsNamingRoots?.holdsErasedInstantiatorForwardingOtherProperties ?? true
 		// Where a test compares the worlds' joined answers with the worlds built whole, before any root is named, so that an
 		// error a root's tree reports does not end the run before the comparison.
 		if let observer = MockWorldColumnsObservation.comparesWorldBuiltWhole, let graphsNamingRoots {
@@ -294,17 +296,16 @@ extension DependencyTreeGenerator {
 		let candidacies = MockWorldsCandidacies(graphs: graphsNamingRoots)
 		// The roots whose worlds the pre-pass can decide clean before they are named are named from their top graphs, but the
 		// candidates, made from the rows graph.
-		var topGraphNaming = MockWorldsTopGraphNaming(graphs: graphsNamingRoots, candidacies: candidacies, scansForErasedInstantiators: scansWorldsForErasedInstantiators)
+		var topGraphNaming = MockWorldsTopGraphNaming(graphs: graphsNamingRoots, candidacies: candidacies)
 		// The roots that read their world's join while they are named have their worlds' top graphs made here, in one batch,
 		// a task per world, rather than one after another in the loop below, decided as the loop decides its reads
-		// (`UnbuiltMockRoot.readsJoinWhileNamed(treeChecks:scansForErasedInstantiators:namesFromTopGraphs:)`). A root that
-		// asks its world for no fills reads its join only where the module scans for erased instantiators, whatever its
-		// checks, so its world is not asked its answers here; the loop asks them once, as it did.
+		// (`UnbuiltMockRoot.readsJoinWhileNamed(treeChecks:namesFromTopGraphs:)`). A root that
+		// asks its world for no fills reads no join, so its world is not asked its answers here.
 		if graphsNamingRoots != nil {
 			var askingTypes = [TypeDescription]()
 			for (instantiable, promoted, _) in promotedMockRoots {
 				let treeChecks = leavesTreesUnbuilt && promoted.scopeTreeChecks.asksWorldForFills ? UnbuiltMockRoot.treeChecksLeavingTreeUnbuilt(promoted, worldAnswers: nil) : nil
-				if UnbuiltMockRoot.readsJoinWhileNamed(treeChecks: treeChecks, scansForErasedInstantiators: scansWorldsForErasedInstantiators, namesFromTopGraphs: topGraphNaming != nil) {
+				if UnbuiltMockRoot.readsJoinWhileNamed(treeChecks: treeChecks, namesFromTopGraphs: topGraphNaming != nil) {
 					askingTypes.append(instantiable.concreteInstantiable)
 				}
 			}
@@ -312,6 +313,11 @@ extension DependencyTreeGenerator {
 		}
 		for (instantiable, promoted, isDeclaredInCurrentModule) in promotedMockRoots {
 			do {
+				// The first erased instantiator of the root's world that forwards other properties, which ends the mock pass, is
+				// reported before anything of the root is built (`TypeFactsErasedInstantiatorMismatch`).
+				if TypeFactsErasedInstantiatorMismatch.mayHoldMismatch(inScopes: [promoted.mockRootScope], declaredTypeNames: declaredTypeNames), let error = TypeFactsErasedInstantiatorMismatch.firstError(fromRoot: promoted.worldRoot, declaredTypeNames: declaredTypeNames) {
+					throw error
+				}
 				if let observer = MockHomeObservation.observer, let typesMockedByThisRun {
 					for call in MockHome.calls(of: instantiable, inWorld: UnbuiltMockRoot.worldBuiltWhole(of: promoted.worldRoot, recordFacts: &moduleRecordFacts), mockedTypes: typesMockedByThisRun) {
 						observer(MockHomeReport(
@@ -323,18 +329,26 @@ extension DependencyTreeGenerator {
 					}
 				}
 				if leavesTreesUnbuilt {
+					// A root whose calls that fill builders are left to its world reads no other answer of it here
+					// (`MockRootTreeChecks.leavingFilledCallsToWorld()`), so no world is built to answer: the one it is named from
+					// answers for its fills.
+					// A root whose checks keep its tree whatever its world answers builds no world to answer them
+					// (`MockRootTreeChecks.keepsTreeWhateverWorldAnswers`). Either asks its world only for its labels.
+					let asksWorldOnlyForCycleLabels = promoted.scopeTreeChecks.asksWorldForFills || promoted.scopeTreeChecks.keepsTreeWhateverWorldAnswers
+					let worldAnswers = Self.worldAnswersCountingQuestions(of: promoted, boundProperties: promoted.allReceived, instancesReadThroughWrapperParameters: [], fold: &worldAnswersFold, leavesSendableCaptureToTree: asksWorldOnlyForCycleLabels,
+					                                                      // Such a root hands the fold none of its wrapper parameters, so its clearance of the `Sendable` question
+					                                                      // is compared where the root's tree is built, if it is.
+					                                                      comparesWithFold: !asksWorldOnlyForCycleLabels)
+					// The labels the world's facts find no one parameter can pass are reported before anything else of the root,
+					// whatever it is made from.
+					if let unpassableCycleLabels = worldAnswers?.unpassableCycleLabels {
+						try Self.validateCycleLabelsArePassable(unpassableCycleLabels)
+					}
 					switch await UnbuiltMockRoot.leavingTreeUnbuilt(
 						promoted,
-						// A root whose calls that fill builders are left to its world reads no other answer of it here
-						// (`MockRootTreeChecks.leavingFilledCallsToWorld()`), so no world is built to answer: the one it is named from
-						// answers for its fills.
-						// A root whose checks keep its tree whatever its world answers builds no world to answer them
-						// (`MockRootTreeChecks.keepsTreeWhateverWorldAnswers`).
-						worldAnswers: promoted.scopeTreeChecks.asksWorldForFills || promoted.scopeTreeChecks.keepsTreeWhateverWorldAnswers ? nil : Self.worldAnswersCountingQuestions(of: promoted, boundProperties: promoted.allReceived, instancesReadThroughWrapperParameters: [], fold: &worldAnswersFold),
+						worldAnswers: asksWorldOnlyForCycleLabels ? nil : worldAnswers,
 						filledCalls: (answeredByCall: graphsNamingRoots?.filledCallsFindingNothing ?? [:], callParts: graphsNamingRoots?.callParts ?? MockWorldsCallParts(), callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks),
 						flatParameterMockDefaults: flatParameterMockDefaults,
-						declaredTypeNames: declaredTypeNames,
-						scansForErasedInstantiators: scansWorldsForErasedInstantiators,
 						foreignPublicMockTypes: foreignPublicMockTypes,
 						graphs: &graphsNamingRoots,
 						topGraphNaming: &topGraphNaming,
@@ -342,17 +356,6 @@ extension DependencyTreeGenerator {
 						recordFacts: &moduleRecordFacts,
 					) {
 					case let .leftUnbuilt(unbuilt):
-						// A public mock takes a value its tree receives lazily as the wrapper, whose instance a type that receives the
-						// value by value reads (`ScopeGenerator.instancesReadThroughPublicMockWrapperParameters(of:receivedProperties:)`):
-						// the world was asked for its captures before those wrappers were known, so it is asked again with them, and a
-						// root whose world then finds one keeps its tree, whose walk reports it.
-						guard !Self.publicMockWorldFindsCaptureOfWrapperParameter(of: unbuilt, promoted: promoted, flatParameterMockDefaults: flatParameterMockDefaults, worldAnswersFold: &worldAnswersFold) else {
-							MockRootTreeSkipObservation.observer?(MockRootTreeSkipReport(root: instantiable.concreteInstantiable.asSource, outcome: UnbuiltMockRoot.Refusal.treeCheck.rawValue))
-							if recordsTreeRootRefusals {
-								treeRootRefusals[instantiable.concreteInstantiable] = .treeCheck
-							}
-							break
-						}
 						// A public mock left unbuilt reads its findings and the plan its module stores from its world, as a root that
 						// keeps its tree reads them from its tree below.
 						if instantiable.generateMock == .public, let publicMockContext {
@@ -379,6 +382,19 @@ extension DependencyTreeGenerator {
 						if !keepsTreeWorldRoots {
 							foldedFactsOfUnbuiltRoots[instantiable.concreteInstantiable] = MockRootTreeFacts.Folded(worldRoot: promoted.worldRoot, of: instantiable)
 						}
+						// The root's captures, from the world it was named from where that is its world built whole. A public mock takes
+						// a value its tree receives lazily as the wrapper, whose instance a type that receives the value by value reads
+						// (`ScopeGenerator.instancesReadThroughPublicMockWrapperParameters(of:receivedProperties:)`), which its world
+						// declares above its root: its world's answers, asked before those wrappers were known, are folded again with them.
+						if foldsCaptures {
+							let worldBuiltWhole: TypeFactsGraph? = if case let .worldBuiltWhole(world) = unbuilt.namedFrom {
+								world
+							} else {
+								nil
+							}
+							let wrapperInstances = Self.instancesReadThroughWrapperParameters(of: unbuilt, promoted: promoted, flatParameterMockDefaults: flatParameterMockDefaults)
+							capturesOfMockRoots.append((mockedType: instantiable.concreteInstantiable, captures: Self.sendableCaptures(of: promoted, boundProperties: promoted.allReceived, instancesReadThroughWrapperParameters: wrapperInstances, worldAnswers: wrapperInstances.isEmpty ? worldAnswers : nil, worldBuiltWhole: worldBuiltWhole)))
+						}
 						foreignPublicMockTypesUnbuiltRootsBuildInline.formUnion(unbuilt.foreignPublicMockTypesBuiltInline)
 						unbuiltMockRoots.append((instantiable: instantiable, unbuilt: unbuilt, promoted: promoted))
 						continue
@@ -398,7 +414,7 @@ extension DependencyTreeGenerator {
 					typesBuildingNoWorld.insert(instantiable.concreteInstantiable)
 				}
 				let worldOfTreeRoot = NodeRecordsObservation.sharesMockWorlds && !buildsNoWorld ? UnbuiltMockRoot.worldBuiltWhole(of: promoted.worldRoot, recordFacts: &moduleRecordFacts) : nil
-				let mockRootTree = try await buildMockRootTree(of: promoted, receivedPropertiesCache: &receivedPropertiesCache, constructionMemo: &constructionMemo, worldAnswersFold: &worldAnswersFold, worldBuiltWhole: worldOfTreeRoot)
+				let mockRootTree = try await buildMockRootTree(of: promoted, receivedPropertiesCache: &receivedPropertiesCache, constructionMemo: &constructionMemo, worldAnswersFold: &worldAnswersFold, worldBuiltWhole: worldOfTreeRoot, foldsCaptures: foldsCaptures)
 				let mockRoot = mockRootTree.generator
 				if instantiable.generateMock == .public, let publicMockContext {
 					var findings = await mockRoot.publicMockFindings(of: instantiable, context: publicMockContext, mockDefaults: flatParameterMockDefaults)
@@ -432,11 +448,8 @@ extension DependencyTreeGenerator {
 				}
 				treeFactsByMockedType[instantiable.concreteInstantiable] = MockRootTreeFacts(worldRoot: mockRootTree.worldRoot, of: instantiable, foldsWorld: foldsMockRootWorlds)
 				mockRoots.append((instantiable: instantiable, scopeGenerator: mockRoot))
-				// A root that keeps its tree reads its world's join only where some world holds an erased instantiator that
-				// forwards other properties, which no other reader asks.
-				let join = UnbuiltMockRoot.readsJoinWhileNamed(treeChecks: nil, scansForErasedInstantiators: scansWorldsForErasedInstantiators, namesFromTopGraphs: topGraphNaming != nil) ? await graphsNamingRoots?.makingJoin(ofMockedType: instantiable.concreteInstantiable) : nil
 				if NodeRecordsObservation.sharesMockWorlds, !buildsNoWorld {
-					switch UnbuiltMockRoot.namedFromWorld(promoted, flatParameterMockDefaults: flatParameterMockDefaults, declaredTypeNames: declaredTypeNames, scansForErasedInstantiators: scansWorldsForErasedInstantiators, foreignPublicMockTypes: foreignPublicMockTypes, join: join, worldsBuiltWhole: &worldsBuiltWholeForNames, recordFacts: &moduleRecordFacts) {
+					switch UnbuiltMockRoot.namedFromWorld(promoted, flatParameterMockDefaults: flatParameterMockDefaults, foreignPublicMockTypes: foreignPublicMockTypes, worldsBuiltWhole: &worldsBuiltWholeForNames, recordFacts: &moduleRecordFacts) {
 					case let .leftUnbuilt(named):
 						treeMockRootsNamedFromWorld[instantiable.concreteInstantiable] = (instantiable: instantiable, named: named)
 						if case let .worldBuiltWhole(world) = named.namedFrom {
@@ -448,6 +461,7 @@ extension DependencyTreeGenerator {
 				}
 				treeChecksByMockedType[instantiable.concreteInstantiable] = mockRootTree.treeChecks
 				worldAnswersByMockedType[instantiable.concreteInstantiable] = mockRootTree.worldAnswers
+				capturesOfMockRoots.append((mockedType: instantiable.concreteInstantiable, captures: mockRootTree.sendableCaptures))
 			} catch let error as DependencyTreeGeneratorError {
 				mockRootErrors.append(error)
 			}
@@ -531,7 +545,7 @@ extension DependencyTreeGenerator {
 			callerModule: seams.currentModule,
 			compilesGeneratedMocks: compilesGeneratedMocks,
 		)
-		try await validateSendableBuildersCaptureNoNonSendableWrapper(inTreesRootedAt: mockRootsNeedingTree(for: .sendableCaptures))
+		try validateSendableBuildersCaptureNoNonSendableWrapper(capturing: capturesOfMockRoots.flatMap(\.captures))
 
 		// Compute the global cycle edges across all mock-reachable types. Per-tree
 		// cycle detection (`isPropertyCycle`) breaks at a different edge depending
@@ -588,8 +602,8 @@ extension DependencyTreeGenerator {
 			}
 		}
 		let sendableConfigurationTypeNamesOfUnbuiltRoots = sendableConfigurationTypeNames
-		for (instantiable, mockRoot) in mockRoots {
-			sendableConfigurationTypeNames.formUnion(treeFactsByMockedType[instantiable.concreteInstantiable]?.sendableConfigurationTypeNames(of: instantiable, tree: mockRoot) ?? [])
+		for (instantiable, _) in mockRoots {
+			sendableConfigurationTypeNames.formUnion(treeFactsByMockedType[instantiable.concreteInstantiable]?.sendableConfigurationTypeNames ?? [])
 		}
 		sendableConfigurationTypeNames = Self.sendableConfigurationTypeNames(sendableConfigurationTypeNames, closedOverConfigurationsNestedIn: typeDescriptionToScopeMap, cycleEdges: cycleEdges)
 		// Where a test compares the roots' names with those read from facts, the oracle of the module's names from facts: the
@@ -770,7 +784,7 @@ extension DependencyTreeGenerator {
 					} else {
 						nil
 					}
-					let lowering = Self.lowering(of: unbuilt, of: instantiable, names: names, nameRoot: { sharing?.namingLater?.named(ofRootLeftOutOfRows: instantiable, root: unbuilt) }, cleanWorld: { sharing?.cleanWorld(ofMockedType: instantiable.concreteInstantiable, homes: prelaidRows?.homes, handedOut: handedOut) }, ownHomeCallWorld: unbuilt.isNamed ? nil : sharing?.ownHomeCallWorld(ofMockedType: instantiable.concreteInstantiable, homes: prelaidRows?.homes), prelaidRows: prelaidRows, context: context, oracle: cleanLoweringOracle)
+					let lowering = try Self.lowering(of: unbuilt, of: instantiable, names: names, nameRoot: { sharing?.namingLater?.named(ofRootLeftOutOfRows: instantiable, root: unbuilt) }, cleanWorld: { sharing?.cleanWorld(ofMockedType: instantiable.concreteInstantiable, homes: prelaidRows?.homes, handedOut: handedOut) }, ownHomeCallWorld: unbuilt.isNamed ? nil : sharing?.ownHomeCallWorld(ofMockedType: instantiable.concreteInstantiable, homes: prelaidRows?.homes), prelaidRows: prelaidRows, context: context, oracle: cleanLoweringOracle)
 					// What the world's own declarations need imported, read here where the imports read its top graph after
 					// (`MockWorldsSharing.imports(ofCleanMockedType:calledHomeRows:homes:rowsDeclaration:ownImportsOfTopGraph:rowsVisited:)`).
 					let ownImportsOfTopGraph: MockWorldsSharing.OwnImportsOfTopGraph? = if let handedOut, let index, lowering.result != nil, sharing?.reasonWorldIsBuiltWhole(ofWorld: index) == nil {
@@ -920,7 +934,7 @@ extension DependencyTreeGenerator {
 				}
 				MockRootTreeSkipObservation.observer?(MockRootTreeSkipReport(root: instantiable.concreteInstantiable.asSource, outcome: MockRootTreeSkipReport.leftUnbuilt))
 			} else {
-				try await mockRoots.append((instantiable: instantiable, scopeGenerator: buildMockRootTree(of: promoted, receivedPropertiesCache: &receivedPropertiesCache, constructionMemo: &constructionMemo, worldAnswersFold: &worldAnswersFold).generator))
+				try await mockRoots.append((instantiable: instantiable, scopeGenerator: buildMockRootTree(of: promoted, receivedPropertiesCache: &receivedPropertiesCache, constructionMemo: &constructionMemo, worldAnswersFold: &worldAnswersFold, foldsCaptures: false).generator))
 				TreeFallbackObservation.record(.mockBuiltAfterRecordsRefused(lowering.refusal), root: instantiable.concreteInstantiable.asSource)
 				MockRootTreeSkipObservation.observer?(MockRootTreeSkipReport(root: instantiable.concreteInstantiable.asSource, outcome: MockRootTreeSkipReport.builtAfterRecordsRefused))
 			}
@@ -1094,7 +1108,7 @@ extension DependencyTreeGenerator {
 		// Where a test observes the sharing, each world is judged clean or built whole once the roots are lowered, and a
 		// clean world's records are made and compared with the world built whole.
 		if let sharingObserver, let sharing {
-			sharingObserver(MockWorldsSharedGraph.$standsInForTests.withValue(true) { sharing.report(
+			sharingObserver(try MockWorldsSharedGraph.$standsInForTests.withValue(true) { try sharing.report(
 				worldsBuiltWhole: sharing.worlds.map { builtWholeByType[$0.mockedType] },
 				lowerings: unbuiltMockRootLowerings,
 				typesBuiltWholeByLowering: typesBuiltWholeByLowering,
@@ -1213,7 +1227,7 @@ extension DependencyTreeGenerator {
 		let homeDeclarations = comparedLaidOutRoots.contains { !$0.laidOut.calledHomeRows.isEmpty } ? homeTextsByHost.sorted { $0.key < $1.key }.flatMap { homeExtensions($0.value) } : []
 		try await GenerationWork.$observer.withValue(nil) {
 			for (instantiable, promoted, laidOut) in comparedLaidOutRoots {
-				let scopeGenerator = try await buildMockRootTree(of: promoted, receivedPropertiesCache: &receivedPropertiesCache, constructionMemo: &constructionMemo, worldAnswersFold: &worldAnswersFold).generator
+				let scopeGenerator = try await buildMockRootTree(of: promoted, receivedPropertiesCache: &receivedPropertiesCache, constructionMemo: &constructionMemo, worldAnswersFold: &worldAnswersFold, foldsCaptures: false).generator
 				let walked = try await NodeRecordsObservation.$laysOutMockRoots.withValue(false) {
 					try await NodeRecordsObservation.$observer.withValue(nil) {
 						try await scopeGenerator.lowerMockRoot(context: mockContext, promotion: promotions[instantiable.concreteInstantiable])
@@ -1549,26 +1563,22 @@ extension DependencyTreeGenerator {
 		)
 	}
 
-	/// Whether `unbuilt`, a public mock's root left unbuilt from `promoted`, whose scopes asked its world for its `Sendable`
-	/// captures (`MockRootTreeChecks.asksWorldForSendableCaptures`), takes a wrapper whose instance its tree reads by value
-	/// (`ScopeGenerator.instancesReadThroughPublicMockWrapperParameters(of:receivedProperties:)`), and its world, asked again
-	/// with those wrappers, finds a capture. The tree declares such a wrapper above its root, where a `@Sendable` function
-	/// that reads its instance captures it, as the tree's own build does once it knows them
-	/// (`promoteMockRootScope`).
-	static func publicMockWorldFindsCaptureOfWrapperParameter(of unbuilt: UnbuiltMockRoot, promoted: PromotedMockRoot, flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault], worldAnswersFold: inout TypeFactsWorldAnswersFold) -> Bool {
-		guard promoted.instantiable.generateMock == .public, promoted.scopeTreeChecks.asksWorldForSendableCaptures else { return false }
+	/// The instances of the wrappers `unbuilt`, a public mock's root left unbuilt from `promoted`, takes as parameters whose
+	/// instances its tree reads by value (`ScopeGenerator.instancesReadThroughPublicMockWrapperParameters(of:receivedProperties:)`);
+	/// none for an internal mock, and for a public mock whose world no function of may capture a wrapper
+	/// (`MockRootTreeChecks.mayCaptureWrapper`).
+	static func instancesReadThroughWrapperParameters(of unbuilt: UnbuiltMockRoot, promoted: PromotedMockRoot, flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault]) -> Set<Property> {
+		guard promoted.instantiable.generateMock == .public, promoted.scopeTreeChecks.mayCaptureWrapper else { return [] }
 		let parameters = ScopeGenerator.mockRootParameters(instantiable: promoted.instantiable, mockDefaults: flatParameterMockDefaults, treeNames: unbuilt.treeNames.names, inputs: unbuilt.inputs)
-		let instances = ScopeGenerator.instancesReadThroughPublicMockWrapperParameters(of: parameters, receivedProperties: unbuilt.inputs.receivedProperties)
-		guard !instances.isEmpty else { return false }
-		return worldAnswersCountingQuestions(of: promoted, boundProperties: promoted.allReceived, instancesReadThroughWrapperParameters: instances, fold: &worldAnswersFold)?.findsSendableCapture == true
+		return ScopeGenerator.instancesReadThroughPublicMockWrapperParameters(of: parameters, receivedProperties: unbuilt.inputs.receivedProperties)
 	}
 
 	/// `worldAnswers(of:boundProperties:instancesReadThroughWrapperParameters:fold:)`, counting each question the root's
 	/// scopes leave to its world (`GenerationWork.Step.askingMockRootWorld`).
-	static func worldAnswersCountingQuestions(of promoted: PromotedMockRoot, boundProperties: Set<Property>, instancesReadThroughWrapperParameters: Set<Property>, fold: inout TypeFactsWorldAnswersFold, worldBuiltWhole: TypeFactsGraph? = nil) -> MockRootWorldAnswers? {
+	static func worldAnswersCountingQuestions(of promoted: PromotedMockRoot, boundProperties: Set<Property>, instancesReadThroughWrapperParameters: Set<Property>, fold: inout TypeFactsWorldAnswersFold, worldBuiltWhole: TypeFactsGraph? = nil, leavesSendableCaptureToTree: Bool = false, comparesWithFold: Bool = true) -> MockRootWorldAnswers? {
 		let checks = promoted.scopeTreeChecks
-		GenerationWork.record((checks.asksWorldForSendableCaptures ? 1 : 0) + (checks.asksWorldForCycleLabels ? 1 : 0), by: .askingMockRootWorld)
-		return worldAnswers(of: promoted, boundProperties: boundProperties, instancesReadThroughWrapperParameters: instancesReadThroughWrapperParameters, fold: &fold, worldBuiltWhole: worldBuiltWhole)
+		GenerationWork.record((checks.asksWorldForSendableCaptures && !leavesSendableCaptureToTree ? 1 : 0) + (checks.asksWorldForCycleLabels ? 1 : 0), by: .askingMockRootWorld)
+		return worldAnswers(of: promoted, boundProperties: boundProperties, instancesReadThroughWrapperParameters: instancesReadThroughWrapperParameters, fold: &fold, worldBuiltWhole: worldBuiltWhole, leavesSendableCaptureToTree: leavesSendableCaptureToTree, comparesWithFold: comparesWithFold)
 	}
 
 	/// The facts the fold of received properties reads of `typeDescriptionToScopeMap`'s scopes, folded once for every mock
@@ -1784,22 +1794,15 @@ extension DependencyTreeGenerator {
 	) async {
 		for (instantiable, mockRoot) in mockRoots {
 			let needingTree = treeChecksByMockedType[instantiable.concreteInstantiable]?.needingTree ?? Set(MockRootTreeCheck.allCases)
-			// The capture walk runs for every root, which the world's capture check is compared with.
-			let capturesWrapper = await !mockRoot.nonSendableWrapperCaptures(ofTreeRootedAt: instantiable).isEmpty
-			let reportsUnpassableCycleLabel = !mockRoot.unpassableCycleLabelsInTree.isEmpty
 			let worldAnswers = worldAnswersByMockedType[instantiable.concreteInstantiable]
 			let findings: [(check: MockRootTreeCheck, findsSomething: Bool)] = [
-				(.cycleLabels, reportsUnpassableCycleLabel),
 				(.fills, mockRoot.treeHoldsFillOrPlace),
-				(.sendableCaptures, capturesWrapper),
 			]
 			let findingInTreeWithoutNeed = Set(findings.filter { $0.findsSomething && !needingTree.contains($0.check) }.map(\.check))
 			observer(MockRootTreeChecksComparison(
 				root: instantiable.concreteInstantiable.asSource,
 				needingTree: needingTree,
 				findingInTreeWithoutNeed: findingInTreeWithoutNeed,
-				sendableCaptureFinding: (world: worldAnswers?.findsSendableCapture, tree: capturesWrapper),
-				cycleLabelFinding: (world: worldAnswers?.mayHoldUnpassableCycleLabel, tree: reportsUnpassableCycleLabel),
 			))
 		}
 	}
@@ -1842,7 +1845,7 @@ extension DependencyTreeGenerator {
 			for case let .instantiated(childProperty, childScope, _) in scope.propertiesToGenerate {
 				let child = childScope.instantiable.concreteInstantiable.asSource
 				// Only a type with a configuration struct is a field of the struct above it: one with a child of its own,
-				// a cycle-closing one included, or default-valued construction parameters (`sendableConfigurationTypeNames(ofMockRootOf:)`).
+				// a cycle-closing one included, or default-valued construction parameters (`TypeFactsSendableConfigurations`).
 				let hasConfigurationStruct = childScope.propertiesToGenerate.contains(where: {
 					if case .instantiated = $0 {
 						true
