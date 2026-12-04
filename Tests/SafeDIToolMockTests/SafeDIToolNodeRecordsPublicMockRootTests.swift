@@ -689,8 +689,8 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsWalksBody_whenPublicMocksPlaceIsBuiltThroughAWrapper() async throws {
-		// A place held by an `ErasedInstantiator` is built in a function its site declares, which the records do not write yet.
+	mutating func mock_laysOutPublicMockAsTheWalkWritesIt_whenPublicMocksPlaceIsBuiltThroughAWrapper() async throws {
+		// A place held by an `ErasedInstantiator` is built in a function its site declares, which the records write as the walk does.
 		let fixture = [
 			"""
 			public protocol Service {}
@@ -711,7 +711,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 		#expect(output.mockFiles == walkOutput.mockFiles)
-		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["publicMockForm false"])
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
 	}
 
 	@Test
@@ -1532,10 +1532,10 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsWalksBody_whenPublicMocksSendableFunctionBuildsChild() async throws {
+	mutating func mock_laysOutPublicMockAsTheWalkWritesIt_whenPublicMocksSendableFunctionBuildsChild() async throws {
 		// A `@Sendable` function whose node builds a child would hand the child its configuration, which is not `Sendable`;
-		// the walk reads each of the child's overrides into a local before the function, which the records of a public mock
-		// do not lay out yet, so the root keeps the walk's body.
+		// the walk reads each of the child's overrides into a local before the function, and so do the records of a public
+		// mock, as they read an actor's argument's (`NodeRecords+PublicMockActor.swift`).
 		let fixture = [
 			"""
 			@Instantiable(generateMock: .public)
@@ -1569,7 +1569,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 		#expect(output.mockFiles == walkOutput.mockFiles)
-		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["publicMockForm false"])
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
 	}
 
 	@Test
@@ -2145,6 +2145,154 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 	private var filesToDelete: [URL]
 
 	/// Runs `body` with mock roots laid out from node records, and the reports of the records it makes.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_readsChildsOverrideFromLocalBoundBeforeSendableFunction_whenPublicMockBuildsConfiguredNodeWithChildInSendableFunction() async throws {
+		// `Leaf` has a configuration of its own and is built in `leafBuilder`'s `@Sendable` function, which cannot capture a
+		// public mock's configuration: the root's body reads `reader`'s override and `Leaf`'s builder into locals before the
+		// function, as the walk writes them, and `reader` reads its local, where it once read a configuration nothing binds.
+		let fixture = [
+			"""
+			public protocol OptionalApi: Sendable {}
+
+			@Instantiable(generateMock: .public)
+			public final class Node: Instantiable, Sendable {
+			    init(leafBuilder: SendableInstantiator<Leaf>) {
+			        self.leafBuilder = leafBuilder
+			    }
+
+			    @Instantiated let leafBuilder: SendableInstantiator<Leaf>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Leaf: Instantiable, Sendable {
+			    public init(optionalApi: (any OptionalApi)?, reader: Reader) {
+			        self.optionalApi = optionalApi
+			        self.reader = reader
+			    }
+
+			    @Instantiated(onlyIfAvailable: true) let optionalApi: (any OptionalApi)?
+			    @Instantiated let reader: Reader
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Reader: Instantiable, Sendable {
+			    public init(optionalApi: (any OptionalApi)?) {
+			        self.optionalApi = optionalApi
+			    }
+
+			    @Received(onlyIfAvailable: true) let optionalApi: (any OptionalApi)?
+			}
+			""",
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.mockFiles["Node+SafeDIMock.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if DEBUG
+		extension Node {
+		    nonisolated public enum SafeDIMockScope_OptionalApiOptional {
+		        nonisolated public enum Leaf_Scope {
+		            nonisolated public struct optionalApi_Values {}
+
+		            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+		                public let optionalApi: (optionalApi_Values) -> __safeDI_Built
+
+		                public init(optionalApi: @escaping (optionalApi_Values) -> __safeDI_Built) {
+		                    self.optionalApi = optionalApi
+		                }
+
+		                public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+		                    self.init(optionalApi: { _ in __safeDI_builder() })
+		                }
+		            }
+		        }
+		    }
+
+		    nonisolated public enum SafeDISendableMockScope_OptionalApiOptional {
+		        nonisolated public struct leafBuilder_Values: Sendable {}
+
+		        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+		        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
+		            public let leafBuilder: @Sendable (leafBuilder_Values) -> SafeDIMockScope_OptionalApiOptional.Leaf_Scope.__safeDI_Builder<__safeDI_Built>
+
+		            public init(leafBuilder: @escaping @Sendable (leafBuilder_Values) -> SafeDIMockScope_OptionalApiOptional.Leaf_Scope.__safeDI_Builder<__safeDI_Built>) {
+		                self.leafBuilder = leafBuilder
+		            }
+
+		            public init(__safeDI_noScope __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) {
+		                self.init(leafBuilder: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+		            }
+		        }
+		    }
+
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            leafBuilder: __safeDI_Leaf_MockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                leafBuilder: leafBuilder
+		            )
+		        }
+
+		        public var leafBuilder: __safeDI_Leaf_MockConfiguration { __safeDI_storage.leafBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                leafBuilder: __safeDI_Leaf_MockConfiguration
+		            ) {
+		                self.leafBuilder = leafBuilder
+		            }
+
+		            let leafBuilder: __safeDI_Leaf_MockConfiguration
+		        }
+		    }
+
+		    public static func mock(
+		        optionalApiOptionalSendableBuilder: @escaping @Sendable () -> (any OptionalApi)? = { nil },
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Node {
+		        Node.__safeDI_mock(optionalApiOptionalSendableBuilder: .init(__safeDI_noScope: optionalApiOptionalSendableBuilder), safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        optionalApiOptionalSendableBuilder __safeDI_optionalApiOptionalSendableBuilder: Node.SafeDISendableMockScope_OptionalApiOptional.__safeDI_Builder<(any OptionalApi)?> = .init(__safeDI_noScope: { nil }),
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Node {
+		        let __safeDI_leafBuilder__leafBuilder_reader_safeDIBuilder = safeDIOverrides.leafBuilder.reader
+		        let __safeDI_leafBuilder__safeDIBuilder = safeDIOverrides.leafBuilder.safeDIBuilder
+		        @Sendable nonisolated func __safeDI_leafBuilder() -> Leaf {
+		            let __safeDI_optionalApiOptionalSendableBuilder_leafBuilder = __safeDI_optionalApiOptionalSendableBuilder.leafBuilder(SafeDISendableMockScope_OptionalApiOptional.leafBuilder_Values())
+		            let optionalApi: (any OptionalApi)? = __safeDI_optionalApiOptionalSendableBuilder_leafBuilder.optionalApi(SafeDIMockScope_OptionalApiOptional.Leaf_Scope.optionalApi_Values())
+		            let reader = if let safeDIBuilder = __safeDI_leafBuilder__leafBuilder_reader_safeDIBuilder { safeDIBuilder(optionalApi) } else { Reader(optionalApi: optionalApi) }
+		            return Leaf.__safeDI_init(optionalApi: optionalApi, reader: reader, safeDIBuilder: __safeDI_leafBuilder__safeDIBuilder)
+		        }
+		        let leafBuilder = SendableInstantiator<Leaf>(__safeDI_leafBuilder)
+		        return Node(leafBuilder: leafBuilder)
+		    }
+		}
+
+		extension Node {
+		    public enum __safeDI_Node_mock_CCBC5C63388C2130 {}
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["Node+SafeDIMock.swift"] ?? "")")
+		#expect(output.mockFiles == walkOutput.mockFiles)
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
 	private static func layingOutMockRoots<Output>(
 		filesToDelete: inout [URL],
 		_ body: (inout [URL]) async throws -> Output,
