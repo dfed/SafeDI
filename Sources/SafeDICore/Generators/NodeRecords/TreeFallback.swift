@@ -47,6 +47,8 @@ enum TreeFallback: Hashable, Sendable {
 	/// The plan of a public mock computed from its mock root's tree, where its world cannot name the root
 	/// (`DependencyTreeGenerator.publicMockPlan(ofOwnType:mockScopes:publicMockContext:foreignPublicMockPlans:recordFacts:)`), and why.
 	case publicMockPlanTree(PublicMockPlanTreeReason)
+	/// Census only: a tree built at `site` (`Scope.createScopeGenerator`), named or not by another case.
+	case treeBuilt(site: String)
 
 	/// The kind of fallback, which a baseline counts by.
 	var kind: String {
@@ -73,6 +75,8 @@ enum TreeFallback: Hashable, Sendable {
 			"drawn graph tree"
 		case .publicMockPlanTree:
 			"public mock plan tree"
+		case .treeBuilt:
+			"tree built"
 		}
 	}
 
@@ -100,6 +104,8 @@ enum TreeFallback: Hashable, Sendable {
 			refusal?.rawValue ?? "no refusal recorded"
 		case let .publicMockPlanTree(reason):
 			reason.description
+		case let .treeBuilt(site):
+			site
 		}
 	}
 }
