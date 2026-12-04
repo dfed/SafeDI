@@ -533,6 +533,33 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsNoReadCycleRowToModule_whenWorldWithLoopOfBuildersReachesDeclarationFirst() async throws {
+		// `First` builds two builders that read each other: `Earlier` receives `laterBuilder`, and `Later` receives
+		// `earlierBuilder` only if available. In `First`'s world they make a loop of builders, so `laterBuilder`'s node reads,
+		// with its read cycle, what `Earlier` reads (`session`). `Second` builds `laterBuilder` alone, whose subtree reads only
+		// `earlierBuilder`. The first world hands the module no row of a node on its read cycle, so the second world folds
+		// `laterBuilder` itself, and every row a later world compares agrees with the module's.
+		let types = [
+			seamFixtureType(named: "First", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let session: Session", "@Instantiated let earlierBuilder: SendableInstantiator<Earlier>", "@Instantiated let laterBuilder: SendableInstantiator<Later>"]),
+			seamFixtureType(named: "Second", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let laterBuilder: SendableInstantiator<Later>"]),
+			seamFixtureType(named: "Earlier", isFinalClass: true, declarations: ["@Received let laterBuilder: SendableInstantiator<Later>", "@Received let session: Session"]),
+			seamFixtureType(named: "Later", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let earlierBuilder: SendableInstantiator<Earlier>?"]),
+			seamFixtureType(named: "Session", isFinalClass: true, declarations: []),
+		]
+		let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsModuleReadsObservation.self)
+		_ = try await TypeFactsModuleReadsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+		}
+		continuation.finish()
+		var differingRows = [String]()
+		for await observation in stream where observation.held != observation.folded {
+			differingRows.append("\(observation.declaration) \(observation.row): held \(observation.held), folded \(observation.folded)")
+		}
+		#expect(differingRows == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_holdsSharedDeclarationsRowsInOneOrder_whenRenamingRootChangesWhichWorldIsBuiltFirst() async throws {
 		// Two roots reach `Middle` and its `Leaf`, which receives six values. One root declares the values first to last,
 		// the other last to first, so each world meets them in its own order. Renaming the second root from `Alpha` to
