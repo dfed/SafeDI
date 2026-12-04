@@ -118,6 +118,8 @@ struct TypeFactsEdge: Equatable, Sendable {
 	let child: DeclarationID
 	/// The child's position in the order its parent builds its children, after the sibling-order fixed point.
 	let buildPosition: Int32
+	/// The child's position in its parent's inline order (`TypeFactsGraph.BuildOrder.inlinePositions`).
+	let inlinePosition: Int32
 	/// The loop of builders the edge is a member of, -1 for none.
 	let loop: Int32
 	let opens: TypeFactsFunctionOpened
@@ -310,6 +312,9 @@ protocol TypeFactsWorld: TypeFactsRecordReads, NodeRecordVariantCount {
 	/// Whether a call that closes a cycle on the variant makes its function `@Sendable`, as the tree's walk finds the
 	/// closing calls (`TypeFactsGraph.closingCallSendableMarks(of:graph:edgeOpens:cycleIDs:oneFunctionGroups:)`).
 	func isMadeSendableByClosingCall(_ variant: VariantID) -> Bool
+	/// Whether the fold of closing calls met a variant again on a path that closes its cycles apart from the first path's,
+	/// so that `isMadeSendableByClosingCall(_:)` holds for the first path alone.
+	var dropsClosingOfVariantMetAgain: Bool { get }
 	func answer(_ answer: AnswerID) -> TypeFactsAnswer
 	/// The forms an answer's declaration provides, by value, interned apart from the channel that reads them. Owed with
 	/// answers interned by ID (answers are interned by text tonight).
@@ -426,6 +431,15 @@ extension TypeFactsGraph: TypeFactsWorld {
 
 	func isOnCycle(_ declaration: DeclarationID) -> Bool {
 		graph.isOnCycle(Int(declaration))
+	}
+
+	/// Whether a fill edge of the world is re-entered (`OrderedGraph.holdsReenteredFill`).
+	var holdsReenteredFill: Bool {
+		graph.holdsReenteredFill
+	}
+
+	func isReenteredFill(from declaration: DeclarationID, edgeIndex: Int) -> Bool {
+		graph.isReentered(graph.edgeOffset(of: Int(declaration)) + edgeIndex)
 	}
 
 	func firstRoute(to declaration: DeclarationID) -> [DeclarationID] {

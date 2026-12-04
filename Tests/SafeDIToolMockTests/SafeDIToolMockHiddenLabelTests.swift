@@ -3417,20 +3417,20 @@ struct SafeDIToolMockHiddenLabelTests: ~Copyable {
 		        promoted: Promoted? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_promoted() -> Promoted {
-		            func __safeDI_middle() -> Middle {
-		                let count: String? = count_String
-		                func __safeDI_child() -> Child {
-		                    let count: Bool? = count_Bool
-		                    return if let safeDIBuilder = safeDIOverrides.promoted.middle.child { safeDIBuilder(count) } else { Child(count: count) }
-		                }
-		                let child: Child = __safeDI_child()
-		                return Middle.__safeDI_init(count: count, child: child, safeDIBuilder: safeDIOverrides.promoted.middle.safeDIBuilder)
-		            }
-		            let middle: Middle = __safeDI_middle()
-		            return Promoted.__safeDI_init(middle: middle, safeDIBuilder: safeDIOverrides.promoted.safeDIBuilder)
+		        func __safeDI_middle(safeDIOverrides: __safeDI_Middle_MockConfiguration) -> Middle {
+		            let count: String? = count_String
+		            let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
+		            return Middle.__safeDI_init(count: count, child: child, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        let promoted: Promoted = if let promoted { promoted } else { __safeDI_promoted() }
+		        func __safeDI_child(safeDIOverrides: ((Bool?) -> Child)?) -> Child {
+		            let count: Bool? = count_Bool
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(count) } else { Child(count: count) }
+		        }
+		        func __safeDI_promoted(safeDIOverrides: __safeDI_Promoted_MockConfiguration) -> Promoted {
+		            let middle: Middle = __safeDI_middle(safeDIOverrides: safeDIOverrides.middle)
+		            return Promoted.__safeDI_init(middle: middle, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        let promoted: Promoted = if let promoted { promoted } else { __safeDI_promoted(safeDIOverrides: safeDIOverrides.promoted) }
 		        return Screen(promoted: promoted)
 		    }
 		}

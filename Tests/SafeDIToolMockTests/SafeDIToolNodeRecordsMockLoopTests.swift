@@ -2150,6 +2150,296 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		#expect(withLoop > 0)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_bindsEveryLoopMembersPayloadBeforeTheLoop_whenPublicMocksLoopOfBuildersHoldsPlaces() async throws {
+		// `Holder` instantiates `loopABuilder` and `loopBBuilder`, which receive each other, and each builds `gadget`, a place
+		// `Outer.mock()`'s builder builds. A member's function can call the other's, so the payloads of both are bound
+		// before the loop's first function, as a seam's tree binds them, and each function reads its own.
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				public protocol Gadget {}
+				""",
+				"""
+				@Instantiable
+				public final class Holder: Instantiable {
+				    public init(gadget: any Gadget, loopABuilder: Instantiator<LoopA>, loopBBuilder: Instantiator<LoopB>) {
+				        self.gadget = gadget
+				        self.loopABuilder = loopABuilder
+				        self.loopBBuilder = loopBBuilder
+				    }
+				    @Instantiated let gadget: any Gadget
+				    @Instantiated let loopABuilder: Instantiator<LoopA>
+				    @Instantiated let loopBBuilder: Instantiator<LoopB>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class LoopA: Instantiable {
+				    public init(gadget: any Gadget, loopBBuilder: Instantiator<LoopB>) {
+				        self.gadget = gadget
+				        self.loopBBuilder = loopBBuilder
+				    }
+				    @Instantiated let gadget: any Gadget
+				    @Received let loopBBuilder: Instantiator<LoopB>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class LoopB: Instantiable {
+				    public init(gadget: any Gadget, loopABuilder: Instantiator<LoopA>) {
+				        self.gadget = gadget
+				        self.loopABuilder = loopABuilder
+				    }
+				    @Instantiated let gadget: any Gadget
+				    @Received let loopABuilder: Instantiator<LoopA>
+				}
+				""",
+				"""
+				@Instantiable(generateMock: .public)
+				public final class Outer: Instantiable {
+				    public init(tag: Tag, holder: Holder) {
+				        self.tag = tag
+				        self.holder = holder
+				    }
+				    @Instantiated let tag: Tag
+				    @Instantiated let holder: Holder
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Tag: Instantiable {
+				    public init() {}
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.generatedFiles == [
+			"Outer+SafeDIMock.swift": generatedFileHeader + """
+			#if DEBUG
+			extension Outer {
+			    nonisolated public enum SafeDIMockScope_Gadget {
+			        nonisolated public struct holder_Values {
+			            public let tag: Tag
+			        }
+
+			        nonisolated public enum Holder_Scope {
+			            nonisolated public struct gadget_Values {}
+
+			            nonisolated public struct loopABuilder_Values {
+			                public let gadget: any Gadget
+			            }
+
+			            nonisolated public struct loopBBuilder_Values {
+			                public let gadget: any Gadget
+			            }
+
+			            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+			                public let gadget: (gadget_Values) -> __safeDI_Built
+			                public let loopABuilder: (loopABuilder_Values) -> SafeDIMockScope_Gadget.LoopA_Scope.__safeDI_Builder<__safeDI_Built>
+			                public let loopBBuilder: (loopBBuilder_Values) -> SafeDIMockScope_Gadget.LoopB_Scope.__safeDI_Builder<__safeDI_Built>
+
+			                public init(gadget: @escaping (gadget_Values) -> __safeDI_Built, loopABuilder: @escaping (loopABuilder_Values) -> SafeDIMockScope_Gadget.LoopA_Scope.__safeDI_Builder<__safeDI_Built>, loopBBuilder: @escaping (loopBBuilder_Values) -> SafeDIMockScope_Gadget.LoopB_Scope.__safeDI_Builder<__safeDI_Built>) {
+			                    self.gadget = gadget
+			                    self.loopABuilder = loopABuilder
+			                    self.loopBBuilder = loopBBuilder
+			                }
+
+			                public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+			                    self.init(gadget: { _ in __safeDI_builder() }, loopABuilder: { _ in .init(__safeDI_noScope: __safeDI_builder) }, loopBBuilder: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+			                }
+			            }
+			        }
+
+			        nonisolated public enum LoopA_Scope {
+			            nonisolated public struct gadget_Values {
+			                public let loopBBuilder: Instantiator<LoopB>
+			            }
+
+			            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+			                public let gadget: (gadget_Values) -> __safeDI_Built
+
+			                public init(gadget: @escaping (gadget_Values) -> __safeDI_Built) {
+			                    self.gadget = gadget
+			                }
+
+			                public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+			                    self.init(gadget: { _ in __safeDI_builder() })
+			                }
+			            }
+			        }
+
+			        nonisolated public enum LoopB_Scope {
+			            nonisolated public struct gadget_Values {
+			                public let loopABuilder: Instantiator<LoopA>
+			            }
+
+			            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+			                public let gadget: (gadget_Values) -> __safeDI_Built
+
+			                public init(gadget: @escaping (gadget_Values) -> __safeDI_Built) {
+			                    self.gadget = gadget
+			                }
+
+			                public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+			                    self.init(gadget: { _ in __safeDI_builder() })
+			                }
+			            }
+			        }
+
+			        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+			            public let holder: (holder_Values) -> SafeDIMockScope_Gadget.Holder_Scope.__safeDI_Builder<__safeDI_Built>
+
+			            public init(holder: @escaping (holder_Values) -> SafeDIMockScope_Gadget.Holder_Scope.__safeDI_Builder<__safeDI_Built>) {
+			                self.holder = holder
+			            }
+
+			            public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+			                self.init(holder: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+			            }
+			        }
+			    }
+
+			    /// Overrides for the mock dependency tree.
+			    nonisolated public struct SafeDIOverrides {
+			        public init(
+			            tag: (() -> Tag)? = nil,
+			            holder: __safeDI_Holder_MockConfiguration = .init()
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                tag: tag,
+			                holder: holder
+			            )
+			        }
+
+			        public var tag: (() -> Tag)? { __safeDI_storage.tag }
+			        public var holder: __safeDI_Holder_MockConfiguration { __safeDI_storage.holder }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                tag: (() -> Tag)?,
+			                holder: __safeDI_Holder_MockConfiguration
+			            ) {
+			                self.tag = tag
+			                self.holder = holder
+			            }
+
+			            let tag: (() -> Tag)?
+			            let holder: __safeDI_Holder_MockConfiguration
+			        }
+			    }
+
+			    public static func mock(
+			        gadgetBuilder: @escaping () -> any Gadget,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Outer {
+			        Outer.__safeDI_mock(gadgetBuilder: .init(__safeDI_noScope: gadgetBuilder), safeDIOverrides: safeDIOverrides)
+			    }
+
+			    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+			    public static func __safeDI_mock(
+			        gadgetBuilder __safeDI_gadgetBuilder: Outer.SafeDIMockScope_Gadget.__safeDI_Builder<any Gadget>,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Outer {
+			        let tag = if let safeDIBuilder = safeDIOverrides.tag { safeDIBuilder() } else { Tag() }
+			        let __safeDI_gadgetBuilder_holder = __safeDI_gadgetBuilder.holder(SafeDIMockScope_Gadget.holder_Values(tag: tag))
+			        func __safeDI_loopABuilder(__safeDI_gadgetBuilder_loopBBuilder: SafeDIMockScope_Gadget.LoopB_Scope.__safeDI_Builder<any Gadget>, __safeDI_gadgetBuilder_loopABuilder: SafeDIMockScope_Gadget.LoopA_Scope.__safeDI_Builder<any Gadget>, safeDIOverrides: ((any Gadget, Instantiator<LoopB>) -> LoopA)?, __safeDI_Holder_loopConfiguration: __safeDI_Holder_MockConfiguration) -> LoopA {
+			            let loopBBuilder = Instantiator<LoopB> {
+			                __safeDI_loopBBuilder(__safeDI_gadgetBuilder_loopBBuilder: __safeDI_gadgetBuilder_loopBBuilder, __safeDI_gadgetBuilder_loopABuilder: __safeDI_gadgetBuilder_loopABuilder, safeDIOverrides: __safeDI_Holder_loopConfiguration.loopBBuilder, __safeDI_Holder_loopConfiguration: __safeDI_Holder_loopConfiguration)
+			            }
+			            let gadget: any Gadget = __safeDI_gadgetBuilder_loopABuilder.gadget(SafeDIMockScope_Gadget.LoopA_Scope.gadget_Values(loopBBuilder: loopBBuilder))
+			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(gadget, loopBBuilder) } else { LoopA(gadget: gadget, loopBBuilder: loopBBuilder) }
+			        }
+			        func __safeDI_loopBBuilder(__safeDI_gadgetBuilder_loopBBuilder: SafeDIMockScope_Gadget.LoopB_Scope.__safeDI_Builder<any Gadget>, __safeDI_gadgetBuilder_loopABuilder: SafeDIMockScope_Gadget.LoopA_Scope.__safeDI_Builder<any Gadget>, safeDIOverrides: ((any Gadget, Instantiator<LoopA>) -> LoopB)?, __safeDI_Holder_loopConfiguration: __safeDI_Holder_MockConfiguration) -> LoopB {
+			            let loopABuilder = Instantiator<LoopA> {
+			                __safeDI_loopABuilder(__safeDI_gadgetBuilder_loopBBuilder: __safeDI_gadgetBuilder_loopBBuilder, __safeDI_gadgetBuilder_loopABuilder: __safeDI_gadgetBuilder_loopABuilder, safeDIOverrides: __safeDI_Holder_loopConfiguration.loopABuilder, __safeDI_Holder_loopConfiguration: __safeDI_Holder_loopConfiguration)
+			            }
+			            let gadget: any Gadget = __safeDI_gadgetBuilder_loopBBuilder.gadget(SafeDIMockScope_Gadget.LoopB_Scope.gadget_Values(loopABuilder: loopABuilder))
+			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(gadget, loopABuilder) } else { LoopB(gadget: gadget, loopABuilder: loopABuilder) }
+			        }
+			        func __safeDI_holder(safeDIOverrides: __safeDI_Holder_MockConfiguration) -> Holder {
+			            let gadget: any Gadget = __safeDI_gadgetBuilder_holder.gadget(SafeDIMockScope_Gadget.Holder_Scope.gadget_Values())
+			            let __safeDI_gadgetBuilder_loopABuilder = __safeDI_gadgetBuilder_holder.loopABuilder(SafeDIMockScope_Gadget.Holder_Scope.loopABuilder_Values(gadget: gadget))
+			            let __safeDI_gadgetBuilder_loopBBuilder = __safeDI_gadgetBuilder_holder.loopBBuilder(SafeDIMockScope_Gadget.Holder_Scope.loopBBuilder_Values(gadget: gadget))
+			            let loopABuilder = Instantiator<LoopA> {
+			                __safeDI_loopABuilder(__safeDI_gadgetBuilder_loopBBuilder: __safeDI_gadgetBuilder_loopBBuilder, __safeDI_gadgetBuilder_loopABuilder: __safeDI_gadgetBuilder_loopABuilder, safeDIOverrides: safeDIOverrides.loopABuilder, __safeDI_Holder_loopConfiguration: safeDIOverrides)
+			            }
+			            let loopBBuilder = Instantiator<LoopB> {
+			                __safeDI_loopBBuilder(__safeDI_gadgetBuilder_loopBBuilder: __safeDI_gadgetBuilder_loopBBuilder, __safeDI_gadgetBuilder_loopABuilder: __safeDI_gadgetBuilder_loopABuilder, safeDIOverrides: safeDIOverrides.loopBBuilder, __safeDI_Holder_loopConfiguration: safeDIOverrides)
+			            }
+			            return Holder.__safeDI_init(gadget: gadget, loopABuilder: loopABuilder, loopBBuilder: loopBBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+			        }
+			        let holder: Holder = __safeDI_holder(safeDIOverrides: safeDIOverrides.holder)
+			        return Outer(tag: tag, holder: holder)
+			    }
+			}
+
+			extension Outer {
+			    public enum __safeDI_Outer_mock_CE773D33CEC7DAD6 {}
+			}
+			#endif
+			""",
+			"SafeDIMockConfiguration.swift": generatedFileHeader + """
+			#if DEBUG
+			/// Configuration for how `Holder` is constructed within the public mock trees of this module.
+			nonisolated public struct __safeDI_Holder_MockConfiguration {
+			    public init(
+			        loopABuilder: ((any Gadget, Instantiator<LoopB>) -> LoopA)? = nil,
+			        loopBBuilder: ((any Gadget, Instantiator<LoopA>) -> LoopB)? = nil,
+			        _ safeDIBuilder: ((any Gadget, Instantiator<LoopA>, Instantiator<LoopB>) -> Holder)? = nil
+			    ) {
+			        __safeDI_storage = __safeDI_Storage(
+			            loopABuilder: loopABuilder,
+			            loopBBuilder: loopBBuilder,
+			            safeDIBuilder: safeDIBuilder
+			        )
+			    }
+
+			    public var loopABuilder: ((any Gadget, Instantiator<LoopB>) -> LoopA)? { __safeDI_storage.loopABuilder }
+			    public var loopBBuilder: ((any Gadget, Instantiator<LoopA>) -> LoopB)? { __safeDI_storage.loopBBuilder }
+			    /// Overrides how `Holder` is constructed. Parameters match the type’s initializer or custom mock method.
+			    public var safeDIBuilder: ((any Gadget, Instantiator<LoopA>, Instantiator<LoopB>) -> Holder)? { __safeDI_storage.safeDIBuilder }
+
+			    private let __safeDI_storage: __safeDI_Storage
+
+			    private final class __safeDI_Storage {
+			        init(
+			            loopABuilder: ((any Gadget, Instantiator<LoopB>) -> LoopA)?,
+			            loopBBuilder: ((any Gadget, Instantiator<LoopA>) -> LoopB)?,
+			            safeDIBuilder: ((any Gadget, Instantiator<LoopA>, Instantiator<LoopB>) -> Holder)?
+			        ) {
+			            self.loopABuilder = loopABuilder
+			            self.loopBBuilder = loopBBuilder
+			            self.safeDIBuilder = safeDIBuilder
+			        }
+
+			        let loopABuilder: ((any Gadget, Instantiator<LoopB>) -> LoopA)?
+			        let loopBBuilder: ((any Gadget, Instantiator<LoopA>) -> LoopB)?
+			        let safeDIBuilder: ((any Gadget, Instantiator<LoopA>, Instantiator<LoopB>) -> Holder)?
+			    }
+			}
+
+			extension Holder {
+			    static func __safeDI_init(gadget: any Gadget, loopABuilder: Instantiator<LoopA>, loopBBuilder: Instantiator<LoopB>, safeDIBuilder: ((any Gadget, Instantiator<LoopA>, Instantiator<LoopB>) -> Holder)?) -> Holder {
+			        if let safeDIBuilder { safeDIBuilder(gadget, loopABuilder, loopBBuilder) } else { Holder(gadget: gadget, loopABuilder: loopABuilder, loopBBuilder: loopBBuilder) }
+			    }
+			}
+			#endif
+
+			""",
+		])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

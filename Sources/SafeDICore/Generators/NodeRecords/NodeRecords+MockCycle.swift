@@ -173,6 +173,14 @@ extension NodeRecords {
 	/// entered: the member of its one argument that holds it.
 	static let mockEnteredConfiguration = ValuePath.member(ReservedName.mockEnteredConfigurationMemberName, of: .passedArgument(ReservedName.mockEnteredPlacesParameterName))
 
+	/// The local of the extraction of a public mock's `@Sendable` function (`publicMockActorExtractionStart(of:in:)`) that
+	/// holds the override closure of `declaration`, a node with another parent that `parent`, a node of the extraction,
+	/// builds again in the function; `nil` for any other node, and for a node its configuration overrides.
+	static func publicMockOverrideLocalOfNodeBuiltAgain(_ declaration: DeclarationID, builtBy parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> PlaceRead? {
+		guard world.mockRootNames.publicMock != nil, !world.hasExactlyOneParent(declaration), parent != world.rootDeclaration, publicMockActorExtractionStart(of: declaration, in: world) == nil, !isOverriddenByConfiguration(declaration, in: world), let start = publicMockActorExtractionStart(of: parent, in: world), let labels = labelsBeneathExtractionStart(start, to: declaration, builtBy: parent, in: world) else { return nil }
+		return publicMockActorLocals(of: declaration, startedBy: start, labelsBeneathStart: labels, in: world)?.builder.local
+	}
+
 	/// `place`, the place of `declaration` whose record is `record`, as the body of `parent`'s place holds it. One place
 	/// stands for a node in every body that builds it, its record resolved for its first parent's body
 	/// (`.handedToChildrenByPlacingBody`), and a function that takes the places entered is handed by each parent a
@@ -193,6 +201,23 @@ extension NodeRecords {
 			guard let slots, case let .alias(alias) = record, alias.call != nil, overrides != mockOverridesOfChildren(of: world.parents(of: declaration).first?.parent ?? world.rootDeclaration, in: world, slots: slots) else { return place }
 			return aliasPlace(of: alias.resolvingHandedToChildrenByPlacingBody(to: overrides))
 		}
+		// A node with another parent that a public mock's `@Sendable` function builds again, beneath the start of the
+		// function's extraction, is written again there, reading its override from a local of that extraction named along
+		// the path from the start, as the walk's copy inside the function reads it: the function cannot read the
+		// configuration its first parent's body hands it, which is not `Sendable`.
+		// A configured node each parent builds in an extraction of its own is handed, by each, that extraction's locals.
+		if let locals = publicMockExtractionLocals(handedBy: parent, to: declaration, in: world) {
+			var built = unresolved.resolvingHandedToChildrenByPlacingBody(to: overrides)
+			built.passedArguments = zip(built.passedArguments, [locals.builder] + locals.fields).map { argument, local in
+				PassedArgument(parameterName: argument.parameterName, type: argument.type, value: .read(local.local), staysOutsideSendableFunctions: false)
+			}
+			return .place(PlacePlan(code: .empty, record: .built(built)))
+		}
+		if let local = publicMockOverrideLocalOfNodeBuiltAgain(declaration, builtBy: parent, in: world) {
+			let label = world.property(of: declaration)?.label
+			let built = unresolved.resolvingHandedToChildrenByPlacingBody(readingMember: { $0 == label ? .read(local) : nil }, otherwise: overrides)
+			return .place(PlacePlan(code: .empty, record: .built(built)))
+		}
 		var built = unresolved.resolvingHandedToChildrenByPlacingBody(to: overrides)
 		let firstParent = world.parents(of: declaration).first?.parent ?? world.rootDeclaration
 		// In a world with no cycle, only a child of a `@Sendable` function with another parent
@@ -210,11 +235,12 @@ extension NodeRecords {
 				return .place(PlacePlan(code: .empty, record: .built(built)))
 			}
 			return .sequence([.place(PlacePlan(code: .empty, record: .built(binding))), .place(PlacePlan(code: .empty, record: .built(built)))])
-		} else if world.mockRootNames.publicMock != nil, parent != world.rootDeclaration, !slots.hasConfigurationByDeclaration[Int(parent)], !built.target.isPublicMockCall, !isOverriddenByConfiguration(declaration, in: world) {
-			// A public mock's module-level configuration of a type holds no override of a node a closure overrides beneath a
-			// place that has no configuration: the walk builds the node with no override there. Where the node's one function
-			// is also called by a body that has a configuration, the function keeps reading the override it takes, and this
-			// body hands it `nil`, which builds the node as the walk does here.
+		} else if parent != world.rootDeclaration, !slots.hasConfigurationByDeclaration[Int(parent)], !built.target.isPublicMockCall, !isOverriddenByConfiguration(declaration, in: world) {
+			// A node a closure overrides, built beneath a place that has no configuration, is built with no override there, as
+			// the walk builds it. A public mock's module-level configuration of a type holds no such override, and in any mock
+			// the edge the configurations leave out (chosen by the types' names) can leave one parent of a shared node without
+			// a configuration while another parent has one. Where the node's one function is also called by a body that has a
+			// configuration, the function keeps reading the override it takes, and this body hands it `nil`.
 			if built.hasFunction, world.parents(of: declaration).contains(where: { $0.parent == world.rootDeclaration || slots.hasConfigurationByDeclaration[Int($0.parent)] }) {
 				built.passedArguments = built.passedArguments.map { argument in
 					argument.parameterName == ReservedName.mockOverridesParameterName
@@ -293,7 +319,7 @@ extension NodeRecords {
 	/// function built beneath one that takes the places is then handed a field of a configuration handed with them
 	/// (`mockOverridesStayOutsideSendableFunctions(of:in:)`). That field is of the `Sendable` form too: a type whose
 	/// configuration takes that form is built inside a `@Sendable` function somewhere in a mock's tree, and so is every
-	/// type it configures beneath it there (`ScopeGenerator.sendableConfigurationTypeNames(ofMockRootOf:)`), so only the
+	/// type it configures beneath it there (`TypeFactsSendableConfigurations`), so only the
 	/// types handed the places are listed.
 	///
 	/// Where only some groups of the functions that take the places build a value an actor is sent, only those groups take

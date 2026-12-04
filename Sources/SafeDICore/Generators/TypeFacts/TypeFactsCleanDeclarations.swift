@@ -25,12 +25,13 @@
 /// - the world's root, which binds what it declares at the root (`TypeFactsRecordFacts.declaredAtRoot`), and which a
 ///   seam expands in its own world alone;
 /// - a fill and a call's edge to one, whose fields come from the caller;
-/// - a member of a loop of builders that its parent's loop makes again;
+/// - a member of a loop of builders that makes other members again, whose fold reads what they read, and its parent's
+///   edge to it;
 /// - a frontier of a top graph, which reads the rows it is seeded with;
 /// - and every declaration whose subtree reaches one of those. A cycle is clean or not as a whole.
 enum TypeFactsCleanDeclarations {
-	/// Whether each node of `graph` is clean, by position. `isEdgeWorldBound` holds for a fill edge and for an edge that
-	/// makes a member again; `isNodeWorldBound` for the root and a frontier.
+	/// Whether each node of `graph` is clean, by position. `isEdgeWorldBound` holds for a fill edge and for an edge to a
+	/// member that makes others again; `isNodeWorldBound` for the root, a frontier and such a member.
 	static func clean(
 		in graph: OrderedGraph<TypeFactsDeclaration>,
 		isNodeWorldBound: (_ node: Int) -> Bool,

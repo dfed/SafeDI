@@ -248,6 +248,7 @@ struct TypeFactsGraph: Sendable {
 		let frontierRequiredSetsBeneath: [[MockWorldsPinColumns.RequiredSet]]
 		var parentsAcrossSharedGraph: [MockWorldsSharedGraph.ParentsAcrossSharedGraph?] = .init()
 		var overridesLocalParentChainAnswers = [Bool]()
+		var takenNodeNames: Set<String>?
 		var variants: TypeFactsVariants
 		var oneFunctionGroups: [[Int]]
 		var variantBuildsInSendableFunction: [Bool]
@@ -389,7 +390,7 @@ struct TypeFactsGraph: Sendable {
 			let bindingOffsets = worldBindings.bindingOffsets
 			let bindingsBefore = worldBindings.bindingsBefore
 
-			let edgeColumns = TypeFactsGraph.edgeColumns(of: graph, fillHoles: fillHoles, edgeIsFill: edgeIsFill, positions: buildOrder.positions, loops: buildOrder.loops, carrierEdges: buildOrder.carrierEdges, bindingOffsets: bindingOffsets, bindingsBefore: bindingsBefore)
+			let edgeColumns = TypeFactsGraph.edgeColumns(of: graph, fillHoles: fillHoles, edgeIsFill: edgeIsFill, positions: buildOrder.positions, inlinePositions: buildOrder.inlinePositions, loops: buildOrder.loops, carrierEdges: buildOrder.carrierEdges, bindingOffsets: bindingOffsets, bindingsBefore: bindingsBefore)
 			let cycleIDs = edgeColumns.cycleIDs
 			let twins = edgeColumns.twins
 			let edgeFacts = edgeColumns.edgeFacts
@@ -413,9 +414,14 @@ struct TypeFactsGraph: Sendable {
 			let propertyFacts = ids.propertyFacts(comparesForms: comparesForms)
 
 			// A world folds its declarations once per world; the module folds a clean one once (`TypeFactsModuleReads`). A root,
-			// whose key builds no property, binds what it declares at the root.
+			// whose key builds no property, binds what it declares at the root. A member of a loop of builders makes again the
+			// members its edge from its parent lists (`madeAgainByEdge`), so its fold reads what they read in this world alone.
+			var makesMembersAgain = [Bool](repeating: false, count: nodes.count)
+			for edge in 0..<buildOrder.madeAgainByEdge.count where !buildOrder.madeAgainByEdge[edge].isEmpty {
+				makesMembersAgain[Int(graph.edgeTargets[edge])] = true
+			}
 			func isNodeWorldBound(_ node: Int) -> Bool {
-				(nodes[node].key.property < 0 && nodes[node].key.leaf == .none) || frontiers[node] != nil
+				(nodes[node].key.property < 0 && nodes[node].key.leaf == .none) || frontiers[node] != nil || makesMembersAgain[node]
 			}
 			func isEdgeWorldBound(_ edge: Int) -> Bool {
 				edgeIsFill[edge] || !buildOrder.madeAgainByEdge[edge].isEmpty
@@ -442,8 +448,8 @@ struct TypeFactsGraph: Sendable {
 				holesArePlaces: holesArePlaces,
 				ids: &ids,
 			)
-			edgeFlags = edgeFacts.map { TypeFactsEdgeFlags(loop: $0.loop, isFill: $0.isFill, bindingsBefore: $0.bindingsBefore, isCallEdge: $0.isCallEdge, isCarrier: $0.isCarrier) }
-			let served = TypeFactsGraph.servedReadRows(of: graph, isCleanNode: isCleanNode, hasLoop: buildOrder.hasLoop, forMockGeneration: forMockGeneration, ids: ids)
+			edgeFlags = edgeFacts.map { TypeFactsEdgeFlags(loop: $0.loop, isFill: $0.isFill, bindingsBefore: $0.bindingsBefore, isCallEdge: $0.isCallEdge, isCarrier: $0.isCarrier, inlinePosition: $0.inlinePosition) }
+			let served = TypeFactsGraph.servedReadRows(of: graph, isCleanNode: isCleanNode, moduleDeclarationIDs: moduleDeclarationIDs, hasLoop: buildOrder.hasLoop, forMockGeneration: forMockGeneration, ids: ids)
 			let readColumns = TypeFactsGraph.readColumns(of: walk, forMockGeneration: forMockGeneration, bindings: bindings, bindingOffsets: bindingOffsets, fills: fills, fillFields: fillFields, hasLoop: buildOrder.hasLoop, madeAgainByEdge: buildOrder.madeAgainByEdge, served: served, ids: &ids, recordFacts: &recordFactsByRecord)
 			// Every read of the world has its ID once its read columns are made: the world keeps the reads as published.
 			let readTable = ids.publishedReads()
@@ -785,6 +791,15 @@ struct TypeFactsGraph: Sendable {
 	var overridesLocalParentChainAnswers: [Bool] {
 		get { storage.fields.overridesLocalParentChainAnswers }
 		set { changeFields { $0.overridesLocalParentChainAnswers = newValue } }
+	}
+
+	/// The labels and builder functions of every node but the root (`NodeRecords.takenNames(in:)`), which a local the
+	/// records name is kept apart from (`NodeRecords.freshName(_:apartFrom:)`), found once ahead of a walk where a node
+	/// reads its override into a local (`answerOverridesLocalParentChains()`); `nil` until then, or for a world that
+	/// takes rows, which finds them where asked.
+	var takenNodeNames: Set<String>? {
+		get { storage.fields.takenNodeNames }
+		set { changeFields { $0.takenNodeNames = newValue } }
 	}
 
 	/// The variants of the world's bodies, answered by what each node binds at its edges (`answers(of:reads:…)`).
@@ -2599,6 +2614,14 @@ struct TypeFactsGraph: Sendable {
 			owed[Int(declaration)].insert(.fillBeingBuilt)
 			pending.append(Int(declaration))
 		}
+		// A fill a call inside an enclosing call's fill re-enters (`OrderedGraph.isReenteredFill`) is being built there, as a
+		// fill on a cycle is.
+		for source in graph.nodes.indices where graph.holdsReenteredFill {
+			for edge in graph.edgeIndices(from: source) where graph.isReentered(edge) && !owed[Int(graph.edgeTargets[edge])].contains(.fillBeingBuilt) {
+				owed[Int(graph.edgeTargets[edge])].insert(.fillBeingBuilt)
+				pending.append(Int(graph.edgeTargets[edge]))
+			}
+		}
 		while let current = pending.popLast() {
 			visits += 1
 			for target in graph.edges(from: current) where !owed[Int(target)].contains(.fillBeingBuilt) {
@@ -3066,42 +3089,19 @@ struct TypeFactsGraph: Sendable {
 	/// The edges whose children start after their siblings that hold no place (`ScopeGenerator.startsAsCarrier(_:)`), as
 	/// `SeamDeclarationGraph` finds them: an edge whose target dominates its source closes a cycle on every build and is
 	/// removed; a fill is entered where its tree reaches a hole, unless a call above every route to it takes the same fill
-	/// beneath one of its fills, which is entered again there, never built (`SeamPlacesDrafts.routeFold(of:)`); and a child
+	/// beneath one of its fills, which is entered again there, never built (`OrderedGraph.isReenteredFill`); and a child
 	/// holds a place where the edge for its property
 	/// out of any declaration of its parent's type is left and reaches a hole along what is left. A fact of the parent's
 	/// type, so every declaration of it starts its children in one order.
 	static func carrierEdges(of graph: OrderedGraph<TypeFactsDeclaration>, edgeIsFill: [Bool], builtTypes: [Int32], nodeProperties: [Int32]) -> Set<Int> {
 		let nodes = graph.nodes
-		// The fills a call above every route to each node takes beneath one of its fills (`nil` before a route arrives).
-		var fillsTakenAbove = [Set<Int32>?](repeating: nil, count: nodes.count)
-		fillsTakenAbove[0] = []
-		var nodesToFold = [0]
-		while let source = nodesToFold.popLast() {
-			let above = fillsTakenAbove[source] ?? []
-			var beneathFills = above
-			for edge in graph.edgeIndices(from: source) where edgeIsFill[edge] {
-				beneathFills.insert(graph.edgeTargets[edge])
-			}
-			for edge in graph.edgeIndices(from: source) where !edgeIsFill[edge] || !above.contains(graph.edgeTargets[edge]) {
-				let target = Int(graph.edgeTargets[edge])
-				let arriving = edgeIsFill[edge] ? beneathFills : above
-				let met = fillsTakenAbove[target].map { $0.intersection(arriving) } ?? arriving
-				guard met != fillsTakenAbove[target] else { continue }
-				fillsTakenAbove[target] = met
-				nodesToFold.append(target)
-			}
-		}
-		var isReentered = [Bool](repeating: false, count: graph.edgeCount)
-		for source in nodes.indices {
-			for edge in graph.edgeIndices(from: source) where edgeIsFill[edge] {
-				isReentered[edge] = fillsTakenAbove[source]?.contains(graph.edgeTargets[edge]) == true
-			}
-		}
+		// A fill a call above every route to it takes beneath one of its fills, marked once by the graph.
+		let isReentered = graph.isReentered
 		// The nodes that reach a hole along every edge but a re-entered fill: a fill whose tree reaches none is left out, as
 		// the generator's graph skips a fill whose tree holds no site.
 		var predecessors = [[Int]](repeating: [], count: nodes.count)
 		for source in nodes.indices {
-			for edge in graph.edgeIndices(from: source) where !isReentered[edge] {
+			for edge in graph.edgeIndices(from: source) where !isReentered(edge) {
 				predecessors[Int(graph.edgeTargets[edge])].append(source)
 			}
 		}
@@ -3118,7 +3118,7 @@ struct TypeFactsGraph: Sendable {
 		}
 		let reachesHole = reachingHoles(along: predecessors)
 		func isInGraph(_ edge: Int) -> Bool {
-			!edgeIsFill[edge] || (reachesHole[Int(graph.edgeTargets[edge])] && !isReentered[edge])
+			!edgeIsFill[edge] || (reachesHole[Int(graph.edgeTargets[edge])] && !isReentered(edge))
 		}
 		let dominators = immediateDominators(of: graph, followsEdge: isInGraph)
 		func dominates(_ dominator: Int, _ node: Int) -> Bool {
@@ -3651,11 +3651,8 @@ struct FillsOfCall {
 	init(scope: ConstructionScope, fillEdges: [(edge: Int32, hole: SeamSignature.Hole)], dispatchers: [ScopeGenerator.FillDispatcher]) {
 		self.scope = scope
 		self.fillEdges = fillEdges
-		self.dispatchers = dispatchers
 		isPublicMockCall = scope.publicMockCall != nil
-		calledBuilders = scope.calledBuilders
-		caseFieldsByCaseKey = scope.caseFieldsByCaseKey
-		labelsSomeInnerRouteLacksBySite = scope.labelsSomeInnerRouteLacksBySite
+		inputs = FillStructBindingInputs(of: scope, dispatchers: dispatchers)
 	}
 
 	/// For a call of another module's public mock, what each fill edge's fill binds from its site's scope struct, by the
@@ -3670,8 +3667,35 @@ struct FillsOfCall {
 	}
 
 	/// What each fill edge's fill binds from its site's scope struct, and the memo it takes of each label some route hands
-	/// it one of, by the edge's position: `receivedByFillTarget` gives what the subtree of an edge's target reads from above
-	/// it, along the edges that are no fills; the call's dispatchers are those the walk's store made for its record.
+	/// it one of, by the edge's position (`FillStructBindingInputs.structBindings(ofFills:receivedByFillTarget:)`).
+	func structBindings(receivedByFillTarget: (_ edge: Int32) -> Set<Property>) -> (bindingsByEdge: [Int32: ScopeGenerator.FillStructBindings], handedMemoByLabelByEdge: [Int32: [String: ScopeGenerator.FillDispatcher.HandedMemo]]) {
+		inputs.structBindings(ofFills: fillEdges, receivedByFillTarget: receivedByFillTarget)
+	}
+
+	/// The call, whose record's facts hold what a public mock call's fills bind.
+	let scope: ConstructionScope
+	private let fillEdges: [(edge: Int32, hole: SeamSignature.Hole)]
+	let isPublicMockCall: Bool
+	private let inputs: FillStructBindingInputs
+}
+
+/// What a call's record alone decides of what each of its fills binds from its site's scope struct. The rest depends on what
+/// each fill's target reads from above it, which only a world holds, so a fill row (`SeamFillRow`) keeps this, and a world
+/// asks it with its targets' reads (`structBindings(ofFills:receivedByFillTarget:)`). Holds the call's dispatchers and the
+/// record's case fields and inner routes, as long as its holder lives.
+struct FillStructBindingInputs: Sendable {
+	/// `dispatchers` are the call's (`TypeFactsFillSendability.callDispatchers(of:)`).
+	init(of scope: ConstructionScope, dispatchers: [ScopeGenerator.FillDispatcher]) {
+		self.dispatchers = dispatchers
+		calledBuilders = scope.calledBuilders
+		caseFieldsByCaseKey = scope.caseFieldsByCaseKey
+		labelsSomeInnerRouteLacksBySite = scope.labelsSomeInnerRouteLacksBySite
+	}
+
+	/// What each of `fillEdges`' fills binds from its site's scope struct, and the memo it takes of each label some route
+	/// hands it one of, by the edge's position (a fill row's index, where a fold reads the call's rows): `receivedByFillTarget`
+	/// gives what the subtree of an edge's target reads from above it, along the edges that are no fills, which only a world
+	/// holds.
 	///
 	/// Where some route hands a fill a memo, the fill binds the memo's forms of its label in place of the place's field
 	/// (`ScopeGenerator.FillDispatcher.memosHanded(toFills:ofPublicMockCall:labelsReadOnlyAsPlaceField:readingSendableWrapper:among:)`,
@@ -3689,8 +3713,8 @@ struct FillsOfCall {
 	/// fill edge's received row is read once.
 	///
 	/// A call of another module's public mock hands its fills no memo, so each fill binds what its place's fields give it,
-	/// which the call's record decides alone (`publicMockCallBindingIDsByEdge()`): this is asked only of a seam's call.
-	func structBindings(receivedByFillTarget: (_ edge: Int32) -> Set<Property>) -> (bindingsByEdge: [Int32: ScopeGenerator.FillStructBindings], handedMemoByLabelByEdge: [Int32: [String: ScopeGenerator.FillDispatcher.HandedMemo]]) {
+	/// which the call's record decides alone (`FillsOfCall.publicMockCallBindingIDsByEdge()`): this is asked only of a seam's call.
+	func structBindings(ofFills fillEdges: [(edge: Int32, hole: SeamSignature.Hole)], receivedByFillTarget: (_ edge: Int32) -> Set<Property>) -> (bindingsByEdge: [Int32: ScopeGenerator.FillStructBindings], handedMemoByLabelByEdge: [Int32: [String: ScopeGenerator.FillDispatcher.HandedMemo]]) {
 		var handedMemosByKey = [String: ScopeGenerator.FillDispatcher.HandedMemos]()
 		var emittedFills = [(fill: ScopeGenerator.FillDispatcher.EmittedFill, edge: Int32, placeFields: [SeamSignature.Hole.Field])]()
 		// The labels the one fill of each case nested by type reads of the caller's scope on a route no level of which
@@ -3768,10 +3792,6 @@ struct FillsOfCall {
 		return (bindingsByEdge, memoByLabelByEdge)
 	}
 
-	/// The call, whose record's facts hold what a public mock call's fills bind.
-	let scope: ConstructionScope
-	private let fillEdges: [(edge: Int32, hole: SeamSignature.Hole)]
-	let isPublicMockCall: Bool
 	private let calledBuilders: CalledBuilders?
 	private let dispatchers: [ScopeGenerator.FillDispatcher]
 	/// See `ScopeRecord.caseFieldsByCaseKey`.
@@ -3850,6 +3870,9 @@ struct TypeFactsWalk {
 		// its scope's properties to generate, or among its fills, is appended in edge order.
 		var edgeEntries = [Int32]()
 		var edgeIsFill = [Bool]()
+		// The ID of each fill edge's key, -1 for an edge that is no fill (`OrderedGraph.leaveReenteredFillsOutOfComponents`).
+		var edgeFillKeys = [Int32]()
+		var reenteredFillKeys = TypeFactsInterner<String>()
 		var fillHoles = [(edge: Int32, hole: SeamSignature.Hole)]()
 		// Each call that passes fills, with what the memos it hands them read (`FillsOfCall`).
 		var fillsOfCalls = [FillsOfCall]()
@@ -3861,7 +3884,7 @@ struct TypeFactsWalk {
 		var frontiers = [TypeFactsGraph.FrontierRows?]()
 		// The walk asks for a node's edges once, in node order, so this counts the nodes.
 		var nodeIndex: Int32 = -1
-		let graph = OrderedGraph(roots: roots) { declaration in
+		var graph = OrderedGraph(roots: roots) { declaration in
 			nodeIndex += 1
 			let frontier = frontierRows(declaration)
 			frontiers.append(frontier)
@@ -3874,6 +3897,7 @@ struct TypeFactsWalk {
 				}
 				edgeEntries.append(edge.entry)
 				edgeIsFill.append(edge.filledHole != nil)
+				edgeFillKeys.append(edge.filledHole.map { reenteredFillKeys.id(of: ScopeGenerator.fillKey(of: $0)) } ?? -1)
 			}
 			if !fillEdges.isEmpty {
 				fillHoles += fillEdges
@@ -3883,6 +3907,8 @@ struct TypeFactsWalk {
 			}
 			return edges.map(\.target)
 		}
+		// In every world: the tree never builds a fill a call inside an enclosing call's fill passes by name.
+		graph.leaveReenteredFillsOutOfComponents(edgeFillKeys: edgeFillKeys)
 		self.graph = graph
 		self.edgeEntries = edgeEntries
 		self.edgeIsFill = edgeIsFill

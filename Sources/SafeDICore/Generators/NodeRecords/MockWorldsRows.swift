@@ -38,9 +38,8 @@
 /// is made from a placeholder per call (its function is declared where it calls anything), never from a child's place.
 ///
 /// The whole-world passes of a world's walk
-/// (`NodeRecords.init(world:seamTree:seamHoles:outerDeclarations:declaredTypeNames:)`) are decided here, each where it
-/// is used: `mockLoopLevels` is none (the table shares no member of a loop of builders, and only a whole world finds
-/// them, `NodeRecordMockLoopFacts`), and
+/// (`NodeRecords.init(world:seamTree:seamHoles:outerDeclarations:)`) are decided here, each where it
+/// is used: `mockLoopLevels` runs over the shared graph as it is (the table shares no member of a loop of builders), and
 /// `NodeBuildOrder`'s order is the edges' build positions, read as they are; `MockEnteredSlots` is none, since the table
 /// shares nothing a cycle reaches; what a variant reads of `mockNamesReadApart` is a question of the names (`labelsReadApart(by:in:)`),
 /// and a variant that reads one is no row; `OnlyIfAvailableAnswers` follow the calls from a root, so a variant whose
@@ -148,6 +147,7 @@ struct MockWorldsRows: Sendable {
 			mockLoopLevels = NodeRecords.mockLoopLevels(in: shared.graph)
 			noNamesReadApart = NodeRecords.MockNamesReadApart(receivesBoundAgain: [], wrapperArgumentNames: [], namesReadByRenames: [:], receivesPassedNil: [])
 			arrivals = TypeFactsReadArrivals(world: shared.graph)
+			isBuiltBeneathFill = FilledCallRecordsMemo.declarationsBuiltBeneathFill(in: shared.graph)
 			rowsByVariant = []
 			rowOfVariantByWorld = [WorldRows?](repeating: nil, count: shared.table.worldCount)
 			walkStepCountByWorld = [Int](repeating: 0, count: shared.table.worldCount)
@@ -297,7 +297,7 @@ struct MockWorldsRows: Sendable {
 						let rowWorld = MockWorldsRowWorld(graph: graph, names: LoggedMockRootNames(names: names, log: log), publicMockCallParts: graph.publicMockCallParts, parents: parents)
 						let childrensEscaping = Set(calleeRows.flatMap { rows[Int($0)].escaping })
 						let escaping = NodeRecords.typesDeclaredEscaping(by: graph.declaration(of: top.variant), in: graph, besideChildrens: childrensEscaping)
-						let (content, reads) = MockWorldsRows.content(of: top.variant, in: rowWorld, calleeCount: calleeRows.count, childrensEscaping: childrensEscaping, mockLoopLevels: mockLoopLevels, noNamesReadApart: noNamesReadApart, arrivals: arrivals)
+						let (content, reads) = MockWorldsRows.content(of: top.variant, in: rowWorld, calleeCount: calleeRows.count, childrensEscaping: childrensEscaping, mockLoopLevels: mockLoopLevels, noNamesReadApart: noNamesReadApart, arrivals: arrivals, isBuiltBeneathFill: isBuiltBeneathFill)
 						let calleesLeftOut: [Bool]? = if case .success = content {
 							MockWorldsRows.calleesLeftOut(of: top.variant, callees: top.callees, in: rowWorld)
 						} else {
@@ -364,6 +364,12 @@ struct MockWorldsRows: Sendable {
 		private var mockLoopLevels: NodeRecords.MockLoopLevels
 		private var noNamesReadApart: NodeRecords.MockNamesReadApart
 		private var arrivals: TypeFactsReadArrivals
+		/// Whether a fill's tree builds each declaration of the shared graph, found once for every row
+		/// (`FilledCallRecordsMemo.init(isBuiltBeneathFillByDeclaration:)`) rather than by a walk of the whole graph for
+		/// each row. A round adds variants and edges of no new declaration: the shared graph holds every declaration of
+		/// the table from the first (`MockWorldsSharedGraph.topGraphInputs(of:table:recordFacts:)`), and the table shares
+		/// no fill, so no round changes what a fill builds.
+		private let isBuiltBeneathFill: [Bool]
 		private var rows = [Row]()
 		private var rowsByVariant: [[Int32]]
 		/// The rows each world added takes; `nil` for a world not added.
@@ -431,7 +437,7 @@ struct MockWorldsRows: Sendable {
 
 	/// The record of `variant` in `world`, the shared graph read with one world's names, or why it has none, and what the
 	/// variant's function reads from above where it has one (`reads(of:in:arrivals:answers:rootBindings:)`).
-	private static func content(of variant: VariantID, in world: MockWorldsRowWorld, calleeCount: Int, childrensEscaping: Set<TypeDescription>, mockLoopLevels: NodeRecords.MockLoopLevels, noNamesReadApart: NodeRecords.MockNamesReadApart, arrivals: TypeFactsReadArrivals) -> (Result<PlaceRecord, NoRowError>, [RowRead]) {
+	private static func content(of variant: VariantID, in world: MockWorldsRowWorld, calleeCount: Int, childrensEscaping: Set<TypeDescription>, mockLoopLevels: NodeRecords.MockLoopLevels, noNamesReadApart: NodeRecords.MockNamesReadApart, arrivals: TypeFactsReadArrivals, isBuiltBeneathFill: [Bool]) -> (Result<PlaceRecord, NoRowError>, [RowRead]) {
 		let declaration = world.declaration(of: variant)
 		let instantiable = world.scope(of: declaration).instantiable
 		guard labelsReadApart(by: instantiable, in: world).isEmpty else { return (.failure(NoRowError(reason: .readsNameMockRootBindsApart)), []) }
@@ -442,9 +448,9 @@ struct MockWorldsRows: Sendable {
 		// (`MockWorldsTable.exclusions(of:nodesByComponent:worldRoots:)`, MockWorldsTable.swift:176), and the answers are found before the record. So the
 		// record's refusal is caught where the two that are reached are, with no catch of its own.
 		do {
-			let kind = try NodeRecords.sharedDeclarationKind(of: declaration, in: world)
+			var filledCalls = FilledCallRecordsMemo(isBuiltBeneathFillByDeclaration: isBuiltBeneathFill)
+			let kind = try NodeRecords.sharedDeclarationKind(of: declaration, in: world, filledCalls: &filledCalls)
 			let onlyIfAvailableAnswers = try Self.onlyIfAvailableAnswers(of: variant, declaration: declaration, in: world)
-			var filledCalls = FilledCallRecordsMemo()
 			let maker = NodeRecords.VariantRecordMaker(
 				world: world,
 				seamCallRoutes: SeamCallRoutes(),
@@ -790,6 +796,10 @@ struct MockWorldsRowWorld: NodeRecordSources {
 
 	func isOnCycle(_ declaration: DeclarationID) -> Bool {
 		graph.isOnCycle(declaration)
+	}
+
+	func isReenteredFill(from declaration: DeclarationID, edgeIndex: Int) -> Bool {
+		declaration != TypeFactsGraph.noRoot && graph.isReenteredFill(from: declaration, edgeIndex: edgeIndex)
 	}
 
 	/// The shared graph has no root, so the root the records ask of (`TypeFactsGraph.noRoot`) builds nothing.
