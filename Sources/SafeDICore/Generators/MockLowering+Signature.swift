@@ -93,6 +93,10 @@ extension MockLowering {
 		/// from.
 		var unavailableDependencyOverrideNames = [Property: String]()
 
+		/// The values whose wrapper a public mock's `mock()` takes in their place, which every read of them by value or by a
+		/// rename in its tree reads as the wrapper's instance (`ScopeGenerator.MockRootParameters.publicMockWrapperParameterByInstance`).
+		var instancesReadThroughWrapperParameters = Set<Property>()
+
 		/// A builder `mock()` takes for every builder of one hole type and family its tree's calls pass up
 		/// (`MockRootParameters.SeamMockBuilder`).
 		struct PassedUpBuilder {
@@ -488,6 +492,7 @@ extension ScopeGenerator {
 		signature.passedUpBuilders = passedUpBuilders
 		signature.seamMockBuilders = parameters.seamMockBuilders
 		signature.filledCallBuildersByFamilyOfSharedCall = parameters.filledCallBuildersByFamilyOfSharedCall
+		signature.instancesReadThroughWrapperParameters = Set(parameters.publicMockWrapperParameterByInstance.keys)
 		for override in onlyIfAvailableOverrides where parameters.unavailableDependencyOverrideProperties.contains(override.receivedProperty) {
 			signature.unavailableDependencyOverrideNames[override.receivedProperty] = override.name
 		}
