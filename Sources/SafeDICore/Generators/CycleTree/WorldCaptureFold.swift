@@ -100,7 +100,7 @@ enum WorldCaptureFold {
 		/// Where the world shares a variant between paths whose cycles close apart
 		/// (`TypeFactsWorld.dropsClosingOfVariantMetAgain`), the variants on cycles on the path to the body, root first; empty
 		/// in every other world.
-		var stack = [VariantID]()
+		var stack: [VariantID]
 	}
 
 	/// A function a lazy cycle closes on whose parameter's reads a call made: its variant, the label, and the cycle members on
@@ -286,10 +286,16 @@ enum WorldCaptureFold {
 			return Builder(property: property, declaringType: type(of: declaration), seamType: type(of: declaration))
 		}
 
-		// The parameters each function a lazy cycle closes on takes, by label.
-		let cycleParameters = world.cycleFacts.map { world.placeCycleParameters(in: $0) }
+		// The parameters each function a lazy cycle closes on takes, by label, made the first time a call that closes a cycle
+		// is handed a value: most worlds' folds never ask, and the cycle fold walks the whole world.
+		var cycleParameters: TypeFactsVariantCycleParameters?
+		var madeCycleParameters = false
 		func parameter(ofLabel label: String, of variant: VariantID) -> TypeFactsVariantCycleParameters.Parameter? {
-			cycleParameters?.parameters(of: variant).first { $0.parameter.property.label == label }
+			if !madeCycleParameters {
+				cycleParameters = world.cycleFacts.map { world.placeCycleParameters(in: $0) }
+				madeCycleParameters = true
+			}
+			return cycleParameters?.parameters(of: variant).first { $0.parameter.property.label == label }
 		}
 		var parameterContextsMade = Set<ParameterContextKey>()
 
