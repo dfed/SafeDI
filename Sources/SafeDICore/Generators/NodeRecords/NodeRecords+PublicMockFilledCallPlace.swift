@@ -51,9 +51,6 @@ extension NodeRecords {
 	) throws(NodeRecordRefusal) -> AliasPlaceRecord {
 		let scope = world.scope(of: declaration)
 		guard let call = scope.publicMockCall, case let .success(records) = records else { throw NodeRecordRefusal.publicMockCallFills }
-		// A receive the call binds again under its label is declared in the call's function, which a call spelled in place
-		// does not hold yet: such a root keeps the walk.
-		guard receivesBoundAgain.isEmpty else { throw NodeRecordRefusal.publicMockCallFills }
 		// The builder `mock()` takes for the places of each builder the call fills, where it takes one, which a test passes in
 		// place of the fills: of the `@Sendable` family for a call built inside a `@Sendable` function, as the walk's
 		// (`FilledCall.filledBuilders`).
@@ -66,7 +63,7 @@ extension NodeRecords {
 			of: declaration,
 			variant: variant,
 			in: world,
-			receivesBoundAgain: [],
+			receivesBoundAgain: receivesBoundAgain,
 			enteredSlots: enteredSlots,
 			typesDeclaredEscaping: typesDeclaredEscaping,
 			filledLabels: Set(records.rootCallsByLabel.keys),
@@ -138,6 +135,23 @@ extension NodeRecords {
 		}
 		var record = publicMockCallRecord(from: inputs, filledBuilderValues: filledBuilderValues, overrideFills: overrideFills)
 		let calledType = record.concreteType
+		// A receive the call binds again under its label is read from that binding, which its function declares after the
+		// mock's guard, where no declaration of the body the call is placed in answers it; the function captures the name
+		// apart the binding reads in its place.
+		var callerReads = [PlaceRead]()
+		for (position, read) in record.arguments.enumerated() {
+			guard record.argumentValues[position] == nil, let receive = receivesBoundAgain.first(where: { $0.property.label == read.label }) else {
+				callerReads.append(read)
+				continue
+			}
+			guard let spelled = TypeKeyLayout.spelledRead(read, declaredAs: receive.property.typeDescription.strippingEscaping) else { throw NodeRecordRefusal.publicMockCallFills }
+			var argumentValues = record.argumentValues
+			argumentValues[position] = .spliced([.text(spelled)])
+			record.argumentValues = argumentValues
+			if let nameApart = receive.nameApart {
+				callerReads.append(PlaceRead(argumentLabel: nameApart.label, label: nameApart.label, property: nameApart, source: .binding(label: nameApart.label)))
+			}
+		}
 		// The statements the call declares before its guard, read whole where the first root of the call's key stored them:
 		// this root then lays out no fill and spells no level function.
 		let statements: [GeneratedCode]
@@ -159,13 +173,15 @@ extension NodeRecords {
 		// labels (`ScopeGeneratorUnderConstruction.callerReads(of:child:labelsHandedToReenteredFunctions:log:)`), so the case
 		// has a place on each route, each a fill of one type, and the records leave a call with two fills of a type to the walk
 		// (`NodeRecords.fillsBuildOneTypeTwice(_:in:)`).
-		let reads = record.arguments.filter { argument in
+		let reads = callerReads.filter { argument in
 			guard case .spelledArgument = argument.source else { return true }
 			return false
 		}
 		var alias = AliasPlaceRecord(property: record.property, fulfillingProperty: nil, text: "", reads: reads)
 		alias.declaredFunctionNames = [record.functionName]
-		alias.call = InPlaceCall(record: record, statementsBeforeLeadingStatement: statements, statementsAfterLeadingStatement: [])
+		// A receive the call binds again under its label is bound after the mock's guard, before the call passes it, as the
+		// walk binds it (`MockLowering.ConstantNode.receiverBindingLines(indent:)`).
+		alias.call = InPlaceCall(record: record, statementsBeforeLeadingStatement: statements, statementsAfterLeadingStatement: receivesBoundAgain.map(\.place))
 		if let placeKey {
 			SpelledFillRecording.continuation?.yield(.placeRecord(placeKey, record: alias))
 		}
