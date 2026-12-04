@@ -22,7 +22,8 @@
 /// (`DependencyTreeGenerator.ownSeamRootLayout`), with the same world built with no root declaration and then answered
 /// with them (`TypeFactsGraph.answering(rootDeclarations:inputs:)`), handed to `comparesAnsweredWorld`, which only a test
 /// sets: a run that sets none builds no second world and compares nothing. The second world is built here, and its work
-/// is no step of the run's (`GenerationWork`). Read only where a test binds observers (`TestObservation`).
+/// is no step of the run's (`GenerationWork`). Read only where a test binds observers (`TestObservation`), but for the
+/// answer of a root laid out in its pass (`compare(answered:builtFrom:rootDeclarations:ofSeam:)`).
 public enum SeamRootAnswersObservation {
 	@TaskLocal public static var comparesAnsweredWorld: TaskLocalFunction<@Sendable (SeamRootAnswersComparison) -> Void>?
 
@@ -40,9 +41,11 @@ public enum SeamRootAnswersObservation {
 	}
 
 	/// The comparison of `answered`, built from `walk` with no root declaration and answered with `rootDeclarations`, with
-	/// the world built from `walk` with them, where a test observes it.
+	/// the world built from `walk` with them, where a test observes it. A seam's own root is answered in its pass only in a
+	/// run that observes no node records (`DependencyTreeGenerator.OwnSeamRootLayoutInPass`), which in a test is the run
+	/// no test observes (`TestObservation.bindsObservers` off), so this reads `comparesAnsweredWorld` whatever that says.
 	static func compare(answered: TypeFactsGraph, builtFrom walk: TypeFactsWalk, rootDeclarations: [Property], ofSeam seamType: TypeDescription) {
-		guard TestObservation.bindsObservers, let observer = comparesAnsweredWorld else { return }
+		guard let observer = comparesAnsweredWorld else { return }
 		let differences = GenerationWork.$observer.withValue(nil) {
 			TypeFactsGraph(walk: walk, forMockGeneration: false, rootDeclarations: rootDeclarations).answerColumnDifferences(from: answered)
 		}
