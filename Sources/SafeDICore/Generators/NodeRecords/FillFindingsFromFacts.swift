@@ -63,7 +63,7 @@ enum FillFindingsFromFacts {
 	enum Decline: String {
 		case fillClosesCycleAndBuildsSeamAgain = "a fill that builds its seam again closes a cycle"
 		case fillOfRouteBuiltScopeHoldsCycleOrFill = "a fill that builds a scope of its place’s path holds a cycle or a call’s fill"
-		case fillBindingPlainMemoHoldsCycle = "a fill that binds a seam’s plain memo holds a cycle"
+		case fillBindingPlainMemoHoldsCycleOrFill = "a fill that binds a seam’s plain memo holds a cycle or a call’s fill"
 		case fillWithoutNode = "the world holds no one node for a fill"
 	}
 
@@ -457,7 +457,7 @@ enum FillFindingsFromFacts {
 			let nonSendableMemoLabels = Set(boundFields.filter { $0.deferral == .deferred(isSendable: false) }.map(\.property.label))
 			guard !nonSendableMemoLabels.isEmpty else { continue }
 			guard let node = fillNodeByKey[judgedFill.fill.key] else { return .declined(.fillWithoutNode) }
-			guard let labelsRead = labelsReadInsideSendableFunction(among: nonSendableMemoLabels, beneath: node, reenteringKeys: reenteredKeys, in: world, work: &work) else { return .declined(.fillBindingPlainMemoHoldsCycle) }
+			guard let labelsRead = labelsReadInsideSendableFunction(among: nonSendableMemoLabels, beneath: node, in: world, work: &work) else { return .declined(.fillBindingPlainMemoHoldsCycleOrFill) }
 			deferredLabelsBoundByValueByKey[judgedFill.fill.key] = labelsRead
 		}
 		var placeFieldLabelsBoundByFillKey = [String: [String]]()
@@ -709,10 +709,10 @@ enum FillFindingsFromFacts {
 	/// seam call that takes them `@Sendable`, where no declaration beneath the fill hides them, as
 	/// `ScopeGenerator.labelsReadInsideSendableFunction(among:)` reads them of the fill's generator tree: the fill's own
 	/// function is not one of those functions. `nil` where a declaration beneath the fill is on a cycle of the world, whose
-	/// closers the tree reads nothing of, or where the world holds no one node for a fill a call beneath it passes. For each
+	/// closers the tree reads nothing of, or where a call beneath it has a fill, which the walk does not enter yet. For each
 	/// label, each declaration is visited at most twice, inside a `@Sendable` function and outside one, and no further than
 	/// a declaration that declares the label, so the work grows with the labels times the declarations beneath the fill.
-	private static func labelsReadInsideSendableFunction(among labels: Set<String>, beneath fill: DeclarationID, reenteringKeys: Set<String>, in world: TypeFactsGraph, work: inout Int) -> Set<String>? {
+	private static func labelsReadInsideSendableFunction(among labels: Set<String>, beneath fill: DeclarationID, in world: TypeFactsGraph, work: inout Int) -> Set<String>? {
 		var labelsRead = Set<String>()
 		for label in labels.sorted() {
 			var pending = [(declaration: fill, insideSendableFunction: NodeRecords.buildsInSendableFunction(fill, in: world))]
@@ -721,7 +721,8 @@ enum FillFindingsFromFacts {
 			while let (declaration, insideSendableFunction) = pending.popLast() {
 				guard insideSendableFunction ? visitedInsideSendableFunction.insert(declaration).inserted : visitedOutsideSendableFunction.insert(declaration).inserted else { continue }
 				work += 1
-				guard !world.isOnCycle(declaration) else { return nil }
+				// A fill of a call beneath the fill is not followed yet: the world declines the root.
+				guard !world.isOnCycle(declaration), world.fillIndices(ofEdgesIn: world.edges(from: declaration).indices).isEmpty else { return nil }
 				let scope = world.scope(of: declaration)
 				let instantiable = scope.instantiable
 				let providedLabels = Set(scope.propertiesToDeclare.union(instantiable.forwardedReceivableProperties).map(\.label))
@@ -730,14 +731,11 @@ enum FillFindingsFromFacts {
 				var readsLabel = scope.seamCall?.parameters.contains { $0.property.label == label && (insideSendableFunction || $0.deferral == .deferred(isSendable: true)) } ?? false
 				if insideSendableFunction {
 					for dependency in instantiable.dependencies {
-						switch dependency.source {
-						case .received:
+						if case .received = dependency.source {
 							readsLabel = readsLabel || dependency.property.label == label
-						case let .aliased(fulfillingProperty, _, _):
+						} else if case let .aliased(fulfillingProperty, _, _) = dependency.source {
 							// An alias that keeps its fulfilling property's label is not in scope where that property is read.
 							readsLabel = readsLabel || fulfillingProperty.label == label && (fulfillingProperty.label == dependency.property.label || !providedLabels.contains(label))
-						case .instantiated, .forwarded:
-							continue
 						}
 					}
 				}
@@ -746,27 +744,8 @@ enum FillFindingsFromFacts {
 					break
 				}
 				guard !providedLabels.contains(label) else { continue }
-				let edges = world.edges(from: declaration)
-				let fillIndices = world.fillIndices(ofEdgesIn: edges.indices)
-				// The fill edges are last (`TypeFactsGraph.reentryFillEdges(of:)`), one fill of the world each.
-				for target in edges.dropLast(fillIndices.count) {
+				for target in world.edges(from: declaration) {
 					pending.append((target, insideSendableFunction || NodeRecords.buildsInSendableFunction(target, in: world)))
-				}
-				guard !fillIndices.isEmpty else { continue }
-				guard let declaredByNode = declaredByFills(of: declaration, in: world) else { return nil }
-				// Read once: `ConstructionScope.holeArguments` makes each argument's scope every time it is read.
-				let holeArguments = scope.holeArguments
-				for index in fillIndices {
-					let filled = world.fill(index)
-					// Neither subscript can trap: the world makes a fill of each `.fill` among the call's `holeArguments`,
-					// recording its index there as `holeIndex`, and `fillIndices(ofEdgesIn:)` returns only fills whose edge is
-					// among `edges`.
-					guard case let .fill(hole, _, _) = holeArguments[Int(filled.holeIndex)], !reenteringKeys.contains(ScopeGenerator.fillKey(of: hole)) else { continue }
-					let target = edges[Int(filled.edge)]
-					work += 1
-					// A fill declares what it binds for the scopes beneath it.
-					guard !(declaredByNode[target]?.contains { $0.label == label } ?? false) else { continue }
-					pending.append((target, insideSendableFunction || filled.buildsInSendableFunction || NodeRecords.buildsInSendableFunction(target, in: world)))
 				}
 			}
 		}
