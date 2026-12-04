@@ -881,6 +881,28 @@ extension MockTreeNamesFromWorld {
 	/// them, by the argument for first meetings. A public mock's plan reads its receivers' modules from them, and its
 	/// findings their receives (`ScopeGenerator.receiverModules(in:context:)`, `treeReceivers(in:mockedType:)`); a node
 	/// that closes a cycle repeats an ancestor's declaration, which the walk has met.
+	/// The names the narrowest tier's body of the public mock whose root's world is `world` declares for the types its tree
+	/// builds, apart from which its optional builders are named: each built property's builder function and each dependency
+	/// label of the type that builds it, as `ScopeGenerator.publicMockOptionalBuilders` reads them from the tree's nodes.
+	/// Each declaration once, linear in the world's declarations.
+	static func namesInPublicMockBody(ofWorld world: TypeFactsGraph) -> Set<String> {
+		var names = Set<String>()
+		var isVisited = [Bool](repeating: false, count: world.declarationCount)
+		isVisited[0] = true
+		func builtChildren(of declaration: DeclarationID) -> [(declaration: DeclarationID, property: Property)] {
+			children(of: declaration, declaredBy: world.scope(of: declaration).instantiable.dependencies, in: world).built.map { ($0.declaration, $0.property) }
+		}
+		var pending = builtChildren(of: 0)
+		while let (declaration, property) = pending.popLast() {
+			guard !isVisited[Int(declaration)] else { continue }
+			isVisited[Int(declaration)] = true
+			names.insert(ScopeGenerator.functionName(toBuildPropertyNamed: property.label))
+			names.formUnion(world.scope(of: declaration).instantiable.dependencies.map(\.property.label))
+			pending.append(contentsOf: builtChildren(of: declaration))
+		}
+		return names
+	}
+
 	static func builtInstantiables(ofWorld world: TypeFactsGraph) -> [Instantiable] {
 		var instantiables = [Instantiable]()
 		var isVisited = [Bool](repeating: false, count: world.declarationCount)
@@ -1210,6 +1232,9 @@ public enum MockTreeNamesObservation {
 						builtInstantiables: worldBuiltFrom,
 						treePropertyNodes: [],
 						calls: PublicMockPlanCalls(world: worldGraph),
+						filledFamilies: world.names.filledFamiliesOfWorld.map { families in
+							(families: families, namesInBody: MockTreeNamesFromWorld.namesInPublicMockBody(ofWorld: worldGraph).union(world.names.namesDeclaredInFills))
+						},
 						context: publicMockContext,
 					),
 				))
