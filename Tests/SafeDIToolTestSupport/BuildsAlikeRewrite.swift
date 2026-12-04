@@ -73,7 +73,10 @@ enum BuildsAlikeRewrite {
 /// with each loop mate's wrapper read as the function it wraps: the wrappers either text makes around a member's
 /// `_received` function (`let a2Builder = Instantiator<A2>(__safeDI_a2Builder_received)`), so the instances of a user's
 /// type, a lazily instantiated wrapper, and every construction and its order are compared as entry 69 compares them,
-/// and the functions two such wrappers stand for are compared as any two builders handed on.
+/// and the functions two such wrappers stand for are compared as any two builders handed on. Node records may also make
+/// a loop mate's builder again around the mate's own function (`Instantiator<A1>(__safeDI_a1Builder)`) where the tree
+/// hands one on or wraps one again around `_received`: a wrapper of one of those types around any generated function is
+/// read as that function, so it matches where the functions build alike, and fails where they do not.
 enum LoopMateWrapperRewrite {
 	static func rewritten(_ nodeRecordsText: String, treeText: String) -> String? {
 		let wrappers = loopMateWrappers(in: nodeRecordsText).union(loopMateWrappers(in: treeText))
@@ -642,8 +645,9 @@ extension Array {
 /// so the comparison of builders that build each other again ends; it is coinductive, as equal infinite trees are.
 enum ConstructionBisimulation {
 	/// - Parameter wrappersReadAsTheirFunctions: The wrapper types, such as `Instantiator<A2>`, whose construction around
-	///   a loop member's `__safeDI_<label>_received` function each run makes with no event (entry 80); one around any other
-	///   function is a construction as every other. Two such wrappers stand for the same value where the builders
+	///   a generated function (`__safeDI_…`) each run makes with no event (entry 80): the tree's around a loop member's
+	///   `__safeDI_<label>_received` function, and the records' around that or the member's own function. One around a
+	///   closure, or around a function of the code SafeDI does not generate, is a construction as every other. Two such wrappers stand for the same value where the builders
 	///   they wrap do, which the proof compares as every builder handed on, whether or not the two are one instance on
 	///   one side and two on the other. A wrapper one run hands on then matches one the other run makes again around the
 	///   same function.
@@ -950,7 +954,7 @@ enum ConstructionBisimulation {
 		private mutating func construct(_ type: String, arguments: [(label: String?, value: ConstructionExpression)], in scope: Scope) throws -> Value {
 			let values = try arguments.map { try evaluate($0.value, in: scope) }
 			if wrappersReadAsTheirFunctions.contains(type), arguments.count == 1, arguments[0].label == nil, case let .builder(builder) = values[0],
-			   case let .function(function) = builders[builder].code, function.name.hasPrefix("__safeDI_"), function.name.hasSuffix("_received")
+			   case let .function(function) = builders[builder].code, function.name.hasPrefix("__safeDI_")
 			{
 				instanceCount += 1
 				wrappedBuilders[instanceCount] = builder
