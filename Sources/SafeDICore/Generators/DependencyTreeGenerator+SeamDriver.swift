@@ -537,7 +537,7 @@ extension DependencyTreeGenerator {
 				readersOfEveryTree: readersOfEveryTree,
 				mayHaveUnpassableCycleLabel: { Self.mayHaveUnpassableCycleLabel(inTreeOf: scope, cache: &receivedPropertiesCache) },
 			)
-			guard let layout, !mayHoldErasedInstantiatorMismatch || TypeFactsErasedInstantiatorMismatch.firstError(in: TypeFactsGraph(root: constructionScope, forMockGeneration: false), declaredTypeNames: declaredTypeNames) == nil else {
+			guard let layout, !mayHoldErasedInstantiatorMismatch || TypeFactsErasedInstantiatorMismatch.firstError(fromRoot: constructionScope, declaredTypeNames: declaredTypeNames) == nil else {
 				for forcer in treeForcers {
 					TreeFallbackObservation.record(.seamWorldRootTree(forcer), root: scope.instantiable.concreteInstantiable.asSource)
 				}
@@ -1830,7 +1830,7 @@ extension DependencyTreeGenerator {
 		// own, for one pass: a seam without holes reuses its places within a pass, and one with holes stores none.
 		var constructionMemo = ConstructionMemo()
 		let (table, rootRecord) = world.frozenScopeMap.freezing(rootScope: rootScope)
-		if TypeFactsErasedInstantiatorMismatch.mayHoldMismatch(inScopes: [rootScope], declaredTypeNames: declaredTypeNames), let error = TypeFactsErasedInstantiatorMismatch.firstError(in: TypeFactsGraph(root: ConstructionScope(table: table, record: rootRecord), forMockGeneration: false), declaredTypeNames: declaredTypeNames) {
+		if TypeFactsErasedInstantiatorMismatch.mayHoldMismatch(inScopes: [rootScope], declaredTypeNames: declaredTypeNames), let error = TypeFactsErasedInstantiatorMismatch.firstError(fromRoot: ConstructionScope(table: table, record: rootRecord), declaredTypeNames: declaredTypeNames) {
 			throw error
 		}
 		return try (

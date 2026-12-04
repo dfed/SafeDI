@@ -1119,7 +1119,7 @@ public actor DependencyTreeGenerator {
 		for (index, (typeDescription, scope)) in rootScopes.enumerated() {
 			let (table, record) = frozenRoots.isEmpty ? frozenScopeMap.freezing(rootScope: scope) : frozenRoots[index]
 			let constructionScope = ConstructionScope(table: table, record: record)
-			if mayHoldErasedInstantiatorMismatch, let error = TypeFactsErasedInstantiatorMismatch.firstError(in: TypeFactsGraph(root: constructionScope, forMockGeneration: false), declaredTypeNames: declaredTypeNames) {
+			if mayHoldErasedInstantiatorMismatch, let error = TypeFactsErasedInstantiatorMismatch.firstError(fromRoot: constructionScope, declaredTypeNames: declaredTypeNames) {
 				throw error
 			}
 			// A root whose world node records accept, and whose tree nothing forces, is laid out from them and builds no

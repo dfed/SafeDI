@@ -265,7 +265,7 @@ extension DependencyTreeGenerator {
 			do {
 				// The first erased instantiator of the root's world that forwards other properties, which ends the mock pass, is
 				// reported before anything of the root is built (`TypeFactsErasedInstantiatorMismatch`).
-				if TypeFactsErasedInstantiatorMismatch.mayHoldMismatch(inScopes: [promoted.mockRootScope], declaredTypeNames: declaredTypeNames), let error = TypeFactsErasedInstantiatorMismatch.firstError(in: TypeFactsGraph(root: ConstructionScope(table: promoted.mockRootTable, record: promoted.mockRootRecord), forMockGeneration: true), declaredTypeNames: declaredTypeNames) {
+				if TypeFactsErasedInstantiatorMismatch.mayHoldMismatch(inScopes: [promoted.mockRootScope], declaredTypeNames: declaredTypeNames), let error = TypeFactsErasedInstantiatorMismatch.firstError(fromRoot: promoted.worldRoot, declaredTypeNames: declaredTypeNames) {
 					throw error
 				}
 				if let observer = MockHomeObservation.observer, let typesMockedByThisRun {
