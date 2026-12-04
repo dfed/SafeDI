@@ -192,8 +192,7 @@ struct FilledCallRecords: Sendable {
 				false
 			}
 		}
-		guard enclosing.keysDeclaredInPlace.isDisjoint(with: keysNamedOfEnclosing) else { throw .fillHoldsCall }
-		guard keysNamedOfEnclosing.isEmpty || !callIsSendable && !passesUpAPlace && !enclosing.declaresSendableOrPassesStructs && innerScopes.fills.allSatisfy(\.innerScopeParameters.isEmpty) else { throw .fillHoldsCall }
+		guard enclosing.keysDeclaredInPlace.isDisjoint(with: keysNamedOfEnclosing), keysNamedOfEnclosing.isEmpty || !callIsSendable && !passesUpAPlace && !enclosing.declaresSendableOrPassesStructs && innerScopes.fills.allSatisfy(\.innerScopeParameters.isEmpty) else { throw .fillHoldsCall }
 		let dispatcherByKey = Dictionary(dispatchers.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
 		var closureArguments = [ClosureArgumentEntry]()
 		var builtClosures = [BuiltClosure]()
