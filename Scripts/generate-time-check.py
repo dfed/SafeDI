@@ -359,6 +359,13 @@ the next, against 165.3 MB and 165.5 MB at 4, so the row passed at 1.64 and fail
                                `Feat`, which takes a builder for each of the row's number of hole types, 40 and 80,
                                and fill them all. Its larger graph is twice its smaller one, so its limits are that
                                doubling's.
+  AF-feature-module-mocks      `shape_feature_module_mocks`: module `Core` and an app's feature module of screens with
+                               generated mocks, 60 and 120 of them in four layers, each opening two or three of the
+                               next. Half the mocks spell `@MainActor`, and every view model holds a
+                               `SendableInstantiator` of one of five shared workers: the two reasons an app's mocks
+                               write their shared functions again. Each screen's tree receives 24 services, so its
+                               mocks' overrides are as wide as an app's. Its larger graph is twice its smaller one, so
+                               its limits are that doubling's.
   LP-lifelike-chain-under-the-plugin
                                `shape_lifelike_chain`: module `Core`, a chain of feature modules, the row's number its
                                length, and module `App`. Each feature is a seam with a public mock that opens thirty
@@ -1463,6 +1470,41 @@ def shape_many_roots(roots, types):
         source += declaration("@Instantiable(isRoot: true)", f"Root{root}", [("@Instantiated", "service", "Service"), builder(0)])
     return [("App", [], source)]
 
+def shape_feature_module_mocks(screens, layers=4, workers=5, dependencies=24, seed=5):
+    """An app's feature module, shaped by the two reasons its mocks' shared functions are lost: module `Core`, three
+    `Sendable` services and the value `User`, and module `Feature`, `workers` `Sendable` workers and `screens` screens
+    with generated mocks in `layers` layers, each opening two or three screens of the next layer (drawn by `seed`)
+    through an `Instantiator`. Each screen instantiates a view model, which receives `network` and `user` and
+    instantiates a repository, which receives `database` and instantiates an image cache. The view model also receives
+    the first half of `dependencies` services of `Core` and the repository the second half, which every mock's
+    overrides then take: at 24, a mock's overrides are about as wide as an app's (some thirty fields).
+
+    Every other screen's mock spells `mockAttributes: "@MainActor"`, so the module's mocks spell two sets of
+    attributes and a function shared by mocks of both is written in every mock instead. Each view model also holds a
+    `SendableInstantiator` of one of the workers, which every fifth view model shares: a shared function built in a
+    `@Sendable` function of its own, which the mocks share no row of, so every mock that reaches one is built whole."""
+    generator = random.Random(seed)
+    core = "import SafeDI\n\npublic struct User: Sendable {}\n\n"
+    for service in ("Network", "Database", "ImageCache") + tuple(f"Service{service}" for service in range(dependencies)):
+        core += declaration("@Instantiable", service, [], conformances="Instantiable, Sendable")
+    view_model_services = [("@Received", f"service{service}", f"Service{service}") for service in range(dependencies // 2)]
+    repository_services = [("@Received", f"service{service}", f"Service{service}") for service in range(dependencies // 2, dependencies)]
+    per_layer = max(1, screens // layers)
+    layer_of = [min(screen // per_layer, layers - 1) for screen in range(screens)]
+    source = "import Core\nimport SafeDI\n\n"
+    for worker in range(workers):
+        source += declaration("@Instantiable", f"Worker{worker}", [("@Received", "database", "Database")], conformances="Instantiable, Sendable")
+    for screen in range(screens):
+        next_layer_screens = [other for other in range(screens) if layer_of[other] == layer_of[screen] + 1]
+        opened = sorted(generator.sample(next_layer_screens, min(len(next_layer_screens), generator.choice([2, 3])))) if next_layer_screens else []
+        source += declaration("@Instantiable", f"ViewModel{screen}", [("@Received", "network", "Network"), ("@Received", "user", "User"), ("@Instantiated", "repository", f"Repository{screen}"),
+                                                                      ("@Instantiated", "workerBuilder", f"SendableInstantiator<Worker{screen % workers}>")] + view_model_services)
+        source += declaration("@Instantiable", f"Repository{screen}", [("@Received", "database", "Database"), ("@Instantiated", "imageCache", "ImageCache")] + repository_services)
+        attribute = '@Instantiable(mockAttributes: "@MainActor", generateMock: true)' if screen % 2 == 0 else "@Instantiable(generateMock: true)"
+        source += declaration(attribute, f"Screen{screen}", [("@Instantiated", "viewModel", f"ViewModel{screen}")] + [builder(child) for child in opened])
+    return [("Core", [], core), ("Feature", ["Core"], source)]
+
+
 SHAPES = {
     "E16-seam": lambda: shape_e(16, seam=True),
     "E24-seam": lambda: shape_e(24, seam=True),
@@ -1700,6 +1742,7 @@ GROWTH_ROWS = {
     # 4.9 to 5.6 times the work per layer: work that grows with the paths back up, which no limit here admits.
     "BK-back-links-up-layers": (lambda layers: shape_back_layers(layers), (4, 8), {}),
     "LPB-lifelike-chain-with-back-edges": (lambda features: shape_lifelike_chain(features, back_edges=True), (5, 10), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}, lambda features: f"F{features - 1}"),
+    "AF-feature-module-mocks": (lambda screens: shape_feature_module_mocks(screens), (60, 120), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
 }
 GROWTH_STEP = 2
 GROWTH_RUNS = 3

@@ -50,16 +50,14 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 			edgeTargets.append(contentsOf: targets)
 		}
 		edgeOffsets.append(Int32(edgeTargets.count))
-		storage = Storage(
-			nodes: walk.nodes.trimmedToCount(),
-			componentByNode: walk.componentByNode.trimmedToCount(),
-			slotsByHash: Self.slotsByHash(of: walk.nodes),
-			edgeOffsets: edgeOffsets,
-			edgeTargets: edgeTargets,
-			parentByNode: walk.parentByNode.trimmedToCount(),
-			componentSizes: walk.componentSizes.trimmedToCount(),
-			finishedNodeTargets: walk.finishedNodeTargets.trimmedToCount(),
-		)
+		nodes = walk.nodes.trimmedToCount()
+		slotsByHash = Self.slotsByHash(of: walk.nodes)
+		self.edgeOffsets = edgeOffsets
+		self.edgeTargets = edgeTargets
+		parentByNode = walk.parentByNode.trimmedToCount()
+		componentByNode = walk.componentByNode.trimmedToCount()
+		componentSizes = walk.componentSizes.trimmedToCount()
+		finishedNodeTargets = walk.finishedNodeTargets.trimmedToCount()
 	}
 
 	/// The state of the walk while the graph is built, which dies with the build.
@@ -163,15 +161,17 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 	}
 
 	/// The nodes in first-reach order: `nodes[0]` is the first root.
-	var nodes: [Node] {
-		storage.nodes
-	}
+	let nodes: [Node]
 
-	/// The strongly connected component of each node. Components are numbered in the order the walk completes them, so a
-	/// component's number is lower than that of every other component that reaches it.
-	var componentByNode: [Int32] {
-		storage.componentByNode
-	}
+	/// The strongly connected component of each node, along every edge but a re-entered fill (`isReenteredFill`).
+	/// Components are numbered in the order the walk completes them, so a component's number is lower than that of every
+	/// other component that reaches it.
+	private(set) var componentByNode: [Int32]
+	/// Whether each edge is a fill a call above every route to the edge's source already takes beneath one of its fills: a
+	/// call inside a fill that re-enters an enclosing call's levels passes that call's fill by name and never builds it
+	/// again (`EnclosingFilledCalls`), so the edge closes no cycle of the tree and the components leave it out. Empty
+	/// where no edge is one (`leaveReenteredFillsOutOfComponents(edgeFillKeys:)`).
+	private(set) var isReenteredFill = [Bool]()
 
 	/// How many components the graph has.
 	var componentCount: Int {
@@ -268,9 +268,119 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 		edgeOffsets.count + edgeTargets.count + parentByNode.count + componentByNode.count + componentSizes.count
 	}
 
-	/// Whether the node is on a cycle: its component holds another node, or it has an edge to itself.
+	/// Whether the node is on a cycle: its component holds another node, or it has an edge to itself that is no re-entered
+	/// fill.
 	func isOnCycle(_ index: Int) -> Bool {
-		componentSizes[Int(componentByNode[index])] > 1 || edges(from: index).contains(Int32(index))
+		componentSizes[Int(componentByNode[index])] > 1 || edgeIndices(from: index).contains { edgeTargets[$0] == Int32(index) && !isReentered($0) }
+	}
+
+	/// Whether the edge is a re-entered fill (`isReenteredFill`).
+	func isReentered(_ edge: Int) -> Bool {
+		!isReenteredFill.isEmpty && isReenteredFill[edge]
+	}
+
+	/// Whether some edge is a re-entered fill (`isReenteredFill`): the components leave out none where none is.
+	var holdsReenteredFill: Bool {
+		!isReenteredFill.isEmpty
+	}
+
+	/// Marks each fill edge that a call above every route to its source already takes, by its fill's key, beneath one of its
+	/// fills, and numbers the components again without those edges: one fold over the edges, then one pass of Tarjan's
+	/// algorithm over them, only where some edge is such a fill. The fold meets the fills taken above each node over every
+	/// route that reaches it, which is what `TypeFactsGraph.carrierEdges` reads too.
+	/// - Parameter edgeFillKeys: A column parallel to the edges: the ID of the key of each fill edge's fill
+	///   (`ScopeGenerator.fillKey(of:)`), which a call inside the fill passes by name, and -1 for an edge that is no fill.
+	mutating func leaveReenteredFillsOutOfComponents(edgeFillKeys: [Int32]) {
+		guard edgeFillKeys.contains(where: { $0 >= 0 }) else { return }
+		let edgeIsFill = edgeFillKeys.map { $0 >= 0 }
+		// The keys of the fills a call above every route to each node takes beneath one of its fills (`nil` before a route
+		// arrives).
+		var fillsTakenAbove = [Set<Int32>?](repeating: nil, count: nodes.count)
+		var nodesToFold = [Int]()
+		for root in nodes.indices where isRoot(root) {
+			fillsTakenAbove[root] = []
+			nodesToFold.append(root)
+		}
+		while let source = nodesToFold.popLast() {
+			let above = fillsTakenAbove[source] ?? []
+			var beneathFills = above
+			for edge in edgeIndices(from: source) where edgeIsFill[edge] {
+				beneathFills.insert(edgeFillKeys[edge])
+			}
+			for edge in edgeIndices(from: source) where !edgeIsFill[edge] || !above.contains(edgeFillKeys[edge]) {
+				let target = Int(edgeTargets[edge])
+				let arriving = edgeIsFill[edge] ? beneathFills : above
+				let met = fillsTakenAbove[target].map { $0.intersection(arriving) } ?? arriving
+				guard met != fillsTakenAbove[target] else { continue }
+				fillsTakenAbove[target] = met
+				nodesToFold.append(target)
+			}
+		}
+		var isReenteredFill = [Bool](repeating: false, count: edgeTargets.count)
+		for source in nodes.indices {
+			for edge in edgeIndices(from: source) where edgeIsFill[edge] {
+				isReenteredFill[edge] = fillsTakenAbove[source]?.contains(edgeFillKeys[edge]) == true
+			}
+		}
+		guard isReenteredFill.contains(true) else { return }
+		self.isReenteredFill = isReenteredFill
+		(componentByNode, componentSizes) = components(leavingOut: isReenteredFill)
+	}
+
+	/// The strongly connected components along every edge not in `leftOut`, numbered in the order a walk from each root in
+	/// node order completes them, as the building walk numbers them.
+	private func components(leavingOut leftOut: [Bool]) -> (componentByNode: [Int32], componentSizes: [Int32]) {
+		let unvisited = Int32(-1)
+		var discoveryByNode = [Int32](repeating: unvisited, count: nodes.count)
+		var lowestReachedByNode = [Int32](repeating: 0, count: nodes.count)
+		var isOnComponentStack = [Bool](repeating: false, count: nodes.count)
+		var componentStack = [Int32]()
+		var componentByNode = [Int32](repeating: 0, count: nodes.count)
+		var componentSizes = [Int32]()
+		var discovered: Int32 = 0
+		// Each frame is a node and the position of its next edge.
+		var frames = [(node: Int, nextEdge: Int)]()
+		for start in nodes.indices where discoveryByNode[start] == unvisited {
+			discoveryByNode[start] = discovered
+			lowestReachedByNode[start] = discovered
+			discovered += 1
+			isOnComponentStack[start] = true
+			componentStack.append(Int32(start))
+			frames.append((start, edgeIndices(from: start).lowerBound))
+			while let frame = frames.last {
+				if frame.nextEdge < edgeIndices(from: frame.node).upperBound {
+					frames[frames.count - 1].nextEdge += 1
+					guard !leftOut[frame.nextEdge] else { continue }
+					let target = Int(edgeTargets[frame.nextEdge])
+					if discoveryByNode[target] == unvisited {
+						discoveryByNode[target] = discovered
+						lowestReachedByNode[target] = discovered
+						discovered += 1
+						isOnComponentStack[target] = true
+						componentStack.append(Int32(target))
+						frames.append((target, edgeIndices(from: target).lowerBound))
+					} else if isOnComponentStack[target] {
+						lowestReachedByNode[frame.node] = min(lowestReachedByNode[frame.node], discoveryByNode[target])
+					}
+				} else {
+					frames.removeLast()
+					if lowestReachedByNode[frame.node] == discoveryByNode[frame.node] {
+						var size: Int32 = 0
+						while let member = componentStack.popLast() {
+							isOnComponentStack[Int(member)] = false
+							componentByNode[Int(member)] = Int32(componentSizes.count)
+							size += 1
+							guard Int(member) != frame.node else { break }
+						}
+						componentSizes.append(size)
+					}
+					if let parentFrame = frames.last {
+						lowestReachedByNode[parentFrame.node] = min(lowestReachedByNode[parentFrame.node], lowestReachedByNode[frame.node])
+					}
+				}
+			}
+		}
+		return (componentByNode, componentSizes)
 	}
 
 	/// Whether the node is a root the walk started from, which no earlier root's walk reached.
@@ -296,60 +406,17 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 		var nextEdge = 0
 	}
 
+	/// Each node's index, by the node's hash (`slotsByHash(of:)`).
+	private let slotsByHash: [Int32]
+	/// Where each node's targets start in `edgeTargets`; the last entry is the number of edges.
+	private let edgeOffsets: [Int32]
 	/// The target of every edge, each node's in a run starting at its offset.
-	var edgeTargets: [Int32] {
-		storage.edgeTargets
-	}
-
-	private var slotsByHash: [Int32] {
-		storage.slotsByHash
-	}
-
-	private var edgeOffsets: [Int32] {
-		storage.edgeOffsets
-	}
-
-	private var parentByNode: [Int32] {
-		storage.parentByNode
-	}
-
-	private var componentSizes: [Int32] {
-		storage.componentSizes
-	}
-
-	private var finishedNodeTargets: [Int32] {
-		storage.finishedNodeTargets
-	}
-
-	/// The graph's columns, held by one reference: a world's build hands its graph to every phase, and the phases' folds
-	/// and tables keep it, so a copy of the graph is one reference rather than one per column.
-	private let storage: Storage
-
-	private final class Storage: Sendable {
-		init(nodes: [Node], componentByNode: [Int32], slotsByHash: [Int32], edgeOffsets: [Int32], edgeTargets: [Int32], parentByNode: [Int32], componentSizes: [Int32], finishedNodeTargets: [Int32]) {
-			self.nodes = nodes
-			self.componentByNode = componentByNode
-			self.slotsByHash = slotsByHash
-			self.edgeOffsets = edgeOffsets
-			self.edgeTargets = edgeTargets
-			self.parentByNode = parentByNode
-			self.componentSizes = componentSizes
-			self.finishedNodeTargets = finishedNodeTargets
-		}
-
-		let nodes: [Node]
-		let componentByNode: [Int32]
-		/// Each node's index, by the node's hash (`slotsByHash(of:)`).
-		let slotsByHash: [Int32]
-		/// Where each node's targets start in `edgeTargets`; the last entry is the number of edges.
-		let edgeOffsets: [Int32]
-		let edgeTargets: [Int32]
-		/// The node the walk first reached each node from; a root's is itself.
-		let parentByNode: [Int32]
-		let componentSizes: [Int32]
-		/// The target of each edge that enters a node whose walk is finished, in walk order, duplicates kept.
-		let finishedNodeTargets: [Int32]
-	}
+	let edgeTargets: [Int32]
+	/// The node the walk first reached each node from; a root's is itself.
+	private let parentByNode: [Int32]
+	private var componentSizes: [Int32]
+	/// The target of each edge that enters a node whose walk is finished, in walk order, duplicates kept.
+	private let finishedNodeTargets: [Int32]
 }
 
 extension Array {
