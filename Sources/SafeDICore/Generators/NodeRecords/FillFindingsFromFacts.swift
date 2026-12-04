@@ -955,44 +955,6 @@ public enum FillFindingsObservation {
 		TestObservation.bindsObservers ? observer : nil
 	}
 
-	/// Hands `observer` the findings of `tree`, the generator tree of `root`, beside those `world` answers. A seam's own
-	/// root compares only the hidings of re-entering calls (`comparesFindings` false): its findings stay the tree's.
-	static func observe(
-		root: String,
-		tree: ScopeGenerator,
-		world: TypeFactsGraph,
-		callerModule: ModuleIdentity,
-		compilesGeneratedMocks: Bool,
-		comparesFindings: Bool,
-		handingTo observer: @Sendable (FillFindingsComparison) -> Void,
-	) {
-		// The work of comparing is no run's, so the tests that count a run's work count none of it.
-		GenerationWork.$observer.withValue(nil) {
-			let facts: [FillFindingsComparison.Finding]
-			let declined: String?
-			let factsWork: Int
-			switch comparesFindings ? FillFindingsFromFacts.answer(in: world, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks) : .findings([], work: 0) {
-			case let .findings(findings, work):
-				facts = findings.map { FillFindingsComparison.Finding($0) }
-				declined = nil
-				factsWork = work
-			case let .declined(decline):
-				facts = []
-				declined = decline.rawValue
-				factsWork = 0
-			}
-			observer(FillFindingsComparison(
-				root: root,
-				answeredKindNames: FillFindingsFromFacts.answeredKindNames.sorted(),
-				tree: comparesFindings ? DependencyTreeGenerator.fillFindings(inTreesRootedAt: [tree], callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks).map { FillFindingsComparison.Finding($0) } : [],
-				facts: comparesFindings ? facts : [],
-				declined: comparesFindings ? declined : nil,
-				factsWork: comparesFindings ? factsWork : 0,
-				treeReentryHidings: DependencyTreeGenerator.projectedFillReentryHidings(inTreeRootedAt: tree),
-				factsReentryHidings: world.projectedFillReentryHidings,
-			))
-		}
-	}
 }
 
 extension TypeFactsGraph {

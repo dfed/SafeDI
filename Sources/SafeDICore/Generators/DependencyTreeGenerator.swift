@@ -455,24 +455,6 @@ public actor DependencyTreeGenerator {
 
 	/// Runs every whole-module check of `roots`, the trees this module generates, which their code needs to pass.
 	private func validateBeforeGeneratingCode(of roots: [RootScopeInfo], typeFacts: TypeFactsModuleSet) async throws {
-		// Each root's fill findings, from its tree and from its world, before the check below throws any. A seam's own
-		// root reads no world of the module's set (`plannedRootCode(of:typeFacts:declaredTypeNames:)`), so its world is
-		// built here as node records build it, and only its hidings of re-entering calls are compared.
-		if let observer = FillFindingsObservation.boundObserver {
-			for root in roots {
-				guard let tree = root.scopeGenerator, let rootScope = root.rootScope else { continue }
-				if root.ownSeamRoot == nil {
-					guard let world = await typeFacts.facts(of: rootScope, forMockGeneration: false, readBy: .fillFindings)?.world else { continue }
-					FillFindingsObservation.observe(root: root.instantiable.concreteInstantiable.asSource, tree: tree, world: world, callerModule: seams.currentModule, compilesGeneratedMocks: true, comparesFindings: true, handingTo: observer.function)
-				} else {
-					// The work of making this world is no run's, so the tests that count a run's work count none of it.
-					GenerationWork.$observer.withValue(nil) {
-						let world = Self.ownSeamRootWorld(of: root, rootScope: rootScope)
-						FillFindingsObservation.observe(root: root.instantiable.concreteInstantiable.asSource, tree: tree, world: world, callerModule: seams.currentModule, compilesGeneratedMocks: true, comparesFindings: false, handingTo: observer.function)
-					}
-				}
-			}
-		}
 		// A root laid out from its node records has no tree, and needs none of these checks: node records refuse a world
 		// with a fill (`fill`), one whose `@Sendable` function captures a wrapper that is not `Sendable`
 		// (`sendableFunctionCapturesWrapper`, a seam call's `@Sendable` deferrals included), and one whose seam call omits
