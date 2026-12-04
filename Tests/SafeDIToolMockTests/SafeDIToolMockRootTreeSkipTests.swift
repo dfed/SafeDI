@@ -1931,9 +1931,9 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 
 	@Test(arguments: [false, true])
 	mutating func mock_leavesTreeUnbuilt_whenRootWithFilledCallHoldsCycleWhoseFunctionReceivesNoLabelItsCycleDeclares(isCallShared: Bool) async throws {
-		// `Host` builds itself again, and no type between declares a label `Host`'s function receives, so the world holds no
-		// label the function could not pass (`TypeFactsGraph.mayHoldUnpassableCycleLabel`), and the tree's cycle label check
-		// finds nothing. Where the call is shared, the joined answer leaves the cycle to the world built whole.
+		// `Host` builds itself again on a cycle of the root's world, whose labels no tree checks: the world names them
+		// (`DependencyTreeGenerator.unpassableCycleLabels(of:)`). Where the call is shared, the joined answer leaves the
+		// cycle to the world built whole.
 		try await expectFilledCallReport(ofRoot: MockRootTreeSkipReport.leftUnbuilt, isCallShared: isCallShared, whenAppDeclares: """
 		@Instantiable(generateMock: true)
 		public final class Root: Instantiable {
@@ -1963,11 +1963,11 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test(arguments: [false, true])
-	mutating func mock_keepsTreeToReportUnpassableCycleLabel_whenFillOnCycleReceivesFormItsFunctionCannotPass(isCallShared: Bool) async {
+	mutating func mock_leavesTreeUnbuiltAndReportsUnpassableCycleLabel_whenFillOnCycleReceivesFormItsFunctionCannotPass(isCallShared: Bool) async {
 		// `B` builds `A` again beneath its own `tag: LazilyInstantiated<Tag>`, so `A`'s function takes `tag`. `Reader` requires
 		// `tag: Tag`, and the fill `DefaultService`, inside `A`'s function, receives `tag: LazilyInstantiated<Tag>?` only if
 		// available, which `B`'s declaration provides and a parameter `tag: Tag` cannot carry. No scope outside the fill
-		// receives `tag` in two forms, so only the world, which reads the fill's subtree, keeps the tree whose check reports it.
+		// receives `tag` in two forms; the world, which reads the fill's subtree, names the label with no tree built.
 		let modules = Self.filledCallModules(isCallShared: isCallShared, appDeclarations: """
 		@Instantiable(generateMock: true)
 		public final class Root: Instantiable {
@@ -2035,7 +2035,9 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			\(root):35:5: note: `tag: LazilyInstantiated<Tag>` is declared here
 			"""
 		}
-		#expect(withRootsUnbuilt.outcome == "treeCheck")
+		// A root that keeps its tree reports `treeCheck` as it decides to; one left unbuilt reports its outcome only where it
+		// is lowered, after the run has thrown the label's error, so it reports none here.
+		#expect(withRootsUnbuilt.outcome == nil)
 		#expect(withRootsUnbuilt.rootFile != nil)
 		#expect(withRootsUnbuilt.error == withRootsUnbuilt.rootFile.map(expectedError(in:)))
 		#expect(withTrees.error == withTrees.rootFile.map(expectedError(in:)))
