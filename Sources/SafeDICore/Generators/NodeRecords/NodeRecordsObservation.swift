@@ -44,19 +44,14 @@ public enum NodeRecordsObservation {
 
 	/// Whether node records make the record of a production root's seam call that fills places of the seam it calls
 	/// (`NodeRecords.filledSeamCallRecord`) where its records assemble, rather than refusing it as `fill`. On, since
-	/// production roots are laid out from records. A mock root's filled calls have a switch of their own
-	/// (`recordsMockFilledCalls`).
+	/// production roots are laid out from records. A mock root's filled calls are recorded always.
 	@TaskLocal public static var recordsFilledCalls = true
 
-	/// Whether node records make the records of a mock root's calls that fill places, of another module's public mock
-	/// (`PublicMockFilledCallRecords`), and the claims of the fills and the nodes of their trees in a mock root's world,
-	/// rather than leaving the world to the walk. On by default, with mock roots laid out from node records
-	/// (`laysOutMockRoots`).
-	@TaskLocal public static var recordsMockFilledCalls = true
-
-	/// `recordsMockFilledCalls` in a mock root's world, `recordsFilledCalls` in any other.
+	/// Whether node records make the records of filled calls in a world: always in a mock root's world, whose calls of
+	/// another module's public mock (`PublicMockFilledCallRecords`) are recorded with no switch, and `recordsFilledCalls`
+	/// in any other.
 	static func recordsFilledCalls(inMockWorld isMockWorld: Bool) -> Bool {
-		isMockWorld ? recordsMockFilledCalls : recordsFilledCalls
+		isMockWorld || recordsFilledCalls
 	}
 
 	/// Whether, where `recordsFilledCalls` holds, node records make the record of a filled call in a seam's own tree too,
