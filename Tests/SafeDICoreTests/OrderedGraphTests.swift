@@ -91,4 +91,53 @@ struct OrderedGraphTests {
 		#expect(Set(graph.componentByNode) == [0])
 		#expect(graph.isOnCycle(length - 1))
 	}
+
+	@Test
+	func leaveReenteredFillsOutOfComponents_leavesNoCycle_whenACallInsideAFillTakesTheEnclosingCallsFillAgain() {
+		// 0 calls a seam and fills its place with 1; 1 calls a seam, 2, whose fill edge back to 1 takes the fill 0 already
+		// takes beneath it: the tree passes that fill by name, so no node is on a cycle.
+		var graph = OrderedGraph(root: 0) { node in
+			[0: [1], 1: [2], 2: [1]][node, default: []]
+		}
+		let fills: Set<[Int]> = [[0, 1], [2, 1]]
+		graph.leaveReenteredFillsOutOfComponents(edgeIsFill: Self.edgeIsFill(of: graph, fills: fills))
+
+		#expect(graph.nodes.indices.map { graph.isOnCycle($0) } == [false, false, false])
+		#expect(graph.isReenteredFill == [false, false, true])
+		#expect(graph.componentByNode == [2, 1, 0])
+	}
+
+	@Test
+	func leaveReenteredFillsOutOfComponents_keepsTheCycle_whenTheEdgeBackToTheFillIsNoFill() {
+		// 2 builds 1's type again through an instantiator, an edge that is no fill: a cycle of the tree.
+		var graph = OrderedGraph(root: 0) { node in
+			[0: [1], 1: [2], 2: [1, 3], 3: []][node, default: []]
+		}
+		let fills: Set<[Int]> = [[0, 1], [2, 3]]
+		graph.leaveReenteredFillsOutOfComponents(edgeIsFill: Self.edgeIsFill(of: graph, fills: fills))
+
+		#expect(graph.nodes.indices.map { graph.isOnCycle($0) } == [false, true, true, false])
+		#expect(graph.isReenteredFill.isEmpty)
+	}
+
+	@Test
+	func leaveReenteredFillsOutOfComponents_keepsTheCycle_whenOneRouteToTheCallTakesTheFillAboveIt() {
+		// 3 is reached beneath 0's fill 1, and straight from the root: on the second route no call above takes 1, so the
+		// fill edge back to 1 is built there, and the cycle is the tree's.
+		var graph = OrderedGraph(root: 0) { node in
+			[0: [1, 3], 1: [3], 3: [1]][node, default: []]
+		}
+		let fills: Set<[Int]> = [[0, 1], [3, 1]]
+		graph.leaveReenteredFillsOutOfComponents(edgeIsFill: Self.edgeIsFill(of: graph, fills: fills))
+
+		#expect(graph.nodes.indices.map { graph.isOnCycle($0) } == [false, true, true])
+		#expect(graph.isReenteredFill.isEmpty)
+	}
+
+	/// Whether each edge of `graph`, in edge order, is one of `fills`, each a source and a target.
+	private static func edgeIsFill(of graph: OrderedGraph<Int>, fills: Set<[Int]>) -> [Bool] {
+		graph.nodes.indices.flatMap { source in
+			graph.edges(from: source).map { fills.contains([graph.nodes[source], graph.nodes[Int($0)]]) }
+		}
+	}
 }

@@ -4083,10 +4083,10 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keepsTheTree_whenACallInsideAFillReachesALevelOfTheEnclosingCall() async throws {
+	mutating func generate_laysOutRootFromNodeRecords_whenACallInsideAFillReachesALevelOfTheEnclosingCall() async throws {
 		// `Panel`, which `LiveApi`'s fill of `Screen`'s hole builds, builds `Screen` again through an instantiator: the call of
-		// `Screen` inside the fill reaches `Screen`'s own level, whose dispatchers the tree hands it from the enclosing call,
-		// which no record carries yet, so the root keeps its tree.
+		// `Screen` inside the fill reaches `Screen`'s own level, so it passes the enclosing call's dispatcher of that level by
+		// name, as the tree does, and builds the fill no second time.
 		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
 			try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 				try await executeSafeDIToolMultiModuleTest(modules: Self.modulesFillingWithACallInsideTheFill(panelCallsScreen: true), integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
@@ -4103,6 +4103,9 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            func __safeDI_api() -> LiveApi {
 		                func __safeDI_panel() -> Panel {
 		                    _ = Panel.__safeDI_Panel_37AEE1E7F79FA07D.self // If this line does not compile, add the SafeDI plugin to the target that declares Panel.
+		                    func __safeDI_apiBuilder_Panel() -> Panel.__safeDI_ApiCarrier<any Api> {
+		                        .init(screenBuilder: __safeDI_apiBuilder_Screen())
+		                    }
 		                    return Panel(__safeDI_apiBuilder: __safeDI_apiBuilder_Panel(), __safeDI_trackerBuilder: __safeDI_trackerBuilder_Panel())
 		                }
 		                let panel: Panel = __safeDI_panel()
@@ -4110,9 +4113,6 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		            }
 		            let api: any Api = __safeDI_api()
 		            return api
-		        }
-		        func __safeDI_apiBuilder_Panel() -> Panel.__safeDI_ApiCarrier<any Api> {
-		            .init(screenBuilder: __safeDI_apiBuilder_Screen())
 		        }
 		        func __safeDI_trackerBuilder_Panel() -> Panel.__safeDI_TrackerCarrier<any Tracker> {
 		            .init(tracker: { scope_screenBuilder in
@@ -4133,8 +4133,13 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		}
 		"""])
 		let rootReports = reports.filter { $0.root == "Root" }
-		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [false])
-		#expect(rootReports.map(\.refusal) == ["fillHoldsCall"])
+		#expect(rootReports.map(\.refusal) == [nil])
+		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
+		let outcomes = rootReports.map { NodeRecordsChecks.outcome(of: $0) }
+		#expect(outcomes.map(\.differences) == [[]])
+		// The inner call's dispatcher is declared in `Panel`'s function, where the tree declares it once at the root's top:
+		// the text of a filled call laid out by the type key (entry 24).
+		#expect(outcomes.map(\.approvedEntries) == [[24]])
 	}
 
 	@Test

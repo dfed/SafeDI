@@ -119,48 +119,34 @@ struct FillFacts: Sendable {
 	}
 
 	/// Why node records leave `call`, a seam call of a production world that fills a place, to the tree, or `nil`.
+	/// A call inside a fill is its own claim's, made with what the calls whose fills hold it declare (`EnclosingFilledCalls`).
 	/// - Parameter routeCount: The number of variants of `call`.
-	/// - Parameter filledCalls: The facts of `world` made once for all its calls, which the fills' trees are read from.
-	static func refusal(ofCall call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordRouteFacts & NodeRecordFillFacts, routeCount: Int, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordRefusal? {
+	static func refusal(ofCall call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts, routeCount: Int) -> NodeRecordRefusal? {
 		// A production world's call is no public mock's: only mock orchestration makes a scope of a public mock call
 		// (`DependencyTreeGenerator.publicMockLeafInstantiable(of:calling:takesBuildersFromOwnEnums:)`'s scope, built for mock
 		// roots alone), and both callers judge production worlds (`filledSeamCallClaim(of:in:filledCalls:)` refuses a mock world).
-		if FillInnerScopes.reentersEnclosingCall(call, ancestors: world.firstRoute(to: call).dropLast(), in: world) {
-			.fillInsideFill
-		} else if world.isOnCycle(call) {
+		if world.isOnCycle(call) {
 			.fillCycleMember
 		} else if routeCount > 1 {
 			.fillCallSeveralVariants
-		} else if fillsHoldCall(call, in: world, filledCalls: &filledCalls) {
+		} else if fillNodeCallsPassingBuilders(call, in: world) {
 			.fillHoldsCall
 		} else {
 			nil
 		}
 	}
 
-	/// Whether a fill `call` passes builds a call of a seam or a public mock that records do not spell yet: a call beneath a
-	/// fill's node, which may re-enter the levels of an enclosing call, or a fill's node that is a call of a public mock or
-	/// a call that passes its seam a builder, which reads the levels the fill is handed. A fill's node that calls a seam
-	/// passing it no builder is built as that call (`NodeRecords.callsSeamPassingEveryBuilderUp(_:in:)`).
-	static func fillsHoldCall(_ call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordRouteFacts & NodeRecordFillFacts, filledCalls: inout FilledCallRecordsMemo) -> Bool {
-		let fillNodes = world.edges(from: call).filter { world.construction(of: $0) == .fill }
-		let fillNodeHoldsCall = fillNodes.contains { fillNode in
+	/// Whether a fill `call` passes is itself a call of a public mock, or of a seam it passes a builder: the fill's node is
+	/// then a filled call whose builders read the levels the fill is handed, which no record makes yet. A fill's node that
+	/// calls a seam passing it no builder is built as that call (`NodeRecords.callsSeamPassingEveryBuilderUp(_:in:)`), and a
+	/// call beneath a fill's node is its own claim's, made with what the calls whose fills hold it declare
+	/// (`EnclosingFilledCalls`).
+	static func fillNodeCallsPassingBuilders(_ call: DeclarationID, in world: some NodeRecordVariantFacts) -> Bool {
+		world.edges(from: call).contains { fillNode in
+			guard world.construction(of: fillNode) == .fill else { return false }
 			let scope = world.scope(of: fillNode)
 			return scope.publicMockCall != nil || scope.seamCall != nil && !scope.holeArguments.isEmpty
 		}
-		// The trees beneath the fills' nodes are read from one fold over the world: read for each call, every call nested k
-		// deep was read again at each of the k calls around it.
-		return fillNodeHoldsCall || fillNodes.contains { fillNode in
-			world.edges(from: fillNode).contains { filledCalls.treeHoldsReenteringCall($0, in: world) }
-		}
-	}
-
-	/// Whether `declaration` is a call of a public mock, or a seam call that reaches a level an enclosing call along its first
-	/// route reaches (`FillInnerScopes.reentersEnclosingCall(_:ancestors:in:)`), whose dispatchers and level structs the tree
-	/// hands it. Any other seam call beneath a fill is its own claim's.
-	static func isReenteringCall(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordRouteFacts) -> Bool {
-		let scope = world.scope(of: declaration)
-		return scope.publicMockCall != nil || scope.seamCall != nil && FillInnerScopes.reentersEnclosingCall(declaration, ancestors: world.firstRoute(to: declaration).dropLast(), in: world)
 	}
 
 	/// Whether the tree of a fill whose node is one of `fillNodes` builds a call of a seam or a public mock.
@@ -237,10 +223,13 @@ struct FillFacts: Sendable {
 
 	/// The facts of each fill of `call` that generates code, in the order of the call's fill arguments, or why node records
 	/// leave the call's fills to the tree.
-	/// - Parameter levelsOfCallingTree: The call's path from the root of the tree whose holes its fills read the levels of,
-	///   and those holes (`FillInnerScopes.levelsOfCallingTree`): a public mock's tree built with its builders. `nil` where
-	///   the fills read no level, which no fill of a root's accepted call does.
-	static func of(call: DeclarationID, in world: TypeFactsGraph, levelsOfCallingTree: (callPath: [Property], seamHoles: SeamHoles)? = nil) -> OfCall {
+	/// - Parameters:
+	///   - levelsOfCallingTree: The call's path from the root of the tree whose holes its fills read the levels of, and those
+	///     holes (`FillInnerScopes.levelsOfCallingTree`): a public mock's tree built with its builders. `nil` where the fills
+	///     read no level of a calling tree.
+	///   - enclosing: What the calls whose fills hold the call declare (`EnclosingFilledCalls`): the call makes no facts of a
+	///     fill one of them declares, which it passes by name.
+	static func of(call: DeclarationID, in world: TypeFactsGraph, levelsOfCallingTree: (callPath: [Property], seamHoles: SeamHoles)? = nil, enclosing: EnclosingFilledCalls = EnclosingFilledCalls()) -> OfCall {
 		let scope = world.scope(of: call)
 		// Made once: `ConstructionScope.holeArguments` makes each argument's scope from the table every time it is read, so
 		// reading it for each of a call's fills grew with the square of the call's places.
@@ -251,9 +240,9 @@ struct FillFacts: Sendable {
 				of: scope,
 				holeArguments: holeArguments,
 				callPath: levelsOfCallingTree?.callPath ?? [],
-				enclosingFills: [:],
-				enclosingFillNames: .init([]),
-				enclosingCarriedInnerScopes: [:],
+				enclosingFills: enclosing.functionNameByKey,
+				enclosingFillNames: .init(Set(enclosing.names)),
+				enclosingCarriedInnerScopes: enclosing.carriedInnerScopesByKey,
 				seamHoles: levelsOfCallingTree?.seamHoles ?? SeamHoles(),
 				childNearestDeclarations: NearestDeclarations(),
 				fillLabelsReadOnlyAsPlaceField: labelsReadOnlyAsPlaceField,
@@ -343,12 +332,15 @@ struct FillFacts: Sendable {
 		// model, which keeps its tree.
 		guard let fillNodeByKey = fillNodesByKey(of: call, holeArguments: holeArguments, in: world) else { return .refused(.fill) }
 		var allFacts = [FillFacts]()
+		// The fills a call in a fill's tree passes by name, which it re-enters: this call's and those enclosing it.
+		var keysDeclaredAbove = Set(callFills.fills.map(\.fill.key))
+		keysDeclaredAbove.formUnion(enclosing.functionNameByKey.keys)
 		for (fill, _, _) in callFills.fills where fill.emitsCode {
 			guard let fillNode = fillNodeByKey[fill.key] else { return .refused(.fill) }
 			// A public mock's root binds a value again in the forms its tree reads, so a level can hold a label in a form the
 			// fill's tree does not read, which the fill then reads from the caller: the forms it reads decide what it binds.
 			let formsRead = scope.publicMockCall == nil ? nil : scope.fillReceivedProperties[fill.hole.site] ?? []
-			allFacts.append(facts(of: fill, node: fillNode, call: call, readingForms: formsRead, in: world, readsInnerScopes: levelsOfCallingTree != nil && readsInnerScopes(fillNode, in: world), log: &log))
+			allFacts.append(facts(of: fill, node: fillNode, call: call, readingForms: formsRead, in: world, readsInnerScopes: readsInnerScopes(fillNode, in: world, readsCallingTreesLevels: levelsOfCallingTree != nil, keysDeclaredAbove: keysDeclaredAbove), log: &log))
 		}
 		return .facts(allFacts)
 	}
@@ -396,23 +388,28 @@ struct FillFacts: Sendable {
 	}
 
 	/// Whether the fill whose node is `node` is handed the structs of its own level (`ScopeGenerator.readsFillInnerScopes`):
-	/// its tree holds a site of the calling tree's holes, or a call that passes a place up, and it builds its type in no
-	/// `@Sendable` builder function of the type's own.
-	private static func readsInnerScopes(_ node: DeclarationID, in world: TypeFactsGraph) -> Bool {
+	/// it builds its type in no `@Sendable` builder function of the type's own, and its tree holds a call that re-enters a
+	/// fill of `keysDeclaredAbove`, whose case's member is called on the struct, or, where `readsCallingTreesLevels`, a site
+	/// of the calling tree's holes or a call that passes a place up.
+	private static func readsInnerScopes(_ node: DeclarationID, in world: TypeFactsGraph, readsCallingTreesLevels: Bool, keysDeclaredAbove: Set<String>) -> Bool {
 		guard world.property(of: node)?.propertyType.isSendable != true else { return false }
 		var pending = [node]
 		var visited: Set = [node]
 		while let declaration = pending.popLast() {
-			if world.kind(of: declaration) == .hole {
+			if readsCallingTreesLevels, world.kind(of: declaration) == .hole {
 				return true
 			}
-			let passesUpAPlace = world.scope(of: declaration).holeArguments.contains { argument in
+			var passesUpAPlace = false
+			var reentersFill = false
+			for argument in world.scope(of: declaration).holeArguments {
 				switch argument {
-				case .passUp: true
-				case .fill: false
+				case .passUp:
+					passesUpAPlace = true
+				case let .fill(hole, _, _):
+					reentersFill = reentersFill || keysDeclaredAbove.contains(ScopeGenerator.fillKey(of: hole))
 				}
 			}
-			guard declaration == node || !passesUpAPlace else { return true }
+			guard declaration == node || !(readsCallingTreesLevels && passesUpAPlace || reentersFill) else { return true }
 			for child in world.edges(from: declaration) where visited.insert(child).inserted {
 				pending.append(child)
 			}
@@ -858,10 +855,12 @@ public struct FillFactsObservation: Sendable {
 					false
 				}
 			}) else { continue }
-			if let refusal = FillFacts.refusal(ofCall: declaration, in: world, routeCount: routeCounts[Int(declaration)], filledCalls: &filledCalls) {
+			if let refusal = FillFacts.refusal(ofCall: declaration, in: world, routeCount: routeCounts[Int(declaration)]) {
 				refusals.append(refusal)
-			} else {
-				switch FillFacts.of(call: declaration, in: world) {
+			} else if case let .failure(refusal) = filledCalls.enclosing(of: declaration, in: world) {
+				refusals.append(refusal)
+			} else if case let .success(enclosing) = filledCalls.enclosing(of: declaration, in: world) {
+				switch FillFacts.of(call: declaration, in: world, enclosing: enclosing) {
 				case let .facts(allFacts):
 					let variant = (0..<Int32(world.variantCount)).first { world.declaration(of: $0) == declaration } ?? world.rootVariant
 					for facts in allFacts {
@@ -904,7 +903,7 @@ extension NodeRecords {
 	/// says, else `fill` until a test turns on records of filled calls (`NodeRecordsObservation.recordsFilledCalls`), and then
 	/// why the call's records do not assemble.
 	private static func fillRefusals(ofCall declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount & NodeRecordWholeWorldFacts, routeCount: Int, filledCalls: inout FilledCallRecordsMemo) -> [NodeRecordRefusal] {
-		if let refusal = FillFacts.refusal(ofCall: declaration, in: world, routeCount: routeCount, filledCalls: &filledCalls) {
+		if let refusal = FillFacts.refusal(ofCall: declaration, in: world, routeCount: routeCount) {
 			[refusal]
 		} else if NodeRecordsObservation.recordsFilledCalls {
 			switch filledCalls.records(of: declaration, in: world) {
