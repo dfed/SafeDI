@@ -258,6 +258,7 @@ struct TypeFactsGraph: Sendable {
 		var answerIsMadeAgain: [Bool]
 		let madeAgain: MadeAgainEdges?
 		var loopMembersSharedApart: [Int32]
+		var loopMembersSharedApartMadeAgain: [[Int32]]
 		var madeAgainSetByNode: [Int32]
 		let rootLoopMembersReadOutsideTheirLoop: [DeclarationID]
 		var answerTexts: [String]
@@ -597,6 +598,7 @@ struct TypeFactsGraph: Sendable {
 			dropsClosingOfVariantMetAgain = seedAnswers.joined.dropsClosingOfVariantMetAgain
 			madeAgainSetByNode = seedAnswers.joined.madeAgainSetByNode
 			loopMembersSharedApart = seedAnswers.joined.loopMembersSharedApart
+			loopMembersSharedApartMadeAgain = seedAnswers.joined.loopMembersSharedApartMadeAgain
 			outcomes = seedAnswers.outcomes
 			GenerationWork.record(valuesHashed, by: .hashingWorldValues)
 			GenerationWork.record(worldIDsGiven, by: .givingWorldIDs)
@@ -844,6 +846,14 @@ struct TypeFactsGraph: Sendable {
 	private(set) var loopMembersSharedApart: [Int32] {
 		get { storage.fields.loopMembersSharedApart }
 		set { changeFields { $0.loopMembersSharedApart = newValue } }
+	}
+
+	/// For each member of `loopMembersSharedApart`, in its order, the members any of its variants makes again, in
+	/// declaration order: the union of its variants' sets, which a mock's loop levels read where a member's levels make
+	/// different members of it again.
+	private(set) var loopMembersSharedApartMadeAgain: [[Int32]] {
+		get { storage.fields.loopMembersSharedApartMadeAgain }
+		set { changeFields { $0.loopMembersSharedApartMadeAgain = newValue } }
 	}
 
 	/// Per node, the set every variant of it makes again, 0 for none or for a member shared apart, -1 for a node with no
@@ -1124,6 +1134,7 @@ struct TypeFactsGraph: Sendable {
 			finished.dropsClosingOfVariantMetAgain = joined.dropsClosingOfVariantMetAgain
 			finished.madeAgainSetByNode = joined.madeAgainSetByNode
 			finished.loopMembersSharedApart = joined.loopMembersSharedApart
+			finished.loopMembersSharedApartMadeAgain = joined.loopMembersSharedApartMadeAgain
 			return finished
 		}
 
@@ -1310,6 +1321,7 @@ struct TypeFactsGraph: Sendable {
 		let dropsClosingOfVariantMetAgain: Bool
 		let madeAgainSetByNode: [Int32]
 		let loopMembersSharedApart: [Int32]
+		let loopMembersSharedApartMadeAgain: [[Int32]]
 	}
 
 	/// The answers, variants and outcomes a graph's seeds, or its root where `seeds` is `nil`, start from.
@@ -1426,13 +1438,28 @@ struct TypeFactsGraph: Sendable {
 		for node in membersSharedApart {
 			madeAgainSetByNode[Int(node)] = 0
 		}
+		// The members each member shared apart makes again under any of its parents, gathered in one pass over the variants.
+		let sharedApart = membersSharedApart.sorted()
+		var madeAgainBySharedApart = [Set<Int32>](repeating: [], count: sharedApart.count)
+		if let madeAgain, !sharedApart.isEmpty {
+			var indexByNode = [Int32: Int]()
+			for (index, node) in sharedApart.enumerated() {
+				indexByNode[node] = index
+			}
+			for variant in 0..<variants.count {
+				if let index = indexByNode[variants.node(of: variant)] {
+					madeAgainBySharedApart[index].formUnion(madeAgain.targets(ofSet: variants.madeAgainSet(of: variant)))
+				}
+			}
+		}
 		return JoinedFacts(
 			oneFunctionGroups: oneFunctionGroups,
 			variantBuildsInSendableFunction: variantBuildsInSendableFunction,
 			variantIsMadeSendableByClosingCall: variantIsMadeSendableByClosingCall,
 			dropsClosingOfVariantMetAgain: dropsClosingOfVariantMetAgain,
 			madeAgainSetByNode: madeAgainSetByNode,
-			loopMembersSharedApart: membersSharedApart.sorted(),
+			loopMembersSharedApart: sharedApart,
+			loopMembersSharedApartMadeAgain: madeAgainBySharedApart.map { $0.sorted() },
 		)
 	}
 

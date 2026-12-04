@@ -173,8 +173,45 @@ struct SafeDIToolMockKindsLoopValueTests: ~Copyable {
 	mutating func mock_handsLoopMemberWhatItTakes_whenCycleClosesOnMemberAtTopOfItsOwnFunction(wrapper: String, levelIsRoot: Bool) async throws {
 		// `A` and `B` receive each other's builders, and `A` builds itself again: the closer of that cycle, at the top of
 		// `A`'s function, hands that function what it takes beside its own configuration from its own parameters.
+		// A `@Sendable` member's level below the root binds the configuration it hands `A`'s function to a local, which the
+		// struct it hands the loop's members is made of: the local is bound ahead of the struct and of both members' places.
 		let fixtureFiles = Self.loopWhoseMemberBuildsItself(wrapper: wrapper, levelIsRoot: levelIsRoot, closesThroughChild: false)
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixtureFiles, probes: Self.probesOfLoopWhoseMemberBuildsItself(levelIsRoot: levelIsRoot, closesThroughChild: false), filesToDelete: &filesToDelete)
+		let reports = try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixtureFiles, probes: Self.probesOfLoopWhoseMemberBuildsItself(levelIsRoot: levelIsRoot, closesThroughChild: false), filesToDelete: &filesToDelete)
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true], "\(reports.map(\.everyRefusal))")
+	}
+
+	@Test(arguments: ["Instantiator", "SendableInstantiator"])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsWalksValues_whenLevelBuildsOnlySomeOfItsLoopsMembers(wrapper: String) async throws {
+		// `Root` builds `aBuilder` and `bBuilder`, which receive each other, and a `Holder` that builds only `aBuilder`: the
+		// `A` beneath `Holder` makes no member again and reads `Root`'s `bBuilder`, while the `A` at `Root` makes `B` again.
+		let conformances = wrapper.hasPrefix("Sendable") ? ", Sendable" : ""
+		let fixtureFiles = [
+			"Root.swift": Self.type("Root", generateMock: true, conformances: conformances, properties: ["@Instantiated let aBuilder: \(wrapper)<A>", "@Instantiated let bBuilder: \(wrapper)<B>", "@Instantiated let holder: Holder"]),
+			"Holder.swift": Self.type("Holder", conformances: conformances, properties: ["@Instantiated let aBuilder: \(wrapper)<A>"]),
+			"A.swift": Self.type("A", conformances: conformances, properties: ["@Received let bBuilder: \(wrapper)<B>", "@Instantiated let leaf: Leaf"]),
+			"B.swift": Self.type("B", conformances: conformances, properties: ["@Received let aBuilder: \(wrapper)<A>", "@Instantiated let leaf: Leaf"]),
+			"Leaf.swift": """
+			@Instantiable
+			public final class Leaf: Instantiable\(conformances) {
+			    public init(value: Int = 3) {
+			        self.value = value
+			    }
+
+			    let value: Int
+			}
+			""",
+		]
+		let overriding = "Root.mock(safeDIOverrides: .init(aBuilder: .init(leaf: .init(value: 7)), bBuilder: .init(leaf: .init(value: 5)), holder: .init(aBuilder: .init(leaf: .init(value: 9)))))"
+		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixtureFiles, probes: [
+			DifferentialValueProbe("\(overriding).aBuilder.instantiate().leaf.value"),
+			DifferentialValueProbe("\(overriding).aBuilder.instantiate().bBuilder.instantiate().leaf.value"),
+			DifferentialValueProbe("\(overriding).bBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf.value"),
+			DifferentialValueProbe("\(overriding).holder.aBuilder.instantiate().leaf.value"),
+			DifferentialValueProbe("\(overriding).holder.aBuilder.instantiate().bBuilder.instantiate().leaf.value"),
+			DifferentialValueProbe("\(overriding).holder.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf.value"),
+			DifferentialValueProbe("Root.mock().holder.aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate().leaf.value"),
+		], filesToDelete: &filesToDelete)
 	}
 
 	@Test(arguments: [("Instantiator", false), ("SendableInstantiator", true)])
