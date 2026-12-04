@@ -86,12 +86,13 @@ struct SafeDIToolNodeRecordsPublicMockLoopTests: ~Copyable {
 		for await report in stream where report.isMockRoot {
 			reports.append(report)
 		}
-		// Node records lay out the public mock's loop of builders where the calling mock passes no member; a member it
-		// passes is a value `mock()` takes and binds again, which the records do not lay out yet, so that world keeps the
-		// walk's body. The calling mock keeps its layout.
-		let laysOutPublicMock = passed == .none
+		// Node records lay out the public mock's loop of builders, each rebinding of a member the root promotes reading first
+		// the member `mock()` takes, as the root's binding does; but where the loop is at a level below the root and some
+		// member is passed, whose level shares the loop apart from the root's, which keeps the walk's body. The calling mock
+		// keeps its layout.
+		let laysOutPublicMock = !(place == .level && passed == .some)
 		#expect(reports.map(\.root) == ["Screen", "Root"])
-		#expect(reports.map { $0.refusal ?? "-" } == [laysOutPublicMock ? "-" : "publicMockForm", "-"])
+		#expect(reports.map { $0.refusal ?? "-" } == [laysOutPublicMock ? "-" : "builderLoopSharedApart", "-"])
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [laysOutPublicMock, true])
 		let overrides = Self.overrides(place: place, passed: passed)
 		var probes = [DifferentialValueProbe("Root.mock()")]
@@ -204,10 +205,8 @@ struct SafeDIToolNodeRecordsPublicMockLoopTests: ~Copyable {
 		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		var filesMade = [URL]()
 		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$laysOutPublicMockPlaces.withValue(true) {
-				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
-				}
+			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
 			}
 		}
 		filesToDelete += filesMade
@@ -218,8 +217,7 @@ struct SafeDIToolNodeRecordsPublicMockLoopTests: ~Copyable {
 		}
 		// A consumer's fill of a public mock's place is laid out from node records only where records of filled calls are on;
 		// with nothing to fill, `Root`'s mock takes the place's builder and is laid out. The public mocks `Inner` and `Outer`
-		// hold a place and a loop. With `NodeRecordsObservation.laysOutPublicMockPlaces` on, as debt row 47 will ship it, `Inner`, which builds
-		// its place by value at its root, is laid out; `Outer`, whose loop its records do not lay out, keeps the walk's body.
+		// hold a place and a loop. `Inner`, which builds its place by value at its root, is laid out; `Outer`, whose loop its records do not lay out, keeps the walk's body.
 		#expect(reports.map(\.root) == ["Inner", "Outer", "Root"])
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true, false, !consumerFillsPlace || NodeRecordsChecks.recordsFilledCalls])
 		let passed = "Root.mock(gadgetBuilder: { marked(Stub(), \"passed\") })"

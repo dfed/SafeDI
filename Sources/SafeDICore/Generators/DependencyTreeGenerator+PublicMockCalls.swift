@@ -485,9 +485,6 @@ extension DependencyTreeGenerator {
 				worldAnswers: promoted.scopeTreeChecks.asksWorldForFills || promoted.scopeTreeChecks.keepsTreeWhateverWorldAnswers ? nil : Self.worldAnswersCountingQuestions(of: promoted, boundProperties: promoted.allReceived, instancesReadThroughWrapperParameters: [], fold: &worldAnswersFold),
 				filledCalls: (answeredByCall: [:], callParts: MockWorldsCallParts(), callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks),
 				flatParameterMockDefaults: mockScopes.flatParameterMockDefaults,
-				declaredTypeNames: declaredTypeNames,
-				// No shared graph names this root, so every world is scanned, as `generateMockCode` scans without one.
-				scansForErasedInstantiators: true,
 				foreignPublicMockTypes: Set(seams.foreignPublicMocks.keys),
 				graphs: &graphs,
 				topGraphNaming: &topGraphNaming,
@@ -504,7 +501,7 @@ extension DependencyTreeGenerator {
 			}
 		}
 		var constructionMemo = ConstructionMemo()
-		let mockRoot = try await buildMockRootTree(of: promoted, receivedPropertiesCache: &receivedPropertiesCache, constructionMemo: &constructionMemo, worldAnswersFold: &worldAnswersFold).generator
+		let mockRoot = try await buildMockRootTree(of: promoted, receivedPropertiesCache: &receivedPropertiesCache, constructionMemo: &constructionMemo, worldAnswersFold: &worldAnswersFold, foldsCaptures: false).generator
 		return await Self.ownPublicMockPlan(of: instantiable, mockRoot: mockRoot, mockDefaults: mockScopes.flatParameterMockDefaults, publicMockContext: publicMockContext)
 	}
 
@@ -552,6 +549,10 @@ extension DependencyTreeGenerator {
 					rootLevelProperties: rootLevelProperties,
 					builtInstantiables: builtInstantiables,
 					treePropertyNodes: [],
+					calls: PublicMockPlanCalls(world: world),
+					filledFamilies: unbuilt.treeNames.names.filledFamiliesOfWorld.map { families in
+						(families: families, namesInBody: MockTreeNamesFromWorld.namesInPublicMockBody(ofWorld: world).union(unbuilt.treeNames.names.namesDeclaredInFills))
+					},
 					context: publicMockContext,
 				),
 				receiversByLabel: Dictionary(grouping: ScopeGenerator.treeReceivers(ofTypesBuiltFrom: builtInstantiables, mockedType: instantiable)) { $0.dependency.property.label },
