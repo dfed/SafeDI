@@ -61,9 +61,6 @@ public struct GenerationWork: Sendable {
 		/// Counting the routes to each declaration of a world (`FillFacts.routeCounts(in:)`): one element per variant each time.
 		/// A world counts them once for all of its filled calls' claims (`FilledCallRecordsMemo.routeCount(of:in:)`).
 		case countingRoutesOfDeclarations
-		/// Finding the first variant of each declaration of a world, which a filled call's records are made on
-		/// (`FilledCallRecordsMemo`): one element per variant each time, once per world.
-		case findingFirstVariantsOfDeclarations
 		/// Making the node records of a filled call (`FilledCallRecords.of`, `PublicMockFilledCallRecords.of`): one element
 		/// each time.
 		case makingRecordsOfAFilledCall
