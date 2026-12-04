@@ -273,6 +273,31 @@ struct SafeDIToolSeamTreeReadsTests: ~Copyable {
 
 	@Test(arguments: MultiModuleIntegration.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_reportsNoDifference_whenBuildersCloseCycleBackToPlacesOwner(integration: MultiModuleIntegration) async throws {
+		// `T`'s `cBuilder` builds a `C` whose `tBuilder` closes the cycle back on `T`, which holds the place `api`: the tree
+		// carries the place through that plain builder (its cycle-closing scope builds in no `@Sendable` function of its
+		// own), so the facts' walk enters `cBuilder` beneath `T` too, and `Hub`'s carriers read from the facts match.
+		let modules = SafeDIToolSeamBuilderParameterTests.modules(
+			feature: [
+				"public protocol Api {}",
+				seamFixtureType(named: "Mark", isFinalClass: true, declarations: []),
+				seamFixtureType(named: "MarkReader", declarations: ["@Received(onlyIfAvailable: true) public let mark: Mark?"]),
+				seamFixtureType(named: "T", declarations: ["@Forwarded public let mark: Mark", "@Instantiated public let reader: MarkReader", "@Instantiated public let cBuilder: Instantiator<C>", "@Instantiated public let api: any Api"]),
+				seamFixtureType(named: "C", declarations: ["@Instantiated public let mark: Mark", "@Instantiated public let tBuilder: SendableInstantiator<T>"]),
+				seamFixtureType(named: "Hub", isSeam: true, declarations: ["@Instantiated public let tBuilder: SendableInstantiator<T>", "@Instantiated public let cBuilder: Instantiator<C>"]),
+			],
+			app: [
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LiveApi", fulfilling: "Api", declarations: ["@Received(onlyIfAvailable: true) public let mark: Mark?"]),
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let hub: Hub"]),
+			],
+		)
+		let comparisons = try await observedComparisons(of: modules, under: integration)
+		#expect(Set(comparisons.map(\.seam)) == ["Hub"])
+		#expect(comparisons.flatMap(\.differences).isEmpty)
+	}
+
+	@Test(arguments: MultiModuleIntegration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_reportsTreesNamesWithAndWithoutHoleSites_whenBuilderFunctionNamesOfSeamsWithHoleSiteAndFillArePerturbed(integration: MultiModuleIntegration) async throws {
 		// `Inner`'s hole site `service` names a function only with hole sites; the fill `Top`'s call of `Inner` passes, built
 		// as `service` by `ServiceImpl`, which instantiates `helper`, names both in `Top`'s tree, with hole sites or without.
