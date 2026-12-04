@@ -124,6 +124,7 @@ struct FilledCallRecords: Sendable {
 					innerScopeParameters: facts.innerScopeParameters,
 					declaresFunction: facts.declaresFunction,
 					readLabels: facts.labelsReceived,
+					holdsPlace: innerScopes.levelsOfCallingTree != nil && FillFacts.holdsPlace(beneath: facts.declaration, in: world),
 				)
 			},
 			dispatchers: levels.dispatchers,

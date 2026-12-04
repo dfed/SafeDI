@@ -405,7 +405,13 @@ struct FillFacts: Sendable {
 	/// its tree holds a site of the calling tree's holes, or a call that passes a place up, and it builds its type in no
 	/// `@Sendable` builder function of the type's own.
 	private static func readsInnerScopes(_ node: DeclarationID, in world: TypeFactsGraph) -> Bool {
-		guard world.property(of: node)?.propertyType.isSendable != true else { return false }
+		world.property(of: node)?.propertyType.isSendable != true && holdsPlace(beneath: node, in: world)
+	}
+
+	/// Whether the tree of the fill whose node is `node` holds a site of the calling tree's holes, or a call that passes a
+	/// place up (the tree's `containsBuildSite || passesUpBuilder`), which keeps the fill in the call's own function: the
+	/// code around the call hands it what the place reads (`FillEmissionDecisions.Fill.holdsPlace`).
+	static func holdsPlace(beneath node: DeclarationID, in world: TypeFactsGraph) -> Bool {
 		var pending = [node]
 		var visited: Set = [node]
 		while let declaration = pending.popLast() {
