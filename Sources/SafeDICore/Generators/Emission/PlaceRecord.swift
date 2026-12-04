@@ -233,6 +233,10 @@ struct ClosingPlaceRecord: Sendable {
 	/// property, which the place declares, with its type annotated, bound to the wrapper made again of the member's function;
 	/// `nil` for every other place.
 	var rebindsRenameAs: Property?
+	/// The optional value the place's binding reads first, `if let <name> { <name> } else { <wrapper> }`: the member a
+	/// public mock's caller passes for a loop member its root promotes, which every rebinding of the member reads, as the
+	/// root's binding does (`BuiltPlaceRecord.wrapperValueTriedFirst`). `nil` for every other place.
+	var wrapperValueTriedFirst: String?
 
 	/// The property the place declares: the rename it rebinds, or else `property`.
 	var boundProperty: Property {

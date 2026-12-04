@@ -456,19 +456,19 @@ struct SafeDIToolPublicMockRecordsDeclarationTests: ~Copyable {
 		    /// Configuration for how this type is constructed within a mock tree.
 		    struct SafeDIMockConfiguration {
 		        init(
-		            store: (() -> Store)? = nil,
 		            part: ((any CarrierApi) -> Part)? = nil,
+		            store: (() -> Store)? = nil,
 		            _ safeDIBuilder: ((Part, Store) -> Shelf)? = nil
 		        ) {
 		            __safeDI_storage = __safeDI_Storage(
-		                store: store,
 		                part: part,
+		                store: store,
 		                safeDIBuilder: safeDIBuilder
 		            )
 		        }
 
-		        var store: (() -> Store)? { __safeDI_storage.store }
 		        var part: ((any CarrierApi) -> Part)? { __safeDI_storage.part }
+		        var store: (() -> Store)? { __safeDI_storage.store }
 		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
 		        var safeDIBuilder: ((Part, Store) -> Shelf)? { __safeDI_storage.safeDIBuilder }
 
@@ -476,17 +476,17 @@ struct SafeDIToolPublicMockRecordsDeclarationTests: ~Copyable {
 
 		        private final class __safeDI_Storage {
 		            init(
-		                store: (() -> Store)?,
 		                part: ((any CarrierApi) -> Part)?,
+		                store: (() -> Store)?,
 		                safeDIBuilder: ((Part, Store) -> Shelf)?
 		            ) {
-		                self.store = store
 		                self.part = part
+		                self.store = store
 		                self.safeDIBuilder = safeDIBuilder
 		            }
 
-		            let store: (() -> Store)?
 		            let part: ((any CarrierApi) -> Part)?
+		            let store: (() -> Store)?
 		            let safeDIBuilder: ((Part, Store) -> Shelf)?
 		        }
 		    }
@@ -495,19 +495,19 @@ struct SafeDIToolPublicMockRecordsDeclarationTests: ~Copyable {
 		/// Configuration for how `Shelf` is constructed within the public mock trees of module `Feature`.
 		nonisolated public struct __safeDI_Feature_Shelf_MockConfiguration {
 		    public init(
-		        store: (() -> Store)? = nil,
 		        part: ((any CarrierApi) -> Part)? = nil,
+		        store: (() -> Store)? = nil,
 		        _ safeDIBuilder: ((Part, Store) -> Shelf)? = nil
 		    ) {
 		        __safeDI_storage = __safeDI_Storage(
-		            store: store,
 		            part: part,
+		            store: store,
 		            safeDIBuilder: safeDIBuilder
 		        )
 		    }
 
-		    public var store: (() -> Store)? { __safeDI_storage.store }
 		    public var part: ((any CarrierApi) -> Part)? { __safeDI_storage.part }
+		    public var store: (() -> Store)? { __safeDI_storage.store }
 		    /// Overrides how `Shelf` is constructed. Parameters match the type’s initializer or custom mock method.
 		    public var safeDIBuilder: ((Part, Store) -> Shelf)? { __safeDI_storage.safeDIBuilder }
 
@@ -515,17 +515,17 @@ struct SafeDIToolPublicMockRecordsDeclarationTests: ~Copyable {
 
 		    private final class __safeDI_Storage {
 		        init(
-		            store: (() -> Store)?,
 		            part: ((any CarrierApi) -> Part)?,
+		            store: (() -> Store)?,
 		            safeDIBuilder: ((Part, Store) -> Shelf)?
 		        ) {
-		            self.store = store
 		            self.part = part
+		            self.store = store
 		            self.safeDIBuilder = safeDIBuilder
 		        }
 
-		        let store: (() -> Store)?
 		        let part: ((any CarrierApi) -> Part)?
+		        let store: (() -> Store)?
 		        let safeDIBuilder: ((Part, Store) -> Shelf)?
 		    }
 		}

@@ -138,7 +138,7 @@ extension NodeRecords {
 				items.append(.record(configurationRecord))
 				recordIndex = nil
 			} else if top.recordsConfiguration || top.wasBeneathRepeatedAncestor && top.insertedType != nil {
-				let recorded = entries.filter { entry in
+				let recorded = inlineOrdered(entries, of: declaration, in: world).filter { entry in
 					switch entry {
 					case let .place(child): !isLeftOut(declarationByVariant[Int(child)], beneath: concreteType)
 					case let .closer(_, building: closedOn): !isLeftOut(closedOn, beneath: concreteType)
@@ -198,6 +198,33 @@ extension NodeRecords {
 		/// A call of another module's public mock that nothing configures, for which a configuration holds no member: the
 		/// called mock takes no overrides, and the call has no override closure (`isCallNothingConfigures(_:in:)`).
 		case callNothingConfigures
+	}
+
+	/// `entries`, the body entries of `parent`, with its places in inline order, the order a mock's overrides and its
+	/// configurations' fields hold their members in: the build order without a child that holds a place starting after
+	/// its siblings (`TypeFactsEdge.inlinePosition`, as `ScopeGenerator.inlineOrdered(_:property:)` orders the walk's).
+	/// A call that closes a cycle keeps its slot. The entries themselves where no child of `parent` holds a place.
+	func inlineOrdered(_ entries: [BodyEntry], of parent: DeclarationID, in world: some NodeRecordVariantFacts) -> [BodyEntry] {
+		let edges = world.edgeFacts(from: parent)
+		guard edges.contains(where: \.isCarrier) else { return entries }
+		var inlinePositionByChild = [DeclarationID: Int32]()
+		for edge in edges where inlinePositionByChild[edge.child] == nil {
+			inlinePositionByChild[edge.child] = edge.inlinePosition
+		}
+		var placeSlots = [Int]()
+		var places = [(variant: VariantID, inlinePosition: Int32)]()
+		for (slot, entry) in entries.enumerated() {
+			if case let .place(variant) = entry {
+				placeSlots.append(slot)
+				places.append((variant, inlinePositionByChild[declarationByVariant[Int(variant)]] ?? Int32.max))
+			}
+		}
+		let sortedPlaces = places.enumerated().sorted { ($0.element.inlinePosition, $0.offset) < ($1.element.inlinePosition, $1.offset) }
+		var ordered = entries
+		for (slot, place) in zip(placeSlots, sortedPlaces) {
+			ordered[slot] = .place(place.element.variant)
+		}
+		return ordered
 	}
 
 	/// `entries`, places of this world's bodies, as a configuration reads them. A variant of a clean world's frontier is a
