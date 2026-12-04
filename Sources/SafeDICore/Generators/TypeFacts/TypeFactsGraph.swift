@@ -1756,7 +1756,9 @@ struct TypeFactsGraph: Sendable {
 						} else if let callerSlot = optionalSlot(of: read, in: node) {
 							edgeClasses.append((Int(target), slot, 0, callerSlot))
 						} else {
-							// A mock root hands its own calls a value for every label its tree reads from above it.
+							// A mock root hands its own calls a value for every label its tree reads from above it (`rootHandsValues`),
+							// as its slots say. Only the root's own edges: a read of any other node with no slot of its caller's is
+							// beneath a declaration of its label, which hides what the root hands, so `nil` reaches it.
 							edgeClasses.append((Int(target), slot, node == 0 && hasRoot && rootHandsValues ? 1 : 8, nil))
 						}
 					}
