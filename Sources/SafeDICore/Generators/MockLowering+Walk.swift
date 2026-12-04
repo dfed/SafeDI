@@ -210,12 +210,12 @@ extension ScopeGenerator {
 			let overridesBoundBeforeNodes = signature.onlyIfAvailableOverrides.filter { signature.unavailableDependencyOverrideNames[$0.receivedProperty] == nil }
 			// The mocked type's own places of a seam's own mock, each bound from its builder before the nodes.
 			let rootPlaces = mockedTypeUncoveredProperties.filter { property in signature.passedUpBuilders.contains { $0.places.contains { $0.property == property } } }
-			let bindingsBeforeNodes = builderBindingCount + rootPlaces.count + overridesBoundBeforeNodes.count
+			let bindingsBeforeNodes = builderBindingCount + rootPlaces.count + (instantiable.generateMock == .public ? 0 : overridesBoundBeforeNodes.count)
 			// Whether `mock()` binds nothing before its nodes but what node records bind there too, by the one rule a root left
 			// unbuilt reads from its world's signature (`MockLowering.bindsOnlyNodesBesideNames(of:signature:callsBindNothing:)`):
 			// a place of another module's public mock the tree builds inline reads a builder `mock()` takes, which no record
-			// reads, and a builder of a call's fills is bound apart.
-			let callsBindNothing = walk.filledCallBuilders.builderBindingLines.isEmpty && walk.filledCallBuilders.holeBuildersByInlinePlace.isEmpty
+			// reads. A builder of a call's places bound apart is among the bindings kept before the nodes.
+			let callsBindNothing = walk.filledCallBuilders.holeBuildersByInlinePlace.isEmpty
 			let bindsOnlyNodesBesideNames = MockLowering.bindsOnlyNodesBesideNames(of: instantiable, signature: signature, callsBindNothing: callsBindNothing)
 			var outerDeclarations = signature.parameters.map { Property(label: $0.name, typeDescription: $0.property.typeDescription) }
 			for builder in signature.passedUpBuilders {
@@ -267,8 +267,23 @@ extension ScopeGenerator {
 					}
 				}
 			}
+			// A builder `mock()` takes for its calls' places is bound apart from its label before the nodes, under the name
+			// the calls read (`FilledCallBuilders.builderBindingLines`).
+			for builder in signature.seamMockBuilders where builder.places.isEmpty && builder.passedUpProperties.isEmpty && builder.internalName != builder.label {
+				let builderProperty = Property(label: builder.internalName, typeDescription: builder.parameterType.strippingEscaping)
+				if !outerDeclarations.contains(builderProperty) {
+					outerDeclarations.append(builderProperty)
+				}
+			}
 			outerDeclarations += rootPlaces.compactMap { placeBuilderBindings[$0]?.property }
 			outerDeclarations += overridesBoundBeforeNodes.map { Property(label: $0.name, typeDescription: $0.typeDescription) }
+			// A public mock's `__safeDI_mock` takes each builder's struct under the builder's internal name, whose members its
+			// calls of other modules' public mocks pass up (`SeamCallRoutes`), as a seam's tree passes up its builders'.
+			if publicMockRoot != nil, let mockBuilders {
+				for builder in mockBuilders.builders where !outerDeclarations.contains(where: { $0.label == builder.internalName }) {
+					outerDeclarations.append(Property(label: builder.internalName, typeDescription: builder.parameterType))
+				}
+			}
 			// The override of a property instantiated only if available that nothing fulfills is an ordinary read from above
 			// in the records, so `mock()` binds it before its nodes too, where the walk has the type that declares the
 			// property read `mock()`'s overrides. A public mock takes no override of one: it takes a builder.
@@ -295,7 +310,16 @@ extension ScopeGenerator {
 				placeBuilderBindings: placeBuilderBindings,
 				wrapperBindingNames: signature.lazilyInstantiatedBindingNamesByLabelAndType,
 				loopMembersBoundNowhere: Set(mockLoweringLoopMembersReadOnlyInsideTheirLoop.compactMap { propertiesToGenerate[$0].property }),
-				filledCallBuilders: signature.filledCallBuildersByFamily,
+				// A public mock takes no seam mock builder: its calls read the optional builder its plan names for each family
+				// they fill, as the walk's calls do (`filledCallBuilders(of:context:seamMockBuilders:optionalBuilderNames:)`).
+				filledCallBuilders: publicMockRoot.map { publicMockRoot in
+					Dictionary(
+						walk.filledCallBuilders.families.compactMap { filled in
+							publicMockRoot.plan.optionalBuilderNames[filled.family].map { (MockFilledCallBuilder.Family(holeType: filled.family.holeType, isSendable: filled.family.isSendable), MockFilledCallBuilder(name: $0, isOptional: true)) }
+						},
+						uniquingKeysWith: { first, _ in first },
+					)
+				} ?? signature.filledCallBuildersByFamily,
 				receivesPassedNil: worldRoot.receivesPassedNil,
 				publicMock: publicMockRoot.map { publicMockRoot in
 					PublicMockRootNames(

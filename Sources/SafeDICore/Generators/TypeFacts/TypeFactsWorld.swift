@@ -118,6 +118,8 @@ struct TypeFactsEdge: Equatable, Sendable {
 	let child: DeclarationID
 	/// The child's position in the order its parent builds its children, after the sibling-order fixed point.
 	let buildPosition: Int32
+	/// The child's position in its parent's inline order (`TypeFactsGraph.BuildOrder.inlinePositions`).
+	let inlinePosition: Int32
 	/// The loop of builders the edge is a member of, -1 for none.
 	let loop: Int32
 	let opens: TypeFactsFunctionOpened
@@ -241,6 +243,9 @@ protocol TypeFactsRecordReads {
 	func madeAgainProperties(of variant: VariantID) -> [Property]
 	/// Until node records write per variant: `madeAgain(of:)` of every variant of the declaration, empty where they differ.
 	func madeAgain(from declaration: DeclarationID) -> ArraySlice<Int32>
+	/// The members any variant of `declaration` makes again, in declaration order where its variants differ
+	/// (`loopMembersSharedApart`): `madeAgain(from:)` for every other node.
+	func madeAgainByAnyVariant(from declaration: DeclarationID) -> ArraySlice<Int32>
 	/// The loop members whose variants make different sets again, which a stage that writes from nodes refuses.
 	var loopMembersSharedApart: [Int32] { get }
 	func edgeFacts(from declaration: DeclarationID) -> TypeFactsNodeEdges
@@ -307,6 +312,9 @@ protocol TypeFactsWorld: TypeFactsRecordReads, NodeRecordVariantCount {
 	/// Whether a call that closes a cycle on the variant makes its function `@Sendable`, as the tree's walk finds the
 	/// closing calls (`TypeFactsGraph.closingCallSendableMarks(of:graph:edgeOpens:cycleIDs:oneFunctionGroups:)`).
 	func isMadeSendableByClosingCall(_ variant: VariantID) -> Bool
+	/// Whether the fold of closing calls met a variant again on a path that closes its cycles apart from the first path's,
+	/// so that `isMadeSendableByClosingCall(_:)` holds for the first path alone.
+	var dropsClosingOfVariantMetAgain: Bool { get }
 	func answer(_ answer: AnswerID) -> TypeFactsAnswer
 	/// The forms an answer's declaration provides, by value, interned apart from the channel that reads them. Owed with
 	/// answers interned by ID (answers are interned by text tonight).
@@ -425,6 +433,15 @@ extension TypeFactsGraph: TypeFactsWorld {
 		graph.isOnCycle(Int(declaration))
 	}
 
+	/// Whether a fill edge of the world is re-entered (`OrderedGraph.holdsReenteredFill`).
+	var holdsReenteredFill: Bool {
+		graph.holdsReenteredFill
+	}
+
+	func isReenteredFill(from declaration: DeclarationID, edgeIndex: Int) -> Bool {
+		graph.isReentered(graph.edgeOffset(of: Int(declaration)) + edgeIndex)
+	}
+
 	func firstRoute(to declaration: DeclarationID) -> [DeclarationID] {
 		graph.firstRoute(to: Int(declaration)).map(Int32.init)
 	}
@@ -435,6 +452,25 @@ extension TypeFactsGraph: TypeFactsWorld {
 
 	func madeAgain(from declaration: DeclarationID) -> ArraySlice<Int32> {
 		madeAgainSet(of: declaration).map { madeAgain?.targets(ofSet: $0) ?? [] } ?? []
+	}
+
+	func madeAgainByAnyVariant(from declaration: DeclarationID) -> ArraySlice<Int32> {
+		guard madeAgainSet(of: declaration) == nil, !loopMembersSharedApart.isEmpty else {
+			return madeAgain(from: declaration)
+		}
+		// `loopMembersSharedApart` is sorted.
+		var low = 0
+		var high = loopMembersSharedApart.count
+		while low < high {
+			let middle = (low + high) / 2
+			if loopMembersSharedApart[middle] < declaration {
+				low = middle + 1
+			} else {
+				high = middle
+			}
+		}
+		guard low < loopMembersSharedApart.count, loopMembersSharedApart[low] == declaration else { return [] }
+		return loopMembersSharedApartMadeAgain[low][...]
 	}
 
 	func madeAgainLabels(from declaration: DeclarationID) -> ArraySlice<WorldLabelID> {

@@ -48,12 +48,6 @@ public enum MockWorldColumnsObservation {
 				var recordFacts = TypeFactsRecordFacts.ByRecord()
 				let whole = UnbuiltMockRoot.worldBuiltWhole(of: world.root, recordFacts: &recordFacts)
 				differences += difference(of: name, "inputs", joined: lines(of: MockTreeNamesFromWorld.rootInputs(ofWorld: join.topGraph, spelledAs: root.received)), builtWhole: lines(of: MockTreeNamesFromWorld.rootInputs(ofWorld: whole, spelledAs: root.received)))
-				differences += difference(
-					of: name,
-					"erased instantiator forwarding other properties",
-					joined: ["\(join.holdsErasedInstantiatorForwardingOtherProperties)"],
-					builtWhole: ["\(MockWorldsSharedColumns.holdsErasedInstantiatorForwardingOtherProperties(inWorld: whole, declaredTypeNames: graph.columns.declaredTypeNames))"],
-				)
 				if let joinedAnswer = join.filledCallsNeedNoTree(answeredByCall: graph.filledCallsFindingNothing, callParts: graph.callParts) {
 					differences += difference(
 						of: name,
