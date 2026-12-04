@@ -460,10 +460,14 @@ extension NodeRecords {
 	/// checks).
 	/// - Parameter ownFunctionArguments: What a call of the variant's own function hands it, which a member that makes only
 	///   itself again hands its rebinding of itself, under the names its function takes them by.
+	/// - Parameter labelsTakenAsParameters: The labels a variant of the per-type plan takes as parameters, which its
+	///   `_received` function makes again (`NodeRecords.receivedFunctionRebindings(of:named:in:)`).
 	static func loopRebindings(
 		of variant: VariantID,
 		functionName: String?,
 		cycleParameters: [Property],
+		labelsTakenAsParameters: Set<String> = [],
+		rebindingCalls: [DeclarationID: ClosingPlaceRecord] = [:],
 		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts,
 		mockLoopLevels: MockLoopLevels,
 		ownFunctionArguments: [PassedArgument],
@@ -472,7 +476,7 @@ extension NodeRecords {
 		let declaration = world.declaration(of: variant)
 		// In a mock, each rebinding hands the member's function what the member's level hands it.
 		let level = mockLoopLevelArgument(of: declaration, in: world, levels: mockLoopLevels)
-		let hiddenLabels = Set(world.scope(of: declaration).instantiable.dependencies.filter { $0.source == .forwarded }.map(\.property.label) + cycleParameters.map(\.label))
+		let hiddenLabels = Set(world.scope(of: declaration).instantiable.dependencies.filter { $0.source == .forwarded }.map(\.property.label) + cycleParameters.map(\.label)).union(labelsTakenAsParameters)
 		return zip(world.madeAgain(of: variant), world.madeAgainProperties(of: variant)).compactMap { member, rebound in
 			guard let declaredProperty = world.property(of: member), !hiddenLabels.contains(rebound.label) else { return nil }
 			// A mock promotes a member received optionally and binds it non-optional, as its rebinding does.
@@ -481,7 +485,7 @@ extension NodeRecords {
 			// A member wrapped through a `_received` function is a loop of one (`NodeRecords.swift`'s refusals), so only its
 			// own function is called by another name.
 			let closedOnFunctionName = (rebindsOwnFunction ? functionName : nil) ?? ScopeGenerator.functionName(toBuildPropertyNamed: property.label)
-			var closer = rebindingRecord(
+			var closer = rebindingCalls[member] ?? rebindingRecord(
 				of: member,
 				property: property,
 				closedOnFunctionName: closedOnFunctionName,
@@ -503,6 +507,19 @@ extension NodeRecords {
 		}
 	}
 
+	/// The rebindings a `_received` function begins with: each member of `madeAgain`, rebound as its property, a call of
+	/// the member's own `_received` function, named among `names` by its declaration.
+	static func receivedFunctionRebindings(of madeAgain: [(member: DeclarationID, rebound: Property)], named names: [DeclarationID: String], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts) throws(NodeRecordRefusal) -> [ClosingPlaceRecord] {
+		var rebindings = [ClosingPlaceRecord]()
+		for (member, rebound) in madeAgain {
+			guard let property = world.property(of: member), let name = names[member] else { throw .cycleMemberBuiltTwoWays }
+			var rebinding = rebindingRecord(of: member, property: property, closedOnFunctionName: name, cycleArguments: [], in: world)
+			rebinding.rebindsRenameAs = rebound.label == property.label ? nil : rebound
+			rebindings.append(rebinding)
+		}
+		return rebindings
+	}
+
 	/// The record of a place that makes `member`'s wrapper, built as `property`, again around the function named
 	/// `closedOnFunctionName`, passing it `cycleArguments`.
 	static func rebindingRecord(of member: DeclarationID, property: Property, closedOnFunctionName: String, cycleArguments: [PlaceRead], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts) -> ClosingPlaceRecord {
@@ -521,37 +538,65 @@ extension NodeRecords {
 	/// The statement that binds `property`, the wrapper of a loop member built by the function named `functionName`, through
 	/// the member's `__safeDI_<label>_received` function, `name`, which the statement declares before its binding, after the
 	/// member's place in its parent's body (`ScopeGenerator`'s loop rebindings): a function that returns a call of
-	/// `functionName` passing its parameters `arguments`, what the body around it holds. The member is a loop of one, so the
-	/// function makes no member again.
+	/// `functionName` passing its parameters `arguments`, what the body around it holds, after `rebindings`: the members of
+	/// its loop it makes again whose labels its parameters take, each through its own `_received` function, which the
+	/// arguments read in place of the body's.
 	static func receivedFunctionPlace(
 		of declaration: DeclarationID,
 		property: Property,
 		named name: String,
 		callingFunctionNamed functionName: String,
 		arguments: [PlaceRead],
+		rebindings: [ClosingPlaceRecord],
 		isSendable: Bool,
 		typesDeclaredEscaping: Set<TypeDescription>,
 		in world: some NodeRecordSources,
 	) -> GeneratedCode {
 		let instantiable = world.scope(of: declaration).instantiable
-		let forwardedProperties = instantiable.dependencies.filter { $0.source == .forwarded }.map(\.property).sorted()
-		// The engine spells the binding after the function (`AliasPlaceRecord.function`), so the text is empty.
-		var record = AliasPlaceRecord(property: property, fulfillingProperty: nil, text: "", reads: arguments)
-		record.declaredFunctionNames = [name]
-		record.function = CallingFunction(
-			name: name,
-			isSendable: isSendable,
-			parameters: forwardedProperties,
-			typesDeclaredEscaping: typesDeclaredEscaping,
-			returnType: instantiable.concreteInstantiable,
-			returnedCall: ClosingPlaceRecord(
+		return receivedFunctionPlace(
+			of: declaration,
+			property: property,
+			named: name,
+			returning: ClosingPlaceRecord(
 				property: property,
 				isErased: false,
 				isExtension: instantiable.declarationType.isExtension,
 				closedOnFunctionName: functionName,
-				forwardedProperties: forwardedProperties,
+				forwardedProperties: instantiable.dependencies.filter { $0.source == .forwarded }.map(\.property).sorted(),
 				cycleArguments: arguments,
 			),
+			rebindings: rebindings,
+			isSendable: isSendable,
+			typesDeclaredEscaping: typesDeclaredEscaping,
+			in: world,
+		)
+	}
+
+	/// The statement that binds `property` through the `_received` function `name`, which returns `call` after
+	/// `rebindings`. The statement lists what the call reads but the labels the rebindings bind, which the function binds
+	/// itself.
+	static func receivedFunctionPlace(
+		of declaration: DeclarationID,
+		property: Property,
+		named name: String,
+		returning call: ClosingPlaceRecord,
+		rebindings: [ClosingPlaceRecord],
+		isSendable: Bool,
+		typesDeclaredEscaping: Set<TypeDescription>,
+		in world: some NodeRecordSources,
+	) -> GeneratedCode {
+		let reboundLabels = Set(rebindings.map(\.property.label))
+		// The engine spells the binding after the function (`AliasPlaceRecord.function`), so the text is empty.
+		var record = AliasPlaceRecord(property: property, fulfillingProperty: nil, text: "", reads: call.cycleArguments.filter { !reboundLabels.contains($0.label) })
+		record.declaredFunctionNames = [name]
+		record.function = CallingFunction(
+			name: name,
+			isSendable: isSendable,
+			parameters: call.forwardedProperties,
+			typesDeclaredEscaping: typesDeclaredEscaping,
+			returnType: world.scope(of: declaration).instantiable.concreteInstantiable,
+			rebindings: rebindings,
+			returnedCall: call,
 			bindingIsErased: world.isErased(declaration),
 		)
 		return .place(PlacePlan(code: .text(""), record: .alias(record)))

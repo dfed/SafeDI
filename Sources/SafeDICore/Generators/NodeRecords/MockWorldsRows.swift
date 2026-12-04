@@ -472,6 +472,7 @@ struct MockWorldsRows: Sendable {
 				functionName: nil,
 				isMadeSendable: false,
 				cycleParameters: [],
+				labelsTakenAsParameters: [],
 				callCycleArguments: [],
 				// No row is on a cycle, so no function's parameter hides its type's own reads.
 				instanceProperties: NodeRecords.lazilyInstantiatedInstanceProperties(of: declaration, variant: variant, in: world),

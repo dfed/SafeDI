@@ -507,6 +507,12 @@ extension TypeKeyLayout {
 	/// The binding of `property` to a call of `callee`'s function, made before the statement at `index` of `owner`'s body;
 	/// where `rename` is set, of that rename of `property`, a member of a loop of builders, to the wrapper `property` makes.
 	func spelledCall(of callee: Int, binding property: Property, rebindingRenameAs rename: Property? = nil, readingPromotedWrapper promotedWrapperParameterName: String? = nil, isErased placeIsErased: Bool, isExtension: Bool, inClass owner: Int, at index: Int) -> String? {
+		if let function = callingFunction(ofClass: callee) {
+			// A member of a loop of builders made again in a `_received` function hands its wrapper its own `_received`
+			// function, which takes no parameters but what the wrapper forwards (`callingFunctionsTakeNoParameters`) and
+			// returns the member's concrete type.
+			return spelledCall(of: callee, binding: property, rebindingRenameAs: rename, readingPromotedWrapper: promotedWrapperParameterName, isErased: placeIsErased, isExtension: isExtension, handing: [], forwarding: function.parameters, onOneLine: false)
+		}
 		guard let representative = representative(of: callee),
 		      let arguments = spelledArguments(toCallOf: callee, inClass: owner, at: index)
 		else { return nil }
