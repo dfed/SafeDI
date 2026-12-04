@@ -10592,7 +10592,7 @@ struct SafeDIToolCodeGenerationTests: ~Copyable {
 		            let b: B = __safeDI_b(c: c)
 		            return D(b: b)
 		        }
-		        func __safeDI_b(c: C) -> B {
+		        func __safeDI_b(c: C?) -> B {
 		            let cRenamed: CRenamed? = c // Declared as B.cRenamed
 		            return B(cRenamed: cRenamed)
 		        }
@@ -10602,11 +10602,9 @@ struct SafeDIToolCodeGenerationTests: ~Copyable {
 		            return A(c: c, d: d)
 		        }
 		        let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-		        func __safeDI_bBuilder() -> B {
-		            let cRenamed: CRenamed? = nil // Declared as B.cRenamed
-		            return B(cRenamed: cRenamed)
+		        let bBuilder = Instantiator<B> {
+		            __safeDI_b(c: nil)
 		        }
-		        let bBuilder = Instantiator<B>(__safeDI_bBuilder)
 		        self.init(aBuilder: aBuilder, bBuilder: bBuilder)
 		    }
 		}
