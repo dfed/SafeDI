@@ -2953,11 +2953,10 @@ extension DependencyTreeGenerator {
 		}
 		// A seam whose signature is read from its facts (`treeReadFromFacts(of:declaredTypeNames:)`) has no tree: it holds no
 		// place, or only its own sites', which the facts give.
-		var holesAndPlaces: HolesAndPlaces
-		if let generator {
-			holesAndPlaces = Self.holes(of: seam, generator: generator, parameters: parameters, assembledPlaces: assembledPlaces, factsView: factsView, proof: proof, instantiables: instantiables)
+		var holesAndPlaces: HolesAndPlaces = if let generator {
+			Self.holes(of: seam, generator: generator, parameters: parameters, assembledPlaces: assembledPlaces, factsView: factsView, proof: proof, instantiables: instantiables)
 		} else if let factsView, let assembledPlaces {
-			holesAndPlaces = try Self.ownHolesFromFacts(
+			try Self.ownHolesFromFacts(
 				of: seam,
 				assembledPlaces: assembledPlaces,
 				factsView: factsView,
@@ -2968,7 +2967,7 @@ extension DependencyTreeGenerator {
 				instantiables: instantiables,
 			)
 		} else {
-			holesAndPlaces = HolesAndPlaces()
+			HolesAndPlaces()
 		}
 		// Where a test turns the switch on, the place graph is the one the facts drafts assemble, presented as outside the
 		// observation: the laps of a place are one case, which reads what differs between them through the cycle parameter.
