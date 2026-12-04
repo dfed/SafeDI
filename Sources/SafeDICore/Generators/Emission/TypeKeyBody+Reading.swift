@@ -199,6 +199,23 @@ extension TypeKeyLayout {
 							statement = .closer(closer, target: 0)
 							closersOnLaterStatements.append((body: body, position: position, declaringBody: declaringBody, index: index))
 						}
+					case let .callingFunction(declaringBody, index):
+						// A member of a loop of builders made again in a `_received` function calls its own `_received` function,
+						// which a statement of the body declaring the function declares (`CallingFunction.rebindings`).
+						guard closer.rebindsLoopMember else { return false }
+						if index < bodies[declaringBody].statements.count {
+							guard case let .function(_, target) = bodies[declaringBody].statements[index] else { return false }
+							statement = .closer(closer, target: target)
+							recordCloser(closer, at: (body: body, index: position), closing: target)
+						} else {
+							statement = .closer(closer, target: 0)
+							closersOnLaterStatements.append((body: body, position: position, declaringBody: declaringBody, index: index))
+						}
+					case let .inPlaceCall(call):
+						// A member of a loop of builders whose sibling is a call written where its place is rebinds it around the
+						// call's function, which the call names as its record does: a statement of the name's text.
+						guard closer.rebindsLoopMember, closer.cycleArguments.isEmpty, closer.passedArguments.isEmpty, let text = Self.spelledRebinding(closer, callingInPlace: call) else { return false }
+						statement = .alias(AliasPlaceRecord(property: closer.boundProperty, fulfillingProperty: nil, text: text, reads: []))
 					case nil:
 						return false
 					}
@@ -243,7 +260,9 @@ extension TypeKeyLayout {
 						cycleParameters: [],
 					))
 					bodies[functionBody].callingFunction = function
-					frames.append((body: functionBody, children: [.place(PlacePlan(code: .empty, record: .closer(function.returnedCall)))], records: nil, next: 0))
+					let functionRecords = (function.rebindings + [function.returnedCall]).map(PlaceRecord.closer)
+					declareChildren(functionRecords.lazy.map(Optional.some), ofBody: functionBody)
+					frames.append((body: functionBody, children: functionRecords.map { .place(PlacePlan(code: .empty, record: $0)) }, records: nil, next: 0))
 					statement = .function(alias, body: functionBody)
 				} else {
 					statement = .alias(alias)
@@ -252,9 +271,16 @@ extension TypeKeyLayout {
 			bodies[body].statements.append(statement)
 		}
 		for closer in closersOnLaterStatements {
-			guard case let .built(target) = bodies[closer.declaringBody].statements[closer.index],
-			      case let .closer(record, _) = bodies[closer.body].statements[closer.position]
-			else { return false }
+			let target: Int
+			switch bodies[closer.declaringBody].statements[closer.index] {
+			case let .built(built):
+				target = built
+			case let .function(_, function):
+				target = function
+			case .closer, .inline, .alias:
+				return false
+			}
+			guard case let .closer(record, _) = bodies[closer.body].statements[closer.position] else { return false }
 			bodies[closer.body].statements[closer.position] = .closer(record, target: target)
 			recordCloser(record, at: (body: closer.body, index: closer.position), closing: target)
 		}
@@ -304,9 +330,16 @@ extension TypeKeyLayout {
 				guard !built.declaresOnlyItsFunction else { continue }
 			case let .alias(alias):
 				// A function a place written as text declares, its `AliasPlaceRecord.function` included, is no closer's: no call that
-				// closes a cycle calls a `_received` function.
+				// closes a cycle calls a `_received` function. The function of a call written where its place is (`InPlaceCall`)
+				// is a member of a loop of builders' rebinding's, which calls it by the name the call spells.
 				for name in alias.declaredFunctionNames where functions[name] == nil {
-					functions[name] = .text
+					if name == alias.function?.name {
+						functions[name] = .callingFunction(index: first + offset)
+					} else if let call = alias.call, name == call.record.functionName {
+						functions[name] = .inPlaceCall(call)
+					} else {
+						functions[name] = .text
+					}
 				}
 				for name in alias.declaredFunctionNames {
 					bodies[body].positionsByDeclaredFunction[name, default: []].append(first + offset)
@@ -327,6 +360,12 @@ extension TypeKeyLayout {
 	/// written as text declares, which no closer's function resolves to.
 	enum DeclaredFunction: Sendable {
 		case statement(index: Int, record: BuiltPlaceRecord)
+		/// The function a place written as text declares and the engine plans (`AliasPlaceRecord.function`), which only a
+		/// member of a loop of builders made again in such a function calls (`CallingFunction.rebindings`).
+		case callingFunction(index: Int)
+		/// The function of a call written where its place is (`InPlaceCall`), which the call names as its record does
+		/// (`spelledInPlace(_:inClass:at:)`), so a rebinding of a member of a loop of builders calls it by that name.
+		case inPlaceCall(InPlaceCall)
 		case text
 	}
 
@@ -335,6 +374,8 @@ extension TypeKeyLayout {
 	enum ResolvedFunction {
 		case enclosing(Int)
 		case statement(body: Int, index: Int, record: BuiltPlaceRecord)
+		case callingFunction(body: Int, index: Int)
+		case inPlaceCall(InPlaceCall)
 	}
 
 	/// What `function`, which a place written as text declares, looks up outside itself: what the call it returns reads
@@ -342,12 +383,15 @@ extension TypeKeyLayout {
 	static func domain(of function: CallingFunction) -> Domain {
 		var domain = Domain()
 		let closer = function.returnedCall
-		let parameterLabels = Set(function.parameters.map(\.label))
+		let parameterLabels = Set(function.parameters.map(\.label)).union(function.rebindings.map(\.property.label))
 		for read in closer.callSiteReads where !parameterLabels.contains(read.label) {
 			domain.labels.insert(read.label)
 		}
-		// The call is of the loop member's own function, never a rebinding of a member.
-		domain.closedOnFunctionNames.insert(closer.closedOnFunctionName)
+		// The call is of the loop member's own function, never a rebinding of a member; a call of a variant of the per-type
+		// plan is never resolved by name (`ClosingPlaceRecord.targetVariant`).
+		if closer.targetVariant == nil {
+			domain.closedOnFunctionNames.insert(closer.closedOnFunctionName)
+		}
 		return domain
 	}
 
@@ -371,6 +415,10 @@ extension TypeKeyLayout {
 			switch declaredFunctionsByBody[body]?[name] {
 			case let .statement(index, record):
 				return .statement(body: body, index: index, record: record)
+			case let .callingFunction(index):
+				return .callingFunction(body: body, index: index)
+			case let .inPlaceCall(call):
+				return .inPlaceCall(call)
 			case .text:
 				return nil
 			case nil:
@@ -438,7 +486,13 @@ extension TypeKeyLayout {
 				labels.formUnion(domain.labels)
 				statements.append((declaringBody, index, record))
 				pending.append(contentsOf: domain.closedOnFunctionNames.sorted().map { (name: $0, body: declaringBody) })
-			case nil:
+			case .callingFunction:
+				// A view never closes on a `_received` function: the members made again in one call only their siblings'.
+				return nil
+			case .inPlaceCall,
+			     // A rebinding of the function of a call written where its place is is a statement of text
+			     // (`spelledRebinding(_:callingInPlace:)`), as a closer on no place's function is.
+			     nil:
 				resolutions.append(-2)
 			}
 		}
@@ -558,9 +612,12 @@ extension TypeKeyLayout {
 					if let function = alias.function {
 						// The function's call reads what its parameters do not bind outside it, as a place's function does.
 						let closer = function.returnedCall
-						let parameterLabels = Set(function.parameters.map(\.label))
+						let parameterLabels = Set(function.parameters.map(\.label)).union(function.rebindings.map(\.property.label))
 						for read in closer.callSiteReads where !parameterLabels.contains(read.label) {
 							lookUp(read)
+						}
+						for rebinding in function.rebindings {
+							close(rebinding.closedOnFunctionName, beneathTheBody: true, rebindsLoopMember: true)
 						}
 						if closer.targetVariant == nil {
 							close(closer.closedOnFunctionName, beneathTheBody: true, rebindsLoopMember: closer.rebindsLoopMember)

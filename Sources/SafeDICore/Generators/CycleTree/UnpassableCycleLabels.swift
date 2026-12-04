@@ -18,19 +18,19 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-/// Lets a test check, for each production root, that a root whose tree today reports a label no one parameter can pass
-/// (`validateCycleLabelsArePassable`) is one `DependencyTreeGenerator.mayHaveUnpassableCycleLabel(inTreeOf:cache:)` keeps
-/// on today's tree. Test only.
+/// Lets a test check, for each production root, that a root whose world finds a label no one parameter can pass is one
+/// `DependencyTreeGenerator.mayHaveUnpassableCycleLabel(inTreeOf:cache:)` keeps per path, and compare, for each root
+/// whose tree is built, the parameters the per-type facts find for each function a lazy cycle closes on with those the
+/// tree declares. Test only.
 public enum UnpassableCycleLabelObservation {
-	/// Called for each production root with the root's type, whether the detector keeps it on today's tree, and whether
-	/// today's tree reports a label no one parameter can pass.
-	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (_ root: String, _ detectorFires: Bool, _ todaysTreeReports: Bool) -> Void>?
-	/// Called for each production root, mock root and inline tree of a foreign seam with the root's name, the labels the
-	/// per-type facts find no one parameter can pass (`TypeFactsGraph.cycleFunctionParameters(in:)`) and those today's tree
-	/// reports, each as its diagnostic reads it (`UnpassableCycleLabel.observedDescription`), sorted; then the parameters
-	/// of each function a lazy cycle closes on as the facts find them and as today's tree declares them, one line per
-	/// place that takes one, sorted.
-	@TaskLocal public static var factsObserver: TaskLocalFunction<@Sendable (_ root: String, _ factsLabels: [String], _ todaysTreeLabels: [String], _ factsParameterLines: [String], _ todaysTreeParameterLines: [String]) -> Void>?
+	/// Called for each production root with the root's type, whether the detector keeps it per path, and whether its
+	/// world finds a label no one parameter can pass (`DependencyTreeGenerator.unpassableCycleLabels(of:)`).
+	@TaskLocal public static var detectorObserver: TaskLocalFunction<@Sendable (_ root: String, _ detectorFires: Bool, _ worldReports: Bool) -> Void>?
+	/// Called for each production root and mock root whose tree is built, with the root's name, the labels the per-type
+	/// facts find no one parameter can pass (`TypeFactsGraph.cycleFunctionParameters(in:)`), each as its diagnostic reads
+	/// it (`UnpassableCycleLabel.observedDescription`), sorted; then the parameters of each function a lazy cycle closes
+	/// on as the facts find them and as the tree declares them, one line per place that takes one, sorted.
+	@TaskLocal public static var factsObserver: TaskLocalFunction<@Sendable (_ root: String, _ factsLabels: [String], _ factsParameterLines: [String], _ todaysTreeParameterLines: [String]) -> Void>?
 }
 
 extension UnpassableCycleLabel {
@@ -45,14 +45,13 @@ extension UnpassableCycleLabel {
 extension TypeFactsGraph {
 	/// Hands `observer` what the facts of this world find of the functions lazy cycles close on beside what `tree`, the
 	/// tree of `root`, holds: of a world without a cycle (`cycleFacts`), the facts find nothing. Test only.
-	func compareCycleFunctionParameters(of root: String, with tree: ScopeGenerator, observer: (_ root: String, _ factsLabels: [String], _ todaysTreeLabels: [String], _ factsParameterLines: [String], _ todaysTreeParameterLines: [String]) -> Void) {
+	func compareCycleFunctionParameters(of root: String, with tree: ScopeGenerator, observer: (_ root: String, _ factsLabels: [String], _ factsParameterLines: [String], _ todaysTreeParameterLines: [String]) -> Void) {
 		// The comparison is a test's, so the work it does is no step of generation a test counts (`GenerationWork`).
 		let solved = cycleFacts.map { cycleFacts in GenerationWork.$observer.withValue(nil) { cycleFunctionParameters(in: cycleFacts) } }
 		let lines = cycleFunctionParameterLines(of: solved, comparedWith: tree)
 		observer(
 			root,
 			Set((solved.map(unpassableCycleLabelValues(of:)) ?? []).map(\.observedDescription)).sorted(),
-			Set(tree.unpassableCycleLabelsInTree.map(\.observedDescription)).sorted(),
 			lines.facts,
 			lines.tree,
 		)
@@ -149,8 +148,8 @@ extension DependencyTreeGenerator {
 	/// cycle-closing scope, so it cannot find such a label itself: a root this answers `true` for is built per path, as
 	/// today, and today's walk reports what it finds.
 	///
-	/// It never answers `false` where today's tree reports a label, which a test checks for every root
-	/// (`UnpassableCycleLabelObservation`). Today's tree reports a label of a scope on a cycle that its tree receives in
+	/// It never answers `false` where the root's world finds a label, which a test checks for every root
+	/// (`UnpassableCycleLabelObservation.detectorObserver`). A tree would report a label of a scope on a cycle that its tree receives in
 	/// forms no one parameter carries, where a scope between it and a scope that closes a cycle on it declares the label.
 	/// Each scope between is on that cycle, so in the scope's strongly connected component. One received form is always
 	/// carried by a parameter of that form, so an unpassable label is received in two forms or more. The forms a place of

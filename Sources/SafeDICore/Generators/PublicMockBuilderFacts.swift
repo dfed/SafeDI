@@ -249,7 +249,7 @@ extension DependencyTreeGenerator {
 	/// the facts' nodes (`SeamFactsNode`) by `shapedBuilders`, as `buildMockRootTree` shapes them over the tree: first with
 	/// no other parameter, then named apart from the parameters of the plan those builders give. Throws where the places of
 	/// one builder forward other values, as the tree's build does. Declines a root whose world holds a declaration on a cycle
-	/// or a type that receives an instantiator, which the seam's reader leaves to the tree, or whose facts do not give a
+	/// or a type that receives an instantiator, which it leaves to the tree, or whose facts do not give a
 	/// site.
 	func publicMockBuilders(
 		of instantiable: Instantiable,
@@ -289,7 +289,13 @@ extension DependencyTreeGenerator {
 		let builderFunctionNames = world.builderFunctionNamesOfRoot
 		// Where a test observes the place graph, the builders carry the graph the facts assemble, as the tree's carry its
 		// walk's, which a calling module's observed places read.
-		guard let holes = Self.ownHolesFromFacts(of: instantiable, assembledPlaces: assembledPlaces, factsView: factsView, parameters: rootLevel.parameters, builderFunctionNames: builderFunctionNames.includingHoleSites, proof: publicMockContext.proof, instantiables: typeDescriptionToFulfillingInstantiableMap, presentsPlaces: SeamPlaceLevels.observer != nil) else { return .declined(.siteNotInFacts) }
+		// The tree holds no call, so no call passes a place up.
+		let holes: HolesAndPlaces
+		do {
+			holes = try Self.ownHolesFromFacts(of: instantiable, assembledPlaces: assembledPlaces, factsView: factsView, parameters: rootLevel.parameters, builderFunctionNames: builderFunctionNames.includingHoleSites, callsSeam: false, proof: publicMockContext.proof, instantiables: typeDescriptionToFulfillingInstantiableMap, presentsPlaces: SeamPlaceLevels.observer != nil)
+		} catch {
+			return .declined(.siteNotInFacts)
+		}
 		let rootLevelLabels = Set(rootFields.map(\.label))
 		func shapedBuilders(namedApartFrom otherParameters: [(label: String, access: AccessLevel)]) -> ShapedBuilders {
 			var builders = Self.shapedBuilders(
