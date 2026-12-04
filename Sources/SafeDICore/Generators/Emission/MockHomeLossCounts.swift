@@ -113,7 +113,13 @@ enum MockHomeLossCounts {
 			}
 			counts[outcome, default: 0] += 1
 		}
-		var lines = ["mock-home-counts: worlds \(sharing.worlds.count) by built-whole reason"]
+		// Why each row that is no row has none (`MockWorldsRows.NoRowReason`), which a world reaching it is built whole for.
+		for row in sharing.rows.rows {
+			if case let .failure(error) = row.content {
+				counts["row with no record: \(error.reason.description)", default: 0] += 1
+			}
+		}
+		var lines = ["mock-home-counts: worlds \(sharing.worlds.count) by built-whole reason, and rows with no record by reason"]
 		for (outcome, number) in counts.sorted(by: { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }) {
 			lines.append("mock-home-counts:   \(number)\t\(outcome)")
 		}
