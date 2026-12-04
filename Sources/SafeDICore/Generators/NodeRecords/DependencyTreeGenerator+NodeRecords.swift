@@ -275,7 +275,7 @@ extension DependencyTreeGenerator {
 			NodeRecordsOracleObservation.report(.taken(root: root, path: .productionNodeRecords, exemption: nil))
 			if let comparisonTree, let observer = NodeRecordsObservation.observer {
 				NodeRecordsOracleObservation.report(.compared(root: root, against: .tree))
-				try await observer(comparison(of: layout, with: comparisonTree, of: rootInfo.instantiable))
+				try await observer(comparison(of: layout, with: comparisonTree, of: rootInfo.instantiable, seamTierOmissions: rootInfo.seamTierOmissions ?? []))
 			}
 			return layout.code
 		case let .tree(scopeGenerator):
@@ -511,10 +511,11 @@ extension DependencyTreeGenerator {
 
 	/// The report of a root laid out from `layout`, its node records, beside `tree`, the tree a test builds for it: every
 	/// way the records differ from the tree's places, and each fact a check of the tree reads that the records' answer
-	/// for it misses (`TreeForcer`).
+	/// for it misses (`TreeForcer`). `seamTierOmissions` are what the root's world finds of the values the tree's seam calls
+	/// omit (`comparedSeamTierOmissions(of:rootScope:comparisonTree:typeFacts:)`).
 	/// Never inlined, for the reason `observedTreeCode(of:scopeGenerator:world:observer:declaredTypeNames:)` gives.
 	@inline(never)
-	private static func comparison(of layout: NodeRecordsLayout, with tree: ScopeGenerator, of instantiable: Instantiable) async throws -> NodeRecordsReport {
+	private static func comparison(of layout: NodeRecordsLayout, with tree: ScopeGenerator, of instantiable: Instantiable, seamTierOmissions omissions: [ScopeGenerator.SeamTierOmission]) async throws -> NodeRecordsReport {
 		// The work of planning it is no run's, so the tests that count a run's work count none of it. Swift 6.4 (Xcode 27.2)
 		// reports "ambiguous use of 'withValue'" between `TaskLocal.withValue`'s two async overloads, one of them
 		// `nonisolated(nonsending)`, where the operation's type is inferred, so the operation and its result are typed.
@@ -531,11 +532,6 @@ extension DependencyTreeGenerator {
 		let texts = NodeRecordsComparedTexts(tree: treeCode.spelled(), nodeRecords: layout.code.spelled())
 		// The texts' differences come first (`textDifferences(tree:nodeRecords:)`), and what no text shows after them, which
 		// a test that accepts an approved difference of the texts still reports (`NodeRecordsReport.differencesNoTextShows`).
-		// Every file counts as the module's own, which decides only where an omission is reported, not whether it is. The
-		// walk is a check of the tree too, so no run's work either; typed for the same reason.
-		let omissions = await GenerationWork.$observer.withValue(nil, operation: { () async -> [ScopeGenerator.SeamTierOmission] in
-			await tree.seamTierOmissions(ofTreeRootedAt: instantiable, isOwnFile: { _ in true })
-		})
 		let factsTheRecordsMiss: [(holds: Bool, difference: String)] = [
 			(captures.isEmpty, "root: the tree’s @Sendable builder functions capture a wrapper, which node records cannot see"),
 			(unpassableLabels, "root: the tree holds a label no cycle parameter can pass, which node records cannot see"),
