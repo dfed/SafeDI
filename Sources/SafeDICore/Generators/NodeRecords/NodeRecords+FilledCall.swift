@@ -73,11 +73,13 @@ struct FilledCallRecords: Sendable {
 	///   one whose inner scope levels they do not make.
 	///   - callerSources: The sources of `world`'s fills' caller reads (`FillCallerSources`), which every filled call of the
 	///     world reads, so the world makes them once.
-	static func of(call: DeclarationID, variant: VariantID, in world: TypeFactsGraph, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, reservedNames: [String], callerSources: FillCallerSources) throws(NodeRecordRefusal) -> FilledCallRecords {
+	///   - findingRoutes: What the world's answers of fill findings read of its routes, made by the first filled call that
+	///     asks and read by every one after it (`FillFindingsFromFacts.Routes`).
+	static func of(call: DeclarationID, variant: VariantID, in world: TypeFactsGraph, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, reservedNames: [String], callerSources: FillCallerSources, findingRoutes: inout FillFindingsFromFacts.Routes?) throws(NodeRecordRefusal) -> FilledCallRecords {
 		GenerationWork.record(1, by: .makingRecordsOfAFilledCall)
 		let innerScopes = try FillInnerScopes.of(call: call, in: world, seamTree: seamTree)
 		let allFacts = try FillFacts.of(call: call, in: world, levelsOfCallingTree: innerScopes.levelsOfCallingTree).facts()
-		guard !FillFindingFacts.refuses(allFacts, call: call, in: world) else { throw .fillFinding }
+		guard !FillFindingFacts.refuses(allFacts, call: call, in: world, routes: &findingRoutes) else { throw .fillFinding }
 		guard !allFacts.contains(where: { $0.mayCaptureBoundWrapperInSendableFunction(in: world) }) else { throw .sendableFunctionCapturesWrapper }
 		// What the root dispatcher hands each parameter of the caller's scope a fill takes: the first fill that reads it bound.
 		var callerArguments = [Property: ArgumentSource]()
@@ -352,6 +354,7 @@ public struct FilledCallRecordsObservation: Sendable {
 		let holdsBuilderLoop = NodeRecords.refusals(in: world, declaredTypeNames: nil).contains(.builderLoop)
 		var filledCalls = FilledCallRecordsMemo()
 		let callerSources = FillCallerSources(world: world)
+		var findingRoutes: FillFindingsFromFacts.Routes?
 		for declaration in 0..<Int32(world.declarationCount) where world.construction(of: declaration) == .seamCall {
 			// A call refused for nothing but that its record is not assembled yet.
 			guard Set(NodeRecords.kindAndRefusals(of: declaration, in: world, filledCalls: &filledCalls).refusals) == [.fill],
@@ -359,7 +362,7 @@ public struct FilledCallRecordsObservation: Sendable {
 			else { continue }
 			let records: FilledCallRecords
 			do {
-				records = try FilledCallRecords.of(call: declaration, variant: variant, in: world, seamTree: nil, reservedNames: [], callerSources: callerSources)
+				records = try FilledCallRecords.of(call: declaration, variant: variant, in: world, seamTree: nil, reservedNames: [], callerSources: callerSources, findingRoutes: &findingRoutes)
 			} catch {
 				continue
 			}
@@ -394,7 +397,7 @@ struct FilledCallRecordsMemo {
 		if let records = recordsByCall[call] {
 			return records
 		} else {
-			let records = world.filledCallRecords(of: call, variant: firstVariant(of: call, in: world), seamTree: seamTree, callerSources: &callerSources)
+			let records = world.filledCallRecords(of: call, variant: firstVariant(of: call, in: world), seamTree: seamTree, callerSources: &callerSources, findingRoutes: &findingRoutes)
 			recordsByCall[call] = records
 			return records
 		}
@@ -527,6 +530,8 @@ struct FilledCallRecordsMemo {
 	private var firstVariantByDeclaration: [VariantID?]?
 	/// The sources of the world's fills' caller reads, made the first time a filled call's records are (`FillCallerSources`).
 	private var callerSources: FillCallerSources?
+	/// What the world's answers of fill findings read of its routes, made the first time a filled call's records ask.
+	private var findingRoutes: FillFindingsFromFacts.Routes?
 	private var fillCountByType: [TypeDescription: Int]?
 	private var takenNames: Set<String>?
 	private var isBeneathFillByDeclaration: [Bool]?

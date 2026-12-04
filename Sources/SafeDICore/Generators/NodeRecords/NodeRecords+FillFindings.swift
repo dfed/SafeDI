@@ -84,12 +84,13 @@ enum FillFindingFacts {
 	/// fill binds (`sendableWrapperReadBesidePlainMemo`, which the world does not answer yet), keeps the guess's refusal,
 	/// and so does a call inside a fill, whose findings the enclosing fills' keys change. Asked only where the guess fires,
 	/// so a world whose calls it does not fire on pays for no answer.
-	static func refuses(_ facts: [FillFacts], call: DeclarationID, in world: TypeFactsGraph) -> Bool {
+	/// - Parameter routes: What the world's answers read of its routes, made by the first and kept for every one after it.
+	static func refuses(_ facts: [FillFacts], call: DeclarationID, in world: TypeFactsGraph, routes: inout FillFindingsFromFacts.Routes?) -> Bool {
 		guard mayBeReported(facts, in: world) else { return false }
 		guard !FillInnerScopes.isInsideFill(call, in: world), !mayReadWrapperBesideMemo(facts, in: world), !receivesDeferredValueOnlyIfAvailable(facts, in: world) else { return true }
 		let root = world.scope(of: world.rootDeclaration).instantiable
 		let callerModule = ModuleIdentity(moduleName: root.moduleName, packageName: root.packageName)
-		guard case let .findings(findings, work) = FillFindingsFromFacts.answer(in: world, beneath: call, callerModule: callerModule, compilesGeneratedMocks: true) else { return true }
+		guard case let .findings(findings, work) = FillFindingsFromFacts.answer(in: world, beneath: call, callerModule: callerModule, compilesGeneratedMocks: true, routes: &routes) else { return true }
 		GenerationWork.record(work, by: .answeringFilledCalls)
 		return !findings.isEmpty
 	}

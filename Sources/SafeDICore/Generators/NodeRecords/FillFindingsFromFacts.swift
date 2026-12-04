@@ -84,11 +84,18 @@ enum FillFindingsFromFacts {
 	/// Where `startingCall` names one, the walk starts there instead of at the world's root: the answer is then that
 	/// call's fills' and those of every call in their trees.
 	static func answer(in world: TypeFactsGraph, beneath startingCall: DeclarationID? = nil, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool) -> Answer {
+		var routes: Routes?
+		return answer(in: world, beneath: startingCall, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, routes: &routes)
+	}
+
+	/// The answer of `world` beneath `startingCall` (`answer(in:beneath:callerModule:compilesGeneratedMocks:)`), reading
+	/// `routes`, what every filled call of the world reads of its routes, made the first time a call fills a place and kept
+	/// for every answer of the world after it: made for each answer, a world asked beneath each of its calls made them once
+	/// per call.
+	static func answer(in world: TypeFactsGraph, beneath startingCall: DeclarationID?, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool, routes: inout Routes?) -> Answer {
 		var merge = DependencyTreeGenerator.FillFindingsMerge()
 		var seamTreeReceives = DependencyTreeGenerator.SeamTreeReceives()
 		var work = 0
-		// What every filled call reads of the world's routes, made the first time a call fills a place.
-		var routes: Routes?
 		/// A declaration with the keys of the fills of the calls enclosing it, and what the fills of public mock calls
 		/// enclosing it hide from the fills of public mock calls nested in them, of each label no scope between declares
 		/// (`inheritedCalledCopyDeclarations` in the tree's `fillFindings(inTreesRootedAt:…)`): a public mock call nested in
@@ -181,7 +188,7 @@ enum FillFindingsFromFacts {
 	}
 
 	/// What the judgement of a world's filled calls reads of its routes, made once per world.
-	private struct Routes {
+	struct Routes {
 		init(world: TypeFactsGraph) {
 			callerSources = FillCallerSources(world: world)
 			var variantsByDeclaration = [DeclarationID: [VariantID]]()
