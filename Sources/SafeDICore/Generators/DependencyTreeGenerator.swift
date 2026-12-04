@@ -487,20 +487,13 @@ public actor DependencyTreeGenerator {
 			for (root, fillValidationTree) in roots.compactMap({ root in root.fillValidationTree.map { (root, $0) } }) {
 				await observer(.init(root: root.instantiable.concreteInstantiable.asSource, check: {
 					try Self.validateFills(inTreesRootedAt: [fillValidationTree], callerModule: callerModule)
-					try await self.validateSendableBuildersCaptureNoNonSendableWrapper(inTreesRootedAt: [(instantiable: root.instantiable, scopeGenerator: fillValidationTree)])
 				}))
 			}
 		}
-		// Before the check that throws, so a test compares the two walks of every root, those that capture included.
-		await observePlanCaptures(of: roots)
-		await observeWorldCaptures(of: roots, typeFacts: typeFacts)
-		try await validateSendableBuildersCaptureNoNonSendableWrapper(
-			inTreesRootedAt: roots.compactMap(\.tree),
-			planCaptures: roots.flatMap { root -> [ScopeGenerator.NonSendableWrapperCapture] in
-				guard case .perType = root.built else { return [] }
-				return root.planCaptures ?? []
-			},
-		)
+		// Before the check that throws, so a test compares the tree's walk with the fold of every root, those that capture
+		// included.
+		await observeWorldCaptures(of: roots)
+		try validateSendableBuildersCaptureNoNonSendableWrapper(capturing: roots.flatMap { $0.sendableCaptures ?? [] })
 		try await validateNoSeamTierOmitsProvidedValue(inTreesRootedAt: roots)
 	}
 
@@ -842,16 +835,17 @@ public actor DependencyTreeGenerator {
 		/// checks of fills judge to show the records refuse what they report (`NodeRecordsObservation.judgesRootFillsOnTree`);
 		/// `nil` for every other root, and in every run no test observes.
 		var fillValidationTree: ScopeGenerator?
-		/// The `@Sendable` captures folded from the root's per-type plan (`WrittenVariantPlan.Unplanned.nonSendableWrapperCaptures()`),
-		/// where the module checks captures and the root has a plan: the captures reported for a root laid out from it,
-		/// and, for a root that keeps a tree too, what a test compares with that tree's walk (`PlanCaptureObservation`).
-		var planCaptures: [ScopeGenerator.NonSendableWrapperCapture]?
+		/// The `@Sendable` captures of a wrapper that is not `Sendable` folded from the root's world (`WorldCaptureFold`), one
+		/// per receive, wrapper and capturing function, where the module checks captures
+		/// (`namesNonSendableWrapperAndSendableBuilder`); `nil` otherwise. Folded where the root is made, whatever its code is
+		/// laid out from, so no check reads a tree for them.
+		var sendableCaptures: [ScopeGenerator.NonSendableWrapperCapture]?
 
 		/// For a seam's own tree, what its place graph finds of the values the tiers it calls omit, read where the tree is
 		/// built (`SeamTierOmissionsFromPlaces`); `nil` for every other root, whose tree the walk judges.
 		var seamTierOmissions: SeamTierOmissionsFromPlaces.Judgement?
 
-		init(typeDescription: TypeDescription, instantiable: Instantiable, sourceFilePath: String?, built: Built, fulfillers: Set<FulfillerImports.Fulfiller>, receivedValueSupplies: ReceivedValueSupplies?, rootScope: ConstructionScope?, ownSeamRoot: ScopeGenerator.SeamRoot? = nil, treeForcers: [TreeForcer] = [.seamWorld], drawnTree: ScopeGenerator? = nil, planCaptures: [ScopeGenerator.NonSendableWrapperCapture]? = nil, seamTierOmissions: SeamTierOmissionsFromPlaces.Judgement? = nil) {
+		init(typeDescription: TypeDescription, instantiable: Instantiable, sourceFilePath: String?, built: Built, fulfillers: Set<FulfillerImports.Fulfiller>, receivedValueSupplies: ReceivedValueSupplies?, rootScope: ConstructionScope?, ownSeamRoot: ScopeGenerator.SeamRoot? = nil, treeForcers: [TreeForcer] = [.seamWorld], drawnTree: ScopeGenerator? = nil, sendableCaptures: [ScopeGenerator.NonSendableWrapperCapture]? = nil, seamTierOmissions: SeamTierOmissionsFromPlaces.Judgement? = nil) {
 			self.typeDescription = typeDescription
 			self.instantiable = instantiable
 			self.sourceFilePath = sourceFilePath
@@ -862,7 +856,7 @@ public actor DependencyTreeGenerator {
 			self.ownSeamRoot = ownSeamRoot
 			self.treeForcers = treeForcers
 			self.drawnTree = drawnTree
-			self.planCaptures = planCaptures
+			self.sendableCaptures = sendableCaptures
 			self.seamTierOmissions = seamTierOmissions
 		}
 
@@ -1111,9 +1105,9 @@ public actor DependencyTreeGenerator {
 		// A limit a test sets is the whole criterion, so a small tree can be planned.
 		let placesPerScopeOfTodaysTree: Int? = RootTreeChoiceObservation.scopeGeneratorLimitOverride == nil ? Self.placesPerScopeOfTodaysTree : nil
 		let rootTreeChoiceObserver = RootTreeChoiceObservation.observer
-		// Only a module that names a wrapper that is not `Sendable` and a `Sendable` builder walks a plan's bodies for a
-		// capture, as only such a module walks today's trees (`validateSendableBuildersCaptureNoNonSendableWrapper`).
-		let walksPlansForCaptures = namesNonSendableWrapperAndSendableBuilder
+		// Only a module that names a wrapper that is not `Sendable` and a `Sendable` builder folds each root's world for a
+		// capture (`validateSendableBuildersCaptureNoNonSendableWrapper(capturesOf:)`).
+		let foldsCaptures = namesNonSendableWrapperAndSendableBuilder
 		for (index, (typeDescription, scope)) in rootScopes.enumerated() {
 			let (table, record) = frozenRoots.isEmpty ? frozenScopeMap.freezing(rootScope: scope) : frozenRoots[index]
 			let constructionScope = ConstructionScope(table: table, record: record)
@@ -1124,8 +1118,10 @@ public actor DependencyTreeGenerator {
 			// The walk of the world's declarations, where the decision made one, which the root's imports read before it is
 			// dropped, so no tree is built while it is held.
 			var worldWalk: TypeFactsWalk?
+			// The world the decision built, where it built one, which the fold of the root's captures reads rather than build it again.
+			var layoutWorld: TypeFactsGraph?
 			if let readersOfEveryTree {
-				(nodeRecordsLayout, treeForcers, worldWalk) = Self.nodeRecordsLayout(
+				(nodeRecordsLayout, treeForcers, worldWalk, layoutWorld) = Self.nodeRecordsLayout(
 					of: scope.instantiable,
 					constructionScope: constructionScope,
 					declaredTypeNames: declaredTypeNames,
@@ -1136,7 +1132,18 @@ public actor DependencyTreeGenerator {
 				NodeRecordsObservation.treeForcersObserver?(scope.instantiable.concreteInstantiable.asSource, treeForcers)
 			}
 			let rootFulfillers = (worldWalk.map(TypeFactsImports.init(walk:)) ?? TypeFactsImports(root: constructionScope, buildingMock: false)).fulfillers
+			// The root's captures, folded from its world whatever its code is laid out from.
+			let sendableCaptures: [ScopeGenerator.NonSendableWrapperCapture]? = if foldsCaptures {
+				WorldCaptureFold.captures(
+					in: layoutWorld ?? typeFacts.build(rootedAt: constructionScope, forMockGeneration: false, walk: worldWalk, holds: RootScopeInfo.kept(constructionScope) != nil).world,
+					rootDeclarations: [:],
+					mockBoundProperties: nil,
+				)
+			} else {
+				nil
+			}
 			worldWalk = nil
+			layoutWorld = nil
 			if let nodeRecordsLayout {
 				// A test that reads the world's facts of a root laid out from its records is handed them here, whether or not a
 				// tree is built beside the records. The work of making them is no run's, so the tests that count a run's work
@@ -1164,6 +1171,7 @@ public actor DependencyTreeGenerator {
 					receivedValueSupplies: TypeFactsReceivedValueSupplies.whereRead(root: constructionScope),
 					rootScope: RootScopeInfo.kept(constructionScope),
 					treeForcers: treeForcers,
+					sendableCaptures: sendableCaptures,
 				))
 			}
 			guard nodeRecordsLayout == nil else { continue }
@@ -1205,8 +1213,6 @@ public actor DependencyTreeGenerator {
 			// The root's code laid out from the per-type plan of its cycles, where today's tree was abandoned, the root
 			// has a plan and the type key lays it out.
 			var perTypeTree: RootScopeInfo.Built?
-			// The captures folded from the root's plan, where the module checks captures and the root has one.
-			var planCaptures: [ScopeGenerator.NonSendableWrapperCapture]?
 			if passedLimit || comparesWithTodaysTree && scopeGeneratorLimit != .max {
 				var perPathReason: RootTreeChoiceObservation.PerPathReason?
 				var reachesCycle = false
@@ -1220,11 +1226,6 @@ public actor DependencyTreeGenerator {
 						reachesCycle = true
 						switch choice {
 						case let .perType(unplanned):
-							// The plan's captures, folded from its bodies, which the module's capture check reports for a
-							// root laid out from them as it reports today's walk of a tree's: the fold walks no path.
-							if walksPlansForCaptures {
-								planCaptures = await unplanned.nonSendableWrapperCaptures()
-							}
 							let plan = try await WrittenVariantPlan(planning: unplanned)
 							switch Result(catching: { () throws(TypeKeyRefusal) in try TypeKeyBody.statements(ofPlan: plan) }) {
 							case let .success(statements):
@@ -1295,7 +1296,7 @@ public actor DependencyTreeGenerator {
 				rootScope: RootScopeInfo.kept(constructionScope),
 				treeForcers: treeForcers,
 				drawnTree: drawnTree,
-				planCaptures: planCaptures,
+				sendableCaptures: sendableCaptures,
 			))
 			// Whether the plan's detector of labels no one parameter can pass keeps the root on today's tree, checked
 			// against what today's tree reports only where a test observes it.

@@ -65,8 +65,6 @@ actor TypeFactsModuleSet {
 		case refusalReport
 		/// The plan of the root's code (`DependencyTreeGenerator.plannedRootCode(of:typeFacts:declaredTypeNames:)`).
 		case plannedCode
-		/// The `@Sendable` captures a test compares (`DependencyTreeGenerator.observeWorldCaptures(of:typeFacts:)`).
-		case sendableCaptures
 	}
 
 	/// The facts of the world `scope` roots, as a mock root's where `forMockGeneration` holds, read by `reader`, or `nil`
