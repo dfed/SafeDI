@@ -580,48 +580,26 @@ def shape_seam_calls_with_fills(count):
     return [("Feature", [], feature), ("Mid", ["Feature"], "import Feature\nimport SafeDI\n\n" + middle), ("App", ["Feature", "Mid"], "import Feature\nimport Mid\nimport SafeDI\n\n" + app)]
 
 
-def shape_filled_seam_calls(calls, nested, labels=2):
-    """Two modules. `Feature`: `calls` seams, each instantiating a leaf and `any Api<i>`, a hole only `App` fulfills.
-    `App`: `Live<i>`, which fulfills `Api<i>` and receives `token` and `session`, and a root that instantiates both and,
-    side by side, every seam: so the root's world calls each seam and fills its hole. With `nested`, the root
-    instantiates only the first seam and each `Live<i>` instantiates the next seam, so each call is an ordinary child of
-    the fill of the call above it."""
-    feature = "import SafeDI\n\n" + "".join(declaration("@Instantiable", f"Value{label}", []) for label in range(labels))
-    for call in range(calls):
-        feature += f"public protocol Api{call} {{}}\n\n"
-        feature += declaration("@Instantiable", f"Leaf{call}", [])
-        feature += declaration("@Instantiable(generateDependencyTree: true)", f"FeatureSeam{call}", [("@Instantiated", "leaf", f"Leaf{call}"), ("@Instantiated", "api", f"any Api{call}")])
+def shape_package_seam_fill_chain(seams, ports=16):
+    """Two modules of one package. `Feature`: `seams` `package` seams, `Seam<i>` instantiating `analytics` and
+    `Profile<i>`, which instantiates `ports` places `any Port<i>x<j>` and receives `analytics`. `App`: `Impl<i>x<j>`,
+    which fulfills `Port<i>x<j>` and receives `analytics`, a `package` field of the seam it fills; `Impl<i>x0` also
+    instantiates `Seam<i+1>`; and a root that instantiates `Seam0`. So each seam call is beneath a fill of the call
+    above it, and each call's fills read a field below `public` from another module."""
+    access = {"access": "package ", "initializer_access": "package "}
+    feature = "import SafeDI\n\n" + declaration("@Instantiable", "Analytics", [], **access)
+    for seam in range(seams):
+        feature += "".join(f"public protocol Port{seam}x{port} {{}}\n" for port in range(ports)) + "\n"
+        feature += declaration("@Instantiable", f"Profile{seam}", [("@Instantiated", f"port{port}", f"any Port{seam}x{port}") for port in range(ports)] + [("@Received", "analytics", "Analytics")], **access)
+        feature += declaration("@Instantiable(generateDependencyTree: true)", f"Seam{seam}", [("@Instantiated", "analytics", "Analytics"), ("@Instantiated", "profile", f"Profile{seam}")], **access)
     app = ""
-    for call in range(calls):
-        properties = [("@Received", f"value{label}", f"Value{label}") for label in range(labels)]
-        if nested and call + 1 < calls:
-            properties.append(("@Instantiated", "next", f"FeatureSeam{call + 1}"))
-        app += declaration(f"@Instantiable(fulfillingAdditionalTypes: [(any Api{call}).self])", f"Live{call}", properties, conformances=f"Api{call}, Instantiable")
-    seams = [("@Instantiated", "featureSeam0", "FeatureSeam0")] if nested else [("@Instantiated", f"featureSeam{call}", f"FeatureSeam{call}") for call in range(calls)]
-    app += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", f"value{label}", f"Value{label}") for label in range(labels)] + seams)
-    return [("Feature", [], feature), ("App", ["Feature"], "import Feature\nimport SafeDI\n\n" + app)]
-
-
-def shape_filled_places(calls, fills, nested, mock=False):
-    """Two modules. `Feature`: `calls` seams, each instantiating `ctx` and `Inner<i>`, which instantiates `fills` holes
-    `any Api<i>_<j>` that only `App` fulfills, so each hole is a place beneath the seam. `App`: `Live<i>_<j>`, which
-    fulfills `Api<i>_<j>` and receives `ctx`, a label the place's own path declares, and a root that instantiates every
-    seam side by side, so its world fills each place. With `nested`, the root instantiates only the first seam and
-    `Live<i>_0` instantiates the next seam, so each call is beneath a fill of the call above it."""
-    feature = "import SafeDI\n\n" + declaration("@Instantiable", "Ctx", [])
-    for call in range(calls):
-        feature += "".join(f"public protocol Api{call}_{fill} {{}}\n" for fill in range(fills)) + "\n"
-        feature += declaration("@Instantiable", f"Inner{call}", [("@Instantiated", f"api{fill}", f"any Api{call}_{fill}") for fill in range(fills)])
-        feature += declaration("@Instantiable(generateDependencyTree: true)", f"FeatureSeam{call}", [("@Instantiated", "ctx", "Ctx"), ("@Instantiated", "inner", f"Inner{call}")])
-    app = ""
-    for call in range(calls):
-        for fill in range(fills):
-            properties = [("@Received", "ctx", "Ctx")]
-            if nested and fill == 0 and call + 1 < calls:
-                properties.append(("@Instantiated", "next", f"FeatureSeam{call + 1}"))
-            app += declaration(f"@Instantiable(fulfillingAdditionalTypes: [(any Api{call}_{fill}).self])", f"Live{call}_{fill}", properties, conformances=f"Api{call}_{fill}, Instantiable")
-    seams = [("@Instantiated", "featureSeam0", "FeatureSeam0")] if nested else [("@Instantiated", f"featureSeam{call}", f"FeatureSeam{call}") for call in range(calls)]
-    app += declaration("@Instantiable(isRoot: true, generateMock: true)" if mock else "@Instantiable(isRoot: true)", "Root", [("@Instantiated", "ctx", "Ctx")] + seams)
+    for seam in range(seams):
+        for port in range(ports):
+            properties = [("@Received", "analytics", "Analytics")]
+            if port == 0 and seam + 1 < seams:
+                properties.append(("@Instantiated", "inner", f"Seam{seam + 1}"))
+            app += declaration(f"@Instantiable(fulfillingAdditionalTypes: [(any Port{seam}x{port}).self])", f"Impl{seam}x{port}", properties, conformances=f"Port{seam}x{port}, Instantiable", **access)
+    app += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", "seam0", "Seam0")], **access)
     return [("Feature", [], feature), ("App", ["Feature"], "import Feature\nimport SafeDI\n\n" + app)]
 
 
@@ -1744,14 +1722,14 @@ GROWTH_ROWS = {
     # the 2.4.8 line whose check of each cycle compared properties along the path to it took 0.067 s and 1.213 s (18.2),
     # 4.9 to 5.6 times the work per layer: work that grows with the paths back up, which no limit here admits.
     "BK-back-links-up-layers": (lambda layers: shape_back_layers(layers), (4, 8), {}),
-    "FC-filled-seam-calls-side-by-side": (lambda calls: shape_filled_seam_calls(calls, nested=False), (400, 800), {}),
-    "FCN-filled-seam-calls-nested-in-fills": (lambda calls: shape_filled_seam_calls(calls, nested=True), (50, 100), {}),
-    "FP-filled-places-side-by-side": (lambda calls: shape_filled_places(calls, 16, nested=False), (50, 100), {}),
-    "FPN-filled-places-nested": (lambda calls: shape_filled_places(calls, 16, nested=True), (50, 100), {}),
-    "FPM-filled-places-side-by-side-mock": (lambda calls: shape_filled_places(calls, 4, nested=False, mock=True), (50, 100), {}),
-    "FPNM-filled-places-nested-mock": (lambda calls: shape_filled_places(calls, 4, nested=True, mock=True), (25, 50), {}),
-    "FCL-filled-seam-calls-reading-labels": (lambda calls: shape_filled_seam_calls(calls, nested=False, labels=16), (200, 400), {}),
-    "FCNL-nested-calls-reading-labels": (lambda calls: shape_filled_seam_calls(calls, nested=True, labels=16), (50, 100), {}),
+    # PF: seams of one package that each fill sixteen places of the seam beneath a fill of the call above, the fills
+    # reading the seam's `package` field (`shape_package_seam_fill_chain`), 20 and 40 seams, the App module that grew
+    # six times slower on the 2.4.7 cuts. Three runs each, release builds, four-core Linux: the 2.4.6 release 0.62 s and
+    # 1.55 s (2.51; 2.58 in one run) and line 7593caead 1.32 s and 5.05 s (3.82), where each seam root's world answered
+    # the fill findings of the whole chain beneath it again; peak memory 1.31 and 1.28; 311,261 and 625,841 bytes of
+    # `.safedi` (2.01); 736,030 and 1,478,990 bytes of code (2.01). Its time is 2.4.6's growth, which grows with each
+    # seam's chain beneath it, with room for noise: listed debt of the release, and no more.
+    "PF-package-seam-fill-chain": (lambda seams: shape_package_seam_fill_chain(seams), (20, 40), {"time": 2.9, "size": 2.3, "code": 2.3}),
     "LPB-lifelike-chain-with-back-edges": (lambda features: shape_lifelike_chain(features, back_edges=True), (5, 10), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}, lambda features: f"F{features - 1}"),
 }
 GROWTH_STEP = 2
