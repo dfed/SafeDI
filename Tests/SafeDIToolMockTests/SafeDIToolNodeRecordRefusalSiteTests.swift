@@ -149,9 +149,9 @@ struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_namesPublicMockOverrideSite_whenPublicMocksTreeReceivesValueOnlyIfAvailable() async throws {
-		// `TokenCache`, in `Cache`'s public mock's tree, receives `filter` only if available, which the records bind before
-		// the nodes and the walk does not.
+	mutating func mock_namesNoSite_whenPublicMocksTreeReceivesValueOnlyIfAvailable() async throws {
+		// `TokenCache`, in `Cache`'s public mock's tree, receives `filter` only if available, which `mock()` takes as a
+		// parameter: neither the records nor the walk bind it before the nodes, so the records lay the root out.
 		let (_, sites) = try await NodeRecordRefusalSiteChecks.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
 				swiftFileContent: [
@@ -182,7 +182,7 @@ struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 			)
 		}
 
-		#expect(sites == ["Cache B1 mockRootBindsOtherThanNodes MockLowering+LevelNames.swift"])
+		#expect(sites == [])
 	}
 
 	@Test
