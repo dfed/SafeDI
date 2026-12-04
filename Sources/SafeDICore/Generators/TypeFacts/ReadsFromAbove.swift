@@ -107,6 +107,9 @@ struct BitRows: Sendable {
 		self.space = space
 	}
 
+	/// No rows, over no columns: what seed inputs no world made hold.
+	static let empty = BitRows(columnCount: 0)
+
 	/// Empty rows over the columns of `rows`, in its space.
 	fileprivate init(sharingColumnsOf rows: BitRows) {
 		self.init(columnCount: rows.columnCount, space: rows.space)
