@@ -247,5 +247,4 @@ struct TierOmissionLevels {
 			: property.asLazilyInstantiatedInstanceProperty
 		return property.asUnwrappedProperty == unwrappedProperty || instanceProperty?.asUnwrappedProperty == unwrappedProperty
 	}
-
 }
