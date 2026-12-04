@@ -265,9 +265,9 @@ extension NodeRecords {
 			)]
 			return record
 		}
-		if let start = publicMockActorExtractionStart(of: declaration, in: world), let locals = publicMockActorLocals(of: declaration, startedBy: start, in: world) {
-			// A node built for an actor's argument reads the locals of its extraction (`NodeRecords+PublicMockActor.swift`),
-			// which its function captures, and is handed nothing.
+		if let start = publicMockExtractionStart(of: declaration, in: world), let locals = publicMockActorLocals(of: declaration, startedBy: start, in: world) {
+			// A node built for an actor's argument, or in a `@Sendable` function that starts an extraction, reads the locals of
+			// its extraction (`NodeRecords+PublicMockActor.swift`), which its function captures, and is handed nothing.
 			record.passedArguments = []
 			for ((position, argument), field) in zip(fieldArguments, locals.fields) {
 				record.argumentValues[position] = publicMockSendableFieldValue(of: argument, readFrom: field.local, storesFieldsAsClosures: storesFieldsAsClosures)
@@ -393,7 +393,7 @@ extension NodeRecords {
 	/// field under that label of the overrides the body hands its children (`.handedToChildrenByPlacingBody`), which
 	/// each body that places the node's record resolves to its own (`mockOverridesOfChildren(of:in:slots:)`): the overrides
 	/// its function was handed, which the root's body reads of `mock()`'s own, or the local a `@Sendable` function
-	/// captures (`mockPlace(_:record:of:builtBy:in:slots:)`).
+	/// captures (`mockPlace(_:record:of:builtBy:in:slots:hasConfigurationByDeclaration:)`).
 	static func mockConfigurationField(named label: String) -> ValuePath {
 		.member(label, of: .handedToChildrenByPlacingBody)
 	}
