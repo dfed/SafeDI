@@ -30,6 +30,11 @@ public enum NodeRecordsObservation {
 	/// count twice. A run no test observes plans no tree beside the records.
 	@TaskLocal public static var laysOutRoots = false
 
+	/// Whether every root keeps its tree, as a reader of every tree's places would make it (`TreeReader.keptByTest`), so a
+	/// test that counts what a tree builds, or compares a plan with today's tree, has one to count. Off in every build: no
+	/// run reads a tree it does not need, the DOT graph included (`TypeFactsDOT.init(graph:)`).
+	@TaskLocal public static var keepsEveryTree = false
+
 	/// Whether a root of a module with seams, a seam's own root included, is laid out from its node records where they
 	/// accept its world (`DependencyTreeGenerator.seamWorldRootLayout`, `ownSeamRootLayout`), rather than from its tree. On
 	/// by default: records lay a root out only where they write its tree's bytes. Off builds every such root's tree, which

@@ -1152,7 +1152,7 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 		// on, which takes `service`, received by the last feature, as a parameter. Each walk that orders a function's
 		// parameters counts the declarations it visits, down the chain to that receive, and takes the graph's map from
 		// labels to IDs as shared; a map of every label built again for each function counts every label at each, which
-		// grew with the square of the chain. The run draws trees, which keeps the root off its node records, so the plan
+		// grew with the square of the chain. The test keeps every tree, which keeps the root off its node records, so the plan
 		// orders the parameters.
 		var workByLength = [Int]()
 		for length in [8, 32] {
@@ -1174,7 +1174,7 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 						try? FileManager.default.removeItem(at: file)
 					}
 				}
-				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, buildDOTFileOutput: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true, keepsEveryTree: true)
 			}
 			continuation.finish()
 			var work = 0
