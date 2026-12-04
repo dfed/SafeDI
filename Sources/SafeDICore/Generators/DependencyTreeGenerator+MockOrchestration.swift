@@ -503,7 +503,7 @@ extension DependencyTreeGenerator {
 		// From here on, the module's mock roots are handled together. These passes gate emitting the module's
 		// mocks and read nothing a single root's report needs, so
 		// `requirements(of:)` deliberately does not run them. A check that
-		// decides whether one root can be generated belongs in `createMockRoot`, which that method and the loop above
+		// decides whether one root can be generated belongs in `promoteMockRoot`, which that method and the loop above
 		// share.
 
 		// A mock fills another module's public mock's holes as a tree fills a seam's, and the public mock hands each hole's
