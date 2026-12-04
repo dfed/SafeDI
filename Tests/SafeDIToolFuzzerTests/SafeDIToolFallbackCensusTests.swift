@@ -32,7 +32,7 @@ struct SafeDIToolFallbackCensusTests {
 		guard environment["SAFEDI_FALLBACK_CENSUS"] != nil, let seedRange = environment["CENSUS_SEEDS"] else { return }
 		let bounds = seedRange.components(separatedBy: "..<").compactMap { UInt64($0) }
 		let features = Set((environment["CENSUS_FEATURES"] ?? "").split(separator: ",").compactMap { GraphFuzzerGeneratorFeature(rawValue: String($0)) })
-		let seeds = Array(bounds[0]..<bounds[1])
+		let seeds = environment["CENSUS_SEED_LIST"].map { $0.split(separator: ",").compactMap { UInt64($0) } } ?? Array(bounds[0]..<bounds[1])
 		let concurrency = Int(environment["CENSUS_CONCURRENCY"] ?? "3") ?? 3
 		try await withThrowingTaskGroup(of: Void.self) { group in
 			var next = 0

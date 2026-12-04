@@ -51,7 +51,12 @@ enum TreeFallback: Hashable, Sendable {
 	case publicMockPlanTree(PublicMockPlanTreeReason)
 	/// Census only: a tree built at `site` (`Scope.createScopeGenerator`), named or not by another case.
 	case treeBuilt(site: String)
+<<<<<<< HEAD
 >>>>>>> 598b8a285 (Census: record every fallback to the place tree of a build-like run per graph)
+=======
+	/// Census only: the step of `laidOutRootCode` that could not lay a root out.
+	case notLaidOutStep(String)
+>>>>>>> 87a83fa30 (Census: name the step at which a root's body is not laid out)
 
 	/// The kind of fallback, which a baseline counts by.
 	var kind: String {
@@ -82,7 +87,12 @@ enum TreeFallback: Hashable, Sendable {
 			"public mock plan tree"
 		case .treeBuilt:
 			"tree built"
+<<<<<<< HEAD
 >>>>>>> 598b8a285 (Census: record every fallback to the place tree of a build-like run per graph)
+=======
+		case .notLaidOutStep:
+			"not laid out at"
+>>>>>>> 87a83fa30 (Census: name the step at which a root's body is not laid out)
 		}
 	}
 
@@ -114,6 +124,8 @@ enum TreeFallback: Hashable, Sendable {
 			reason.description
 		case let .treeBuilt(site):
 			site
+		case let .notLaidOutStep(step):
+			step
 		}
 	}
 }
