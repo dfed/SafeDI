@@ -2620,11 +2620,13 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		// declare the forms of a hole's fields and the properties its fill builds as the tree's fills do (`fieldForms`,
 		// `propertiesBeingBuilt`), facts of the hole alone, and key a declaration as the tree's cycle walk does (`BuiltDeclaration`).
 		// A mock world's candidacy (`MockWorldsCandidacy.swift`) reads whether its root's type takes default-valued `mock()`
-		// parameters (`defaultValuedMockParameterArguments`), a fact of that type alone.
+		// parameters (`defaultValuedMockParameterArguments`), a fact of that type alone. A filled call's records spell what it
+		// hands an optional builder that reaches no filled place as the tree does (`LevelsWithoutScope.passingNil`), from the
+		// called seam's signature alone.
 		let directory = URL(fileURLWithPath: #filePath)
 			.deletingLastPathComponent().deletingLastPathComponent().deletingLastPathComponent()
 			.appendingPathComponent("Sources/SafeDICore/Generators/NodeRecords")
-		let staticHelpers: Set = ["functionName", "standardIndent", "provides", "referencingDeclaration", "aliasDeclaration", "isBuilder", "DefaultParameter", "mockConfigurationStructName", "fillKey", "fillCaseKey", "FillDispatcher", "FillFieldSelection", "identifierSafeNames", "CycleEdge", "MockConstruction", "irreconcilableFields", "FlatParameterMockDefault", "fieldForms", "propertiesBeingBuilt", "BuiltDeclaration", "defaultValuedMockParameterArguments"]
+		let staticHelpers: Set = ["functionName", "standardIndent", "provides", "referencingDeclaration", "aliasDeclaration", "isBuilder", "DefaultParameter", "mockConfigurationStructName", "fillKey", "fillCaseKey", "FillDispatcher", "FillFieldSelection", "identifierSafeNames", "CycleEdge", "MockConstruction", "irreconcilableFields", "FlatParameterMockDefault", "fieldForms", "propertiesBeingBuilt", "BuiltDeclaration", "defaultValuedMockParameterArguments", "LevelsWithoutScope"]
 		let files = try FileManager.default.contentsOfDirectory(atPath: directory.path).filter { $0.hasSuffix(".swift") && $0 != "DependencyTreeGenerator+NodeRecords.swift" }.sorted()
 		#expect(files.count >= 4)
 		for file in files {
@@ -3767,9 +3769,9 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keepsTheTree_whenTwoCallsFillsTheRootDeclaresOnceWriteOneBody() async throws {
-		// `Root` calls `ScreenA` and `ScreenB`, and `LiveApi` fills each one's hole with one body, which the tree declares once
-		// more, named by its text in the path key's layout, which no record names: the root keeps its tree.
+	mutating func generate_laysOutRootFromNodeRecords_whenTwoCallsFillsTheRootDeclaresOnceWriteOneBody() async throws {
+		// `Root` calls `ScreenA` and `ScreenB`, and `LiveApi` fills each one's hole with one body, which the root declares once
+		// more, named by its text in the path key's layout: the records spell each fill's call of it by the tree's own rule.
 		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
 			try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 				try await executeSafeDIToolMultiModuleTest(modules: Self.modulesFillingWithJobBuilder(roots: ["@Instantiated let screenA: ScreenA", "@Instantiated let screenB: ScreenB"], seams: ["ScreenA", "ScreenB"]), integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
@@ -3820,15 +3822,59 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		}
 		"""])
 		let rootReports = reports.filter { $0.root == "Root" }
-		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [false])
-		#expect(rootReports.map(\.refusal) == ["notLaidOut"])
+		#expect(rootReports.map(\.refusal) == [nil])
+		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
+		let outcomes = rootReports.map { NodeRecordsChecks.outcome(of: $0) }
+		#expect(outcomes.map(\.differences) == [[]])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keepsTheTree_whenAFilledCallPassesABuilderOfAPlaceOnlyIfAvailableNoFillReaches() async throws {
+	mutating func generate_laysOutRootFromNodeRecords_whenRootsCallFillsNoPlaceAndHandsPlaceOnlyIfAvailableNilLevels() async throws {
+		// `Screen`'s only hole, `tracker`, is optional and nothing fills it, so the root's call fills no place and, having no
+		// builder to pass up, hands the levels built from a builder that returns `nil`, which the records spell as the tree does.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolMultiModuleTest(modules: [
+				ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+					"public protocol Tracker {}",
+					seamFixtureType(named: "Screen", isSeam: true, isFinalClass: true, declarations: ["@Instantiated(onlyIfAvailable: true) public let tracker: (any Tracker)?"]),
+				], dependencies: []),
+				ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [
+					"import Feature\n\n" + seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let screen: Screen"]),
+				], dependencies: ["Feature"]),
+			], integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
+		}
+		#expect(output.modules["App"]?.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_screen() -> Screen {
+		            _ = Screen.__safeDI_Screen_991040AB0ACD0127.self // If this line does not compile, add the SafeDI plugin to the target that declares Screen.
+		            return Screen(__safeDI_trackerOptionalBuilder: {
+		                @Sendable nonisolated func __safeDI_noScope_Screen_SafeDICarrierScope_TrackerOptional<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Screen.__safeDI_TrackerOptionalCarrier<__safeDI_Built> {
+		                    .init(tracker: { __safeDI_builder() })
+		                }
+		                return __safeDI_noScope_Screen_SafeDICarrierScope_TrackerOptional({ nil })
+		            }())
+		        }
+		        let screen: Screen = __safeDI_screen()
+		        self.init(screen: screen)
+		    }
+		}
+		"""])
+		let rootReports = reports.filter { $0.root == "Root" }
+		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(rootReports.map(\.refusal) == [nil])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRootFromNodeRecords_whenAFilledCallPassesABuilderOfAPlaceOnlyIfAvailableNoFillReaches() async throws {
 		// `Screen`'s hole `tracker` is optional and nothing fills it, so the call hands its builder the levels built from a
-		// builder that returns `nil`, which no record spells: the root keeps its tree.
+		// builder that returns `nil`, which the records spell as the tree does (`LevelsWithoutScope.passingNil`).
 		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
 			try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 				try await executeSafeDIToolMultiModuleTest(modules: Self.modulesFillingWithJobBuilder(roots: ["@Instantiated let screen: Screen"], seams: ["Screen"], seamDeclarations: ["@Instantiated(onlyIfAvailable: true) public let tracker: (any Tracker)?"]), integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
@@ -3870,8 +3916,8 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		}
 		"""])
 		let rootReports = reports.filter { $0.root == "Root" }
-		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [false])
-		#expect(rootReports.map(\.refusal) == ["fill"])
+		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(rootReports.map(\.refusal) == [nil])
 	}
 
 	@Test

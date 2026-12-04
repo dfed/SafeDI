@@ -357,7 +357,7 @@ func executeSafeDIToolTest(
 		}
 		if let treeForcersReportPath, let treeForcersPath, let lines = try? String(contentsOf: treeForcersPath, encoding: .utf8) {
 			let testName = Test.current?.name ?? "unknown test"
-			TreeForcerSweep.append(lines.split(separator: "\n").filter { !$0.hasPrefix("roots that built a tree") }.map { "\(testName)\t\($0)\n" }.joined(), toFileAt: treeForcersReportPath)
+			TreeForcerSweep.append(lines.split(separator: "\n").filter { !$0.hasPrefix("roots that built a tree") && !$0.hasPrefix("mock root") }.map { "\(testName)\t\($0)\n" }.joined(), toFileAt: treeForcersReportPath)
 			if treeForcersOutput == nil {
 				try? FileManager.default.removeItem(at: treeForcersPath)
 			}
@@ -595,6 +595,12 @@ func generateUnderTestObservers(
 			try await generate()
 		}
 	}
+	// A run that throws generates nothing, so the checks above see no report of it (`NodeRecordsChecks.handingOnReportsOnlyIfGenerateReturns`).
+	observers.append { generate in
+		try await NodeRecordsChecks.handingOnReportsOnlyIfGenerateReturns {
+			try await generate()
+		}
+	}
 	observers.append { generate in
 		try await ConstructionMemoOracle.$observer.withValue(ConstructionMemoChecks.recordingDifferences(handingOn: ConstructionMemoOracle.observer)) {
 			try await generate()
@@ -602,6 +608,12 @@ func generateUnderTestObservers(
 	}
 	observers.append { generate in
 		try await SeamSignatureObservation.$confirmsSkippedPasses.withValue(SkippedConfirmingPassChecks.recordingDifferences(handingOn: SeamSignatureObservation.confirmsSkippedPasses)) {
+			try await generate()
+		}
+	}
+	// Every seam's own root answered after its build must equal the world built with its parameters (`SeamRootAnswersChecks`).
+	observers.append { generate in
+		try await SeamRootAnswersObservation.$comparesAnsweredWorld.withValue(SeamRootAnswersChecks.recordingDifferences(handingOn: SeamRootAnswersObservation.comparesAnsweredWorld)) {
 			try await generate()
 		}
 	}
@@ -653,6 +665,13 @@ func generateUnderTestObservers(
 			try await generate()
 		}
 	}
+	// Every clean declaration's kind, construction and edges' build order must be the module's row in each later world that
+	// reaches it, and the module takes a row only from a clean declaration (`TypeFactsModuleEdgesChecks`).
+	observers.append { generate in
+		try await TypeFactsModuleEdgesChecks.comparing(handingOn: TypeFactsModuleEdgesObservation.observer) {
+			try await generate()
+		}
+	}
 	observers.append { generate in
 		try await LabelsReadFromAboveChecks.comparing(handingOn: LabelsReadFromAboveObservation.observer) {
 			try await generate()
@@ -686,6 +705,12 @@ func generateUnderTestObservers(
 	observers.append { generate in
 		// Every seam's reads its facts produce must equal its tree's (`SeamTreeReadsChecks`).
 		try await SeamTreeReadsChecks.comparing(handingOn: SeamTreeReadsObservation.comparesFacts) {
+			try await generate()
+		}
+	}
+	observers.append { generate in
+		// Every seam's overlay must read what its world reads (`SeamSignatureOverlayChecks`).
+		try await SeamSignatureOverlayChecks.comparing(handingOn: SeamSignatureOverlayObservation.comparesWorld) {
 			try await generate()
 		}
 	}
@@ -761,7 +786,10 @@ func generateUnderTestObservers(
 			? NodeRecordsObservation.$observer.withValue(nil) {
 				try await NodeRecordsOracleObservation.$observer.withValue(nil) {
 					try await TestObservation.$bindsObservers.withValue(false) {
-						try await NodeRecordsObservation.$laysOutRoots.withValue(false) { try await tool.generate() }
+						try await NodeRecordsObservation.$laysOutRoots.withValue(false) {
+							// Nor observes the place graph, so it reads a seam whose tree holds its own place from the facts, as a build does.
+							try await SeamPlaceLevels.$observer.withValue(nil) { try await tool.generate() }
+						}
 					}
 				}
 			}

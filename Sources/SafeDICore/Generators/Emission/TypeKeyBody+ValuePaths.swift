@@ -368,7 +368,10 @@ extension TypeKeyLayout {
 	///   - argumentValuesAsRead: The values of the construction's arguments with none of those at the given positions
 	///     replaced, for a closure called with them as the place reads them
 	///     (`ConstructionAlternative.positionsCalledWithArgumentAsRead`).
-	func spelledConstruction(of record: BuiltPlaceRecord, call: String, argumentValues: [String], argumentValuesAsRead: (Set<Int>) -> [String]?, inClass owner: Int, before index: Int) -> String? {
+	///   - keptCallErasure: The type `call` is erased to where the record erases, if any, so that an alternative that builds
+	///     the place with some arguments left to their defaults
+	///     (`ConstructionAlternative.Use.constructionWhenSet(keepingArgumentsAt:)`) erases its call alike.
+	func spelledConstruction(of record: BuiltPlaceRecord, call: String, argumentValues: [String], argumentValuesAsRead: (Set<Int>) -> [String]?, erasingKeptCallTo keptCallErasure: TypeDescription?, inClass owner: Int, before index: Int) -> String? {
 		var construction = call
 		if let constructionValue = record.constructionValue {
 			guard let value = spelledValuePath(constructionValue.value, inClass: owner, before: index) else { return nil }
@@ -379,6 +382,8 @@ extension TypeKeyLayout {
 			var conditions = [String]()
 			if let bindingName = alternative.bindingName {
 				conditions.append(bindingName == closure ? "let \(bindingName)" : "let \(bindingName) = \(closure)")
+			} else if case .constructionWhenSet = alternative.use {
+				conditions.append(closure)
 			}
 			for absent in alternative.requiresAbsent {
 				guard let value = spelledValuePath(absent, inClass: owner, before: index) else { return nil }
@@ -408,6 +413,8 @@ extension TypeKeyLayout {
 				callee
 			case let .wrapped(wrapperType):
 				"\(wrapperType.spelledForConstruction)(\(callee))"
+			case let .constructionWhenSet(positions):
+				Self.spelledCall(of: record, keeping: positions.map { (calledWith[$0], record.arguments[$0]) }, erasedTo: keptCallErasure)
 			}
 			let value = alternative.resultWrapper.map { "\($0.asSource)(\(result))" } ?? result
 			if conditions.isEmpty {
@@ -568,5 +575,16 @@ struct StructuralKeyParts {
 			return id
 		}
 		return id
+	}
+}
+
+extension TypeKeyLayout {
+	/// The call of `record`'s construction with only the given arguments, erased to `erasedType` where the record erases.
+	static func spelledCall(of record: BuiltPlaceRecord, keeping arguments: [(value: String, read: PlaceRead)], erasedTo erasedType: TypeDescription?) -> String {
+		var call = Expression.construction(record.target, arguments: labeled(arguments.map(\.value), of: arguments.map(\.read)))
+		if let erasedType {
+			call = call.erased(to: erasedType, where: record.isErased)
+		}
+		return call.spelled
 	}
 }

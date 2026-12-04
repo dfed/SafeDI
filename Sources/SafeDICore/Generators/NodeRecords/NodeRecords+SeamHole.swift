@@ -76,6 +76,7 @@ extension NodeRecords {
 					carrierUse: carrierSite?.use,
 					readingInstancesOf: lazilyInstantiatedInstanceProperties,
 					loopBindsPayloads: false,
+					readsStructHandedToFill: true,
 				)
 			}
 		} ?? .empty
@@ -304,7 +305,7 @@ extension NodeRecords {
 	/// `claimingName` names it, as the tree's allocator does (`LoopMemberNames`), or the world is refused where it returns
 	/// `nil`.
 	/// - Throws: `NodeRecordRefusal.builderLoopBoxed` where the tree binds them in a way these records do not: a box whose
-	///   name another name in scope takes, a boxed loop whose first member is a call that closes a cycle, a member
+	///   name `claimingName` refuses (one the allocator moves in a world that holds a fill), a boxed loop whose first member is a call that closes a cycle, a member
 	///   unboxed in two bodies, or a member built in its loop under one parent and outside it under another.
 	static func seamLoopPayloads(
 		in world: some NodeRecordSources & NodeRecordCycleFacts,
@@ -313,7 +314,7 @@ extension NodeRecords {
 		seamHoles: SeamHoles,
 		heldInstanceProperties: HeldInstanceProperties,
 		functionName: (VariantID) -> String,
-		claimingName: (String) -> String?,
+		claimingName: (_ body: VariantID, _ name: String) -> String?,
 	) throws(NodeRecordRefusal) -> SeamLoopPayloads {
 		var payloads = SeamLoopPayloads()
 		for parent in bodies {
@@ -361,7 +362,7 @@ extension NodeRecords {
 					payloads.placesBeforeEntry[parent, default: [:]][first.entryIndex] = bindings.flatMap { HoleSitePlaces.valuesBindingPlaces(of: $0.bindings, readingInstancesOf: $0.instances, bindsLoopPayloads: true) ?? [] }
 					continue
 				}
-				guard let firstMember = first.member, let name = claimingName(ReservedName.loopLevelsName(of: functionName(firstMember))) else { throw .builderLoopBoxed }
+				guard let firstMember = first.member, let name = claimingName(parent, ReservedName.loopLevelsName(of: functionName(firstMember))) else { throw .builderLoopBoxed }
 				let type = LoopLevelsType(holding: boxedBindings)
 				if payloads.loopLevelsTypes[type.name] == nil {
 					payloads.loopLevelsTypes[type.name] = type.declaration

@@ -348,6 +348,17 @@ final class ConstructionInterner: Sendable {
 			propertyValidatedForDependencyCycles[Int(property.raw)]
 		}
 
+		/// The first module declaration ID no freeze or serial builder has reserved yet (`reservingModuleDeclarationIDs(_:)`).
+		/// Copied with the builder, so a task's space reserves after what its base reserved, which every map it reads holds.
+		private(set) var moduleDeclarationIDCount: Int32 = 0
+
+		/// The first of `count` module declaration IDs, reserved now, after every ID reserved before.
+		mutating func reservingModuleDeclarationIDs(_ count: Int) -> Int32 {
+			let first = moduleDeclarationIDCount
+			moduleDeclarationIDCount += Int32(count)
+			return first
+		}
+
 		/// How many types, labels and properties the builder has interned: a snapshot's tables differ from the builder's
 		/// exactly when this has grown since it was published, since every interned value appends to its domain's tables.
 		var internedCount: Int {
@@ -614,6 +625,13 @@ final class ConstructionInternerSpace {
 	/// `Property.asValidatedForDependencyCycles` of `property`.
 	func asValidatedForDependencyCycles(_ property: PropertyID) -> PropertyID {
 		builder.asValidatedForDependencyCycles(property)
+	}
+
+	/// The first of `count` module declaration IDs, reserved now (`TypeFactsModuleIDs`): a base freeze reserves its records'
+	/// declarations at once (`FrozenModuleDeclarations`), and the serial builder of a module's IDs one per declaration a
+	/// root adds. One counter per generator run, so no two of them give one ID.
+	func reservingModuleDeclarationIDs(_ count: Int) -> Int32 {
+		builder.reservingModuleDeclarationIDs(count)
 	}
 
 	/// What the space holds now: the snapshot published last, while nothing has been interned since.

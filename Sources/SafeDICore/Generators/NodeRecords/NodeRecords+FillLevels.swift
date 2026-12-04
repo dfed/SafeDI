@@ -271,6 +271,9 @@ struct FillDispatchers: Sendable {
 		/// the fills take it under, which a public mock's caller passes its root level function
 		/// (`PublicMockLevelFunctions.Root.carriedStructs`).
 		let carriedStructNames: [String: String]
+		/// The same structs' bindings, in the order of `carriedStructs`, which a seam call hands its root dispatcher
+		/// (`FilledCallRecords.carriedStructNames`).
+		let carriedStructBindings: [String]
 	}
 
 	/// The dispatchers of `call`, a node of `world` whose construction fills a builder of the seam it calls.
@@ -348,14 +351,16 @@ struct FillDispatchers: Sendable {
 			}
 			var carriedStructs = [BuiltClosure.CarriedStructRead]()
 			var carriedStructNames = [String: String]()
+			var carriedStructBindings = [String]()
 			for carriedInnerScope in dispatcherByKey[rootDispatcherKey]?.carriedInnerScopes ?? [] {
 				guard let callingSeam = innerScopes.callingSeam,
 				      let carriedStruct = callingSeam.seamHoles.carriedStruct(at: callingSeam.callPath, innerKey: builder.enumKey, innerScopeName: carriedInnerScope.name)
 				else { continue }
 				carriedStructs.append(BuiltClosure.CarriedStructRead(upName: carriedInnerScope.upName, structType: carriedInnerScope.type))
 				carriedStructNames[carriedInnerScope.name] = carriedStruct
+				carriedStructBindings.append(carriedStruct)
 			}
-			builtClosures.append(Closure(label: builder.generatedOnlyArgumentLabel, rootDispatcherKey: rootDispatcherKey, dispatcherKeys: dispatcherKeys, fillKeys: fillKeys, carriedStructs: carriedStructs, carriedStructNames: carriedStructNames))
+			builtClosures.append(Closure(label: builder.generatedOnlyArgumentLabel, rootDispatcherKey: rootDispatcherKey, dispatcherKeys: dispatcherKeys, fillKeys: fillKeys, carriedStructs: carriedStructs, carriedStructNames: carriedStructNames, carriedStructBindings: carriedStructBindings))
 		}
 		var found = FillDispatchers(
 			dispatchers: dispatchers.map { DispatcherRecord(dispatcher: $0, parameters: parametersByKey[$0.key, default: []], isSendable: false) },

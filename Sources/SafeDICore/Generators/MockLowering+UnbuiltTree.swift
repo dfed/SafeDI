@@ -147,7 +147,10 @@ struct UnbuiltMockRoot: Sendable {
 	static func treeChecksLeavingTreeUnbuilt(_ promoted: DependencyTreeGenerator.PromotedMockRoot, worldAnswers: MockRootWorldAnswers?) -> MockRootTreeChecks? {
 		let answeredChecks = worldAnswers.map { promoted.scopeTreeChecks.answering(fromWorld: $0) } ?? promoted.scopeTreeChecks
 		let treeChecks = answeredChecks.asksWorldForFills && promoted.instantiable.generateMock != .public ? answeredChecks.leavingFilledCallsToWorld() : answeredChecks
-		guard treeChecks.needingTree.isEmpty, !treeChecks.callsThatNeedTree else { return nil }
+		guard treeChecks.needingTree.isEmpty, !treeChecks.callsThatNeedTree else {
+			treeChecks.recordFallbacks(root: promoted.instantiable.concreteInstantiable.asSource)
+			return nil
+		}
 		return treeChecks
 	}
 
@@ -220,8 +223,9 @@ struct UnbuiltMockRoot: Sendable {
 	/// world (`MockWorldsGraph.holdsErasedInstantiatorForwardingOtherProperties`); where it is `true`, the root's own world
 	/// answers, from `join`, its world's join with the columns, where the module built them, and else from its world built
 	/// whole. `worldsBuiltWhole` counts the world this builds whole.
-	static func namedFromWorld(_ promoted: DependencyTreeGenerator.PromotedMockRoot, flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault], declaredTypeNames: DeclaredTypeNames, scansForErasedInstantiators: Bool, foreignPublicMockTypes: Set<TypeDescription>, join: MockWorldJoin?, answersPublicMockRoot: Bool = false, filledCalls: (answeredByCall: [PublicMockCallKey: Bool], callParts: MockWorldsCallParts, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool)? = nil, worldsBuiltWhole: inout Int, recordFacts: inout TypeFactsRecordFacts.ByRecord) -> Outcome {
-		let world = worldBuiltWhole(of: promoted.worldRoot, recordFacts: &recordFacts)
+	static func namedFromWorld(_ promoted: DependencyTreeGenerator.PromotedMockRoot, flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault], declaredTypeNames: DeclaredTypeNames, scansForErasedInstantiators: Bool, foreignPublicMockTypes: Set<TypeDescription>, join: MockWorldJoin?, answersPublicMockRoot: Bool = false, filledCalls: (answeredByCall: [PublicMockCallKey: Bool], callParts: MockWorldsCallParts, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool)? = nil, worldBuiltWhole builtWorld: TypeFactsGraph? = nil, worldsBuiltWhole: inout Int, recordFacts: inout TypeFactsRecordFacts.ByRecord) -> Outcome {
+		// The world built whole already, where the driver built it for the root's tree's checks, else built here.
+		let world = builtWorld ?? worldBuiltWhole(of: promoted.worldRoot, recordFacts: &recordFacts)
 		worldsBuiltWhole += 1
 		GenerationWork.record(world.declarationCount, by: .buildingMockRootWorld)
 		// A root whose calls that fill builders were left to its world (`MockRootTreeChecks.leavingFilledCallsToWorld()`)
@@ -507,7 +511,7 @@ extension ScopeGenerator {
 	/// so the names its level binds are read from that signature and the level's nodes alone
 	/// (`MockLowering.rootLevelDeclarations(of:signature:rootLevelNodes:)`), and no record of its world is made; `nil`
 	/// where that call does not lay it out, and the root is named.
-	static func lowerUnbuiltMockRoot(_ root: UnbuiltMockRoot, of instantiable: Instantiable, names: UnbuiltMockRootNames?, context: MockContext, cleanWorld: MockWorldsSharing.CleanWorld? = nil, ownHomeCallWorld: MockWorldsSharing.OwnHomeCallWorld? = nil, prelaidRows: PrelaidRows? = nil) -> (result: MockLowering.Result, cleanConfigurationWalk: MockConfigurationWalk?)? {
+	static func lowerUnbuiltMockRoot(_ root: UnbuiltMockRoot, of instantiable: Instantiable, names: UnbuiltMockRootNames?, context: MockContext, cleanWorld: MockWorldsSharing.CleanWorld? = nil, ownHomeCallWorld: MockWorldsSharing.OwnHomeCallWorld? = nil, prelaidRows: PrelaidRows? = nil, refused: (NodeRecordRefusal) -> Void = { _ in }) -> (result: MockLowering.Result, cleanConfigurationWalk: MockConfigurationWalk?)? {
 		// A type with no dependencies and no default-valued parameter is one call of its construction (`lowerMockRoot(context:worldRoot:promotion:)`),
 		// but for a public mock, whose tiers and guard its plan writes.
 		if instantiable.generateMock != .public, instantiable.dependencies.isEmpty, (instantiable.mockInitializer ?? instantiable.initializer)?.arguments.contains(where: \.hasDefaultValue) == false {
@@ -605,6 +609,7 @@ extension ScopeGenerator {
 				ownHome: ownHome,
 				// A public mock declares its entered places itself: its body is emitted per tier.
 				declaresEnteredPlacesInModule: publicMockRoot == nil,
+				refused: refused,
 			)
 		}
 		guard let layout = laidOut else { return nil }
@@ -621,15 +626,16 @@ extension ScopeGenerator {
 		if !layout.statements.isEmpty {
 			bindingLines.append(layout.statements)
 		}
-		// The mocked type is passed the instance of each lazy wrapper at the root's level it reads by value, as the walk passes
-		// the instances its root's generators declare (`rootInstancesReadByValue(of:among:)`).
+		// The mocked type is passed the instance of each lazy wrapper at the root's level it reads by value, and of each wrapper
+		// a public mock takes in place of what it receives by value, as the walk passes the instances its root's generators
+		// declare (`rootInstancesReadByValue(of:among:)`).
 		let instancesReadByValue = MockLowering.rootInstancesReadByValue(of: instantiable, among: Set(root.rootLevelNodes.compactMap { node -> Property? in
 			switch node {
 			case let .property(property, _): property.asLazilyInstantiatedInstanceProperty
 			case let .alias(property): property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding
 			case .other: nil
 			}
-		}))
+		}).union(signature.instancesReadThroughWrapperParameters))
 		if let publicMockRoot {
 			// A public mock's tiers, overrides and guard, as the walk of a tree writes them (`MockLowering+PublicMocks.swift`).
 			let lowered = publicMock(of: instantiable, plan: publicMockRoot.plan, publicMockContext: publicMockRoot.context, signature: signature, surface: layout.surface, bindingLines: bindingLines, rootRenames: layout.bindings.renames, unavailableProperties: unavailableProperties, instancesReadByValue: instancesReadByValue, context: context)
@@ -681,7 +687,7 @@ extension ScopeGenerator {
 		return (
 			plan,
 			publicMockContext,
-			PublicMockRootNames(configurationTypeNameByType: publicMockContext.configurationTypeNameByType, promotedProperties: promotedProperties, promotedParameterNames: plan.promotedParameterNames),
+			PublicMockRootNames(configurationTypeNameByType: publicMockContext.configurationTypeNameByType, promotedProperties: promotedProperties, promotedParameterNames: plan.promotedParameterNames, instancesReadThroughWrapperParameters: signature.instancesReadThroughWrapperParameters),
 		)
 	}
 }
@@ -754,6 +760,9 @@ struct UnbuiltMockRootLowering: Sendable {
 	/// holds no configuration record until the module's configuration step.
 	let result: MockLowering.Result?
 	let path: Path
+	/// Where `result` is `nil`, the refusal of the records the root's tree is built after; `nil` for a root with no names
+	/// whose world's own home was not laid out, which no test reaches (`DependencyTreeGenerator.lowering(of:of:names:nameRoot:cleanWorld:ownHomeCallWorld:prelaidRows:context:oracle:)`).
+	var refusal: NodeRecordRefusal?
 	/// Where the oracle ran and the clean world's lowering is not its world built whole's, how they differ, once the
 	/// module's configuration step has compared them.
 	var oracleDifference: String?
@@ -788,22 +797,28 @@ extension DependencyTreeGenerator {
 			}
 			return UnbuiltMockRootLowering(result: clean?.result, path: clean == nil ? .worldBuiltWhole : .cleanWorld, oracleDifference: nil, cleanConfigurations: clean.map { .init(walk: $0.cleanConfigurationWalk, oraclesLowering: oracles?.oraclesLowering, codeWithoutHomes: oracles?.codeWithoutHomes) })
 		}
-		let lowerWorldBuiltWhole: @Sendable () -> MockLowering.Result? = {
-			ScopeGenerator.lowerUnbuiltMockRoot(root, of: instantiable, names: names, context: context)?.result
+		// The lowering of the world built whole, with the refusal of its records where they refuse it.
+		let lowerWorldBuiltWhole: @Sendable () -> (result: MockLowering.Result?, refusal: NodeRecordRefusal?) = {
+			var refusal: NodeRecordRefusal?
+			let result = ScopeGenerator.lowerUnbuiltMockRoot(root, of: instantiable, names: names, context: context, refused: { refusal = $0 })?.result
+			return (result, result == nil ? refusal : nil)
 		}
 		guard let cleanWorld = cleanWorldOfRoot() else {
-			return UnbuiltMockRootLowering(result: lowerWorldBuiltWhole(), path: .worldBuiltWhole, oracleDifference: nil)
+			let lowered = lowerWorldBuiltWhole()
+			return UnbuiltMockRootLowering(result: lowered.result, path: .worldBuiltWhole, refusal: lowered.refusal, oracleDifference: nil)
 		}
 		let clean = ScopeGenerator.lowerUnbuiltMockRoot(root, of: instantiable, names: names, context: context, cleanWorld: cleanWorld, prelaidRows: prelaidRows)
 		// The oracle's world built whole is no work of generation's (`GenerationWork.Step.buildingTypeFactsGraphs`).
-		let oraclesLowering: MockLowering.Result?? = oracle.map { oracle in
+		let oraclesWorldBuiltWhole = oracle.map { oracle in
 			GenerationWork.$observer.withValue(nil) {
 				MockWorldsRowsObservation.$recordsWorldBuiltWhole.withValue(oracle.recordsWorldBuiltWhole) { lowerWorldBuiltWhole() }
 			}
 		}
+		let oraclesLowering: MockLowering.Result?? = oraclesWorldBuiltWhole.map(\.result)
 		guard let clean else {
 			// A root whose clean records refuse it is laid out from its world built whole, which the oracle built already.
-			return UnbuiltMockRootLowering(result: oraclesLowering ?? lowerWorldBuiltWhole(), path: .worldBuiltWholeAfterCleanWorldRefused, oracleDifference: nil)
+			let lowered = oraclesWorldBuiltWhole ?? lowerWorldBuiltWhole()
+			return UnbuiltMockRootLowering(result: lowered.result, path: .worldBuiltWholeAfterCleanWorldRefused, refusal: lowered.refusal, oracleDifference: nil)
 		}
 		// A lowering that calls homes differs from the world built whole by those calls, so the oracle compares the world
 		// built whole with the clean lowering that calls none.

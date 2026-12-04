@@ -59,6 +59,20 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 
 	@Test(arguments: RootValue.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_generatesWhatTheWalkGenerates_whenPublicMocksPlacesComeFromFacts(rootValue: RootValue) async throws {
+		// With the places from facts (`NodeRecordsObservation.assemblesPlacesFromFacts`) the public mock's place graph is the
+		// one its facts drafts assemble, as a seam's is, and each module's code is the walk's.
+		let modules = Self.publicMockModules(rootValue)
+		let walked = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		let assembled = try await NodeRecordsObservation.$assemblesPlacesFromFacts.withValue(true) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+
+		#expect(assembled.modules.mapValues(\.generatedFiles) == walked.modules.mapValues(\.generatedFiles))
+	}
+
+	@Test(arguments: RootValue.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_fillsPublicMocksPlaceWithValueMockBindsBeforeItsTree_whenCallingMocksFulfillerReceivesIt(rootValue: RootValue) async throws {
 		// `Root.mock()` fills `Detail`'s place with `Live`, handing it the value the public mock bound, as the same graph's
 		// mock does when it builds `Detail` inline. On a mock root level that carries nothing, `App` passes the place up:

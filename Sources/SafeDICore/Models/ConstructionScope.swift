@@ -89,6 +89,11 @@ struct ConstructionScope: Sendable {
 		record.labelsSomeInnerRouteLacksBySite
 	}
 
+	/// See `ScopeRecord.publicMockCallFillStructBindingIDs`.
+	var publicMockCallFillStructBindingIDs: [ScopeRecord.FillStructBindingIDs] {
+		record.publicMockCallFillStructBindingIDs
+	}
+
 	var fillReceivedProperties: [SeamSignature.Hole.Site: Set<Property>] {
 		record.fillReceivedProperties
 	}

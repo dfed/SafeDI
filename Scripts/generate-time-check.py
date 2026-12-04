@@ -2,16 +2,31 @@
 """Usage: generate-time-check.py [--runs N] [--large-memory-runs N] [--limit RATIO] [--memory-limit RATIO]
                                 [--large-memory-limit RATIO] [--size-limit RATIO] [--shapes NAME,…]
                                 [--growth NAME,…] [--growth-runs N] [--growth-limit RATIO] [--summary FILE]
-                                [--same-sources] BASE_TOOL HEAD_TOOL DIRECTORY
+                                [--same-sources] [--report-time] [--report-growth-time] [--report-measures]
+                                [--report-only]
+                                [--base-name NAME]
+                                BASE_TOOL HEAD_TOOL DIRECTORY
        generate-time-check.py --self-test DIRECTORY
 
 Compares how long two builds of `SafeDITool` take to `generate` synthetic dependency graphs, and exits 1 when
 HEAD_TOOL takes RATIO (default 2) times as long as BASE_TOOL, or longer, on any of them, or needs MEMORY-LIMIT (default
-1.3) times its peak memory, or, on the shapes whose peak is the largest, LARGE-MEMORY-LIMIT (default 1.1) times its
-peak with one allocator arena.
+1.3) times its peak memory, in the timed runs or in runs with one allocator arena, or, on the shapes whose peak is the
+largest, LARGE-MEMORY-LIMIT (default 1.1) times its peak with one allocator arena.
 "Check Generate Time on Linux"
 in ci.yml runs it with main's tool as BASE_TOOL and the change's as HEAD_TOOL, so a change that makes generation several
 times slower is seen before it lands, not when an adopter's build slows down.
+
+With `--report-time`, a shape's wall time over its limit against the base is listed apart and printed as a warning,
+and does not make the check exit 1: one tool's wall time differs between runners and between runs of one runner, so
+such a finding is settled by reading the figures, never by running again. `--report-growth-time` does the same for a
+growth row's wall time at more layers, which CI does not pass: a row's time is the one measure that sees work that
+grows and writes nothing more. With `--report-measures`, which CI passes, every measure over its limit is reported so
+and none fails: wall time, peak memory, `.safedi` size and a growth row's time, memory, size and code. A change that
+moved one was answered by a commit that moved a limit and a run of every check again, which found no defect a reader
+of the figures would not. A shape or a row the head tool cannot generate, or does not finish, fails under each of the
+three. With
+`--report-only` no finding fails, which is how CI compares the change's tool with the newest release's (`--base-name`
+names that base in the report's first line). CI posts the reports as one comment on the pull request.
 
 It also compares the size of each module's `.safedi` file, which every build system that runs `generate` per module
 stores, uploads to its cache and reads back for each module above it, and exits 1 when a module's file from HEAD_TOOL
@@ -19,6 +34,11 @@ is RATIO (`--size-limit`, default 2) times the size of BASE_TOOL's, or larger, a
 few bytes more of a small file are not what the check is for. Storing seam signatures in the module info once made
 E24-fill's `Feature.safedi` 400 times the size it had been, and no check saw it. A module listed with an accepted size
 (`ACCEPTED_MODULE_INFO_BYTES`) passes while HEAD_TOOL's file is at most that many bytes, whatever the ratio.
+
+A shape with a code ceiling (`CODE_CEILINGS`) reports, and fails nothing on, HEAD_TOOL writing more characters of
+generated code, over all its modules, than the ceiling, whatever BASE_TOOL writes: a ratio against a release that writes
+a copy of a mock for each path through its cycles cannot tell a change that removes those copies from one that keeps
+them, so the figure is read beside each change that lays such a shape's roots out.
 
 DIRECTORY, which must not exist, receives the shapes' sources and each run's output; keep it out of the system
 temporary directory. Each shape is generated as Bazel and Tuist generate: `generate --combined-output
@@ -53,6 +73,13 @@ The shapes (every name invented; `--shapes` picks among them, default all):
   H1200-seam           twelve hundred seams in module `Feature`, seam i instantiating leaf i and `any Api`, which
                        only `DefaultApi` in module `App` fulfills, so each seam has a hole and the root in `App`,
                        which instantiates every seam, fills twelve hundred of them.
+  SC400-seam-calls-with-fills
+                       four hundred seams in module `Feature`, seam i instantiating leaf i and `any Api`; in module
+                       `Mid`, `DefaultApi`, which fulfills `Api` and receives `Token`, and four hundred seams, seam i
+                       instantiating `Token` and seam i of `Feature`, so each seam of `Mid` calls a seam of another
+                       module from its own tree and fills its hole with a value that reads what the calling seam
+                       declares; and a root in module `App` that instantiates every seam of `Mid`. No other shape
+                       has a seam whose own tree calls a seam with a fill.
   M80x80-calling-mocks eighty protocols in module `Base`; `F` in module `Feat`, `generateMock: .public`, instantiating
                        one value of each, none of which its module fulfills; and in module `App` an implementation
                        of each protocol and eighty types with `generateMock: true` that each instantiate `F`, so
@@ -155,6 +182,17 @@ The variable is glibc's, so on macOS these runs measure what the timed runs do. 
 a tenth of it is under the 8 MB, which then decides the shape: S16 peaked at 67 MB with one arena on that machine and
 failed from about 1.12 times, and at 146.7 MB in CI's container, where the tenth decides. Why the two machines differ
 on that shape is not known.
+
+Every other shape takes those runs with one arena too, and is held to MEMORY-LIMIT, or its own memory limit, on their
+median as well as on its timed runs' (`ONE_ARENA_SHAPES`). Neither figure does the other's work. The timed runs' peak
+sits at one of several levels for one tool on one graph: CH1500-chain read about 76 MB or about 100 MB with one tool,
+and so 1.34 times a base that used as much; its figure with one arena says whether the tool allocated more. And one
+arena reuses what a tool freed, so it hides what the timed runs show: a tool made to generate twice and hold the first
+result read 1.02 times its base with one arena on CH1500-chain and 1.01 on APP300x3000x3, and 1.23 and 1.32 in the
+timed runs; of six shapes only S12-mocks was over its limit with one arena (1.24 against 1.1). A tool that held a
+second parse of the module was under every memory limit on both figures (1.02 to 1.11). One arena is not level
+either: one tool's CH1500-chain median read 75.3 MB and, in another hour, 71.8 MB. So a reader of a row over its
+limit on one figure reads the other beside it.
 
 E24-public-mock is judged on the runs with one arena alone, at MEMORY-LIMIT. Its timed runs' peak moves by more than
 the limit between runs of one tool on one machine: on one commit its base tool's median peak read 186.5 MB and, half
@@ -386,6 +424,15 @@ SIZE_NOISE_FLOOR_BYTES = 4096
 # for the one change that grows a file on purpose: once that change is on main, main's own tool is the base and
 # writes files of that size, so the entry is removed. None is needed now.
 ACCEPTED_MODULE_INFO_BYTES = {}
+# Characters of generated code, over every module, that HEAD_TOOL is reported writing more than, for a shape: advisory,
+# failing nothing. A ceiling is what the shape writes today and only falls: a change that writes less lowers it to its
+# new figure, and none raises it.
+CODE_CEILINGS = {
+    # S12-mocks: the 2.4.5 release writes a copy of a mock for each path through its cycles of `Instantiator`s,
+    # 26,541,019 characters for 13 mocks of 13 types. Node records lay out all 13 roots, with one function per type:
+    # 246,444 characters.
+    "S12-mocks": 246_444,
+}
 
 
 # MARK: Shapes
@@ -519,6 +566,20 @@ def shape_h(count):
     return [("Feature", [], feature), ("App", ["Feature"], "import Feature\nimport SafeDI\n\n" + app)]
 
 
+def shape_seam_calls_with_fills(count):
+    """Three modules: `count` seams in `Mid` that each call a seam of `Feature` whose hole `any Api` `Mid` fills, the fill
+    reading a value the calling seam declares, and a root in `App` that builds every seam of `Mid`."""
+    feature = "import SafeDI\n\npublic protocol Api {}\n\n" + declaration("@Instantiable", "Token", [])
+    for seam in range(count):
+        feature += declaration("@Instantiable", f"Leaf{seam}", [])
+        feature += declaration("@Instantiable(generateDependencyTree: true)", f"FeatureSeam{seam}", [("@Instantiated", "leaf", f"Leaf{seam}"), ("@Instantiated", "api", "any Api")])
+    middle = declaration("@Instantiable(fulfillingAdditionalTypes: [Api.self])", "DefaultApi", [("@Received", "token", "Token")], conformances="Api, Instantiable")
+    for seam in range(count):
+        middle += declaration("@Instantiable(generateDependencyTree: true)", f"MidSeam{seam}", [("@Instantiated", "token", "Token"), ("@Instantiated", "feature", f"FeatureSeam{seam}")])
+    app = declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", f"midSeam{seam}", f"MidSeam{seam}") for seam in range(count)])
+    return [("Feature", [], feature), ("Mid", ["Feature"], "import Feature\nimport SafeDI\n\n" + middle), ("App", ["Feature", "Mid"], "import Feature\nimport Mid\nimport SafeDI\n\n" + app)]
+
+
 def shape_m(hole_types, mocks):
     """`mocks` mocks in `App` that each call the public mock of `F` in `Feat` and fill its `hole_types` hole types."""
     base = "import SafeDI\n\n" + "".join(f"public protocol Api{hole}: Sendable {{ func value() -> Int }}\n" for hole in range(hole_types))
@@ -557,6 +618,57 @@ def shape_s(count, seed, mocks):
     root = [("@Instantiated", "service", "Service"), ("@Instantiated", "context", "Context"), builder(0)]
     source += declaration("@Instantiable(isRoot: true, generateMock: true)" if mocks else "@Instantiable(isRoot: true)", "Root", root)
     source += declaration(attribute, "Service", []) + declaration(attribute, "Context", [])
+    return [("App", [], source)]
+
+
+def shape_s_layers(layers, count=8, seed=5):
+    """One module: `shape_s`'s graph of `count` screens `layers` times, each layer drawn with the same `seed`, and each
+    screen of a layer but the last also holding a builder of its twin in the next layer, beneath a root with a
+    generated mock. The types grow with the layers, and the paths through the cycles multiply with them."""
+    attribute = "@Instantiable(generateMock: true)"
+    source = "import SafeDI\n\n"
+    for layer in range(layers):
+        generator = random.Random(seed)
+        for screen in range(count):
+            targets = generator.sample([other for other in range(count) if other != screen], 3)
+            properties = [("@Forwarded", "id", "String"), ("@Received", "service", "Service")]
+            role = generator.choice(["declares", "receives", "receivesIfAvailable", "none"])
+            if role == "declares":
+                properties.append(("@Instantiated", "context", "Context"))
+            elif role == "receives":
+                properties.append(("@Received", "context", "Context"))
+            elif role == "receivesIfAvailable":
+                properties.append(("@Received(onlyIfAvailable: true)", "context", "Context?"))
+            builders = [("@Instantiated", f"screen{layer}x{target}Builder", f"Instantiator<Screen{layer}x{target}>") for target in sorted(targets)]
+            if layer + 1 < layers:
+                builders.append(("@Instantiated", f"screen{layer + 1}x{screen}Builder", f"Instantiator<Screen{layer + 1}x{screen}>"))
+            source += declaration(attribute, f"Screen{layer}x{screen}", properties + builders)
+    root = [("@Instantiated", "service", "Service"), ("@Instantiated", "context", "Context"), ("@Instantiated", "screen0x0Builder", "Instantiator<Screen0x0>")]
+    source += declaration("@Instantiable(isRoot: true, generateMock: true)", "Root", root)
+    source += declaration(attribute, "Service", []) + declaration(attribute, "Context", [])
+    return [("App", [], source)]
+
+
+def shape_back_layers(layers, width=2):
+    """One module: `layers` layers of `width` types, each building every type of the next layer and holding a builder of
+    the first type of the layer above it, a link back as an app's navigation makes one; the first type of the first
+    layer is the root. The last layer builds two roots of a small graph whose types build one another through builders
+    and receive what the roots build. The types grow with the layers, and the paths back up through them multiply."""
+    source = "import SafeDI\n\n"
+    for layer in range(layers):
+        last = layer + 1 == layers
+        properties = [("@Instantiated", f"root{index}", f"Base{index}") for index in range(2)] if last else [("@Instantiated", f"next{index}", f"Layer{layer + 1}x{index}") for index in range(width)]
+        if layer > 0:
+            properties.append(("@Instantiated", "upBuilder", f"Instantiator<Layer{layer - 1}x0>"))
+        for index in range(width):
+            source += declaration("@Instantiable(isRoot: true)" if layer == 0 and index == 0 else "@Instantiable", f"Layer{layer}x{index}", properties)
+    base = [("@Instantiated", "t2Builder", "Instantiator<BaseT2>"), ("@Instantiated", "t1Builder", "Instantiator<BaseT1>"), ("@Instantiated", "t1", "BaseT1"), ("@Instantiated", "service", "BaseService")]
+    source += declaration("@Instantiable", "Base0", base) + declaration("@Instantiable", "Base1", base)
+    source += "#if DEBUG\n@Instantiable(mockOnly: true, customMockName: \"preview\")\nextension BaseService {\n\tpublic static func preview() -> BaseService {\n\t\tBaseService()\n\t}\n}\n#endif\n\n"
+    source += declaration("@Instantiable(generateMock: true)", "BaseService", [])
+    source += declaration("@Instantiable", "BaseT0", [("@Received", "t2Builder", "Instantiator<BaseT2>"), ("@Received", "service", "BaseService")])
+    source += declaration("@Instantiable", "BaseT1", [("@Instantiated", "t0Builder", "Instantiator<BaseT0>"), ("@Received", "service", "BaseService")])
+    source += declaration("@Instantiable", "BaseT2", [("@Instantiated", "t2Builder", "Instantiator<BaseT2>")])
     return [("App", [], source)]
 
 
@@ -1362,6 +1474,7 @@ SHAPES = {
     "E24-lazy": lambda: shape_e(24, seam=True, variant="lazy"),
     "I800-seam": lambda: shape_i(800),
     "H1200-seam": lambda: shape_h(1200),
+    "SC400-seam-calls-with-fills": lambda: shape_seam_calls_with_fills(400),
     "M80x80-calling-mocks": lambda: shape_m(80, 80),
     "R10x10-referenced-modules": lambda: shape_r(10, 10, 20),
     "S12-mocks": lambda: shape_s(12, seed=5, mocks=True),
@@ -1401,6 +1514,10 @@ ONE_ARENA = {"MALLOC_ARENA_MAX": "1"}
 # a memory limit of its own is one: a limit of 1.15 cannot be held on the timed runs, where one binary compared with
 # itself read 1.27 to 1.47 times its own peak on the ORD and APP shapes.
 ONE_ARENA_ONLY_SHAPES = frozenset(["E24-public-mock", "ORD400-ordinary", "APP100x800x3", "APP300x3000x3", "MR20x1000-many-roots"])
+# The shapes that take the runs with one allocator arena and are held on them to `--memory-limit`, or to a tighter
+# limit above: every shape. One not named above is held to `--memory-limit` on its timed runs as well, since each
+# figure shows a tool the other hides ("Peak memory" in the header).
+ONE_ARENA_SHAPES = frozenset(SHAPES)
 
 # The growth rows ("Growth" in the header): name -> (the shape at a number of layers, the smaller number of layers,
 # the limits that differ from `--growth-limit`, by measure: "time", "memory", "size" or "code"). A row with limits of
@@ -1568,6 +1685,20 @@ GROWTH_ROWS = {
     # same module write nearly five times the code, the tree a mock root writes for each path into a cycle, listed
     # debt. Its time grows slightly faster than linear, about 2.1 times at the doubling in CI's container, as it has
     # since the 2.4.5 release: listed debt, so its limits are CH's, a doubling's with room.
+    # SL: S12-mocks' kind of graph, screens holding builders of three others at random, some declaring and some
+    # receiving `Context`, as one layer of eight screens and as two layers linked twin to twin (11 and 19 types). The
+    # paths through its cycles multiply with the layers, so a mock written once for each path grows by a factor per
+    # layer: the 2.4.5 release wrote 2.96 MB and 561 MB of code. Laid out from node records on the 2.4.7 line,
+    # 133,543 and 361,217 bytes (2.70; the mocks' names and configurations grow with the screens above each), 1,806
+    # and 3,500 bytes of `.safedi` (1.94), on a four-core Linux machine. Its code is held to 3.0 and its `.safedi`
+    # to 2.3, so a change that lays these roots out by writing a copy for each path fails here.
+    "SL-linked-layers-of-random-screens": (lambda layers: shape_s_layers(layers), (1, 2), {"code": 3.0, "size": 2.3}),
+    # BK: the graph fuzzer's back-cycle draw 247 as a row, 4 and 8 layers of two types, each building the next layer and
+    # holding a builder of the first type of the layer above, over a small graph of builders and receives (19 and 27
+    # types). The 2.4.5 release took 0.051 s and 0.056 s (1.10), and its counted work is flat in the layers. A build of
+    # the 2.4.8 line whose check of each cycle compared properties along the path to it took 0.067 s and 1.213 s (18.2),
+    # 4.9 to 5.6 times the work per layer: work that grows with the paths back up, which no limit here admits.
+    "BK-back-links-up-layers": (lambda layers: shape_back_layers(layers), (4, 8), {}),
     "LPB-lifelike-chain-with-back-edges": (lambda features: shape_lifelike_chain(features, back_edges=True), (5, 10), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}, lambda features: f"F{features - 1}"),
 }
 GROWTH_STEP = 2
@@ -1710,7 +1841,26 @@ def generated_code(modules, output, under_plugin=None):
 # MARK: Comparing
 
 
-def compare(base_tool, head_tool, directory, shapes, runs, limit, memory_limit, size_limit, large_memory_limit=1.1, large_memory_shapes=LARGE_MEMORY_SHAPES, large_memory_runs=LARGE_MEMORY_RUNS, accepted_sizes=ACCEPTED_MODULE_INFO_BYTES, one_arena_only_shapes=ONE_ARENA_ONLY_SHAPES):
+class Measure(str):
+    """A finding that a measured figure is over its limit: wall time, peak memory, `.safedi` size, or a growth row's
+    time, memory, size or code. Listed with the failures, and under `--report-measures` reported without failing the
+    check. A shape or a row the head tool cannot generate is no measure, and fails under every flag but
+    `--report-only`."""
+
+
+class Timing(Measure):
+    """A finding about wall time alone, which differs between runners and between runs of one runner: listed with the
+    failures, and under `--report-time` reported without failing the check."""
+
+
+class GrowthTiming(Timing):
+    """A growth row's wall time over its limit, which `--report-time` leaves a failure and `--report-growth-time`
+    reports: wall time is the only measure that sees work which grows and writes nothing more, so a row's time stays
+    a failure until another measure of that work, which is the same on every run, has a limit."""
+
+
+
+def compare(base_tool, head_tool, directory, shapes, runs, limit, memory_limit, size_limit, large_memory_limit=1.1, large_memory_shapes=LARGE_MEMORY_SHAPES, large_memory_runs=LARGE_MEMORY_RUNS, accepted_sizes=ACCEPTED_MODULE_INFO_BYTES, one_arena_only_shapes=ONE_ARENA_ONLY_SHAPES, one_arena_shapes=ONE_ARENA_SHAPES, code_ceilings=CODE_CEILINGS):
     """Returns (the time and memory table's rows, the size table's rows, the failures)."""
     rows = []
     size_rows = []
@@ -1718,7 +1868,7 @@ def compare(base_tool, head_tool, directory, shapes, runs, limit, memory_limit, 
     for shape in shapes:
         modules = SHAPES[shape]()
         one_arena_only = shape in one_arena_only_shapes
-        one_arena_runs = large_memory_runs if shape in large_memory_shapes or one_arena_only else 0
+        one_arena_runs = large_memory_runs if shape in large_memory_shapes or one_arena_only or shape in one_arena_shapes else 0
         one_arena_limit = min(memory_limit, large_memory_limit) if shape in large_memory_shapes else min(memory_limit, SHAPE_LIMITS.get(shape, {}).get("memory", memory_limit))
         refers = {"views_refer_to_modules": shape in REFERRING_SHAPES}
         sources = f"{directory}/{shape}/sources"
@@ -1745,13 +1895,18 @@ def compare(base_tool, head_tool, directory, shapes, runs, limit, memory_limit, 
                 rows.append(f"| {shape} | | | did not generate | | | | | **failed** |")
                 failures.append(f"{shape}: the head tool did not generate it: {failure}")
             continue
+        code_ceiling = code_ceilings.get(shape)
+        head_code = sum(length for length, _ in code["head"])
+        code_over = code_ceiling is not None and head_code > code_ceiling
+        if code_over:
+            print(f"::warning::{shape}: the head tool wrote {head_code} characters of generated code, over its ceiling of {code_ceiling} (reported, not failed)", flush=True)
         for (name, _, _), base_size, head_size in zip(modules, sizes["base"], sizes["head"]):
             size_ratio = head_size / base_size if base_size else float("inf") if head_size else 1.0
             accepted_size = accepted_sizes.get(shape, {}).get(name)
             size_accepted = accepted_size is not None and head_size <= accepted_size
             size_over = not size_accepted and size_ratio >= size_limit and head_size - base_size > SIZE_NOISE_FLOOR_BYTES
             if size_over:
-                failures.append(f"{shape}: module {name}'s `.safedi` file is {size_ratio:.2f} times the base tool's ({head_size} bytes against {base_size}); the limit is {size_limit:g}")
+                failures.append(Measure(f"{shape}: module {name}'s `.safedi` file is {size_ratio:.2f} times the base tool's ({head_size} bytes against {base_size}); the limit is {size_limit:g}"))
             size_rows.append(f"| {shape} | {name} | {base_size} | {head_size} | {size_ratio:.2f} | {'**over the limit**' if size_over else f'within the accepted {accepted_size} bytes' if size_accepted else 'within the limit'} |")
             print(f"{shape}: module {name}'s `.safedi` file, base {base_size} bytes, head {head_size} bytes, ratio {size_ratio:.2f}", flush=True)
         for run in range(runs):
@@ -1763,11 +1918,11 @@ def compare(base_tool, head_tool, directory, shapes, runs, limit, memory_limit, 
         ratio = median["head"][0] / median["base"][0]
         over = ratio >= shape_limit and median["head"][0] - median["base"][0] > NOISE_FLOOR_SECONDS
         if over:
-            failures.append(f"{shape}: `generate` took {ratio:.2f} times as long as the base tool ({median['head'][0]:.3f} s against {median['base'][0]:.3f} s, median wall of {runs}); the limit is {shape_limit:g}")
+            failures.append(Timing(f"{shape}: `generate` took {ratio:.2f} times as long as the base tool ({median['head'][0]:.3f} s against {median['base'][0]:.3f} s, median wall of {runs}); the limit is {shape_limit:g}"))
         memory_ratio = median["head"][2] / median["base"][2]
         memory_over = not one_arena_only and memory_ratio >= shape_memory_limit and median["head"][2] - median["base"][2] > MEMORY_NOISE_FLOOR_BYTES
         if memory_over:
-            failures.append(f"{shape}: `generate` needed {memory_ratio:.2f} times the base tool's peak memory ({megabytes(median['head'][2])} against {megabytes(median['base'][2])}, median of {runs}); the limit is {shape_memory_limit:g}")
+            failures.append(Measure(f"{shape}: `generate` needed {memory_ratio:.2f} times the base tool's peak memory ({megabytes(median['head'][2])} against {megabytes(median['base'][2])}, median of {runs}); the limit is {shape_memory_limit:g}"))
         one_arena = ""
         if one_arena_runs:
             peaks = {"base": [], "head": []}
@@ -1778,13 +1933,13 @@ def compare(base_tool, head_tool, directory, shapes, runs, limit, memory_limit, 
             one_arena_ratio = head_peak / base_peak
             if one_arena_ratio >= one_arena_limit and head_peak - base_peak > MEMORY_NOISE_FLOOR_BYTES:
                 memory_over = True
-                failures.append(f"{shape}: `generate` needed {one_arena_ratio:.2f} times the base tool's peak memory with one allocator arena ({megabytes(head_peak)} against {megabytes(base_peak)}, median of {one_arena_runs}); the limit is {one_arena_limit:g}")
+                failures.append(Measure(f"{shape}: `generate` needed {one_arena_ratio:.2f} times the base tool's peak memory with one allocator arena ({megabytes(head_peak)} against {megabytes(base_peak)}, median of {one_arena_runs}); the limit is {one_arena_limit:g}"))
             one_arena = f"; with one arena {megabytes(base_peak)} and {megabytes(head_peak)}, {one_arena_ratio:.2f}{', the figure compared' if one_arena_only else ''}"
             for label in ("base", "head"):
                 print(f"{shape}: {label}'s peak memory of each run with one arena, lowest first, in MB: {' '.join(f'{peak / 1024 / 1024:.1f}' for peak in sorted(peaks[label]))}", flush=True)
         figure = lambda label: f"{median[label][0]:.3f} s / {median[label][1]:.3f} s"
         verdict = " and ".join(name for name, failed in (("time", over), ("memory", memory_over)) if failed)
-        rows.append(f"| {shape} | {runs}{f', and {one_arena_runs} with one arena' if one_arena_runs else ''} | {figure('base')} | {figure('head')} | {ratio:.2f} | {megabytes(median['base'][2])} | {megabytes(median['head'][2])} | {memory_ratio:.2f}{one_arena} | {'identical' if code['base'] == code['head'] else 'differs'} | {f'**{verdict} over the limit**' if verdict else 'within the limits'} |")
+        rows.append(f"| {shape} | {runs}{f', and {one_arena_runs} with one arena' if one_arena_runs else ''} | {figure('base')} | {figure('head')} | {ratio:.2f} | {megabytes(median['base'][2])} | {megabytes(median['head'][2])} | {memory_ratio:.2f}{one_arena} | {'identical' if code['base'] == code['head'] else 'differs'}{f"; {head_code} characters, {'over its' if code_over else 'within its'} ceiling of {code_ceiling}" if code_ceiling is not None else ''} | {f'**{verdict} over the limit**' if verdict else 'within the limits'} |")
         print(f"{shape}: base {figure('base')}, head {figure('head')} (wall / CPU), ratio {ratio:.2f}; peak memory base {megabytes(median['base'][2])}, head {megabytes(median['head'][2])}, ratio {memory_ratio:.2f}{one_arena}", flush=True)
     return rows, size_rows, failures
 
@@ -1852,15 +2007,25 @@ def grow(head_tool, directory, growth_rows, runs, limit, time_limit=GROWTH_TIME_
             measure_limit = row_limits.get(measure, limit)
             if ratio >= measure_limit and larger - smaller > floor:
                 over.append(measure)
-                failures.append(f"{name}: at {depths[1]} layers `generate` {phrase.format(ratio=ratio, fewer=depths[0])} ({printed(larger)} against {printed(smaller)}); the limit is {measure_limit:g}, and the graph has {depths[1] / depths[0]:.2f} times the layers")
+                failure = f"{name}: at {depths[1]} layers `generate` {phrase.format(ratio=ratio, fewer=depths[0])} ({printed(larger)} against {printed(smaller)}); the limit is {measure_limit:g}, and the graph has {depths[1] / depths[0]:.2f} times the layers"
+                failures.append(GrowthTiming(failure) if measure == "time" else Measure(failure))
             cells.append(f"{printed(smaller)}, {printed(larger)}, {ratio:.2f}" + (f" (limit {measure_limit:g})" if measure in row_limits else ""))
         rows.append(f"| {name} | {depths[0]} and {depths[1]} | {' | '.join(cells)} | {'**' + ' and '.join(over) + ' over the limit**' if over else 'within the limits'} |")
         print(f"{name}: at {depths[0]} and {depths[1]} layers, " + "; ".join(f"{measure} {cell}" for (measure, _, _, _, _), cell in zip(measures, cells)), flush=True)
     return rows, failures
 
 
-def report(rows, size_rows, failures, runs, limit, memory_limit, size_limit, summary, large_memory_limit=1.1, large_memory_runs=LARGE_MEMORY_RUNS, growth_rows=[], growth_runs=GROWTH_RUNS, growth_limit=2.0):
-    lines = [f"`generate` time and peak memory, head against base: median of {runs} alternating runs; a shape fails at {limit:g} times the base's wall time or {memory_limit:g} times its peak memory, and {', '.join(sorted(LARGE_MEMORY_SHAPES))} also at {min(memory_limit, large_memory_limit):g} times the base's median peak of {large_memory_runs} more runs with one allocator arena. {', '.join(sorted(ONE_ARENA_ONLY_SHAPES))} are compared on their runs with one arena alone, at {memory_limit:g} or at the shape's own memory limit.", "",
+def report(rows, size_rows, failures, runs, limit, memory_limit, size_limit, summary, large_memory_limit=1.1, large_memory_runs=LARGE_MEMORY_RUNS, growth_rows=[], growth_runs=GROWTH_RUNS, growth_limit=2.0, reported=lambda failure: False, base="base"):
+    """Prints the tables and the findings, appends them to `summary`, and returns the findings that fail the check:
+    those `reported` is false of. The others are listed apart. `base` names the base tool in the headline."""
+    listed = [failure for failure in failures if reported(failure)]
+    failing = [failure for failure in failures if not reported(failure)]
+    headline = f"**`generate`, head against {base}: {len(failing)} failure(s)" + (f", and {len(listed)} finding(s) reported and not failed" if listed else "") + ".**"
+    # The findings first and the tables folded, so that a comment made of this report reads in a few lines.
+    lines = [headline, ""] + [f"- {failure}" for failure in failing]
+    if listed:
+        lines += ["", "Reported and not failed:", ""] + [f"- {failure}" for failure in listed]
+    lines += ["", "<details><summary>Every shape and row</summary>", "", f"`generate` time and peak memory, head against base: median of {runs} alternating runs; a shape fails at {limit:g} times the base's wall time or {memory_limit:g} times its peak memory, there or on the median peak of {large_memory_runs} more runs with one allocator arena, and {', '.join(sorted(LARGE_MEMORY_SHAPES))} at {min(memory_limit, large_memory_limit):g} times with one arena. {', '.join(sorted(ONE_ARENA_ONLY_SHAPES))} are compared on their runs with one arena alone, at {memory_limit:g} or at the shape's own memory limit.", "",
              "| Shape | Runs | Base wall / CPU | Head wall / CPU | Head / base (wall) | Base peak | Head peak | Head / base (peak) | Generated code | Verdict |",
              "|---|---|---|---|---|---|---|---|---|---|"] + rows
     lines += ["", f"`.safedi` size, head against base: a module fails at {size_limit:g} times the base's bytes.", "",
@@ -1868,15 +2033,18 @@ def report(rows, size_rows, failures, runs, limit, memory_limit, size_limit, sum
     if growth_rows:
         lines += ["", f"Growth, the head tool alone: each row at its layers and at {GROWTH_STEP} more, or at the two numbers it names; median of {growth_runs} alternating runs for time, and of {growth_runs} more with one allocator arena for peak memory. A measure fails at {growth_limit:g} times the smaller graph's, or at the limit beside it.", "",
                   "| Row | Layers | Wall: fewer layers, more, ratio | Peak memory | `.safedi` bytes | Generated code | Verdict |", "|---|---|---|---|---|---|---|"] + growth_rows
-    lines += [""] + [f"- {failure}" for failure in failures]
+    lines += ["", "</details>"]
     text = "\n".join(lines) + "\n"
     print(text)
     if summary:
         with open(summary, "a") as handle:
             handle.write(text)
-    for failure in failures:
-        if os.environ.get("GITHUB_ACTIONS") == "true":
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        for failure in failing:
             print(f"::error::{failure.splitlines()[0]}")
+        for failure in listed:
+            print(f"::warning::{failure.splitlines()[0]}")
+    return failing
 
 
 # MARK: Self-test
@@ -1922,8 +2090,8 @@ def self_test(directory):
         os.chmod(path, 0o755)
         return path
 
-    def expect(name, base, head, expected_failures, expected_row, expected_size_row=None, memory_limit=1.3, large_memory_shapes=frozenset(), large_memory_runs=3, accepted_sizes={}, one_arena_only_shapes=frozenset()):
-        rows, size_rows, found = compare(base, head, f"{directory}/{name}", ["E16-seam"], 3, 2.0, memory_limit, 2.0, large_memory_shapes=large_memory_shapes, large_memory_runs=large_memory_runs, accepted_sizes=accepted_sizes, one_arena_only_shapes=one_arena_only_shapes)
+    def expect(name, base, head, expected_failures, expected_row, expected_size_row=None, memory_limit=1.3, large_memory_shapes=frozenset(), large_memory_runs=3, accepted_sizes={}, one_arena_only_shapes=frozenset(), one_arena_shapes=frozenset(), code_ceilings={}):
+        rows, size_rows, found = compare(base, head, f"{directory}/{name}", ["E16-seam"], 3, 2.0, memory_limit, 2.0, large_memory_shapes=large_memory_shapes, large_memory_runs=large_memory_runs, accepted_sizes=accepted_sizes, one_arena_only_shapes=one_arena_only_shapes, one_arena_shapes=one_arena_shapes, code_ceilings=code_ceilings)
         if len(found) != expected_failures or expected_row not in rows[0] or (expected_size_row and expected_size_row not in size_rows[0]):
             failures.append(f"{name}: expected {expected_failures} failure(s), a row with {expected_row!r} and a size row with {expected_size_row!r}, got {found}, {rows} and {size_rows}")
 
@@ -1966,6 +2134,14 @@ def self_test(directory):
     expect("a-fifth-more-with-one-arena-of-a-one-arena-shape-with-a-limit-of-its-own", held, holds_more, 1, "**memory over the limit**", one_arena_only_shapes=frozenset(["E16-seam"]))
     expect("twice-the-memory-without-one-arena-of-a-one-arena-shape-with-a-limit-of-its-own", held, tool("holds-twice-in-arenas-under-a-limit", 0.0, allocates=64 * 1024 * 1024, allocates_without_one_arena=64 * 1024 * 1024), 0, "within the limits", one_arena_only_shapes=frozenset(["E16-seam"]))
     del SHAPE_LIMITS["E16-seam"]
+    # A shape held on both figures: more in the timed runs alone is over the limit, more with one arena alone is
+    # too, more on both is two findings, and a fifth more is none at the ordinary limit.
+    expect("twice-the-memory-without-one-arena-of-a-shape-held-on-both", held, tool("holds-twice-in-arenas-on-both", 0.0, allocates=64 * 1024 * 1024, allocates_without_one_arena=64 * 1024 * 1024), 1, "**memory over the limit**", one_arena_shapes=frozenset(["E16-seam"]))
+    expect("half-more-with-one-arena-alone-of-a-shape-held-on-both", tool("holds-half-more-in-arenas", 0.0, allocates=64 * 1024 * 1024, allocates_without_one_arena=32 * 1024 * 1024), tool("holds-half-more-on-both", 0.0, allocates=96 * 1024 * 1024), 1, "**memory over the limit**", one_arena_shapes=frozenset(["E16-seam"]))
+    expect("half-more-of-a-shape-held-on-both", held, tool("holds-half-more-held-on-both", 0.0, allocates=96 * 1024 * 1024), 2, "**memory over the limit**", one_arena_shapes=frozenset(["E16-seam"]))
+    expect("a-fifth-more-of-a-shape-held-on-both", held, holds_more, 0, "| E16-seam | 3, and 3 with one arena |", one_arena_shapes=frozenset(["E16-seam"]))
+    if ONE_ARENA_SHAPES != frozenset(SHAPES):
+        failures.append("a shape takes no runs with one arena")
     if not set(shape for shape, limits in SHAPE_LIMITS.items() if "memory" in limits) <= ONE_ARENA_ONLY_SHAPES:
         failures.append("a shape with a memory limit of its own is not judged on its runs with one arena alone")
     # A tool is the same file as itself and as its copy, and no other tool's.
@@ -1973,6 +2149,10 @@ def self_test(directory):
     if not same_file(held, held) or not same_file(held, f"{directory}/copy-of-holds-memory") or same_file(held, holds_more):
         failures.append("same_file: a tool and its copy must be the same file, and two tools must not")
     expect("runs-of-an-ordinary-shape", held, held, 0, "| E16-seam | 3 |", large_memory_runs=5)
+    # A stand-in writes 13 characters of code for each of the shape's two modules: 26 in all. A ceiling of 26 holds it,
+    # and one of 25 is reported and fails nothing.
+    expect("code-at-its-ceiling", fast, fast, 0, "; 26 characters, within its ceiling of 26 | within the limits", code_ceilings={"E16-seam": 26})
+    expect("code-over-its-ceiling", fast, fast, 0, "; 26 characters, over its ceiling of 25 | within the limits", code_ceilings={"E16-seam": 25})
     expect("slower-and-more-memory", fast, tool("slower-and-more-memory", 0.2, allocates=64 * 1024 * 1024), 2, "**time and memory over the limit**")
     expect("head-refuses", fast, tool("head-refuses", 0.0, refuses=True), 1, "**failed**")
     expect("base-refuses", tool("base-refuses", 0.0, refuses=True), fast, 0, "not compared")
@@ -2038,6 +2218,25 @@ def self_test(directory):
     expect_growth_under_plugin("growth-under-the-plugin-of-code-with-their-cube", tool("cubic-code-under-the-plugin", 0.0, grows={"code": 3}), 1, "**code over the limit**")
     expect_growth_under_plugin("growth-under-the-plugin-scan-refused", tool("scan-refuses", 0.0, refuses=True), 1, "**failed**")
     expect_growth_under_plugin("growth-under-the-plugin-never-ends", tool("never-ends-under-the-plugin", 30.0), 1, "**failed**", time_limit=1)
+    # A wall time over its limit is a `Timing`, against the base and in a growth row alike, and nothing else is: a
+    # report told to list those apart returns only the other findings, which still fail the check.
+    _, _, found = compare(fast, tool("slower-and-more-memory", 0.2, allocates=64 * 1024 * 1024), f"{directory}/reported-against-the-base", ["E16-seam"], 3, 2.0, 1.3, 2.0, large_memory_shapes=frozenset(), one_arena_only_shapes=frozenset(), one_arena_shapes=frozenset())
+    _, growth_found = grow(tool("cubic-time-and-code", 0.00001, grows={"time": 3, "code": 3}), f"{directory}/reported-growth", {"P": (shape_p, 4, {})}, 3, 2.0)
+    kinds = [[isinstance(finding, Timing) for finding in findings] for findings in (found, growth_found)]
+    refused = compare(fast, tool("refuses-and-is-no-measure", 0.01, refuses=True), f"{directory}/refused-is-no-measure", ["E16-seam"], 3, 2.0, 1.3, 2.0, large_memory_shapes=frozenset(), one_arena_only_shapes=frozenset(), one_arena_shapes=frozenset())[2]
+    if not all(isinstance(finding, Measure) for finding in found + growth_found) or len(refused) != 1 or isinstance(refused[0], Measure):
+        failures.append(f"every finding over a limit is a measure and a shape the head tool refuses is none, but {found}, {growth_found} and {refused} gave {[type(finding).__name__ for finding in found + growth_found + refused]}")
+    if kinds != [[True, False], [True, False]] or isinstance(found[0], GrowthTiming) or not isinstance(growth_found[0], GrowthTiming):
+        failures.append(f"a slower head that needs more memory, and a row whose time and code grow, gave {found} and {growth_found}, whose wall times are {kinds}")
+    for name, reported, expected, lines in (("all-fail", lambda finding: False, 4, ["head against base: 4 failure(s).**"]),
+                                            ("times-reported", lambda finding: isinstance(finding, Timing), 2, ["head against base: 2 failure(s), and 2 finding(s) reported and not failed.**", "Reported and not failed:"]),
+                                            ("measures-reported", lambda finding: isinstance(finding, Measure), 0, ["head against base: 0 failure(s), and 4 finding(s) reported and not failed.**"]),
+                                            ("all-reported", lambda finding: True, 0, ["head against base: 0 failure(s), and 4 finding(s) reported and not failed.**"])):
+        failing = report([], [], found + growth_found, 3, 2.0, 1.3, 2.0, f"{directory}/summary-{name}.md", reported=reported)
+        with open(f"{directory}/summary-{name}.md") as handle:
+            text = handle.read()
+        if len(failing) != expected or any(reported(finding) for finding in failing) or not all(line in text for line in lines):
+            failures.append(f"report {name}: of two wall times and two other findings it returned {failing} and wrote {text!r}")
     for row, parts in GROWTH_ROWS.items():
         build, (fewer, more), row_limits, timed_module = row_parts(parts)
         if not set(row_limits) <= {"time", "memory", "size", "code"}:
@@ -2056,6 +2255,8 @@ def self_test(directory):
     for shape, accepted in ACCEPTED_MODULE_INFO_BYTES.items():
         if shape not in SHAPES or not set(accepted) <= {name for name, _, _ in SHAPES[shape]()}:
             failures.append(f"the accepted sizes name {shape} {sorted(accepted)}, which are not a shape and its modules")
+    if not set(CODE_CEILINGS) <= set(SHAPES):
+        failures.append(f"the code ceilings name {sorted(set(CODE_CEILINGS) - set(SHAPES))}, which are not shapes")
     if not LARGE_MEMORY_SHAPES <= set(SHAPES):
         failures.append(f"the large shapes name {sorted(LARGE_MEMORY_SHAPES - set(SHAPES))}, which are not shapes")
     if not ONE_ARENA_ONLY_SHAPES <= set(SHAPES):
@@ -2124,6 +2325,11 @@ def main(arguments):
     growth_limit = 2.0
     summary = None
     same_sources = False
+    report_time = False
+    report_growth_time = False
+    report_measures = False
+    report_only = False
+    base_name = "base"
     positional = []
     self_testing = False
     while arguments:
@@ -2132,7 +2338,15 @@ def main(arguments):
             self_testing = True
         elif argument == "--same-sources":
             same_sources = True
-        elif argument in ("--runs", "--large-memory-runs", "--limit", "--memory-limit", "--large-memory-limit", "--size-limit", "--shapes", "--growth", "--growth-runs", "--growth-limit", "--summary") and arguments:
+        elif argument == "--report-time":
+            report_time = True
+        elif argument == "--report-growth-time":
+            report_growth_time = True
+        elif argument == "--report-measures":
+            report_measures = True
+        elif argument == "--report-only":
+            report_only = True
+        elif argument in ("--runs", "--large-memory-runs", "--limit", "--memory-limit", "--large-memory-limit", "--size-limit", "--shapes", "--growth", "--growth-runs", "--growth-limit", "--summary", "--base-name") and arguments:
             value = arguments.pop(0)
             if argument == "--runs":
                 runs = int(value)
@@ -2154,6 +2368,8 @@ def main(arguments):
                 growth_runs = int(value)
             elif argument == "--growth-limit":
                 growth_limit = float(value)
+            elif argument == "--base-name":
+                base_name = value
             else:
                 summary = value
         else:
@@ -2180,8 +2396,9 @@ def main(arguments):
             rows, size_rows, failures = compare(os.path.abspath(positional[0]), os.path.abspath(positional[1]), directory, shapes, runs, limit, memory_limit, size_limit, large_memory_limit, large_memory_runs=large_memory_runs)
         growth_rows, growth_failures = grow(os.path.abspath(positional[1]), directory, {row: GROWTH_ROWS[row] for row in growth}, growth_runs, growth_limit)
         failures += growth_failures
-        report(rows, size_rows, failures, runs, limit, memory_limit, size_limit, summary, large_memory_limit, large_memory_runs, growth_rows, growth_runs, growth_limit)
-        return 1 if failures else 0
+        failing = report(rows, size_rows, failures, runs, limit, memory_limit, size_limit, summary, large_memory_limit, large_memory_runs, growth_rows, growth_runs, growth_limit,
+                         reported=lambda failure: report_only or (report_measures and isinstance(failure, Measure)) or (report_growth_time if isinstance(failure, GrowthTiming) else report_time and isinstance(failure, Timing)), base=base_name)
+        return 1 if failing else 0
 
 
 if __name__ == "__main__":

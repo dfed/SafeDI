@@ -1447,6 +1447,37 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_keepsRootsTree_whenFillCapturesLabelRootBuildsAfterSeamCallWithRecordsOfFilledCallsOn() async throws {
+		// The shape of `generate_passesNilToReceiveInsideFill_whenRootBuildsLabelAfterSeamCall`, with the records of filled
+		// calls on: the fill would capture `Root`'s `filter`, which `Root` builds after the call, so the records find the
+		// receive unanswered and `Root` keeps its tree, which passes `nil`.
+		let feature = Self.canonicalFeature + ["public protocol FilterProtocol {}"]
+		let fulfillers = [
+			Self.fulfillingType(named: "DefaultUserService", fulfilling: "UserService", declarations: ["@Received let analytics: Analytics", "@Received(onlyIfAvailable: true) let filter: (any FilterProtocol)?"]),
+			Self.fulfillingType(named: "AppFilter", fulfilling: "FilterProtocol", declarations: ["@Received let service: Service"]),
+		]
+		let root = seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let service: Service", "@Instantiated let filter: any FilterProtocol"])
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		_ = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+			try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
+				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await executeSafeDIToolMultiModuleTest(modules: Self.modules(feature: feature, app: fulfillers + [root]), integration: .moduleInfo, filesToDelete: &filesMade)
+				}
+			}
+		}
+		continuation.finish()
+		var rootReports = [NodeRecordsReport]()
+		for await report in stream where report.root == "Root" {
+			rootReports.append(report)
+		}
+		#expect(rootReports.map(\.refusal) == ["onlyIfAvailable"])
+		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [false])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_passesEnclosingFillToSeamReenteredInsideIt_whenFulfillerInstantiatesSeam() async throws {
 		// C1.16b, H7 (3): `DefaultRouter`, which fills `Profile`'s `router`, instantiates `Flow` again. The call inside the
 		// fill passes the fill by name, so every `Flow` calls it with its own scope, as inline builds a fresh tree for each.

@@ -57,7 +57,7 @@ extension NodeRecords {
 		case .seamCall:
 			true
 		case .fill:
-			NodeRecordsObservation.recordsFilledCalls && world.scope(of: declaration).seamCall != nil && world.scope(of: declaration).holeArguments.isEmpty
+			NodeRecordsObservation.recordsFilledCalls(inMockWorld: world.isMockWorld) && world.scope(of: declaration).seamCall != nil && world.scope(of: declaration).holeArguments.isEmpty
 		case .initializer, .handWrittenMock, .publicMockCall, .constructionFunction:
 			false
 		}
@@ -95,8 +95,16 @@ extension NodeRecords {
 		var closureArguments = [ClosureArgumentEntry]()
 		// A call that passes nothing up passes no builder: the tier's builders take what the seam's tree builds.
 		for builder in scope.holeArguments.isEmpty ? [] : scope.seamCall?.calledBuilders.builders ?? [] {
-			guard let passedUp = routes.read(passedUpBy: declaration, at: sitePath, to: builder) else { throw NodeRecordRefusal.fill }
 			let label = builder.generatedOnlyArgumentLabel
+			guard let passedUp = routes.read(passedUpBy: declaration, at: sitePath, to: builder) else {
+				// A builder of places only if available that no route passes up, as in a root, which has no builder to pass, is
+				// handed the levels built from a builder that returns `nil`, as the tree hands it (`LevelsWithoutScope`).
+				guard let calledBuilders = scope.seamCall?.calledBuilders, builder.enumKey.holeType.builtType.isOptional else { throw NodeRecordRefusal.fill }
+				argumentValues[arguments.count] = .spliced([.text(ScopeGenerator.LevelsWithoutScope.passingNil(toLevelOf: builder.enumKey, scopeEnums: calledBuilders.scopeEnums).value)])
+				arguments.append(PlaceRead(argumentLabel: label, label: label, property: Property(label: label, typeDescription: .void(.tuple)), source: .spelledArgument(label), staysOutsideSendableFunctions: true))
+				closureArguments.append(ClosureArgumentEntry(label: label, value: .passingNil(builder.enumKey)))
+				continue
+			}
 			let structProperty = Property(label: passedUp.structName, typeDescription: passedUp.read.structType)
 			// SafeDI cannot tell the struct is `Sendable`, as for a hole site's read of it.
 			let structRead = PlaceRead(argumentLabel: label, label: passedUp.structName, property: structProperty, source: .binding(label: passedUp.structName), staysOutsideSendableFunctions: true)

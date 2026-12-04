@@ -409,7 +409,7 @@ struct MockWorldsSharedGraph: Sendable {
 		for id in 0..<Int32(table.declarationCount) {
 			let scope = table.declaration(ofID: id).scope
 			_ = recordFacts.facts(of: scope)
-			_ = recordFacts.fillSendabilityDispatchers(of: scope)
+			_ = recordFacts.callDispatchers(of: scope)
 		}
 		let rowsGraph = build.rowsGraph
 		var frontierRowsByNode = [TypeFactsGraph.FrontierRows?](repeating: nil, count: rowsGraph.graph.nodes.count)
@@ -469,10 +469,12 @@ struct MockWorldsSharedGraph: Sendable {
 		let unseeded = inputs.unseeded
 		let frontierRowsByNode = inputs.frontierRowsByNode
 		var recordFacts = TypeFactsRecordFacts.ByRecord(reading: inputs.recordFacts)
-		let topGraph = TypeFactsGraph(topOf: table.declaration(ofID: table.rootDeclaration(ofWorld: world)).scope, forMockGeneration: true, recordFacts: &recordFacts) { declaration in
+		var topGraph = TypeFactsGraph(topOf: table.declaration(ofID: table.rootDeclaration(ofWorld: world)).scope, forMockGeneration: true, recordFacts: &recordFacts) { declaration in
 			guard let id = table.declarationID(of: declaration), !top.contains(id), let node = unseeded.graph.index(of: declaration) else { return nil }
 			return frontierRowsByNode[node]
 		}
+		// The world numbered its values in tables of its task's own, which no other world shares, so each is kept as one run.
+		topGraph.compactingWorldTables()
 		return answeringParents(of: topGraph, top: top, table: table, shared: unseeded, fold: inputs.parentsFold)
 	}
 

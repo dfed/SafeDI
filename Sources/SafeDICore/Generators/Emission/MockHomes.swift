@@ -68,7 +68,7 @@ struct MockHomes: Sendable {
 	}
 
 	/// The homes of `table`, the module's rows' (`MockHomes.Table`), spelled from `prelaid`, the module's pass of rows;
-	/// `nil` where no row has a home that can be spelled from the pass's text, where every world keeps its rows'
+	/// `nil` where no row has a home, or a home cannot be spelled from the pass's text, where every world keeps its rows'
 	/// functions, as without homes.
 	init?(table: Table, prelaid: PrelaidRows) {
 		var candidates = [Int32: Home]()
@@ -89,29 +89,16 @@ struct MockHomes: Sendable {
 			)
 		}
 		self.table = table
-		// A home that cannot be spelled from the pass's text is no home, and the homes that would call it are spelled again
-		// without it, until every home left is spelled: each home stands on its row and its callees, never on the module's
-		// other rows. A round spells again only the homes that called a home the last round removed, and each home is
-		// removed at most once.
-		var homeByRow = candidates
+		// Each candidate's own text is in the pass (the guard above), and the pass decides before this point which rows it
+		// lays out and which have homes, so no test or corpus graph has a candidate the pass's text cannot spell. Should one
+		// ever have none, the module keeps every world's row functions, as without homes, which is always correct, rather
+		// than spelling the other homes again without it in rounds no input reaches.
 		var declarationByRow = [Int32: Declaration]()
-		var toSpell = Array(homeByRow.keys)
-		while !toSpell.isEmpty {
-			var unspelled = Set<Int32>()
-			for row in toSpell {
-				guard let home = homeByRow[row] else { continue }
-				if let declaration = Self.declaration(of: home, among: homeByRow, prelaid: prelaid) {
-					declarationByRow[row] = declaration
-				} else {
-					unspelled.insert(row)
-				}
-			}
-			for row in unspelled {
-				homeByRow[row] = nil
-				declarationByRow[row] = nil
-			}
-			toSpell = declarationByRow.filter { !unspelled.isDisjoint(with: $0.value.calledRows) }.map(\.key)
+		for (row, home) in candidates {
+			guard let declaration = Self.declaration(of: home, among: candidates, prelaid: prelaid) else { return nil }
+			declarationByRow[row] = declaration
 		}
+		let homeByRow = candidates
 		guard !homeByRow.isEmpty else { return nil }
 		self.homeByRow = homeByRow
 		self.declarationByRow = declarationByRow
@@ -680,10 +667,12 @@ extension TypeKeyBody {
 		} == true
 		if callsEveryHomeItReads, let laid = laidCallingHomes, laid.readsRowsAsLeaves, let homes = prelaid.homes, let world = homes.world(laidText: laid.text, references: laid.references, mockAttributes: mockAttributes, texts: prelaid.texts) {
 			// The claims a review restores the world's local functions from name every row beneath its homes, which a world
-			// that calls them reads none of: a test that observes them has them of the world read with its rows.
+			// that calls them reads none of: a test that observes them has them of the world read with its rows. Where that world
+			// walks the homed row itself, so it calls no home (base corpus seed 556), the claims are the calling world's own:
+			// a world that calls a home always records claims.
 			let claims = MockHomeClaimsObservation.recorded {
 				laidWorldReadingPrelaidRows(ofRootBody: rootBody, leadingStatements: leadingStatements, outerDeclarations: outerDeclarations, prelaid: prelaid)
-					.flatMap { laid in homes.world(laidText: laid.text, references: laid.references, mockAttributes: mockAttributes, texts: prelaid.texts)?.claims }
+					.flatMap { laid in homes.world(laidText: laid.text, references: laid.references, mockAttributes: mockAttributes, texts: prelaid.texts)?.claims } ?? world.claims
 			}
 			return (world.text, world.calledRows, claims)
 		}

@@ -846,6 +846,30 @@ struct SafeDIToolMockConfigurationStorageTests: ~Copyable {
 		// per path through them, each of which captures the overrides. A configuration copied by value into each made the
 		// compiler's memory grow with the square of the paths, past 12 GB at this depth.
 		let layerCount = 6
+		// Three layers prove the shape: their walk runs the mock proof (`MockProofSizeBound`), where six, there for the
+		// compiler's memory, may skip it.
+		let (walkSizes, walkSizeContinuation) = AsyncStream.makeStream(of: Int.self)
+		_ = try await NodeRecordsChecks.$wholeMockTextObserver.withValue(TaskLocalFunction { report, _, _ in
+			if report.root == "Root", let texts = report.comparedTexts {
+				walkSizeContinuation.yield(texts.tree.utf8.count)
+			}
+		}) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: Self.chainedSeams(layerCount: 3),
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+				skipCompileVerification: true,
+			)
+		}
+		walkSizeContinuation.finish()
+		if NodeRecordsChecks.laysOutMockRoots {
+			var judgments = [MockProofSizeBound.Judgment]()
+			for await walkSize in walkSizes {
+				judgments.append(MockProofSizeBound.judgment(walkByteCount: walkSize, testName: Test.current?.name))
+			}
+			#expect(!judgments.isEmpty && judgments.allSatisfy { $0 == .runs })
+		}
+
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: Self.chainedSeams(layerCount: layerCount),
 			buildSwiftOutputDirectory: true,

@@ -456,6 +456,8 @@ struct MockWorldsRows: Sendable {
 				// Only a seam's own root binds a rename from a deferred parameter's autoclosure, and no mock world is one.
 				autoclosureCallByLabel: [:],
 				hasConfigurationByDeclaration: nil,
+				// A row of the shared graph has no root, so no node in it starts an extraction (`startsSendableAutoclosureExtraction`).
+				sendableAutoclosureExtractionStartByDeclaration: nil,
 			)
 			let made = try maker.record(
 				of: variant,
@@ -809,8 +811,8 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		graph.madeAgainProperties(of: variant)
 	}
 
-	func edgeFacts(from declaration: DeclarationID) -> ArraySlice<TypeFactsEdge> {
-		declaration == TypeFactsGraph.noRoot ? [] : graph.edgeFacts(from: declaration)
+	func edgeFacts(from declaration: DeclarationID) -> TypeFactsNodeEdges {
+		declaration == TypeFactsGraph.noRoot ? TypeFactsNodeEdges(column: graph.edgeFacts, node: 0, edges: 0..<0) : graph.edgeFacts(from: declaration)
 	}
 
 	func parents(of declaration: DeclarationID) -> ArraySlice<TypeFactsParent> {

@@ -42,10 +42,22 @@ public enum NodeRecordsObservation {
 	/// whatever this says. A prototype's switch, for timing such a module: off unless the tool's environment turns it on.
 	@TaskLocal public static var laysOutSeamWorldRootsInRun = false
 
-	/// Whether node records make the record of a root's seam call that fills places of the seam it calls
-	/// (`NodeRecords.filledSeamCallRecord`) where its records assemble, rather than refusing it as `fill`. Off until the
-	/// engine lays every such call out as the tree writes it: only a test turns it on.
+	/// Whether node records make the record of a production root's seam call that fills places of the seam it calls
+	/// (`NodeRecords.filledSeamCallRecord`) where its records assemble, rather than refusing it as `fill`. On, since
+	/// production roots are laid out from records. A mock root's filled calls have a switch of their own
+	/// (`recordsMockFilledCalls`).
 	@TaskLocal public static var recordsFilledCalls = true
+
+	/// Whether node records make the records of a mock root's calls that fill places, of another module's public mock
+	/// (`PublicMockFilledCallRecords`), and the claims of the fills and the nodes of their trees in a mock root's world,
+	/// rather than leaving the world to the walk. On by default, with mock roots laid out from node records
+	/// (`laysOutMockRoots`).
+	@TaskLocal public static var recordsMockFilledCalls = true
+
+	/// `recordsMockFilledCalls` in a mock root's world, `recordsFilledCalls` in any other.
+	static func recordsFilledCalls(inMockWorld isMockWorld: Bool) -> Bool {
+		isMockWorld ? recordsMockFilledCalls : recordsFilledCalls
+	}
 
 	/// Whether, where `recordsFilledCalls` holds, node records make the record of a filled call in a seam's own tree too,
 	/// rather than refusing it as `fill`. Off until the records of every such call write code that compiles and builds the
@@ -324,7 +336,10 @@ public enum NodeRecordsObservation {
 		if nodeRecords.call == nil {
 			compare("text", tree.text, nodeRecords.text)
 		}
-		compare("reads", tree.reads, nodeRecords.reads)
+		// A seam's call in one function with an optional parameter reads the parameter where the tree's place at a call that
+		// answers the read only if available `nil` reads `nil`, as a place's arguments do (`differOnlyWhereTreeReadsNilOfLabel`).
+		let readsDifferOnlyAsOneFunctionsOptionalParameter = tree.reads.flatMap { treeReads in nodeRecords.reads.map { differOnlyWhereTreeReadsNilOfLabel(treeReads, $0) } } ?? false
+		compare(readsDifferOnlyAsOneFunctionsOptionalParameter ? NodeRecordsReport.argumentsOfOptionalParameterDifferenceName : "reads", tree.reads, nodeRecords.reads)
 		compare("otherBindings", tree.otherBindings, nodeRecords.otherBindings)
 		compare("calledFunctionNames", tree.calledFunctionNames, nodeRecords.calledFunctionNames)
 		compare("declaredFunctionNames", tree.declaredFunctionNames, nodeRecords.declaredFunctionNames)
@@ -399,7 +414,7 @@ public enum NodeRecordsObservation {
 
 /// One production root's node records, beside its tree's places (`NodeRecordsObservation`).
 public struct NodeRecordsReport: Sendable {
-	/// The name, in a line of `differences`, of a place's arguments where they differ only as one function with an
+	/// The name, in a line of `differences`, of a place's arguments, or of a rename or a seam's call's reads, where they differ only as one function with an
 	/// optional parameter makes them differ: the tree's place reads `nil` where the records read the nearest declaration
 	/// of the argument's label.
 	public static let argumentsOfOptionalParameterDifferenceName = "arguments of an optional parameter"

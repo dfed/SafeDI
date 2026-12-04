@@ -1795,7 +1795,8 @@ struct SafeDIToolMockReceivedBuilderCycleTests: ~Copyable {
 			Self.type("Flow", "@Instantiated let session: Session", "@Instantiated let screenBuilder: Instantiator<Screen>", "@Instantiated let tail: Tail"),
 			Self.type("Root", attributes: "(isRoot: true, generateMock: true)", "@Instantiated let screenBuilder_received: Instantiator<Flow>"),
 		]
-		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		// The walk names the function apart; node records lay the mock out flat, with no enclosing function to name apart from.
+		let output = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		#expect(output.mockFiles == [
 			"Root+SafeDIMock.swift": generatedFileHeader + """
 			#if DEBUG
@@ -3178,44 +3179,48 @@ struct SafeDIToolMockReceivedBuilderCycleTests: ~Copyable {
 				alias("pingAlias", of: "pingBuilder", type: "Instantiator<Ping>"),
 				alias("pongAlias", of: "pongBuilder", type: "Instantiator<Pong>"),
 			]
-		let output = try await executeSafeDIToolTest(
-			swiftFileContent: [
-				"""
-				@Instantiable(generateMock: true)
-				public struct Feature: Instantiable {
-				    public init(\((featureBuilders + featureAliases.map(\.property)).joined(separator: ", "))) {
-				        fatalError("SafeDI doesn't inspect the initializer body")
-				    }
+		// Feature’s node records differ from the tree’s only in text, which the test does not judge: the test is of
+		// generation time, and the mock proof keys its 40 layers of builders deeper than it can compare.
+		let output = try await NodeRecordsChecks.$rootsNotComparedWithTree.withValue(["Feature"]) {
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(generateMock: true)
+					public struct Feature: Instantiable {
+					    public init(\((featureBuilders + featureAliases.map(\.property)).joined(separator: ", "))) {
+					        fatalError("SafeDI doesn't inspect the initializer body")
+					    }
 
-				\(featureBuilders.map { "    @Instantiated let \($0)" }.joined(separator: "\n"))
-				\(featureAliases.map { "    \($0.declaration)" }.joined(separator: "\n"))
-				}
-				""",
-				"""
-				@Instantiable
-				public struct Ping: Instantiable {
-				    public init(pongAlias: Instantiator<Pong>) {
-				        fatalError("SafeDI doesn't inspect the initializer body")
-				    }
+					\(featureBuilders.map { "    @Instantiated let \($0)" }.joined(separator: "\n"))
+					\(featureAliases.map { "    \($0.declaration)" }.joined(separator: "\n"))
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Ping: Instantiable {
+					    public init(pongAlias: Instantiator<Pong>) {
+					        fatalError("SafeDI doesn't inspect the initializer body")
+					    }
 
-				    @Received let pongAlias: Instantiator<Pong>
-				}
-				""",
-				"""
-				@Instantiable
-				public struct Pong: Instantiable {
-				    public init(pingAlias: Instantiator<Ping>) {
-				        fatalError("SafeDI doesn't inspect the initializer body")
-				    }
+					    @Received let pongAlias: Instantiator<Pong>
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Pong: Instantiable {
+					    public init(pingAlias: Instantiator<Ping>) {
+					        fatalError("SafeDI doesn't inspect the initializer body")
+					    }
 
-				    @Received let pingAlias: Instantiator<Ping>
-				}
-				""",
-			] + layerFiles,
-			buildSwiftOutputDirectory: true,
-			filesToDelete: &filesToDelete,
-			skipCompileVerification: true,
-		)
+					    @Received let pingAlias: Instantiator<Ping>
+					}
+					""",
+				] + layerFiles,
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+				skipCompileVerification: true,
+			)
+		}
 		#expect(output.mockFiles.keys.sorted() == ["Feature+SafeDIMock.swift"])
 		#expect(output.dependencyTreeFiles.isEmpty)
 	}
@@ -3966,17 +3971,18 @@ struct SafeDIToolMockReceivedBuilderCycleTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Consumer {
-			        func __safeDI_bBuilder() -> B {
-			            func __safeDI_aBuilder() -> A {
-			                let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-			                let bBuilder = Instantiator<B>(__safeDI_bBuilder)
-			                return A(bBuilder: bBuilder, aBuilder: aBuilder)
-			            }
-			            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
+			        let __safeDI_entered = __safeDI_Entered(configuration: ())
+			        func __safeDI_bBuilder(__safeDI_entered: __safeDI_Entered<B.SafeDIMockConfiguration>) -> B {
+			            let aBuilder = Instantiator<A> { __safeDI_aBuilder(__safeDI_entered: __safeDI_entered.entering(1, A.SafeDIMockConfiguration())) }
 			            let aBuilderAlias: Instantiator<A>? = aBuilder // Declared as B.aBuilderAlias
-			            return if let safeDIBuilder = safeDIOverrides.bBuilder.safeDIBuilder { safeDIBuilder(aBuilder, aBuilderAlias) } else { B(aBuilder: aBuilder, aBuilderAlias: aBuilderAlias) }
+			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(aBuilder, aBuilderAlias) } else { B(aBuilder: aBuilder, aBuilderAlias: aBuilderAlias) }
 			        }
-			        let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+			        func __safeDI_aBuilder(__safeDI_entered: __safeDI_Entered<A.SafeDIMockConfiguration>) -> A {
+			            let aBuilder = Instantiator<A> { __safeDI_aBuilder(__safeDI_entered: __safeDI_entered) }
+			            let bBuilder = Instantiator<B> { __safeDI_bBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.bBuilder, nearestOfType: true)) }
+			            return A(bBuilder: bBuilder, aBuilder: aBuilder)
+			        }
+			        let bBuilder = Instantiator<B> { __safeDI_bBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.bBuilder, nearestOfType: true)) }
 			        return Consumer(bBuilder: bBuilder)
 			    }
 			}

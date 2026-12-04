@@ -1,0 +1,375 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import Foundation
+import SafeDICore
+import Testing
+@testable import SafeDIToolLibrary
+@testable import SafeDIToolTestSupport
+
+/// A mock root's cycle check skips each subtree in which no error can arise beneath its stack: no entry above carries a
+/// label the subtree may close a cycle on with a value that is not a builder, and no such entry inside it carries one the
+/// subtree beneath it closes on (`MockRootCycleSubtrees.ErrorReach`, folded once per module). Layers of screens that open
+/// one another through instantiators form one cycle of records per layer, which the check walked once per path through
+/// the layer, for every mock root.
+struct SafeDIToolMockRootCycleSkipTests: ~Copyable {
+	// MARK: Initialization
+
+	init() {
+		filesToDelete = [URL]()
+	}
+
+	deinit {
+		for fileToDelete in filesToDelete {
+			try! FileManager.default.removeItem(at: fileToDelete)
+		}
+	}
+
+	// MARK: Tests
+
+	@Test
+	mutating func generate_walksEachRecordOfLinkedLayersOncePerMockRoot_whenScreensOpenEachOtherThroughInstantiators() async throws {
+		let oneLayer = try await work(of: Self.linkedLayers(layerCount: 1))
+		let twoLayers = try await work(of: Self.linkedLayers(layerCount: 2))
+		// Each screen is a mock root, whose cycle check walks nothing: no record its walk can reach is on a cycle of constant
+		// instantiations or receives a value an entry above it holds, since the screens hold one another only through
+		// instantiators, and the only value entry, `context`, builds a leaf. The rest of the step is the promotion's other
+		// walks, which read each screen's own children. Walking every path through the layers, the step counted 2,818 at two
+		// layers and 40,276 at three; walking each screen's root, 85 and 193. A second layer now adds 103, and the fold,
+		// which counts each record once for the module, 19.
+		#expect(oneLayer == [
+			.promotingMockRoot: 80,
+			.foldingMockRootCycleErrorReach: 15,
+		])
+		#expect(twoLayers == [
+			.promotingMockRoot: 183,
+			.foldingMockRootCycleErrorReach: 34,
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_reportsFirstErroringChildInDeclarationOrder_whenTwentyErroringChildrenInterleaveWithInstantiatorRings() async {
+		// `Screen` receives twenty `Hub<i>`s, in a permuted order, each after an instantiator of a ring of five types that open
+		// one another. Its mock promotes each hub, whose `Leaf<i>` receives the hub still being built: a cycle only the mock's
+		// tree has, so only the mock root's cycle check finds it. The check skips each ring, in which no error can arise, and
+		// reports the cycle of the hub received first, as the walk of every ring's paths did.
+		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		var fixtures = [String]()
+		var screenProperties = [String]()
+		for (position, hub) in Self.hubOrder.enumerated() {
+			screenProperties.append("@Instantiated let ring\(position)Builder: Instantiator<Ring\(position)x0>")
+			screenProperties.append("@Received let hub\(hub): Hub\(hub)")
+			for member in 0..<Self.ringSize {
+				let others = (0..<Self.ringSize).filter { $0 != member }
+				fixtures.append(Self.declaration(
+					"@Instantiable",
+					named: "Ring\(position)x\(member)",
+					properties: others.map { "@Instantiated let ring\(position)x\($0)Builder: Instantiator<Ring\(position)x\($0)>" },
+				))
+			}
+		}
+		for hub in 0..<Self.hubOrder.count {
+			fixtures.append(Self.declaration("@Instantiable", named: "Hub\(hub)", properties: ["@Instantiated let leaf\(hub): Leaf\(hub)"]))
+			fixtures.append(Self.declaration("@Instantiable", named: "Leaf\(hub)", properties: ["@Received let hub\(hub): Hub\(hub)"]))
+		}
+		fixtures.append(Self.declaration("@Instantiable(generateMock: true)", named: "Screen", properties: screenProperties))
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["Leaf13.swift"]):4:5: error: Dependency cycle: `Hub13` -> `Leaf13` -> `Hub13`. `Leaf13` receives `hub13: Hub13`, which is still being built when `Leaf13` is built. Remove this @Received property, or receive it with `onlyIfAvailable: true` and an optional type so that it is not required.
+				\(fixtures["Hub13.swift"]):1:1: note: `Hub13` is part of the cycle
+				\(fixtures["Leaf13.swift"]):1:1: note: `Leaf13` is part of the cycle
+				"""
+			},
+		) { [fixtures] in
+			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await executeSafeDIToolTest(
+					swiftFileContent: fixtures,
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+				)
+			}
+		}
+		continuation.finish()
+		var promotingMockRoot = 0
+		for await work in stream where work.step == .promotingMockRoot {
+			promotingMockRoot += work.elementCount
+		}
+		// The promotion's walks of `Screen`'s tree, with each ring skipped where the cycle check meets it and the first hub's
+		// subtree walked. Walking every path through each ring before the first hub, the step counted 5,445.
+		#expect(promotingMockRoot == 225)
+	}
+
+	@Test
+	mutating func generate_walksNoSubtreeOfBackLinkedLayers_whenNoMockRootReachesThem() async throws {
+		let work = try await work(
+			of: Self.backLinkedLayers(layerCount: 3) + [
+				Self.declaration("@Instantiable(isRoot: true)", named: "App", properties: ["@Instantiated let top: Layer0x0"]),
+				Self.declaration("@Instantiable(generateMock: true)", named: "Service", properties: []),
+			],
+			steps: [.walkingMockRootCycleSubtrees, .findingRecordsMockRootCycleWalksReach],
+		)
+		// The one mock root, `Service`, is a leaf, so its cycle check reaches no record, and the module decides what the walk
+		// finds in no record's subtree. Deciding it for every record on no cycle, the module walked the subtree of
+		// `Layer0x1`, the layers' one cycle of records, once for each path through it: a number that grew exponentially with
+		// the layers.
+		#expect(work == [
+			.walkingMockRootCycleSubtrees: 0,
+			.findingRecordsMockRootCycleWalksReach: 0,
+		])
+	}
+
+	@Test
+	mutating func mock_reportsCycleThroughBackLinkedLayers_whenMockRootReachesThemThroughPromotedDependency() async {
+		// `Screen` builds `Layer0x1`, whose layers link back up through builders, and receives `hub`, which its mock promotes;
+		// `Hub` builds `Layer0x1` too, and every type of the last layer receives `hub`: a cycle only the mock's tree has,
+		// through the record its mock promotes, which the module reaches through that promotion alone.
+		var fixtures = Self.backLinkedLayers(layerCount: 2, lastLayerReceivesHub: true)
+		fixtures.append(Self.declaration("@Instantiable", named: "Hub", properties: ["@Instantiated let layer: Layer0x1"]))
+		fixtures.append(Self.declaration("@Instantiable(generateMock: true)", named: "Screen", properties: ["@Instantiated let entry: Layer0x1", "@Received let hub: Hub"]))
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["Layer1x0.swift"]):4:5: error: Dependency cycle: `Hub` -> `Layer0x1` -> `Layer1x0` -> `Hub`. `Layer1x0` receives `hub: Hub`, which is still being built when `Layer1x0` is built. Remove this @Received property, or receive it with `onlyIfAvailable: true` and an optional type so that it is not required.
+				\(fixtures["Hub.swift"]):1:1: note: `Hub` is part of the cycle
+				\(fixtures["Layer0x1.swift"]):1:1: note: `Layer0x1` is part of the cycle
+				\(fixtures["Layer1x0.swift"]):1:1: note: `Layer1x0` is part of the cycle
+				"""
+			},
+		) { [fixtures] in
+			try await executeSafeDIToolTest(
+				swiftFileContent: fixtures,
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	mutating func mock_walksNoRecordOfBackLinkedLayers_whenMockedRootReachesThemAndNoErrorCanArise() async throws {
+		let steps: [GenerationWork.Step] = [.promotingMockRoot, .walkingMockRootCycleSubtrees, .findingMockRootCycleErrorSites]
+		let fourLayers = try await work(of: Self.backLinkedLayers(layerCount: 4, topAttribute: "@Instantiable(isRoot: true, generateMock: true)"), steps: steps)
+		let fiveLayers = try await work(of: Self.backLinkedLayers(layerCount: 5, topAttribute: "@Instantiable(isRoot: true, generateMock: true)"), steps: steps)
+		// `Layer0x0`'s mock builds every layer, and no record the walk can reach is on a cycle of constant instantiations or
+		// receives a value still being built, so the cycle check walks nothing, and the search counts each layer's records
+		// and edges once. Walking every path through the layers, the step counted 255 at four layers and 1,329 at five.
+		#expect(fourLayers == [
+			.promotingMockRoot: 12,
+			.walkingMockRootCycleSubtrees: 0,
+			.findingMockRootCycleErrorSites: 23,
+		])
+		#expect(fiveLayers == [
+			.promotingMockRoot: 14,
+			.walkingMockRootCycleSubtrees: 0,
+			.findingMockRootCycleErrorSites: 31,
+		])
+	}
+
+	@Test
+	mutating func mock_reportsCycleAfterBackLinkedLayers_whenOnlyPromotedDependencyDeclaredAfterThemClosesIt() async {
+		// `Root`'s mock promotes `layer0`, whose layers link back up through builders, then `tail`, whose `Tail` and
+		// `TailPeer` build each other: the walk meets the cycle only after the layers, which reach no record at which it can
+		// find an error, so it skips them.
+		var fixtures = Self.backLinkedLayers(layerCount: 5)
+		fixtures.append(Self.declaration("@Instantiable", named: "Tail", properties: ["@Instantiated let peer: TailPeer"]))
+		fixtures.append(Self.declaration("@Instantiable", named: "TailPeer", properties: ["@Instantiated let peer: Tail"]))
+		fixtures.append(Self.declaration("@Instantiable(generateMock: true)", named: "Root", properties: ["@Received let layer0: Layer0x0", "@Received let tail: Tail"]))
+		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["Tail.swift"]):4:5: error: Dependency cycle: `TailPeer` -> `Tail` -> `TailPeer`. SafeDI accepts a dependency cycle when one of the dependencies that instantiate along it is an @Instantiated instantiator, such as an `Instantiator` or `ErasedInstantiator`, which builds its type each time it is called. Change one of `peer: TailPeer`, `peer: Tail` to an instantiator.
+				\(fixtures["TailPeer.swift"]):1:1: note: `TailPeer` is part of the cycle
+				\(fixtures["Tail.swift"]):1:1: note: `Tail` is part of the cycle
+				"""
+			},
+		) { [fixtures] in
+			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await executeSafeDIToolTest(
+					swiftFileContent: fixtures,
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+				)
+			}
+		}
+		continuation.finish()
+		var promotingMockRoot = 0
+		for await work in stream where work.step == .promotingMockRoot {
+			promotingMockRoot += work.elementCount
+		}
+		// The promotion's walks of `Root`'s tree, with the layers skipped where the cycle check meets them. Walking every path
+		// through the layers before it reached `tail`, the step counted 1,336.
+		#expect(promotingMockRoot == 21)
+	}
+
+	@Test
+	mutating func mock_reportsConstantCycle_whenPromotedTypeInstantiatesItself() async {
+		// `Screen`'s mock promotes `loop`, whose `Loop` builds another `Loop` by value: a cycle of one record, which only
+		// the mock's tree builds.
+		let fixtures = [
+			Self.declaration("@Instantiable", named: "Loop", properties: ["@Instantiated let inner: Loop"]),
+			Self.declaration("@Instantiable(generateMock: true)", named: "Screen", properties: ["@Received let loop: Loop"]),
+		]
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["Loop.swift"]):4:5: error: Dependency cycle: `Loop` -> `Loop`. SafeDI accepts a dependency cycle when one of the dependencies that instantiate along it is an @Instantiated instantiator, such as an `Instantiator` or `ErasedInstantiator`, which builds its type each time it is called. Change `inner: Loop` to an instantiator.
+				\(fixtures["Loop.swift"]):1:1: note: `Loop` is part of the cycle
+				"""
+			},
+		) { [fixtures] in
+			try await executeSafeDIToolTest(
+				swiftFileContent: fixtures,
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	mutating func mock_reportsReceivedCycle_whenNearestDeclarationOfLabelHasAnotherTypeAndFartherOneProvidesIt() async {
+		// `Screen`'s mock promotes `p: Target`, which builds `Middle`, which forwards `p: Target`, which builds `Inner`, which
+		// forwards `p: Other`, which builds `Receiver`, which receives `p: Target`.
+		let fixtures = [
+			Self.declaration("@Instantiable", named: "Other", properties: []),
+			Self.declaration("@Instantiable", named: "Target", properties: ["@Instantiated let middleBuilder: Instantiator<Middle>"]),
+			Self.declaration("@Instantiable", named: "Middle", properties: ["@Forwarded let p: Target", "@Instantiated let innerBuilder: Instantiator<Inner>"]),
+			Self.declaration("@Instantiable", named: "Inner", properties: ["@Forwarded let p: Other", "@Instantiated let receiver: Receiver"]),
+			Self.declaration("@Instantiable", named: "Receiver", properties: ["@Received let p: Target"]),
+			Self.declaration("@Instantiable(generateMock: true)", named: "Screen", properties: ["@Received let p: Target"]),
+		]
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["Receiver.swift"]):4:5: error: Dependency cycle: `Target` -> `Instantiator<Middle>` -> `Instantiator<Inner>` -> `Receiver` -> `Target`. `Receiver` receives `p: Target`, which is still being built when `Receiver` is built. Remove this @Received property, or receive it with `onlyIfAvailable: true` and an optional type so that it is not required.
+				\(fixtures["Target.swift"]):1:1: note: `Target` is part of the cycle
+				\(fixtures["Middle.swift"]):1:1: note: `Middle` is part of the cycle
+				\(fixtures["Inner.swift"]):1:1: note: `Inner` is part of the cycle
+				\(fixtures["Receiver.swift"]):1:1: note: `Receiver` is part of the cycle
+				"""
+			},
+		) { [fixtures] in
+			try await executeSafeDIToolTest(
+				swiftFileContent: fixtures,
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	// MARK: Private
+
+	private var filesToDelete: [URL]
+
+	/// The order `Screen` declares its hubs in: a permutation of twenty, whose first is not the first by name.
+	private static let hubOrder = (0..<20).map { ($0 * 7 + 13) % 20 }
+	private static let ringSize = 5
+	/// The screens of a layer.
+	private static let layerWidth = 5
+
+	/// The work of `steps`, by default the two steps the cycle check counts in, generating `fixtures`.
+	private mutating func work(of fixtures: [String], steps: [GenerationWork.Step] = [.promotingMockRoot, .foldingMockRootCycleErrorReach]) async throws -> [GenerationWork.Step: Int] {
+		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			_ = try await executeSafeDIToolTest(swiftFileContent: fixtures, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+		}
+		continuation.finish()
+		var work = [GenerationWork.Step: Int]()
+		for step in steps {
+			work[step] = 0
+		}
+		for await counted in stream where work[counted.step] != nil {
+			work[counted.step, default: 0] += counted.elementCount
+		}
+		return work
+	}
+
+	/// `layerCount` layers of `layerWidth` screens that each generate a mock: each screen opens the next two of its layer
+	/// and its twin in the next layer through instantiators, receives `service`, and declares `context` or receives it,
+	/// required or only if available, by its position. A root declares `service` and `context` and opens the first screen.
+	private static func linkedLayers(layerCount: Int) -> [String] {
+		var fixtures = [String]()
+		for layer in 0..<layerCount {
+			for screen in 0..<layerWidth {
+				var properties = ["@Received let service: Service"]
+				switch screen % 3 {
+				case 0: properties.append("@Instantiated let context: Context")
+				case 1: properties.append("@Received let context: Context")
+				default: properties.append("@Received(onlyIfAvailable: true) let context: Context?")
+				}
+				for offset in 1...2 {
+					let target = (screen + offset) % layerWidth
+					properties.append("@Instantiated let screen\(layer)x\(target)Builder: Instantiator<Screen\(layer)x\(target)>")
+				}
+				if layer + 1 < layerCount {
+					properties.append("@Instantiated let screen\(layer + 1)x\(screen)Builder: Instantiator<Screen\(layer + 1)x\(screen)>")
+				}
+				fixtures.append(declaration("@Instantiable(generateMock: true)", named: "Screen\(layer)x\(screen)", properties: properties))
+			}
+		}
+		fixtures.append(declaration("@Instantiable(isRoot: true)", named: "Root", properties: [
+			"@Instantiated let service: Service",
+			"@Instantiated let context: Context",
+			"@Instantiated let screen0x0Builder: Instantiator<Screen0x0>",
+		]))
+		fixtures.append(declaration("@Instantiable", named: "Service", properties: []))
+		fixtures.append(declaration("@Instantiable", named: "Context", properties: []))
+		return fixtures
+	}
+
+	/// `layerCount` layers of two types, as an app's navigation links screens: each type of a layer but the last builds
+	/// both types of the next layer, `next0` and `next1`, and each type of a layer but the first holds a builder of the
+	/// first type of the layer above, `upBuilder`; each type of the last layer receives `hub` where
+	/// `lastLayerReceivesHub`; `Layer0x0` is declared with `topAttribute`. The builders make the layers one cycle of records,
+	/// which `Layer0x1` builds and is not on.
+	private static func backLinkedLayers(layerCount: Int, lastLayerReceivesHub: Bool = false, topAttribute: String = "@Instantiable") -> [String] {
+		var fixtures = [String]()
+		for layer in 0..<layerCount {
+			var properties = [String]()
+			if layer + 1 < layerCount {
+				properties.append("@Instantiated let next0: Layer\(layer + 1)x0")
+				properties.append("@Instantiated let next1: Layer\(layer + 1)x1")
+			} else if lastLayerReceivesHub {
+				properties.append("@Received let hub: Hub")
+			}
+			if layer > 0 {
+				properties.append("@Instantiated let upBuilder: Instantiator<Layer\(layer - 1)x0>")
+			}
+			for index in 0..<2 {
+				fixtures.append(declaration(layer == 0 && index == 0 ? topAttribute : "@Instantiable", named: "Layer\(layer)x\(index)", properties: properties))
+			}
+		}
+		return fixtures
+	}
+
+	/// A final class named `name` with `attribute`, whose initializer takes each of `properties` (`@Attribute let label: Type`).
+	private static func declaration(_ attribute: String, named name: String, properties: [String]) -> String {
+		let parameters = properties.map { $0.components(separatedBy: "let ").last ?? $0 }
+		let assignments = parameters.map { "self.\($0.components(separatedBy: ":")[0]) = \($0.components(separatedBy: ":")[0])" }
+		return """
+		\(attribute)
+		public final class \(name): Instantiable {
+		    public init(\(parameters.joined(separator: ", "))) {\(assignments.isEmpty ? "" : " " + assignments.joined(separator: "; ") + " ")}
+		\(properties.map { "    \($0)" }.joined(separator: "\n"))
+		}
+		"""
+	}
+}

@@ -449,6 +449,94 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRootFromThePerTypePlan_whenALoopOfBuildersMakesItsMembersAgainInAWorldBuiltTwoWays() async throws {
+		// `T2` is built as `anyT2Builder` and as `t2Builder`, so its cycle members are built two ways, and `Root`'s builders of
+		// `T2` and `T0` form loops whose members each make again inside their functions. The per-type plan lays the loops out
+		// as a mock's layout does, one function per variant, and no function takes a label a loop makes again.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(isRoot: true)
+					public final class Root: Instantiable {
+					    public init(anyT2Builder: SendableErasedInstantiator<(), AnyT2>, t2Builder: SendableInstantiator<T2>, t0Builder: Instantiator<T0>) {
+					        self.anyT2Builder = anyT2Builder
+					        self.t2Builder = t2Builder
+					        self.t0Builder = t0Builder
+					    }
+					    @Instantiated(fulfilledByType: "T2", erasedToConcreteExistential: true) let anyT2Builder: SendableErasedInstantiator<(), AnyT2>
+					    @Instantiated let t2Builder: SendableInstantiator<T2>
+					    @Instantiated let t0Builder: Instantiator<T0>
+					}
+					@Instantiable
+					public final class T0: Instantiable, @unchecked Sendable {
+					    public init(t2Builder: Instantiator<T2>, t0BuilderAlias: Instantiator<T0>, anyT2Builder: SendableErasedInstantiator<(), AnyT2>) {
+					        self.t2Builder = t2Builder
+					        self.t0BuilderAlias = t0BuilderAlias
+					        self.anyT2Builder = anyT2Builder
+					    }
+					    @Instantiated let t2Builder: Instantiator<T2>
+					    @Received(fulfilledByDependencyNamed: "t0Builder", ofType: Instantiator<T0>.self) let t0BuilderAlias: Instantiator<T0>
+					    @Received let anyT2Builder: SendableErasedInstantiator<(), AnyT2>
+					}
+					@Instantiable
+					public final class T2: Instantiable, @unchecked Sendable {
+					    public init(anyT2Builder: SendableErasedInstantiator<(), AnyT2>, t2Builder: SendableInstantiator<T2>) {
+					        self.anyT2Builder = anyT2Builder
+					        self.t2Builder = t2Builder
+					    }
+					    @Instantiated(fulfilledByType: "T2", erasedToConcreteExistential: true) let anyT2Builder: SendableErasedInstantiator<(), AnyT2>
+					    @Instantiated let t2Builder: SendableInstantiator<T2>
+					}
+					public final class AnyT2: Sendable {
+					    public init(_ value: T2) { self.value = value }
+					    public let value: T2
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        @Sendable nonisolated func __safeDI_anyT2Builder() -> T2 {
+			            let anyT2Builder = SendableErasedInstantiator<(), AnyT2> {
+			                AnyT2(__safeDI_anyT2Builder())
+			            }
+			            let t2Builder = SendableInstantiator<T2>(__safeDI_anyT2Builder)
+			            return T2(anyT2Builder: anyT2Builder, t2Builder: t2Builder)
+			        }
+			        let anyT2Builder = SendableErasedInstantiator<(), AnyT2> {
+			            AnyT2(__safeDI_anyT2Builder())
+			        }
+			        let t2Builder = SendableInstantiator<T2>(__safeDI_anyT2Builder)
+			        func __safeDI_t0Builder() -> T0 {
+			            let t0Builder = Instantiator<T0>(__safeDI_t0Builder)
+			            let t2Builder = Instantiator<T2>(__safeDI_t2Builder)
+			            let t0BuilderAlias: Instantiator<T0> = t0Builder // Declared as T0.t0BuilderAlias
+			            return T0(t2Builder: t2Builder, t0BuilderAlias: t0BuilderAlias, anyT2Builder: anyT2Builder)
+			        }
+			        func __safeDI_t2Builder() -> T2 {
+			            let anyT2Builder = SendableErasedInstantiator<(), AnyT2> {
+			                AnyT2(__safeDI_anyT2Builder())
+			            }
+			            let t2Builder = SendableInstantiator<T2>(__safeDI_anyT2Builder)
+			            return T2(anyT2Builder: anyT2Builder, t2Builder: t2Builder)
+			        }
+			        let t0Builder = Instantiator<T0>(__safeDI_t0Builder)
+			        self.init(anyT2Builder: anyT2Builder, t2Builder: t2Builder, t0Builder: t0Builder)
+			    }
+			}
+			""",
+		])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutRootAsTheTreeDoes_whenTheFactsAnswerTheParametersOfTheFunctionACycleClosesOn() async throws {
 		// `Step`, between `Screen`'s place and the call that closes the cycle on it, declares `session`, which `Screen` receives,
 		// so `Screen`'s function takes it, as the facts answer.
@@ -562,6 +650,102 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			""",
 		])
 		#expect(reports.map(\.refusal) == ["cycleHoldsLoopRebinding"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutLoopMembersReceivedFunctionNamedApart_whenSiblingsBuilderFunctionHasItsName() async throws {
+		// `Root`'s body declares `__safeDI_screenBuilder_received` for its own `screenBuilder_received`, so the function every
+		// wrapper of `screenBuilder` hands is named apart in that body, as the tree names it.
+		let (_, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					seamFixtureType(named: "Session", isFinalClass: true, declarations: []),
+					seamFixtureType(named: "Other", isFinalClass: true, declarations: []),
+					seamFixtureType(named: "Screen", isFinalClass: true, declarations: ["@Received let session: Session", "@Instantiated let stepBuilder: Instantiator<Step>", "@Instantiated let detail: Detail"]),
+					seamFixtureType(named: "Detail", isFinalClass: true, declarations: ["@Received let screenBuilder: Instantiator<Screen>"]),
+					seamFixtureType(named: "Step", isFinalClass: true, declarations: ["@Instantiated let session: Session", "@Instantiated let screenBuilder: Instantiator<Screen>"]),
+					seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let session: Session", "@Instantiated let screenBuilder: Instantiator<Screen>", "@Instantiated let screenBuilder_received: Instantiator<Other>"]),
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(reports.flatMap(\.differences) == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutLoopMembersReceivedFunctionNamedApart_whenCallBeneathClosesCycleOnEnclosingFunctionOfItsName() async throws {
+		// `Tail`, beneath `Flow`'s body, closes a cycle on `__safeDI_screenBuilder_received`, the function that encloses the
+		// body, so the function every wrapper of `screenBuilder` hands is named apart in that body, as the tree names it.
+		let (_, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					seamFixtureType(named: "Session", isFinalClass: true, declarations: []),
+					seamFixtureType(named: "Screen", isFinalClass: true, declarations: ["@Received let session: Session", "@Instantiated let stepBuilder: Instantiator<Step>", "@Instantiated let detail: Detail"]),
+					seamFixtureType(named: "Detail", isFinalClass: true, declarations: ["@Received let screenBuilder: Instantiator<Screen>"]),
+					seamFixtureType(named: "Step", isFinalClass: true, declarations: ["@Instantiated let session: Session", "@Instantiated let screenBuilder: Instantiator<Screen>"]),
+					seamFixtureType(named: "Tail", isFinalClass: true, declarations: ["@Instantiated let screenBuilder_received: Instantiator<Flow>"]),
+					seamFixtureType(named: "Flow", isFinalClass: true, declarations: ["@Instantiated let session: Session", "@Instantiated let screenBuilder: Instantiator<Screen>", "@Instantiated let tail: Tail"]),
+					seamFixtureType(named: "Shell", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let screenBuilder_received: Instantiator<Flow>"]),
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(reports.flatMap(\.differences) == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutLoopMembersReceivedFunctionUnderItsName_whenAliasInLoopMemberHasLabelOfIt() async throws {
+		// `Screen`'s alias `screenBuilder_received` declares no builder function, so the function every wrapper of
+		// `screenBuilder` hands keeps its name in `Root`'s body, as the tree names it.
+		let (_, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					seamFixtureType(named: "Session", isFinalClass: true, declarations: []),
+					seamFixtureType(named: "Screen", isFinalClass: true, declarations: ["@Received let session: Session", "@Received(fulfilledByDependencyNamed: \"session\", ofType: Session.self) let screenBuilder_received: Session", "@Instantiated let stepBuilder: Instantiator<Step>", "@Instantiated let detail: Detail"]),
+					seamFixtureType(named: "Detail", isFinalClass: true, declarations: ["@Received let screenBuilder: Instantiator<Screen>"]),
+					seamFixtureType(named: "Step", isFinalClass: true, declarations: ["@Instantiated let session: Session", "@Instantiated let screenBuilder: Instantiator<Screen>"]),
+					seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let session: Session", "@Instantiated let screenBuilder: Instantiator<Screen>"]),
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(reports.flatMap(\.differences) == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutLoopMembersReceivedFunctionNamedApart_whenBodyClosesCycleOnItsEnclosingFunctionOfItsName() async throws {
+		// `Flow`'s body itself closes a cycle on `__safeDI_screenBuilder_received`, the function that encloses it, so the
+		// function every wrapper of `screenBuilder` hands is named apart in that body, as the tree names it.
+		let (_, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					seamFixtureType(named: "Session", isFinalClass: true, declarations: []),
+					seamFixtureType(named: "Screen", isFinalClass: true, declarations: ["@Received let session: Session", "@Instantiated let stepBuilder: Instantiator<Step>", "@Instantiated let detail: Detail"]),
+					seamFixtureType(named: "Detail", isFinalClass: true, declarations: ["@Received let screenBuilder: Instantiator<Screen>"]),
+					seamFixtureType(named: "Step", isFinalClass: true, declarations: ["@Instantiated let session: Session", "@Instantiated let screenBuilder: Instantiator<Screen>"]),
+					seamFixtureType(named: "Flow", isFinalClass: true, declarations: ["@Instantiated let session: Session", "@Instantiated let screenBuilder: Instantiator<Screen>", "@Instantiated let screenBuilder_received: Instantiator<Flow>"]),
+					seamFixtureType(named: "Shell", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let screenBuilder_received: Instantiator<Flow>"]),
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(reports.flatMap(\.differences) == [])
 	}
 
 	@Test

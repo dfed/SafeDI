@@ -43,7 +43,8 @@ extension TypeFactsGraph {
 	static func receiveColumns(
 		of walk: TypeFactsWalk,
 		forMockGeneration: Bool,
-		seeds: [Seed]?,
+		seeds _: [Seed]?,
+		mockRootPins: TypeFactsMockRootPins?,
 		nodeProperties: [Int32],
 		builtTypes: [Int32],
 		ids: inout TypeFactsWorldIDs,
@@ -245,27 +246,32 @@ extension TypeFactsGraph {
 			fillRows = nil
 		} else {
 			var fillStructBindingsByEdge = [Int32: ScopeGenerator.FillStructBindings]()
+			// A public mock's call's bindings are its record's, by the generator's IDs, which the world looks up by class: the
+			// record's properties are every world's that reaches the call, so a lookup by value would hash each again in each.
+			var fillStructBindingIDsByEdge = [Int32: ScopeRecord.FillStructBindingIDs]()
 			let propertyValues = ids.propertyValues
 			for fillsOfCall in fillsOfCalls {
-				let (bindingsByEdge, memoByLabelByEdge) = fillsOfCall.structBindings(
-					receivedByFillTarget: { edge in
+				if fillsOfCall.isPublicMockCall {
+					fillStructBindingIDsByEdge.merge(fillsOfCall.publicMockCallBindingIDsByEdge()) { bindingIDs, _ in bindingIDs }
+				} else {
+					let (bindingsByEdge, memoByLabelByEdge) = fillsOfCall.structBindings(receivedByFillTarget: { edge in
 						Set(received.columns(inRow: Int(graph.edgeTargets[Int(edge)])).map { propertyValues[Int($0)] })
-					},
-					publicMockCallFillStructBindings: recordFacts(of: fillsOfCall.scope).publicMockCallFillStructBindings,
-				)
-				fillStructBindingsByEdge.merge(bindingsByEdge) { bindings, _ in bindings }
-				handedMemoByLabelByEdge.merge(memoByLabelByEdge) { memoByLabel, _ in memoByLabel }
+					})
+					fillStructBindingsByEdge.merge(bindingsByEdge) { bindings, _ in bindings }
+					handedMemoByLabelByEdge.merge(memoByLabelByEdge) { memoByLabel, _ in memoByLabel }
+				}
 			}
-			// A property no node reads or declares has no ID, and hides nothing.
-			func rows(_ selected: (ScopeGenerator.FillStructBindings) -> Set<Property>) -> BitRows {
+			// Each fill edge's world IDs of what its fill binds, and of that what hides the fill's reads from the caller.
+			let (boundIDsByEdge, hiddenFromCallerIDsByEdge) = fillStructBindingWorldIDs(byValue: fillStructBindingsByEdge, byGeneratorID: fillStructBindingIDsByEdge, ids: &ids)
+			func rows(_ idsByEdge: [Int32: [Int32]]) -> BitRows {
 				BitRows(rowCount: graph.edgeCount, space: propertySpace) { edge, insert in
-					for case let id? in (fillStructBindingsByEdge[Int32(edge)].map(selected) ?? []).map({ ids.existingID(of: $0) }) {
+					for id in idsByEdge[Int32(edge)] ?? [] {
 						insert(id)
 						propertiesByUnwrapped[id]?.forEach(insert)
 					}
 				}
 			}
-			let hiddenFromCaller = rows(\.hiddenFromCaller)
+			let hiddenFromCaller = rows(hiddenFromCallerIDsByEdge)
 			requiredIncludingFillsRows = ReadsFromAbove(
 				graph: graph,
 				own: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in ownRequired[node].forEach(insert) },
@@ -281,7 +287,7 @@ extension TypeFactsGraph {
 				},
 				hiddenAtEdge: hiddenFromCaller,
 			).rows
-			fillRows = (rows(\.bound), hiddenFromCaller, onlyIfAvailableIncludingFillsRows)
+			fillRows = (rows(boundIDsByEdge), hiddenFromCaller, onlyIfAvailableIncludingFillsRows)
 		}
 		let onlyIfAvailableUnwrapped = BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in
 			let requiredUnwrapped = Set(requiredRows.columns(inRow: node).map { propertyFactsOfNodes.unwrapped[Int($0)] })
@@ -407,9 +413,10 @@ extension TypeFactsGraph {
 		// A mock root's world, whose root is its first node, with the mock root's pins applied at the root's level: to what
 		// the root's level receives, and to what orders its children, which adds what its calls' fills require.
 		func applyingRootLevelPins(to receives: TypeFactsReceives) -> TypeFactsReceives? {
-			guard forMockGeneration, seeds == nil else { return nil }
+			guard let mockRootPins else { return nil }
 			return TypeFactsGraph.rootLevelReceives(
 				of: graph,
+				pins: mockRootPins,
 				edgeIsFill: edgeIsFill,
 				receives: receives,
 				onlyIfAvailable: onlyIfAvailableRows,
@@ -417,7 +424,6 @@ extension TypeFactsGraph {
 				ownOnlyIfAvailableReceives: ownOnlyIfAvailableReceives,
 				properties: ids.propertyValues,
 				unwrapped: propertyFactsOfNodes.unwrapped,
-				requiredSetsBeneath: { frontiers[$0]?.requiredSetsBeneath ?? [] },
 				hiddenExactly: { node, insert in
 					provided(by: node, insert)
 					providesAFormRead(by: node, insert)
@@ -428,5 +434,53 @@ extension TypeFactsGraph {
 		let rootLevelReceives = applyingRootLevelPins(to: receives)
 		let rootLevelSiblingOrderReceives = fillCallerRequired.allSatisfy(\.isEmpty) ? rootLevelReceives : applyingRootLevelPins(to: siblingOrderReceives)
 		return ReceiveColumns(ownOnlyIfAvailable: ownOnlyIfAvailable, ownEscapingTypeColumn: ownEscapingTypeColumn, ownEscapingTypeOffsets: ownEscapingTypeOffsets, frontierTypesBeneath: frontierTypesBeneath, childProperties: childProperties, comparesForms: comparesForms, propertyFactsOfNodes: propertyFactsOfNodes, onlyIfAvailableRows: onlyIfAvailableRows, onlyIfAvailableUnwrappedIncludingRequired: onlyIfAvailableUnwrappedIncludingRequired, handedMemoByLabelByEdge: handedMemoByLabelByEdge, aliasHiddenColumnCount: aliasHiddenColumnCount, receives: receives, siblingOrderReceives: siblingOrderReceives, rootLevelReceives: rootLevelReceives, rootLevelSiblingOrderReceives: rootLevelSiblingOrderReceives)
+	}
+
+	/// Each fill edge's world IDs of what its fill binds, and of that what hides the fill's reads from the caller
+	/// (`ScopeGenerator.FillStructBindings`): a seam call's fill's by value, a public mock call's by the generator's ID,
+	/// which the world looks up by class, so that no world hashes the record's properties, which every world that reaches
+	/// the call shares, again. A property no node reads or declares has no ID, and hides nothing. Each edge's IDs are
+	/// gathered here, in edge order, before the rows are built, which then read only these.
+	private static func fillStructBindingWorldIDs(
+		byValue bindingsByEdge: [Int32: ScopeGenerator.FillStructBindings],
+		byGeneratorID bindingIDsByEdge: [Int32: ScopeRecord.FillStructBindingIDs],
+		ids: inout TypeFactsWorldIDs,
+	) -> (bound: [Int32: [Int32]], hiddenFromCaller: [Int32: [Int32]]) {
+		var boundIDsByEdge = [Int32: [Int32]]()
+		var hiddenFromCallerIDsByEdge = [Int32: [Int32]]()
+		for (edge, bindings) in bindingsByEdge.sorted(by: { $0.key < $1.key }) {
+			var boundIDs = [Int32]()
+			for property in bindings.bound {
+				if let id = ids.existingID(of: property) {
+					boundIDs.append(id)
+				}
+			}
+			var hiddenFromCallerIDs = [Int32]()
+			for property in bindings.hiddenFromCaller {
+				if let id = ids.existingID(of: property) {
+					hiddenFromCallerIDs.append(id)
+				}
+			}
+			boundIDsByEdge[edge] = boundIDs
+			hiddenFromCallerIDsByEdge[edge] = hiddenFromCallerIDs
+		}
+		// A public mock's call's edges, no seam call's: each edge is one call's.
+		for (edge, bindingIDs) in bindingIDsByEdge.sorted(by: { $0.key < $1.key }) {
+			var boundIDs = [Int32]()
+			for property in bindingIDs.bound {
+				if let id = ids.existingID(of: property) {
+					boundIDs.append(id)
+				}
+			}
+			var hiddenFromCallerIDs = [Int32]()
+			for property in bindingIDs.hiddenFromCaller {
+				if let id = ids.existingID(of: property) {
+					hiddenFromCallerIDs.append(id)
+				}
+			}
+			boundIDsByEdge[edge] = boundIDs
+			hiddenFromCallerIDsByEdge[edge] = hiddenFromCallerIDs
+		}
+		return (boundIDsByEdge, hiddenFromCallerIDsByEdge)
 	}
 }

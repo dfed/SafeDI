@@ -122,6 +122,13 @@ final class ScopeRecord: Sendable {
 	/// Found once, when the record of a call that passes a fill is made: the facts' fill rows, the tree's fills and the records' fills each read it, and
 	/// reading it over every route to a case costs a walk of the called seam's place graph.
 	let caseFieldsByCaseKey: [String: ScopeGenerator.CaseFields]
+	/// For a call of another module's public mock, what each of its fills binds from its site's scope struct
+	/// (`ScopeGenerator.structBindings(ofFillOf:passedByPublicMockCall:labelsSomeInnerRouteLacks:)`), in the order of the
+	/// call's fill arguments, which is the order of its fill edges, and empty for any other scope. A public mock's caller
+	/// hands its fills no memo and reads no case's caller reads, so what a fill binds reads the call's record alone: made
+	/// once, when the record is made, by the generator's ID of each property, so that every world that reaches the call
+	/// looks each up by its class (`TypeFactsWorldIDs.existingID(of:)`), where each world hashed every property again.
+	let publicMockCallFillStructBindingIDs: [FillStructBindingIDs]
 	/// See `Scope.fillReceivedProperties`.
 	let fillReceivedProperties: [SeamSignature.Hole.Site: Set<Property>]
 	/// See `Scope.fillLabelsReadOnlyIfAvailable`.
@@ -146,6 +153,15 @@ final class ScopeRecord: Sendable {
 	let holdsSendableWrapper: Bool
 	/// See `Scope.createdBindings`.
 	private let createdBindings: [Property: Property]
+
+	/// What one fill of a call of another module's public mock binds (`ScopeGenerator.FillStructBindings`), each property
+	/// by the generator's ID, in property order.
+	struct FillStructBindingIDs: Sendable {
+		/// See `ScopeGenerator.FillStructBindings.bound`.
+		let bound: [PropertyID]
+		/// See `ScopeGenerator.FillStructBindings.hiddenFromCaller`.
+		let hiddenFromCaller: [PropertyID]
+	}
 
 	/// See `Scope.calledBuilders`.
 	var calledBuilders: CalledBuilders? {
@@ -184,6 +200,7 @@ final class ScopeRecord: Sendable {
 		holeArguments = []
 		labelsSomeInnerRouteLacksBySite = [:]
 		caseFieldsByCaseKey = [:]
+		publicMockCallFillStructBindingIDs = []
 		fillReceivedProperties = [:]
 		fillLabelsReadOnlyIfAvailable = [:]
 		var generatedProperties = Set<Property>()
@@ -236,7 +253,7 @@ final class ScopeRecord: Sendable {
 			|| propertiesToGenerate.contains(where: \.property.propertyType.isSendable)
 	}
 
-	fileprivate init(freezing scope: Scope, concreteTypeID: TypeID, propertiesToGenerate: [PropertyToGenerate], instantiatedTypeIDs: [TypeID], holeArguments: [HoleArgument]) {
+	fileprivate init(freezing scope: Scope, concreteTypeID: TypeID, propertiesToGenerate: [PropertyToGenerate], instantiatedTypeIDs: [TypeID], holeArguments: [HoleArgument], interning intern: (Property) -> PropertyID) {
 		instantiable = scope.instantiable
 		self.concreteTypeID = concreteTypeID
 		builtInlineSeamComment = scope.builtInlineSeamComment
@@ -271,6 +288,18 @@ final class ScopeRecord: Sendable {
 		caseFieldsByCaseKey = placesByCaseKey.mapValues { places in
 			CalledBuilders.caseFields(of: places, calledBuilders: calledBuilders, in: placesQuery, labelsSomeInnerRouteLacksBySite: labelsSomeInnerRouteLacksBySite)
 		}
+		var publicMockCallFillStructBindingIDs = [FillStructBindingIDs]()
+		if scope.publicMockCall != nil {
+			for hole in filledPlaces {
+				let bindings = ScopeGenerator.structBindings(ofFillOf: hole, passedByPublicMockCall: true, labelsSomeInnerRouteLacks: labelsSomeInnerRouteLacksBySite[hole.site, default: []])
+				// Sorted, so that a property the generator's space did not hold takes the same ID on every run.
+				publicMockCallFillStructBindingIDs.append(FillStructBindingIDs(
+					bound: bindings.bound.sorted().map(intern),
+					hiddenFromCaller: bindings.hiddenFromCaller.sorted().map(intern),
+				))
+			}
+		}
+		self.publicMockCallFillStructBindingIDs = publicMockCallFillStructBindingIDs
 		fillReceivedProperties = scope.fillReceivedProperties
 		fillLabelsReadOnlyIfAvailable = scope.fillLabelsReadOnlyIfAvailable
 		propertiesToDeclare = scope.propertiesToDeclare
@@ -372,19 +401,36 @@ struct ScopeTable: Sendable {
 	/// The records of the map a table was frozen from, and that map's keys, each with the position of its scope: shared,
 	/// never copied, by every table made from it (a signature pass's, a root's), each of which holds only what it adds.
 	fileprivate final class Storage: Sendable {
-		init(records: [ScopeRecord], idByKey: [TypeDescription: ScopeID]) {
+		init(records: [ScopeRecord], idByKey: [TypeDescription: ScopeID], moduleDeclarations: FrozenModuleDeclarations = FrozenModuleDeclarations()) {
 			self.records = records
 			self.idByKey = idByKey
+			self.moduleDeclarations = moduleDeclarations
 		}
 
 		/// The records, in `ScopeID` order.
 		let records: [ScopeRecord]
 		/// For lookup only: never iterated, but by the tests' projection.
 		let idByKey: [TypeDescription: ScopeID]
+		/// The module declaration IDs of what `records` declare, given at the freeze.
+		let moduleDeclarations: FrozenModuleDeclarations
 	}
 
 	fileprivate var storage: Storage {
 		box.contents.storage
+	}
+
+	/// The module declaration IDs the records of the map this table was frozen from declare, given at that map's freeze:
+	/// shared, as `storage` is, by every table made from it.
+	var moduleDeclarations: FrozenModuleDeclarations {
+		storage.moduleDeclarations
+	}
+
+	/// The position of the record at `id` among the records of the map this table was frozen from, or -1 for a record that
+	/// is not one of them: one a signature pass puts in place of the base's, or one given a position after them.
+	func baseRecordIndex(of id: ScopeID) -> Int32 {
+		let index = Int(id.index)
+		guard index < storage.records.count, overlaidRecords.isEmpty || overlaidRecords[index] == nil else { return -1 }
+		return id.index
 	}
 
 	/// The records a table holds beyond `storage`, by position: those a signature pass puts in place of the base's
@@ -472,8 +518,10 @@ struct FrozenScopeMap {
 		freezePendingScopes()
 		// Every table made from this one shares what it holds now.
 		let interner = internerSpace.snapshot()
+		let records = (0..<table.count).compactMap { table.overlaidRecords[$0] }
+		let moduleDeclarations = FrozenModuleDeclarations(numbering: records, interningIn: internerSpace)
 		table = table.changing { contents in
-			contents.storage = ScopeTable.Storage(records: (0..<contents.count).compactMap { contents.overlaidRecords[$0] }, idByKey: idByKey)
+			contents.storage = ScopeTable.Storage(records: records, idByKey: idByKey, moduleDeclarations: moduleDeclarations)
 			contents.overlaidRecords = [:]
 			contents.interner = interner
 		}
@@ -631,6 +679,18 @@ struct FrozenScopeMap {
 		return frozenScopeMap
 	}
 
+	/// The record of each of `scopes`, a signature pass's seam roots, which are in no map, frozen together against the table
+	/// once for the pass, in the order given, and the table their children are found in: this one, with a record appended for
+	/// each root and each scope a root refers to that the map did not hold. What the roots' records respell is interned with
+	/// them, as `freezing(rootScope:)` interns a root's.
+	func freezing(seamRoots scopes: [Scope]) -> (table: ScopeTable, records: [ScopeRecord]) {
+		var frozenScopeMap = self
+		let ids = scopes.map { frozenScopeMap.id(of: $0) }
+		internerSpace.interning(countingMissesIn: .internedAtFreeze) { frozenScopeMap.freezePendingScopes() }
+		frozenScopeMap.publishInterner()
+		return (frozenScopeMap.table, ids.map { frozenScopeMap.table[$0] })
+	}
+
 	/// The record of `scope` – a mock root's or a seam's root, which is in no map, or a root the map holds – frozen against
 	/// the table, and the table its children are found in: this one, with a record appended for each scope it refers to
 	/// that the map did not hold.
@@ -770,7 +830,10 @@ struct FrozenScopeMap {
 				.passUp(hole)
 			}
 		}
-		return ScopeRecord(freezing: scope, concreteTypeID: internerSpace.intern(scope.instantiable.concreteInstantiable), propertiesToGenerate: propertiesToGenerate, instantiatedTypeIDs: instantiatedTypeIDs, holeArguments: holeArguments)
+		let internerSpace = internerSpace
+		return ScopeRecord(freezing: scope, concreteTypeID: internerSpace.intern(scope.instantiable.concreteInstantiable), propertiesToGenerate: propertiesToGenerate, instantiatedTypeIDs: instantiatedTypeIDs, holeArguments: holeArguments) { property in
+			internerSpace.interning(countingMissesIn: .internedAtFreeze) { internerSpace.intern(property) }
+		}
 	}
 
 	/// The record of `scope`, as `record(freezing:holeArguments:)` makes it, counting what a leaf that calls a seam or
@@ -879,6 +942,120 @@ extension ScopeTable {
 }
 
 /// What the tests read of each freeze, and how they order its entries: set by the tests, never by the tool.
+/// The module declaration IDs (`TypeFactsModuleIDs`) of the declarations a frozen map's own records make, given once, when
+/// the map freezes (`FrozenScopeMap.init(freezing:interningIn:)`), in record order. A declaration a record makes is one of
+/// its slots: each of its properties to generate (a child it instantiates, an alias or a hole it declares), then each of
+/// its hole arguments, the order `TypeFactsDeclaration.edges` lists them in, so that a walk gives a declaration it reaches
+/// through a base record's slot its ID with one array read. Two slots that build one record as one property, alike, make
+/// one declaration and share its ID. A world's root, its own slots, and a record a table holds beyond its map's, are no
+/// slot of a base record: the module's serial builder numbers those (`TypeFactsModuleIDs.Builder`). These are the only two
+/// sites that give a module declaration ID; this one's initializer is private to the freeze.
+///
+/// No ID reaches output: a test numbers the IDs in another order (`FrozenModuleDeclarationsObservation.idOrder`) and
+/// compares everything SafeDI produces.
+final class FrozenModuleDeclarations: Sendable {
+	/// A declaration of a base record built as a property, by the record's position, the property's raw ID, and how it is
+	/// built.
+	struct Child: Hashable, Sendable {
+		let record: Int32
+		let property: Int32
+		let erasedToConcreteExistential: Bool
+		let isFill: Bool
+	}
+
+	/// The module ID of the declaration slot `slot` of the base record at `record` makes, or -1 for a slot that makes none:
+	/// a property the record lists again, or a hole it passes up.
+	func id(ofSlot slot: Int, ofRecord record: Int32) -> Int32 {
+		idBySlot[Int(slotOffsets[Int(record)]) + slot]
+	}
+
+	/// The module ID of `child` where a base record makes it, or -1 where none does: a root's own child no base record
+	/// builds as that property is numbered by the module's serial builder.
+	func id(of child: Child) -> Int32 {
+		idByChild[child] ?? -1
+	}
+
+	/// No declarations: the numbering of a table frozen from no map.
+	fileprivate init() {
+		slotOffsets = [0]
+		idBySlot = []
+		idByChild = [:]
+	}
+
+	/// Numbers the declarations `records` make, in their order, in IDs reserved from `internerSpace`.
+	fileprivate init(numbering records: [ScopeRecord], interningIn internerSpace: ConstructionInternerSpace) {
+		var slotOffsets = [Int32]()
+		slotOffsets.reserveCapacity(records.count + 1)
+		var localIDBySlot = [Int32]()
+		var localIDByChild = [Child: Int32]()
+		var count: Int32 = 0
+		func newID() -> Int32 {
+			count += 1
+			return count - 1
+		}
+		for record in records {
+			slotOffsets.append(Int32(localIDBySlot.count))
+			// As `TypeFactsDeclaration.edges` lists them: a property listed again makes no declaration, and its slot keeps -1.
+			let recordStart = localIDBySlot.count
+			localIDBySlot.append(contentsOf: repeatElement(-1, count: record.propertiesToGenerate.count))
+			var listedProperties = Set<Property>()
+			for (index, propertyToGenerate) in record.propertiesToGenerate.enumerated() where listedProperties.insert(propertyToGenerate.property).inserted {
+				switch propertyToGenerate {
+				case let .instantiated(_, childID, erasedToConcreteExistential, propertyID):
+					let child = Child(record: childID.index, property: propertyID.raw, erasedToConcreteExistential: erasedToConcreteExistential, isFill: false)
+					if let id = localIDByChild[child] {
+						localIDBySlot[recordStart + index] = id
+					} else {
+						let id = newID()
+						localIDByChild[child] = id
+						localIDBySlot[recordStart + index] = id
+					}
+				case .hole, .aliased:
+					localIDBySlot[recordStart + index] = newID()
+				}
+			}
+			for holeArgument in record.holeArguments {
+				switch holeArgument {
+				case let .fill(hole, childID, fillContext):
+					let child = Child(record: childID.index, property: fillContext.propertyID.raw, erasedToConcreteExistential: hole.erasedToConcreteExistential, isFill: true)
+					if let id = localIDByChild[child] {
+						localIDBySlot.append(id)
+					} else {
+						let id = newID()
+						localIDByChild[child] = id
+						localIDBySlot.append(id)
+					}
+				case .passUp:
+					localIDBySlot.append(-1)
+				}
+			}
+		}
+		slotOffsets.append(Int32(localIDBySlot.count))
+		let first = internerSpace.reservingModuleDeclarationIDs(Int(count))
+		let positions = FrozenModuleDeclarationsObservation.idOrder.map { $0(Int(count)).map(Int32.init) }
+		func moduleID(_ localID: Int32) -> Int32 {
+			first + (positions?[Int(localID)] ?? localID)
+		}
+		self.slotOffsets = slotOffsets
+		idBySlot = localIDBySlot.map { $0 < 0 ? -1 : moduleID($0) }
+		idByChild = localIDByChild.mapValues(moduleID)
+	}
+
+	/// Where each record's slots start in `idBySlot`, by its position; one more than the records.
+	private let slotOffsets: [Int32]
+	/// The module ID of each slot's declaration, or -1.
+	private let idBySlot: [Int32]
+	/// For lookup only, never iterated: the module ID of each declaration of a base record built as a property.
+	private let idByChild: [Child: Int32]
+}
+
+/// How the tests order the module declaration IDs a freeze gives: set by the tests, never by the tool.
+public enum FrozenModuleDeclarationsObservation {
+	/// When set, a freeze gives its declarations the IDs this returns, a permutation of the positions of as many
+	/// declarations as it is passed, so that a test can show that no module declaration ID reaches what SafeDI produces.
+	@TaskLocal public static var idOrder: TaskLocalFunction<@Sendable (_ declarationCount: Int) -> [Int]>?
+}
+
 public enum ScopeTableObservation {
 	/// When set, each freeze takes its map's entries, and each signature pass's overlay its pass map's, in the order this
 	/// returns, a permutation of the positions of as many entries as it is passed, so that a test can show a table does not

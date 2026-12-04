@@ -127,7 +127,17 @@ extension SeamSiteWalk {
 			for (position, level) in levels.enumerated() {
 				let levelDeclarations = places.places.declarationsBeforeAnyNextProperty(ofLevel: level)
 				let ordered = variantByLevelPosition[position].map { inDeclarationOrder(levelDeclarations, of: $0) } ?? levelDeclarations
-				for declaration in ordered where !(startsAtRoot && position == 0 && declaration.isSeamParameter) {
+				// A public mock's root binds what its mocked type receives from its caller's argument, and a type beneath it
+				// binds a receive again (`receivesBoundAgainDeclarations(atVariant:)`): neither is a declaration of the type's
+				// own, which is all `declarationsBound(by:…)` lists.
+				let levelType = variantByLevelPosition[position].map(instantiable(of:))
+				let receivedProperties = Set(levelType?.dependencies.filter(\.source.isReceived).map(\.property) ?? [])
+				func isReceiveBoundAgain(_ declaration: SeamSignature.Places.Declaration) -> Bool {
+					!declaration.isReboundByBuilderFunction && !declaration.isCycleParameter && !declaration.isForwarded
+						&& declaration.field.declaringType == levelType?.concreteInstantiable
+						&& receivedProperties.contains(declaration.field.property)
+				}
+				for declaration in ordered where !(startsAtRoot && position == 0 && (declaration.isSeamParameter || declaration.isBoundFromCallersArgument)) && !isReceiveBoundAgain(declaration) {
 					declarations.append(SeamSignature.Hole.UncarriedDeclaration(
 						property: declaration.field.property,
 						declaringType: declaration.field.declaringType,
@@ -143,12 +153,14 @@ extension SeamSiteWalk {
 
 		/// What the types `route`'s steps leave declare themselves, root first, as `declarationsBound(by:…)` gives them, each
 		/// with reason `.other`: for a path inside a fill whose levels lead to no place, which the graph does not assemble.
-		/// `nil` where the path crosses a fill, whose fields only its level holds.
+		/// A `.fill` step leaves the seam call's leaf, then the fill, which declares the declarations its place's path does
+		/// not carry and the fields it binds from the place's struct; a `.filled` step declares nothing, since the step after
+		/// it leaves the fulfiller. `nil` where the walk knows no hole of a fill.
 		func typeDeclarations(along route: ArraySlice<SeamSiteWalkStep>) -> [SeamSignature.Hole.UncarriedDeclaration]? {
 			var declarations = [SeamSignature.Hole.UncarriedDeclaration]()
 			for step in route {
 				switch step.kind {
-				case .property:
+				case .property, .fill:
 					let built = instantiable(of: step.level.variant)
 					for dependency in built.dependencies {
 						switch dependency.source {
@@ -164,10 +176,26 @@ extension SeamSiteWalk {
 							continue
 						}
 					}
-				// A `.filled` step is a fill's one child (`SeamSiteWalk.children(of:)`), so it always follows the `.fill` that
-				// ends the walk here.
-				case .fill, .filled:
-					return nil
+					guard case .fill = step.kind else { continue }
+					guard let filledHole = walk.filledHole(ofEdge: step.level) else { return nil }
+					// A fill binds every field from its struct but one bound from a deferred parameter, which it reads from the
+					// caller's scope, unless the place is passed up from a seam the filled seam calls
+					// (`ScopeGenerator.structBindings(ofFillOf:…)`).
+					let readsDeferredFieldsFromStruct = filledHole.innerSeamType != nil
+					let declaredByFill = filledHole.uncarriedDeclarations.map { ($0.property, $0.declaringType, $0.declarationLocation, $0.parameterTakingType) }
+						+ filledHole.fields.filter { readsDeferredFieldsFromStruct || !$0.isDeferredParameter }.map { ($0.property, $0.declaringType, $0.declarationLocation, $0.parameterTakingType) }
+					for declaration in declaredByFill {
+						declarations.append(SeamSignature.Hole.UncarriedDeclaration(
+							property: declaration.0,
+							declaringType: declaration.1,
+							declarationLocation: declaration.2,
+							parameterTakingType: declaration.3,
+							builtAfter: nil,
+							reason: .other,
+						))
+					}
+				case .filled:
+					continue
 				}
 			}
 			return declarations

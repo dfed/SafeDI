@@ -4,7 +4,13 @@
 		"allow": [
 			"Bash(git push *--force-with-lease* origin claude/*)",
 			"Bash(pkill -f swift-frontend)",
-			"Bash(pkill -f swiftc)"
+			"Bash(pkill -f swiftc)",
+			"Bash(gh api repos/*/*/actions/runs/*/artifacts*)",
+			"Bash(gh api \"repos/*/*/actions/runs/*/artifacts*)",
+			"Bash(gh api repos/*/*/actions/artifacts/*/zip*)",
+			"Bash(gh api repos/*/*/actions/jobs/*/logs*)",
+			"Bash(gh run download *)",
+			"Bash(gh run cancel *)"
 		],
 		"deny": [
 			"Bash(git push * main)",

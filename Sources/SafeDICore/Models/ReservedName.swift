@@ -159,7 +159,7 @@ public enum ReservedName: Hashable, Sendable {
 
 	/// The name of the parameter under which a mock's function of a member of a loop of builders takes the overrides of the
 	/// loop's level, a node of the type `typeIdentifier` names, or `mock()` itself, whose overrides every member's
-	/// configuration is a field of (`NodeRecords.mockLoopLevelArgument(of:in:levels:slots:)`).
+	/// configuration is a field of (`NodeRecords.mockLoopLevelArgument(of:in:levels:)`).
 	static func loopLevelConfigurationParameterName(ofTypeIdentifier typeIdentifier: String) -> String {
 		"\(builderFunctionNamePrefix)\(typeIdentifier)_loopConfiguration".spelledAsJoinedIdentifier
 	}
@@ -195,6 +195,9 @@ public enum ReservedName: Hashable, Sendable {
 	static let mockEnteredPlaceTypeName = "\(builderFunctionNamePrefix)Place"
 	/// The name of the struct such a `mock()` declares to box a place's configuration, generic over it.
 	static let mockEnteredConfiguredTypeName = "\(builderFunctionNamePrefix)Configured"
+	/// The name of the class the plain form of that struct holds a configuration in, which makes it the first time it
+	/// is read.
+	static let mockEnteredMadeTypeName = "\(builderFunctionNamePrefix)Made"
 	/// The name of the struct such a `mock()` declares beside it, generic over a configuration: what a function on a
 	/// cycle is handed, its configuration with the nearest place entered.
 	static let mockEnteredTypeName = "\(builderFunctionNamePrefix)Entered"

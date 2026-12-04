@@ -24,8 +24,9 @@ public enum MockLowering {
 	/// A mock root's code, with the configurations its tree's nodes are configured by, in the order its walk finished them
 	/// (`ConfigurationRecord`), from which the configuration structs are lowered.
 	public struct Result: Sendable, Equatable {
-		let code: String
-		let configurations: [ConfigurationRecord]
+		/// Moved out once, where the module's mock files are assembled, so that no merged copy of it is held beside it.
+		fileprivate(set) var code: String
+		fileprivate(set) var configurations: [ConfigurationRecord]
 		/// The rows whose homes (`MockHomes`) the code calls, which the module declares in their types' extensions.
 		let calledHomeRows: [Int32]
 		/// What a test records of the homes the code calls, where it observes them (`MockHomeClaimsObservation`).
@@ -104,7 +105,7 @@ public enum MockLowering {
 
 		/// The type of the closure that overrides how the node is built, returning its concrete type.
 		var concreteBuilderClosureType: String {
-			"(\(builderParameters.spelled)) -> \(concreteType.asSource)"
+			builderParameters.closureType(returning: concreteType.asSource)
 		}
 
 		/// What spells a child's field: a node the tree builds, spelled when the field is read, or a field already spelled.
@@ -123,7 +124,7 @@ public enum MockLowering {
 						let typeSource = "\(configuredTypeName).\(ScopeGenerator.mockConfigurationStructName)"
 						return ChildField(name: bindingName, typeSource: typeSource, defaultValue: ".init()", sendableForm: .init(typeSource: typeSource, defaultValue: ".init()", configuredTypeName: configuredTypeName))
 					} else {
-						let builderClosureType = "(\(builderParameters.spelled)) -> \(propertyType.asInstantiatedTypeSpelledAsDeclared.asSource)"
+						let builderClosureType = builderParameters.closureType(returning: propertyType.asInstantiatedTypeSpelledAsDeclared.asSource)
 						return ChildField(name: bindingName, typeSource: "(\(requiresSendable ? "@Sendable " : "")\(builderClosureType))?", defaultValue: "nil", sendableForm: .init(typeSource: "(@Sendable \(builderClosureType))?", defaultValue: "nil", configuredTypeName: nil))
 					}
 				case let .spelled(childField):
@@ -227,12 +228,24 @@ public enum MockLowering {
 	/// A mock root's lowering beside the code the emitter generated for it with its configuration merged in.
 	public struct LoweredRoot: Sendable {
 		let mockedType: TypeDescription
-		let lowered: Result
+		private(set) var lowered: Result
 		let emittedMergedCode: String
 		// A mock of a type of another module extends that type, whose module a configuration of the
 		// mock's tree in the shared file needs imported.
 		/// The mocked type's declaration, with its module, where SafeDI knows one.
 		var mockedTypeFulfiller: FulfillerImports.Fulfiller?
+
+		/// Replaces the root's configuration records, in place, with `configurations`.
+		mutating func replaceConfigurations(with configurations: [ConfigurationRecord]) {
+			lowered.configurations = configurations
+		}
+
+		/// The root's code, left empty here, so that the caller holds the only copy and appends to it in place.
+		mutating func takeCode() -> String {
+			var code = ""
+			swap(&code, &lowered.code)
+			return code
+		}
 	}
 }
 

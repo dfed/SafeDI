@@ -50,14 +50,14 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 			edgeTargets.append(contentsOf: targets)
 		}
 		edgeOffsets.append(Int32(edgeTargets.count))
-		nodes = walk.nodes
+		nodes = walk.nodes.trimmedToCount()
 		slotsByHash = Self.slotsByHash(of: walk.nodes)
 		self.edgeOffsets = edgeOffsets
 		self.edgeTargets = edgeTargets
-		parentByNode = walk.parentByNode
-		componentByNode = walk.componentByNode
-		componentSizes = walk.componentSizes
-		finishedNodeTargets = walk.finishedNodeTargets
+		parentByNode = walk.parentByNode.trimmedToCount()
+		componentByNode = walk.componentByNode.trimmedToCount()
+		componentSizes = walk.componentSizes.trimmedToCount()
+		finishedNodeTargets = walk.finishedNodeTargets.trimmedToCount()
 	}
 
 	/// The state of the walk while the graph is built, which dies with the build.
@@ -215,6 +215,22 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 		Int(edgeOffsets[index])
 	}
 
+	/// The node whose edges hold edge `edge`, by a binary search over the nodes' offsets.
+	func source(ofEdge edge: Int) -> Int {
+		// The last node whose first edge is at or before `edge`, of those with an edge: the first node past it starts after.
+		var low = 0
+		var high = edgeOffsets.count - 1
+		while low < high {
+			let middle = (low + high) / 2
+			if Int(edgeOffsets[middle + 1]) <= edge {
+				low = middle + 1
+			} else {
+				high = middle
+			}
+		}
+		return low
+	}
+
 	func edges(from index: Int) -> ArraySlice<Int32> {
 		edgeTargets[Int(edgeOffsets[index])..<Int(edgeOffsets[index + 1])]
 	}
@@ -285,4 +301,18 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 	private let componentSizes: [Int32]
 	/// The target of each edge that enters a node whose walk is finished, in walk order, duplicates kept.
 	private let finishedNodeTargets: [Int32]
+}
+
+extension Array {
+	/// This array in a buffer that holds its count and no more. An array grown by appending keeps up to twice the bytes its
+	/// elements take, and a world's graph keeps its columns until its root is lowered: on a module of many mock roots, the
+	/// unused halves of every world's columns stayed in the allocator's small blocks all at once. An array whose unused
+	/// capacity takes less than 64 bytes keeps it: the allocator's block for it would shrink by a few bytes or not at all,
+	/// and a module of many small worlds, a seam's each, paid a new buffer and a copy for every column of every world.
+	func trimmedToCount() -> [Element] {
+		guard (capacity - count) * MemoryLayout<Element>.stride >= 64 else { return self }
+		return Array(unsafeUninitializedCapacity: count) { buffer, initializedCount in
+			initializedCount = buffer.initialize(fromContentsOf: self)
+		}
+	}
 }

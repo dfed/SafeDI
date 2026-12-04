@@ -6027,38 +6027,34 @@ struct SafeDIToolMockGenerationDisambiguationTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> ProfileView {
 		        let service: Service? = safeDIOverrides.service
-		        func __safeDI_sessionBuilder(editor: Editor?) -> Session {
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_sessionBuilder(editor: Editor?, safeDIOverrides: Session.SafeDIMockConfiguration) -> Session {
 		            let sessionBuilder = Instantiator<Session> {
-		                __safeDI_sessionBuilder(editor: $0)
+		                __safeDI_sessionBuilder(editor: $0, safeDIOverrides: safeDIOverrides)
 		            }
-		            func __safeDI_anyProfileViewBuilder() -> AnyProfileView {
-		                func __safeDI_profileViewBuilder() -> ProfileView {
-		                    let profileViewBuilder = Instantiator<ProfileView>(__safeDI_profileViewBuilder)
-		                    let renamedService: ServiceProtocol? = service // Declared as ProfileView.renamedService
-		                    return if let safeDIBuilder = safeDIOverrides.sessionBuilder.anyProfileViewBuilder.safeDIBuilder { safeDIBuilder(profileViewBuilder, renamedService, editor, sessionBuilder) } else { ProfileView(profileViewBuilder: profileViewBuilder, renamedService: renamedService, editor: editor, sessionBuilder: sessionBuilder) }
-		                }
-		                let profileViewBuilder = Instantiator<ProfileView>(__safeDI_profileViewBuilder)
-		                let renamedService: ServiceProtocol? = service // Declared as ProfileView.renamedService
-		                return if let safeDIBuilder = safeDIOverrides.sessionBuilder.anyProfileViewBuilder.safeDIBuilder { AnyProfileView(safeDIBuilder(profileViewBuilder, renamedService, editor, sessionBuilder)) } else { AnyProfileView(ProfileView(profileViewBuilder: profileViewBuilder, renamedService: renamedService, editor: editor, sessionBuilder: sessionBuilder)) }
-		            }
-		            let anyProfileViewBuilder = ErasedInstantiator<(), AnyProfileView>(__safeDI_anyProfileViewBuilder)
-		            return if let safeDIBuilder = safeDIOverrides.sessionBuilder.safeDIBuilder { safeDIBuilder(editor, anyProfileViewBuilder) } else { Session(editor: editor, anyProfileViewBuilder: anyProfileViewBuilder) }
+		            let anyProfileViewBuilder = ErasedInstantiator<(), AnyProfileView> { __safeDI_anyProfileViewBuilder(editor: editor, sessionBuilder: sessionBuilder, __safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.anyProfileViewBuilder)) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(editor, anyProfileViewBuilder) } else { Session(editor: editor, anyProfileViewBuilder: anyProfileViewBuilder) }
+		        }
+		        func __safeDI_anyProfileViewBuilder(editor: Editor?, sessionBuilder: Instantiator<Session>?, __safeDI_entered: __safeDI_Entered<ProfileView.SafeDIMockConfiguration>) -> AnyProfileView {
+		            let profileViewBuilder = Instantiator<ProfileView> { __safeDI_profileViewBuilder(editor: editor, sessionBuilder: sessionBuilder, __safeDI_entered: __safeDI_entered.entering(0, ProfileView.SafeDIMockConfiguration(), nearestOfType: true)) }
+		            let renamedService: ServiceProtocol? = service // Declared as ProfileView.renamedService
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { AnyProfileView(safeDIBuilder(profileViewBuilder, renamedService, editor, sessionBuilder)) } else { AnyProfileView(ProfileView(profileViewBuilder: profileViewBuilder, renamedService: renamedService, editor: editor, sessionBuilder: sessionBuilder)) }
+		        }
+		        func __safeDI_profileViewBuilder(editor: Editor?, sessionBuilder: Instantiator<Session>?, __safeDI_entered: __safeDI_Entered<ProfileView.SafeDIMockConfiguration>) -> ProfileView {
+		            let profileViewBuilder = Instantiator<ProfileView> { __safeDI_profileViewBuilder(editor: editor, sessionBuilder: sessionBuilder, __safeDI_entered: __safeDI_entered.entering(0, ProfileView.SafeDIMockConfiguration(), nearestOfType: true)) }
+		            let renamedService: ServiceProtocol? = service // Declared as ProfileView.renamedService
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(profileViewBuilder, renamedService, editor, sessionBuilder) } else { ProfileView(profileViewBuilder: profileViewBuilder, renamedService: renamedService, editor: editor, sessionBuilder: sessionBuilder) }
 		        }
 		        let sessionBuilder = Instantiator<Session> {
-		            __safeDI_sessionBuilder(editor: $0)
+		            __safeDI_sessionBuilder(editor: $0, safeDIOverrides: safeDIOverrides.sessionBuilder)
 		        }
-		        func __safeDI_editor() -> Editor {
-		            let service = if let safeDIBuilder = safeDIOverrides.editor.service { safeDIBuilder() } else { Service() }
+		        func __safeDI_editor(safeDIOverrides: Editor.SafeDIMockConfiguration) -> Editor {
+		            let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { Service() }
 		            let sessionBuilderAlias: Instantiator<Session> = sessionBuilder // Declared as Editor.sessionBuilderAlias
-		            return if let safeDIBuilder = safeDIOverrides.editor.safeDIBuilder { safeDIBuilder(service, sessionBuilderAlias, renamedService, sessionBuilder) } else { Editor(service: service, sessionBuilderAlias: sessionBuilderAlias, renamedService: renamedService, sessionBuilder: sessionBuilder) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(service, sessionBuilderAlias, renamedService, sessionBuilder) } else { Editor(service: service, sessionBuilderAlias: sessionBuilderAlias, renamedService: renamedService, sessionBuilder: sessionBuilder) }
 		        }
-		        let editor: Editor = __safeDI_editor()
-		        func __safeDI_profileViewBuilder() -> ProfileView {
-		            let profileViewBuilder = Instantiator<ProfileView>(__safeDI_profileViewBuilder)
-		            let renamedService: ServiceProtocol? = service // Declared as ProfileView.renamedService
-		            return if let safeDIBuilder = safeDIOverrides.profileViewBuilder.safeDIBuilder { safeDIBuilder(profileViewBuilder, renamedService, editor, sessionBuilder) } else { ProfileView(profileViewBuilder: profileViewBuilder, renamedService: renamedService, editor: editor, sessionBuilder: sessionBuilder) }
-		        }
-		        let profileViewBuilder = Instantiator<ProfileView>(__safeDI_profileViewBuilder)
+		        let editor: Editor = __safeDI_editor(safeDIOverrides: safeDIOverrides.editor)
+		        let profileViewBuilder = Instantiator<ProfileView> { __safeDI_profileViewBuilder(editor: editor, sessionBuilder: sessionBuilder, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.profileViewBuilder, nearestOfType: true)) }
 		        let renamedService_ServiceProtocol: ServiceProtocol? = service // Declared as ProfileView.renamedService
 		        return ProfileView(profileViewBuilder: profileViewBuilder, renamedService: renamedService_ServiceProtocol, editor: editor, sessionBuilder: sessionBuilder)
 		    }

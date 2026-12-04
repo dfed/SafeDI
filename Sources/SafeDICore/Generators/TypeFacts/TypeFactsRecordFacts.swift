@@ -104,15 +104,16 @@ struct TypeFactsRecordFacts {
 		}
 		self.entryLocations = entryLocations
 		notGeneratedLocations = scope.instantiatedDependenciesNotGenerated.map { location(ofLabel: $0.property.label) }
-		var publicMockCallFillStructBindings = [ScopeGenerator.FillStructBindings]()
-		if scope.publicMockCall != nil {
-			let labelsSomeInnerRouteLacksBySite = scope.labelsSomeInnerRouteLacksBySite
-			for case let .fill(hole, _, _) in scope.holeArguments {
-				publicMockCallFillStructBindings.append(ScopeGenerator.structBindings(ofFillOf: hole, passedByPublicMockCall: true, labelsSomeInnerRouteLacks: labelsSomeInnerRouteLacksBySite[hole.site, default: []]))
-			}
+		var fillKeyTexts = [String]()
+		for case let .fill(hole, _, _) in scope.holeArguments {
+			fillKeyTexts.append(ScopeGenerator.fillKey(of: hole))
 		}
-		self.publicMockCallFillStructBindings = publicMockCallFillStructBindings
+		self.fillKeyTexts = fillKeyTexts
 	}
+
+	/// The key of each fill the scope's call passes (`ScopeGenerator.fillKey(of:)`), in the order of its hole arguments:
+	/// spelled once per record, where each world that walks the call spelled them again (`TypeFactsWalk`).
+	let fillKeyTexts: [String]
 
 	/// Whether each dependency is an alias whose fulfilling label the scope instantiates or forwards, which the alias then
 	/// renames, in the order the instantiable declares them.
@@ -135,14 +136,8 @@ struct TypeFactsRecordFacts {
 	let declaredPropertyFormsTexts: [String]
 	/// The location of the first dependency of each property to generate's label, in their order.
 	let entryLocations: [Dependency.DeclarationLocation?]
-	/// For a call of another module's public mock, what each of its fills binds from its site's scope struct, in the order
-	/// of the call's fill arguments (`FillsOfCall.structBindings(receivedByFillTarget:publicMockCallFillStructBindings:)`),
-	/// and empty for any other scope. A public mock's caller hands its fills no memo and reads no case's caller reads, so
-	/// what a fill binds reads the call's record alone: made once per record, it is made once per module however many
-	/// worlds reach the call, where each world made it again, which grew with the fills times their fields in every world.
-	let publicMockCallFillStructBindings: [ScopeGenerator.FillStructBindings]
 
-	/// Each record's facts, and the dispatchers of each call record (`fillSendabilityDispatchers(of:)`), made the first
+	/// Each record's facts, and the dispatchers of each call record (`callDispatchers(of:)`), made the first
 	/// time a world being built reaches the record, by the record's identity: a
 	/// record's facts read the record alone, which every table frozen from one map shares, so a world of any of them reads
 	/// the same facts, and the order records are reached in reaches no fact. It keeps each record alive, so no other record
@@ -176,21 +171,32 @@ struct TypeFactsRecordFacts {
 			return facts
 		}
 
-		/// The dispatchers of the call `scope`'s record makes (`TypeFactsFillSendability.recordDispatchers(of:)`), made the
-		/// first time a walk reaches the record, as its facts are. `frozen()` leaves them out: a lowering task's store makes
-		/// those of the calls its world reaches, which the serial phase's worlds already decided. The mock worlds' top
-		/// graphs, built in tasks of their own, read them frozen (`frozenWithFillSendabilityDispatchers()`).
-		mutating func fillSendabilityDispatchers(of scope: ConstructionScope) -> [TypeFactsFillSendability.RecordDispatcher] {
-			if let dispatchers = module?.fillSendabilityDispatchers(of: scope) {
+		/// The dispatchers of the call `scope`'s record makes (`TypeFactsFillSendability.callDispatchers(of:)`), with what
+		/// decides its fills' sendability of them (`TypeFactsFillSendability.recordDispatchers(of:)`), made the first time a
+		/// walk reaches the record, as its facts are: one entry per call record, which the fill sendability and what a seam
+		/// call's fills bind (`FillsOfCall.structBindings(receivedByFillTarget:)`) each read, where each made the
+		/// dispatchers again. `frozen()` leaves them out: a lowering task's store makes those of the calls its world reaches,
+		/// which the serial phase's worlds already decided. The mock worlds' top graphs, built in tasks of their own, read
+		/// them frozen (`frozenWithFillSendabilityDispatchers()`).
+		mutating func callDispatchers(of scope: ConstructionScope) -> CallDispatchers {
+			if let dispatchers = module?.callDispatchers(of: scope) {
 				return dispatchers
 			}
 			let key = ObjectIdentifier(scope.identity)
 			if let entry = dispatchersByRecord[key] {
 				return entry.dispatchers
 			}
-			let dispatchers = TypeFactsFillSendability.recordDispatchers(of: scope)
+			let made = TypeFactsFillSendability.callDispatchers(of: scope)
+			let dispatchers = CallDispatchers(dispatchers: made, sendabilityDispatchers: TypeFactsFillSendability.recordDispatchers(of: made))
 			dispatchersByRecord[key] = (scope.identity, dispatchers)
 			return dispatchers
+		}
+
+		/// A call record's dispatchers (`callDispatchers(of:)`): as the tree declares them where no enclosing call declares
+		/// one of their enums, and what decides its fills' sendability of each.
+		struct CallDispatchers: Sendable {
+			let dispatchers: [ScopeGenerator.FillDispatcher]
+			let sendabilityDispatchers: [TypeFactsFillSendability.RecordDispatcher]
 		}
 
 		/// The facts this store made, and those of the store it reads, which take no more: read by tasks that run at once.
@@ -217,12 +223,12 @@ struct TypeFactsRecordFacts {
 			}
 
 			/// The dispatchers of `scope`'s record's call, or `nil` where the store froze none of it.
-			func fillSendabilityDispatchers(of scope: ConstructionScope) -> [TypeFactsFillSendability.RecordDispatcher]? {
+			func callDispatchers(of scope: ConstructionScope) -> CallDispatchers? {
 				dispatchersByRecord[ObjectIdentifier(scope.identity)]?.dispatchers
 			}
 
 			fileprivate let factsByRecord: [ObjectIdentifier: (record: ScopeRecord, facts: TypeFactsRecordFacts)]
-			fileprivate let dispatchersByRecord: [ObjectIdentifier: (record: ScopeRecord, dispatchers: [TypeFactsFillSendability.RecordDispatcher])]
+			fileprivate let dispatchersByRecord: [ObjectIdentifier: (record: ScopeRecord, dispatchers: CallDispatchers)]
 		}
 
 		/// The tables every world this store serves numbers its labels in (`TypeFactsModuleTables`), so that their IDs mean one
@@ -232,7 +238,7 @@ struct TypeFactsRecordFacts {
 		private let module: Frozen?
 		private var factsByRecord = [ObjectIdentifier: (record: ScopeRecord, facts: TypeFactsRecordFacts)]()
 		/// The dispatchers of each call record a walk this store served reached, each kept with its record, as the facts are.
-		private var dispatchersByRecord = [ObjectIdentifier: (record: ScopeRecord, dispatchers: [TypeFactsFillSendability.RecordDispatcher])]()
+		private var dispatchersByRecord = [ObjectIdentifier: (record: ScopeRecord, dispatchers: CallDispatchers)]()
 	}
 
 	/// The location of the first dependency of each `@Instantiated` dependency no scope builds, in
@@ -286,6 +292,17 @@ struct TypeFactsWorldIDs: Sendable {
 		let tables = tables
 		self.tables = TypeFactsModuleTables()
 		return tables
+	}
+
+	/// The module ID of each of `nodes`, in order (`TypeFactsModuleTables.moduleDeclarationIDs(of:)`).
+	mutating func moduleDeclarationIDs(of nodes: [TypeFactsDeclaration]) -> [Int32] {
+		tables.moduleDeclarationIDs(of: nodes)
+	}
+
+	/// Changes the module's rows of clean declarations' edges in the world's mode (`TypeFactsModuleEdges`), which the
+	/// world reads and fills while it is built.
+	mutating func changeModuleEdges<Result>(forMockGeneration: Bool, _ change: (inout TypeFactsModuleEdges) -> Result) -> Result {
+		change(&tables.columns[forMockGeneration ? 1 : 0].edges)
 	}
 
 	/// Each label the world gave an ID, by that ID, in the order the world first gave each.
@@ -356,6 +373,9 @@ struct TypeFactsWorldIDs: Sendable {
 		return property
 	}
 
+	/// Called with an ID found beforehand, never with a lookup in the tables as its argument: the call reads the world's IDs
+	/// before its argument, and an argument that changes them then copies them, with every reference they hold to the
+	/// module's tables, once per call.
 	private func givenByThisWorld(property: Int32?) -> Int32? {
 		property.flatMap { isPropertyGiven.contains($0) ? $0 : nil }
 	}
@@ -443,23 +463,27 @@ struct TypeFactsWorldIDs: Sendable {
 
 	/// The world's ID of `property`, when the world has given it one.
 	mutating func existingID(of property: Property) -> Int32? {
-		givenByThisWorld(property: tables.properties.existingID(ofValue: property, hashed: &valuesHashed))
+		let id = tables.properties.existingID(ofValue: property, hashed: &valuesHashed)
+		return givenByThisWorld(property: id)
 	}
 
 	/// The world's ID of `label`, when the world has given it one.
 	mutating func existingID(ofLabel label: String) -> Int32? {
-		givenByThisWorld(tables.labels.existingID(ofValue: label, hashed: &valuesHashed))
+		let id = tables.labels.existingID(ofValue: label, hashed: &valuesHashed)
+		return givenByThisWorld(id)
 	}
 
 	/// The world's ID of `property`, when the world has given it one.
 	mutating func existingID(of property: PropertyID) -> Int32? {
-		givenByThisWorld(property: tables.properties.existingID(ofClass: interner.classID(of: property).raw, hashed: &valuesHashed) { interner.property(property) })
+		let id = tables.properties.existingID(ofClass: interner.classID(of: property).raw, hashed: &valuesHashed) { interner.property(property) }
+		return givenByThisWorld(property: id)
 	}
 
 	/// The world's ID of `property`'s label, when the world has given it one.
 	mutating func existingLabelID(of property: PropertyID) -> Int32? {
 		let label = interner.labelID(of: property)
-		return givenByThisWorld(tables.labels.existingID(ofClass: interner.classID(of: label).raw, hashed: &valuesHashed) { interner.label(label) })
+		let id = tables.labels.existingID(ofClass: interner.classID(of: label).raw, hashed: &valuesHashed) { interner.label(label) }
+		return givenByThisWorld(id)
 	}
 
 	/// Each property of the tables, by ID, which holds the world's own: for the world's build alone, as `labelValues` is.

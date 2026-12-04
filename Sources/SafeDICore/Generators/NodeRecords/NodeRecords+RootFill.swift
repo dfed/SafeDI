@@ -226,7 +226,8 @@ struct FillFacts: Sendable {
 	}
 
 	/// The number of variants of each declaration of `world`.
-	static func routeCounts(in world: TypeFactsGraph) -> [Int] {
+	static func routeCounts(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount) -> [Int] {
+		GenerationWork.record(world.variantCount, by: .countingRoutesOfDeclarations)
 		var counts = [Int](repeating: 0, count: world.declarationCount)
 		for variant in 0..<Int32(world.variantCount) {
 			counts[Int(world.declaration(of: variant))] += 1
@@ -245,7 +246,7 @@ struct FillFacts: Sendable {
 		// reading it for each of a call's fills grew with the square of the call's places.
 		let holeArguments = scope.holeArguments
 		var log = ConstructionLog(recording: false)
-		func makeCallFills(labelsReadOnlyAsPlaceField: [String: Set<String>]) -> ScopeGeneratorUnderConstruction.CallFills {
+		func makeCallFills(labelsReadOnlyAsPlaceField: [String: Set<String>], sendableWrapperReads: [String: [String: Property]] = [:]) -> ScopeGeneratorUnderConstruction.CallFills {
 			ScopeGeneratorUnderConstruction.callFills(
 				of: scope,
 				holeArguments: holeArguments,
@@ -256,7 +257,7 @@ struct FillFacts: Sendable {
 				seamHoles: levelsOfCallingTree?.seamHoles ?? SeamHoles(),
 				childNearestDeclarations: NearestDeclarations(),
 				fillLabelsReadOnlyAsPlaceField: labelsReadOnlyAsPlaceField,
-				fillSendableWrapperReads: [:],
+				fillSendableWrapperReads: sendableWrapperReads,
 				log: &log,
 			)
 		}
@@ -290,18 +291,52 @@ struct FillFacts: Sendable {
 			callFills = makeCallFills(labelsReadOnlyAsPlaceField: labelsReadOnlyAsPlaceField)
 		}
 		// A fill handed a memo where a `@Sendable` function is involved keeps its tree (`NodeRecordRefusal.fillHandedSendableMemo`).
-		let carriesDeferredFields = callFills.dispatchers.contains { dispatcher in
-			dispatcher.cases.contains { $0.carriesDeferredFields && $0.values?.contains(where: \.isDeferredParameter) == true }
-		}
-		if carriesDeferredFields || !worldMemosByKey.isEmpty {
-			let carriesSendableMemo = callFills.dispatchers.contains { dispatcher in
-				dispatcher.cases.contains { $0.values?.contains { $0.deferral == .deferred(isSendable: true) } == true }
+		// Every deferral of a deferred field some case carries, then of a memo some fill takes.
+		var memoDeferrals = [SeamSignature.Parameter.Deferral]()
+		for dispatcher in callFills.dispatchers {
+			for dispatcherCase in dispatcher.cases where dispatcherCase.carriesDeferredFields {
+				for field in dispatcherCase.values ?? [] where field.isDeferredParameter {
+					memoDeferrals.append(field.deferral)
+				}
 			}
-			let takesSendableMemo = worldMemosByKey.values.contains { $0.values.contains { $0.deferral == .deferred(isSendable: true) } }
+		}
+		for memos in worldMemosByKey.values {
+			memoDeferrals += memos.values.map(\.deferral)
+		}
+		if !memoDeferrals.isEmpty {
+			// A memo that is `@Sendable`, carried in a case's struct or handed to a fill, is bound as the memo, which a `@Sendable`
+			// function in the fill's tree captures, as the tree does (`Scope.fillUnderConstruction`'s `isBoundByValue`). A
+			// `LazilyInstantiated` memo read inside a `@Sendable` function the tree binds by value instead
+			// (`ScopeGenerator.fillDeferredLabelsReadInsideSendableFunction`), which the world does not hold. So the call's
+			// fills keep their tree where a `@Sendable` builder builds a place whose fill is handed a memo, or where a fill a
+			// plain builder builds opens a `@Sendable` function while some memo of the call is a `LazilyInstantiated`. A place
+			// the `@Sendable` builder builds whose fill is handed none binds nothing of a memo: its case carries no values.
+			let everyMemoIsSendable = memoDeferrals.allSatisfy { $0 == .deferred(isSendable: true) }
+			// A fill's tree that reads the caller's `SendableLazilyInstantiated` of a label it takes a `@Sendable` memo of reads
+			// that memo as the wrapper, as the tree's pass before finds (`ScopeGenerator.fillSendableWrapperReads`), so its
+			// dispatchers hand the caller's wrapper itself, where its tree reads the label's value too; a read of any other
+			// `Sendable` wrapper of a label handed as a memo keeps the tree, the wrapper alone included, where the tree's fill
+			// takes no memo and reads the caller's declaration, which the world does not hold.
+			var sendableWrapperReads = [String: [String: Property]]()
 			// Walked only for a call that hands a memo, each fill's tree once.
-			let opensSendableFunction = fillPlaces.contains { $0.hole.enumPlace?.isBuiltBySendableBuilder == true || Self.opensSendableFunction(beneath: $0.node, orReadsSendableWrapperOf: labelsHandedAsMemo, in: world) }
-			guard !carriesSendableMemo, !takesSendableMemo, !opensSendableFunction else {
-				return .refused(.fillHandedSendableMemo)
+			for place in fillPlaces {
+				let key = ScopeGenerator.fillKey(of: place.hole)
+				let handedMemos = worldMemosByKey[key] ?? [:]
+				let isBuiltBySendableBuilder = place.hole.enumPlace?.isBuiltBySendableBuilder == true
+				guard !isBuiltBySendableBuilder || handedMemos.isEmpty else { return .refused(.fillHandedSendableMemo) }
+				let sendableMemoLabels = Set(handedMemos.filter { $0.value.deferral == .deferred(isSendable: true) }.keys)
+				let sendableFunction = Self.sendableFunction(beneath: place.node, readingSendableWrapperOf: labelsHandedAsMemo, in: world)
+				let readsTakenMemo = { (read: Property) in sendableMemoLabels.contains(read.label) && sendableFunction.valueReadLabels.contains(read.label) && read.propertyType == .sendableLazilyInstantiated && !read.typeDescription.isOptional }
+				guard sendableFunction.sendableWrapperReads.allSatisfy(readsTakenMemo), isBuiltBySendableBuilder || !sendableFunction.opens || everyMemoIsSendable else {
+					return .refused(.fillHandedSendableMemo)
+				}
+				let instancePropertyByLabel = ScopeGenerator.FillDispatcher.sendableWrapperReads(ofLabelsHandedAsMemo: sendableMemoLabels, labelsReadOnlyAsPlaceField: labelsReadOnlyAsPlaceField[key] ?? [], among: sendableFunction.sendableWrapperReads)
+				if !instancePropertyByLabel.isEmpty {
+					sendableWrapperReads[key] = instancePropertyByLabel
+				}
+			}
+			if !sendableWrapperReads.isEmpty {
+				callFills = makeCallFills(labelsReadOnlyAsPlaceField: labelsReadOnlyAsPlaceField, sendableWrapperReads: sendableWrapperReads)
 			}
 		}
 		// A key is a place's (its site path), so two fills of one key, or a fill with no node, is a world node records do not
@@ -319,17 +354,22 @@ struct FillFacts: Sendable {
 	}
 
 	/// Whether the tree of the fill whose node is `node` builds a `@Sendable` builder or wrapper, the node’s own included,
-	/// or calls a seam that takes a parameter as a `@Sendable` closure, which opens a `@Sendable` function, or receives a `SendableLazilyInstantiated` of one of `labels`, the labels some
-	/// route hands a fill of the call a memo of, which the tree reads of the caller where the memo is a `LazilyInstantiated`
-	/// (`ScopeGenerator.FillDispatcher.sendableWrapperReads(ofLabelsHandedAsMemo:labelsReadOnlyAsPlaceField:among:)`).
-	private static func opensSendableFunction(beneath node: DeclarationID, orReadsSendableWrapperOf labels: Set<String>, in world: TypeFactsGraph) -> Bool {
+	/// or calls a seam that takes a parameter as a `@Sendable` closure, which opens a `@Sendable` function; and the `Sendable`
+	/// wrappers it receives of `labels`, the labels some route hands a fill of the call a memo of, which the fill reads as
+	/// the `@Sendable` memo it takes of the label where the wrapper is that memo's
+	/// (`ScopeGenerator.FillDispatcher.sendableWrapperReads(ofLabelsHandedAsMemo:labelsReadOnlyAsPlaceField:among:)`); and the
+	/// labels among `labels` it receives by value.
+	private static func sendableFunction(beneath node: DeclarationID, readingSendableWrapperOf labels: Set<String>, in world: TypeFactsGraph) -> (opens: Bool, sendableWrapperReads: Set<Property>, valueReadLabels: Set<String>) {
+		var opens = false
+		var sendableWrapperReads = Set<Property>()
+		var valueReadLabels = Set<String>()
 		var pending = [node]
 		var visited: Set = [node]
 		while let declaration = pending.popLast() {
 			// A `Sendable`-typed declaration, or a seam call that takes a parameter as a `@Sendable` closure, opens a `@Sendable`
 			// function, as the tree's `treeHoldsSendableFunction` finds them.
 			if world.property(of: declaration)?.propertyType.isSendable == true || world.scope(of: declaration).seamCall?.parameters.contains(where: { $0.deferral == .deferred(isSendable: true) }) == true {
-				return true
+				opens = true
 			}
 			for dependency in world.scope(of: declaration).instantiable.dependencies {
 				let read: Property? = switch dependency.source {
@@ -340,15 +380,19 @@ struct FillFacts: Sendable {
 				case .instantiated, .forwarded:
 					nil
 				}
-				if let read, labels.contains(read.label), read.propertyType.isSendable {
-					return true
+				if let read, labels.contains(read.label) {
+					if read.propertyType.isSendable {
+						sendableWrapperReads.insert(read)
+					} else if read.propertyType.isConstant {
+						valueReadLabels.insert(read.label)
+					}
 				}
 			}
 			for child in world.edges(from: declaration) where visited.insert(child).inserted {
 				pending.append(child)
 			}
 		}
-		return false
+		return (opens: opens, sendableWrapperReads: sendableWrapperReads, valueReadLabels: valueReadLabels)
 	}
 
 	/// Whether the fill whose node is `node` is handed the structs of its own level (`ScopeGenerator.readsFillInnerScopes`):
@@ -519,7 +563,11 @@ struct FillFacts: Sendable {
 /// above a call are the one thing two routes to it can differ in.
 struct FillCallerSources {
 	/// The sources of `world`'s fills' caller reads, which look each variant's caller up in a map made once.
-	init(world: TypeFactsGraph) {
+	/// - Parameter seamTree: What `world`'s root, where it is a seam, is handed (`SeamTree.rootDeclarations`), which answers
+	///   a read that reaches the root, as the seam's generated initializer binds each parameter in its body; `nil` for any
+	///   other root.
+	init(world: TypeFactsGraph, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree? = nil) {
+		GenerationWork.record(world.variantCount, by: .findingCallersOfVariants)
 		self.world = world
 		var callerByVariant = [(caller: VariantID, edge: Int)?](repeating: nil, count: world.variantCount)
 		for caller in 0..<Int32(world.variantCount) {
@@ -529,7 +577,7 @@ struct FillCallerSources {
 			}
 		}
 		self.callerByVariant = callerByVariant
-		rootDeclarations = world.mockRootNames.outerDeclarations
+		rootDeclarations = seamTree?.rootDeclarations ?? world.mockRootNames.outerDeclarations
 	}
 
 	/// The source of each of `facts`' caller reads, in their order, where `call` is reached as `variant`.
@@ -645,8 +693,9 @@ struct FillCallerSources {
 	private let world: TypeFactsGraph
 	/// The variant that calls each variant, and the index of the edge it calls it on; `nil` for the root's.
 	private let callerByVariant: [(caller: VariantID, edge: Int)?]
-	/// What a mock's body is declared inside (`MockRootNames.outerDeclarations`), empty for any other root: the nearest
-	/// declaration of a label no scope of the world declares.
+	/// What a mock's body is declared inside (`MockRootNames.outerDeclarations`), or a seam's root is handed
+	/// (`SeamTree.rootDeclarations`), empty for any other root: the nearest declaration of a label no scope of the world
+	/// declares.
 	private let rootDeclarations: [Property]
 
 	/// The declaration that answers a read `source` hands `callee`, built before the read, or `nil` where none does.
@@ -837,7 +886,7 @@ extension NodeRecords {
 		// A mock root's world builds every seam inline, so it holds no seam call to fill (`seamCallClaim(of:in:)`), and its nodes
 		// are the mock writer's alone (`claim(of:in:)`): the same check guards both seam call claims.
 		guard !world.isMockWorld, world.construction(of: declaration) == .seamCall, fillsAPlace(declaration, in: world) else { return nil }
-		let routeCount = (0..<Int32(world.variantCount)).count(where: { world.declaration(of: $0) == declaration })
+		let routeCount = filledCalls.routeCount(of: declaration, in: world)
 		// A call held in a wrapper, erased or not, or in a `@Sendable` function is bound as a built place of its form is, which
 		// discharges what each claim of its form does: the three claim apart kinds of wrapper today, and their union stays
 		// right where a form is claimed by more than one.
@@ -854,7 +903,7 @@ extension NodeRecords {
 	/// Why node records leave `declaration`, a filled seam call, to the tree: what `FillFacts.refusal(ofCall:in:routeCount:)`
 	/// says, else `fill` until a test turns on records of filled calls (`NodeRecordsObservation.recordsFilledCalls`), and then
 	/// why the call's records do not assemble.
-	private static func fillRefusals(ofCall declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordWholeWorldFacts, routeCount: Int, filledCalls: inout FilledCallRecordsMemo) -> [NodeRecordRefusal] {
+	private static func fillRefusals(ofCall declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount & NodeRecordWholeWorldFacts, routeCount: Int, filledCalls: inout FilledCallRecordsMemo) -> [NodeRecordRefusal] {
 		if let refusal = FillFacts.refusal(ofCall: declaration, in: world, routeCount: routeCount, filledCalls: &filledCalls) {
 			[refusal]
 		} else if NodeRecordsObservation.recordsFilledCalls {
@@ -862,29 +911,12 @@ extension NodeRecords {
 			case let .success(records):
 				// A fill of an instantiator whose inner seams it calls with the forwarded value binds them first, which no record
 				// spells yet.
-				// Nor does one hand a builder no fill reaches the levels built from a builder that returns `nil` (`LevelsWithoutScope`).
-				records.fills.contains(where: \.signature.callsInnerScopesWithForwardedValue) || passesNilLevels(declaration, in: world) ? [.fill] : []
+				records.fills.contains(where: \.signature.callsInnerScopesWithForwardedValue) ? [.fill] : []
 			case let .failure(refusal):
 				[refusal]
 			}
 		} else {
 			[.fill]
-		}
-	}
-
-	/// Whether `call`, a seam call that fills a place, passes a builder that reaches no place it fills and builds a value only
-	/// if available, which the tree hands the levels built from a builder that returns `nil`
-	/// (`ScopeGenerator.LevelsWithoutScope`, `Scope`'s `builderCallArguments(fillNames:)`).
-	static func passesNilLevels(_ call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordRouteFacts & NodeRecordFillFacts) -> Bool {
-		let scope = world.scope(of: call)
-		guard let calledBuilders = scope.calledBuilders else { return false }
-		var filledSites = Set<SeamSignature.Hole.Site>()
-		for case let .fill(hole, _, _) in scope.holeArguments {
-			filledSites.insert(hole.site)
-		}
-		let filledSiteNumbers = calledBuilders.siteNumbers(of: filledSites)
-		return calledBuilders.builders.contains { builder in
-			builder.enumKey.holeType.builtType.isOptional && !calledBuilders.reaches(anyOf: filledSiteNumbers, from: builder.enumKey, onRoutesOf: nil)
 		}
 	}
 

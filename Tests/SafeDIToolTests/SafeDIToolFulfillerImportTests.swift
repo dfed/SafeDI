@@ -196,23 +196,40 @@ struct SafeDIToolFulfillerImportTests: ~Copyable {
 				}
 			}
 			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			let (walkSizes, walkSizeContinuation) = AsyncStream.makeStream(of: Int.self)
 			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [fixture] in
-				_ = try await executeSafeDIToolMultiModuleTest(
-					modules: [
-						ModuleFixture(name: "Kit", packageName: "App", swiftFileContent: ["""
-						@Instantiable(generateMock: .public)
-						public struct Gadget: Instantiable {
-						    public init() {}
-						}
-						"""]),
-						ModuleFixture(name: "App", packageName: "App", swiftFileContent: fixture.map { "import Kit\n\n" + $0 }, dependencies: ["Kit"]),
-					],
-					integration: .moduleInfo,
-					compileVerification: .skipped,
-					filesToDelete: &filesToDelete,
-				)
+				try await NodeRecordsChecks.$wholeMockTextObserver.withValue(TaskLocalFunction { report, _, _ in
+					if report.root == "Root", let texts = report.comparedTexts {
+						walkSizeContinuation.yield(texts.tree.utf8.count)
+					}
+				}) {
+					_ = try await executeSafeDIToolMultiModuleTest(
+						modules: [
+							ModuleFixture(name: "Kit", packageName: "App", swiftFileContent: ["""
+							@Instantiable(generateMock: .public)
+							public struct Gadget: Instantiable {
+							    public init() {}
+							}
+							"""]),
+							ModuleFixture(name: "App", packageName: "App", swiftFileContent: fixture.map { "import Kit\n\n" + $0 }, dependencies: ["Kit"]),
+						],
+						integration: .moduleInfo,
+						compileVerification: .skipped,
+						filesToDelete: &filesToDelete,
+					)
+				}
 			}
 			continuation.finish()
+			walkSizeContinuation.finish()
+			if layerCount == 4, NodeRecordsChecks.laysOutMockRoots {
+				// Four layers prove the shape: their walk stays under the proof's bound (`MockProofSizeBound`), and only eight,
+				// there for the cost of fan-out, may skip the proof.
+				var judgments = [MockProofSizeBound.Judgment]()
+				for await walkSize in walkSizes {
+					judgments.append(MockProofSizeBound.judgment(walkByteCount: walkSize, testName: Test.current?.name))
+				}
+				#expect(!judgments.isEmpty && judgments.allSatisfy { $0 == .runs })
+			}
 			var visited = 0
 			for await work in stream where work.step == .collectingTypesOfATree {
 				visited += work.elementCount

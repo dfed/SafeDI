@@ -38,6 +38,17 @@ struct TypeFactsModuleTables: Sendable {
 	/// it gave, as it holds their labels and reads. A world is only ever in one mode.
 	var columns = [TypeFactsModuleColumns(), TypeFactsModuleColumns()]
 
+	/// The module ID of each of `nodes`, a world's declarations in its node order, which every world of the tables gives
+	/// alike: the ID the freeze gave (`FrozenModuleDeclarations`), and for each declaration no base record's slot makes (a
+	/// world's root, its own slots, and a record a table holds beyond its map's) the ID the tables' serial builder gives
+	/// (`TypeFactsModuleIDs.DeclarationBuilder`).
+	mutating func moduleDeclarationIDs(of nodes: [TypeFactsDeclaration]) -> [Int32] {
+		let added = declarationIDs.count
+		let ids = nodes.map { $0.moduleID >= 0 ? $0.moduleID : declarationIDs.id(of: $0) }
+		GenerationWork.record(declarationIDs.count - added, by: .numberingDeclarationsBeyondFreeze)
+		return ids
+	}
+
 	/// The text of each label the tables hold, published as each world is built.
 	mutating func publishedLabelTexts() -> TypeFactsSharedValues<String> {
 		labelTexts.append(contentsOf: labels.values[labelTexts.count...])
@@ -106,6 +117,7 @@ struct TypeFactsModuleTables: Sendable {
 		return propertyFacts
 	}
 
+	private var declarationIDs = TypeFactsModuleIDs.DeclarationBuilder()
 	private var labelTexts = TypeFactsSharedValues<String>()
 	private var publishedPropertyTable = TypeFactsSharedValues<Property>()
 	private var propertyFacts = TypeFactsPropertyFacts()
@@ -152,6 +164,21 @@ struct TypeFactsSharedValues<Value: Sendable>: RandomAccessCollection, Sendable 
 		endIndex += values.count
 	}
 
+	/// The same values as one run of exactly their count: for a world whose tables are its own, built on a task of its own
+	/// with tables no other world shares (`MockWorldsSharedGraph.builtTopGraph(ofWorld:from:)`), whose runs, one per
+	/// publication while it was built, and the interner's buffers a run took whole, would otherwise each be a block of their
+	/// own, with their slack, for as long as the world is kept. A caller whose runs other worlds share keeps them.
+	func compacted() -> Self {
+		var values = [Value]()
+		values.reserveCapacity(endIndex)
+		for run in runs {
+			values.append(contentsOf: run.values)
+		}
+		var compacted = Self()
+		compacted.append(contentsOf: values[...])
+		return compacted
+	}
+
 	private final class Run: Sendable {
 		init(values: [Value]) {
 			self.values = values
@@ -181,4 +208,37 @@ struct TypeFactsLabelIDsByText: Sendable {
 	}
 
 	private let idByText: [String: Int32]
+}
+
+extension TypeFactsModuleIDs {
+	/// The serial builder of the module declaration IDs no freeze gives (`FrozenModuleDeclarations`): a world's root, its
+	/// own slots, and the declarations of a record a table holds beyond its map's (a root's appended records, a signature
+	/// pass's overlaid ones). It is one of the two sites that give a module declaration ID, and only the tables make one
+	/// (`TypeFactsModuleTables`), which every world of a module is built over in turn: so it numbers in the order the
+	/// worlds are built, each world's declarations in its node order, never in an order of identities.
+	///
+	/// Its IDs are -2 and down, so that they never meet a freeze's, which are 0 and up, and -1 stays none. It grows only
+	/// by what each world adds beyond the freeze (`GenerationWork.Step.numberingDeclarationsBeyondFreeze`).
+	struct DeclarationBuilder: Sendable {
+		fileprivate init() {}
+
+		/// The ID of `declaration`, given now when the builder has none.
+		fileprivate mutating func id(of declaration: TypeFactsDeclaration) -> Int32 {
+			if let id = idByDeclaration[declaration] {
+				return id
+			} else {
+				let id = -2 - Int32(idByDeclaration.count)
+				idByDeclaration[declaration] = id
+				return id
+			}
+		}
+
+		/// How many declarations the builder numbered.
+		fileprivate var count: Int {
+			idByDeclaration.count
+		}
+
+		/// For lookup only, never iterated. Each key holds its declaration's record, so its identity names one record.
+		private var idByDeclaration = [TypeFactsDeclaration: Int32]()
+	}
 }

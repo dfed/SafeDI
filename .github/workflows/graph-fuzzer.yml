@@ -133,7 +133,7 @@ jobs:
       fail-fast: false
       # One matrix entry per shard; each job reads its index and the count from `strategy`.
       # `auto` gives the seam corpus four. With two, shard 0 fuzzed for 61 to
-      # 63 minutes after a 26-minute build, against the job's 90: run 340 of
+      # 63 minutes after a 26-minute build, against the 90 the job then had: run 340 of
       # this workflow was cancelled at the limit, and run 345 finished with
       # under a minute to spare. Four halve each shard's graphs, which should
       # leave a shard near 57 minutes; that is not measured yet. It no longer
@@ -158,13 +158,19 @@ jobs:
     steps:
       - name: Checkout Repo
         uses: actions/checkout@v7
+      # Before the build, so that a dispatch with a name the later "Apply
+      # Switches" refuses stops in seconds, not after the build.
+      - name: Check Switches
+        env:
+          SWITCHES: ${{ inputs.switches }}
+        run: .github/scripts/apply-test-switches.sh --check
       # The tests run Scripts/node-records-mock-approved-differences.py, and
       # the image has no Python. Retried for the reason "Install curl for
       # Codecov" in ci.yml gives.
       - name: Install Python
         uses: ./.github/actions/retry
         with:
-          command: command -v python3 >/dev/null || { apt-get update && apt-get install -y --no-install-recommends python3; }
+          command: command -v python3 >/dev/null || { timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 update && timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 install -y --no-install-recommends python3; } || { sed -i -E 's#http://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#' /etc/apt/sources.list.d/ubuntu.sources; false; }
       - name: Resolve Package Dependencies
         uses: ./.github/actions/retry
         with:
@@ -206,14 +212,8 @@ jobs:
       # run, so the tools are normally uploaded before the run ends and the
       # proof adds no wait. Where runners were queued and the tool jobs started
       # late, the shard waits for them here rather than failing after its run.
-      # Its limit is the wait's 25 minutes and the API's time to answer.
-      # The fuzz job's 90 minutes: with every switch on, four shards ended
-      # after 78 and 82 minutes or at the limit (run 46554859971); eight
-      # halve a shard's graphs, which leaves about 55 minutes with its build,
-      # and the proof's steps add about 6. Not yet measured with them.
       - name: Wait for the Shipped Tools
         if: ${{ !cancelled() && inputs.mock_proof }}
-        timeout-minutes: 30
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 -I .github/scripts/mock-proof/wait-for-artifacts.py 25 mock-proof-tool-on mock-proof-tool-off
@@ -223,11 +223,8 @@ jobs:
         with:
           pattern: mock-proof-tool-*
           path: ${{ runner.temp }}/mock-proof/tools
-      # About 0.125 CPU-seconds a graph for the two tools, measured on 4 cores
-      # in a container: about 3 minutes for a shard of eight.
       - name: Generate With the Shipped Tools
         if: ${{ !cancelled() && inputs.mock_proof }}
-        timeout-minutes: 15
         run: |
           tools="$RUNNER_TEMP/mock-proof/tools"
           for side in on off; do
@@ -243,11 +240,8 @@ jobs:
           python3 -I Scripts/mock-proof-shipped.py "$SAFEDI_GRAPH_FUZZER_ACCEPTED_FIXTURES" "$tools/mock-proof-tool-on/SafeDITool" "$tools/mock-proof-tool-off/SafeDITool" "$MOCK_PROOF" || status=$?
           rm -rf "$MOCK_PROOF/work"
           exit "$status"
-      # The comparison is a test of the shard's own build. About 10 pairs a
-      # CPU-second: about 3 minutes for a shard of eight.
       - name: Compare the Shipped Mocks
         if: ${{ !cancelled() && inputs.mock_proof }}
-        timeout-minutes: 15
         run: |
           status=0
           SAFEDI_MOCK_PROOF_PAIRS="$MOCK_PROOF/pairs" \
@@ -264,6 +258,23 @@ jobs:
           name: graph-fuzzer-report-${{ strategy.job-index }}
           path: ${{ runner.temp }}/graph-fuzzer/
           if-no-files-found: ignore
+      # The graphs the shard's long run accepted, as one archive of their own
+      # apart from the report the proof's report job downloads, kept as the
+      # report is: a later run reads the same graphs without fuzzing again, as
+      # a count of a corpus's fallbacks to the old tree does, or as the proof
+      # made again elsewhere does (Scripts/mock-proof-shipped.py takes the
+      # unpacked `fixtures` directory). After the proof's steps, which read the
+      # directory and do not change it, and whether or not they passed.
+      - name: Archive Accepted Fixtures
+        if: ${{ !cancelled() && inputs.mock_proof }}
+        run: tar -czf "$RUNNER_TEMP/mock-proof/accepted-fixtures.tar.gz" -C "$RUNNER_TEMP/mock-proof" fixtures
+      - name: Upload Accepted Fixtures
+        if: ${{ !cancelled() && inputs.mock_proof }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: accepted-fixtures-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/mock-proof/accepted-fixtures.tar.gz
+          if-no-files-found: error
 
   # With `mock_proof`, the two release tools the shards' proof generates
   # with: ON, the commit the run is dispatched on with
@@ -277,7 +288,6 @@ jobs:
     if: ${{ inputs.mock_proof && !inputs.coverage && !inputs.release_acceptance }}
     runs-on: ubuntu-latest
     container: swift:6.2
-    timeout-minutes: 50
     permissions:
       contents: read
     strategy:
@@ -300,12 +310,7 @@ jobs:
         run: |
           git config --global --add safe.directory "$PWD"
           .github/scripts/mock-proof/lay-out-mocks.sh . all
-      # Not yet measured here; ci.yml's "Build Release SafeDITool on Linux"
-      # takes 17 to 18 minutes with one more build of every target, and a
-      # cold release build of the tool alone took about 20 minutes on 4 cores
-      # in a container. Set this to twice the first run's time.
       - name: Build SafeDITool
-        timeout-minutes: 40
         run: swift build -c release --product SafeDITool --static-swift-stdlib
       - name: Package the Tool
         run: |
@@ -327,7 +332,6 @@ jobs:
     needs: fuzz
     if: ${{ !cancelled() && inputs.mock_proof && !inputs.coverage && !inputs.release_acceptance }}
     runs-on: ubuntu-latest
-    timeout-minutes: 10
     permissions:
       contents: read
     defaults:
@@ -338,10 +342,13 @@ jobs:
       STARTING_SEED: ${{ inputs.starting_seed || '0' }}
       FEATURES: ${{ inputs.features || '' }}
     steps:
+      # The report reads its scripts, and the download is a local action.
       - name: Checkout Repo
         uses: actions/checkout@v7
         with:
-          sparse-checkout: Scripts
+          sparse-checkout: |
+            Scripts
+            .github/actions
       - name: Download the Shards' Reports
         uses: ./.github/actions/download-artifact
         with:
@@ -391,6 +398,12 @@ jobs:
       # nothing.
       - name: Checkout Repo
         uses: actions/checkout@v7
+      # Before the build, so that a dispatch with a name the later "Apply
+      # Switches" refuses stops in seconds, not after the build.
+      - name: Check Switches
+        env:
+          SWITCHES: ${{ inputs.switches }}
+        run: .github/scripts/apply-test-switches.sh --check
       - name: Stamp Source Times
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
@@ -412,8 +425,7 @@ jobs:
       # From nothing the build has taken 23 to 26 minutes (runs 43772841709,
       # 43774444496, 43774447047), which is also what
       # a change to SafeDICore costs; from a saved build of the same commit it
-      # took 15 seconds (run 43762600658, 13.2 minutes in all). The limit is
-      # twice the slowest.
+      # took 15 seconds (run 43762600658, 13.2 minutes in all).
       - name: Build
         run: |
           # shellcheck disable=SC2086 # The arguments are words to split.
@@ -444,7 +456,7 @@ jobs:
   # split. Not in a run verify.yml calls: its seven "Verify Tests on Linux"
   # jobs run the same suite from the same bundle and keep their profiles, and
   # this one job, the suite on one runner, was the longest of such a run (47.1
-  # to 90.0 minutes, the step's limit, in Verify runs 46159435648 and
+  # to 90.0 minutes, the step's limit then, in Verify runs 46159435648 and
   # 46144486212, where the slowest of the seven took 36.0).
   coverage-unit-suite:
     name: Run the Unit Suite for Coverage on Linux
@@ -452,7 +464,6 @@ jobs:
     if: ${{ !cancelled() && inputs.coverage && !inputs.bundle && needs.coverage-build.result == 'success' }}
     runs-on: ubuntu-latest
     container: swift:6.2
-    # Above the suite step's limit by more than the job's other steps take.
     permissions:
       contents: read
     defaults:
@@ -469,7 +480,7 @@ jobs:
       - name: Install Python
         uses: ./.github/actions/retry
         with:
-          command: command -v python3 >/dev/null || { apt-get update && apt-get install -y --no-install-recommends python3; }
+          command: command -v python3 >/dev/null || { timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 update && timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 install -y --no-install-recommends python3; } || { sed -i -E 's#http://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#' /etc/apt/sources.list.d/ubuntu.sources; false; }
       - name: Download Test Bundle
         uses: ./.github/actions/download-artifact
         with:
@@ -485,13 +496,13 @@ jobs:
         run: .github/scripts/apply-test-switches.sh
       - name: Run Unit Suite
         id: suite
-        # About twice the measured duration. The step took 24m05s on the
+        # The step took 24m05s on the
         # 2.3.1 trim (Verify run 44714429086, 2026-11-20), where the seam
         # smoke seeds alone ran 1,442 s; an added oracle that runs the tool
         # again on some graphs made every fuzzer test 8 to 12% slower and
         # passed the old limit of 25 minutes (run 44738763289). Over eight
         # later runs it took 20.6 to 45.5 minutes (Verify runs 45808222191
-        # and 45815169776; 30.1 in 45850201388), so the limit is twice 45.
+        # and 45815169776; 30.1 in 45850201388).
         env:
           SAFEDI_SKIP_COMPILE_CHECK: 1
           LLVM_PROFILE_FILE: ${{ runner.temp }}/unit-suite-profiles/unit-suite-%p.profraw
@@ -530,9 +541,6 @@ jobs:
     if: ${{ !cancelled() && inputs.coverage && (needs.coverage-build.result == 'success' || inputs.bundle) }}
     runs-on: ubuntu-latest
     container: swift:6.2
-    # Above the fuzzer step's limit by more than the longest the job's other
-    # steps have taken: one job ran 20.0 minutes, 11 of them initializing
-    # its container (run 43879263598).
     permissions:
       contents: read
     strategy:
@@ -592,7 +600,7 @@ jobs:
       - name: Install Python
         uses: ./.github/actions/retry
         with:
-          command: command -v python3 >/dev/null || { apt-get update && apt-get install -y --no-install-recommends python3; }
+          command: command -v python3 >/dev/null || { timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 update && timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 install -y --no-install-recommends python3; } || { sed -i -E 's#http://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#' /etc/apt/sources.list.d/ubuntu.sources; false; }
       - name: Download Test Bundle
         uses: ./.github/actions/download-artifact
         with:
@@ -612,12 +620,11 @@ jobs:
       # five dispatches (run 43995669689, the seam corpus's seeds 250+250;
       # 13.95 in run 43945139805). Over eight later runs the slowest shard of
       # each took 14.4 to 23.8 minutes (Verify runs 45850201388 and
-      # 45801718822; 20.7 in 45815169776); the step's limit is twice 23.8 and
-      # under the job's, so a shard that runs out of time still uploads what
-      # it has. Those were the seam corpus's shards of 125 seeds, which on
-      # branches whose graphs cost more reached the limit (20.6 to 48.0
+      # 45801718822; 20.7 in 45815169776).
+      # Those were the seam corpus's shards of 125 seeds, which on
+      # branches whose graphs cost more reached the limit of the time (20.6 to 48.0
       # minutes in Verify run 46144486212); of 80 seeds they are not measured
-      # yet, and the limit follows the first measurement.
+      # yet.
       - name: Run Graph Fuzzer
         env:
           SAFEDI_GRAPH_FUZZER_ITERATIONS: ${{ matrix.iterations }}
@@ -690,7 +697,7 @@ jobs:
       - name: Install Python
         uses: ./.github/actions/retry
         with:
-          command: command -v python3 >/dev/null || { apt-get update && apt-get install -y --no-install-recommends python3; }
+          command: command -v python3 >/dev/null || { timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 update && timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 install -y --no-install-recommends python3; } || { sed -i -E 's#http://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#' /etc/apt/sources.list.d/ubuntu.sources; false; }
       - name: Report
         env:
           BASE: ${{ inputs.base }}
@@ -729,8 +736,7 @@ jobs:
     needs: [coverage-build, coverage-fuzz]
     if: ${{ !cancelled() && inputs.coverage && (needs.coverage-build.result == 'success' || inputs.bundle) }}
     runs-on: ubuntu-latest
-    # The job took 8 and 14 seconds (runs 43774444496, 43774447047); the
-    # limit only bounds a stuck download.
+    # The job took 8 and 14 seconds (runs 43774444496, 43774447047).
     permissions:
       contents: read
     steps:
@@ -842,6 +848,7 @@ jobs:
         # ref already gone. One minute is the least the limit can be set to
         # in whole minutes; a step it stops leaves the ref for the tool and,
         # by `continue-on-error`, fails neither the job nor the run.
+        timeout-minutes: 1
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}

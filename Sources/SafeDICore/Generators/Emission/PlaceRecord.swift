@@ -120,10 +120,19 @@ struct BuiltPlaceRecord: Sendable {
 	/// wrapper's function builds, or the builder an instantiator keeps, a closure that hands the function what it is
 	/// forwarded. A fill of a wrapper's place is such a place (`NodeRecordsObservation.recordsFilledCalls`).
 	var returnsInsteadOfBindingItsWrapper = false
+	/// The parameter a public mock's `mock()` takes for the place, a lazy wrapper its root promotes, which the place's
+	/// binding reads before it wraps the place's function: `let x = if let x { x } else { LazilyInstantiated<X>(f) }`, as the
+	/// walk binds it (`MockLowering.promotedWrapperBindingLine`). `nil` for every other place.
+	var promotedWrapperParameterName: String?
 	/// The row of the module's shared subtrees the place is built from, or `nil` for a place its world makes of its own.
 	/// Every place built from one row records the same, so a layout can spell the row's function once and replay it in
 	/// another world with that world's names.
 	var row: Int32?
+	/// The labels this place's call passes `nil` though a declaration of each is visible where it is made: a mock root's call
+	/// beneath a required receive of its own type that pins the binding the callee's function reads, where another call of
+	/// that function is not beneath it (`NodeRecords.MockNamesReadApart.namesPassedNilByRootCall`). Its function takes each as
+	/// a parameter, and the call resolves each to none.
+	var labelsCallPassesNil: Set<String> = []
 
 	/// The statement the place's builder function begins with, before its children.
 	var leadingStatement: CallGuard? {
@@ -518,6 +527,9 @@ struct ConstructionAlternative: Sendable {
 		case boundValue
 		/// Handed to the place's wrapper of this type, which calls it with what it forwards.
 		case wrapped(in: TypeDescription)
+		/// No closure: the closure is a flag, and where it is set the place is the construction itself, called with only
+		/// the arguments at these positions, which leaves the others to their defaults.
+		case constructionWhenSet(keepingArgumentsAt: [Int])
 	}
 }
 
