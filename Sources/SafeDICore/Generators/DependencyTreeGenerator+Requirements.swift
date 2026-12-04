@@ -333,46 +333,37 @@ extension DependencyTreeGenerator {
 		let mockDefaults = mockScopes.flatParameterMockDefaults
 		var worldAnswersFold = TypeFactsWorldAnswersFold()
 		var worldsBuiltWhole = 0
-		let checks = Self.worldAnswersCountingQuestions(of: promoted, boundProperties: promoted.allReceived, instancesReadThroughWrapperParameters: [], fold: &worldAnswersFold)
-			.map(promoted.scopeTreeChecks.answering(fromWorld:)) ?? promoted.scopeTreeChecks
-		// Each reason the root keeps its tree, recorded as `generateMockCode` records it. The query builds the declarations
+		// The world's facts name each label no one parameter of a cycle's function can pass, as `buildMockRootTree` reports
+		// them for `generateMockCode`.
+		if let unpassableCycleLabels = Self.worldAnswersCountingQuestions(of: promoted, boundProperties: promoted.allReceived, instancesReadThroughWrapperParameters: [], fold: &worldAnswersFold)?.unpassableCycleLabels {
+			try Self.validateCycleLabelsArePassable(unpassableCycleLabels)
+		}
+		// The reason the root keeps its tree, recorded as `generateMockCode` records it. The query builds the declarations
 		// of every module it reads as one, so another module's public mock is built inline rather than called, and
 		// unfulfilled dependencies are parameters of `mock()` rather than holes: no query root holds what
 		// `MockTreeNamesFromWorld.Refusal.callOrPlace` names, and `MockRootTreeChecks.callsThatNeedTree` keeps a tree for
 		// beyond the module's own checks of calls, which the query does not run. A world that held a call or a place the
 		// names cannot answer would refuse to name the root (`callOrPlace`), which keeps its tree.
-		var fallbacks = [TreeFallback]()
-		if checks.needsTree(.cycleLabels) {
-			fallbacks.append(.mockTreeCheck(.cycleLabels))
-		}
-		if fallbacks.isEmpty {
-			switch UnbuiltMockRoot.namedFromWorld(
-				promoted,
-				flatParameterMockDefaults: mockDefaults,
-				declaredTypeNames: declaredTypeNames,
-				scansForErasedInstantiators: true,
-				foreignPublicMockTypes: Set(seams.foreignPublicMocks.keys),
-				join: nil,
-				answersPublicMockRoot: instantiable.generateMock == .public,
-				worldsBuiltWhole: &worldsBuiltWhole,
-				recordFacts: &recordFacts,
-			) {
-			case let .leftUnbuilt(named):
-				// Whether a public mock can be generated is decided for one root and needs no emitting module, as
-				// `generateMockCode` decides it, so the query reports it too.
-				if generatesMock, let publicMockContext {
-					try Self.requireNoPublicMockFindings(Self.publicMockOfWorld(of: instantiable, unbuilt: named, mockDefaults: mockDefaults, publicMockContext: publicMockContext, recordFacts: &recordFacts).findings)
-				}
-				return (
-					ScopeGenerator.mockRootParameters(instantiable: instantiable, mockDefaults: mockDefaults, treeNames: named.treeNames.names, inputs: named.inputs),
-					MockTreeNamesFromWorld.builtNodes(ofWorld: named.worldBuiltWhole(recordFacts: &recordFacts)),
-				)
-			case let .keepsTree(refusal, _):
-				fallbacks.append(.mockKeepsTree(refusal))
+		switch UnbuiltMockRoot.namedFromWorld(
+			promoted,
+			flatParameterMockDefaults: mockDefaults,
+			foreignPublicMockTypes: Set(seams.foreignPublicMocks.keys),
+			answersPublicMockRoot: instantiable.generateMock == .public,
+			worldsBuiltWhole: &worldsBuiltWhole,
+			recordFacts: &recordFacts,
+		) {
+		case let .leftUnbuilt(named):
+			// Whether a public mock can be generated is decided for one root and needs no emitting module, as
+			// `generateMockCode` decides it, so the query reports it too.
+			if generatesMock, let publicMockContext {
+				try Self.requireNoPublicMockFindings(Self.publicMockOfWorld(of: instantiable, unbuilt: named, mockDefaults: mockDefaults, publicMockContext: publicMockContext, recordFacts: &recordFacts).findings)
 			}
-		}
-		for fallback in fallbacks {
-			TreeFallbackObservation.record(fallback, root: instantiable.concreteInstantiable.asSource)
+			return (
+				ScopeGenerator.mockRootParameters(instantiable: instantiable, mockDefaults: mockDefaults, treeNames: named.treeNames.names, inputs: named.inputs),
+				MockTreeNamesFromWorld.builtNodes(ofWorld: named.worldBuiltWhole(recordFacts: &recordFacts)),
+			)
+		case let .keepsTree(refusal, _):
+			TreeFallbackObservation.record(.mockKeepsTree(refusal), root: instantiable.concreteInstantiable.asSource)
 		}
 		var constructionMemo = ConstructionMemo()
 		let mockRoot = try await buildMockRootTree(of: promoted, receivedPropertiesCache: &receivedPropertiesCache, constructionMemo: &constructionMemo, worldAnswersFold: &worldAnswersFold, foldsCaptures: false).generator

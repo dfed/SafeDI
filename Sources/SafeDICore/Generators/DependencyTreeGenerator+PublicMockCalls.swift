@@ -497,10 +497,7 @@ extension DependencyTreeGenerator {
 			switch UnbuiltMockRoot.namedFromWorld(
 				promoted,
 				flatParameterMockDefaults: mockDefaults,
-				declaredTypeNames: declaredTypeNames,
-				scansForErasedInstantiators: true,
 				foreignPublicMockTypes: Set(seams.foreignPublicMocks.keys),
-				join: nil,
 				answersPublicMockRoot: true,
 				worldsBuiltWhole: &worldsBuiltWhole,
 				recordFacts: &recordFacts,
