@@ -221,6 +221,46 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesEachSharedRecordsFactsOncePerRun_whenEverySeamBuildsTheSameFeatureGraph() async throws {
+		// Every seam of the module builds the same eight types. Each signature pass that reads its seam from its facts reads
+		// the facts of each record its seam reaches: with one store per pass, eight seams made the eight types' facts eight
+		// times, and sixteen seams sixteen times. The run makes the facts of the base map's records once, before its
+		// components fan out, so that a pass makes only those of the records it freezes anew: its seam's root, one per seam.
+		var made = [[GenerationWork.Step: Int]]()
+		for seamCount in [8, 16] {
+			var fixture = [String]()
+			for shared in 0..<8 {
+				fixture.append(seamFixtureType(named: "Shared\(shared)", declarations: shared < 7 ? ["@Instantiated let shared\(shared + 1): Shared\(shared + 1)"] : []))
+			}
+			for seam in 0..<seamCount {
+				fixture.append(seamFixtureType(named: "Screen\(seam)", isSeam: true, declarations: ["@Instantiated let shared0: Shared0"]))
+			}
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [fixture] in
+				_ = try await executeSafeDIToolTest(
+					swiftFileContent: [fixture.joined(separator: "\n\n")],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					skipCompileVerification: seamCount != 8,
+					moduleMembershipArguments: ["--module-name", "Feature"],
+					generatesAsRunNoTestObserves: true,
+				)
+			}
+			continuation.finish()
+			var workByStep = [GenerationWork.Step: Int]()
+			for await work in stream where work.step == .makingRecordFacts || work.step == .makingRecordFactsMissingFromModule {
+				workByStep[work.step, default: 0] += work.elementCount
+			}
+			made.append(workByStep)
+		}
+		#expect(made == [
+			[.makingRecordFacts: 8, .makingRecordFactsMissingFromModule: 8],
+			[.makingRecordFacts: 8, .makingRecordFactsMissingFromModule: 16],
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_looksUpEachPropertyASiblingRequiresOnce_whenSeamsOwnTypeBuildsManyChildrenThatEachHoldAPlace() async throws {
 		// A seam whose own type builds n children, each holding a place and receiving one value. Each child after the one
 		// that leads to a site is asked, in each of the two passes over the sites, for the first carrier among its

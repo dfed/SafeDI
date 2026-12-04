@@ -105,9 +105,11 @@ public struct TypeFactsModuleIDsObservation: Sendable {
 	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (TypeFactsModuleIDsObservation) -> Void>?
 }
 
-/// A value per module declaration ID, `absent` for an ID given none: the freeze's IDs, 0 and up, in one array, and the
-/// serial builder's, -2 and down, in another (`TypeFactsModuleIDs`), each grown to the largest ID set. A freeze's IDs are
-/// dense over its map's declarations, which the module's worlds mostly reach, and the builder's over what they add.
+/// A value per module declaration ID, `absent` for an ID given none: the freeze's IDs, 0 and up, in one set of pages, and
+/// the serial builder's, -2 and down, in another (`TypeFactsModuleIDs`), each a page of `pageSize` values made where an ID
+/// in it is first set. A freeze's IDs are dense over its map's declarations, which the module's worlds mostly reach, and
+/// the builder's over what they add; a store a seam's own root makes alone (`seamRootFromFacts`) sets a few IDs anywhere
+/// among the freeze's, and makes only their pages, rather than a value for every ID below them.
 struct TypeFactsModuleDeclarationColumn<Element: Sendable>: Sendable {
 	init(absent: Element) {
 		self.absent = absent
@@ -115,22 +117,30 @@ struct TypeFactsModuleDeclarationColumn<Element: Sendable>: Sendable {
 
 	subscript(declaration: Int32) -> Element {
 		get {
-			let (column, index) = Self.position(of: declaration)
-			return index < values[column].count ? values[column][index] : absent
+			let (column, page, index) = Self.position(of: declaration)
+			return page < pages[column].count && !pages[column][page].isEmpty ? pages[column][page][index] : absent
 		}
 		set {
-			let (column, index) = Self.position(of: declaration)
-			if index >= values[column].count {
-				values[column].append(contentsOf: repeatElement(absent, count: index + 1 - values[column].count))
+			let (column, page, index) = Self.position(of: declaration)
+			if page >= pages[column].count {
+				pages[column].append(contentsOf: repeatElement([], count: page + 1 - pages[column].count))
 			}
-			values[column][index] = newValue
+			if pages[column][page].isEmpty {
+				pages[column][page] = Array(repeating: absent, count: Self.pageSize)
+			}
+			pages[column][page][index] = newValue
 		}
 	}
 
-	private static func position(of declaration: Int32) -> (column: Int, index: Int) {
-		declaration >= 0 ? (0, Int(declaration)) : (1, Int(-2 - declaration))
+	private static var pageSize: Int {
+		256
+	}
+
+	private static func position(of declaration: Int32) -> (column: Int, page: Int, index: Int) {
+		let (column, offset) = declaration >= 0 ? (0, Int(declaration)) : (1, Int(-2 - declaration))
+		return (column, offset / pageSize, offset % pageSize)
 	}
 
 	private let absent: Element
-	private var values: [[Element]] = [[], []]
+	private var pages: [[[Element]]] = [[], []]
 }
