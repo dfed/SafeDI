@@ -74,10 +74,13 @@ extension DependencyTreeGenerator {
 
 	/// The labels `world`'s facts find no one parameter of a function a lazy cycle closes on can pass
 	/// (`TypeFactsGraph.unpassableCycleLabelValues(of:)`), as the diagnostic reports each; none for a world without a
-	/// cycle. Every root's error reads them, whatever its code is made from; `UnpassableCycleLabelObservation.factsObserver`
-	/// compares the parameters they are found from with the tree's wherever a test still builds the tree.
+	/// cycle, and none, with no parameter computed, for a world the linear check finds no label in
+	/// (`TypeFactsGraph.mayHoldUnpassableCycleLabel`), as a mock root asks it first. Every root's error reads them, whatever
+	/// its code is made from; `UnpassableCycleLabelObservation.factsObserver` compares the parameters they are found from
+	/// with the tree's wherever a test still builds the tree.
 	static func unpassableCycleLabels(of world: TypeFactsGraph) -> [UnpassableCycleLabel] {
-		world.cycleFacts.map { world.unpassableCycleLabelValues(of: world.cycleFunctionParameters(in: $0)) } ?? []
+		guard let cycleFacts = world.cycleFacts, world.mayHoldUnpassableCycleLabel else { return [] }
+		return world.unpassableCycleLabelValues(of: world.cycleFunctionParameters(in: cycleFacts))
 	}
 
 	/// The layout of `seam`'s code, a seam this module generates whose own root is `seamRoot`, from the node records of its
