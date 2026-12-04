@@ -226,6 +226,69 @@ struct MockProgramComparisonTests {
 	}
 
 	@Test
+	func comparedNotingReach_namesEveryOverrideFieldReadByBoth_whenMocksReadEveryField() {
+		let (verdict, _, _, fields) = MockProgramComparison.comparedNotingReach(records: (Self.overriddenLeaf, []), walk: (Self.overriddenLeaf, []))
+		#expect(verdict == .equal)
+		#expect(fields == [
+			.init(mock: 0, path: "child", readByRecords: true, readByWalk: true),
+			.init(mock: 0, path: "child.safeDIBuilder", readByRecords: true, readByWalk: true),
+			.init(mock: 0, path: "kind", readByRecords: true, readByWalk: true),
+		])
+	}
+
+	@Test
+	func comparedNotingReach_namesOverrideFieldReadByNeither_whenBothMocksIgnoreIt() {
+		// Both mocks build `Kind` whatever the caller hands them: they are equal, and the field is one no run judged.
+		let ignoring = Self.edited(Self.overriddenLeaf, replacing: "let kind = if let safeDIBuilder = safeDIOverrides.kind { safeDIBuilder() } else { Kind() }", with: "let kind = Kind()")
+		let (verdict, _, _, fields) = MockProgramComparison.comparedNotingReach(records: (ignoring, []), walk: (ignoring, []))
+		#expect(verdict == .equal)
+		#expect(fields.first { $0.path == "kind" } == .init(mock: 0, path: "kind", readByRecords: false, readByWalk: false))
+	}
+
+	@Test
+	func comparedNotingReach_isDifferent_whenRecordsDropAnOverrideTheWalkReads() {
+		let dropping = Self.edited(Self.overriddenLeaf, replacing: "let kind = if let safeDIBuilder = safeDIOverrides.kind { safeDIBuilder() } else { Kind() }", with: "let kind = Kind()")
+		let (verdict, _, _, fields) = MockProgramComparison.comparedNotingReach(records: (dropping, []), walk: (Self.overriddenLeaf, []))
+		#expect(Self.isDifferent(verdict))
+		#expect(fields.first { $0.path == "kind" } == .init(mock: 0, path: "kind", readByRecords: false, readByWalk: true))
+	}
+
+	@Test
+	func overrideFieldTree_opensEveryConfigurationOnce_whenConfigurationHoldsItselfThroughACycle() {
+		let configurations = """
+		extension Child {
+		    struct SafeDIMockConfiguration {
+		        init(parent: Parent.SafeDIMockConfiguration = .init(), _ safeDIBuilder: ((Kind) -> Child)? = nil) {}
+		    }
+		}
+
+		extension Child {
+		    struct SafeDIMockConfiguration {
+		        init(extra: (() -> Extra)? = nil) {}
+		    }
+		}
+
+		public struct __safeDI_Feature_Parent_MockConfiguration {
+		    public init(child: Child.SafeDIMockConfiguration = .init()) {}
+		    package init(child: Child.SafeDIMockConfiguration = .init(), mark: (() -> Mark)? = nil) {}
+		}
+
+		extension Parent {
+		    typealias SafeDIMockConfiguration = __safeDI_Feature_Parent_MockConfiguration
+		    struct SafeDIMockConfiguration {
+		        init(child: Child.SafeDIMockConfiguration = .init(), mark: (() -> Mark)? = nil) {}
+		    }
+		}
+		"""
+		// The first declaration of `Child`'s configuration names its fields; another module's adds only the fields it
+		// lacks. A public configuration's tiers each add theirs. `Child` is opened again beneath `parent`'s `child` only
+		// once on each path.
+		#expect(OverrideFieldTree.declaredPaths(root: Self.overriddenLeaf, configurations: configurations) == [
+			"kind", "child", "child.parent", "child.parent.child", "child.parent.mark", "child.safeDIBuilder", "child.extra",
+		])
+	}
+
+	@Test
 	func generatedDeclarationSurface_differencesAreEmpty_whenOnlyBodiesFormattingAndPrivateDeclarationsDiffer() {
 		// The records split the extension in two, wrap a signature, rename a plain local function and a private
 		// storage member: no caller sees any of it.
@@ -2756,5 +2819,29 @@ struct MockProgramComparisonTests {
 	}
 	#endif
 
+	"""
+
+	/// A mock with an override of a value and a configuration of a child, each read by an `if let`.
+	private static let overriddenLeaf = """
+	extension Leaf {
+	    struct SafeDIOverrides {
+	        init(
+	            kind: (() -> Kind)? = nil,
+	            child: Child.SafeDIMockConfiguration = .init()
+	        ) {
+	            self.kind = kind
+	            self.child = child
+	        }
+
+	        let kind: (() -> Kind)?
+	        let child: Child.SafeDIMockConfiguration
+	    }
+
+	    static func mock(safeDIOverrides: SafeDIOverrides = .init()) -> Leaf {
+	        let kind = if let safeDIBuilder = safeDIOverrides.kind { safeDIBuilder() } else { Kind() }
+	        let child = if let safeDIBuilder = safeDIOverrides.child.safeDIBuilder { safeDIBuilder(kind) } else { Child(kind: kind) }
+	        return Leaf(kind: kind, child: child)
+	    }
+	}
 	"""
 }

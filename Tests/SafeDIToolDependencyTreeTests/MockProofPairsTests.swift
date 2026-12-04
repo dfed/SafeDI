@@ -43,29 +43,39 @@ struct MockProofPairsTests {
 		}
 		// Each pair is compared on a thread of its own (`MockProgramComparison.compare`), so pairs run side by side; each
 		// result lands in its pair's slot, and the files are written in pair order.
-		let results = Mutex([(verdict: String, gains: [String], called: [Int], productionOrder: String?)?](repeating: nil, count: folders.count))
+		let results = Mutex([(verdict: String, gains: [String], called: [Int], productionOrder: String?, overrideFields: [(path: String, declared: Bool, readByRecords: Bool, readByWalk: Bool)])?](repeating: nil, count: folders.count))
 		DispatchQueue.concurrentPerform(iterations: folders.count) { index in
 			let path = directory + "/" + folders[index]
-			let result: (verdict: String, gains: [String], called: [Int], productionOrder: String?)
+			let result: (verdict: String, gains: [String], called: [Int], productionOrder: String?, overrideFields: [(path: String, declared: Bool, readByRecords: Bool, readByWalk: Bool)])
 			do {
 				let records = try String(contentsOfFile: path + "/records.swift", encoding: .utf8)
 				let walk = try String(contentsOfFile: path + "/walk.swift", encoding: .utf8)
 				let files = try FileManager.default.contentsOfDirectory(atPath: path).sorted()
 				let homes = try files.filter { $0.hasPrefix("home") || $0 == "module-declarations.swift" }.map { try String(contentsOfFile: path + "/" + $0, encoding: .utf8) }
 				let walkHomes = try files.filter { $0.hasPrefix("walk-home") }.map { try String(contentsOfFile: path + "/" + $0, encoding: .utf8) }
-				let (verdict, gains, called) = MockProgramComparison.comparedNotingReach(records: (records, homes), walk: (walk, walkHomes))
+				let (verdict, gains, called, readFields) = MockProgramComparison.comparedNotingReach(records: (records, homes), walk: (walk, walkHomes))
+				// Every field a caller can set, on either side, beside the fields the runs read: one per path, read where any
+				// `mock()` read it.
+				var declaredPaths = Set<String>()
+				for (root, configurationsFile) in [(records, "configurations.swift"), (walk, "walk-configurations.swift")] where files.contains(configurationsFile) {
+					declaredPaths.formUnion(try OverrideFieldTree.declaredPaths(root: root, configurations: String(contentsOfFile: path + "/" + configurationsFile, encoding: .utf8)))
+				}
+				let overrideFields = Set(declaredPaths).union(readFields.map(\.path)).sorted().map { fieldPath in
+					let reads = readFields.filter { $0.path == fieldPath }
+					return (path: fieldPath, declared: declaredPaths.contains(fieldPath), readByRecords: reads.contains(where: \.readByRecords), readByWalk: reads.contains(where: \.readByWalk))
+				}
 				let productionOrder: String? = if verdict != .equal, files.contains("production.swift") {
 					try MockProgramComparison.compareWithProduction(records: (records, homes), production: String(contentsOfFile: path + "/production.swift", encoding: .utf8)).description
 				} else {
 					nil
 				}
-				result = (verdict.description, gains, called, productionOrder)
+				result = (verdict.description, gains, called, productionOrder, overrideFields)
 			} catch {
-				result = ("HARNESS FAULT: the pair’s files: \(error)", [], [], nil)
+				result = ("HARNESS FAULT: the pair’s files: \(error)", [], [], nil, [])
 			}
 			results.withLock { $0[index] = result }
 		}
-		let verdicts = results.withLock { $0 }.map { $0 ?? ("HARNESS FAULT: no verdict", [], [], nil) }
+		let verdicts = results.withLock { $0 }.map { $0 ?? ("HARNESS FAULT: no verdict", [], [], nil, []) }
 		let verdictLines = zip(folders, verdicts).map { "\($0)\t\($1.verdict.replacingOccurrences(of: "\n", with: " "))" }
 		let gainLines = zip(folders, verdicts).flatMap { folder, result in result.gains.map { "\(folder)\t\($0)" } }
 		try (verdictLines.joined(separator: "\n") + "\n").write(toFile: directory + ".verdicts.tsv", atomically: true, encoding: .utf8)
@@ -75,8 +85,22 @@ struct MockProofPairsTests {
 		try (calledLines.joined(separator: "\n") + "\n").write(toFile: directory + ".called.tsv", atomically: true, encoding: .utf8)
 		let productionOrderLines = zip(folders, verdicts).compactMap { folder, result in result.productionOrder.map { "\(folder)\t\($0.replacingOccurrences(of: "\n", with: " "))" } }
 		try (productionOrderLines.map { $0 + "\n" }.joined()).write(toFile: directory + ".production-order.tsv", atomically: true, encoding: .utf8)
+		// Every override field of each pair's mocks (`OverrideFieldTree`) and every field a run read, with whether each run
+		// read it (`fields.tsv`: folder, path, declared, read by the records, read by the walk): a field neither reads is
+		// one the proof never judged, which fails as a difference does.
+		let fieldLines = zip(folders, verdicts).flatMap { folder, result in
+			result.overrideFields.map { "\(folder)\t\($0.path)\t\($0.declared ? 1 : 0)\t\($0.readByRecords ? 1 : 0)\t\($0.readByWalk ? 1 : 0)\n" }
+		}
+		try fieldLines.joined().write(toFile: directory + ".fields.tsv", atomically: true, encoding: .utf8)
 		for (folder, result) in zip(folders, verdicts) where result.verdict != MockProgramComparison.Verdict.equal.description {
 			Issue.record("\(folder): \(result.verdict)")
+		}
+		// A run stops at its first difference or fault, so only an EQUAL pair's unread fields are unjudged by the proof; the
+		// others' pairs already fail.
+		for (folder, result) in zip(folders, verdicts) where result.verdict == MockProgramComparison.Verdict.equal.description {
+			for field in result.overrideFields where !field.readByRecords && !field.readByWalk {
+				Issue.record("\(folder): the proof never judged the override safeDIOverrides.\(field.path): neither mock reads it")
+			}
 		}
 	}
 

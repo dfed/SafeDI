@@ -24,6 +24,9 @@ differently, OUT/pairs/<seed>-<UUID>-<module>-<type>/ holds:
   production.swift            ON_TOOL's production root initializer of the type (an extension block declaring `init()`
                               and no mock()), where the type is a production root: the mock proof compares the records'
                               event order with it (`MockProgramComparison.compareWithProduction`)
+  configurations.swift        every configuration ON_TOOL declares in any module of the graph, a type's own inside its
+                              extension: the fields an override can reach beneath the pair's SafeDIOverrides
+  walk-configurations.swift   the same of OFF_TOOL's
   meta.tsv                    seed, graph file, module, type
 A mocked type both tools write byte for byte alike is proved without a pair.
 
@@ -78,6 +81,34 @@ def configurations(text):
                 end += 1
             found[match.group(1)] = '\n'.join(lines[index:end + 1])
     return found
+
+
+NESTED_CONFIGURATION = re.compile(r'^    (?:nonisolated )?(?:(?:public|package|internal) )?(?:nonisolated )?struct SafeDIMockConfiguration\b.*\{$')
+
+
+def every_configuration(outputs, order):
+    """Every configuration a graph's outputs declare, module by module in `order`: a type's own (`extension T { struct
+    SafeDIMockConfiguration … }`, written back inside its extension) and a public mock's module-level one. Where two
+    modules declare one type's configuration, the first in `order` is the one the pair's module sees."""
+    found = []
+    for module in order:
+        lines = outputs[module].split('\n')
+        extension = None
+        index = 0
+        while index < len(lines):
+            line = lines[index]
+            match = EXTENSION.match(line)
+            if match:
+                extension = match.group(1)
+            if extension and NESTED_CONFIGURATION.match(line):
+                end = index + 1
+                while end < len(lines) and lines[end] != '    }':
+                    end += 1
+                found.append(f'extension {extension} {{\n' + '\n'.join(lines[index:end + 1]) + '\n}')
+                index = end
+            index += 1
+        found += [block for _, block in sorted(configurations(outputs[module]).items())]
+    return '\n\n'.join(found) + '\n'
 
 
 FILE_SCOPE_TYPE = re.compile(r'^(?:(?:public|internal|package|private|fileprivate) )?(?:final )?(?:struct|class|enum|actor) ')
@@ -218,6 +249,11 @@ def prove(job):
             if production:
                 with open(os.path.join(pair, 'production.swift'), 'w') as file:
                     file.write('\n\n'.join(production) + '\n')
+            # The pair's module first, then those it depends on, then the rest: the configuration its code names first.
+            order = [module] + [name for name in dependencies_of.get(module, []) if name in on_outputs] + sorted(name for name in on_outputs if name != module and name not in dependencies_of.get(module, []))
+            for file_name, side_outputs in [('configurations.swift', on_outputs), ('walk-configurations.swift', off_outputs)]:
+                with open(os.path.join(pair, file_name), 'w') as file:
+                    file.write(every_configuration(side_outputs, [name for name in order if name in side_outputs]))
             with open(os.path.join(pair, 'meta.tsv'), 'w') as file:
                 file.write('\t'.join([str(graph['seed']), os.path.basename(path), module, name]) + '\n')
             pairs += 1

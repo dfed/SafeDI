@@ -181,6 +181,9 @@ struct MockProgramRun {
 	var depth = 0
 	/// The `if let`s on inputs the run is inside, and the branch each took.
 	var decided = [String: Bool]()
+	/// Every path of an input the run read a member of (`safeDIOverrides.child.safeDIBuilder`): the fields of the overrides
+	/// its caller supplies that the comparison judged.
+	var readInputs = Set<String>()
 	var places = [MockProgramPlace]()
 	var placeIndex = [MockProgramPlace: Int]()
 	var entered = [MockProgramEntered]()
@@ -499,6 +502,7 @@ struct MockProgramRun {
 	mutating func read(_ member: String, of value: MockProgramValue, line: Int) throws -> MockProgramValue {
 		switch value {
 		case let .symbol(path):
+			readInputs.insert(path + "." + member)
 			return .symbol(path + "." + member)
 		case .defaultConfiguration:
 			return try defaultValue(ofField: member)

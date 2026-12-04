@@ -58,6 +58,8 @@ def main():
     configuration_count = 0
     module_rows = []
     module_count = 0
+    field_count = 0
+    unjudged_fields = []
     faults = []
     allowances = [row[:3] for row in rows(ALLOWANCES) or [] if not row[0].startswith('#') and len(row) >= 3]
     for shard in sys.argv[3:]:
@@ -87,6 +89,14 @@ def main():
             faults.append(f'{shard}: modules were written and no modules.verdicts.tsv, so their declarations were not compared')
         module_rows += [row for row in module_verdicts or [] if len(row) > 1 and row[1] != 'EQUAL']
         module_count += len(shard_modules)
+        # Every override field of each pair and whether each run read it (`pairs.fields.tsv`: folder, path, declared, read
+        # by the records, read by the walk): a field of an EQUAL pair that neither run read was never judged.
+        equal_pairs = {row[0] for row in shard_verdicts or [] if len(row) > 1 and row[1] == 'EQUAL'}
+        for row in rows(os.path.join(shard, 'pairs.fields.tsv')) or []:
+            if len(row) == 5 and row[0] in equal_pairs:
+                field_count += 1
+                if row[3] == '0' and row[4] == '0':
+                    unjudged_fields.append(row)
         for row in rows(os.path.join(shard, 'pairs.production-order.tsv')) or []:
             production_orders[row[0]] = row[1] if len(row) > 1 else ''
 
@@ -114,7 +124,8 @@ def main():
         f' {len(verdicts)} pairs, {len(verdicts) - len(unequal) - len(allowed)} EQUAL, {len(allowed)} allowed by an entry;'
         f' {len(skipped)} seeds rejected by design, skipped; {len(missing)} seeds with no accepted graph;'
         f' {configuration_count} modules declare their configurations differently, {configuration_count - len(configuration_rows)} of them alike to callers;'
-        f' {module_count} modules generate other code, {module_count - len(module_rows)} of them with the same declarations.',
+        f' {module_count} modules generate other code, {module_count - len(module_rows)} of them with the same declarations;'
+        f' {field_count} override fields of EQUAL pairs, {field_count - len(unjudged_fields)} of them judged.',
         '',
     ]
     # The canary: a run whose two tools write the same mocks for every graph compared nothing, as when both sides were
@@ -129,13 +140,14 @@ def main():
     lines += [f'- allowed: {row[0]}: {row[2]}; {row[1]}' for row in allowed]
     lines += [f'- configurations not EQUAL: {row[0]}: {row[1]}' for row in configuration_rows]
     lines += [f'- declarations not EQUAL: {row[0]}: {row[1]}' for row in module_rows]
+    lines += [f'- override never judged: {row[0]}: safeDIOverrides.{row[1]}' for row in unjudged_fields]
     if skipped:
         lines.append(f'- rejected by design, nothing to prove ({len(skipped)} seeds): ' + ', '.join(str(seed) for seed in skipped))
     text = '\n'.join(lines) + '\n'
     print(text, end='')
     with open(summary_path, 'a') as file:
         file.write(text)
-    return 1 if faults or missing or rejected or unequal or configuration_rows or module_rows else 0
+    return 1 if faults or missing or rejected or unequal or configuration_rows or module_rows or unjudged_fields else 0
 
 
 if __name__ == '__main__':

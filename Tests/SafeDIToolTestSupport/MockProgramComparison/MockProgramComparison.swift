@@ -160,16 +160,47 @@ public enum MockProgramComparison {
 	/// Marks a line of the notes a comparison gathers as the line of a root-file function the records' run called.
 	private static let calledLinePrefix = "\u{0}called "
 
+	/// Marks a line of the notes a comparison gathers as an override field and the runs that read it.
+	private static let overrideFieldPrefix = "\u{0}field "
+
+	/// A field of the overrides a `mock()`'s caller supplies, and whether each run read it: a field neither run reads is
+	/// one the comparison never judged, since every value its caller could supply is ignored alike.
+	public struct OverrideField: Equatable, Sendable, CustomStringConvertible {
+		/// The `mock()` of a public mock's tiers, from 0.
+		public let mock: Int
+		/// The field's path from `safeDIOverrides`: a field of `SafeDIOverrides`, or one of a configuration a run read.
+		public let path: String
+		public let readByRecords: Bool
+		public let readByWalk: Bool
+
+		public init(mock: Int, path: String, readByRecords: Bool, readByWalk: Bool) {
+			self.mock = mock
+			self.path = path
+			self.readByRecords = readByRecords
+			self.readByWalk = readByWalk
+		}
+
+		public var description: String {
+			"mock() \(mock + 1) \(path): " + (readByRecords ? (readByWalk ? "read by both" : "read by the records only") : (readByWalk ? "read by the walk only" : "read by neither"))
+		}
+	}
+
 	/// `compare(records:walk:acceptsEnteredPlaces:)`, with a line for each place the records' builder function gains
 	/// attributes over the walk's, naming the clauses of the attribute condition it passed, and the lines of the functions of
 	/// the records' root file its run called (of every `mock()` it compared).
 	public static func comparedNotingReach(
 		records: (root: String, homes: [String]),
 		walk: (root: String, homes: [String]),
-	) -> (verdict: Verdict, gains: [String], calledRootFunctionLines: [Int]) {
+	) -> (verdict: Verdict, gains: [String], calledRootFunctionLines: [Int], overrideFields: [OverrideField]) {
 		let (verdict, notes) = comparedNotingGains(records: records, walk: walk, keepingCalledLines: true)
 		let called = notes.compactMap { $0.hasPrefix(calledLinePrefix) ? Int($0.dropFirst(calledLinePrefix.count)) : nil }
-		return (verdict, notes.filter { !$0.hasPrefix(calledLinePrefix) }, Array(Set(called)).sorted())
+		let overrideFields = notes.compactMap { note -> OverrideField? in
+			guard note.hasPrefix(overrideFieldPrefix) else { return nil }
+			let parts = note.dropFirst(overrideFieldPrefix.count).split(separator: "\t", omittingEmptySubsequences: false).map(String.init)
+			guard parts.count == 4, let mock = Int(parts[0]) else { return nil }
+			return OverrideField(mock: mock, path: parts[1], readByRecords: parts[2] == "1", readByWalk: parts[3] == "1")
+		}
+		return (verdict, notes.filter { !$0.hasPrefix(calledLinePrefix) && !$0.hasPrefix(overrideFieldPrefix) }, Array(Set(called)).sorted(), overrideFields)
 	}
 
 	public static func comparedNotingGains(
@@ -223,7 +254,7 @@ public enum MockProgramComparison {
 		thread.start()
 		finished.wait()
 		let result = verdict.value ?? (.harnessFault("the comparison gave no verdict"), [])
-		return keepingCalledLines ? result : (result.verdict, result.gains.filter { !$0.hasPrefix(calledLinePrefix) })
+		return keepingCalledLines ? result : (result.verdict, result.gains.filter { !$0.hasPrefix(calledLinePrefix) && !$0.hasPrefix(overrideFieldPrefix) })
 	}
 
 	private static func comparing(
@@ -243,7 +274,8 @@ public enum MockProgramComparison {
 			let (verdict, mockCount, mockGains) = comparing(records: records, walk: walk, accepts: accepts, mockIndex: mockIndex, againstProduction: againstProduction, declarations: declarations)
 			// Production builds the root one way: the first `mock()` stands for every tier's.
 			guard !againstProduction else { return (verdict, mockGains) }
-			gains += mockGains.map { mockIndex > 0 ? "mock() \(mockIndex + 1): \($0)" : $0 }
+			// A note for the harness (`\u{0}`) names its `mock()` itself.
+			gains += mockGains.map { mockIndex > 0 && !$0.hasPrefix("\u{0}") ? "mock() \(mockIndex + 1): \($0)" : $0 }
 			guard verdict == .equal, let mockCount, mockIndex + 1 < mockCount else {
 				guard mockIndex > 0 else { return (verdict, gains) }
 				return switch verdict {
@@ -310,7 +342,14 @@ public enum MockProgramComparison {
 		proof.secondMockIsolation = second.mockIsolation
 		do {
 			let verdict = try proof.run(first, second)
-			return (verdict, first.mockCount, proof.gains + proof.first.calledRootFunctionLines.sorted().map { Self.calledLinePrefix + String($0) })
+			// Every field of either side's `SafeDIOverrides`, and every field beneath one that either run read.
+			let prefix = "safeDIOverrides."
+			let declaredFields = Set(first.overridesFieldTypes.keys).union(second.overridesFieldTypes.keys).map { prefix + $0 }
+			let readFields = proof.first.readInputs.union(proof.second.readInputs).filter { $0.hasPrefix(prefix) }
+			let fieldLines = Set(declaredFields).union(readFields).sorted().map { path in
+				Self.overrideFieldPrefix + "\(mockIndex)\t\(path.dropFirst(prefix.count))\t\(proof.first.readInputs.contains(path) ? 1 : 0)\t\(proof.second.readInputs.contains(path) ? 1 : 0)"
+			}
+			return (verdict, first.mockCount, proof.gains + proof.first.calledRootFunctionLines.sorted().map { Self.calledLinePrefix + String($0) } + fieldLines)
 		} catch let fault as MockProgramFault {
 			return (.harnessFault(fault.description), nil, [])
 		} catch {
