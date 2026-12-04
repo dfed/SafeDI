@@ -173,6 +173,22 @@ extension NodeRecords {
 	/// entered: the member of its one argument that holds it.
 	static let mockEnteredConfiguration = ValuePath.member(ReservedName.mockEnteredConfigurationMemberName, of: .passedArgument(ReservedName.mockEnteredPlacesParameterName))
 
+	/// The local of the extraction of a public mock's `@Sendable` function (`publicMockActorExtractionStart(of:in:)`) that
+	/// holds the override closure of `declaration`, a node with another parent that `parent`, a node of the extraction,
+	/// builds again in the function; `nil` for any other node, and for a node its configuration overrides.
+	static func publicMockOverrideLocalOfNodeBuiltAgain(_ declaration: DeclarationID, builtBy parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> PlaceRead? {
+		guard world.mockRootNames.publicMock != nil, !world.hasExactlyOneParent(declaration), parent != world.rootDeclaration, publicMockActorExtractionStart(of: declaration, in: world) == nil, !isOverriddenByConfiguration(declaration, in: world), let start = publicMockActorExtractionStart(of: parent, in: world), let label = world.property(of: declaration)?.label else { return nil }
+		// The labels from the start's child down to the node, along the one path from the start to `parent`.
+		var labels = [label]
+		var node = parent
+		while node != start {
+			guard let nodeLabel = world.property(of: node)?.label, let nodeParent = world.parents(of: node).first?.parent else { return nil }
+			labels.insert(nodeLabel, at: 0)
+			node = nodeParent
+		}
+		return publicMockActorLocals(of: declaration, startedBy: start, labelsBeneathStart: labels, in: world)?.builder.local
+	}
+
 	/// `place`, the place of `declaration` whose record is `record`, as the body of `parent`'s place holds it. One place
 	/// stands for a node in every body that builds it, its record resolved for its first parent's body
 	/// (`.handedToChildrenByPlacingBody`), and a function that takes the places entered is handed by each parent a
@@ -188,6 +204,15 @@ extension NodeRecords {
 			// A call written where its place is reads its member of the configuration `parent`'s body hands its children.
 			guard let slots, case let .alias(alias) = record, alias.call != nil, overrides != mockOverridesOfChildren(of: world.parents(of: declaration).first?.parent ?? world.rootDeclaration, in: world, slots: slots) else { return place }
 			return aliasPlace(of: alias.resolvingHandedToChildrenByPlacingBody(to: overrides))
+		}
+		// A node with another parent that a public mock's `@Sendable` function builds again, beneath the start of the
+		// function's extraction, is written again there, reading its override from a local of that extraction named along
+		// the path from the start, as the walk's copy inside the function reads it: the function cannot read the
+		// configuration its first parent's body hands it, which is not `Sendable`.
+		if let local = publicMockOverrideLocalOfNodeBuiltAgain(declaration, builtBy: parent, in: world) {
+			let label = world.property(of: declaration)?.label
+			let built = unresolved.resolvingHandedToChildrenByPlacingBody(readingMember: { $0 == label ? .read(local) : nil }, otherwise: overrides)
+			return .place(PlacePlan(code: .empty, record: .built(built)))
 		}
 		var built = unresolved.resolvingHandedToChildrenByPlacingBody(to: overrides)
 		let firstParent = world.parents(of: declaration).first?.parent ?? world.rootDeclaration

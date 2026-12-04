@@ -43,6 +43,7 @@ extension NodeRecords {
 		childPlaces: [(declaration: DeclarationID, place: GeneratedCode)],
 		typesDeclaredEscapingOf: (DeclarationID) -> Set<TypeDescription>,
 		variantIsBuiltInSendableFunction: Bool,
+		ownStructRoute: PublicMockCallRoute?,
 	) throws(NodeRecordRefusal) -> AliasPlaceRecord {
 		let scope = world.scope(of: declaration)
 		guard let call = scope.publicMockCall, case let .success(records) = records else { throw NodeRecordRefusal.publicMockCallFills }
@@ -67,6 +68,7 @@ extension NodeRecords {
 			filledLabels: Set(records.rootCallsByLabel.keys),
 			takesOverrideFills: records.rootCallsByLabel.keys.contains { builders[$0] != nil && records.overrideFillsByLabel[$0] != nil },
 			isSpelledInPlace: true,
+			ownStructRoute: ownStructRoute,
 		)
 		// The names a fill's body sees where the call declares it, which a function laid out inside it is named apart from:
 		// the call's function, its level functions and its fills.
