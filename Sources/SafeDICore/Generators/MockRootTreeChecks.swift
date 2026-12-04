@@ -80,6 +80,7 @@ struct MockRootTreeChecks: Sendable {
 			needingTreeByRecords = needingTree
 			callsNeedTreeByRecords = true
 			recordsRefuseCallersOwnValue = false
+			callsUnderOtherMockCondition = []
 			return
 		}
 		// The mock root itself calls no tree; what it holds is its type's dependencies and its children's properties,
@@ -102,8 +103,15 @@ struct MockRootTreeChecks: Sendable {
 				|| PromotionRecordFacts.TreeHoldings.holdsHole(plan.rootRecord.propertiesToGenerate)
 		)
 		let holdsFillOrPlace = holdings.fillOrPlace
-		let callsThatNeedTree = holdings.callThatNeedsTree || holdsFillOrPlace || publicMockNeedsTree
-		let asksWorldForFills = holdsFillOrPlace && !holdings.placeOrFillBesidePublicMockCalls && !holdings.callThatNeedsTree && !publicMockNeedsTree
+		// A call that passes a value its leaf receives only if available needs the tree, whose receives classify the mock's
+		// override of it (`ScopeGenerator.receivedOnlyByPublicMockCalls`), which the world does not yet. A call under
+		// another mock condition needs no tree: the records list its error (`callsUnderOtherMockCondition`).
+		let callNeedsTree = holdings.callThatNeedsTree || holdings.callPassingOnlyIfAvailable
+		let callsThatNeedTree = callNeedsTree || holdsFillOrPlace || publicMockNeedsTree
+		// A root whose world is asked for its fills holds no call that passes a value received only if available, or is
+		// under another mock condition, either.
+		let asksWorldForFills = holdsFillOrPlace && !holdings.placeOrFillBesidePublicMockCalls && !holdings.callThatNeedsTree
+			&& !holdings.callPassingOnlyIfAvailable && !holdings.callUnderOtherMockCondition && !publicMockNeedsTree
 		// The reach of unpassable cycle labels is read only where an answer is used: where no fill or place already keeps
 		// the check, or where the world answers for the fills and the check then needs the tree only by that reach.
 		let canHoldUnpassableCycleLabel = !holdsFillOrPlace || asksWorldForFills
@@ -125,7 +133,7 @@ struct MockRootTreeChecks: Sendable {
 		// A public mock that keeps its tree for what its world does not hold yet keeps every check of it.
 		self.needingTree = publicMockNeedsTree ? Set(MockRootTreeCheck.allCases) : needingTree
 		needingTreeByRecords = needingTree
-		callsNeedTreeByRecords = holdings.callThatNeedsTree || holdsFillOrPlace
+		callsNeedTreeByRecords = callNeedsTree || holdsFillOrPlace
 		holdsCall = holdings.call
 		self.callsThatNeedTree = callsThatNeedTree
 		self.readsScopes = true
@@ -143,6 +151,7 @@ struct MockRootTreeChecks: Sendable {
 		// A call whose fill reads a value of the caller’s own is refused by the root’s records, by the rule they read at its
 		// node (`LevelFunctionRecordsObservation.readsCallersOwnValue`).
 		recordsRefuseCallersOwnValue = holdings.callReadsCallersOwnValue
+		callsUnderOtherMockCondition = holdings.callUnderOtherMockCondition ? Self.callsUnderOtherMockCondition(inMockTreeOf: plan, rows: rows) : []
 	}
 
 	/// Whether the tree of `plan` can hold an unpassable cycle label, read from the subtrees folded once per map
@@ -177,6 +186,62 @@ struct MockRootTreeChecks: Sendable {
 	/// value of the caller's own, which the root's records refuse (`fillReadsCallersOwnValue`); `false` where the scopes are
 	/// not read.
 	let recordsRefuseCallersOwnValue: Bool
+
+	/// Each call of another module's public mock in the mock tree whose condition the calling module's mocks do not compile
+	/// under, with the dependency that leads to it, read from the records as
+	/// `ScopeGenerator.publicMockCallsUnderOtherMockCondition(ofTreeRootedAt:)` reads them from the tree, which a root left
+	/// unbuilt is in no walk of: empty where the scopes are not read, and the root keeps its tree.
+	let callsUnderOtherMockCondition: [ScopeGenerator.PublicMockCallUnderOtherMockCondition]
+
+	/// The calls of `callsUnderOtherMockCondition`, read from the records of `plan`'s tree: the dependency of a record's
+	/// type that builds a child leads to the child's call, and the one that leads to a call leads to every call the trees
+	/// of its fills make. Each record is walked once for each dependency that can lead to what its tree calls.
+	private static func callsUnderOtherMockCondition(inMockTreeOf plan: MockRootPromotionPlan, rows: some PromotionRows) -> [ScopeGenerator.PublicMockCallUnderOtherMockCondition] {
+		var calls = [ScopeGenerator.PublicMockCallUnderOtherMockCondition]()
+		var visited = Set<CallConditionVisitKey>()
+		// A stack of its own, since a mock tree can be as deep as the module has types.
+		var rootChildren = rows.instantiatedChildren(of: plan.rootRecord)
+		rootChildren.append(contentsOf: plan.promoted.map { (property: $0.property, record: $0.record) })
+		var visits = [CallConditionVisit(children: rootChildren, instantiable: plan.instantiable, fillReferenceLocation: nil)]
+		while let visit = visits.popLast() {
+			for (property, record) in visit.children {
+				let dependencyLocation: Dependency.DeclarationLocation? = visit.instantiable.dependencies.first { $0.property.label == property.label }?.declarationLocation
+				let referenceLocation: Dependency.DeclarationLocation? = if let fillReferenceLocation = visit.fillReferenceLocation {
+					fillReferenceLocation
+				} else {
+					dependencyLocation ?? visit.instantiable.declarationLocation
+				}
+				if let publicMockCall = record.publicMockCall {
+					if !publicMockCall.mockConditionsAgree {
+						calls.append(ScopeGenerator.PublicMockCallUnderOtherMockCondition(publicMockCall: publicMockCall, referenceLocation: referenceLocation))
+					}
+					// The call's fills are its children.
+					let fillReferenceLocation: Dependency.DeclarationLocation?? = .some(referenceLocation)
+					for fill in rows.holeFills(of: record) where visited.insert(CallConditionVisitKey(record: ObjectIdentifier(fill.record), fillReferenceLocation: fillReferenceLocation)).inserted {
+						visits.append(CallConditionVisit(children: rows.instantiatedChildren(of: fill.record), instantiable: record.instantiable, fillReferenceLocation: fillReferenceLocation))
+					}
+				} else if visited.insert(CallConditionVisitKey(record: ObjectIdentifier(record), fillReferenceLocation: visit.fillReferenceLocation)).inserted {
+					visits.append(CallConditionVisit(children: rows.instantiatedChildren(of: record), instantiable: record.instantiable, fillReferenceLocation: visit.fillReferenceLocation))
+				}
+			}
+		}
+		return calls
+	}
+
+	/// The children of a record that `callsUnderOtherMockCondition(inMockTreeOf:rows:)` walks, with the type that builds
+	/// them.
+	private struct CallConditionVisit {
+		let children: [(property: Property, record: ScopeRecord)]
+		let instantiable: Instantiable
+		/// The dependency that leads to the call whose fill holds these children, `nil` outside every fill.
+		let fillReferenceLocation: Dependency.DeclarationLocation??
+	}
+
+	/// A record `callsUnderOtherMockCondition(inMockTreeOf:rows:)` walks, with what leads to the calls its tree makes.
+	private struct CallConditionVisitKey: Hashable {
+		let record: ObjectIdentifier
+		let fillReferenceLocation: Dependency.DeclarationLocation??
+	}
 
 	/// Whether the root's world is built at all: a root that keeps its tree whatever its world answers, and whose records
 	/// refuse it, builds none, as 2.4.5 built none. Its tree's checks walk its tree, its world names nothing, and its walk

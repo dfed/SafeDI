@@ -64,10 +64,16 @@ struct PromotionRecordFacts: Sendable {
 		/// A seam's call, a hole argument of a scope that is no call of another module's public mock, or a call that passes
 		/// a builder up.
 		var placeOrFillBesidePublicMockCalls = false
-		/// A call of another module's public mock whose module's mock condition is another, or whose leaf receives a value
-		/// only if available (each parameter its tier omits and each `T? = nil` parameter it takes), in the tree or inside a
-		/// fill a record of it passes, at any depth (`foldTreeOrders(of:table:into:)`).
+		/// A call of another module's public mock whose tier omits a parameter, in the tree or inside a fill a record of it
+		/// passes, at any depth (`foldTreeOrders(of:table:into:)`): the module's check of tier omissions walks the tree for it
+		/// (`ScopeGenerator.publicMockTierOmissions(ofTreeRootedAt:)`).
 		var callThatNeedsTree = false
+		/// A call of another module's public mock that passes a value its leaf receives only if available (a `T? = nil`
+		/// parameter), reached as `callThatNeedsTree` is.
+		var callPassingOnlyIfAvailable = false
+		/// A call of another module's public mock whose module's mock condition is another, reached as `callThatNeedsTree`
+		/// is, whose error the mock root's records list (`MockRootTreeChecks.callsUnderOtherMockCondition`).
+		var callUnderOtherMockCondition = false
 		/// A call, a fill or a hole, which only the tree of a public mock holds (`MockRootTreeChecks`).
 		var publicMockTreeOnly = false
 		/// A call of another module’s public mock one of whose fills reads a value of the caller’s own, which the mock root’s
@@ -93,7 +99,9 @@ struct PromotionRecordFacts: Sendable {
 			publicMockTreeOnly = record.publicMockCall != nil || record.seamCall != nil || !record.holeArguments.isEmpty
 				|| Self.holdsHole(record.propertiesToGenerate)
 			if let publicMockCall = record.publicMockCall {
-				callThatNeedsTree = !publicMockCall.mockConditionsAgree || record.instantiable.dependencies.contains(where: { $0.source == .received(onlyIfAvailable: true) })
+				callThatNeedsTree = !publicMockCall.omittedParameters.isEmpty
+				callPassingOnlyIfAvailable = publicMockCall.passedParameters.contains { $0.dependency.source == .received(onlyIfAvailable: true) }
+				callUnderOtherMockCondition = !publicMockCall.mockConditionsAgree
 				let places = record.holeArguments.compactMap { argument -> SeamSignature.Hole? in
 					switch argument {
 					case let .fill(hole, _, _): hole
@@ -110,6 +118,8 @@ struct PromotionRecordFacts: Sendable {
 			fillOrPlace = fillOrPlace || other.fillOrPlace
 			placeOrFillBesidePublicMockCalls = placeOrFillBesidePublicMockCalls || other.placeOrFillBesidePublicMockCalls
 			callThatNeedsTree = callThatNeedsTree || other.callThatNeedsTree
+			callPassingOnlyIfAvailable = callPassingOnlyIfAvailable || other.callPassingOnlyIfAvailable
+			callUnderOtherMockCondition = callUnderOtherMockCondition || other.callUnderOtherMockCondition
 			publicMockTreeOnly = publicMockTreeOnly || other.publicMockTreeOnly
 			callReadsCallersOwnValue = callReadsCallersOwnValue || other.callReadsCallersOwnValue
 		}
@@ -439,10 +449,11 @@ extension DependencyTreeGenerator {
 			}
 		}
 
-		// Whether a call that needs the tree is in each record's tree or inside a fill a record of it passes, at any depth:
-		// the module's checks of calls walk the fills' trees too (`MockRootTreeChecks.callsThatNeedTree`). Found backwards,
-		// from each record whose own call needs the tree, over the records' instantiated children and the fills of their
-		// hole arguments, each record and each edge once.
+		// Whether a call that needs the tree, one that passes a value received only if available, and one under another mock
+		// condition, is each in each record's tree or inside a fill a record of it passes, at any depth: the module's checks
+		// of calls walk the fills' trees too (`MockRootTreeChecks.callsThatNeedTree`). Each found backwards, from each record
+		// whose own call holds it, over the records' instantiated children and the fills of their hole arguments, each record
+		// and each edge once.
 		var parentIndices = [[Int]](repeating: [], count: records.count)
 		for (index, record) in records.enumerated() {
 			for childIndex in childIndices[index] {
@@ -454,18 +465,26 @@ extension DependencyTreeGenerator {
 				}
 			}
 		}
-		var reachesCallThatNeedsTree = ownHoldings.map(\.callThatNeedsTree)
-		var indicesToWalk = records.indices.filter { reachesCallThatNeedsTree[$0] }
 		work += records.count
-		while let index = indicesToWalk.popLast() {
-			work += parentIndices[index].count
-			for parentIndex in parentIndices[index] where !reachesCallThatNeedsTree[parentIndex] {
-				reachesCallThatNeedsTree[parentIndex] = true
-				indicesToWalk.append(parentIndex)
+		func reaching(_ own: [Bool]) -> [Bool] {
+			var reaches = own
+			var indicesToWalk = records.indices.filter { reaches[$0] }
+			while let index = indicesToWalk.popLast() {
+				work += parentIndices[index].count
+				for parentIndex in parentIndices[index] where !reaches[parentIndex] {
+					reaches[parentIndex] = true
+					indicesToWalk.append(parentIndex)
+				}
 			}
+			return reaches
 		}
+		let reachesCallThatNeedsTree = reaching(ownHoldings.map(\.callThatNeedsTree))
+		let reachesCallPassingOnlyIfAvailable = reaching(ownHoldings.map(\.callPassingOnlyIfAvailable))
+		let reachesCallUnderOtherMockCondition = reaching(ownHoldings.map(\.callUnderOtherMockCondition))
 		for index in records.indices {
 			holdingsByIndex[index].callThatNeedsTree = reachesCallThatNeedsTree[index]
+			holdingsByIndex[index].callPassingOnlyIfAvailable = reachesCallPassingOnlyIfAvailable[index]
+			holdingsByIndex[index].callUnderOtherMockCondition = reachesCallUnderOtherMockCondition[index]
 		}
 
 		for (index, record) in records.enumerated() {
