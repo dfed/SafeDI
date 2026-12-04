@@ -1004,13 +1004,12 @@ public enum MockTreeNamesObservation {
 
 	/// What the mock root of `instantiable`, whose `mock()` takes `signature` and whose level's nodes are `rootLevelNodes` in
 	/// build order, binds, by the one rule the walk and node records' acceptance read
-	/// (`MockLowering.rootLevelNames(of:besideNamesTaken:renamesAbove:)`, `MockLowering.rootBindings(of:instantiable:signature:nodeProperties:bodyIndent:)`,
+	/// (`MockLowering.rootLevelNames(of:besideNamesTaken:renamesAbove:)`,
 	/// `MockLowering.bindsOnlyNodesBesideNames(of:signature:callsBindNothing:)`): a root the world answers makes no call, so
 	/// its calls bind nothing.
 	static func rootLevel(of instantiable: Instantiable, signature: MockLowering.RootSignature, rootLevelNodes: [MockLowering.LevelNode]) -> (names: MockLowering.RootLevelNames, bindsOnlyNodes: Bool) {
 		let names = MockLowering.rootLevelNames(of: rootLevelNodes, besideNamesTaken: MockLowering.RootLevelNamesTaken(of: signature), renamesAbove: MockLowering.rootRenamesAbove(of: instantiable, signature: signature))
-		let bindings = MockLowering.rootBindings(of: names, instantiable: instantiable, signature: signature, nodeProperties: MockLowering.nodeProperties(of: rootLevelNodes), bodyIndent: "")
-		return (names, MockLowering.bindsOnlyNodes(besideNames: MockLowering.bindsOnlyNodesBesideNames(of: instantiable, signature: signature, callsBindNothing: true), bindings: bindings))
+		return (names, MockLowering.bindsOnlyNodesBesideNames(of: instantiable, signature: signature, callsBindNothing: true))
 	}
 
 	/// Every field of what the root's level binds in the tree, `tree`, beside the same field read from the world, `world`
