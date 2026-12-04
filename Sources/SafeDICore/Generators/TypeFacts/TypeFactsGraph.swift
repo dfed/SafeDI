@@ -412,9 +412,14 @@ struct TypeFactsGraph: Sendable {
 			let propertyFacts = ids.propertyFacts(comparesForms: comparesForms)
 
 			// A world folds its declarations once per world; the module folds a clean one once (`TypeFactsModuleReads`). A root,
-			// whose key builds no property, binds what it declares at the root.
+			// whose key builds no property, binds what it declares at the root. A member of a loop of builders makes again the
+			// members its edge from its parent lists (`madeAgainByEdge`), so its fold reads what they read in this world alone.
+			var makesMembersAgain = [Bool](repeating: false, count: nodes.count)
+			for edge in 0..<buildOrder.madeAgainByEdge.count where !buildOrder.madeAgainByEdge[edge].isEmpty {
+				makesMembersAgain[Int(graph.edgeTargets[edge])] = true
+			}
 			func isNodeWorldBound(_ node: Int) -> Bool {
-				(nodes[node].key.property < 0 && nodes[node].key.leaf == .none) || frontiers[node] != nil
+				(nodes[node].key.property < 0 && nodes[node].key.leaf == .none) || frontiers[node] != nil || makesMembersAgain[node]
 			}
 			func isEdgeWorldBound(_ edge: Int) -> Bool {
 				edgeIsFill[edge] || !buildOrder.madeAgainByEdge[edge].isEmpty
