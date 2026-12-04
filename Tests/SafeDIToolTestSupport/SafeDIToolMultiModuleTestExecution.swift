@@ -687,6 +687,7 @@ private func executeSafeDIToolMultiModuleTestHoldingReports(
 			// rethrows them as an `ExitCode`, which would hide the error from the assertion helpers.
 			let (homeClaimsStream, homeClaimsContinuation) = AsyncStream.makeStream(of: [TypeDescription: MockHomeClaims].self)
 			do {
+				await FallbackCensus.run(arguments: generateArguments)
 				generateOutput = try await generateUnderTestObservers(tool: tool, homeClaimsObserver: recordDirectory == nil ? MockHomeClaimsObservation.observer : TaskLocalFunction { homeClaimsContinuation.yield($0) })
 				homeClaimsContinuation.finish()
 				for await claimsByType in homeClaimsStream {

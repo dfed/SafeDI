@@ -44,6 +44,14 @@ enum TreeFallback: Hashable, Sendable {
 	case mockBuiltAfterRecordsRefused(NodeRecordRefusal?)
 	/// A production root's tree built to draw the dependency graph (`--dot-file-output`), whatever its code is laid out from.
 	case drawnGraphTree
+<<<<<<< HEAD
+=======
+	/// The plan of a public mock computed from its mock root's tree, where its world cannot name the root
+	/// (`DependencyTreeGenerator.publicMockPlan(ofOwnType:mockScopes:publicMockContext:foreignPublicMockPlans:recordFacts:)`), and why.
+	case publicMockPlanTree(PublicMockPlanTreeReason)
+	/// Census only: a tree built at `site` (`Scope.createScopeGenerator`), named or not by another case.
+	case treeBuilt(site: String)
+>>>>>>> 598b8a285 (Census: record every fallback to the place tree of a build-like run per graph)
 
 	/// The kind of fallback, which a baseline counts by.
 	var kind: String {
@@ -68,6 +76,13 @@ enum TreeFallback: Hashable, Sendable {
 			"mock built after records refused"
 		case .drawnGraphTree:
 			"drawn graph tree"
+<<<<<<< HEAD
+=======
+		case .publicMockPlanTree:
+			"public mock plan tree"
+		case .treeBuilt:
+			"tree built"
+>>>>>>> 598b8a285 (Census: record every fallback to the place tree of a build-like run per graph)
 		}
 	}
 
@@ -93,6 +108,39 @@ enum TreeFallback: Hashable, Sendable {
 			decline.rawValue
 		case let .mockBuiltAfterRecordsRefused(refusal):
 			refusal?.rawValue ?? "no refusal recorded"
+<<<<<<< HEAD
+=======
+		case let .publicMockPlanTree(reason):
+			reason.description
+		case let .treeBuilt(site):
+			site
+		}
+	}
+}
+
+/// Why the plan of a public mock is computed from its mock root's tree (`TreeFallback.publicMockPlanTree`).
+enum PublicMockPlanTreeReason: Hashable, Sendable, CustomStringConvertible {
+	/// A call of another module's public mock in the tree whose module's mock condition is another, whose tier omits a
+	/// parameter, or that passes a value its leaf receives only if available beside a `Sendable` wrapper
+	/// (`MockRootTreeChecks.callThatNeedsTree`), which keeps every mock root's tree for the call's emission, whatever its
+	/// builders read; or the mock root's scopes were not read.
+	case callThatNeedsTree
+	/// The tree holds a hole, a call or a fill whose piece of the builder parameters the facts do not read
+	/// (`DependencyTreeGenerator.publicMockBuilderDeclines(of:)`, `publicMockBuilders(of:unbuilt:…)`): one reason
+	/// per piece that declines, in piece order.
+	case declined([PublicMockBuilderDecline])
+	/// The mock's world refuses to name its root (`UnbuiltMockRoot.namedFromWorld`).
+	case refused(UnbuiltMockRoot.Refusal)
+
+	var description: String {
+		switch self {
+		case .callThatNeedsTree:
+			"call that needs tree"
+		case let .declined(declines):
+			declines.map(\.description).joined(separator: ", ")
+		case let .refused(refusal):
+			refusal.rawValue
+>>>>>>> 598b8a285 (Census: record every fallback to the place tree of a build-like run per graph)
 		}
 	}
 }

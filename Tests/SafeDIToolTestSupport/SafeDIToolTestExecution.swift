@@ -346,6 +346,7 @@ func executeSafeDIToolTest(
 		let generateOutput: Generate.Output
 		let (homeClaimsStream, homeClaimsContinuation) = AsyncStream.makeStream(of: [TypeDescription: MockHomeClaims].self)
 		do {
+			await FallbackCensus.run(arguments: generateArguments)
 			generateOutput = try await generateUnderTestObservers(tool: tool, generatesAsRunNoTestObserves: generatesAsRunNoTestObserves, homeClaimsObserver: recordDirectory == nil ? MockHomeClaimsObservation.observer : TaskLocalFunction { homeClaimsContinuation.yield($0) })
 		} catch {
 			throw SafeDIToolTestError(underlyingError: error, fixtures: fixtures, recordingRunDirectories: recordingRunDirectories)
