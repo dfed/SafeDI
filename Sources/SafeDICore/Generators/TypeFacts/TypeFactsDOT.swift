@@ -137,7 +137,11 @@ struct TypeFactsDOT {
 			let edgeFacts = graph.edgeFacts(from: index)
 			let node = Self.dotNode(of: index, in: graph)
 			let filledHoles = nodes[index].scope.holeArguments.compactMap { argument -> SeamSignature.Hole? in
-				if case let .fill(hole, _, _) = argument { hole } else { nil }
+				if case let .fill(hole, _, _) = argument {
+					hole
+				} else {
+					nil
+				}
 			}
 			// Each fill edge is the next filled hole's, in the order of the call's arguments.
 			let fillPathKeys = filledHoles.map { hole in
