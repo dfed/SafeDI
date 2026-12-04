@@ -163,8 +163,11 @@ struct SeamFillRowKey: Hashable, Sendable {
 struct SeamFillRow: Sendable {
 	let key: SeamFillRowKey
 	let hole: SeamSignature.Hole
-	/// What the fill binds from its site's struct (`TypeFactsReceives.boundFromScopeStruct(atEdge:)`).
-	let boundFromScopeStruct: [Property]
+	/// What the calling record decides of what the fill binds from its site's struct, shared by the call's fill rows. The
+	/// rest is what the fill's target reads from above it, which only a world holds, so the fold asks it once per call
+	/// with the targets' reads (`FillStructBindingInputs.structBindings(ofFills:receivedByFillTarget:)`, each fill by its
+	/// row's index), as the signature folds do (`TypeFactsReceives.boundFromScopeStruct(atEdge:)`).
+	let structBindingInputs: FillStructBindingInputs
 	/// What a call inside the fill asks of the calls around it; `.unread` until part C writes it.
 	let inside: Inside
 
@@ -283,13 +286,17 @@ struct SeamPlaceRows: Sendable {
 
 	private let entries: [ObjectIdentifier: Entry]
 
-	/// Parts B and C write them; until then each reads as `SeamFillRow.Inside.unread`.
+	/// Part C writes what a call inside each asks; until then it reads as `SeamFillRow.Inside.unread`. The call's
+	/// dispatchers are made only for a record that passes a fill.
 	private static func fillRows(of scope: ConstructionScope) -> [SeamFillRow] {
 		var rows = [SeamFillRow]()
+		var structBindingInputs: FillStructBindingInputs?
 		for argument in scope.holeArguments {
 			switch argument {
 			case let .fill(hole, _, _):
-				rows.append(SeamFillRow(key: SeamFillRowKey(callingRecord: ObjectIdentifier(scope.identity), site: hole.site), hole: hole, boundFromScopeStruct: [], inside: .unread))
+				let inputs = structBindingInputs ?? FillStructBindingInputs(of: scope, dispatchers: TypeFactsFillSendability.callDispatchers(of: scope))
+				structBindingInputs = inputs
+				rows.append(SeamFillRow(key: SeamFillRowKey(callingRecord: ObjectIdentifier(scope.identity), site: hole.site), hole: hole, structBindingInputs: inputs, inside: .unread))
 			case .passUp:
 				continue
 			}
