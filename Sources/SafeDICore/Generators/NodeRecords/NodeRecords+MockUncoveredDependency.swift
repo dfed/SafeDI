@@ -50,7 +50,7 @@ extension NodeRecords {
 		let dependencies = world.scope(of: declaration).instantiatedDependenciesNotGenerated
 		guard !dependencies.isEmpty else { return [] }
 		if isBuiltInsideFill(declaration, in: world) {
-			return dependencies.compactMap { world.mockRootNames.fillPlaceBuilderBinding(of: $0.property) }
+			return dependencies.compactMap { fillPlaceBuilderBinding(of: $0.property, in: world) }
 		} else {
 			let bindings = dependencies.compactMap { world.mockRootNames.placeBuilderBinding(of: $0.property) }
 			guard !bindings.isEmpty, !isBuiltInOrBeneathSendableFunction(declaration, in: world) else { return [] }
@@ -64,8 +64,16 @@ extension NodeRecords {
 	/// it is not.
 	static func placeBuilderBinding(of property: Property, instantiatedBy declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> MockPlaceBuilderBinding? {
 		isBuiltInsideFill(declaration, in: world)
-			? world.mockRootNames.fillPlaceBuilderBinding(of: property)
+			? fillPlaceBuilderBinding(of: property, in: world)
 			: world.mockRootNames.placeBuilderBinding(of: property)
+	}
+
+	/// The binding of `property`, a place inside a fill, from the builder of its family (`MockRootNames.fillPlaceBuilderBinding(of:)`),
+	/// read only of a world's own names. A row of the mock worlds' shared graph, whose names log every answer they give
+	/// (`LoggedMockRootNames`), holds no node inside a fill, since the shared pass refuses a call whose fills hold a place
+	/// (`fillHoldsPlace`): a row's world answers none, and such a node would keep the tree.
+	private static func fillPlaceBuilderBinding(of property: Property, in world: some NodeRecordVariantFacts) -> MockPlaceBuilderBinding? {
+		(world.mockRootNames as? MockRootNames)?.fillPlaceBuilderBinding(of: property)
 	}
 
 	/// Whether `declaration` is a fill (`DeclarationConstruction.fill`) or a node of a fill's tree. The world keeps a fill's
