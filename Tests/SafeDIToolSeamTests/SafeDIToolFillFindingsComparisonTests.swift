@@ -567,17 +567,18 @@ struct SafeDIToolFillFindingsComparisonTests: ~Copyable {
 		""", throws: true)
 		let ofRoot = comparisons.filter { $0.root == "Root" }
 		#expect(!ofRoot.isEmpty)
-		#expect(ofRoot.allSatisfy { $0.declined == "a fill that builds a scope of its place’s path holds a cycle or a call’s fill" })
+		#expect(ofRoot.allSatisfy { $0.declined == "a fill that builds a scope of its place’s path holds a cycle" })
 		#expect(ofRoot.flatMap(\.tree).map(\.kindName).allSatisfy { $0 == "closesCycleInSeamTree" })
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_declinesRoot_whenScopeBeneathFillBuildingRouteLabelIsReachedInsideAndOutsideCallsFill() async {
+	mutating func generate_answersRoot_whenScopeBeneathFillBuildingRouteLabelIsReachedInsideAndOutsideCallsFill() async {
 		// In `Root`'s mock, which calls `Inner`'s public mock, `DefaultWidget` fills `widget` and builds a `pane` of its own,
 		// a label of the route to its place, and both it and `DefaultGizmo`,
 		// which fills `Deep`'s `gizmo` inside it, build a `Log`, whose `sink` is one declaration of the world for two of the
-		// tree's, one inside the call's fill and one outside it: the world declines the root.
+		// tree's, one inside the call's fill and one outside it: the world records the open scope only on the route outside
+		// the call's fill, as the tree does, and answers the root.
 		let comparisons = await fillFindingsComparisons(ofRootFilling: """
 		@Instantiable
 		public final class Panel: Instantiable {
@@ -622,7 +623,63 @@ struct SafeDIToolFillFindingsComparisonTests: ~Copyable {
 		""", calledAttribute: "@Instantiable(generateMock: .public)", rootAttribute: "@Instantiable(generateMock: true)", throws: false)
 		let ofRoot = comparisons.filter { $0.root == "mock of Root" }
 		#expect(!ofRoot.isEmpty)
-		#expect(ofRoot.allSatisfy { $0.declined == "a fill that builds a scope of its place’s path holds a cycle or a call’s fill" })
+		#expect(ofRoot.allSatisfy { $0.declined == nil })
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_reportsFindingFromWorldInPlaceOfTree_whenScopeBeneathFillBuildingRouteLabelIsReachedInsideAndOutsideSeamCallsFill() async {
+		// As above, with `Inner` and `Deep` seams that `Root`'s tree calls, and `DefaultWidget` receiving `PaneA`'s `rowMaker`,
+		// which builds the place `DefaultWidget` fills: `Log`'s `sink` is one declaration of the world for two of the tree's,
+		// one inside `Deep`'s fill and one outside it. The world answers the root, whose finding a build reports from it in
+		// place of the tree (`FillFindingsFromFacts.reportedInPlaceOfTree`), and the oracle holds its diagnostics to the tree's.
+		let comparisons = await fillFindingsComparisons(ofRootFilling: """
+		@Instantiable
+		public final class Panel: Instantiable {
+		    public init() {}
+		}
+
+		@Instantiable
+		public final class Sink: Instantiable {
+		    public init() {}
+		}
+
+		@Instantiable
+		public final class Log: Instantiable {
+		    public init(sink: Sink) {
+		        self.sink = sink
+		    }
+
+		    @Instantiated let sink: Sink
+		}
+
+		@Instantiable(fulfillingAdditionalTypes: [(any Widget).self])
+		public final class DefaultWidget: Instantiable, Widget {
+		    public init(pane: Panel, log: Log, deep: Deep, rowMaker: Instantiator<RowA>) {
+		        self.rowMaker = rowMaker
+		        self.pane = pane
+		        self.log = log
+		        self.deep = deep
+		    }
+
+		    @Instantiated let pane: Panel
+		    @Instantiated let log: Log
+		    @Instantiated let deep: Deep
+		    @Received let rowMaker: Instantiator<RowA>
+		}
+
+		@Instantiable(fulfillingAdditionalTypes: [(any Gizmo).self])
+		public final class DefaultGizmo: Instantiable, Gizmo {
+		    public init(log: Log) {
+		        self.log = log
+		    }
+
+		    @Instantiated let log: Log
+		}
+		""", throws: true)
+		let ofRoot = comparisons.filter { $0.root == "Root" }
+		#expect(!ofRoot.isEmpty)
+		#expect(ofRoot.allSatisfy { $0.declined == nil && $0.facts.map(\.kindName) == ["receivesInstantiatorBuildingSite"] })
 	}
 
 	@Test

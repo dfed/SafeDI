@@ -62,7 +62,7 @@ enum FillFindingsFromFacts {
 	/// Why a world answers none of a root's findings.
 	enum Decline: String {
 		case fillClosesCycleAndBuildsSeamAgain = "a fill that builds its seam again closes a cycle"
-		case fillOfRouteBuiltScopeHoldsCycleOrFill = "a fill that builds a scope of its place’s path holds a cycle or a call’s fill"
+		case fillOfRouteBuiltScopeHoldsCycle = "a fill that builds a scope of its place’s path holds a cycle"
 		case fillBindingPlainMemoHoldsCycleOrFill = "a fill that binds a seam’s plain memo holds a cycle or a call’s fill"
 		case fillWithoutNode = "the world holds no one node for a fill"
 	}
@@ -664,7 +664,7 @@ enum FillFindingsFromFacts {
 		if emitsCode, own.closesCycleOnPath {
 			// The tree that builds the closers holds what the one that prunes them holds, and more of it, so it declines only
 			// where a cycle or a call's fill beneath a closer meets a scope a route builds.
-			guard case let .reads(made) = treeReads(beneath: fill, closedOnDeclaration: { _, _ in nil }, labelsBuiltOnRoutes: labelsBuiltOnRoutes, reenteringKeys: reenteringKeys, declaredByFills: &declaredByFills, in: world, work: &work) else { return .declined(.fillOfRouteBuiltScopeHoldsCycleOrFill) }
+			guard case let .reads(made) = treeReads(beneath: fill, closedOnDeclaration: { _, _ in nil }, labelsBuiltOnRoutes: labelsBuiltOnRoutes, reenteringKeys: reenteringKeys, declaredByFills: &declaredByFills, in: world, work: &work) else { return .declined(.fillOfRouteBuiltScopeHoldsCycle) }
 			judged = made
 		} else {
 			judged = own
@@ -917,30 +917,7 @@ enum FillFindingsFromFacts {
 		// The fill's own scope is the first ancestor of every scope beneath it; a set holds the others.
 		let fillAncestorIndex = ancestorIndexByScope[fill]
 		let tracksRouteBuiltScopes = ancestorIndexByScope.keys.contains { $0 != fill }
-		guard declaredByFillNode.isEmpty || closers.isEmpty else { return .declined(.fillOfRouteBuiltScopeHoldsCycleOrFill) }
-		// The scopes inside a fill a call beneath the fill passes: the tree walks on into such a fill for receives, but records
-		// no open scope there, whose closers are that fill's to judge (`FillTreeReads.init(walking:recordsOpenScopes:)`). A
-		// scope the tree reaches both inside and outside such a fill is one declaration of the world for two of the tree's.
-		var scopesInsideFills = Set<DeclarationID>()
-		if tracksRouteBuiltScopes, !declaredByFillNode.isEmpty {
-			var outside: Set = [fill]
-			var toVisit = [fill]
-			while let declaration = toVisit.popLast() {
-				work += 1
-				for target in built(from: declaration) where providedByScope[target] != nil && declaredByFillNode[target] == nil && outside.insert(target).inserted {
-					toVisit.append(target)
-				}
-			}
-			toVisit = Array(declaredByFillNode.keys)
-			scopesInsideFills = Set(toVisit)
-			while let declaration = toVisit.popLast() {
-				work += 1
-				for target in built(from: declaration) where providedByScope[target] != nil && scopesInsideFills.insert(target).inserted {
-					toVisit.append(target)
-				}
-			}
-			guard scopesInsideFills.isDisjoint(with: outside) else { return .declined(.fillOfRouteBuiltScopeHoldsCycleOrFill) }
-		}
+		guard declaredByFillNode.isEmpty || closers.isEmpty else { return .declined(.fillOfRouteBuiltScopeHoldsCycle) }
 		// The scopes that re-enter a cycle of the world beneath the fill, by the scope they re-enter, and the scopes in an
 		// order where each comes after every scope that declares it but those.
 		var closingSourcesByScope = [DeclarationID: Set<DeclarationID>]()
@@ -952,7 +929,7 @@ enum FillFindingsFromFacts {
 				let entries = component.filter { member in
 					member == fill || (sourcesByScope[member] ?? []).contains { !members.contains($0) }
 				}
-				guard entries.count == 1, let entry = entries.first else { return .declined(.fillOfRouteBuiltScopeHoldsCycleOrFill) }
+				guard entries.count == 1, let entry = entries.first else { return .declined(.fillOfRouteBuiltScopeHoldsCycle) }
 				closingSourcesByScope[entry] = Set((sourcesByScope[entry] ?? []).filter(members.contains))
 			}
 			var remainingSources = [DeclarationID: Int]()
@@ -971,7 +948,7 @@ enum FillFindingsFromFacts {
 					}
 				}
 			}
-			guard order.count == scopes.count else { return .declined(.fillOfRouteBuiltScopeHoldsCycleOrFill) }
+			guard order.count == scopes.count else { return .declined(.fillOfRouteBuiltScopeHoldsCycle) }
 			topologicalScopes = order
 		}
 		/// Whether the tree builds `target` beneath `source`, where `source` builds a scope.
@@ -1060,9 +1037,15 @@ enum FillFindingsFromFacts {
 		// No route closes a cycle at an open scope where no route builds a scope beneath the fill.
 		var openScopes = [DependencyTreeGenerator.FillTreeReads.OpenScope]()
 		if tracksRouteBuiltScopes {
-			let setsByScope = routeBuiltScopesAbove(passingOnFrom: { _ in true }, into: { _ in true })
+			// The tree walks on into a fill a call beneath the fill passes for receives, but records no open scope there, whose
+			// closers are that fill's to judge (`FillTreeReads.init(walking:recordsOpenScopes:)`): a scope the tree reaches both
+			// inside and outside such a fill is one declaration of the world for two of the tree's, and only the routes that
+			// enter no such fill's node record it, from the scopes those routes build it beneath. A route closes a cycle at an
+			// open scope only where the scope builds a declaration of the path, which a scope inside a call's fill does only
+			// in a world that holds a cycle beside that fill, which declines above, so no answer reads these yet.
+			let setsByScope = routeBuiltScopesAbove(passingOnFrom: { _ in true }, into: { declaredByFillNode[$0] == nil })
 			// Every scope but the fill's own is a dependency of the scope that declares it, so it has a property.
-			for (scope, property) in scopes.compactMap({ scope in world.property(of: scope).map { (scope, $0) } }) where scope != fill && !scopesInsideFills.contains(scope) {
+			for (scope, property) in scopes.compactMap({ scope in world.property(of: scope).map { (scope, $0) } }) where scope != fill && declaredByFillNode[scope] == nil {
 				for source in sourcesByScope[scope] ?? [] where builds(scope, beneath: source) {
 					for set in (setsByScope[source] ?? []).sorted(by: { $0.lexicographicallyPrecedes($1) }) {
 						openScopes.append(.init(
