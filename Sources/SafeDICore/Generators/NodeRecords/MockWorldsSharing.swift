@@ -488,6 +488,33 @@ struct MockWorldsSharing: Sendable {
 	}
 
 	/// The same, of `sharedWorld`, the world at `index`.
+	/// Measurement only, not for landing: where the world at `index` is built whole because it reaches a shared variant
+	/// that is no row, each such variant its frontier walk meets (in the order of `reasonWorldIsBuiltWhole(ofWorld:)`),
+	/// with why it is none and whether a frontier calls it or a row does.
+	func noRowCauses(ofWorld index: Int) -> [(sharedVariant: Int32?, cause: String)] {
+		guard reasonWorldIsBuiltWhole(ofWorld: index) == .reachesSharedVariantThatIsNoRow else { return [] }
+		let frontierCalls = handedOutWorlds?[index]?.frontierCalls ?? shared.standInWorld(ofWorld: index).frontierCalls
+		let rowOfVariant = rows.rowOfVariantByWorld[index]
+		var causes = [(sharedVariant: Int32?, cause: String)]()
+		var isVisited = [Bool](repeating: false, count: rows.rows.count)
+		var pending = frontierCalls.map { (row: rowOfVariant.row(of: $0.sharedVariant), variant: Int32?($0.sharedVariant), calledBy: "frontier") }
+		while let (row, variant, calledBy) = pending.popLast() {
+			guard let row else {
+				causes.append((variant, "\(calledBy) calls a variant with no row of this world"))
+				continue
+			}
+			guard !isVisited[Int(row)] else { continue }
+			isVisited[Int(row)] = true
+			switch rows.rows[Int(row)].content {
+			case .success:
+				pending += rows.rows[Int(row)].callees.map { (row: Optional($0), variant: nil, calledBy: "row") }
+			case let .failure(error):
+				causes.append((Int32(rows.rows[Int(row)].sharedVariant), "\(calledBy) calls a row with no record: \(error.reason.description)"))
+			}
+		}
+		return causes
+	}
+
 	private func reasonWorldIsBuiltWhole(ofWorld index: Int, sharedWorld: MockWorldsSharedGraph.World) -> MockWorldSharingReport.BuiltWholeReason? {
 		if let reason = Self.reasonOwnGraphIsBuiltWhole(of: sharedWorld) {
 			return reason

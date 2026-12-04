@@ -117,6 +117,32 @@ enum MockHomeLossCounts {
 		for (outcome, number) in counts.sorted(by: { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }) {
 			lines.append("mock-home-counts:   \(number)\t\(outcome)")
 		}
+		// Of the worlds that reach a shared variant that is no row: each cause by the worlds that meet it first, by the
+		// worlds that meet it at all, and by the distinct shared variants that hold it.
+		var firstCauses = [String: Int]()
+		var worldsMeeting = [String: Int]()
+		var variantsByCause = [String: Set<Int32>]()
+		for index in sharing.worlds.indices {
+			let causes = sharing.noRowCauses(ofWorld: index)
+			guard let first = causes.first else { continue }
+			firstCauses[first.cause, default: 0] += 1
+			for cause in Set(causes.map(\.cause)) {
+				worldsMeeting[cause, default: 0] += 1
+			}
+			for case let (variant?, cause) in causes {
+				variantsByCause[cause, default: []].insert(variant)
+			}
+		}
+		if !firstCauses.isEmpty {
+			lines.append("mock-home-counts: worlds reaching a shared variant that is no row, by the cause each meets first")
+			for (cause, number) in firstCauses.sorted(by: { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }) {
+				lines.append("mock-home-counts:   \(number)\t\(cause)")
+			}
+			lines.append("mock-home-counts: the same worlds by every cause each meets: worlds, distinct shared variants")
+			for (cause, number) in worldsMeeting.sorted(by: { $0.value != $1.value ? $0.value > $1.value : $0.key < $1.key }) {
+				lines.append("mock-home-counts:   \(number)\t\(variantsByCause[cause]?.count ?? 0)\t\(cause)")
+			}
+		}
 		FileHandle.standardError.write(Data((lines.joined(separator: "\n") + "\n").utf8))
 	}
 
