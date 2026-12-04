@@ -104,13 +104,13 @@ struct MockRootTreeChecks: Sendable {
 		)
 		let holdsFillOrPlace = holdings.fillOrPlace
 		// A call that passes a value its leaf receives only if available is answered by the records, which bind the internal
-		// mock's override of it, but where the tree holds a `Sendable` wrapper, inside whose `@Sendable` function a call may
-		// read it: the mock then takes no override, which only the tree tells. Nor where a place or fill sits beside the call:
-		// a place the call passes up reads the label only if available where a value of the called scope hides it, which
-		// the records answer with the root's own value. A call under another mock condition needs no tree: the records list
-		// its error (`callsUnderOtherMockCondition`).
+		// mock's override of it, and by the world, which reads the labels a call passes inside a `@Sendable` function, where the
+		// mock takes no override (`PublicMockCallReceiveRows.passedInsideSendableFunctions`). But not where a place or fill
+		// sits beside the call: a place the call passes up reads the label only if available where a value of the called
+		// scope hides it, which the records answer with the root's own value. A call under another mock condition needs no
+		// tree: the records list its error (`callsUnderOtherMockCondition`).
 		let callNeedsTree = holdings.callThatNeedsTree
-			|| (holdings.callPassingOnlyIfAvailable && (holdings.sendableWrapper || holdings.placeOrFillBesidePublicMockCalls))
+			|| (holdings.callPassingOnlyIfAvailable && holdings.placeOrFillBesidePublicMockCalls)
 		let callsThatNeedTree = callNeedsTree || holdsFillOrPlace || publicMockNeedsTree
 		// A root whose world is asked for its fills holds no call that passes a value received only if available, or is
 		// under another mock condition, either.
