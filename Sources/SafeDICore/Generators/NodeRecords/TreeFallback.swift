@@ -109,9 +109,6 @@ enum SeamOwnRootTreeReason: Error, Hashable, Sendable, CustomStringConvertible {
 	/// Its signature's pass built it after the facts of its tree gave no route to a call that passes places up
 	/// (`SeamSiteWalk.callsPassingUpPlaces`).
 	case passedUpPlacesNotReadFromFacts
-	/// Its signature's pass built it because one of its own sites is inside a fill of a seam call, whose enclosing fills'
-	/// re-entries the facts do not give a site yet (`DependencyTreeGenerator.ownHolesFromFacts`).
-	case ownSiteInsideFillNotReadFromFacts
 	/// Built for its code with its node records not asked: its tree holds a place, so the signature's pass kept a tree, and
 	/// the run names no refusal.
 	case recordsNotAsked
@@ -141,8 +138,6 @@ enum SeamOwnRootTreeReason: Error, Hashable, Sendable, CustomStringConvertible {
 			"own sites not read from facts"
 		case .passedUpPlacesNotReadFromFacts:
 			"passed-up places not read from facts"
-		case .ownSiteInsideFillNotReadFromFacts:
-			"own site inside fill not read from facts"
 		case .recordsNotAsked:
 			"records not asked"
 		case .seamWorldLayoutSwitchedOff:

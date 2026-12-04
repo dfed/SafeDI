@@ -25,7 +25,8 @@
 //
 // The type and its reading interface come first, so that the parts can write rows against it at once: A (place tree)
 // fills `SeamPlaceRow.Call.seamCall`, B (iggd67) and C (fills) fill `SeamFillRow`, D (Entry) fills
-// `SeamPlaceRow.Call.publicMockCall`, and E (C3) the own sites' fold. A part not written yet reads as
+// `SeamPlaceRow.Call.publicMockCall`, and E (C3) the own sites' fold, which also adds what a call presents back to the
+// caller's own sites, a fact of the path. A part not written yet reads as
 // `SeamPlaceRow.Unread`, which makes the fold decline the seam (`SeamPlacesFold.holesAndPlaces`), so its seam keeps
 // today's path until the part is written.
 
@@ -46,7 +47,7 @@ struct SeamPlaceRow: Sendable {
 			}
 		}
 		call = if scope.seamCall != nil {
-			.unread(.seamCall)
+			.seamCall(Presentation(of: scope))
 		} else if scope.publicMockCall != nil {
 			.unread(.publicMockCall)
 		} else {
@@ -100,32 +101,49 @@ struct SeamPlaceRow: Sendable {
 	/// What a call presents up of the called seam's or public mock's places. Every list is in the order the call passes its
 	/// builders (`ConstructionScope.holeArguments`), never in an order a set or dictionary gives.
 	struct Presentation: Sendable {
+		/// What `scope`'s record presents of the seam it calls, read from its hole arguments alone
+		/// (`ConstructionScope.holeArguments`).
+		init(of scope: ConstructionScope) {
+			var passedUp = [PassedUpPlace]()
+			var filledRecords = [FilledRecord]()
+			for argument in scope.holeArguments {
+				switch argument {
+				case let .fill(hole, fillScope, _):
+					filledRecords.append(FilledRecord(hole: hole, record: ObjectIdentifier(fillScope.identity)))
+				case let .passUp(hole):
+					passedUp.append(PassedUpPlace(hole: hole, routeThroughCall: hole.passedUpRoute))
+				}
+			}
+			self.passedUp = passedUp
+			self.filledRecords = filledRecords
+		}
+
 		/// The called seam's holes the call passes up rather than fills: each becomes a place of the caller's tree, reached
 		/// through the call along `routeThroughCall`.
 		let passedUp: [PassedUpPlace]
-		/// The fills an enclosing call built that this call passes again by name, each with the called seam's hole it is
-		/// passed for (`SeamSignature.Hole.reenteringPlaceFields`).
-		let reenteredFills: [ReenteredFill]
-		/// What the call adds to a hole of the caller's own whose place it presents back
-		/// (`SeamSignature.Hole.reenteringCallDeclarations`).
-		let additionsToOwnSites: [SeamSignature.Hole.ReenteringCallDeclaration]
+		/// The fills the call passes, each with the called seam's hole it is passed for and the record that builds it. A fill
+		/// an enclosing call took the same record for is that call's fill passed again by name
+		/// (`SeamSignature.Hole.reenteringPlaceFields`), which only the path tells: the fold reads it from
+		/// `SeamPlacesAbove`, and keys it by the enclosing call's fill row.
+		let filledRecords: [FilledRecord]
 	}
 
 	struct PassedUpPlace: Sendable {
 		let hole: SeamSignature.Hole
+		/// The route from the call to the hole inside the called seam (`SeamSignature.Hole.passedUpRoute`). The fold puts
+		/// the path to the call in front of it.
 		let routeThroughCall: [SeamSignature.Hole.DeclaredProperty]
 	}
 
-	struct ReenteredFill: Sendable {
-		let fill: SeamFillRowKey
+	struct FilledRecord: Sendable {
 		let hole: SeamSignature.Hole
+		/// The record that builds the fill (`ConstructionScope.identity`).
+		let record: ObjectIdentifier
 	}
 
 	/// The part of fact 2 that writes what a row leaves unread. A seam whose fold reaches an unread row keeps today's path
 	/// (`SeamPlacesFold.Outcome.declined`), a fallback: 2.4.7 does not tag while any case of this type is still written.
 	enum Unread: Sendable {
-		/// Part A, place tree.
-		case seamCall
 		/// Part D, Entry.
 		case publicMockCall
 	}
