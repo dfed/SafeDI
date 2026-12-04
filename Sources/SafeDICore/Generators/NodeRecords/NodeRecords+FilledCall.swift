@@ -82,11 +82,13 @@ struct FilledCallRecords: Sendable {
 	///   one whose inner scope levels they do not make.
 	///   - callerSources: The sources of `world`'s fills' caller reads (`FillCallerSources`), which every filled call of the
 	///     world reads, so the world makes them once.
-	static func of(call: DeclarationID, variant: VariantID, in world: TypeFactsGraph, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, enclosing: EnclosingFilledCalls, callerSources: FillCallerSources) throws(NodeRecordRefusal) -> FilledCallRecords {
+	///   - findingRoutes: What the world's answers of fill findings read of its routes, made by the first filled call that
+	///     asks and read by every one after it (`FillFindingsFromFacts.Routes`).
+	static func of(call: DeclarationID, variant: VariantID, in world: TypeFactsGraph, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, enclosing: EnclosingFilledCalls, callerSources: FillCallerSources, findingRoutes: inout FillFindingsFromFacts.Routes?) throws(NodeRecordRefusal) -> FilledCallRecords {
 		GenerationWork.record(1, by: .makingRecordsOfAFilledCall)
 		let innerScopes = try FillInnerScopes.of(call: call, in: world, seamTree: seamTree, enclosing: enclosing)
 		let allFacts = try FillFacts.of(call: call, in: world, levelsOfCallingTree: innerScopes.levelsOfCallingTree, enclosing: enclosing).facts()
-		guard !FillFindingFacts.refuses(allFacts, call: call, in: world) else { throw .fillFinding }
+		guard !FillFindingFacts.refuses(allFacts, call: call, in: world, routes: &findingRoutes) else { throw .fillFinding }
 		// What the root dispatcher hands each parameter of the caller's scope a fill takes: the first fill that reads it bound.
 		var callerArguments = [Property: ArgumentSource]()
 		// A caller's value a fill reads that the caller builds after the call, which the tree's sibling order builds before
@@ -351,16 +353,16 @@ struct FilledCallRecords: Sendable {
 		for fill in fills {
 			fillParametersByKey[fill.facts.key] = fill.facts.memberParameters
 		}
+		let parametersByKey = FilledCallFields.parametersByKey(fillParametersByKey: fillParametersByKey, among: dispatchers)
 		let fillsTakingPayloadFields = Set(fills.filter(\.facts.takesPayloadFields).map(\.facts.key))
 		for dispatcher in dispatchers where !dispatcher.dispatcher.cases.contains(where: { $0.target.map { decisions.inlinedFillKeys.contains($0.key) } ?? false }) {
 			guard let name = dispatcherNames[dispatcher.key] else { continue }
 			spelled[name] = GeneratedCodeText.lines(of: fields.declaration(
 				of: dispatcher,
-				among: dispatchers,
 				asRootFunction: decisions.rootFunctionDispatcherKeys.contains(dispatcher.key),
 				indent: "",
 				inlinedFills: [:],
-				fillParametersByKey: fillParametersByKey,
+				parametersByKey: parametersByKey,
 				typesDeclaredEscaping: typesDeclaredEscaping(call),
 				fillsTakingPayloadFields: fillsTakingPayloadFields,
 			))
@@ -418,6 +420,7 @@ public struct FilledCallRecordsObservation: Sendable {
 		let holdsBuilderLoop = NodeRecords.refusals(in: world).contains(.builderLoop)
 		var filledCalls = FilledCallRecordsMemo()
 		let callerSources = FillCallerSources(world: world)
+		var findingRoutes: FillFindingsFromFacts.Routes?
 		for declaration in 0..<Int32(world.declarationCount) where world.construction(of: declaration) == .seamCall {
 			// A call refused for nothing but that its record is not assembled yet.
 			guard Set(NodeRecords.kindAndRefusals(of: declaration, in: world, filledCalls: &filledCalls).refusals) == [.fill],
@@ -425,7 +428,7 @@ public struct FilledCallRecordsObservation: Sendable {
 			else { continue }
 			let records: FilledCallRecords
 			do {
-				records = try FilledCallRecords.of(call: declaration, variant: variant, in: world, seamTree: nil, enclosing: EnclosingFilledCalls(), callerSources: callerSources)
+				records = try FilledCallRecords.of(call: declaration, variant: variant, in: world, seamTree: nil, enclosing: EnclosingFilledCalls(), callerSources: callerSources, findingRoutes: &findingRoutes)
 			} catch {
 				continue
 			}
@@ -546,7 +549,7 @@ struct FilledCallRecordsMemo {
 			return records
 		} else {
 			let records = enclosing(of: variant, in: world).flatMap { enclosing in
-				world.filledCallRecords(of: call, variant: variant, seamTree: seamTree, enclosing: enclosing, callerSources: &callerSources)
+				world.filledCallRecords(of: call, variant: variant, seamTree: seamTree, enclosing: enclosing, callerSources: &callerSources, findingRoutes: &findingRoutes)
 			}
 			recordsByVariant[variant] = records
 			return records
@@ -697,6 +700,8 @@ struct FilledCallRecordsMemo {
 
 	/// The sources of the world's fills' caller reads, made the first time a filled call's records are (`FillCallerSources`).
 	private var callerSources: FillCallerSources?
+	/// What the world's answers of fill findings read of its routes, made the first time a filled call's records ask.
+	private var findingRoutes: FillFindingsFromFacts.Routes?
 	private var fillCountByType: [TypeDescription: Int]?
 	private var firstVariantByDeclaration: [VariantID?]?
 	private var takenNames: Set<String>?

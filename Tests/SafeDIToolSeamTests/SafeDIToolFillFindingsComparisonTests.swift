@@ -288,6 +288,53 @@ struct SafeDIToolFillFindingsComparisonTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_answersRootsFindings_whenFillHoldsTwoCallsOfSeamWhosePlaceItDoesNotFill() async {
+		// `Live`, the fill of `api`, calls `Other` from two builders, each of which fills `Other`'s place of `any Store`: the
+		// world's fold reaches both calls inside the same fills, and inside each the same fills again, as the tree does.
+		let comparisons = await fillFindingsComparisons(
+			homeAttribute: "@Instantiable(generateDependencyTree: true)",
+			rootAttribute: "@Instantiable(isRoot: true)",
+			live: """
+			@Instantiable(fulfillingAdditionalTypes: [(any Api).self])
+			public final class Live: Instantiable, Api {
+			    public init(cache: Cache, otherBuilder: Instantiator<Other>, anotherBuilder: Instantiator<Other>) {
+			        self.cache = cache
+			        self.otherBuilder = otherBuilder
+			        self.anotherBuilder = anotherBuilder
+			    }
+
+			    @Received let cache: Cache
+			    @Instantiated let otherBuilder: Instantiator<Other>
+			    @Instantiated let anotherBuilder: Instantiator<Other>
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [(any Store).self])
+			public final class LiveStore: Instantiable, Store {
+			    public init() {}
+			}
+			""",
+			otherSeam: """
+			public protocol Store {}
+
+			@Instantiable(generateDependencyTree: true)
+			public final class Other: Instantiable {
+			    init(store: any Store) {
+			        self.store = store
+			    }
+
+			    @Instantiated let store: any Store
+			}
+			""",
+		)
+		let ofRoot = comparisons.filter { $0.root == "Root" }
+		#expect(!ofRoot.isEmpty)
+		#expect(ofRoot.allSatisfy { $0.declined == nil })
+		#expect(ofRoot.flatMap(\.facts) == ofRoot.flatMap(\.tree))
+		#expect(ofRoot.flatMap(\.factsReentryHidings) == ofRoot.flatMap(\.treeReentryHidings))
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_answersHidingsOfCall_whenItsFillClosesOneSimpleCycleOnSomePathsOnlyAndBuildsSeamAgain() async {
 		// `Live` builds `M1` and `M2`, each of which builds the other, so `M2`'s `m1Builder` closes a cycle beneath `Live`'s
 		// `entry1Builder` and not beneath its `entry2Builder`; `M2` builds `Home` again, passing the fill of `api` on. The world
