@@ -604,15 +604,16 @@ extension ScopeGenerator {
 		if !layout.statements.isEmpty {
 			bindingLines.append(layout.statements)
 		}
-		// The mocked type is passed the instance of each lazy wrapper at the root's level it reads by value, as the walk passes
-		// the instances its root's generators declare (`rootInstancesReadByValue(of:among:)`).
+		// The mocked type is passed the instance of each lazy wrapper at the root's level it reads by value, and of each wrapper
+		// a public mock takes in place of what it receives by value, as the walk passes the instances its root's generators
+		// declare (`rootInstancesReadByValue(of:among:)`).
 		let instancesReadByValue = MockLowering.rootInstancesReadByValue(of: instantiable, among: Set(root.rootLevelNodes.compactMap { node -> Property? in
 			switch node {
 			case let .property(property, _): property.asLazilyInstantiatedInstanceProperty
 			case let .alias(property): property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding
 			case .other: nil
 			}
-		}))
+		}).union(signature.instancesReadThroughWrapperParameters))
 		if let publicMockRoot {
 			// A public mock's tiers, overrides and guard, as the walk of a tree writes them (`MockLowering+PublicMocks.swift`).
 			let lowered = publicMock(of: instantiable, plan: publicMockRoot.plan, publicMockContext: publicMockRoot.context, signature: signature, surface: layout.surface, bindingLines: bindingLines, rootRenames: layout.bindings.renames, unavailableProperties: unavailableProperties, instancesReadByValue: instancesReadByValue, context: context)
@@ -664,7 +665,7 @@ extension ScopeGenerator {
 		return (
 			plan,
 			publicMockContext,
-			PublicMockRootNames(configurationTypeNameByType: publicMockContext.configurationTypeNameByType, promotedProperties: promotedProperties, promotedParameterNames: plan.promotedParameterNames),
+			PublicMockRootNames(configurationTypeNameByType: publicMockContext.configurationTypeNameByType, promotedProperties: promotedProperties, promotedParameterNames: plan.promotedParameterNames, instancesReadThroughWrapperParameters: signature.instancesReadThroughWrapperParameters),
 		)
 	}
 }
