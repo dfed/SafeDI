@@ -102,10 +102,7 @@ struct MockRootTreeChecks: Sendable {
 				|| PromotionRecordFacts.TreeHoldings.holdsHole(plan.rootRecord.propertiesToGenerate)
 		)
 		let holdsFillOrPlace = holdings.fillOrPlace
-		// A call that passes a value its leaf receives only if available is answered by the records, which bind the internal
-		// mock's override of it, but where the tree holds a `Sendable` wrapper, inside whose `@Sendable` function a call may
-		// read it: the mock then takes no override, which only the tree tells.
-		let callsThatNeedTree = holdings.callThatNeedsTree || (holdings.callPassingOnlyIfAvailable && holdings.sendableWrapper) || holdsFillOrPlace || publicMockNeedsTree
+		let callsThatNeedTree = holdings.callThatNeedsTree || holdsFillOrPlace || publicMockNeedsTree
 		let asksWorldForFills = holdsFillOrPlace && !holdings.placeOrFillBesidePublicMockCalls && !holdings.callThatNeedsTree && !publicMockNeedsTree
 		// The reach of unpassable cycle labels is read only where an answer is used: where no fill or place already keeps
 		// the check, or where the world answers for the fills and the check then needs the tree only by that reach.
