@@ -25,7 +25,8 @@ extension DependencyTreeGenerator {
 	/// layout is `nil` wherever anything forces the tree, and for a world that holds a cycle whose member may be built two
 	/// ways while a declaration reads a value only if available. Anything the records throw refuses the world
 	/// (`NodeRecords.refusingWhatRecordsThrow(_:)`), whose tree reports it. The walk of the world's declarations is
-	/// returned wherever it was made, so the root's imports read it rather than walk them again.
+	/// returned wherever it was made, so the root's imports read it rather than walk them again, and so is the world, wherever
+	/// it was built, so the fold of the root's captures reads it rather than build it again.
 	static func nodeRecordsLayout(
 		of instantiable: Instantiable,
 		constructionScope: ConstructionScope,
@@ -562,10 +563,6 @@ extension DependencyTreeGenerator {
 		let (treeCode, placeComparisons) = planned
 		// The texts' difference below is the only one a root laid out from the per-type plan of its cycles is compared by.
 		let comparisons = layout.isLaidOutFromCyclePlan ? placeComparisons.map { (differences: [String](), treePlaceCount: $0.treePlaceCount) } : placeComparisons
-		// The checks of the tree are no run's work either; typed for the same reason.
-		let captures = await GenerationWork.$observer.withValue(nil, operation: { () async -> [ScopeGenerator.NonSendableWrapperCapture] in
-			await tree.nonSendableWrapperCaptures(ofTreeRootedAt: instantiable)
-		})
 		let texts = NodeRecordsComparedTexts(tree: treeCode.spelled(), nodeRecords: layout.code.spelled())
 		// The texts' differences come first (`textDifferences(tree:nodeRecords:)`), and what no text shows after them, which
 		// a test that accepts an approved difference of the texts still reports (`NodeRecordsReport.differencesNoTextShows`).
@@ -575,7 +572,6 @@ extension DependencyTreeGenerator {
 			await tree.seamTierOmissions(ofTreeRootedAt: instantiable, isOwnFile: { _ in true })
 		})
 		let factsTheRecordsMiss: [(holds: Bool, difference: String)] = [
-			(captures.isEmpty, "root: the tree’s @Sendable builder functions capture a wrapper, which node records cannot see"),
 			(omissions.isEmpty, "root: the tree’s seam calls omit a value it provides, which node records cannot see"),
 		]
 		let differencesNoTextShows = factsTheRecordsMiss.filter { !$0.holds }.map(\.difference)
@@ -690,7 +686,23 @@ extension DependencyTreeGenerator {
 	/// The world of `rootInfo`, a seam's own root built from `rootScope`, as node records read it: handed its parameters
 	/// (`SeamTree.rootDeclarations`), which no world of the module's set holds.
 	static func ownSeamRootWorld(of rootInfo: RootScopeInfo, rootScope: ConstructionScope) -> TypeFactsGraph {
-		TypeFactsGraph(root: rootScope, forMockGeneration: false, rootDeclarations: rootInfo.seamTree?.rootDeclarations ?? [])
+		ownSeamRootWorld(rootScope: rootScope, rootDeclarations: rootInfo.seamTree?.rootDeclarations ?? [])
+	}
+
+	/// The world of a seam's own root, `rootScope`, whose root is handed `rootDeclarations` (`RootScopeInfo.SeamTree.rootDeclarations`).
+	static func ownSeamRootWorld(rootScope: ConstructionScope, rootDeclarations: [Property]) -> TypeFactsGraph {
+		TypeFactsGraph(root: rootScope, forMockGeneration: false, rootDeclarations: rootDeclarations)
+	}
+
+	/// The `@Sendable` captures of `seam`'s own root, `rootScope`, whose tree's root is `seamRoot`, folded from its world
+	/// (`WorldCaptureFold`): what its generated initializer hands its body is declared above the root.
+	static func ownSeamRootCaptures(of seam: Instantiable, seamRoot: ScopeGenerator.SeamRoot, rootScope: ConstructionScope) -> [ScopeGenerator.NonSendableWrapperCapture] {
+		let seamTree = RootScopeInfo.SeamTree(seam: seam, seamRoot: seamRoot, namesBoundForBuilders: [])
+		return WorldCaptureFold.captures(
+			in: ownSeamRootWorld(rootScope: rootScope, rootDeclarations: seamTree.rootDeclarations),
+			rootDeclarations: seamRoot.captureDeclarations(of: seam),
+			mockBoundProperties: nil,
+		)
 	}
 
 	/// The code of `rootInfo`, a seam's own root whose tree's root is `ownSeamRoot`, laid out from its world's node records,
@@ -755,9 +767,6 @@ extension DependencyTreeGenerator {
 			}
 			if FillFindingsObservation.boundObserver != nil, root.scopeGenerator != nil, root.ownSeamRoot == nil {
 				typeFacts.readIfHeld(rootedAt: rootScope, forMockGeneration: false, by: .fillFindings)
-			}
-			if WorldCaptureObservation.observer != nil, root.scopeGenerator != nil, root.ownSeamRoot == nil {
-				typeFacts.read(rootedAt: rootScope, forMockGeneration: false, by: .sendableCaptures)
 			}
 		}
 	}

@@ -312,6 +312,9 @@ protocol TypeFactsWorld: TypeFactsRecordReads, NodeRecordVariantCount {
 	/// Whether a call that closes a cycle on the variant makes its function `@Sendable`, as the tree's walk finds the
 	/// closing calls (`TypeFactsGraph.closingCallSendableMarks(of:graph:edgeOpens:cycleIDs:oneFunctionGroups:)`).
 	func isMadeSendableByClosingCall(_ variant: VariantID) -> Bool
+	/// Whether the fold of closing calls met a variant again on a path that closes its cycles apart from the first path's,
+	/// so that `isMadeSendableByClosingCall(_:)` holds for the first path alone.
+	var dropsClosingOfVariantMetAgain: Bool { get }
 	func answer(_ answer: AnswerID) -> TypeFactsAnswer
 	/// The forms an answer's declaration provides, by value, interned apart from the channel that reads them. Owed with
 	/// answers interned by ID (answers are interned by text tonight).

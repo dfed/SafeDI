@@ -63,7 +63,7 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 		case .byTheWalk:
 			#expect(answers == Answers(
 				questionsAskedOfWorld: 2,
-				sendableCapture: Finding(foldClears: false, world: false, tree: false),
+				sendableCapture: CaptureFinding(foldClears: false, world: false),
 				cycleLabel: Finding(foldClears: true, world: false, tree: false),
 			))
 		case .laidOut:
@@ -105,13 +105,13 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 		case .byTheWalk:
 			#expect(answers == Answers(
 				questionsAskedOfWorld: 2,
-				sendableCapture: Finding(foldClears: false, world: false, tree: false),
+				sendableCapture: CaptureFinding(foldClears: false, world: false),
 				cycleLabel: Finding(foldClears: false, world: false, tree: false),
 			))
 		case .laidOut:
 			#expect(answers == Answers(
-				questionsAskedOfWorld: 2,
-				sendableCapture: Finding(foldClears: false, world: false, tree: false),
+				questionsAskedOfWorld: 3,
+				sendableCapture: CaptureFinding(foldClears: false, world: false),
 				cycleLabel: Finding(foldClears: false, world: false, tree: false),
 			))
 		}
@@ -135,13 +135,13 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 		case .byTheWalk:
 			#expect(answers == Answers(
 				questionsAskedOfWorld: 2,
-				sendableCapture: Finding(foldClears: false, world: true, tree: true),
+				sendableCapture: CaptureFinding(foldClears: false, world: true),
 				cycleLabel: Finding(foldClears: true, world: false, tree: false),
 			))
 		case .laidOut:
 			#expect(answers == Answers(
-				questionsAskedOfWorld: 2,
-				sendableCapture: Finding(foldClears: false, world: true, tree: true),
+				questionsAskedOfWorld: 3,
+				sendableCapture: CaptureFinding(foldClears: false, world: true),
 				cycleLabel: Finding(foldClears: true, world: false, tree: false),
 			))
 		}
@@ -167,9 +167,10 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 		    public init(xBuilder: Instantiator<X>, fBuilder: SendableInstantiator<F>) { self.xBuilder = xBuilder; self.fBuilder = fBuilder }
 		}
 		""", expectsError: true)
+		// The capture keeps no tree, so the world is also asked whether the root's filled call needs one.
 		#expect(answers == Answers(
-			questionsAskedOfWorld: 1,
-			sendableCapture: Finding(foldClears: false, world: true, tree: true),
+			questionsAskedOfWorld: 3,
+			sendableCapture: CaptureFinding(foldClears: false, world: true),
 			cycleLabel: Finding(foldClears: true, world: false, tree: false),
 		))
 	}
@@ -205,19 +206,26 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 		case .byTheWalk:
 			#expect(answers == Answers(
 				questionsAskedOfWorld: 2,
-				sendableCapture: Finding(foldClears: false, world: true, tree: true),
+				sendableCapture: CaptureFinding(foldClears: false, world: true),
 				cycleLabel: Finding(foldClears: true, world: false, tree: false),
 			))
 		case .laidOut:
 			#expect(answers == Answers(
-				questionsAskedOfWorld: 2,
-				sendableCapture: Finding(foldClears: false, world: true, tree: true),
+				questionsAskedOfWorld: 3,
+				sendableCapture: CaptureFinding(foldClears: false, world: true),
 				cycleLabel: Finding(foldClears: true, world: false, tree: false),
 			))
 		}
 	}
 
 	// MARK: Private
+
+	/// What the fold and the root's world find of a `Sendable` capture. The world's capture is the error reported, so no tree
+	/// is compared.
+	private struct CaptureFinding: Equatable {
+		let foldClears: Bool
+		let world: Bool?
+	}
 
 	private struct Finding: Equatable {
 		let foldClears: Bool
@@ -230,7 +238,7 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 		/// The questions the root's scopes leave to its world each time it is asked (`GenerationWork.Step.askingMockRootWorld`):
 		/// a run that reports an error generates the module again.
 		let questionsAskedOfWorld: Int
-		let sendableCapture: Finding
+		let sendableCapture: CaptureFinding
 		let cycleLabel: Finding
 	}
 
@@ -292,7 +300,7 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 			guard let fold = foldsByRoot[comparison.root] else { continue }
 			answers = Answers(
 				questionsAskedOfWorld: asksOfRoot == 0 ? 0 : questionsAskedOfWorld / asksOfRoot,
-				sendableCapture: Finding(foldClears: fold.sendableCapture.foldClears, world: fold.sendableCapture.worldFinds, tree: comparison.sendableCaptureFinding.tree),
+				sendableCapture: CaptureFinding(foldClears: fold.sendableCapture.foldClears, world: fold.sendableCapture.worldFinds),
 				cycleLabel: Finding(foldClears: fold.cycleLabel.foldClears, world: fold.cycleLabel.worldFinds, tree: fold.cycleLabel.factsFind),
 			)
 		}
