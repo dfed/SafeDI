@@ -8496,17 +8496,17 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		let dispatcherRecords = dispatcherObserver == nil ? [] : body.callDispatchers.map { dispatcher in
 			DispatcherRecord(dispatcher: dispatcher, parameters: body.parametersByKey[dispatcher.key, default: []], isSendable: sendableFillKeys.contains(dispatcher.key))
 		}
+		let recordParametersByKey = dispatcherObserver == nil ? [:] : FilledCallFields.parametersByKey(fillParametersByKey: body.fillParametersByKey, among: dispatcherRecords)
 		func observe(_ text: String, ofDispatcherAt index: Int, asRootFunction: Bool) {
 			guard let dispatcherObserver else { return }
 			dispatcherObserver(DispatcherRecordObservation(
 				text: text,
 				spelledFromRecord: filledCallFields.declaration(
 					of: dispatcherRecords[index],
-					among: dispatcherRecords,
 					asRootFunction: asRootFunction,
 					indent: leadingMemberWhitespace,
 					inlinedFills: body.inlinedFills,
-					fillParametersByKey: body.fillParametersByKey,
+					parametersByKey: recordParametersByKey,
 					typesDeclaredEscaping: typesDeclaredEscaping,
 					fillsTakingPayloadFields: body.fillsTakingPayloadFields,
 				),
