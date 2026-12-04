@@ -269,10 +269,11 @@ extension NodeRecords {
 					guard let names = namesApart[dependency.property.label] else { continue }
 					// The receive's own form, or the non-optional form the root binds for its optional one.
 					if let nameApart: Property = [dependency.property.typeDescription, dependency.property.asUnwrappedProperty.typeDescription].lazy.compactMap({ type in names[type].map { Property(label: $0, typeDescription: type) } }).first {
-						if labelsRenamed.contains(dependency.property.label) || Self.readsLabelByName(dependency.property.label, beneath: variant, namesApart: names, in: world) {
+						if labelsRenamed.contains(dependency.property.label) || !namesRead.receivesPassedNil[Int(variant)].contains(dependency.property) && Self.readsLabelByName(dependency.property.label, beneath: variant, namesApart: names, in: world) {
 							// A rename on the node, or a receive or rename beneath it, reads the label's own binding, which a
 							// binding again under the label would hide, so the construction is passed the name apart, as the
-							// walk passes it (`MockLowering.receiveReadsLabelByName`).
+							// walk passes it (`MockLowering.receiveReadsLabelByName`); a receive passed `nil` reads nothing, so it
+							// is passed no name.
 							namesRead.wrapperArgumentNames[Int(variant)][dependency.property] = nameApart.label
 						} else {
 							namesRead.receivesBoundAgain[Int(variant)].append(MockReceiveBoundAgain(property: dependency.property, nameApart: nameApart))
