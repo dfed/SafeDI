@@ -21,8 +21,7 @@
 extension DependencyTreeGenerator {
 	/// Whether a test compares a root's per-type plan with today's tree, which is then built for every root.
 	static var observesPerTypePlan: Bool {
-		PlanCaptureObservation.observer != nil
-			|| UnpassableCycleLabelObservation.observer != nil
+		UnpassableCycleLabelObservation.observer != nil
 	}
 
 	/// The per-type plan of the cycles of a production root, built with no tree of the root's built per path, for the type

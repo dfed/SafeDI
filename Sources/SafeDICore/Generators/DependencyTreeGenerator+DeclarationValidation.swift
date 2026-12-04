@@ -35,20 +35,8 @@ extension DependencyTreeGenerator {
 		}
 	}
 
-	/// Hands `WorldCaptureObservation` each root of `roots` whose tree is built, with what the `@Sendable` capture walk of
-	/// its tree finds and what the fold over its world finds. Does nothing where no test observes it.
-	func observeWorldCaptures(of roots: [RootScopeInfo]) async {
-		guard let observer = WorldCaptureObservation.observer else { return }
-		for root in roots {
-			guard let tree = root.drawnTree ?? root.scopeGenerator else { continue }
-			let todaysCaptures = await tree.nonSendableWrapperCaptures(ofTreeRootedAt: root.instantiable)
-			let lines = WorldCaptureObservation.lines(todaysCaptures: todaysCaptures, foldedCaptures: root.sendableCaptures ?? [])
-			observer(root.instantiable.concreteInstantiable.asSource, lines.todays, lines.folded)
-		}
-	}
-
-	/// Whether the module's types name both a wrapper that is not `Sendable` and a `Sendable` builder. Walking the trees
-	/// for a `@Sendable` builder function's captures costs a pass over every scope, so only such a module pays for it.
+	/// Whether the module's types name both a wrapper that is not `Sendable` and a `Sendable` builder. Folding a root's
+	/// world for a `@Sendable` builder function's captures costs a pass over the world, so only such a module pays for it.
 	var namesNonSendableWrapperAndSendableBuilder: Bool {
 		let dependencies = typeDescriptionToFulfillingInstantiableMap.values.lazy.flatMap(\.dependencies)
 		return dependencies.contains(where: { !$0.property.propertyType.isConstant && !$0.property.propertyType.isSendable })

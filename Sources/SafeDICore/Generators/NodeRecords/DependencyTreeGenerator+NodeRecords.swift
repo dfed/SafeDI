@@ -526,10 +526,9 @@ extension DependencyTreeGenerator {
 		let (treeCode, placeComparisons) = planned
 		// The texts' difference below is the only one a root laid out from the per-type plan of its cycles is compared by.
 		let comparisons = layout.isLaidOutFromCyclePlan ? placeComparisons.map { (differences: [String](), treePlaceCount: $0.treePlaceCount) } : placeComparisons
-		// The checks of the tree are no run's work either; typed for the same reason.
-		let (captures, unpassableLabels) = await GenerationWork.$observer.withValue(nil, operation: { () async -> ([ScopeGenerator.NonSendableWrapperCapture], Bool) in
-			await (tree.nonSendableWrapperCaptures(ofTreeRootedAt: instantiable), tree.unpassableCycleLabelsInTree.isEmpty)
-		})
+		// The labels the tree's build found no cycle parameter can pass. A `@Sendable` function's captures are folded from
+		// the world, whatever the root is laid out from, so no difference of the records'.
+		let unpassableLabels = tree.unpassableCycleLabelsInTree.isEmpty
 		let texts = NodeRecordsComparedTexts(tree: treeCode.spelled(), nodeRecords: layout.code.spelled())
 		// The texts' differences come first (`textDifferences(tree:nodeRecords:)`), and what no text shows after them, which
 		// a test that accepts an approved difference of the texts still reports (`NodeRecordsReport.differencesNoTextShows`).
@@ -539,7 +538,6 @@ extension DependencyTreeGenerator {
 			await tree.seamTierOmissions(ofTreeRootedAt: instantiable, isOwnFile: { _ in true })
 		})
 		let factsTheRecordsMiss: [(holds: Bool, difference: String)] = [
-			(captures.isEmpty, "root: the tree’s @Sendable builder functions capture a wrapper, which node records cannot see"),
 			(unpassableLabels, "root: the tree holds a label no cycle parameter can pass, which node records cannot see"),
 			(omissions.isEmpty, "root: the tree’s seam calls omit a value it provides, which node records cannot see"),
 		]

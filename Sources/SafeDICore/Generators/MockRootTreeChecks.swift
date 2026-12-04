@@ -93,7 +93,7 @@ struct MockRootTreeChecks: Sendable {
 		}
 		GenerationWork.record(childRecords.count, by: .promotingMockRoot)
 		// A public mock's calls and its holes are its tree's alone: the root's own holes, and what its children's trees hold.
-		// A wrapper it takes as a parameter its world answers for (`DependencyTreeGenerator.publicMockWorldFindsCaptureOfWrapperParameter(of:promoted:flatParameterMockDefaults:worldAnswersFold:)`).
+		// A wrapper it takes as a parameter its world answers for (`DependencyTreeGenerator.instancesReadThroughWrapperParameters(of:promoted:flatParameterMockDefaults:)`).
 		let publicMockNeedsTree = isPublicMock && (
 			holdings.publicMockTreeOnly
 				|| PromotionRecordFacts.TreeHoldings.holdsHole(plan.rootRecord.propertiesToGenerate)
@@ -330,9 +330,6 @@ public struct MockRootTreeChecksComparison: Sendable {
 	public let needingTree: Set<MockRootTreeCheck>
 	/// The checks that find something in the root's tree, of those the scopes left out.
 	public let findingInTreeWithoutNeed: Set<MockRootTreeCheck>
-	/// Whether the root's world (`DeclarationsAnsweringReads`) and its tree find a `Sendable` capture; the world's is `nil`
-	/// where the world's check did not run.
-	public let sendableCaptureFinding: (world: Bool?, tree: Bool)
 	/// Whether the root's world may hold, and its tree reports, a label no one parameter of a cycle's function can pass;
 	/// the world's is `nil` where its check did not run.
 	public let cycleLabelFinding: (world: Bool?, tree: Bool)

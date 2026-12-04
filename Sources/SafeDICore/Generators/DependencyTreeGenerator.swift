@@ -474,13 +474,11 @@ public actor DependencyTreeGenerator {
 			}
 		}
 		// A root laid out from its node records has no tree, and needs none of these checks: node records refuse a world
-		// with a fill (`fill`), one whose `@Sendable` function captures a wrapper that is not `Sendable`
-		// (`sendableFunctionCapturesWrapper`, a seam call's `@Sendable` deferrals included), and one whose seam call omits
-		// a value the world holds (`seamCallOmitsProvidedValue`), so each root these checks could report keeps its tree. A
-		// root whose seam call passes a fill, where records of filled calls lay it out, needs none either: records refuse every fill
-		// `validateFills` may report (`NodeRecordRefusal.fillFinding`), and every `@Sendable` function of a fill that captures
-		// a wrapper (`sendableFunctionCapturesWrapper`). A test judges the tree it builds beside such a root's records
-		// (`RootScopeInfo.fillValidationTree`), handed both checks.
+		// with a fill (`fill`), and one whose seam call omits a value the world holds (`seamCallOmitsProvidedValue`), so
+		// each root these checks could report keeps its tree. A root whose seam call passes a fill, where records of filled
+		// calls lay it out, needs none either: records refuse every fill `validateFills` may report
+		// (`NodeRecordRefusal.fillFinding`). A test judges the tree it builds beside such a root's records
+		// (`RootScopeInfo.fillValidationTree`). Every root's `@Sendable` captures are folded from its world where it is made.
 		try Self.validateFills(inTreesRootedAt: roots.compactMap(\.scopeGenerator), callerModule: seams.currentModule)
 		if let observer = NodeRecordsObservation.judgesRootFillsOnTree {
 			let callerModule = seams.currentModule
@@ -490,9 +488,6 @@ public actor DependencyTreeGenerator {
 				}))
 			}
 		}
-		// Before the check that throws, so a test compares the tree's walk with the fold of every root, those that capture
-		// included.
-		await observeWorldCaptures(of: roots)
 		try validateSendableBuildersCaptureNoNonSendableWrapper(capturing: roots.flatMap { $0.sendableCaptures ?? [] })
 		try await validateNoSeamTierOmitsProvidedValue(inTreesRootedAt: roots)
 	}
@@ -759,9 +754,6 @@ public actor DependencyTreeGenerator {
 			/// What the seam's root is handed as instances of `LazilyInstantiated` properties, which its tree reads through
 			/// their wrappers (`DependencyTreeGenerator.seamRootDeclarations(of:seamRoot:)`).
 			let rootLazilyInstantiatedInstanceProperties: Set<Property>
-			/// The labels of what the seam's root is handed in a wrapper that is not `Sendable`, which a `@Sendable` function
-			/// of its tree would capture (`DependencyTreeGenerator.seamRootDeclarations(of:seamRoot:)`).
-			let rootNonSendableWrapperLabels: Set<String>
 			/// The seam's parameters, the nearest declarations of their labels in its tree, in signature order.
 			let parameters: [Property]
 			/// What the seam's root is handed, as its generated initializer declares it in the root's body, in signature
@@ -786,7 +778,6 @@ public actor DependencyTreeGenerator {
 			init(seam: Instantiable, seamRoot: ScopeGenerator.SeamRoot, namesBoundForBuilders: [String]) {
 				let declarations = DependencyTreeGenerator.seamRootDeclarations(of: seam, seamRoot: seamRoot)
 				rootLazilyInstantiatedInstanceProperties = declarations.lazilyInstantiatedInstanceProperties
-				rootNonSendableWrapperLabels = declarations.nonSendableWrapperLabels
 				parameters = seamRoot.signature.parameters.map(\.property)
 				let autoclosureLabels = Set(seamRoot.autoclosureCallByLabel(of: seam).keys)
 				self.autoclosureLabels = autoclosureLabels

@@ -21,8 +21,7 @@ extension NodeRecords {
 	/// The refusals of `declaration` as a member of a loop of builders, whatever kind claims it: a member whose loop step 0
 	/// finds that makes nothing again, which the stand-in for its loops does not see; a mock world's member of a shape
 	/// whose configurations these records do not hand yet (`mockLoopRefusesNothing(ofMember:in:)`); a mock world's member
-	/// two parents' loops make different members of again, whose loop levels are the node's; and a `@Sendable` member that
-	/// captures a member's wrapper that is not `Sendable`, which the tree reports, in any of its variants. Off a mock, a
+	/// two parents' loops make different members of again, whose loop levels are the node's. Off a mock, a
 	/// member two parents' loops make different members of again has a variant per parent, each with a record of its own,
 	/// which rebinds that variant's set (`loopRebindings(of:functionName:cycleParameters:in:mockLoopLevels:ownFunctionArguments:enteredSlots:)`).
 	static func loopRefusals(of declaration: DeclarationID, in world: some NodeRecordSources) -> [NodeRecordRefusal] {
@@ -32,16 +31,7 @@ extension NodeRecords {
 			edge.loop >= 0 && world.kind(of: child) != .alias && world.madeAgain(from: child).isEmpty && !world.loopMembersSharedApart.contains(child)
 		}
 		let isMockMember = isMockLoopMember(declaration, in: world) && !mockLoopRefusesNothing(ofMember: declaration, in: world)
-		// A rebinding names the member's function, so it captures that member's wrapper: a `@Sendable` member that makes a
-		// member again that is not `Sendable` captures it, the error the tree reports (`nonSendableWrapperCaptures`). Only a
-		// whole world holds a rebinding: a row of the mock worlds' shared graph holds no part of a loop of builders
-		// (`MockWorldsRows`), so it answers none.
-		let capturesWrapper = world.hasLoopOfBuilders && world.property(of: declaration)?.propertyType.isSendable == true && world.wholeWorld.map { whole in
-			(0..<Int32(whole.variantCount)).contains { variant in
-				whole.declaration(of: variant) == declaration && whole.madeAgainProperties(of: variant).contains { !$0.propertyType.isSendable }
-			}
-		} == true
-		return (isUnseenMember || isMockMember ? [.builderLoop] : []) + (capturesWrapper ? [.sendableFunctionCapturesWrapper] : [])
+		return isUnseenMember || isMockMember ? [.builderLoop] : []
 	}
 
 	/// Whether `member`, a member of a loop of builders in a mock root's world, reads its override where the root's body

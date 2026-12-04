@@ -520,13 +520,6 @@ extension DependencyTreeGenerator {
 		func mockRootsNeedingTree(for check: MockRootTreeCheck) -> [(instantiable: Instantiable, scopeGenerator: ScopeGenerator)] {
 			mockRoots.filter { treeChecksByMockedType[$0.instantiable.concreteInstantiable]?.needsTree(check) ?? true }
 		}
-		if let observer = WorldCaptureObservation.observer {
-			let capturesByMockedType = Dictionary(capturesOfMockRoots, uniquingKeysWith: { first, _ in first })
-			for (instantiable, mockRoot) in mockRoots {
-				let lines = await WorldCaptureObservation.lines(todaysCaptures: mockRoot.nonSendableWrapperCaptures(ofTreeRootedAt: instantiable), foldedCaptures: capturesByMockedType[instantiable.concreteInstantiable] ?? [])
-				observer("mock of " + instantiable.concreteInstantiable.asSource, lines.todays, lines.folded)
-			}
-		}
 		if let observer = MockRootTreeChecksObservation.comparesTree {
 			await Self.compareTreeChecks(of: mockRoots, treeChecksByMockedType: treeChecksByMockedType, worldAnswersByMockedType: worldAnswersByMockedType, handingTo: observer.function)
 		}
@@ -1828,8 +1821,6 @@ extension DependencyTreeGenerator {
 	) async {
 		for (instantiable, mockRoot) in mockRoots {
 			let needingTree = treeChecksByMockedType[instantiable.concreteInstantiable]?.needingTree ?? Set(MockRootTreeCheck.allCases)
-			// The capture walk runs for every root, which the world's capture check is compared with.
-			let capturesWrapper = await !mockRoot.nonSendableWrapperCaptures(ofTreeRootedAt: instantiable).isEmpty
 			let reportsUnpassableCycleLabel = !mockRoot.unpassableCycleLabelsInTree.isEmpty
 			let worldAnswers = worldAnswersByMockedType[instantiable.concreteInstantiable]
 			let findings: [(check: MockRootTreeCheck, findsSomething: Bool)] = [
@@ -1841,7 +1832,6 @@ extension DependencyTreeGenerator {
 				root: instantiable.concreteInstantiable.asSource,
 				needingTree: needingTree,
 				findingInTreeWithoutNeed: findingInTreeWithoutNeed,
-				sendableCaptureFinding: (world: worldAnswers?.findsSendableCapture, tree: capturesWrapper),
 				cycleLabelFinding: (world: worldAnswers?.mayHoldUnpassableCycleLabel, tree: reportsUnpassableCycleLabel),
 			))
 		}
