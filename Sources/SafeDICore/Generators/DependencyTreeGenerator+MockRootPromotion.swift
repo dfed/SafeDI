@@ -886,7 +886,8 @@ extension DependencyTreeGenerator {
 	static func worldAnswers(of promoted: PromotedMockRoot, boundProperties: Set<Property>, instancesReadThroughWrapperParameters: Set<Property>, fold: inout TypeFactsWorldAnswersFold, worldBuiltWhole: TypeFactsGraph? = nil) -> MockRootWorldAnswers? {
 		let checks = promoted.scopeTreeChecks
 		let comparesTree = MockRootTreeChecksObservation.comparesTree != nil
-		let asksSendableCapture = checks.asksWorldForSendableCaptures || comparesTree
+		let comparesCaptures = WorldCaptureObservation.observer != nil
+		let asksSendableCapture = checks.asksWorldForSendableCaptures || comparesTree || comparesCaptures
 		let asksCycleLabel = checks.asksWorldForCycleLabels || comparesTree
 		guard asksSendableCapture || asksCycleLabel else { return nil }
 		let mockRoot = DeclarationsAnsweringReads.MockRoot(
@@ -933,6 +934,14 @@ extension DependencyTreeGenerator {
 			findsSendableCapture: asksSendableCapture ? !clearance.clearsSendableCapture && worldFindsSendableCapture == true : nil,
 			mayHoldUnpassableCycleLabel: asksCycleLabel ? !clearance.clearsCycleLabel && worldMayHoldUnpassableCycleLabel == true : nil,
 			worldComparedForFillFindings: FillFindingsObservation.boundObserver == nil ? nil : builtWorld(),
+			foldedCapturesComparedWithTree: comparesCaptures ? GenerationWork.$observer.withValue(nil) {
+				return WorldCaptureFold.captures(
+					in: builtWorld(),
+					rootDeclarations: Dictionary(grouping: mockRoot.wrapperParameters.map { PlanCaptureFold.Declaration(property: $0.property, instanceProperty: $0.instanceProperty, declaringType: nil, declarationLocation: nil) }, by: \.property.label),
+					mockBoundProperties: boundProperties,
+					mockReceivesPinned: promoted.receivesPassedNil.pinnedWhereverBuilt,
+				)
+			} : nil,
 		)
 	}
 

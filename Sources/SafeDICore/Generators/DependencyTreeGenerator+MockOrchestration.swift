@@ -459,6 +459,16 @@ extension DependencyTreeGenerator {
 		func mockRootsNeedingTree(for check: MockRootTreeCheck) -> [(instantiable: Instantiable, scopeGenerator: ScopeGenerator)] {
 			mockRoots.filter { treeChecksByMockedType[$0.instantiable.concreteInstantiable]?.needsTree(check) ?? true }
 		}
+		if let observer = WorldCaptureObservation.observer {
+			for (instantiable, mockRoot) in mockRoots {
+				guard let foldedCaptures = worldAnswersByMockedType[instantiable.concreteInstantiable]?.foldedCapturesComparedWithTree else {
+					observer("NO WORLD mock of " + instantiable.concreteInstantiable.asSource, [], [])
+					continue
+				}
+				let lines = await WorldCaptureObservation.lines(todaysCaptures: mockRoot.nonSendableWrapperCaptures(ofTreeRootedAt: instantiable), foldedCaptures: foldedCaptures)
+				observer("mock of " + instantiable.concreteInstantiable.asSource, lines.todays, lines.folded)
+			}
+		}
 		if let observer = MockRootTreeChecksObservation.comparesTree {
 			await Self.compareTreeChecks(of: mockRoots, treeChecksByMockedType: treeChecksByMockedType, worldAnswersByMockedType: worldAnswersByMockedType, handingTo: observer.function)
 		}
