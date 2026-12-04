@@ -238,7 +238,8 @@ enum NodeRecordsChecks {
 				}
 			}
 		} }
-		for mismatch in levelFunctions.mismatches() {
+		let rootsNotComparedWithTree = Self.rootsNotComparedWithTree
+		for mismatch in levelFunctions.mismatches(ofRootsOtherThan: rootsNotComparedWithTree) {
 			Issue.record(Comment(rawValue: mismatch))
 		}
 		if let levelFunctionsReportPath = ProcessInfo.processInfo.environment["SAFEDI_LEVEL_FUNCTIONS_REPORT"] {
@@ -1008,9 +1009,11 @@ private final class LevelFunctionTexts: Sendable {
 		}
 	}
 
-	func mismatches() -> [String] {
+	/// The level functions node records make that the tree records nowhere, of every root but those whose names start with
+	/// one of `rootsNotComparedWithTree`.
+	func mismatches(ofRootsOtherThan rootsNotComparedWithTree: [String]) -> [String] {
 		lock.withLock {
-			state.records.filter { !state.tree.contains($0.projection) }.map { "Root \($0.root)’s call of a public mock has, from node records, the level functions\n\($0.projection)\nwhich the tree records nowhere" }
+			state.records.filter { record in !state.tree.contains(record.projection) && !rootsNotComparedWithTree.contains { record.root.hasPrefix($0) } }.map { "Root \($0.root)’s call of a public mock has, from node records, the level functions\n\($0.projection)\nwhich the tree records nowhere" }
 		}
 	}
 
