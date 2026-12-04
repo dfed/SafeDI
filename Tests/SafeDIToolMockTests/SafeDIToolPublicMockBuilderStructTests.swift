@@ -186,16 +186,20 @@ struct SafeDIToolPublicMockBuilderStructTests: ~Copyable {
 		        let navigator = if let safeDIBuilder = safeDIOverrides.navigator { safeDIBuilder() } else { Navigator() }
 		        let logger = if let safeDIBuilder = safeDIOverrides.logger { safeDIBuilder() } else { Logger() }
 		        let __safeDI_apiBuilder_detailBuilder = __safeDI_apiBuilder.detailBuilder(SafeDIMockScope_Api.detailBuilder_Values(navigator: navigator, logger: logger))
-		        func __safeDI_detailBuilder() -> Detail {
-		            let __safeDI_apiBuilder_leafBuilder = __safeDI_apiBuilder_detailBuilder.leafBuilder(SafeDIMockScope_Api.Detail_Scope.leafBuilder_Values())
-		            func __safeDI_leafBuilder() -> Leaf {
-		                let api: any Api = __safeDI_apiBuilder_leafBuilder.api(SafeDIMockScope_Api.Leaf_Scope.api_Values())
-		                return if let safeDIBuilder = safeDIOverrides.detailBuilder.leafBuilder { safeDIBuilder(api) } else { Leaf(api: api) }
-		            }
-		            let leafBuilder = Instantiator<Leaf>(__safeDI_leafBuilder)
-		            return Detail.__safeDI_init(leafBuilder: leafBuilder, safeDIBuilder: safeDIOverrides.detailBuilder.safeDIBuilder)
+		        func __safeDI_leafBuilder(__safeDI_apiBuilder_leafBuilder: SafeDIMockScope_Api.Leaf_Scope.__safeDI_Builder<any Api>, safeDIOverrides: ((any Api) -> Leaf)?) -> Leaf {
+		            let api: any Api = __safeDI_apiBuilder_leafBuilder.api(SafeDIMockScope_Api.Leaf_Scope.api_Values())
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(api) } else { Leaf(api: api) }
 		        }
-		        let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+		        func __safeDI_detailBuilder(safeDIOverrides: __safeDI_Feed_Detail_MockConfiguration) -> Detail {
+		            let __safeDI_apiBuilder_leafBuilder = __safeDI_apiBuilder_detailBuilder.leafBuilder(SafeDIMockScope_Api.Detail_Scope.leafBuilder_Values())
+		            let leafBuilder = Instantiator<Leaf> {
+		                __safeDI_leafBuilder(__safeDI_apiBuilder_leafBuilder: __safeDI_apiBuilder_leafBuilder, safeDIOverrides: safeDIOverrides.leafBuilder)
+		            }
+		            return Detail.__safeDI_init(leafBuilder: leafBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        let detailBuilder = Instantiator<Detail> {
+		            __safeDI_detailBuilder(safeDIOverrides: safeDIOverrides.detailBuilder)
+		        }
 		        return Page(navigator: navigator, logger: logger, detailBuilder: detailBuilder)
 		    }
 		}
@@ -496,32 +500,38 @@ struct SafeDIToolPublicMockBuilderStructTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Page {
 		        let __safeDI_apiBuilder_panelBuilder = __safeDI_apiBuilder.panelBuilder(SafeDIMockScope_Api.panelBuilder_Values())
-		        func __safeDI_panelBuilder() -> Panel {
+		        func __safeDI_leafBuilder(__safeDI_apiBuilder_leafBuilder_: SafeDIMockScope_Api.Leaf_Scope.__safeDI_Builder<any Api>, safeDIOverrides: ((any Api) -> Leaf)?) -> Leaf {
+		            let api: any Api = __safeDI_apiBuilder_leafBuilder_.api(SafeDIMockScope_Api.Leaf_Scope.api_Values())
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(api) } else { Leaf(api: api) }
+		        }
+		        func __safeDI_panelBuilder(safeDIOverrides: __safeDI_Feed_Panel_MockConfiguration) -> Panel {
 		            let __safeDI_apiBuilder_leafBuilder_ = __safeDI_apiBuilder_panelBuilder.leafBuilder(SafeDIMockScope_Api.Panel_Scope.leafBuilder_Values())
-		            func __safeDI_leafBuilder() -> Leaf {
-		                let api: any Api = __safeDI_apiBuilder_leafBuilder_.api(SafeDIMockScope_Api.Leaf_Scope.api_Values())
-		                return if let safeDIBuilder = safeDIOverrides.panelBuilder.leafBuilder { safeDIBuilder(api) } else { Leaf(api: api) }
+		            let leafBuilder = Instantiator<Leaf> {
+		                __safeDI_leafBuilder(__safeDI_apiBuilder_leafBuilder_: __safeDI_apiBuilder_leafBuilder_, safeDIOverrides: safeDIOverrides.leafBuilder)
 		            }
-		            let leafBuilder = Instantiator<Leaf>(__safeDI_leafBuilder)
-		            return Panel.__safeDI_init(leafBuilder: leafBuilder, safeDIBuilder: safeDIOverrides.panelBuilder.safeDIBuilder)
+		            return Panel.__safeDI_init(leafBuilder: leafBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        let panelBuilder = Instantiator<Panel>(__safeDI_panelBuilder)
+		        let panelBuilder = Instantiator<Panel> {
+		            __safeDI_panelBuilder(safeDIOverrides: safeDIOverrides.panelBuilder)
+		        }
 		        let __safeDI_apiBuilder_detailBuilder = __safeDI_apiBuilder.detailBuilder(SafeDIMockScope_Api.detailBuilder_Values(panelBuilder: panelBuilder))
-		        func __safeDI_detailBuilder() -> Detail {
-		            let __safeDI_apiBuilder_leafBuilder = __safeDI_apiBuilder_detailBuilder.leafBuilder(SafeDIMockScope_Api.Detail_Scope.leafBuilder_Values())
-		            func __safeDI_leafBuilder() -> Panel {
-		                let __safeDI_apiBuilder_leafBuilder_ = __safeDI_apiBuilder_leafBuilder.leafBuilder(SafeDIMockScope_Api.Panel_Scope.leafBuilder_Values())
-		                func __safeDI_leafBuilder() -> Leaf {
-		                    let api: any Api = __safeDI_apiBuilder_leafBuilder_.api(SafeDIMockScope_Api.Leaf_Scope.api_Values())
-		                    return if let safeDIBuilder = safeDIOverrides.detailBuilder.leafBuilder.leafBuilder { safeDIBuilder(api) } else { Leaf(api: api) }
-		                }
-		                let leafBuilder = Instantiator<Leaf>(__safeDI_leafBuilder)
-		                return Panel.__safeDI_init(leafBuilder: leafBuilder, safeDIBuilder: safeDIOverrides.detailBuilder.leafBuilder.safeDIBuilder)
+		        func __safeDI_leafBuilder_(__safeDI_apiBuilder_leafBuilder: SafeDIMockScope_Api.Panel_Scope.__safeDI_Builder<any Api>, safeDIOverrides: __safeDI_Feed_Panel_MockConfiguration) -> Panel {
+		            let __safeDI_apiBuilder_leafBuilder_ = __safeDI_apiBuilder_leafBuilder.leafBuilder(SafeDIMockScope_Api.Panel_Scope.leafBuilder_Values())
+		            let leafBuilder = Instantiator<Leaf> {
+		                __safeDI_leafBuilder(__safeDI_apiBuilder_leafBuilder_: __safeDI_apiBuilder_leafBuilder_, safeDIOverrides: safeDIOverrides.leafBuilder)
 		            }
-		            let leafBuilder = Instantiator<Panel>(__safeDI_leafBuilder)
-		            return Detail.__safeDI_init(leafBuilder: leafBuilder, safeDIBuilder: safeDIOverrides.detailBuilder.safeDIBuilder)
+		            return Panel.__safeDI_init(leafBuilder: leafBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+		        func __safeDI_detailBuilder(safeDIOverrides: __safeDI_Feed_Detail_MockConfiguration) -> Detail {
+		            let __safeDI_apiBuilder_leafBuilder = __safeDI_apiBuilder_detailBuilder.leafBuilder(SafeDIMockScope_Api.Detail_Scope.leafBuilder_Values())
+		            let leafBuilder = Instantiator<Panel> {
+		                __safeDI_leafBuilder_(__safeDI_apiBuilder_leafBuilder: __safeDI_apiBuilder_leafBuilder, safeDIOverrides: safeDIOverrides.leafBuilder)
+		            }
+		            return Detail.__safeDI_init(leafBuilder: leafBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        let detailBuilder = Instantiator<Detail> {
+		            __safeDI_detailBuilder(safeDIOverrides: safeDIOverrides.detailBuilder)
+		        }
 		        return Page(panelBuilder: panelBuilder, detailBuilder: detailBuilder)
 		    }
 		}
@@ -816,16 +826,20 @@ struct SafeDIToolPublicMockBuilderStructTests: ~Copyable {
 		        let navigator = if let safeDIBuilder = safeDIOverrides.navigator { safeDIBuilder() } else { Navigator() }
 		        let logger = if let safeDIBuilder = safeDIOverrides.logger { safeDIBuilder() } else { Logger() }
 		        let __safeDI_apiBuilder_detailBuilder = __safeDI_apiBuilder.detailBuilder(SafeDIMockScope_Api.detailBuilder_Values(navigator: navigator, logger: logger))
-		        func __safeDI_detailBuilder() -> Detail {
-		            let __safeDI_apiBuilder_leafBuilder = __safeDI_apiBuilder_detailBuilder.leafBuilder(SafeDIMockScope_Api.Detail_Scope.leafBuilder_Values())
-		            func __safeDI_leafBuilder() -> Leaf {
-		                let api: any Api = __safeDI_apiBuilder_leafBuilder.api(SafeDIMockScope_Api.Leaf_Scope.api_Values())
-		                return if let safeDIBuilder = safeDIOverrides.detailBuilder.leafBuilder { safeDIBuilder(api) } else { Leaf(api: api) }
-		            }
-		            let leafBuilder = Instantiator<Leaf>(__safeDI_leafBuilder)
-		            return Detail.__safeDI_init(leafBuilder: leafBuilder, safeDIBuilder: safeDIOverrides.detailBuilder.safeDIBuilder)
+		        func __safeDI_leafBuilder(__safeDI_apiBuilder_leafBuilder: SafeDIMockScope_Api.Leaf_Scope.__safeDI_Builder<any Api>, safeDIOverrides: ((any Api) -> Leaf)?) -> Leaf {
+		            let api: any Api = __safeDI_apiBuilder_leafBuilder.api(SafeDIMockScope_Api.Leaf_Scope.api_Values())
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(api) } else { Leaf(api: api) }
 		        }
-		        let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+		        func __safeDI_detailBuilder(safeDIOverrides: __safeDI_Feed_Detail_MockConfiguration) -> Detail {
+		            let __safeDI_apiBuilder_leafBuilder = __safeDI_apiBuilder_detailBuilder.leafBuilder(SafeDIMockScope_Api.Detail_Scope.leafBuilder_Values())
+		            let leafBuilder = Instantiator<Leaf> {
+		                __safeDI_leafBuilder(__safeDI_apiBuilder_leafBuilder: __safeDI_apiBuilder_leafBuilder, safeDIOverrides: safeDIOverrides.leafBuilder)
+		            }
+		            return Detail.__safeDI_init(leafBuilder: leafBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        let detailBuilder = Instantiator<Detail> {
+		            __safeDI_detailBuilder(safeDIOverrides: safeDIOverrides.detailBuilder)
+		        }
 		        return Page(navigator: navigator, logger: logger, detailBuilder: detailBuilder)
 		    }
 		}
@@ -1102,23 +1116,25 @@ struct SafeDIToolPublicMockBuilderStructTests: ~Copyable {
 		    ) -> Hub {
 		        let navigator = if let safeDIBuilder = safeDIOverrides.navigator { safeDIBuilder() } else { Navigator() }
 		        let __safeDI_apiBuilder_pageBuilder = __safeDI_apiBuilder.pageBuilder(SafeDIMockScope_Api.pageBuilder_Values(navigator: navigator))
-		        func __safeDI_pageBuilder() -> Page {
-		            let token = if let safeDIBuilder = safeDIOverrides.pageBuilder.token { safeDIBuilder() } else { Token() }
-		            let __safeDI_apiBuilder_modelBuilder = __safeDI_apiBuilder_pageBuilder.modelBuilder(SafeDIMockScope_Api.Page_Scope.modelBuilder_Values(token: token))
-		            func __safeDI_modelBuilder() -> Model {
-		                let api: any Api = __safeDI_apiBuilder_modelBuilder.api(SafeDIMockScope_Api.Model_Scope.api_Values())
-		                return if let safeDIBuilder = safeDIOverrides.pageBuilder.modelBuilder { safeDIBuilder(api) } else { Model(api: api) }
-		            }
-		            let modelBuilder = Instantiator<Model>(__safeDI_modelBuilder)
-		            return Page.__safeDI_init(token: token, modelBuilder: modelBuilder, safeDIBuilder: safeDIOverrides.pageBuilder.safeDIBuilder)
-		        }
-		        let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder)
-		        let __safeDI_apiBuilder_modelBuilder = __safeDI_apiBuilder.modelBuilder(SafeDIMockScope_Api.modelBuilder_Values(navigator: navigator, pageBuilder: pageBuilder))
-		        func __safeDI_modelBuilder() -> Model {
+		        func __safeDI_modelBuilder(__safeDI_apiBuilder_modelBuilder: SafeDIMockScope_Api.Model_Scope.__safeDI_Builder<any Api>, safeDIOverrides: ((any Api) -> Model)?) -> Model {
 		            let api: any Api = __safeDI_apiBuilder_modelBuilder.api(SafeDIMockScope_Api.Model_Scope.api_Values())
-		            return if let safeDIBuilder = safeDIOverrides.modelBuilder { safeDIBuilder(api) } else { Model(api: api) }
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(api) } else { Model(api: api) }
 		        }
-		        let modelBuilder = Instantiator<Model>(__safeDI_modelBuilder)
+		        func __safeDI_pageBuilder(safeDIOverrides: __safeDI_Feed_Page_MockConfiguration) -> Page {
+		            let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
+		            let __safeDI_apiBuilder_modelBuilder = __safeDI_apiBuilder_pageBuilder.modelBuilder(SafeDIMockScope_Api.Page_Scope.modelBuilder_Values(token: token))
+		            let modelBuilder = Instantiator<Model> {
+		                __safeDI_modelBuilder(__safeDI_apiBuilder_modelBuilder: __safeDI_apiBuilder_modelBuilder, safeDIOverrides: safeDIOverrides.modelBuilder)
+		            }
+		            return Page.__safeDI_init(token: token, modelBuilder: modelBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        let pageBuilder = Instantiator<Page> {
+		            __safeDI_pageBuilder(safeDIOverrides: safeDIOverrides.pageBuilder)
+		        }
+		        let __safeDI_apiBuilder_modelBuilder = __safeDI_apiBuilder.modelBuilder(SafeDIMockScope_Api.modelBuilder_Values(navigator: navigator, pageBuilder: pageBuilder))
+		        let modelBuilder = Instantiator<Model> {
+		            __safeDI_modelBuilder(__safeDI_apiBuilder_modelBuilder: __safeDI_apiBuilder_modelBuilder, safeDIOverrides: safeDIOverrides.modelBuilder)
+		        }
 		        return Hub(navigator: navigator, pageBuilder: pageBuilder, modelBuilder: modelBuilder)
 		    }
 		}
@@ -1402,16 +1418,20 @@ struct SafeDIToolPublicMockBuilderStructTests: ~Copyable {
 		        let navigator = if let safeDIBuilder = safeDIOverrides.navigator { safeDIBuilder() } else { Navigator() }
 		        let logger = if let safeDIBuilder = safeDIOverrides.logger { safeDIBuilder() } else { Logger() }
 		        let __safeDI_apiBuilder_detailBuilder = __safeDI_apiBuilder.detailBuilder(SafeDIMockScope_Api.detailBuilder_Values(navigator: navigator, logger: logger))
-		        func __safeDI_detailBuilder() -> Detail {
-		            let __safeDI_apiBuilder_leafBuilder = __safeDI_apiBuilder_detailBuilder.leafBuilder(SafeDIMockScope_Api.Detail_Scope.leafBuilder_Values())
-		            func __safeDI_leafBuilder() -> Leaf {
-		                let api: any Api = __safeDI_apiBuilder_leafBuilder.api(SafeDIMockScope_Api.Leaf_Scope.api_Values())
-		                return if let safeDIBuilder = safeDIOverrides.detailBuilder.leafBuilder { safeDIBuilder(api) } else { Leaf(api: api) }
-		            }
-		            let leafBuilder = Instantiator<Leaf>(__safeDI_leafBuilder)
-		            return Detail.__safeDI_init(leafBuilder: leafBuilder, safeDIBuilder: safeDIOverrides.detailBuilder.safeDIBuilder)
+		        func __safeDI_leafBuilder(__safeDI_apiBuilder_leafBuilder: SafeDIMockScope_Api.Leaf_Scope.__safeDI_Builder<any Api>, safeDIOverrides: ((any Api) -> Leaf)?) -> Leaf {
+		            let api: any Api = __safeDI_apiBuilder_leafBuilder.api(SafeDIMockScope_Api.Leaf_Scope.api_Values())
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(api) } else { Leaf(api: api) }
 		        }
-		        let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+		        func __safeDI_detailBuilder(safeDIOverrides: __safeDI_Feed_Detail_MockConfiguration) -> Detail {
+		            let __safeDI_apiBuilder_leafBuilder = __safeDI_apiBuilder_detailBuilder.leafBuilder(SafeDIMockScope_Api.Detail_Scope.leafBuilder_Values())
+		            let leafBuilder = Instantiator<Leaf> {
+		                __safeDI_leafBuilder(__safeDI_apiBuilder_leafBuilder: __safeDI_apiBuilder_leafBuilder, safeDIOverrides: safeDIOverrides.leafBuilder)
+		            }
+		            return Detail.__safeDI_init(leafBuilder: leafBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        let detailBuilder = Instantiator<Detail> {
+		            __safeDI_detailBuilder(safeDIOverrides: safeDIOverrides.detailBuilder)
+		        }
 		        return Page(navigator: navigator, logger: logger, detailBuilder: detailBuilder)
 		    }
 		}
@@ -1676,23 +1696,25 @@ struct SafeDIToolPublicMockBuilderStructTests: ~Copyable {
 		    ) -> Hub {
 		        let navigator = if let safeDIBuilder = safeDIOverrides.navigator { safeDIBuilder() } else { Navigator() }
 		        let __safeDI_apiBuilder_pageBuilder = __safeDI_apiBuilder.pageBuilder(SafeDIMockScope_Api.pageBuilder_Values(navigator: navigator))
-		        func __safeDI_pageBuilder() -> Page {
-		            let token = if let safeDIBuilder = safeDIOverrides.pageBuilder.token { safeDIBuilder() } else { Token() }
-		            let __safeDI_apiBuilder_modelBuilder = __safeDI_apiBuilder_pageBuilder.modelBuilder(SafeDIMockScope_Api.Page_Scope.modelBuilder_Values(token: token))
-		            func __safeDI_modelBuilder() -> Model {
-		                let api: any Api = __safeDI_apiBuilder_modelBuilder.api(SafeDIMockScope_Api.Model_Scope.api_Values())
-		                return if let safeDIBuilder = safeDIOverrides.pageBuilder.modelBuilder { safeDIBuilder(api) } else { Model(api: api) }
-		            }
-		            let modelBuilder = Instantiator<Model>(__safeDI_modelBuilder)
-		            return Page.__safeDI_init(token: token, modelBuilder: modelBuilder, safeDIBuilder: safeDIOverrides.pageBuilder.safeDIBuilder)
-		        }
-		        let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder)
-		        let __safeDI_apiBuilder_modelBuilder = __safeDI_apiBuilder.modelBuilder(SafeDIMockScope_Api.modelBuilder_Values(navigator: navigator, pageBuilder: pageBuilder))
-		        func __safeDI_modelBuilder() -> Model {
+		        func __safeDI_modelBuilder(__safeDI_apiBuilder_modelBuilder: SafeDIMockScope_Api.Model_Scope.__safeDI_Builder<any Api>, safeDIOverrides: ((any Api) -> Model)?) -> Model {
 		            let api: any Api = __safeDI_apiBuilder_modelBuilder.api(SafeDIMockScope_Api.Model_Scope.api_Values())
-		            return if let safeDIBuilder = safeDIOverrides.modelBuilder { safeDIBuilder(api) } else { Model(api: api) }
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(api) } else { Model(api: api) }
 		        }
-		        let modelBuilder = Instantiator<Model>(__safeDI_modelBuilder)
+		        func __safeDI_pageBuilder(safeDIOverrides: __safeDI_Feed_Page_MockConfiguration) -> Page {
+		            let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
+		            let __safeDI_apiBuilder_modelBuilder = __safeDI_apiBuilder_pageBuilder.modelBuilder(SafeDIMockScope_Api.Page_Scope.modelBuilder_Values(token: token))
+		            let modelBuilder = Instantiator<Model> {
+		                __safeDI_modelBuilder(__safeDI_apiBuilder_modelBuilder: __safeDI_apiBuilder_modelBuilder, safeDIOverrides: safeDIOverrides.modelBuilder)
+		            }
+		            return Page.__safeDI_init(token: token, modelBuilder: modelBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        let pageBuilder = Instantiator<Page> {
+		            __safeDI_pageBuilder(safeDIOverrides: safeDIOverrides.pageBuilder)
+		        }
+		        let __safeDI_apiBuilder_modelBuilder = __safeDI_apiBuilder.modelBuilder(SafeDIMockScope_Api.modelBuilder_Values(navigator: navigator, pageBuilder: pageBuilder))
+		        let modelBuilder = Instantiator<Model> {
+		            __safeDI_modelBuilder(__safeDI_apiBuilder_modelBuilder: __safeDI_apiBuilder_modelBuilder, safeDIOverrides: safeDIOverrides.modelBuilder)
+		        }
 		        return Hub(navigator: navigator, pageBuilder: pageBuilder, modelBuilder: modelBuilder)
 		    }
 		}
@@ -2047,23 +2069,25 @@ struct SafeDIToolPublicMockBuilderStructTests: ~Copyable {
 		    ) -> Hub {
 		        let navigator = if let safeDIBuilder = safeDIOverrides.navigator { safeDIBuilder() } else { Navigator() }
 		        let __safeDI_apiBuilder_pageBuilder = __safeDI_apiBuilder.pageBuilder(SafeDIMockScope_Api.pageBuilder_Values(navigator: navigator))
-		        func __safeDI_pageBuilder() -> Page {
-		            let token = if let safeDIBuilder = safeDIOverrides.pageBuilder.token { safeDIBuilder() } else { Token() }
-		            let __safeDI_apiBuilder_modelBuilder = __safeDI_apiBuilder_pageBuilder.modelBuilder(SafeDIMockScope_Api.Page_Scope.modelBuilder_Values(token: token))
-		            func __safeDI_modelBuilder() -> Model {
-		                let api: any Api = __safeDI_apiBuilder_modelBuilder.api(SafeDIMockScope_Api.Model_Scope.api_Values())
-		                return if let safeDIBuilder = safeDIOverrides.pageBuilder.modelBuilder { safeDIBuilder(api) } else { Model(api: api) }
-		            }
-		            let modelBuilder = Instantiator<Model>(__safeDI_modelBuilder)
-		            return Page.__safeDI_init(token: token, modelBuilder: modelBuilder, safeDIBuilder: safeDIOverrides.pageBuilder.safeDIBuilder)
-		        }
-		        let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder)
-		        let __safeDI_apiBuilder_modelBuilder = __safeDI_apiBuilder.modelBuilder(SafeDIMockScope_Api.modelBuilder_Values(navigator: navigator, pageBuilder: pageBuilder))
-		        func __safeDI_modelBuilder() -> Model {
+		        func __safeDI_modelBuilder(__safeDI_apiBuilder_modelBuilder: SafeDIMockScope_Api.Model_Scope.__safeDI_Builder<any Api>, safeDIOverrides: ((any Api) -> Model)?) -> Model {
 		            let api: any Api = __safeDI_apiBuilder_modelBuilder.api(SafeDIMockScope_Api.Model_Scope.api_Values())
-		            return if let safeDIBuilder = safeDIOverrides.modelBuilder { safeDIBuilder(api) } else { Model(api: api) }
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(api) } else { Model(api: api) }
 		        }
-		        let modelBuilder = Instantiator<Model>(__safeDI_modelBuilder)
+		        func __safeDI_pageBuilder(safeDIOverrides: __safeDI_Feed_Page_MockConfiguration) -> Page {
+		            let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
+		            let __safeDI_apiBuilder_modelBuilder = __safeDI_apiBuilder_pageBuilder.modelBuilder(SafeDIMockScope_Api.Page_Scope.modelBuilder_Values(token: token))
+		            let modelBuilder = Instantiator<Model> {
+		                __safeDI_modelBuilder(__safeDI_apiBuilder_modelBuilder: __safeDI_apiBuilder_modelBuilder, safeDIOverrides: safeDIOverrides.modelBuilder)
+		            }
+		            return Page.__safeDI_init(token: token, modelBuilder: modelBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        let pageBuilder = Instantiator<Page> {
+		            __safeDI_pageBuilder(safeDIOverrides: safeDIOverrides.pageBuilder)
+		        }
+		        let __safeDI_apiBuilder_modelBuilder = __safeDI_apiBuilder.modelBuilder(SafeDIMockScope_Api.modelBuilder_Values(navigator: navigator, pageBuilder: pageBuilder))
+		        let modelBuilder = Instantiator<Model> {
+		            __safeDI_modelBuilder(__safeDI_apiBuilder_modelBuilder: __safeDI_apiBuilder_modelBuilder, safeDIOverrides: safeDIOverrides.modelBuilder)
+		        }
 		        return Hub(navigator: navigator, pageBuilder: pageBuilder, modelBuilder: modelBuilder)
 		    }
 		}
@@ -2405,16 +2429,20 @@ struct SafeDIToolPublicMockBuilderStructTests: ~Copyable {
 		        let navigator = if let safeDIBuilder = safeDIOverrides.navigator { safeDIBuilder() } else { Navigator() }
 		        let logger = if let safeDIBuilder = safeDIOverrides.logger { safeDIBuilder() } else { Logger() }
 		        let __safeDI_apiBuilder_detailBuilder = __safeDI_apiBuilder.detailBuilder(SafeDIMockScope_Api.detailBuilder_Values(navigator: navigator, logger: logger))
-		        func __safeDI_detailBuilder() -> Detail {
-		            let __safeDI_apiBuilder_leafBuilder = __safeDI_apiBuilder_detailBuilder.leafBuilder(SafeDIMockScope_Api.Detail_Scope.leafBuilder_Values())
-		            func __safeDI_leafBuilder() -> Leaf {
-		                let api: any Api = __safeDI_apiBuilder_leafBuilder.api(SafeDIMockScope_Api.Leaf_Scope.api_Values())
-		                return if let safeDIBuilder = safeDIOverrides.detailBuilder.leafBuilder { safeDIBuilder(api) } else { Leaf(api: api) }
-		            }
-		            let leafBuilder = Instantiator<Leaf>(__safeDI_leafBuilder)
-		            return Detail.__safeDI_init(leafBuilder: leafBuilder, safeDIBuilder: safeDIOverrides.detailBuilder.safeDIBuilder)
+		        func __safeDI_leafBuilder(__safeDI_apiBuilder_leafBuilder: SafeDIMockScope_Api.Leaf_Scope.__safeDI_Builder<any Api>, safeDIOverrides: ((any Api) -> Leaf)?) -> Leaf {
+		            let api: any Api = __safeDI_apiBuilder_leafBuilder.api(SafeDIMockScope_Api.Leaf_Scope.api_Values())
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(api) } else { Leaf(api: api) }
 		        }
-		        let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+		        func __safeDI_detailBuilder(safeDIOverrides: __safeDI_Feed_Detail_MockConfiguration) -> Detail {
+		            let __safeDI_apiBuilder_leafBuilder = __safeDI_apiBuilder_detailBuilder.leafBuilder(SafeDIMockScope_Api.Detail_Scope.leafBuilder_Values())
+		            let leafBuilder = Instantiator<Leaf> {
+		                __safeDI_leafBuilder(__safeDI_apiBuilder_leafBuilder: __safeDI_apiBuilder_leafBuilder, safeDIOverrides: safeDIOverrides.leafBuilder)
+		            }
+		            return Detail.__safeDI_init(leafBuilder: leafBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        let detailBuilder = Instantiator<Detail> {
+		            __safeDI_detailBuilder(safeDIOverrides: safeDIOverrides.detailBuilder)
+		        }
 		        return Page(navigator: navigator, logger: logger, detailBuilder: detailBuilder)
 		    }
 		}
@@ -2679,16 +2707,20 @@ struct SafeDIToolPublicMockBuilderStructTests: ~Copyable {
 		        let navigator = if let safeDIBuilder = safeDIOverrides.navigator { safeDIBuilder() } else { Navigator() }
 		        let logger = if let safeDIBuilder = safeDIOverrides.logger { safeDIBuilder() } else { Logger() }
 		        let __safeDI_apiBuilder_detailBuilder = __safeDI_apiBuilder.detailBuilder(SafeDIMockScope_Api.detailBuilder_Values(navigator: navigator, logger: logger))
-		        func __safeDI_detailBuilder() -> Detail {
-		            let __safeDI_apiBuilder_leafBuilder = __safeDI_apiBuilder_detailBuilder.leafBuilder(SafeDIMockScope_Api.Detail_Scope.leafBuilder_Values())
-		            func __safeDI_leafBuilder() -> Leaf {
-		                let api: any Api = __safeDI_apiBuilder_leafBuilder.api(SafeDIMockScope_Api.Leaf_Scope.api_Values())
-		                return if let safeDIBuilder = safeDIOverrides.detailBuilder.leafBuilder { safeDIBuilder(api) } else { Leaf(api: api) }
-		            }
-		            let leafBuilder = Instantiator<Leaf>(__safeDI_leafBuilder)
-		            return Detail.__safeDI_init(leafBuilder: leafBuilder, safeDIBuilder: safeDIOverrides.detailBuilder.safeDIBuilder)
+		        func __safeDI_leafBuilder(__safeDI_apiBuilder_leafBuilder: SafeDIMockScope_Api.Leaf_Scope.__safeDI_Builder<any Api>, safeDIOverrides: ((any Api) -> Leaf)?) -> Leaf {
+		            let api: any Api = __safeDI_apiBuilder_leafBuilder.api(SafeDIMockScope_Api.Leaf_Scope.api_Values())
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(api) } else { Leaf(api: api) }
 		        }
-		        let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+		        func __safeDI_detailBuilder(safeDIOverrides: __safeDI_Feed_Detail_MockConfiguration) -> Detail {
+		            let __safeDI_apiBuilder_leafBuilder = __safeDI_apiBuilder_detailBuilder.leafBuilder(SafeDIMockScope_Api.Detail_Scope.leafBuilder_Values())
+		            let leafBuilder = Instantiator<Leaf> {
+		                __safeDI_leafBuilder(__safeDI_apiBuilder_leafBuilder: __safeDI_apiBuilder_leafBuilder, safeDIOverrides: safeDIOverrides.leafBuilder)
+		            }
+		            return Detail.__safeDI_init(leafBuilder: leafBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        let detailBuilder = Instantiator<Detail> {
+		            __safeDI_detailBuilder(safeDIOverrides: safeDIOverrides.detailBuilder)
+		        }
 		        return Page(navigator: navigator, logger: logger, detailBuilder: detailBuilder)
 		    }
 		}
@@ -4375,11 +4407,11 @@ struct SafeDIToolPublicMockBuilderStructTests: ~Copyable {
 			    ) -> Panel {
 			        let gadgetBuilder = ErasedInstantiator<(), AnyGadget>(__safeDI_liveGadget_AnyGadgetBuilder.gadgetBuilder(SafeDIMockScope_LiveGadget_AnyGadget.gadgetBuilder_Values()))
 			        let __safeDI_liveGadget_AnyGadgetBuilder_row = __safeDI_liveGadget_AnyGadgetBuilder.row(SafeDIMockScope_LiveGadget_AnyGadget.row_Values(gadgetBuilder: gadgetBuilder))
-			        func __safeDI_row() -> Row {
+			        func __safeDI_row(safeDIOverrides: ((ErasedInstantiator<(), AnyGadget>) -> Row)?) -> Row {
 			            let gadgetBuilder = ErasedInstantiator<(), AnyGadget>(__safeDI_liveGadget_AnyGadgetBuilder_row.gadgetBuilder(SafeDIMockScope_LiveGadget_AnyGadget.Row_Scope.gadgetBuilder_Values()))
-			            return if let safeDIBuilder = safeDIOverrides.row { safeDIBuilder(gadgetBuilder) } else { Row(gadgetBuilder: gadgetBuilder) }
+			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(gadgetBuilder) } else { Row(gadgetBuilder: gadgetBuilder) }
 			        }
-			        let row: Row = __safeDI_row()
+			        let row: Row = __safeDI_row(safeDIOverrides: safeDIOverrides.row)
 			        return Panel(gadgetBuilder: gadgetBuilder, row: row)
 			    }
 			}
@@ -4791,16 +4823,20 @@ struct SafeDIToolPublicMockBuilderStructTests: ~Copyable {
 		        let navigator = if let safeDIBuilder = safeDIOverrides.navigator { safeDIBuilder() } else { Navigator() }
 		        let logger = if let safeDIBuilder = safeDIOverrides.logger { safeDIBuilder() } else { Logger() }
 		        let __safeDI_apiBuilder_detailBuilder = __safeDI_apiBuilder.detailBuilder(SafeDIMockScope_Api.detailBuilder_Values(navigator: navigator, logger: logger))
-		        func __safeDI_detailBuilder() -> Detail {
-		            let __safeDI_apiBuilder_leafBuilder = __safeDI_apiBuilder_detailBuilder.leafBuilder(SafeDIMockScope_Api.Detail_Scope.leafBuilder_Values())
-		            func __safeDI_leafBuilder() -> Leaf {
-		                let api: any Api = __safeDI_apiBuilder_leafBuilder.api(SafeDIMockScope_Api.Leaf_Scope.api_Values())
-		                return if let safeDIBuilder = safeDIOverrides.detailBuilder.leafBuilder { safeDIBuilder(api) } else { Leaf(api: api) }
-		            }
-		            let leafBuilder = Instantiator<Leaf>(__safeDI_leafBuilder)
-		            return Detail.__safeDI_init(leafBuilder: leafBuilder, safeDIBuilder: safeDIOverrides.detailBuilder.safeDIBuilder)
+		        func __safeDI_leafBuilder(__safeDI_apiBuilder_leafBuilder: SafeDIMockScope_Api.Leaf_Scope.__safeDI_Builder<any Api>, safeDIOverrides: ((any Api) -> Leaf)?) -> Leaf {
+		            let api: any Api = __safeDI_apiBuilder_leafBuilder.api(SafeDIMockScope_Api.Leaf_Scope.api_Values())
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(api) } else { Leaf(api: api) }
 		        }
-		        let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+		        func __safeDI_detailBuilder(safeDIOverrides: __safeDI_Feed_Detail_MockConfiguration) -> Detail {
+		            let __safeDI_apiBuilder_leafBuilder = __safeDI_apiBuilder_detailBuilder.leafBuilder(SafeDIMockScope_Api.Detail_Scope.leafBuilder_Values())
+		            let leafBuilder = Instantiator<Leaf> {
+		                __safeDI_leafBuilder(__safeDI_apiBuilder_leafBuilder: __safeDI_apiBuilder_leafBuilder, safeDIOverrides: safeDIOverrides.leafBuilder)
+		            }
+		            return Detail.__safeDI_init(leafBuilder: leafBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        let detailBuilder = Instantiator<Detail> {
+		            __safeDI_detailBuilder(safeDIOverrides: safeDIOverrides.detailBuilder)
+		        }
 		        return Page(navigator: navigator, logger: logger, detailBuilder: detailBuilder)
 		    }
 		}
@@ -5105,23 +5141,25 @@ struct SafeDIToolPublicMockBuilderStructTests: ~Copyable {
 		    ) -> Hub {
 		        let navigator = if let safeDIBuilder = safeDIOverrides.navigator { safeDIBuilder() } else { Navigator() }
 		        let __safeDI_apiBuilder_pageBuilder = __safeDI_apiBuilder.pageBuilder(SafeDIMockScope_Api.pageBuilder_Values(navigator: navigator))
-		        func __safeDI_pageBuilder() -> Page {
-		            let token = if let safeDIBuilder = safeDIOverrides.pageBuilder.token { safeDIBuilder() } else { Token() }
-		            let __safeDI_apiBuilder_modelBuilder = __safeDI_apiBuilder_pageBuilder.modelBuilder(SafeDIMockScope_Api.Page_Scope.modelBuilder_Values(token: token))
-		            func __safeDI_modelBuilder() -> Model {
-		                let api: any Api = __safeDI_apiBuilder_modelBuilder.api(SafeDIMockScope_Api.Model_Scope.api_Values())
-		                return if let safeDIBuilder = safeDIOverrides.pageBuilder.modelBuilder { safeDIBuilder(api) } else { Model(api: api) }
-		            }
-		            let modelBuilder = Instantiator<Model>(__safeDI_modelBuilder)
-		            return Page.__safeDI_init(token: token, modelBuilder: modelBuilder, safeDIBuilder: safeDIOverrides.pageBuilder.safeDIBuilder)
-		        }
-		        let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder)
-		        let __safeDI_apiBuilder_modelBuilder = __safeDI_apiBuilder.modelBuilder(SafeDIMockScope_Api.modelBuilder_Values(navigator: navigator, pageBuilder: pageBuilder))
-		        func __safeDI_modelBuilder() -> Model {
+		        func __safeDI_modelBuilder(__safeDI_apiBuilder_modelBuilder: SafeDIMockScope_Api.Model_Scope.__safeDI_Builder<any Api>, safeDIOverrides: ((any Api) -> Model)?) -> Model {
 		            let api: any Api = __safeDI_apiBuilder_modelBuilder.api(SafeDIMockScope_Api.Model_Scope.api_Values())
-		            return if let safeDIBuilder = safeDIOverrides.modelBuilder { safeDIBuilder(api) } else { Model(api: api) }
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(api) } else { Model(api: api) }
 		        }
-		        let modelBuilder = Instantiator<Model>(__safeDI_modelBuilder)
+		        func __safeDI_pageBuilder(safeDIOverrides: __safeDI_Feed_Page_MockConfiguration) -> Page {
+		            let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
+		            let __safeDI_apiBuilder_modelBuilder = __safeDI_apiBuilder_pageBuilder.modelBuilder(SafeDIMockScope_Api.Page_Scope.modelBuilder_Values(token: token))
+		            let modelBuilder = Instantiator<Model> {
+		                __safeDI_modelBuilder(__safeDI_apiBuilder_modelBuilder: __safeDI_apiBuilder_modelBuilder, safeDIOverrides: safeDIOverrides.modelBuilder)
+		            }
+		            return Page.__safeDI_init(token: token, modelBuilder: modelBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        let pageBuilder = Instantiator<Page> {
+		            __safeDI_pageBuilder(safeDIOverrides: safeDIOverrides.pageBuilder)
+		        }
+		        let __safeDI_apiBuilder_modelBuilder = __safeDI_apiBuilder.modelBuilder(SafeDIMockScope_Api.modelBuilder_Values(navigator: navigator, pageBuilder: pageBuilder))
+		        let modelBuilder = Instantiator<Model> {
+		            __safeDI_modelBuilder(__safeDI_apiBuilder_modelBuilder: __safeDI_apiBuilder_modelBuilder, safeDIOverrides: safeDIOverrides.modelBuilder)
+		        }
 		        return Hub(navigator: navigator, pageBuilder: pageBuilder, modelBuilder: modelBuilder)
 		    }
 		}
@@ -5683,23 +5721,25 @@ struct SafeDIToolPublicMockBuilderStructTests: ~Copyable {
 		    ) -> Hub {
 		        let navigator = if let safeDIBuilder = safeDIOverrides.navigator { safeDIBuilder() } else { Navigator() }
 		        let __safeDI_apiBuilder_pageBuilder = __safeDI_apiBuilder.pageBuilder(SafeDIMockScope_Api.pageBuilder_Values(navigator: navigator))
-		        func __safeDI_pageBuilder() -> Page {
-		            let token = if let safeDIBuilder = safeDIOverrides.pageBuilder.token { safeDIBuilder() } else { Token() }
-		            let __safeDI_apiBuilder_modelBuilder = __safeDI_apiBuilder_pageBuilder.modelBuilder(SafeDIMockScope_Api.Page_Scope.modelBuilder_Values(token: token))
-		            func __safeDI_modelBuilder() -> Model {
-		                let api: any Api = __safeDI_apiBuilder_modelBuilder.api(SafeDIMockScope_Api.Model_Scope.api_Values())
-		                return if let safeDIBuilder = safeDIOverrides.pageBuilder.modelBuilder { safeDIBuilder(api) } else { Model(api: api) }
-		            }
-		            let modelBuilder = Instantiator<Model>(__safeDI_modelBuilder)
-		            return Page.__safeDI_init(token: token, modelBuilder: modelBuilder, safeDIBuilder: safeDIOverrides.pageBuilder.safeDIBuilder)
-		        }
-		        let pageBuilder = Instantiator<Page>(__safeDI_pageBuilder)
-		        let __safeDI_apiBuilder_modelBuilder = __safeDI_apiBuilder.modelBuilder(SafeDIMockScope_Api.modelBuilder_Values(navigator: navigator, pageBuilder: pageBuilder))
-		        func __safeDI_modelBuilder() -> Model {
+		        func __safeDI_modelBuilder(__safeDI_apiBuilder_modelBuilder: SafeDIMockScope_Api.Model_Scope.__safeDI_Builder<any Api>, safeDIOverrides: ((any Api) -> Model)?) -> Model {
 		            let api: any Api = __safeDI_apiBuilder_modelBuilder.api(SafeDIMockScope_Api.Model_Scope.api_Values())
-		            return if let safeDIBuilder = safeDIOverrides.modelBuilder { safeDIBuilder(api) } else { Model(api: api) }
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(api) } else { Model(api: api) }
 		        }
-		        let modelBuilder = Instantiator<Model>(__safeDI_modelBuilder)
+		        func __safeDI_pageBuilder(safeDIOverrides: __safeDI_Feed_Page_MockConfiguration) -> Page {
+		            let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
+		            let __safeDI_apiBuilder_modelBuilder = __safeDI_apiBuilder_pageBuilder.modelBuilder(SafeDIMockScope_Api.Page_Scope.modelBuilder_Values(token: token))
+		            let modelBuilder = Instantiator<Model> {
+		                __safeDI_modelBuilder(__safeDI_apiBuilder_modelBuilder: __safeDI_apiBuilder_modelBuilder, safeDIOverrides: safeDIOverrides.modelBuilder)
+		            }
+		            return Page.__safeDI_init(token: token, modelBuilder: modelBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        let pageBuilder = Instantiator<Page> {
+		            __safeDI_pageBuilder(safeDIOverrides: safeDIOverrides.pageBuilder)
+		        }
+		        let __safeDI_apiBuilder_modelBuilder = __safeDI_apiBuilder.modelBuilder(SafeDIMockScope_Api.modelBuilder_Values(navigator: navigator, pageBuilder: pageBuilder))
+		        let modelBuilder = Instantiator<Model> {
+		            __safeDI_modelBuilder(__safeDI_apiBuilder_modelBuilder: __safeDI_apiBuilder_modelBuilder, safeDIOverrides: safeDIOverrides.modelBuilder)
+		        }
 		        return Hub(navigator: navigator, pageBuilder: pageBuilder, modelBuilder: modelBuilder)
 		    }
 		}
