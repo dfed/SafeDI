@@ -306,6 +306,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.rebuildingTopGraphInputs: Unit(of: .world, asserting: .noInteraction),
 		.readingParameterLabelsOfFacts: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.readingOverridesLocalParentChain: Unit(of: .world, asserting: .noInteraction),
+		.foldingPublicMockSendableExtractionStarts: Unit(of: .world, asserting: .noInteraction),
 		.askingConfigurationFieldArgument: Unit(of: .world, asserting: .noInteraction),
 		.collectingImportsOfLaidOutRoots: Unit(of: .world, asserting: .noInteraction),
 		.collectingImportsOfHostedRows: Unit(of: .record, asserting: .flatInRoots),

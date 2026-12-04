@@ -51,7 +51,8 @@ extension NodeRecords {
 	/// node: a node is built by its type's initializer, by its hand-written mock, whatever type that returns, or by a call of
 	/// another module's public mock, as a constant, an `Instantiator` or a `LazilyInstantiated`, erased or not, or is a
 	/// rename, and is neither built in a `@Sendable` function, unless it builds no child and no name its locals take is
-	/// taken (`isPublicMockSendableLeaf(_:in:takenNames:)`), built for an actor's argument where the records make no extraction of
+	/// taken (`isPublicMockSendableLeaf(_:in:takenNames:)`) or the function's tree is an extraction the records make
+	/// (`publicMockSendableExtractionRefusal(startedBy:in:)`), built for an actor's argument where the records make no extraction of
 	/// it (`NodeRecords+PublicMockActor.swift`), nor a property nothing fulfills, and is no place, or, where
 	/// `NodeRecordsObservation.laysOutPublicMockPlaces` holds (a test, until debt row 47), no place the records write other than as the walk
 	/// does (`isPlaceLaidOutAsWalkWritesIt(_:in:)`)
@@ -66,16 +67,21 @@ extension NodeRecords {
 		let rootChildren = Set(world.edges(from: world.rootDeclaration))
 		// The names the world's nodes take, found once, the first time a node built in a `@Sendable` function asks.
 		var takenNames: Set<String>?
+		// The node that starts the extraction of the `@Sendable` function each node is built in, folded once: the world's
+		// walk has not folded it yet.
+		let sendableExtractionStarts = publicMockSendableExtractionStarts(in: world)
 		for declaration in 0..<DeclarationID(world.declarationCount) where declaration != world.rootDeclaration {
 			let kind = world.kind(of: declaration)
 			let scope = world.scope(of: declaration)
 			let isPromoted = rootChildren.contains(declaration) && world.property(of: declaration).map(publicMock.promotedProperties.contains) == true
+			let sendableExtractionStart = sendableExtractionStarts[Int(declaration)]
 			let isLaidOut = switch kind {
 			case .alias:
 				true
 			case .constant, .instantiator, .sendableInstantiator, .erasedInstantiator, .sendableErasedInstantiator, .lazy, .sendableLazy:
 				isBuiltByInitializerMockOrPublicMockCall(declaration, in: world)
-					&& (!isBuiltInSendableFunction(declaration, in: world) || isPublicMockSendableLeaf(declaration, in: world, takenNames: &takenNames))
+					&& (!isBuiltInSendableFunction(declaration, in: world) || sendableExtractionStart != nil || isPublicMockSendableLeaf(declaration, in: world, takenNames: &takenNames))
+					&& (sendableExtractionStart.map { $0 != declaration || publicMockSendableExtractionRefusal(startedBy: $0, in: world) == nil } ?? true)
 					&& !scope.isUnavailableDependency
 					&& !isSharedBesidePublicMockActorArgument(declaration, in: world)
 					&& (publicMockActorExtractionStart(of: declaration, in: world).map { $0 != declaration || publicMockActorExtractionRefusal(startedBy: $0, in: world) == nil } ?? true)
@@ -203,7 +209,7 @@ extension NodeRecords {
 		if startsSendableAutoclosureExtraction(declaration, in: world) {
 			return publicMockActorExtractionLocals(startedBy: declaration, in: world).map { mockOverridesBinding(of: $0.local, to: $0.value) }
 		}
-		if let start = publicMockActorExtractionStart(of: declaration, in: world) {
+		if let start = publicMockExtractionStart(of: declaration, in: world) {
 			return start == declaration ? publicMockActorExtractionLocals(startedBy: start, in: world).map { mockOverridesBinding(of: $0.local, to: $0.value) } : []
 		}
 		guard world.mockRootNames.publicMock != nil, case let .built(built) = record, built.isSendable, isOverriddenByConfiguration(declaration, in: world) else { return nil }
@@ -266,10 +272,13 @@ extension NodeRecords {
 			guard case let .place(childDeclaration, record?, isOverriddenByConfiguration) = child else { continue }
 			if record.target.isPublicMockCall {
 				if let field = mockPublicMockCallChildField(of: childDeclaration, in: world) {
+					// A configuration read in a `@Sendable` function holds the call's override as a `@Sendable` closure, as the walk's
+					// call node offers it there (`MockLowering.PublicMockCallNode.sendableConfigurationFieldForm`).
+					let form = requiresSendable ? field.sendableForm : nil
 					members.append(MockLowering.PublicConstructionRecord.ChildMember(
 						name: field.name,
 						concreteType: world.scope(of: childDeclaration).instantiable.concreteInstantiable,
-						source: .calledMockOverrides(typeSource: field.typeSource, defaultValue: field.defaultValue),
+						source: .calledMockOverrides(typeSource: form?.typeSource ?? field.typeSource, defaultValue: form?.defaultValue ?? field.defaultValue),
 					))
 				}
 				continue
