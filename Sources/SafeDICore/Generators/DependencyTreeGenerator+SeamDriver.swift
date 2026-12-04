@@ -2324,7 +2324,7 @@ extension DependencyTreeGenerator {
 		}
 		// A world only a test compares counts no work of the run's, and folds its own sendability, which it compares.
 		let graph = readsOwnSites ? rootWorld(fillSendability: overlay.fillSendability) : SeamTreeReadsObservation.comparesFacts != nil || SeamSignatureOverlayObservation.comparesWorld != nil ? GenerationWork.$observer.withValue(nil) { rootWorld(fillSendability: nil) } : nil
-		let heldWorld = holdsWorld ? HeldSeamRootWorld(world: readsOwnSites ? graph : nil, inputs: inputs, walk: walk, fillSendability: overlay.fillSendability, constructionScope: constructionScope, rootScope: rootScope) : nil
+		let heldWorld = holdsWorld ? HeldSeamRootWorld(world: readsOwnSites ? graph : nil, inputs: inputs, walk: walk, fillSendability: overlay.fillSendability, constructionScope: constructionScope) : nil
 		let factsView = readsOwnSites ? graph.map { SeamFactsView(ofSeamWorld: $0) } : nil
 		func signature(reading reads: SeamTreeReads, generator: ScopeGenerator?, rootScope: ConstructionScope) -> Result<ScopeGenerator.SeamRoot?, any Error> {
 			Result {

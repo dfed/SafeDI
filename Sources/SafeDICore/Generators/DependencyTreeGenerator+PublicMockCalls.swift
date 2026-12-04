@@ -514,7 +514,6 @@ extension DependencyTreeGenerator {
 				promoted,
 				flatParameterMockDefaults: mockDefaults,
 				foreignPublicMockTypes: Set(seams.foreignPublicMocks.keys),
-				join: nil,
 				answersPublicMockRoot: true,
 				worldBuiltWhole: builtWorld,
 				worldsBuiltWhole: &worldsBuiltWhole,
