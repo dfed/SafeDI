@@ -603,6 +603,91 @@ def shape_package_seam_fill_chain(seams, ports=16):
     return [("Feature", [], feature), ("App", ["Feature"], "import Feature\nimport SafeDI\n\n" + app)]
 
 
+def shape_stacked_features(screens, features, seed=7):
+    """`Core`, then `features` feature modules `F0`... and `App`, as #1146's `moduletree.py` writes them (mt200f16 is
+    200 screens in 16 features). `Core`: the services `Network`, `Database`, `Clock`, `Formatter`, and the protocols
+    `Api`, `Store` and `AnalyticsClient`, which only `App` fulfills. Feature k: `screens / features` internal screens
+    (the remainder to the first features) in 3 to 5 layers, each screen forwarding `id` (after the first layer),
+    receiving `network` and the feature's state, instantiating its view model and opening two or three screens of the
+    next layer; each view model instantiates a repository (holding `api: any Api` in the last layer, beside a lazy
+    `Formatter`), and the view models of layer 1 and of the middle layer instantiate `any AnalyticsClient` and
+    `any Store`. The public seam `Feature{k}Entry` opens every first-layer screen and the entries of features k - 1 and
+    k - 3, a seam calling other modules' seams whose holes it passes up. `App`: the three fulfilling types and a root
+    that instantiates the services and opens every entry."""
+    draw = random.Random(seed)
+
+    def declare(attribute, name, properties, access="", conformance="Instantiable", defaults=(), initializer_access=None):
+        prefix = f"{access} " if access else ""
+        initializer_prefix = prefix if initializer_access is None else (f"{initializer_access} " if initializer_access else "")
+        parameters = ", ".join([f"{label}: {type_}" for _, label, type_ in properties] + [f"{label}: {type_} = {value}" for label, type_, value in defaults])
+        body = "".join(f"        self.{label} = {label}\n" for _, label, _ in properties) + "".join(f"        _ = {label}\n" for label, _, _ in defaults)
+        stored = "".join(f"    {macro} let {label}: {type_}\n" for macro, label, type_ in properties)
+        return f"{attribute}\n{prefix}final class {name}: {conformance} {{\n    {initializer_prefix}init({parameters}) {{\n{body}    }}\n{chr(10) if properties else ''}{stored}}}\n\n"
+
+    core = "import SafeDI\n\n" + "".join(declare("@Instantiable", service, [], access="public") for service in ["Network", "Database", "Clock", "Formatter"])
+    core += "public protocol Api: AnyObject {\n    func load(_ id: Int) -> String\n}\n\n"
+    core += "public protocol Store: AnyObject {\n    func save(_ value: String)\n}\n\n"
+    core += "public protocol AnalyticsClient: AnyObject {\n    func track(_ event: String)\n}\n\n"
+    modules = [("Core", [], core)]
+    per = [screens // features + (1 if k < screens % features else 0) for k in range(features)]
+    for k in range(features):
+        count = per[k]
+        layers = 3 if count <= 6 else 4 if count <= 12 else 5
+        sizes = [count // layers] * layers
+        for index in range(count % layers):
+            sizes[layers - 1 - index] += 1
+        sizes = [max(1, size) for size in sizes]
+        while sum(sizes) > count:
+            sizes[sizes.index(max(sizes))] -= 1
+        names = [[f"Screen{k}_{layer}_{position}" for position in range(size)] for layer, size in enumerate(sizes)]
+        middle = layers // 2
+        opened = {}
+        for layer in range(layers - 1):
+            following = list(range(len(names[layer + 1])))
+            for position in range(len(names[layer])):
+                opened[(layer, position)] = sorted(draw.sample(following, min(len(following), draw.choice([2, 3]))))
+            reached = {child for position in range(len(names[layer])) for child in opened[(layer, position)]}
+            for child in following:
+                if child not in reached:
+                    position = draw.randrange(len(names[layer]))
+                    opened[(layer, position)] = sorted(set(opened[(layer, position)]) | {child})
+        beneath = [j for j in sorted({k - 1, k - 3}) if 0 <= j < k]
+        source = "import SafeDI\nimport Core\n" + "".join(f"import F{j}\n" for j in beneath) + "\n"
+        source += declare("@Instantiable", f"Feature{k}State", [("@Received", "clock", "Clock")])
+        entry = [("@Received", "network", "Network"), ("@Received", "database", "Database"), ("@Instantiated", "clock", "Clock"), ("@Instantiated", "state", f"Feature{k}State")]
+        entry += [("@Instantiated", f"screen0_{position}Builder", f"Instantiator<{names[0][position]}>") for position in range(len(names[0]))]
+        entry += [("@Instantiated", f"feature{j}Builder", f"Instantiator<Feature{j}Entry>") for j in beneath]
+        source += declare("@Instantiable(generateDependencyTree: true)", f"Feature{k}Entry", entry, access="public", initializer_access="")
+        for layer in range(layers):
+            for position, name in enumerate(names[layer]):
+                suffix = f"{k}_{layer}_{position}"
+                forwards = layer > 0
+                view_model = [("@Received", "id", "Int")] if forwards else []
+                view_model += [("@Received", "state", f"Feature{k}State"), ("@Instantiated", "repository", f"Repository{suffix}")]
+                if layer == 1:
+                    view_model.append(("@Instantiated", "analytics", "any AnalyticsClient"))
+                if layer == middle:
+                    view_model.append(("@Instantiated", "store", "any Store"))
+                source += declare("@Instantiable", f"ViewModel{suffix}", view_model, defaults=[("pageSize", "Int", "20")] if position % 2 == 0 else [])
+                repository = [("@Received", "network", "Network"), ("@Received", "database", "Database"), ("@Instantiated", "formatter", "LazilyInstantiated<Formatter>")]
+                if layer == layers - 1:
+                    repository.append(("@Instantiated", "api", "any Api"))
+                source += declare("@Instantiable", f"Repository{suffix}", repository)
+                properties = [("@Forwarded", "id", "Int")] if forwards else []
+                properties += [("@Received", "network", "Network"), ("@Received", "state", f"Feature{k}State"), ("@Instantiated", "viewModel", f"ViewModel{suffix}")]
+                properties += [("@Instantiated", f"screen{layer + 1}_{child}Builder", f"Instantiator<{names[layer + 1][child]}>") for child in opened.get((layer, position), [])]
+                source += declare("@Instantiable", name, properties)
+        modules.append((f"F{k}", ["Core"] + [f"F{j}" for j in beneath], source))
+    app = "import SafeDI\nimport Core\n" + "".join(f"import F{j}\n" for j in range(features)) + "\n"
+    app += declare("@Instantiable(fulfillingAdditionalTypes: [(any Api).self])", "LiveApi", [("@Received", "network", "Network")], conformance="Instantiable, Api").replace("\n}\n\n", "\n\n    func load(_ id: Int) -> String { \"\\(id)\" }\n}\n\n", 1)
+    app += declare("@Instantiable(fulfillingAdditionalTypes: [(any Store).self])", "LiveStore", [("@Received", "database", "Database")], conformance="Instantiable, Store").replace("\n}\n\n", "\n\n    func save(_ value: String) {}\n}\n\n", 1)
+    app += declare("@Instantiable(fulfillingAdditionalTypes: [(any AnalyticsClient).self])", "LiveAnalytics", [("@Received", "network", "Network"), ("@Received", "clock", "Clock")], conformance="Instantiable, AnalyticsClient").replace("\n}\n\n", "\n\n    func track(_ event: String) {}\n}\n\n", 1)
+    root = [("@Instantiated", "network", "Network"), ("@Instantiated", "database", "Database")] + [("@Instantiated", f"feature{k}Builder", f"Instantiator<Feature{k}Entry>") for k in range(features)]
+    app += declare("@Instantiable(isRoot: true)", "AppRoot", root)
+    modules.append(("App", ["Core"] + [f"F{k}" for k in range(features)], app))
+    return modules
+
+
 def shape_m(hole_types, mocks):
     """`mocks` mocks in `App` that each call the public mock of `F` in `Feat` and fill its `hole_types` hole types."""
     base = "import SafeDI\n\n" + "".join(f"public protocol Api{hole}: Sendable {{ func value() -> Int }}\n" for hole in range(hole_types))
@@ -1730,6 +1815,14 @@ GROWTH_ROWS = {
     # `.safedi` (2.01); 736,030 and 1,478,990 bytes of code (2.01). Its time is 2.4.6's growth, which grows with each
     # seam's chain beneath it, with room for noise: listed debt of the release, and no more.
     "PF-package-seam-fill-chain": (lambda seams: shape_package_seam_fill_chain(seams), (20, 40), {"time": 2.9, "size": 2.3, "code": 2.3}),
+    # MT: mt200f16's app (`shape_stacked_features`) at 100 screens in 8 features and 200 in 16, its `App` module
+    # generated as the SwiftPM plugin generates it, three runs each, release builds, four-core Linux. The 2.4.6
+    # release took 2.007 s and 7.746 s (3.86), 106.1 MB and 266.8 MB (2.51), 129,013 and 259,615 bytes of code (2.01);
+    # line 7593caead 3.169 s and 14.405 s (4.55), where each seam world's fill findings rehashed every enclosing fill
+    # key set (`fillReentryHidings`). Feature k's seam calls those of features k - 1 and k - 3, so what a module reads
+    # beneath it grows faster than the features: listed debt of the release, so the limits are 2.4.6's growth with
+    # room for noise, and no more.
+    "MT-stacked-feature-seams": (lambda features: shape_stacked_features(25 * features // 2, features), (8, 16), {"time": 4.2, "memory": 2.8, "code": 2.3}, lambda features: "App"),
     "LPB-lifelike-chain-with-back-edges": (lambda features: shape_lifelike_chain(features, back_edges=True), (5, 10), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}, lambda features: f"F{features - 1}"),
 }
 GROWTH_STEP = 2
