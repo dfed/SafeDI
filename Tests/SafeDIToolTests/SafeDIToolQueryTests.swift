@@ -3743,8 +3743,9 @@ struct SafeDIToolQueryTests: ~Copyable {
 
 		// `M` builds `a: A`, which the tree closes on the lazy `a` above it, its twin, and declares `x` again between, which
 		// `A`'s tree receives as `x: X` and `x: X?`: the world may hold a label no one parameter of the cycle's function
-		// passes, so the check of cycle labels needs the tree, which both views build.
-		#expect(reads.fallbacks == ["Root: mock tree check (cycle labels)", "Root: mock tree check (cycle labels)"])
+		// passes. Its facts find every label passable, but the world cannot name a root with a twin on a cycle, so both
+		// views build the tree.
+		#expect(reads.fallbacks == ["Root: mock keeps tree (treeNames)", "Root: mock keeps tree (treeNames)"])
 		#expect(reads.builtNodeCounts == [])
 		#expect(output?.formatted == """
 		`Root` is built from declarations in 1 module:
@@ -3845,8 +3846,9 @@ struct SafeDIToolQueryTests: ~Copyable {
 
 		// `M` builds `a: A`, which the tree closes on the lazy `a` above it, its twin, and declares `x` again between, which
 		// `A`'s tree receives as `x: X` and `x: X?`: the world may hold a label no one parameter of the cycle's function
-		// passes, so the check of cycle labels needs the tree, which both views build and read the public mock's findings from.
-		#expect(reads.fallbacks == ["Root: mock tree check (cycle labels)", "Root: mock tree check (cycle labels)"])
+		// passes. Its facts find every label passable, but the world cannot name a root with a twin on a cycle, so both
+		// views build the tree and read the public mock's findings from it.
+		#expect(reads.fallbacks == ["Root: mock keeps tree (treeNames)", "Root: mock keeps tree (treeNames)"])
 		#expect(reads.builtNodeCounts == [])
 		#expect(output?.formatted == """
 		`Root` is built from declarations in 1 module:
