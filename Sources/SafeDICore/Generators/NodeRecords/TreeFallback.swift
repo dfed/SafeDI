@@ -44,6 +44,8 @@ enum TreeFallback: Hashable, Sendable {
 	case mockBuiltAfterRecordsRefused(NodeRecordRefusal?)
 	/// A production root's tree built to draw the dependency graph (`--dot-file-output`), whatever its code is laid out from.
 	case drawnGraphTree
+	/// Census only: a tree built at `site` (`Scope.createScopeGenerator`), named or not by another case.
+	case treeBuilt(site: String)
 	/// The plan of a public mock computed from its mock root's tree, where its world cannot name the root
 	/// (`DependencyTreeGenerator.publicMockPlan(ofOwnType:mockScopes:publicMockContext:foreignPublicMockPlans:recordFacts:)`), and why.
 	case publicMockPlanTree(PublicMockPlanTreeReason)
@@ -71,6 +73,8 @@ enum TreeFallback: Hashable, Sendable {
 			"mock built after records refused"
 		case .drawnGraphTree:
 			"drawn graph tree"
+		case .treeBuilt:
+			"tree built"
 		case .publicMockPlanTree:
 			"public mock plan tree"
 		}
@@ -98,6 +102,8 @@ enum TreeFallback: Hashable, Sendable {
 			decline.rawValue
 		case let .mockBuiltAfterRecordsRefused(refusal):
 			refusal?.rawValue ?? "no refusal recorded"
+		case let .treeBuilt(site):
+			site
 		case let .publicMockPlanTree(reason):
 			reason.description
 		}
