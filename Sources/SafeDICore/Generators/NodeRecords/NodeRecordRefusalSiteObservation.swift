@@ -47,8 +47,6 @@ public enum NodeRecordRefusalSite: String, Sendable, CaseIterable {
 	/// of a builder a call passes up, bound again under its label, or the mocked type's own uncovered dependency taken as a
 	/// `@Sendable` autoclosure.
 	case bindingsBeforeNodesDifferFromRecords = "B5"
-	/// A root that passes the mocked type a name apart no record binds (`MockLowering.RootBindings.namesAreBindings`).
-	case rootNameApartNoRecordBinds = "B6"
 	/// A call of another module's public mock in a variant where `mock()` passes a wrapper it makes by a name apart, which
 	/// the call's record does not read (`NodeRecords.mockNamesReadApart(in:)`).
 	case callPassedWrapperNamedApart = "B7"
@@ -66,7 +64,7 @@ public enum NodeRecordRefusalSite: String, Sendable, CaseIterable {
 		switch self {
 		case .childNamedApartBuiltByAnotherParent, .callReadsOverridesOfBothForms:
 			.mockOverrideNotParentField
-		case .publicMockBindsOverrideBeforeNodes, .uncoveredSendableAutoclosureParameter, .callBindsBuilderBeforeNodes, .passedUpBuilderAdapter, .bindingsBeforeNodesDifferFromRecords, .rootNameApartNoRecordBinds, .callPassedWrapperNamedApart:
+		case .publicMockBindsOverrideBeforeNodes, .uncoveredSendableAutoclosureParameter, .callBindsBuilderBeforeNodes, .passedUpBuilderAdapter, .bindingsBeforeNodesDifferFromRecords, .callPassedWrapperNamedApart:
 			.mockRootBindsOtherThanNodes
 		case .sendableAutoclosureArgument:
 			.mockDefaultValuedParameter
@@ -82,8 +80,6 @@ public enum NodeRecordRefusalSite: String, Sendable, CaseIterable {
 			"NodeRecords/NodeRecords+PublicMockCall.swift"
 		case .publicMockBindsOverrideBeforeNodes, .uncoveredSendableAutoclosureParameter, .callBindsBuilderBeforeNodes, .passedUpBuilderAdapter, .bindingsBeforeNodesDifferFromRecords:
 			"MockLowering+LevelNames.swift"
-		case .rootNameApartNoRecordBinds:
-			"MockLowering+NodeRecords.swift"
 		case .callPassedWrapperNamedApart:
 			"NodeRecords/NodeRecords.swift"
 		case .sendableAutoclosureArgument:

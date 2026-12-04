@@ -3109,7 +3109,7 @@ extension DependencyTreeGenerator {
 			throw error
 		}
 		// Walking the other additional mock roots for cycles here could reject a mock that compiles today. Their
-		// mocks are validated for cycles after promotion, in `createMockRootScopeGenerator`. That holds only where no
+		// mocks are validated for cycles after promotion, in `promoteMockRootScope`. That holds only where no
 		// call's place is filled: over the trees built inline with the fills, `validateCyclesOfCallsWithPlaces` walks
 		// them among the roots above (`validatesAdditionalMockRootsForCycles`), since a cycle through a fill is real there
 		// and the mock that fills the place does not compile.
