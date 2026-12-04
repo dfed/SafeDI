@@ -80,7 +80,9 @@ struct FilledCallRecords: Sendable {
 	static func of(call: DeclarationID, variant: VariantID, in world: TypeFactsGraph, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, enclosing: EnclosingFilledCalls, callerSources: FillCallerSources) throws(NodeRecordRefusal) -> FilledCallRecords {
 		GenerationWork.record(1, by: .makingRecordsOfAFilledCall)
 		let innerScopes = try FillInnerScopes.of(call: call, in: world, seamTree: seamTree, enclosing: enclosing)
-		let allFacts = try FillFacts.of(call: call, in: world, levelsOfCallingTree: innerScopes.levelsOfCallingTree, enclosing: enclosing).facts()
+		// Found once, with placeholder names, for both the fills' facts and the dispatchers' records.
+		let unnamedDispatchers = FillDispatchers.unnamed(of: call, in: world, innerScopes: innerScopes, enclosing: enclosing)
+		let allFacts = try FillFacts.of(call: call, in: world, levelsOfCallingTree: innerScopes.levelsOfCallingTree, enclosing: enclosing, madeDispatchers: unnamedDispatchers).facts()
 		guard !FillFindingFacts.refuses(allFacts, call: call, in: world) else { throw .fillFinding }
 		guard !allFacts.contains(where: { $0.mayCaptureBoundWrapperInSendableFunction(in: world) }) else { throw .sendableFunctionCapturesWrapper }
 		// What the root dispatcher hands each parameter of the caller's scope a fill takes: the first fill that reads it bound.
@@ -108,7 +110,7 @@ struct FilledCallRecords: Sendable {
 		let fillParameters = allFacts.map { (fillKey: $0.key, parameters: $0.memberParameters) }
 		// The names are claimed from the dispatchers' stems, which do not depend on names; the dispatchers are then named,
 		// each other and their fills, as the call names them.
-		let unnamedLevels = FillDispatchers.of(call: call, in: world, fillParameters: fillParameters, innerScopes: innerScopes, enclosing: enclosing)
+		let unnamedLevels = FillDispatchers.of(call: call, in: world, fillParameters: fillParameters, innerScopes: innerScopes, enclosing: enclosing, madeDispatchers: unnamedDispatchers)
 		// A function an enclosing call declares in its body, rather than at the root's top, is out of reach of a fill the root
 		// declares at its top, where the call's code may stand, as the tree declares such a fill beside it: a call that would
 		// name one keeps the tree.

@@ -269,7 +269,9 @@ struct FillFacts: Sendable {
 	///     read no level of a calling tree.
 	///   - enclosing: What the calls whose fills hold the call declare (`EnclosingFilledCalls`): the call makes no facts of a
 	///     fill one of them declares, which it passes by name.
-	static func of(call: DeclarationID, in world: TypeFactsGraph, levelsOfCallingTree: (callPath: [Property], seamHoles: SeamHoles)? = nil, enclosing: EnclosingFilledCalls = EnclosingFilledCalls()) -> OfCall {
+	///   - madeDispatchers: The call's dispatchers its records made already (`FillDispatchers.unnamed(of:in:innerScopes:enclosing:)`),
+	///     which the call's fills read rather than the tree's pass finding them again; `nil` where the pass finds them.
+	static func of(call: DeclarationID, in world: TypeFactsGraph, levelsOfCallingTree: (callPath: [Property], seamHoles: SeamHoles)? = nil, enclosing: EnclosingFilledCalls = EnclosingFilledCalls(), madeDispatchers: [ScopeGenerator.FillDispatcher]? = nil) -> OfCall {
 		let scope = world.scope(of: call)
 		// Made once: `ConstructionScope.holeArguments` makes each argument's scope from the table every time it is read, so
 		// reading it for each of a call's fills grew with the square of the call's places.
@@ -287,6 +289,7 @@ struct FillFacts: Sendable {
 				childNearestDeclarations: NearestDeclarations(),
 				fillLabelsReadOnlyAsPlaceField: labelsReadOnlyAsPlaceField,
 				fillSendableWrapperReads: sendableWrapperReads,
+				madeDispatchers: madeDispatchers,
 				log: &log,
 			)
 		}
