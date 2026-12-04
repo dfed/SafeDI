@@ -22,10 +22,13 @@
 /// mock root is promoted (`DependencyTreeGenerator.promotionRecordFacts(of:in:erasedToConcreteTypeMap:emittingModule:receivedPropertiesCache:)`),
 /// so that a mock root's promotion reads its own record's facts and those of the records it promotes, and walks nothing.
 ///
-/// Each record's received properties are folded here from the records alone, by the walk the scopes' validation runs
+/// Each record's received properties are folded here by the walk the scopes' validation runs
 /// (`collectReceivedProperties(from:cache:)` over `ScopeRecordNode`s: once per record outside every cycle and once per
 /// pass over a cycle's records, then the walk for what the passes leave), into a cache of its own, one record after
-/// another in `ScopeID` order.
+/// another in `ScopeID` order. The cache starts from the complete results validation found for the map's scopes, each as
+/// its scope's record's, since a complete result is the same however it is reached: the walk reads the records only
+/// where validation reached no scope, as it does not for a scope no mock root's tree holds, so that the fold never walks
+/// again a tree validation walked.
 ///
 /// Held beside the frozen map in `MockScopes`, for as long as the mock scopes live, and made once per frozen map, in the
 /// serial phase, before any mock root is promoted: every mock root's promotion reads it.
@@ -61,18 +64,12 @@ struct PromotionRecordFacts: Sendable {
 		/// A seam's call, a hole argument of a scope that is no call of another module's public mock, or a call that passes
 		/// a builder up.
 		var placeOrFillBesidePublicMockCalls = false
-		/// A call of another module's public mock whose module's mock condition is another, or whose tier omits a parameter
-		/// its leaf receives only if available, which the module's checks of calls walk the tree for, in the tree or inside a
-		/// fill a record of it passes, at any depth (`foldTreeOrders(of:table:into:)`). A `T? = nil` parameter the tier takes
-		/// is `callPassingOnlyIfAvailable`.
+		/// A call of another module's public mock whose module's mock condition is another, or whose leaf receives a value
+		/// only if available (each parameter its tier omits and each `T? = nil` parameter it takes), in the tree or inside a
+		/// fill a record of it passes, at any depth (`foldTreeOrders(of:table:into:)`).
 		var callThatNeedsTree = false
-		/// A call the plan reads, a fill or a hole, which only the tree of a public mock holds (`MockRootTreeChecks`).
+		/// A call, a fill or a hole, which only the tree of a public mock holds (`MockRootTreeChecks`).
 		var publicMockTreeOnly = false
-		/// A call of another module's public mock that passes a `T? = nil` parameter of its tier, which its leaf receives
-		/// only if available, in the tree or inside a fill a record of it passes, at any depth: an internal mock binds its
-		/// override, but leaves it out where a call reads it inside a `@Sendable` function, which only the tree tells
-		/// (`ScopeGenerator.passedByPublicMockCallLabelsReadInsideSendableFunctions(of:)`).
-		var callPassingOnlyIfAvailable = false
 		/// A call of another module’s public mock one of whose fills reads a value of the caller’s own, which the mock root’s
 		/// records refuse (`LevelFunctionRecordsObservation.readsCallersOwnValue(of:fillReceivedProperties:places:)`).
 		var callReadsCallersOwnValue = false
@@ -93,23 +90,10 @@ struct PromotionRecordFacts: Sendable {
 				}
 			}
 			placeOrFillBesidePublicMockCalls = record.seamCall != nil || (record.publicMockCall == nil && !record.holeArguments.isEmpty) || passesBuilderUp
-			// A public mock's plan reads, of a call of another module's public mock, only what the call passes up or fills (its
-			// hole arguments), the parameters its tier omits, and the `T? = nil` parameters it passes, which only its tree
-			// holds (`ScopeGenerator.publicMockPlan(of:parameters:parameterNames:rootLevelProperties:builtInstantiables:treePropertyNodes:context:)`):
-			// a call that binds none of these is a leaf the world names, as an internal mock's is.
-			let publicMockCallReadByPlan = record.publicMockCall.map { publicMockCall in
-				!publicMockCall.mockConditionsAgree
-					|| !publicMockCall.omittedParameters.isEmpty
-					|| publicMockCall.passedParameters.contains { $0.dependency.source == .received(onlyIfAvailable: true) }
-			} ?? false
-			publicMockTreeOnly = publicMockCallReadByPlan || record.seamCall != nil || !record.holeArguments.isEmpty
+			publicMockTreeOnly = record.publicMockCall != nil || record.seamCall != nil || !record.holeArguments.isEmpty
 				|| Self.holdsHole(record.propertiesToGenerate)
 			if let publicMockCall = record.publicMockCall {
-				// Every parameter the reached tier omits stands for a received value (`omittedParameters` keeps only received ones,
-				// and a parameter on no tier is received), which the call's leaf receives only if available and the call passes
-				// `nil` for (`ScopeGenerator.publicMockTierOmissions(ofTreeRootedAt:)`).
-				callThatNeedsTree = !publicMockCall.mockConditionsAgree || !publicMockCall.omittedParameters.isEmpty
-				callPassingOnlyIfAvailable = publicMockCall.passedParameters.contains { $0.dependency.source == .received(onlyIfAvailable: true) }
+				callThatNeedsTree = !publicMockCall.mockConditionsAgree || record.instantiable.dependencies.contains(where: { $0.source == .received(onlyIfAvailable: true) })
 				let places = record.holeArguments.compactMap { argument -> SeamSignature.Hole? in
 					switch argument {
 					case let .fill(hole, _, _): hole
@@ -127,7 +111,6 @@ struct PromotionRecordFacts: Sendable {
 			placeOrFillBesidePublicMockCalls = placeOrFillBesidePublicMockCalls || other.placeOrFillBesidePublicMockCalls
 			callThatNeedsTree = callThatNeedsTree || other.callThatNeedsTree
 			publicMockTreeOnly = publicMockTreeOnly || other.publicMockTreeOnly
-			callPassingOnlyIfAvailable = callPassingOnlyIfAvailable || other.callPassingOnlyIfAvailable
 			callReadsCallersOwnValue = callReadsCallersOwnValue || other.callReadsCallersOwnValue
 		}
 
@@ -171,8 +154,8 @@ extension DependencyTreeGenerator {
 	/// - Parameters:
 	///   - emittingModule: The module the mocks compile in, whose access decides which dependency a call builds when passed
 	///     `nil` a mock promotes, or `nil` when no access is checked.
-	///   - receivedPropertiesCache: The cache the map's validation filled, whose choice of whether a walk enters a seam
-	///     call's fills the records' fold keeps; its results are the scopes', which the fold does not read.
+	///   - receivedPropertiesCache: The cache the map's validation filled, whose complete results the records' fold starts
+	///     from, each as its scope's record's, and whose choice of whether a walk enters a seam call's fills it keeps.
 	///   - mockRootRecords: The record of each mock root the map's facts can serve, whose cycle validation reads the walks
 	///     decided here (`recordsMockRootCycleWalksReach(from:table:facts:erasedToConcreteTypeMap:)`).
 	func promotionRecordFacts(
@@ -187,6 +170,13 @@ extension DependencyTreeGenerator {
 		var cache = ReceivedPropertiesCache()
 		cache.walksSeamCallFills = receivedPropertiesCache.walksSeamCallFills
 		cache.observer = nil
+		// A record's complete result is its scope's, which the map's validation has already walked for every scope its
+		// trees reach: the fold starts from those, and walks only the records validation left.
+		for scope in frozenScopeMap.scopesInIDOrder {
+			if let record = frozenScopeMap.record(of: scope), let complete = receivedPropertiesCache.complete[ObjectIdentifier(scope)] {
+				cache.complete[ObjectIdentifier(record)] = complete
+			}
+		}
 		var records = [ScopeRecord]()
 		for scope in frozenScopeMap.scopesInIDOrder {
 			guard let record = frozenScopeMap.record(of: scope) else { continue }
@@ -464,25 +454,18 @@ extension DependencyTreeGenerator {
 				}
 			}
 		}
-		// So is whether a call that passes a value its leaf receives only if available is.
-		func reaching(_ ownReaches: [Bool]) -> [Bool] {
-			var reaches = ownReaches
-			var indicesToWalk = records.indices.filter { reaches[$0] }
-			work += records.count
-			while let index = indicesToWalk.popLast() {
-				work += parentIndices[index].count
-				for parentIndex in parentIndices[index] where !reaches[parentIndex] {
-					reaches[parentIndex] = true
-					indicesToWalk.append(parentIndex)
-				}
+		var reachesCallThatNeedsTree = ownHoldings.map(\.callThatNeedsTree)
+		var indicesToWalk = records.indices.filter { reachesCallThatNeedsTree[$0] }
+		work += records.count
+		while let index = indicesToWalk.popLast() {
+			work += parentIndices[index].count
+			for parentIndex in parentIndices[index] where !reachesCallThatNeedsTree[parentIndex] {
+				reachesCallThatNeedsTree[parentIndex] = true
+				indicesToWalk.append(parentIndex)
 			}
-			return reaches
 		}
-		let reachesCallThatNeedsTree = reaching(ownHoldings.map(\.callThatNeedsTree))
-		let reachesCallPassingOnlyIfAvailable = reaching(ownHoldings.map(\.callPassingOnlyIfAvailable))
 		for index in records.indices {
 			holdingsByIndex[index].callThatNeedsTree = reachesCallThatNeedsTree[index]
-			holdingsByIndex[index].callPassingOnlyIfAvailable = reachesCallPassingOnlyIfAvailable[index]
 		}
 
 		for (index, record) in records.enumerated() {

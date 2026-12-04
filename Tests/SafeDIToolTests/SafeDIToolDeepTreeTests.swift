@@ -348,10 +348,11 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func run_readsEachNodesParentChainOnce_whenTypeWhoseMockIsGeneratedStartsAChainOfFeaturesEachInstantiatingTheNext() async throws {
 		// Whether each node of the root's world reads its overrides beneath a child of a `@Sendable` function that captures
-		// the local is answered once per node, folding each one-parent chain from the root down: one step per node, the root,
+		// the local, and whether it lies beneath a node built in a `@Sendable` function that is handed its configuration, are
+		// each answered once per node, folding each one-parent chain from the root down: one step per node, the root,
 		// `service`, and each feature. Asking each node again walked its chain up to the root, so the steps grew with the
 		// square of the depth.
-		var steps = [Int: Int]()
+		var steps = [GenerationWork.Step: [Int: Int]]()
 		for depth in [100, 200, 400] {
 			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
 			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
@@ -364,11 +365,14 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 				)
 			}
 			continuation.finish()
-			for await work in stream where work.step == .readingOverridesLocalParentChain {
-				steps[depth, default: 0] += work.elementCount
+			for await work in stream where work.step == .readingOverridesLocalParentChain || work.step == .readingSendableHandedConfigurationParentChain {
+				steps[work.step, default: [:]][depth, default: 0] += work.elementCount
 			}
 		}
-		#expect(steps == [100: 2 + 100, 200: 2 + 200, 400: 2 + 400])
+		#expect(steps == [
+			.readingOverridesLocalParentChain: [100: 2 + 100, 200: 2 + 200, 400: 2 + 400],
+			.readingSendableHandedConfigurationParentChain: [100: 2 + 100, 200: 2 + 200, 400: 2 + 400],
+		])
 	}
 
 	// MARK: Private

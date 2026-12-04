@@ -2900,18 +2900,20 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_concreteService() -> ConcreteService {
-			            func __safeDI_tickerBuilder() -> Ticker {
-			                func __safeDI_service() -> ServiceProtocol {
-			                    return ConcreteService.__safeDI_mock(name: nil, tone: ConcreteService.__safeDI_mockDefault_tone(), safeDIBuilder: nil)
-			                }
-			                let service: ServiceProtocol = __safeDI_service()
-			                return Ticker.__safeDI_init(service: service, safeDIBuilder: safeDIOverrides.concreteService.tickerBuilder.safeDIBuilder)
-			            }
-			            let tickerBuilder = Instantiator<Ticker>(__safeDI_tickerBuilder)
-			            return ConcreteService.__safeDI_init(name: safeDIOverrides.concreteService.name, tickerBuilder: tickerBuilder, safeDIBuilder: safeDIOverrides.concreteService.safeDIBuilder)
+			        func __safeDI_tickerBuilder(safeDIOverrides: __safeDI_Feature_Ticker_MockConfiguration) -> Ticker {
+			            let service: ServiceProtocol = __safeDI_service()
+			            return Ticker.__safeDI_init(service: service, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let concreteService: ConcreteService = __safeDI_concreteService()
+			        func __safeDI_service() -> ServiceProtocol {
+			            return ConcreteService.__safeDI_mock(name: nil, tone: ConcreteService.__safeDI_mockDefault_tone(), safeDIBuilder: nil)
+			        }
+			        func __safeDI_concreteService(safeDIOverrides: __safeDI_Feature_ConcreteService_MockConfiguration) -> ConcreteService {
+			            let tickerBuilder = Instantiator<Ticker> {
+			                __safeDI_tickerBuilder(safeDIOverrides: safeDIOverrides.tickerBuilder)
+			            }
+			            return ConcreteService.__safeDI_init(name: safeDIOverrides.name, tickerBuilder: tickerBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+			        }
+			        let concreteService: ConcreteService = __safeDI_concreteService(safeDIOverrides: safeDIOverrides.concreteService)
 			        return Root(concreteService: concreteService)
 			    }
 			}
@@ -3051,18 +3053,20 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 				    public static func __safeDI_mock(
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> Root {
-				        func __safeDI_concreteService() -> ConcreteService {
-				            func __safeDI_tickerBuilder() -> Ticker {
-				                func __safeDI_service() -> ServiceProtocol {
-				                    return ConcreteService.__safeDI_mock(name: nil, tone: ConcreteService.__safeDI_mockDefault_tone(), safeDIBuilder: nil)
-				                }
-				                let service: ServiceProtocol = __safeDI_service()
-				                return Ticker.__safeDI_init(service: service, safeDIBuilder: safeDIOverrides.concreteService.tickerBuilder.safeDIBuilder)
-				            }
-				            let tickerBuilder = Instantiator<Ticker>(__safeDI_tickerBuilder)
-				            return ConcreteService.__safeDI_init(name: safeDIOverrides.concreteService.name, tickerBuilder: tickerBuilder, safeDIBuilder: safeDIOverrides.concreteService.safeDIBuilder)
+				        func __safeDI_tickerBuilder(safeDIOverrides: __safeDI_Feature_Ticker_MockConfiguration) -> Ticker {
+				            let service: ServiceProtocol = __safeDI_service()
+				            return Ticker.__safeDI_init(service: service, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 				        }
-				        let concreteService: ConcreteService = __safeDI_concreteService()
+				        func __safeDI_service() -> ServiceProtocol {
+				            return ConcreteService.__safeDI_mock(name: nil, tone: ConcreteService.__safeDI_mockDefault_tone(), safeDIBuilder: nil)
+				        }
+				        func __safeDI_concreteService(safeDIOverrides: __safeDI_Feature_ConcreteService_MockConfiguration) -> ConcreteService {
+				            let tickerBuilder = Instantiator<Ticker> {
+				                __safeDI_tickerBuilder(safeDIOverrides: safeDIOverrides.tickerBuilder)
+				            }
+				            return ConcreteService.__safeDI_init(name: safeDIOverrides.name, tickerBuilder: tickerBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+				        }
+				        let concreteService: ConcreteService = __safeDI_concreteService(safeDIOverrides: safeDIOverrides.concreteService)
 				        return Root(concreteService: concreteService)
 				    }
 				}
@@ -3263,18 +3267,20 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_concreteService() -> ConcreteService {
-			            func __safeDI_tickerBuilder() -> Ticker {
-			                func __safeDI_service() -> ServiceProtocol {
-			                    return ConcreteService.__safeDI_mock(name: nil, tone: ConcreteService.__safeDI_mockDefault_tone(), safeDIBuilder: nil)
-			                }
-			                let service: ServiceProtocol = __safeDI_service()
-			                return Ticker.__safeDI_init(service: service, safeDIBuilder: safeDIOverrides.concreteService.tickerBuilder.safeDIBuilder)
-			            }
-			            let tickerBuilder = Instantiator<Ticker>(__safeDI_tickerBuilder)
-			            return ConcreteService.__safeDI_init(name: safeDIOverrides.concreteService.name, tone: safeDIOverrides.concreteService.tone, tickerBuilder: tickerBuilder, safeDIBuilder: safeDIOverrides.concreteService.safeDIBuilder)
+			        func __safeDI_tickerBuilder(safeDIOverrides: __safeDI_Feature_Ticker_MockConfiguration) -> Ticker {
+			            let service: ServiceProtocol = __safeDI_service()
+			            return Ticker.__safeDI_init(service: service, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let concreteService: ConcreteService = __safeDI_concreteService()
+			        func __safeDI_service() -> ServiceProtocol {
+			            return ConcreteService.__safeDI_mock(name: nil, tone: ConcreteService.__safeDI_mockDefault_tone(), safeDIBuilder: nil)
+			        }
+			        func __safeDI_concreteService(safeDIOverrides: __safeDI_Feature_ConcreteService_MockConfiguration) -> ConcreteService {
+			            let tickerBuilder = Instantiator<Ticker> {
+			                __safeDI_tickerBuilder(safeDIOverrides: safeDIOverrides.tickerBuilder)
+			            }
+			            return ConcreteService.__safeDI_init(name: safeDIOverrides.name, tone: safeDIOverrides.tone, tickerBuilder: tickerBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+			        }
+			        let concreteService: ConcreteService = __safeDI_concreteService(safeDIOverrides: safeDIOverrides.concreteService)
 			        return Root(concreteService: concreteService)
 			    }
 			}
@@ -3423,18 +3429,20 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 				    public static func __safeDI_mock(
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> Root {
-				        func __safeDI_concreteService() -> ConcreteService {
-				            func __safeDI_tickerBuilder() -> Ticker {
-				                func __safeDI_service() -> ServiceProtocol {
-				                    return ConcreteService.__safeDI_mock(name: nil, tone: ConcreteService.__safeDI_mockDefault_tone(), safeDIBuilder: nil)
-				                }
-				                let service: ServiceProtocol = __safeDI_service()
-				                return Ticker.__safeDI_init(service: service, safeDIBuilder: safeDIOverrides.concreteService.tickerBuilder.safeDIBuilder)
-				            }
-				            let tickerBuilder = Instantiator<Ticker>(__safeDI_tickerBuilder)
-				            return ConcreteService.__safeDI_init(name: safeDIOverrides.concreteService.name, tone: safeDIOverrides.concreteService.tone, tickerBuilder: tickerBuilder, safeDIBuilder: safeDIOverrides.concreteService.safeDIBuilder)
+				        func __safeDI_tickerBuilder(safeDIOverrides: __safeDI_Feature_Ticker_MockConfiguration) -> Ticker {
+				            let service: ServiceProtocol = __safeDI_service()
+				            return Ticker.__safeDI_init(service: service, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 				        }
-				        let concreteService: ConcreteService = __safeDI_concreteService()
+				        func __safeDI_service() -> ServiceProtocol {
+				            return ConcreteService.__safeDI_mock(name: nil, tone: ConcreteService.__safeDI_mockDefault_tone(), safeDIBuilder: nil)
+				        }
+				        func __safeDI_concreteService(safeDIOverrides: __safeDI_Feature_ConcreteService_MockConfiguration) -> ConcreteService {
+				            let tickerBuilder = Instantiator<Ticker> {
+				                __safeDI_tickerBuilder(safeDIOverrides: safeDIOverrides.tickerBuilder)
+				            }
+				            return ConcreteService.__safeDI_init(name: safeDIOverrides.name, tone: safeDIOverrides.tone, tickerBuilder: tickerBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+				        }
+				        let concreteService: ConcreteService = __safeDI_concreteService(safeDIOverrides: safeDIOverrides.concreteService)
 				        return Root(concreteService: concreteService)
 				    }
 				}
@@ -3644,18 +3652,20 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_concreteService() -> ConcreteService {
-			            func __safeDI_tickerBuilder() -> Ticker {
-			                func __safeDI_service() -> ServiceProtocol {
-			                    return ConcreteService.__safeDI_mock(name: nil, tone: ConcreteService.__safeDI_mockDefault_tone(), safeDIBuilder: nil)
-			                }
-			                let service: ServiceProtocol = __safeDI_service()
-			                return Ticker.__safeDI_init(service: service, safeDIBuilder: safeDIOverrides.concreteService.tickerBuilder.safeDIBuilder)
-			            }
-			            let tickerBuilder = Instantiator<Ticker>(__safeDI_tickerBuilder)
-			            return ConcreteService.__safeDI_init(name: safeDIOverrides.concreteService.name, tone: safeDIOverrides.concreteService.tone, tickerBuilder: tickerBuilder, safeDIBuilder: safeDIOverrides.concreteService.safeDIBuilder)
+			        func __safeDI_tickerBuilder(safeDIOverrides: __safeDI_Feature_Ticker_MockConfiguration) -> Ticker {
+			            let service: ServiceProtocol = __safeDI_service()
+			            return Ticker.__safeDI_init(service: service, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let concreteService: ConcreteService = __safeDI_concreteService()
+			        func __safeDI_service() -> ServiceProtocol {
+			            return ConcreteService.__safeDI_mock(name: nil, tone: ConcreteService.__safeDI_mockDefault_tone(), safeDIBuilder: nil)
+			        }
+			        func __safeDI_concreteService(safeDIOverrides: __safeDI_Feature_ConcreteService_MockConfiguration) -> ConcreteService {
+			            let tickerBuilder = Instantiator<Ticker> {
+			                __safeDI_tickerBuilder(safeDIOverrides: safeDIOverrides.tickerBuilder)
+			            }
+			            return ConcreteService.__safeDI_init(name: safeDIOverrides.name, tone: safeDIOverrides.tone, tickerBuilder: tickerBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+			        }
+			        let concreteService: ConcreteService = __safeDI_concreteService(safeDIOverrides: safeDIOverrides.concreteService)
 			        return Root(concreteService: concreteService)
 			    }
 			}
@@ -3803,18 +3813,20 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 				    public static func __safeDI_mock(
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> Root {
-				        func __safeDI_concreteService() -> ConcreteService {
-				            func __safeDI_tickerBuilder() -> Ticker {
-				                func __safeDI_service() -> ServiceProtocol {
-				                    return ConcreteService.__safeDI_mock(name: nil, tone: ConcreteService.__safeDI_mockDefault_tone(), safeDIBuilder: nil)
-				                }
-				                let service: ServiceProtocol = __safeDI_service()
-				                return Ticker.__safeDI_init(service: service, safeDIBuilder: safeDIOverrides.concreteService.tickerBuilder.safeDIBuilder)
-				            }
-				            let tickerBuilder = Instantiator<Ticker>(__safeDI_tickerBuilder)
-				            return ConcreteService.__safeDI_init(name: safeDIOverrides.concreteService.name, tone: safeDIOverrides.concreteService.tone, tickerBuilder: tickerBuilder, safeDIBuilder: safeDIOverrides.concreteService.safeDIBuilder)
+				        func __safeDI_tickerBuilder(safeDIOverrides: __safeDI_Feature_Ticker_MockConfiguration) -> Ticker {
+				            let service: ServiceProtocol = __safeDI_service()
+				            return Ticker.__safeDI_init(service: service, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 				        }
-				        let concreteService: ConcreteService = __safeDI_concreteService()
+				        func __safeDI_service() -> ServiceProtocol {
+				            return ConcreteService.__safeDI_mock(name: nil, tone: ConcreteService.__safeDI_mockDefault_tone(), safeDIBuilder: nil)
+				        }
+				        func __safeDI_concreteService(safeDIOverrides: __safeDI_Feature_ConcreteService_MockConfiguration) -> ConcreteService {
+				            let tickerBuilder = Instantiator<Ticker> {
+				                __safeDI_tickerBuilder(safeDIOverrides: safeDIOverrides.tickerBuilder)
+				            }
+				            return ConcreteService.__safeDI_init(name: safeDIOverrides.name, tone: safeDIOverrides.tone, tickerBuilder: tickerBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+				        }
+				        let concreteService: ConcreteService = __safeDI_concreteService(safeDIOverrides: safeDIOverrides.concreteService)
 				        return Root(concreteService: concreteService)
 				    }
 				}
