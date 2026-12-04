@@ -674,6 +674,168 @@ struct SafeDIToolPublicMockRecordsDeclarationTests: ~Copyable {
 		""")
 	}
 
+	/// `Node`'s public mock builds `Link`, which receives a `SendableInstantiator` of `Node`, so the instantiator's
+	/// `@Sendable` function builds `Node` again, with `Token` and `Link` again: each is written again inside the function,
+	/// reading its override from a local the mock's body binds before the function, named along the path from the
+	/// instantiator, since a public mock's configurations are not `Sendable`.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsOverrideOfNodeBuiltAgainFromLocal_whenPublicMocksSendableInstantiatorBuildsRootAgain() async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: [
+				ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContentByFilePath: ["Types.swift": """
+				@Instantiable(generateMock: .public)
+				public final class Node: Instantiable, @unchecked Sendable {
+				    public init(token: Token, link: Link) {
+				        self.token = token
+				        self.link = link
+				    }
+
+				    @Instantiated let token: Token
+				    @Instantiated let link: Link
+				}
+
+				@Instantiable
+				public final class Token: Instantiable, @unchecked Sendable {
+				    public init() {}
+				}
+
+				@Instantiable
+				public final class Link: Instantiable, @unchecked Sendable {
+				    public init(nodeBuilder: SendableInstantiator<Node>) {
+				        self.nodeBuilder = nodeBuilder
+				    }
+
+				    @Received let nodeBuilder: SendableInstantiator<Node>
+				}
+				"""]),
+			],
+			integration: .moduleInfo,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.modules["Feature"]?.generatedFiles["Feature.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Node {
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            token: (() -> Token)? = nil,
+		            nodeBuilder: __safeDI_Feature_Node_MockConfiguration = .init(),
+		            link: ((SendableInstantiator<Node>) -> Link)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                token: token,
+		                nodeBuilder: nodeBuilder,
+		                link: link
+		            )
+		        }
+
+		        public var token: (() -> Token)? { __safeDI_storage.token }
+		        public var nodeBuilder: __safeDI_Feature_Node_MockConfiguration { __safeDI_storage.nodeBuilder }
+		        public var link: ((SendableInstantiator<Node>) -> Link)? { __safeDI_storage.link }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                token: (() -> Token)?,
+		                nodeBuilder: __safeDI_Feature_Node_MockConfiguration,
+		                link: ((SendableInstantiator<Node>) -> Link)?
+		            ) {
+		                self.token = token
+		                self.nodeBuilder = nodeBuilder
+		                self.link = link
+		            }
+
+		            let token: (() -> Token)?
+		            let nodeBuilder: __safeDI_Feature_Node_MockConfiguration
+		            let link: ((SendableInstantiator<Node>) -> Link)?
+		        }
+		    }
+
+		    public static func mock(
+		        nodeBuilder: SendableInstantiator<Node>? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Node {
+		        Node.__safeDI_mock(nodeBuilder: nodeBuilder, safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        nodeBuilder: SendableInstantiator<Node>? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Node {
+		        let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
+		        let __safeDI_nodeBuilder__nodeBuilder_token_safeDIBuilder = safeDIOverrides.nodeBuilder.token
+		        let __safeDI_nodeBuilder__nodeBuilder_link_safeDIBuilder = safeDIOverrides.nodeBuilder.link
+		        let __safeDI_nodeBuilder__safeDIBuilder = safeDIOverrides.nodeBuilder.safeDIBuilder
+		        @Sendable nonisolated func __safeDI_nodeBuilder() -> Node {
+		            let nodeBuilder = if let nodeBuilder { nodeBuilder } else { SendableInstantiator<Node>(__safeDI_nodeBuilder) }
+		            let token = if let safeDIBuilder = __safeDI_nodeBuilder__nodeBuilder_token_safeDIBuilder { safeDIBuilder() } else { Token() }
+		            let link = if let safeDIBuilder = __safeDI_nodeBuilder__nodeBuilder_link_safeDIBuilder { safeDIBuilder(nodeBuilder) } else { Link(nodeBuilder: nodeBuilder) }
+		            return Node.__safeDI_init(token: token, link: link, safeDIBuilder: __safeDI_nodeBuilder__safeDIBuilder)
+		        }
+		        let nodeBuilder = if let nodeBuilder { nodeBuilder } else { SendableInstantiator<Node>(__safeDI_nodeBuilder) }
+		        let link = if let safeDIBuilder = safeDIOverrides.link { safeDIBuilder(nodeBuilder) } else { Link(nodeBuilder: nodeBuilder) }
+		        return Node(token: token, link: link)
+		    }
+		}
+
+		extension Node {
+		    public enum __safeDI_Node_mock_A2E36B1A0DB8263E {}
+		}
+		#endif
+
+		#if DEBUG
+		/// Configuration for how `Node` is constructed within the public mock trees of module `Feature`.
+		nonisolated public struct __safeDI_Feature_Node_MockConfiguration {
+		    public init(
+		        token: (@Sendable () -> Token)? = nil,
+		        link: (@Sendable (SendableInstantiator<Node>) -> Link)? = nil,
+		        _ safeDIBuilder: (@Sendable (Token, Link) -> Node)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            token: token,
+		            link: link,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var token: (@Sendable () -> Token)? { __safeDI_storage.token }
+		    public var link: (@Sendable (SendableInstantiator<Node>) -> Link)? { __safeDI_storage.link }
+		    /// Overrides how `Node` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: (@Sendable (Token, Link) -> Node)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage {
+		        init(
+		            token: (@Sendable () -> Token)?,
+		            link: (@Sendable (SendableInstantiator<Node>) -> Link)?,
+		            safeDIBuilder: (@Sendable (Token, Link) -> Node)?
+		        ) {
+		            self.token = token
+		            self.link = link
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let token: (@Sendable () -> Token)?
+		        let link: (@Sendable (SendableInstantiator<Node>) -> Link)?
+		        let safeDIBuilder: (@Sendable (Token, Link) -> Node)?
+		    }
+		}
+
+		extension Node {
+		    static func __safeDI_init(token: Token, link: Link, safeDIBuilder: (@Sendable (Token, Link) -> Node)?) -> Node {
+		        if let safeDIBuilder { safeDIBuilder(token, link) } else { Node(token: token, link: link) }
+		    }
+		}
+		#endif
+
+		""")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
