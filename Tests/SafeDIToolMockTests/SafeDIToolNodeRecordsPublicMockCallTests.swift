@@ -605,6 +605,86 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutCallFromNodeRecords_whenSendableErasedInstantiatorCallsMock() async throws {
+		// The call is built in its wrapper’s `@Sendable` function, so `mock()`’s overrides hold the called mock’s overrides
+		// as a `@Sendable` closure, read into a local before the function, which calls it.
+		let (output, reports) = try await mockOfRoot(
+			feed: Self.sendableErasedService,
+			app: """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable, Sendable {
+			    public init(analytics: Analytics, serviceBuilder: SendableErasedInstantiator<(), AnyServicing>) {
+			        self.analytics = analytics
+			        self.serviceBuilder = serviceBuilder
+			    }
+
+			    @Instantiated let analytics: Analytics
+			    @Instantiated(fulfilledByType: "Service", erasedToConcreteExistential: true) let serviceBuilder: SendableErasedInstantiator<(), AnyServicing>
+			}
+			""",
+		)
+		#expect(output == generatedFileHeader + """
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            analytics: (() -> Analytics)? = nil,
+		            serviceBuilder: (@Sendable () -> Service.SafeDIOverrides)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                analytics: analytics,
+		                serviceBuilder: serviceBuilder
+		            )
+		        }
+
+		        var analytics: (() -> Analytics)? { __safeDI_storage.analytics }
+		        var serviceBuilder: (@Sendable () -> Service.SafeDIOverrides)? { __safeDI_storage.serviceBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                analytics: (() -> Analytics)?,
+		                serviceBuilder: (@Sendable () -> Service.SafeDIOverrides)?
+		            ) {
+		                self.analytics = analytics
+		                self.serviceBuilder = serviceBuilder
+		            }
+
+		            let analytics: (() -> Analytics)?
+		            let serviceBuilder: (@Sendable () -> Service.SafeDIOverrides)?
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let analytics = if let safeDIBuilder = safeDIOverrides.analytics { safeDIBuilder() } else { Analytics() }
+		        let __safeDI_serviceBuilder__safeDIBuilder = safeDIOverrides.serviceBuilder
+		        _ = Service.__safeDI_Service_mock_81027395670D1D21.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		        @Sendable nonisolated func __safeDI_serviceBuilder() -> AnyServicing {
+		            AnyServicing(Service.__safeDI_mock(analytics: analytics, safeDIOverrides: __safeDI_serviceBuilder__safeDIBuilder?() ?? .init()))
+		        }
+		        let serviceBuilder = SendableErasedInstantiator<(), AnyServicing>(__safeDI_serviceBuilder)
+		        return Root(analytics: analytics, serviceBuilder: serviceBuilder)
+		    }
+		}
+		#endif
+		""")
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutCallFromNodeRecords_whenInstantiatorCallForwardsValue() async throws {
 		let (output, reports) = try await mockOfRoot(
 			feed: Self.screen(forwardsID: true),
@@ -7286,6 +7366,40 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	}
 
 	public protocol Servicing {}
+
+	extension Service: Servicing {}
+
+	public struct AnyServicing: Servicing {
+	    public init(_ servicing: any Servicing) {}
+	}
+	"""
+
+	/// `erasedService` with `Sendable` types, which a `@Sendable` function can build.
+	private static let sendableErasedService = """
+	import SafeDI
+
+	@Instantiable
+	public final class Analytics: Instantiable, Sendable {
+	    public init() {}
+	}
+
+	@Instantiable
+	package final class Session: Instantiable, Sendable {
+	    package init() {}
+	}
+
+	@Instantiable(generateMock: .public)
+	public final class Service: Instantiable, Sendable {
+	    package init(analytics: Analytics, session: Session) {
+	        self.analytics = analytics
+	        self.session = session
+	    }
+
+	    @Received let analytics: Analytics
+	    @Instantiated let session: Session
+	}
+
+	public protocol Servicing: Sendable {}
 
 	extension Service: Servicing {}
 
