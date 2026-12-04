@@ -146,7 +146,8 @@ struct PublicMockFilledCallRecords: Sendable {
 		let callerSources = FillCallerSources(world: world)
 		var readsAboveRoot = false
 		var callerReadDeclarationsByLabel = [String: Property]()
-		let callPart = try PublicMockCallFillRecords.of(call: call, in: world, mockRootHoles: mockRootHoles) { facts in
+		let enclosing = try PublicMockEnclosingCalls.of(call: call, in: world, mockRootHoles: mockRootHoles)
+		let callPart = try PublicMockCallFillRecords.of(call: call, in: world, mockRootHoles: mockRootHoles, enclosing: enclosing) { facts in
 			readsAboveRoot = readsAboveRoot || callerSources.readsAboveRoot(facts: facts, call: call, variant: variant)
 			for case let declared? in callerSources.declarations(facts: facts, call: call, variant: variant) where callerReadDeclarationsByLabel[declared.label] == nil {
 				callerReadDeclarationsByLabel[declared.label] = declared
@@ -206,6 +207,25 @@ struct PublicMockCallerFillRecords: Sendable {
 /// its fills' functions and names, and the call of the root level function each builder it fills is passed. Every name is
 /// the call's own: its fills and dispatchers claim them from one allocator that reserves nothing of the caller's
 /// (`FillNames`).
+/// What the calls whose fills enclose a call of another module's public mock declare: the fills and dispatchers, by key,
+/// and each level function a case of the call re-enters, by its dispatcher's key
+/// (`ScopeGeneratorUnderConstruction.enclosingLevelCalls`).
+struct PublicMockEnclosingCalls: Sendable {
+	let filledCalls: EnclosingFilledCalls
+	let levelCalls: [String: PublicMockLevelFunctions.EnclosingLevelCall]
+
+	/// What a call no fill encloses re-enters: nothing.
+	static let none = PublicMockEnclosingCalls(filledCalls: EnclosingFilledCalls(), levelCalls: [:])
+
+	/// What the calls enclosing `call` declare.
+	/// - Throws: `NodeRecordRefusal.fillHoldsCall` where the call is inside a fill of an enclosing call that reaches one of
+	///   its levels (`FillInnerScopes.reentersEnclosingCall(_:in:)`), whose level functions node records do not name yet.
+	static func of(call: DeclarationID, in world: TypeFactsGraph, mockRootHoles _: SeamHoles?) throws(NodeRecordRefusal) -> PublicMockEnclosingCalls {
+		guard !FillInnerScopes.reentersEnclosingCall(call, in: world) else { throw .fillHoldsCall }
+		return .none
+	}
+}
+
 struct PublicMockCallFillRecords: Sendable {
 	/// One fill of the call: its facts, its function's record, and the names the call gives it.
 	struct Fill: Sendable {
@@ -266,7 +286,8 @@ struct PublicMockCallFillRecords: Sendable {
 	/// with `callerSourcesOf`, in the order of each fill's `FillFacts.callerReads`: nothing where no fill reads the caller's
 	/// scope, so that such a call's part is the same wherever it is made.
 	/// - Throws: The refusal of a call whose fills' facts node records leave to the tree, or that a fill encloses.
-	static func of(call: DeclarationID, in world: TypeFactsGraph, mockRootHoles: SeamHoles?, callerSourcesOf: (FillFacts) -> [ArgumentSource]) throws(NodeRecordRefusal) -> PublicMockCallFillRecords {
+	/// - Parameter enclosing: What the calls whose fills enclose `call` declare, which its cases re-enter by name.
+	static func of(call: DeclarationID, in world: TypeFactsGraph, mockRootHoles: SeamHoles?, enclosing: PublicMockEnclosingCalls, callerSourcesOf: (FillFacts) -> [ArgumentSource]) throws(NodeRecordRefusal) -> PublicMockCallFillRecords {
 		GenerationWork.record(1, by: .makingRecordsOfAFilledCall)
 		let innerScopes = try FillInnerScopes.ofPublicMockCall(call, in: world, mockRootHoles: mockRootHoles)
 		let allFacts = try FillFacts.of(call: call, in: world, levelsOfCallingTree: innerScopes.levelsOfCallingTree).facts()
@@ -294,13 +315,13 @@ struct PublicMockCallFillRecords: Sendable {
 			}
 		}
 		let fillParameters = allFacts.map { (fillKey: $0.key, parameters: $0.memberParameters) }
-		let unnamedLevels = FillDispatchers.of(call: call, in: world, fillParameters: fillParameters, innerScopes: innerScopes, enclosing: EnclosingFilledCalls())
+		let unnamedLevels = FillDispatchers.of(call: call, in: world, fillParameters: fillParameters, innerScopes: innerScopes, enclosing: enclosing.filledCalls)
 		let names = FillNames(
 			reserving: [String](),
 			fills: allFacts.map { FillNames.Fill(caseKey: ScopeGenerator.fillCaseKey(of: $0.hole), functionNameStem: $0.functionNameStem, labelsReadOrDeclared: $0.labelsReadOrDeclared) },
 			dispatchers: unnamedLevels.dispatchers.map { FillNames.Dispatcher(key: $0.key, functionNameStem: $0.dispatcher.functionNameStem) },
 		)
-		let levels = unnamedLevels.named(by: names, enclosing: EnclosingFilledCalls()) ?? FillDispatchers.of(call: call, in: world, fillParameters: fillParameters, innerScopes: innerScopes, enclosing: EnclosingFilledCalls(), names: names)
+		let levels = unnamedLevels.named(by: names, enclosing: enclosing.filledCalls) ?? FillDispatchers.of(call: call, in: world, fillParameters: fillParameters, innerScopes: innerScopes, enclosing: enclosing.filledCalls, names: names)
 		// A call inside a fill refers to the call's fills and level functions by name, which makes them `@Sendable` or keeps
 		// them out of their cases.
 		let references = try FillReferences.of(
@@ -339,7 +360,7 @@ struct PublicMockCallFillRecords: Sendable {
 			roots: levels.builtClosures.map { PublicMockLevelFunctions.Root(label: $0.label, dispatcherKey: $0.rootDispatcherKey, carriedStructs: $0.carriedStructNames) },
 			reservedNames: Set(names.fills.map(\.functionName)),
 			callerReads: callerReads,
-			enclosingLevelCalls: [:],
+			enclosingLevelCalls: enclosing.levelCalls,
 		)
 		// The fills an override closure of the call is handed a function over take each field of their payload by themselves.
 		let overrideFillKeys = Self.overrideFillKeys(of: call, facts: allFacts, levels: levels, levelFunctions: levelFunctions, in: world, mockRootHoles: mockRootHoles)
