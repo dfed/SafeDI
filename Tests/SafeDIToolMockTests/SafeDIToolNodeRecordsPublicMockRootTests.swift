@@ -680,10 +680,10 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsWalksBody_whenRootPromotesLazilyInstantiatedChildItNamesApart() async throws {
+	mutating func mock_laysOutWalksBody_whenRootPromotesLazilyInstantiatedChildItNamesApart() async throws {
 		// `Feed` receives `formSession` as a `LazilyInstantiated<FormSession>` and `Mark` receives a `FormMark` under the same
 		// label, both of which the root promotes: the root binds the wrapper apart (`formSession_FormSession`), while `mock()`
-		// takes it as `formSession`, which `Reader`'s rename of the value would read, so the root keeps the walk's body.
+		// takes it as `formSession`, which `Reader`'s rename of the value reads. The records lay the root out as the walk does.
 		let fixture = [
 			"""
 			@Instantiable(generateMock: .public)
@@ -747,7 +747,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 		#expect(output.mockFiles == walkOutput.mockFiles)
-		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["publicMockForm false"])
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
 	}
 
 	@Test
@@ -1074,9 +1074,9 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsWalksBody_whenPublicMocksPlaceIsTheOnlyChildOfItsParent() async throws {
-		// The walk counts a place as no child with an override, so `Row`, which builds only the place, takes an override
-		// closure in the walk, where the records would configure it: the root keeps the walk's body.
+	mutating func mock_laysOutRoot_whenPublicMocksPlaceIsTheOnlyChildOfItsParent() async throws {
+		// `Row` builds only the place, which the records lay out, handing `Row`'s function its override closure where the walk
+		// reads it from the root's overrides: the same value, so the root is laid out from its records.
 		let fixture = [
 			"""
 			public protocol Service {}
@@ -1102,12 +1102,10 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 			}
 			""",
 		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+		let (_, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		#expect(output.mockFiles == walkOutput.mockFiles)
-		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["publicMockForm false"])
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
 	}
 
 	@Test
@@ -1139,9 +1137,9 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsWalksBody_whenPublicMocksPlaceIsBesideALazyWrapper() async throws {
-		// The records bind `Row`'s `LazilyInstantiated` in the root's body, where the walk declares it in `Row`'s, so the root
-		// keeps the walk's body.
+	mutating func mock_laysOutRoot_whenPublicMocksPlaceIsBesideALazyWrapper() async throws {
+		// `Row` holds a `LazilyInstantiated` beside the place, which the records lay out: the root is laid out from its
+		// records.
 		let fixture = [
 			"""
 			public protocol Service {}
@@ -1175,12 +1173,10 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 			}
 			""",
 		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+		let (_, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		#expect(output.mockFiles == walkOutput.mockFiles)
-		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["publicMockForm false"])
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
 	}
 
 	@Test
@@ -2278,6 +2274,91 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		guard let comparison else { return }
 		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 		#expect(comparison.featureDescription.contains("\"built overridden child\""), "\(comparison.featureDescription)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_listsActorArgumentsLocalsInWorkLinearInLayers_whenEachLayerBuildsTheNextUnderTwoParentsOnACycle() async throws {
+		// The actor's argument builds a ladder in which two types of each layer build the next layer's type, and the last
+		// layer builds the first again, so every layer is on a cycle and the paths to the last layer double with each layer.
+		// The walk that lists the extraction's locals visits each node once, so adding layers adds work in proportion.
+		var visits = [Int]()
+		for layerCount in [3, 6, 12] {
+			var fixture = [
+				"""
+				@Instantiable(generateMock: .public)
+				public final class Screen: Instantiable {
+				    public init(store: Store) {
+				        self.store = store
+				    }
+
+				    @Instantiated let store: Store
+				}
+				""",
+				"""
+				@Instantiable
+				public actor Store: Instantiable {
+				    public init(layer0: Layer0) {
+				        self.layer0 = layer0
+				    }
+
+				    @Instantiated let layer0: Layer0
+				}
+				""",
+			]
+			for layer in 0..<layerCount {
+				let isLast = layer + 1 == layerCount
+				fixture.append(isLast ? """
+				@Instantiable
+				public final class Layer\(layer): Instantiable {
+				    public init(layer0Builder: Instantiator<Layer0>) {
+				        self.layer0Builder = layer0Builder
+				    }
+
+				    @Instantiated let layer0Builder: Instantiator<Layer0>
+				}
+				""" : """
+				@Instantiable
+				public final class Layer\(layer): Instantiable {
+				    public init(left\(layer): Left\(layer), right\(layer): Right\(layer)) {
+				        self.left\(layer) = left\(layer)
+				        self.right\(layer) = right\(layer)
+				    }
+
+				    @Instantiated let left\(layer): Left\(layer)
+				    @Instantiated let right\(layer): Right\(layer)
+				}
+				""")
+				guard !isLast else { continue }
+				for side in ["Left", "Right"] {
+					fixture.append("""
+					@Instantiable
+					public final class \(side)\(layer): Instantiable {
+					    public init(layer\(layer + 1): Layer\(layer + 1)) {
+					        self.layer\(layer + 1) = layer\(layer + 1)
+					    }
+
+					    @Instantiated let layer\(layer + 1): Layer\(layer + 1)
+					}
+					""")
+				}
+			}
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			let (_, reports) = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [fixture] in
+				try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+					try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+				}
+			}
+			continuation.finish()
+			var visitCount = 0
+			for await work in stream where work.step == .findingPublicMockActorExtractionLocals {
+				visitCount += work.elementCount
+			}
+			visits.append(visitCount)
+			#expect(reports.contains { $0.root == "Screen" })
+		}
+		#expect(visits[0] > 0, "\(visits)")
+		#expect(visits[2] - visits[1] == 2 * (visits[1] - visits[0]), "\(visits)")
 	}
 
 	@Test
