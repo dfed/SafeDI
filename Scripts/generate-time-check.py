@@ -428,10 +428,10 @@ ACCEPTED_MODULE_INFO_BYTES = {}
 # failing nothing. A ceiling is what the shape writes today and only falls: a change that writes less lowers it to its
 # new figure, and none raises it.
 CODE_CEILINGS = {
-    # S12-mocks writes a copy of a mock for each path through its cycles of `Instantiator`s: 26,541,019 characters for
-    # 13 mocks of 13 types, from the 2.4.5 release and from the 2.4.7 line at 5b47dd77b alike, whose node records lay out
-    # none of its roots. A change that lays them out from records must write less than this, not a copy for each path.
-    "S12-mocks": 26_541_019,
+    # S12-mocks: the 2.4.5 release writes a copy of a mock for each path through its cycles of `Instantiator`s,
+    # 26,541,019 characters for 13 mocks of 13 types. Node records lay out all 13 roots, with one function per type:
+    # 246,444 characters.
+    "S12-mocks": 246_444,
 }
 
 
@@ -646,6 +646,29 @@ def shape_s_layers(layers, count=8, seed=5):
     root = [("@Instantiated", "service", "Service"), ("@Instantiated", "context", "Context"), ("@Instantiated", "screen0x0Builder", "Instantiator<Screen0x0>")]
     source += declaration("@Instantiable(isRoot: true, generateMock: true)", "Root", root)
     source += declaration(attribute, "Service", []) + declaration(attribute, "Context", [])
+    return [("App", [], source)]
+
+
+def shape_back_layers(layers, width=2):
+    """One module: `layers` layers of `width` types, each building every type of the next layer and holding a builder of
+    the first type of the layer above it, a link back as an app's navigation makes one; the first type of the first
+    layer is the root. The last layer builds two roots of a small graph whose types build one another through builders
+    and receive what the roots build. The types grow with the layers, and the paths back up through them multiply."""
+    source = "import SafeDI\n\n"
+    for layer in range(layers):
+        last = layer + 1 == layers
+        properties = [("@Instantiated", f"root{index}", f"Base{index}") for index in range(2)] if last else [("@Instantiated", f"next{index}", f"Layer{layer + 1}x{index}") for index in range(width)]
+        if layer > 0:
+            properties.append(("@Instantiated", "upBuilder", f"Instantiator<Layer{layer - 1}x0>"))
+        for index in range(width):
+            source += declaration("@Instantiable(isRoot: true)" if layer == 0 and index == 0 else "@Instantiable", f"Layer{layer}x{index}", properties)
+    base = [("@Instantiated", "t2Builder", "Instantiator<BaseT2>"), ("@Instantiated", "t1Builder", "Instantiator<BaseT1>"), ("@Instantiated", "t1", "BaseT1"), ("@Instantiated", "service", "BaseService")]
+    source += declaration("@Instantiable", "Base0", base) + declaration("@Instantiable", "Base1", base)
+    source += "#if DEBUG\n@Instantiable(mockOnly: true, customMockName: \"preview\")\nextension BaseService {\n\tpublic static func preview() -> BaseService {\n\t\tBaseService()\n\t}\n}\n#endif\n\n"
+    source += declaration("@Instantiable(generateMock: true)", "BaseService", [])
+    source += declaration("@Instantiable", "BaseT0", [("@Received", "t2Builder", "Instantiator<BaseT2>"), ("@Received", "service", "BaseService")])
+    source += declaration("@Instantiable", "BaseT1", [("@Instantiated", "t0Builder", "Instantiator<BaseT0>"), ("@Received", "service", "BaseService")])
+    source += declaration("@Instantiable", "BaseT2", [("@Instantiated", "t2Builder", "Instantiator<BaseT2>")])
     return [("App", [], source)]
 
 
@@ -1670,6 +1693,12 @@ GROWTH_ROWS = {
     # and 3,500 bytes of `.safedi` (1.94), on a four-core Linux machine. Its code is held to 3.0 and its `.safedi`
     # to 2.3, so a change that lays these roots out by writing a copy for each path fails here.
     "SL-linked-layers-of-random-screens": (lambda layers: shape_s_layers(layers), (1, 2), {"code": 3.0, "size": 2.3}),
+    # BK: the graph fuzzer's back-cycle draw 247 as a row, 4 and 8 layers of two types, each building the next layer and
+    # holding a builder of the first type of the layer above, over a small graph of builders and receives (19 and 27
+    # types). The 2.4.5 release took 0.051 s and 0.056 s (1.10), and its counted work is flat in the layers. A build of
+    # the 2.4.8 line whose check of each cycle compared properties along the path to it took 0.067 s and 1.213 s (18.2),
+    # 4.9 to 5.6 times the work per layer: work that grows with the paths back up, which no limit here admits.
+    "BK-back-links-up-layers": (lambda layers: shape_back_layers(layers), (4, 8), {}),
     "LPB-lifelike-chain-with-back-edges": (lambda features: shape_lifelike_chain(features, back_edges=True), (5, 10), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}, lambda features: f"F{features - 1}"),
 }
 GROWTH_STEP = 2

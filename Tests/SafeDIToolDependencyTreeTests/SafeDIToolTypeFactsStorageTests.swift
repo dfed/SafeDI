@@ -117,6 +117,33 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 		#expect(firstLeaf.module == secondLeaf.module)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_numbersModuleDeclarationsInNoFreezeAfterSeamSignatures_whenModuleGeneratesSeam() async throws {
+		// A module that generates a seam freezes its whole map twice: once for the validated world, once for the base of its
+		// seams' signature passes. The seam world, whose trees `Root` and `Home` are built from, is that base with the final
+		// seam calls overlaid, so `shared`, which both the passes and the seam world reach, keeps the one module declaration
+		// ID the base gave it. A third freeze would number every declaration of the seam world again.
+		let types = [
+			seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let home: Home", "@Instantiated let shared: Shared"]),
+			seamFixtureType(named: "Home", isSeam: true, declarations: ["@Instantiated let shared: Shared"]),
+			seamFixtureType(named: "Shared", declarations: []),
+		]
+		let (stream, continuation) = AsyncStream.makeStream(of: Int.self)
+		_ = try await FrozenModuleDeclarationsObservation.$idOrder.withValue(TaskLocalFunction { count in
+			continuation.yield(count)
+			return Array(0..<count)
+		}) {
+			try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+		}
+		continuation.finish()
+		var freezeCount = 0
+		for await _ in stream {
+			freezeCount += 1
+		}
+		#expect(freezeCount == 2)
+	}
+
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func generate_writesSameCodeDiagnosticsAndModuleInfo_whenFreezeNumbersModuleDeclarationsInAnotherOrder(isRejected: Bool) async throws {
@@ -502,6 +529,39 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 		}
 		#expect(comparedRows.keys.sorted() == ["labels", "onlyIfAvailableUnwrapped", "reads", "received", "required", "requiredAliasFulfilling", "requiredIncludingFills"])
 		#expect(comparedRows["received"]?.count == 3)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_foldsLoopMemberPerWorld_whenFirstWorldMakesAgainWhatItReceivesAndLaterWorldsHaveNoLoop() async throws {
+		// In `Root`'s world `T0` and `T3` form a loop of builders: `T0` receives `t3Builder` only if available, and `T3`'s
+		// `T4` receives `t0Builder`. `T0` makes `T3` again, so its fold there reads what `T3` reads (`service`), and `T0` is
+		// world-bound in that world. Each mirror root builds `T0` with no `t3Builder` above it, so `T0` reads no `service`
+		// there: the module takes `T0`'s rows from the first mirror's world and serves them to the second.
+		let types = [
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let t0Builder: Instantiator<T0>", "@Instantiated let t3Builder: Instantiator<T3>", "@Instantiated let service: Service"]),
+			seamFixtureType(named: "T0", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let t3Builder: Instantiator<T3>?"]),
+			seamFixtureType(named: "T3", isFinalClass: true, declarations: ["@Instantiated let t4Builder: Instantiator<T4>", "@Received let service: Service"]),
+			seamFixtureType(named: "T4", isFinalClass: true, declarations: ["@Received let t0Builder: Instantiator<T0>"]),
+			seamFixtureType(named: "Service", isFinalClass: true, declarations: []),
+			seamFixtureType(named: "ZMirrorA", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let t0Builder: Instantiator<T0>"]),
+			seamFixtureType(named: "ZMirrorB", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let t0Builder: Instantiator<T0>"]),
+		]
+		let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsModuleReadsObservation.self)
+		_ = try await TypeFactsModuleReadsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+		}
+		continuation.finish()
+		var heldRowsOfT0 = [String: [[String]]]()
+		for await observation in stream {
+			#expect(observation.held == observation.folded, "\(observation.declaration) \(observation.row)")
+			if observation.declaration == "T0 as t0Builder: Instantiator<T0>" {
+				heldRowsOfT0[observation.row, default: []].append(observation.held)
+			}
+		}
+		// The second mirror's world is served the first mirror's rows, with no read of `service`.
+		#expect(heldRowsOfT0["reads"] == [["value(t0Builder)", "optional(t3Builder)", "optionalValue(t3Builder)"]])
+		#expect(heldRowsOfT0["labels"] == [["t0Builder", "t3Builder"]])
 	}
 
 	@Test
@@ -1024,8 +1084,9 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_hashesNoValueForTypeRenameBuilds_whenRootRenamesItsValueAgain() async throws {
 		// Each rename is a leaf of the world, and the type it builds is its property's instantiated type, which the root's
-		// record holds by ID (`ScopeRecord.instantiatedTypeIDs`): the world hashes no value for it. The 18 values each rename
-		// still costs are values other facts read by value; reading the type by value made it 19.
+		// record holds by ID (`ScopeRecord.instantiatedTypeIDs`): the world hashes no value for it. The 13 values each rename
+		// still costs are values other facts read by value; reading the type by value made it 14, and looking each of a
+		// property's forms up again for every fact that names it made it 18.
 		var valuesHashedByRenames = [Int: Int]()
 		for renameCount in [4, 8] {
 			var declarations = ["@Instantiated let session: Session"]
@@ -1053,7 +1114,7 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 			}
 			valuesHashedByRenames[renameCount] = valuesHashed
 		}
-		#expect(valuesHashedByRenames[8, default: 0] - valuesHashedByRenames[4, default: 0] == 4 * 18, "\(valuesHashedByRenames)")
+		#expect(valuesHashedByRenames[8, default: 0] - valuesHashedByRenames[4, default: 0] == 4 * 13, "\(valuesHashedByRenames)")
 	}
 
 	@Test

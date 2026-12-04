@@ -2288,10 +2288,10 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
-	mutating func mock_keepsTree_whenLazyCycleRedeclaresLabelItsFunctionReceivesInTwoForms() async throws {
-		// `S` declares `x` again on the cycle that closes on `A`, whose tree receives `x: X` and `x: X?`: the world may hold
-		// a label no one parameter passes, so the tree's walk judges it.
-		try await expectTreeKept(of: "Root", outcome: "treeCheck", in: [
+	mutating func mock_leavesTreeUnbuilt_whenLazyCycleRedeclaresLabelItsFunctionReceivesInTwoForms() async throws {
+		// `S` declares `x` again on the cycle that closes on `A`, whose tree receives `x: X` and `x: X?`: one parameter
+		// passes both forms, which the world judges as the tree's walk does, so no tree is built.
+		try await expectTreeLeftUnbuilt(of: "Root", in: [
 			"""
 			@Instantiable(generateMock: true) public final class Root: Instantiable {
 			    @Instantiated let x: X
@@ -2726,11 +2726,12 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		let shared = try await worldsBuilt(sharesMockWorlds: true)
 		let unshared = try await worldsBuilt(sharesMockWorlds: false)
 		// `Screen` keeps its tree, and its walk lays it out from its world's records. Where the module shares its mock worlds,
-		// the pre-pass builds that world whole to name the root, and refuses it; the tree's checks and the walk read that
-		// world, so sharing builds one world where the run without it builds one for the tree's checks and one for the walk.
+		// the pre-pass builds that world whole to name the root, and refuses it; the walk reads that world, so sharing builds
+		// one world. The run without it builds one too, for the walk: the tree's checks read the records' tree holdings
+		// (`PromotionRecordFacts.TreeHoldings`) and ask this root's world nothing.
 		#expect(shared.reports == [MockRootTreeSkipReport(root: "Screen", outcome: "treeCheck")])
 		#expect(shared.worlds == 1)
-		#expect(unshared.worlds == 2)
+		#expect(unshared.worlds == 1)
 	}
 
 	@Test

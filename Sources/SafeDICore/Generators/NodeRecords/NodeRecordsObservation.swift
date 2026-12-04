@@ -341,7 +341,10 @@ public enum NodeRecordsObservation {
 		if nodeRecords.call == nil {
 			compare("text", tree.text, nodeRecords.text)
 		}
-		compare("reads", tree.reads, nodeRecords.reads)
+		// A seam's call in one function with an optional parameter reads the parameter where the tree's place at a call that
+		// answers the read only if available `nil` reads `nil`, as a place's arguments do (`differOnlyWhereTreeReadsNilOfLabel`).
+		let readsDifferOnlyAsOneFunctionsOptionalParameter = tree.reads.flatMap { treeReads in nodeRecords.reads.map { differOnlyWhereTreeReadsNilOfLabel(treeReads, $0) } } ?? false
+		compare(readsDifferOnlyAsOneFunctionsOptionalParameter ? NodeRecordsReport.argumentsOfOptionalParameterDifferenceName : "reads", tree.reads, nodeRecords.reads)
 		compare("otherBindings", tree.otherBindings, nodeRecords.otherBindings)
 		compare("calledFunctionNames", tree.calledFunctionNames, nodeRecords.calledFunctionNames)
 		compare("declaredFunctionNames", tree.declaredFunctionNames, nodeRecords.declaredFunctionNames)
@@ -416,7 +419,7 @@ public enum NodeRecordsObservation {
 
 /// One production root's node records, beside its tree's places (`NodeRecordsObservation`).
 public struct NodeRecordsReport: Sendable {
-	/// The name, in a line of `differences`, of a place's arguments where they differ only as one function with an
+	/// The name, in a line of `differences`, of a place's arguments, or of a rename or a seam's call's reads, where they differ only as one function with an
 	/// optional parameter makes them differ: the tree's place reads `nil` where the records read the nearest declaration
 	/// of the argument's label.
 	public static let argumentsOfOptionalParameterDifferenceName = "arguments of an optional parameter"

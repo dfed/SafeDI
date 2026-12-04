@@ -370,10 +370,10 @@ public actor DependencyTreeGenerator {
 		// at once: making them beside the plans raised a mock-heavy module's peak memory by a fifth.
 		var forcersByRoot = [(root: String, forcers: [TreeForcer])]()
 		for root in trees?.roots ?? [] {
-			let refusal = request.namesNodeRecordRefusals ? await Self.nodeRecordRefusal(ofSeamWorldRoot: root, typeFacts: trees?.typeFacts, declaredTypeNames: declaredTypeNames) : []
+			let refusal = request.namesNodeRecordRefusals ? await try Self.nodeRecordRefusal(ofSeamWorldRoot: root, typeFacts: trees?.typeFacts, declaredTypeNames: declaredTypeNames) : []
 			forcersByRoot.append((root: root.instantiable.concreteInstantiable.asSource, forcers: root.treeForcers + refusal))
 		}
-		let treeForcers = TreeForcerReport(forcersByRoot: forcersByRoot)
+		var treeForcers = TreeForcerReport(forcersByRoot: forcersByRoot)
 		let storedSeamSignatures = if request.generatesDependencyTrees, let trees {
 			trees.storedSeamSignatures
 		} else {
@@ -416,13 +416,39 @@ public actor DependencyTreeGenerator {
 		async let roots = Self.spelled(plans)
 		var mocks: MockGenerationResult?
 		if let mockRequest = request.mocks {
-			mocks = try await generateMockCode(
-				mockConditionalCompilation: mockRequest.mockConditionalCompilation,
-				currentModuleSourceFilePaths: mockRequest.currentModuleSourceFilePaths,
-				additionalMocksToGenerate: mockRequest.additionalMocksToGenerate,
-				storesPublicMockPlans: mockRequest.storesPublicMockPlans,
-				publicMockContext: declaresPublicMock ? publicMockContext : nil,
-			)
+			// The report of what forced each tree lists each mock root, with where its body comes from and the fallbacks its
+			// lowering reached, which the mocks' generation reports as it reaches them, beside any test's observer.
+			let fallbacks = AsyncStream.makeStream(of: (root: String, fallback: TreeFallback).self)
+			let steps = AsyncStream.makeStream(of: (root: String, body: MockRootBody).self)
+			let testObserver = TreeFallbackObservation.observer
+			let listsMockRoots = request.namesNodeRecordRefusals
+			mocks = try await TreeFallbackObservation.$observer.withValue(listsMockRoots ? TaskLocalFunction { root, fallback in
+				testObserver?(root, fallback)
+				fallbacks.continuation.yield((root, fallback))
+			} : testObserver) {
+				try await TreeFallbackObservation.$mockRootBodyObserver.withValue(listsMockRoots ? TaskLocalFunction { steps.continuation.yield(($0, $1)) } : nil) {
+					try await generateMockCode(
+						mockConditionalCompilation: mockRequest.mockConditionalCompilation,
+						currentModuleSourceFilePaths: mockRequest.currentModuleSourceFilePaths,
+						additionalMocksToGenerate: mockRequest.additionalMocksToGenerate,
+						storesPublicMockPlans: mockRequest.storesPublicMockPlans,
+						publicMockContext: declaresPublicMock ? publicMockContext : nil,
+					)
+				}
+			}
+			fallbacks.continuation.finish()
+			steps.continuation.finish()
+			if listsMockRoots, let mocks {
+				var recordedFallbacks = [(root: String, fallback: TreeFallback)]()
+				for await fallback in fallbacks.stream {
+					recordedFallbacks.append(fallback)
+				}
+				var recordedSteps = [(root: String, body: MockRootBody)]()
+				for await step in steps.stream {
+					recordedSteps.append(step)
+				}
+				treeForcers.mockRoots = MockRootReport(roots: mocks.generatedRoots.map(\.typeDescription.asSource), fallbacks: recordedFallbacks, steps: recordedSteps)
+			}
 		}
 		return await GenerationResults(generatedRoots: roots, warnings: warnings, mocks: mocks, dotTree: drawnTree, storedSeamSignatures: storedSeamSignatures, treeForcers: treeForcers)
 	}
@@ -1042,8 +1068,8 @@ public actor DependencyTreeGenerator {
 				rootScopeGenerators = seamWorldRoots.roots
 			}
 		}
-		// A root planned per type holds no such label (`mayHaveUnpassableCycleLabel(inTreeOf:cache:)`).
-		// A root laid out from its node records has no tree, and no cycle: node records refuse a world with one (`cycle`).
+		// A root planned per type, or laid out from its node records, holds no such label: either keeps its tree where
+		// `mayHaveUnpassableCycleLabel(inTreeOf:cache:)` finds a label that may be.
 		try Self.validateCycleLabelsArePassable(inTreesRootedAt: rootScopeGenerators.compactMap(\.scopeGenerator), besides: inlineForeignSeamUnpassableCycleLabels)
 		// A root laid out from its node records builds no tree.
 		for root in rootScopeGenerators where root.scopeGenerator != nil {
@@ -1109,7 +1135,7 @@ public actor DependencyTreeGenerator {
 			var worldWalk: TypeFactsWalk?
 			var dotGraph: String?
 			if let readersOfEveryTree {
-				(nodeRecordsLayout, treeForcers, worldWalk, dotGraph) = Self.nodeRecordsLayout(
+				(nodeRecordsLayout, treeForcers, worldWalk, dotGraph) = try Self.nodeRecordsLayout(
 					of: scope.instantiable,
 					constructionScope: constructionScope,
 					declaredTypeNames: declaredTypeNames,
@@ -1158,6 +1184,9 @@ public actor DependencyTreeGenerator {
 			// the limit is built, checked and generated exactly as before any root was planned by type. So is a root
 			// past it whose tree reaches no cycle or holds a shape outside the plan: the tree is built on, and nothing
 			// built is thrown away, so only a root the plan can take pays for a tree abandoned.
+			for forcer in treeForcers {
+				TreeFallbackObservation.record(.productionRootTree(forcer), root: scope.instantiable.concreteInstantiable.asSource)
+			}
 			var todaysTree: ScopeGenerator?
 			do {
 				todaysTree = try record.createScopeGenerator(
@@ -1255,6 +1284,9 @@ public actor DependencyTreeGenerator {
 						constructionMemo: &constructionMemo,
 					)
 					drawnTree = scopeGenerator
+					if drawsTrees {
+						TreeFallbackObservation.record(.drawnGraphTree, root: scope.instantiable.concreteInstantiable.asSource)
+					}
 					if comparesWithTodaysTree {
 						todaysTree = scopeGenerator
 					}

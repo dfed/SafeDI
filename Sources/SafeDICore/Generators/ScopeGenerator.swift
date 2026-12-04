@@ -2100,6 +2100,12 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		/// built from one that returns `nil`, for places only if available that nothing fulfills (`LevelsWithoutScope`).
 		let levelFunctionNames: [String]
 
+		/// Whether `value` is the levels of a builder built from one that returns `nil` (`levelFunctionNames`), which a record
+		/// spells as the tree does (`LevelsWithoutScope.passingNil`).
+		var passesNilLevels: Bool {
+			!levelFunctionNames.isEmpty
+		}
+
 		/// The builder or level struct a seam's call passing places up calls its member on, by the name the caller's tree binds
 		/// it under and its type there, and the member read: of the call's own case.
 		struct PassedUpStruct: Sendable {
@@ -3025,12 +3031,14 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	static func fillKey(of hole: SeamSignature.Hole) -> String {
 		// A fill's hole is a place of a seam whose builders are shaped, so it has its case nested by type (`enumPlace`),
 		// which every place of its type's property shares: the site's path tells the places apart.
-		"\(fillCaseKey(of: hole)) \(hole.sitePath.map(\.asSource).joined(separator: " "))"
+		// The hole spells it once (`SeamSignature.Hole.fillKey`).
+		hole.fillKey
 	}
 
 	/// What identifies the case a fill fills: one fill of a call generates the code of every place of a case nested by type.
 	static func fillCaseKey(of hole: SeamSignature.Hole) -> String {
-		"\(hole.scopeSeamType.asSource) \(hole.enumPlace.map { $0.enumType(qualifiedBy: nil).asSource } ?? hole.scopeTypeName) \(hole.enumPlace?.caseName ?? "")"
+		// The hole spells it once (`SeamSignature.Hole.fillCaseKey`).
+		hole.fillCaseKey
 	}
 
 	// MARK: CustomStringConvertible
@@ -7017,13 +7025,14 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		}
 	}
 
-	/// The labels two or more of this scope's children declare, each as another property. Only a mock root has any: it
+	/// The labels two of `properties` share with other types or forms, read from a list of a scope's children's
+	/// properties, so that a mock root's world answers it with no generator. Only a mock root's children have any: it
 	/// promotes every form its tree receives of a label (`user: User` and `user: Draft`), and names each apart
 	/// (`user_User`, `user_Draft`), so no declaration of the label is in scope there.
-	nonisolated var labelsChildrenShare: Set<String> {
+	nonisolated static func labelsShared(among properties: [Property]) -> Set<String> {
 		var propertyByLabel = [String: Property]()
 		var sharedLabels = Set<String>()
-		for property in propertiesToGenerate.compactMap(\.property) {
+		for property in properties {
 			if let other = propertyByLabel.updateValue(property, forKey: property.label), other != property {
 				sharedLabels.insert(property.label)
 			}
@@ -7661,7 +7670,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		      cycleParameters.isEmpty,
 		      inlinePlaceBuilder == nil,
 		      builderCallArguments.contains(where: { $0.builtCall != nil }),
-		      builderCallArguments.allSatisfy({ $0.builtCall != nil || $0.passedUpStruct != nil }),
+		      builderCallArguments.allSatisfy({ $0.builtCall != nil || $0.passedUpStruct != nil || $0.passesNilLevels }),
 		      let argumentReads = try initializerArgumentReads(of: instantiable, unavailableProperties: unavailableProperties)
 		else { return }
 		var closureArguments = [ClosureArgumentEntry]()
@@ -7682,6 +7691,10 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				closureArguments.append(ClosureArgumentEntry(label: builderCallArgument.label, value: .built(BuiltClosureID(builtClosures.count))))
 				builtClosures.append(builtClosure)
 				spelledArguments.append("\(builderCallArgument.label): \(builtClosure.spelled(dispatcherName: builtCall.dispatcherName, structNames: builtCall.carriedStructs.map(\.name)))")
+			} else {
+				// The levels of a builder whose places are only if available, built from one that returns `nil`.
+				closureArguments.append(ClosureArgumentEntry(label: builderCallArgument.label, value: .passingNil(builder.enumKey)))
+				spelledArguments.append("\(builderCallArgument.label): \(LevelsWithoutScope.passingNil(toLevelOf: builder.enumKey, scopeEnums: seamCall.calledBuilders.scopeEnums).value)")
 			}
 		}
 		// Observing a call counts none of the generator's work (`GenerationWork`): a test that counts it, such as
@@ -7763,7 +7776,8 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		// dispatchers read what no record of it lists (`SeamCallBody.readsWhatNoRecordLists`).
 		guard !seamCallBody.readsWhatNoRecordLists else { return nil }
 		var fillsAPlace = false
-		for builderCallArgument in builderCallArguments {
+		// The levels of a builder whose places only if available nothing fulfills fill no place: the record spells them.
+		for builderCallArgument in builderCallArguments where !builderCallArgument.passesNilLevels {
 			guard let passedUpStruct = builderCallArgument.passedUpStruct else {
 				guard !builderCallArgument.passesPlacesUp, builderCallArgument.enclosingFill == nil, builderCallArgument.builderStruct == nil else { return nil }
 				fillsAPlace = true
@@ -7848,16 +7862,22 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		// member of the struct it passes up. A call that fills a place keeps its text, whose dispatchers the record does not
 		// hold, and so does a call whose text keeps functions in place (`keptFunctionNames`): the level functions a builder
 		// argument's closure declares, which no closure argument of the record spells.
-		if let inPlaceStatements, !fillsAPlace, rootFunctionNames.isEmpty, keptFunctionNames.isEmpty, reboundProperties.isEmpty, let declaredFunctionName {
+		// The levels a builder argument built from one that returns `nil` declares are spelled by the record's argument, as the
+		// tree spells them (`LevelsWithoutScope.passingNil`), so they keep no call's text.
+		if let inPlaceStatements, !fillsAPlace, rootFunctionNames.isEmpty, seamCallBody.keptFunctionNames.isEmpty, reboundProperties.isEmpty, let declaredFunctionName {
 			var arguments = argumentReads
 			var argumentValues = [Int: ValuePath]()
 			var closureArguments = [ClosureArgumentEntry]()
-			// Every builder argument passes a struct up (the guard above and `fillsAPlace`), in the order the seam's builders
-			// are taken.
-			let passedUpStructs = zip(seamCall.calledBuilders.builders, builderCallArguments).compactMap { builder, builderCallArgument in
-				builderCallArgument.passedUpStruct.map { (builder: builder, label: builderCallArgument.label, passedUpStruct: $0) }
-			}
-			for (builder, label, passedUpStruct) in passedUpStructs {
+			// Every builder argument passes a struct up or hands the levels built from a builder that returns `nil` (the guard
+			// above and `fillsAPlace`), in the order the seam's builders are taken.
+			for (builder, builderCallArgument) in zip(seamCall.calledBuilders.builders, builderCallArguments) {
+				let label = builderCallArgument.label
+				guard let passedUpStruct = builderCallArgument.passedUpStruct else {
+					argumentValues[arguments.count] = .spliced([.text(builderCallArgument.value)])
+					arguments.append(PlaceRead(argumentLabel: label, label: label, property: Property(label: label, typeDescription: .void(.tuple)), source: .spelledArgument(label), staysOutsideSendableFunctions: true))
+					closureArguments.append(ClosureArgumentEntry(label: label, value: .passingNil(builder.enumKey)))
+					continue
+				}
 				let structRead = PlaceRead(
 					argumentLabel: label,
 					label: passedUpStruct.name,
@@ -12507,8 +12527,13 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	/// also receives (`publicMockWrapperParameters(…)`): the tree reads each as the wrapper's instance, which
 	/// `DependencyTreeGenerator.createMockRootScopeGenerator` builds the tree again to read.
 	func instancesReadThroughPublicMockWrapperParameters(of instantiable: Instantiable, mockDefaults: [TypeDescription: FlatParameterMockDefault]) async -> Set<Property> {
-		let parameters = mockRootParameters(instantiable: instantiable, mockDefaults: mockDefaults)
-		return Set(parameters.publicMockWrapperParameterByInstance.keys.filter { instance in
+		Self.instancesReadThroughPublicMockWrapperParameters(of: mockRootParameters(instantiable: instantiable, mockDefaults: mockDefaults), receivedProperties: receivedProperties)
+	}
+
+	/// The values of `parameters`, a public mock's, taken as a wrapper (`publicMockWrapperParameters(…)`) that its tree,
+	/// which receives `receivedProperties`, also receives by value, and so reads as the wrapper's instance.
+	static func instancesReadThroughPublicMockWrapperParameters(of parameters: MockRootParameters, receivedProperties: Set<Property>) -> Set<Property> {
+		Set(parameters.publicMockWrapperParameterByInstance.keys.filter { instance in
 			receivedProperties.contains(instance) || receivedProperties.contains(instance.asOptionalProperty)
 		})
 	}

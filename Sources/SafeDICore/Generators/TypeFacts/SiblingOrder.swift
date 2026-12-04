@@ -48,34 +48,37 @@ struct TypeFactsPropertyFacts: Sendable {
 		labels.count
 	}
 
-	/// The facts extended by those of the properties after the last they describe, made of each property's columns.
+	/// The facts extended by those of the properties after the last they describe, made of each property's columns, with
+	/// each property's forms read and provided as runs of `formsRead` and `formsProvided` of the counts given.
 	mutating func append(
 		labels: [Int32],
 		unwrapped: [Int32],
 		isOptional: [Bool],
 		instances: [Int32],
 		isBuilder: [Bool],
-		formsRead: [[Int32]],
-		formsProvided: [[Int32]],
+		formsRead: [Int32],
+		formsReadCounts: [Int32],
+		formsProvided: [Int32],
+		formsProvidedCounts: [Int32],
 	) {
 		self.labels.append(contentsOf: labels[...])
 		self.unwrapped.append(contentsOf: unwrapped[...])
 		self.isOptional.append(contentsOf: isOptional[...])
 		self.instances.append(contentsOf: instances[...])
 		self.isBuilder.append(contentsOf: isBuilder[...])
-		func appendRuns(_ runs: [[Int32]], to column: inout TypeFactsSharedValues<Int32>, starts: inout TypeFactsSharedValues<Int32>) {
+		func appendRuns(_ forms: [Int32], counts: [Int32], to column: inout TypeFactsSharedValues<Int32>, starts: inout TypeFactsSharedValues<Int32>) {
 			var runStarts = [Int32]()
-			runStarts.reserveCapacity(runs.count)
+			runStarts.reserveCapacity(counts.count)
 			var start = Int32(column.count)
-			for run in runs {
+			for count in counts {
 				runStarts.append(start)
-				start += Int32(run.count)
+				start += count
 			}
 			starts.append(contentsOf: runStarts[...])
-			column.append(contentsOf: runs.joined().map(\.self)[...])
+			column.append(contentsOf: forms[...])
 		}
-		appendRuns(formsRead, to: &self.formsRead, starts: &formsReadStarts)
-		appendRuns(formsProvided, to: &self.formsProvided, starts: &formsProvidedStarts)
+		appendRuns(formsRead, counts: formsReadCounts, to: &self.formsRead, starts: &formsReadStarts)
+		appendRuns(formsProvided, counts: formsProvidedCounts, to: &self.formsProvided, starts: &formsProvidedStarts)
 	}
 
 	func formsRead(by property: Int32) -> Slice<TypeFactsSharedValues<Int32>> {
@@ -335,13 +338,25 @@ enum SiblingOrder {
 				graph.dependencies[index].insert(sibling.index)
 			}
 		}
+		// The siblings each property a receive only if available reads names, by the sibling's unwrapped property and by the
+		// instance it wraps, each list in the siblings' order: a child looks up the few its row reads rather than testing every
+		// sibling, which made the order quadratic in a scope's children.
+		var siblingPositionsByReadProperty = [Int32: [Int]]()
+		for (position, sibling) in graph.siblings.enumerated() {
+			siblingPositionsByReadProperty[facts.unwrapped[Int(sibling.property)], default: []].append(position)
+			if sibling.instance >= 0, sibling.instance != facts.unwrapped[Int(sibling.property)] {
+				siblingPositionsByReadProperty[sibling.instance, default: []].append(position)
+			}
+		}
 		for considersAliases in [true, false] {
 			for (index, child) in children.enumerated() where (child.onlyIfAvailableAliasFulfilling >= 0) == considersAliases {
 				let node = Int(child.node)
-				for sibling in graph.siblings
-					where receives.onlyIfAvailableUnwrapped.contains(facts.unwrapped[Int(sibling.property)], inRow: node)
-					|| (sibling.instance >= 0 && receives.onlyIfAvailableUnwrapped.contains(sibling.instance, inRow: node))
-				{
+				var positions = Set<Int>()
+				for property in receives.onlyIfAvailableUnwrapped.columns(inRow: node) {
+					positions.formUnion(siblingPositionsByReadProperty[property, default: []])
+				}
+				GenerationWork.record(1 + positions.count, by: .orderingSiblings)
+				for sibling in positions.sorted().map({ graph.siblings[$0] }) {
 					if reaches(index, from: sibling.index, graph.dependencies) {
 						graph.receivesLeftNil.append((receiver: index, sibling: sibling.index))
 					} else {
