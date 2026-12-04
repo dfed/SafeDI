@@ -285,10 +285,18 @@ protocol NodeRecordParentFacts {
 	/// ahead of its walk (`NodeRecordWholeWorldFacts.answerOverridesLocalParentChains()`); empty for any world that was
 	/// not, which walks each question's chain itself.
 	var overridesLocalParentChainAnswers: [Bool] { get }
+	/// Whether each declaration lies beneath a node built in a `@Sendable` function that is handed its configuration
+	/// (`NodeRecords.isBeneathSendableNodeHandedItsConfiguration(_:in:)`), folded with `overridesLocalParentChainAnswers`;
+	/// empty for any world that was not, which walks each question's chain itself.
+	var sendableHandedConfigurationParentChainAnswers: [Bool] { get }
 }
 
 extension NodeRecordParentFacts {
 	var overridesLocalParentChainAnswers: [Bool] {
+		[]
+	}
+
+	var sendableHandedConfigurationParentChainAnswers: [Bool] {
 		[]
 	}
 }
@@ -382,8 +390,9 @@ protocol NodeRecordWholeWorldFacts: NodeRecordRootBody, NodeRecordCallSources, N
 	/// The records of `call`, a call of another module's public mock at a mock root's level that fills places of the mock it
 	/// calls (`PublicMockFilledCallRecords`), or why node records leave the call to the walk.
 	func publicMockFilledCallRecords(of call: DeclarationID) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal>
-	/// Folds `overridesLocalParentChainAnswers` and `publicMockSendableExtractionStarts` for every declaration, once, so
-	/// that a mock root's walk, which asks them of each node, never walks a chain of parents again for each node beneath it.
+	/// Folds `overridesLocalParentChainAnswers`, `sendableHandedConfigurationParentChainAnswers` and
+	/// `publicMockSendableExtractionStarts` for every declaration, once, so that a mock root's walk, which asks them of
+	/// each node, never walks a chain of parents again for each node beneath it.
 	mutating func answerOverridesLocalParentChains()
 }
 
@@ -535,6 +544,7 @@ extension TypeFactsGraph: NodeRecordSources, NodeRecordWholeWorldFacts, NodeReco
 
 	mutating func answerOverridesLocalParentChains() {
 		overridesLocalParentChainAnswers = NodeRecords.overridesLocalParentChainAnswers(in: self)
+		sendableHandedConfigurationParentChainAnswers = NodeRecords.sendableHandedConfigurationParentChainAnswers(in: self)
 		publicMockSendableExtractionStarts = NodeRecords.publicMockSendableExtractionStarts(in: self)
 	}
 
@@ -739,7 +749,7 @@ struct NodeRecords: Sendable {
 			instanceProperties: Set<Property>,
 			receivedFunction: (name: String, arguments: [PlaceRead])?,
 			path: (sitePath: [Property], instancePropertiesAbove: Set<Property>)? = nil,
-		) throws -> (place: GeneratedCode, record: PlaceRecord?, escaping: Set<TypeDescription>, loopOverridesBinding: GeneratedCode?) {
+		) throws -> (place: GeneratedCode, record: PlaceRecord?, escaping: Set<TypeDescription>, loopOverridesBinding: BuiltPlaceRecord?) {
 			// A hole's place is its site's code, written as text, and the payloads bound before it: places, not one record.
 			guard kinds[Int(declaration)] != .seamHole else {
 				let holePlace = if let path, let seamHoles {
@@ -792,7 +802,7 @@ struct NodeRecords: Sendable {
 				)
 			}
 			// The record reads its configuration of the overrides the body that places it hands its children, which each
-			// body resolves (`mockPlace(_:record:of:builtBy:in:slots:)`); its place stands for it in its first parent's body.
+			// body resolves (`mockPlace(_:record:of:builtBy:in:slots:hasConfigurationByDeclaration:)`); its place stands for it in its first parent's body.
 			let firstParentsOverrides = world.isMockWorld ? Self.mockOverridesOfChildren(of: world.parents(of: declaration).first?.parent ?? world.rootDeclaration, in: world, slots: enteredSlots) : nil
 			let placedRecord: PlaceRecord = if let firstParentsOverrides, case let .built(built) = record {
 				.built(built.resolvingHandedToChildrenByPlacingBody(to: firstParentsOverrides))
@@ -825,10 +835,11 @@ struct NodeRecords: Sendable {
 			// A public mock's binds a local of each member its function reads (`publicMockSendableBindingPlaces(of:record:in:)`),
 			// and is on no loop of builders (`publicMockRootRefusal(in:)`).
 			let publicMockBindings = Self.publicMockSendableBindingPlaces(of: declaration, record: record, in: world)
-			let binding = publicMockBindings == nil ? Self.mockOverridesBindingPlace(of: declaration, record: record, in: world, slots: enteredSlots, hasConfigurationByDeclaration: hasConfigurationByDeclaration).map(bindingPlace) : nil
+			let unresolvedBinding = publicMockBindings == nil ? Self.mockOverridesBindingPlace(of: declaration, record: record, in: world, slots: enteredSlots, hasConfigurationByDeclaration: hasConfigurationByDeclaration) : nil
+			let binding = unresolvedBinding.map(bindingPlace)
 			// A member of a loop of builders calls the functions of the others, which capture their locals, so its level
-			// binds every member's local before the first member (`mockLoopOverridesBindings`).
-			let loopOverridesBinding = Self.isMockLoopMember(declaration, in: world) ? binding : nil
+			// binds every member's local before the first member, of the overrides of each body that holds the level.
+			let loopOverridesBinding = Self.isMockLoopMember(declaration, in: world) ? unresolvedBinding : nil
 			let boundPlace: GeneratedCode = if let publicMockBindings {
 				.sequence(publicMockBindings.map(bindingPlace) + [place])
 			} else if let binding, loopOverridesBinding == nil {
@@ -1190,7 +1201,7 @@ struct NodeRecords: Sendable {
 		var records = [PlaceRecord?](repeating: nil, count: world.variantCount)
 		var typesDeclaredEscaping = [Set<TypeDescription>](repeating: [], count: world.variantCount)
 		var closedOnFromSendableFunction = [Set<VariantID>](repeating: [], count: world.variantCount)
-		var loopOverridesBindings = [GeneratedCode?](repeating: nil, count: world.variantCount)
+		var loopOverridesBindings = [BuiltPlaceRecord?](repeating: nil, count: world.variantCount)
 		// The parameters of the function of each variant a call beneath it closes a cycle on, and what each call of it passes
 		// them, made once per variant (`NodeRecords+CycleParameters.swift`).
 		var cycleParametersByVariant = [[TypeFactsParameter]?](repeating: nil, count: world.variantCount)
@@ -1602,7 +1613,7 @@ struct NodeRecords: Sendable {
 						enteredSlots: enteredSlots,
 					)
 					// A body that takes no places binds the configuration the call hands a `@Sendable` function to a local before
-					// it, as before a place of the node (`mockPlace(_:record:of:builtBy:in:slots:)`).
+					// it, as before a place of the node (`mockPlace(_:record:of:builtBy:in:slots:hasConfigurationByDeclaration:)`).
 					if let enteredSlots, let label = world.property(of: world.declaration(of: callee))?.label, let binding = Self.mockEnteredConfigurationBinding(of: world.declaration(of: callee), labeled: label, handedBy: world.declaration(of: variant), in: world, slots: enteredSlots) {
 						children.append(.indented(.place(PlacePlan(code: .empty, record: .built(binding))), by: indentation))
 					}
@@ -1637,7 +1648,10 @@ struct NodeRecords: Sendable {
 				case let .place(callee):
 					if let binding = loopOverridesBindings[Int(callee)] {
 						loopBindingsIndex = loopBindingsIndex ?? children.count
-						loopBindings.append(.indented(binding, by: indentation))
+						// Each body that holds a member binds its local of the overrides that body hands its children, as the
+						// member's place reads them (`mockPlace(_:record:of:builtBy:in:slots:hasConfigurationByDeclaration:)`).
+						let resolvedBinding = world.isMockWorld ? binding.resolvingHandedToChildrenByPlacingBody(to: Self.mockOverridesOfChildren(of: world.declaration(of: variant), in: world, slots: enteredSlots)) : binding
+						loopBindings.append(.indented(.place(PlacePlan(code: .empty, record: .built(resolvedBinding))), by: indentation))
 					}
 					var placeOnPath = placesOnPath[callee] ?? places[Int(callee)]
 					var record = records[Int(callee)]
@@ -1657,7 +1671,7 @@ struct NodeRecords: Sendable {
 						placeOnPath = Self.passingNil(toLabels: labelsPassedNil, in: placeOnPath)
 						record = Self.passingNil(toLabels: labelsPassedNil, in: record)
 					}
-					let place = enteredSlots != nil || world.isMockWorld ? Self.mockPlace(placeOnPath, record: record, of: world.declaration(of: callee), builtBy: world.declaration(of: variant), in: world, slots: enteredSlots) : placeOnPath
+					let place = enteredSlots != nil || world.isMockWorld ? Self.mockPlace(placeOnPath, record: record, of: world.declaration(of: callee), builtBy: world.declaration(of: variant), in: world, slots: enteredSlots, hasConfigurationByDeclaration: hasConfigurationByDeclaration) : placeOnPath
 					children.append(.indented(place, by: indentation))
 					childPlaces.append((world.declaration(of: callee), place))
 					escaping.formUnion(typesDeclaredEscaping[Int(callee)])
@@ -1698,7 +1712,7 @@ struct NodeRecords: Sendable {
 		let holesOnSeveralPaths = Self.holesPlacedOnSeveralPaths(entries: entries, postOrder: postOrder, kinds: kinds, seamCallsPlacedPerPath: seamCallRoutes.callsPlacedPerPath, in: world)
 		let isPlacedPerPath = Self.variantsPlacedPerPath(holesOnSeveralPaths: holesOnSeveralPaths, entries: entries, postOrder: postOrder, in: world)
 		// The place of `variant` from its body, in its function where it has one, or on the path given, where it is placed per path.
-		func place(of variant: VariantID, body: (children: [GeneratedCode], childPlaces: [(declaration: DeclarationID, place: GeneratedCode)], escaping: Set<TypeDescription>, closedOnFromSendableFunction: Set<VariantID>, closedOn: Set<VariantID>), path: (sitePath: [Property], instancePropertiesAbove: Set<Property>)? = nil) throws -> (place: GeneratedCode, record: PlaceRecord?, escaping: Set<TypeDescription>, loopOverridesBinding: GeneratedCode?) {
+		func place(of variant: VariantID, body: (children: [GeneratedCode], childPlaces: [(declaration: DeclarationID, place: GeneratedCode)], escaping: Set<TypeDescription>, closedOnFromSendableFunction: Set<VariantID>, closedOn: Set<VariantID>), path: (sitePath: [Property], instancePropertiesAbove: Set<Property>)? = nil) throws -> (place: GeneratedCode, record: PlaceRecord?, escaping: Set<TypeDescription>, loopOverridesBinding: BuiltPlaceRecord?) {
 			let declaration = world.declaration(of: variant)
 			let entryParameters = try entryParameters(of: variant)
 			// A place's function is `@Sendable` where its wrapper is, or where a call beneath it that closes a cycle on it
