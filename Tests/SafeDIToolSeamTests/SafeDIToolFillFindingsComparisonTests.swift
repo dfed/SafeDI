@@ -335,35 +335,130 @@ struct SafeDIToolFillFindingsComparisonTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_declinesHidingsOfCall_whenItsFillClosesCycleOnSomePathsOnlyAndBuildsSeamAgain() async {
-		// `Live` builds `T` and `C`, each of which builds the other, so `C`'s `tBuilder` closes a cycle beneath `Live`'s
-		// `tBuilder` and not beneath its `cBuilder`; `C` builds `Home` again, passing the fill of `api` on. The world holds
-		// one `T` and one `C`, so which of their steps close follows the path: it declines the call, and the tree's walk
-		// answers what the call hides.
+	mutating func generate_answersHidingsOfCall_whenItsFillClosesOneSimpleCycleOnSomePathsOnlyAndBuildsSeamAgain() async {
+		// `Live` builds `M1` and `M2`, each of which builds the other, so `M2`'s `m1Builder` closes a cycle beneath `Live`'s
+		// `entry1Builder` and not beneath its `entry2Builder`; `M2` builds `Home` again, passing the fill of `api` on. The world
+		// holds one `M1` and one `M2`, one simple cycle, so the step that closes is the one back to where each path entered
+		// it: the world answers what the call hides as the tree's walk does.
+		let comparisons = await fillFindingsComparisons(
+			homeAttribute: "@Instantiable(generateDependencyTree: true)",
+			rootAttribute: "@Instantiable(isRoot: true)",
+			live: Self.liveBuildingCycle(ofLength: 2, enteredAt: [1, 2]),
+		)
+		let ofRoot = comparisons.filter { $0.root == "Root" }
+		#expect(!ofRoot.isEmpty)
+		#expect(!ofRoot.flatMap(\.factsReentryHidings).contains { $0.hasSuffix(FillFindingsOracle.declinedReentryHidingsSuffix) })
+		#expect(ofRoot.flatMap(\.factsReentryHidings) == ofRoot.flatMap(\.treeReentryHidings))
+		// The tree's block of the call, whose lines name the fixtures' paths, hides from the fill of `api` the labels
+		// declared on the paths to the call that builds `Home` again.
+		let pathLabels = ofRoot.flatMap(\.factsReentryHidings).map { block in
+			block.split(separator: "\n").compactMap { line in line.range(of: " path ").map { String(line[$0.upperBound...].prefix { $0 != ":" }) } }
+		}
+		#expect(pathLabels == [["entry1Builder", "entry2Builder", "homeBuilder", "m1Builder", "m2Builder"], ["entry1Builder", "entry2Builder", "homeBuilder", "m1Builder", "m2Builder"]])
+		#expect(ofRoot.flatMap { FillFindingsOracle.issues(of: $0) } == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_answersHidingsOfCall_whenCallInsideFillsCycleIsReachedBeforeStepThatCloses() async {
+		// `Live` enters the cycle `M1` → `M2` → `M3` → `M1` at `M2`, and `M3` builds `Home` again before its `m1Builder` leads
+		// round to `M1`, whose `m2Builder` closes the cycle: the tree reaches the call along `M2` and `M3` alone, so `M1`'s
+		// `m2Builder` hides nothing from the fill. A fold that took the step that closes would hide it.
+		let comparisons = await fillFindingsComparisons(
+			homeAttribute: "@Instantiable(generateDependencyTree: true)",
+			rootAttribute: "@Instantiable(isRoot: true)",
+			live: Self.liveBuildingCycle(ofLength: 3, enteredAt: [2]),
+		)
+		let ofRoot = comparisons.filter { $0.root == "Root" }
+		#expect(!ofRoot.isEmpty)
+		#expect(ofRoot.compactMap(\.declined) == [])
+		let pathLabels = ofRoot.flatMap(\.factsReentryHidings).map { block in
+			block.split(separator: "\n").compactMap { line in line.range(of: " path ").map { String(line[$0.upperBound...].prefix { $0 != ":" }) } }
+		}
+		#expect(pathLabels == [["entry2Builder", "homeBuilder", "m1Builder", "m3Builder"], ["entry2Builder", "homeBuilder", "m1Builder", "m3Builder"]])
+		#expect(ofRoot.flatMap { FillFindingsOracle.issues(of: $0) } == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_declinesHidingsOfCall_whenFunctionItsFillsCycleClosesOnTakesCycleParameter() async {
+		// `M1` receives `cache`, which `M2`, between `M1` and the step that closes the cycle on it, instantiates: `M1`'s
+		// function takes `cache` as a parameter, a declaration of the path the world does not hold, so the world declines
+		// the call though its cycle is simple.
 		let comparisons = await fillFindingsComparisons(
 			homeAttribute: "@Instantiable(generateDependencyTree: true)",
 			rootAttribute: "@Instantiable(isRoot: true)",
 			live: """
 			@Instantiable(fulfillingAdditionalTypes: [(any Api).self])
 			public final class Live: Instantiable, Api {
-			    public init(cache: Cache, tBuilder: Instantiator<T>, cBuilder: Instantiator<C>) {
+			    public init(cache: Cache, entryBuilder: Instantiator<M1>) {
+			        self.cache = cache
+			        self.entryBuilder = entryBuilder
+			    }
+
+			    @Received let cache: Cache
+			    @Instantiated let entryBuilder: Instantiator<M1>
+			}
+
+			@Instantiable
+			public final class M1: Instantiable {
+			    public init(cache: Cache, m2Builder: Instantiator<M2>) {
+			        self.cache = cache
+			        self.m2Builder = m2Builder
+			    }
+
+			    @Received let cache: Cache
+			    @Instantiated let m2Builder: Instantiator<M2>
+			}
+
+			@Instantiable
+			public final class M2: Instantiable {
+			    public init(cache: Cache, m1Builder: Instantiator<M1>, homeBuilder: Instantiator<Home>) {
+			        self.cache = cache
+			        self.m1Builder = m1Builder
+			        self.homeBuilder = homeBuilder
+			    }
+
+			    @Instantiated let cache: Cache
+			    @Instantiated let m1Builder: Instantiator<M1>
+			    @Instantiated let homeBuilder: Instantiator<Home>
+			}
+			""",
+		)
+		let ofRoot = comparisons.filter { $0.root == "Root" }
+		#expect(ofRoot.flatMap(\.factsReentryHidings) == ["call home: Home of Home\n  closes a cycle", "call home: Home of Home\n  closes a cycle"])
+		#expect(ofRoot.flatMap { FillFindingsOracle.issues(of: $0) } == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_declinesHidingsOfCall_whenItsFillHoldsTwoCyclesSharingMemberAndBuildsSeamAgain() async {
+		// `T` builds `C` and `D`, each of which builds `T` again, and `C` builds `Home` again: two cycles share `T`, so which
+		// step closes beneath `T` follows the path, and the world declines the call.
+		let comparisons = await fillFindingsComparisons(
+			homeAttribute: "@Instantiable(generateDependencyTree: true)",
+			rootAttribute: "@Instantiable(isRoot: true)",
+			live: """
+			@Instantiable(fulfillingAdditionalTypes: [(any Api).self])
+			public final class Live: Instantiable, Api {
+			    public init(cache: Cache, tBuilder: Instantiator<T>) {
 			        self.cache = cache
 			        self.tBuilder = tBuilder
-			        self.cBuilder = cBuilder
 			    }
 
 			    @Received let cache: Cache
 			    @Instantiated let tBuilder: Instantiator<T>
-			    @Instantiated let cBuilder: Instantiator<C>
 			}
 
 			@Instantiable
 			public final class T: Instantiable {
-			    public init(cBuilder: Instantiator<C>) {
+			    public init(cBuilder: Instantiator<C>, dBuilder: Instantiator<D>) {
 			        self.cBuilder = cBuilder
+			        self.dBuilder = dBuilder
 			    }
 
 			    @Instantiated let cBuilder: Instantiator<C>
+			    @Instantiated let dBuilder: Instantiator<D>
 			}
 
 			@Instantiable
@@ -376,17 +471,75 @@ struct SafeDIToolFillFindingsComparisonTests: ~Copyable {
 			    @Instantiated let tBuilder: Instantiator<T>
 			    @Instantiated let homeBuilder: Instantiator<Home>
 			}
+
+			@Instantiable
+			public final class D: Instantiable {
+			    public init(tBuilder: Instantiator<T>) {
+			        self.tBuilder = tBuilder
+			    }
+
+			    @Instantiated let tBuilder: Instantiator<T>
+			}
 			""",
 		)
 		let ofRoot = comparisons.filter { $0.root == "Root" }
 		#expect(ofRoot.flatMap(\.factsReentryHidings) == ["call home: Home of Home\n  closes a cycle", "call home: Home of Home\n  closes a cycle"])
-		// The tree's block of the call, whose lines name the fixtures' paths, hides from the fill of `api` the labels
-		// declared on the paths to `C`'s call.
-		let pathLabels = ofRoot.flatMap(\.treeReentryHidings).map { block in
-			block.split(separator: "\n").compactMap { line in line.range(of: " path ").map { String(line[$0.upperBound...].prefix { $0 != ":" }) } }
-		}
-		#expect(pathLabels == [["cBuilder", "homeBuilder", "tBuilder"], ["cBuilder", "homeBuilder", "tBuilder"]])
 		#expect(ofRoot.flatMap { FillFindingsOracle.issues(of: $0) } == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_foldsFillsCycleInWorkThatGrowsWithItsLength_whenCycleInsideFillGrows() async {
+		// `Live` enters a cycle of `M1` … `Mn`, the last of which builds `Home` again: the fold keys each member by where its
+		// path entered the cycle, once here, so its work grows by the same count with each four members, which a count per
+		// path round the cycle, or per entry and member, would not. A world that holds a cycle keeps its tree in a build
+		// (`NodeRecordRefusal.cycle`), so only the comparison runs the fold, and its work is the comparison's.
+		var workByLength = [Int]()
+		for length in [4, 8, 12] {
+			let comparisons = await fillFindingsComparisons(
+				homeAttribute: "@Instantiable(generateDependencyTree: true)",
+				rootAttribute: "@Instantiable(isRoot: true)",
+				live: Self.liveBuildingCycle(ofLength: length, enteredAt: [1]),
+			)
+			let ofRoot = comparisons.filter { $0.root == "Root" }
+			#expect(ofRoot.compactMap(\.declined) == [])
+			#expect(ofRoot.flatMap { FillFindingsOracle.issues(of: $0) } == [])
+			workByLength.append(ofRoot.first?.factsWork ?? 0)
+		}
+		#expect(workByLength[1] > workByLength[0])
+		#expect(workByLength[2] - workByLength[1] == workByLength[1] - workByLength[0])
+	}
+
+	/// `Live`, which fills `api`, builds the members of a cycle `M1` … `M<length>`, each building the next and the last the
+	/// first, at the positions `enteredAt`, as `entry<position>Builder`; the last member builds `Home` again.
+	private static func liveBuildingCycle(ofLength length: Int, enteredAt entries: [Int]) -> String {
+		var declarations = """
+		@Instantiable(fulfillingAdditionalTypes: [(any Api).self])
+		public final class Live: Instantiable, Api {
+		    public init(cache: Cache\(entries.map { ", entry\($0)Builder: Instantiator<M\($0)>" }.joined())) {
+		        self.cache = cache
+		\(entries.map { "        self.entry\($0)Builder = entry\($0)Builder\n" }.joined())    }
+
+		    @Received let cache: Cache
+		\(entries.map { "    @Instantiated let entry\($0)Builder: Instantiator<M\($0)>\n" }.joined())}
+		"""
+		for member in 1...length {
+			let next = member == length ? 1 : member + 1
+			let buildsHome = member == length
+			declarations += """
+
+
+			@Instantiable
+			public final class M\(member): Instantiable {
+			    public init(m\(next)Builder: Instantiator<M\(next)>\(buildsHome ? ", homeBuilder: Instantiator<Home>" : "")) {
+			        self.m\(next)Builder = m\(next)Builder
+			\(buildsHome ? "        self.homeBuilder = homeBuilder\n" : "")    }
+
+			    @Instantiated let m\(next)Builder: Instantiator<M\(next)>
+			\(buildsHome ? "    @Instantiated let homeBuilder: Instantiator<Home>\n" : "")}
+			"""
+		}
+		return declarations
 	}
 
 	@Test

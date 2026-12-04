@@ -119,8 +119,11 @@ extension TypeFactsGraph {
 	/// The world folds that walk without following paths. Its states are a declaration with the fills enclosing it; a
 	/// state is visited once per own fill, and once per declaration a label's first declaration on the paths to it can
 	/// be, so the work grows with the steps between states times the declarations of each label, never with the paths.
-	/// A fill whose tree closes a cycle (`closesCycle(reaching:)`) and can re-enter is `closesCycle`, so no step the fold
-	/// takes closes on any path. A depth-first walk that visits each state once meets the states,
+	/// A step closes a cycle only inside a strongly connected set of states (`cycles(reaching:)`). Where every such set is
+	/// one simple cycle, the path from where a walk enters it to each of its states is the one way round, so the step that
+	/// closes is the one back to that entry: the fold keys each state of the set by its entry too and takes no such step.
+	/// A fill whose tree holds any other cycle and can re-enter is `closesCycle`, since there which step closes follows the
+	/// path; so is one whose cycle's function takes a cycle parameter, a declaration of the path the world does not hold. A depth-first walk that visits each state once meets the states,
 	/// and the first declarations of a label with them, in the order the tree's walk first meets them, so each list keeps
 	/// that order.
 	func fillReentryHidings(ofFillsOf call: DeclarationID, enclosingKeys: Set<String>, pathLabels: Set<String>? = nil, work: inout Int) -> ReentryHidingsFold {
@@ -251,38 +254,89 @@ extension TypeFactsGraph {
 				return steps
 			}
 		}
-		/// Whether some step between `reached`, the states reached from a fill's root every step taken, closes a cycle on
-		/// some path. A property's step stays in its fill, and the world keys a declaration by the type that declares it, so a
-		/// cycle of property steps is a type that builds itself again inside one fill, which the tree closes on every path
-		/// that reaches it; and a step that closes leads to a state of its identity, which builds the type of a state on the
-		/// path and so leads back to that state's steps. So a step closes exactly where the property steps hold a cycle.
-		func closesCycle(reaching reached: [Int]) -> Bool {
-			// Each state's place in a depth-first walk of the property steps: unvisited, on the walk's path, or finished.
-			var isOnPath = [Int: Bool]()
-			for start in reached where isOnPath[start] == nil {
-				isOnPath[start] = true
-				var path = [(state: start, steps: steps(of: start).filter { !$0.entersFill }, next: 0)]
-				while let (state, propertySteps, next) = path.last {
+		/// The strongly connected sets of the property steps between `reached`, the states reached from a fill's root every
+		/// step taken, that hold a cycle, each state of one by the set's index, and whether each is one simple cycle whose
+		/// functions take no cycle parameter: each of its states takes one property step into it, and receives from above
+		/// no label another of its states declares. A property's step stays in its fill, and the world keys a declaration
+		/// by the type that declares it, so a cycle of property steps is a type that builds itself again inside one fill,
+		/// which the tree closes on every path that reaches it; and a step that closes leads to a state of its identity,
+		/// which builds the type of a state on the path and so leads back to that state's steps. So a step closes exactly
+		/// where the property steps hold a cycle. Tarjan's walk on an explicit stack, each state and step once.
+		func cycles(reaching reached: [Int]) -> (componentByState: [Int: Int], allSimple: Bool) {
+			var indexByState = [Int: Int]()
+			var lowLinkByState = [Int: Int]()
+			var componentStack = [Int]()
+			var isOnComponentStack = Set<Int>()
+			var componentByState = [Int: Int]()
+			var componentCount = 0
+			var allSimple = true
+			for start in reached where indexByState[start] == nil {
+				indexByState[start] = indexByState.count
+				lowLinkByState[start] = indexByState[start]
+				componentStack.append(start)
+				isOnComponentStack.insert(start)
+				var path = [(state: start, targets: steps(of: start).filter { !$0.entersFill }.map(\.target), next: 0)]
+				while let (state, targets, next) = path.last {
 					work += 1
-					if next < propertySteps.count {
+					if next < targets.count {
 						path[path.count - 1].next += 1
-						let target = propertySteps[next].target
-						switch isOnPath[target] {
-						case .some(true):
-							return true
-						case .some(false):
-							continue
-						case .none:
-							isOnPath[target] = true
-							path.append((target, steps(of: target).filter { !$0.entersFill }, 0))
+						let target = targets[next]
+						if let targetIndex = indexByState[target] {
+							if isOnComponentStack.contains(target), let lowLink = lowLinkByState[state], targetIndex < lowLink {
+								lowLinkByState[state] = targetIndex
+							}
+						} else {
+							indexByState[target] = indexByState.count
+							lowLinkByState[target] = indexByState[target]
+							componentStack.append(target)
+							isOnComponentStack.insert(target)
+							path.append((target, steps(of: target).filter { !$0.entersFill }.map(\.target), 0))
 						}
 					} else {
-						isOnPath[state] = false
 						path.removeLast()
+						if let parent = path.last, let lowLink = lowLinkByState[state], let parentLowLink = lowLinkByState[parent.state], lowLink < parentLowLink {
+							lowLinkByState[parent.state] = lowLink
+						}
+						guard lowLinkByState[state] == indexByState[state] else { continue }
+						var members = [Int]()
+						while let member = componentStack.popLast() {
+							isOnComponentStack.remove(member)
+							members.append(member)
+							guard member != state else { break }
+						}
+						let memberSet = Set(members)
+						// A set of one state holds a cycle only where the state builds itself again.
+						guard members.count > 1 || targets.contains(state) else { continue }
+						// How many of the cycle's states declare each label: a label a state between the function a cycle closes
+						// on and the step that closes declares, which the function's body receives from above, is a parameter of
+						// the function (`CycleParameter`), a declaration of the path the world does not hold.
+						var declaringCountByLabel = [String: Int]()
+						for member in members {
+							for label in graph.nodes[Int(stateKeys[member].declaration)].scope.declaredLabels {
+								declaringCountByLabel[label, default: 0] += 1
+							}
+						}
+						for member in members {
+							work += 1
+							componentByState[member] = componentCount
+							if steps(of: member).count(where: { !$0.entersFill && memberSet.contains($0.target) }) != 1 {
+								allSimple = false
+							}
+							let declaration = Int(stateKeys[member].declaration)
+							let ownLabels = graph.nodes[declaration].scope.declaredLabels
+							for property in receives.received.columns(inRow: declaration) {
+								work += 1
+								let label = propertyTable[Int(property)].label
+								if declaringCountByLabel[label, default: 0] > (ownLabels.contains(label) ? 1 : 0) {
+									allSimple = false
+								}
+							}
+						}
+						componentCount += 1
 					}
 				}
 			}
-			return false
+			return (componentByState, allSimple)
 		}
 		var hiddenByFillKey = [String: DependencyTreeGenerator.FillReentryHidings]()
 		let keysInsideCall = internedKeySet(of: enclosingKeys.union(callFills.map(\.key)))
@@ -309,10 +363,10 @@ extension TypeFactsGraph {
 				return reentryFillEdges(of: key.declaration).filter { keys.contains($0.key) && ownKeys.contains($0.key) }
 			}
 			// A fill whose tree, every step walked, re-enters none of the call's own fills hides nothing from it, whichever
-			// steps close; one that can re-enter and closes a cycle is the tree's to answer: the builder function a cycle
-			// closes on takes the labels declared between it and the step that closes as parameters on the paths beneath
-			// it (`CycleParameter`), and a step can close on some paths to it only, neither of which the world models.
-			if closesCycle(reaching: reached) {
+			// steps close; one that can re-enter and holds a cycle other than one simple cycle is the tree's to answer: there
+			// a step can close on some paths to it only, which the world does not model.
+			let (componentByState, allSimple) = cycles(reaching: reached)
+			if !allSimple {
 				for state in reached {
 					work += 1
 					guard reenteringEdges(of: state).isEmpty else { return .closesCycle }
@@ -357,18 +411,22 @@ extension TypeFactsGraph {
 					}
 				}
 			}
+			/// A state with the first declaration of the label on the path to it, the state before it, and, for a state of a
+			/// cycle, the state the path entered the cycle at, back to which the step closes.
 			struct Frame {
 				let state: Int
 				let firstDeclaration: Int?
 				let parent: Int?
+				let cycleEntry: Int?
 			}
 			struct Visit: Hashable {
 				let state: Int
 				let firstDeclaration: Int?
+				let cycleEntry: Int?
 			}
 			for label in labels.sorted() where pathLabels?.contains(label) ?? true {
 				var visitedWithFirst = Set<Visit>()
-				var frames = [Frame(state: root, firstDeclaration: nil, parent: nil)]
+				var frames = [Frame(state: root, firstDeclaration: nil, parent: nil, cycleEntry: componentByState[root] == nil ? nil : root)]
 				while let frame = frames.popLast() {
 					work += 1
 					if let firstDeclaration = frame.firstDeclaration, let parent = frame.parent, let property = property(of: stateKeys[frame.state].declaration) {
@@ -383,10 +441,22 @@ extension TypeFactsGraph {
 							}
 						}
 					}
-					guard visitedWithFirst.insert(Visit(state: frame.state, firstDeclaration: frame.firstDeclaration)).inserted else { continue }
+					guard visitedWithFirst.insert(Visit(state: frame.state, firstDeclaration: frame.firstDeclaration, cycleEntry: frame.cycleEntry)).inserted else { continue }
 					for step in steps(of: frame.state).reversed() {
+						let cycleEntry: Int?
+						if let component = componentByState[step.target] {
+							if !step.entersFill, componentByState[frame.state] == component, let entry = frame.cycleEntry {
+								// The step back to where the path entered the cycle closes it: the tree walks nothing beneath it.
+								guard step.target != entry else { continue }
+								cycleEntry = entry
+							} else {
+								cycleEntry = step.target
+							}
+						} else {
+							cycleEntry = nil
+						}
 						let firstDeclaration = frame.firstDeclaration ?? step.addedDeclarations.first { declarations[$0].property.label == label }
-						frames.append(Frame(state: step.target, firstDeclaration: firstDeclaration, parent: frame.state))
+						frames.append(Frame(state: step.target, firstDeclaration: firstDeclaration, parent: frame.state, cycleEntry: cycleEntry))
 					}
 				}
 			}
