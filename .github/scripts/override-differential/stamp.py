@@ -28,7 +28,13 @@ while i < len(text):
         # `@Instantiable public final class X: ...` on one line (gen2's graphs) is the type itself: its init is next.
         # Read as an attribute line alone, every gen2 graph went unstamped.
         state = 2 if re.search(r"\b(?:class|struct|actor) \w", line) else 1
-        if not declared: out.extend(decl if creation else [decl[0], decl[2]]); declared = True
+        if not declared:
+            # at the top level: a first @Instantiable nested in a type or its extension gets the declarations before
+            # its enclosing declaration, or DefaultStamp would be a nested type no other type's code names
+            at = len(out)
+            if line[:1].isspace():
+                at = max((k for k, previous in enumerate(out) if previous.strip() and not previous[:1].isspace() and not previous.startswith("//")), default=len(out))
+            out[at:at] = decl if creation else [decl[0], decl[2]]; declared = True
     elif type_line.match(line):
         state = 2 if state == 1 else 0
     one = re.match(r"^(\s*)(public |package |)init\((.*)\) \{(.*)\}\s*$", line)
