@@ -836,7 +836,11 @@ struct NodeRecords: Sendable {
 			} else {
 				place
 			}
-			if bindsHolesPayloads, let seamHoles, let path {
+			if bindsHolesPayloads, let path, world.isMockWorld {
+				// A mock's body writes the payloads bound on the path before the place it makes of the record
+				// (`PlaceOnPath`), as for a variant placed once below.
+				return (boundPlace, record, escaping, loopOverridesBinding)
+			} else if bindsHolesPayloads, let seamHoles, let path {
 				return (Self.placeOnRouteToHole(boundPlace, seamHoles: seamHoles, at: path.sitePath, readingInstancesOf: path.instancePropertiesAbove), record, escaping, loopOverridesBinding)
 			} else if bindsHolesPayloads, let seamHoles, !seamLoops.hoistedMembers.contains(variant), world.isMockWorld {
 				payloadPlacesBeforeVariant[Int(variant)] = Self.payloadPlacesOnRouteToHole(of: declaration, in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties)
@@ -1573,7 +1577,7 @@ struct NodeRecords: Sendable {
 		}
 		// `placesOnPath` holds the places of the children placed once for each path (`placesOfHolesOnSeveralPaths`) at the
 		// path the body is made at.
-		func body(of variant: VariantID, placesOnPath: [VariantID: GeneratedCode] = [:]) throws -> (children: [GeneratedCode], childPlaces: [(declaration: DeclarationID, place: GeneratedCode)], escaping: Set<TypeDescription>, closedOnFromSendableFunction: Set<VariantID>, closedOn: Set<VariantID>) {
+		func body(of variant: VariantID, placesOnPath: [VariantID: PlaceOnPath] = [:]) throws -> (children: [GeneratedCode], childPlaces: [(declaration: DeclarationID, place: GeneratedCode)], escaping: Set<TypeDescription>, closedOnFromSendableFunction: Set<VariantID>, closedOn: Set<VariantID>) {
 			let indentation = variant == world.rootVariant ? TypeKeyBody.rootStatementIndentation : ScopeGenerator.standardIndent
 			var children = [GeneratedCode]()
 			// Each child's declaration and place before it is indented, which a filled call's fills are built from.
@@ -1637,7 +1641,7 @@ struct NodeRecords: Sendable {
 						loopBindingsIndex = loopBindingsIndex ?? children.count
 						loopBindings.append(.indented(binding, by: indentation))
 					}
-					var placeOnPath = placesOnPath[callee] ?? places[Int(callee)]
+					var placeOnPath = placesOnPath[callee]?.place ?? places[Int(callee)]
 					var record = records[Int(callee)]
 					// The mock root's call beneath its own type's pin passes the names apart it pins `nil`, which another call
 					// of the callee's one function passes the mock root's binding (`MockNamesReadApart.namesPassedNilByRootCall`).
@@ -1656,7 +1660,7 @@ struct NodeRecords: Sendable {
 						record = Self.passingNil(toLabels: labelsPassedNil, in: record)
 					}
 					let builtPlace = enteredSlots != nil || world.isMockWorld ? Self.mockPlace(placeOnPath, record: record, of: world.declaration(of: callee), builtBy: world.declaration(of: variant), in: world, slots: enteredSlots) : placeOnPath
-					let payloadPlaces = placesOnPath[callee] == nil ? payloadPlacesBeforeVariant[Int(callee)] : []
+					let payloadPlaces = placesOnPath[callee]?.payloadsBefore ?? payloadPlacesBeforeVariant[Int(callee)]
 					let place: GeneratedCode = payloadPlaces.isEmpty ? builtPlace : .sequence(payloadPlaces + [builtPlace])
 					children.append(.indented(place, by: indentation))
 					childPlaces.append((world.declaration(of: callee), place))
@@ -1756,7 +1760,13 @@ struct NodeRecords: Sendable {
 				in: world,
 				makePlace: { variant, placesOnPath, sitePath, instancePropertiesAbove in
 					let made = try place(of: variant, body: body(of: variant, placesOnPath: placesOnPath), path: (sitePath, instancePropertiesAbove))
-					return (made.place, made.record, made.escaping)
+					// A mock's place of a node on the path is made of its record, so the payloads bound before it go beside it.
+					let payloadsBefore: [GeneratedCode] = if bindsHolesPayloads, world.isMockWorld, kinds[Int(world.declaration(of: variant))] != .seamHole, let seamHoles {
+						HoleSitePlaces.valuesBindingPlaces(of: seamHoles.valuesBindings(at: sitePath), readingInstancesOf: instancePropertiesAbove) ?? []
+					} else {
+						[]
+					}
+					return (PlaceOnPath(place: made.place, payloadsBefore: payloadsBefore), made.record, made.escaping)
 				},
 				placed: { variant, record, escaping in
 					records[Int(variant)] = record
