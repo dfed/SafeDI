@@ -1415,6 +1415,20 @@ def shape_ring(screens):
     return [("App", [], source)]
 
 
+def shape_loop_of_members_with_mates(members):
+    """One module (growth shape a7f, `loopOfMembersWithMates` in `SafeDIToolNodeRecordsLoopMatesTests`): a root holding
+    the builders of `members` members on one loop. Member i instantiates `Detail<i>`, which receives member i + 1's
+    builder, and holds a builder of `Step<i>`, which instantiates member i + 1's builder and its own."""
+    source = "import SafeDI\n\n"
+    for member in range(members):
+        following = (member + 1) % members
+        source += declaration("@Instantiable", f"A{member}", [("@Instantiated", "detail", f"Detail{member}"), ("@Instantiated", "stepBuilder", f"Instantiator<Step{member}>")])
+        source += declaration("@Instantiable", f"Step{member}", [("@Instantiated", f"a{following}Builder", f"Instantiator<A{following}>"), ("@Instantiated", f"a{member}Builder", f"Instantiator<A{member}>")])
+        source += declaration("@Instantiable", f"Detail{member}", [("@Received", f"a{following}Builder", f"Instantiator<A{following}>")])
+    source += declaration("@Instantiable(isRoot: true)", "R", [("@Instantiated", f"a{member}Builder", f"Instantiator<A{member}>") for member in range(members)])
+    return [("App", [], source)]
+
+
 def shape_self_holding(screens):
     """One module: a root that instantiates `service` and the first of `screens` screens. Screen i receives `service`,
     receives `tracker` only if available, which nothing instantiates, so the root keeps 2.4.3's path in 2.4.4, holds an
@@ -1699,6 +1713,12 @@ GROWTH_ROWS = {
     # the 2.4.8 line whose check of each cycle compared properties along the path to it took 0.067 s and 1.213 s (18.2),
     # 4.9 to 5.6 times the work per layer: work that grows with the paths back up, which no limit here admits.
     "BK-back-links-up-layers": (lambda layers: shape_back_layers(layers), (4, 8), {}),
+    # A7F: a loop of builders whose members take their mates (`loopOfMembersWithMates`), 16 and 32 members, held to a
+    # doubling's limits. Each member's `Step` body declares every member's `_received` function again, so the code grows
+    # with the square of the members: C1's fact 4 head e5db8d786 wrote 71,922 and 264,546 bytes (3.68) in 0.76 s and
+    # 2.57 s (3.38), debug build, one run; the 2.4.5 release writes 601,420 and 3,545,084 bytes at 16 and 32 with 100
+    # leaves beside. Red until each `_received` function is declared once (a 2.4.7 tag item), which this row then holds.
+    "A7F-loop-of-builders-taking-mates": (lambda members: shape_loop_of_members_with_mates(members), (16, 32), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
     "LPB-lifelike-chain-with-back-edges": (lambda features: shape_lifelike_chain(features, back_edges=True), (5, 10), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}, lambda features: f"F{features - 1}"),
 }
 GROWTH_STEP = 2
