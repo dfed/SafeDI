@@ -359,7 +359,10 @@ struct TypeFactsGraph: Sendable {
 			let constructions = nodes.map { TypeFactsGraph.construction(of: $0, forMockGeneration: forMockGeneration) }
 			let mockConfigurationFieldArguments = MockConfigurationFieldArgumentColumn(of: nodes, builtBy: constructions, forMockGeneration: forMockGeneration)
 
-			let receiveColumns = TypeFactsGraph.receiveColumns(of: walk, forMockGeneration: forMockGeneration, seeds: seeds, mockRootPins: mockRootPins, nodeProperties: nodeProperties, builtTypes: builtTypes, ids: &ids, recordFacts: &recordFactsByRecord)
+			// What each edge opens and which nodes are built inside a `@Sendable` function, which the receives' folds read
+			// (what the calls of public mocks pass inside one) before the edges' facts are made.
+			let sendableFunctions = TypeFactsGraph.sendableFunctionColumns(of: graph, fillHoles: fillHoles)
+			let receiveColumns = TypeFactsGraph.receiveColumns(of: walk, forMockGeneration: forMockGeneration, seeds: seeds, mockRootPins: mockRootPins, nodeProperties: nodeProperties, builtTypes: builtTypes, buildsInsideSendableFunction: sendableFunctions.buildsInsideSendableFunction, ids: &ids, recordFacts: &recordFactsByRecord)
 			// The texts of the declarations' forms of each record whose facts the world reads, which the answers read.
 			var declaredPropertyFormsTextsByRecord = [ObjectIdentifier: [String]]()
 			for (index, node) in nodes.enumerated() where node.key.leaf == .none && walk.frontiers[index] == nil {
@@ -390,7 +393,7 @@ struct TypeFactsGraph: Sendable {
 			let bindingOffsets = worldBindings.bindingOffsets
 			let bindingsBefore = worldBindings.bindingsBefore
 
-			let edgeColumns = TypeFactsGraph.edgeColumns(of: graph, fillHoles: fillHoles, edgeIsFill: edgeIsFill, positions: buildOrder.positions, inlinePositions: buildOrder.inlinePositions, loops: buildOrder.loops, carrierEdges: buildOrder.carrierEdges, bindingOffsets: bindingOffsets, bindingsBefore: bindingsBefore)
+			let edgeColumns = TypeFactsGraph.edgeColumns(of: graph, edgeIsFill: edgeIsFill, positions: buildOrder.positions, inlinePositions: buildOrder.inlinePositions, loops: buildOrder.loops, carrierEdges: buildOrder.carrierEdges, bindingOffsets: bindingOffsets, bindingsBefore: bindingsBefore, sendableFunctions: sendableFunctions)
 			let cycleIDs = edgeColumns.cycleIDs
 			let twins = edgeColumns.twins
 			let edgeFacts = edgeColumns.edgeFacts

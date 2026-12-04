@@ -350,6 +350,22 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 
 	@Test(.mocksByTheWalk)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func treeNames_equalTreesInputs_whenCallOfAnotherModulesPublicMockPassingValueOnlyIfAvailableIsBuiltInSendableFunction() async throws {
+		// `Screen` builds `Cache` in a `SendableInstantiator`'s `@Sendable` function, so the call there passes `filter`
+		// inside it: the mock binds no override of `filter`, which the function could not capture, and the call passes `nil`.
+		let reports = try await observingReports { filesToDelete in
+			_ = try await executeSafeDIToolMultiModuleTest(modules: Self.callReceivingOnlyIfAvailableModules(screenBuildsCacheInSendableFunction: true), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+		let report = try #require(reports.first { $0.root == "Screen" })
+		#expect(reports.count { $0.root == "Screen" } == 1)
+		#expect(report.refusal == nil)
+		#expect(report.differences == [])
+		#expect(report.worldValue(of: "passedByPublicMockCalls") == "filter: (any FilterProtocol)?")
+		#expect(report.worldValue(of: "passedByPublicMockCallLabelsReadInsideSendableFunctions") == "filter")
+	}
+
+	@Test(.mocksByTheWalk)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func treeNames_equalTreesInputs_whenAnotherReceiverAlsoReceivesWhatCallOfAnotherModulesPublicMockReceivesOnlyIfAvailable() async throws {
 		// `Log` receives `filter` only if available too, so `filter` is not the call's alone.
 		let reports = try await observingReports { filesToDelete in
@@ -1479,9 +1495,12 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 
 	/// A `Core` module declaring `Cache`, whose public mock takes `filter` because the `package` `TokenCache` it builds
 	/// receives it only if available, and an `App` module whose mocked `Screen` calls that mock beside `Log`, which receives
-	/// `logReceives` only if available.
-	private static func callReceivingOnlyIfAvailableModules(logReceives: String = "token: Token?") -> [ModuleFixture] {
+	/// `logReceives` only if available; with `screenBuildsCacheInSendableFunction`, `Screen` builds `Cache` in a
+	/// `SendableInstantiator`.
+	private static func callReceivingOnlyIfAvailableModules(logReceives: String = "token: Token?", screenBuildsCacheInSendableFunction: Bool = false) -> [ModuleFixture] {
 		let logLabel = String(logReceives.prefix { $0 != ":" })
+		let cacheProperty = screenBuildsCacheInSendableFunction ? "cacheBuilder: SendableInstantiator<Cache>" : "cache: Cache"
+		let cacheLabel = String(cacheProperty.prefix { $0 != ":" })
 		return [
 			ModuleFixture(name: "Core", packageName: "Core", swiftFileContentByFilePath: ["Cache.swift": """
 			import SafeDI
@@ -1522,12 +1541,12 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 
 			@Instantiable(generateMock: true)
 			public struct Screen: Instantiable {
-			    public init(cache: Cache, log: Log) {
-			        self.cache = cache
+			    public init(\(cacheProperty), log: Log) {
+			        self.\(cacheLabel) = \(cacheLabel)
 			        self.log = log
 			    }
 
-			    @Instantiated let cache: Cache
+			    @Instantiated let \(cacheProperty)
 			    @Instantiated let log: Log
 			}
 			"""], dependencies: ["Core"]),
