@@ -728,9 +728,9 @@ extension DependencyTreeGenerator {
 	}
 
 	/// The holes of `seam`'s own sites and of the places its calls pass up, read from the seam's facts alone
-	/// (`SeamSiteWalk.ownSites`, `SeamSiteWalk.callsPassingUpPlaces`), for a seam whose tree closes no cycle beside a seam
-	/// call: the holes `holes(of:generator:…)` makes of the tree's walk, which the facts give site by site and call by call,
-	/// named as the tree's are, with what a cycle hands a place it re-enters (`HoleContents.cycleReentryDeclarations`).
+	/// (`SeamSiteWalk.ownSites`, `SeamSiteWalk.callsPassingUpPlaces`), for a seam whose tree closes no cycle: the holes
+	/// `holes(of:generator:…)` makes of the tree's walk, which the facts give site by site and call by call, named as the
+	/// tree's are.
 	/// What the calls present adds to the holes of the places they pass up and of the own sites they present back
 	/// (`presentations(of:…)`), as in the tree's walk.
 	/// - Parameters:

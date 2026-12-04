@@ -2081,10 +2081,9 @@ extension DependencyTreeGenerator {
 	/// call's fills among them, each a child of the call: a fill's tree, whose receives the facts fold through the fill's
 	/// edge (`SeamTreeReads`), is read as any other; it holds no erased instantiator whose first generic argument building
 	/// the tree would reject, so that the tree's error is the one reported; and where it holds a hole site or makes a seam
-	/// call that passes a place up (`fillsAndPassUps(of:)`), it closes no cycle where it calls a seam. A cycle that re-enters
-	/// one of the seam's own places hands its owner what the facts give its hole
-	/// (`SeamSiteWalk.HoleContents.cycleReentryDeclarations`); what a cycle hands a place a call presents or
-	/// passes up, the facts do not read yet. Then the seam's signature reads no tree (`seamRootFromFacts`): `seamRoot`
+	/// call that passes a place up (`fillsAndPassUps(of:)`), it closes no cycle: where builders close a cycle back to a
+	/// place's owner, the tree carries the place through the plain builders of the cycle, which the facts' carriers leave
+	/// out. Then the seam's signature reads no tree (`seamRootFromFacts`): `seamRoot`
 	/// reads of a generator only the holes and builders of its places, its own sites' and those its calls pass up, which
 	/// the facts give such a tree (`ownHolesFromFacts`). `nil` where they do not. Each scope is visited once, depth first,
 	/// in a map that dies with the walk. No scope of a seam's tree calls another module's public mock: the seam pass's
@@ -2142,9 +2141,8 @@ extension DependencyTreeGenerator {
 				stack.append((childScope, 0))
 			}
 		}
-		// A cycle beside a seam call may re-enter a place the call presents or passes up, which the facts do not read yet
-		// (part E).
-		guard !(holdsOwnSites || passesUp) || !(closesCycle && callsSeam) else { return nil }
+		// A cycle of builders carries a place it re-enters through plain builders the facts' carriers leave out (part E).
+		guard !(holdsOwnSites || passesUp) || !closesCycle else { return nil }
 		return TreeReadFromFacts(callsSeam: callsSeam, holdsOwnSites: holdsOwnSites, passesUp: passesUp, fillsSeamHoles: fillsSeamHoles)
 	}
 
