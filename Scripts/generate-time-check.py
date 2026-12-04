@@ -703,6 +703,24 @@ def shape_dispatchers_of_one_call(screens):
     return [("Feature", [], feature), ("App", ["Feature"], "import Feature\nimport SafeDI\n\n" + app)]
 
 
+def shape_dispatchers_of_a_balanced_tree(nodes):
+    """Two modules. `Feature`: the protocols `Api` and `Store`, `nodes` types `Node<i>` in a balanced binary tree, each
+    instantiating `Node<2i+1>` and `Node<2i+2>` where they exist, and each leaf `any Api` and `any Store`; and the public
+    seam `Entry`, which instantiates `Node0`. `App`: the two fulfilling types and a root that instantiates `Entry`. So one
+    seam call has a dispatcher for each node and a fill for each leaf's place, and a place carries only the few values
+    built before it on its path."""
+    feature = "import SafeDI\n\npublic protocol Api {}\npublic protocol Store {}\n\n"
+    for node in range(nodes):
+        children = [child for child in (2 * node + 1, 2 * node + 2) if child < nodes]
+        properties = [("@Instantiated", f"node{child}", f"Node{child}") for child in children] if children else [("@Instantiated", "api", "any Api"), ("@Instantiated", "store", "any Store")]
+        feature += declaration("@Instantiable", f"Node{node}", properties)
+    feature += declaration("@Instantiable(generateDependencyTree: true)", "Entry", [("@Instantiated", "node0", "Node0")])
+    app = declaration("@Instantiable(fulfillingAdditionalTypes: [(any Api).self])", "LiveApi", [], conformances="Api, Instantiable")
+    app += declaration("@Instantiable(fulfillingAdditionalTypes: [(any Store).self])", "LiveStore", [], conformances="Store, Instantiable")
+    app += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", "entry", "Entry")])
+    return [("Feature", [], feature), ("App", ["Feature"], "import Feature\nimport SafeDI\n\n" + app)]
+
+
 def shape_m(hole_types, mocks):
     """`mocks` mocks in `App` that each call the public mock of `F` in `Feat` and fill its `hole_types` hole types."""
     base = "import SafeDI\n\n" + "".join(f"public protocol Api{hole}: Sendable {{ func value() -> Int }}\n" for hole in range(hole_types))
@@ -1838,10 +1856,15 @@ GROWTH_ROWS = {
     # beneath it grows faster than the features: listed debt of the release, so the limits are 2.4.6's growth with
     # room for noise, and no more.
     "MT-stacked-feature-seams": (lambda features: shape_stacked_features(25 * features // 2, features), (8, 16), {"time": 4.2, "memory": 2.8, "code": 2.3}, lambda features: "App"),
-    # One seam call whose dispatchers and fills both grow with the screens: each dispatcher's declaration once copied every
-    # fill's parameters, which grew with the square of the screens. Work and output are linear in what the call declares,
-    # so the limits are the linear ones. 2.4.6 is over them too, in time and in the size of the modules' `.safedi` files.
-    "DP-dispatchers-of-one-call": (lambda screens: shape_dispatchers_of_one_call(screens), (200, 400), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
+    # One seam whose screens each hold two places: each screen's case carries the screens built before it, so the seam's
+    # signature, and its `.safedi` file, grow with the square of the screens, as 2.4.6's do. Work may grow with what is
+    # written, so the time and size limits follow that output's growth, about 4 per doubling: a step that grows with the
+    # cube of the screens fails them, as drafting every binding of the seam's scope again for each of its levels did.
+    "DP-dispatchers-of-one-call": (lambda screens: shape_dispatchers_of_one_call(screens), (200, 400), {"time": 4.2, "memory": 2.8, "size": 4.2, "code": 2.3}),
+    # One seam call with a dispatcher for each node of a balanced tree and a fill for each leaf's place, whose places carry
+    # few values: each dispatcher's declaration once copied every fill's parameters, which grew with the square of the
+    # nodes.
+    "DB-dispatchers-of-a-balanced-tree": (lambda nodes: shape_dispatchers_of_a_balanced_tree(nodes), (1023, 2047), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
     "LPB-lifelike-chain-with-back-edges": (lambda features: shape_lifelike_chain(features, back_edges=True), (5, 10), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}, lambda features: f"F{features - 1}"),
 }
 GROWTH_STEP = 2
