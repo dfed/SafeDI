@@ -48,34 +48,37 @@ struct TypeFactsPropertyFacts: Sendable {
 		labels.count
 	}
 
-	/// The facts extended by those of the properties after the last they describe, made of each property's columns.
+	/// The facts extended by those of the properties after the last they describe, made of each property's columns, with
+	/// each property's forms read and provided as runs of `formsRead` and `formsProvided` of the counts given.
 	mutating func append(
 		labels: [Int32],
 		unwrapped: [Int32],
 		isOptional: [Bool],
 		instances: [Int32],
 		isBuilder: [Bool],
-		formsRead: [[Int32]],
-		formsProvided: [[Int32]],
+		formsRead: [Int32],
+		formsReadCounts: [Int32],
+		formsProvided: [Int32],
+		formsProvidedCounts: [Int32],
 	) {
 		self.labels.append(contentsOf: labels[...])
 		self.unwrapped.append(contentsOf: unwrapped[...])
 		self.isOptional.append(contentsOf: isOptional[...])
 		self.instances.append(contentsOf: instances[...])
 		self.isBuilder.append(contentsOf: isBuilder[...])
-		func appendRuns(_ runs: [[Int32]], to column: inout TypeFactsSharedValues<Int32>, starts: inout TypeFactsSharedValues<Int32>) {
+		func appendRuns(_ forms: [Int32], counts: [Int32], to column: inout TypeFactsSharedValues<Int32>, starts: inout TypeFactsSharedValues<Int32>) {
 			var runStarts = [Int32]()
-			runStarts.reserveCapacity(runs.count)
+			runStarts.reserveCapacity(counts.count)
 			var start = Int32(column.count)
-			for run in runs {
+			for count in counts {
 				runStarts.append(start)
-				start += Int32(run.count)
+				start += count
 			}
 			starts.append(contentsOf: runStarts[...])
-			column.append(contentsOf: runs.joined().map(\.self)[...])
+			column.append(contentsOf: forms[...])
 		}
-		appendRuns(formsRead, to: &self.formsRead, starts: &formsReadStarts)
-		appendRuns(formsProvided, to: &self.formsProvided, starts: &formsProvidedStarts)
+		appendRuns(formsRead, counts: formsReadCounts, to: &self.formsRead, starts: &formsReadStarts)
+		appendRuns(formsProvided, counts: formsProvidedCounts, to: &self.formsProvided, starts: &formsProvidedStarts)
 	}
 
 	func formsRead(by property: Int32) -> Slice<TypeFactsSharedValues<Int32>> {
