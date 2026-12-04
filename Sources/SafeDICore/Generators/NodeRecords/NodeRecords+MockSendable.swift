@@ -95,8 +95,12 @@ extension NodeRecords {
 				// parent, so each is visited once, and none reads a local of its own.
 				var beneathChild = Array(world.edges(from: child))
 				while let descendant = beneathChild.popLast() {
-					guard !world.isOnCycle(descendant),
-					      world.hasExactlyOneParent(descendant),
+					// A node on a cycle beneath the child is handed the places, as a child on a cycle is, with its field of the
+					// configuration its parent hands it.
+					guard !world.isOnCycle(descendant) else { continue }
+					// A node with several parents that builds nothing is built in place in each parent's function, reading that
+					// parent's field of its configuration.
+					guard world.hasExactlyOneParent(descendant) || world.edges(from: descendant).isEmpty,
 					      !isWrapperSentToActor(descendant, in: world)
 					else { return [.sendable] }
 					beneathChild.append(contentsOf: world.edges(from: descendant))
@@ -319,7 +323,12 @@ extension NodeRecords {
 		let instantiable = world.scope(of: declaration).instantiable
 		let isConfigured = isConfigured(declaration, in: world)
 		let usesHandWrittenMock = world.construction(of: declaration) == .handWrittenMock && instantiable.mockInitializer != nil
-		let type = mockOverrideType(of: built, usesHandWrittenMock: usesHandWrittenMock, isConfigured: isConfigured, isSendable: built.isSendable, instantiable: instantiable)
+		// A call of another module's public mock reads its member of the overrides, a `@Sendable` closure in its own `@Sendable`
+		// function (`mockPublicMockCallChildField(of:in:)`), as its record does.
+		let type = world.scope(of: declaration).publicMockCall == nil
+			? mockOverrideType(of: built, usesHandWrittenMock: usesHandWrittenMock, isConfigured: isConfigured, isSendable: built.isSendable, instantiable: instantiable)
+			: mockPublicMockCallChildField(of: declaration, in: world).map { TypeDescription.unknown(text: $0.typeSource) }
+		guard let type else { return nil }
 		let local = mockOverridesLocal(of: declaration, labeled: built.property.label, typed: type, isConfigured: isConfigured, in: world)
 		return mockOverridesBinding(of: local, to: mockConfigurationField(named: built.property.label))
 	}
@@ -391,7 +400,7 @@ extension NodeRecords {
 	}
 
 	/// Whether a node of a mock root's world is built in a `@Sendable` function of its own.
-	static func isBuiltInSendableFunction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
+	static func isBuiltInSendableFunction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> Bool {
 		switch world.kind(of: declaration) {
 		case .sendableInstantiator, .sendableErasedInstantiator, .sendableLazy:
 			true
