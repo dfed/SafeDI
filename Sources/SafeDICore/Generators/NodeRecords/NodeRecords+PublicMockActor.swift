@@ -28,29 +28,24 @@
 /// `<function>__<path>_<field>`, the path the labels from the root to the node, joined with underscores; the starting
 /// node's own builder is `<function>__safeDIBuilder`.
 ///
-/// Where the root's body builds the starting node, it declares the locals beside every function of the tree, which
-/// capture them; beneath another node's body, each function is handed the locals it reads, under their own names, as
-/// parameters whose types the records spell for builders alone.
+/// Each parent's body that builds the starting node binds the locals before it, and each function of the tree is handed
+/// the locals it reads, under their own names, as parameters typed as the configuration holds them, so a node another
+/// parent builds too shares its one function: each parent hands it the locals of its own configuration.
 extension NodeRecords {
-	/// Whether `declaration`, a node of a public mock's world, is built for an actor's argument: its parent is an actor
-	/// the mock builds with its initializer, or a node so built that is no wrapper, whose children are what the
-	/// argument is built from. Asked up the node's first parents.
+	/// Whether `declaration`, a node of a public mock's world, is built for an actor's argument: a parent of it is an
+	/// actor the mock builds with its initializer, or its first parent is a node so built that is no wrapper, whose
+	/// children are what the argument is built from. Asked up the node's first parents. A node another parent builds too
+	/// is one: its one function reads the locals its extraction binds in each parent's body, which the actor can be sent.
 	static func isBuiltForPublicMockActorArgument(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
-		// The first parent up the chain that settles it: an actor so built, the root, or a wrapper.
-		let firstParents = sequence(first: declaration) { world.parents(of: $0).first?.parent }.dropFirst()
-		let settling = firstParents.first { parent in
-			isActorBuiltWithInitializer(parent, in: world) || parent == world.rootDeclaration || world.kind(of: parent) != .constant
-		}
-		return settling.map { isActorBuiltWithInitializer($0, in: world) } ?? false
-	}
-
-	/// Whether `declaration`, a node of a public mock's world, has more than one parent, and one of them builds it for an
-	/// actor's argument: the walk builds it in a function for each, of which the one beneath the actor reads its
-	/// extraction's locals and the others their configurations, so the two answer each call apart and share no function,
-	/// which the records' one declaration would.
-	static func isSharedBesidePublicMockActorArgument(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
-		!world.hasExactlyOneParent(declaration) && world.parents(of: declaration).contains { parent in
-			isActorBuiltWithInitializer(parent.parent, in: world) || (parent.parent != world.rootDeclaration && world.kind(of: parent.parent) == .constant && isBuiltForPublicMockActorArgument(parent.parent, in: world))
+		// Every accepted cycle holds a deferred hop, which is no constant, so the walk up the first parents ends.
+		var node = declaration
+		while true {
+			let parents = world.parents(of: node)
+			if parents.contains(where: { isActorBuiltWithInitializer($0.parent, in: world) }) {
+				return true
+			}
+			guard let firstParent = parents.first?.parent, firstParent != world.rootDeclaration, world.kind(of: firstParent) == .constant else { return false }
+			node = firstParent
 		}
 	}
 
@@ -241,12 +236,23 @@ extension NodeRecords {
 			let declared = argument.typeDescription.strippingEscaping
 			let type: TypeDescription = if isInternalMock, mockConfigurationStoresAsClosure(argument, storesFieldsAsClosures: storesFieldsAsClosures) {
 				MockLowering.closureTaken(forAutoclosureReturning: declared.autoclosureValueType ?? declared, isSendable: storesFieldsAsClosures || MockLowering.isSendableAutoclosure(declared))
+			} else if !isInternalMock {
+				// A public configuration an extraction reads is of the `Sendable` form, whose member holds the field's public
+				// value, optional, behind a `@Sendable` closure (`ScopeGenerator.publicDefaultMember`).
+				MockLowering.closureTaken(forAutoclosureReturning: publicSendableMemberValueType(of: declared), isSendable: true)
 			} else {
 				declared
 			}
 			return local(named: "\(path)_\(argument.label)", type: type, value: .member(argument.label, of: configurationValue))
 		}
 		return (builder, fields)
+	}
+
+	/// The value a public configuration's member holds of a field declared `declared`, as its `Sendable` form wraps it:
+	/// an `@autoclosure` parameter's as the closure a public mock takes, made optional where it is not.
+	private static func publicSendableMemberValueType(of declared: TypeDescription) -> TypeDescription {
+		let valueType = declared.autoclosureValueType.map { MockLowering.closureTaken(forAutoclosureReturning: $0, isSendable: MockLowering.isSendableAutoclosure(declared)) } ?? declared
+		return valueType.isOptional ? valueType : .optional(valueType)
 	}
 
 	/// The locals the extraction `start` starts binds before its function, in the order the walk reads them: each node
