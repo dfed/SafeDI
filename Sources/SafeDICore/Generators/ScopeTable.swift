@@ -680,6 +680,18 @@ struct FrozenScopeMap {
 		return frozenScopeMap
 	}
 
+	/// The record of each of `scopes`, a signature pass's seam roots, which are in no map, frozen together against the table
+	/// once for the pass, in the order given, and the table their children are found in: this one, with a record appended for
+	/// each root and each scope a root refers to that the map did not hold. What the roots' records respell is interned with
+	/// them, as `freezing(rootScope:)` interns a root's.
+	func freezing(seamRoots scopes: [Scope]) -> (table: ScopeTable, records: [ScopeRecord]) {
+		var frozenScopeMap = self
+		let ids = scopes.map { frozenScopeMap.id(of: $0) }
+		internerSpace.interning(countingMissesIn: .internedAtFreeze) { frozenScopeMap.freezePendingScopes() }
+		frozenScopeMap.publishInterner()
+		return (frozenScopeMap.table, ids.map { frozenScopeMap.table[$0] })
+	}
+
 	/// The record of `scope` – a mock root's or a seam's root, which is in no map, or a root the map holds – frozen against
 	/// the table, and the table its children are found in: this one, with a record appended for each scope it refers to
 	/// that the map did not hold.

@@ -711,7 +711,8 @@ struct NamesConsultedInTurn: Sendable {
 /// own function type, so the first read of it makes that generic type's metadata, which every module's run paid at
 /// start-up although no build binds one; behind this flag, whose task-local type the tool's command already makes, a
 /// run no test observes reads none of them. Gated so: `ConstructionMemoOracle.boundObserver`,
-/// `FillFindingsObservation.boundObserver` and `NodeRecordsOracleObservation.report(_:)`. A test that binds one of
+/// `FillFindingsObservation.boundObserver`, `NodeRecordsOracleObservation.report(_:)` and
+/// `SeamRootAnswersObservation.compare(_:builtFrom:rootDeclarations:ofSeam:)`. A test that binds one of
 /// them binds this too, which the test support does around every run it makes.
 public enum TestObservation {
 	@TaskLocal public static var bindsObservers = false

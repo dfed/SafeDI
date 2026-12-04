@@ -7633,7 +7633,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// one compile and one link.
 	static let smokeSeeds: [UInt64] = [4, 5, 12, 18, 25, 30, 40, 53, 59, 62, 70, 86, 94, 97, 98, 99, 133, 161, 212, 267, 304, 327, 378, 466, 520, 582, 691, 705, 731, 930, 2_186, 2_314, 2_420, 2_449, 2_611, 3_360, 4_002, 4_224, 4_516, 5_889, 6_388]
 
-	static let smokeAndKnownIssueFixtureHash: UInt64 = 0xF7AEC56F3BC8A76F
+	static let smokeAndKnownIssueFixtureHash: UInt64 = 0x259E032824727EDF
 
 	/// The remedies the remedy oracle applies in the smoke batch's rejected graphs. `SafeDIToolGraphFuzzerRemedyTests`
 	/// holds a representative of every kind.
@@ -7643,7 +7643,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// them; `corpusPartitionHash` pins the whole corpus's. The partition draws nothing from the seed, so changing it
 	/// changes neither the graphs nor the pins on them: these pins make a change to the partition deliberate. They
 	/// move with the generator and, this one, with the smoke and known-issue seeds too, as the fixture hashes do.
-	static let smokeAndKnownIssuePartitionHash: UInt64 = 0xBF3033ED169FAD9D
+	static let smokeAndKnownIssuePartitionHash: UInt64 = 0xC194300E297378E1
 
 	/// The corpus, seeds `0..<corpusSeedCount`, which ci.yml fuzzes on every pull request and push to main and
 	/// `SAFEDI_GRAPH_FUZZER_ITERATIONS=corpus` selects. `knownIssues` lists every one that fails.
@@ -7663,7 +7663,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// corpus, so a generator change that stops drawing a feature, or a tool change that stops accepting the graphs that
 	/// draw it, changes these and must update them deliberately, with the hashes and the accepted-seed pins.
 	static let corpusAcceptedFeatureCounts: [GraphFuzzerFeature: Int] = [
-		.constantProperty: 2_634,
+		.constantProperty: 2_637,
 		.erasedConstantProperty: 560,
 		.instantiatorProperty: 2_214,
 		.sendableInstantiatorProperty: 931,
@@ -7676,10 +7676,10 @@ struct SafeDIToolGraphFuzzerTests {
 		.receivedLazilyInstantiatedInstance: 363,
 		.forwardedProperty: 1_714,
 		.optionalForwardedProperty: 889,
-		.requiredReceive: 2_546,
+		.requiredReceive: 2_554,
 		.requiredOptionalReceive: 371,
-		.onlyIfAvailableReceive: 2_293,
-		.requiredAlias: 1_365,
+		.onlyIfAvailableReceive: 2_322,
+		.requiredAlias: 1_446,
 		.onlyIfAvailableAlias: 1_033,
 		.aliasOfOnlyIfAvailableAlias: 78,
 		.aliasOfOptionalFormOfProperty: 83,
@@ -7709,7 +7709,7 @@ struct SafeDIToolGraphFuzzerTests {
 		.forwardedPropertiesTypealiasArgument: 156,
 		.forwardedTupleBuilderReceivedByMockedType: 137,
 		.multipleRoots: 2_134,
-		.generateMock: 2_528,
+		.generateMock: 2_539,
 		.lazyCycle: 1_524,
 		.constantCycleCloser: 301,
 		.builderReceivedInsideItsTree: 179,
@@ -7719,13 +7719,13 @@ struct SafeDIToolGraphFuzzerTests {
 		.sendableBuildersReceivingEachOther: 80,
 		.receivedLoopMemberWithCycleParameters: 17,
 		.sendableReceivedLoopMemberWithCycleParameters: 8,
-		.sameLabelWithDifferentTypes: 1_316,
+		.sameLabelWithDifferentTypes: 1_405,
 		.labelSpelledAsGeneratedName: 699,
 		.dependencyMockCannotBuild: 1_579,
 		.dependencyMockCannotBuildReceivedBeneathItsOwner: 267,
 		.dependencyMockCannotBuildReceivedLazilyBesideItsMockedOwner: 68,
 		.dependencyMockCannotBuildLazilyInstantiatedReceivedAsOtherKindBesideItsMockedOwner: 9,
-		.sendableAndNonSendableWrappers: 591,
+		.sendableAndNonSendableWrappers: 592,
 		.mockedTypeOnLazyCycle: 704,
 		.typesReceivingEachOtherOnlyIfAvailable: 298,
 		.labelReceivedAsInstanceAndAsInstantiator: 244,
@@ -7734,7 +7734,7 @@ struct SafeDIToolGraphFuzzerTests {
 		.forwardedErasedInstantiator: 171,
 		.defaultValuedInstantiateParameter: 643,
 		.nonSendableValuesInsideSendableBuilder: 152,
-		.handWrittenMockUnderMockCondition: 723,
+		.handWrittenMockUnderMockCondition: 749,
 		.customMockNameBesideGeneratedMock: 894,
 		.mockOnlyExtensionOfReceivedType: 1_095,
 		.instantiableStruct: 544,
@@ -7901,9 +7901,10 @@ struct SafeDIToolGraphFuzzerTests {
 		mirroredPairsSum: GraphFuzzerSeedSetSum(value: 0xCFD5A9DE3C2D61F5),
 		skipCounts: [
 			.requiredParameter: 1_666,
-			.twoFormsOfOneLabel: 182,
+			.twoFormsOfOneLabel: 360,
 			.requiredOptionalReceiveOfNonOptionalDeclaration: 49,
 			.requiredReceiveOfUncreatedAlias: 40,
+			.mainActorBuilderDraw: 322,
 		],
 		shapeCounts: [
 			.rootTreePropertyReceivedByTwoOrMoreTypes: 1_915,
@@ -8035,10 +8036,10 @@ struct SafeDIToolGraphFuzzerTests {
 
 	/// What the level function capture check judges over the public mock corpus (`Corpus.levelFunctionCaptureCounts`).
 	/// Pins: derived on CI.
-	static let publicMockCorpusLevelFunctionCaptureCounts = GraphFuzzerLevelFunctionCaptureCounts(judged: 640, judgedWithNamed: 399, named: 1_075, conversions: 0, fills: 504)
+	static let publicMockCorpusLevelFunctionCaptureCounts = GraphFuzzerLevelFunctionCaptureCounts(judged: 650, judgedWithNamed: 399, named: 1_075, conversions: 0, fills: 504)
 
 	/// What the retention oracle judges over the public mock corpus (`Corpus.retentionCounts`). Pins: derived on CI.
-	static let publicMockCorpusRetentionCounts = GraphFuzzerRetentionCounts(judged: 722, judgedDrawingRetentionShape: 131, judgedThroughHandWrittenBuilder: 92, unpairedExperiments: 0)
+	static let publicMockCorpusRetentionCounts = GraphFuzzerRetentionCounts(judged: 729, judgedDrawingRetentionShape: 131, judgedThroughHandWrittenBuilder: 92, unpairedExperiments: 0)
 
 	static let seamCorpusSeedCount = 2_000
 	static let seamCorpusFixtureHash: UInt64 = 0xA2DFC61CD88A5D0C
@@ -8337,7 +8338,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// rejects as it rejects the seam whose own tree receives both forms. Pinned by `seamSmokeAndKnownIssueFixtureHash`.
 	static let seamSmokeSeeds: [UInt64] = [0, 1, 16, 24, 31, 68, 78, 84, 92, 93, 151, 153, 164, 180, 215, 227, 273, 277, 304, 309, 347, 468, 594, 605, 705, 743, 850, 881, 892, 934, 969, 1_010, 1_020, 1_450, 1_815, 1_837, 1_890, 1_986, 2_006, 3_575, 4_668]
 
-	static let seamSmokeAndKnownIssueFixtureHash: UInt64 = 0x0E5BE3BACF577531
+	static let seamSmokeAndKnownIssueFixtureHash: UInt64 = 0x4FE42428B48F4C61
 
 	/// How many of the seam corpus's graphs each shape of `addingSeam` lands in, exactly, as the corpus run observed,
 	/// so a draw that stops landing, or a change in a shape's share, fails
@@ -9694,6 +9695,10 @@ struct SafeDIToolGraphFuzzerTests {
 		.optionalPlacePublicMockReceived: 84,
 		.optionalPlacePublicMockPassedUp: 67,
 		.optionalPlacePublicMockPublicConsumer: 45,
+		.sendableHolderOfPublicMockCall: 54,
+		.sendableHolderOfPublicMockCallThroughInstantiator: 32,
+		.sendableHolderOfPublicMockCallBesideByValueSibling: 40,
+		.sendableHolderOfPublicMockCallFillReadsHoldersValue: 21,
 		.outerFulfillerPublicMockCall: 112,
 		.unbuildableValuePublicMockCall: 174,
 		.unbuildableValuePublicMockCallPublicTier: 174,
@@ -9762,7 +9767,7 @@ struct SafeDIToolGraphFuzzerTests {
 	]
 
 	static let publicMockCorpusSeedCount = 1_000
-	static let publicMockCorpusFixtureHash: UInt64 = 0x32C6CEEE9631BE2D
+	static let publicMockCorpusFixtureHash: UInt64 = 0x0EC1F530FC320B24
 	static let publicMockCorpusAcceptedSeedCount = 854
 	static let publicMockCorpusAcceptedSeedsSum: UInt64 = 0xA0030516C7DF62F
 	/// How many of the public mock corpus's graphs the tool accepts as drawn and as their known-right path, which the
@@ -9824,7 +9829,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// Pinned by `publicMockSmokeAndKnownIssueFixtureHash`.
 	static let publicMockSmokeSeeds: [UInt64] = [0, 7, 10, 23, 37, 43, 46, 59, 98, 142, 151, 189, 197, 208, 215, 253, 551, 555, 836, 1_339, 1_649, 2_687, 2_840]
 
-	static let publicMockSmokeAndKnownIssueFixtureHash: UInt64 = 0x481228257866F044
+	static let publicMockSmokeAndKnownIssueFixtureHash: UInt64 = 0xBA85F14186D123AA
 
 	/// Seeds in `0..<publicMockCorpusSeedCount` whose graphs fail today, by shape. Every seed is the feature's own: the
 	/// draw shares no graph with the base corpus.
@@ -10077,6 +10082,10 @@ struct SafeDIToolGraphFuzzerTests {
 		.retentionPublicMockValueBeforeBuilder: 144,
 		.retentionPublicMockValueBeforeBuilderFillReadsValue: 41,
 		.retentionPublicMockValueBeforeBuilderLeafThroughInstantiator: 70,
+		.sendableHolderOfPublicMockCall: 63,
+		.sendableHolderOfPublicMockCallBesideByValueSibling: 49,
+		.sendableHolderOfPublicMockCallFillReadsHoldersValue: 26,
+		.sendableHolderOfPublicMockCallThroughInstantiator: 37,
 		.sharedConstructionPublicMock: 270,
 		.sharedConstructionPublicMockBeneathCycleEdge: 60,
 		.sharedConstructionPublicMockBesideDeclaringModulesOwn: 61,
@@ -10285,8 +10294,9 @@ struct SafeDIToolGraphFuzzerTests {
 	/// one naming only; Kinds found 2.4.5's mocks change the same way under the same renamings and the values both namings
 	/// build equal (lead, 2026-12-02). 390's `T3` and 1004's `T0` follow the name in the last release too: 2.4.5's mocks
 	/// change under the same renamings, and the values both namings build equal 2.4.5's (lead, 2026-12-02). Each also shows
-	/// `lazyCycleConfigurationFieldReason` without layout, in both namings, and is listed there too.
-	static let seamCycleEdgeChosenByNameSeeds: [UInt64] = [390, 595, 869, 1_004]
+	/// `lazyCycleConfigurationFieldReason` without layout, in both namings, and is listed there too. 1145's `T0` follows the
+	/// name in the last release too: 2.4.5's mocks change the same way under the same renamings (lead, 2026-12-03).
+	static let seamCycleEdgeChosenByNameSeeds: [UInt64] = [390, 595, 869, 1_004, 1_145]
 
 	/// Why a seam corpus graph's hole build creates a hole's fill, or a value beside it, at another point than its visible
 	/// build and its inline build: a seam's body builds a hole's fill once every value the hole's builder is handed exists, after its later
@@ -10539,7 +10549,7 @@ struct SafeDIToolGraphFuzzerTests {
 		GraphFuzzerKnownIssue(
 			reason: compileTimeAssertionsDifferBetweenIntegrationsReason,
 			signatures: [.integrationsDiffer(containing: "<compile-time assertions>")],
-			seeds: [1_049, 3_019, 4_622, 4_839],
+			seeds: [1_049, 2_787, 3_019, 4_622, 4_839],
 		),
 	]
 
