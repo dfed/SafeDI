@@ -340,9 +340,9 @@ struct TypeFactsWorldIDs: Sendable {
 		tables.reads.id(of: read)
 	}
 
-	/// The module's row of what `declaration`'s subtree reads from above in the world's mode, as its position in
+	/// The module's row of what the subtree of the declaration of module ID `declaration` reads from above in the world's mode, as its position in
 	/// `servedReadRows(forMockGeneration:)`, where an earlier world of the tables handed the module that row.
-	func servedReadRow(of declaration: TypeFactsDeclaration, forMockGeneration: Bool) -> Int32? {
+	func servedReadRow(of declaration: Int32, forMockGeneration: Bool) -> Int32? {
 		tables.columns[forMockGeneration ? 1 : 0].reads.servedReadRow(of: declaration)
 	}
 

@@ -2599,7 +2599,9 @@ extension GraphFuzzerMockOverrides {
 	/// value where a configuration that is `@Sendable`-typed calls its `@Sendable` autoclosure
 	/// (`safeDIOverrides.ext.retryCount()`), or through a local a `@Sendable` function's caller reads it into
 	/// (`let __safeDI_ext__ext_retryCount = safeDIOverrides.ext.retryCount`, then `__safeDI_ext__ext_retryCount()`; base
-	/// corpus seed 1029). A root's mock that builds a type inside a `Sendable` builder makes the type's configuration
+	/// corpus seed 1029), and a function's parameter that takes such a local as a value or a builder where a
+	/// `@Sendable`-typed configuration makes it a `@Sendable` closure (`__safeDI_ext__ext_title: @escaping @Sendable () ->
+	/// String`; base corpus seed 3043). A root's mock that builds a type inside a `Sendable` builder makes the type's configuration
 	/// `@Sendable`-typed for every mock, so a drawn mock reads the same default through the autoclosure, and a drawn mock's
 	/// `SafeDIOverrides` that holds that configuration keeps its fields in storage that is `Sendable`
 	/// (`ConfigurationStorage`), so the storage is read without its conformance.
@@ -2608,7 +2610,10 @@ extension GraphFuzzerMockOverrides {
 			.replacingOccurrences(of: #"(safeDIOverrides(\.[A-Za-z0-9_]+)+)\(\)"#, with: "$1", options: .regularExpression)
 			.replacingOccurrences(of: "private final class __safeDI_Storage: Sendable {", with: "private final class __safeDI_Storage {")
 		for local in localsReadingOverrides(in: comparable) {
-			comparable = comparable.replacingOccurrences(of: #"\b\#(local)\(\)"#, with: local, options: .regularExpression)
+			comparable = comparable
+				.replacingOccurrences(of: #"\b\#(local)\(\)"#, with: local, options: .regularExpression)
+				.replacingOccurrences(of: #"\b\#(local): @escaping @Sendable \(\) -> "#, with: "\(local): ", options: .regularExpression)
+				.replacingOccurrences(of: #"\b\#(local): \(@Sendable \("#, with: "\(local): ((", options: .regularExpression)
 		}
 		return comparable
 	}
