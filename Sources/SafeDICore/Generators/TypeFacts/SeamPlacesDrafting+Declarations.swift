@@ -180,8 +180,7 @@ struct SeamPlacesDeclarationDrafter {
 	/// buildability, which the cases the graph assembles name. The rows the facts do not give yet keep the walk's defaults.
 	/// - Parameter siblings: The children of `variant`'s scope (`Siblings(of:in:)`), which a caller drafting each binding of
 	///   one scope makes once.
-	func declaration(of binding: TypeFactsWorldBinding, atVariant variant: VariantID, siblings: Siblings? = nil) -> (declaration: SeamSignature.Places.Declaration, placesInTree: [SeamPlacesPlaceInTree]) {
-		let siblings = siblings ?? Siblings(of: variant, in: world)
+	func declaration(of binding: TypeFactsWorldBinding, atVariant variant: VariantID, siblings: Siblings) -> (declaration: SeamSignature.Places.Declaration, placesInTree: [SeamPlacesPlaceInTree]) {
 		let boundProperty = world.propertyTable[Int(binding.property)]
 		// A public mock's root binds what it promotes as the non-optional value it builds (`mockRootBinding(ofChild:of:)`).
 		let bindsAtPublicMockRoot = publicMockRoot != nil && variant == rootVariant
