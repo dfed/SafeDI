@@ -2707,6 +2707,29 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 		)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutCallFromNodeRecords_whenCalledMockReceivesValueSiblingsReceiveLazilyOnlyIfAvailable() async throws {
+		// `Root`’s mock promotes `session` as the `LazilyInstantiated` `Feed` reads only if available, binds it under a name apart
+		// beside the instance, and hands `Cache`’s mock the wrapper by that name: the call’s record reads it there, as the walk
+		// passes it.
+		try await expectLaidOutFromNodeRecords(
+			of: Self.modules(
+				feature: [
+					Self.featureTypes,
+					seamFixtureType(named: "Entry", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) public let session: LazilyInstantiated<Session>?"]),
+					Self.publicMockType(named: "Cache", declarations: ["@Received public let session: Session", "@Instantiated public let entry: Entry"]),
+				],
+				app: [
+					seamFixtureType(named: "Feed", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) public let session: LazilyInstantiated<Session>?"]),
+					seamFixtureType(named: "Page", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) public let session: Session?"]),
+					Self.mockedRoot(declarations: ["@Received public let token: Token", "@Instantiated public let cache: Cache", "@Instantiated public let feed: Feed", "@Instantiated public let pageBuilder: Instantiator<Page>"]),
+				],
+			),
+			roots: ["Root"],
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
