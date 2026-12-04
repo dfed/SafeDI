@@ -135,6 +135,10 @@ struct PublicMockCallReceiveRows: Sendable {
 	let required: BitRows
 	/// What each node's subtree passes to the public mocks it calls of what they receive only if available.
 	let passedByCalls: BitRows
+	/// What each node's subtree passes, of the same, from a call built inside a `@Sendable` function: a mock binds no
+	/// override of such a value, which the function could not capture
+	/// (`ScopeGenerator.passedByPublicMockCallLabelsReadInsideSendableFunctions(of:)`).
+	let passedInsideSendableFunctions: BitRows
 
 	/// What only the calls in the subtree of `node` receive, by the world's property ID.
 	func receivedOnlyByCalls(inRow node: Int) -> Set<Int32> {
@@ -150,6 +154,13 @@ struct PublicMockCallReceiveRows: Sendable {
 	func passedByCalls(inRow node: Int, receivedOnlyByCalls: Set<Int32>) -> Set<Int32> {
 		guard !receivedOnlyByCalls.isEmpty else { return [] }
 		return receivedOnlyByCalls.intersection(passedByCalls.columns(inRow: node))
+	}
+
+	/// Of what some call in the subtree of `node` passes (`passedByCalls`), what a call built inside a `@Sendable`
+	/// function passes, by the world's property ID.
+	func passedInsideSendableFunctions(inRow node: Int, passedByCalls: Set<Int32>) -> Set<Int32> {
+		guard !passedByCalls.isEmpty else { return [] }
+		return passedByCalls.intersection(passedInsideSendableFunctions.columns(inRow: node))
 	}
 }
 
