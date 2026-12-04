@@ -78,7 +78,7 @@ struct FilledCallRecords: Sendable {
 	///     fills then take the structs of their levels (`FillInnerScopes.of(call:in:seamTree:)`); `nil` for any other root.
 	///   - enclosing: What the filled calls whose fills hold the call declare, which it names rather than declares again,
 	///     and whose names no function of the call takes: nothing for a call no fill holds.
-	/// - Throws: The refusal of a call node records leave to the tree (`FillFacts.refusal(ofCall:in:routeCount:)`), and of
+	/// - Throws: The refusal of a call node records leave to the tree (`FillFacts.refusal(ofCall:in:)`), and of
 	///   one whose inner scope levels they do not make.
 	///   - callerSources: The sources of `world`'s fills' caller reads (`FillCallerSources`), which every filled call of the
 	///     world reads, so the world makes them once.
@@ -538,14 +538,14 @@ struct FilledCallRecordsMemo {
 	}
 
 	/// The records of `call`, a filled seam call of `world`, as it is reached as `variant`, made the first time they are asked
-	/// for, each after the records of the calls whose fills hold it, which it names (`EnclosingFilledCalls`): a call reached on
-	/// several routes is spelled on each from that route's records, since its callers' bindings and `@Sendable` family may
-	/// differ between them.
+	/// for, each after the records of the calls whose fills hold it on the route to `variant`, which it names
+	/// (`EnclosingFilledCalls`): a call reached on several routes is spelled on each from that route's records, since its
+	/// callers' bindings, `@Sendable` family and enclosing calls may differ between them.
 	mutating func records(of call: DeclarationID, variant: VariantID, in world: some NodeRecordWholeWorldFacts & NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount & NodeRecordRouteFacts) -> Result<FilledCallRecords, NodeRecordRefusal> {
 		if let records = recordsByVariant[variant] {
 			return records
 		} else {
-			let records = enclosing(of: call, in: world).flatMap { enclosing in
+			let records = enclosing(of: variant, in: world).flatMap { enclosing in
 				world.filledCallRecords(of: call, variant: variant, seamTree: seamTree, enclosing: enclosing, callerSources: &callerSources)
 			}
 			recordsByVariant[variant] = records
@@ -553,12 +553,13 @@ struct FilledCallRecordsMemo {
 		}
 	}
 
-	/// What the calls whose fills hold `call` declare (`EnclosingFilledCalls`), from their records, or the refusal of the
-	/// first whose records do not assemble: a call inside a fill of a call node records leave to the tree is the tree's too.
-	mutating func enclosing(of call: DeclarationID, in world: some NodeRecordWholeWorldFacts & NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount & NodeRecordRouteFacts) -> Result<EnclosingFilledCalls, NodeRecordRefusal> {
+	/// What the calls whose fills hold `variant`'s call on its route declare (`EnclosingFilledCalls`), from their records as
+	/// that route reaches them, or the refusal of the first whose records do not assemble: a call inside a fill of a call
+	/// node records leave to the tree is the tree's too.
+	mutating func enclosing(of variant: VariantID, in world: some NodeRecordWholeWorldFacts & NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount & NodeRecordRouteFacts) -> Result<EnclosingFilledCalls, NodeRecordRefusal> {
 		var enclosing = EnclosingFilledCalls()
-		for enclosingCall in EnclosingFilledCalls.calls(enclosing: call, in: world) {
-			switch records(of: enclosingCall, variant: firstVariant(of: enclosingCall, in: world), in: world) {
+		for enclosingCall in enclosingCalls(of: variant, in: world) {
+			switch records(of: world.declaration(of: enclosingCall), variant: enclosingCall, in: world) {
 			case let .success(enclosingRecords):
 				enclosing = enclosing.enclosing(
 					fillNameByKey: enclosingRecords.fillNameByKey,
@@ -573,17 +574,65 @@ struct FilledCallRecordsMemo {
 		return .success(enclosing)
 	}
 
-	/// The records of `call`, a call of another module's public mock in `world` that fills places, made the first time they
-	/// are asked for: the call's claim (`NodeRecords.publicMockCallClaim(of:in:filledCalls:)`) and its place
-	/// (`NodeRecords.publicMockFilledCallRecord`) both read them.
-	mutating func publicMockRecords(of call: DeclarationID, in world: some NodeRecordWholeWorldFacts) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal> {
-		if let records = publicMockRecordsByCall[call] {
+	/// The variants of the seam calls whose fills enclose `variant` on its route, outermost first: each variant of the route,
+	/// up its first callers (`callerByVariant(in:)`), that is a seam call and calls the next variant as one of its fills.
+	private mutating func enclosingCalls(of variant: VariantID, in world: some NodeRecordWholeWorldFacts & NodeRecordVariantFacts & NodeRecordVariantCount) -> [VariantID] {
+		let callerByVariant = callerByVariant(in: world)
+		var calls = [VariantID]()
+		var child = variant
+		while let caller = callerByVariant[Int(child)] {
+			if world.construction(of: world.declaration(of: caller)) == .seamCall, world.construction(of: world.declaration(of: child)) == .fill {
+				calls.append(caller)
+			}
+			child = caller
+		}
+		return calls.reversed()
+	}
+
+	/// Each variant's first caller, the variant a walk from the root, breadth first in call order, first calls it from, and
+	/// `nil` for the root and a variant no walk reaches: so the callers lead up from every variant to the root, on a cycle
+	/// too. Found for every variant in one pass, the first time it is asked.
+	private mutating func callerByVariant(in world: some NodeRecordWholeWorldFacts & NodeRecordVariantCount) -> [VariantID?] {
+		if let callerByVariant {
+			return callerByVariant
+		} else {
+			GenerationWork.record(world.variantCount, by: .findingCallersOfVariants)
+			var callers = [VariantID?](repeating: nil, count: world.variantCount)
+			var isReached = [Bool](repeating: false, count: world.variantCount)
+			isReached[Int(world.rootVariant)] = true
+			var pending = [world.rootVariant]
+			var cursor = 0
+			while cursor < pending.count {
+				let caller = pending[cursor]
+				cursor += 1
+				for callee in world.calls(of: caller) where !isReached[Int(callee)] {
+					isReached[Int(callee)] = true
+					callers[Int(callee)] = caller
+					pending.append(callee)
+				}
+			}
+			callerByVariant = callers
+			return callers
+		}
+	}
+
+	/// The records of `call`, a call of another module's public mock in `world` that fills places, reached as `variant`, made
+	/// the first time they are asked for: the call's claim (`NodeRecords.publicMockCallClaim(of:in:filledCalls:)`), which asks
+	/// for every variant of the call, and its place (`NodeRecords.publicMockFilledCallRecord`) both read them.
+	mutating func publicMockRecords(of call: DeclarationID, variant: VariantID, in world: some NodeRecordWholeWorldFacts) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal> {
+		if let records = publicMockRecordsByVariant[variant] {
 			return records
 		} else {
-			let records = world.publicMockFilledCallRecords(of: call)
-			publicMockRecordsByCall[call] = records
+			let records = world.publicMockFilledCallRecords(of: call, variant: variant, seamTree: seamTree, callerSources: &callerSources)
+			publicMockRecordsByVariant[variant] = records
 			return records
 		}
+	}
+
+	/// The variants `declaration` is reached as, in variant order, from the sources of the world's fills' caller reads,
+	/// which find them in their one pass over the variants (`FillCallerSources`).
+	mutating func variants(of declaration: DeclarationID, in world: some NodeRecordWholeWorldFacts) -> [VariantID] {
+		world.fillCallerSources(seamTree: seamTree, callerSources: &callerSources).variants(of: declaration)
 	}
 
 	/// Whether a fill's tree builds `declaration`, beneath the fill: found for every declaration of `world` in one walk
@@ -646,34 +695,6 @@ struct FilledCallRecordsMemo {
 		}
 	}
 
-	/// The number of variants `declaration` is reached as in `world`, its routes (`FillFacts.routeCounts(in:)`), counted for
-	/// every declaration in one pass the first time it is asked: each filled call's claim reads its own.
-	mutating func routeCount(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount) -> Int {
-		if let routeCountByDeclaration {
-			return routeCountByDeclaration[Int(declaration)]
-		} else {
-			let counts = FillFacts.routeCounts(in: world)
-			routeCountByDeclaration = counts
-			return counts[Int(declaration)]
-		}
-	}
-
-	/// The first variant `declaration` is reached as in `world`, or the root's where none is, found for every declaration in
-	/// one pass the first time it is asked: a filled call's records are made on it.
-	private mutating func firstVariant(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount & NodeRecordRootBody) -> VariantID {
-		if let firstVariantByDeclaration {
-			return firstVariantByDeclaration[Int(declaration)] ?? world.rootVariant
-		} else {
-			var firstVariants = [VariantID?](repeating: nil, count: world.declarationCount)
-			for variant in 0..<Int32(world.variantCount) where firstVariants[Int(world.declaration(of: variant))] == nil {
-				firstVariants[Int(world.declaration(of: variant))] = variant
-			}
-			firstVariantByDeclaration = firstVariants
-			return firstVariants[Int(declaration)] ?? world.rootVariant
-		}
-	}
-
-	private var routeCountByDeclaration: [Int]?
 	/// The sources of the world's fills' caller reads, made the first time a filled call's records are (`FillCallerSources`).
 	private var callerSources: FillCallerSources?
 	private var fillCountByType: [TypeDescription: Int]?
@@ -681,7 +702,8 @@ struct FilledCallRecordsMemo {
 	private var takenNames: Set<String>?
 	private var isBeneathFillByDeclaration: [Bool]?
 	private let seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?
-	private var holdsReenteringCallByDeclaration: [Bool]?
 	private var recordsByVariant = [VariantID: Result<FilledCallRecords, NodeRecordRefusal>]()
-	private var publicMockRecordsByCall = [DeclarationID: Result<PublicMockFilledCallRecords, NodeRecordRefusal>]()
+	/// Each variant's first caller, the first call into it in variant order, `nil` for the root (`callerByVariant(in:)`).
+	private var callerByVariant: [VariantID?]?
+	private var publicMockRecordsByVariant = [VariantID: Result<PublicMockFilledCallRecords, NodeRecordRefusal>]()
 }

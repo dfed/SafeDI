@@ -147,6 +147,37 @@ struct SafeDIToolCallingMockReentryStructTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesLevelFunctionsOfNestedCallsFromRecords_whenCallThatReentersIsInsideFillOfAnotherCall() async throws {
+		// `DefaultService`, the fill of `Page`’s place, builds `Chapter`, whose fill `DefaultStore` builds `Book`, whose call
+		// re-enters `Page`’s level function: node records make the level functions of each of the three calls, `Screen`’s of
+		// `Page`, the call of `Chapter` inside its fill, which refers to `Page`’s through the call nested in its own fill, and
+		// that call of `Book`, as the tree does.
+		let modules = [
+			ModuleFixture(name: "Core", packageName: "Core", swiftFileContent: [ReenteringFillFixtures.core(of: .nestedCallsFillInstantiatesIt, attribute: ReenteringFillFixtures.publicMock)]),
+			ModuleFixture(name: "Mid", packageName: "Mid", swiftFileContent: [ReenteringFillFixtures.mid(of: .nestedCallsFillInstantiatesIt, attribute: ReenteringFillFixtures.publicMock)], dependencies: ["Core"]),
+			ModuleFixture(name: "App", packageName: "App", swiftFileContent: [ReenteringFillFixtures.app(of: .nestedCallsFillInstantiatesIt, callerAttribute: "@Instantiable(generateMock: true)", access: "", analyticsIsInstantiable: true)], dependencies: ["Core", "Mid"]),
+		]
+		let (stream, continuation) = AsyncStream.makeStream(of: LevelFunctionRecordsObservation.self)
+		_ = try await LevelFunctionRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+		continuation.finish()
+		var treeProjections = Set<String>()
+		var recordsProjections = [String]()
+		for await observation in stream {
+			if observation.root == "Screen" {
+				recordsProjections.append(observation.projection)
+			} else if observation.root == nil {
+				treeProjections.insert(observation.projection)
+			}
+		}
+
+		#expect(recordsProjections.count == 3)
+		#expect(recordsProjections.allSatisfy(treeProjections.contains), "\(recordsProjections)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsInlineValuesThroughCallersLevelFunctions_whenAnotherModuleCallsPublicMockWhoseReenteringFillReachesTypeNothingFulfills() async throws {
 		// `Top`’s `Root` builds `Screen`, whose `.public` mock takes `analyticsBuilder`, the `split` layout’s, and `Top`’s
 		// `LiveAnalytics` fulfills `Analytics`, so `Root`’s mock fills it: its level functions implement each route of
