@@ -1937,6 +1937,9 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		(attribute: "@Instantiated", wrapper: "Instantiator<Leaf>"),
 		(attribute: #"@Instantiated(fulfilledByType: "Leaf")"#, wrapper: "ErasedInstantiator<(), Leaf>"),
 		(attribute: "@Instantiated", wrapper: "LazilyInstantiated<Leaf>"),
+		(attribute: "@Instantiated", wrapper: "SendableInstantiator<Leaf>"),
+		(attribute: #"@Instantiated(fulfilledByType: "Leaf")"#, wrapper: "SendableErasedInstantiator<(), Leaf>"),
+		(attribute: "@Instantiated", wrapper: "SendableLazilyInstantiated<Leaf>"),
 	])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_readsSendableAutoclosureArgumentFromLocalsBeforeWrappersFunction_whenWrappedChildTakesSendableAutoclosureDefault(attribute: String, wrapper: String) async throws {

@@ -145,6 +145,16 @@ extension NodeRecords {
 		}
 	}
 
+	/// Whether an internal mock builds `declaration`'s node in a `@Sendable` function, which reads its overrides from the
+	/// local the function's configuration of the `Sendable` form is read into, so a `@Sendable` `@autoclosure` the node's
+	/// construction is passed a field captures that local, not `mock()`'s overrides, as the walk writes it: a node built in a
+	/// `@Sendable` function starts no extraction for its autoclosure (`startsForSendableFunction` in `MockLowering+Walk.swift`).
+	static func readsConfigurationOfSendableFunction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
+		world.isMockWorld
+			&& world.mockRootNames.publicMock == nil
+			&& isBuiltInSendableFunction(declaration, in: world)
+	}
+
 	/// Throws `mockDefaultValuedParameter` where a node that starts an extraction of its own
 	/// (`startsSendableAutoclosureExtraction(_:in:)`) cannot read its locals as the walk writes them: where its function or
 	/// its parent's takes the places entered in place of its overrides (`takesMockEnteredPlaces(_:in:)`), which no local is
