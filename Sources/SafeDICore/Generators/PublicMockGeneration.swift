@@ -1610,7 +1610,67 @@ extension PublicMockCall {
 	}
 }
 
-extension ScopeGenerator.PublicMockTierOmission {}
+extension ScopeGenerator.PublicMockTierOmission {
+	/// `leafTierOmitsProvidedValue`: the error at the provider, with a note at each receiver of the parameter in the
+	/// public mock's tree, worded by row 4b's formatter for a seam's omitted parameter.
+	var sourceDiagnostics: [SourceDiagnostic] {
+		let call = publicMockCall
+		func name(_ type: TypeDescription) -> String {
+			"`\(type.asSource)`"
+		}
+		let label = "`\(receivedProperty.label)`"
+		let receivers = parameter.nestedOmission?.receivers ?? (call.receiversByLabel[receivedProperty.label] ?? []).filter { receiver in
+			receiver.dependency.property.label == receivedProperty.label && receiver.dependency.source.isReceived
+		}
+		let receiverNames = receivers.map(\.declaringType).uniqued().map(name).joinedAsList
+		let callerModule = call.callerModule.moduleName.map { "module `\($0)`" } ?? "this module"
+		let caller = call.requirement == .packageUnverified ? "\(callerModule), which SafeDI cannot tell is in the same package," : callerModule
+		let declaringModule = call.declaringModule.moduleName.map { " in module `\($0)`" } ?? ""
+		let type = name(call.type)
+		// A parameter on no tier needs the level of the call in the mock's tree that omits it.
+		let neededLevel = AccessLevel.level(satisfying: parameter.nestedOmission?.requirement ?? call.requirement)
+		let causeText = parameter.accessCause.map { " " + SeamAccessExplanation.causeSentence($0, receivers: receivers.map { SeamAccessExplanation.Receiver(declaringType: $0.declaringType, aliasProperty: nil, isInstantiateMethodParameter: false) }) } ?? ""
+		var remedies = [String]()
+		// A caller that needs `public` across a module SafeDI is told no package of needs only `package` if that module
+		// belongs in the other's package, which reaches the parameter on a `package` tier and which the parameter's
+		// `package` tier makes the likelier fix, so that remedy comes first. A parameter on no tier is omitted by a call
+		// in the mock's tree, whose modules this call does not decide.
+		if parameter.nestedOmission == nil, let packageNameRemedy = ModuleIdentity.packageNameRemedy(emitter: call.callerModule, declarer: call.declaringModule, declaredLevel: parameter.access) {
+			remedies.append(packageNameRemedy)
+		}
+		let unverifiedPackage = call.requirement == .packageUnverified ? ", or `public` if the two modules are in different packages" : ""
+		if case let .signatures(_, _, provers, _)? = parameter.accessCause, let first = provers.first, first.cap == nil {
+			remedies.append("widen \(first.name) to `\(neededLevel.spelledOnGeneratedDeclaration)`\(unverifiedPackage)")
+		}
+		remedies += SeamAccessExplanation.causeRemedies(parameter.accessCause, neededLevel: neededLevel)
+		remedies.append("stop providing \(label) on this path")
+		let what: String
+		if let nested = parameter.nestedOmission {
+			// No tier takes the parameter: a call in the mock's tree omits it.
+			let nestedCallerModule = nested.callerModule.moduleName.map { "module `\($0)`" } ?? "this module"
+			let nestedCaller = nested.requirement == .packageUnverified ? "\(nestedCallerModule), which SafeDI cannot tell is in the same package," : nestedCallerModule
+			let nestedReceiverNames = nested.receivers.map(\.declaringType).uniqued().map(name).joinedAsList
+			what = "no mock SafeDI generated for \(type) takes it: \(type)’s mock tree calls the `\(nested.tier.spelledOnGeneratedDeclaration)` mock SafeDI generated for \(name(nested.type))\(nested.declaringModule.moduleName.map { " in module `\($0)`" } ?? ""), the narrowest one \(nestedCaller) can call, which takes \(label) only on its `\(nested.parameterAccess.spelledOnGeneratedDeclaration)` tier, so calling it would pass `nil` to \(nestedReceiverNames.isEmpty ? name(nested.type) : nestedReceiverNames), which the inline mock would hand \(label)."
+		} else {
+			what = "the `\(call.tier.spelledOnGeneratedDeclaration)` mock SafeDI generated for \(type)\(declaringModule), the narrowest one \(caller) can call, does not take it: `\(call.type.asSource).mock` takes \(label) only on its `\(parameter.access.spelledOnGeneratedDeclaration)` tier, so this call would pass `nil` to \(receiverNames.isEmpty ? type : receiverNames), which the inline mock would hand \(label)."
+		}
+		// A fill's field is the value the called mock hands the fill, which the called mock's tree built or its own `mock()`
+		// was handed: the type does not provide it.
+		let provider = providerIsHandedToFill
+			? "\(name(providerDeclaringType))’s mock hands this fill `\(providerProperty.asSource)`"
+			: "\(name(providerDeclaringType)) provides `\(providerProperty.asSource)`"
+		let message = "\(provider), but \(what)\(causeText) \(SeamAccessExplanation.joined(remedies))"
+		return [SourceDiagnostic(severity: .error, location: providerDeclarationLocation, message: message)]
+			+ SeamAccessExplanation.declarationNotes(for: parameter.accessCause, neededLevel: neededLevel)
+			+ receivers.map { receiver in
+				SourceDiagnostic(
+					severity: .note,
+					location: receiver.dependency.declarationLocation,
+					message: "`\(receiver.declaringType.asSource)` receives `\(receiver.dependency.property.asSource)` here.",
+				)
+			}
+	}
+}
 
 extension ScopeGenerator {
 	/// A call of another module's public mock, in a mock tree, that the calling module's mock condition does not reach.
