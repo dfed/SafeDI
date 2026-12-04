@@ -141,7 +141,10 @@ extension TypeKeyLayout {
 			// `declaresLoopMembersAsThePathKeyDoes`: Swift 6.2's compile time doubles with each level of nested local functions
 			// past about twenty. Under the flag the nesting is the path key's own, a cycle's functions included, which the tree
 			// writes too, so the type key adds no depth.
-			guard let firstSite = externalSites.first else { return false }
+			guard let firstSite = externalSites.first else {
+				censusPlacementRefusal = "no external call site"
+				return false
+			}
 			// Where the path key writes each loop once, it declares each function in the body that calls it, a loop's
 			// functions in the body that builds the loop. A component the path key writes once per calling body, which the
 			// type key keys as one view, has no one body to be declared in: it is declared once in the root's body, as every
