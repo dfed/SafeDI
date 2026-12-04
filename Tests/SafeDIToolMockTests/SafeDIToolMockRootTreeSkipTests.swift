@@ -2153,6 +2153,123 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	/// The error generating `modules` throws, where `App` calls `Feed`'s public mock and fills its builder
 	/// (`filledCallModules(isCallShared:appDeclarations:)`), the path of `App`'s `Root.swift` it names, and the outcome of
 	/// the mock root `Root`, with the roots' trees left unbuilt where they can be (`leavesTreesUnbuilt`) or every tree built.
+	@Test(arguments: [false, true])
+	mutating func mock_leavesTreeUnbuilt_whenRootsCallTakesSendableBuilderWhoseFillCapturesNoWrapper(isCallShared: Bool) async throws {
+		// `Screen` builds `Content`, which holds the hole, in a `@Sendable` function, so its mock takes a `@Sendable` builder,
+		// which `Root`'s call fills with `DefaultService`. The fill receives nothing, so the world, which opens a `@Sendable`
+		// function at the fill's edge, finds no capture, and the tree's capture check finds none.
+		try await expectFilledCallReports(
+			isCallShared ? ["Root": MockRootTreeSkipReport.leftUnbuilt, "Twin": MockRootTreeSkipReport.leftUnbuilt] : ["Root": MockRootTreeSkipReport.leftUnbuilt],
+			sharesMockWorlds: isCallShared,
+			whenFeedDeclares: Self.feedWithSendableBuilder,
+			appDeclares: """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init() {}
+			}
+			""" + (isCallShared ? Self.twinBuildingScreen : ""),
+		)
+	}
+
+	@Test(arguments: [false, true])
+	mutating func mock_keepsTreeToReportCapture_whenSendableFillOfRootsCallCapturesInstantiatorRootDeclares(isCallShared: Bool) async {
+		// `Root`'s call fills `Screen`'s `@Sendable` builder with `DefaultService`, which receives `helperBuilder`, an
+		// `Instantiator` `Root` declares outside the fill: the world finds the capture at the fill's edge and keeps the tree,
+		// whose check reports it. `Twin`, which makes the shared call, receives `helperBuilder` from outside its tree, so its
+		// mock reports the capture too, in both runs.
+		let modules = [
+			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": "import SafeDI\n\n" + Self.feedWithSendableBuilder]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": """
+			import Feed
+			import SafeDI
+
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(helperBuilder: Instantiator<Helper>, screen: Screen) {
+			        self.helperBuilder = helperBuilder
+			        self.screen = screen
+			    }
+
+			    @Instantiated let helperBuilder: Instantiator<Helper>
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable
+			public final class Helper: Instantiable {
+			    public init() {}
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init(helperBuilder: Instantiator<Helper>) {
+			        self.helperBuilder = helperBuilder
+			    }
+
+			    @Received let helperBuilder: Instantiator<Helper>
+			}
+			""" + (isCallShared ? Self.twinBuildingScreen : "")], dependencies: ["Feed"]),
+		]
+		let withRootsUnbuilt = await filledCallError(of: modules, isCallShared: isCallShared, leavesTreesUnbuilt: true)
+		let withTrees = await filledCallError(of: modules, isCallShared: isCallShared, leavesTreesUnbuilt: false)
+		#expect(withRootsUnbuilt.outcome == "treeCheck")
+		#expect(withRootsUnbuilt.rootFile != nil)
+		func expectedError(in root: String) -> String {
+			"""
+			\(root):26:5: error: @Received property `helperBuilder: Instantiator<Helper>` cannot be received inside a `@Sendable` function in chain: Root -> Screen -> DefaultService. `Screen`’s tree builds `service: Service` on `Content` inside a `@Sendable` function, so the function SafeDI generates to fill its builder is `@Sendable` too, and it cannot capture `helperBuilder: Instantiator<Helper>` on `Root`, because `Instantiator<Helper>` is not `Sendable`. Declare `helperBuilder` on `Root`, and this property, as `SendableInstantiator<Helper>` to fix. `SendableInstantiator<Helper>` builds `Helper` in a `@Sendable` function, so what the tree of `Helper` receives from outside that function must be `Sendable` too.
+			\(root):11:5: note: `helperBuilder: Instantiator<Helper>` is declared here\(isCallShared ? "\n\(root):26:5: error: @Received property `helperBuilder: Instantiator<Helper>` cannot be received inside a `@Sendable` function in chain: Twin -> Screen -> DefaultService. `Screen`’s tree builds `service: Service` on `Content` inside a `@Sendable` function, so the function SafeDI generates to fill its builder is `@Sendable` too, and it cannot capture `helperBuilder: Instantiator<Helper>`, which the tree of `Twin` receives from outside it, because `Instantiator<Helper>` is not `Sendable`. Declare `helperBuilder` as `SendableInstantiator<Helper>` where it is declared and where it is received as `Instantiator<Helper>` to fix. `SendableInstantiator<Helper>` builds `Helper` in a `@Sendable` function, so what the tree of `Helper` receives from outside that function must be `Sendable` too." : "")
+			"""
+		}
+		#expect(withRootsUnbuilt.error == withRootsUnbuilt.rootFile.map(expectedError(in:)))
+		#expect(withTrees.error == withTrees.rootFile.map(expectedError(in:)))
+	}
+
+	/// `Feed`'s `Screen`, whose public mock builds `Content`, which instantiates the hole `service: Service`, in a `@Sendable`
+	/// function: the mock takes a `@Sendable` builder for it.
+	private static let feedWithSendableBuilder = """
+	public protocol Service {}
+
+	@Instantiable
+	public final class Content: Instantiable {
+	    init(service: Service) {
+	        self.service = service
+	    }
+
+	    @Instantiated let service: Service
+	}
+
+	@Instantiable(generateMock: .public)
+	public final class Screen: Instantiable {
+	    init(contentBuilder: SendableInstantiator<Content>) {
+	        self.contentBuilder = contentBuilder
+	    }
+
+	    @Instantiated let contentBuilder: SendableInstantiator<Content>
+	}
+	"""
+
+	/// A mock root of `App` that makes the call `Root` makes.
+	private static let twinBuildingScreen = """
+
+
+	@Instantiable(generateMock: true)
+	public final class Twin: Instantiable {
+	    public init(screen: Screen) {
+	        self.screen = screen
+	    }
+
+	    @Instantiated let screen: Screen
+	}
+	"""
+
 	private mutating func filledCallError(of modules: [ModuleFixture], isCallShared: Bool, leavesTreesUnbuilt: Bool) async -> (error: String?, rootFile: String?, outcome: String?) {
 		let (stream, continuation) = AsyncStream.makeStream(of: MockRootTreeSkipReport.self)
 		var error: String?

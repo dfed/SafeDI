@@ -28,8 +28,9 @@ extension TypeFactsGraph {
 	/// receives add; where a declaration of it, a fill's tree's included, is held in or receives a `Sendable` wrapper, no
 	/// `@Sendable` function captures a wrapper that is not `Sendable` (`DeclarationsAnsweringReads`, which reads a fill's
 	/// tree along the fill's edge and resolves a read nothing in the world declares by what `mock()` binds, `boundLabels`),
-	/// so the tree's capture check finds nothing; and no call takes a `@Sendable` builder, which the world does not answer
-	/// yet. A world that declines its findings, or holds any of these, keeps its tree.
+	/// so the tree's capture check finds nothing, a call that takes a `@Sendable` builder included, whose fill's edge opens a
+	/// `@Sendable` function; and every fill built in a `@Sendable` function is one whose edge opens it. A world that declines
+	/// its findings, or holds any of these, keeps its tree.
 	///
 	/// `answeredByCall` holds what the module answered once of a call's fills, by the call's key
 	/// (`filledCallFindsNothing(_:callerModule:compilesGeneratedMocks:)`, `MockWorldsGraph.filledCallsFindingNothing`).
@@ -41,7 +42,6 @@ extension TypeFactsGraph {
 		var holdsCycle = false
 		var holdsSendableWrapper = false
 		for declaration in 0..<Int32(declarationCount) {
-			guard !MockWorldsSharedColumns.takesSendableBuilder(declaration, in: self) else { return false }
 			if MockWorldsSharedColumns.holdsSendableWrapper(declaration, in: self) {
 				holdsSendableWrapper = true
 			}
@@ -58,8 +58,13 @@ extension TypeFactsGraph {
 		// through twins, which the world sees as no cycle, is left to the records, as the joined answer leaves it
 		// (`MockWorldJoin.filledCallsNeedNoTree(answeredByCall:)`), which reads no twin beneath a frontier: a known gap.
 		guard !holdsCycle || !mayHoldUnpassableCycleLabel else { return false }
-		// A world with a `Sendable` wrapper keeps its tree only where a `@Sendable` function captures a wrapper that is not
-		// `Sendable`, which the tree's check then reports.
+		// A fill the world's capture check does not read as a `@Sendable` function, since its edge opens none, keeps its
+		// tree, whose capture walk judges it: one made `@Sendable` only where a `@Sendable` function that does not enclose
+		// it refers to it (`TypeFactsFillSendability`).
+		guard !fills.contains(where: { $0.buildsInSendableFunction && !edgeFacts[Int($0.edge)].opens.isSendable }) else { return false }
+		// A world with a `Sendable` wrapper, or a call taking a `@Sendable` builder, whose fills its edges open in a
+		// `@Sendable` function, keeps its tree only where a `@Sendable` function captures a wrapper that is not `Sendable`,
+		// which the tree's check then reports.
 		guard !holdsSendableWrapper || !DeclarationsAnsweringReads(world: self, mockRoot: DeclarationsAnsweringReads.MockRoot(boundLabels: boundLabels, wrapperParameters: []), countingWorkAs: .answeringFilledCalls).sendableFunctionCapturesWrapper else { return false }
 		if !answeredByCall.isEmpty {
 			let routeCounts = FillFacts.routeCounts(in: self)
