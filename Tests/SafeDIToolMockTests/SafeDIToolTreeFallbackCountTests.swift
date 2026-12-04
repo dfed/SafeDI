@@ -77,6 +77,7 @@ struct SafeDIToolTreeFallbackCountTests: ~Copyable {
 			.mockTreeCheck(.fills),
 			.mockCallsNeedTree,
 			.mockPublicMockNeedsTree,
+			.mockPublicMockHolesDeclined(.siteBesideCycle),
 			.mockBuiltAfterRecordsRefused(.notLaidOut),
 			.mockBuiltAfterRecordsRefused(nil),
 			.drawnGraphTree,
@@ -101,6 +102,7 @@ struct SafeDIToolTreeFallbackCountTests: ~Copyable {
 			"mock tree check: fills",
 			"mock calls need tree: ",
 			"public mock needs tree: ",
+			"public mock holes declined: siteBesideCycle",
 			"mock built after records refused: notLaidOut",
 			"mock built after records refused: no refusal recorded",
 			"drawn graph tree: ",
@@ -115,12 +117,9 @@ struct SafeDIToolTreeFallbackCountTests: ~Copyable {
 	private var filesToDelete: [URL]
 
 	/// Each fallback's count, by shape, kind and reason.
-	private static let baseline = [
-		"callingPublicMock: mock keeps tree (treeCheck)": 1,
-		"callingPublicMock: public mock needs tree": 1,
-		"rootsSharingChainAndCallingPublicMock: mock keeps tree (treeCheck)": 1,
-		"rootsSharingChainAndCallingPublicMock: public mock needs tree": 1,
-	]
+	/// Empty: the called public mock of the shapes that call one holds only a hole site of its own, which its facts' builders
+	/// bind with no tree.
+	private static let baseline = [String: Int]()
 
 	/// The fallbacks generating `modules` makes, in no order.
 	private mutating func fallbacks(generating modules: [ModuleFixture]) async throws -> [TreeFallback] {

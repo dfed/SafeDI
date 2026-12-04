@@ -351,7 +351,26 @@ extension DependencyTreeGenerator {
 						worldsBuiltWhole: &worldsBuiltWholeForNames,
 						recordFacts: &moduleRecordFacts,
 					) {
-					case let .leftUnbuilt(unbuilt):
+					case var .leftUnbuilt(unbuilt):
+						// A public mock left unbuilt that holds hole sites of its own takes the builders its facts shape for them, and
+						// keeps its tree, which shapes them, where its facts do not read them.
+						var holesDecline: PublicMockHolesDecline?
+						if promoted.scopeTreeChecks.holdsOwnHoleSite, let publicMockContext {
+							switch try publicMockBuilders(of: instantiable, unbuilt: unbuilt, mockDefaults: flatParameterMockDefaults, publicMockContext: publicMockContext, recordFacts: &moduleRecordFacts) {
+							case let .read(builders):
+								unbuilt = unbuilt.takingBuilders(builders, of: instantiable, flatParameterMockDefaults: flatParameterMockDefaults)
+							case let .declined(decline):
+								holesDecline = decline
+							}
+						}
+						if let holesDecline {
+							TreeFallbackObservation.record(.mockPublicMockHolesDeclined(holesDecline), root: instantiable.concreteInstantiable.asSource)
+							MockRootTreeSkipObservation.observer?(MockRootTreeSkipReport(root: instantiable.concreteInstantiable.asSource, outcome: UnbuiltMockRoot.Refusal.publicMockHoles.rawValue))
+							if recordsTreeRootRefusals {
+								treeRootRefusals[instantiable.concreteInstantiable] = .publicMockHoles
+							}
+							break
+						}
 						// A public mock takes a value its tree receives lazily as the wrapper, whose instance a type that receives the
 						// value by value reads (`ScopeGenerator.instancesReadThroughPublicMockWrapperParameters(of:receivedProperties:)`):
 						// the world was asked for its captures before those wrappers were known, so it is asked again with them, and a
@@ -366,7 +385,7 @@ extension DependencyTreeGenerator {
 						// A public mock left unbuilt reads its findings and the plan its module stores from its world, as a root that
 						// keeps its tree reads them from its tree below.
 						if instantiable.generateMock == .public, let publicMockContext {
-							let ofWorld = Self.publicMockOfWorld(of: instantiable, unbuilt: unbuilt, mockDefaults: flatParameterMockDefaults, publicMockContext: publicMockContext, recordFacts: &moduleRecordFacts)
+							let ofWorld = Self.publicMockOfWorld(of: instantiable, unbuilt: unbuilt, builders: unbuilt.inputs.mockBuilders, mockDefaults: flatParameterMockDefaults, publicMockContext: publicMockContext, recordFacts: &moduleRecordFacts)
 							var findings = ofWorld.findings
 							if findings.isEmpty, let finding = try await callersViewFinding(
 								of: instantiable,

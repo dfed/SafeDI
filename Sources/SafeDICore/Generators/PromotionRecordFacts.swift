@@ -61,6 +61,9 @@ struct PromotionRecordFacts: Sendable {
 		var sendableWrapper = false
 		/// A seam's call, or a scope with a hole argument: a fill the check of fills judges, or a place.
 		var fillOrPlace = false
+		/// A hole's site (`holdsHole(_:)`): a place of the public mock or seam whose tree holds it, which `MockRootTreeChecks`
+		/// counts as a place of a public mock's own.
+		var holeSite = false
 		/// A seam's call, a hole argument of a scope that is no call of another module's public mock, or a call that passes
 		/// a builder up.
 		var placeOrFillBesidePublicMockCalls = false
@@ -69,7 +72,7 @@ struct PromotionRecordFacts: Sendable {
 		/// fill a record of it passes, at any depth (`foldTreeOrders(of:table:into:)`). A `T? = nil` parameter the tier takes
 		/// is `callPassingOnlyIfAvailable`.
 		var callThatNeedsTree = false
-		/// A call the plan reads, a fill or a hole, which only the tree of a public mock holds (`MockRootTreeChecks`).
+		/// A call the plan reads or a fill, which only the tree of a public mock holds (`MockRootTreeChecks`).
 		var publicMockTreeOnly = false
 		/// A call of another module's public mock that passes a `T? = nil` parameter of its tier, which its leaf receives
 		/// only if available, in the tree or inside a fill a record of it passes, at any depth: an internal mock binds its
@@ -96,6 +99,7 @@ struct PromotionRecordFacts: Sendable {
 				}
 			}
 			placeOrFillBesidePublicMockCalls = record.seamCall != nil || (record.publicMockCall == nil && !record.holeArguments.isEmpty) || passesBuilderUp
+			holeSite = Self.holdsHole(record.propertiesToGenerate)
 			// A public mock's plan reads, of a call of another module's public mock, only what the call passes up or fills (its
 			// hole arguments), the parameters its tier omits, and the `T? = nil` parameters it passes, which only its tree
 			// holds (`ScopeGenerator.publicMockPlan(of:parameters:parameterNames:rootLevelProperties:builtInstantiables:treePropertyNodes:context:)`):
@@ -106,7 +110,6 @@ struct PromotionRecordFacts: Sendable {
 					|| publicMockCall.passedParameters.contains { $0.dependency.source == .received(onlyIfAvailable: true) }
 			} ?? false
 			publicMockTreeOnly = publicMockCallReadByPlan || record.seamCall != nil || !record.holeArguments.isEmpty
-				|| Self.holdsHole(record.propertiesToGenerate)
 			if let publicMockCall = record.publicMockCall {
 				// Every parameter the reached tier omits stands for a received value (`omittedParameters` keeps only received ones,
 				// and a parameter on no tier is received), which the call's leaf receives only if available and the call passes
@@ -127,6 +130,7 @@ struct PromotionRecordFacts: Sendable {
 			call = call || other.call
 			sendableWrapper = sendableWrapper || other.sendableWrapper
 			fillOrPlace = fillOrPlace || other.fillOrPlace
+			holeSite = holeSite || other.holeSite
 			placeOrFillBesidePublicMockCalls = placeOrFillBesidePublicMockCalls || other.placeOrFillBesidePublicMockCalls
 			callThatNeedsTree = callThatNeedsTree || other.callThatNeedsTree
 			publicMockTreeOnly = publicMockTreeOnly || other.publicMockTreeOnly

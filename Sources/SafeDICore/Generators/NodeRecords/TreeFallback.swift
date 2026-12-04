@@ -38,8 +38,11 @@ enum TreeFallback: Hashable, Sendable {
 	case mockTreeCheck(MockRootTreeCheck)
 	/// A mock root whose calls need its tree (`MockRootTreeChecks.callsThatNeedTree`).
 	case mockCallsNeedTree
-	/// A public mock that keeps its tree for what its world does not hold yet: its calls, holes or received wrappers.
+	/// A public mock that keeps its tree for what its world does not hold yet: its calls or received wrappers.
 	case mockPublicMockNeedsTree
+	/// A public mock left unbuilt whose facts do not read the builders of its own hole sites, and why
+	/// (`DependencyTreeGenerator.publicMockBuilders(of:unbuilt:mockDefaults:publicMockContext:recordFacts:)`).
+	case mockPublicMockHolesDeclined(PublicMockHolesDecline)
 	/// A mock root built from its tree after its records refused it, with their refusal (`UnbuiltMockRootLowering.refusal`).
 	case mockBuiltAfterRecordsRefused(NodeRecordRefusal?)
 	/// A production root's tree built to draw the dependency graph (`--dot-file-output`), whatever its code is laid out from.
@@ -67,6 +70,8 @@ enum TreeFallback: Hashable, Sendable {
 			"mock calls need tree"
 		case .mockPublicMockNeedsTree:
 			"public mock needs tree"
+		case .mockPublicMockHolesDeclined:
+			"public mock holes declined"
 		case .mockBuiltAfterRecordsRefused:
 			"mock built after records refused"
 		case .drawnGraphTree:
@@ -94,6 +99,8 @@ enum TreeFallback: Hashable, Sendable {
 			refusal.rawValue
 		case let .mockTreeCheck(check):
 			check.rawValue
+		case let .mockPublicMockHolesDeclined(decline):
+			decline.rawValue
 		case let .mockBuiltAfterRecordsRefused(refusal):
 			refusal?.rawValue ?? "no refusal recorded"
 		case let .publicMockPlanTree(reason):
