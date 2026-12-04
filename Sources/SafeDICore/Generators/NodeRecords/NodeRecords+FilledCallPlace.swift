@@ -111,6 +111,7 @@ extension NodeRecords {
 		typesDeclaredEscaping: Set<TypeDescription>,
 		childPlaces: [(declaration: DeclarationID, place: GeneratedCode)],
 		typesDeclaredEscapingOf: (DeclarationID) -> Set<TypeDescription>,
+		loopRebindings: [GeneratedCode],
 	) throws(NodeRecordRefusal) -> AliasPlaceRecord {
 		guard !isInSeamTree, case let .success(records) = filledCallRecords else { throw NodeRecordRefusal.fill }
 		let scope = world.scope(of: declaration)
@@ -189,7 +190,9 @@ extension NodeRecords {
 		// call reads the list, not the call's plan, so the calls nested k deep are read once each, not k times.
 		alias.calledRootFunctionNames = RootFunctionHoisting.names(in: statements)
 		alias.listsEveryRootFunctionOfPlan = true
-		alias.call = InPlaceCall(record: record, statementsBeforeLeadingStatement: [], statementsAfterLeadingStatement: statements)
+		// A call that makes a member of a loop of builders again rebinds it before its guard, as an unfilled call does
+		// (`seamCallRecord`), so its fills read the rebinding.
+		alias.call = InPlaceCall(record: record, statementsBeforeLeadingStatement: loopRebindings, statementsAfterLeadingStatement: statements)
 		return alias
 	}
 }
