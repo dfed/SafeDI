@@ -313,16 +313,16 @@ extension FilledCallRecords {
 		for fill in fills {
 			fillParametersByKey[fill.facts.key] = fill.facts.memberParameters
 		}
+		let parametersByKey = FilledCallFields.parametersByKey(fillParametersByKey: fillParametersByKey, among: dispatchers)
 		let fillsTakingPayloadFields = Set(fills.filter(\.facts.takesPayloadFields).map(\.facts.key))
 		return dispatchers.map { dispatcher in
 			let asRootFunction = decisions.rootFunctionDispatcherKeys.contains(dispatcher.key)
 			let text = fields.declaration(
 				of: dispatcher,
-				among: dispatchers,
 				asRootFunction: asRootFunction,
 				indent: indent,
 				inlinedFills: inlinedFills,
-				fillParametersByKey: fillParametersByKey,
+				parametersByKey: parametersByKey,
 				typesDeclaredEscaping: typesDeclaredEscaping,
 				fillsTakingPayloadFields: fillsTakingPayloadFields,
 			)

@@ -285,16 +285,16 @@ struct FilledCallRecords: Sendable {
 		for fill in fills {
 			fillParametersByKey[fill.facts.key] = fill.facts.memberParameters
 		}
+		let parametersByKey = FilledCallFields.parametersByKey(fillParametersByKey: fillParametersByKey, among: dispatchers)
 		let fillsTakingPayloadFields = Set(fills.filter(\.facts.takesPayloadFields).map(\.facts.key))
 		for dispatcher in dispatchers where !dispatcher.dispatcher.cases.contains(where: { $0.target.map { decisions.inlinedFillKeys.contains($0.key) } ?? false }) {
 			guard let name = dispatcherNames[dispatcher.key] else { continue }
 			spelled[name] = GeneratedCodeText.lines(of: fields.declaration(
 				of: dispatcher,
-				among: dispatchers,
 				asRootFunction: decisions.rootFunctionDispatcherKeys.contains(dispatcher.key),
 				indent: "",
 				inlinedFills: [:],
-				fillParametersByKey: fillParametersByKey,
+				parametersByKey: parametersByKey,
 				typesDeclaredEscaping: typesDeclaredEscaping(call),
 				fillsTakingPayloadFields: fillsTakingPayloadFields,
 			))
