@@ -881,7 +881,8 @@ extension DependencyTreeGenerator {
 	/// the root `leavesSendableCaptureToTree`, and the labels no one parameter of a cycle's function can pass; `nil`
 	/// otherwise. `fold`, the module's, answers no to each question it clears (`TypeFactsWorldAnswersFold`), and the world,
 	/// built once for both, answers the rest; where a test compares the tree's checks, the world answers both, and is
-	/// compared with the fold (`MockRootTreeChecksObservation.comparesFold`).
+	/// compared with the fold (`MockRootTreeChecksObservation.comparesFold`), unless the caller handed the fold less than
+	/// the world reads (`comparesWithFold` false: a root asked only for cycle labels hands it no wrapper parameters).
 	static func worldAnswers(of promoted: PromotedMockRoot, boundProperties: Set<Property>, instancesReadThroughWrapperParameters: Set<Property>, fold: inout TypeFactsWorldAnswersFold, worldBuiltWhole: TypeFactsGraph? = nil, leavesSendableCaptureToTree: Bool = false, comparesWithFold: Bool = true) -> MockRootWorldAnswers? {
 		let checks = promoted.scopeTreeChecks
 		let comparesTree = MockRootTreeChecksObservation.comparesTree != nil
