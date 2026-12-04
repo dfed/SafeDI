@@ -27,7 +27,9 @@ The graphs:
 
 Each module is generated alone, reading the `.safedi` files of the modules it depends on, as the Bazel rule and the
 Tuist plugin run the tool, with DEBUG set; then compiled with `-swift-version 6 -Onone -DDEBUG -enable-testing`, whole
-module, against the modules before it. Graphs run `--jobs` at a time (default one a core)."""
+module, against the modules before it, and with `-warnings-as-errors`: a project that treats warnings as errors does
+not build generated code that warns, so a warning in it (an unused local, an `await` that awaits nothing) fails here
+as an error does. Graphs run `--jobs` at a time (default one a core)."""
 import importlib.util
 import os
 import re
@@ -41,7 +43,7 @@ FIXTURES = os.path.join(HERE, "compile-generated-mocks")
 MODULE_LINE = re.compile(r"^// module: (\w+)(?: package: (\w+))?", re.MULTILINE)
 IMPORT_LINE = re.compile(r"^(?:@testable )?import (\w+)", re.MULTILINE)
 ERROR_LINE = re.compile(r"^(?:\S*/)?([^/\s]+:\d+:\d+: error: .*)$", re.MULTILINE)
-COMPILER_ARGUMENTS = ["-swift-version", "6", "-Onone", "-DDEBUG", "-enable-testing", "-whole-module-optimization", "-parse-as-library"]
+COMPILER_ARGUMENTS = ["-swift-version", "6", "-Onone", "-DDEBUG", "-enable-testing", "-whole-module-optimization", "-parse-as-library", "-warnings-as-errors"]
 
 
 def load_shapes():
@@ -180,11 +182,14 @@ if "REFUSE-TO-GENERATE" in source:
 open(arguments[arguments.index("--combined-output") + 1], "w").write("// generated\\n" + ("BROKEN\\n" if "GENERATE-BROKEN" in source else ""))
 open(arguments[arguments.index("--module-info-output") + 1], "w").write("info")
 """
-# A stand-in for swiftc: writes the module, and refuses a generated file that holds BROKEN as the compiler words it.
+# A stand-in for swiftc: writes the module, and refuses a generated file that holds BROKEN as the compiler words it,
+# and any call that does not ask for warnings as errors.
 STAND_IN_COMPILER = """#!/usr/bin/env python3
 import sys
 arguments = sys.argv[1:]
 generated = arguments[-1]
+if "-warnings-as-errors" not in arguments:
+    sys.exit(generated + ":1:1: error: the compiler was not asked to treat warnings as errors")
 if "BROKEN" in open(generated).read():
     sys.exit(generated + ":2:1: error: cannot find 'BROKEN' in scope")
 for imported in __import__("re").findall(r"^import (\\w+)", open(arguments[-2]).read(), __import__("re").M):
@@ -222,7 +227,7 @@ def self_test(directory):
     }
     for name, (text, expected, line) in cases.items():
         shapes.write(f"{directory}/{name}.md", "")
-        status = run(shapes, {name: lambda text=text: modules_of_file(text)}, tool, [compiler], f"{directory}/runs", 2, f"{directory}/{name}.md")
+        status = run(shapes, {name: lambda text=text: modules_of_file(text)}, tool, [compiler] + COMPILER_ARGUMENTS, f"{directory}/runs", 2, f"{directory}/{name}.md")
         with open(f"{directory}/{name}.md") as handle:
             written = handle.read()
         if status != expected or line not in written or written.count("does not compile") > 1:
