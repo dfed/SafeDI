@@ -1649,6 +1649,12 @@ struct NodeRecords: Sendable {
 						placeOnPath = Self.passingNil(toLabels: labelsPassedNil, in: placeOnPath)
 						record = Self.passingNil(toLabels: labelsPassedNil, in: record)
 					}
+					// A child a public mock's root promotes reads the value `mock()` takes only where the root builds it: another
+					// parent builds its own, as the walk does.
+					if world.declaration(of: variant) != world.rootDeclaration, case let .built(built) = record, built.wrapperValueTriedFirst != nil {
+						placeOnPath = Self.withoutPromotedValue(placeOnPath)
+						record = Self.withoutPromotedValue(record)
+					}
 					let place = enteredSlots != nil || world.isMockWorld ? Self.mockPlace(placeOnPath, record: record, of: world.declaration(of: callee), builtBy: world.declaration(of: variant), in: world, slots: enteredSlots) : placeOnPath
 					children.append(.indented(place, by: indentation))
 					childPlaces.append((world.declaration(of: callee), place))
@@ -2480,6 +2486,24 @@ extension NodeRecords {
 			labels.insert(world.text(ofLabel: world.read(read).label))
 		}
 		return labels
+	}
+
+	/// `place`, whose record reads no value `mock()` takes for it (`withoutPromotedValue(_:)` of its record).
+	static func withoutPromotedValue(_ place: GeneratedCode) -> GeneratedCode {
+		guard case let .place(plan) = place.node else { return place }
+		return .place(plan.with(record: withoutPromotedValue(plan.record)))
+	}
+
+	/// `record`, which reads no value `mock()` takes for it: its binding tries no value first
+	/// (`BuiltPlaceRecord.wrapperValueTriedFirst`), and a constant's construction drops the alternative that reads it, its
+	/// first (`mockConstructionRecord`).
+	static func withoutPromotedValue(_ record: PlaceRecord?) -> PlaceRecord? {
+		guard case var .built(built) = record else { return record }
+		if built.property.propertyType.isConstant {
+			built.alternatives.removeFirst()
+		}
+		built.wrapperValueTriedFirst = nil
+		return .built(built)
 	}
 
 	/// `place`, whose call passes `nil` for each of `labels` (`passingNil(toLabels:in:)` of its record).
