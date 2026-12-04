@@ -521,6 +521,7 @@ extension DependencyTreeGenerator {
 					rootLevelProperties: rootLevelProperties,
 					builtInstantiables: builtInstantiables,
 					treePropertyNodes: [],
+					calls: PublicMockPlanCalls(world: world),
 					context: publicMockContext,
 				),
 				receiversByLabel: Dictionary(grouping: ScopeGenerator.treeReceivers(ofTypesBuiltFrom: builtInstantiables, mockedType: instantiable)) { $0.dependency.property.label },

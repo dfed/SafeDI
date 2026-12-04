@@ -1209,6 +1209,7 @@ public enum MockTreeNamesObservation {
 						rootLevelProperties: worldRootLevelProperties,
 						builtInstantiables: worldBuiltFrom,
 						treePropertyNodes: [],
+						calls: PublicMockPlanCalls(world: worldGraph),
 						context: publicMockContext,
 					),
 				))
