@@ -1160,7 +1160,7 @@ extension DependencyTreeGenerator {
 		var scopesLeftToWalk = Set<ObjectIdentifier>()
 		/// Whether a scope's received properties are completed by component before any walk, and what is told of each
 		/// scope whose received properties are collected: both the tests', read once per cache. The cache the promotion facts
-		/// fold their records with, made afresh beside validation's, tells nothing
+		/// fold their records with, made beside validation's from its complete results, tells nothing
 		/// (`promotionRecordFacts(of:in:erasedToConcreteTypeMap:emittingModule:receivedPropertiesCache:)`), so the collections
 		/// a test counts are validation's.
 		let completesByComponent = ValidationWalkObservation.completesReceivedPropertiesByComponent
