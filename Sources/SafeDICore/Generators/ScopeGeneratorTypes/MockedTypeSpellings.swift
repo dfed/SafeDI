@@ -23,7 +23,7 @@ import SwiftParser
 import SwiftSyntax
 
 /// How a mock spells each dependency it binds in a form it does not build itself: a promoted dependency
-/// (`DependencyTreeGenerator.createMockRootScopeGenerator`), a flat `mock()` parameter, and an `onlyIfAvailable` override
+/// (`DependencyTreeGenerator.promoteMockRootScope`), a flat `mock()` parameter, and an `onlyIfAvailable` override
 /// or parameter (`mockRootParameters`). `==` reads `any P` and `P` as one type, so the properties a mock's tree receives
 /// would hold whichever spelling a walk met first, and a protocol spelled with `any` could lose it in the mock, which
 /// warns in a module that enables the `ExistentialAny` upcoming feature. A dependency the mocked type receives, directly

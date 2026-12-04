@@ -29,7 +29,6 @@ protocol CycleParameterSearchNode {
 	var searchRequiredAliasFulfillingProperties: Set<Property> { get }
 	var searchOnlyIfAvailableAliasFulfillingProperty: Property? { get }
 	var searchOnlyIfAvailableUnwrappedReceivedProperties: Set<Property> { get }
-	var searchUnpassableCycleLabelsInTree: [UnpassableCycleLabel] { get }
 	var searchBuiltInstantiable: Instantiable? { get }
 	/// For a scope that closes a lazy cycle, the parameters of the function it refers to; for a scope a lazy cycle closes
 	/// on, its own.
@@ -131,7 +130,6 @@ enum CycleParameterPlan {
 		let requiredReceivedProperties: Set<Property>
 		let requiredAliasFulfillingProperties: Set<Property>
 		let onlyIfAvailableUnwrappedReceivedProperties: Set<Property>
-		let unpassableCycleLabelsInTree: [UnpassableCycleLabel]
 		let cycleClosingRedeclaredLabels: CycleClosingRedeclaredLabels
 
 		init(
@@ -140,7 +138,6 @@ enum CycleParameterPlan {
 			requiredReceivedProperties: Set<Property>,
 			requiredAliasFulfillingProperties: Set<Property>,
 			onlyIfAvailableUnwrappedReceivedProperties: Set<Property>,
-			unpassableCycleLabelsInTree: [UnpassableCycleLabel],
 			cycleClosingRedeclaredLabels: CycleClosingRedeclaredLabels,
 		) {
 			self.foundCycleParameters = foundCycleParameters
@@ -148,7 +145,6 @@ enum CycleParameterPlan {
 			self.requiredReceivedProperties = requiredReceivedProperties
 			self.requiredAliasFulfillingProperties = requiredAliasFulfillingProperties
 			self.onlyIfAvailableUnwrappedReceivedProperties = onlyIfAvailableUnwrappedReceivedProperties
-			self.unpassableCycleLabelsInTree = unpassableCycleLabelsInTree
 			self.cycleClosingRedeclaredLabels = cycleClosingRedeclaredLabels
 		}
 
@@ -160,7 +156,6 @@ enum CycleParameterPlan {
 					&& requiredReceivedProperties == other.requiredReceivedProperties
 					&& requiredAliasFulfillingProperties == other.requiredAliasFulfillingProperties
 					&& onlyIfAvailableUnwrappedReceivedProperties == other.onlyIfAvailableUnwrappedReceivedProperties
-					&& unpassableCycleLabelsInTree == other.unpassableCycleLabelsInTree
 					&& cycleClosingRedeclaredLabels.holdsSameLayers(as: other.cycleClosingRedeclaredLabels)
 			)
 		}
@@ -247,7 +242,6 @@ enum CycleParameterPlan {
 				requiredReceivedProperties: [],
 				requiredAliasFulfillingProperties: [],
 				onlyIfAvailableUnwrappedReceivedProperties: [],
-				unpassableCycleLabelsInTree: [],
 				cycleClosingRedeclaredLabels: .init(),
 			)
 			self.init(generator: root, inputs: inputs, result: resultBeforeFirstSearch)
@@ -316,13 +310,6 @@ enum CycleParameterPlan {
 			switch self {
 			case let .generator(generator): generator.searchOnlyIfAvailableUnwrappedReceivedProperties
 			case let .place(place): place.result.onlyIfAvailableUnwrappedReceivedProperties
-			}
-		}
-
-		var searchUnpassableCycleLabelsInTree: [UnpassableCycleLabel] {
-			switch self {
-			case let .generator(generator): generator.searchUnpassableCycleLabelsInTree
-			case let .place(place): place.result.unpassableCycleLabelsInTree
 			}
 		}
 
@@ -517,7 +504,6 @@ enum CycleParameterPlan {
 			requiredReceivedProperties: receives.requiredReceivedProperties,
 			requiredAliasFulfillingProperties: aliasRequirements.requiredAliasFulfillingProperties,
 			onlyIfAvailableUnwrappedReceivedProperties: onlyIfAvailableUnwrappedReceivedProperties,
-			unpassableCycleLabelsInTree: cycleParameterSearch.unpassableCycleLabelsInTree,
 			cycleClosingRedeclaredLabels: cycleParameterSearch.cycleClosingRedeclaredLabels,
 		)
 	}

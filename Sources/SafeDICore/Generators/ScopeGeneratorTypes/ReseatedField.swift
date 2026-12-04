@@ -58,7 +58,6 @@ enum ReseatedField: Sendable {
 		"cycleParameterUnavailableProperties": .copied,
 		"callSiteLazilyInstantiatedInstanceProperties": .copied,
 		"foundCycleParameters": .copied,
-		"unpassableCycleLabelsInTree": .copied,
 		"cycleParametersChangedInTree": .copied,
 		"receivedBuilderLoops": .copied,
 		"receivedBuilderLoopsChangedInTree": .copied,

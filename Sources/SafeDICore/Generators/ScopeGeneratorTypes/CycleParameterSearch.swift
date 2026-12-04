@@ -26,5 +26,4 @@ import SwiftSyntax
 struct CycleParameterSearch {
 	let cycleClosingRedeclaredLabels: CycleClosingRedeclaredLabels
 	let foundCycleParameters: [CycleParameter]
-	let unpassableCycleLabelsInTree: [UnpassableCycleLabel]
 }

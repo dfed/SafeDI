@@ -39,7 +39,8 @@
 ///
 /// The whole-world passes of a world's walk
 /// (`NodeRecords.init(world:seamTree:seamHoles:outerDeclarations:declaredTypeNames:)`) are decided here, each where it
-/// is used: `mockLoopLevels` runs over the shared graph as it is (the table shares no member of a loop of builders), and
+/// is used: `mockLoopLevels` is none (the table shares no member of a loop of builders, and only a whole world finds
+/// them, `NodeRecordMockLoopFacts`), and
 /// `NodeBuildOrder`'s order is the edges' build positions, read as they are; `MockEnteredSlots` is none, since the table
 /// shares nothing a cycle reaches; what a variant reads of `mockNamesReadApart` is a question of the names (`labelsReadApart(by:in:)`),
 /// and a variant that reads one is no row; `OnlyIfAvailableAnswers` follow the calls from a root, so a variant whose
@@ -479,6 +480,7 @@ struct MockWorldsRows: Sendable {
 				functionName: nil,
 				isMadeSendable: false,
 				cycleParameters: [],
+				labelsTakenAsParameters: [],
 				callCycleArguments: [],
 				// No row is on a cycle, so no function's parameter hides its type's own reads.
 				instanceProperties: NodeRecords.lazilyInstantiatedInstanceProperties(of: declaration, variant: variant, in: world),

@@ -132,12 +132,12 @@ struct SafeDIToolPublicMockNestedBuilderTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Panel {
 		        let __safeDI_serviceBuilder_row = __safeDI_serviceBuilder.row(SafeDIMockScope_Service.row_Values())
-		        func __safeDI_row() -> Row {
-		            let token = if let safeDIBuilder = safeDIOverrides.row.token { safeDIBuilder() } else { Token() }
+		        func __safeDI_row(safeDIOverrides: __safeDI_Core_Row_MockConfiguration) -> Row {
+		            let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
 		            let service: any Service = __safeDI_serviceBuilder_row.service(SafeDIMockScope_Service.Row_Scope.service_Values(token: token))
-		            return Row.__safeDI_init(token: token, service: service, safeDIBuilder: safeDIOverrides.row.safeDIBuilder)
+		            return Row.__safeDI_init(token: token, service: service, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        let row: Row = __safeDI_row()
+		        let row: Row = __safeDI_row(safeDIOverrides: safeDIOverrides.row)
 		        let service: any Service = __safeDI_serviceBuilder.service(SafeDIMockScope_Service.service_Values(row: row))
 		        return Panel(row: row, service: service)
 		    }
@@ -615,12 +615,12 @@ struct SafeDIToolPublicMockNestedBuilderTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Panel {
 		        let __safeDI_serviceBuilder_row = __safeDI_serviceBuilder.row(SafeDIMockScope_Service.row_Values())
-		        func __safeDI_row() -> Row {
-		            let token = if let safeDIBuilder = safeDIOverrides.row.token { safeDIBuilder() } else { Token() }
+		        func __safeDI_row(safeDIOverrides: __safeDI_Core_Row_MockConfiguration) -> Row {
+		            let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
 		            let service: any Service = __safeDI_serviceBuilder_row.service(SafeDIMockScope_Service.Row_Scope.service_Values(token: token))
-		            return Row.__safeDI_init(token: token, service: service, safeDIBuilder: safeDIOverrides.row.safeDIBuilder)
+		            return Row.__safeDI_init(token: token, service: service, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        let row: Row = __safeDI_row()
+		        let row: Row = __safeDI_row(safeDIOverrides: safeDIOverrides.row)
 		        let service: any Service = __safeDI_serviceBuilder.service(SafeDIMockScope_Service.service_Values(row: row))
 		        return Panel(row: row, service: service)
 		    }
@@ -4613,12 +4613,12 @@ struct SafeDIToolPublicMockNestedBuilderTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Panel {
 		        let __safeDI_serviceBuilder_row = __safeDI_serviceBuilder.row(SafeDIMockScope_Service.row_Values())
-		        func __safeDI_row() -> Row {
-		            let token = if let safeDIBuilder = safeDIOverrides.row.token { safeDIBuilder() } else { Token() }
+		        func __safeDI_row(safeDIOverrides: __safeDI_Core_Row_MockConfiguration) -> Row {
+		            let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
 		            let service: any Service = __safeDI_serviceBuilder_row.service(SafeDIMockScope_Service.Row_Scope.service_Values(token: token))
-		            return Row.__safeDI_init(token: token, service: service, safeDIBuilder: safeDIOverrides.row.safeDIBuilder)
+		            return Row.__safeDI_init(token: token, service: service, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        let row: Row = __safeDI_row()
+		        let row: Row = __safeDI_row(safeDIOverrides: safeDIOverrides.row)
 		        let service: any Service = __safeDI_serviceBuilder.service(SafeDIMockScope_Service.service_Values(row: row))
 		        return Panel(row: row, service: service)
 		    }
@@ -5030,12 +5030,12 @@ struct SafeDIToolPublicMockNestedBuilderTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Panel {
 		        let __safeDI_serviceBuilder_row = __safeDI_serviceBuilder.row(SafeDIMockScope_Service.row_Values())
-		        func __safeDI_row() -> Row {
-		            let token = if let safeDIBuilder = safeDIOverrides.row.token { safeDIBuilder() } else { Token() }
+		        func __safeDI_row(safeDIOverrides: __safeDI_Core_Row_MockConfiguration) -> Row {
+		            let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
 		            let service: any Service = __safeDI_serviceBuilder_row.service(SafeDIMockScope_Service.Row_Scope.service_Values(token: token))
-		            return Row.__safeDI_init(token: token, service: service, safeDIBuilder: safeDIOverrides.row.safeDIBuilder)
+		            return Row.__safeDI_init(token: token, service: service, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        let row: Row = __safeDI_row()
+		        let row: Row = __safeDI_row(safeDIOverrides: safeDIOverrides.row)
 		        let service: any Service = __safeDI_serviceBuilder.service(SafeDIMockScope_Service.service_Values(row: row))
 		        return Panel(row: row, service: service)
 		    }
@@ -5530,12 +5530,12 @@ struct SafeDIToolPublicMockNestedBuilderTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Panel {
 		        let __safeDI_serviceBuilder_row = __safeDI_serviceBuilder.row(SafeDIMockScope_Service.row_Values())
-		        func __safeDI_row() -> Row {
-		            let token = if let safeDIBuilder = safeDIOverrides.row.token { safeDIBuilder() } else { Token() }
+		        func __safeDI_row(safeDIOverrides: __safeDI_Core_Row_MockConfiguration) -> Row {
+		            let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
 		            let service: any Service = __safeDI_serviceBuilder_row.service(SafeDIMockScope_Service.Row_Scope.service_Values(token: token))
-		            return Row.__safeDI_init(token: token, service: service, safeDIBuilder: safeDIOverrides.row.safeDIBuilder)
+		            return Row.__safeDI_init(token: token, service: service, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        let row: Row = __safeDI_row()
+		        let row: Row = __safeDI_row(safeDIOverrides: safeDIOverrides.row)
 		        let service: any Service = __safeDI_serviceBuilder.service(SafeDIMockScope_Service.service_Values(row: row))
 		        return Panel(row: row, service: service)
 		    }
@@ -6002,12 +6002,12 @@ struct SafeDIToolPublicMockNestedBuilderTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Panel {
 		        let __safeDI_serviceBuilder_row = __safeDI_serviceBuilder.row(SafeDIMockScope_Service.row_Values())
-		        func __safeDI_row() -> Row {
-		            let token = if let safeDIBuilder = safeDIOverrides.row.token { safeDIBuilder() } else { Token() }
+		        func __safeDI_row(safeDIOverrides: __safeDI_Core_Row_MockConfiguration) -> Row {
+		            let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
 		            let service: any Service = __safeDI_serviceBuilder_row.service(SafeDIMockScope_Service.Row_Scope.service_Values(token: token))
-		            return Row.__safeDI_init(token: token, service: service, safeDIBuilder: safeDIOverrides.row.safeDIBuilder)
+		            return Row.__safeDI_init(token: token, service: service, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        let row: Row = __safeDI_row()
+		        let row: Row = __safeDI_row(safeDIOverrides: safeDIOverrides.row)
 		        let service: any Service = __safeDI_serviceBuilder.service(SafeDIMockScope_Service.service_Values(row: row))
 		        return Panel(row: row, service: service)
 		    }
@@ -6455,12 +6455,12 @@ struct SafeDIToolPublicMockNestedBuilderTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Panel {
 		        let __safeDI_serviceBuilder_row = __safeDI_serviceBuilder.row(SafeDIMockScope_Service.row_Values())
-		        func __safeDI_row() -> Row {
-		            let token = if let safeDIBuilder = safeDIOverrides.row.token { safeDIBuilder() } else { Token() }
+		        func __safeDI_row(safeDIOverrides: __safeDI_Core_Row_MockConfiguration) -> Row {
+		            let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
 		            let service: any Service = __safeDI_serviceBuilder_row.service(SafeDIMockScope_Service.Row_Scope.service_Values(token: token))
-		            return Row.__safeDI_init(token: token, service: service, safeDIBuilder: safeDIOverrides.row.safeDIBuilder)
+		            return Row.__safeDI_init(token: token, service: service, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        let row: Row = __safeDI_row()
+		        let row: Row = __safeDI_row(safeDIOverrides: safeDIOverrides.row)
 		        let service: any Service = __safeDI_serviceBuilder.service(SafeDIMockScope_Service.service_Values(row: row))
 		        return Panel(row: row, service: service)
 		    }
@@ -6882,12 +6882,12 @@ struct SafeDIToolPublicMockNestedBuilderTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Panel {
 		        let __safeDI_serviceBuilder_row = __safeDI_serviceBuilder.row(SafeDIMockScope_Service.row_Values())
-		        func __safeDI_row() -> Row {
-		            let token = if let safeDIBuilder = safeDIOverrides.row.token { safeDIBuilder() } else { Token() }
+		        func __safeDI_row(safeDIOverrides: __safeDI_Core_Row_MockConfiguration) -> Row {
+		            let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
 		            let service: any Service = __safeDI_serviceBuilder_row.service(SafeDIMockScope_Service.Row_Scope.service_Values(token: token))
-		            return Row.__safeDI_init(token: token, service: service, safeDIBuilder: safeDIOverrides.row.safeDIBuilder)
+		            return Row.__safeDI_init(token: token, service: service, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        let row: Row = __safeDI_row()
+		        let row: Row = __safeDI_row(safeDIOverrides: safeDIOverrides.row)
 		        let service: any Service = __safeDI_serviceBuilder.service(SafeDIMockScope_Service.service_Values(row: row))
 		        return Panel(row: row, service: service)
 		    }
