@@ -191,7 +191,8 @@ struct TypeFactsWorldAnswersFold {
 				holdsWhatTheFoldDoesNotRead = declaration.key.isFill || scope.seamCall != nil || scope.publicMockCall != nil || scope.isCallPlace || !scope.holeArguments.isEmpty
 				// Twins are two declarations of one cycle identity: a property cycle validation sees as another, a property
 				// built both erased and not, or an unavailable dependency, which each scope that declares it builds from a
-				// record of its own.
+				// record of its own. A fill twinned with a child of its property and type needs no bit: the world counts it only
+				// through the cycle the two make on one path (`TypeFactsGraph.mayHoldUnpassableCycleLabel`).
 				mayHoldTwin = declaration.key.erasedToConcreteExistential
 					|| scope.isUnavailableDependency
 					|| declaration.propertyID.map { scope.interner.asValidatedForDependencyCycles($0) != $0 } ?? false
