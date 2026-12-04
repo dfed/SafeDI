@@ -79,7 +79,7 @@ def parse_graph(text):
             current = m.group(1)
             if line.rstrip().endswith("{}"): classes.setdefault(current, []); current = None  # an empty class: init()
             continue
-        m = re.match(r"\s*(?:@\w+ )*(?:public |package |internal )?init\((.*)\) \{", line)
+        m = re.match(r"\s*(?:@\w+ )*(?:nonisolated )?(?:public |package |internal )?init\((.*)\) \{", line)
         if m and current:
             params = []
             for p in split_top(m.group(1)):
@@ -88,6 +88,26 @@ def parse_graph(text):
                 params.append(("_" if names[0] == "_" else names[-1], type_text.strip().rsplit(" = ", 1)[0]))
             classes[current] = params; current = None
     if current: classes.setdefault(current, [])  # the last type, with its init() on its own line (a stamp declaration)
+    # A type nested one level in a top-level type or its extension (`Outer.Item`), with its own initializer.
+    outer, nested = None, None
+    for line in text.splitlines():
+        m = re.match(r"(?:@\w+(?:\([^)]*\))? )*(?:public |package |internal |open )?(?:final )?(?:class|struct|actor|enum|extension) (\w+)\b", line)
+        if m: outer, nested = m.group(1), None; continue
+        m = re.match(r"\s+(?:public |package |internal |open )?(?:final )?(?:class|struct) (\w+)\b", line)
+        if m and outer:
+            nested = f"{outer}.{m.group(1)}"
+            if line.rstrip().endswith("{}"): classes.setdefault(nested, []); nested = None
+            continue
+        m = re.match(r"\s+(?:@\w+ )*(?:nonisolated )?(?:public |package |internal )?init\((.*)\) \{", line)
+        if m and nested:
+            params = []
+            for p in split_top(m.group(1)):
+                label, type_text = p.split(":", 1)
+                names = label.split()
+                params.append(("_" if names[0] == "_" else names[-1], type_text.strip().rsplit(" = ", 1)[0]))
+            classes.setdefault(nested, params); nested = None
+    aliases = dict(re.findall(r"(?m)^(?:public |package |internal )?typealias (\w+) = (.+?)\s*$", text))
+    classes["__aliases"] = aliases
     single = {owner: (owners_module.get(types[0].rstrip("?"), owners_module.get(owner, "Shop")), types[0]) for owner, types in forwarded.items() if len(types) == 1}
     return classes, protocols, single
 
@@ -119,6 +139,8 @@ def parse_generated(paths):
                     params.append((label.strip(), type_text))
                     index += 1
                 structs.setdefault(name, params)
+            if extension and re.match(r"\s*(?:@\w+ )*(?:nonisolated )?(?:public )?(?:nonisolated )?static func mock\(\) -> ", line):
+                roots.append((extension, []))  # a mock with no parameters, on one line (a package mock beside a public one is ambiguous, as above)
             m = re.match(r"\s*(?:@\w+ )*(?:nonisolated )?(?:public )?(?:nonisolated )?static func mock\($", line)
             if m and extension:
                 params = []
@@ -136,6 +158,7 @@ def parse_generated(paths):
 
 class Maker:
     def __init__(self, classes, protocols, forwarded=None):
+        self.aliases = classes.pop("__aliases", {})
         self.classes, self.protocols, self.forwarded = classes, protocols, forwarded or {}
         self.mockable = set()  # types whose generated mock() takes no required argument
 
@@ -143,6 +166,24 @@ class Maker:
         """An expression of type_text, from the closure arguments `available` (type -> name), marking the class it builds."""
         type_text = strip_attributes(type_text)
         if type_text in available: return available[type_text]
+        if type_text in self.aliases and depth < 8: return self.build(self.aliases[type_text], available, tag, depth + 1)
+        builder = builder_closure(type_text, self.forwarded)
+        if builder: return self.closure(builder, tag)
+        m = re.match(r"(?:Swift\.)?Result<(.+)>$", type_text)
+        if m:  # a Result: its success, built
+            parts = split_top(m.group(1))
+            inner = self.build(parts[0], available, tag, depth + 1) if len(parts) == 2 else None
+            return f"{type_text}.success({inner})" if inner else None
+        if type_text.startswith("(") and matching(type_text, 0) == len(type_text) - 1 and closure_shape(type_text) is None:
+            # a tuple: each element built, a closure element as a closure
+            elements = []
+            for element in split_top(type_text[1:-1]):
+                m = re.match(r"(\w+): (.+)$", element)
+                label, element_type = (m.group(1), m.group(2)) if m else (None, element)
+                value = self.closure(element_type, tag) if closure_shape(element_type) else self.build(element_type, available, tag, depth + 1)
+                if value is None: return None
+                elements.append(f"{label}: {value}" if label else value)
+            return f"({', '.join(elements)})" if len(elements) != 1 else None
         if type_text.endswith("?"):
             inner = type_text[:-1]
             # below the field's own value, a cycle ends at an optional: nil
@@ -186,7 +227,7 @@ class Maker:
             if depth > 6: return None
             arguments = []
             for label, parameter_type in self.classes[name]:
-                value = self.build(parameter_type, available, tag + "/" + label, depth + 1)
+                value = spell_parameter(self, parameter_type, tag + "/" + label, available, depth + 1)
                 if value is None:  # a type its initializer cannot reach the end of: its mock, when that needs no argument
                     return f'__mark({name}.mock(), "{tag}")' if name in self.mockable else None
                 arguments.append(value if label == "_" else f"{label}: {value}")
@@ -194,6 +235,7 @@ class Maker:
         return None
 
     def closure(self, type_text, tag):
+        type_text = builder_closure(type_text, self.forwarded) or type_text
         shape = closure_shape(type_text)
         if shape is None: return None
         parameters, result = shape
@@ -207,19 +249,39 @@ class Maker:
         return f"{{ {head}{body} }}"
 
 
-def spell_parameter(maker, type_text, tag):
+def spell_parameter(maker, type_text, tag, available=None, depth=0):
     """A mock() parameter's argument: an @autoclosure takes the expression itself, any other closure a closure, a value
     a value. (Spelling every closure bare, as bare-autoclosures.py did after the fact, dropped every probe of a builder
     parameter such as `apiSendableBuilder: (@Sendable () -> any Api)?`, the kind lane 7's defect hid in.)"""
+    type_text = builder_closure(type_text, maker.forwarded) or type_text
     shape = closure_shape(type_text)
-    if shape is None: return maker.build(type_text, {}, tag)
-    if "@autoclosure" in type_text: return maker.build(shape[1], {}, tag)
+    if shape is None: return maker.build(type_text, available or {}, tag, depth)
+    if "@autoclosure" in type_text: return maker.build(shape[1], available or {}, tag, depth)
     return maker.closure(type_text, tag)
+
+
+def builder_closure(type_text, forwarded):
+    """`Instantiator<X>.Builder` or `ErasedInstantiator<A, R>.Builder` (SafeDI's typealiases of a builder's closure)
+    spelled as the closure it names: `(forwarded property) -> X`, or `(A) -> R`; None for any other type."""
+    text = strip_attributes(type_text)
+    optional = text.endswith("?") and text.startswith("(") and matching(text, 0) == len(text) - 2
+    if optional: text = text[1:-2].strip()
+    m = re.match(r"(Sendable)?Instantiator<(.+)>\.Builder$", text)
+    if m:
+        argument = forwarded.get(m.group(2), (None, None))[1]
+        closure = f"({argument or ''}) -> {m.group(2)}"
+    else:
+        m = re.match(r"(Sendable)?ErasedInstantiator<(.+)>\.Builder$", text)
+        if not m: return None
+        parts = split_top(m.group(2))
+        if len(parts) != 2: return None
+        closure = f"({'' if parts[0] == '()' else parts[0]}) -> {parts[1]}"
+    return f"({closure})?" if optional else closure
 
 
 def parameter_kind(type_text):
     """The spelling a parameter's type asks for, which names a probe's kind (dropped-kinds.py counts them)."""
-    shape = closure_shape(type_text)
+    shape = closure_shape(builder_closure(type_text, {}) or type_text)
     if shape is None: return "value"
     return "autoclosure" if "@autoclosure" in type_text else "closure"
 

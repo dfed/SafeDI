@@ -4,6 +4,9 @@ import SafeDI
 // PROBE_LAPS bounds how often the walk goes round one edge (default 3); a graph whose cycles fan out needs 1.
 let __buildersFirst = ProcessInfo.processInfo.environment["DRAWER_BUILDERS_FIRST"] == "1"
 func __isBuilder(_ value: Any) -> Bool { value is __Called || __forwardedCallers.contains { $0.1(value) != nil } }
+// DRAWER_FIELD_ORDER=reversed walks each value's fields last to first, so a side whose values depend on which field is
+// read or called first (a lazy value built by whichever reads it first, a builder that shares what it built) prints other walks.
+let __reversed = ProcessInfo.processInfo.environment["DRAWER_FIELD_ORDER"] == "reversed"
 let __lapLimit = Int(ProcessInfo.processInfo.environment["PROBE_LAPS"] ?? "") ?? 3
 
 protocol __Called { func __call() -> Any }
@@ -81,6 +84,8 @@ final class __Describer {
             var next = path; next[edge] = laps + 1
             out.append(indent + label + ": " + typeName(value))
             describe(lazy.__instance(), label: "instance", indent: indent + "  ", path: next, owner: owner)
+            // read again: a lazy value is built once, so the second read is the first's instance (`(seen)`)
+            describe(lazy.__instance(), label: "instance again", indent: indent + "  ", path: next, owner: owner)
             return
         }
         if mirror.displayStyle == .class {
@@ -107,6 +112,7 @@ final class __Describer {
             var chain: [Mirror] = []
             while let each = current { chain.append(each); current = each.superclassMirror }
             for each in chain.reversed() { children += each.children }
+            if __reversed { children.reverse() }
             // Creation order (DRAWER_BUILDERS_FIRST=1): call every builder a value holds before reading any lazily built
             // value, so a side that builds a lazy value early (while a builder runs) prints another `creationStep`.
             if __buildersFirst { children = children.filter { __isBuilder($0.value) } + children.filter { !__isBuilder($0.value) } }
