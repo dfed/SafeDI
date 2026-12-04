@@ -181,6 +181,9 @@ extension DependencyTreeGenerator {
 		let keepsTreeWorldRoots = NodeRecordsObservation.sharesMockWorlds
 		// Which checks of each mock root's tree can find anything in it, by mocked type (`MockRootTreeChecks`).
 		var treeChecksByMockedType = [TypeDescription: MockRootTreeChecks]()
+		// What each mock root's world finds of the values the tiers of the public mocks it calls omit
+		// (`TierOmissionsFromFacts.publicMockTierOmissions(world:)`), in a module that calls another module's public mock.
+		var publicMockTierOmissionsByMockedType = [TypeDescription: TierOmissionsFromFacts.Outcome<ScopeGenerator.PublicMockTierOmission>]()
 		// What each mock root's world answers of its tree's checks, where a test compares them with the tree.
 		var worldAnswersByMockedType = [TypeDescription: MockRootWorldAnswers]()
 		// What each declaration the mock roots' worlds reach shows of the questions their scopes ask their worlds, folded
@@ -444,6 +447,12 @@ extension DependencyTreeGenerator {
 						worldsBuiltWholeOfTreeRoots[instantiable.concreteInstantiable] = worldBuiltWhole
 					}
 				}
+				if !seams.foreignPublicMocks.isEmpty {
+					// Only a root whose scopes hold a call that needs its tree can hold a call omitting a parameter.
+					publicMockTierOmissionsByMockedType[instantiable.concreteInstantiable] = promoted.scopeTreeChecks.callsThatNeedTree
+						? TierOmissionsFromFacts.publicMockTierOmissions(world: worldOfTreeRoot ?? Self.world(of: promoted))
+						: .judged([])
+				}
 				treeChecksByMockedType[instantiable.concreteInstantiable] = mockRootTree.treeChecks
 				worldAnswersByMockedType[instantiable.concreteInstantiable] = mockRootTree.worldAnswers
 			} catch let error as DependencyTreeGeneratorError {
@@ -488,7 +497,32 @@ extension DependencyTreeGenerator {
 			var omissions = [ScopeGenerator.PublicMockTierOmission]()
 			for (instantiable, mockRoot) in mockRoots {
 				await callsUnderOtherMockCondition += mockRoot.publicMockCallsUnderOtherMockCondition(ofTreeRootedAt: instantiable)
-				await omissions += mockRoot.publicMockTierOmissions(ofTreeRootedAt: instantiable)
+				let fromFacts = publicMockTierOmissionsByMockedType[instantiable.concreteInstantiable]
+				// Each root's world judges its tree where it can, and the walk otherwise; a test walks every tree, to compare.
+				let walked: [ScopeGenerator.PublicMockTierOmission]? = if fromFacts?.judged == nil {
+					await mockRoot.publicMockTierOmissions(ofTreeRootedAt: instantiable)
+				} else if TierOmissionsOracleObservation.observer != nil {
+					// No run walks a tree its world judged, so the tests that count a run's work count none of it.
+					await GenerationWork.$observer.withValue(nil) {
+						await mockRoot.publicMockTierOmissions(ofTreeRootedAt: instantiable)
+					}
+				} else {
+					nil
+				}
+				omissions += fromFacts?.judged ?? walked ?? []
+				if let observer = TierOmissionsOracleObservation.observer, let walked {
+					// A test compares what the root's world finds with what the walk found, as each prints.
+					func printed(_ omissions: [ScopeGenerator.PublicMockTierOmission]) -> [String] {
+						omissions.isEmpty ? [] : DependencyTreeGeneratorError.publicMockTierOmitsProvidedValue(omissions).sourceDiagnostics.map(\.formatted)
+					}
+					observer(TierOmissionsOracleObservation.Report(
+						root: instantiable.concreteInstantiable.asSource,
+						kind: .publicMockTier,
+						walk: printed(walked),
+						facts: fromFacts?.judged.map(printed),
+						declined: fromFacts?.declined?.rawValue,
+					))
+				}
 			}
 			if !callsUnderOtherMockCondition.isEmpty {
 				mockRootErrors.append(.publicMockUnderOtherMockCondition(callsUnderOtherMockCondition))

@@ -287,6 +287,18 @@ public struct GenerationWork: Sendable {
 		/// As `judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes`, for a provider that is a cycle
 		/// parameter.
 		case judgingSeamTierOmissionsByWalkForProviderIsCycleParameter
+		/// Judging the values a mock root's tree holds for parameters the tiers of other modules' public mocks it calls omit,
+		/// from a place graph of its world (`PublicMockTierOmissionsFromPlaces`): each level of the graph, once for each label a
+		/// call that omits a parameter reads.
+		case judgingPublicMockTierOmissionsFromPlaces
+		/// A mock root's tree whose omissions the walk judges, since the graph cannot yet: one for each tree, by why
+		/// (`PublicMockTierOmissionsFromPlaces.Fallback`). A call that omits a parameter may be made inside a fill.
+		case judgingPublicMockTierOmissionsByWalkForCallInsideFill
+		/// As `judgingPublicMockTierOmissionsByWalkForCallInsideFill`, for a level a cycle parameter is reached at along
+		/// several routes.
+		case judgingPublicMockTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes
+		/// As `judgingPublicMockTierOmissionsByWalkForCallInsideFill`, for a provider that is a cycle parameter.
+		case judgingPublicMockTierOmissionsByWalkForProviderIsCycleParameter
 		/// Finding which fills of a world's calls build in a `@Sendable` function (`TypeFactsFillSendability`): each node and
 		/// edge the one walk of the world's graph visits, each key a call adds or resolves, and each key a summary hands its
 		/// parent. A node stands for every place of its declaration, so the declarations and the keys count, not the paths.

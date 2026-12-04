@@ -26,8 +26,8 @@
 ///
 /// Each writer lands beside its walk with an oracle on the printed diagnostics (`TierOmissionsOracleObservation`); the walk
 /// and every guard the writer retires go in the same head. Production: `seamTierOmissions(of:seamSignature:world:isReadableFile:isOwnFile:)`
-/// (tier omissions lane). The mock twin, a writer for `ScopeGenerator.publicMockTierOmissions(ofTreeRootedAt:)`, lands
-/// here beside it (cycles).
+/// (tier omissions lane). Mocks: `publicMockTierOmissions(world:)`, the writer for
+/// `ScopeGenerator.publicMockTierOmissions(ofTreeRootedAt:)` (cycles).
 enum TierOmissionsFromFacts {
 	/// Why facts do not judge a root yet, where the walk still does. Every case is a reason a later head removes; no case
 	/// stays once its writer lands.
@@ -37,6 +37,9 @@ enum TierOmissionsFromFacts {
 		case cycleParameterReachedAlongSeveralRoutes
 		/// The provider is a parameter of a builder function a lazy cycle closes on, judged at each call of the function.
 		case providerIsCycleParameter
+		/// A call of another module's public mock that omits a parameter may be made inside a fill, whose fields the place
+		/// graph's levels do not hold (`PublicMockTierOmissionsFromPlaces.Fallback.callInsideFill`).
+		case callInsideFill
 	}
 
 	/// What facts find of one root.
@@ -90,6 +93,27 @@ enum TierOmissionsFromFacts {
 			// The walk judges the tree instead, and the step counts it.
 			GenerationWork.record(1, by: fallback.workStep)
 			switch fallback {
+			case .cycleParameterReachedAlongSeveralRoutes:
+				return .declined(.cycleParameterReachedAlongSeveralRoutes)
+			case .providerIsCycleParameter:
+				return .declined(.providerIsCycleParameter)
+			}
+		}
+	}
+
+	/// Every value the mock tree `world` was built from holds for a parameter a tier of another module's public mock it
+	/// calls omits, as `ScopeGenerator.publicMockTierOmissions(ofTreeRootedAt:)` finds it.
+	/// - Parameter world: The mock root's world, built with `forMockGeneration: true`.
+	static func publicMockTierOmissions(world: TypeFactsGraph) -> Outcome<ScopeGenerator.PublicMockTierOmission> {
+		switch PublicMockTierOmissionsFromPlaces.judgement(ofTreeIn: world) {
+		case let .omissions(omissions):
+			return .judged(omissions)
+		case let .fallback(fallback):
+			// The walk judges the tree instead, and the step counts it.
+			GenerationWork.record(1, by: fallback.workStep)
+			switch fallback {
+			case .callInsideFill:
+				return .declined(.callInsideFill)
 			case .cycleParameterReachedAlongSeveralRoutes:
 				return .declined(.cycleParameterReachedAlongSeveralRoutes)
 			case .providerIsCycleParameter:

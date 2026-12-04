@@ -76,49 +76,8 @@ enum SeamTierOmissionsFromPlaces {
 		let assembly = drafts.assembledLevels(parameters: parameters, solvesCycleFunctionParameters: true)
 		let places = SeamSignature.Places(levels: assembly.levels, cases: [], declarationLists: assembly.declarationLists)
 		guard !(assembly.takesDifferentCycleParametersAtSomePlace && places.holdsCycleParameterReachedAlongSeveralRoutes) else { return .fallback(.cycleParameterReachedAlongSeveralRoutes) }
-		var children = [[Int]](repeating: [], count: places.levels.count)
-		for (index, level) in places.levels.enumerated() {
-			for parent in level.parents {
-				children[parent].append(index)
-			}
-		}
-
-		/// The declarations of `label` at `level` that a read of it there chooses among: the scope's own, else the
-		/// parameters of its builder function a lazy cycle closes on, else, at the root, the seam's parameters. Empty where
-		/// the level declares none, and the read looks above.
-		func hidingDeclarations(ofLabel label: String, at level: Int) -> [(index: Int, declaration: SeamSignature.Places.Declaration)] {
-			let labelled = places.declarations(ofLevel: level).enumerated().filter { $0.element.field.property.label == label && !$0.element.isReboundByBuilderFunction }
-			let own = labelled.filter { !$0.element.isSeamParameter && !$0.element.isCycleParameter }
-			guard own.isEmpty else { return own.map { ($0.offset, $0.element) } }
-			let cycleParameters = labelled.filter(\.element.isCycleParameter)
-			guard cycleParameters.isEmpty else { return cycleParameters.map { ($0.offset, $0.element) } }
-			return labelled.filter(\.element.isSeamParameter).map { ($0.offset, $0.element) }
-		}
-
-		// For each label a call reads, the levels that decide it on the routes to each level: a level that declares it
-		// decides it for itself; any other is decided where its parents are.
-		var decidingLevelsByLabel = [String: [Set<Int>]]()
-		func decidingLevels(ofLabel label: String) -> [Set<Int>] {
-			if let known = decidingLevelsByLabel[label] {
-				return known
-			}
-			var deciding = [Set<Int>](repeating: [], count: places.levels.count)
-			let declares = places.levels.indices.map { !hidingDeclarations(ofLabel: label, at: $0).isEmpty }
-			var levelsToVisit = [Int]()
-			for index in places.levels.indices where declares[index] {
-				deciding[index] = [index]
-				levelsToVisit.append(index)
-			}
-			while let level = levelsToVisit.popLast() {
-				for child in children[level] where !declares[child] && !deciding[child].isSuperset(of: deciding[level]) {
-					deciding[child].formUnion(deciding[level])
-					levelsToVisit.append(child)
-				}
-			}
-			GenerationWork.record(places.levels.count, by: .judgingSeamTierOmissionsFromPlaces)
-			decidingLevelsByLabel[label] = deciding
-			return deciding
-		}
+		var omissionLevels = TierOmissionLevels(places: places, workStep: .judgingSeamTierOmissionsFromPlaces)
+		let children = omissionLevels.children
 
 		// Where the module refers to what leads to a scope, on each route to it, as the walk finds it: a scope's construction is
 		// referred to by its parent's dependency that builds it where the parent is declared in one of the module's own files,
@@ -139,7 +98,7 @@ enum SeamTierOmissionsFromPlaces {
 		// Found again for each omission whose provider is unreadable, which only an error reports.
 		func routeReferences(ofLabel label: String) -> [Set<RouteReference>] {
 			var references = [Set<RouteReference>](repeating: [], count: places.levels.count)
-			let declares = places.levels.indices.map { !hidingDeclarations(ofLabel: label, at: $0).isEmpty }
+			let declares = places.levels.indices.map { !omissionLevels.hidingDeclarations(ofLabel: label, at: $0).isEmpty }
 			let rootLevels = places.levels.indices.filter { places.levels[$0].parents.isEmpty }
 			for level in rootLevels {
 				references[level] = [RouteReference(decidingLevel: declares[level] ? level : nil, location: seam.declarationLocation)]
@@ -173,8 +132,8 @@ enum SeamTierOmissionsFromPlaces {
 			for (parameter, isNoTierParameter) in omittedParameters {
 				guard let leafDependency = leaf.dependencies.first(where: { $0.property.label == parameter.property.label }) else { continue }
 				let unwrappedProperty = leafDependency.property.asUnwrappedProperty
-				for decidingLevel in decidingLevels(ofLabel: parameter.property.label)[index].sorted() {
-					guard let provider = hidingDeclarations(ofLabel: parameter.property.label, at: decidingLevel).first(where: { Self.provides(unwrappedProperty, $0.declaration) })?.declaration,
+				for decidingLevel in omissionLevels.decidingLevels(ofLabel: parameter.property.label)[index].sorted() {
+					guard let provider = omissionLevels.hidingDeclarations(ofLabel: parameter.property.label, at: decidingLevel).first(where: { TierOmissionLevels.provides(unwrappedProperty, $0.declaration) })?.declaration,
 					      provider.isBoundBeforeNextProperty
 					else { continue }
 					guard !provider.isCycleParameter else { return .fallback(.providerIsCycleParameter) }
@@ -207,16 +166,6 @@ enum SeamTierOmissionsFromPlaces {
 		return .omissions(omissions)
 	}
 
-	/// Whether a read of `unwrappedProperty`, or of its optional form, resolves to `declaration`: its property, or the
-	/// instance a lazy wrapper offers, as the scope that declares it binds it (`ScopeGenerator.VisibleDeclaration`).
-	private static func provides(_ unwrappedProperty: Property, _ declaration: SeamSignature.Places.Declaration) -> Bool {
-		let property = declaration.field.property
-		let instanceProperty = declaration.isForwarded || declaration.alias != nil || declaration.isSeamParameter
-			? property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding
-			: property.asLazilyInstantiatedInstanceProperty
-		return property.asUnwrappedProperty == unwrappedProperty || instanceProperty?.asUnwrappedProperty == unwrappedProperty
-	}
-
 	/// The type that declares `declaration` and where, as the walk names a provider: a parameter of the seam is declared by
 	/// the seam where it is one of the seam's own dependencies, and by no type where it passes through.
 	private static func declaringTypeAndLocation(of declaration: SeamSignature.Places.Declaration, seam: Instantiable) -> (TypeDescription?, Dependency.DeclarationLocation?) {
@@ -224,4 +173,79 @@ enum SeamTierOmissionsFromPlaces {
 		let ownDependency = seam.dependencies.first { $0.property == declaration.field.property }
 		return (ownDependency.map { _ in seam.concreteInstantiable }, ownDependency?.declarationLocation ?? seam.declarationLocation)
 	}
+}
+
+/// The levels of a place graph drafted to the calls whose tier omits a parameter, and the level that decides each label a
+/// call reads on the routes to each level, as generation resolves it: a scope's own declarations hide the parameters of
+/// the builder function a lazy cycle closes on, which hide everything above, and a seam's root's own declarations hide
+/// the seam's parameters. Shared by the seam's writer (`SeamTierOmissionsFromPlaces`) and the public mock's
+/// (`PublicMockTierOmissionsFromPlaces`). It holds the graph and the levels found for each label, and dies with the
+/// judgement that made it.
+struct TierOmissionLevels {
+	let places: SeamSignature.Places
+	/// Each level's children: the levels whose parents list it.
+	let children: [[Int]]
+	/// The step that counts the work of finding the levels that decide a label.
+	let workStep: GenerationWork.Step
+	private var decidingLevelsByLabel = [String: [Set<Int>]]()
+
+	init(places: SeamSignature.Places, workStep: GenerationWork.Step) {
+		self.places = places
+		self.workStep = workStep
+		var children = [[Int]](repeating: [], count: places.levels.count)
+		for (index, level) in places.levels.enumerated() {
+			for parent in level.parents {
+				children[parent].append(index)
+			}
+		}
+		self.children = children
+	}
+
+	/// The declarations of `label` at `level` that a read of it there chooses among: the scope's own, else the parameters
+	/// of its builder function a lazy cycle closes on, else, at a seam's root, the seam's parameters. Empty where the level
+	/// declares none, and the read looks above.
+	func hidingDeclarations(ofLabel label: String, at level: Int) -> [(index: Int, declaration: SeamSignature.Places.Declaration)] {
+		let labelled = places.declarations(ofLevel: level).enumerated().filter { $0.element.field.property.label == label && !$0.element.isReboundByBuilderFunction }
+		let own = labelled.filter { !$0.element.isSeamParameter && !$0.element.isCycleParameter }
+		guard own.isEmpty else { return own.map { ($0.offset, $0.element) } }
+		let cycleParameters = labelled.filter(\.element.isCycleParameter)
+		guard cycleParameters.isEmpty else { return cycleParameters.map { ($0.offset, $0.element) } }
+		return labelled.filter(\.element.isSeamParameter).map { ($0.offset, $0.element) }
+	}
+
+	/// For each level, the levels that decide `label` on the routes to it: a level that declares it decides it for itself;
+	/// any other is decided where its parents are. Found once per label, from the root down, so the work grows with the
+	/// levels and the labels, never with the routes.
+	mutating func decidingLevels(ofLabel label: String) -> [Set<Int>] {
+		if let known = decidingLevelsByLabel[label] {
+			return known
+		}
+		var deciding = [Set<Int>](repeating: [], count: places.levels.count)
+		let declares = places.levels.indices.map { !hidingDeclarations(ofLabel: label, at: $0).isEmpty }
+		var levelsToVisit = [Int]()
+		for index in places.levels.indices where declares[index] {
+			deciding[index] = [index]
+			levelsToVisit.append(index)
+		}
+		while let level = levelsToVisit.popLast() {
+			for child in children[level] where !declares[child] && !deciding[child].isSuperset(of: deciding[level]) {
+				deciding[child].formUnion(deciding[level])
+				levelsToVisit.append(child)
+			}
+		}
+		GenerationWork.record(places.levels.count, by: workStep)
+		decidingLevelsByLabel[label] = deciding
+		return deciding
+	}
+
+	/// Whether a read of `unwrappedProperty`, or of its optional form, resolves to `declaration`: its property, or the
+	/// instance a lazy wrapper offers, as the scope that declares it binds it (`ScopeGenerator.VisibleDeclaration`).
+	static func provides(_ unwrappedProperty: Property, _ declaration: SeamSignature.Places.Declaration) -> Bool {
+		let property = declaration.field.property
+		let instanceProperty = declaration.isForwarded || declaration.alias != nil || declaration.isSeamParameter
+			? property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding
+			: property.asLazilyInstantiatedInstanceProperty
+		return property.asUnwrappedProperty == unwrappedProperty || instanceProperty?.asUnwrappedProperty == unwrappedProperty
+	}
+
 }
