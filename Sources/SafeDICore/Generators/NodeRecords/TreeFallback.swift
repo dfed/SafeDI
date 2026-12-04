@@ -121,8 +121,6 @@ enum SeamOwnRootTreeReason: Error, Hashable, Sendable, CustomStringConvertible {
 	case cycleMemberBuiltOneWay
 	/// Built for its code where its world holds a cycle and a declaration reads a value only if available.
 	case cycleReadsValueOnlyIfAvailable
-	/// Built for its code where its world holds a cycle label no one cycle parameter may pass.
-	case unpassableCycleLabel
 	/// Built for its code where its node records refuse its world.
 	case recordsRefused(NodeRecordRefusal)
 	/// Built for its code where its world holds a cycle its node records made no variant of.
@@ -148,8 +146,6 @@ enum SeamOwnRootTreeReason: Error, Hashable, Sendable, CustomStringConvertible {
 			"cycle member built one way"
 		case .cycleReadsValueOnlyIfAvailable:
 			"cycle reads value only if available"
-		case .unpassableCycleLabel:
-			"unpassable cycle label"
 		case let .recordsRefused(refusal):
 			refusal.rawValue
 		case .cycleWithoutVariants:

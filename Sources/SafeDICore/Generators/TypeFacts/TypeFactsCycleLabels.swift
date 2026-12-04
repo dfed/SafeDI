@@ -45,8 +45,7 @@ extension TypeFactsGraph {
 	/// - A fill's subtree is reached along the fill's edge (`TypeFactsDeclaration.edges`), so a cycle through it is the
 	///   world's too. A second form of a label that only a fill's receive makes, on a cycle that declares the label, is
 	///   one a mock reports hidden before any tree is checked (`ReceivedPropertyHiddenInMockTree`), as it reports a plain
-	///   receive's; the oracle compares this answer with the tree's on every mock root, call roots included
-	///   (`MockRootTreeChecksOracle`).
+	///   receive's.
 	///
 	/// Linear in the world's declarations, their received rows and the members their loops make again.
 	var mayHoldUnpassableCycleLabel: Bool {
