@@ -737,8 +737,7 @@ extension DependencyTreeGenerator {
 	///     (`SeamTreeReads.builderFunctionNames(includingHoleSites:)`), which a builder's internal name is named apart from.
 	///   - callsSeam: Whether the seam's tree calls a seam, whose calls the facts walk for the places they pass up.
 	/// - Throws: `PlacesNotReadFromFacts`, with the reason the tree's walk is needed: the facts hold no contents for a site,
-	///   no declaration of its owner, or no route to a call; or a site is inside a fill of a call, whose enclosing fills'
-	///   re-entries the facts do not give a site yet.
+	///   no declaration of its owner, or no route to a call.
 	static func ownHolesFromFacts(
 		of seam: Instantiable,
 		assembledPlaces: SeamAssembledPlaces,
@@ -753,11 +752,28 @@ extension DependencyTreeGenerator {
 		let placedSites = SeamSiteWalk.ownSites(of: assembledPlaces, view: factsView, seamType: seam.concreteInstantiable, seamModule: seamModule)
 		var ownSites = [OwnSite]()
 		var siteContents = [SeamSiteWalk.HoleContents]()
+		var sitesInsideFills = [(reenteringCallDeclarations: [SeamSignature.Hole.ReenteringCallDeclaration], reenteringPlaceFields: [SeamSignature.Hole.ReenteringPlaceField], calledCopyDeclarations: [SeamSignature.Hole.UncarriedDeclaration])]()
+		// What the calls inside each call's fills hide from them, folded once per call and the fills enclosing it.
+		struct CallInsideFills: Hashable {
+			let call: DeclarationID
+			let enclosingKeys: Set<String>
+		}
+		var hidingsByCall = [CallInsideFills: TypeFactsGraph.ReentryHidingsFold]()
 		for placedSite in placedSites {
 			guard let contents = placedSite.contents, let property = placedSite.path.last else { throw PlacesNotReadFromFacts(reason: .ownSitesNotReadFromFacts) }
-			// A site inside a fill of a call reads what the calls inside the enclosing fills hide, which the facts give a call's
-			// places (`callsPassingUpPlaces`) but not a site yet.
-			guard !(placedSite.route?.levels.contains { assembledPlaces.places.levels[$0].key.isInFill } ?? false) else { throw PlacesNotReadFromFacts(reason: .ownSiteInsideFillNotReadFromFacts) }
+			// A site inside fills of calls cannot read what the calls inside those fills hide from them, as the tree's walk
+			// finds (`fillContexts(of:hiddenByCall:)`). The copies of its place those calls take are in its contents.
+			var fillContexts = [FillContext]()
+			for fillAround in placedSite.fillsAround {
+				let callInsideFills = CallInsideFills(call: fillAround.call, enclosingKeys: fillAround.enclosingKeys)
+				var work = 0
+				let fold = hidingsByCall[callInsideFills] ?? factsView.world.fillReentryHidings(ofFillsOf: fillAround.call, enclosingKeys: fillAround.enclosingKeys, work: &work)
+				hidingsByCall[callInsideFills] = fold
+				// The seam's tree closes no cycle, so no fill's tree closes one, and each fill fills a hole of its call's.
+				guard case let .hidings(hidings) = fold, let fillHole = fillAround.hole else { throw PlacesNotReadFromFacts(reason: .ownSitesNotReadFromFacts) }
+				fillContexts.append(FillContext(hidden: hidings[ScopeGenerator.fillKey(of: fillHole)] ?? FillReentryHidings(), fillHole: fillHole, declaredLabels: fillAround.declaredLabels))
+			}
+			sitesInsideFills.append(unreadableInsideFills(fillContexts, placeFields: [], fillingModule: seamModule))
 			// The owner is the type the last scope on the site's path builds, or the seam where the seam declares the hole itself.
 			let owner: Instantiable
 			if let ownerType = contents.typesToOwner.last?.type {
@@ -804,7 +820,7 @@ extension DependencyTreeGenerator {
 		var scopeTypeNames = OwnSiteScopeTypeNames(of: ownSites)
 		let seamTypeAccess = parameterAccess(seam.effectiveTypeAccess)
 		var holes = [SeamSignature.Hole]()
-		for (index, (ownSite, contents)) in zip(ownSites, siteContents).enumerated() {
+		for (index, ((ownSite, contents), insideFills)) in zip(zip(ownSites, siteContents), sitesInsideFills).enumerated() {
 			holes.append(ownSiteHole(
 				of: seam,
 				at: ownSite,
@@ -819,7 +835,7 @@ extension DependencyTreeGenerator {
 					calledCopyDeclarations: contents.calledCopyDeclarations,
 				),
 				additions: presented.ownSiteAdditions[ownSite.sitePath, default: SiteAdditions()],
-				insideFills: (reenteringCallDeclarations: [], reenteringPlaceFields: [], calledCopyDeclarations: []),
+				insideFills: insideFills,
 				seamTypeAccess: seamTypeAccess,
 				proof: proof,
 			))
