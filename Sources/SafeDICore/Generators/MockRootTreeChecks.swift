@@ -102,7 +102,10 @@ struct MockRootTreeChecks: Sendable {
 				|| PromotionRecordFacts.TreeHoldings.holdsHole(plan.rootRecord.propertiesToGenerate)
 		)
 		let holdsFillOrPlace = holdings.fillOrPlace
-		let callsThatNeedTree = holdings.callThatNeedsTree || holdsFillOrPlace || publicMockNeedsTree
+		// A call that passes a value its leaf receives only if available is answered by the records, which bind the internal
+		// mock's override of it, but where the tree holds a `Sendable` wrapper, inside whose `@Sendable` function a call may
+		// read it: the mock then takes no override, which only the tree tells.
+		let callsThatNeedTree = holdings.callThatNeedsTree || (holdings.callPassingOnlyIfAvailable && holdings.sendableWrapper) || holdsFillOrPlace || publicMockNeedsTree
 		let asksWorldForFills = holdsFillOrPlace && !holdings.placeOrFillBesidePublicMockCalls && !holdings.callThatNeedsTree && !publicMockNeedsTree
 		// The reach of unpassable cycle labels is read only where an answer is used: where no fill or place already keeps
 		// the check, or where the world answers for the fills and the check then needs the tree only by that reach.
@@ -178,11 +181,12 @@ struct MockRootTreeChecks: Sendable {
 	/// not read.
 	let recordsRefuseCallersOwnValue: Bool
 
-	/// Whether the root's world is built at all: a root that keeps its tree whatever its world answers, and whose records
-	/// refuse it, builds none, as 2.4.5 built none. Its tree's checks walk its tree, its world names nothing, and its walk
-	/// lays out no records.
+	/// Whether the root's world is built at all: a root whose records refuse it builds none, as 2.4.5 built none, whether
+	/// or not it would ask its world for its fills (`asksWorldForFills`): its walk lays it out whatever the world answers, so
+	/// it keeps its tree (`UnbuiltMockRoot.treeChecksLeavingTreeUnbuilt(_:worldAnswers:)`), its tree's checks walk its
+	/// tree, its world names nothing, and its walk lays out no records.
 	var buildsNoWorld: Bool {
-		keepsTreeWhateverWorldAnswers && recordsRefuseCallersOwnValue
+		recordsRefuseCallersOwnValue
 	}
 
 	/// Whether a scope of the tree calls another module's seam or public mock, or holds a fill, whose fills only the tree's
