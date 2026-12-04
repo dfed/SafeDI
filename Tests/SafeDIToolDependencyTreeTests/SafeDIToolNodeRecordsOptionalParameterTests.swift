@@ -608,13 +608,37 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 		""", "Unexpected output \(output.dependencyTreeFiles["Root+SafeDI.swift"] ?? "")")
 	}
 
-	@Test(arguments: ShapeRefused.allCases)
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_refusesWorldAsOnlyIfAvailableAnsweredApart_whenOneOptionalParameterCannotServeEveryCall(shape: ShapeRefused) async throws {
-		let (_, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [shape.fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+	mutating func generate_laysOutRootAsTheTreeWritesIt_whenLabelOnlyOneCallerAnswersFulfillsRename() async throws {
+		// `Holder` renames `session` only if available, which only `B` declares: `Holder`'s function takes `session` as an
+		// optional parameter, which `A`'s call passes `nil` and `B`'s call its `session`.
+		let (output, _) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [Self.fixtureOfLabelFulfillingRename], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		#expect(reports.map(\.refusal) == ["onlyIfAvailableAnsweredApart"])
+		#expect(output.dependencyTreeFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_viewModel(session: Session?) -> Holder {
+		            let renamed: Session? = session // Declared as Holder.renamed
+		            let reader = Reader(renamed: renamed)
+		            return Holder(renamed: renamed, reader: reader)
+		        }
+		        func __safeDI_a() -> A {
+		            let viewModel: Holder = __safeDI_viewModel(session: nil)
+		            return A(viewModel: viewModel)
+		        }
+		        let a: A = __safeDI_a()
+		        func __safeDI_b() -> B {
+		            let session = Session()
+		            let viewModel: Holder = __safeDI_viewModel(session: session)
+		            return B(session: session, viewModel: viewModel)
+		        }
+		        let b: B = __safeDI_b()
+		        self.init(a: a, b: b)
+		    }
+		}
+		"""])
 	}
 
 	@Test
@@ -1061,48 +1085,39 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 		}
 	}
 
-	enum ShapeRefused: CaseIterable {
-		/// `Holder` renames `session` only if available, which only `B` declares: the rename is one statement, bound to `nil` or not.
-		case labelFulfillsRename
-
-		var fixture: String {
-			switch self {
-			case .labelFulfillsRename:
-				"""
-				@Instantiable(isRoot: true) public final class Root: Instantiable {
-				    @Instantiated let a: A
-				    @Instantiated let b: B
-				    public init(a: A, b: B) { self.a = a; self.b = b }
-				}
-				@Instantiable public final class A: Instantiable {
-				    @Instantiated let viewModel: Holder
-				    public init(viewModel: Holder) { self.viewModel = viewModel }
-				}
-				@Instantiable public final class B: Instantiable {
-				    @Instantiated let session: Session
-				    @Instantiated let viewModel: Holder
-				    public init(session: Session, viewModel: Holder) { self.session = session; self.viewModel = viewModel }
-				}
-				@Instantiable public final class Holder: Instantiable {
-				    @Received(fulfilledByDependencyNamed: "session", ofType: Session.self, onlyIfAvailable: true) let renamed: Session?
-				    @Instantiated let reader: Reader
-				    public init(renamed: Session?, reader: Reader) { self.renamed = renamed; self.reader = reader }
-				}
-				@Instantiable public final class Reader: Instantiable {
-				    @Received(onlyIfAvailable: true) let renamed: Session?
-				    public init(renamed: Session?) { self.renamed = renamed }
-				}
-				@Instantiable public final class Session: Instantiable {
-				    public init() {}
-				}
-				"""
-			}
-		}
-	}
-
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// `Holder` renames `session` only if available, which only `B` declares.
+	private static let fixtureOfLabelFulfillingRename = """
+	@Instantiable(isRoot: true) public final class Root: Instantiable {
+	    @Instantiated let a: A
+	    @Instantiated let b: B
+	    public init(a: A, b: B) { self.a = a; self.b = b }
+	}
+	@Instantiable public final class A: Instantiable {
+	    @Instantiated let viewModel: Holder
+	    public init(viewModel: Holder) { self.viewModel = viewModel }
+	}
+	@Instantiable public final class B: Instantiable {
+	    @Instantiated let session: Session
+	    @Instantiated let viewModel: Holder
+	    public init(session: Session, viewModel: Holder) { self.session = session; self.viewModel = viewModel }
+	}
+	@Instantiable public final class Holder: Instantiable {
+	    @Received(fulfilledByDependencyNamed: "session", ofType: Session.self, onlyIfAvailable: true) let renamed: Session?
+	    @Instantiated let reader: Reader
+	    public init(renamed: Session?, reader: Reader) { self.renamed = renamed; self.reader = reader }
+	}
+	@Instantiable public final class Reader: Instantiable {
+	    @Received(onlyIfAvailable: true) let renamed: Session?
+	    public init(renamed: Session?) { self.renamed = renamed }
+	}
+	@Instantiable public final class Session: Instantiable {
+	    public init() {}
+	}
+	"""
 
 	private static let fixtureOfFunctionPassingOnReadAnsweredApart = """
 	@Instantiable(isRoot: true) public final class Root: Instantiable {
