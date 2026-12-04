@@ -530,6 +530,14 @@ struct FilledCallRecordsMemo {
 		self.seamTree = seamTree
 	}
 
+	/// A memo of a record made in a world whose declarations built beneath a fill are already found
+	/// (`declarationsBuiltBeneathFill(in:)`): the mock worlds' rows each make a memo of their own over the one shared
+	/// graph, which finds them once for every row of a round.
+	init(isBuiltBeneathFillByDeclaration: [Bool]) {
+		seamTree = nil
+		isBeneathFillByDeclaration = isBuiltBeneathFillByDeclaration
+	}
+
 	/// The records of `call`, a filled seam call of `world`, as it is reached as `variant`, made the first time they are asked
 	/// for, each after the records of the calls whose fills hold it on the route to `variant`, which it names
 	/// (`EnclosingFilledCalls`): a call reached on several routes is spelled on each from that route's records, since its
@@ -634,19 +642,26 @@ struct FilledCallRecordsMemo {
 		if let isBeneathFillByDeclaration {
 			return isBeneathFillByDeclaration[Int(declaration)]
 		} else {
-			var isBeneathFill = Array(repeating: false, count: world.declarationCount)
-			var pending = [DeclarationID]()
-			for fill in 0..<DeclarationID(world.declarationCount) where world.construction(of: fill) == .fill {
-				pending.append(contentsOf: world.edges(from: fill))
-			}
-			while let node = pending.popLast() {
-				guard !isBeneathFill[Int(node)] else { continue }
-				isBeneathFill[Int(node)] = true
-				pending.append(contentsOf: world.edges(from: node))
-			}
+			let isBeneathFill = Self.declarationsBuiltBeneathFill(in: world)
 			isBeneathFillByDeclaration = isBeneathFill
 			return isBeneathFill[Int(declaration)]
 		}
+	}
+
+	/// Whether a fill's tree builds each declaration of `world`, beneath the fill, by declaration: one walk down from its
+	/// fills, after a look at each declaration's construction.
+	static func declarationsBuiltBeneathFill(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts) -> [Bool] {
+		var isBeneathFill = Array(repeating: false, count: world.declarationCount)
+		var pending = [DeclarationID]()
+		for fill in 0..<DeclarationID(world.declarationCount) where world.construction(of: fill) == .fill {
+			pending.append(contentsOf: world.edges(from: fill))
+		}
+		while let node = pending.popLast() {
+			guard !isBeneathFill[Int(node)] else { continue }
+			isBeneathFill[Int(node)] = true
+			pending.append(contentsOf: world.edges(from: node))
+		}
+		return isBeneathFill
 	}
 
 	/// Whether one call of `world` passes one fill that builds `fill`'s type: counted over every edge of the world to a
