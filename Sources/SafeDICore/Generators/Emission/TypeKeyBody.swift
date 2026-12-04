@@ -254,6 +254,8 @@ struct CallSite: Hashable {
 }
 
 struct TypeKeyLayout {
+	/// Census only: why `computePlacement()` refused.
+	var censusPlacementRefusal = ""
 	/// A body of the path key's walk, laid out once for each view (R1b §2a): the root's (body 0), or the builder function
 	/// of the places of one plan node, in one family, whose look-ups outside it resolve to declarations alike and whose
 	/// cycle parameters are passed declarations alike (`KeyedDeclaration`). Every step asks a view what it would ask each of
