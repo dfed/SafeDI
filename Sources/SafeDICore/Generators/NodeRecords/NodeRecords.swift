@@ -721,6 +721,9 @@ struct NodeRecords: Sendable {
 		)
 		// How a seam's own tree binds the payloads of its loops of builders' members, found once the walk has the bodies.
 		var seamLoops = SeamLoopPayloads()
+		// In a mock's world, the payloads bound just before each variant's place on a route to a hole's place, which its
+		// parent's body writes before the place `mockPlace(_:record:of:builtBy:in:slots:)` makes of it.
+		var payloadPlacesBeforeVariant = [[GeneratedCode]](repeating: [], count: world.variantCount)
 		// The place of `variant`, made of its children's places, its record (none for a hole's place, which is its site's
 		// code), and the types its function spells `@escaping`.
 		func makePlace(
@@ -835,6 +838,9 @@ struct NodeRecords: Sendable {
 			}
 			if bindsHolesPayloads, let seamHoles, let path {
 				return (Self.placeOnRouteToHole(boundPlace, seamHoles: seamHoles, at: path.sitePath, readingInstancesOf: path.instancePropertiesAbove), record, escaping, loopOverridesBinding)
+			} else if bindsHolesPayloads, let seamHoles, !seamLoops.hoistedMembers.contains(variant), world.isMockWorld {
+				payloadPlacesBeforeVariant[Int(variant)] = Self.payloadPlacesOnRouteToHole(of: declaration, in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties)
+				return (boundPlace, record, escaping, loopOverridesBinding)
 			} else if bindsHolesPayloads, let seamHoles, !seamLoops.hoistedMembers.contains(variant) {
 				return (Self.placeOnRouteToHole(boundPlace, of: declaration, in: world, seamHoles: seamHoles, heldInstanceProperties: heldInstanceProperties), record, escaping, loopOverridesBinding)
 			} else {
@@ -1649,7 +1655,9 @@ struct NodeRecords: Sendable {
 						placeOnPath = Self.passingNil(toLabels: labelsPassedNil, in: placeOnPath)
 						record = Self.passingNil(toLabels: labelsPassedNil, in: record)
 					}
-					let place = enteredSlots != nil || world.isMockWorld ? Self.mockPlace(placeOnPath, record: record, of: world.declaration(of: callee), builtBy: world.declaration(of: variant), in: world, slots: enteredSlots) : placeOnPath
+					let builtPlace = enteredSlots != nil || world.isMockWorld ? Self.mockPlace(placeOnPath, record: record, of: world.declaration(of: callee), builtBy: world.declaration(of: variant), in: world, slots: enteredSlots) : placeOnPath
+					let payloadPlaces = placesOnPath[callee] == nil ? payloadPlacesBeforeVariant[Int(callee)] : []
+					let place: GeneratedCode = payloadPlaces.isEmpty ? builtPlace : .sequence(payloadPlaces + [builtPlace])
 					children.append(.indented(place, by: indentation))
 					childPlaces.append((world.declaration(of: callee), place))
 					escaping.formUnion(typesDeclaredEscaping[Int(callee)])
