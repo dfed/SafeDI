@@ -182,7 +182,7 @@ extension NodeRecords {
 	/// (`mockConfigurationField(named:)`): where `parent`'s body hands other overrides than the first parent's, its place
 	/// resolves the record to its own, in the value it hands the node's function, or, for a node built in place, in the
 	/// closure the construction tries first. Every other place is the same in each body.
-	static func mockPlace(_ place: GeneratedCode, record: PlaceRecord?, of declaration: DeclarationID, builtBy parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?, hasConfigurationByDeclaration: [Bool]?) -> GeneratedCode {
+	static func mockPlace(_ place: GeneratedCode, record: PlaceRecord?, of declaration: DeclarationID, builtBy parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, slots: MockEnteredSlots?, hasConfigurationByDeclaration: [Bool]?) -> GeneratedCode {
 		let overrides = mockOverridesOfChildren(of: parent, in: world, slots: slots)
 		guard case let .built(unresolved) = record else {
 			// A call written where its place is reads its member of the configuration `parent`'s body hands its children.
@@ -198,8 +198,9 @@ extension NodeRecords {
 			guard overrides != mockOverridesOfChildren(of: firstParent, in: world, slots: nil) else { return place }
 			let resolvedPlace = GeneratedCode.place(PlacePlan(code: .empty, record: .built(built)))
 			// A node built in a `@Sendable` function with several parents (`mockSendableRefusals(of:in:filledCalls:)`) reads
-			// its override from a local each parent's body binds before it, of that body's own overrides.
-			guard let record, publicMockSendableBindingPlaces(of: declaration, record: record, in: world) == nil,
+			// its override from a local each parent's body binds before it, of that body's own overrides. A member of a loop of
+			// builders has its local bound at its level, before the first member, of the same overrides (`loopOverridesBindings`).
+			guard let record, publicMockSendableBindingPlaces(of: declaration, record: record, in: world) == nil, !isMockLoopMember(declaration, in: world),
 			      let binding = mockOverridesBindingPlace(of: declaration, record: record, in: world, slots: nil, hasConfigurationByDeclaration: hasConfigurationByDeclaration)
 			else { return resolvedPlace }
 			return .sequence([.place(PlacePlan(code: .empty, record: .built(binding.resolvingHandedToChildrenByPlacingBody(to: overrides)))), resolvedPlace])
