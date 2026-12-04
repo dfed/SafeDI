@@ -109,8 +109,8 @@ enum PublicMockPlanTreeReason: Hashable, Sendable, CustomStringConvertible {
 	/// emission, whatever its builders read; or the mock root's scopes were not read.
 	case callThatNeedsTree
 	/// The tree holds a hole, a call or a fill whose piece of the builder parameters the facts do not read
-	/// (`DependencyTreeGenerator.publicMockBuilderDeclines(of:)`): one
-	/// reason per piece that declines, in piece order.
+	/// (`DependencyTreeGenerator.publicMockBuilderDeclines(of:)`, `publicMockBuilders(of:unbuilt:…)`): one reason
+	/// per piece that declines, in piece order.
 	case declined([PublicMockBuilderDecline])
 	/// The mock's world refuses to name its root (`UnbuiltMockRoot.namedFromWorld`).
 	case refused(UnbuiltMockRoot.Refusal)

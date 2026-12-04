@@ -59,9 +59,10 @@
 enum MockTreeNamesFromWorld {
 	/// Why the world of a mock root cannot answer its tree's names exactly.
 	enum Refusal: String, Sendable {
-		/// A public mock's root, which keeps its tree for its plan and its body, so that no generation path reads its world's
-		/// names yet; the tree names comparison answers it (`answerWithInputs(of:world:spelledAs:declarationVisits:)`). A hole's
-		/// site is a place its tree builds nothing beneath (`Children.sites`).
+		/// A public mock's root, refused unless the caller answers it (`answersPublicMockRoot`): the tree names comparison
+		/// (`answerWithInputs(of:world:spelledAs:declarationVisits:)`), and a public mock's plan read from its world, whose
+		/// holes' builders its facts shape (`DependencyTreeGenerator.publicMockBuilders(of:unbuilt:mockDefaults:publicMockContext:recordFacts:)`).
+		/// A hole's site is a place its tree builds nothing beneath (`Children.sites`).
 		case publicMockRoot
 		/// A call of a seam, a call of another module's public mock that passes a builder up, or a fill whose
 		/// tree holds a call, a place or a fill of its own: the places and passed-up builders the tree reads from its

@@ -73,7 +73,6 @@ struct MockRootTreeChecks: Sendable {
 			needingTree = Set(MockRootTreeCheck.allCases)
 			holdsCall = true
 			callsThatNeedTree = true
-			callThatNeedsTree = true
 			self.readsScopes = false
 			keepsTreeForPublicMock = false
 			needingTreeBesideFills = needingTree
@@ -209,7 +208,7 @@ struct MockRootTreeChecks: Sendable {
 	/// every mock root's tree for the call's emission whatever its builders read; `true` where the scopes are not read. A
 	/// public mock's plan reads it before it asks the facts for its builder parameters
 	/// (`DependencyTreeGenerator.publicMockPlan(ofOwnType:mockScopes:publicMockContext:foreignPublicMockPlans:recordFacts:)`).
-	let callThatNeedsTree: Bool
+	private(set) var callThatNeedsTree = true
 
 	/// The checks that need the tree where the root's world answers for its fills (`asksWorldForFills`).
 	private let needingTreeBesideFills: Set<MockRootTreeCheck>
