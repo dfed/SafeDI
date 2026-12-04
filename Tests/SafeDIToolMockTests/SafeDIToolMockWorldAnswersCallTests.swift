@@ -47,7 +47,7 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 	@Test(arguments: MockLayout.allCases)
 	mutating func mock_worldAnswersNoToBothQuestions_whenRootCallsPublicMockWhoseFillHoldsNoWrapper(layout: MockLayout) async throws {
 		// `Root` calls `F`'s public mock, filling its hole with `Live`: no `@Sendable` function and no cycle anywhere. The
-		// fold leaves a call to the world, which answers no to both.
+		// fold leaves a call to the world, which answers no to both. The count holds `F`'s own two questions too (`answersOfRoot`).
 		let answers = try await answersOfRoot(layout: layout, feat: Self.featHoldingHole, app: """
 		@Instantiable(fulfillingAdditionalTypes: [Api.self])
 		public struct Live: Api, Instantiable {
@@ -59,7 +59,7 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 		switch layout {
 		case .byTheWalk:
 			#expect(answers == Answers(
-				questionsAskedOfWorld: 2,
+				questionsAskedOfWorld: 4,
 				sendableCapture: Finding(foldClears: false, world: false, tree: false),
 				cycleLabel: Finding(foldClears: false, world: false, tree: false),
 			))
@@ -98,16 +98,17 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 
 		\(Self.root(holding: ["x: X"]))
 		""")
+		// The count holds `F`'s own two questions too (`answersOfRoot`).
 		switch layout {
 		case .byTheWalk:
 			#expect(answers == Answers(
-				questionsAskedOfWorld: 2,
+				questionsAskedOfWorld: 4,
 				sendableCapture: Finding(foldClears: false, world: false, tree: false),
 				cycleLabel: Finding(foldClears: false, world: false, tree: false),
 			))
 		case .laidOut:
 			#expect(answers == Answers(
-				questionsAskedOfWorld: 3,
+				questionsAskedOfWorld: 4,
 				sendableCapture: Finding(foldClears: false, world: false, tree: false),
 				cycleLabel: Finding(foldClears: false, world: false, tree: false),
 			))
@@ -272,7 +273,9 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 		foldContinuation.finish()
 		treeContinuation.finish()
 		workContinuation.finish()
-		// Only `App`'s `Root` asks: `F`'s public mock reads no scopes, so every check walks its tree.
+		// `App`'s `Root` asks each time it is generated. `F`'s public mock, left unbuilt in `Feat`'s run with the builders its
+		// facts shape for its hole, asks its world for its fills and its wrapper captures, and the step counts those two too:
+		// the count per ask of `Root` is its own questions and `F`'s two, divided by its asks, rounded down.
 		var questionsAskedOfWorld = 0
 		for await work in workStream where work.step == .askingMockRootWorld {
 			questionsAskedOfWorld += work.elementCount

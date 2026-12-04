@@ -737,9 +737,10 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		}
 		let (mockFiles, reports) = try await generate(leavesTreesUnbuilt: true)
 		// `Root`'s call fills `Screen`'s builder of `Service` with a constant its own module builds, which its world holds and
-		// its records write, so nothing reads its tree. `Screen` keeps its own for its hole, which its world does not hold yet.
+		// its records write, so nothing reads its tree. `Screen`'s own run binds its hole from the builder its facts shape, with
+		// no tree either.
 		#expect(reports == [
-			MockRootTreeSkipReport(root: "Screen", outcome: "treeCheck"),
+			MockRootTreeSkipReport(root: "Screen", outcome: MockRootTreeSkipReport.leftUnbuilt),
 			MockRootTreeSkipReport(root: "Root", outcome: MockRootTreeSkipReport.leftUnbuilt),
 		])
 		let (mockFilesWithTrees, _) = try await generate(leavesTreesUnbuilt: false)
@@ -805,7 +806,8 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			for await counted in stream where sharesMockWorlds && counted.step == .spellingFillFunction {
 				functionsSpelled += counted.elementCount
 			}
-			#expect(reports.filter { $0.outcome == MockRootTreeSkipReport.leftUnbuilt }.count == 20)
+			// The twenty roots, and the called public mock, whose own run binds its hole from the builder its facts shape.
+			#expect(reports.filter { $0.outcome == MockRootTreeSkipReport.leftUnbuilt }.count == 21)
 			filesBySharing[sharesMockWorlds] = files
 		}
 		#expect(functionsSpelled == 1)
@@ -2122,9 +2124,9 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		let (mockFiles, reports) = try await generate(leavesTreesUnbuilt: true)
 		// `Shell` builds `Badge` inline, whose place for `Store` `Feed` fulfills with nothing, beside a hole of its own, for which
 		// its mock takes a builder. The node records hold no place, so they refuse the root and its tree is built after all.
-		// `Badge`'s own run keeps its tree for that place, a hole its world does not hold.
+		// `Badge`'s own run leaves its tree unbuilt, binding that place from the builder its facts shape.
 		#expect(reports == [
-			MockRootTreeSkipReport(root: "Badge", outcome: "treeCheck"),
+			MockRootTreeSkipReport(root: "Badge", outcome: MockRootTreeSkipReport.leftUnbuilt),
 			MockRootTreeSkipReport(root: "Shell", outcome: MockRootTreeSkipReport.builtAfterRecordsRefused),
 		])
 		#expect(try await mockFiles == generate(leavesTreesUnbuilt: false).0)
@@ -2685,7 +2687,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
-	mutating func mock_buildsNoWorldForTreeRootsLayout_whenPrePassBuiltItsWorldToNameIt() async throws {
+	mutating func mock_buildsOneWorld_whenPublicMockHoldingHoleSitesIsLeftUnbuilt() async throws {
 		let modules = [
 			ModuleFixture(name: "Base", packageName: "basepkg", swiftFileContentByFilePath: ["Api.swift": """
 			public protocol Api0: Sendable {}
@@ -2725,11 +2727,10 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		}
 		let shared = try await worldsBuilt(sharesMockWorlds: true)
 		let unshared = try await worldsBuilt(sharesMockWorlds: false)
-		// `Screen` keeps its tree, and its walk lays it out from its world's records. Where the module shares its mock worlds,
-		// the pre-pass builds that world whole to name the root, and refuses it; the walk reads that world, so sharing builds
-		// one world. The run without it builds one too, for the walk: the tree's checks read the records' tree holdings
-		// (`PromotionRecordFacts.TreeHoldings`) and ask this root's world nothing.
-		#expect(shared.reports == [MockRootTreeSkipReport(root: "Screen", outcome: "treeCheck")])
+		// `Screen` holds two hole sites of its own, which it binds from the builders its facts shape, so it is left unbuilt. A
+		// public mock is in no pre-pass: it is named from its world built whole, which its facts and its lowering read, so
+		// each run builds that one world.
+		#expect(shared.reports == [MockRootTreeSkipReport(root: "Screen", outcome: MockRootTreeSkipReport.leftUnbuilt)])
 		#expect(shared.worlds == 1)
 		#expect(unshared.worlds == 1)
 	}

@@ -345,7 +345,7 @@ extension DependencyTreeGenerator {
 						// A public mock left unbuilt that holds hole sites of its own takes the builders its facts shape for them, and
 						// keeps its tree, which shapes them, where its facts do not read them.
 						var holesDecline: PublicMockHolesDecline?
-						if instantiable.generateMock == .public, let publicMockContext, PublicMockBuilderHoldings(ofWorld: unbuilt.worldBuiltWhole(recordFacts: &moduleRecordFacts)).holdsOwnSite {
+						if promoted.scopeTreeChecks.holdsOwnHoleSite, let publicMockContext {
 							switch try publicMockBuilders(of: instantiable, unbuilt: unbuilt, mockDefaults: flatParameterMockDefaults, publicMockContext: publicMockContext, recordFacts: &moduleRecordFacts) {
 							case let .read(builders):
 								unbuilt = unbuilt.takingBuilders(builders, of: instantiable, flatParameterMockDefaults: flatParameterMockDefaults)
@@ -355,9 +355,9 @@ extension DependencyTreeGenerator {
 						}
 						if let holesDecline {
 							TreeFallbackObservation.record(.mockPublicMockHolesDeclined(holesDecline), root: instantiable.concreteInstantiable.asSource)
-							MockRootTreeSkipObservation.observer?(MockRootTreeSkipReport(root: instantiable.concreteInstantiable.asSource, outcome: UnbuiltMockRoot.Refusal.treeNames.rawValue))
+							MockRootTreeSkipObservation.observer?(MockRootTreeSkipReport(root: instantiable.concreteInstantiable.asSource, outcome: UnbuiltMockRoot.Refusal.publicMockHoles.rawValue))
 							if recordsTreeRootRefusals {
-								treeRootRefusals[instantiable.concreteInstantiable] = .treeNames
+								treeRootRefusals[instantiable.concreteInstantiable] = .publicMockHoles
 							}
 							break
 						}

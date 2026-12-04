@@ -148,13 +148,17 @@ struct UnbuiltMockRoot: Sendable {
 		/// An erased instantiator whose first generic argument is not the forwarded properties of the type it builds, an
 		/// error the tree's build reports (`ErasedInstantiatorForwardedPropertiesMismatchError`).
 		case erasedInstantiator
+		/// A public mock whose facts do not read the builders of its own hole sites
+		/// (`DependencyTreeGenerator.publicMockBuilders(of:unbuilt:mockDefaults:publicMockContext:recordFacts:)`), which its
+		/// tree's build shapes.
+		case publicMockHoles
 	}
 
 	/// The checks of `promoted`'s tree under which its root can be left unbuilt, or `nil` where a check keeps its tree
 	/// (`Refusal.treeCheck`): its scopes' checks, answered from `worldAnswers` where its world answers them, with the calls
 	/// that fill builders left to the world it is named from where it asks its world for its fills. A public mock asks it only
-	/// for the places of its own hole sites, since its calls keep its tree as the seam's walk lays them out
-	/// (`MockRootTreeChecks.asksWorldForFills`). `worldAnswers` is `nil` for a root that asks its world for its fills, which
+	/// for the places of its own hole sites: one that holds a call or a fill keeps its tree as the seam's walk lays them out
+	/// (`MockRootTreeChecks`' `publicMockNeedsTree`), which `asksWorldForFills` is never true beside. `worldAnswers` is `nil` for a root that asks its world for its fills, which
 	/// reads no other answer of it.
 	static func treeChecksLeavingTreeUnbuilt(_ promoted: DependencyTreeGenerator.PromotedMockRoot, worldAnswers: MockRootWorldAnswers?) -> MockRootTreeChecks? {
 		let answeredChecks = worldAnswers.map { promoted.scopeTreeChecks.answering(fromWorld: $0) } ?? promoted.scopeTreeChecks
@@ -183,7 +187,7 @@ struct UnbuiltMockRoot: Sendable {
 		}
 	}
 
-	/// Whether a mock root is left unbuilt (`leavingTreeUnbuilt(_:worldAnswers:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:graphs:topGraphNaming:worldsBuiltWhole:recordFacts:)`).
+	/// Whether a mock root is left unbuilt (`leavingTreeUnbuilt(_:worldAnswers:filledCalls:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:graphs:topGraphNaming:worldsBuiltWhole:recordFacts:isolation:)`).
 	enum Outcome {
 		case leftUnbuilt(UnbuiltMockRoot)
 		/// `worldBuiltWhole` is the world the root was built whole to be named from before it was refused

@@ -77,6 +77,7 @@ struct MockRootTreeChecks: Sendable {
 			callsThatNeedTree = true
 			self.readsScopes = false
 			keepsTreeForPublicMock = false
+			holdsOwnHoleSite = false
 			needingTreeBesideFills = needingTree
 			asksWorldForFills = false
 			needingTreeByRecords = needingTree
@@ -134,6 +135,7 @@ struct MockRootTreeChecks: Sendable {
 		callThatNeedsTree = holdings.callThatNeedsTree
 		self.readsScopes = true
 		keepsTreeForPublicMock = publicMockNeedsTree
+		self.holdsOwnHoleSite = holdsOwnHoleSite
 		// What needs the tree once the world answers for the fills: the checks the records alone say need it.
 		var needingTreeBesideFills = Set<MockRootTreeCheck>()
 		if canHoldUnpassableCycleLabel {
@@ -228,6 +230,11 @@ struct MockRootTreeChecks: Sendable {
 
 	/// Whether the scopes were read (`init(plan:rows:mockRootScope:readsScopes:isPublicMock:)`): where they are not, every check walks the tree.
 	let readsScopes: Bool
+
+	/// Whether the root is a public mock whose tree holds a hole site of its own, at its root or in a child's tree, read from
+	/// its records: a root left unbuilt takes the builders its facts shape for those sites only then, so a public mock with
+	/// none does no work for them. `false` where the scopes are not read, which keeps the tree.
+	let holdsOwnHoleSite: Bool
 
 	/// Whether a public mock keeps its tree for a call or a fill its world does not hold yet: its tree's
 	/// checks answer for it, and its world is asked nothing.
