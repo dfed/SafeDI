@@ -1855,7 +1855,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test(arguments: [false, true])
-	mutating func mock_keepsTreeToReportUnpassableCycleLabel_whenFillOnCycleReceivesFormItsFunctionCannotPass(isCallShared: Bool) async throws {
+	mutating func mock_keepsTreeToReportUnpassableCycleLabel_whenFillOnCycleReceivesFormItsFunctionCannotPass(isCallShared: Bool) async {
 		// `B` builds `A` again beneath its own `tag: LazilyInstantiated<Tag>`, so `A`'s function takes `tag`. `Reader` requires
 		// `tag: Tag`, and the fill `DefaultService`, inside `A`'s function, receives `tag: LazilyInstantiated<Tag>?` only if
 		// available, which `B`'s declaration provides and a parameter `tag: Tag` cannot carry. No scope outside the fill
