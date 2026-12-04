@@ -104,16 +104,16 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsNoTreeForTheDOTGraph_whenRunDrawsDOTGraph() async throws {
 		// The graph is drawn from each root's world's facts (`TypeFactsDOT.init(graph:)`), so drawing it forces no tree:
-		// only `Looping`, whose world node records refuse, builds one.
+		// `Looping`, whose world holds a cycle its records lay out, builds none either.
 		let (forcers, heldTaskCounts) = try await treeForcers(of: Self.plainAndLoopingRoots, buildDOTFileOutput: true)
 		#expect(forcers == """
-		Looping\tkind cycle
+		Looping\tnone
 		Plain\tnone
-		roots that built a tree: 1 of 2
+		roots that built a tree: 0 of 2
 		mock roots listed: 0
 
 		""")
-		#expect(heldTaskCounts == [0])
+		#expect(heldTaskCounts == [])
 	}
 
 	@Test
