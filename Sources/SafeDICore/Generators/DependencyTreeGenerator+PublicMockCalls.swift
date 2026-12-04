@@ -456,8 +456,7 @@ extension DependencyTreeGenerator {
 		var childrenRequiringEachOtherValidation = ChildrenRequiringEachOtherValidation()
 		var promotedTreesValidation = PromotedTreesValidation()
 		var recordsWithValidatedDeclarations = Set<ObjectIdentifier>()
-		var constructionMemo = ConstructionMemo()
-		let mockRoot = try await createMockRoot(
+		let promoted = try await promoteMockRoot(
 			for: instantiable,
 			scope: scope,
 			rootRecord: rootRecord,
@@ -472,8 +471,37 @@ extension DependencyTreeGenerator {
 			childrenRequiringEachOtherValidation: &childrenRequiringEachOtherValidation,
 			promotedTreesValidation: &promotedTreesValidation,
 			recordsWithValidatedDeclarations: &recordsWithValidatedDeclarations,
-			constructionMemo: &constructionMemo,
-		).generator
+		)
+		var worldAnswersFold = TypeFactsWorldAnswersFold()
+		// A root `generateMockCode` leaves with no tree has the plan its world gives (`publicMockOfWorld`), read here as
+		// that run reads it, so that no tree is built for a plan the module's own run reads from the world.
+		if NodeRecordsObservation.laysOutMockRoots, MockRootTreeSkipObservation.leavesTreesUnbuilt {
+			var recordFacts = TypeFactsRecordFacts.ByRecord()
+			var worldsBuiltWhole = 0
+			var graphs: MockWorldsGraph?
+			var topGraphNaming: MockWorldsTopGraphNaming?
+			switch await UnbuiltMockRoot.leavingTreeUnbuilt(
+				promoted,
+				worldAnswers: promoted.scopeTreeChecks.asksWorldForFills || promoted.scopeTreeChecks.keepsTreeWhateverWorldAnswers ? nil : Self.worldAnswersCountingQuestions(of: promoted, boundProperties: promoted.allReceived, instancesReadThroughWrapperParameters: [], fold: &worldAnswersFold),
+				filledCalls: (answeredByCall: [:], callParts: MockWorldsCallParts(), callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks),
+				flatParameterMockDefaults: mockScopes.flatParameterMockDefaults,
+				foreignPublicMockTypes: Set(seams.foreignPublicMocks.keys),
+				graphs: &graphs,
+				topGraphNaming: &topGraphNaming,
+				worldsBuiltWhole: &worldsBuiltWhole,
+				recordFacts: &recordFacts,
+			) {
+			case let .leftUnbuilt(unbuilt):
+				// `generateMockCode` also keeps the tree of a root whose world finds a capture of a wrapper parameter
+				// (`publicMockWorldFindsCaptureOfWrapperParameter`), whose walk reports it there: that module generates no mock,
+				// so no plan of it reaches generated code, and this one is not asked again.
+				return Self.publicMockOfWorld(of: instantiable, unbuilt: unbuilt, mockDefaults: mockScopes.flatParameterMockDefaults, publicMockContext: publicMockContext, recordFacts: &recordFacts).ownPlan
+			case let .keepsTree(refusal, _):
+				TreeFallbackObservation.record(.mockKeepsTree(refusal), root: instantiable.concreteInstantiable.asSource)
+			}
+		}
+		var constructionMemo = ConstructionMemo()
+		let mockRoot = try await buildMockRootTree(of: promoted, receivedPropertiesCache: &receivedPropertiesCache, constructionMemo: &constructionMemo, worldAnswersFold: &worldAnswersFold, foldsCaptures: false).generator
 		return await Self.ownPublicMockPlan(of: instantiable, mockRoot: mockRoot, mockDefaults: mockScopes.flatParameterMockDefaults, publicMockContext: publicMockContext)
 	}
 
