@@ -1796,6 +1796,17 @@ struct NodeRecords: Sendable {
 						loopBindingsIndex = loopBindingsIndex ?? children.count
 						loopBindings.append(.indented(binding, by: indentation))
 					}
+					// A `@Sendable` member of a loop whose level's body binds the configuration it hands the member's function to a
+					// local, as on a cycle of the mock (`mockEnteredConfigurationLocal(of:labeled:handedBy:in:slots:)`), is a field of
+					// the struct the level hands the loop's members, which every member's place reads: the local is bound with the
+					// loop's other locals, ahead of the struct and of the first member's place.
+					let enteredConfigurationAhead = enteredSlots.flatMap { slots in
+						Self.mockLoopEnteredConfigurationBinding(of: world.declaration(of: callee), atLevel: world.declaration(of: variant), record: records[Int(callee)], in: world, levels: mockLoopLevels, slots: slots)
+					}
+					if let enteredConfigurationAhead {
+						loopBindingsIndex = loopBindingsIndex ?? children.count
+						loopBindings.append(.indented(.place(PlacePlan(code: .empty, record: .built(enteredConfigurationAhead))), by: indentation))
+					}
 					var placeOnPath = placesOnPath[callee] ?? places[Int(callee)]
 					var record = records[Int(callee)]
 					// The mock root's call beneath its own type's pin passes the names apart it pins `nil`, which another call
@@ -1814,7 +1825,7 @@ struct NodeRecords: Sendable {
 						placeOnPath = Self.passingNil(toLabels: labelsPassedNil, in: placeOnPath)
 						record = Self.passingNil(toLabels: labelsPassedNil, in: record)
 					}
-					let place = enteredSlots != nil || world.isMockWorld ? Self.mockPlace(placeOnPath, record: record, of: world.declaration(of: callee), builtBy: world.declaration(of: variant), in: world, slots: enteredSlots) : placeOnPath
+					let place = enteredSlots != nil || world.isMockWorld ? Self.mockPlace(placeOnPath, record: record, of: world.declaration(of: callee), builtBy: world.declaration(of: variant), in: world, slots: enteredSlots, bindsEnteredConfigurationAhead: enteredConfigurationAhead != nil) : placeOnPath
 					children.append(.indented(place, by: indentation))
 					childPlaces.append((world.declaration(of: callee), place))
 					escaping.formUnion(typesDeclaredEscaping[Int(callee)])

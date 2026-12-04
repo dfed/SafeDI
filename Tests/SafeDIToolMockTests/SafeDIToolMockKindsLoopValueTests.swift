@@ -173,8 +173,11 @@ struct SafeDIToolMockKindsLoopValueTests: ~Copyable {
 	mutating func mock_handsLoopMemberWhatItTakes_whenCycleClosesOnMemberAtTopOfItsOwnFunction(wrapper: String, levelIsRoot: Bool) async throws {
 		// `A` and `B` receive each other's builders, and `A` builds itself again: the closer of that cycle, at the top of
 		// `A`'s function, hands that function what it takes beside its own configuration from its own parameters.
+		// A `@Sendable` member's level below the root binds the configuration it hands `A`'s function to a local, which the
+		// struct it hands the loop's members is made of: the local is bound ahead of the struct and of both members' places.
 		let fixtureFiles = Self.loopWhoseMemberBuildsItself(wrapper: wrapper, levelIsRoot: levelIsRoot, closesThroughChild: false)
-		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixtureFiles, probes: Self.probesOfLoopWhoseMemberBuildsItself(levelIsRoot: levelIsRoot, closesThroughChild: false), filesToDelete: &filesToDelete)
+		let reports = try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: fixtureFiles, probes: Self.probesOfLoopWhoseMemberBuildsItself(levelIsRoot: levelIsRoot, closesThroughChild: false), filesToDelete: &filesToDelete)
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true], "\(reports.map(\.everyRefusal))")
 	}
 
 	@Test(arguments: ["Instantiator", "SendableInstantiator"])
