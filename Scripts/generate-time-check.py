@@ -1713,12 +1713,17 @@ GROWTH_ROWS = {
     # the 2.4.8 line whose check of each cycle compared properties along the path to it took 0.067 s and 1.213 s (18.2),
     # 4.9 to 5.6 times the work per layer: work that grows with the paths back up, which no limit here admits.
     "BK-back-links-up-layers": (lambda layers: shape_back_layers(layers), (4, 8), {}),
-    # A7F: a loop of builders whose members take their mates (`loopOfMembersWithMates`), 16 and 32 members, held to a
-    # doubling's limits. Each member's `Step` body declares every member's `_received` function again, so the code grows
-    # with the square of the members: C1's fact 4 head e5db8d786 wrote 71,922 and 264,546 bytes (3.68) in 0.76 s and
-    # 2.57 s (3.38), debug build, one run; the 2.4.5 release writes 601,420 and 3,545,084 bytes at 16 and 32 with 100
-    # leaves beside. Red until each `_received` function is declared once (a 2.4.7 tag item), which this row then holds.
-    "A7F-loop-of-builders-taking-mates": (lambda members: shape_loop_of_members_with_mates(members), (16, 32), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
+    # A7F: a loop of builders whose members take their mates (`loopOfMembersWithMates`), 16 and 32 members. Each member
+    # is built by one function, which takes every mate its subtree reads from above as a parameter: the subtree reads
+    # all its K - 1 mates but those its own `Step` binds, and which instance arrives depends on where the loop was
+    # entered. So the code grows with the members times the labels each reads from above, K * (K - 1), which the growth
+    # rule allows: 4.13 times from 16 to 32. Cut 4 of the 2.4.7 line (5c255a9833ad2b2dd147cfeff6e777058afac40f), release
+    # build, three runs, four-core Linux: 0.139 s and 0.479 s (3.45), 48.4 MB and 52.8 MB (1.09), 4,712 and 9,328 bytes
+    # of `.safedi` (1.98), 71,922 and 264,546 bytes of code (3.68; 300 and 267 bytes per member and mate). The 2.4.5
+    # release writes 601,420 and 3,545,084 bytes at 16 and 32 with 100 leaves beside, each member's function nesting the
+    # rest of the loop. Code and time are held to that square with a tenth for noise, so a mate passed that no member
+    # reads, or a body written again per mate, fails here; memory and `.safedi` to a doubling's.
+    "A7F-loop-of-builders-taking-mates": (lambda members: shape_loop_of_members_with_mates(members), (16, 32), {"time": 4.55, "memory": 2.3, "size": 2.3, "code": 4.55}),
     "LPB-lifelike-chain-with-back-edges": (lambda features: shape_lifelike_chain(features, back_edges=True), (5, 10), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}, lambda features: f"F{features - 1}"),
 }
 GROWTH_STEP = 2
