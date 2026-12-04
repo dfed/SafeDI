@@ -451,25 +451,24 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_namesKindNodeRecordsRefuse_whenSeamsOwnWorldBuildsItsTree() async throws {
-		// `Screen` builds `Second` first, whose `model` is on the cycle through `secondBuilder`; `First`'s lazy `model`, its
-		// twin, then reaches `secondBuilder`'s shared place. The seam's own root keeps its tree (`ownSeamRootLayout`), and the
-		// report names, after the seam world, the kind node records refuse its world with
-		// (`nodeRecordRefusal(ofSeamWorldRoot:typeFacts:declaredTypeNames:)`): in a seam's own tree the shared place's
-		// closer takes the seam's cycle parameters, which the records leave out.
+		// `Screen`'s `Looping` instantiates `api`, which no type fulfills, only if available: a hole of the seam, declared
+		// beside `childBuilder`, whose node is on the cycle through `Grand`. Node records refuse the world, the seam's own
+		// root keeps its tree, and the report names, after the seam world, the kind they refuse it with
+		// (`nodeRecordRefusal(ofSeamWorldRoot:typeFacts:declaredTypeNames:)`).
 		let (forcers, _) = try await treeForcers(
 			of: [
+				"public protocol Api {}",
 				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let screen: Screen"]),
-				seamFixtureType(named: "Screen", isSeam: true, declarations: ["@Instantiated let secondBuilder: Instantiator<Second>", "@Instantiated let firstBuilder: Instantiator<First>"]),
-				seamFixtureType(named: "First", declarations: ["@Instantiated let theme: Theme", "@Instantiated let model: LazilyInstantiated<Model>"]),
-				seamFixtureType(named: "Second", declarations: ["@Instantiated let theme: Theme", "@Instantiated let model: Model"]),
-				seamFixtureType(named: "Model", declarations: ["@Received let theme: Theme", "@Instantiated let secondBuilder: Instantiator<Second>"]),
-				seamFixtureType(named: "Theme", declarations: []),
+				seamFixtureType(named: "Screen", isSeam: true, declarations: ["@Instantiated let looping: Looping"]),
+				seamFixtureType(named: "Looping", declarations: ["@Instantiated(onlyIfAvailable: true) let api: (any Api)?", "@Instantiated let childBuilder: Instantiator<Child>"]),
+				seamFixtureType(named: "Child", declarations: ["@Instantiated let grandBuilder: Instantiator<Grand>"]),
+				seamFixtureType(named: "Grand", declarations: ["@Instantiated let childBuilder: Instantiator<Child>"]),
 			],
 			moduleMembershipArguments: ["--module-name", "Feature"],
 		)
 		#expect(forcers == """
 		Root\tnone
-		Screen\tseam world, kind cycleVariantsPartitionApart
+		Screen\tseam world, kind cycle
 		roots that built a tree: 1 of 2
 		mock roots listed: 0
 

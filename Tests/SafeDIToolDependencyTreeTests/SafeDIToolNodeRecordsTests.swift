@@ -365,11 +365,11 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_laysRootOutFromRecords_whenTypeHoldingInstantiatorOfItselfSitsBesideLoopTheTypeKeyCannotLayOut() async throws {
+	mutating func generate_laysOutRootFromNodeRecords_whenTypeHoldingInstantiatorOfItselfSitsBesideLoopTheTypeKeyCannotLayOut() async throws {
 		// `Folder` holds an instantiator of its own type, as above, but beside a loop of instantiators (`A` and `B` receive
-		// each other's) the type key cannot lay the root out, so the tree keeps the path key's body, which writes a function
-		// for the inner `subfolderBuilder`. Node records close the cycle on `__safeDI_folder` instead: their text differs from
-		// the tree's, their values do not.
+		// each other's) the type key cannot lay the root out, so the tree would keep the path key's body, which writes a
+		// function for the inner `subfolderBuilder`. Node records close the cycle on `__safeDI_folder` instead: one function
+		// fewer, building the same values.
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [
 				"""
