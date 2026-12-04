@@ -28,8 +28,8 @@
 // - holes: the public mock's own hole sites, read by the reader a seam's own sites are read by
 //   (`DependencyTreeGenerator.ownHolesFromFacts`), with the public mock's root level in place of a seam's parameters, and
 //   shaped over the facts' nodes (`publicMockBuilders(of:unbuilt:mockDefaults:publicMockContext:recordFacts:)`).
-//   Read today for a plan another module computes; generate keeps the tree of a public mock that holds a hole
-//   (`TreeHoldings.holdsHole`), whose findings and body read it.
+//   This reader gives the builders of the plan another module computes of the public mock
+//   (`DependencyTreeGenerator.publicMockPlan(ofOwnType:mockScopes:publicMockContext:foreignPublicMockPlans:recordFacts:)`).
 // - calls: each call of another module's public mock (and of a seam) in the tree, with what it presents up, in the shape fact 2
 //   gives a call in a seam's tree (`SeamPlaceRow.Call.publicMockCall(Presentation)`, not on this line yet). Once fact 2 lands,
 //   `PublicMockCallPresentation` becomes that `Presentation` and `PublicMockFillRow` that `SeamFillRow`.
