@@ -26,12 +26,13 @@ import Testing
 /// Census only (the everything copy): where `SAFEDI_FALLBACK_CENSUS` names a file, each run of `generate` a test makes is
 /// first made again as a build makes it, in a detached task that inherits no test's observer, and every fallback to the
 /// place tree it reaches (`TreeFallback`) is appended to the file: `graph<tab>root<tab>kind<tab>reason`, then a line
-/// `graph<tab>-<tab>outcome<tab>accepted|rejected` per run.
+/// `graph<tab>-<tab>outcome<tab>accepted|rejected` per run. Where `SAFEDI_UNIT_GRAPHS` names a directory, each accepted
+/// run's module is added to the test's graph there (`UnitGraphs`).
 enum FallbackCensus {
 	static let path = ProcessInfo.processInfo.environment["SAFEDI_FALLBACK_CENSUS"]
 
 	static func run(arguments: [String]) async {
-		guard let path else { return }
+		guard path != nil || UnitGraphs.directory != nil else { return }
 		let graph = StoredBlockDecodeChecks.runDescription ?? Test.current.map { "test \($0.id)" } ?? "unknown"
 		var plainArguments = [String]()
 		var index = arguments.startIndex
@@ -63,6 +64,10 @@ enum FallbackCensus {
 			lines.append([graph, "-", "outcome", outcome].joined(separator: "\t"))
 			return lines
 		}.value
+		if lines.last?.hasSuffix("\taccepted") == true {
+			UnitGraphs.record(arguments: census)
+		}
+		guard let path else { return }
 		let text = lines.map { $0.replacingOccurrences(of: "\n", with: " ") + "\n" }.joined()
 		let descriptor = open(path, O_WRONLY | O_APPEND | O_CREAT, 0o644)
 		guard descriptor >= 0 else { return }
