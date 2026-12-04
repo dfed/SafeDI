@@ -243,6 +243,9 @@ protocol TypeFactsRecordReads {
 	func madeAgainProperties(of variant: VariantID) -> [Property]
 	/// Until node records write per variant: `madeAgain(of:)` of every variant of the declaration, empty where they differ.
 	func madeAgain(from declaration: DeclarationID) -> ArraySlice<Int32>
+	/// The members any variant of `declaration` makes again, in declaration order where its variants differ
+	/// (`loopMembersSharedApart`): `madeAgain(from:)` for every other node.
+	func madeAgainByAnyVariant(from declaration: DeclarationID) -> ArraySlice<Int32>
 	/// The loop members whose variants make different sets again, which a stage that writes from nodes refuses.
 	var loopMembersSharedApart: [Int32] { get }
 	func edgeFacts(from declaration: DeclarationID) -> TypeFactsNodeEdges
@@ -446,6 +449,25 @@ extension TypeFactsGraph: TypeFactsWorld {
 
 	func madeAgain(from declaration: DeclarationID) -> ArraySlice<Int32> {
 		madeAgainSet(of: declaration).map { madeAgain?.targets(ofSet: $0) ?? [] } ?? []
+	}
+
+	func madeAgainByAnyVariant(from declaration: DeclarationID) -> ArraySlice<Int32> {
+		guard madeAgainSet(of: declaration) == nil, !loopMembersSharedApart.isEmpty else {
+			return madeAgain(from: declaration)
+		}
+		// `loopMembersSharedApart` is sorted.
+		var low = 0
+		var high = loopMembersSharedApart.count
+		while low < high {
+			let middle = (low + high) / 2
+			if loopMembersSharedApart[middle] < declaration {
+				low = middle + 1
+			} else {
+				high = middle
+			}
+		}
+		guard low < loopMembersSharedApart.count, loopMembersSharedApart[low] == declaration else { return [] }
+		return loopMembersSharedApartMadeAgain[low][...]
 	}
 
 	func madeAgainLabels(from declaration: DeclarationID) -> ArraySlice<WorldLabelID> {

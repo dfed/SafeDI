@@ -472,6 +472,7 @@ struct MockWorldsRows: Sendable {
 				functionName: nil,
 				isMadeSendable: false,
 				cycleParameters: [],
+				labelsTakenAsParameters: [],
 				callCycleArguments: [],
 				// No row is on a cycle, so no function's parameter hides its type's own reads.
 				instanceProperties: NodeRecords.lazilyInstantiatedInstanceProperties(of: declaration, variant: variant, in: world),
@@ -801,6 +802,14 @@ struct MockWorldsRowWorld: NodeRecordSources {
 
 	func madeAgain(from declaration: DeclarationID) -> ArraySlice<Int32> {
 		graph.madeAgain(from: declaration)
+	}
+
+	func madeAgainByAnyVariant(from declaration: DeclarationID) -> ArraySlice<Int32> {
+		graph.madeAgainByAnyVariant(from: declaration)
+	}
+
+	func component(of declaration: DeclarationID) -> ComponentID {
+		graph.component(of: declaration)
 	}
 
 	var hasLoopOfBuilders: Bool {
