@@ -245,6 +245,7 @@ enum FillFindingsFromFacts {
 				return receive.property
 			})
 		}
+		let madeDispatchers = world.callDispatchers(ofCall: call)
 		func callFills(leavingOut labelsReadOnlyAsPlaceField: [String: Set<String>], readingSendableWrapper sendableWrapperReads: [String: [String: Property]]) -> ScopeGeneratorUnderConstruction.CallFills {
 			var log = ConstructionLog(recording: false)
 			return ScopeGeneratorUnderConstruction.callFills(
@@ -258,6 +259,8 @@ enum FillFindingsFromFacts {
 				childNearestDeclarations: NearestDeclarations(),
 				fillLabelsReadOnlyAsPlaceField: labelsReadOnlyAsPlaceField,
 				fillSendableWrapperReads: sendableWrapperReads,
+				// The call's dispatchers as the world's store made them once for its record: the call passes no enclosing fill.
+				madeDispatchers: madeDispatchers,
 				log: &log,
 			)
 		}
@@ -439,6 +442,7 @@ enum FillFindingsFromFacts {
 			childNearestDeclarations: NearestDeclarations(),
 			fillLabelsReadOnlyAsPlaceField: [:],
 			fillSendableWrapperReads: [:],
+			madeDispatchers: world.callDispatchers(ofCall: call),
 			log: &log,
 		)
 		var declaredByNode = [DeclarationID: Set<Property>]()

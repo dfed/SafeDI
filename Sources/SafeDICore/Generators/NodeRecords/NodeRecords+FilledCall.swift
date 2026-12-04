@@ -80,8 +80,13 @@ struct FilledCallRecords: Sendable {
 	static func of(call: DeclarationID, variant: VariantID, in world: TypeFactsGraph, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, enclosing: EnclosingFilledCalls, callerSources: FillCallerSources) throws(NodeRecordRefusal) -> FilledCallRecords {
 		GenerationWork.record(1, by: .makingRecordsOfAFilledCall)
 		let innerScopes = try FillInnerScopes.of(call: call, in: world, seamTree: seamTree, enclosing: enclosing)
-		// Found once, with placeholder names, for both the fills' facts and the dispatchers' records.
-		let unnamedDispatchers = FillDispatchers.unnamed(of: call, in: world, innerScopes: innerScopes, enclosing: enclosing)
+		// Found once, with placeholder names, for both the fills' facts and the dispatchers' records: those the world's store
+		// made once for the call's record where no enclosing call declares a function and the call hands no enum a level's
+		// scope or struct, which the store's leave out alike, so the fills' findings, their re-entry hidings and the records
+		// of every world that reaches the call read one set.
+		let unnamedDispatchers = enclosing.declaresNoFunction && innerScopes.enums.isEmpty
+			? world.callDispatchers(ofCall: call) ?? FillDispatchers.unnamed(of: call, in: world, innerScopes: innerScopes, enclosing: enclosing)
+			: FillDispatchers.unnamed(of: call, in: world, innerScopes: innerScopes, enclosing: enclosing)
 		let allFacts = try FillFacts.of(call: call, in: world, levelsOfCallingTree: innerScopes.levelsOfCallingTree, enclosing: enclosing, madeDispatchers: unnamedDispatchers).facts()
 		guard !FillFindingFacts.refuses(allFacts, call: call, in: world) else { throw .fillFinding }
 		guard !allFacts.contains(where: { $0.mayCaptureBoundWrapperInSendableFunction(in: world) }) else { throw .sendableFunctionCapturesWrapper }
@@ -440,6 +445,12 @@ struct EnclosingFilledCalls: Sendable {
 	/// The names of the enclosing calls' functions, which no function of the call takes, in name order.
 	var names: [String] {
 		Set(functionNameByKey.values).sorted()
+	}
+
+	/// Whether no enclosing call declares a function: the call's dispatchers then serve every enum they reach, as a call no
+	/// fill holds declares them.
+	var declaresNoFunction: Bool {
+		functionNameByKey.isEmpty && carriedInnerScopesByKey.isEmpty
 	}
 
 	/// Whether an enclosing call declares a function `@Sendable`, or a dispatcher whose level functions take structs of the
