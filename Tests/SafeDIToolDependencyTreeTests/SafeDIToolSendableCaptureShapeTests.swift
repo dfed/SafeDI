@@ -510,8 +510,8 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 	mutating func run_foldsCapturesWithWorkLinearInRungs_whenLadderOfDiamondsSitsInCycleWhoseVariantPathsCloseApart() async throws {
 		// The graph of `run_reportsEachFunctionMadeSendable_whenTypeOnCycleIsReachedOnPathsThatCloseItsCycleApart`, with a ladder
 		// of diamonds between `Tray` and `Tab`: the world shares variants between paths whose cycles close apart, so the fold
-		// goes path by path, and its work doubles with each rung, as the tree's walk did. Only `Tile` and `Tray` are ever closed
-		// on, so a fold keyed by the closings a variant can meet would be linear: a known issue until it is.
+		// goes path by path, where the tree's walk doubled with each rung. Only `Tile` and `Tray`, where paths enter the cycle,
+		// are ever closed on, and the fold's states carry only those, so its work grows with the rungs.
 		var workByRungCount = [Int: Int]()
 		var errorCounts = [Int]()
 		for rungCount in [3, 6] {
@@ -581,9 +581,7 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 		let smallerWork = try #require(workByRungCount[3])
 		let largerWork = try #require(workByRungCount[6])
 		#expect(smallerWork > 0)
-		withKnownIssue("The fold goes path by path in a world that shares variants between paths whose cycles close apart") {
-			#expect(Double(largerWork) / Double(smallerWork) <= 2 * 1.1, "The fold does \(smallerWork) units of work over 3 rungs and \(largerWork) over 6")
-		}
+		#expect(Double(largerWork) / Double(smallerWork) <= 2 * 1.1, "The fold does \(smallerWork) units of work over 3 rungs and \(largerWork) over 6")
 	}
 
 	// MARK: Private
