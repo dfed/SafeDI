@@ -84,21 +84,35 @@ struct TypeFactsModuleReads: Sendable {
 			return property
 		}
 		// In the order of their values, which is the same in every world (see the type's comment).
+		// Each value is read once, before the sort compares it, rather than at each comparison.
 		func inValueOrder(reads worldReads: some Sequence<Int32>) -> [Int32] {
-			worldReads.sorted { lhs, rhs in
-				let lhsRead = world.readTable[Int(lhs)]
-				let rhsRead = world.readTable[Int(rhs)]
-				guard lhsRead.channel == rhsRead.channel else { return lhsRead.channel.rawValue < rhsRead.channel.rawValue }
-				return (lhsRead.label < 0 ? "" : world.labelTexts[Int(lhsRead.label)]) < (rhsRead.label < 0 ? "" : world.labelTexts[Int(rhsRead.label)])
-			}.map(moduleRead)
+			let worldReads = Array(worldReads)
+			guard worldReads.count > 1 else { return worldReads.map(moduleRead) }
+			return worldReads.map { read in
+				let value = world.readTable[Int(read)]
+				return (read: read, channel: value.channel.rawValue, label: value.label < 0 ? "" : world.labelTexts[Int(value.label)])
+			}.sorted { lhs, rhs in
+				guard lhs.channel == rhs.channel else { return lhs.channel < rhs.channel }
+				return lhs.label < rhs.label
+			}.map { moduleRead($0.read) }
 		}
 		func inValueOrder(properties worldProperties: some Sequence<Int32>) -> [Int32] {
-			worldProperties.sorted { world.propertyTable[Int($0)] < world.propertyTable[Int($1)] }.map(moduleProperty)
+			// `Property`'s order: by label, then by the type's source text.
+			let worldProperties = Array(worldProperties)
+			guard worldProperties.count > 1 else { return worldProperties.map(moduleProperty) }
+			return worldProperties.map { property in
+				let value = world.propertyTable[Int(property)]
+				return (property: property, label: value.label, source: value.typeDescription.asSource)
+			}.sorted { lhs, rhs in
+				guard lhs.label == rhs.label else { return lhs.label < rhs.label }
+				return lhs.source < rhs.source
+			}.map { moduleProperty($0.property) }
 		}
 		let receives = world.receives
 		var readRowsGiven = [[Int32]]()
 		var labelRowsGiven = [[Int32]]()
-		for (index, declaration) in world.graph.nodes.enumerated() where world.isCleanNode[index] {
+		for index in world.graph.nodes.indices where world.isCleanNode[index] {
+			let declaration = world.moduleDeclarationID(ofNode: index)
 			// A served node's reads are the module's row, which the world read rather than folded: the world's oracle
 			// compares the two (`TypeFactsGraph.Fields`).
 			for row in Row.allCases where row != .reads || !world.reads.isServed(index) {
@@ -116,7 +130,8 @@ struct TypeFactsModuleReads: Sendable {
 				case .requiredAliasFulfilling:
 					inValueOrder(properties: receives.requiredAliasFulfilling.columns(inRow: index))
 				}
-				if let held = rowIDByDeclaration[row.rawValue][declaration] {
+				let held = rowIDByDeclaration[row.rawValue][declaration]
+				if held >= 0 {
 					if let observer = TypeFactsModuleReadsObservation.observer {
 						observer(TypeFactsModuleReadsObservation(
 							declaration: world.description(ofNode: index),
@@ -134,8 +149,11 @@ struct TypeFactsModuleReads: Sendable {
 					rowIDByDeclaration[row.rawValue][declaration] = id
 					heldElementCount += 1 + (isNew ? folded.count : 0)
 					// The row a later world reads of the declaration, in the read ID order its readers take.
-					if row == .reads, readRowByRowID[id] == nil {
-						readRowByRowID[id] = Int32(readRowsInIDOrder.count + readRowsGiven.count)
+					if row == .reads, Int(id) >= readRowByRowID.count || readRowByRowID[Int(id)] < 0 {
+						if Int(id) >= readRowByRowID.count {
+							readRowByRowID.append(contentsOf: repeatElement(-1, count: Int(id) + 1 - readRowByRowID.count))
+						}
+						readRowByRowID[Int(id)] = Int32(readRowsInIDOrder.count + readRowsGiven.count)
 						let readRow = folded.sorted()
 						var labelRow = [Int32]()
 						for read in readRow {
@@ -155,10 +173,13 @@ struct TypeFactsModuleReads: Sendable {
 		labelRowsInReadOrder.append(contentsOf: labelRowsGiven[...])
 	}
 
-	/// The position in `readRowsInIDOrder` of what `declaration`'s subtree reads from above, where an earlier world handed
-	/// the module its row: a world built after reads that row rather than folding the declaration's subtree.
-	func servedReadRow(of declaration: TypeFactsDeclaration) -> Int32? {
-		rowIDByDeclaration[Row.reads.rawValue][declaration].flatMap { readRowByRowID[$0] }
+	/// The position in `readRowsInIDOrder` of what the subtree of the declaration of module ID `declaration`
+	/// (`TypeFactsModuleIDs`) reads from above, where an earlier world handed the module its row: a world built after reads
+	/// that row rather than folding the declaration's subtree.
+	func servedReadRow(of declaration: Int32) -> Int32? {
+		let id = rowIDByDeclaration[Row.reads.rawValue][declaration]
+		// A row of reads held for a declaration has its position: the world that handed it gave one.
+		return id >= 0 ? readRowByRowID[Int(id)] : nil
 	}
 
 	/// Each distinct row of reads the module holds, in increasing read ID: held once, by one reference per run, however
@@ -193,9 +214,10 @@ struct TypeFactsModuleReads: Sendable {
 		}
 	}
 
-	private var rowIDByDeclaration = [[TypeFactsDeclaration: Int32]](repeating: [:], count: Row.allCases.count)
-	/// The position in `readRowsInIDOrder` of each row of reads, by its ID in `rows`.
-	private var readRowByRowID = [Int32: Int32]()
+	/// Each row's ID in `rows` by the declaration's module ID (`TypeFactsModuleIDs`), or -1 where no world handed one.
+	private var rowIDByDeclaration = [TypeFactsModuleDeclarationColumn<Int32>](repeating: TypeFactsModuleDeclarationColumn(absent: -1), count: Row.allCases.count)
+	/// The position in `readRowsInIDOrder` of each row of reads, by its ID in `rows`, or -1 for a row of another kind.
+	private var readRowByRowID = [Int32]()
 	private var rows = TypeFactsInterner<[Int32]>()
 	private var heldElementCount = 0
 	/// The text of each label a read asks about and of each property a row holds, for an observer's descriptions alone.
