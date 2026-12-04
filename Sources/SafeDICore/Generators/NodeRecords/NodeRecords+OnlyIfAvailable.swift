@@ -323,7 +323,14 @@ struct OnlyIfAvailableAnswers: Sendable {
 					let capturedLabels = Set(fill.capturedCallerDeclarations.map(\.label))
 					for property in fill.outerDeclarations where labels.contains(property.label) && !capturedLabels.contains(property.label) {
 						// A wrapper the fill takes optionally offers a receive only if available its instance through the optional.
-						let optionalWrappersInstance = property.typeDescription.isOptional ? property.asUnwrappedProperty.asLazilyInstantiatedInstanceProperty?.asOptionalProperty : nil
+						// So does a memo it binds of a value it may hold, a wrapper of an optional: its instance (`x0.instance`).
+						let optionalWrappersInstance: Property? = if property.typeDescription.isOptional {
+							property.asUnwrappedProperty.asLazilyInstantiatedInstanceProperty?.asOptionalProperty
+						} else if let instanceType = property.typeDescription.lazilyInstantiatedInstanceType, instanceType.isOptional {
+							Property(label: property.label, typeDescription: instanceType)
+						} else {
+							nil
+						}
 						calleeContext[property.label] = [Binding(property: property, state: .available, optionalWrappersInstance: optionalWrappersInstance)]
 					}
 				}
