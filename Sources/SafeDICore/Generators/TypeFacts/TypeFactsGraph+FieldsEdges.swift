@@ -120,10 +120,9 @@ struct TypeFactsEdgeFlags: Sendable {
 	let bindingsBefore: Int32
 	let isCallEdge: Bool
 	let isCarrier: Bool
-	let inlinePosition: Int32
 
 	/// The 32-bit elements one holds.
-	static let elementCount = 6
+	static let elementCount = 5
 }
 
 /// What each node of a world is and how it builds its edges, by node: a node the module holds a row of reads it
@@ -159,10 +158,12 @@ struct TypeFactsWorldEdgeRows: Sendable {
 /// row of the edge's source or the module's (`TypeFactsWorldEdgeRows`). Reading an edge by its index alone finds its
 /// source by a binary search; `edgeFacts(from:)` reads a node's edges with none, and iterating reads each edge once.
 struct TypeFactsEdgeColumn: RandomAccessCollection, Sendable {
-	init(graph: OrderedGraph<TypeFactsDeclaration>, rows: TypeFactsWorldEdgeRows, flags: [TypeFactsEdgeFlags]) {
+	init(graph: OrderedGraph<TypeFactsDeclaration>, rows: TypeFactsWorldEdgeRows, flags: [TypeFactsEdgeFlags], edgesWithInlinePositionApart: [Int32], inlinePositionsApart: [Int32]) {
 		self.graph = graph
 		self.rows = rows
 		self.flags = flags
+		self.edgesWithInlinePositionApart = edgesWithInlinePositionApart
+		self.inlinePositionsApart = inlinePositionsApart
 	}
 
 	var startIndex: Int {
@@ -212,7 +213,7 @@ struct TypeFactsEdgeColumn: RandomAccessCollection, Sendable {
 		return TypeFactsEdge(
 			child: graph.edgeTargets[edge],
 			buildPosition: served.buildPosition,
-			inlinePosition: flags.inlinePosition,
+			inlinePosition: inlinePosition(of: Int32(edge), buildPosition: served.buildPosition),
 			loop: flags.loop,
 			opens: served.opens,
 			isFill: flags.isFill,
@@ -225,6 +226,29 @@ struct TypeFactsEdgeColumn: RandomAccessCollection, Sendable {
 	fileprivate let graph: OrderedGraph<TypeFactsDeclaration>
 	fileprivate let rows: TypeFactsWorldEdgeRows
 	private let flags: [TypeFactsEdgeFlags]
+	/// The edges whose inline position is not their build position, ascending, and each one's inline position
+	/// (`TypeFactsGraph.Fields`).
+	private let edgesWithInlinePositionApart: [Int32]
+	private let inlinePositionsApart: [Int32]
+
+	/// The edge's inline position: its own when it is apart, found by a binary search of the few edges apart, else its
+	/// build position.
+	private func inlinePosition(of edge: Int32, buildPosition: Int32) -> Int32 {
+		var low = 0
+		var high = edgesWithInlinePositionApart.count
+		while low < high {
+			let middle = (low + high) / 2
+			if edgesWithInlinePositionApart[middle] < edge {
+				low = middle + 1
+			} else {
+				high = middle
+			}
+		}
+		guard low < edgesWithInlinePositionApart.count, edgesWithInlinePositionApart[low] == edge else {
+			return buildPosition
+		}
+		return inlinePositionsApart[low]
+	}
 }
 
 /// One node's edges' facts (`TypeFactsEdgeColumn.from(_:)`), indexed by edge as the whole column is.

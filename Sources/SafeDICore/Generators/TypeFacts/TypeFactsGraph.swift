@@ -276,6 +276,14 @@ struct TypeFactsGraph: Sendable {
 		let builtTypes: [Int32]
 		/// What the world holds of each edge whatever the module serves (`TypeFactsEdgeFlags`).
 		let edgeFlags: [TypeFactsEdgeFlags]
+		/// The edges whose inline position (`TypeFactsEdge.inlinePosition`) is not their build position, ascending, and
+		/// each one's inline position beside it in `inlinePositionsApart`. Only a child of a parent with a child that holds a
+		/// place can have one apart, so a world holds these edges alone rather than a position beside every edge. The
+		/// position is not a column of the module's edge rows either, though it is the same in every world that holds an
+		/// edge: the edges whose positions differ are the world's own rows, so a module column would add four elements per
+		/// edge to every world that builds a place instead of two per edge apart.
+		let edgesWithInlinePositionApart: [Int32]
+		let inlinePositionsApart: [Int32]
 		let buildsInsideSendableFunction: [Bool]
 		let cycleFacts: TypeFactsCycleFacts?
 		let bindings: [TypeFactsWorldBinding]
@@ -441,7 +449,15 @@ struct TypeFactsGraph: Sendable {
 				holesArePlaces: holesArePlaces,
 				ids: &ids,
 			)
-			edgeFlags = edgeFacts.map { TypeFactsEdgeFlags(loop: $0.loop, isFill: $0.isFill, bindingsBefore: $0.bindingsBefore, isCallEdge: $0.isCallEdge, isCarrier: $0.isCarrier, inlinePosition: $0.inlinePosition) }
+			edgeFlags = edgeFacts.map { TypeFactsEdgeFlags(loop: $0.loop, isFill: $0.isFill, bindingsBefore: $0.bindingsBefore, isCallEdge: $0.isCallEdge, isCarrier: $0.isCarrier) }
+			var edgesWithInlinePositionApart = [Int32]()
+			var inlinePositionsApart = [Int32]()
+			for (edge, facts) in edgeFacts.enumerated() where facts.inlinePosition != facts.buildPosition {
+				edgesWithInlinePositionApart.append(Int32(edge))
+				inlinePositionsApart.append(facts.inlinePosition)
+			}
+			self.edgesWithInlinePositionApart = edgesWithInlinePositionApart
+			self.inlinePositionsApart = inlinePositionsApart
 			let served = TypeFactsGraph.servedReadRows(of: graph, isCleanNode: isCleanNode, hasLoop: buildOrder.hasLoop, forMockGeneration: forMockGeneration, ids: ids)
 			let readColumns = TypeFactsGraph.readColumns(of: walk, forMockGeneration: forMockGeneration, bindings: bindings, bindingOffsets: bindingOffsets, fills: fills, fillFields: fillFields, hasLoop: buildOrder.hasLoop, madeAgainByEdge: buildOrder.madeAgainByEdge, served: served, ids: &ids, recordFacts: &recordFactsByRecord)
 			// Every read of the world has its ID once its read columns are made: the world keeps the reads as published.
@@ -2238,7 +2254,7 @@ struct TypeFactsGraph: Sendable {
 
 	/// Each edge's facts, parallel to `graph.edgeTargets`.
 	var edgeFacts: TypeFactsEdgeColumn {
-		TypeFactsEdgeColumn(graph: graph, rows: storage.fields.edgeRows, flags: storage.fields.edgeFlags)
+		TypeFactsEdgeColumn(graph: graph, rows: storage.fields.edgeRows, flags: storage.fields.edgeFlags, edgesWithInlinePositionApart: storage.fields.edgesWithInlinePositionApart, inlinePositionsApart: storage.fields.inlinePositionsApart)
 	}
 
 	/// Whether some route builds each node inside a `@Sendable` function.
@@ -2745,6 +2761,7 @@ struct TypeFactsGraph: Sendable {
 		var count = graph.columnElementCount + storage.fields.mockConfigurationFieldArguments.listIndices.count + nodeProperties.count + builtTypes.count
 		// The rows the world holds itself, where each node's row is, and what it holds of each edge whatever the module serves.
 		count += storage.fields.edgeRows.ownElementCount + 2 * storage.fields.edgeRows.addressByNode.count + TypeFactsEdgeFlags.elementCount * edgeFacts.count
+		count += 2 * storage.fields.inlinePositionsApart.count
 		count += 11 * bindings.count + bindingOffsets.count
 		count += cycleIDs.count + twins.count + buildsInSendableFunction.count + parentOffsets.count + 3 * parents.count
 		count += 17 * fills.count + 2 * fillPathEntries.count + 3 * fillFields.count + refusedFillDeclarations.count + fillSitePathLabels.count + 3 * fillHandedMemos.count + readIDs.count
