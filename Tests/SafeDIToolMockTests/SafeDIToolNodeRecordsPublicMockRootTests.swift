@@ -2363,6 +2363,138 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutWalksBody_whenNodeBuiltAgainInSendableFunctionHoldsNoPlace() async throws {
+		// `Link`'s `SendableInstantiator` builds `Node` again inside the extraction, while the root builds `Token` and `Link`
+		// outside it too. Each node has one parent inside the extraction and its tree holds no place, so the records build each
+		// in one function, which each parent hands its own overrides.
+		let fixture = Self.nodeBuiltAgainFixture(tokenInstantiates: nil)
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.mockFiles == walkOutput.mockFiles)
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_keepsWalk_whenNodeBuiltAgainInSendableFunctionHoldsPlace() async throws {
+		// As above, but `Token` instantiates `leaf`, which nothing fulfills, so the mock takes a builder for it. The one function
+		// would read the builder members the extraction binds for the `@Sendable` family, which the parent outside binds none of.
+		let fixture = Self.nodeBuiltAgainFixture(tokenInstantiates: "Leaf")
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.mockFiles == walkOutput.mockFiles)
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["sendable false"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_keepsWalk_whenTwoSendableFunctionsBuildOneType() async throws {
+		// `Screen` holds two `SendableInstantiator`s, of `Left` and `Right`, each of which builds `Shared`. `Shared` is a member of
+		// both extractions, whose overrides the one function would be handed for the other's path.
+		let fixture = [
+			"""
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    public init(leftBuilder: SendableInstantiator<Left>, rightBuilder: SendableInstantiator<Right>) {
+			        self.leftBuilder = leftBuilder
+			        self.rightBuilder = rightBuilder
+			    }
+
+			    @Instantiated let leftBuilder: SendableInstantiator<Left>
+			    @Instantiated let rightBuilder: SendableInstantiator<Right>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Left: Instantiable, @unchecked Sendable {
+			    public init(shared: Shared) {
+			        self.shared = shared
+			    }
+
+			    @Instantiated let shared: Shared
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Right: Instantiable, @unchecked Sendable {
+			    public init(shared: Shared) {
+			        self.shared = shared
+			    }
+
+			    @Instantiated let shared: Shared
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Shared: Instantiable, @unchecked Sendable {
+			    public init(timeout: Int = 30) {}
+			}
+			""",
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.mockFiles == walkOutput.mockFiles)
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["sendable false"])
+	}
+
+	private static func nodeBuiltAgainFixture(tokenInstantiates leafType: String?) -> [String] {
+		var fixture = [
+			"""
+			@Instantiable(generateMock: .public)
+			public final class Node: Instantiable, @unchecked Sendable {
+			    public init(token: Token, link: Link) {
+			        self.token = token
+			        self.link = link
+			    }
+
+			    @Instantiated let token: Token
+			    @Instantiated let link: Link
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Link: Instantiable, @unchecked Sendable {
+			    public init(nodeBuilder: SendableInstantiator<Node>) {
+			        self.nodeBuilder = nodeBuilder
+			    }
+
+			    @Received let nodeBuilder: SendableInstantiator<Node>
+			}
+			""",
+		]
+		if let leafType {
+			fixture.append("""
+			@Instantiable
+			public final class Token: Instantiable, @unchecked Sendable {
+			    public init(leaf: \(leafType)) {
+			        self.leaf = leaf
+			    }
+
+			    @Instantiated let leaf: \(leafType)
+			}
+			""")
+			fixture.append("""
+			public protocol \(leafType): Sendable {}
+			""")
+		} else {
+			fixture.append("""
+			@Instantiable
+			public final class Token: Instantiable, @unchecked Sendable {
+			    public init() {}
+			}
+			""")
+		}
+		return fixture
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsEachParentsLocalsToSharedFunction_whenTypeBuiltForActorsArgumentIsBuiltBesideTheActorToo() async throws {
 		// The records build the client in one function, which reads the locals each parent's body binds of its own
 		// configuration, so the value the actor is sent shares no region with the overrides.
