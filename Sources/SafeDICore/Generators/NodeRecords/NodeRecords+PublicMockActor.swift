@@ -256,15 +256,12 @@ extension NodeRecords {
 	}
 
 	/// Throws `sendable` where a node beneath the start of an extraction of a public mock's world, for an actor's argument
-	/// or a `@Sendable` function (`publicMockActorExtractionStart(of:in:)`), is one the records' one function cannot build
-	/// for each of its parents, off every cycle:
-	/// - two parents inside the extraction: the walk builds it once per path, each reading the override of its own path,
-	///   while the records' function reads the locals the walk names by the first path
-	///   (`publicMockActorExtractionLocals(startedBy:in:)`), so the second parent would hand it another path's overrides;
-	/// - a parent outside the extraction while its tree inside holds a place: the one function reads the builder members
-	///   the extraction binds for the place's `@Sendable` family, which the parent outside binds none of.
-	/// A node built by one parent inside and others outside, whose tree holds no place, shares its function: each parent
-	/// hands it its own overrides. Each node beneath a start visited once.
+	/// or a `@Sendable` function (`publicMockActorExtractionStart(of:in:)`), has two parents inside the extraction, off every
+	/// cycle: the walk builds it once per path, each reading the override of its own path, while the records' function reads
+	/// the locals the walk names by the first path (`publicMockActorExtractionLocals(startedBy:in:)`), so the second parent
+	/// would hand it another path's overrides. A node built by one parent inside and others outside shares its function, as
+	/// a place in its tree does: each parent hands it its own overrides and the struct of the place's level it binds. Each
+	/// node beneath a start visited once.
 	static func checkPublicMockActorExtractions(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) throws(NodeRecordRefusal) {
 		guard world.isMockWorld, world.mockRootNames.publicMock != nil else { return }
 		// The start of the extraction each node beneath a start is a member of, found the first time a walk from a start
@@ -284,27 +281,12 @@ extension NodeRecords {
 				members.append(node)
 				beneath.append(contentsOf: world.edges(from: node))
 			}
-			func isInExtraction(_ node: DeclarationID) -> Bool {
-				node == start || startByMember[node] == start
-			}
-			// The one parent inside the extraction of each member off every cycle.
-			var parentInside = [DeclarationID: DeclarationID]()
 			for node in members where !world.isOnCycle(node) {
-				for parent in world.parents(of: node) where isInExtraction(parent.parent) {
-					guard parentInside.updateValue(parent.parent, forKey: node) == nil else { throw .sendable }
+				var hasParentInside = false
+				for parent in world.parents(of: node) where parent.parent == start || startByMember[parent.parent] == start {
+					guard !hasParentInside else { throw .sendable }
+					hasParentInside = true
 				}
-			}
-			// The members whose tree inside the extraction holds a place, marked up from each place along the one parent
-			// inside, each once.
-			var holdsPlace = Set<DeclarationID>()
-			for place in members where world.kind(of: place) == .hole {
-				var node: DeclarationID? = place
-				while let marked = node, marked != start, holdsPlace.insert(marked).inserted {
-					node = parentInside[marked]
-				}
-			}
-			for node in members where holdsPlace.contains(node) && !world.isOnCycle(node) {
-				guard world.parents(of: node).allSatisfy({ isInExtraction($0.parent) }) else { throw .sendable }
 			}
 		}
 	}
