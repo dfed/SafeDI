@@ -334,6 +334,19 @@ struct SeamSiteWalk {
 		let cycleParameterLabelsAtPosition: [[String]]?
 		/// What its hole holds, read off the graph along its route; `nil` where the route or the case was not assembled.
 		let contents: HoleContents?
+		/// The fills of calls on its route, outermost first.
+		var fillsAround = [FillAroundSite]()
+	}
+
+	/// A fill of a call on a site's route: the world's fill, by its index; the call, with the keys of the fills of the calls
+	/// enclosing it (`TypeFactsGraph.fillReentryHidings(ofFillsOf:enclosingKeys:pathLabels:work:)`); the key of the fill
+	/// and the hole it fills; and the labels the scopes from its root down to the site's owner declare.
+	struct FillAroundSite {
+		let fill: Int32
+		let call: DeclarationID
+		let enclosingKeys: Set<String>
+		let hole: SeamSignature.Hole?
+		let declaredLabels: Set<String>
 	}
 
 	/// What a hole of the seam's own tree holds, read off the graph its facts assemble along the site's route: what of
@@ -367,13 +380,7 @@ struct SeamSiteWalk {
 		let world = view.world
 		let query = SeamSignature.Places.Query(of: places.places)
 		var walk = SeamSiteWalk(view: view)
-		/// A fill of a call on a site's route: the hole it fills, and the labels the scopes from its root down to the site's
-		/// owner declare.
-		struct FillContext {
-			let fill: Int32
-			let hole: SeamSignature.Hole?
-			let declaredLabels: Set<String>
-		}
+		typealias FillContext = FillAroundSite
 		var sites = [(placed: PlacedSite, contents: HoleContents?, fillContexts: [FillContext])]()
 		// What the calls inside each fill that pass an enclosing call's fill again leave uncarried in their copies of its
 		// place, by the reused fill and label, in the order the walk reaches the calls.
@@ -409,13 +416,28 @@ struct SeamSiteWalk {
 		/// For each site, by its position in `sites`, the child of a scope on its route whose tree each uncarried declaration
 		/// a type above the seam could build is built in, by the declaration's position.
 		var buildableTreesBySite = [Int: [(declaration: Int, child: ChildOfScope)]]()
+		// The keys of the fills each call passes, read once per call.
+		var fillKeysByCall = [DeclarationID: [String]]()
 		func fillContexts(along route: [SeamSiteWalkStep]) -> [FillContext] {
+			// The keys of the fills of the calls enclosing each step's, as the tree's walk of a call's fills reaches them
+			// (`TypeFactsGraph.reentryCalls()`): a fill's tree is inside every fill of its call.
+			var enclosingKeysByStep = [Set<String>]()
+			var enclosingKeys = Set<String>()
+			for step in route {
+				enclosingKeysByStep.append(enclosingKeys)
+				if case .fill = step.kind {
+					let call = world.declaration(of: step.level.variant)
+					let keys = fillKeysByCall[call] ?? world.reentryFillEdges(of: call).map(\.key)
+					fillKeysByCall[call] = keys
+					enclosingKeys.formUnion(keys)
+				}
+			}
 			var contexts = [FillContext]()
 			var declaredBeneath = Set<String>()
-			for step in route.reversed() {
+			for (position, step) in route.enumerated().reversed() {
 				switch step.kind {
 				case let .fill(fill, _):
-					contexts.append(FillContext(fill: fill, hole: walk.filledHole(ofEdge: step.level), declaredLabels: declaredBeneath))
+					contexts.append(FillContext(fill: fill, call: world.declaration(of: step.level.variant), enclosingKeys: enclosingKeysByStep[position], hole: walk.filledHole(ofEdge: step.level), declaredLabels: declaredBeneath))
 					// A fill declares for the scopes beneath it the property it builds and the fields of its hole it binds
 					// (`ScopeGenerator.fieldForms(of:boundLabels:)`): a field passed by value. A deferred field it binds from the
 					// site's struct only where a pass before found it read so, which the facts do not hold yet.
@@ -633,6 +655,7 @@ struct SeamSiteWalk {
 					calledCopyDeclarations: calledCopies,
 					cycleReentryDeclarations: contents.cycleReentryDeclarations,
 				),
+				fillsAround: fillContexts,
 			)
 		}
 	}
