@@ -3952,6 +3952,76 @@ struct SafeDIToolQueryTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func query_readsPublicMockRootFromItsWorld_whenItBuildsAnotherModulesPublicMockReadFromModuleInfo() async throws {
+		var output: QueryTestOutput?
+		let reads = try await Self.treeReads {
+			output = try await executeSafeDIToolQuery(
+				typeName: "Feature",
+				modules: [
+					QueryTestModule("ServicesModule", [
+						"""
+						@Instantiable(generateMock: .public)
+						public final class Service: Instantiable {
+						    public init() {}
+						}
+						""",
+					], input: .moduleInfo()),
+					QueryTestModule("FeatureModule", [
+						"""
+						@Instantiable(generateMock: .public)
+						public final class Feature: Instantiable {
+						    public init(service: Service) {
+						        self.service = service
+						    }
+
+						    @Instantiated let service: Service
+						}
+						""",
+					]),
+				],
+				filesToDelete: &filesToDelete,
+			)
+		}
+
+		// The query reads every module's declarations as one, with no other module's seams or public mocks to call
+		// (`QueryCommand.query(_:)`, `SeamResolution.none`), so `Feature`'s public mock builds `Service` inline rather than
+		// calling `Service.mock()`, and holds no call for which `generateMockCode` would keep its tree: both views read its
+		// one node from its world.
+		#expect(reads.fallbacks == [])
+		#expect(reads.builtNodeCounts == [1, 1])
+		#expect(output?.formatted == """
+		`Feature` is built from declarations in 2 modules:
+
+		FeatureModule
+		  @Instantiable Feature
+
+		ServicesModule
+		  @Instantiable Service
+
+		@Forwarded parameters of `Feature`:
+		  (none)
+
+		Dependencies of `Feature` no @Instantiable declaration fulfills:
+		  (none)
+
+		`Feature.mock()` is generated in FeatureModule from the same declarations.
+
+		Required @Forwarded parameters of `Feature.mock()`:
+		  (none)
+
+		Defaulted @Forwarded parameters of `Feature.mock()`:
+		  (none)
+
+		Required parameters of `Feature.mock()` that no @Instantiable declaration removes:
+		  (none)
+
+		Defaulted parameters of `Feature.mock()` that no @Instantiable declaration removes:
+		  (none)
+		""", "Unexpected output \(output?.formatted ?? "")")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func query_buildsMockRootsTree_whenItsWorldCannotNameASendableInstantiatorOnACycle() async throws {
 		var output: QueryTestOutput?
 		let reads = try await Self.treeReads {
