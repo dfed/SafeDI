@@ -408,9 +408,10 @@ enum FillFindingsFromFacts {
 		// A deferred parameter's field a fill binds as a `LazilyInstantiated` memo, whose label its tree reads inside a
 		// `@Sendable` function, it binds by value instead (`ScopeGenerator.fillDeferredLabelsReadInsideSendableFunction`, which
 		// the tree finds on the pass before), so the routes that hand it a plain memo are judged as the tree judges them
-		// (`sendableWrapperReadBesidePlainMemo`).
+		// (`sendableWrapperReadBesidePlainMemo`). Only a fill whose tree reads a `SendableLazilyInstantiated` of the caller's
+		// can be judged otherwise for it, so no other fill is walked, or declined.
 		var deferredLabelsBoundByValueByKey = [String: Set<String>]()
-		for judgedFill in judged where deferredLabelsBoundByValueByKey[judgedFill.fill.key] == nil {
+		for judgedFill in judged where deferredLabelsBoundByValueByKey[judgedFill.fill.key] == nil && judgedFill.reads.reads.contains(where: \.readsSendableLazilyInstantiated) {
 			let (_, boundFields) = ScopeGeneratorUnderConstruction.boundFill(judgedFill.fill, readsDeferredFieldsFromStruct: judgedFill.fill.hole.innerSeamType != nil && scope.publicMockCall == nil, deferredLabelsBoundFromStruct: [], deferredLabelsBoundByValue: [])
 			let nonSendableMemoLabels = Set(boundFields.filter { $0.deferral == .deferred(isSendable: false) }.map(\.property.label))
 			guard !nonSendableMemoLabels.isEmpty else { continue }
@@ -1191,5 +1192,12 @@ extension TypeFactsGraph {
 		guard case let .findings(findings, work) = FillFindingsFromFacts.answer(in: self, beneath: call, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks) else { return false }
 		GenerationWork.record(visited.count + work, by: .answeringFilledCalls)
 		return findings.isEmpty
+	}
+}
+
+extension DependencyTreeGenerator.FillTreeReads.Read {
+	/// Whether the read is a receive of a `SendableLazilyInstantiated`.
+	fileprivate var readsSendableLazilyInstantiated: Bool {
+		if case let .receive(receive) = self { receive.property.propertyType == .sendableLazilyInstantiated } else { false }
 	}
 }
