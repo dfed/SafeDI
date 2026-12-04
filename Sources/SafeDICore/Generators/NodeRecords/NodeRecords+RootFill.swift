@@ -244,7 +244,9 @@ struct FillFacts: Sendable {
 	/// - Parameter levelsOfCallingTree: The call's path from the root of the tree whose holes its fills read the levels of,
 	///   and those holes (`FillInnerScopes.levelsOfCallingTree`): a public mock's tree built with its builders. `nil` where
 	///   the fills read no level, which no fill of a root's accepted call does.
-	static func of(call: DeclarationID, in world: TypeFactsGraph, levelsOfCallingTree: (callPath: [Property], seamHoles: SeamHoles)? = nil) -> OfCall {
+	/// - Parameter madeDispatchers: The call's dispatchers its records made already (`FillDispatchers.unnamed(of:in:innerScopes:)`),
+	///   which the call's fills read rather than the tree's pass finding them again; `nil` where the pass finds them.
+	static func of(call: DeclarationID, in world: TypeFactsGraph, levelsOfCallingTree: (callPath: [Property], seamHoles: SeamHoles)? = nil, madeDispatchers: [ScopeGenerator.FillDispatcher]? = nil) -> OfCall {
 		let scope = world.scope(of: call)
 		// Made once: `ConstructionScope.holeArguments` makes each argument's scope from the table every time it is read, so
 		// reading it for each of a call's fills grew with the square of the call's places.
@@ -262,6 +264,7 @@ struct FillFacts: Sendable {
 				childNearestDeclarations: NearestDeclarations(),
 				fillLabelsReadOnlyAsPlaceField: labelsReadOnlyAsPlaceField,
 				fillSendableWrapperReads: sendableWrapperReads,
+				madeDispatchers: madeDispatchers,
 				log: &log,
 			)
 		}
