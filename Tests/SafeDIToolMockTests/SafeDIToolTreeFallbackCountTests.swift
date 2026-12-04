@@ -72,7 +72,8 @@ struct SafeDIToolTreeFallbackCountTests: ~Copyable {
 			.mockBuiltAfterRecordsRefused(.notLaidOut),
 			.mockBuiltAfterRecordsRefused(nil),
 			.drawnGraphTree,
-			.publicMockPlanTree(.callsNeedTree),
+			.publicMockPlanTree(.callThatNeedsTree),
+			.publicMockPlanTree(.declined([.holes(.unread), .calls(.unread), .fills(.unread)])),
 			.publicMockPlanTree(.refused(.erasedInstantiator)),
 		]
 		#expect(fallbacks.map { "\($0.kind): \($0.reason)" } == [
@@ -87,7 +88,8 @@ struct SafeDIToolTreeFallbackCountTests: ~Copyable {
 			"mock built after records refused: notLaidOut",
 			"mock built after records refused: no refusal recorded",
 			"drawn graph tree: ",
-			"public mock plan tree: calls need tree",
+			"public mock plan tree: call that needs tree",
+			"public mock plan tree: holes: unread, calls: unread, fills: unread",
 			"public mock plan tree: erasedInstantiator",
 		])
 	}

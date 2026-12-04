@@ -491,7 +491,9 @@ extension DependencyTreeGenerator {
 		let mockDefaults = mockScopes.flatParameterMockDefaults
 		let reason: PublicMockPlanTreeReason
 		if promoted.scopeTreeChecks.callsThatNeedTree {
-			reason = .callsNeedTree
+			// A call that needs the tree keeps it whatever the builders read; any other root that holds a hole, a call or a
+			// fill keeps it for each piece of its builder parameters the facts do not read.
+			reason = promoted.scopeTreeChecks.callThatNeedsTree ? .callThatNeedsTree : .declined(Self.publicMockBuilderDeclines(of: promoted))
 		} else {
 			var worldsBuiltWhole = 0
 			switch UnbuiltMockRoot.namedFromWorld(

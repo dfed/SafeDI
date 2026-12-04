@@ -157,7 +157,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			]),
 		], integration: integration)
 
-		#expect(reads.fallbacks == ["Service: public mock plan tree (calls need tree)"])
+		#expect(reads.fallbacks == ["Service: public mock plan tree (holes: unread)"])
 		#expect(reads.plansNamedFromWorld == [])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(SafeDI)
@@ -252,7 +252,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			Self.app(dependencies: ["Clients", "Services"]),
 		], integration: integration)
 
-		#expect(reads.fallbacks == ["Service: public mock plan tree (calls need tree)"])
+		#expect(reads.fallbacks == ["Service: public mock plan tree (calls: unread)"])
 		// `Client`'s plan is read from its world by every generator over another module's declarations that computes it:
 		// one in `Services`' run and two in `App`'s.
 		#expect(reads.plansNamedFromWorld == ["App", "App", "Services"])

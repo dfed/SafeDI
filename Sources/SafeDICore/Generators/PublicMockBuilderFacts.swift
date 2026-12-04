@@ -33,9 +33,8 @@
 // - fills: each fill a call passes, and what its tree holds, in the shape of fact 2's fill row.
 //
 // The interface comes first, so that the pieces can be written against it at once. A piece not written yet declines with
-// `.unread`, which makes the reader decline the root (`PublicMockBuildersOutcome.declined`), so its plan keeps today's tree
-// path. Nothing calls the reader yet, so no output moves; each piece's pull request gives it its caller, or deletes what it
-// leaves unread.
+// `.unread`, which keeps the root's plan on its tree, counted by piece (`PublicMockPlanTreeReason.declined`), so no output
+// moves until a piece reads.
 
 /// One piece of a public mock's builder parameters, in the order the reader lists what declines.
 enum PublicMockBuilderPiece: String, CaseIterable, Hashable, Sendable {
@@ -84,21 +83,6 @@ struct PublicMockBuilderHoldings: Equatable, Sendable {
 				}
 			}
 		}
-	}
-
-	/// The pieces the tree holds, in `PublicMockBuilderPiece`'s order.
-	var pieces: [PublicMockBuilderPiece] {
-		var pieces = [PublicMockBuilderPiece]()
-		if holdsOwnSite {
-			pieces.append(.holes)
-		}
-		if holdsPublicMockCall || holdsSeamCall {
-			pieces.append(.calls)
-		}
-		if holdsFill {
-			pieces.append(.fills)
-		}
-		return pieces
 	}
 }
 
@@ -167,7 +151,7 @@ enum PublicMockBuilderReading<Value, Reason> {
 }
 
 /// Why the holes piece declines a root.
-enum PublicMockHolesDecline: Hashable, Sendable {
+enum PublicMockHolesDecline: String, Hashable, Sendable {
 	/// Not written yet.
 	case unread
 	/// The root level's receives bound again are read from the tree
@@ -185,7 +169,7 @@ enum PublicMockHolesDecline: Hashable, Sendable {
 }
 
 /// Why the calls piece declines a root.
-enum PublicMockCallsDecline: Hashable, Sendable {
+enum PublicMockCallsDecline: String, Hashable, Sendable {
 	/// Not written yet.
 	case unread
 	/// A call that passes a builder up, whose presentation (`PublicMockCallPresentation.passedUp`) is not read yet.
@@ -200,7 +184,7 @@ enum PublicMockCallsDecline: Hashable, Sendable {
 }
 
 /// Why the fills piece declines a root.
-enum PublicMockFillsDecline: Hashable, Sendable {
+enum PublicMockFillsDecline: String, Hashable, Sendable {
 	/// Not written yet.
 	case unread
 	/// A fill whose tree holds a place.
@@ -211,11 +195,23 @@ enum PublicMockFillsDecline: Hashable, Sendable {
 	case fillInsideFill
 }
 
-/// Why the reader declines a root, by piece.
-enum PublicMockBuilderDecline: Hashable, Sendable {
+/// Why the reader declines a root, by piece: the piece, then its reason (`holes: unread`), which the count of tree
+/// fallbacks reads (`PublicMockPlanTreeReason.declined`).
+enum PublicMockBuilderDecline: Hashable, Sendable, CustomStringConvertible {
 	case holes(PublicMockHolesDecline)
 	case calls(PublicMockCallsDecline)
 	case fills(PublicMockFillsDecline)
+
+	var description: String {
+		switch self {
+		case let .holes(reason):
+			"\(PublicMockBuilderPiece.holes.rawValue): \(reason.rawValue)"
+		case let .calls(reason):
+			"\(PublicMockBuilderPiece.calls.rawValue): \(reason.rawValue)"
+		case let .fills(reason):
+			"\(PublicMockBuilderPiece.fills.rawValue): \(reason.rawValue)"
+		}
+	}
 }
 
 /// A public mock's builder parameters, read from facts: what `MockRootParameters.mockBuilders` holds where the tree's build
@@ -229,65 +225,29 @@ struct PublicMockBuilderParameters {
 	let builders: DependencyTreeGenerator.ShapedBuilders
 }
 
-/// What the reader made of a public mock root.
-enum PublicMockBuildersOutcome {
-	/// The tree holds no hole, call or fill: `mock()` takes no builder, and the world path names the plan
-	/// (`DependencyTreeGenerator.publicMockOfWorld`).
-	case noBuilders
-	case read(PublicMockBuilderParameters)
-	/// One reason per piece that declines, in `PublicMockBuilderPiece`'s order; never empty. The root keeps its tree.
-	case declined([PublicMockBuilderDecline])
-}
-
 extension DependencyTreeGenerator {
-	/// The builder parameters of `instantiable`'s public mock, whose mock root is `promoted`, read from its world and records:
-	/// the holes, calls and fills its tree holds, shaped into the builders `mock()` takes. Declines with a reason per piece
-	/// that its facts do not give yet, so the caller keeps today's tree path for that root.
-	/// - Parameters:
-	///   - rootLevel: The mock's root level, made from its world's names (`publicMockRootLevel(of:parameters:…)` with the
-	///     world's root edges and built instantiables).
-	///   - otherParameters: The labels of the plan's parameters that are not builders, each with the access of the narrowest
-	///     tier that takes it, which the builders are named apart from.
-	static func publicMockBuilders(
-		of instantiable: Instantiable,
-		promoted: PromotedMockRoot,
-		rootLevel: PublicMockRootLevel,
-		otherParameters _: [(label: String, access: AccessLevel)],
-		context: PublicMockContext,
-		instantiables: [TypeDescription: Instantiable],
-	) -> PublicMockBuildersOutcome {
-		let pieces = PublicMockBuilderHoldings(of: promoted.worldRoot).pieces
-		guard !pieces.isEmpty else { return .noBuilders }
-		let holes = pieces.contains(.holes) ? publicMockHoles(of: instantiable, promoted: promoted, rootLevel: rootLevel, context: context, instantiables: instantiables) : .read(HolesAndPlaces())
-		let calls = pieces.contains(.calls) ? publicMockCalls(in: promoted) : .read([])
-		let fills = pieces.contains(.fills) ? publicMockFills(in: promoted) : .read([])
+	/// Why the facts do not read the builder parameters of the public mock whose mock root is `promoted`: one reason per piece
+	/// its tree holds that declines, in piece order (`PublicMockBuilderPiece`), each piece asked only where the tree holds it
+	/// (`PublicMockBuilderHoldings`). Empty where every piece the tree holds reads, so that the root's plan is read from its
+	/// world with the builders the pieces give. The root keeps its tree otherwise.
+	static func publicMockBuilderDeclines(of promoted: PromotedMockRoot) -> [PublicMockBuilderDecline] {
+		let holdings = PublicMockBuilderHoldings(of: promoted.worldRoot)
 		var declines = [PublicMockBuilderDecline]()
-		if case let .declined(reason) = holes {
+		if holdings.holdsOwnSite, case let .declined(reason) = publicMockHoles(in: promoted) {
 			declines.append(.holes(reason))
 		}
-		if case let .declined(reason) = calls {
+		if holdings.holdsPublicMockCall || holdings.holdsSeamCall, case let .declined(reason) = publicMockCalls(in: promoted) {
 			declines.append(.calls(reason))
 		}
-		if case let .declined(reason) = fills {
+		if holdings.holdsFill, case let .declined(reason) = publicMockFills(in: promoted) {
 			declines.append(.fills(reason))
 		}
-		guard declines.isEmpty else {
-			return .declined(declines)
-		}
-		// Once all three pieces read, the holes piece's pull request shapes the builders over the facts' nodes
-		// (`SeamFactsNode`), named apart from `otherParameters`, as `buildMockRootTree` shapes them over the tree's.
-		return .declined([.holes(.shapingNotWritten)])
+		return declines
 	}
 
 	/// The holes piece: the public mock's own sites read from its world's facts by the reader a seam's own sites are read by
 	/// (`ownHolesFromFacts`, with a public mock's root level in place of a seam's parameters), never a second reader.
-	static func publicMockHoles(
-		of _: Instantiable,
-		promoted _: PromotedMockRoot,
-		rootLevel _: PublicMockRootLevel,
-		context _: PublicMockContext,
-		instantiables _: [TypeDescription: Instantiable],
-	) -> PublicMockBuilderReading<HolesAndPlaces, PublicMockHolesDecline> {
+	static func publicMockHoles(in _: PromotedMockRoot) -> PublicMockBuilderReading<HolesAndPlaces, PublicMockHolesDecline> {
 		.declined(.unread)
 	}
 

@@ -60,7 +60,7 @@ public enum MockRootTreeCheck: String, CaseIterable, Hashable, Sendable {
 /// its scopes, and asking its world, would only add to the walks. The oracle that compares them shows that a check the
 /// scopes leave out finds nothing, so a root whose scopes are read reports what one whose scopes are not reports.
 ///
-/// Memory: seven flags and two sets of at most three checks.
+/// Memory: eight flags and three sets of at most three checks.
 struct MockRootTreeChecks: Sendable {
 	/// - Parameters:
 	///   - plan: The mock root's promotion plan, whose root builds the mocked type's own children and the promoted ones.
@@ -73,6 +73,7 @@ struct MockRootTreeChecks: Sendable {
 			needingTree = Set(MockRootTreeCheck.allCases)
 			holdsCall = true
 			callsThatNeedTree = true
+			callThatNeedsTree = true
 			self.readsScopes = false
 			keepsTreeForPublicMock = false
 			needingTreeBesideFills = needingTree
@@ -128,6 +129,7 @@ struct MockRootTreeChecks: Sendable {
 		callsNeedTreeByRecords = holdings.callThatNeedsTree || holdsFillOrPlace
 		holdsCall = holdings.call
 		self.callsThatNeedTree = callsThatNeedTree
+		callThatNeedsTree = holdings.callThatNeedsTree
 		self.readsScopes = true
 		keepsTreeForPublicMock = publicMockNeedsTree
 		// What needs the tree once the world answers for the fills: the checks the records alone say need it.
@@ -201,6 +203,13 @@ struct MockRootTreeChecks: Sendable {
 	/// yet.
 	/// A root none of whose calls does may be left with no tree (`UnbuiltMockRoot.leavingTreeUnbuilt`).
 	private(set) var callsThatNeedTree: Bool
+
+	/// Whether a call of another module's public mock in the tree, or inside a fill, receives a value only if available or
+	/// is of a module whose mock condition is another (`PromotionRecordFacts.TreeHoldings.callThatNeedsTree`), which keeps
+	/// every mock root's tree for the call's emission whatever its builders read; `true` where the scopes are not read. A
+	/// public mock's plan reads it before it asks the facts for its builder parameters
+	/// (`DependencyTreeGenerator.publicMockPlan(ofOwnType:mockScopes:publicMockContext:foreignPublicMockPlans:recordFacts:)`).
+	let callThatNeedsTree: Bool
 
 	/// The checks that need the tree where the root's world answers for its fills (`asksWorldForFills`).
 	private let needingTreeBesideFills: Set<MockRootTreeCheck>
