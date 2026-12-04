@@ -877,6 +877,52 @@ extension MockTreeNamesFromWorld {
 		}
 		return instantiables
 	}
+
+	/// A node the mock root's tree builds beneath its root, as `query needs` reads it (`MockTreeNames.PropertyNode`).
+	struct BuiltNode {
+		let property: Property
+		/// The declaration the node builds its type from.
+		let instantiable: Instantiable
+		/// Whether the root's own type declares the node's property.
+		let isRootLevel: Bool
+		/// Whether the node builds its type erased to its property's type.
+		let erasedToConcreteExistential: Bool
+		/// Whether the node builds its type with the type's hand-written mock (`NodeRecords.usesHandWrittenMock(_:in:)`).
+		let usesMockInitializer: Bool
+	}
+
+	/// Each node the mock root's tree builds beneath its root, read from `world`, its world built whole: each node before
+	/// its children, depth first in build order (`children(of:declaredBy:in:)`, which orders a node's children by each
+	/// edge's `TypeFactsEdge.buildPosition`), as the tree lists its property nodes (`MockTreeNames.propertyNodes`). A node
+	/// that closes a cycle repeats an ancestor's declaration, which is listed again without its children, as the tree
+	/// lists a node that closes a cycle. Each node listed is counted (`GenerationWork.Step.readingMockRootBuiltNodes`).
+	static func builtNodes(ofWorld world: TypeFactsGraph) -> [BuiltNode] {
+		var nodes = [BuiltNode]()
+		var isEntered = [Bool](repeating: false, count: world.declarationCount)
+		isEntered[0] = true
+		func builtChildren(of declaration: DeclarationID, areRootLevel: Bool) -> [(declaration: DeclarationID, property: Property, isRootLevel: Bool)] {
+			children(of: declaration, declaredBy: world.scope(of: declaration).instantiable.dependencies, in: world).built.map { child in
+				(declaration: child.declaration, property: child.property, isRootLevel: areRootLevel)
+			}
+		}
+		// Each child before the next, so the last pushed is visited first.
+		var pending = Array(builtChildren(of: 0, areRootLevel: true).reversed())
+		while let (declaration, property, isRootLevel) = pending.popLast() {
+			nodes.append(BuiltNode(
+				property: property,
+				instantiable: world.scope(of: declaration).instantiable,
+				isRootLevel: isRootLevel,
+				erasedToConcreteExistential: world.isErased(declaration),
+				usesMockInitializer: NodeRecords.usesHandWrittenMock(declaration, in: world),
+			))
+			if !isEntered[Int(declaration)] {
+				isEntered[Int(declaration)] = true
+				pending.append(contentsOf: builtChildren(of: declaration, areRootLevel: false).reversed())
+			}
+		}
+		GenerationWork.record(nodes.count, by: .readingMockRootBuiltNodes)
+		return nodes
+	}
 }
 
 /// What `createMockRootScopeGenerator` decides of a mock root before its tree is built, which the tree names comparison
