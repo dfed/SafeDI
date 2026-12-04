@@ -525,6 +525,11 @@ public struct GenerationWork: Sendable {
 		/// declares under the label, it grew with the bindings times the types that share the label, and hiding each column
 		/// of the label, with the bindings times the types whose receives share it.
 		case hidingOnlyIfAvailableReceives
+		/// Carrying the reads of a label a mock root names apart up its world's calls, to find the receives beneath which a
+		/// read by name sits (`NodeRecords.variantsReadingLabelByNameBeneath`): one element per variant seeded and per call a
+		/// read is carried across, once per label and names apart a world asks, so it grows with the world's calls times the
+		/// forms of the label read beneath, never with the routes to a read.
+		case carryingLabelReadsByNameUp
 		/// Folding the parameters of each variant's function in a world where a cycle member is built two ways
 		/// (`NodeRecords`' `twoWaysParameters(of:)`): each visit of the per-variant cache, and, the first time a variant is
 		/// asked, each read of its declaration the fold passes over. Each variant is folded once, however many places and

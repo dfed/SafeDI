@@ -182,6 +182,11 @@ extension NodeRecords {
 		// it, never the instance of a lazy wrapper of its label the mock names apart beside it, as the walk reads it
 		// (`lazilyInstantiatedPropertyByInstanceBesideForwardedProperty`).
 		let rootForwardedProperties = Set(world.scope(of: world.rootDeclaration).instantiable.dependencies.filter { $0.source == .forwarded }.map(\.property))
+		// Which variants have beneath them a read of a label by name, by label and its names apart: one pass over the
+		// world per label and names a receive meets, made where first asked (`variantsReadingLabelByNameBeneath`).
+		var readsByNameBeneath = [LabelNamesApart: [Bool]]()
+		// Each variant's callers, made where a label's pass first needs them.
+		var callersByVariant: [[VariantID]]?
 		// The root's calls come first and every variant is reached from the root, so a variant's names are set before its calls.
 		var variantsToVisit = [world.rootVariant]
 		while let variant = variantsToVisit.popLast() {
@@ -269,7 +274,18 @@ extension NodeRecords {
 					guard let names = namesApart[dependency.property.label] else { continue }
 					// The receive's own form, or the non-optional form the root binds for its optional one.
 					if let nameApart: Property = [dependency.property.typeDescription, dependency.property.asUnwrappedProperty.typeDescription].lazy.compactMap({ type in names[type].map { Property(label: $0, typeDescription: type) } }).first {
-						if labelsRenamed.contains(dependency.property.label) || !namesRead.receivesPassedNil[Int(variant)].contains(dependency.property) && Self.readsLabelByName(dependency.property.label, beneath: variant, namesApart: names, in: world) {
+						let readsLabelByNameBeneath = {
+							let key = LabelNamesApart(label: dependency.property.label, namesApart: names)
+							if let readsBeneath = readsByNameBeneath[key] {
+								return readsBeneath[Int(variant)]
+							}
+							let callers = callersByVariant ?? Self.callers(in: world)
+							callersByVariant = callers
+							let readsBeneath = Self.variantsReadingLabelByNameBeneath(key, callers: callers, in: world)
+							readsByNameBeneath[key] = readsBeneath
+							return readsBeneath[Int(variant)]
+						}
+						if labelsRenamed.contains(dependency.property.label) || !namesRead.receivesPassedNil[Int(variant)].contains(dependency.property) && readsLabelByNameBeneath() {
 							// A rename on the node, or a receive or rename beneath it, reads the label's own binding, which a
 							// binding again under the label would hide, so the construction is passed the name apart, as the
 							// walk passes it (`MockLowering.receiveReadsLabelByName`); a receive passed `nil` reads nothing, so it
@@ -303,53 +319,85 @@ extension NodeRecords {
 		return namesRead
 	}
 
-	/// Whether a receive or a rename beneath `variant`, up to a node that instantiates, forwards or renames `label`, reads
-	/// `label` in a form `namesApart` does not name apart, which reads the label by name: the walk then passes the node the
-	/// name apart rather than binding it again under the label, which would hide the binding that read finds
-	/// (`MockLowering.receiveReadsLabelByName`). A rename or receive only if available that a required receive of the label
-	/// on its path pins to a form it cannot read is passed `nil` and reads nothing, as the walk binds it
-	/// (`ScopeGenerator.aliasIsBoundToNil(onlyIfAvailable:fulfillingProperty:unavailableProperties:)`). Each variant is
-	/// visited once, so a cycle's calls end the walk.
-	static func readsLabelByName(_ label: String, beneath variant: VariantID, namesApart: [TypeDescription: String], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources) -> Bool {
-		func pins(of instantiable: Instantiable, adding pins: [Property]) -> [Property] {
-			pins + instantiable.dependencies.compactMap { dependency in
-				dependency.source == .received(onlyIfAvailable: false) && dependency.property.label == label ? dependency.property : nil
+	/// A label and the names a mock root binds its forms apart by, as a node sees them.
+	struct LabelNamesApart: Hashable {
+		let label: String
+		let namesApart: [TypeDescription: String]
+	}
+
+	/// The variants that call each variant, by variant.
+	private static func callers(in world: some NodeRecordWorldCounts & NodeRecordVariantCount & NodeRecordCallSources) -> [[VariantID]] {
+		var callers = [[VariantID]](repeating: [], count: world.variantCount)
+		for variant in 0..<world.variantCount {
+			for callee in world.calls(of: VariantID(variant)) {
+				callers[Int(callee)].append(VariantID(variant))
 			}
 		}
-		/// Whether a read only if available of `forms` is passed `nil` beneath `pins`.
-		func isPinnedToNil(readingForms forms: [Property], beneath pins: [Property]) -> Bool {
-			pins.contains { pin in CycleParameter.forms(providedBy: pin).isDisjoint(with: forms) }
+		return callers
+	}
+
+	/// A read of a label: a receive, or a rename's read of its fulfilling property, of `property`, and whether it reads it
+	/// only if available.
+	private struct LabelRead: Hashable {
+		let property: Property
+		let isRename: Bool
+		let isOnlyIfAvailable: Bool
+
+		/// Whether a required receive of the label in the form `pin` passes the read `nil`, a form it cannot read.
+		func isPassedNil(beneath pins: [Property]) -> Bool {
+			guard isOnlyIfAvailable else { return false }
+			let forms = isRename ? property.formsReadByOnlyIfAvailableReceive : [property, property.asUnwrappedProperty]
+			return pins.contains { pin in CycleParameter.forms(providedBy: pin).isDisjoint(with: forms) }
 		}
-		var visited: Set<VariantID> = [variant]
-		let variantPins = pins(of: world.scope(of: world.declaration(of: variant)).instantiable, adding: [])
-		var variantsToVisit = world.calls(of: variant).map { (variant: $0, pins: variantPins) }
-		while let (callee, calleePins) = variantsToVisit.popLast() {
-			guard visited.insert(callee).inserted else { continue }
-			let declaration = world.declaration(of: callee)
+	}
+
+	/// Whether each variant has beneath it, up to a node that instantiates, forwards or renames the label, a receive or a
+	/// rename that reads the label in a form its names apart do not name apart, which reads the label by name: the walk
+	/// then passes the node the name apart rather than binding it again under the label, which would hide the binding that
+	/// read finds (`MockLowering.receiveReadsLabelByName`). A rename or receive only if available that a required receive
+	/// of the label on its route pins to a form it cannot read is passed `nil` and reads nothing, as the walk binds it
+	/// (`ScopeGenerator.aliasIsBoundToNil(onlyIfAvailable:fulfillingProperty:unavailableProperties:)`).
+	///
+	/// One pass carries each read up from the variant that makes it to the variants that call it, and on from each that
+	/// neither pins it nor declares the label, so each variant takes each read once: its work grows with the world's calls
+	/// times the forms of the label read beneath, never with the routes to a read, where a walk from each receive grew
+	/// with the variants beneath each.
+	private static func variantsReadingLabelByNameBeneath(_ key: LabelNamesApart, callers: [[VariantID]], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount & NodeRecordCallSources) -> [Bool] {
+		let label = key.label
+		var pinsByVariant = [[Property]](repeating: [], count: world.variantCount)
+		var declaresLabel = [Bool](repeating: false, count: world.variantCount)
+		var readsToCarry = [(read: LabelRead, from: VariantID)]()
+		for index in 0..<world.variantCount {
+			let variant = VariantID(index)
+			let declaration = world.declaration(of: variant)
 			if world.kind(of: declaration) == .alias {
-				guard let (fulfillingProperty, onlyIfAvailable) = renaming(of: declaration, in: world), fulfillingProperty.label == label else { continue }
-				if onlyIfAvailable, isPinnedToNil(readingForms: fulfillingProperty.formsReadByOnlyIfAvailableReceive, beneath: calleePins) {
-					continue
+				// A rename is a leaf, which reads its fulfilling property; the variant that declares it pins it.
+				if let (fulfillingProperty, onlyIfAvailable) = renaming(of: declaration, in: world), fulfillingProperty.label == label, key.namesApart[fulfillingProperty.typeDescription] == nil {
+					readsToCarry.append((LabelRead(property: fulfillingProperty, isRename: true, isOnlyIfAvailable: onlyIfAvailable), variant))
 				}
-				if namesApart[fulfillingProperty.typeDescription] == nil {
-					return true
-				}
+				declaresLabel[index] = true
 				continue
 			}
-			let instantiable = world.scope(of: declaration).instantiable
-			let pinsBeneath = pins(of: instantiable, adding: calleePins)
-			for dependency in instantiable.dependencies where dependency.source.isReceived && dependency.property.label == label {
-				if dependency.source == .received(onlyIfAvailable: true), isPinnedToNil(readingForms: [dependency.property, dependency.property.asUnwrappedProperty], beneath: pinsBeneath) {
-					continue
-				}
-				if namesApart[dependency.property.typeDescription] == nil, namesApart[dependency.property.asUnwrappedProperty.typeDescription] == nil {
-					return true
-				}
+			let dependencies = world.scope(of: declaration).instantiable.dependencies
+			pinsByVariant[index] = dependencies.compactMap { $0.source == .received(onlyIfAvailable: false) && $0.property.label == label ? $0.property : nil }
+			declaresLabel[index] = dependencies.contains { !$0.source.isReceived && $0.property.label == label }
+			for dependency in dependencies where dependency.source.isReceived && dependency.property.label == label && key.namesApart[dependency.property.typeDescription] == nil && key.namesApart[dependency.property.asUnwrappedProperty.typeDescription] == nil {
+				let read = LabelRead(property: dependency.property, isRename: false, isOnlyIfAvailable: dependency.source == .received(onlyIfAvailable: true))
+				guard !read.isPassedNil(beneath: pinsByVariant[index]) else { continue }
+				readsToCarry.append((read, variant))
 			}
-			guard !instantiable.dependencies.contains(where: { !$0.source.isReceived && $0.property.label == label }) else { continue }
-			variantsToVisit.append(contentsOf: world.calls(of: callee).map { (variant: $0, pins: pinsBeneath) })
 		}
-		return false
+		var readsBeneath = [Set<LabelRead>](repeating: [], count: world.variantCount)
+		var carried = 0
+		while let (read, variant) = readsToCarry.popLast() {
+			carried += callers[Int(variant)].count
+			for caller in callers[Int(variant)] {
+				guard !read.isPassedNil(beneath: pinsByVariant[Int(caller)]), readsBeneath[Int(caller)].insert(read).inserted, !declaresLabel[Int(caller)] else { continue }
+				readsToCarry.append((read, caller))
+			}
+		}
+		GenerationWork.record(world.variantCount + carried, by: .carryingLabelReadsByNameUp)
+		return readsBeneath.map { !$0.isEmpty }
 	}
 
 	/// The property `declaration`, a rename, is fulfilled by, and whether it renames it only if available.

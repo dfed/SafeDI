@@ -3778,6 +3778,79 @@ struct SafeDIToolMockHiddenLabelTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_carriesEachReadOfLabelUpOnce_whenChainOfReceivesNamedApartGrows() async throws {
+		// `Promoted` builds a chain of `Middle<i>`, each receiving `user: Draft?` only if available, which the mock names apart
+		// beside the `user: User` it promotes, and building the next; the last builds `Child`, which reads `user` by name. Each
+		// receive asks whether a read by name sits beneath it, and one pass carries `Child`'s read up the chain for all of
+		// them, so the work doubles when the chain does. A walk down from each receive visited the links beneath it, n²/2.
+		var carriedByLength = [Int]()
+		for length in [8, 16] {
+			var types = [
+				"""
+				@Instantiable(generateMock: true)
+				public final class Screen: Instantiable {
+				    public init(user: User, promoted: Promoted) { self.user = user; self.promoted = promoted }
+				    @Received let user: User
+				    @Received let promoted: Promoted
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Promoted: Instantiable {
+				    public init(middle0: Middle0) { self.middle0 = middle0 }
+				    @Instantiated let middle0: Middle0
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Child: Instantiable {
+				    public init(user: User?) { self.user = user }
+				    @Received(onlyIfAvailable: true) let user: User?
+				}
+				""",
+				"""
+				@Instantiable
+				public final class User: Instantiable {
+				    public init() {}
+				}
+
+				public final class Draft {}
+				""",
+			]
+			for index in 0..<length {
+				let next = index + 1 < length ? ("middle\(index + 1)", "Middle\(index + 1)") : ("child", "Child")
+				types.append("""
+				@Instantiable
+				public final class Middle\(index): Instantiable {
+				    public init(user: Draft?, \(next.0): \(next.1)) { self.user = user; self.\(next.0) = \(next.0) }
+				    @Received(onlyIfAvailable: true) let user: Draft?
+				    @Instantiated let \(next.0): \(next.1)
+				}
+				""")
+			}
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [types] in
+				var filesToDelete = [URL]()
+				defer {
+					for file in filesToDelete {
+						try? FileManager.default.removeItem(at: file)
+					}
+				}
+				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: length != 8)
+			}
+			continuation.finish()
+			var carried = 0
+			for await work in stream where work.step == .carryingLabelReadsByNameUp {
+				carried += work.elementCount
+			}
+			carriedByLength.append(carried)
+		}
+		// Each link adds its variant and the one call its read is carried across: two elements per link.
+		#expect(carriedByLength == [22, 38])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_passesLowerReceiveTheBindingOfTheMock_whenTypeTwoScopesAboveItReceivesLabelOnlyIfAvailableAsAnotherType() async throws {
 		// `Child` is built two scopes beneath `Middle`, inside the function that builds `Inner`.
 		let output = try await executeSafeDIToolTest(
