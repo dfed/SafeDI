@@ -1559,10 +1559,10 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 
 	/// `R0` renames `x0` only if available beneath `P1`'s mock root, which takes `x0` by value, since `R2` requires it and
 	/// the mock builds no `Q0`, and beneath `M0`, which binds it in a `SendableLazilyInstantiated`. Rule 1 keys the read the
-	/// root's parameter answers as `nil`, which takes the wrapper's key from `M0`'s binding beneath, while the walk reads the
-	/// parameter, which has no instance: the records keep the walk.
+	/// root's parameter answers as a value the root is handed, apart from the call beneath `M0`, whose key is the wrapper's,
+	/// so each call's rename reads what the walk reads there: the parameter's value, and the wrapper's instance.
 	@Test
-	mutating func mock_keepsTheWalk_whenRenameOnlyIfAvailableReadsMockRootsParameterLabelBoundLazilyBeneath() async throws {
+	mutating func mock_laysOutEachCallsRename_whenRenameOnlyIfAvailableReadsMockRootsParameterLabelBoundLazilyBeneath() async throws {
 		let fixture = [
 			"Types.swift": """
 			public protocol Q0: Sendable {}
@@ -1619,7 +1619,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		#expect(reports.filter(\.isMockRoot).map(\.refusal) == ["lazy"])
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 		#expect(output.mockFiles == walkOutput.mockFiles)
 	}
 
