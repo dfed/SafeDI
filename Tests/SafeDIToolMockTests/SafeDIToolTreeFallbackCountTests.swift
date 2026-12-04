@@ -63,7 +63,7 @@ struct SafeDIToolTreeFallbackCountTests: ~Copyable {
 		let fallbacks: [TreeFallback] = [
 			.productionRootTree(.reader(.dotGraph)),
 			.seamWorldRootTree(.seamWorld),
-			.seamOwnRootTree(.passedUpPlacesNotReadFromFacts),
+			.seamOwnRootTree(.signatureReadsTree),
 			.cycleVariantTreeView,
 			.mockKeepsTree(.treeNames),
 			.mockTreeCheck(.fills),
@@ -76,7 +76,7 @@ struct SafeDIToolTreeFallbackCountTests: ~Copyable {
 		#expect(fallbacks.map { "\($0.kind): \($0.reason)" } == [
 			"production root tree: DOT graph",
 			"seam-world root tree: seam world",
-			"seam own root tree: passed-up places not read from facts",
+			"seam own root tree: signature reads tree",
 			"cycle variant tree view: ",
 			"mock keeps tree: treeNames",
 			"mock tree check: fills",

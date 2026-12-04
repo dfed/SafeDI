@@ -75,6 +75,7 @@ extension NodeRecords {
 		variant: VariantID,
 		in world: some NodeRecordVariantFacts,
 		answers: OnlyIfAvailableAnswers,
+		rootWrapperInstances: Set<Property>,
 		autoclosureCall: String? = nil,
 		nameReadApart: String? = nil,
 		wrapperReadApart: String? = nil,
@@ -95,12 +96,20 @@ extension NodeRecords {
 		// A rename of the wrapper itself is bound from the wrapper; only one of its value reads the instance. A rename that
 		// keeps its label reads the label past its own declaration, so its key names what it renames, as any rename's does.
 		guard let fulfillingKeyIsLazyWrapper = fulfillingKeyIsLazyWrapper(declaration, variant: variant, in: world) else { throw .lazy }
+		// A rename of a public mock's wrapper parameter's instance, which the root answers (`rootWrapperInstances`), reads the
+		// instance, which the rename's key, keyed as the value `mock()` stands it for, does not say
+		// (`MockLowering.RootSignature.instancesReadThroughWrapperParameters`), by the name `mock()` binds the wrapper under.
+		let readsPublicMocksWrapperParameter = world.mockRootNames.publicMock != nil && rootWrapperInstances.contains(renamedProperty)
+		let publicMocksWrapperName = readsPublicMocksWrapperParameter ? world.mockRootNames.wrapperBindingNames[renamedProperty.label]?.first { type, _ in
+			Property(label: renamedProperty.label, typeDescription: type.unwrapped).asLazilyInstantiatedInstanceProperty == renamedProperty
+		}?.value : nil
 		// A rename of the instance of a lazy wrapper the root names apart reads it through the wrapper's name apart
 		// (`MockNamesReadApart.wrapperNamesReadByRenames`), as the walk reads it, whatever its key says: where the rename is
 		// declared before its type's receive of the label, its read keys by the label's other binding on the root's level,
 		// a value the root names apart too (base corpus seed 224's `ApartLogger`).
-		let readsWrappersInstance = renamedProperty.asUnwrappedProperty.propertyType.isConstant && (fulfillingKeyIsLazyWrapper || wrapperReadApart != nil)
-		let fulfillingProperty = (nameReadApart ?? fulfillingNameApart ?? (readsWrappersInstance ? wrapperReadApart : nil)).map { Property(label: $0, typeDescription: renamedProperty.typeDescription) } ?? renamedProperty
+		let readsWrappersInstance = renamedProperty.asUnwrappedProperty.propertyType.isConstant
+			&& (fulfillingKeyIsLazyWrapper || wrapperReadApart != nil || readsPublicMocksWrapperParameter)
+		let fulfillingProperty = (nameReadApart ?? fulfillingNameApart ?? (readsWrappersInstance ? wrapperReadApart ?? publicMocksWrapperName : nil)).map { Property(label: $0, typeDescription: renamedProperty.typeDescription) } ?? renamedProperty
 		switch answers.renameBinding(of: variant) {
 		case .boundToNil:
 			// A rename only if available is still declared, so that the type declaring it reads it, `nil` included.
