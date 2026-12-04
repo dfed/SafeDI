@@ -382,7 +382,7 @@ extension TypeKeyLayout {
 			guard !record.returnsInsteadOfBindingItsWrapper else {
 				return spelledReturnInsteadOfWrapper(calling: classByBody[child], record: record, inClass: owner, at: index)
 			}
-			return spelledCall(of: classByBody[child], binding: record.property, isErased: callErases(record.isErased, theFunctionOf: child), isExtension: record.isExtension, inClass: owner, at: index)
+			return spelledCall(of: classByBody[child], binding: record.property, readingPromotedWrapper: record.promotedWrapperParameterName, isErased: callErases(record.isErased, theFunctionOf: child), isExtension: record.isExtension, inClass: owner, at: index)
 		case let .closer(record, target):
 			return spelledCall(of: classByBody[target], binding: record.property, rebindingRenameAs: record.rebindsRenameAs, isErased: callErases(record.isErased, theFunctionOf: target), isExtension: record.isExtension, inClass: owner, at: index)
 		case let .alias(record):
@@ -506,14 +506,14 @@ extension TypeKeyLayout {
 
 	/// The binding of `property` to a call of `callee`'s function, made before the statement at `index` of `owner`'s body;
 	/// where `rename` is set, of that rename of `property`, a member of a loop of builders, to the wrapper `property` makes.
-	func spelledCall(of callee: Int, binding property: Property, rebindingRenameAs rename: Property? = nil, isErased placeIsErased: Bool, isExtension: Bool, inClass owner: Int, at index: Int) -> String? {
+	func spelledCall(of callee: Int, binding property: Property, rebindingRenameAs rename: Property? = nil, readingPromotedWrapper promotedWrapperParameterName: String? = nil, isErased placeIsErased: Bool, isExtension: Bool, inClass owner: Int, at index: Int) -> String? {
 		guard let representative = representative(of: callee),
 		      let arguments = spelledArguments(toCallOf: callee, inClass: owner, at: index)
 		else { return nil }
 		// A function that returns a type of its own erased the value already (`spelledRootStatements`).
 		let isErased = placeIsErased && representative.functionReturnType == nil
 		let forwardedProperties = representative.forwardedProperties
-		return spelledCall(of: callee, binding: property, rebindingRenameAs: rename, isErased: isErased, isExtension: isExtension, handing: arguments, forwarding: forwardedProperties, onOneLine: representative.wrapsCallOnOneLine)
+		return spelledCall(of: callee, binding: property, rebindingRenameAs: rename, readingPromotedWrapper: promotedWrapperParameterName, isErased: isErased, isExtension: isExtension, handing: arguments, forwarding: forwardedProperties, onOneLine: representative.wrapsCallOnOneLine)
 	}
 
 	/// The arguments a call of `callee`'s function made at `index` of `owner`'s body hands it, after what it passes for
@@ -571,7 +571,7 @@ extension TypeKeyLayout {
 
 	/// The binding of `property`, or of its rename `rename` where set, to a call of `callee`'s function that hands it
 	/// `arguments` after what it is forwarded, `forwardedProperties`.
-	private func spelledCall(of callee: Int, binding property: Property, rebindingRenameAs rename: Property?, isErased: Bool, isExtension: Bool, handing arguments: [String], forwarding forwardedProperties: [Property], onOneLine: Bool) -> String {
+	private func spelledCall(of callee: Int, binding property: Property, rebindingRenameAs rename: Property?, readingPromotedWrapper promotedWrapperParameterName: String?, isErased: Bool, isExtension: Bool, handing arguments: [String], forwarding forwardedProperties: [Property], onOneLine: Bool) -> String {
 		let functionName = functionNames[callee]
 		switch property.propertyType {
 		case .instantiator,
@@ -593,7 +593,10 @@ extension TypeKeyLayout {
 			// `rename` is always `nil` here: the tree makes a rename closer only for a loop of builders, whose members are
 			// instantiators (`ScopeGenerator.loopRebindingDeclaration(ofRenameOf:)` builds `instantiatorDeclaration`). A lazy
 			// member that closed a loop would be a refusal, never a dropped rename.
-			return "\(BindingDeclaration(property: property, rule: .lazilyInstantiated).spelled) = \(ScopeGenerator.lazilyInstantiatedInstantiation(of: property, callingFunctionNamed: functionName, cycleArguments: arguments.joined(separator: ", "), erasedToConcreteExistential: isErased, onOneLine: onOneLine))"
+			let instantiation = ScopeGenerator.lazilyInstantiatedInstantiation(of: property, callingFunctionNamed: functionName, cycleArguments: arguments.joined(separator: ", "), erasedToConcreteExistential: isErased, onOneLine: onOneLine)
+			// A wrapper a public mock's root promotes is read from `mock()`'s parameter first.
+			let value = promotedWrapperParameterName.map { ScopeGenerator.passing($0, orBuilding: instantiation) } ?? instantiation
+			return "\(BindingDeclaration(property: property, rule: .lazilyInstantiated).spelled) = \(value)"
 		case .constant:
 			// `rename` is always `nil` here, as for a lazy wrapper above: only a loop of builders makes a rename closer.
 			// A binding to a builder function's call is annotated unless its value is erased, whatever type the function

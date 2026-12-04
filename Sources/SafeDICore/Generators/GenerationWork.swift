@@ -257,6 +257,19 @@ public struct GenerationWork: Sendable {
 		/// access check collects. The walks memoized across mock roots (the received properties, the children that
 		/// require one another, the promoted scopes' hidden receives) count as steps of their own.
 		case promotingMockRoot
+		/// Ordering a scope's children by their union facts (`SiblingOrder.siblingGraph(of:receives:facts:)`): each child
+		/// once, and each sibling a child's receives only if available name, which the child looks up rather than testing every
+		/// sibling. Testing every sibling for each child made the order quadratic in a scope's children.
+		case orderingSiblings
+		/// Collecting what a scope's child receives from above it in the walk of received properties
+		/// (`UnfinishedReceivedPropertiesWalk.record(_:)`): each property the child receives, looked up in the scope's
+		/// declarations. Subtracting the declarations instead read every one for each child, quadratic in a scope's children.
+		case collectingReceivedPropertiesOfChild
+		/// Checking the forwarded properties of what a mock root's tree builds
+		/// (`validateDeclarations(inMockTreeOf:rows:compilesGeneratedMocks:recordsWithValidatedDeclarations:)`): each node's
+		/// dependencies once, indexed by property, and each child once. Scanning the dependencies for each child was
+		/// quadratic in a node's children.
+		case checkingForwardedPropertiesOfMockTree
 		/// Checking that no record of a mock root's children's trees has children that require one another
 		/// (`validateChildrenDoNotRequireEachOther(inTreesRootedAt:rows:validation:)`): each record checked, once per module's
 		/// mock roots while it passes.
@@ -567,8 +580,9 @@ public struct GenerationWork: Sendable {
 		/// (`TypeFactsRecordFacts.ByRecord.init(reading:)`): each record once per task that reaches it.
 		case makingRecordFactsMissingFromModule
 		/// Making the dispatchers a call's record declares, which decide its fills' sendability
-		/// (`TypeFactsFillSendability.recordDispatchers(of:)`): once per call record for each store of record facts, so once
-		/// per call for the module's mock graphs however many worlds reach it, and once per walk that keeps no store.
+		/// (`TypeFactsFillSendability.callDispatchers(of:)`): once per call record for each store of record facts, so once
+		/// per call for the module's mock graphs however many worlds reach it, and once per walk that keeps no store. The
+		/// same list is the one a call's fills bind their structs with (`FillsOfCall.structBindings(receivedByFillTarget:)`).
 		case makingFillSendabilityDispatchers
 		/// Building a mock world's top graph in a task of its own (`MockWorldsSharedGraph.makeTopGraphs(ofWorlds:)`): one per
 		/// world asked for, each batch of worlds asked for built at once rather than one after another in the mock driver's
@@ -689,7 +703,8 @@ struct NamesConsultedInTurn: Sendable {
 /// own function type, so the first read of it makes that generic type's metadata, which every module's run paid at
 /// start-up although no build binds one; behind this flag, whose task-local type the tool's command already makes, a
 /// run no test observes reads none of them. Gated so: `ConstructionMemoOracle.boundObserver`,
-/// `FillFindingsObservation.boundObserver` and `NodeRecordsOracleObservation.report(_:)`. A test that binds one of
+/// `FillFindingsObservation.boundObserver`, `NodeRecordsOracleObservation.report(_:)` and
+/// `SeamRootAnswersObservation.compare(_:builtFrom:rootDeclarations:ofSeam:)`. A test that binds one of
 /// them binds this too, which the test support does around every run it makes.
 public enum TestObservation {
 	@TaskLocal public static var bindsObservers = false
