@@ -96,10 +96,12 @@ extension NodeRecords {
 		// (`ScopeGenerator.nodeRecordsMockStatements(of:worldRoot:worldBuiltWhole:mockRootHoles:bindsOnlyNodesBesideNames:sitesOfBindingsBeforeNodes:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:publicMockCallParts:declaresEnteredPlacesInModule:)`).
 		// A `@Sendable` `@autoclosure` argument is the records' where the node starts an extraction of its own
 		// (`startsSendableAutoclosureExtraction(_:in:)`), or where a public mock builds the node with its type's construction
-		// function, which is handed the field and calls it where it builds the type (`isBuiltByPublicConstructionFunction(_:in:)`).
+		// function, which is handed the field and calls it where it builds the type (`isBuiltByPublicConstructionFunction(_:in:)`), or
+		// where an internal mock builds the node in a `@Sendable` function, whose configuration of the `Sendable` form the
+		// autoclosure captures (`readsConfigurationOfSendableFunction(_:in:)`).
 		if declaration != world.rootDeclaration, let construction = mockConstructionFunction(of: declaration, in: world) {
 			let sites = sitesOfValuesNoRecordMakes(construction, given: instantiable.dependencies).filter { site in
-				site != .sendableAutoclosureArgument || !(startsSendableAutoclosureExtraction(declaration, in: world) || isBuiltByPublicConstructionFunction(declaration, in: world))
+				site != .sendableAutoclosureArgument || !(startsSendableAutoclosureExtraction(declaration, in: world) || isBuiltByPublicConstructionFunction(declaration, in: world) || readsConfigurationOfSendableFunction(declaration, in: world))
 			}
 			if !sites.isEmpty {
 				NodeRecordRefusalSiteObservation.observe(in: world, sites: sites)
