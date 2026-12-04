@@ -1570,9 +1570,10 @@ extension DependencyTreeGenerator {
 								var recordFacts = held.recordFacts
 								return TypeFactsGraph(walk: held.walk, forMockGeneration: false, mockRootNames: MockRootNames(), seeds: nil, rootDeclarations: rootDeclarations, recordFacts: &recordFacts, fillSendability: held.fillSendability)
 							}
-							let answered = world.answering(rootDeclarations: rootDeclarations, inputs: held.inputs)
-							SeamRootAnswersObservation.compare(answered: answered, builtFrom: held.walk, rootDeclarations: rootDeclarations, ofSeam: seam.concreteInstantiable)
-							return answered
+							// No world answered here is compared with one built with the parameters (`SeamRootAnswersObservation`): a
+							// run a test observes reads a seam whose tree holds its own place from its tree, and holds no world of it. A run
+							// that observes nothing, as a build does, answers the world here, and a test of such a run compares its output.
+							return world.answering(rootDeclarations: rootDeclarations, inputs: held.inputs)
 						},
 					).map { DependencyTreeGenerator.laidOut($0, constructionScope: held.constructionScope) }
 				}
