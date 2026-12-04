@@ -136,11 +136,8 @@ extension TypeKeyLayout {
 			// Where the path key writes each loop once, it declares each function in the body that calls it, a loop's
 			// functions in the body that builds the loop. A component the path key writes once per calling body, which the
 			// type key keys as one view, has no one body to be declared in, so the root keeps the path key's body.
-			let isNested = declaresLoopMembersAsThePathKeyDoes
-			guard !isNested || externalSites.allSatisfy({ $0.owner == firstSite.owner }) else {
-				censusPlacementRefusal = "nested component called from several bodies (members \(members.count))"
-				return false
-			}
+			// Probe: a component called from several bodies is declared in the root's body, as where nothing nests.
+			let isNested = declaresLoopMembersAsThePathKeyDoes && externalSites.allSatisfy({ $0.owner == firstSite.owner })
 			let owner = isNested ? firstSite.owner : 0
 			let isAttached = members.count == 1 && externalSites.count == 1 && allSites.count == 1 && firstSite.owner == owner
 			// The functions are declared before the first statement of the root's body that reaches them: one that calls a
