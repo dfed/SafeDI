@@ -56,8 +56,10 @@ public struct GenerationWork: Sendable {
 		case findingDispatchersOfAFilledCall
 		/// Mapping each variant of a world to its first caller, for the sources of its fills' caller reads
 		/// (`FillCallerSources.init(world:seamTree:)`) and for the calls whose fills enclose a filled call on its route
-		/// (`FilledCallRecordsMemo`): one element per variant each time. A world makes each map once for all of its filled
-		/// calls, so the step grows with the variants, never with the variants times the calls.
+		/// (`FilledCallRecordsMemo`), the first of which also lists each declaration's variants in its pass, for the records of
+		/// each route of a call of another module's public mock (`FillCallerSources.variants(of:)`): one element per variant
+		/// each time. A world makes each map once for all of its filled calls, so the step grows with the variants, never with
+		/// the variants times the calls.
 		case findingCallersOfVariants
 		/// Counting the routes to each declaration of a world (`FillFacts.routeCounts(in:)`): one element per variant each time.
 		/// A world counts them once, for every filled call it judges.

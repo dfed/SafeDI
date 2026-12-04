@@ -68,8 +68,6 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	case fill
 	/// The node's call fills a place, and is on a cycle.
 	case fillCycleMember
-	/// The node's call fills a place, and is reached on more than one route, whose caller's declarations may differ.
-	case fillCallSeveralVariants
 	/// A fill of the node's call is, or makes, a call of a seam or a public mock whose fills records do not make yet, or the
 	/// call is inside a fill of a call that declares a function in its body, which a fill declared at the root's top cannot name.
 	case fillHoldsCall
@@ -373,15 +371,20 @@ protocol NodeRecordWholeWorldFacts: NodeRecordRootBody, NodeRecordCallSources, N
 	/// why node records leave the call to the tree.
 	/// - Parameter seamTree: What the root, where it is a seam, is handed; `nil` for any other root.
 	/// - Parameters:
-	///   - variant: The variant the call is reached as: a call of a root's tree is reached on one route
-	///     (`NodeRecordRefusal.fillCallSeveralVariants`).
+	///   - variant: The variant the call is reached as: a call reached on several routes has records per variant, each read
+	///     of its route's callers.
 	///   - enclosing: What the calls whose fills hold the call declare (`EnclosingFilledCalls`).
 	///   - callerSources: The sources of the world's fills' caller reads, made the first time any filled call's records are
 	///     and read by each after it (`FilledCallRecordsMemo`).
 	func filledCallRecords(of call: DeclarationID, variant: VariantID, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, enclosing: EnclosingFilledCalls, callerSources: inout FillCallerSources?) -> Result<FilledCallRecords, NodeRecordRefusal>
 	/// The records of `call`, a call of another module's public mock at a mock root's level that fills places of the mock it
-	/// calls (`PublicMockFilledCallRecords`), or why node records leave the call to the walk.
-	func publicMockFilledCallRecords(of call: DeclarationID) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal>
+	/// calls (`PublicMockFilledCallRecords`), reached as `variant`, or why node records leave the call to the walk. A call
+	/// reached on several routes has records per variant, since one route can build it inside a `@Sendable` function and
+	/// another outside one, where the builders `mock()` takes for its places are of other families.
+	func publicMockFilledCallRecords(of call: DeclarationID, variant: VariantID, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, callerSources: inout FillCallerSources?) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal>
+	/// The sources of the world's fills' caller reads, made the first time any filled call's records, or a call's variants,
+	/// are asked for, and read by each after it (`FilledCallRecordsMemo`).
+	func fillCallerSources(seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, callerSources: inout FillCallerSources?) -> FillCallerSources
 	/// Folds `overridesLocalParentChainAnswers` for every declaration, once, so that a mock root's walk, which asks it of
 	/// each node, never walks a chain of parents again for each node beneath it.
 	mutating func answerOverridesLocalParentChains()
@@ -457,25 +460,25 @@ extension TypeFactsGraph: NodeRecordSources, NodeRecordWholeWorldFacts, NodeReco
 		labelTexts[Int(label)]
 	}
 
-	func filledCallRecords(of call: DeclarationID, variant: VariantID, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, enclosing: EnclosingFilledCalls, callerSources: inout FillCallerSources?) -> Result<FilledCallRecords, NodeRecordRefusal> {
+	func fillCallerSources(seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, callerSources: inout FillCallerSources?) -> FillCallerSources {
 		let sources = callerSources ?? FillCallerSources(world: self, seamTree: seamTree)
 		callerSources = sources
+		return sources
+	}
+
+	func filledCallRecords(of call: DeclarationID, variant: VariantID, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, enclosing: EnclosingFilledCalls, callerSources: inout FillCallerSources?) -> Result<FilledCallRecords, NodeRecordRefusal> {
+		let sources = fillCallerSources(seamTree: seamTree, callerSources: &callerSources)
 		return Result { () throws(NodeRecordRefusal) -> FilledCallRecords in try FilledCallRecords.of(call: call, variant: variant, in: self, seamTree: seamTree, enclosing: enclosing, callerSources: sources) }
 	}
 
-	func publicMockFilledCallRecords(of call: DeclarationID) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal> {
-		// A call the records make is a child of the root alone, reached on one route.
-		let variant = (0..<Int32(variantCount)).first { declaration(of: $0) == call } ?? rootVariant
-		// A call some route builds inside a `@Sendable` function, reached on more than one route, may be built outside one
-		// too, where `mock()`'s builder for its places is of another family and its override is read on another path: one
-		// record cannot spell both, so the root keeps the walk, which spells each route apart.
-		guard !isBuiltInsideSendableFunction(call) || (0..<Int32(variantCount)).count(where: { declaration(of: $0) == call }) == 1 else { return .failure(.fillCallSeveralVariants) }
+	func publicMockFilledCallRecords(of call: DeclarationID, variant: VariantID, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, callerSources: inout FillCallerSources?) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal> {
+		let sources = fillCallerSources(seamTree: seamTree, callerSources: &callerSources)
 		// Only an internal mock's root is laid out from records, which takes no builders of its own places.
 		// A call of a key the module's store holds is made of its part (`MockWorldsCallParts`), once for the module.
-		if let records = PublicMockFilledCallRecords.ofStoredCallPart(call: call, variant: variant, in: self) {
+		if let records = PublicMockFilledCallRecords.ofStoredCallPart(call: call, variant: variant, in: self, callerSources: sources) {
 			return .success(records)
 		} else {
-			return Result { () throws(NodeRecordRefusal) -> PublicMockFilledCallRecords in try PublicMockFilledCallRecords.of(call: call, variant: variant, in: self, mockRootHoles: nil) }
+			return Result { () throws(NodeRecordRefusal) -> PublicMockFilledCallRecords in try PublicMockFilledCallRecords.of(call: call, variant: variant, in: self, mockRootHoles: nil, callerSources: sources) }
 		}
 	}
 
@@ -655,8 +658,9 @@ struct NodeRecords: Sendable {
 		let holdsCycle = (0..<Int32(declarationCount)).contains(where: world.isOnCycle)
 		// A world with a cycle makes a record per variant, each read of its own calls; any other world, one per variant, each
 		// read of its key.
-		// Each declaration's first variant, which a filled call reads of its fills' nodes: a call reached on one route
-		// (`NodeRecordRefusal.fillCallSeveralVariants`) off every cycle (`fillCycleMember`) reaches each of them on one.
+		// Each declaration's first variant, which a filled call reads of its fills' nodes for what their types declare
+		// escaping and the parameters of a function a cycle closes on, whichever route reaches the call; a filled call on a
+		// cycle is refused (`fillCycleMember`).
 		var variantByDeclaration = [VariantID](repeating: -1, count: declarationCount)
 		for variant in 0..<Int32(world.variantCount) where variantByDeclaration[Int(world.declaration(of: variant))] < 0 {
 			variantByDeclaration[Int(world.declaration(of: variant))] = variant
@@ -2450,7 +2454,7 @@ extension NodeRecords {
 				guard let wholeWorld = world.wholeWorld else { throw NodeRecordRefusal.publicMockCallFills }
 				// A call that fills a builder declares its fills and level functions in its function (`publicMockFilledCallRecord`).
 				return try NodeRecords.fillsAPlace(declaration, in: wholeWorld)
-					? .alias(NodeRecords.publicMockFilledCallRecord(of: declaration, variant: variant, in: wholeWorld, records: filledCalls.publicMockRecords(of: declaration, in: wholeWorld), receivesBoundAgain: mockNamesReadApart.receivesBoundAgain[Int(variant)], enteredSlots: enteredSlots, typesDeclaredEscaping: escaping, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf, variantIsBuiltInSendableFunction: wholeWorld.sendableMarkOfOwnCalls(variant) ?? false))
+					? .alias(NodeRecords.publicMockFilledCallRecord(of: declaration, variant: variant, in: wholeWorld, records: filledCalls.publicMockRecords(of: declaration, variant: variant, in: wholeWorld), receivesBoundAgain: mockNamesReadApart.receivesBoundAgain[Int(variant)], enteredSlots: enteredSlots, typesDeclaredEscaping: escaping, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf, variantIsBuiltInSendableFunction: wholeWorld.sendableMarkOfOwnCalls(variant) ?? false))
 					: .built(NodeRecords.publicMockCallRecord(of: declaration, variant: variant, in: wholeWorld, receivesBoundAgain: mockNamesReadApart.receivesBoundAgain[Int(variant)], enteredSlots: enteredSlots, typesDeclaredEscaping: escaping, children: children))
 			}
 			var madeRecord = try makeRecord(children: childrenRebindingItself(with: []))

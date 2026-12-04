@@ -643,14 +643,23 @@ struct FillCallerSources {
 		GenerationWork.record(world.variantCount, by: .findingCallersOfVariants)
 		self.world = world
 		var callerByVariant = [(caller: VariantID, edge: Int)?](repeating: nil, count: world.variantCount)
+		var variantsByDeclaration = [DeclarationID: [VariantID]]()
 		for caller in 0..<Int32(world.variantCount) {
+			variantsByDeclaration[world.declaration(of: caller), default: []].append(caller)
 			let calls = world.calls(of: caller)
 			for (edge, callee) in calls.enumerated() where callerByVariant[Int(callee)] == nil {
 				callerByVariant[Int(callee)] = (caller, edge)
 			}
 		}
 		self.callerByVariant = callerByVariant
+		self.variantsByDeclaration = variantsByDeclaration
 		rootDeclarations = seamTree?.rootDeclarations ?? world.mockRootNames.outerDeclarations
+	}
+
+	/// The variants `declaration` is reached as, in variant order: one per route of a call of another module's public mock,
+	/// whose records are made per route (`FilledCallRecordsMemo.publicMockRecords(of:variant:in:)`).
+	func variants(of declaration: DeclarationID) -> [VariantID] {
+		variantsByDeclaration[declaration] ?? []
 	}
 
 	/// The source of each of `facts`' caller reads, in their order, where `call` is reached as `variant`.
@@ -766,6 +775,8 @@ struct FillCallerSources {
 	private let world: TypeFactsGraph
 	/// The variant that calls each variant, and the index of the edge it calls it on; `nil` for the root's.
 	private let callerByVariant: [(caller: VariantID, edge: Int)?]
+	/// Each declaration's variants, in variant order, found in the same pass over the variants as their callers.
+	private let variantsByDeclaration: [DeclarationID: [VariantID]]
 	/// What a mock's body is declared inside (`MockRootNames.outerDeclarations`), or a seam's root is handed
 	/// (`SeamTree.rootDeclarations`), empty for any other root: the nearest declaration of a label no scope of the world
 	/// declares.

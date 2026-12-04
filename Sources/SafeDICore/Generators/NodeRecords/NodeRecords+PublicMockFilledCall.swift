@@ -99,7 +99,7 @@ extension LevelFunctionRecordsObservation {
 	/// `variant`, as the tree records them (`PublicMockLevelFunctions.records`), made from the world alone.
 	/// - Throws: The refusal of a call whose fills' facts node records leave to the tree, or that a fill encloses.
 	static func levelFunctionRecords(of call: DeclarationID, variant: VariantID, in world: TypeFactsGraph, mockRootHoles: SeamHoles?) throws(NodeRecordRefusal) -> LevelFunctionRecords {
-		try PublicMockFilledCallRecords.of(call: call, variant: variant, in: world, mockRootHoles: mockRootHoles).levelFunctions
+		try PublicMockFilledCallRecords.of(call: call, variant: variant, in: world, mockRootHoles: mockRootHoles, callerSources: FillCallerSources(world: world)).levelFunctions
 	}
 }
 
@@ -128,8 +128,7 @@ struct PublicMockFilledCallRecords: Sendable {
 
 	/// The records of `call`, reached as `variant`.
 	/// - Throws: The refusal of a call whose fills' facts node records leave to the tree, or that a fill encloses.
-	static func of(call: DeclarationID, variant: VariantID, in world: TypeFactsGraph, mockRootHoles: SeamHoles?) throws(NodeRecordRefusal) -> PublicMockFilledCallRecords {
-		let callerSources = FillCallerSources(world: world)
+	static func of(call: DeclarationID, variant: VariantID, in world: TypeFactsGraph, mockRootHoles: SeamHoles?, callerSources: FillCallerSources) throws(NodeRecordRefusal) -> PublicMockFilledCallRecords {
 		var readsAboveRoot = false
 		var callerReadDeclarationsByLabel = [String: Property]()
 		let enclosing = try PublicMockEnclosingCalls.of(call: call, in: world, mockRootHoles: mockRootHoles)
@@ -142,19 +141,18 @@ struct PublicMockFilledCallRecords: Sendable {
 		}
 		// A value the mock binds at its root, which no declaration of its world holds, is left to the walk.
 		guard !readsAboveRoot else { throw .publicMockCallFills }
-		return joining(callPart, PublicMockCallerFillRecords.of(callPart, call: call, variant: variant, sources: callerSources, callerReadDeclarations: callerReadDeclarationsByLabel.sorted { $0.key < $1.key }.map(\.value)), isBuiltInsideSendableFunction: world.isBuiltInsideSendableFunction(call))
+		return joining(callPart, PublicMockCallerFillRecords.of(callPart, call: call, variant: variant, sources: callerSources, callerReadDeclarations: callerReadDeclarationsByLabel.sorted { $0.key < $1.key }.map(\.value)), isBuiltInsideSendableFunction: world.family(of: variant) == .sendable)
 	}
 
 	/// The records of `call`, reached as `variant`, made of the call part another world made for the module
 	/// (`MockWorldsCallParts`), or `nil` where the store holds none for the call's key: its fills re-found in `world` by the
 	/// key of the place each fills, and what they see of this world's caller made here. A call inside a fill is not one the
 	/// store's part was made for, since the part's world met the call outside any fill.
-	static func ofStoredCallPart(call: DeclarationID, variant: VariantID, in world: TypeFactsGraph) -> PublicMockFilledCallRecords? {
+	static func ofStoredCallPart(call: DeclarationID, variant: VariantID, in world: TypeFactsGraph, callerSources: FillCallerSources) -> PublicMockFilledCallRecords? {
 		let scope = world.scope(of: call)
 		guard let key = world.publicMockCallParts.key(ofCallOf: scope), case let .success(storedPart)? = world.publicMockCallParts.part(for: key), !FillInnerScopes.isInsideFill(call, in: world), let callPart = storedPart.at(call: call, in: world) else { return nil }
-		let callerSources = FillCallerSources(world: world)
 		// A stored part's fills read nothing of the caller's scope (`MockWorldsGraph.callParts`), so it reads no declaration of it.
-		return joining(callPart, PublicMockCallerFillRecords.of(callPart, call: call, variant: variant, sources: callerSources, callerReadDeclarations: []), isBuiltInsideSendableFunction: world.isBuiltInsideSendableFunction(call))
+		return joining(callPart, PublicMockCallerFillRecords.of(callPart, call: call, variant: variant, sources: callerSources, callerReadDeclarations: []), isBuiltInsideSendableFunction: world.family(of: variant) == .sendable)
 	}
 
 	/// The records of a call made of `callPart` and what its fills see of the caller's scope, `callerPart`.

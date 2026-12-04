@@ -609,17 +609,23 @@ struct FilledCallRecordsMemo {
 		}
 	}
 
-	/// The records of `call`, a call of another module's public mock in `world` that fills places, made the first time they
-	/// are asked for: the call's claim (`NodeRecords.publicMockCallClaim(of:in:filledCalls:)`) and its place
-	/// (`NodeRecords.publicMockFilledCallRecord`) both read them.
-	mutating func publicMockRecords(of call: DeclarationID, in world: some NodeRecordWholeWorldFacts) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal> {
-		if let records = publicMockRecordsByCall[call] {
+	/// The records of `call`, a call of another module's public mock in `world` that fills places, reached as `variant`, made
+	/// the first time they are asked for: the call's claim (`NodeRecords.publicMockCallClaim(of:in:filledCalls:)`), which asks
+	/// for every variant of the call, and its place (`NodeRecords.publicMockFilledCallRecord`) both read them.
+	mutating func publicMockRecords(of call: DeclarationID, variant: VariantID, in world: some NodeRecordWholeWorldFacts) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal> {
+		if let records = publicMockRecordsByVariant[variant] {
 			return records
 		} else {
-			let records = world.publicMockFilledCallRecords(of: call)
-			publicMockRecordsByCall[call] = records
+			let records = world.publicMockFilledCallRecords(of: call, variant: variant, seamTree: seamTree, callerSources: &callerSources)
+			publicMockRecordsByVariant[variant] = records
 			return records
 		}
+	}
+
+	/// The variants `declaration` is reached as, in variant order, from the sources of the world's fills' caller reads,
+	/// which find them in their one pass over the variants (`FillCallerSources`).
+	mutating func variants(of declaration: DeclarationID, in world: some NodeRecordWholeWorldFacts) -> [VariantID] {
+		world.fillCallerSources(seamTree: seamTree, callerSources: &callerSources).variants(of: declaration)
 	}
 
 	/// Whether a fill's tree builds `declaration`, beneath the fill: found for every declaration of `world` in one walk
@@ -684,5 +690,5 @@ struct FilledCallRecordsMemo {
 	private var recordsByVariant = [VariantID: Result<FilledCallRecords, NodeRecordRefusal>]()
 	/// Each variant's first caller, the first call into it in variant order, `nil` for the root (`callerByVariant(in:)`).
 	private var callerByVariant: [VariantID?]?
-	private var publicMockRecordsByCall = [DeclarationID: Result<PublicMockFilledCallRecords, NodeRecordRefusal>]()
+	private var publicMockRecordsByVariant = [VariantID: Result<PublicMockFilledCallRecords, NodeRecordRefusal>]()
 }
