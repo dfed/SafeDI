@@ -966,7 +966,7 @@ public struct FillFactsObservation: Sendable {
 				}
 			}) else { continue }
 			// A call inside a fill of a call records leave to the tree is the tree's too, as its root is.
-			let ownAndEnclosingRefusals = ([declaration] + EnclosingFilledCalls.calls(enclosing: declaration, in: world)).lazy.compactMap { FillFacts.refusal(ofCall: $0, in: world, routeCount: routeCounts[Int($0)]) }
+			let ownAndEnclosingRefusals = ([declaration] + EnclosingFilledCalls.calls(enclosing: declaration, in: world)).lazy.compactMap { FillFacts.refusal(ofCall: $0, in: world, routeCount: routeCounts[Int($0)], filledCalls: &filledCalls) }
 			if let refusal = ownAndEnclosingRefusals.first {
 				refusals.append(refusal)
 			} else if case let .failure(refusal) = filledCalls.enclosing(of: declaration, in: world) {

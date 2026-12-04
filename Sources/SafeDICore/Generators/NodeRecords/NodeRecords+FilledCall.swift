@@ -551,7 +551,7 @@ struct FilledCallRecordsMemo {
 	mutating func enclosing(of call: DeclarationID, in world: some NodeRecordWholeWorldFacts & NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount & NodeRecordRouteFacts) -> Result<EnclosingFilledCalls, NodeRecordRefusal> {
 		var enclosing = EnclosingFilledCalls()
 		for enclosingCall in EnclosingFilledCalls.calls(enclosing: call, in: world) {
-			switch records(of: enclosingCall, in: world) {
+			switch records(of: enclosingCall, variant: firstVariant(of: enclosingCall, in: world), in: world) {
 			case let .success(enclosingRecords):
 				enclosing = enclosing.enclosing(
 					fillNameByKey: enclosingRecords.fillNameByKey,
@@ -644,10 +644,27 @@ struct FilledCallRecordsMemo {
 		}
 	}
 
+
+	/// The first variant `declaration` is reached as in `world`, or the root's where none is, found for every declaration in
+	/// one pass the first time it is asked: a filled call's records are made on it.
+	private mutating func firstVariant(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount & NodeRecordRootBody) -> VariantID {
+		if let firstVariantByDeclaration {
+			return firstVariantByDeclaration[Int(declaration)] ?? world.rootVariant
+		} else {
+			var firstVariants = [VariantID?](repeating: nil, count: world.declarationCount)
+			for variant in 0..<Int32(world.variantCount) where firstVariants[Int(world.declaration(of: variant))] == nil {
+				firstVariants[Int(world.declaration(of: variant))] = variant
+			}
+			firstVariantByDeclaration = firstVariants
+			return firstVariants[Int(declaration)] ?? world.rootVariant
+		}
+	}
+
 	private var routeCountByDeclaration: [Int]?
 	/// The sources of the world's fills' caller reads, made the first time a filled call's records are (`FillCallerSources`).
 	private var callerSources: FillCallerSources?
 	private var fillCountByType: [TypeDescription: Int]?
+	private var firstVariantByDeclaration: [VariantID?]?
 	private var takenNames: Set<String>?
 	private var isBeneathFillByDeclaration: [Bool]?
 	private let seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?
