@@ -76,9 +76,6 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	/// A fill of the node's call reads what `DependencyTreeGenerator.validateFills` judges on the tree
 	/// (`FillFindingFacts.mayBeReported(_:in:)`), so the root keeps its tree for the check.
 	case fillFinding
-	/// A call inside a fill of the node's call holds a call inside one of its own fills, whose references to the enclosing
-	/// calls' fills and dispatchers node records do not gather yet (`FillReferences`).
-	case fillCallNestsCall
 	/// A seam's call inside a fill of the node's call, made where the calling tree holds holes, whose levels decide which of
 	/// the enclosing call's dispatchers it reuses.
 	case fillSeamCallReadsCallingTreesLevels
