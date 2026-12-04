@@ -836,7 +836,7 @@ struct NodeRecords: Sendable {
 			} else {
 				place
 			}
-			if bindsHolesPayloads, let path, world.isMockWorld {
+			if bindsHolesPayloads, path != nil, world.isMockWorld {
 				// A mock's body writes the payloads bound on the path before the place it makes of the record
 				// (`PlaceOnPath`), as for a variant placed once below.
 				return (boundPlace, record, escaping, loopOverridesBinding)
