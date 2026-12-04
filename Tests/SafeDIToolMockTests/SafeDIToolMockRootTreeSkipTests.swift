@@ -2135,6 +2135,56 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
+	mutating func mock_asksRecordsForRoot_whenCalledPublicMockReceivingValueOnlyIfAvailableIsBuiltInSendableFunction() async throws {
+		// `Root` builds `Screen`'s call inside the `@Sendable` function of its `SendableInstantiator`, where the internal mock
+		// takes no override of `session` and the call passes `nil`: the world reads which labels a call passes there, so no
+		// check of the tree keeps it, and `Root` is asked of its records, which do not yet lay out a node built in a
+		// `@Sendable` function of its own that is a call (`NodeRecordRefusal.sendable`), so its tree is built after all.
+		let modules = [
+			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": """
+			import SafeDI
+
+			public final class Session {
+			    public init() {}
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(session: Session?) {
+			        self.session = session
+			    }
+
+			    @Received(onlyIfAvailable: true) let session: Session?
+			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": """
+			import Feed
+			import SafeDI
+
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(screenBuilder: SendableInstantiator<Screen>) {
+			        self.screenBuilder = screenBuilder
+			    }
+
+			    @Instantiated let screenBuilder: SendableInstantiator<Screen>
+			}
+			"""], dependencies: ["Feed"]),
+		]
+		func generate(leavesTreesUnbuilt: Bool) async throws -> ([String: String], [MockRootTreeSkipReport]) {
+			try await observingSkipReports(leavesTreesUnbuilt: leavesTreesUnbuilt) { filesToDelete in
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete).modules["App"]?.generatedFiles ?? [:]
+			}
+		}
+		let (generatedFiles, reports) = try await generate(leavesTreesUnbuilt: true)
+		#expect(reports == [
+			MockRootTreeSkipReport(root: "Screen", outcome: MockRootTreeSkipReport.builtAfterRecordsRefused),
+			MockRootTreeSkipReport(root: "Root", outcome: MockRootTreeSkipReport.builtAfterRecordsRefused),
+		])
+		#expect(try await generatedFiles == generate(leavesTreesUnbuilt: false).0)
+	}
+
+	@Test
 	mutating func mock_leavesRootUnbuilt_whenWorldReachesAnotherModulesPublicMockItBuildsInline() async throws {
 		let modules = [
 			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Badge.swift": """
