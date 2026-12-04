@@ -1469,11 +1469,13 @@ struct SafeDIToolPublicMockStaticCallTests: ~Copyable {
 		    ) -> Inner {
 		        let logger = if let logger { logger } else if let safeDIBuilder = safeDIOverrides.logger { safeDIBuilder() } else { Logger() }
 		        let __safeDI_apiBuilder_detailBuilder = __safeDI_apiBuilder.detailBuilder(SafeDIMockScope_Api.detailBuilder_Values(tag: tag, logger: logger))
-		        func __safeDI_detailBuilder() -> Detail {
+		        func __safeDI_detailBuilder(safeDIOverrides: ((Logger, Tag?, any Api) -> Detail)?) -> Detail {
 		            let api: any Api = __safeDI_apiBuilder_detailBuilder.api(SafeDIMockScope_Api.Detail_Scope.api_Values())
-		            return if let safeDIBuilder = safeDIOverrides.detailBuilder { safeDIBuilder(logger, tag, api) } else { Detail(logger: logger, tag: tag, api: api) }
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(logger, tag, api) } else { Detail(logger: logger, tag: tag, api: api) }
 		        }
-		        let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+		        let detailBuilder = Instantiator<Detail> {
+		            __safeDI_detailBuilder(safeDIOverrides: safeDIOverrides.detailBuilder)
+		        }
 		        return Inner(detailBuilder: detailBuilder)
 		    }
 		}
