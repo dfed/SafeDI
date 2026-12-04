@@ -443,7 +443,12 @@ extension TypeKeyLayout {
 			guard case let .alias(memberRecord) = bodies[member].statements[index], let memberCall = memberRecord.call else { return nil }
 			return memberCall.record.arguments[position].source
 		}) else { return nil }
-		var statements = call.statementsBeforeLeadingStatement
+		// A root function the statements hold that the root declares at its top, such as a fill's shared body two calls call,
+		// is left out where the call is spelled, as the walk leaves it out (`MockLowering.Walk.declareFillBodies`).
+		var statements = call.statementsBeforeLeadingStatement.map { statement in
+			let declaredHere = rootFunctionNames.isEmpty ? [] : rootFunctionNames.intersection(RootFunctionHoisting.outermostNames(in: [statement]))
+			return declaredHere.isEmpty ? statement : GeneratedCode.omittingRootFunctions(statement, named: declaredHere)
+		}
 		if let leadingStatement = record.leadingStatement {
 			statements.append(.text("\(ScopeGenerator.standardIndent)\(leadingStatement.spelled)"))
 		}

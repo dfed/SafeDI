@@ -1252,12 +1252,12 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
-	mutating func mock_buildsTreesAfterAll_whenTwoCallsOfEachRootFillBuildersOfOneType() async throws {
+	mutating func mock_leavesTreesUnbuilt_whenTwoCallsOfEachRootFillBuildersOfOneType() async throws {
 		// `Screen`'s and `Panel`'s builders of `Service` are one family of `mock()`'s builders, which the world names, and
-		// both calls' parts are made in the first root's world; the records then refuse two fills that build one type, whose
-		// body the walk declares once.
+		// both calls' parts are made in the first root's world; the records make the two fills that build one type, as the walk
+		// writes them, so no root builds its tree.
 		try await expectFilledCallReports(
-			["Root0": MockRootTreeSkipReport.builtAfterRecordsRefused, "Root1": MockRootTreeSkipReport.builtAfterRecordsRefused],
+			["Root0": MockRootTreeSkipReport.leftUnbuilt, "Root1": MockRootTreeSkipReport.leftUnbuilt],
 			sharesMockWorlds: true,
 			whenFeedDeclares: """
 			public protocol Service {}

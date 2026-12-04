@@ -143,23 +143,35 @@ extension NodeRecords {
 		      world.kind(of: declaration) == .constant || world.kind(of: declaration) == .instantiator,
 		      !world.isErased(declaration),
 		      case let .success(records) = filledCalls.publicMockRecords(of: declaration, in: world),
-		      records.fills.allSatisfy({ fill in fill.facts.labelsReceived.isSubset(of: fill.outerDeclarations.map(\.label)) })
+		      records.fills.allSatisfy({ fill in fill.facts.labelsReceived.isSubset(of: fill.outerDeclarations.map(\.label)) }),
+		      !fillsBuildOneTypeTwice(declaration, in: world)
 		else { return .publicMockCallFills }
-		for fill in records.fills where !buildsTreeRecordsMake(fill.facts.declaration, in: world, filledCalls: &filledCalls) {
+		for fill in records.fills where !buildsTreeRecordsMake(fill.facts.declaration, in: world) {
 			return .publicMockCallFills
 		}
 		return nil
 	}
 
+	/// Whether two fills `call` passes build one type: one case of the called mock with a place on each of several routes,
+	/// whose fills read the caller's scope where the routes hold different labels
+	/// (`ScopeGeneratorUnderConstruction.callerReads(of:child:labelsHandedToReenteredFunctions:log:)`), which the call's
+	/// record does not read (`publicMockFilledCallRecord`). Such a call is left to the walk. Fills of one type that two calls
+	/// pass are the records' to make: each call's fill calls the body they share, which the root declares once where two or
+	/// more fills call it (`FilledCallRecords.Fill.sharedBodyFunctionCode`, `MockLowering.Walk.declareFillBodies`).
+	private static func fillsBuildOneTypeTwice(_ call: DeclarationID, in world: some NodeRecordVariantFacts) -> Bool {
+		var types = Set<TypeDescription>()
+		for fill in world.edges(from: call) where world.construction(of: fill) == .fill {
+			guard types.insert(world.scope(of: fill).instantiable.concreteInstantiable).inserted else { return true }
+		}
+		return false
+	}
+
 	/// Whether the records make the tree of `fill`, a fill of a call of another module's public mock: every node beneath it
 	/// is built with the initializer or hand-written mock of a type that declares no public mock, of any wrapper and
 	/// erased or not, and built by no body outside the fill's tree, so the records make each as the walk builds it, reading
-	/// no override (`insideFillClaim(of:in:filledCalls:)`); and no other fill of the world builds its type, whose body the
-	/// walk would declare once for both (`MockLowering.Walk.declareFillBodies`), even where it builds nothing else, as where
-	/// a mock root reaches one call at two places. A place of a public mock built inline in the tree is bound from a builder
-	/// `mock()` takes, which no record reads yet. Every other fill is left to the walk.
-	private static func buildsTreeRecordsMake(_ fill: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts & NodeRecordWorldCounts, filledCalls: inout FilledCallRecordsMemo) -> Bool {
-		guard filledCalls.isOnlyFillOfItsType(fill, in: world) else { return false }
+	/// no override (`insideFillClaim(of:in:filledCalls:)`). A place of a public mock built inline in the tree is bound from a
+	/// builder `mock()` takes, which no record reads yet. Every other fill is left to the walk.
+	private static func buildsTreeRecordsMake(_ fill: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts & NodeRecordWorldCounts) -> Bool {
 		guard !world.edges(from: fill).isEmpty else { return true }
 		var tree: Set<DeclarationID> = [fill]
 		var pending = Array(world.edges(from: fill))

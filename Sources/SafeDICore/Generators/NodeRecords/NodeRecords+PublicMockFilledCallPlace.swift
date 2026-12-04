@@ -28,6 +28,10 @@ extension NodeRecords {
 	/// takes declared around it, as a seam call's fill is (`filledSeamCallRecord`).
 	/// - Parameters:
 	///   - records: The records of the call's fills, which its claim read too (`FilledCallRecordsMemo`).
+	///   - fillsSharingTheirType: The keys of the call's fills whose type another fill of the world builds. Such a fill whose
+	///     text is a function of what it is handed alone calls a shared body (`FilledCallRecords.Fill.sharedBodyFunctionCode`),
+	///     which the root declares once where two or more fills call it, as the walk does
+	///     (`MockLowering.Walk.declareFillBodies`); every other fill is written whole, as the walk writes a body one fill calls.
 	///   - childPlaces: The declaration and place of each of the node's children, in the order its body builds them.
 	///   - typesDeclaredEscapingOf: The types a node's tree declares `@escaping`.
 	/// - Throws: `NodeRecordRefusal.publicMockCallFills` where the records do not make the call, and
@@ -37,6 +41,7 @@ extension NodeRecords {
 		variant: VariantID,
 		in world: some NodeRecordSources & NodeRecordCallSources & NodeRecordVariantCount,
 		records: Result<PublicMockFilledCallRecords, NodeRecordRefusal>,
+		fillsSharingTheirType: Set<String>,
 		receivesBoundAgain: [MockReceiveBoundAgain],
 		enteredSlots: MockEnteredSlots?,
 		typesDeclaredEscaping: Set<TypeDescription>,
@@ -73,8 +78,11 @@ extension NodeRecords {
 		var functionNames = [ScopeGenerator.functionName(toBuildPropertyNamed: inputs.property.label)]
 		functionNames.append(contentsOf: records.levelFunctions.functionNames)
 		functionNames.append(contentsOf: records.fills.map(\.functionName))
+		// The fills that call a body they may share with another fill of the world: their text depends on the world, so such a
+		// call is spelled by each root and read from no store.
+		let sharedBodyFillKeys = records.sharedBodyFillKeys.intersection(fillsSharingTheirType)
 		// The key of a call whose part the module's roots share, whose fills' functions one root spells for every root.
-		let sharedCall = world.publicMockCallParts.key(ofCallOf: scope).flatMap { world.publicMockCallParts.isShared($0) ? $0 : nil }
+		let sharedCall = sharedBodyFillKeys.isEmpty ? world.publicMockCallParts.key(ofCallOf: scope).flatMap { world.publicMockCallParts.isShared($0) ? $0 : nil } : nil
 		// The record of the call's place, read whole where the first root of the call's key made it with equal inputs: this
 		// root then makes no record of the call, and builds neither the set of names nor the keys of the call's statements.
 		let placeKey = sharedCall.flatMap { sharedCall in
@@ -106,7 +114,7 @@ extension NodeRecords {
 			if let observer = ClosedCallStatementsObservation.observer {
 				let namesInScope = Set(functionNames)
 				let spelledCall = SpelledCallKey(call: placeKey.sharedCall, namesInScope: namesInScope)
-				try observer.function(ClosedCallStatementsObservation.Reading(stored: stored.call?.statementsBeforeLeadingStatement ?? [], spelledByReader: statementsBeforeGuard(of: records, spelledCall: spelledCall, namesInScope: namesInScope, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf, in: world)))
+				try observer.function(ClosedCallStatementsObservation.Reading(stored: stored.call?.statementsBeforeLeadingStatement ?? [], spelledByReader: statementsBeforeGuard(of: records, sharedBodyFillKeys: sharedBodyFillKeys, spelledCall: spelledCall, namesInScope: namesInScope, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf, in: world)))
 			}
 			return stored.withPlanNodeOfItsOwn
 		} else {
@@ -135,11 +143,11 @@ extension NodeRecords {
 		let statements: [GeneratedCode]
 		if let closedCall, let stored = world.publicMockCallParts.closedStatements(of: closedCall) {
 			if let observer = ClosedCallStatementsObservation.observer {
-				try observer.function(ClosedCallStatementsObservation.Reading(stored: stored, spelledByReader: statementsBeforeGuard(of: records, spelledCall: spelledCall, namesInScope: namesInScope, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf, in: world)))
+				try observer.function(ClosedCallStatementsObservation.Reading(stored: stored, spelledByReader: statementsBeforeGuard(of: records, sharedBodyFillKeys: sharedBodyFillKeys, spelledCall: spelledCall, namesInScope: namesInScope, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf, in: world)))
 			}
 			statements = stored
 		} else {
-			statements = try statementsBeforeGuard(of: records, spelledCall: spelledCall, namesInScope: namesInScope, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf, in: world)
+			statements = try statementsBeforeGuard(of: records, sharedBodyFillKeys: sharedBodyFillKeys, spelledCall: spelledCall, namesInScope: namesInScope, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf, in: world)
 			if let closedCall {
 				SpelledFillRecording.continuation?.yield(.closedCall(closedCall, statements: statements))
 			}
@@ -150,7 +158,7 @@ extension NodeRecords {
 		// read nothing of the caller's scope here: a fill reads it only where routes to its case nested by type hold different
 		// labels (`ScopeGeneratorUnderConstruction.callerReads(of:child:labelsHandedToReenteredFunctions:log:)`), so the case
 		// has a place on each route, each a fill of one type, and the records leave a call with two fills of a type to the walk
-		// (`FilledCallRecordsMemo.isOnlyFillOfItsType(_:in:)`).
+		// (`NodeRecords.fillsBuildOneTypeTwice(_:in:)`).
 		let reads = record.arguments.filter { argument in
 			guard case .spelledArgument = argument.source else { return true }
 			return false
@@ -166,9 +174,11 @@ extension NodeRecords {
 
 	/// The statements a call spelled in place declares before its guard: each fill that declares a function, in the order
 	/// the call's body builds the fills' nodes, then the call's level functions, each member that holds a fill's body
-	/// holding it. A fill's function is read from the module's store where the call's part is shared (`sharedFunctionCode`).
+	/// holding it. A fill's function is read from the module's store where the call's part is shared (`sharedFunctionCode`),
+	/// and a fill among `sharedBodyFillKeys` calls the body it may share with another fill of the world.
 	private static func statementsBeforeGuard(
 		of records: PublicMockFilledCallRecords,
+		sharedBodyFillKeys: Set<String>,
 		spelledCall: SpelledCallKey?,
 		namesInScope: Set<String>,
 		childPlaces: [(declaration: DeclarationID, place: GeneratedCode)],
@@ -192,6 +202,9 @@ extension NodeRecords {
 				   let inlinedFill = try ScopeGenerator.FillDispatcher.InlinedFill(hole: fill.facts.hole, carrierUse: fill.facts.carrierUse, builtProperty: world.property(of: fill.facts.declaration), code: fill.functionLines(place: child.place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope).map { indent + $0 }.joined(separator: "\n"), leadingMemberWhitespace: indent)
 				{
 					inlinedFillBodies[fill.facts.key] = inlinedFill.body
+				} else if sharedBodyFillKeys.contains(fill.facts.key) {
+					GenerationWork.record(1, by: .spellingFillFunction)
+					try statements.append(.indented(fill.sharedBodyFunctionCode(place: child.place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope), by: indent))
 				} else {
 					try statements.append(.indented(sharedFunctionCode(of: fill, place: child.place, spelledCall: spelledCall, storedFills: storedFills, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope, in: world), by: indent))
 				}
