@@ -679,6 +679,18 @@ struct FrozenScopeMap {
 		return frozenScopeMap
 	}
 
+	/// The record of each of `scopes`, a signature pass's seam roots, which are in no map, frozen together against the table
+	/// once for the pass, in the order given, and the table their children are found in: this one, with a record appended for
+	/// each root and each scope a root refers to that the map did not hold. What the roots' records respell is interned with
+	/// them, as `freezing(rootScope:)` interns a root's.
+	func freezing(seamRoots scopes: [Scope]) -> (table: ScopeTable, records: [ScopeRecord]) {
+		var frozenScopeMap = self
+		let ids = scopes.map { frozenScopeMap.id(of: $0) }
+		internerSpace.interning(countingMissesIn: .internedAtFreeze) { frozenScopeMap.freezePendingScopes() }
+		frozenScopeMap.publishInterner()
+		return (frozenScopeMap.table, ids.map { frozenScopeMap.table[$0] })
+	}
+
 	/// The record of `scope` – a mock root's or a seam's root, which is in no map, or a root the map holds – frozen against
 	/// the table, and the table its children are found in: this one, with a record appended for each scope it refers to
 	/// that the map did not hold.
@@ -983,25 +995,23 @@ final class FrozenModuleDeclarations: Sendable {
 		}
 		for record in records {
 			slotOffsets.append(Int32(localIDBySlot.count))
-			// As `TypeFactsDeclaration.edges` lists them: a property listed again makes no declaration.
+			// As `TypeFactsDeclaration.edges` lists them: a property listed again makes no declaration, and its slot keeps -1.
+			let recordStart = localIDBySlot.count
+			localIDBySlot.append(contentsOf: repeatElement(-1, count: record.propertiesToGenerate.count))
 			var listedProperties = Set<Property>()
-			for propertyToGenerate in record.propertiesToGenerate {
-				if !listedProperties.insert(propertyToGenerate.property).inserted {
-					localIDBySlot.append(-1)
-				} else {
-					switch propertyToGenerate {
-					case let .instantiated(_, childID, erasedToConcreteExistential, propertyID):
-						let child = Child(record: childID.index, property: propertyID.raw, erasedToConcreteExistential: erasedToConcreteExistential, isFill: false)
-						if let id = localIDByChild[child] {
-							localIDBySlot.append(id)
-						} else {
-							let id = newID()
-							localIDByChild[child] = id
-							localIDBySlot.append(id)
-						}
-					case .hole, .aliased:
-						localIDBySlot.append(newID())
+			for (index, propertyToGenerate) in record.propertiesToGenerate.enumerated() where listedProperties.insert(propertyToGenerate.property).inserted {
+				switch propertyToGenerate {
+				case let .instantiated(_, childID, erasedToConcreteExistential, propertyID):
+					let child = Child(record: childID.index, property: propertyID.raw, erasedToConcreteExistential: erasedToConcreteExistential, isFill: false)
+					if let id = localIDByChild[child] {
+						localIDBySlot[recordStart + index] = id
+					} else {
+						let id = newID()
+						localIDByChild[child] = id
+						localIDBySlot[recordStart + index] = id
 					}
+				case .hole, .aliased:
+					localIDBySlot[recordStart + index] = newID()
 				}
 			}
 			for holeArgument in record.holeArguments {

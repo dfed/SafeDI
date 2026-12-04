@@ -308,8 +308,9 @@ struct FillFacts: Sendable {
 			// function in the fill's tree captures, as the tree does (`Scope.fillUnderConstruction`'s `isBoundByValue`). A
 			// `LazilyInstantiated` memo read inside a `@Sendable` function the tree binds by value instead
 			// (`ScopeGenerator.fillDeferredLabelsReadInsideSendableFunction`), which the world does not hold. So the call's
-			// fills keep their tree where a `@Sendable` builder builds a place, or where a fill's tree opens a `@Sendable` function
-			// while some memo of the call is a `LazilyInstantiated`.
+			// fills keep their tree where a `@Sendable` builder builds a place whose fill is handed a memo, or where a fill a
+			// plain builder builds opens a `@Sendable` function while some memo of the call is a `LazilyInstantiated`. A place
+			// the `@Sendable` builder builds whose fill is handed none binds nothing of a memo: its case carries no values.
 			let everyMemoIsSendable = memoDeferrals.allSatisfy { $0 == .deferred(isSendable: true) }
 			// A fill's tree that reads the caller's `SendableLazilyInstantiated` of a label it takes a `@Sendable` memo of reads
 			// that memo as the wrapper, as the tree's pass before finds (`ScopeGenerator.fillSendableWrapperReads`), so its
@@ -319,12 +320,14 @@ struct FillFacts: Sendable {
 			var sendableWrapperReads = [String: [String: Property]]()
 			// Walked only for a call that hands a memo, each fill's tree once.
 			for place in fillPlaces {
-				guard place.hole.enumPlace?.isBuiltBySendableBuilder != true else { return .refused(.fillHandedSendableMemo) }
 				let key = ScopeGenerator.fillKey(of: place.hole)
-				let sendableMemoLabels = Set((worldMemosByKey[key] ?? [:]).filter { $0.value.deferral == .deferred(isSendable: true) }.keys)
+				let handedMemos = worldMemosByKey[key] ?? [:]
+				let isBuiltBySendableBuilder = place.hole.enumPlace?.isBuiltBySendableBuilder == true
+				guard !isBuiltBySendableBuilder || handedMemos.isEmpty else { return .refused(.fillHandedSendableMemo) }
+				let sendableMemoLabels = Set(handedMemos.filter { $0.value.deferral == .deferred(isSendable: true) }.keys)
 				let sendableFunction = Self.sendableFunction(beneath: place.node, readingSendableWrapperOf: labelsHandedAsMemo, in: world)
 				let readsTakenMemo = { (read: Property) in sendableMemoLabels.contains(read.label) && sendableFunction.valueReadLabels.contains(read.label) && read.propertyType == .sendableLazilyInstantiated && !read.typeDescription.isOptional }
-				guard sendableFunction.sendableWrapperReads.allSatisfy(readsTakenMemo), !sendableFunction.opens || everyMemoIsSendable else {
+				guard sendableFunction.sendableWrapperReads.allSatisfy(readsTakenMemo), isBuiltBySendableBuilder || !sendableFunction.opens || everyMemoIsSendable else {
 					return .refused(.fillHandedSendableMemo)
 				}
 				let instancePropertyByLabel = ScopeGenerator.FillDispatcher.sendableWrapperReads(ofLabelsHandedAsMemo: sendableMemoLabels, labelsReadOnlyAsPlaceField: labelsReadOnlyAsPlaceField[key] ?? [], among: sendableFunction.sendableWrapperReads)
