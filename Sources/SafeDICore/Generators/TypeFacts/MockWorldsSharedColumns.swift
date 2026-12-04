@@ -168,8 +168,10 @@ struct MockWorldJoin: Sendable {
 	/// Whether the world's calls that fill builders need no tree, answered as its world built whole answers it
 	/// (`TypeFactsGraph.filledCallsNeedNoTree(answeredByCall:callerModule:compilesGeneratedMocks:)`) with no world built:
 	/// `nil` where `answeredByCall` lacks a call of the world's that passes fills, whose fills only the world built whole
-	/// judges. A call inside a fill is asked as any other: the answer for the call that passes its fill covers it, so one
-	/// answered apart agrees, and one the module did not answer leaves the world built whole to skip it.
+	/// judges, and where a declaration is on a cycle, whose labels only the world built whole judges
+	/// (`TypeFactsGraph.mayHoldUnpassableCycleLabel`). A call inside a fill is asked as any other: the answer for the call
+	/// that passes its fill covers it, so one answered apart agrees, and one the module did not answer leaves the world built
+	/// whole to skip it.
 	///
 	/// A cycle, a fill, a call of another module's public mock and every declaration that reaches one are the world's own
 	/// (`MockWorldsTable`), so the top graph holds each call with every route to it, and each cycle; a frontier's entry
@@ -177,18 +179,23 @@ struct MockWorldJoin: Sendable {
 	/// frontier's subtree nor a fill's tree.
 	func filledCallsNeedNoTree(answeredByCall: [PublicMockCallKey: Bool], callParts: MockWorldsCallParts) -> Bool? {
 		var callsPassingFills = [DeclarationID]()
+		var holdsCycle = false
 		for declaration in 0..<Int32(topGraph.declarationCount) {
 			let sharedNode = sharedNodeByTopNode[Int(declaration)]
 			if sharedNode >= 0 {
 				guard !columns.holdsSendableWrapper[Int(sharedNode)] else { return false }
 			} else {
-				guard !topGraph.isOnCycle(declaration), !MockWorldsSharedColumns.holdsSendableWrapper(declaration, in: topGraph) else { return false }
+				guard !MockWorldsSharedColumns.holdsSendableWrapper(declaration, in: topGraph) else { return false }
+				if topGraph.isOnCycle(declaration) {
+					holdsCycle = true
+				}
 				if topGraph.edges(from: declaration).contains(where: { topGraph.construction(of: $0) == .fill }) {
 					callsPassingFills.append(declaration)
 				}
 			}
 		}
 		GenerationWork.record(topGraph.declarationCount, by: .answeringFilledCalls)
+		guard !holdsCycle else { return nil }
 		let routeCounts = FillFacts.routeCounts(in: topGraph)
 		for call in callsPassingFills {
 			guard routeCounts[Int(call)] <= 1 else { return false }

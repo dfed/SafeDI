@@ -1453,9 +1453,10 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	@Test
 	mutating func mock_keepsTrees_whenFillOfSharedCallBuildsCalledMockAgain() async throws {
 		// The fill of `Screen`'s builder builds `Screen` again through an `Instantiator`, so the call is on a cycle of each
-		// root's world, whose labels only the tree's check reads: every root keeps its tree.
+		// root's world. The world answers that cycle's labels, but not the names of what the fill builds again: every root
+		// keeps its tree for its names.
 		try await expectFilledCallReports(
-			["Root0": "treeCheck", "Root1": "treeCheck"],
+			["Root0": "treeNames", "Root1": "treeNames"],
 			sharesMockWorlds: true,
 			whenFeedDeclares: """
 			public protocol Service {}
@@ -1821,9 +1822,11 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test(arguments: [false, true])
-	mutating func mock_keepsTree_whenRootWithFilledCallHoldsCycle(isCallShared: Bool) async throws {
-		// A cycle's function may take a label a fill receives, which only the tree's cycle label check reads.
-		try await expectFilledCallReport(ofRoot: "treeCheck", isCallShared: isCallShared, whenAppDeclares: """
+	mutating func mock_leavesTreeUnbuilt_whenRootWithFilledCallHoldsCycleWhoseFunctionReceivesNoLabelItsCycleDeclares(isCallShared: Bool) async throws {
+		// `Host` builds itself again, and no type between declares a label `Host`'s function receives, so the world holds no
+		// label the function could not pass (`TypeFactsGraph.mayHoldUnpassableCycleLabel`), and the tree's cycle label check
+		// finds nothing. Where the call is shared, the joined answer leaves the cycle to the world built whole.
+		try await expectFilledCallReport(ofRoot: MockRootTreeSkipReport.leftUnbuilt, isCallShared: isCallShared, whenAppDeclares: """
 		@Instantiable(generateMock: true)
 		public final class Root: Instantiable {
 		    public init(screen: Screen, hostBuilder: Instantiator<Host>) {
@@ -1849,6 +1852,114 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		    public init() {}
 		}
 		""")
+	}
+
+	@Test(arguments: [false, true])
+	mutating func mock_keepsTreeToReportUnpassableCycleLabel_whenFillOnCycleReceivesFormItsFunctionCannotPass(isCallShared: Bool) async throws {
+		// `B` builds `A` again beneath its own `tag: LazilyInstantiated<Tag>`, so `A`'s function takes `tag`. `Reader` requires
+		// `tag: Tag`, and the fill `DefaultService`, inside `A`'s function, receives `tag: LazilyInstantiated<Tag>?` only if
+		// available, which `B`'s declaration provides and a parameter `tag: Tag` cannot carry. No scope outside the fill
+		// receives `tag` in two forms, so only the world, which reads the fill's subtree, keeps the tree whose check reports it.
+		let modules = Self.filledCallModules(isCallShared: isCallShared, appDeclarations: """
+		@Instantiable(generateMock: true)
+		public final class Root: Instantiable {
+		    public init(tag: LazilyInstantiated<Tag>, aBuilder: Instantiator<A>) {
+		        self.tag = tag
+		        self.aBuilder = aBuilder
+		    }
+
+		    @Instantiated let tag: LazilyInstantiated<Tag>
+		    @Instantiated let aBuilder: Instantiator<A>
+		}
+
+		@Instantiable
+		public final class A: Instantiable {
+		    public init(reader: Reader, screen: Screen, bBuilder: Instantiator<B>) {
+		        self.reader = reader
+		        self.screen = screen
+		        self.bBuilder = bBuilder
+		    }
+
+		    @Instantiated let reader: Reader
+		    @Instantiated let screen: Screen
+		    @Instantiated let bBuilder: Instantiator<B>
+		}
+
+		@Instantiable
+		public final class B: Instantiable {
+		    public init(tag: LazilyInstantiated<Tag>, aBuilder: Instantiator<A>) {
+		        self.tag = tag
+		        self.aBuilder = aBuilder
+		    }
+
+		    @Instantiated let tag: LazilyInstantiated<Tag>
+		    @Instantiated let aBuilder: Instantiator<A>
+		}
+
+		@Instantiable
+		public final class Reader: Instantiable {
+		    public init(tag: Tag) {
+		        self.tag = tag
+		    }
+
+		    @Received let tag: Tag
+		}
+
+		@Instantiable
+		public final class Tag: Instantiable {
+		    public init() {}
+		}
+
+		@Instantiable(fulfillingAdditionalTypes: [Service.self])
+		public final class DefaultService: Service, Instantiable {
+		    public init(tag: LazilyInstantiated<Tag>?) {
+		        self.tag = tag
+		    }
+
+		    @Received(onlyIfAvailable: true) let tag: LazilyInstantiated<Tag>?
+		}
+		""")
+		func generate(leavesTreesUnbuilt: Bool) async -> (error: String?, expectedError: String?, outcome: String?) {
+			let (stream, continuation) = AsyncStream.makeStream(of: MockRootTreeSkipReport.self)
+			var error: String?
+			var expectedError: String?
+			var filesMade = [URL]()
+			do {
+				_ = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+					try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+						try await NodeRecordsObservation.$sharesMockWorlds.withValue(isCallShared) {
+							try await MockRootTreeSkipObservation.$leavesTreesUnbuilt.withValue(leavesTreesUnbuilt) {
+								try await MockRootTreeSkipObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+									try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
+								}
+							}
+						}
+					}
+				}
+			} catch let thrown as SafeDIToolMultiModuleTestError {
+				error = "\(thrown.underlyingError)"
+				let root = thrown.fixtures["App"]?["Root.swift"] ?? ""
+				expectedError = """
+				\(root):45:5: error: @Received property `tag: Tag` is received in chain: A -> Reader. A dependency cycle builds `A` again beneath `B`, which declares `tag: LazilyInstantiated<Tag>` with the same label, and SafeDI hands each `A` one value of `tag`. `A` and the types it builds receive `tag` as `tag: LazilyInstantiated<Tag>?` and `tag: Tag`, which one value cannot carry together. Receive `tag: LazilyInstantiated<Tag>?` and `tag: Tag` under different labels to fix.
+				\(root):35:5: note: `tag: LazilyInstantiated<Tag>` is declared here
+				"""
+			} catch let thrown {
+				error = "\(thrown)"
+			}
+			filesToDelete += filesMade
+			continuation.finish()
+			var outcome: String?
+			for await report in stream where report.root == "Root" {
+				outcome = report.outcome
+			}
+			return (error, expectedError, outcome)
+		}
+		let withRootsUnbuilt = await generate(leavesTreesUnbuilt: true)
+		let withTrees = await generate(leavesTreesUnbuilt: false)
+		#expect(withRootsUnbuilt.outcome == "treeCheck")
+		#expect(withRootsUnbuilt.error != nil)
+		#expect(withRootsUnbuilt.error == withRootsUnbuilt.expectedError)
+		#expect(withTrees.error == withTrees.expectedError)
 	}
 
 	@Test(arguments: [false, true])
@@ -1946,6 +2057,24 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	/// Where `isCallShared`, the module also declares the mock root `Twin`, which makes the same call, and shares its mock
 	/// worlds: the module then answers for the call's fills once, and `Root` is decided from its world's top graph.
 	private mutating func expectFilledCallReport(ofRoot outcome: String, isCallShared: Bool = false, whenAppDeclares appDeclarations: String) async throws {
+		let modules = Self.filledCallModules(isCallShared: isCallShared, appDeclarations: appDeclarations)
+		func generate(leavesTreesUnbuilt: Bool) async throws -> ([String: String], [MockRootTreeSkipReport]) {
+			try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+				try await observingSkipReports(leavesTreesUnbuilt: leavesTreesUnbuilt, sharesMockWorlds: isCallShared) { filesToDelete in
+					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete).modules["App"]?.generatedFiles ?? [:]
+				}
+			}
+		}
+		let (mockFiles, reports) = try await generate(leavesTreesUnbuilt: true)
+		#expect(reports.filter { $0.root == "Root" } == [MockRootTreeSkipReport(root: "Root", outcome: outcome)])
+		let (mockFilesWithTrees, _) = try await generate(leavesTreesUnbuilt: false)
+		#expect(mockFiles == mockFilesWithTrees)
+	}
+
+	/// The modules of `expectFilledCallReport(ofRoot:isCallShared:whenAppDeclares:)`: `Feed` declares `Screen`'s public mock,
+	/// whose builder of `Service` a type `App` declares in `appDeclarations` fills. Where `isCallShared`, `App` also declares
+	/// the mock root `Twin`, which makes the same call.
+	private static func filledCallModules(isCallShared: Bool, appDeclarations: String) -> [ModuleFixture] {
 		let twin = isCallShared ? """
 
 
@@ -1958,7 +2087,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		    @Instantiated let screen: Screen
 		}
 		""" : ""
-		let modules = [
+		return [
 			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": """
 			import SafeDI
 
@@ -1975,17 +2104,6 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			"""]),
 			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": "import Feed\nimport SafeDI\n\n" + appDeclarations + twin], dependencies: ["Feed"]),
 		]
-		func generate(leavesTreesUnbuilt: Bool) async throws -> ([String: String], [MockRootTreeSkipReport]) {
-			try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-				try await observingSkipReports(leavesTreesUnbuilt: leavesTreesUnbuilt, sharesMockWorlds: isCallShared) { filesToDelete in
-					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete).modules["App"]?.generatedFiles ?? [:]
-				}
-			}
-		}
-		let (mockFiles, reports) = try await generate(leavesTreesUnbuilt: true)
-		#expect(reports.filter { $0.root == "Root" } == [MockRootTreeSkipReport(root: "Root", outcome: outcome)])
-		let (mockFilesWithTrees, _) = try await generate(leavesTreesUnbuilt: false)
-		#expect(mockFiles == mockFilesWithTrees)
 	}
 
 	@Test

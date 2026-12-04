@@ -106,11 +106,9 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 				cycleLabel: Finding(foldClears: false, world: false, tree: false),
 			))
 		case .laidOut:
-			#expect(answers == Answers(
-				questionsAskedOfWorld: 3,
-				sendableCapture: Finding(foldClears: false, world: false, tree: false),
-				cycleLabel: Finding(foldClears: false, world: false, tree: false),
-			))
+			// Laid out, the root's world answers that no label is unpassable, so the root leaves its tree unbuilt and no tree
+			// answers beside the world.
+			#expect(answers == nil)
 		}
 	}
 
