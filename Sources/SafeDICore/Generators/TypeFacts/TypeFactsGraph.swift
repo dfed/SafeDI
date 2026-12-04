@@ -1611,19 +1611,11 @@ struct TypeFactsGraph: Sendable {
 			rootDeclarations: [(property: Property, id: Int32)],
 			hasRoot: Bool,
 		) {
-			self.graph = graph
-			self.reads = reads
-			self.readTable = readTable
 			var ids = inputs.ids
-			self.nodeProperties = nodeProperties
-			propertyLabels = inputs.propertyLabels
-			self.bindings = bindings
-			self.bindingOffsets = bindingOffsets
-			bindingsBefore = inputs.bindingsBefore
-			forms = inputs.forms
-			onlyIfAvailableReceivesByLabel = inputs.onlyIfAvailableReceivesByLabel
-			self.propertyFacts = propertyFacts
-			self.madeAgain = madeAgain
+			let propertyLabels = inputs.propertyLabels
+			let bindingsBefore = inputs.bindingsBefore
+			let forms = inputs.forms
+			let onlyIfAvailableReceivesByLabel = inputs.onlyIfAvailableReceivesByLabel
 			var sourceByEdge = [Int32]()
 			// Each node's declarations by label, as its scope spells them, with the forms each provides: the world's property
 			// IDs compare two spellings of one type alike, and a body is typed as its parent spells it.
@@ -1661,13 +1653,10 @@ struct TypeFactsGraph: Sendable {
 				}
 				declarationsByLabelByNode.append(declarationsByLabelByDistinctScope[distinctScopeOfNode[index]])
 			}
-			self.sourceByEdge = sourceByEdge
-			self.declarationsByLabelByNode = declarationsByLabelByNode
 			var edgeTargets = [Int32]()
 			for index in graph.nodes.indices {
 				edgeTargets.append(contentsOf: graph.edges(from: index))
 			}
-			self.edgeTargets = edgeTargets
 			// Fills of one call share a run of fields, each a prefix of it (`PublicMockCall.FilledPlaceFieldRuns`), whose first
 			// position of each label the module found once, and a fill reads its label's field where that position is in its
 			// prefix. A fill of fields no call's run holds, a seam's, has its first field of each label found here.
@@ -1678,10 +1667,9 @@ struct TypeFactsGraph: Sendable {
 				guard inputs.firstFieldPositionByLabelByRunStart[fill.fieldStart] == nil else { continue }
 				longestFieldCountByStart[fill.fieldStart] = max(longestFieldCountByStart[fill.fieldStart] ?? 0, fill.fieldCount)
 			}
-			self.fillFields = fillFields
-			firstFieldPositionByLabelByRunStart = inputs.firstFieldPositionByLabelByRunStart
-			fillFieldLabelTexts = ids.labelValues
-			fillFieldPropertyTable = ids.publishedProperties()
+			let firstFieldPositionByLabelByRunStart = inputs.firstFieldPositionByLabelByRunStart
+			let fillFieldLabelTexts = ids.labelValues
+			let fillFieldPropertyTable = ids.publishedProperties()
 			var fieldsByLabelByStart = [Int32: [Int32: (property: Property, id: Int32, position: Int32)]]()
 			for (start, count) in longestFieldCountByStart {
 				var fields = [Int32: (property: Property, id: Int32, position: Int32)]()
@@ -1690,8 +1678,6 @@ struct TypeFactsGraph: Sendable {
 				}
 				fieldsByLabelByStart[start] = fields
 			}
-			self.fieldsByEdge = fieldsByEdge
-			self.fieldsByLabelByStart = fieldsByLabelByStart
 			// Each set's rebound labels, with the member's node and the property and forms the loop's parent declares the
 			// member's own property with: a mock's root can declare one label in two forms, and the member rebinds the one it
 			// is built as. Every member of a set is a child of one parent.
@@ -1724,16 +1710,15 @@ struct TypeFactsGraph: Sendable {
 					reboundByLabelBySet.append(reboundByLabel)
 				}
 			}
-			self.reboundByLabelBySet = reboundByLabelBySet
 			// What the root is handed answers its reads of each label it is handed, as a declaration bound above the root's
 			// edges: keyed as a binding of the same property is (rules 1 and 2), and never being built.
-			var rootDeclarationByLabel = [Int32: (property: Property, id: Int32)]()
+			// Each with its forms as an answer's text spells them, spelled once here rather than at each read of the label.
+			var rootDeclarationByLabel = [Int32: (property: Property, id: Int32, forms: String)]()
 			for declaration in rootDeclarations {
 				if let label = ids.existingID(ofLabel: declaration.property.label), rootDeclarationByLabel[label] == nil {
-					rootDeclarationByLabel[label] = (declaration.property, declaration.id)
+					rootDeclarationByLabel[label] = (declaration.property, declaration.id, CycleParameter.forms(providedBy: declaration.property).spelledInOrder)
 				}
 			}
-			self.rootDeclarationByLabel = rootDeclarationByLabel
 			// Rule A's second stage: `nil` passes through an optional wrapper parameter as well as through the declared form's,
 			// so where no answer in the declared form reaches a read and a wrapper of its value does, `nil` keys with the
 			// wrapper (the lazy one where both kinds reach), and its call shares that wrapper's function. What reaches a read is
@@ -1743,7 +1728,6 @@ struct TypeFactsGraph: Sendable {
 			// By read, looked up as asked: the table holds the reads of every world of the module, so mapping it whole would
 			// grow each world with the module.
 			let isOptionalRead = OptionalReads(readTable: readTable)
-			self.isOptionalRead = isOptionalRead
 			// Each node's optional reads from above get a slot; `slotByRank` holds a node's slots by the rank of each of its
 			// reads from above, -1 for a read of another channel.
 			var rankOffsets = [Int32](repeating: 0, count: graph.nodes.count + 1)
@@ -1760,8 +1744,7 @@ struct TypeFactsGraph: Sendable {
 				}
 				rankOffsets[node + 1] = Int32(slotByRank.count)
 			}
-			self.rankOffsets = rankOffsets
-			self.slotByRank = slotByRank
+			fixed = Fixed(graph: graph, reads: reads, readTable: readTable, nodeProperties: nodeProperties, propertyLabels: propertyLabels, bindings: bindings, bindingOffsets: bindingOffsets, bindingsBefore: bindingsBefore, forms: forms, onlyIfAvailableReceivesByLabel: onlyIfAvailableReceivesByLabel, propertyFacts: propertyFacts, madeAgain: madeAgain, sourceByEdge: sourceByEdge, declarationsByLabelByNode: declarationsByLabelByNode, edgeTargets: edgeTargets, fieldsByEdge: fieldsByEdge, fieldsByLabelByStart: fieldsByLabelByStart, fillFields: fillFields, firstFieldPositionByLabelByRunStart: firstFieldPositionByLabelByRunStart, fillFieldLabelTexts: fillFieldLabelTexts, fillFieldPropertyTable: fillFieldPropertyTable, reboundByLabelBySet: reboundByLabelBySet, rootDeclarationByLabel: rootDeclarationByLabel, isOptionalRead: isOptionalRead, rankOffsets: rankOffsets, slotByRank: slotByRank)
 			self.ids = ids
 			var reaching = [UInt8](repeating: 0, count: Int(slotCount))
 			// What each edge's optional reads are bound to, by slot of the target, and the caller's slot each passes through.
@@ -2034,7 +2017,7 @@ struct TypeFactsGraph: Sendable {
 			let read = readTable[Int(readID)]
 			guard read.channel != .mock, let declaration = rootDeclarationByLabel[read.label] else { return nil }
 			let kind = declaration.property.propertyType
-			let declarationForms = formsText(of: declaration.property)
+			let declarationForms = declaration.forms
 			var inReadForm = false
 			if kind.isLazilyInstantiated, read.channel == .optional || read.channel == .optionalValue {
 				inReadForm = true
@@ -2128,35 +2111,138 @@ struct TypeFactsGraph: Sendable {
 			let isMembersOwnLabel: Bool
 		}
 
-		private let graph: OrderedGraph<TypeFactsDeclaration>
-		private let reads: TypeFactsWorldReads
-		private let readTable: TypeFactsSharedValues<Read>
+		/// What the table reads and never changes, held once: a copy of the table, which the walk makes, retains it alone.
+		private final class Fixed: Sendable {
+			init(graph: OrderedGraph<TypeFactsDeclaration>, reads: TypeFactsWorldReads, readTable: TypeFactsSharedValues<Read>, nodeProperties: [Int32], propertyLabels: TypeFactsSharedValues<Int32>, bindings: [TypeFactsWorldBinding], bindingOffsets: [Int32], bindingsBefore: [Int32], forms: (table: [OnlyIfAvailableForm], rows: BitRows), onlyIfAvailableReceivesByLabel: [[Int32: [Int32]]], propertyFacts: TypeFactsPropertyFacts, madeAgain: MadeAgainEdges?, sourceByEdge: [Int32], declarationsByLabelByNode: [[Int32: [(property: Property, worldProperty: Int32, forms: String)]]], edgeTargets: [Int32], fieldsByEdge: [Int: (start: Int32, count: Int32)], fieldsByLabelByStart: [Int32: [Int32: (property: Property, id: Int32, position: Int32)]], fillFields: [TypeFactsFillField], firstFieldPositionByLabelByRunStart: [Int32: [String: Int32]], fillFieldLabelTexts: [String], fillFieldPropertyTable: TypeFactsSharedValues<Property>, reboundByLabelBySet: [[Int32: Rebound]], rootDeclarationByLabel: [Int32: (property: Property, id: Int32, forms: String)], isOptionalRead: OptionalReads, rankOffsets: [Int32], slotByRank: [Int32]) {
+				self.graph = graph
+				self.reads = reads
+				self.readTable = readTable
+				self.nodeProperties = nodeProperties
+				self.propertyLabels = propertyLabels
+				self.bindings = bindings
+				self.bindingOffsets = bindingOffsets
+				self.bindingsBefore = bindingsBefore
+				self.forms = forms
+				self.onlyIfAvailableReceivesByLabel = onlyIfAvailableReceivesByLabel
+				self.propertyFacts = propertyFacts
+				self.madeAgain = madeAgain
+				self.sourceByEdge = sourceByEdge
+				self.declarationsByLabelByNode = declarationsByLabelByNode
+				self.edgeTargets = edgeTargets
+				self.fieldsByEdge = fieldsByEdge
+				self.fieldsByLabelByStart = fieldsByLabelByStart
+				self.fillFields = fillFields
+				self.firstFieldPositionByLabelByRunStart = firstFieldPositionByLabelByRunStart
+				self.fillFieldLabelTexts = fillFieldLabelTexts
+				self.fillFieldPropertyTable = fillFieldPropertyTable
+				self.reboundByLabelBySet = reboundByLabelBySet
+				self.rootDeclarationByLabel = rootDeclarationByLabel
+				self.isOptionalRead = isOptionalRead
+				self.rankOffsets = rankOffsets
+				self.slotByRank = slotByRank
+			}
+
+			let graph: OrderedGraph<TypeFactsDeclaration>
+			let reads: TypeFactsWorldReads
+			let readTable: TypeFactsSharedValues<Read>
+			let nodeProperties: [Int32]
+			let propertyLabels: TypeFactsSharedValues<Int32>
+			let bindings: [TypeFactsWorldBinding]
+			let bindingOffsets: [Int32]
+			let bindingsBefore: [Int32]
+			let forms: (table: [OnlyIfAvailableForm], rows: BitRows)
+			let onlyIfAvailableReceivesByLabel: [[Int32: [Int32]]]
+			let propertyFacts: TypeFactsPropertyFacts
+			let madeAgain: MadeAgainEdges?
+			let sourceByEdge: [Int32]
+			let declarationsByLabelByNode: [[Int32: [(property: Property, worldProperty: Int32, forms: String)]]]
+			let edgeTargets: [Int32]
+			let fieldsByEdge: [Int: (start: Int32, count: Int32)]
+			let fieldsByLabelByStart: [Int32: [Int32: (property: Property, id: Int32, position: Int32)]]
+			let fillFields: [TypeFactsFillField]
+			let firstFieldPositionByLabelByRunStart: [Int32: [String: Int32]]
+			let fillFieldLabelTexts: [String]
+			let fillFieldPropertyTable: TypeFactsSharedValues<Property>
+			let reboundByLabelBySet: [[Int32: Rebound]]
+			let rootDeclarationByLabel: [Int32: (property: Property, id: Int32, forms: String)]
+			let isOptionalRead: OptionalReads
+			let rankOffsets: [Int32]
+			let slotByRank: [Int32]
+		}
+
+		private let fixed: Fixed
+
+		private var graph: OrderedGraph<TypeFactsDeclaration> {
+			fixed.graph
+		}
+		private var reads: TypeFactsWorldReads {
+			fixed.reads
+		}
+		private var readTable: TypeFactsSharedValues<Read> {
+			fixed.readTable
+		}
 		/// The graph's IDs, which every binding, child property and declaration is among; a seed's properties are looked up
 		/// in the IDs its round is handed.
 		private var ids: TypeFactsWorldIDs
-		private let nodeProperties: [Int32]
-		private let propertyLabels: TypeFactsSharedValues<Int32>
-		private let bindings: [TypeFactsWorldBinding]
-		private let bindingOffsets: [Int32]
-		private let bindingsBefore: [Int32]
-		private let forms: (table: [OnlyIfAvailableForm], rows: BitRows)
-		private let onlyIfAvailableReceivesByLabel: [[Int32: [Int32]]]
-		private let propertyFacts: TypeFactsPropertyFacts
-		private let madeAgain: MadeAgainEdges?
-		private let sourceByEdge: [Int32]
-		private let declarationsByLabelByNode: [[Int32: [(property: Property, worldProperty: Int32, forms: String)]]]
-		private let edgeTargets: [Int32]
+		private var nodeProperties: [Int32] {
+			fixed.nodeProperties
+		}
+		private var propertyLabels: TypeFactsSharedValues<Int32> {
+			fixed.propertyLabels
+		}
+		private var bindings: [TypeFactsWorldBinding] {
+			fixed.bindings
+		}
+		private var bindingOffsets: [Int32] {
+			fixed.bindingOffsets
+		}
+		private var bindingsBefore: [Int32] {
+			fixed.bindingsBefore
+		}
+		private var forms: (table: [OnlyIfAvailableForm], rows: BitRows) {
+			fixed.forms
+		}
+		private var onlyIfAvailableReceivesByLabel: [[Int32: [Int32]]] {
+			fixed.onlyIfAvailableReceivesByLabel
+		}
+		private var propertyFacts: TypeFactsPropertyFacts {
+			fixed.propertyFacts
+		}
+		private var madeAgain: MadeAgainEdges? {
+			fixed.madeAgain
+		}
+		private var sourceByEdge: [Int32] {
+			fixed.sourceByEdge
+		}
+		private var declarationsByLabelByNode: [[Int32: [(property: Property, worldProperty: Int32, forms: String)]]] {
+			fixed.declarationsByLabelByNode
+		}
+		private var edgeTargets: [Int32] {
+			fixed.edgeTargets
+		}
 		/// Each fill edge's run of `fillFields`: where it starts and how many of its fields the fill binds.
-		private let fieldsByEdge: [Int: (start: Int32, count: Int32)]
+		private var fieldsByEdge: [Int: (start: Int32, count: Int32)] {
+			fixed.fieldsByEdge
+		}
 		/// The first field of each label in each run of `fillFields`, by where the run starts, with its position in the run.
-		private let fieldsByLabelByStart: [Int32: [Int32: (property: Property, id: Int32, position: Int32)]]
+		private var fieldsByLabelByStart: [Int32: [Int32: (property: Property, id: Int32, position: Int32)]] {
+			fixed.fieldsByLabelByStart
+		}
 		/// The world's fill fields, which a fill of a call's run reads at its label's first position in the run.
-		private let fillFields: [TypeFactsFillField]
+		private var fillFields: [TypeFactsFillField] {
+			fixed.fillFields
+		}
 		/// The module's first position of each label in each run of a call's fill fields, by where the run starts.
-		private let firstFieldPositionByLabelByRunStart: [Int32: [String: Int32]]
+		private var firstFieldPositionByLabelByRunStart: [Int32: [String: Int32]] {
+			fixed.firstFieldPositionByLabelByRunStart
+		}
 		/// The world's label texts and properties when the table is made, which name every fill field and every read's label.
-		private let fillFieldLabelTexts: [String]
-		private let fillFieldPropertyTable: TypeFactsSharedValues<Property>
+		private var fillFieldLabelTexts: [String] {
+			fixed.fillFieldLabelTexts
+		}
+		private var fillFieldPropertyTable: TypeFactsSharedValues<Property> {
+			fixed.fillFieldPropertyTable
+		}
 
 		/// The first field labeled `label` among a fill's `fields`, with its property and the world's ID of it.
 		private func fillField(at fields: (start: Int32, count: Int32), labeled label: Int32) -> (property: Property, id: Int32)? {
@@ -2170,9 +2256,15 @@ struct TypeFactsGraph: Sendable {
 			}
 		}
 
-		private let reboundByLabelBySet: [[Int32: Rebound]]
-		private let rootDeclarationByLabel: [Int32: (property: Property, id: Int32)]
-		private let isOptionalRead: OptionalReads
+		private var reboundByLabelBySet: [[Int32: Rebound]] {
+			fixed.reboundByLabelBySet
+		}
+		private var rootDeclarationByLabel: [Int32: (property: Property, id: Int32, forms: String)] {
+			fixed.rootDeclarationByLabel
+		}
+		private var isOptionalRead: OptionalReads {
+			fixed.isOptionalRead
+		}
 
 		/// Whether a read is of an optional channel, by its ID.
 		struct OptionalReads: Sendable {
@@ -2185,8 +2277,12 @@ struct TypeFactsGraph: Sendable {
 
 		/// Each node's optional reads from above, by slot: `slotByRank` holds a node's slots by the rank of each of its reads
 		/// from above, from `rankOffsets`, -1 for a read of another channel.
-		private let rankOffsets: [Int32]
-		private let slotByRank: [Int32]
+		private var rankOffsets: [Int32] {
+			fixed.rankOffsets
+		}
+		private var slotByRank: [Int32] {
+			fixed.slotByRank
+		}
 		/// What reaches each slot, beneath its call too (rule A's bits).
 		private var beneath = [UInt8]()
 		private var answerIDByText = [String: Int32]()
