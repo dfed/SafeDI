@@ -45,9 +45,8 @@ extension NodeRecords {
 	}
 
 	/// The shapes of a node built in a `@Sendable` function this kind does not make yet, refused as `sendable`: a node
-	/// with more than one parent in a world that takes rows, or where a parent is on a cycle, is itself built in a
-	/// `@Sendable` function or is a wrapper an actor is sent (elsewhere each parent's body binds the node's configuration and hands it to the
-	/// node's one function); a node beneath a child of it that has
+	/// with more than one parent in a world that takes rows, or where a parent is on a cycle or is a wrapper an actor is sent (elsewhere
+	/// each parent's body binds the node's configuration and hands it to the node's one function); a node beneath a child of it that has
 	/// another parent or is on a cycle, or a child or node beneath one that reads its override into a local of its own (a
 	/// wrapper an actor is sent), whose function would be handed the local's field across the `@Sendable` function; and a
 	/// local whose name a node's label or function takes, which the walk names apart. A child wrapper that builds nothing
@@ -61,7 +60,7 @@ extension NodeRecords {
 	/// (`NodeRecords+MockCycle.swift`), which each parent's call hands it and which `mock()` declares in their `Sendable`
 	/// form (`mockConfigurationTypeNamesHandedWithPlacesThatMustBeSendable(in:slots:)`). So it may have several parents,
 	/// and each child is handed its override of that configuration, in each body that builds it
-	/// (`mockPlace(_:record:of:builtBy:in:slots:)`), so only the local's name is refused of such a node: a body that takes
+	/// (`mockPlace(_:record:of:builtBy:in:slots:hasConfigurationByDeclaration:)`), so only the local's name is refused of such a node: a body that takes
 	/// no places binds the configuration it hands the node to that local
 	/// (`mockEnteredConfigurationLocal(of:labeled:handedBy:in:slots:)`). A child on a cycle of a node on none is handed
 	/// the places too, where the node's function hands it a field of the node's local.
@@ -73,9 +72,10 @@ extension NodeRecords {
 		// A node with several parents is handed each parent's configuration (`mockSendableOverrideSlot(of:labeled:typed:in:)`),
 		// which each parent's body binds to a local before the call. A world that takes rows answers parents from the shared
 		// graph, which no world logs, so it keeps refusing the node (a deliberate gap), and so does a world where a parent is
-		// on a cycle, is itself built in a `@Sendable` function or is a wrapper an actor is sent, whose body does not bind its
-		// children's configurations so yet: such a parent hands the node `nil`.
-		guard world.hasExactlyOneParent(declaration) || (!world.takesRows && world.parents(of: declaration).allSatisfy { $0.parent == world.rootDeclaration || (!world.isOnCycle($0.parent) && !isBuiltInSendableFunction($0.parent, in: world) && !isWrapperSentToActor($0.parent, in: world)) }) else { return [.sendable] }
+		// on a cycle or is a wrapper an actor is sent, whose body does not bind its children's configurations so yet: such a
+		// parent hands the node `nil`. A parent whose body is not the first parent's binds the node's configuration of its own overrides
+		// (`mockPlace(_:record:of:builtBy:in:slots:hasConfigurationByDeclaration:)`).
+		guard world.hasExactlyOneParent(declaration) || (!world.takesRows && world.parents(of: declaration).allSatisfy { $0.parent == world.rootDeclaration || (!world.isOnCycle($0.parent) && !isWrapperSentToActor($0.parent, in: world)) }) else { return [.sendable] }
 		for child in world.edges(from: declaration) where !world.isOnCycle(child) {
 			if world.takesRows {
 				// A deliberate gap: rows answer parents from the shared graph, which no world logs, so a world that takes
@@ -252,16 +252,56 @@ extension NodeRecords {
 	/// function is handed its configuration, of the `Sendable` form since it is configured inside a `@Sendable` function,
 	/// so the configuration of each node beneath it, a field of that one, may cross into the functions built inside it.
 	static func isBeneathSendableNodeHandedItsConfiguration(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
-		guard !world.takesRows else { return false }
-		var current = declaration
-		while world.hasExactlyOneParent(current), let parent = world.parents(of: current).first?.parent, parent != world.rootDeclaration, !world.isOnCycle(parent) {
-			if isBuiltInSendableFunction(parent, in: world) {
-				return !capturesOverridesLocal(parent, in: world) && !isWrapperSentToActor(parent, in: world)
-			} else {
-				current = parent
+		let answers = world.sendableHandedConfigurationParentChainAnswers
+		guard answers.isEmpty else { return answers[Int(declaration)] }
+		// Only a row of the mock worlds' shared graph asks without the fold: a whole mock world folds the answers ahead of
+		// its walk (`NodeRecordWholeWorldFacts.answerOverridesLocalParentChains()`), and a row takes rows, beneath which no
+		// chain continues (`sendableHandedConfigurationChainParent(of:in:)`).
+		GenerationWork.record(1, by: .readingSendableHandedConfigurationParentChain)
+		return false
+	}
+
+	/// The answers of `isBeneathSendableNodeHandedItsConfiguration(_:in:)` for every declaration of `world`, folding each
+	/// chain of parents once: a declaration whose chain continues past a parent built in no `@Sendable` function answers as
+	/// that parent does, so each declaration is read once however many declarations beneath it ask.
+	static func sendableHandedConfigurationParentChainAnswers(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> [Bool] {
+		var answers = [Bool?](repeating: nil, count: world.declarationCount)
+		for start in 0..<Int32(world.declarationCount) {
+			var chain = [DeclarationID]()
+			var declaration = start
+			var answer = false
+			while let unanswered = answers[Int(declaration)] == nil ? declaration : nil {
+				GenerationWork.record(1, by: .readingSendableHandedConfigurationParentChain)
+				chain.append(unanswered)
+				guard let parent = sendableHandedConfigurationChainParent(of: unanswered, in: world) else { break }
+				guard !isBuiltInSendableFunction(parent, in: world) else {
+					answer = isSendableNodeHandedItsConfiguration(parent, in: world)
+					break
+				}
+				declaration = parent
+			}
+			if let known = answers[Int(declaration)] {
+				answer = known
+			}
+			for member in chain {
+				answers[Int(member)] = answer
 			}
 		}
-		return false
+		return answers.map { $0 ?? false }
+	}
+
+	/// The parent through which `declaration` may lie beneath a node built in a `@Sendable` function that is handed its
+	/// configuration: its one parent, where that is no root and on no cycle, in a world that takes no rows.
+	private static func sendableHandedConfigurationChainParent(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> DeclarationID? {
+		guard !world.takesRows,
+		      world.hasExactlyOneParent(declaration), let parent = world.parents(of: declaration).first?.parent, parent != world.rootDeclaration, !world.isOnCycle(parent) else { return nil }
+		return parent
+	}
+
+	/// Whether `declaration`, a node built in a `@Sendable` function, is handed its configuration: it does not capture its
+	/// overrides local (`capturesOverridesLocal(_:in:)`) and is no wrapper an actor is sent.
+	private static func isSendableNodeHandedItsConfiguration(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
+		!capturesOverridesLocal(declaration, in: world) && !isWrapperSentToActor(declaration, in: world)
 	}
 
 	/// Whether a mock root's node on no cycle is a child of a node on no cycle built in a `@Sendable` function, and has
