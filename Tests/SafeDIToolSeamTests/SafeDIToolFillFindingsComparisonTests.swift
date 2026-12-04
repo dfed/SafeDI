@@ -343,6 +343,147 @@ struct SafeDIToolFillFindingsComparisonTests: ~Copyable {
 	}
 
 	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_declinesRoot_whenFillClosesCycleOnItsPathBesideCallsFill() async {
+		// `DefaultWidget`, which fills `widget` of `Inner`'s tree, builds `pane` for `PaneA` again, closing a cycle on the
+		// path to its place, and calls `Deep`, whose `gizmo` it fills: the closer is the outer fill's to judge, while the
+		// tree records none inside a call's fill, so the world declines the root.
+		let comparisons = await fillFindingsComparisons(ofRootFilling: """
+		@Instantiable(fulfillingAdditionalTypes: [(any Widget).self])
+		public final class DefaultWidget: Instantiable, Widget {
+		    public init(pane: any Pane, deep: Deep) {
+		        self.pane = pane
+		        self.deep = deep
+		    }
+
+		    @Instantiated(fulfilledByType: "PaneA") let pane: any Pane
+		    @Instantiated let deep: Deep
+		}
+
+		@Instantiable(fulfillingAdditionalTypes: [(any Gizmo).self])
+		public final class DefaultGizmo: Instantiable, Gizmo {
+		    public init() {}
+		}
+		""", throws: true)
+		let ofRoot = comparisons.filter { $0.root == "Root" }
+		#expect(!ofRoot.isEmpty)
+		#expect(ofRoot.allSatisfy { $0.declined == "a fill that builds a scope of its place’s path holds a cycle or a call’s fill" })
+		#expect(ofRoot.flatMap(\.tree).map(\.kindName).allSatisfy { $0 == "closesCycleInSeamTree" })
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_declinesRoot_whenScopeBeneathFillBuildingRouteLabelIsReachedInsideAndOutsideCallsFill() async {
+		// In `Root`'s mock, which calls `Inner`'s public mock, `DefaultWidget` fills `widget` and builds a `pane` of its own,
+		// a label of the route to its place, and both it and `DefaultGizmo`,
+		// which fills `Deep`'s `gizmo` inside it, build a `Log`, whose `sink` is one declaration of the world for two of the
+		// tree's, one inside the call's fill and one outside it: the world declines the root.
+		let comparisons = await fillFindingsComparisons(ofRootFilling: """
+		@Instantiable
+		public final class Panel: Instantiable {
+		    public init() {}
+		}
+
+		@Instantiable
+		public final class Sink: Instantiable {
+		    public init() {}
+		}
+
+		@Instantiable
+		public final class Log: Instantiable {
+		    public init(sink: Sink) {
+		        self.sink = sink
+		    }
+
+		    @Instantiated let sink: Sink
+		}
+
+		@Instantiable(fulfillingAdditionalTypes: [(any Widget).self])
+		public final class DefaultWidget: Instantiable, Widget {
+		    public init(pane: Panel, log: Log, deep: Deep) {
+		        self.pane = pane
+		        self.log = log
+		        self.deep = deep
+		    }
+
+		    @Instantiated let pane: Panel
+		    @Instantiated let log: Log
+		    @Instantiated let deep: Deep
+		}
+
+		@Instantiable(fulfillingAdditionalTypes: [(any Gizmo).self])
+		public final class DefaultGizmo: Instantiable, Gizmo {
+		    public init(log: Log) {
+		        self.log = log
+		    }
+
+		    @Instantiated let log: Log
+		}
+		""", calledAttribute: "@Instantiable(generateMock: .public)", rootAttribute: "@Instantiable(generateMock: true)", throws: false)
+		let ofRoot = comparisons.filter { $0.root == "mock of Root" }
+		#expect(!ofRoot.isEmpty)
+		#expect(ofRoot.allSatisfy { $0.declined == "a fill that builds a scope of its place’s path holds a cycle or a call’s fill" })
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_answersFindingOfFillsOwnReceiveAlone_whenFillBuildingRouteLabelHoldsCallsFillReadingFieldItsCallCarries() async {
+		// As above, with `Live` building a `screen` of its own, a label of the route to its place, so the world judges each
+		// read on the routes that build the scopes above it, and enters `LiveTool`'s fill only beneath what it declares:
+		// `LiveTool`'s receive of `cache` still never leaves the fill of `api`.
+		let comparisons = await fillFindingsComparisons(
+			homeAttribute: "@Instantiable(generateDependencyTree: true)",
+			rootAttribute: "@Instantiable(isRoot: true)",
+			live: """
+			@Instantiable
+			public final class Gauge: Instantiable {
+			    public init() {}
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [(any Api).self])
+			public final class Live: Instantiable, Api {
+			    public init(cache: Cache, screen: Gauge, panel: Panel) {
+			        self.cache = cache
+			        self.screen = screen
+			        self.panel = panel
+			    }
+
+			    @Received let cache: Cache
+			    @Instantiated let screen: Gauge
+			    @Instantiated let panel: Panel
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [(any Tool).self])
+			public final class LiveTool: Instantiable, Tool {
+			    public init(cache: Cache) {
+			        self.cache = cache
+			    }
+
+			    @Received let cache: Cache
+			}
+			""",
+			otherSeam: """
+			public protocol Tool {}
+
+			@Instantiable(generateDependencyTree: true)
+			public final class Panel: Instantiable {
+			    init(cache: Cache, tool: any Tool) {
+			        self.cache = cache
+			        self.tool = tool
+			    }
+
+			    @Instantiated public let cache: Cache
+			    @Instantiated let tool: any Tool
+			}
+			""",
+		)
+		let ofRoot = comparisons.filter { $0.root == "Root" }
+		#expect(ofRoot.map(\.declined) == [nil, nil])
+		#expect(ofRoot.flatMap(\.tree).map(\.kindName) == ["declarationBoundOnCycleReentry", "declarationBoundOnCycleReentry"])
+		#expect(ofRoot.flatMap(\.facts) == ofRoot.flatMap(\.tree))
+	}
+
+	@Test
 	func issues_isEmpty_whenWorldDeclinesRoot() {
 		let finding = FillFindingsComparison.Finding(kindName: "fieldNotReadable", diagnostics: ["File.swift:1:1: error: unreadable"])
 		#expect(FillFindingsOracle.issues(of: FillFindingsComparison(root: "Root", answeredKindNames: ["fieldNotReadable"], tree: [finding], facts: [], declined: "a route hands a fill a memo")) == [])
@@ -506,6 +647,104 @@ struct SafeDIToolFillFindingsComparisonTests: ~Copyable {
 			try await FillFindingsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
 				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 			}
+		}
+		continuation.finish()
+		var comparisons = [FillFindingsComparison]()
+		for await comparison in stream {
+			comparisons.append(comparison)
+		}
+		return comparisons
+	}
+
+	/// The comparisons of a run whose module `App` declares `appDeclarations` and `Root`, which builds `Inner`, whose
+	/// `widget` the declarations fill, beside `Deep`, whose `gizmo` they may fill: both of `Feature`, declared with
+	/// `calledAttribute`, and `Root` with `rootAttribute`.
+	private mutating func fillFindingsComparisons(ofRootFilling appDeclarations: String, calledAttribute: String = "@Instantiable(generateDependencyTree: true)", rootAttribute: String = "@Instantiable(isRoot: true)", throws expectsError: Bool) async -> [FillFindingsComparison] {
+		let modules = [
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContentByFilePath: ["Feature.swift": """
+			public protocol Pane {}
+
+			public protocol Widget {}
+
+			public protocol Gizmo {}
+
+			@Instantiable
+			public final class Cache: Instantiable {
+			    public init() {}
+			}
+
+			@Instantiable
+			public final class RowA: Instantiable {
+			    public init(widget: any Widget) {
+			        self.widget = widget
+			    }
+
+			    @Instantiated let widget: any Widget
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [(any Pane).self])
+			public final class PaneA: Instantiable, Pane {
+			    public init(rowMaker: Instantiator<RowA>) {
+			        self.rowMaker = rowMaker
+			    }
+
+			    @Instantiated let rowMaker: Instantiator<RowA>
+			}
+
+			\(calledAttribute)
+			public final class Inner: Instantiable {
+			    init(pane: any Pane, cache: Cache) {
+			        self.pane = pane
+			        self.cache = cache
+			    }
+
+			    @Instantiated(fulfilledByType: "PaneA") let pane: any Pane
+			    @Instantiated let cache: Cache
+			}
+
+			@Instantiable
+			public final class RowB: Instantiable {
+			    public init(gizmo: any Gizmo) {
+			        self.gizmo = gizmo
+			    }
+
+			    @Instantiated let gizmo: any Gizmo
+			}
+
+			\(calledAttribute)
+			public final class Deep: Instantiable {
+			    init(cache: Cache, row: RowB) {
+			        self.cache = cache
+			        self.row = row
+			    }
+
+			    @Instantiated let cache: Cache
+			    @Instantiated let row: RowB
+			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: ["App.swift": """
+			import Feature
+
+			\(appDeclarations)
+
+			\(rootAttribute)
+			public final class Root: Instantiable {
+			    public init(inner: Inner) {
+			        self.inner = inner
+			    }
+
+			    @Instantiated let inner: Inner
+			}
+			"""], dependencies: ["Feature"]),
+		]
+		let (stream, continuation) = AsyncStream.makeStream(of: FillFindingsComparison.self)
+		do {
+			try await FillFindingsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+			}
+			#expect(!expectsError)
+		} catch {
+			#expect(expectsError, "\(error)")
 		}
 		continuation.finish()
 		var comparisons = [FillFindingsComparison]()

@@ -1501,13 +1501,13 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
-	mutating func mock_keepsTrees_whenModulesAnswerDeclinesFillBuildingRouteLabelAboveCallsFill() async throws {
+	mutating func mock_judgesFillsFromWorld_whenModulesAnswerMeetsFillBuildingRouteLabelAboveCallsFill() async throws {
 		// The fill of `Screen`'s place beneath `panel` builds a `panel` of its own, a label a route to the place builds, and
-		// that scope holds a call's fill: the world declines to judge it, so the module's one answer keeps every root's tree.
-		// `Aux0` and `Aux1` make the call inside that fill themselves, so the module answers for it too, and only the answer
-		// for `Screen`'s call keeps the trees.
+		// that scope holds a call's fill, which closes no cycle on the path and no scope outside it reaches: the module's
+		// one answer judges it, so no check keeps the trees, which only the names still need. `Aux0` and `Aux1` make the
+		// call inside that fill themselves, so the module answers for it too.
 		try await expectFilledCallReports(
-			["Root0": "treeCheck", "Root1": "treeCheck"],
+			["Root0": "treeNames", "Root1": "treeNames"],
 			sharesMockWorlds: true,
 			whenFeedDeclares: """
 			public protocol Service {}
@@ -1605,12 +1605,12 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
-	mutating func mock_keepsTree_whenNoOtherRootMakesCallWhoseFillBuildsRouteLabelAboveCallsFill() async throws {
+	mutating func mock_judgesFillFromWorldBuiltWhole_whenNoOtherRootMakesCallWhoseFillBuildsRouteLabelAboveCallsFill() async throws {
 		// `Other` makes no call, so no other root makes `Root0`'s, the module answers nothing for it and the root's top
-		// graph cannot: its world built whole declines to judge the fill, which builds a `panel` of its own above a call's fill, and keeps the
-		// tree.
+		// graph cannot: its world built whole judges the fill, which builds a `panel` of its own above a call's fill, and
+		// only the names keep the tree.
 		try await expectFilledCallReports(
-			["Root0": "treeCheck"],
+			["Root0": "treeNames"],
 			sharesMockWorlds: true,
 			whenFeedDeclares: """
 			public protocol Service {}
@@ -1690,10 +1690,10 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
-	mutating func mock_keepsTrees_whenRootsWorldDeclinesFillBuildingRouteLabelAboveCallsFill() async throws {
-		// With no answer of the module's, each root's world declines the same fill, and the root keeps its tree.
+	mutating func mock_judgesFillsFromWorld_whenRootsWorldMeetsFillBuildingRouteLabelAboveCallsFill() async throws {
+		// With no answer of the module's, each root's world judges the same fill, and only the names keep the tree.
 		try await expectFilledCallReports(
-			["Root0": "treeCheck", "Root1": "treeCheck"],
+			["Root0": "treeNames", "Root1": "treeNames"],
 			sharesMockWorlds: false,
 			whenFeedDeclares: """
 			public protocol Service {}
