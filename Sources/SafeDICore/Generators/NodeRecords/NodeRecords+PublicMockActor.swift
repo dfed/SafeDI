@@ -37,10 +37,9 @@ extension NodeRecords {
 	/// children are what the argument is built from. Asked up the node's first parents. A node another parent builds too
 	/// is one: its one function reads the locals its extraction binds in each parent's body, which the actor can be sent.
 	static func isBuiltForPublicMockActorArgument(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
+		// Every accepted cycle holds a deferred hop, which is no constant, so the walk up the first parents ends.
 		var node = declaration
-		// A path that meets a declaration again is on a cycle, which settles nothing.
-		var visited = Set<DeclarationID>()
-		while visited.insert(node).inserted {
+		while true {
 			let parents = world.parents(of: node)
 			if parents.contains(where: { isActorBuiltWithInitializer($0.parent, in: world) }) {
 				return true
@@ -48,7 +47,6 @@ extension NodeRecords {
 			guard let firstParent = parents.first?.parent, firstParent != world.rootDeclaration, world.kind(of: firstParent) == .constant else { return false }
 			node = firstParent
 		}
-		return false
 	}
 
 	/// Whether `declaration`, a node of a public mock's world built for an actor's argument, is built in a function of its
