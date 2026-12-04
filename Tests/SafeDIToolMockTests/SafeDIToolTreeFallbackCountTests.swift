@@ -134,12 +134,12 @@ struct SafeDIToolTreeFallbackCountTests: ~Copyable {
 			.mockTreeCheck(.fills),
 			.mockCallsNeedTree,
 			.mockPublicMockNeedsTree,
-			.mockPublicMockHolesDeclined(.siteBesideCycle),
+			.mockPublicMockHolesDeclined(.siteNotInFacts),
 			.mockBuiltAfterRecordsRefused(.notLaidOut),
 			.mockBuiltAfterRecordsRefused(nil),
 			.drawnGraphTree,
 			.publicMockPlanTree(.callThatNeedsTree),
-			.publicMockPlanTree(.declined([.holes(.siteBesideCycle), .calls(.unread), .fills(.unread)])),
+			.publicMockPlanTree(.declined([.holes(.siteNotInFacts), .calls(.unread), .fills(.unread)])),
 			.publicMockPlanTree(.refused(.treeNames)),
 		]
 		#expect(fallbacks.map { "\($0.kind): \($0.reason)" } == [
@@ -160,12 +160,12 @@ struct SafeDIToolTreeFallbackCountTests: ~Copyable {
 			"mock tree check: fills",
 			"mock calls need tree: ",
 			"public mock needs tree: ",
-			"public mock holes declined: siteBesideCycle",
+			"public mock holes declined: siteNotInFacts",
 			"mock built after records refused: notLaidOut",
 			"mock built after records refused: no refusal recorded",
 			"drawn graph tree: ",
 			"public mock plan tree: call that needs tree",
-			"public mock plan tree: holes: siteBesideCycle, calls: unread, fills: unread",
+			"public mock plan tree: holes: siteNotInFacts, calls: unread, fills: unread",
 			"public mock plan tree: treeNames",
 		])
 	}

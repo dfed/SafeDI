@@ -160,9 +160,6 @@ enum PublicMockHolesDecline: String, Hashable, Sendable {
 	case besideDeclinedPiece
 	/// The facts hold no contents for a site, or no declaration of its owner (`ownHolesFromFacts` returns `nil`).
 	case siteNotInFacts
-	/// A declaration of the world on a cycle, or a type of it that receives an instantiator, beside a site, which the seam's
-	/// reader of its own sites leaves to the tree too (`treeReadFromFacts(of:declaredTypeNames:)`).
-	case siteBesideCycle
 }
 
 /// Why the calls piece declines a root.
@@ -248,9 +245,7 @@ extension DependencyTreeGenerator {
 	/// (`ownHolesFromFacts`), with the mock's root level (`publicMockRootLevel`) in place of a seam's parameters, shaped over
 	/// the facts' nodes (`SeamFactsNode`) by `shapedBuilders`, as `buildMockRootTree` shapes them over the tree: first with
 	/// no other parameter, then named apart from the parameters of the plan those builders give. Throws where the places of
-	/// one builder forward other values, as the tree's build does. Declines a root whose world holds a declaration on a cycle
-	/// or a type that receives an instantiator, which the seam's reader leaves to the tree, or whose facts do not give a
-	/// site.
+	/// one builder forward other values, as the tree's build does. Declines a root whose facts do not give a site.
 	func publicMockBuilders(
 		of instantiable: Instantiable,
 		unbuilt: UnbuiltMockRoot,
@@ -259,7 +254,6 @@ extension DependencyTreeGenerator {
 		recordFacts: inout TypeFactsRecordFacts.ByRecord,
 	) throws -> PublicMockBuilderReading<ShapedBuilders, PublicMockHolesDecline> {
 		let world = unbuilt.worldBuiltWhole(recordFacts: &recordFacts)
-		guard !(0..<Int32(world.declarationCount)).contains(where: { world.isOnCycle($0) || Self.receivesBuilder(world.scope(of: $0).instantiable) }) else { return .declined(.siteBesideCycle) }
 		let rootLevelParameters = ScopeGenerator.mockRootParameters(instantiable: instantiable, mockDefaults: mockDefaults, treeNames: unbuilt.treeNames.names, inputs: unbuilt.inputs)
 		let rootHoleSiteProperties = unbuilt.treeNames.names.rootHoleSiteProperties
 		let rootLevel = Self.publicMockRootLevel(
