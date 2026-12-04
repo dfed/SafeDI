@@ -174,7 +174,7 @@ struct TypeFactsReceives: Sendable {
 	let requiredAliasFulfilling: BitRows
 	/// What only the calls of other modules' public mocks in each node's subtree receive, and what they pass; `nil` in a
 	/// world that calls no public mock.
-	var publicMockCallRows: PublicMockCallReceiveRows? = nil
+	var publicMockCallRows: PublicMockCallReceiveRows?
 
 	/// What the subtree of `node` receives from above it with the receives inside fills counted, as the generator's
 	/// `receivedProperties` holds them, where a seam call's fills are among its children: `received`, in a world without
