@@ -42,12 +42,46 @@ extension NodeRecords {
 	/// mocked type itself, whose places `mock()` binds before its nodes, and none for a node built in a `@Sendable`
 	/// function or beneath one, where the builder is `@Sendable` and a record would have to keep its call inside the
 	/// function. A node beside such a function, as every node is in a world whose other branches build one, binds its
-	/// places from the plain builders `mock()` takes, as the walk does.
+	/// places from the plain builders `mock()` takes, as the walk does. A node built inside a fill of a call of another
+	/// module's public mock binds each place from the builder of the place's family instead, inside a `@Sendable`
+	/// function too (`placeBuilderBinding(of:instantiatedBy:in:)`).
 	static func mockPlaceBuilderBindings(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> [MockPlaceBuilderBinding] {
 		guard world.isMockWorld, declaration != world.rootDeclaration else { return [] }
-		let bindings = world.scope(of: declaration).instantiatedDependenciesNotGenerated.compactMap { world.mockRootNames.placeBuilderBinding(of: $0.property) }
-		guard !bindings.isEmpty, !isBuiltInOrBeneathSendableFunction(declaration, in: world) else { return [] }
-		return bindings
+		let dependencies = world.scope(of: declaration).instantiatedDependenciesNotGenerated
+		guard !dependencies.isEmpty else { return [] }
+		if isBuiltInsideFill(declaration, in: world) {
+			return dependencies.compactMap { world.mockRootNames.fillPlaceBuilderBinding(of: $0.property) }
+		} else {
+			let bindings = dependencies.compactMap { world.mockRootNames.placeBuilderBinding(of: $0.property) }
+			guard !bindings.isEmpty, !isBuiltInOrBeneathSendableFunction(declaration, in: world) else { return [] }
+			return bindings
+		}
+	}
+
+	/// The binding of `property`, a dependency `declaration`'s type instantiates and does not build, from the builder `mock()`
+	/// takes for it, as `mockPlaceBuilderBindings(of:in:)` reads it: from the builder of a place inside fills where
+	/// `declaration` is built inside a fill (`isBuiltInsideFill(_:in:)`), and from the builder of a seam's own place where
+	/// it is not.
+	static func placeBuilderBinding(of property: Property, instantiatedBy declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> MockPlaceBuilderBinding? {
+		isBuiltInsideFill(declaration, in: world)
+			? world.mockRootNames.fillPlaceBuilderBinding(of: property)
+			: world.mockRootNames.placeBuilderBinding(of: property)
+	}
+
+	/// Whether `declaration` is a fill (`DeclarationConstruction.fill`) or a node of a fill's tree. The world keeps a fill's
+	/// tree apart from what the mock builds outside its fills, so a type built in both is two declarations
+	/// (`generate_makesOnlyTreesLevelFunctionsFromRecords_whenTypeBindingFillsPlaceIsAlsoBuiltOutsideFills`).
+	private static func isBuiltInsideFill(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
+		var visited = Set<DeclarationID>()
+		var pending = [declaration]
+		var isInside = false
+		while !isInside, let next = pending.popLast() {
+			if visited.insert(next).inserted {
+				isInside = world.construction(of: next) == .fill
+				pending.append(contentsOf: world.parents(of: next).map(\.parent))
+			}
+		}
+		return isInside
 	}
 
 	/// Whether `dependency` is a place of a seam's own mock that the mocked type itself instantiates, which `mock()` binds

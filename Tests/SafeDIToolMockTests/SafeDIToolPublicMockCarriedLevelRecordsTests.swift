@@ -118,6 +118,112 @@ struct SafeDIToolPublicMockCarriedLevelRecordsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesLevelFunctionsFromRecords_whenInternalMocksFillHoldsPlaceInsideSendableFunction() async throws {
+		// As above, but `Inner` holds `service` in a `SendableInstantiator`, so `DefaultService` is built inside a `@Sendable`
+		// function and binds `gadget` there from the `@Sendable` builder `Outer`'s mock takes.
+		let modules = [
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+				"public protocol Service {}\npublic protocol Gadget {}",
+				Self.publicMockType(named: "Inner", declarations: ["@Instantiated public let serviceBuilder: SendableInstantiator<any Service>"]),
+			]),
+			ModuleFixture(name: "Middle", packageName: "Mid", swiftFileContent: [
+				Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let gadget: any Gadget"]),
+				seamFixtureType(named: "Outer", declarations: ["@Instantiated public let inner: Inner"])
+					.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: true)\n"),
+			].map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
+		]
+		let (recordsProjections, treeProjections) = try await levelFunctionProjections(of: "Outer", modules: modules)
+
+		#expect(recordsProjections.count == 1, "\(treeProjections)")
+		#expect(recordsProjections.allSatisfy { treeProjections.contains($0) }, "\(recordsProjections)\n\(treeProjections)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesLevelFunctionsFromRecords_whenInternalMockAlsoTakesFlatParameterForFillsPlace() async throws {
+		// As above, but `Outer` instantiates `gadget` itself too, outside every fill, which its mock takes as a flat
+		// parameter, while `DefaultService` inside the fill still binds its own `gadget` from the builder.
+		let modules = [
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+				"public protocol Service {}\npublic protocol Gadget {}",
+				Self.publicMockType(named: "Inner", declarations: ["@Instantiated public let service: any Service"]),
+			]),
+			ModuleFixture(name: "Middle", packageName: "Mid", swiftFileContent: [
+				Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let gadget: any Gadget"]),
+				seamFixtureType(named: "Outer", declarations: ["@Instantiated public let gadget: any Gadget", "@Instantiated public let inner: Inner"])
+					.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: true)\n"),
+			].map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
+		]
+		let (recordsProjections, treeProjections) = try await levelFunctionProjections(of: "Outer", modules: modules)
+
+		#expect(recordsProjections.count == 1, "\(treeProjections)")
+		#expect(recordsProjections.allSatisfy { treeProjections.contains($0) }, "\(recordsProjections)\n\(treeProjections)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesOnlyTreesLevelFunctionsFromRecords_whenFillsPlacesOfOnePropertyReadBuildersOfTwoFamilies() async throws {
+		// `DefaultService` fills both `Inner`'s `service` and its `serviceBuilder`, held in a `SendableInstantiator`, so its
+		// `gadget` is a place inside a fill in plain code and inside a `@Sendable` function, each read from its own family's
+		// builder, which a binding keyed by the property alone cannot tell apart.
+		let modules = [
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+				"public protocol Service {}\npublic protocol Gadget {}",
+				Self.publicMockType(named: "Inner", declarations: ["@Instantiated public let service: any Service", "@Instantiated public let serviceBuilder: SendableInstantiator<any Service>"]),
+			]),
+			ModuleFixture(name: "Middle", packageName: "Mid", swiftFileContent: [
+				Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let gadget: any Gadget"]),
+				seamFixtureType(named: "Outer", declarations: ["@Instantiated public let inner: Inner"])
+					.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: true)\n"),
+			].map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
+		]
+		let (recordsProjections, treeProjections) = try await levelFunctionProjections(of: "Outer", modules: modules)
+
+		#expect(recordsProjections.allSatisfy { treeProjections.contains($0) }, "\(recordsProjections)\n\(treeProjections)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesOnlyTreesLevelFunctionsFromRecords_whenTypeBindingFillsPlaceIsAlsoBuiltOutsideFills() async throws {
+		// `Outer` builds `DefaultService` itself too, outside every fill, where its mock takes `gadget` as a flat parameter,
+		// while the `DefaultService` inside the fill binds `gadget` from the builder.
+		let modules = [
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+				"public protocol Service {}\npublic protocol Gadget {}",
+				Self.publicMockType(named: "Inner", declarations: ["@Instantiated public let service: any Service"]),
+			]),
+			ModuleFixture(name: "Middle", packageName: "Mid", swiftFileContent: [
+				Self.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated public let gadget: any Gadget"]),
+				seamFixtureType(named: "Outer", declarations: ["@Instantiated public let service: any Service", "@Instantiated public let inner: Inner"])
+					.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(generateMock: true)\n"),
+			].map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
+		]
+		let (recordsProjections, treeProjections) = try await levelFunctionProjections(of: "Outer", modules: modules)
+
+		#expect(recordsProjections.allSatisfy { treeProjections.contains($0) }, "\(recordsProjections)\n\(treeProjections)")
+	}
+
+	/// The projections of the level functions the records make for `root`'s calls, and those the tree makes for every root.
+	private mutating func levelFunctionProjections(of root: String, modules: [ModuleFixture]) async throws -> (records: [String], tree: Set<String>) {
+		let (stream, continuation) = AsyncStream.makeStream(of: LevelFunctionRecordsObservation.self)
+		_ = try await LevelFunctionRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+		continuation.finish()
+		var treeProjections = Set<String>()
+		var recordsProjections = [String]()
+		for await observation in stream {
+			if observation.root == root {
+				recordsProjections.append(observation.projection)
+			} else if observation.root == nil {
+				treeProjections.insert(observation.projection)
+			}
+		}
+		return (recordsProjections, treeProjections)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_makesLevelFunctionsFillingInPlaceFromRecords_whenPublicMocksCallPassesUpBuilderItDoesNotFill() async throws {
 		// `Screen`'s public mock calls `Detail`'s, fills its place of `Store` and passes its place of `Api` up as a builder of
 		// its own: a public mock's body holds only the struct its caller built, so the call hands no override closure a

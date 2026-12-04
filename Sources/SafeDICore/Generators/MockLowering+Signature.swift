@@ -24,6 +24,35 @@
 extension MockLowering {
 	/// The parameters `mock()` takes before its overrides, each under its label, in the order `mock()` declares them.
 	struct RootSignature {
+		/// The binding of each place inside a fill of a call of another module's public mock from the builder of its family
+		/// `mock()` takes, by the place's property, which the type in the fill that instantiates it writes at the top of its
+		/// function, inside a `@Sendable` function too, as the walk binds it (`FillPlaceBindings`). A property whose places
+		/// inside fills read builders of two families has none, so that the records, which key a binding by property, never
+		/// bind one of them from the other family's builder.
+		var fillPlaceBuilderBindings: [Property: MockPlaceBuilderBinding] {
+			var bindings = [Property: MockPlaceBuilderBinding]()
+			var propertiesReadingSeveralBuilders = Set<Property>()
+			for builder in seamMockBuilders {
+				let builderProperty = Property(label: builder.internalName, typeDescription: builder.parameterType.strippingEscaping)
+				for place in builder.fillPlaces {
+					let property = place.dependency.property
+					if let binding = bindings[property], binding.builder != builderProperty {
+						propertiesReadingSeveralBuilders.insert(property)
+					}
+					bindings[property] = MockPlaceBuilderBinding(
+						dependency: property,
+						property: property,
+						builder: builderProperty,
+						text: ScopeGenerator.SendableAutoclosureParameter(name: property.label, localName: builder.internalName, valueType: property.typeDescription).binding,
+					)
+				}
+			}
+			for property in propertiesReadingSeveralBuilders {
+				bindings[property] = nil
+			}
+			return bindings
+		}
+
 		/// A parameter of `mock()`: the property it binds under its name, and its default, if it has one.
 		struct Parameter {
 			init(property: Property, defaultExpression: String?, typeSource: String? = nil, name: String? = nil) {

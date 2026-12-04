@@ -523,7 +523,7 @@ struct FillFacts: Sendable {
 			|| filledScope.seamCall != nil
 			|| filledScope.publicMockCall != nil
 			// The builder function of a type that binds a place of an internal mock's fill from its builder (`FillPlace`).
-			|| filledScope.instantiatedDependenciesNotGenerated.contains { world.mockRootNames.placeBuilderBinding(of: $0.property) != nil }
+			|| filledScope.instantiatedDependenciesNotGenerated.contains { NodeRecords.placeBuilderBinding(of: $0.property, instantiatedBy: node, in: world) != nil }
 		var facts = FillFacts(
 			key: fill.key,
 			declaration: node,

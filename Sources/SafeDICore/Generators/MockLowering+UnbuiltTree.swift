@@ -410,6 +410,7 @@ extension UnbuiltMockRoot {
 			),
 			edgesConfigurationsLeaveOut: cycleEdges,
 			placeBuilderBindings: [:],
+			fillPlaceBuilderBindings: signature.fillPlaceBuilderBindings,
 			wrapperBindingNames: signature.lazilyInstantiatedBindingNamesByLabelAndType,
 			loopMembersBoundNowhere: loopMembersBoundNowhere,
 			filledCallBuilders: signature.filledCallBuildersByFamily,
