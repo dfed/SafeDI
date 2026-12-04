@@ -85,6 +85,8 @@ struct MockRootNames: Sendable {
 	///     no field for the child. A fact of the module's types together, which no root's world holds.
 	///   - placeBuilderBindings: The binding of each place of a seam's own mock from the builder `mock()` takes for it, by the
 	///     place's property (`MockLowering.RootSignature.PassedUpBuilder.places`).
+	///   - uncoveredAutoclosureBindings: The binding of each dependency `mock()` takes as a `@Sendable` autoclosure, from the
+	///     local `mock()` reads it into, by the dependency's property (`MockLowering.RootSignature.uncoveredAutoclosureBindings`).
 	///   - wrapperBindingNames: The name `mock()` binds each lazy wrapper under that it makes of an instance it takes, by the
 	///     wrapper's label and then type (`MockLowering.RootSignature.lazilyInstantiatedBindingNamesByLabelAndType`), which
 	///     every receive of the wrapper is passed by name.
@@ -98,7 +100,7 @@ struct MockRootNames: Sendable {
 	///     root's promotion found them (`DependencyTreeGenerator.receivesPassedNilInMockTree`), which the walk reads from
 	///     the mock root's bindings (`NearestDeclarations.binding(_:passingNilTo:)`).
 	///   - publicMock: What a public mock's root names beside these (`PublicMockRootNames`); `nil` for an internal mock's.
-	init(namesApart: [String: [TypeDescription: String]] = [:], unavailableDependencyOverrides: [(property: Property, name: String)] = [], passedUpBuilderNames: [Property: String] = [:], uncoveredParameterNames: [Property: String] = [:], edgesConfigurationsLeaveOut: Set<ScopeGenerator.CycleEdge> = [], placeBuilderBindings: [Property: MockPlaceBuilderBinding] = [:], wrapperBindingNames: [String: [TypeDescription: String]] = [:], loopMembersBoundNowhere: Set<Property> = [], filledCallBuilders: [MockFilledCallBuilder.Family: MockFilledCallBuilder] = [:], receivesPassedNil: MockReceivesPassedNil = MockReceivesPassedNil(), publicMock: PublicMockRootNames? = nil) {
+	init(namesApart: [String: [TypeDescription: String]] = [:], unavailableDependencyOverrides: [(property: Property, name: String)] = [], passedUpBuilderNames: [Property: String] = [:], uncoveredParameterNames: [Property: String] = [:], edgesConfigurationsLeaveOut: Set<ScopeGenerator.CycleEdge> = [], placeBuilderBindings: [Property: MockPlaceBuilderBinding] = [:], uncoveredAutoclosureBindings: [Property: MockPlaceBuilderBinding] = [:], wrapperBindingNames: [String: [TypeDescription: String]] = [:], loopMembersBoundNowhere: Set<Property> = [], filledCallBuilders: [MockFilledCallBuilder.Family: MockFilledCallBuilder] = [:], receivesPassedNil: MockReceivesPassedNil = MockReceivesPassedNil(), publicMock: PublicMockRootNames? = nil) {
 		self.publicMock = publicMock
 		self.receivesPassedNil = receivesPassedNil
 		self.loopMembersBoundNowhere = loopMembersBoundNowhere
@@ -106,6 +108,7 @@ struct MockRootNames: Sendable {
 		self.namesApart = namesApart
 		self.edgesConfigurationsLeaveOut = edgesConfigurationsLeaveOut
 		self.placeBuilderBindings = placeBuilderBindings
+		self.uncoveredAutoclosureBindings = uncoveredAutoclosureBindings
 		self.wrapperBindingNames = wrapperBindingNames
 		self.passedUpBuilderNames = passedUpBuilderNames
 		self.uncoveredParameterNames = uncoveredParameterNames
@@ -228,6 +231,14 @@ struct MockRootNames: Sendable {
 	}
 
 	private let placeBuilderBindings: [Property: MockPlaceBuilderBinding]
+
+	/// The binding of `property`, a dependency `mock()` takes as a `@Sendable` autoclosure, from the local `mock()` reads it
+	/// into, and `nil` where `mock()` takes no such parameter for it.
+	func uncoveredAutoclosureBinding(of property: Property) -> MockPlaceBuilderBinding? {
+		uncoveredAutoclosureBindings[property]
+	}
+
+	private let uncoveredAutoclosureBindings: [Property: MockPlaceBuilderBinding]
 
 	private let passedUpBuilderNames: [Property: String]
 	private let unavailableDependencyOverrideNames: [Property: String]
