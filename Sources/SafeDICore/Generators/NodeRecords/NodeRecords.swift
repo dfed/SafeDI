@@ -804,8 +804,11 @@ struct NodeRecords: Sendable {
 			}
 			// The record reads its configuration of the overrides the body that places it hands its children, which each
 			// body resolves (`mockPlace(_:record:of:builtBy:in:slots:)`); its place stands for it in its first parent's body.
-			let firstParentsOverrides = world.isMockWorld ? Self.mockOverridesOfChildren(of: world.parents(of: declaration).first?.parent ?? world.rootDeclaration, in: world, slots: enteredSlots) : nil
-			let placedRecord: PlaceRecord = if let firstParentsOverrides, case let .built(built) = record {
+			let firstParent = world.parents(of: declaration).first?.parent ?? world.rootDeclaration
+			let firstParentsOverrides = world.isMockWorld ? Self.mockOverridesOfChildren(of: firstParent, in: world, slots: enteredSlots) : nil
+			// A level that leaves out a member of a loop its home holds hands the member's function its own level argument.
+			let firstParentsRecord = Self.mockLoopLevelValue(of: declaration, placedBy: firstParent, in: world, levels: mockLoopLevels).map { Self.mockLoopRecord(record, handingLevelValue: $0, of: declaration, levels: mockLoopLevels) } ?? record
+			let placedRecord: PlaceRecord = if let firstParentsOverrides, case let .built(built) = firstParentsRecord {
 				.built(built.resolvingHandedToChildrenByPlacingBody(to: firstParentsOverrides))
 			} else if let firstParentsOverrides, case let .alias(alias) = record {
 				// A call written where its place is reads its configuration as a built record does.
@@ -1303,6 +1306,14 @@ struct NodeRecords: Sendable {
 			if !followedLabels.isEmpty, !world.isMockWorld {
 				parameters = joiningLabelsNoCallAnswers(to: parameters, of: variant, in: cycleFacts)
 			}
+			// A mock's member of a loop of builders that takes its level's overrides makes its mates again from them
+			// (`loopRebindings(of:functionName:cycleParameters:in:mockLoopLevels:ownFunctionArguments:enteredSlots:)`), and a
+			// call that closes a cycle on it from a level of its loop hands that level's overrides, as a place there does: it
+			// takes no mate as a parameter, where the walk wraps it in a `_received` function at each level that makes them again.
+			if world.isMockWorld, mockLoopLevels.takingLevel.contains(world.declaration(of: variant)) {
+				let mates = Set(world.madeAgainProperties(of: variant).map(\.label))
+				parameters.removeAll { mates.contains($0.property.label) }
+			}
 			cycleParametersByVariant[Int(variant)] = parameters
 			return parameters
 		}
@@ -1783,7 +1794,10 @@ struct NodeRecords: Sendable {
 					// that function was handed, which the bodies around the call take under the same name: a closer is no level
 					// of the member (`mockLoopLevelsByMember(ofComponent:in:)`).
 					if enteredSlots != nil, case var .closer(record) = closer, let level = Self.mockLoopLevelArgument(of: closedOnDeclaration, variant: nil, in: world, levels: mockLoopLevels) {
-						record.passedArguments.append(PassedArgument(parameterName: level.parameterName, type: level.type, value: .passedArgument(level.parameterName), staysOutsideSendableFunctions: level.staysOutsideSendableFunctions))
+						// A call in the body of a level of the member's loop hands that level's overrides, as a place there does.
+						let value = Self.mockLoopCloserLevelValue(of: closedOnDeclaration, closedFrom: world.declaration(of: variant), in: world, levels: mockLoopLevels)
+							.map { $0.resolvingHandedToChildrenByPlacingBody(to: Self.mockOverridesOfChildren(of: world.declaration(of: variant), in: world, slots: enteredSlots)) }
+						record.passedArguments.append(PassedArgument(parameterName: level.parameterName, type: level.type, value: value ?? .passedArgument(level.parameterName), staysOutsideSendableFunctions: level.staysOutsideSendableFunctions))
 						closer = .closer(record)
 					}
 					children.append(.indented(.place(PlacePlan(code: .empty, record: sharedAcrossFamilies?.callingSharedVariant(closer, closingOn: callee) ?? closer)), by: indentation))
@@ -1831,7 +1845,22 @@ struct NodeRecords: Sendable {
 						placeOnPath = Self.passingNil(toLabels: labelsPassedNil, in: placeOnPath)
 						record = Self.passingNil(toLabels: labelsPassedNil, in: record)
 					}
-					let place = enteredSlots != nil || world.isMockWorld ? Self.mockPlace(placeOnPath, record: record, of: world.declaration(of: callee), builtBy: world.declaration(of: variant), in: world, slots: enteredSlots, bindsEnteredConfigurationAhead: enteredConfigurationAhead != nil) : placeOnPath
+					// A level that leaves out a member of a loop its home holds hands the member's function its own level argument,
+					// which the place its first parent's body holds may not (`mockLoopLevelValue(of:placedBy:in:levels:)`).
+					let levelValue = Self.mockLoopLevelValue(of: world.declaration(of: callee), placedBy: world.declaration(of: variant), in: world, levels: mockLoopLevels)
+					let firstParentsLevelValue = Self.mockLoopLevelValue(of: world.declaration(of: callee), placedBy: world.parents(of: world.declaration(of: callee)).first?.parent ?? world.rootDeclaration, in: world, levels: mockLoopLevels)
+					if let levelValue {
+						record = Self.mockLoopRecord(record, handingLevelValue: levelValue, of: world.declaration(of: callee), levels: mockLoopLevels)
+					}
+					// A member of the root's loop that the root binds nowhere (`declaresOnlyItsFunction`) is bound by every other
+					// level that builds it, as the walk binds it there.
+					var bindsMemberTheRootBindsNowhere = false
+					if variant != world.rootVariant, case var .built(built) = record, built.declaresOnlyItsFunction {
+						built.declaresOnlyItsFunction = false
+						record = .built(built)
+						bindsMemberTheRootBindsNowhere = true
+					}
+					let place = enteredSlots != nil || world.isMockWorld ? Self.mockPlace(placeOnPath, record: record, of: world.declaration(of: callee), builtBy: world.declaration(of: variant), in: world, slots: enteredSlots, bindsEnteredConfigurationAhead: enteredConfigurationAhead != nil, differsFromFirstParentsPlace: levelValue != firstParentsLevelValue || bindsMemberTheRootBindsNowhere) : placeOnPath
 					children.append(.indented(place, by: indentation))
 					childPlaces.append((world.declaration(of: callee), place))
 					escaping.formUnion(typesDeclaredEscaping[Int(callee)])
