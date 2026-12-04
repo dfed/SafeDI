@@ -84,7 +84,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"findingOwedFacts": 18, // owed facts found per world, until the content split
 			"foldingFillSendability": 36, // fill sendability folded per world, until the content split
 			"givingWorldIDs": 36, // IDs given per world, until module-wide IDs
-			"hashingWorldValues": 144, // world values hashed per world, until the content split; a public mock call’s fill bindings are looked up by property ID
+			"hashingWorldValues": 99, // world values hashed per world, until the content split; a public mock call’s fill bindings are looked up by property ID
 			"holdingEdgeColumns": 63, // edge rows given by mock rooted sites, whose worlds build off the module set
 			"holdingReadColumns": 135, // read columns each world owns, until mock roots' worlds are built on the module's set
 			"holdingWorldFacts": 738, // variants, outcomes and answers held per world, until they are made once per module
@@ -135,7 +135,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"findingOwedFacts": 18, // owed facts found per world, until the content split
 			"foldingFillSendability": 36, // fill sendability folded per world, until the content split
 			"givingWorldIDs": 45, // IDs given per world, until module-wide IDs
-			"hashingWorldValues": 153, // world values hashed per world, until the content split; a public mock call’s fill bindings are looked up by property ID
+			"hashingWorldValues": 108, // world values hashed per world, until the content split; a public mock call’s fill bindings are looked up by property ID
 			"holdingEdgeColumns": 63, // edge rows given by mock rooted sites, whose worlds build off the module set
 			"holdingReadColumns": 135, // read columns each world owns, until mock roots' worlds are built on the module's set
 			"holdingWorldFacts": 747, // variants, outcomes and answers held per world, until they are made once per module
