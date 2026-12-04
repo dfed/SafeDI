@@ -111,7 +111,7 @@ extension NodeRecords {
 		      world.rootDeclaration != TypeFactsGraph.noRoot,
 		      world.mockRootNames.publicMock == nil,
 		      declaration != world.rootDeclaration,
-		      world.kind(of: declaration) == .constant,
+		      startsExtractionAsKind(world.kind(of: declaration)),
 		      world.construction(of: declaration) != .publicMockCall,
 		      world.hasExactlyOneParent(declaration),
 		      isOverriddenByConfiguration(declaration, in: world),
@@ -120,6 +120,39 @@ extension NodeRecords {
 		      mockConfigurationFieldArguments(of: declaration, in: world).contains(where: { MockLowering.isSendableAutoclosure($0.argument.typeDescription) })
 		else { return false }
 		return true
+	}
+
+	/// Whether a public mock builds `declaration`'s node with its type's construction function, which takes each field of
+	/// the type's configuration and evaluates a `@Sendable` `@autoclosure` one where it builds the type, as the walk passes it
+	/// (`constructionPassesConfigurationReadToSendableAutoclosure` in `MockLowering+Defaults.swift`): every configured node of
+	/// a public mock's world but a call of another module's public mock (`mockConstructionRecord`'s `publicMockConstruction`).
+	static func isBuiltByPublicConstructionFunction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
+		world.isMockWorld
+			&& world.mockRootNames.publicMock != nil
+			&& world.construction(of: declaration) != .publicMockCall
+			&& isOverriddenByConfiguration(declaration, in: world)
+	}
+
+	/// Whether a node of `kind` can start an extraction for a `@Sendable` `@autoclosure` (`startsSendableAutoclosureExtraction(_:in:)`):
+	/// a constant, or a wrapper whose function is not `@Sendable`, around which the walk starts it as it does before a
+	/// constant's function. A `Sendable` wrapper's function is `@Sendable`, which starts an extraction of its own.
+	private static func startsExtractionAsKind(_ kind: TypeFactsKind) -> Bool {
+		switch kind {
+		case .constant, .instantiator, .erasedInstantiator, .lazy:
+			true
+		case .sendableInstantiator, .sendableErasedInstantiator, .sendableLazy, .alias, .hole:
+			false
+		}
+	}
+
+	/// Whether an internal mock builds `declaration`'s node in a `@Sendable` function, which reads its overrides from the
+	/// local the function's configuration of the `Sendable` form is read into, so a `@Sendable` `@autoclosure` the node's
+	/// construction is passed a field captures that local, not `mock()`'s overrides, as the walk writes it: a node built in a
+	/// `@Sendable` function starts no extraction for its autoclosure (`startsForSendableFunction` in `MockLowering+Walk.swift`).
+	static func readsConfigurationOfSendableFunction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
+		world.isMockWorld
+			&& world.mockRootNames.publicMock == nil
+			&& isBuiltInSendableFunction(declaration, in: world)
 	}
 
 	/// Throws `mockDefaultValuedParameter` where a node that starts an extraction of its own
@@ -251,15 +284,12 @@ extension NodeRecords {
 	}
 
 	/// Throws `sendable` where a node beneath the start of an extraction of a public mock's world, for an actor's argument
-	/// or a `@Sendable` function (`publicMockActorExtractionStart(of:in:)`), is one the records' one function cannot build
-	/// for each of its parents, off every cycle:
-	/// - two parents inside the extraction: the walk builds it once per path, each reading the override of its own path,
-	///   while the records' function reads the locals the walk names by the first path
-	///   (`publicMockActorExtractionLocals(startedBy:in:)`), so the second parent would hand it another path's overrides;
-	/// - a parent outside the extraction while its tree inside holds a place: the one function reads the builder members
-	///   the extraction binds for the place's `@Sendable` family, which the parent outside binds none of.
-	/// A node built by one parent inside and others outside, whose tree holds no place, shares its function: each parent
-	/// hands it its own overrides. Each node beneath a start visited once.
+	/// or a `@Sendable` function (`publicMockActorExtractionStart(of:in:)`), has two parents inside the extraction, off every
+	/// cycle: the walk builds it once per path, each reading the override of its own path, while the records' function reads
+	/// the locals the walk names by the first path (`publicMockActorExtractionLocals(startedBy:in:)`), so the second parent
+	/// would hand it another path's overrides. A node built by one parent inside and others outside shares its function, as
+	/// a place in its tree does: each parent hands it its own overrides and the struct of the place's level it binds. Each
+	/// node beneath a start visited once.
 	static func checkPublicMockActorExtractions(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) throws(NodeRecordRefusal) {
 		guard world.isMockWorld, world.mockRootNames.publicMock != nil else { return }
 		// The start of the extraction each node beneath a start is a member of, found the first time a walk from a start
@@ -271,7 +301,7 @@ extension NodeRecords {
 			while let node = beneath.popLast() {
 				guard node != start else { continue }
 				if let memberOf = startByMember[node] {
-					guard memberOf == start || world.isOnCycle(node) else { throw .sendable }
+					guard memberOf == start || world.isOnCycle(node) || isBuiltInExtractionOfEachParent(node, in: world) else { throw .sendable }
 					continue
 				}
 				GenerationWork.record(1, by: .findingPublicMockActorExtractionLocals)
@@ -279,29 +309,59 @@ extension NodeRecords {
 				members.append(node)
 				beneath.append(contentsOf: world.edges(from: node))
 			}
-			func isInExtraction(_ node: DeclarationID) -> Bool {
-				node == start || startByMember[node] == start
-			}
-			// The one parent inside the extraction of each member off every cycle.
-			var parentInside = [DeclarationID: DeclarationID]()
 			for node in members where !world.isOnCycle(node) {
-				for parent in world.parents(of: node) where isInExtraction(parent.parent) {
-					guard parentInside.updateValue(parent.parent, forKey: node) == nil else { throw .sendable }
+				var hasParentInside = false
+				for parent in world.parents(of: node) where parent.parent == start || startByMember[parent.parent] == start {
+					guard !hasParentInside else { throw .sendable }
+					hasParentInside = true
 				}
-			}
-			// The members whose tree inside the extraction holds a place, marked up from each place along the one parent
-			// inside, each once.
-			var holdsPlace = Set<DeclarationID>()
-			for place in members where world.kind(of: place) == .hole {
-				var node: DeclarationID? = place
-				while let marked = node, marked != start, holdsPlace.insert(marked).inserted {
-					node = parentInside[marked]
-				}
-			}
-			for node in members where holdsPlace.contains(node) && !world.isOnCycle(node) {
-				guard world.parents(of: node).allSatisfy({ isInExtraction($0.parent) }) else { throw .sendable }
 			}
 		}
+	}
+
+	/// Whether `declaration`, a configured node of a public mock's world that builds no child, is built by parents that each
+	/// build it in an extraction of their own (`publicMockActorExtractionStart(of:in:)`), two `@Sendable` functions building
+	/// one type: each extraction binds the node's locals along its own path, as the walk's copy of the node inside each
+	/// function reads them, so the node's one function takes those locals as its arguments, which each parent hands from
+	/// its own extraction (`publicMockExtractionLocals(handedBy:to:in:)`). Parents that share an extraction stay refused
+	/// (`checkPublicMockActorExtractions(in:)`): the walk builds the node once per path there, and the values of the paths
+	/// through a chain of such nodes would double with each.
+	static func isBuiltInExtractionOfEachParent(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
+		guard world.mockRootNames.publicMock != nil,
+		      declaration != world.rootDeclaration,
+		      !world.hasExactlyOneParent(declaration),
+		      !world.isOnCycle(declaration),
+		      world.edges(from: declaration).isEmpty,
+		      isOverriddenByConfiguration(declaration, in: world),
+		      publicMockActorExtractionStart(of: declaration, in: world) == nil
+		else { return false }
+		var starts = Set<DeclarationID>()
+		for parent in world.parents(of: declaration) {
+			guard parent.parent != world.rootDeclaration, let start = publicMockActorExtractionStart(of: parent.parent, in: world), starts.insert(start).inserted else { return false }
+		}
+		return true
+	}
+
+	/// The locals of `declaration`'s extraction that `parent`'s body hands its function, where each parent builds it in an
+	/// extraction of its own (`isBuiltInExtractionOfEachParent(_:in:)`): the builder and the fields of the extraction `parent`
+	/// is in, named along the path from its start down through `parent`.
+	static func publicMockExtractionLocals(handedBy parent: DeclarationID, to declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> (builder: PublicMockActorLocal, fields: [PublicMockActorLocal])? {
+		guard isBuiltInExtractionOfEachParent(declaration, in: world), let start = publicMockActorExtractionStart(of: parent, in: world), let labels = labelsBeneathExtractionStart(start, to: declaration, builtBy: parent, in: world) else { return nil }
+		return publicMockActorLocals(of: declaration, startedBy: start, labelsBeneathStart: labels, in: world)
+	}
+
+	/// The labels from the child of `start` down to `declaration`, along the one path from `start` to `parent`, which
+	/// builds `declaration`.
+	static func labelsBeneathExtractionStart(_ start: DeclarationID, to declaration: DeclarationID, builtBy parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> [String]? {
+		guard let label = world.property(of: declaration)?.label else { return nil }
+		var labels = [label]
+		var node = parent
+		while node != start {
+			guard let nodeLabel = world.property(of: node)?.label, let nodeParent = world.parents(of: node).first?.parent else { return nil }
+			labels.insert(nodeLabel, at: 0)
+			node = nodeParent
+		}
+		return labels
 	}
 
 	/// The locals the extraction `start` starts binds before its function, in the order the walk reads them: each node

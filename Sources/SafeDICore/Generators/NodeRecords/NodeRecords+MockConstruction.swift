@@ -282,6 +282,18 @@ extension NodeRecords {
 					resultWrapper: nil,
 				)]
 			}
+		} else if let firstParent = world.parents(of: declaration).first?.parent, let locals = publicMockExtractionLocals(handedBy: firstParent, to: declaration, in: world) {
+			// A configured node each parent builds in an extraction of its own takes the locals its builder and fields are
+			// read into as its arguments, which each parent hands from its own extraction (`mockPlace(_:record:of:builtBy:in:slots:)`).
+			let builderName = ReservedName.configurationBuilderPropertyName
+			record.passedArguments = [PassedArgument(parameterName: builderName, type: locals.builder.local.property.typeDescription, value: .read(locals.builder.local), staysOutsideSendableFunctions: false)]
+			for ((position, argument), field) in zip(fieldArguments, locals.fields) {
+				record.passedArguments.append(PassedArgument(parameterName: argument.label, type: field.local.property.typeDescription, value: .read(field.local), staysOutsideSendableFunctions: false))
+				record.argumentValues[position] = mockConfigurationStoresAsClosure(argument, storesFieldsAsClosures: storesFieldsAsClosures)
+					? .spliced([.value(.passedArgument(argument.label)), .text("()")])
+					: .passedArgument(argument.label)
+			}
+			record = publicMockConstruction(of: record, instantiable: instantiable, usesMockInitializer: handWrittenMock != nil, builderValue: .passedArgument(builderName))
 		} else if isConfigured {
 			// A public mock's configurations are not `Sendable`, so a `@Sendable` function reads a local of each member it
 			// reads, which its parent's body binds before it (`publicMockSendableBindingPlaces(of:record:in:)`).
