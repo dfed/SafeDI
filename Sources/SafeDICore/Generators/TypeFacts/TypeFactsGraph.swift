@@ -248,6 +248,7 @@ struct TypeFactsGraph: Sendable {
 		let frontierRequiredSetsBeneath: [[MockWorldsPinColumns.RequiredSet]]
 		var parentsAcrossSharedGraph: [MockWorldsSharedGraph.ParentsAcrossSharedGraph?] = .init()
 		var overridesLocalParentChainAnswers = [Bool]()
+		var takenNodeNames: Set<String>?
 		var variants: TypeFactsVariants
 		var oneFunctionGroups: [[Int]]
 		var variantBuildsInSendableFunction: [Bool]
@@ -413,9 +414,14 @@ struct TypeFactsGraph: Sendable {
 			let propertyFacts = ids.propertyFacts(comparesForms: comparesForms)
 
 			// A world folds its declarations once per world; the module folds a clean one once (`TypeFactsModuleReads`). A root,
-			// whose key builds no property, binds what it declares at the root.
+			// whose key builds no property, binds what it declares at the root. A member of a loop of builders makes again the
+			// members its edge from its parent lists (`madeAgainByEdge`), so its fold reads what they read in this world alone.
+			var makesMembersAgain = [Bool](repeating: false, count: nodes.count)
+			for edge in 0..<buildOrder.madeAgainByEdge.count where !buildOrder.madeAgainByEdge[edge].isEmpty {
+				makesMembersAgain[Int(graph.edgeTargets[edge])] = true
+			}
 			func isNodeWorldBound(_ node: Int) -> Bool {
-				(nodes[node].key.property < 0 && nodes[node].key.leaf == .none) || frontiers[node] != nil
+				(nodes[node].key.property < 0 && nodes[node].key.leaf == .none) || frontiers[node] != nil || makesMembersAgain[node]
 			}
 			func isEdgeWorldBound(_ edge: Int) -> Bool {
 				edgeIsFill[edge] || !buildOrder.madeAgainByEdge[edge].isEmpty
@@ -443,7 +449,7 @@ struct TypeFactsGraph: Sendable {
 				ids: &ids,
 			)
 			edgeFlags = edgeFacts.map { TypeFactsEdgeFlags(loop: $0.loop, isFill: $0.isFill, bindingsBefore: $0.bindingsBefore, isCallEdge: $0.isCallEdge, isCarrier: $0.isCarrier) }
-			let served = TypeFactsGraph.servedReadRows(of: graph, isCleanNode: isCleanNode, hasLoop: buildOrder.hasLoop, forMockGeneration: forMockGeneration, ids: ids)
+			let served = TypeFactsGraph.servedReadRows(of: graph, isCleanNode: isCleanNode, moduleDeclarationIDs: moduleDeclarationIDs, hasLoop: buildOrder.hasLoop, forMockGeneration: forMockGeneration, ids: ids)
 			let readColumns = TypeFactsGraph.readColumns(of: walk, forMockGeneration: forMockGeneration, bindings: bindings, bindingOffsets: bindingOffsets, fills: fills, fillFields: fillFields, hasLoop: buildOrder.hasLoop, madeAgainByEdge: buildOrder.madeAgainByEdge, served: served, ids: &ids, recordFacts: &recordFactsByRecord)
 			// Every read of the world has its ID once its read columns are made: the world keeps the reads as published.
 			let readTable = ids.publishedReads()
@@ -785,6 +791,15 @@ struct TypeFactsGraph: Sendable {
 	var overridesLocalParentChainAnswers: [Bool] {
 		get { storage.fields.overridesLocalParentChainAnswers }
 		set { changeFields { $0.overridesLocalParentChainAnswers = newValue } }
+	}
+
+	/// The labels and builder functions of every node but the root (`NodeRecords.takenNames(in:)`), which a local the
+	/// records name is kept apart from (`NodeRecords.freshName(_:apartFrom:)`), found once ahead of a walk where a node
+	/// reads its override into a local (`answerOverridesLocalParentChains()`); `nil` until then, or for a world that
+	/// takes rows, which finds them where asked.
+	var takenNodeNames: Set<String>? {
+		get { storage.fields.takenNodeNames }
+		set { changeFields { $0.takenNodeNames = newValue } }
 	}
 
 	/// The variants of the world's bodies, answered by what each node binds at its edges (`answers(of:reads:…)`).

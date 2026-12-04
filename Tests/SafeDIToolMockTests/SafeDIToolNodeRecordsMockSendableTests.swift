@@ -444,36 +444,6 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 			""",
 			"sendable",
 		),
-		// A sibling's function takes the name of the local, which the walk names apart.
-		(
-			"""
-			@Instantiable(generateMock: true)
-			public struct Root: Instantiable {
-			    public init(middleBuilder: SendableInstantiator<Middle>, middleBuilder__overrides: Leaf) {
-			        self.middleBuilder = middleBuilder
-			        self.middleBuilder__overrides = middleBuilder__overrides
-			    }
-
-			    @Instantiated let middleBuilder: SendableInstantiator<Middle>
-			    @Instantiated let middleBuilder__overrides: Leaf
-			}
-
-			@Instantiable
-			public struct Middle: Instantiable {
-			    public init(leaf: Leaf) {
-			        self.leaf = leaf
-			    }
-
-			    @Instantiated let leaf: Leaf
-			}
-
-			@Instantiable
-			public struct Leaf: Instantiable {
-			    public init() {}
-			}
-			""",
-			"sendable",
-		),
 	])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_keepsTheWalksStatements_whenSendableNodeIsOfShapeNoRecordMakesYet(fixture: String, refusal: String) async throws {
@@ -483,6 +453,46 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		}
 		#expect(reports.filter(\.isMockRoot).map(\.refusal) == [refusal])
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [false])
+		#expect(output.generatedFiles == walkOutput.generatedFiles)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutLocalNamedApart_whenSiblingsFunctionTakesNameOfSendableNodesLocal() async throws {
+		// A sibling's function takes the name of the local the `@Sendable` node's override is read into: the records name
+		// the local apart from every node's label and function, as the walk does.
+		let fixture = """
+		@Instantiable(generateMock: true)
+		public struct Root: Instantiable {
+		    public init(middleBuilder: SendableInstantiator<Middle>, middleBuilder__overrides: Leaf) {
+		        self.middleBuilder = middleBuilder
+		        self.middleBuilder__overrides = middleBuilder__overrides
+		    }
+
+		    @Instantiated let middleBuilder: SendableInstantiator<Middle>
+		    @Instantiated let middleBuilder__overrides: Leaf
+		}
+
+		@Instantiable
+		public struct Middle: Instantiable {
+		    public init(leaf: Leaf) {
+		        self.leaf = leaf
+		    }
+
+		    @Instantiated let leaf: Leaf
+		}
+
+		@Instantiable
+		public struct Leaf: Instantiable {
+		    public init() {}
+		}
+		"""
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == [[]])
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 		#expect(output.generatedFiles == walkOutput.generatedFiles)
 	}
 

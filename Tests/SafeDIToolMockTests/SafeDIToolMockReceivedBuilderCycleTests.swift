@@ -3189,48 +3189,44 @@ struct SafeDIToolMockReceivedBuilderCycleTests: ~Copyable {
 				alias("pingAlias", of: "pingBuilder", type: "Instantiator<Ping>"),
 				alias("pongAlias", of: "pongBuilder", type: "Instantiator<Pong>"),
 			]
-		// Feature’s node records differ from the tree’s only in text, which the test does not judge: the test is of
-		// generation time, and the mock proof keys its 40 layers of builders deeper than it can compare.
-		let output = try await NodeRecordsChecks.$rootsNotComparedWithTree.withValue(["Feature"]) {
-			try await executeSafeDIToolTest(
-				swiftFileContent: [
-					"""
-					@Instantiable(generateMock: true)
-					public struct Feature: Instantiable {
-					    public init(\((featureBuilders + featureAliases.map(\.property)).joined(separator: ", "))) {
-					        fatalError("SafeDI doesn't inspect the initializer body")
-					    }
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				@Instantiable(generateMock: true)
+				public struct Feature: Instantiable {
+				    public init(\((featureBuilders + featureAliases.map(\.property)).joined(separator: ", "))) {
+				        fatalError("SafeDI doesn't inspect the initializer body")
+				    }
 
-					\(featureBuilders.map { "    @Instantiated let \($0)" }.joined(separator: "\n"))
-					\(featureAliases.map { "    \($0.declaration)" }.joined(separator: "\n"))
-					}
-					""",
-					"""
-					@Instantiable
-					public struct Ping: Instantiable {
-					    public init(pongAlias: Instantiator<Pong>) {
-					        fatalError("SafeDI doesn't inspect the initializer body")
-					    }
+				\(featureBuilders.map { "    @Instantiated let \($0)" }.joined(separator: "\n"))
+				\(featureAliases.map { "    \($0.declaration)" }.joined(separator: "\n"))
+				}
+				""",
+				"""
+				@Instantiable
+				public struct Ping: Instantiable {
+				    public init(pongAlias: Instantiator<Pong>) {
+				        fatalError("SafeDI doesn't inspect the initializer body")
+				    }
 
-					    @Received let pongAlias: Instantiator<Pong>
-					}
-					""",
-					"""
-					@Instantiable
-					public struct Pong: Instantiable {
-					    public init(pingAlias: Instantiator<Ping>) {
-					        fatalError("SafeDI doesn't inspect the initializer body")
-					    }
+				    @Received let pongAlias: Instantiator<Pong>
+				}
+				""",
+				"""
+				@Instantiable
+				public struct Pong: Instantiable {
+				    public init(pingAlias: Instantiator<Ping>) {
+				        fatalError("SafeDI doesn't inspect the initializer body")
+				    }
 
-					    @Received let pingAlias: Instantiator<Ping>
-					}
-					""",
-				] + layerFiles,
-				buildSwiftOutputDirectory: true,
-				filesToDelete: &filesToDelete,
-				skipCompileVerification: true,
-			)
-		}
+				    @Received let pingAlias: Instantiator<Ping>
+				}
+				""",
+			] + layerFiles,
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+			skipCompileVerification: true,
+		)
 		#expect(output.mockFiles.keys.sorted() == ["Feature+SafeDIMock.swift"])
 		#expect(output.dependencyTreeFiles.isEmpty)
 	}
