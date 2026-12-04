@@ -145,6 +145,8 @@ struct UnbuiltMockRoot: Sendable {
 	/// whose calls keep its tree as the seam's walk lays them out. `worldAnswers` is `nil` for a root that asks its world for
 	/// its fills, which reads no other answer of it.
 	static func treeChecksLeavingTreeUnbuilt(_ promoted: DependencyTreeGenerator.PromotedMockRoot, worldAnswers: MockRootWorldAnswers?) -> MockRootTreeChecks? {
+		// A root whose records refuse it keeps its tree before its world is built to name it (`MockRootTreeChecks.buildsNoWorld`).
+		guard !promoted.scopeTreeChecks.buildsNoWorld else { return nil }
 		let answeredChecks = worldAnswers.map { promoted.scopeTreeChecks.answering(fromWorld: $0) } ?? promoted.scopeTreeChecks
 		let treeChecks = answeredChecks.asksWorldForFills && promoted.instantiable.generateMock != .public ? answeredChecks.leavingFilledCallsToWorld() : answeredChecks
 		guard treeChecks.needingTree.isEmpty, !treeChecks.callsThatNeedTree else {
@@ -251,6 +253,7 @@ struct UnbuiltMockRoot: Sendable {
 			declarationVisits: &declarationVisits,
 			nameListReader: &noNameListReader,
 			answersPublicMockRoot: answersPublicMockRoot,
+			surfacedByPublicMockCalls: promoted.instantiable.generateMock == .public ? [] : promoted.surfacedByPublicMockCalls,
 		) else { return .keepsTree(.treeNames, worldBuiltWhole: world) }
 		// A builder `mock()` takes for the places its calls fill that it binds apart from its label is bound before its
 		// nodes, which the walk writes (`ScopeGenerator.filledCallBuilders(of:context:seamMockBuilders:optionalBuilderNames:)`).
@@ -282,11 +285,12 @@ struct UnbuiltMockRoot: Sendable {
 		declarationVisits: inout Int,
 		nameListReader: inout MockWorldsTreeNameListReader?,
 		answersPublicMockRoot: Bool = false,
+		surfacedByPublicMockCalls: Set<Property> = [],
 	) -> UnbuiltMockRoot? {
 		let world = graph.graph
 		GenerationWork.record(1, by: .namingMockRoots)
 		guard case let .names(names) = MockTreeNamesFromWorld.treeNames(of: instantiable, world: world, declarationVisits: &declarationVisits, nameListReader: &nameListReader, answersPublicMockRoot: answersPublicMockRoot) else { return nil }
-		let rootInputs = MockTreeNamesFromWorld.rootInputs(ofWorld: world, spelledAs: allReceived)
+		let rootInputs = MockTreeNamesFromWorld.rootInputs(ofWorld: world, spelledAs: allReceived, surfacedByPublicMockCalls: surfacedByPublicMockCalls)
 		return UnbuiltMockRoot(
 			worldRoot: worldRoot,
 			namedFrom: graph,
@@ -403,6 +407,14 @@ extension UnbuiltMockRoot {
 	) -> UnbuiltMockRootNames {
 		var names = MockRootNames(
 			unavailableDependencyOverrides: signature.onlyIfAvailableOverrides.compactMap { override in signature.unavailableDependencyOverrideNames[override.receivedProperty].map { (override.receivedProperty, $0) } },
+			onlyIfAvailableOverrideNames: instantiable.generateMock == .public ? [:] : Dictionary(
+				signature.onlyIfAvailableOverrides.filter { signature.unavailableDependencyOverrideNames[$0.receivedProperty] == nil }.map { ($0.receivedProperty.label, $0.name) },
+				uniquingKeysWith: { first, _ in first },
+			),
+			flatReceivedParameterNames: instantiable.generateMock == .public ? [:] : Dictionary(
+				signature.flatReceivedParameters.map { ($0.property.asUnwrappedProperty, $0.name) },
+				uniquingKeysWith: { first, _ in first },
+			),
 			passedUpBuilderNames: signature.passedUpBuilderNames,
 			uncoveredParameterNames: Dictionary(
 				signature.uncoveredRootParameters.filter { !$0.isSendableAutoclosure }.map { ($0.property, $0.label) },

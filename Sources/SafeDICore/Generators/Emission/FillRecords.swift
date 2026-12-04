@@ -263,39 +263,52 @@ public struct FillSignatureObservation: Sendable {
 /// What a call that fills a builder hands its dispatchers of the caller's scope, shared by every builder it fills.
 struct FilledCallFields: Sendable {
 	/// What the root dispatcher hands each parameter a target takes of a value of the caller's scope, read of the caller's
-	/// nearest declaration (`ScopeGenerator.FillCallerReads`).
-	let callerArguments: [Property: ArgumentSource]
-	/// What the root dispatcher hands each `SendableLazilyInstantiated` memo a target takes.
-	let callerMemoArguments: [Property: ArgumentSource]
+	/// nearest declaration (`ScopeGenerator.FillCallerReads`), spelled once for every dispatcher of the call.
+	let callerArgumentByParameter: [Property: String]
+	/// What the root dispatcher hands each `SendableLazilyInstantiated` memo a target takes, spelled once.
+	let callerMemoArgumentByMemo: [Property: String]
 	/// The deferred labels a fill that re-enters the call cannot read from outside it.
 	let labelsHiddenByReenteringCalls: Set<String>
 
-	/// The declaration of `record`, one of the call's `dispatchers`, indented by `indent`: as a root function, which
-	/// hands on no caller's declaration and takes its attribute where the root declares it, or in the call's body.
-	/// - Parameters:
-	///   - inlinedFills: The fills the dispatchers hold the bodies of, by key.
-	///   - fillParametersByKey: What each fill takes beside its case's values, by key.
-	func declaration(
-		of record: DispatcherRecord,
-		among dispatchers: [DispatcherRecord],
-		asRootFunction: Bool,
-		indent: String,
-		inlinedFills: [String: ScopeGenerator.FillDispatcher.InlinedFill],
-		fillParametersByKey: [String: [SeamSignature.Hole.Field]],
-		typesDeclaredEscaping: Set<TypeDescription>,
-		fillsTakingPayloadFields: Set<String>,
-	) -> String {
+	init(callerArguments: [Property: ArgumentSource], callerMemoArguments: [Property: ArgumentSource], labelsHiddenByReenteringCalls: Set<String>) {
+		callerArgumentByParameter = callerArguments.mapValues(\.spelled)
+		callerMemoArgumentByMemo = callerMemoArguments.mapValues(\.spelled)
+		self.labelsHiddenByReenteringCalls = labelsHiddenByReenteringCalls
+	}
+
+	/// What each function a dispatcher's case can call takes beside its case's values, by key: `fillParametersByKey`, what
+	/// each fill takes, then each of the call's `dispatchers` of a key no fill has. Made once for the call: made for each
+	/// dispatcher, it grew with the square of the call's dispatchers.
+	static func parametersByKey(fillParametersByKey: [String: [SeamSignature.Hole.Field]], among dispatchers: [DispatcherRecord]) -> [String: [SeamSignature.Hole.Field]] {
 		var parametersByKey = fillParametersByKey
 		for dispatcher in dispatchers where parametersByKey[dispatcher.key] == nil {
 			parametersByKey[dispatcher.key] = dispatcher.parameters
 		}
-		return record.dispatcher.declarationAndCaptures(
+		return parametersByKey
+	}
+
+	/// The declaration of `record`, one of the call's dispatchers, indented by `indent`: as a root function, which
+	/// hands on no caller's declaration and takes its attribute where the root declares it, or in the call's body.
+	/// - Parameters:
+	///   - inlinedFills: The fills the dispatchers hold the bodies of, by key.
+	///   - parametersByKey: What each fill and dispatcher takes beside its case's values, by key
+	///     (`parametersByKey(fillParametersByKey:among:)`).
+	func declaration(
+		of record: DispatcherRecord,
+		asRootFunction: Bool,
+		indent: String,
+		inlinedFills: [String: ScopeGenerator.FillDispatcher.InlinedFill],
+		parametersByKey: [String: [SeamSignature.Hole.Field]],
+		typesDeclaredEscaping: Set<TypeDescription>,
+		fillsTakingPayloadFields: Set<String>,
+	) -> String {
+		record.dispatcher.declarationAndCaptures(
 			isSendable: asRootFunction ? false : record.isSendable,
 			indent: indent,
 			inlinedFills: inlinedFills,
 			parametersByKey: parametersByKey,
-			callerArgumentByParameter: asRootFunction ? [:] : callerArguments.mapValues(\.spelled),
-			callerMemoArgumentByMemo: asRootFunction ? [:] : callerMemoArguments.mapValues(\.spelled),
+			callerArgumentByParameter: asRootFunction ? [:] : callerArgumentByParameter,
+			callerMemoArgumentByMemo: asRootFunction ? [:] : callerMemoArgumentByMemo,
 			typesDeclaredEscaping: typesDeclaredEscaping,
 			fillsTakingPayloadFields: fillsTakingPayloadFields,
 			labelsHiddenByReenteringCalls: labelsHiddenByReenteringCalls,
