@@ -2193,22 +2193,6 @@ extension DependencyTreeGenerator {
 		return TreeReadFromFacts(callsSeam: callsSeam, holdsOwnSites: holdsOwnSites, passesUp: passesUp, fillsSeamHoles: fillsSeamHoles)
 	}
 
-	/// Whether `instantiable` receives an instantiator, itself or through a rename: a loop of builders the tree rebinds
-	/// (`ReceivedBuilderLoops`) is made of such receives. A public mock whose plan another module computes reads its tree
-	/// where its world holds one (`publicMockBuilders(of:unbuilt:mockDefaults:publicMockContext:recordFacts:)`).
-	static func receivesBuilder(_ instantiable: Instantiable) -> Bool {
-		instantiable.dependencies.contains { dependency in
-			switch dependency.source {
-			case .received:
-				dependency.property.propertyType.isInstantiator || dependency.property.propertyType.isErasedInstantiator
-			case let .aliased(fulfillingProperty, _, _):
-				fulfillingProperty.propertyType.isInstantiator || fulfillingProperty.propertyType.isErasedInstantiator
-			case .instantiated, .forwarded:
-				false
-			}
-		}
-	}
-
 	/// Whether a seam call of the tree rooted at `rootScope` fills a seam's holes, walking each scope the tree generates
 	/// once, until the first call that fills one.
 	private static func fillsSeamHoles(inTreeRootedAt rootScope: Scope) -> Bool {
