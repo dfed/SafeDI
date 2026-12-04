@@ -183,15 +183,17 @@ extension NodeRecords {
 
 	/// The locals of `declaration`, a node of the extraction `start` starts, that its construction reads: its builder,
 	/// then each field its construction takes, in order.
-	static func publicMockActorLocals(of declaration: DeclarationID, startedBy start: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> (builder: PublicMockActorLocal, fields: [PublicMockActorLocal])? {
+	/// `labelsBeneathStart`, where given, are the labels from the starting node's child down to `declaration`, which name a
+	/// node reached from the start along a path its first parents do not take: a node the start's function builds again.
+	static func publicMockActorLocals(of declaration: DeclarationID, startedBy start: DeclarationID, labelsBeneathStart givenLabelsBeneathStart: [String]? = nil, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> (builder: PublicMockActorLocal, fields: [PublicMockActorLocal])? {
 		// Every node but the root is built as a property.
 		guard isChildWithOverride(kind: world.kind(of: declaration), scope: world.scope(of: declaration)), let property = world.property(of: declaration), let startLabel = world.property(of: start)?.label else { return nil }
 		let functionName = ScopeGenerator.functionName(toBuildPropertyNamed: startLabel)
 		// The labels from the node up to the root's child spell the path; those beneath the starting node lead from its
 		// configuration, the field of its parent's overrides, to the node's.
-		var labels = [String]()
-		var labelsBeneathStart = 0
-		var node = declaration
+		var labels = givenLabelsBeneathStart.map { Array($0.reversed()) } ?? []
+		var labelsBeneathStart = labels.count
+		var node = givenLabelsBeneathStart == nil ? declaration : start
 		while node != world.rootDeclaration, let nodeProperty = world.property(of: node) {
 			if node == start {
 				labelsBeneathStart = labels.count
@@ -252,13 +254,15 @@ extension NodeRecords {
 	/// its fields, or, for a wrapper, its fields and its builder.
 	static func publicMockActorExtractionLocals(startedBy start: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> [PublicMockActorLocal] {
 		var locals = [PublicMockActorLocal]()
-		var stack = Array(world.edges(from: start).reversed())
-		while let node = stack.popLast() {
-			if let own = publicMockActorLocals(of: node, startedBy: start, in: world) {
+		// Each node with the labels from the start's child down to it: a node the start's function builds again, whose
+		// first parent is above the start, is named along this path.
+		var stack = world.edges(from: start).reversed().compactMap { node in world.property(of: node).map { (node, [$0.label]) } }
+		while let (node, labelsBeneathStart) = stack.popLast() {
+			if let own = publicMockActorLocals(of: node, startedBy: start, labelsBeneathStart: labelsBeneathStart, in: world) {
 				locals.append(own.builder)
 				locals.append(contentsOf: own.fields)
 			}
-			stack.append(contentsOf: world.edges(from: node).reversed())
+			stack.append(contentsOf: world.edges(from: node).reversed().compactMap { child in world.property(of: child).map { (child, labelsBeneathStart + [$0.label]) } })
 		}
 		if let own = publicMockActorLocals(of: start, startedBy: start, in: world) {
 			if world.kind(of: start) == .constant {
