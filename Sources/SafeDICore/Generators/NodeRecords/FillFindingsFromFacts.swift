@@ -185,12 +185,31 @@ enum FillFindingsFromFacts {
 				variantsByDeclaration[world.declaration(of: variant), default: []].append(variant)
 			}
 			self.variantsByDeclaration = variantsByDeclaration
+			// A call re-enters a fill of a call enclosing it by passing that fill's key on, so a key no second declaration
+			// passes is re-entered by no call but its own, on a cycle through it.
+			var passingDeclarationByKey = [String: DeclarationID]()
+			var keysPassedBySeveralDeclarations = Set<String>()
+			for declaration in 0..<DeclarationID(world.declarationCount) {
+				for fillEdge in world.reentryFillEdges(of: declaration) {
+					if let passingDeclaration = passingDeclarationByKey[fillEdge.key] {
+						if passingDeclaration != declaration {
+							keysPassedBySeveralDeclarations.insert(fillEdge.key)
+						}
+					} else {
+						passingDeclarationByKey[fillEdge.key] = declaration
+					}
+				}
+			}
+			self.keysPassedBySeveralDeclarations = keysPassedBySeveralDeclarations
 		}
 
 		/// The declarations each call's caller binds (`FillCallerSources`).
 		let callerSources: FillCallerSources
 		/// The variants of each declaration, in their order.
 		let variantsByDeclaration: [DeclarationID: [VariantID]]
+		/// The keys of the fills more than one declaration of the world passes: the only fills a call other than the one that
+		/// declares them can re-enter.
+		let keysPassedBySeveralDeclarations: Set<String>
 	}
 
 	/// The fills of one call as the judge reads them, one judgement per set of routes whose caller binds the same, or why
@@ -307,7 +326,15 @@ enum FillFindingsFromFacts {
 		// The judge reads what the calls inside the fills hide of the labels the fills' trees receive alone
 		// (`DependencyTreeGenerator.caseJudgement`), so the declarations on the paths to them are folded for those labels.
 		let hidings: [String: DependencyTreeGenerator.FillReentryHidings]
-		switch world.fillReentryHidings(ofFillsOf: call, enclosingKeys: enclosingKeys, pathLabels: receivedLabels, work: &work) {
+		// A call no other declaration passes an own fill of, and off every cycle, is re-entered by no call inside its fills,
+		// which then hide nothing: the fold, which walks every state beneath the fills, finds none.
+		let ownKeys = Set(fillNodeByKey.keys).subtracting(enclosingKeys)
+		let fold: TypeFactsGraph.ReentryHidingsFold = if world.isOnCycle(call) || !routes.keysPassedBySeveralDeclarations.isDisjoint(with: ownKeys) {
+			world.fillReentryHidings(ofFillsOf: call, enclosingKeys: enclosingKeys, pathLabels: receivedLabels, work: &work)
+		} else {
+			.hidings([:])
+		}
+		switch fold {
 		case let .hidings(found):
 			hidings = found
 		case .closesCycle:
