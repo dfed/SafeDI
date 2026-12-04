@@ -334,10 +334,10 @@ struct SafeDIToolFillFindingsComparisonTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_declinesHidingsOfCall_whenFunctionItsFillsCycleClosesOnTakesCycleParameter() async {
-		// `M1` receives `cache`, which `M2`, between `M1` and the step that closes the cycle on it, instantiates: `M1`'s
-		// function takes `cache` as a parameter, a declaration of the path the world does not hold, so the world declines
-		// the call though its cycle is simple.
+	mutating func generate_answersHidingsOfCall_whenCycleMemberBuildingSeamAgainInstantiatesLabelFunctionItClosesOnReceives() async {
+		// `M1` receives `cache`, which `M2`, between `M1` and the step that closes the cycle on it, instantiates, and `M2`
+		// builds `Home` again. The world reads which parameters `M1`'s function takes from its cycle facts, as the tree
+		// binds them, so it answers the call with the tree's path declarations.
 		let comparisons = await fillFindingsComparisons(
 			homeAttribute: "@Instantiable(generateDependencyTree: true)",
 			rootAttribute: "@Instantiable(isRoot: true)",
@@ -379,7 +379,199 @@ struct SafeDIToolFillFindingsComparisonTests: ~Copyable {
 			""",
 		)
 		let ofRoot = comparisons.filter { $0.root == "Root" }
+		#expect(!ofRoot.isEmpty)
+		#expect(!ofRoot.flatMap(\.factsReentryHidings).contains { $0.hasSuffix(FillFindingsOracle.declinedReentryHidingsSuffix) })
+		#expect(ofRoot.flatMap(\.factsReentryHidings) == ofRoot.flatMap(\.treeReentryHidings))
+		#expect(ofRoot.flatMap { FillFindingsOracle.issues(of: $0) } == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_answersHidingsOfCallWithCycleParameterOnPath_whenFunctionFillEntersCycleAtTakesCycleParameter() async {
+		// `Live` enters the cycle `Join` → `Join2` → `Join` at `Join`, whose `Reader` receives `cache`, which `Join2`, between
+		// `Join` and the step that closes the cycle on it, instantiates: `Join`'s function takes `cache` as a parameter, the
+		// first declaration of `cache` on the path to `B`, which builds `Home` again. The world declares it at `Join`'s level,
+		// read from its cycle facts, as the tree binds it.
+		let comparisons = await fillFindingsComparisons(
+			homeAttribute: "@Instantiable(generateDependencyTree: true)",
+			rootAttribute: "@Instantiable(isRoot: true)",
+			live: """
+			@Instantiable(fulfillingAdditionalTypes: [(any Api).self])
+			public final class Live: Instantiable, Api {
+			    public init(cache: Cache, joinBuilder: Instantiator<Join>) {
+			        self.cache = cache
+			        self.joinBuilder = joinBuilder
+			    }
+
+			    @Received let cache: Cache
+			    @Instantiated let joinBuilder: Instantiator<Join>
+			}
+
+			@Instantiable
+			public final class Reader: Instantiable {
+			    public init(cache: Cache) {
+			        self.cache = cache
+			    }
+
+			    @Received let cache: Cache
+			}
+
+			@Instantiable
+			public final class Join: Instantiable {
+			    public init(reader: Reader, join2Builder: Instantiator<Join2>, bBuilder: Instantiator<B>) {
+			        self.reader = reader
+			        self.join2Builder = join2Builder
+			        self.bBuilder = bBuilder
+			    }
+
+			    @Instantiated let reader: Reader
+			    @Instantiated let join2Builder: Instantiator<Join2>
+			    @Instantiated let bBuilder: Instantiator<B>
+			}
+
+			@Instantiable
+			public final class Join2: Instantiable {
+			    public init(cache: Cache, joinBuilder: Instantiator<Join>) {
+			        self.cache = cache
+			        self.joinBuilder = joinBuilder
+			    }
+
+			    @Instantiated let cache: Cache
+			    @Instantiated let joinBuilder: Instantiator<Join>
+			}
+
+			@Instantiable
+			public final class B: Instantiable {
+			    public init(homeBuilder: Instantiator<Home>) {
+			        self.homeBuilder = homeBuilder
+			    }
+
+			    @Instantiated let homeBuilder: Instantiator<Home>
+			}
+			""",
+		)
+		let ofRoot = comparisons.filter { $0.root == "Root" }
+		#expect(!ofRoot.isEmpty)
+		#expect(!ofRoot.flatMap(\.factsReentryHidings).contains { $0.hasSuffix(FillFindingsOracle.declinedReentryHidingsSuffix) })
+		#expect(ofRoot.flatMap(\.factsReentryHidings) == ofRoot.flatMap(\.treeReentryHidings))
+		// The path's `cache` is the parameter `Join`'s function takes, declared where `Reader` receives it.
+		let cacheLines = ofRoot.flatMap(\.factsReentryHidings).flatMap { $0.split(separator: "\n") }.filter { $0.contains(" path cache: ") }
+		#expect(cacheLines.count == 2)
+		#expect(cacheLines.allSatisfy { $0.contains("cache: Cache of Reader at ") && $0.contains(" taking Join reason other") })
+		#expect(ofRoot.flatMap { FillFindingsOracle.issues(of: $0) } == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_declinesHidingsOfCall_whenFunctionItsFillsCycleClosesOnTakesOtherParametersAtAnotherPlace() async {
+		// `Live` builds both `Join` and `Join2`, which build each other, so the fill enters their cycle at either. Entered at
+		// `Join`, the cycle closes on `Join`, whose function takes `cache`, which `Reader` receives and `Join2` instantiates;
+		// entered at `Join2`, it closes on `Join2`, and `Join`'s function takes nothing. Which place a path builds follows the
+		// members of the cycle above it, which the fold does not keep, so the world declines the call.
+		let comparisons = await fillFindingsComparisons(
+			homeAttribute: "@Instantiable(generateDependencyTree: true)",
+			rootAttribute: "@Instantiable(isRoot: true)",
+			live: """
+			@Instantiable(fulfillingAdditionalTypes: [(any Api).self])
+			public final class Live: Instantiable, Api {
+			    public init(cache: Cache, joinBuilder: Instantiator<Join>, join2Builder: Instantiator<Join2>) {
+			        self.cache = cache
+			        self.joinBuilder = joinBuilder
+			        self.join2Builder = join2Builder
+			    }
+
+			    @Received let cache: Cache
+			    @Instantiated let joinBuilder: Instantiator<Join>
+			    @Instantiated let join2Builder: Instantiator<Join2>
+			}
+
+			@Instantiable
+			public final class Reader: Instantiable {
+			    public init(cache: Cache) {
+			        self.cache = cache
+			    }
+
+			    @Received let cache: Cache
+			}
+
+			@Instantiable
+			public final class Join: Instantiable {
+			    public init(reader: Reader, join2Builder: Instantiator<Join2>, bBuilder: Instantiator<B>) {
+			        self.reader = reader
+			        self.join2Builder = join2Builder
+			        self.bBuilder = bBuilder
+			    }
+
+			    @Instantiated let reader: Reader
+			    @Instantiated let join2Builder: Instantiator<Join2>
+			    @Instantiated let bBuilder: Instantiator<B>
+			}
+
+			@Instantiable
+			public final class Join2: Instantiable {
+			    public init(cache: Cache, joinBuilder: Instantiator<Join>) {
+			        self.cache = cache
+			        self.joinBuilder = joinBuilder
+			    }
+
+			    @Instantiated let cache: Cache
+			    @Instantiated let joinBuilder: Instantiator<Join>
+			}
+
+			@Instantiable
+			public final class B: Instantiable {
+			    public init(homeBuilder: Instantiator<Home>) {
+			        self.homeBuilder = homeBuilder
+			    }
+
+			    @Instantiated let homeBuilder: Instantiator<Home>
+			}
+			""",
+		)
+		let ofRoot = comparisons.filter { $0.root == "Root" }
 		#expect(ofRoot.flatMap(\.factsReentryHidings) == ["call home: Home of Home\n  closes a cycle", "call home: Home of Home\n  closes a cycle"])
+		#expect(ofRoot.flatMap { FillFindingsOracle.issues(of: $0) } == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_answersHidingsOfCallWithCycleParameterOnPath_whenFillsRootIsOnCycleItsFunctionClosesOn() async {
+		// `Live`, the fill's root, receives `cache` and builds `M`, which instantiates `cache`, builds `Live` again and builds
+		// `Home` again: the cycle closes on `Live`'s function, which takes `cache`, declared at the root's level as the
+		// tree binds it.
+		let comparisons = await fillFindingsComparisons(
+			homeAttribute: "@Instantiable(generateDependencyTree: true)",
+			rootAttribute: "@Instantiable(isRoot: true)",
+			live: """
+			@Instantiable(fulfillingAdditionalTypes: [(any Api).self])
+			public final class Live: Instantiable, Api {
+			    public init(cache: Cache, mBuilder: Instantiator<M>) {
+			        self.cache = cache
+			        self.mBuilder = mBuilder
+			    }
+
+			    @Received let cache: Cache
+			    @Instantiated let mBuilder: Instantiator<M>
+			}
+
+			@Instantiable
+			public final class M: Instantiable {
+			    public init(cache: Cache, liveBuilder: Instantiator<Live>, homeBuilder: Instantiator<Home>) {
+			        self.cache = cache
+			        self.liveBuilder = liveBuilder
+			        self.homeBuilder = homeBuilder
+			    }
+
+			    @Instantiated let cache: Cache
+			    @Instantiated let liveBuilder: Instantiator<Live>
+			    @Instantiated let homeBuilder: Instantiator<Home>
+			}
+			""",
+		)
+		let ofRoot = comparisons.filter { $0.root == "Root" }
+		#expect(!ofRoot.isEmpty)
+		#expect(!ofRoot.flatMap(\.factsReentryHidings).contains { $0.hasSuffix(FillFindingsOracle.declinedReentryHidingsSuffix) })
+		#expect(ofRoot.flatMap(\.factsReentryHidings) == ofRoot.flatMap(\.treeReentryHidings))
 		#expect(ofRoot.flatMap { FillFindingsOracle.issues(of: $0) } == [])
 	}
 
