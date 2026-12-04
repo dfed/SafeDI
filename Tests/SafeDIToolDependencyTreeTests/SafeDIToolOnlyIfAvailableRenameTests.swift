@@ -933,8 +933,9 @@ struct SafeDIToolOnlyIfAvailableRenameTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func run_laysOutEachEntryApart_whenErasedAliasOfCycleParameterIsOptionalAtOneEntryOnly() async throws {
-		// As above, with a rename that erases, whose two entries write different text.
+	mutating func run_laysOutOneFunctionForBothEntries_whenErasedAliasOfCycleParameterIsOptionalAtOneEntryOnly() async throws {
+		// As above, with a rename that erases. Every call hands `A` the `x` its caller holds, so one function, whose rename
+		// maps over its optional cycle parameter, serves both entries.
 		let output = try await executeSafeDIToolTest(
 			swiftFileContent: [
 				"""
@@ -993,19 +994,7 @@ struct SafeDIToolOnlyIfAvailableRenameTests: ~Copyable {
 			        let aBuilder = Instantiator<A> {
 			            __safeDI_aBuilder(x: x)
 			        }
-			        func __safeDI_midBuilder_() -> Mid {
-			            let x = X()
-			            let aBuilder = Instantiator<A> {
-			                __safeDI_aBuilder_(x: x)
-			            }
-			            return Mid(x: x, aBuilder: aBuilder)
-			        }
-			        func __safeDI_aBuilder_(x: X) -> A {
-			            let anyX: AnyX? = AnyX(x) // Declared as A.anyX
-			            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder_)
-			            return A(anyX: anyX, midBuilder: midBuilder)
-			        }
-			        let midBuilder = Instantiator<Mid>(__safeDI_midBuilder_)
+			        let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
 			        self.init(x: x, aBuilder: aBuilder, midBuilder: midBuilder)
 			    }
 			}
