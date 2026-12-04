@@ -1382,10 +1382,7 @@ struct SafeDIToolGraphFuzzerPublicMockTests {
 	}
 }
 
-/// The public mock smoke batch's results, drawn with the `generateMockPublic` feature, computed once per process. Seed
-/// 836’s node records differ from the tree’s only in text, which the batch does not judge.
+/// The public mock smoke batch's results, drawn with the `generateMockPublic` feature, computed once per process.
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *) private let publicMockSmokeResults = SharedTestWork {
-	try await NodeRecordsChecks.$rootsNotComparedWithTree.withValue(["S836_"]) {
-		try await GraphFuzzerOracle.results(forSeeds: SafeDIToolGraphFuzzerTests.publicMockSmokeSeeds, features: [.generateMockPublic])
-	}
+	try await GraphFuzzerOracle.results(forSeeds: SafeDIToolGraphFuzzerTests.publicMockSmokeSeeds, features: [.generateMockPublic])
 }

@@ -248,7 +248,7 @@ extension DependencyTreeGenerator {
 			}
 			// In the type's declaration order, then the children a public mock's root builds that the type does not declare, in the
 			// order the mock's tree first receives them (`inOrderTheMockTreeFirstReceives`), which is not always the order the root
-			// builds them in: the received dependencies the mock promotes to its root (`createMockRootScopeGenerator`), whose
+			// builds them in: the received dependencies the mock promotes to its root (`promoteMockRootScope`), whose
 			// trees' places are the mock's places like any other's. Only the properties with a case of the hole type are visited,
 			// so that a type's hole types together visit its properties once, not each hole type every property.
 			let caseProperties = levels.caseProperties(of: build, instantiable: instantiable)
