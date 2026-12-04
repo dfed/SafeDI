@@ -396,6 +396,41 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 		""", "Unexpected output \(reads.appMockFile(integration) ?? "")")
 	}
 
+	@Test(arguments: MultiModuleIntegration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func publicMockPlans_makeOneRecordFactsStorePerModuleWhosePlansAreComputed_whenMockRootsCallingThemGrow(integration: MultiModuleIntegration) async throws {
+		// One, two and four mock roots in `App`, each calling the public mocks of `Service` and `Widget`, declared in two other
+		// modules: `App`'s run computes each module's plans once, in one store of record facts, however many roots call them.
+		var storesMade = [Int]()
+		for rootCount in [1, 2, 4] {
+			let reads = try await planReads(of: [
+				Self.module(named: "Services", declaringPublicMock: "Service"),
+				Self.module(named: "Widgets", declaringPublicMock: "Widget"),
+				ModuleFixture(name: "App", packageName: "plans", swiftFileContentByFilePath: Dictionary(uniqueKeysWithValues: (0..<rootCount).map { index in
+					("Root\(index).swift", """
+					import SafeDI
+					import Services
+					import Widgets
+
+					@Instantiable(generateMock: true)
+					public final class Root\(index): Instantiable {
+					    public init(service: Service, widget: Widget) {
+					        self.service = service
+					        self.widget = widget
+					    }
+
+					    @Instantiated let service: Service
+					    @Instantiated let widget: Widget
+					}
+					""")
+				}), dependencies: ["Services", "Widgets"]),
+			], integration: integration)
+			storesMade.append(reads.recordFactsStoresMade)
+		}
+
+		#expect(storesMade == [2, 2, 2])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -419,6 +454,30 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 		]) { first, _ in first }, dependencies: dependencies)
 	}
 
+	/// A module named `moduleName` that declares a public mock of `typeName`, whose initializer is internal, so that a mock in
+	/// another module calls the public mock, whose tree builds a `Client` of its own module alone.
+	private static func module(named moduleName: String, declaringPublicMock typeName: String) -> ModuleFixture {
+		ModuleFixture(name: moduleName, packageName: "plans", swiftFileContentByFilePath: [
+			"\(typeName).swift": """
+			import SafeDI
+
+			@Instantiable
+			public final class \(typeName)Client: Instantiable {
+			    public init() {}
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class \(typeName): Instantiable {
+			    init(client: \(typeName)Client) {
+			        self.client = client
+			    }
+
+			    @Instantiated let client: \(typeName)Client
+			}
+			""",
+		])
+	}
+
 	/// What a run of `generate` over `modules` reads of the plans of other modules' public mocks.
 	private struct PlanReads {
 		/// `App`'s generated files, by name.
@@ -428,6 +487,9 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 		/// The run of each module whose generator over another module's declarations named a plan's mock root from its world
 		/// (`GenerationWork.Step.namingMockRoots`), sorted.
 		let plansNamedFromWorld: [String]
+		/// The record-facts stores the run made for runs that no module store serves
+		/// (`GenerationWork.Step.makingRecordFactsStoreOfARun`).
+		let recordFactsStoresMade: Int
 
 		/// `App`'s file that holds `Root`'s mock under `integration`.
 		func appMockFile(_ integration: MultiModuleIntegration) -> String? {
@@ -445,6 +507,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 	private mutating func planReads(of modules: [ModuleFixture], integration: MultiModuleIntegration) async throws -> PlanReads {
 		let (fallbackStream, fallbackContinuation) = AsyncStream.makeStream(of: String.self)
 		let (namingStream, namingContinuation) = AsyncStream.makeStream(of: String.self)
+		let (storeStream, storeContinuation) = AsyncStream.makeStream(of: Int.self)
 		var output: MultiModuleTestOutput?
 		try await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in
 			if case .publicMockPlanTree = fallback {
@@ -456,6 +519,8 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 					for _ in 0..<work.elementCount {
 						namingContinuation.yield(run.moduleName ?? "")
 					}
+				} else if work.step == .makingRecordFactsStoreOfARun {
+					storeContinuation.yield(work.elementCount)
 				}
 			}) {
 				output = try await executeSafeDIToolMultiModuleTest(
@@ -469,6 +534,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 		}
 		fallbackContinuation.finish()
 		namingContinuation.finish()
+		storeContinuation.finish()
 		var fallbacks = [String]()
 		for await fallback in fallbackStream {
 			fallbacks.append(fallback)
@@ -477,6 +543,10 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 		for await run in namingStream {
 			plansNamedFromWorld.append(run)
 		}
-		return PlanReads(appFiles: output?.modules["App"]?.generatedFiles ?? [:], fallbacks: fallbacks, plansNamedFromWorld: plansNamedFromWorld.sorted())
+		var recordFactsStoresMade = 0
+		for await storeCount in storeStream {
+			recordFactsStoresMade += storeCount
+		}
+		return PlanReads(appFiles: output?.modules["App"]?.generatedFiles ?? [:], fallbacks: fallbacks, plansNamedFromWorld: plansNamedFromWorld.sorted(), recordFactsStoresMade: recordFactsStoresMade)
 	}
 }
