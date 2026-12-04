@@ -113,12 +113,11 @@ extension NodeRecords {
 	/// `mockSendableRefusals(of:in:filledCalls:)` refuses one (a deliberate gap). Any other world names the local apart
 	/// from every node's names (`mockOverridesLocalName(labeled:isConfigured:in:)`).
 	static func mockActorWrapperRefusals(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, filledCalls: inout FilledCallRecordsMemo) -> [NodeRecordRefusal] {
-		guard world.takesRows,
-		      isWrapperSentToActor(declaration, in: world),
+		guard isWrapperSentToActor(declaration, in: world),
 		      let label = world.property(of: declaration)?.label,
 		      overridesLocalNameIsTaken(ofNodeLabeled: label, among: filledCalls.takenNames(in: world))
 		else { return [] }
-		return [.mockActor]
+		return world.takesRows ? [.mockActor] : []
 	}
 
 	/// The labels and functions of every node but the root, which is built as no property.
@@ -142,7 +141,7 @@ extension NodeRecords {
 	/// function of its own or a wrapper an actor is sent (`mockOverridesLocal(of:labeled:typed:isConfigured:in:)`), or one
 	/// an actor is built with or that starts an extraction of a `@Sendable` `@autoclosure`'s fields
 	/// (`publicMockActorLocals(of:startedBy:in:)`). Such a world finds its nodes' names once
-	/// (`NodeRecordParentFacts.takenNodeNames`).
+	/// (`TypeFactsGraph.takenNodeNames`).
 	static func readsOverridesIntoLocal(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
 		(1..<Int32(world.declarationCount)).contains {
 			isBuiltInSendableFunction($0, in: world)
@@ -400,7 +399,7 @@ extension NodeRecords {
 	private static func mockOverridesLocalName(labeled label: String, isConfigured: Bool, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> String {
 		let name = mockOverridesLocalName(ofNodeLabeled: label, isConfigured: isConfigured)
 		guard !world.takesRows else { return name }
-		return freshName(name, apartFrom: world.takenNodeNames ?? takenNames(in: world))
+		return freshName(name, apartFrom: (world as? TypeFactsGraph)?.takenNodeNames ?? takenNames(in: world))
 	}
 
 	/// Whether a node of a mock root's world is built in a `@Sendable` function of its own.

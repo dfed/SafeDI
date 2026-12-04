@@ -788,8 +788,10 @@ struct TypeFactsGraph: Sendable {
 		set { changeFields { $0.overridesLocalParentChainAnswers = newValue } }
 	}
 
-	/// The labels and builder functions of every node but the root, found once ahead of a walk where a node reads its
-	/// override into a local (`NodeRecordParentFacts.takenNodeNames`); `nil` until then.
+	/// The labels and builder functions of every node but the root (`NodeRecords.takenNames(in:)`), which a local the
+	/// records name is kept apart from (`NodeRecords.freshName(_:apartFrom:)`), found once ahead of a walk where a node
+	/// reads its override into a local (`answerOverridesLocalParentChains()`); `nil` until then, or for a world that
+	/// takes rows, which finds them where asked.
 	var takenNodeNames: Set<String>? {
 		get { storage.fields.takenNodeNames }
 		set { changeFields { $0.takenNodeNames = newValue } }

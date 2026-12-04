@@ -174,7 +174,7 @@ extension NodeRecords {
 			configurationValue = .member(label, of: configurationValue)
 		}
 		// Each local is named apart from every node's label and function, so it shadows none of them.
-		let takenNames = world.takenNodeNames ?? takenNames(in: world)
+		let takenNames = (world as? TypeFactsGraph)?.takenNodeNames ?? takenNames(in: world)
 		func local(named suffix: String, type: TypeDescription, value: ValuePath) -> PublicMockActorLocal {
 			let name = freshName("\(functionName)__\(suffix)".spelledAsJoinedIdentifier, apartFrom: takenNames)
 			return PublicMockActorLocal(local: PlaceRead(argumentLabel: name, label: name, property: Property(label: name, typeDescription: type), source: .binding(label: name)), value: value)

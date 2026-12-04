@@ -284,20 +284,11 @@ protocol NodeRecordParentFacts {
 	/// ahead of its walk (`NodeRecordWholeWorldFacts.answerOverridesLocalParentChains()`); empty for any world that was
 	/// not, which walks each question's chain itself.
 	var overridesLocalParentChainAnswers: [Bool] { get }
-	/// The labels and builder functions of every node but the root (`NodeRecords.takenNames(in:)`), which a local the
-	/// records name is kept apart from (`NodeRecords.freshName(_:apartFrom:)`), found once for a whole world ahead of its
-	/// walk where a node reads its override into a local (`NodeRecordWholeWorldFacts.answerOverridesLocalParentChains()`);
-	/// `nil` for any other world, which finds them where asked.
-	var takenNodeNames: Set<String>? { get }
 }
 
 extension NodeRecordParentFacts {
 	var overridesLocalParentChainAnswers: [Bool] {
 		[]
-	}
-
-	var takenNodeNames: Set<String>? {
-		nil
 	}
 }
 
