@@ -2367,10 +2367,10 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		// `Link`'s `SendableInstantiator` builds `Node` again inside the extraction, while the root builds `Token` and `Link`
 		// outside it too. Each node has one parent inside the extraction and its tree holds no place, so the records build each
 		// in one function, which each parent hands its own overrides.
-		let fixture = Self.nodeBuiltAgainFixture(tokenInstantiates: nil)
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let fixture = Self.nodeBuiltAgainFixture(tokenInstantiatesLeaf: false)
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 		#expect(output.mockFiles == walkOutput.mockFiles)
 		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
@@ -2378,23 +2378,37 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsWalk_whenNodeBuiltAgainInSendableFunctionHoldsPlace() async throws {
-		// As above, but `Token` instantiates `leaf`, which nothing fulfills, so the mock takes a builder for it. The one function
-		// would read the builder members the extraction binds for the `@Sendable` family, which the parent outside binds none of.
-		let fixture = Self.nodeBuiltAgainFixture(tokenInstantiates: "Leaf")
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+	mutating func mock_laysOutPublicMockWithWalksValues_whenNodeBuiltAgainInSendableFunctionHoldsPlace() async throws {
+		// As above, but `Token` instantiates `leaf`, which nothing fulfills, so the mock takes a builder of each family for it.
+		// The records build `Token` in one function per family, each handed the struct of `Token`'s level its parent binds:
+		// the root's from the plain builder, the `@Sendable` function's from the `@Sendable` one.
+		let fixture = Self.nodeBuiltAgainFixture(tokenInstantiatesLeaf: true)
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		#expect(output.mockFiles == walkOutput.mockFiles)
-		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["sendable false"])
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Node.mock(leafBuilder: { PlainLeaf() }, leafSendableBuilder: { SendableLeaf() })"),
+				DifferentialValueProbe(name: "built again", expression: "Node.mock(leafBuilder: { PlainLeaf() }, leafSendableBuilder: { SendableLeaf() }).link.nodeBuilder.instantiate()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		#expect(comparison.featureDescription.contains("SendableLeaf"), "\(comparison.featureDescription)")
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsWalk_whenTwoSendableFunctionsBuildOneType() async throws {
-		// `Screen` holds two `SendableInstantiator`s, of `Left` and `Right`, each of which builds `Shared`. `Shared` is a member of
-		// both extractions, whose overrides the one function would be handed for the other's path.
+	mutating func mock_laysOutPublicMockWithWalksValues_whenTwoSendableFunctionsBuildOneType() async throws {
+		// `Screen` holds two `SendableInstantiator`s, of `Left` and `Right`, each of which builds `Shared`, whose default-valued
+		// `timeout` each path overrides apart. `Shared` is built in one function, which each `@Sendable` function hands the
+		// locals of its own extraction.
 		let fixture = [
 			"""
 			@Instantiable(generateMock: .public)
@@ -2431,21 +2445,92 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 			"""
 			@Instantiable
 			public final class Shared: Instantiable, @unchecked Sendable {
-			    public init(timeout: Int = 30) {}
+			    public init(timeout: Int = 30) {
+			        self.timeout = timeout
+			    }
+
+			    let timeout: Int
 			}
 			""",
 		]
+		let fixtureFiles = Dictionary(uniqueKeysWithValues: zip(["Screen.swift", "Left.swift", "Right.swift", "Shared.swift"], fixture))
 		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		#expect(output.mockFiles == walkOutput.mockFiles)
-		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["sendable false"])
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Screen.mock()"),
+				DifferentialValueProbe(name: "left", expression: "Screen.mock(safeDIOverrides: .init(leftBuilder: .init(shared: .init(timeout: 5)), rightBuilder: .init(shared: .init(timeout: 7)))).leftBuilder.instantiate()"),
+				DifferentialValueProbe(name: "right", expression: "Screen.mock(safeDIOverrides: .init(leftBuilder: .init(shared: .init(timeout: 5)), rightBuilder: .init(shared: .init(timeout: 7)))).rightBuilder.instantiate()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		#expect(comparison.featureDescription.contains("7"), "\(comparison.featureDescription)")
 	}
 
-	private static func nodeBuiltAgainFixture(tokenInstantiates leafType: String?) -> [String] {
-		var fixture = [
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutPublicMockWithWalksValues_whenConfiguredTypeTakesDefaultValuedSendableAutoclosure() async throws {
+		// `Screen`'s public mock builds `Child`, whose initializer takes a default-valued `@Sendable` `@autoclosure`, with
+		// `Child`'s construction function, which reads the field of its configuration where it builds `Child`.
+		let fixture = [
 			"""
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    public init(child: Child) {
+			        self.child = child
+			    }
+
+			    @Instantiated let child: Child
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Child: Instantiable {
+			    public init(timeout: @autoclosure @escaping @Sendable () -> Int = 30) {
+			        self.timeout = timeout()
+			    }
+
+			    let timeout: Int
+			}
+			""",
+		]
+		let fixtureFiles = Dictionary(uniqueKeysWithValues: zip(["Screen.swift", "Child.swift"], fixture))
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Screen.mock()"),
+				DifferentialValueProbe(name: "overridden", expression: "Screen.mock(safeDIOverrides: .init(child: .init(timeout: { 7 })))"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		#expect(comparison.featureDescription.contains("7"), "\(comparison.featureDescription)")
+	}
+
+	/// `Node`'s public mock, whose `Link` receives the `SendableInstantiator` of `Node` the mock promotes, so `Node` and its
+	/// `Token` are built at the root and again inside the instantiator's `@Sendable` function; where `tokenInstantiatesLeaf`,
+	/// `Token` instantiates `Leaf`, a protocol nothing `@Instantiable` fulfills, a place of the mock.
+	private static func nodeBuiltAgainFixture(tokenInstantiatesLeaf: Bool) -> [String: String] {
+		var fixture = [
+			"Node.swift": """
+			import SafeDI
+
 			@Instantiable(generateMock: .public)
 			public final class Node: Instantiable, @unchecked Sendable {
 			    public init(token: Token, link: Link) {
@@ -2457,7 +2542,9 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 			    @Instantiated let link: Link
 			}
 			""",
-			"""
+			"Link.swift": """
+			import SafeDI
+
 			@Instantiable
 			public final class Link: Instantiable, @unchecked Sendable {
 			    public init(nodeBuilder: SendableInstantiator<Node>) {
@@ -2468,27 +2555,37 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 			}
 			""",
 		]
-		if let leafType {
-			fixture.append("""
+		if tokenInstantiatesLeaf {
+			fixture["Token.swift"] = """
+			import SafeDI
+
 			@Instantiable
 			public final class Token: Instantiable, @unchecked Sendable {
-			    public init(leaf: \(leafType)) {
+			    public init(leaf: Leaf) {
 			        self.leaf = leaf
 			    }
 
-			    @Instantiated let leaf: \(leafType)
+			    @Instantiated let leaf: Leaf
 			}
-			""")
-			fixture.append("""
-			public protocol \(leafType): Sendable {}
-			""")
+			"""
+			fixture["Leaf.swift"] = """
+			public protocol Leaf: Sendable {}
+			public struct PlainLeaf: Leaf {
+			    public init() {}
+			}
+			public struct SendableLeaf: Leaf {
+			    public init() {}
+			}
+			"""
 		} else {
-			fixture.append("""
+			fixture["Token.swift"] = """
+			import SafeDI
+
 			@Instantiable
 			public final class Token: Instantiable, @unchecked Sendable {
 			    public init() {}
 			}
-			""")
+			"""
 		}
 		return fixture
 	}
