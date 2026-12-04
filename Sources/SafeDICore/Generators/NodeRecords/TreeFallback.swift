@@ -161,6 +161,9 @@ enum TreeFallbackObservation {
 	@TaskLocal static var observer: TaskLocalFunction<@Sendable (_ root: String, _ fallback: TreeFallback) -> Void>?
 	/// Where a mock root's body comes from, as its lowering decides it, where a run lists its mock roots.
 	@TaskLocal static var mockRootBodyObserver: TaskLocalFunction<@Sendable (_ root: String, _ body: MockRootBody) -> Void>?
+	/// Each mock root whose tree is built (`DependencyTreeGenerator.buildMockRootTree`), for the plan of its mock or for its
+	/// code, so that a test can tell a tree built for a named fallback from one built for none.
+	@TaskLocal static var mockRootTreeObserver: TaskLocalFunction<@Sendable (_ root: String) -> Void>?
 
 	static func record(_ fallback: TreeFallback, root: String) {
 		observer?(root, fallback)

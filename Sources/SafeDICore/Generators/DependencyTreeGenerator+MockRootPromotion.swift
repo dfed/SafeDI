@@ -644,6 +644,7 @@ extension DependencyTreeGenerator {
 		worldBuiltWhole: TypeFactsGraph? = nil,
 	) async throws -> MockRootTree {
 		let instantiable = promoted.instantiable
+		TreeFallbackObservation.mockRootTreeObserver?(instantiable.concreteInstantiable.asSource)
 		let mockRootScope = promoted.mockRootScope
 		let frozenScopeMap = promoted.frozenScopeMap
 		let flatParameterMockDefaults = promoted.flatParameterMockDefaults

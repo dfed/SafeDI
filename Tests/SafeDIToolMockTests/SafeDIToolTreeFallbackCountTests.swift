@@ -59,6 +59,62 @@ struct SafeDIToolTreeFallbackCountTests: ~Copyable {
 	}
 
 	@Test
+	mutating func generate_buildsNoMockRootTree_whenAnotherModuleCallsPublicMockItsModuleLeavesUnbuilt() async throws {
+		for integration in MultiModuleIntegration.allCases {
+			let (stream, continuation) = AsyncStream.makeStream(of: String.self)
+			var filesMade = [URL]()
+			defer { filesToDelete += filesMade }
+			try await TreeFallbackObservation.$mockRootTreeObserver.withValue(TaskLocalFunction { root in continuation.yield(root) }) {
+				_ = try await executeSafeDIToolMultiModuleTest(
+					modules: [
+						ModuleFixture(name: "Feat", packageName: "App", swiftFileContent: [
+							"""
+							@Instantiable(generateMock: .public)
+							public struct Panel: Instantiable {
+							    public init(child: Child) {
+							        self.child = child
+							    }
+
+							    @Instantiated let child: Child
+							}
+							""",
+							"""
+							@Instantiable
+							struct Child: Instantiable {
+							    init() {}
+							}
+							""",
+						]),
+						ModuleFixture(name: "App", packageName: "App", swiftFileContent: [
+							"""
+							import Feat
+
+							@Instantiable(generateMock: true)
+							public struct Screen: Instantiable {
+							    public init(panel: Panel) {
+							        self.panel = panel
+							    }
+
+							    @Instantiated let panel: Panel
+							}
+							""",
+						], dependencies: ["Feat"]),
+					],
+					integration: integration,
+					compileVerification: .skipped,
+					filesToDelete: &filesMade,
+				)
+			}
+			continuation.finish()
+			var rootsWithTrees = [String]()
+			for await root in stream {
+				rootsWithTrees.append(root)
+			}
+			#expect(rootsWithTrees == [], "\(integration)")
+		}
+	}
+
+	@Test
 	func treeFallback_namesEachKindApart_forEveryCase() {
 		let fallbacks: [TreeFallback] = [
 			.productionRootTree(.reader(.dotGraph)),
