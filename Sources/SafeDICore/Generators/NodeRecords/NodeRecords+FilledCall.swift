@@ -644,7 +644,6 @@ struct FilledCallRecordsMemo {
 		}
 	}
 
-
 	/// The first variant `declaration` is reached as in `world`, or the root's where none is, found for every declaration in
 	/// one pass the first time it is asked: a filled call's records are made on it.
 	private mutating func firstVariant(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount & NodeRecordRootBody) -> VariantID {
