@@ -58,7 +58,7 @@
 ///   on the mock channel, and for a read of a label its scope binds only after the edge the read comes through, and
 ///   the world's check judges a read nothing answers by what the mock root binds.
 /// - whether the subtree holds what the fold does not read: a fill, a hole, a call of a seam or of another module's
-///   public mock, or a call place. The world answers such a root.
+///   public mock, or a call place. The world answers such a root's capture question.
 /// - whether the subtree holds a declaration on a cycle, or one that may be a twin (a property cycle validation sees as
 ///   another, one erased to its concrete existential, or an unavailable dependency, whose record each declaring scope
 ///   makes): the world answers whether such a root may hold an unpassable cycle label.
@@ -102,7 +102,9 @@ struct TypeFactsWorldAnswersFold {
 		}
 		return Clearance(
 			clearsSendableCapture: !summary.holdsWhatTheFoldDoesNotRead && !mayCapture,
-			clearsCycleLabel: !summary.holdsWhatTheFoldDoesNotRead && !summary.mayHoldCycleOrTwin,
+			// A label no one parameter can pass needs a cycle around its declaration, which the fold sees through every edge,
+			// a fill's included, so what it does not read leaves this question to it.
+			clearsCycleLabel: !summary.mayHoldCycleOrTwin,
 		)
 	}
 
