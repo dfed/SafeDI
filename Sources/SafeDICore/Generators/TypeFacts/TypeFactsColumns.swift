@@ -143,5 +143,6 @@ struct TypeFactsInterner<Value: Hashable & Sendable>: Sendable {
 	}
 
 	private(set) var values = [Value]()
-	private var idByValue = [Value: Int32]()
+	/// Each value's ID, which a world keeps where it looks a value up after it is built (`TypeFactsGraph.fillKeyID(ofText:)`).
+	private(set) var idByValue = [Value: Int32]()
 }

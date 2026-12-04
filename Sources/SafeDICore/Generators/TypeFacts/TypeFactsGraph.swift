@@ -307,6 +307,8 @@ struct TypeFactsGraph: Sendable {
 		var labelIDs: [Int32]
 		var labelIDsByText: GenerationWork.Shared<TypeFactsLabelIDsByText>
 		let fillKeyTexts: [String]
+		/// Each of `fillKeyTexts`' IDs by its text (`FillKeyID`).
+		let fillKeyIDsByText: [String: Int32]
 		var propertyTable: TypeFactsSharedValues<Property>
 		var typeTable: TypeFactsSharedValues<TypeDescription>
 		var typeIDs: [Int32]
@@ -532,6 +534,7 @@ struct TypeFactsGraph: Sendable {
 			self.readTable = readTable
 			readIDs = ids.readsGiven
 			fillKeyTexts = fillKeys.values.trimmedToCount()
+			fillKeyIDsByText = fillKeys.idByValue
 			let readAndLabelColumns = TypeFactsGraph.readAndLabelColumns(of: graph, reads: reads, readTable: readTable)
 			readColumn = readAndLabelColumns.readColumn
 			readOffsets = readAndLabelColumns.readOffsets
@@ -2540,6 +2543,11 @@ struct TypeFactsGraph: Sendable {
 	/// by their IDs, which only text reads.
 	var fillKeyTexts: [String] {
 		storage.fields.fillKeyTexts
+	}
+
+	/// Each of `fillKeyTexts`' IDs by its text, which `fillKeyID(ofText:)` reads.
+	var fillKeyIDsByText: [String: Int32] {
+		storage.fields.fillKeyIDsByText
 	}
 
 	/// Each property ID's property, which only text and a spelling lookup read.
