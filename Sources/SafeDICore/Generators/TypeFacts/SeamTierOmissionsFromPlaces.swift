@@ -40,17 +40,12 @@ enum SeamTierOmissionsFromPlaces {
 		/// level (`SeamSignature.Places.holdsCycleParameterReachedAlongSeveralRoutes`,
 		/// `SeamPlacesCycleParameters.takesDifferentParametersAtSomePlace`).
 		case cycleParameterReachedAlongSeveralRoutes
-		/// A call reads a value from a parameter of a builder function a lazy cycle closes on, which is judged at the calls of
-		/// the function (`OmissionFindings`), which the graph does not read yet.
-		case providerIsCycleParameter
 
 		/// The step a tree that falls back for this reason counts.
 		var workStep: GenerationWork.Step {
 			switch self {
 			case .cycleParameterReachedAlongSeveralRoutes:
 				.judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes
-			case .providerIsCycleParameter:
-				.judgingSeamTierOmissionsByWalkForProviderIsCycleParameter
 			}
 		}
 	}
@@ -163,6 +158,60 @@ enum SeamTierOmissionsFromPlaces {
 			return references
 		}
 
+		// The levels that call the builder function of `level`, which a lazy cycle closes on: each level that builds it, and
+		// each level whose next property is a call that closes the cycle on it (`closesOn`) beneath a level of its scope, one
+		// for each property the scope builds next, in level order.
+		func callers(ofFunctionAt level: Int) -> [Int] {
+			let variant = assembly.draftedLevels[level].variant
+			let scopeLevels = places.levels.indices.filter { assembly.draftedLevels[$0].variant == variant && places.levels[$0].parents == places.levels[level].parents }
+			// A call closes on the scope's declaration by its label and type: a constant that closes a cycle on a lazily
+			// instantiated declaration names it by the instance's property.
+			let builtType = places.levels[level].key.builtType
+			let entries = Set(places.levels[level].parents.compactMap { parent in places.levels[parent].key.nextProperty?.label })
+			var closingLevels = Set<Int>()
+			var visited = Set<Int>()
+			var levelsToVisit = scopeLevels.flatMap { children[$0] }
+			while let visitedLevel = levelsToVisit.popLast() {
+				guard visited.insert(visitedLevel).inserted else { continue }
+				if let closesOn = places.levels[visitedLevel].closesOn, closesOn.concreteType == builtType, entries.contains(closesOn.property.label) {
+					closingLevels.insert(visitedLevel)
+				}
+				levelsToVisit.append(contentsOf: children[visitedLevel])
+			}
+			return places.levels[level].parents + closingLevels.sorted()
+		}
+		// The declarations a read of `unwrappedProperty` under `label` resolves to, each with the level that declares it,
+		// where the first such declaration of the label at `decidingLevel` provides it: that declaration itself, or, where it
+		// is a parameter of a builder function a lazy cycle closes on, what each call of the function passes it, and the calls
+		// of an enclosing function in turn where a call passes its own parameter on.
+		func providers(ofLabel label: String, readingAs unwrappedProperty: Property, decidedAt decidingLevel: Int) -> [SeamSignature.Places.Declaration] {
+			func provider(at level: Int) -> SeamSignature.Places.Declaration? {
+				guard let provider = hidingDeclarations(ofLabel: label, at: level).first(where: { Self.provides(unwrappedProperty, $0.declaration) })?.declaration,
+				      provider.isBoundBeforeNextProperty
+				else { return nil }
+				return provider
+			}
+			guard let first = provider(at: decidingLevel) else { return [] }
+			guard first.isCycleParameter else { return [first] }
+			var found = [SeamSignature.Places.Declaration]()
+			var judgedFunctions: Set = [decidingLevel]
+			var functionsToJudge = [decidingLevel]
+			while let function = functionsToJudge.popLast() {
+				for caller in callers(ofFunctionAt: function) {
+					for callerDecidingLevel in decidingLevels(ofLabel: label)[caller].sorted() {
+						guard let passed = provider(at: callerDecidingLevel) else { continue }
+						if !passed.isCycleParameter {
+							found.append(passed)
+						} else if judgedFunctions.insert(callerDecidingLevel).inserted {
+							// A call that passes a function's parameter passes what that function's calls pass.
+							functionsToJudge.append(callerDecidingLevel)
+						}
+					}
+				}
+			}
+			return found
+		}
+
 		var omissions = [ScopeGenerator.SeamTierOmission]()
 		for (index, (level, draft)) in zip(places.levels, assembly.draftedLevels).enumerated() where level.closesOn == nil && !level.key.isInFill && assembly.inLineLevelByDraft[draft] == index {
 			let targets = world.edges(from: world.declaration(of: draft.variant))
@@ -174,10 +223,7 @@ enum SeamTierOmissionsFromPlaces {
 				guard let leafDependency = leaf.dependencies.first(where: { $0.property.label == parameter.property.label }) else { continue }
 				let unwrappedProperty = leafDependency.property.asUnwrappedProperty
 				for decidingLevel in decidingLevels(ofLabel: parameter.property.label)[index].sorted() {
-					guard let provider = hidingDeclarations(ofLabel: parameter.property.label, at: decidingLevel).first(where: { Self.provides(unwrappedProperty, $0.declaration) })?.declaration,
-					      provider.isBoundBeforeNextProperty
-					else { continue }
-					guard !provider.isCycleParameter else { return .fallback(.providerIsCycleParameter) }
+					for provider in providers(ofLabel: parameter.property.label, readingAs: unwrappedProperty, decidedAt: decidingLevel) {
 					let (declaringType, location) = Self.declaringTypeAndLocation(of: provider, seam: seam)
 					// Read only where the provider's file cannot be read: once for each location a route the level decides
 					// refers to the call from.
@@ -200,6 +246,7 @@ enum SeamTierOmissionsFromPlaces {
 							providerDeclarationLocation: location,
 							referenceLocation: referenceLocation,
 						))
+					}
 					}
 				}
 			}

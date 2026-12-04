@@ -35,8 +35,6 @@ enum TierOmissionsFromFacts {
 		/// A level that lists a parameter of a builder function a lazy cycle closes on is reached along several routes,
 		/// and the function takes different parameters at different places (`SeamTierOmissionsFromPlaces.Fallback`).
 		case cycleParameterReachedAlongSeveralRoutes
-		/// The provider is a parameter of a builder function a lazy cycle closes on, judged at each call of the function.
-		case providerIsCycleParameter
 	}
 
 	/// What facts find of one root.
@@ -92,8 +90,6 @@ enum TierOmissionsFromFacts {
 			switch fallback {
 			case .cycleParameterReachedAlongSeveralRoutes:
 				return .declined(.cycleParameterReachedAlongSeveralRoutes)
-			case .providerIsCycleParameter:
-				return .declined(.providerIsCycleParameter)
 			}
 		}
 	}

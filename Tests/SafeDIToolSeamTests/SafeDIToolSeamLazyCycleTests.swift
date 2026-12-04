@@ -723,8 +723,8 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsErrorAtScopeBetween_whenSeamsOwnTreesCycleClosingScopePassesValueThatTierCalledInClosedOnFunctionOmits() async {
 		// As above, with `Root` a seam: its own tree is judged as a production root's is. The value `Service`'s `public`
-		// tier omits is a parameter of `A`'s builder function, which the seam's place graph does not judge at the calls of the
-		// function yet, so the walk of its tree judges it (`SeamTierOmissionsFromPlaces.Fallback.providerIsCycleParameter`).
+		// tier omits is a parameter of `A`'s builder function, which the seam's place graph judges at the calls of the
+		// function: `Mid`'s call, which closes the cycle on `A`, passes its own `theme`.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			Self.tierOmissionError(provider: "Mid", fixtures)
 		}) {
@@ -743,9 +743,8 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		// The seam `Root` builds `T` and `C`, each of which builds the other: `T` is built in line beneath `Root` and beneath
 		// `Root`'s `C`, and beneath `Root`'s `T` the `C` that builds `T` again closes the cycle on it, passing its `theme` to
 		// `T`'s builder function. `T` calls `Service`'s `public` tier, which omits `theme`. The value the tier omits is a
-		// parameter of `T`'s builder function, so the walk of the seam's tree judges it
-		// (`SeamTierOmissionsFromPlaces.Fallback.providerIsCycleParameter`): `C`'s `theme` is dropped on both routes, and
-		// reported once.
+		// parameter of `T`'s builder function, judged at the calls of the function: `C`'s `theme` is dropped on both routes,
+		// and reported once.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			Self.tierOmissionError(provider: "C", fixtures)
 		}) {
@@ -759,10 +758,9 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_judgesSeamsOwnTreeByWalk_whenValueTierOmitsIsParameterOfFunctionCycleClosesOn() async {
-		// The seam's tree above: its place graph hands the judgement of the omitted `theme` to the walk, since the value is a
-		// parameter of `A`'s builder function, and no other fallback: once for each of the three runs of `generate` over `App`,
-		// each of which judges the seam's tree from its world.
+	mutating func generate_judgesSeamsOwnTreeFromPlaces_whenValueTierOmitsIsParameterOfFunctionCycleClosesOn() async {
+		// The seam's tree above: its place graph judges the omitted `theme`, a parameter of `A`'s builder function, at the
+		// calls of the function, and hands nothing to the walk in any of the three runs of `generate` over `App`.
 		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
 		await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
 			_ = try? await executeSafeDIToolMultiModuleTest(modules: Self.tierOmissionModules(appPackage: "Other", appFiles: [
@@ -775,7 +773,6 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		continuation.finish()
 		let fallbackSteps: [GenerationWork.Step] = [
 			.judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes,
-			.judgingSeamTierOmissionsByWalkForProviderIsCycleParameter,
 		]
 		var fallbacks = Dictionary(uniqueKeysWithValues: fallbackSteps.map { ($0, 0) })
 		for await work in stream where fallbackSteps.contains(work.step) {
@@ -783,7 +780,6 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		}
 		#expect(fallbacks == [
 			.judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes: 0,
-			.judgingSeamTierOmissionsByWalkForProviderIsCycleParameter: 3,
 		])
 	}
 
@@ -795,7 +791,7 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		// entered decides which members above a call closes the cycle on, and so where its body ends: each member's function
 		// takes different marks at different places, while its level, reached along several routes, holds one list of them.
 		// The place graph hands the judgement to the walk
-		// (`SeamTierOmissionsFromPlaces.Fallback.cycleParameterReachedAlongSeveralRoutes`), and no other fallback.
+		// (`SeamTierOmissionsFromPlaces.Fallback.cycleParameterReachedAlongSeveralRoutes`).
 		let members = ["M0", "M1", "M2"]
 		var appFiles = [seamFixtureType(named: "Root", isSeam: true, declarations: members.map { "@Instantiated let mark\($0): Mark\($0)" } + members.map { "@Instantiated let \($0.lowercased())Builder: Instantiator<\($0)>" })]
 		for member in members {
@@ -810,7 +806,6 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		continuation.finish()
 		let fallbackSteps: [GenerationWork.Step] = [
 			.judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes,
-			.judgingSeamTierOmissionsByWalkForProviderIsCycleParameter,
 		]
 		var fallbacks = Dictionary(uniqueKeysWithValues: fallbackSteps.map { ($0, 0) })
 		for await work in stream where fallbackSteps.contains(work.step) {
@@ -818,7 +813,6 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		}
 		#expect(fallbacks == [
 			.judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes: 1,
-			.judgingSeamTierOmissionsByWalkForProviderIsCycleParameter: 0,
 		])
 	}
 
