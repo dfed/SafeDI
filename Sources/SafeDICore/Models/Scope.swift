@@ -446,7 +446,10 @@ extension ScopeRecord {
 		declaredTypeNames: DeclaredTypeNames,
 		constructionMemo: inout ConstructionMemo,
 		scopeGeneratorLimit: ScopeGeneratorLimit? = nil,
+		censusFile: String = #fileID,
+		censusLine: Int = #line,
 	) throws -> ScopeGenerator {
+		TreeFallbackObservation.record(.treeBuilt(site: "\(censusFile):\(censusLine)"), root: instantiable.concreteInstantiable.asSource)
 		var unrecordedPlaces: TypeFactsPlaces?
 		let scopeGenerator = try createdTree(
 			in: table,

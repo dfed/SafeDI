@@ -654,6 +654,7 @@ private func executeSafeDIToolMultiModuleTestHoldingReports(
 			let lastSettlingPassPlaces = LastSettlingPassPlaces()
 			let (homeClaimsStream, homeClaimsContinuation) = AsyncStream.makeStream(of: [TypeDescription: MockHomeClaims].self)
 			do {
+				await FallbackCensus.run(arguments: generateArguments)
 				generateOutput = try await generateUnderTestObservers(tool: tool, placeGraphComparison: placeGraphComparison, lastSettlingPassPlaces: lastSettlingPassPlaces, sweepsMockTreeNames: false, homeClaimsObserver: recordDirectory == nil ? MockHomeClaimsObservation.observer : TaskLocalFunction { homeClaimsContinuation.yield($0) })
 				await lastSettlingPassPlaces.recordMismatches()
 				homeClaimsContinuation.finish()
