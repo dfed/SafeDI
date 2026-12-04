@@ -173,11 +173,12 @@ extension NodeRecords {
 	/// entered: the member of its one argument that holds it.
 	static let mockEnteredConfiguration = ValuePath.member(ReservedName.mockEnteredConfigurationMemberName, of: .passedArgument(ReservedName.mockEnteredPlacesParameterName))
 
-	/// The local of the extraction of a public mock's `@Sendable` function (`publicMockActorExtractionStart(of:in:)`) that
-	/// holds the override closure of `declaration`, a node with another parent that `parent`, a node of the extraction,
-	/// builds again in the function; `nil` for any other node, and for a node its configuration overrides.
-	static func publicMockOverrideLocalOfNodeBuiltAgain(_ declaration: DeclarationID, builtBy parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> PlaceRead? {
-		guard world.mockRootNames.publicMock != nil, !world.hasExactlyOneParent(declaration), parent != world.rootDeclaration, publicMockActorExtractionStart(of: declaration, in: world) == nil, !isOverriddenByConfiguration(declaration, in: world), let start = publicMockActorExtractionStart(of: parent, in: world), let label = world.property(of: declaration)?.label else { return nil }
+	/// The locals of the extraction of a public mock's `@Sendable` function (`publicMockActorExtractionStart(of:in:)`) that
+	/// hold the override of `declaration`, a node with another parent that `parent`, a node of the extraction, builds
+	/// again in the function: the closure that overrides it, or its configuration's builder and each field its
+	/// construction takes (`publicMockActorLocals(of:startedBy:labelsBeneathStart:in:)`); `nil` for any other node.
+	static func publicMockOverrideLocalsOfNodeBuiltAgain(_ declaration: DeclarationID, builtBy parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> (builder: PublicMockActorLocal, fields: [PublicMockActorLocal])? {
+		guard world.mockRootNames.publicMock != nil, !world.hasExactlyOneParent(declaration), parent != world.rootDeclaration, publicMockActorExtractionStart(of: declaration, in: world) == nil, let start = publicMockActorExtractionStart(of: parent, in: world), let label = world.property(of: declaration)?.label else { return nil }
 		// The labels from the start's child down to the node, along the one path from the start to `parent`.
 		var labels = [label]
 		var node = parent
@@ -186,7 +187,7 @@ extension NodeRecords {
 			labels.insert(nodeLabel, at: 0)
 			node = nodeParent
 		}
-		return publicMockActorLocals(of: declaration, startedBy: start, labelsBeneathStart: labels, in: world)?.builder.local
+		return publicMockActorLocals(of: declaration, startedBy: start, labelsBeneathStart: labels, in: world)
 	}
 
 	/// `place`, the place of `declaration` whose record is `record`, as the body of `parent`'s place holds it. One place
@@ -206,13 +207,19 @@ extension NodeRecords {
 			return aliasPlace(of: alias.resolvingHandedToChildrenByPlacingBody(to: overrides))
 		}
 		// A node with another parent that a public mock's `@Sendable` function builds again, beneath the start of the
-		// function's extraction, is written again there, reading its override from a local of that extraction named along
-		// the path from the start, as the walk's copy inside the function reads it: the function cannot read the
-		// configuration its first parent's body hands it, which is not `Sendable`.
-		if let local = publicMockOverrideLocalOfNodeBuiltAgain(declaration, builtBy: parent, in: world) {
-			let label = world.property(of: declaration)?.label
-			let built = unresolved.resolvingHandedToChildrenByPlacingBody(readingMember: { $0 == label ? .read(local) : nil }, otherwise: overrides)
-			return .place(PlacePlan(code: .empty, record: .built(built)))
+		// function's extraction, is written again there, reading its override from the locals of that extraction named along
+		// the path from the start, as the walk's copy inside the function reads them: the function cannot read the
+		// configuration its first parent's body hands it, which is not `Sendable`. A node its configuration overrides reads
+		// each field and the builder of its own locals, and is handed nothing, as a node of the extraction is
+		// (`publicMockConstructionReadingExtractionLocals(of:declaration:locals:in:)`).
+		if let locals = publicMockOverrideLocalsOfNodeBuiltAgain(declaration, builtBy: parent, in: world) {
+			if isOverriddenByConfiguration(declaration, in: world) {
+				return .place(PlacePlan(code: .empty, record: .built(publicMockConstructionReadingExtractionLocals(of: unresolved, declaration: declaration, locals: locals, in: world))))
+			} else {
+				let label = world.property(of: declaration)?.label
+				let built = unresolved.resolvingHandedToChildrenByPlacingBody(readingMember: { $0 == label ? .read(locals.builder.local) : nil }, otherwise: overrides)
+				return .place(PlacePlan(code: .empty, record: .built(built)))
+			}
 		}
 		var built = unresolved.resolvingHandedToChildrenByPlacingBody(to: overrides)
 		let firstParent = world.parents(of: declaration).first?.parent ?? world.rootDeclaration
