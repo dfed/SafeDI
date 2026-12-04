@@ -4780,6 +4780,302 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [false])
 	}
 
+	@Test(arguments: MultiModuleIntegration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsFillRootsOverrideBinding_whenFillReceivesValueOnlyIfAvailableNothingAboveDeclares(integration: MultiModuleIntegration) async throws {
+		// `DefaultService`, the fill, receives `session` only if available, which nothing above the call declares and
+		// `Screen`'s place carries no field of: the walk binds it at the root from an override, which the fill reads.
+		let (output, reports, comparisonCount, wholeTextDifferences) = try await mockOfRootUnderMockGateSwitches(
+			feed: Self.screen(holdsService: true, receivesSession: false),
+			app: """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init(session: Session?) {
+			        self.session = session
+			    }
+
+			    @Received(onlyIfAvailable: true) let session: Session?
+			}
+			""",
+			integration: integration,
+		)
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(comparisonCount == 1)
+		#expect(wholeTextDifferences == [])
+		#expect(output == generatedFileHeader + """
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            screen: Screen.SafeDIOverrides = .init(),
+		            session: Session? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                screen: screen
+		            )
+		            self.session = session
+		        }
+
+		        var screen: Screen.SafeDIOverrides { __safeDI_storage.screen }
+		        let session: Session?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                screen: Screen.SafeDIOverrides
+		            ) {
+		                self.screen = screen
+		            }
+
+		            let screen: Screen.SafeDIOverrides
+		        }
+		    }
+
+		    static func mock(
+		        serviceBuilder: (() -> Service)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let session: Session? = safeDIOverrides.session
+		        func __safeDI_screen() -> Screen {
+		            func __safeDI_serviceBuilder_Screen() -> Screen.SafeDIMockScope_Service.__safeDI_Builder<Service> {
+		                .init(service: { _ in
+		                    let service: Service = DefaultService(session: session)
+		                    return service
+		                })
+		            }
+		            _ = Screen.__safeDI_Screen_mock_FB79DE634D3ED03A.self // \(Self.guardComment(under: integration, moduleName: "Feed", typeName: "Screen"))
+		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Screen(), safeDIOverrides: safeDIOverrides.screen)
+		        }
+		        let screen: Screen = __safeDI_screen()
+		        return Root(screen: screen)
+		    }
+		}
+		#endif
+		""")
+	}
+
+	@Test(arguments: MultiModuleIntegration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsFillRootsOverrideBinding_whenTypeInsideFillReceivesValueOnlyIfAvailableNothingAboveDeclares(integration: MultiModuleIntegration) async throws {
+		// `Cache`, which the fill instantiates, receives `session` only if available, which nothing above the call declares:
+		// the fill takes the root's binding of its override and hands it to `Cache`, as the walk does.
+		let (output, reports, comparisonCount, wholeTextDifferences) = try await mockOfRootUnderMockGateSwitches(
+			feed: Self.screen(holdsService: true, receivesSession: false),
+			app: """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init(cache: Cache) {
+			        self.cache = cache
+			    }
+
+			    @Instantiated let cache: Cache
+			}
+
+			@Instantiable
+			public final class Cache: Instantiable {
+			    public init(session: Session?) {
+			        self.session = session
+			    }
+
+			    @Received(onlyIfAvailable: true) let session: Session?
+			}
+			""",
+			integration: integration,
+		)
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(comparisonCount == 1)
+		#expect(wholeTextDifferences == [])
+		#expect(output == generatedFileHeader + """
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            screen: Screen.SafeDIOverrides = .init(),
+		            session: Session? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                screen: screen
+		            )
+		            self.session = session
+		        }
+
+		        var screen: Screen.SafeDIOverrides { __safeDI_storage.screen }
+		        let session: Session?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                screen: Screen.SafeDIOverrides
+		            ) {
+		                self.screen = screen
+		            }
+
+		            let screen: Screen.SafeDIOverrides
+		        }
+		    }
+
+		    static func mock(
+		        serviceBuilder: (() -> Service)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let session: Session? = safeDIOverrides.session
+		        func __safeDI_screen() -> Screen {
+		            func __safeDI_serviceBuilder_Screen_service(_ scope: Screen.SafeDIMockScope_Service.service_Values) -> Service {
+		                func __safeDI_service() -> DefaultService {
+		                    let cache = Cache(session: session)
+		                    return DefaultService(cache: cache)
+		                }
+		                let service: Service = __safeDI_service()
+		                return service
+		            }
+		            func __safeDI_serviceBuilder_Screen() -> Screen.SafeDIMockScope_Service.__safeDI_Builder<Service> {
+		                .init(service: { scope in __safeDI_serviceBuilder_Screen_service(scope) })
+		            }
+		            _ = Screen.__safeDI_Screen_mock_FB79DE634D3ED03A.self // \(Self.guardComment(under: integration, moduleName: "Feed", typeName: "Screen"))
+		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Screen(), safeDIOverrides: safeDIOverrides.screen)
+		        }
+		        let screen: Screen = __safeDI_screen()
+		        return Root(screen: screen)
+		    }
+		}
+		#endif
+		""")
+	}
+
+	@Test(arguments: MultiModuleIntegration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsFillRootsParameter_whenFillRequiresValueNothingAboveDeclares(integration: MultiModuleIntegration) async throws {
+		// `DefaultService`, the fill, requires `session`, which nothing above the call declares: the root builds it with its
+		// override before its nodes, and the fill reads it.
+		let (output, reports, comparisonCount, wholeTextDifferences) = try await mockOfRootUnderMockGateSwitches(
+			feed: Self.screen(holdsService: true, receivesSession: false),
+			app: """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init(session: Session) {
+			        self.session = session
+			    }
+
+			    @Received let session: Session
+			}
+			""",
+			integration: integration,
+		)
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(comparisonCount == 1)
+		#expect(wholeTextDifferences == [])
+		#expect(output == generatedFileHeader + """
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            session: (() -> Session)? = nil,
+		            screen: Screen.SafeDIOverrides = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                session: session,
+		                screen: screen
+		            )
+		        }
+
+		        var session: (() -> Session)? { __safeDI_storage.session }
+		        var screen: Screen.SafeDIOverrides { __safeDI_storage.screen }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                session: (() -> Session)?,
+		                screen: Screen.SafeDIOverrides
+		            ) {
+		                self.session = session
+		                self.screen = screen
+		            }
+
+		            let session: (() -> Session)?
+		            let screen: Screen.SafeDIOverrides
+		        }
+		    }
+
+		    static func mock(
+		        serviceBuilder: (() -> Service)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let session = if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Session() }
+		        func __safeDI_screen() -> Screen {
+		            func __safeDI_serviceBuilder_Screen() -> Screen.SafeDIMockScope_Service.__safeDI_Builder<Service> {
+		                .init(service: { _ in
+		                    let service: Service = DefaultService(session: session)
+		                    return service
+		                })
+		            }
+		            _ = Screen.__safeDI_Screen_mock_FB79DE634D3ED03A.self // \(Self.guardComment(under: integration, moduleName: "Feed", typeName: "Screen"))
+		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Screen(), safeDIOverrides: safeDIOverrides.screen)
+		        }
+		        let screen: Screen = __safeDI_screen()
+		        return Root(screen: screen)
+		    }
+		}
+		#endif
+		""")
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutCallFromNodeRecords_whenCallFillsPlaceBeneathTypeOfCalledMocksTree() async throws {
@@ -7466,7 +7762,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	/// and homes), with each comparison of `Root`'s whole mock text laid out from node records with the walk's: the
 	/// differences it found, which are reported only where there are some (`reportMockTextDifferences`), and how many
 	/// comparisons were made, so that a mock compared and equal is told apart from one never compared.
-	private mutating func mockOfRootUnderMockGateSwitches(feed: String, app: String) async throws -> (output: String?, reports: [NodeRecordsReport], comparisonCount: Int, wholeTextDifferences: [[String]]) {
+	private mutating func mockOfRootUnderMockGateSwitches(feed: String, app: String, integration: MultiModuleIntegration = .moduleInfo) async throws -> (output: String?, reports: [NodeRecordsReport], comparisonCount: Int, wholeTextDifferences: [[String]]) {
 		let (differencesStream, differencesContinuation) = AsyncStream.makeStream(of: [String].self)
 		let (comparisonStream, comparisonContinuation) = AsyncStream.makeStream(of: Void.self)
 		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
@@ -7482,7 +7778,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 								differencesContinuation.yield(differences)
 							}
 						}) {
-							try await mockOfRoot(feed: feed, app: app)
+							try await mockOfRoot(feed: feed, app: app, integration: integration)
 						}
 					}
 				}
@@ -7501,8 +7797,19 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		return (output, reports, comparisonCount, wholeTextDifferences)
 	}
 
-	/// `App`'s generated mock file, and the report of each mock root of `App`.
-	private mutating func mockOfRoot(feed: String, app: String) async throws -> (String?, [NodeRecordsReport]) {
+	/// The comment on a generated line that names the guard enum of `typeName`, declared in module `moduleName`, under
+	/// `integration`.
+	private static func guardComment(under integration: MultiModuleIntegration, moduleName: String, typeName: String) -> String {
+		switch integration {
+		case .moduleInfo:
+			"If this line does not compile, compile the code SafeDI generates for module \(moduleName) into \(moduleName): under Bazel, add \(moduleName)’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes."
+		case .swiftPackagePlugin:
+			"If this line does not compile, add the SafeDI plugin to the target that declares \(typeName)."
+		}
+	}
+
+	/// `App`'s generated mock file under `integration`, and the report of each mock root of `App`.
+	private mutating func mockOfRoot(feed: String, app: String, integration: MultiModuleIntegration = .moduleInfo) async throws -> (String?, [NodeRecordsReport]) {
 		let modules = [
 			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": feed]),
 			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": "import Feed\nimport SafeDI\n\n" + app], dependencies: ["Feed"]),
@@ -7513,7 +7820,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
 			try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
 				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
+					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: integration, filesToDelete: &filesMade)
 				}
 			}
 		}
@@ -7522,7 +7829,14 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		for await report in stream where report.isMockRoot && report.root == "Root" {
 			reports.append(report)
 		}
-		return (output.modules["App"]?.generatedFiles.values.first, reports)
+		// The SwiftPM plugin writes a file per mocked type, where every other integration writes one file per module.
+		let generatedFiles = output.modules["App"]?.generatedFiles
+		switch integration {
+		case .moduleInfo:
+			return (generatedFiles?.values.first, reports)
+		case .swiftPackagePlugin:
+			return (generatedFiles?["Root+SafeDIMock.swift"], reports)
+		}
 	}
 
 	@Test
