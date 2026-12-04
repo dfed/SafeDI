@@ -26,25 +26,18 @@
 /// properties' spellings, so no fold reads one, and published in runs every world of the tables shares
 /// (`TypeFactsModuleTables.publishedPropertyFacts(hashed:)`).
 struct TypeFactsPropertyFacts: Sendable {
-	/// One property's facts but its label: four columns of one value each would make four runs, each an allocation, every
-	/// time a world publishes the facts of the properties it added.
-	struct Row: Sendable {
-		/// The property without its optional wrapper.
-		let unwrapped: Int32
-		/// The instance a lazily instantiated property creates, which a receive by value reads, or -1.
-		let instance: Int32
-		/// Where the property's run of forms read starts in `formsRead`: the run ends where the next property's starts, or
-		/// at the column's end.
-		let formsReadStart: Int32
-		/// Where the property's run of forms provided starts in `formsProvided`, as `formsReadStart`.
-		let formsProvidedStart: Int32
-		let isOptional: Bool
-		let isBuilder: Bool
-	}
-
 	private(set) var labels = TypeFactsSharedValues<Int32>()
-	private(set) var rows = TypeFactsSharedValues<Row>()
+	private(set) var unwrapped = TypeFactsSharedValues<Int32>()
+	private(set) var isOptional = TypeFactsSharedValues<Bool>()
+	/// The instance a lazily instantiated property creates, which a receive by value reads, or -1.
+	private(set) var instances = TypeFactsSharedValues<Int32>()
+	private(set) var isBuilder = TypeFactsSharedValues<Bool>()
+	/// Where each property's run of forms read starts in `formsRead`: the run ends where the next property's starts, or at
+	/// the column's end.
+	private(set) var formsReadStarts = TypeFactsSharedValues<Int32>()
 	private(set) var formsRead = TypeFactsSharedValues<Int32>()
+	/// Where each property's run of forms provided starts in `formsProvided`, as `formsReadStarts`.
+	private(set) var formsProvidedStarts = TypeFactsSharedValues<Int32>()
 	private(set) var formsProvided = TypeFactsSharedValues<Int32>()
 	/// Whether the world that reads the facts compares forms: without, each property's runs of forms are empty, since
 	/// nothing compares them.
@@ -55,42 +48,45 @@ struct TypeFactsPropertyFacts: Sendable {
 		labels.count
 	}
 
-	func unwrapped(of property: Int32) -> Int32 {
-		rows[Int(property)].unwrapped
-	}
-
-	/// The instance a lazily instantiated property creates, or -1.
-	func instance(of property: Int32) -> Int32 {
-		rows[Int(property)].instance
-	}
-
-	func isOptional(_ property: Int32) -> Bool {
-		rows[Int(property)].isOptional
-	}
-
-	func isBuilder(_ property: Int32) -> Bool {
-		rows[Int(property)].isBuilder
-	}
-
-	/// The facts extended by those of the properties after the last they describe: each property's label and row, whose
-	/// starts are positions in `formsRead` and `formsProvided` once `formsRead` and `formsProvided` are appended to them.
-	mutating func append(labels: [Int32], rows: [Row], formsRead: [Int32], formsProvided: [Int32]) {
+	/// The facts extended by those of the properties after the last they describe, made of each property's columns, with
+	/// each property's forms read and provided as runs of `formsRead` and `formsProvided` of the counts given.
+	mutating func append(
+		labels: [Int32],
+		unwrapped: [Int32],
+		isOptional: [Bool],
+		instances: [Int32],
+		isBuilder: [Bool],
+		formsRead: [Int32],
+		formsReadCounts: [Int32],
+		formsProvided: [Int32],
+		formsProvidedCounts: [Int32],
+	) {
 		self.labels.append(contentsOf: labels[...])
-		self.rows.append(contentsOf: rows[...])
-		self.formsRead.append(contentsOf: formsRead[...])
-		self.formsProvided.append(contentsOf: formsProvided[...])
+		self.unwrapped.append(contentsOf: unwrapped[...])
+		self.isOptional.append(contentsOf: isOptional[...])
+		self.instances.append(contentsOf: instances[...])
+		self.isBuilder.append(contentsOf: isBuilder[...])
+		func appendRuns(_ forms: [Int32], counts: [Int32], to column: inout TypeFactsSharedValues<Int32>, starts: inout TypeFactsSharedValues<Int32>) {
+			var runStarts = [Int32]()
+			runStarts.reserveCapacity(counts.count)
+			var start = Int32(column.count)
+			for count in counts {
+				runStarts.append(start)
+				start += count
+			}
+			starts.append(contentsOf: runStarts[...])
+			column.append(contentsOf: forms[...])
+		}
+		appendRuns(formsRead, counts: formsReadCounts, to: &self.formsRead, starts: &formsReadStarts)
+		appendRuns(formsProvided, counts: formsProvidedCounts, to: &self.formsProvided, starts: &formsProvidedStarts)
 	}
 
 	func formsRead(by property: Int32) -> Slice<TypeFactsSharedValues<Int32>> {
-		guard comparesForms else { return formsRead[0..<0] }
-		let next = Int(property) + 1
-		return formsRead[Int(rows[Int(property)].formsReadStart)..<(next < rows.count ? Int(rows[next].formsReadStart) : formsRead.count)]
+		formsRead[run(of: property, starts: formsReadStarts, columnCount: formsRead.count)]
 	}
 
 	func formsProvided(by property: Int32) -> Slice<TypeFactsSharedValues<Int32>> {
-		guard comparesForms else { return formsProvided[0..<0] }
-		let next = Int(property) + 1
-		return formsProvided[Int(rows[Int(property)].formsProvidedStart)..<(next < rows.count ? Int(rows[next].formsProvidedStart) : formsProvided.count)]
+		formsProvided[run(of: property, starts: formsProvidedStarts, columnCount: formsProvided.count)]
 	}
 
 	/// `ScopeGenerator.provides(_:aFormReadBy:)`: whether a declaration of `declared` provides a form a receive of
@@ -104,10 +100,21 @@ struct TypeFactsPropertyFacts: Sendable {
 	func compacted() -> Self {
 		var compacted = self
 		compacted.labels = labels.compacted()
-		compacted.rows = rows.compacted()
+		compacted.unwrapped = unwrapped.compacted()
+		compacted.isOptional = isOptional.compacted()
+		compacted.instances = instances.compacted()
+		compacted.isBuilder = isBuilder.compacted()
+		compacted.formsReadStarts = formsReadStarts.compacted()
 		compacted.formsRead = formsRead.compacted()
+		compacted.formsProvidedStarts = formsProvidedStarts.compacted()
 		compacted.formsProvided = formsProvided.compacted()
 		return compacted
+	}
+
+	private func run(of property: Int32, starts: TypeFactsSharedValues<Int32>, columnCount: Int) -> Range<Int> {
+		guard comparesForms else { return 0..<0 }
+		let next = Int(property) + 1
+		return Int(starts[Int(property)])..<(next < starts.count ? Int(starts[next]) : columnCount)
 	}
 }
 
@@ -301,11 +308,11 @@ enum SiblingOrder {
 					dependencies.formUnion(lazySiblings)
 				}
 			}
-			for property in receives.received.columns(inRow: node) where !receives.onlyIfAvailableUnwrapped.contains(facts.unwrapped(of: property), inRow: node) {
+			for property in receives.received.columns(inRow: node) where !receives.onlyIfAvailableUnwrapped.contains(facts.unwrapped[Int(property)], inRow: node) {
 				waitOn(property)
 			}
-			for property in receives.required.columns(inRow: node) where facts.isOptional(property) {
-				waitOn(facts.unwrapped(of: property))
+			for property in receives.required.columns(inRow: node) where facts.isOptional[Int(property)] {
+				waitOn(facts.unwrapped[Int(property)])
 			}
 			for property in receives.requiredAliasFulfilling.columns(inRow: node) {
 				for sibling in siblingsByLabel[facts.labels[Int(property)], default: []] where sibling.index != childIndex && facts.provides(sibling.property, aFormReadBy: property) {
@@ -336,8 +343,8 @@ enum SiblingOrder {
 		// sibling, which made the order quadratic in a scope's children.
 		var siblingPositionsByReadProperty = [Int32: [Int]]()
 		for (position, sibling) in graph.siblings.enumerated() {
-			siblingPositionsByReadProperty[facts.unwrapped(of: sibling.property), default: []].append(position)
-			if sibling.instance >= 0, sibling.instance != facts.unwrapped(of: sibling.property) {
+			siblingPositionsByReadProperty[facts.unwrapped[Int(sibling.property)], default: []].append(position)
+			if sibling.instance >= 0, sibling.instance != facts.unwrapped[Int(sibling.property)] {
 				siblingPositionsByReadProperty[sibling.instance, default: []].append(position)
 			}
 		}
@@ -367,7 +374,7 @@ enum SiblingOrder {
 		var loopByChild = [Int](repeating: -1, count: children.count)
 		var reboundByChild = [[Int]](repeating: [], count: children.count)
 		let isBuilder = children.map { child -> Bool in
-			guard child.property >= 0, facts.isBuilder(child.property) else { return false }
+			guard child.property >= 0, facts.isBuilder[Int(child.property)] else { return false }
 			guard child.isAlias else { return true }
 			guard !child.isErasedAlias else { return false }
 			guard child.onlyIfAvailableAliasFulfilling >= 0 else { return true }
@@ -375,7 +382,7 @@ enum SiblingOrder {
 			return children.contains { sibling in
 				!sibling.isAlias && sibling.property >= 0
 					&& facts.labels[Int(sibling.property)] == facts.labels[Int(fulfilling)]
-					&& facts.isBuilder(sibling.property)
+					&& facts.isBuilder[Int(sibling.property)]
 					&& facts.provides(sibling.property, aFormReadBy: fulfilling)
 			}
 		}

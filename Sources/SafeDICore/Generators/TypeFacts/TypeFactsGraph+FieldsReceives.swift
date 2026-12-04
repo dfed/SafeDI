@@ -186,7 +186,7 @@ extension TypeFactsGraph {
 		var propertiesByUnwrapped = [Int32: [Int32]]()
 		var propertiesByFormRead = [Int32: [Int32]]()
 		for property in ids.propertiesGiven {
-			propertiesByUnwrapped[propertyFactsOfNodes.unwrapped(of: property), default: []].append(property)
+			propertiesByUnwrapped[propertyFactsOfNodes.unwrapped[Int(property)], default: []].append(property)
 			for form in propertyFactsOfNodes.formsRead(by: property) {
 				propertiesByFormRead[form, default: []].append(property)
 			}
@@ -290,7 +290,7 @@ extension TypeFactsGraph {
 			fillRows = (rows(boundIDsByEdge), hiddenFromCaller, onlyIfAvailableIncludingFillsRows)
 		}
 		let onlyIfAvailableUnwrapped = BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in
-			let requiredUnwrapped = Set(requiredRows.columns(inRow: node).map { propertyFactsOfNodes.unwrapped(of: $0) })
+			let requiredUnwrapped = Set(requiredRows.columns(inRow: node).map { propertyFactsOfNodes.unwrapped[Int($0)] })
 			for property in onlyIfAvailableUnwrappedIncludingRequired.columns(inRow: node) where !requiredUnwrapped.contains(property) {
 				insert(property)
 			}
@@ -423,7 +423,7 @@ extension TypeFactsGraph {
 				onlyIfAvailableUnwrappedIncludingRequired: onlyIfAvailableUnwrappedIncludingRequired,
 				ownOnlyIfAvailableReceives: ownOnlyIfAvailableReceives,
 				properties: ids.propertyValues,
-				propertyFacts: propertyFactsOfNodes,
+				unwrapped: propertyFactsOfNodes.unwrapped,
 				hiddenExactly: { node, insert in
 					provided(by: node, insert)
 					providesAFormRead(by: node, insert)

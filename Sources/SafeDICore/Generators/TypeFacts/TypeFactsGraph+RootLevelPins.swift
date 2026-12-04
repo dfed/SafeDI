@@ -56,7 +56,7 @@ extension TypeFactsGraph {
 		onlyIfAvailableUnwrappedIncludingRequired: BitRows,
 		ownOnlyIfAvailableReceives: [[OwnOnlyIfAvailableReceive]],
 		properties: [Property],
-		propertyFacts: TypeFactsPropertyFacts,
+		unwrapped: TypeFactsSharedValues<Int32>,
 		hiddenExactly: (_ node: Int, _ insert: (Int32) -> Void) -> Void,
 		hiddenUnwrapped: (_ node: Int, _ insert: (Int32) -> Void) -> Void,
 	) -> TypeFactsReceives? {
@@ -95,7 +95,7 @@ extension TypeFactsGraph {
 					columns.append(key)
 					dependencyByColumn.append(receive.dependency)
 					columnsByProperty[receive.property, default: []].append(column)
-					columnsByUnwrapped[propertyFacts.unwrapped(of: receive.property), default: []].append(column)
+					columnsByUnwrapped[unwrapped[Int(receive.property)], default: []].append(column)
 					columnsByLabel[properties[Int(receive.property)].label, default: []].append(column)
 				}
 				// A receive its type's own required receive, or one beneath it, pins is `nil` wherever the type is built.
@@ -180,7 +180,7 @@ extension TypeFactsGraph {
 		var unwrappedRows = [Int: Set<Int32>]()
 		for child in children {
 			exactRows[child] = rootLevelRow(of: child, base: onlyIfAvailable, unpinned: unpinnedExactly) { columns[Int($0)].property }
-			unwrappedRows[child] = rootLevelRow(of: child, base: onlyIfAvailableUnwrappedIncludingRequired, unpinned: unpinnedUnwrapped) { propertyFacts.unwrapped(of: columns[Int($0)].property) }
+			unwrappedRows[child] = rootLevelRow(of: child, base: onlyIfAvailableUnwrappedIncludingRequired, unpinned: unpinnedUnwrapped) { unwrapped[Int(columns[Int($0)].property)] }
 		}
 		func rootRow(base: BitRows, rows: [Int: Set<Int32>], hidden: (_ node: Int, _ insert: (Int32) -> Void) -> Void, columnProperty: (Int32) -> Int32) -> Set<Int32> {
 			var row = Set(base.columns(inRow: 0).filter { !isPinnable($0) })
@@ -195,7 +195,7 @@ extension TypeFactsGraph {
 			return row
 		}
 		exactRows[0] = rootRow(base: onlyIfAvailable, rows: exactRows, hidden: hiddenExactly) { columns[Int($0)].property }
-		unwrappedRows[0] = rootRow(base: onlyIfAvailableUnwrappedIncludingRequired, rows: unwrappedRows, hidden: hiddenUnwrapped) { propertyFacts.unwrapped(of: columns[Int($0)].property) }
+		unwrappedRows[0] = rootRow(base: onlyIfAvailableUnwrappedIncludingRequired, rows: unwrappedRows, hidden: hiddenUnwrapped) { unwrapped[Int(columns[Int($0)].property)] }
 
 		return TypeFactsReceives(
 			received: BitRows(rowCount: nodes.count, columnsOf: receives.received) { node, insert in
@@ -208,7 +208,7 @@ extension TypeFactsGraph {
 			fillRows: receives.fillRows,
 			onlyIfAvailableUnwrapped: BitRows(rowCount: nodes.count, columnsOf: receives.onlyIfAvailableUnwrapped) { node, insert in
 				guard let unwrappedRow = unwrappedRows[node] else { return }
-				let requiredUnwrapped = Set(receives.required.columns(inRow: node).map { propertyFacts.unwrapped(of: $0) })
+				let requiredUnwrapped = Set(receives.required.columns(inRow: node).map { unwrapped[Int($0)] })
 				for property in unwrappedRow where !requiredUnwrapped.contains(property) {
 					insert(property)
 				}
