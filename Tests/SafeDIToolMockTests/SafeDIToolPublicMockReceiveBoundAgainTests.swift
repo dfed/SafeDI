@@ -901,8 +901,8 @@ struct SafeDIToolPublicMockReceiveBoundAgainTests: ~Copyable {
 			        let user = if let user { user } else if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User() }
 			        let __safeDI_bBuilder__safeDIBuilder = safeDIOverrides.bBuilder
 			        @Sendable nonisolated func __safeDI_bBuilder() -> B {
-			            let __safeDI_apiSendableBuilder_bBuilder = __safeDI_apiSendableBuilder.bBuilder(SafeDISendableMockScope_Api.bBuilder_Values())
 			            let user: Draft = user_Draft
+			            let __safeDI_apiSendableBuilder_bBuilder = __safeDI_apiSendableBuilder.bBuilder(SafeDISendableMockScope_Api.bBuilder_Values())
 			            let api: any Api = __safeDI_apiSendableBuilder_bBuilder.api(SafeDIMockScope_Api.B_Scope.api_Values(user: user))
 			            return if let safeDIBuilder = __safeDI_bBuilder__safeDIBuilder { safeDIBuilder(api, user) } else { B(api: api, user: user) }
 			        }
@@ -1558,12 +1558,14 @@ struct SafeDIToolPublicMockReceiveBoundAgainTests: ~Copyable {
 			    ) -> Hub {
 			        let user = if let user { user } else if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User() }
 			        let __safeDI_apiBuilder_bBuilder = __safeDI_apiBuilder.bBuilder(SafeDIMockScope_Api.bBuilder_Values(user: user))
-			        func __safeDI_bBuilder() -> B {
+			        func __safeDI_bBuilder(safeDIOverrides: ((any Api, Draft) -> B)?) -> B {
 			            let user: Draft = user_Draft
 			            let api: any Api = __safeDI_apiBuilder_bBuilder.api(SafeDIMockScope_Api.B_Scope.api_Values(user: user))
-			            return if let safeDIBuilder = safeDIOverrides.bBuilder { safeDIBuilder(api, user) } else { B(api: api, user: user) }
+			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(api, user) } else { B(api: api, user: user) }
 			        }
-			        let bBuilder = if let bBuilder { bBuilder } else { Instantiator<B>(__safeDI_bBuilder) }
+			        let bBuilder = if let bBuilder { bBuilder } else { Instantiator<B> {
+			            __safeDI_bBuilder(safeDIOverrides: safeDIOverrides.bBuilder)
+			        } }
 			        return Hub(user: user, bBuilder: bBuilder)
 			    }
 			}
@@ -2551,12 +2553,14 @@ struct SafeDIToolPublicMockReceiveBoundAgainTests: ~Copyable {
 	    ) -> Hub {
 	        let user = if let user { user } else if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User() }
 	        let __safeDI_apiBuilder_bBuilder = __safeDI_apiBuilder.bBuilder(SafeDIMockScope_Api.bBuilder_Values(user: user))
-	        func __safeDI_bBuilder() -> B {
+	        func __safeDI_bBuilder(safeDIOverrides: ((any Api, Draft) -> B)?) -> B {
 	            let user: Draft = user_Draft
 	            let api: any Api = __safeDI_apiBuilder_bBuilder.api(SafeDIMockScope_Api.B_Scope.api_Values(user: user))
-	            return if let safeDIBuilder = safeDIOverrides.bBuilder { safeDIBuilder(api, user) } else { B(api: api, user: user) }
+	            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(api, user) } else { B(api: api, user: user) }
 	        }
-	        let bBuilder = if let bBuilder { bBuilder } else { Instantiator<B>(__safeDI_bBuilder) }
+	        let bBuilder = if let bBuilder { bBuilder } else { Instantiator<B> {
+	            __safeDI_bBuilder(safeDIOverrides: safeDIOverrides.bBuilder)
+	        } }
 	        return Hub(user: user, bBuilder: bBuilder)
 	    }
 	}

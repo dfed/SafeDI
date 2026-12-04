@@ -750,11 +750,11 @@ struct SafeDIToolPublicMockStaticCallTests: ~Copyable {
 		    ) -> Inner {
 		        let logger = if let logger { logger } else if let safeDIBuilder = safeDIOverrides.logger { safeDIBuilder() } else { Logger() }
 		        let __safeDI_apiBuilder_detail = __safeDI_apiBuilder.detail(SafeDIMockScope_Api.detail_Values(logger: logger))
-		        func __safeDI_detail() -> Detail {
+		        func __safeDI_detail(safeDIOverrides: ((Logger, any Api) -> Detail)?) -> Detail {
 		            let api: any Api = __safeDI_apiBuilder_detail.api(SafeDIMockScope_Api.Detail_Scope.api_Values())
-		            return if let safeDIBuilder = safeDIOverrides.detail { safeDIBuilder(logger, api) } else { Detail(logger: logger, api: api) }
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(logger, api) } else { Detail(logger: logger, api: api) }
 		        }
-		        let detail: Detail = __safeDI_detail()
+		        let detail: Detail = __safeDI_detail(safeDIOverrides: safeDIOverrides.detail)
 		        return Inner(detail: detail)
 		    }
 		}
@@ -1084,11 +1084,11 @@ struct SafeDIToolPublicMockStaticCallTests: ~Copyable {
 		    ) -> Inner {
 		        let logger = if let logger { logger } else if let safeDIBuilder = safeDIOverrides.logger { safeDIBuilder() } else { Logger() }
 		        let __safeDI_apiBuilder_detail = __safeDI_apiBuilder.detail(SafeDIMockScope_Api.detail_Values(logger: logger))
-		        func __safeDI_detail() -> Detail {
+		        func __safeDI_detail(safeDIOverrides: ((Logger, any Api) -> Detail)?) -> Detail {
 		            let api: any Api = __safeDI_apiBuilder_detail.api(SafeDIMockScope_Api.Detail_Scope.api_Values())
-		            return if let safeDIBuilder = safeDIOverrides.detail { safeDIBuilder(logger, api) } else { Detail(logger: logger, api: api) }
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(logger, api) } else { Detail(logger: logger, api: api) }
 		        }
-		        let detail: Detail = __safeDI_detail()
+		        let detail: Detail = __safeDI_detail(safeDIOverrides: safeDIOverrides.detail)
 		        return Inner(detail: detail)
 		    }
 		}
@@ -1932,11 +1932,13 @@ struct SafeDIToolPublicMockStaticCallTests: ~Copyable {
 		    ) -> Inner {
 		        let logger = if let logger { logger } else if let safeDIBuilder = safeDIOverrides.logger { safeDIBuilder() } else { Logger() }
 		        let __safeDI_apiBuilder_detailBuilder = __safeDI_apiBuilder.detailBuilder(SafeDIMockScope_Api.detailBuilder_Values(logger: logger))
-		        func __safeDI_detailBuilder() -> Detail {
+		        func __safeDI_detailBuilder(safeDIOverrides: ((Logger, any Api) -> Detail)?) -> Detail {
 		            let api: any Api = __safeDI_apiBuilder_detailBuilder.api(SafeDIMockScope_Api.Detail_Scope.api_Values())
-		            return if let safeDIBuilder = safeDIOverrides.detailBuilder { safeDIBuilder(logger, api) } else { Detail(logger: logger, api: api) }
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(logger, api) } else { Detail(logger: logger, api: api) }
 		        }
-		        let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+		        let detailBuilder = Instantiator<Detail> {
+		            __safeDI_detailBuilder(safeDIOverrides: safeDIOverrides.detailBuilder)
+		        }
 		        return Inner(detailBuilder: detailBuilder)
 		    }
 		}
@@ -4044,44 +4046,29 @@ struct SafeDIToolPublicMockStaticCallTests: ~Copyable {
 		        apiBuilder __safeDI_apiBuilder: (() -> any Api)? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
-		        func __safeDI_fillBody_2682B6143B23F319(session: Session) -> any Api {
-		            let api: any Api = Live(session: session)
-		            return api
-		        }
-		        func __safeDI_middle() -> Middle {
+		        func __safeDI_middle(safeDIOverrides: __safeDI_App_Middle_MockConfiguration) -> Middle {
 		            func __safeDI_detailBuilder() -> Detail {
 		                func __safeDI_apiBuilder_Detail_api(session: Session) -> any Api {
-		                    return __safeDI_fillBody_2682B6143B23F319(session: session)
+		                    let api: any Api = Live(session: session)
+		                    return api
 		                }
 		                func __safeDI_apiBuilder_Detail() -> Detail.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
 		                    .init(api: { values in __safeDI_apiBuilder_Detail_api(session: values.session) })
 		                }
 		                _ = Detail.__safeDI_Detail_mock_761E40A8BF1136DD.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                return if let safeDIBuilder = safeDIOverrides.middle.detailBuilder { safeDIBuilder(session, { if let __safeDI_apiBuilder { __safeDI_apiBuilder() } else { __safeDI_apiBuilder_Detail_api(session: session) } }) } else { Detail.__safeDI_mock(session: session, apiBuilder: __safeDI_apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Detail()) }
+		                return if let safeDIBuilder = safeDIOverrides.detailBuilder { safeDIBuilder(session, { if let __safeDI_apiBuilder { __safeDI_apiBuilder() } else { __safeDI_apiBuilder_Detail_api(session: session) } }) } else { Detail.__safeDI_mock(session: session, apiBuilder: __safeDI_apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Detail()) }
 		            }
 		            let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
-		            return Middle.__safeDI_init(session: session, detailBuilder: detailBuilder, safeDIBuilder: safeDIOverrides.middle.safeDIBuilder)
+		            return Middle.__safeDI_init(session: session, detailBuilder: detailBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        let middle: Middle = __safeDI_middle()
-		        func __safeDI_other() -> Other {
-		            func __safeDI_middleBuilder() -> Middle {
-		                func __safeDI_detailBuilder() -> Detail {
-		                    func __safeDI_apiBuilder_Detail_api(session: Session) -> any Api {
-		                        return __safeDI_fillBody_2682B6143B23F319(session: session)
-		                    }
-		                    func __safeDI_apiBuilder_Detail() -> Detail.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
-		                        .init(api: { values in __safeDI_apiBuilder_Detail_api(session: values.session) })
-		                    }
-		                    _ = Detail.__safeDI_Detail_mock_761E40A8BF1136DD.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                    return if let safeDIBuilder = safeDIOverrides.other.middleBuilder.detailBuilder { safeDIBuilder(session, { if let __safeDI_apiBuilder { __safeDI_apiBuilder() } else { __safeDI_apiBuilder_Detail_api(session: session) } }) } else { Detail.__safeDI_mock(session: session, apiBuilder: __safeDI_apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Detail()) }
-		                }
-		                let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
-		                return Middle.__safeDI_init(session: session, detailBuilder: detailBuilder, safeDIBuilder: safeDIOverrides.other.middleBuilder.safeDIBuilder)
+		        let middle: Middle = __safeDI_middle(safeDIOverrides: safeDIOverrides.middle)
+		        func __safeDI_other(safeDIOverrides: __safeDI_App_Other_MockConfiguration) -> Other {
+		            let middleBuilder = Instantiator<Middle> {
+		                __safeDI_middle(safeDIOverrides: safeDIOverrides.middleBuilder)
 		            }
-		            let middleBuilder = Instantiator<Middle>(__safeDI_middleBuilder)
-		            return Other.__safeDI_init(middleBuilder: middleBuilder, safeDIBuilder: safeDIOverrides.other.safeDIBuilder)
+		            return Other.__safeDI_init(middleBuilder: middleBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        let other: Other = __safeDI_other()
+		        let other: Other = __safeDI_other(safeDIOverrides: safeDIOverrides.other)
 		        return Root(session: session, middle: middle, other: other)
 		    }
 		}

@@ -186,11 +186,11 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Detail {
 			        let __safeDI_apiBuilder_panel = __safeDI_apiBuilder.panel(SafeDIMockScope_Api.panel_Values(id: id))
-			        func __safeDI_panel() -> Panel {
+			        func __safeDI_panel(safeDIOverrides: ((any Api) -> Panel)?) -> Panel {
 			            let api: any Api = __safeDI_apiBuilder_panel.api(SafeDIMockScope_Api.Panel_Scope.api_Values())
-			            return if let safeDIBuilder = safeDIOverrides.panel { safeDIBuilder(api) } else { Panel(api: api) }
+			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(api) } else { Panel(api: api) }
 			        }
-			        let panel: Panel = __safeDI_panel()
+			        let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
 			        return Detail(id: id, panel: panel)
 			    }
 			}
@@ -423,12 +423,12 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Detail {
 			        let __safeDI_apiBuilder_first = __safeDI_apiBuilder.first(SafeDIMockScope_Api.first_Values(id: id))
-			        func __safeDI_first() -> Child {
+			        func __safeDI_first(safeDIOverrides: ((Token, any Api) -> Child)?) -> Child {
 			            let id: Token = id_Token
 			            let api: any Api = __safeDI_apiBuilder_first.api(SafeDIMockScope_Api.Child_Scope.api_Values(id: id))
-			            return if let safeDIBuilder = safeDIOverrides.first { safeDIBuilder(id, api) } else { Child(id: id, api: api) }
+			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(id, api) } else { Child(id: id, api: api) }
 			        }
-			        let first: Child = if let first { first } else { __safeDI_first() }
+			        let first: Child = if let first { first } else { __safeDI_first(safeDIOverrides: safeDIOverrides.first) }
 			        return Detail(id: id, first: first)
 			    }
 			}
@@ -638,19 +638,19 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Detail {
 			        let __safeDI_apiBuilder_first = __safeDI_apiBuilder.first(SafeDIMockScope_Api.first_Values())
-			        func __safeDI_first() -> Child {
+			        func __safeDI_first(safeDIOverrides: ((Token, any Api) -> Child)?) -> Child {
 			            let id: Token = id_Token
 			            let api: any Api = __safeDI_apiBuilder_first.api(SafeDIMockScope_Api.Child_Scope.api_Values(id: id))
-			            return if let safeDIBuilder = safeDIOverrides.first { safeDIBuilder(id, api) } else { Child(id: id, api: api) }
+			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(id, api) } else { Child(id: id, api: api) }
 			        }
-			        let first: Child = __safeDI_first()
+			        let first: Child = __safeDI_first(safeDIOverrides: safeDIOverrides.first)
 			        let __safeDI_gadgetBuilder_second = __safeDI_gadgetBuilder.second(SafeDIMockScope_Gadget.second_Values(first: first))
-			        func __safeDI_second() -> Other {
+			        func __safeDI_second(safeDIOverrides: ((Badge, any Gadget) -> Other)?) -> Other {
 			            let id: Badge = id_Badge
 			            let gadget: any Gadget = __safeDI_gadgetBuilder_second.gadget(SafeDIMockScope_Gadget.Other_Scope.gadget_Values(id: id))
-			            return if let safeDIBuilder = safeDIOverrides.second { safeDIBuilder(id, gadget) } else { Other(id: id, gadget: gadget) }
+			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(id, gadget) } else { Other(id: id, gadget: gadget) }
 			        }
-			        let second: Other = __safeDI_second()
+			        let second: Other = __safeDI_second(safeDIOverrides: safeDIOverrides.second)
 			        return Detail(first: first, second: second)
 			    }
 			}
@@ -2107,11 +2107,11 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Detail {
 			        let __safeDI_apiBuilder_panel = __safeDI_apiBuilder.panel(SafeDIMockScope_Api.panel_Values(session: session))
-			        func __safeDI_panel() -> Panel {
+			        func __safeDI_panel(safeDIOverrides: ((LazilyInstantiated<Session>, any Api) -> Panel)?) -> Panel {
 			            let api: any Api = __safeDI_apiBuilder_panel.api(SafeDIMockScope_Api.Panel_Scope.api_Values())
-			            return if let safeDIBuilder = safeDIOverrides.panel { safeDIBuilder(session, api) } else { Panel(session: session, api: api) }
+			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(session, api) } else { Panel(session: session, api: api) }
 			        }
-			        let panel: Panel = __safeDI_panel()
+			        let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
 			        return Detail(session: session, panel: panel)
 			    }
 			}
