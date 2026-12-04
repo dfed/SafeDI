@@ -125,20 +125,21 @@ extension DependencyTreeGenerator {
 		// reserves too (`ScopeGenerator.namesBoundForBuilders`).
 		let seamHoles = SeamHoles(of: seamRoot, seamType: seam.concreteInstantiable)
 		let seamTree = RootScopeInfo.SeamTree(seam: seam, seamRoot: seamRoot, namesBoundForBuilders: seamHoles.namesBoundForBuilders.sorted())
-		// A world that holds a cycle is laid out where a root's is (`nodeRecordsLayout(of:constructionScope:declaredTypeNames:readersOfEveryTree:mayHaveUnpassableCycleLabel:)`):
-		// from the per-type plan of its cycles, where a cycle member may be built two ways, no declaration reads a value only
-		// if available, and no label may be passed around a cycle in forms no one parameter can take, which only the tree
-		// reports (`unpassableCycleLabel`). A world whose every cycle member is built one way keeps its tree.
-		let holdsCycle: Bool
+		// A world that holds a cycle is laid out where a root's is (`nodeRecordsLayout(of:constructionScope:declaredTypeNames:readersOfEveryTree:mayHaveUnpassableCycleLabel:)`),
+		// where no label may be passed around a cycle in forms no one parameter can take, which only the tree reports
+		// (`unpassableCycleLabel`): a cycle whose every member is built one way as a root's is, and one whose member may be
+		// built two ways from the per-type plan of its cycles, where no declaration reads a value only if available.
+		let holdsCycleBuiltTwoWays: Bool
 		switch walk.cycleShape {
 		case .none:
-			holdsCycle = false
+			holdsCycleBuiltTwoWays = false
 		case .everyMemberBuiltOneWay:
-			return .failure(.cycleMemberBuiltOneWay)
+			guard !mayHaveUnpassableCycleLabel() else { return .failure(.unpassableCycleLabel) }
+			holdsCycleBuiltTwoWays = false
 		case .memberMayBeBuiltTwoWays:
 			guard !walk.readsValueOnlyIfAvailable else { return .failure(.cycleReadsValueOnlyIfAvailable) }
 			guard !mayHaveUnpassableCycleLabel() else { return .failure(.unpassableCycleLabel) }
-			holdsCycle = true
+			holdsCycleBuiltTwoWays = true
 		}
 		let world = makeWorld(seamTree.rootDeclarations)
 		let nodeRecords: NodeRecords
@@ -148,7 +149,7 @@ extension DependencyTreeGenerator {
 		case let .failure(refusal):
 			return .failure(.recordsRefused(refusal))
 		}
-		guard !holdsCycle || !nodeRecords.cycleVariants.isEmpty else { return .failure(.cycleWithoutVariants) }
+		guard !holdsCycleBuiltTwoWays || !nodeRecords.cycleVariants.isEmpty else { return .failure(.cycleWithoutVariants) }
 		guard let code = try laidOutSeamRootCode(of: seam, seamRoot: seamRoot, nodeRecords: nodeRecords) else { return .failure(.notLaidOut) }
 		return .success(NodeRecordsLayout(code: code, nodeRecords: nodeRecords))
 	}
