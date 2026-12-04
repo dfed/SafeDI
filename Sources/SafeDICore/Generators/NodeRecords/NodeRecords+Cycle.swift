@@ -152,6 +152,9 @@ extension NodeRecords {
 			named.sharingFields = built.sharingFields
 			named.callFields = built.callFields
 			named.returnsPropertyType = built.returnsPropertyType
+			// A child a public mock's root promotes keeps reading the value `mock()` takes before its function's call, as its
+			// binding does where no cycle closes on it.
+			named.wrapperValueTriedFirst = built.wrapperValueTriedFirst
 			return .built(named)
 		case .alias, .closer:
 			return record
@@ -161,8 +164,8 @@ extension NodeRecords {
 	/// The constants and lazily instantiated declarations on the walk's path, by label and the type built, in a world with
 	/// a cycle. Today's tree closes a cycle between two of a constant, a `LazilyInstantiated` and a
 	/// `SendableLazilyInstantiated` declaration of one label and type on each other (`ScopeGenerator.closedOnDeclaration`),
-	/// where the facts' variants hold two nodes: a twin, which the walk refuses (`cycleVariantsPartitionApart`) where a
-	/// place of one is built beneath a place of the other.
+	/// where the facts' variants hold two nodes: a twin, which the walk refuses in a mock's world
+	/// (`cycleVariantsPartitionApart`) where a place of one is built beneath a place of the other.
 	struct TwinsOnPath<World: NodeRecordWholeWorld> {
 		init(world: World, holdsCycle: Bool) {
 			self.world = world
@@ -170,26 +173,21 @@ extension NodeRecords {
 		}
 
 		/// Notes that the walk enters a place of `declaration`.
-		/// - Throws: `cycleVariantsPartitionApart` where a place of its twin, or of another variant of `declaration`, is on
-		///   the path: today's tree closes the cycle on that place, which repeats the declaration's property and type, where
-		///   the facts' variant builds it again.
+		/// - Throws: `cycleVariantsPartitionApart` in a mock's world where a place of its twin, or of another variant of
+		///   `declaration`, is on the path: the walk closes the cycle on that place, which repeats the declaration's property
+		///   and type, where the facts' variant builds it again, and the records' layout of such a mock follows the names of
+		///   its types (base corpus seeds 2234, 2316, 3439, 4227 and 4420). A production world builds the variant again,
+		///   which builds the same values as the tree's closing.
 		mutating func enter(_ declaration: DeclarationID) throws(NodeRecordRefusal) {
 			guard holdsCycle else { return }
-			guard placesOnPath[Int(declaration), default: 0] == 0 else { throw .cycleVariantsPartitionApart }
+			guard placesOnPath[Int(declaration), default: 0] == 0 || !world.isMockWorld else { throw .cycleVariantsPartitionApart }
 			placesOnPath[Int(declaration), default: 0] += 1
 			placesOnPathByCycleIdentity[world.cycle(of: declaration), default: 0] += 1
 			guard let twin = twinKey(of: declaration) else { return }
 			var counts = countsOnPath[twin.key, default: [0, 0, 0]]
-			guard counts.indices.allSatisfy({ $0 == twin.form || counts[$0] == 0 }) else { throw .cycleVariantsPartitionApart }
+			guard counts.indices.allSatisfy({ $0 == twin.form || counts[$0] == 0 }) || !world.isMockWorld else { throw .cycleVariantsPartitionApart }
 			counts[twin.form] += 1
 			countsOnPath[twin.key] = counts
-		}
-
-		/// Whether a place of `declaration`, or of its twin (another form of its label and type), is on the path.
-		func holdsPlaceOfItOrItsTwin(_ declaration: DeclarationID) -> Bool {
-			guard placesOnPath[Int(declaration), default: 0] == 0 else { return true }
-			guard let twin = twinKey(of: declaration), let counts = countsOnPath[twin.key] else { return false }
-			return counts.indices.contains { $0 != twin.form && counts[$0] > 0 }
 		}
 
 		/// Whether a place of a declaration of `declaration`'s cycle identity (`cycle(of:)`: the property as cycle

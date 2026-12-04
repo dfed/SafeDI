@@ -31,7 +31,7 @@ import Testing
 /// the chain's first declaration, number t = m + 3.
 ///
 /// Each test pins, step by step, what one more root adds: work(R + 1) − work(R). A root its world decides clean is
-/// named from its top graph and answers its erased instantiators from the columns, so those steps add t; the steps that
+/// named from its top graph, so those steps add t; the steps that
 /// still add t + c·S, the same for every R, walk the promoted scope's tree or a world built whole for the tree's checks.
 struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 	// MARK: Initialization
@@ -71,9 +71,6 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 			.readingMockTreeNamesHidden: 0,
 			// The root's own children, `Shared` and its own leaves.
 			.readingMockRootInputs: t - 2,
-			// The world's top graph, the frontier `Chain0` standing for the chain with its column's bit
-			// (`MockWorldsSharedColumns`): t (over the world built whole: t − 1 + S).
-			.scanningMockWorldForErased: t,
 			// No world's fold of its `Sendable` configuration names: the module folds them once for every root left unbuilt.
 			.foldingMockSendableConfigurations: 0,
 			// The module's fold of `Sendable` configuration names opens only the added root's own leaves: `Shared` and the
@@ -174,9 +171,6 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 			.readingMockTreeNamesHidden: t,
 			// The root's own children.
 			.readingMockRootInputs: t - 2,
-			// The world's top graph, the frontier `Chain0` standing for the chain, whose column folds `Chain3`'s erased
-			// instantiators: t (over the world built whole: t + 2 + S).
-			.scanningMockWorldForErased: t,
 			// The module's fold of `Sendable` configuration names, as without the features.
 			.foldingMockSendableConfigurations: 0,
 			.foldingMockWorldsSendableNames: t - 3,
@@ -678,7 +672,6 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 		.readingMockTreeNamesInDeclarationOrder,
 		.readingMockTreeNamesHidden,
 		.readingMockRootInputs,
-		.scanningMockWorldForErased,
 		.foldingMockSendableConfigurations,
 		.foldingMockWorldsSendableNames,
 		.findingMockSendableCapture,

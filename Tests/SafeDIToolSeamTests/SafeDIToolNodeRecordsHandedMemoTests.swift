@@ -441,12 +441,12 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_findsCallersRoutesAndFirstVariantsInWorkLinearInTheSeamCalls_whenRootMakesManyFilledCalls() async throws {
-		// `Root` makes n calls of the seam `S`, each filling its place `api`. A world maps its variants to their callers,
-		// counts the routes to its declarations and finds each declaration's first variant once for all of its filled calls,
-		// so each step's work per call stays the same from 10 calls to 20 and 40. Made for each call, each grew with the
-		// calls times the variants.
-		let steps: [GenerationWork.Step] = [.findingCallersOfVariants, .countingRoutesOfDeclarations, .findingFirstVariantsOfDeclarations]
+	mutating func generate_findsCallersInWorkLinearInTheSeamCalls_whenRootMakesManyFilledCalls() async throws {
+		// `Root` makes n calls of the seam `S`, each filling its place `api`. A world maps its variants to their callers once
+		// for all of its filled calls, for the sources of their fills' caller reads and for the calls enclosing each, so the
+		// step's work per call stays the same from 10 calls to 20 and 40. Made for each call, it grew with the calls times
+		// the variants.
+		let steps: [GenerationWork.Step] = [.findingCallersOfVariants]
 		var workPerCallByStep = [GenerationWork.Step: [Double]]()
 		for callCount in [10, 20, 40] {
 			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)

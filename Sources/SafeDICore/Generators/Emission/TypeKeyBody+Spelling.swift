@@ -238,7 +238,7 @@ extension TypeKeyLayout {
 	/// The function of `owner`, a class with a representative, spelled with its names as slots, or `nil` where it is not
 	/// spelled.
 	private func spelledFunction(ofClass owner: Int, functionCode: [GeneratedCode]) -> GeneratedCode? {
-		guard let representative = representative(of: owner),
+		guard var representative = representative(of: owner),
 		      let body = spelledStatements(ofClass: owner, indentation: ScopeGenerator.standardIndent, functionCode: functionCode),
 		      let argumentValues = spelledArgumentValues(representative.arguments, replacedAt: representative.argumentValues, inClass: owner, before: statements(ofClass: owner).count, sourceAtMember: { member, position in bodies[member].record?.arguments[position].source })
 		else { return nil }
@@ -264,6 +264,11 @@ extension TypeKeyLayout {
 		var value = Expression.construction(representative.target, arguments: arguments)
 		if let functionReturnType {
 			value = value.erased(to: functionReturnType, where: representative.isErased)
+		}
+		// A constant whose call reads a promoted value first (`BuiltPlaceRecord.wrapperValueTriedFirst`) leaves that alternative,
+		// its first, to the call: the function is called only where the value is absent.
+		if representative.property.propertyType.isConstant, representative.wrapperValueTriedFirst != nil {
+			representative.alternatives.removeFirst()
 		}
 		if !representative.alternatives.isEmpty || representative.constructionValue != nil {
 			let end = statements(ofClass: owner).count
@@ -382,9 +387,9 @@ extension TypeKeyLayout {
 			guard !record.returnsInsteadOfBindingItsWrapper else {
 				return spelledReturnInsteadOfWrapper(calling: classByBody[child], record: record, inClass: owner, at: index)
 			}
-			return spelledCall(of: classByBody[child], binding: record.property, readingPromotedWrapper: record.promotedWrapperParameterName, isErased: callErases(record.isErased, theFunctionOf: child), isExtension: record.isExtension, inClass: owner, at: index)
+			return spelledCall(of: classByBody[child], binding: record.property, triedFirst: record.wrapperValueTriedFirst, isErased: callErases(record.isErased, theFunctionOf: child), isExtension: record.isExtension, inClass: owner, at: index)
 		case let .closer(record, target):
-			return spelledCall(of: classByBody[target], binding: record.property, rebindingRenameAs: record.rebindsRenameAs, isErased: callErases(record.isErased, theFunctionOf: target), isExtension: record.isExtension, inClass: owner, at: index)
+			return spelledCall(of: classByBody[target], binding: record.property, rebindingRenameAs: record.rebindsRenameAs, triedFirst: record.wrapperValueTriedFirst, isErased: callErases(record.isErased, theFunctionOf: target), isExtension: record.isExtension, inClass: owner, at: index)
 		case let .alias(record):
 			guard let call = record.call else { return record.text }
 			return spelledInPlace(call, inClass: owner, at: index)
@@ -439,11 +444,22 @@ extension TypeKeyLayout {
 	/// call is forwarded, which the function takes as a parameter.
 	func spelledInPlace(_ call: InPlaceCall, inClass owner: Int, at index: Int) -> String? {
 		let record = call.record
-		guard let argumentValues = spelledArgumentValues(record.arguments, replacedAt: record.argumentValues, inClass: owner, before: index, forwardedProperties: record.forwardedProperties, sourceAtMember: { member, position in
+		// A call that makes a member of a loop of builders again rebinds it first, and its construction reads the rebinding.
+		var statements = [GeneratedCode]()
+		var reboundTypes = [String: TypeDescription]()
+		for code in call.statementsBeforeLeadingStatement {
+			if case let .closer(closer)? = code.placeRecord {
+				guard let rebinding = spelledRebinding(closer, inClass: owner, at: index) else { return nil }
+				statements.append(.indented(.text(rebinding), by: ScopeGenerator.standardIndent))
+				reboundTypes[closer.boundProperty.label] = closer.boundProperty.typeDescription
+			} else {
+				statements.append(code)
+			}
+		}
+		guard let argumentValues = spelledArgumentValues(record.arguments, replacedAt: record.argumentValues, inClass: owner, before: index, forwardedProperties: record.forwardedProperties, reboundTypes: reboundTypes, sourceAtMember: { member, position in
 			guard case let .alias(memberRecord) = bodies[member].statements[index], let memberCall = memberRecord.call else { return nil }
 			return memberCall.record.arguments[position].source
 		}) else { return nil }
-		var statements = call.statementsBeforeLeadingStatement
 		if let leadingStatement = record.leadingStatement {
 			statements.append(.text("\(ScopeGenerator.standardIndent)\(leadingStatement.spelled)"))
 		}
@@ -472,6 +488,47 @@ extension TypeKeyLayout {
 			lineEnd: record.lineEnd,
 		)).spelled
 		return GeneratedCode.sequence([function, Self.bindingOfInPlaceCall(of: record), .text("\n")]).spelled()
+	}
+
+	/// The rebinding `closer` makes of a member of a loop of builders inside the function of a call written where its place
+	/// is, at `index` of `owner`'s body: a wrapper of the function its name resolves to from there, as Swift resolves it,
+	/// spelled alike from every member of the class. `nil` where a member resolves it to no place's function, or members
+	/// spell it apart.
+	func spelledRebinding(_ closer: ClosingPlaceRecord, inClass owner: Int, at index: Int) -> String? {
+		guard closer.rebindsLoopMember, closer.cycleArguments.isEmpty, closer.passedArguments.isEmpty else { return nil }
+		var spelled: String?
+		for member in owner == 0 ? [0] : membersByClass[owner] {
+			// A rebinding resolves to the function a sibling's place declares, built or called where its place is: the
+			// loop's members are siblings of one body (`NodeRecords+Loops.swift`).
+			let resolved = resolvedFunction(named: closer.closedOnFunctionName, from: member)
+			let memberSpelling: String?
+			if case let .inPlaceCall(sibling) = resolved {
+				memberSpelling = Self.spelledRebinding(closer, callingInPlace: sibling)
+			} else {
+				guard case let .statement(declaringBody, statementIndex, _) = resolved, case let .built(target) = bodies[declaringBody].statements[statementIndex] else { return nil }
+				memberSpelling = spelledCall(of: classByBody[target], binding: closer.property, rebindingRenameAs: closer.rebindsRenameAs, isErased: callErases(closer.isErased, theFunctionOf: target), isExtension: closer.isExtension, inClass: owner, at: index)
+			}
+			guard let memberSpelling, spelled == nil || spelled == memberSpelling else { return nil }
+			spelled = memberSpelling
+		}
+		return spelled
+	}
+
+	/// The rebinding `closer` makes of a member of a loop of builders around the function of `call`, a call written where its
+	/// place is, which the call names as its record does: the wrapper hands it what the wrapper forwards, and erases its
+	/// value unless the function returns the property's type (`bindingOfInPlaceCall(of:)`). `nil` for a member that is no
+	/// builder.
+	static func spelledRebinding(_ closer: ClosingPlaceRecord, callingInPlace call: InPlaceCall) -> String? {
+		guard closer.property.propertyType.isAnyInstantiator else { return nil }
+		let record = call.record
+		return ScopeGenerator.instantiatorDeclaration(
+			of: closer.property,
+			isExtension: closer.isExtension,
+			isErased: closer.isErased && !record.returnsPropertyType,
+			handing: record.functionName,
+			forwardedArguments: spreadForwardedArguments(of: record.forwardedProperties).joined(separator: ", "),
+			declaringRename: closer.rebindsRenameAs,
+		)
 	}
 
 	/// The binding of `record`'s property, a call written where its place is, to its builder function's result: by the rule
@@ -506,14 +563,20 @@ extension TypeKeyLayout {
 
 	/// The binding of `property` to a call of `callee`'s function, made before the statement at `index` of `owner`'s body;
 	/// where `rename` is set, of that rename of `property`, a member of a loop of builders, to the wrapper `property` makes.
-	func spelledCall(of callee: Int, binding property: Property, rebindingRenameAs rename: Property? = nil, readingPromotedWrapper promotedWrapperParameterName: String? = nil, isErased placeIsErased: Bool, isExtension: Bool, inClass owner: Int, at index: Int) -> String? {
+	func spelledCall(of callee: Int, binding property: Property, rebindingRenameAs rename: Property? = nil, triedFirst: String? = nil, isErased placeIsErased: Bool, isExtension: Bool, inClass owner: Int, at index: Int) -> String? {
+		if let function = callingFunction(ofClass: callee) {
+			// A member of a loop of builders made again in a `_received` function hands its wrapper its own `_received`
+			// function, which takes no parameters but what the wrapper forwards (`callingFunctionsTakeNoParameters`) and
+			// returns the member's concrete type.
+			return spelledCall(of: callee, binding: property, rebindingRenameAs: rename, triedFirst: triedFirst, isErased: placeIsErased, isExtension: isExtension, handing: [], forwarding: function.parameters, onOneLine: false)
+		}
 		guard let representative = representative(of: callee),
 		      let arguments = spelledArguments(toCallOf: callee, inClass: owner, at: index)
 		else { return nil }
 		// A function that returns a type of its own erased the value already (`spelledRootStatements`).
 		let isErased = placeIsErased && representative.functionReturnType == nil
 		let forwardedProperties = representative.forwardedProperties
-		return spelledCall(of: callee, binding: property, rebindingRenameAs: rename, readingPromotedWrapper: promotedWrapperParameterName, isErased: isErased, isExtension: isExtension, handing: arguments, forwarding: forwardedProperties, onOneLine: representative.wrapsCallOnOneLine)
+		return spelledCall(of: callee, binding: property, rebindingRenameAs: rename, triedFirst: triedFirst, isErased: isErased, isExtension: isExtension, handing: arguments, forwarding: forwardedProperties, onOneLine: representative.wrapsCallOnOneLine)
 	}
 
 	/// The arguments a call of `callee`'s function made at `index` of `owner`'s body hands it, after what it passes for
@@ -571,7 +634,7 @@ extension TypeKeyLayout {
 
 	/// The binding of `property`, or of its rename `rename` where set, to a call of `callee`'s function that hands it
 	/// `arguments` after what it is forwarded, `forwardedProperties`.
-	private func spelledCall(of callee: Int, binding property: Property, rebindingRenameAs rename: Property?, readingPromotedWrapper promotedWrapperParameterName: String?, isErased: Bool, isExtension: Bool, handing arguments: [String], forwarding forwardedProperties: [Property], onOneLine: Bool) -> String {
+	private func spelledCall(of callee: Int, binding property: Property, rebindingRenameAs rename: Property?, triedFirst: String? = nil, isErased: Bool, isExtension: Bool, handing arguments: [String], forwarding forwardedProperties: [Property], onOneLine: Bool) -> String {
 		let functionName = functionNames[callee]
 		switch property.propertyType {
 		case .instantiator,
@@ -587,6 +650,7 @@ extension TypeKeyLayout {
 				forwardedArguments: (forwardedArguments + arguments).joined(separator: ", "),
 				onOneLine: onOneLine,
 				declaringRename: rename,
+				triedFirst: triedFirst,
 			)
 		case .lazilyInstantiated,
 		     .sendableLazilyInstantiated:
@@ -594,9 +658,7 @@ extension TypeKeyLayout {
 			// instantiators (`ScopeGenerator.loopRebindingDeclaration(ofRenameOf:)` builds `instantiatorDeclaration`). A lazy
 			// member that closed a loop would be a refusal, never a dropped rename.
 			let instantiation = ScopeGenerator.lazilyInstantiatedInstantiation(of: property, callingFunctionNamed: functionName, cycleArguments: arguments.joined(separator: ", "), erasedToConcreteExistential: isErased, onOneLine: onOneLine)
-			// A wrapper a public mock's root promotes is read from `mock()`'s parameter first.
-			let value = promotedWrapperParameterName.map { ScopeGenerator.passing($0, orBuilding: instantiation) } ?? instantiation
-			return "\(BindingDeclaration(property: property, rule: .lazilyInstantiated).spelled) = \(value)"
+			return "\(BindingDeclaration(property: property, rule: .lazilyInstantiated).spelled) = \(triedFirst.map { "if let \($0) { \($0) } else { \(instantiation) }" } ?? instantiation)"
 		case .constant:
 			// `rename` is always `nil` here, as for a lazy wrapper above: only a loop of builders makes a rename closer.
 			// A binding to a builder function's call is annotated unless its value is erased, whatever type the function
@@ -610,7 +672,8 @@ extension TypeKeyLayout {
 					isExtension: isExtension,
 				),
 			)
-			return "\(declaration.spelled) = \(Expression.call(function: functionName, arguments: arguments.joined(separator: ", ")).erased(to: property.typeDescription.unwrapped, where: isErased).spelled)"
+			let call = Expression.call(function: functionName, arguments: arguments.joined(separator: ", ")).erased(to: property.typeDescription.unwrapped, where: isErased).spelled
+			return "\(declaration.spelled) = \(triedFirst.map { "if let \($0) { \($0) } else { \(call) }" } ?? call)"
 		}
 	}
 
@@ -644,7 +707,7 @@ extension TypeKeyLayout {
 	/// declares it.
 	/// `forwardedProperties` are the parameters of the function the values are spelled in, which a read of one of them
 	/// reads by name.
-	func spelledArgumentValues(_ reads: [PlaceRead], replacedAt replacements: [Int: ValuePath], inClass owner: Int, before index: Int, forwardedProperties: [Property] = [], sourceAtMember: (Int, Int) -> ArgumentSource?) -> [String]? {
+	func spelledArgumentValues(_ reads: [PlaceRead], replacedAt replacements: [Int: ValuePath], inClass owner: Int, before index: Int, forwardedProperties: [Property] = [], reboundTypes: [String: TypeDescription] = [:], sourceAtMember: (Int, Int) -> ArgumentSource?) -> [String]? {
 		var values = [String]()
 		let members = owner == 0 ? [0] : membersByClass[owner]
 		for (position, read) in reads.enumerated() {
@@ -658,6 +721,10 @@ extension TypeKeyLayout {
 				value = spelled
 			} else if members.allSatisfy({ sourceAtMember($0, position) == .nil }) {
 				value = "nil"
+			} else if let reboundType = reboundTypes[read.label] {
+				// The read is of a member of a loop of builders the call's function made again, its nearest declaration.
+				guard let spelled = Self.spelledRead(read, declaredAs: reboundType) else { return nil }
+				value = spelled
 			} else {
 				let declaration = typeLookUp(read.label, inClass: owner, before: index)
 				if let declaredType = type(of: declaration, label: read.label) {

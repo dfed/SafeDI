@@ -1611,7 +1611,7 @@ struct SafeDIToolMockReceivedBuilderCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_wrapsLoopMemberCycleArgumentInsideReceivedFunction_whenCycleParameterIsMemberOfSameLoop() async throws {
+	mutating func mock_handsMatesThroughLevelsConfiguration_whenCycleParameterIsMemberOfSameLoop() async throws {
 		let output = try await executeSafeDIToolTest(swiftFileContent: [
 			Self.type("Other", "@Received let screenBuilder: Instantiator<Screen>"),
 			Self.type("Detail", "@Received let otherBuilder: Instantiator<Other>"),
@@ -1657,34 +1657,24 @@ struct SafeDIToolMockReceivedBuilderCycleTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_otherBuilder() -> Other {
-			            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder_received)
-			            return if let safeDIBuilder = safeDIOverrides.otherBuilder { safeDIBuilder(screenBuilder) } else { Other(screenBuilder: screenBuilder) }
+			        let __safeDI_entered = __safeDI_Entered(configuration: ())
+			        func __safeDI_otherBuilder(__safeDI_entered: __safeDI_Entered<((Instantiator<Screen>) -> Other)?>, __safeDI_Root_loopConfiguration: SafeDIOverrides) -> Other {
+			            let screenBuilder = Instantiator<Screen> { __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_Root_loopConfiguration.screenBuilder), __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration) }
+			            return if let safeDIBuilder = __safeDI_entered.configuration { safeDIBuilder(screenBuilder) } else { Other(screenBuilder: screenBuilder) }
 			        }
-			        func __safeDI_screenBuilder(otherBuilder: Instantiator<Other>) -> Screen {
-			            let detail = if let safeDIBuilder = safeDIOverrides.screenBuilder.detail { safeDIBuilder(otherBuilder) } else { Detail(otherBuilder: otherBuilder) }
-			            func __safeDI_stepBuilder() -> Step {
-			                func __safeDI_otherBuilder() -> Other {
-			                    let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder_received)
-			                    return if let safeDIBuilder = safeDIOverrides.screenBuilder.stepBuilder.otherBuilder { safeDIBuilder(screenBuilder) } else { Other(screenBuilder: screenBuilder) }
-			                }
-			                func __safeDI_screenBuilder_received() -> Screen {
-			                    let otherBuilder = Instantiator<Other>(__safeDI_otherBuilder)
-			                    return __safeDI_screenBuilder(otherBuilder: otherBuilder)
-			                }
-			                let otherBuilder = Instantiator<Other>(__safeDI_otherBuilder)
-			                let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder_received)
-			                return if let safeDIBuilder = safeDIOverrides.screenBuilder.stepBuilder.safeDIBuilder { safeDIBuilder(otherBuilder, screenBuilder) } else { Step(otherBuilder: otherBuilder, screenBuilder: screenBuilder) }
-			            }
-			            let stepBuilder = Instantiator<Step>(__safeDI_stepBuilder)
-			            return if let safeDIBuilder = safeDIOverrides.screenBuilder.safeDIBuilder { safeDIBuilder(detail, stepBuilder) } else { Screen(detail: detail, stepBuilder: stepBuilder) }
+			        func __safeDI_screenBuilder(__safeDI_entered: __safeDI_Entered<Screen.SafeDIMockConfiguration>, __safeDI_Root_loopConfiguration: SafeDIOverrides) -> Screen {
+			            let otherBuilder = Instantiator<Other> { __safeDI_otherBuilder(__safeDI_entered: __safeDI_entered.passing(__safeDI_Root_loopConfiguration.otherBuilder), __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration) }
+			            let detail = if let safeDIBuilder = __safeDI_entered.configuration.detail { safeDIBuilder(otherBuilder) } else { Detail(otherBuilder: otherBuilder) }
+			            let stepBuilder = Instantiator<Step> { __safeDI_stepBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.stepBuilder)) }
+			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(detail, stepBuilder) } else { Screen(detail: detail, stepBuilder: stepBuilder) }
 			        }
-			        func __safeDI_screenBuilder_received() -> Screen {
-			            let otherBuilder = Instantiator<Other>(__safeDI_otherBuilder)
-			            return __safeDI_screenBuilder(otherBuilder: otherBuilder)
+			        func __safeDI_stepBuilder(__safeDI_entered: __safeDI_Entered<Step.SafeDIMockConfiguration>) -> Step {
+			            let otherBuilder = Instantiator<Other> { __safeDI_otherBuilder(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.configuration.otherBuilder), __safeDI_Root_loopConfiguration: .init(otherBuilder: __safeDI_entered.configuration.otherBuilder)) }
+			            let screenBuilder = Instantiator<Screen> { __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered.entering(0, Screen.SafeDIMockConfiguration()), __safeDI_Root_loopConfiguration: .init(otherBuilder: __safeDI_entered.configuration.otherBuilder)) }
+			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(otherBuilder, screenBuilder) } else { Step(otherBuilder: otherBuilder, screenBuilder: screenBuilder) }
 			        }
-			        let otherBuilder = Instantiator<Other>(__safeDI_otherBuilder)
-			        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder_received)
+			        let otherBuilder = Instantiator<Other> { __safeDI_otherBuilder(__safeDI_entered: __safeDI_entered.passing(safeDIOverrides.otherBuilder), __safeDI_Root_loopConfiguration: .init(otherBuilder: safeDIOverrides.otherBuilder, screenBuilder: safeDIOverrides.screenBuilder)) }
+			        let screenBuilder = Instantiator<Screen> { __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.screenBuilder), __safeDI_Root_loopConfiguration: safeDIOverrides) }
 			        return Root(otherBuilder: otherBuilder, screenBuilder: screenBuilder)
 			    }
 			}
@@ -3179,48 +3169,44 @@ struct SafeDIToolMockReceivedBuilderCycleTests: ~Copyable {
 				alias("pingAlias", of: "pingBuilder", type: "Instantiator<Ping>"),
 				alias("pongAlias", of: "pongBuilder", type: "Instantiator<Pong>"),
 			]
-		// Feature’s node records differ from the tree’s only in text, which the test does not judge: the test is of
-		// generation time, and the mock proof keys its 40 layers of builders deeper than it can compare.
-		let output = try await NodeRecordsChecks.$rootsNotComparedWithTree.withValue(["Feature"]) {
-			try await executeSafeDIToolTest(
-				swiftFileContent: [
-					"""
-					@Instantiable(generateMock: true)
-					public struct Feature: Instantiable {
-					    public init(\((featureBuilders + featureAliases.map(\.property)).joined(separator: ", "))) {
-					        fatalError("SafeDI doesn't inspect the initializer body")
-					    }
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				@Instantiable(generateMock: true)
+				public struct Feature: Instantiable {
+				    public init(\((featureBuilders + featureAliases.map(\.property)).joined(separator: ", "))) {
+				        fatalError("SafeDI doesn't inspect the initializer body")
+				    }
 
-					\(featureBuilders.map { "    @Instantiated let \($0)" }.joined(separator: "\n"))
-					\(featureAliases.map { "    \($0.declaration)" }.joined(separator: "\n"))
-					}
-					""",
-					"""
-					@Instantiable
-					public struct Ping: Instantiable {
-					    public init(pongAlias: Instantiator<Pong>) {
-					        fatalError("SafeDI doesn't inspect the initializer body")
-					    }
+				\(featureBuilders.map { "    @Instantiated let \($0)" }.joined(separator: "\n"))
+				\(featureAliases.map { "    \($0.declaration)" }.joined(separator: "\n"))
+				}
+				""",
+				"""
+				@Instantiable
+				public struct Ping: Instantiable {
+				    public init(pongAlias: Instantiator<Pong>) {
+				        fatalError("SafeDI doesn't inspect the initializer body")
+				    }
 
-					    @Received let pongAlias: Instantiator<Pong>
-					}
-					""",
-					"""
-					@Instantiable
-					public struct Pong: Instantiable {
-					    public init(pingAlias: Instantiator<Ping>) {
-					        fatalError("SafeDI doesn't inspect the initializer body")
-					    }
+				    @Received let pongAlias: Instantiator<Pong>
+				}
+				""",
+				"""
+				@Instantiable
+				public struct Pong: Instantiable {
+				    public init(pingAlias: Instantiator<Ping>) {
+				        fatalError("SafeDI doesn't inspect the initializer body")
+				    }
 
-					    @Received let pingAlias: Instantiator<Ping>
-					}
-					""",
-				] + layerFiles,
-				buildSwiftOutputDirectory: true,
-				filesToDelete: &filesToDelete,
-				skipCompileVerification: true,
-			)
-		}
+				    @Received let pingAlias: Instantiator<Ping>
+				}
+				""",
+			] + layerFiles,
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+			skipCompileVerification: true,
+		)
 		#expect(output.mockFiles.keys.sorted() == ["Feature+SafeDIMock.swift"])
 		#expect(output.dependencyTreeFiles.isEmpty)
 	}
@@ -4060,9 +4046,10 @@ struct SafeDIToolMockReceivedBuilderCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_wrapsLaterMemberAgainInReceivedFunction_whenMemberTakesLaterMemberAsCycleParameter() async throws {
-		// `aBuilder`’s function takes `bBuilder`, which `C` builds again beneath it, as a cycle parameter, and `bBuilder` is
-		// built after it on the root’s loop: `aBuilder`’s `_received` function wraps `bBuilder` again and passes it.
+	mutating func mock_handsMatesThroughLevelsConfiguration_whenMemberTakesLaterMemberAsCycleParameter() async throws {
+		// `aBuilder` receives `bBuilder`, which `C` builds again beneath it, and `bBuilder` is built after it on the root’s
+		// loop: `aBuilder`’s function takes no `bBuilder` but its level’s configuration, of which it makes `bBuilder` again,
+		// and `C`, a level that leaves out `aBuilder`’s configuration, hands one whose `aBuilder` field takes its default.
 		let output = try await executeSafeDIToolTest(swiftFileContent: [
 			Self.type("Root", attributes: "(isRoot: true, generateMock: true)", "@Instantiated let aBuilder: Instantiator<A>", "@Instantiated let bBuilder: Instantiator<B>"),
 			Self.type("A", "@Received let bBuilder: Instantiator<B>", "@Instantiated let cBuilder: Instantiator<C>"),
@@ -4107,33 +4094,23 @@ struct SafeDIToolMockReceivedBuilderCycleTests: ~Copyable {
 			    static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_aBuilder(bBuilder: Instantiator<B>) -> A {
-			            func __safeDI_cBuilder() -> C {
-			                func __safeDI_aBuilder_received() -> A {
-			                    let bBuilder = Instantiator<B>(__safeDI_bBuilder)
-			                    return __safeDI_aBuilder(bBuilder: bBuilder)
-			                }
-			                func __safeDI_bBuilder() -> B {
-			                    let aBuilder = Instantiator<A>(__safeDI_aBuilder_received)
-			                    return if let safeDIBuilder = safeDIOverrides.aBuilder.cBuilder.bBuilder { safeDIBuilder(aBuilder) } else { B(aBuilder: aBuilder) }
-			                }
-			                let aBuilder = Instantiator<A>(__safeDI_aBuilder_received)
-			                let bBuilder = Instantiator<B>(__safeDI_bBuilder)
-			                return if let safeDIBuilder = safeDIOverrides.aBuilder.cBuilder.safeDIBuilder { safeDIBuilder(aBuilder, bBuilder) } else { C(aBuilder: aBuilder, bBuilder: bBuilder) }
-			            }
-			            let cBuilder = Instantiator<C>(__safeDI_cBuilder)
-			            return if let safeDIBuilder = safeDIOverrides.aBuilder.safeDIBuilder { safeDIBuilder(bBuilder, cBuilder) } else { A(bBuilder: bBuilder, cBuilder: cBuilder) }
+			        let __safeDI_entered = __safeDI_Entered(configuration: ())
+			        func __safeDI_aBuilder(__safeDI_entered: __safeDI_Entered<A.SafeDIMockConfiguration>, __safeDI_Root_loopConfiguration: SafeDIOverrides) -> A {
+			            let bBuilder = Instantiator<B> { __safeDI_bBuilder(__safeDI_entered: __safeDI_entered.passing(__safeDI_Root_loopConfiguration.bBuilder), __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration) }
+			            let cBuilder = Instantiator<C> { __safeDI_cBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.cBuilder)) }
+			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(bBuilder, cBuilder) } else { A(bBuilder: bBuilder, cBuilder: cBuilder) }
 			        }
-			        func __safeDI_aBuilder_received() -> A {
-			            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
-			            return __safeDI_aBuilder(bBuilder: bBuilder)
+			        func __safeDI_cBuilder(__safeDI_entered: __safeDI_Entered<C.SafeDIMockConfiguration>) -> C {
+			            let aBuilder = Instantiator<A> { __safeDI_aBuilder(__safeDI_entered: __safeDI_entered.entering(0, A.SafeDIMockConfiguration()), __safeDI_Root_loopConfiguration: .init(bBuilder: __safeDI_entered.configuration.bBuilder)) }
+			            let bBuilder = Instantiator<B> { __safeDI_bBuilder(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.configuration.bBuilder), __safeDI_Root_loopConfiguration: .init(bBuilder: __safeDI_entered.configuration.bBuilder)) }
+			            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(aBuilder, bBuilder) } else { C(aBuilder: aBuilder, bBuilder: bBuilder) }
 			        }
-			        func __safeDI_bBuilder() -> B {
-			            let aBuilder = Instantiator<A>(__safeDI_aBuilder_received)
-			            return if let safeDIBuilder = safeDIOverrides.bBuilder { safeDIBuilder(aBuilder) } else { B(aBuilder: aBuilder) }
+			        func __safeDI_bBuilder(__safeDI_entered: __safeDI_Entered<((Instantiator<A>) -> B)?>, __safeDI_Root_loopConfiguration: SafeDIOverrides) -> B {
+			            let aBuilder = Instantiator<A> { __safeDI_aBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_Root_loopConfiguration.aBuilder), __safeDI_Root_loopConfiguration: __safeDI_Root_loopConfiguration) }
+			            return if let safeDIBuilder = __safeDI_entered.configuration { safeDIBuilder(aBuilder) } else { B(aBuilder: aBuilder) }
 			        }
-			        let aBuilder = Instantiator<A>(__safeDI_aBuilder_received)
-			        let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+			        let aBuilder = Instantiator<A> { __safeDI_aBuilder(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.aBuilder), __safeDI_Root_loopConfiguration: safeDIOverrides) }
+			        let bBuilder = Instantiator<B> { __safeDI_bBuilder(__safeDI_entered: __safeDI_entered.passing(safeDIOverrides.bBuilder), __safeDI_Root_loopConfiguration: .init(aBuilder: safeDIOverrides.aBuilder, bBuilder: safeDIOverrides.bBuilder)) }
 			        return Root(aBuilder: aBuilder, bBuilder: bBuilder)
 			    }
 			}

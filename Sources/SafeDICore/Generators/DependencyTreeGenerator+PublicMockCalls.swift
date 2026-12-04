@@ -513,8 +513,6 @@ extension DependencyTreeGenerator {
 			switch UnbuiltMockRoot.namedFromWorld(
 				promoted,
 				flatParameterMockDefaults: mockDefaults,
-				declaredTypeNames: declaredTypeNames,
-				scansForErasedInstantiators: true,
 				foreignPublicMockTypes: Set(seams.foreignPublicMocks.keys),
 				join: nil,
 				answersPublicMockRoot: true,
@@ -540,7 +538,7 @@ extension DependencyTreeGenerator {
 		// One root's world is asked here, so the fold is its alone.
 		var worldAnswersFold = TypeFactsWorldAnswersFold()
 		var constructionMemo = ConstructionMemo()
-		let mockRoot = try await buildMockRootTree(of: promoted, receivedPropertiesCache: &receivedPropertiesCache, constructionMemo: &constructionMemo, worldAnswersFold: &worldAnswersFold).generator
+		let mockRoot = try await buildMockRootTree(of: promoted, receivedPropertiesCache: &receivedPropertiesCache, constructionMemo: &constructionMemo, worldAnswersFold: &worldAnswersFold, foldsCaptures: false).generator
 		return await Self.ownPublicMockPlan(of: instantiable, mockRoot: mockRoot, mockDefaults: mockDefaults, publicMockContext: publicMockContext)
 	}
 
@@ -596,6 +594,10 @@ extension DependencyTreeGenerator {
 					rootLevelProperties: rootLevelProperties,
 					builtInstantiables: builtInstantiables,
 					treePropertyNodes: [],
+					calls: PublicMockPlanCalls(world: world),
+					filledFamilies: unbuilt.treeNames.names.filledFamiliesOfWorld.map { families in
+						(families: families, namesInBody: MockTreeNamesFromWorld.namesInPublicMockBody(ofWorld: world).union(unbuilt.treeNames.names.namesDeclaredInFills))
+					},
 					context: publicMockContext,
 				),
 				receiversByLabel: Dictionary(grouping: ScopeGenerator.treeReceivers(ofTypesBuiltFrom: builtInstantiables, mockedType: instantiable)) { $0.dependency.property.label },

@@ -223,9 +223,9 @@ extension TypeKeyLayout {
 		switch statement {
 		case let .built(child):
 			guard let record = bodies[child].record else { return .text("") }
-			return .call(property: record.property.asSource, isErased: callErases(record.isErased, theFunctionOf: child), isExtension: record.isExtension, rebindsRenameAs: nil, declaresOnlyItsFunction: record.declaresOnlyItsFunction)
+			return .call(property: record.property.asSource, isErased: callErases(record.isErased, theFunctionOf: child), isExtension: record.isExtension, rebindsRenameAs: nil, declaresOnlyItsFunction: record.declaresOnlyItsFunction, triedFirst: record.wrapperValueTriedFirst)
 		case let .closer(record, target):
-			return .call(property: record.property.asSource, isErased: callErases(record.isErased, theFunctionOf: target), isExtension: record.isExtension, rebindsRenameAs: record.rebindsRenameAs?.asSource, declaresOnlyItsFunction: false)
+			return .call(property: record.property.asSource, isErased: callErases(record.isErased, theFunctionOf: target), isExtension: record.isExtension, rebindsRenameAs: record.rebindsRenameAs?.asSource, declaresOnlyItsFunction: false, triedFirst: record.wrapperValueTriedFirst)
 		case let .function(record, function):
 			return .functionStatement(
 				property: record.property.asSource,
@@ -272,6 +272,8 @@ extension TypeKeyLayout {
 		for (position, argument) in record.arguments.enumerated() {
 			shape.append("argument|\(argument.argumentLabel)|\(argument.label)|\(argument.property.asSource)|\(record.argumentValues[position].map { "\($0)" } ?? "")")
 		}
+		// A rebinding of a member of a loop of builders spells nothing of its own here: every member of the class must spell
+		// it alike, or none is laid out (`spelledRebinding(_:inClass:at:)`).
 		shape.append("before|\(call.statementsBeforeLeadingStatement.map { $0.spelled() }.joined())")
 		shape.append("after|\(call.statementsAfterLeadingStatement.map { $0.spelled() }.joined())")
 		return shape.joined(separator: ";")

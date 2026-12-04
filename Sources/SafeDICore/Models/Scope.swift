@@ -411,10 +411,6 @@ extension ScopeRecord {
 	///     available against the nearest declaration of its label (see `ScopeGeneratorUnderConstruction`).
 	///   - seamRoot: What the root generator emits when the tree is a seam's: its signature and the hand-written
 	///     initializer's arguments. `nil` for a root of the dependency tree and for a mock root.
-	///   - validatesForwardedProperties: Whether each erased instantiator's first generic argument is checked against the
-	///     `@Forwarded` properties of the type it builds. The inline tree of another module's seam, built only to read its
-	///     generators' sets, skips it: that seam's module and the fills of its holes check every erased instantiator of
-	///     the tree, seeing through the seam's module, which the inline tree cannot.
 	///   - mockBuilders: For a public mock's root, the builders its `mock()` takes, which each site of the tree calls and
 	///     each call of another module's public mock hands its places up to, as a seam's tree calls the builders of
 	///     `seamRoot`'s signature.
@@ -447,11 +443,13 @@ extension ScopeRecord {
 		mockBuilders: DependencyTreeGenerator.ShapedBuilders? = nil,
 		erasedToConcreteExistential: Bool,
 		forMockGeneration: Bool = false,
-		validatesForwardedProperties: Bool = true,
 		declaredTypeNames: DeclaredTypeNames,
 		constructionMemo: inout ConstructionMemo,
 		scopeGeneratorLimit: ScopeGeneratorLimit? = nil,
+		censusFile: String = #fileID,
+		censusLine: Int = #line,
 	) throws -> ScopeGenerator {
+		TreeFallbackObservation.record(.treeBuilt(site: "\(censusFile):\(censusLine)"), root: instantiable.concreteInstantiable.asSource)
 		var unrecordedPlaces: TypeFactsPlaces?
 		let scopeGenerator = try createdTree(
 			in: table,
@@ -461,7 +459,6 @@ extension ScopeRecord {
 			mockBuilders: mockBuilders,
 			erasedToConcreteExistential: erasedToConcreteExistential,
 			forMockGeneration: forMockGeneration,
-			validatesForwardedProperties: validatesForwardedProperties,
 			declaredTypeNames: declaredTypeNames,
 			constructionMemo: &constructionMemo,
 			typeFactsPlaces: &unrecordedPlaces,
@@ -480,7 +477,6 @@ extension ScopeRecord {
 					mockBuilders: mockBuilders,
 					erasedToConcreteExistential: erasedToConcreteExistential,
 					forMockGeneration: forMockGeneration,
-					validatesForwardedProperties: validatesForwardedProperties,
 					declaredTypeNames: declaredTypeNames,
 					constructionMemo: &oracleMemo,
 					typeFactsPlaces: &unrecordedPlaces,
@@ -502,7 +498,6 @@ extension ScopeRecord {
 					mockBuilders: mockBuilders,
 					erasedToConcreteExistential: erasedToConcreteExistential,
 					forMockGeneration: forMockGeneration,
-					validatesForwardedProperties: validatesForwardedProperties,
 					declaredTypeNames: declaredTypeNames,
 					constructionMemo: &unusedMemo,
 					typeFactsPlaces: &places,
@@ -526,7 +521,6 @@ extension ScopeRecord {
 		mockBuilders: DependencyTreeGenerator.ShapedBuilders?,
 		erasedToConcreteExistential: Bool,
 		forMockGeneration: Bool,
-		validatesForwardedProperties: Bool,
 		declaredTypeNames: DeclaredTypeNames,
 		constructionMemo: inout ConstructionMemo,
 		typeFactsPlaces: inout TypeFactsPlaces?,
@@ -593,7 +587,6 @@ extension ScopeRecord {
 					mockBuilders: mockBuilders,
 					erasedToConcreteExistential: erasedToConcreteExistential,
 					forMockGeneration: forMockGeneration,
-					validatesForwardedProperties: validatesForwardedProperties,
 					declaredTypeNames: declaredTypeNames,
 					previousPassGenerator: nil,
 					cycleParameterSeed: nil,
@@ -617,7 +610,6 @@ extension ScopeRecord {
 				mockBuilders: mockBuilders,
 				erasedToConcreteExistential: erasedToConcreteExistential,
 				forMockGeneration: forMockGeneration,
-				validatesForwardedProperties: validatesForwardedProperties,
 				declaredTypeNames: declaredTypeNames,
 				previousPassGenerator: previousPassGenerator,
 				cycleParameterSeed: cycleParameterSeed,
@@ -711,7 +703,6 @@ extension ScopeRecord {
 		mockBuilders: DependencyTreeGenerator.ShapedBuilders?,
 		erasedToConcreteExistential: Bool,
 		forMockGeneration: Bool,
-		validatesForwardedProperties: Bool,
 		declaredTypeNames: DeclaredTypeNames,
 		previousPassGenerator: ScopeGenerator?,
 		cycleParameterSeed: CycleParameterSeed?,
@@ -742,7 +733,6 @@ extension ScopeRecord {
 			sitePath: [],
 			erasedToConcreteExistential: erasedToConcreteExistential,
 			forMockGeneration: forMockGeneration,
-			validatesForwardedProperties: validatesForwardedProperties,
 			declaredTypeNames: declaredTypeNames,
 			previousPassGenerator: previousPassGenerator,
 			cycleParameterSeed: cycleParameterSeed,
@@ -769,7 +759,6 @@ extension ScopeRecord {
 			if let propertyToGenerate = scopeGeneratorsUnderConstruction[index].nextPropertyToGenerate() {
 				switch propertyToGenerate {
 				case let .instantiated(property, scope, erasedToConcreteExistential, propertyID):
-					try scopeGeneratorsUnderConstruction[index].validateForwardedProperties(ofChildBuilding: scope, as: property)
 					// Every place counts, built or reused: a tree that grows with its paths reuses most of them.
 					scopeGeneratorCount += 1
 					if let limit = scopeGeneratorLimit, scopeGeneratorCount > limit.places {
@@ -974,7 +963,6 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 		enclosingLevelReentries: [String: PublicMockLevelFunctions.Reentry] = [:],
 		erasedToConcreteExistential: Bool,
 		forMockGeneration: Bool,
-		validatesForwardedProperties: Bool,
 		fill: Fill? = nil,
 		buildsWithHandWrittenMocks: Bool = false,
 		declaredTypeNames: DeclaredTypeNames,
@@ -1212,7 +1200,6 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 		self.isPropertyCycle = isPropertyCycle
 		self.closedOnDeclaration = closedOnDeclaration
 		self.forMockGeneration = forMockGeneration
-		self.validatesForwardedProperties = validatesForwardedProperties
 		self.buildsWithHandWrittenMocks = buildsWithHandWrittenMocks
 		// A scope that closes a cycle calls no seam; any other seam call passes a builder for each of the seam's holes. A
 		// call inside a fill of a seam that holds the fill's site, or that passes the site's builder up, passes that fill
@@ -1844,8 +1831,6 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 			}
 			fillStandInsByCaseKey[caseKey] = standIns
 			if let standInKey {
-				// What building the fill would check of the place itself.
-				try validateForwardedProperties(of: next.fill.hole.property, declaredAt: next.fill.hole.declarationLocation, on: next.fill.hole.ownerType, seeingThroughModulesNamed: next.fill.hole.declaringModuleNames, building: next.scope.instantiable)
 				fillsStoodFor.append(ScopeGenerator.FillStoodFor(hole: next.fill.hole, key: next.fill.key, standInKey: standInKey, builtFillCountBefore: builtFillCount))
 			} else {
 				builtFillCount += 1
@@ -2059,7 +2044,6 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 	mutating func fillUnderConstruction(fill givenFill: Fill, scope: ConstructionScope, context fillContext: ScopeRecord.FillContext, isJudgementTree: Bool) throws -> ScopeGeneratorUnderConstruction {
 		var fill = givenFill
 		let hole = fill.hole
-		try validateForwardedProperties(of: hole.property, declaredAt: hole.declarationLocation, on: hole.ownerType, seeingThroughModulesNamed: hole.declaringModuleNames, building: scope.instantiable)
 		// A field bound from a parameter the seam defers holds the seam's memo of what the call passed, which is the
 		// declaration of its label in the caller's scope: the fill reads that declaration, as inline, so the value is
 		// created when the tree reads it. Except where a call inside a fill of this call passes this fill on beneath
@@ -2151,7 +2135,6 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 			enclosingLevelReentries: enclosingLevelReentriesOfThisCall,
 			erasedToConcreteExistential: hole.erasedToConcreteExistential,
 			forMockGeneration: forMockGeneration,
-			validatesForwardedProperties: validatesForwardedProperties,
 			fill: fill,
 			// A fill a mock declares builds the hole's tree as the mock's tree built inline would.
 			buildsWithHandWrittenMocks: forMockGeneration,
@@ -2227,7 +2210,6 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 			enclosingLevelReentries: enclosingLevelReentries,
 			erasedToConcreteExistential: erasedToConcreteExistential,
 			forMockGeneration: forMockGeneration,
-			validatesForwardedProperties: validatesForwardedProperties,
 			buildsWithHandWrittenMocks: buildsWithHandWrittenMocks,
 			declaredTypeNames: declaredTypeNames,
 			previousPassGenerator: previousPassChildGenerator,
@@ -2237,19 +2219,6 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 			reboundProperties: childReboundProperties,
 			placeHoldingPropertiesByType: placeHoldingPropertiesByType,
 			recordsReads: recordsReads || isKeyed,
-		)
-	}
-
-	/// Throws when `property`, a dependency of this scope's type that `scope` builds, is an erased instantiator whose first
-	/// generic argument is not the `@Forwarded` properties of `scope`'s type (see `validateForwardedProperties(of:…)`). Run for
-	/// every child, whether its generator is created or reused.
-	func validateForwardedProperties(ofChildBuilding scope: ConstructionScope, as property: Property) throws {
-		try validateForwardedProperties(
-			of: property,
-			declaredAt: self.scope.instantiable.dependencies.first(where: { $0.property == property })?.declarationLocation,
-			on: self.scope.instantiable.concreteInstantiable,
-			seeingThroughModulesNamed: [],
-			building: scope.instantiable,
 		)
 	}
 
@@ -2263,7 +2232,6 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 			property: propertyID,
 			erasedToConcreteExistential: erasedToConcreteExistential,
 			forMockGeneration: forMockGeneration,
-			validatesForwardedProperties: validatesForwardedProperties,
 			buildsWithHandWrittenMocks: buildsWithHandWrittenMocks,
 			mayPassNil: nearestDeclarations(ofChildBuilding: property).mayPassNil,
 			lazilyInstantiatedInstanceProperties: childLazilyInstantiatedInstanceProperties,
@@ -2299,29 +2267,6 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 	/// found among this scope's children.
 	private var childReboundProperties: Set<Property> {
 		previousPassGenerator?.receivedBuilderLoops.reboundPropertiesByChildIndex[childGenerators.count] ?? []
-	}
-
-	/// Throws when `property`, declared on `parent` at `declarationLocation`, is an erased instantiator whose first
-	/// generic argument is not the `@Forwarded` properties of `builtInstantiable`, unless the tree skips the check
-	/// (`validatesForwardedProperties`).
-	/// - Parameter declaringModuleNames: The modules, beside the built type's, whose name may qualify a type either
-	///   spelling names: for a fill, that of the seam that holds the hole (`SeamSignature.Hole.declaringModuleNames`).
-	private func validateForwardedProperties(
-		of property: Property,
-		declaredAt declarationLocation: @autoclosure () -> Dependency.DeclarationLocation?,
-		on parent: TypeDescription,
-		seeingThroughModulesNamed declaringModuleNames: [String],
-		building builtInstantiable: Instantiable,
-	) throws {
-		guard validatesForwardedProperties, let error = ErasedInstantiatorForwardedPropertiesMismatchError(
-			property: property,
-			declarationLocation: declarationLocation(),
-			parent: parent,
-			builtInstantiable: builtInstantiable,
-			declaringModuleNames: declaringModuleNames,
-			declaredTypeNames: declaredTypeNames,
-		) else { return }
-		throw error
 	}
 
 	/// The generator the pass before created for the child whose generator is created next, or `nil` in the first pass.
@@ -2876,8 +2821,6 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 	/// Whether this scope is in the tree of a fill a mock declares, whose types are built as the mock's tree built
 	/// inline builds them: each with its hand-written mock where `mockReturnTypeIsCompatible` says the mock builds it.
 	private let buildsWithHandWrittenMocks: Bool
-	/// Whether the tree checks each erased instantiator against the type it builds (see `createScopeGenerator`).
-	private let validatesForwardedProperties: Bool
 	private let propertiesToGenerate: [ConstructionScope.PropertyToGenerate]
 	/// The index in `propertiesToGenerate` of the next property to create a generator for.
 	private var nextPropertyIndex = 0
@@ -3174,7 +3117,12 @@ struct SeamHoles: Sendable {
 		namesBoundBySeam = GenerationWork.Shared([])
 		carrierValues = SeamCarrierValues()
 		carrierSitesByPath = [:]
+		callRoutes = []
 	}
+
+	/// How the tree hands each inner seam's or called public mock's enum up from a call, which the node records of a public
+	/// mock root read as a seam's records read its signature's (`SeamCallRoutes`).
+	let callRoutes: [SeamSignature.CallRoute]
 
 	/// How each carrier level's members take its values, and the runs the tree forms.
 	let carrierValues: SeamCarrierValues
@@ -3195,6 +3143,7 @@ struct SeamHoles: Sendable {
 
 	init(seamType: TypeDescription, holes: [SeamSignature.Hole], builders: [SeamSignature.Builder], parameters: [SeamSignature.Parameter] = [], callRoutes: [SeamSignature.CallRoute] = [], routeMembersBySite: [SeamSignature.Hole.Site: [SeamSignature.Hole.RouteStep.Member?]] = [:], scopeEnums: [SeamSignature.ScopeEnum] = [], holdsLoopPayloadsInBoxes: Bool = false) {
 		self.holdsLoopPayloadsInBoxes = holdsLoopPayloadsInBoxes
+		self.callRoutes = callRoutes
 		var routeCases = [RouteCase]()
 		var routeCaseIndexByCall = [RouteCall: Int]()
 		var routeCaseIndexByCallCase = [CallCase: Int]()

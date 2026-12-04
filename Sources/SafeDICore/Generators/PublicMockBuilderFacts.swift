@@ -289,7 +289,13 @@ extension DependencyTreeGenerator {
 		let builderFunctionNames = world.builderFunctionNamesOfRoot
 		// Where a test observes the place graph, the builders carry the graph the facts assemble, as the tree's carry its
 		// walk's, which a calling module's observed places read.
-		guard let holes = Self.ownHolesFromFacts(of: instantiable, assembledPlaces: assembledPlaces, factsView: factsView, parameters: rootLevel.parameters, builderFunctionNames: builderFunctionNames.includingHoleSites, proof: publicMockContext.proof, instantiables: typeDescriptionToFulfillingInstantiableMap, presentsPlaces: SeamPlaceLevels.observer != nil) else { return .declined(.siteNotInFacts) }
+		// A public mock calls no seam the facts walk for places it passes up: a call keeps its tree.
+		let holes: HolesAndPlaces
+		do {
+			holes = try Self.ownHolesFromFacts(of: instantiable, assembledPlaces: assembledPlaces, factsView: factsView, parameters: rootLevel.parameters, builderFunctionNames: builderFunctionNames.includingHoleSites, callsSeam: false, proof: publicMockContext.proof, instantiables: typeDescriptionToFulfillingInstantiableMap, presentsPlaces: SeamPlaceLevels.observer != nil)
+		} catch {
+			return .declined(.siteNotInFacts)
+		}
 		let rootLevelLabels = Set(rootFields.map(\.label))
 		func shapedBuilders(namedApartFrom otherParameters: [(label: String, access: AccessLevel)]) -> ShapedBuilders {
 			var builders = Self.shapedBuilders(

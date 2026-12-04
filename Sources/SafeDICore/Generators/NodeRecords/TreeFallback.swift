@@ -50,6 +50,10 @@ enum TreeFallback: Hashable, Sendable {
 	/// The plan of a public mock computed from its mock root's tree, where its world cannot name the root
 	/// (`DependencyTreeGenerator.publicMockPlan(ofOwnType:mockScopes:publicMockContext:foreignPublicMockPlans:recordFacts:)`), and why.
 	case publicMockPlanTree(PublicMockPlanTreeReason)
+	/// Census only: a tree built at `site` (`Scope.createScopeGenerator`), named or not by another case.
+	case treeBuilt(site: String)
+	/// Census only: the step of `laidOutRootCode` that could not lay a root out.
+	case notLaidOutStep(String)
 
 	/// The kind of fallback, which a baseline counts by.
 	var kind: String {
@@ -78,6 +82,10 @@ enum TreeFallback: Hashable, Sendable {
 			"drawn graph tree"
 		case .publicMockPlanTree:
 			"public mock plan tree"
+		case .treeBuilt:
+			"tree built"
+		case .notLaidOutStep:
+			"not laid out at"
 		}
 	}
 
@@ -103,6 +111,10 @@ enum TreeFallback: Hashable, Sendable {
 			decline.rawValue
 		case let .mockBuiltAfterRecordsRefused(refusal):
 			refusal?.rawValue ?? "no refusal recorded"
+		case let .treeBuilt(site):
+			site
+		case let .notLaidOutStep(step):
+			step
 		case let .publicMockPlanTree(reason):
 			reason.description
 		}
@@ -145,9 +157,9 @@ enum SeamOwnRootTreeReason: Error, Hashable, Sendable, CustomStringConvertible {
 	/// Its signature's pass built it after the facts of its tree gave no hole of one of its own sites
 	/// (`DependencyTreeGenerator.ownHolesFromFacts`).
 	case ownSitesNotReadFromFacts
-	/// Built for its code with its node records not asked: its tree holds a place, so the signature's pass kept a tree, and
-	/// the run names no refusal.
-	case recordsNotAsked
+	/// Its signature's pass built it after the facts of its tree gave no route to a call that passes places up
+	/// (`SeamSiteWalk.callsPassingUpPlaces`).
+	case passedUpPlacesNotReadFromFacts
 	/// Built for its code where a test switched the seam world's layout from node records off
 	/// (`NodeRecordsObservation.laysOutSeamWorldRoots`).
 	case seamWorldLayoutSwitchedOff
@@ -157,8 +169,6 @@ enum SeamOwnRootTreeReason: Error, Hashable, Sendable, CustomStringConvertible {
 	case cycleMemberBuiltOneWay
 	/// Built for its code where its world holds a cycle and a declaration reads a value only if available.
 	case cycleReadsValueOnlyIfAvailable
-	/// Built for its code where its world holds a cycle label no one cycle parameter may pass.
-	case unpassableCycleLabel
 	/// Built for its code where its node records refuse its world.
 	case recordsRefused(NodeRecordRefusal)
 	/// Built for its code where its world holds a cycle its node records made no variant of.
@@ -172,8 +182,8 @@ enum SeamOwnRootTreeReason: Error, Hashable, Sendable, CustomStringConvertible {
 			"signature reads tree"
 		case .ownSitesNotReadFromFacts:
 			"own sites not read from facts"
-		case .recordsNotAsked:
-			"records not asked"
+		case .passedUpPlacesNotReadFromFacts:
+			"passed-up places not read from facts"
 		case .seamWorldLayoutSwitchedOff:
 			"seam world layout switched off"
 		case let .readersOfEveryTree(forcers):
@@ -182,8 +192,6 @@ enum SeamOwnRootTreeReason: Error, Hashable, Sendable, CustomStringConvertible {
 			"cycle member built one way"
 		case .cycleReadsValueOnlyIfAvailable:
 			"cycle reads value only if available"
-		case .unpassableCycleLabel:
-			"unpassable cycle label"
 		case let .recordsRefused(refusal):
 			refusal.rawValue
 		case .cycleWithoutVariants:
@@ -200,6 +208,9 @@ enum TreeFallbackObservation {
 	@TaskLocal static var observer: TaskLocalFunction<@Sendable (_ root: String, _ fallback: TreeFallback) -> Void>?
 	/// Where a mock root's body comes from, as its lowering decides it, where a run lists its mock roots.
 	@TaskLocal static var mockRootBodyObserver: TaskLocalFunction<@Sendable (_ root: String, _ body: MockRootBody) -> Void>?
+	/// Each mock root whose tree is built (`DependencyTreeGenerator.buildMockRootTree`), for the plan of its mock or for its
+	/// code, so that a test can tell a tree built for a named fallback from one built for none.
+	@TaskLocal static var mockRootTreeObserver: TaskLocalFunction<@Sendable (_ root: String) -> Void>?
 
 	static func record(_ fallback: TreeFallback, root: String) {
 		observer?(root, fallback)

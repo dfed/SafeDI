@@ -25,7 +25,7 @@
 enum FillFindingFacts {
 	/// Whether a fill of `facts`, the fills of one call of `world`, reads anything `validateFills` judges: a label the
 	/// place's path declares where the fill cannot read it (`uncarriedDeclarations`, `cycleReentryDeclarations`,
-	/// `declarationsHiddenByFields`), a place whose fills build the seam again (`reenteringCallDeclarations`,
+	/// `declarationsHiddenByFields`, and every route's to the case's places, `FillFacts.labelsDeclaredOutOfReachAtPlaces`), a place whose fills build the seam again (`reenteringCallDeclarations`,
 	/// `reenteringPlaceFields`), a field the root's module may not read, a field that does not give every form the fill's
 	/// tree receives of its label, a lazy wrapper read beside a memo the fill binds of its label, or a label whose
 	/// fields differ in form between the places of one case.
@@ -47,6 +47,9 @@ enum FillFindingFacts {
 				.union(hole.cycleReentryDeclarations.map(\.property.label))
 				.union(hole.declarationsHiddenByFields.map(\.property.label))
 			guard readLabels.isDisjoint(with: unreadableLabels) else { return true }
+			// A label some other place of the case, on some route to it, declares where that place cannot carry it: a type the
+			// seam builds again beneath the type that declares the label, outside the `@Sendable` function that builds it.
+			guard readLabels.isDisjoint(with: fill.labelsDeclaredOutOfReachAtPlaces) else { return true }
 			let caseKey = ScopeGenerator.fillCaseKey(of: hole)
 			// A label the routes to the case's places declare in forms one value cannot carry.
 			guard readLabels.isDisjoint(with: fill.irreconcilableLabels) else { return true }
@@ -84,12 +87,21 @@ enum FillFindingFacts {
 	/// fill binds (`sendableWrapperReadBesidePlainMemo`, which the world does not answer yet), keeps the guess's refusal,
 	/// and so does a call inside a fill, whose findings the enclosing fills' keys change. Asked only where the guess fires,
 	/// so a world whose calls it does not fire on pays for no answer.
-	static func refuses(_ facts: [FillFacts], call: DeclarationID, in world: TypeFactsGraph) -> Bool {
-		guard mayBeReported(facts, in: world) else { return false }
-		guard !FillInnerScopes.isInsideFill(call, in: world), !mayReadWrapperBesideMemo(facts, in: world), !receivesDeferredValueOnlyIfAvailable(facts, in: world) else { return true }
+	///
+	/// A world where a call inside a fill re-enters a fill of a call enclosing it (`OrderedGraph.isReenteredFill`) is
+	/// answered whether or not the guess fires, whose facts leave such a call out: the tree's findings of a fill that
+	/// re-enters its call are found beneath the outermost call on the call's route, which answers the calls inside its fills
+	/// with their enclosing keys.
+	/// - Parameter routes: What the world's answers read of its routes, made by the first and kept for every one after it.
+	static func refuses(_ facts: [FillFacts], call: DeclarationID, in world: TypeFactsGraph, routes: inout FillFindingsFromFacts.Routes?) -> Bool {
+		let guessFires = mayBeReported(facts, in: world)
+		guard guessFires || world.holdsReenteredFill else { return false }
+		let isInsideFill = FillInnerScopes.isInsideFill(call, in: world)
+		guard !(guessFires && isInsideFill), !mayReadWrapperBesideMemo(facts, in: world), !receivesDeferredValueOnlyIfAvailable(facts, in: world) else { return true }
 		let root = world.scope(of: world.rootDeclaration).instantiable
 		let callerModule = ModuleIdentity(moduleName: root.moduleName, packageName: root.packageName)
-		guard case let .findings(findings, work) = FillFindingsFromFacts.answer(in: world, beneath: call, callerModule: callerModule, compilesGeneratedMocks: true) else { return true }
+		let answeredCall = isInsideFill ? EnclosingFilledCalls.calls(enclosing: call, in: world).first ?? call : call
+		guard case let .findings(findings, work) = FillFindingsFromFacts.answer(in: world, beneath: answeredCall, callerModule: callerModule, compilesGeneratedMocks: true, routes: &routes) else { return true }
 		GenerationWork.record(work, by: .answeringFilledCalls)
 		return !findings.isEmpty
 	}

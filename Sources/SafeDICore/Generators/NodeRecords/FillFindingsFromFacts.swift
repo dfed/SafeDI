@@ -30,9 +30,7 @@
 enum FillFindingsFromFacts {
 	/// The kinds of finding the world answers: those the judge finds at one receive of a fill's tree, and the fields of a
 	/// case nested by type whose places differ in form (`findingsOfCasesNestedByType(filledBy:entries:labelsReceivedBySite:callerModule:)`).
-	/// `sendableWrapperReadBesidePlainMemo` is not answered yet: its remedy depends on whether the fill binds a memo's value
-	/// where its tree reads the label inside a `@Sendable` function (`ScopeGenerator.fillDeferredLabelsReadInsideSendableFunction`),
-	/// which the world does not find yet. Nor is `placeInsideFillOfCaseOfBothRootEnums`, reported only on a seam's own root.
+	/// `placeInsideFillOfCaseOfBothRootEnums` is not answered yet: it is reported only on a seam's own root.
 	static let answeredKindNames: Set<String> = [
 		"closesCycleInSeamTree",
 		"declarationBoundAfterSite",
@@ -46,6 +44,7 @@ enum FillFindingsFromFacts {
 		"parameterReceivedInAnotherForm",
 		"publicMockHandsOptionalWrapperOfRequiredValue",
 		"receivesInstantiatorBuildingSite",
+		"sendableWrapperReadBesidePlainMemo",
 	]
 
 	/// What a root's world answers of its fills' findings.
@@ -63,7 +62,8 @@ enum FillFindingsFromFacts {
 	/// Why a world answers none of a root's findings.
 	enum Decline: String {
 		case fillClosesCycleAndBuildsSeamAgain = "a fill that builds its seam again closes a cycle"
-		case fillOfRouteBuiltScopeHoldsCycleOrFill = "a fill that builds a scope of its place’s path holds a cycle or a call’s fill"
+		case fillOfRouteBuiltScopeHoldsCycle = "a fill that builds a scope of its place’s path holds a cycle"
+		case fillBindingPlainMemoHoldsCycleOrFill = "a fill that binds a seam’s plain memo holds a cycle or a call’s fill"
 		case fillWithoutNode = "the world holds no one node for a fill"
 	}
 
@@ -84,24 +84,96 @@ enum FillFindingsFromFacts {
 	/// Where `startingCall` names one, the walk starts there instead of at the world's root: the answer is then that
 	/// call's fills' and those of every call in their trees.
 	static func answer(in world: TypeFactsGraph, beneath startingCall: DeclarationID? = nil, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool) -> Answer {
+		var routes: Routes?
+		return answer(in: world, beneath: startingCall, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, routes: &routes)
+	}
+
+	/// The answer of `world` beneath `startingCall` (`answer(in:beneath:callerModule:compilesGeneratedMocks:)`), reading
+	/// `routes`, what every filled call of the world reads of its routes, made the first time a call fills a place and kept
+	/// for every answer of the world after it: made for each answer, a world asked beneath each of its calls made them once
+	/// per call.
+	static func answer(in world: TypeFactsGraph, beneath startingCall: DeclarationID?, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool, routes: inout Routes?) -> Answer {
+		switch judged(in: world, beneath: startingCall, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, routes: &routes) {
+		case let .judged(judged):
+			.findings(judged.findings.map(judged.seamTreeReceives.completing), work: judged.work)
+		case let .declined(decline):
+			.declined(decline)
+		}
+	}
+
+	/// The findings of a root's fills that the world answers, which a run reports in place of the root's tree's
+	/// (`DependencyTreeGenerator.FillFindingsFromFactsRoot`), each not yet completed by what the fills'
+	/// trees receive of a seam's parameters, which the module's other roots add to (`DependencyTreeGenerator.SeamTreeReceives`).
+	struct Recorded: Sendable {
+		/// The findings, merged as the tree's check merges a root's (`DependencyTreeGenerator.FillFindingsMerge`), in its order.
+		let findings: [DependencyTreeGenerator.DependencyTreeGeneratorError.FillFinding]
+		/// What the fills' trees receive of each seam's parameters, which completes a seam's two forms of a label.
+		let seamTreeReceives: DependencyTreeGenerator.SeamTreeReceives
+	}
+
+	/// The findings of `world`'s fills, where the world answers every finding its root's tree would report and finds one:
+	/// `nil` where it declines, finds none, or its fills' trees read what the world does not make, or the judge finds a
+	/// finding of a kind it does not answer, so that only the tree can say what is reported;
+	/// and `nil` where an erased instantiator of the world may not forward the properties of the type it builds, whose
+	/// error the tree's build throws before any fill is judged (`ErasedInstantiatorForwardedPropertiesMismatchError`),
+	/// checked seeing through no other module, so a fill's place the tree accepts through its hole's modules keeps the tree.
+	static func reportedInPlaceOfTree(in world: TypeFactsGraph, callerModule: ModuleIdentity, declaredTypeNames: DeclaredTypeNames) -> Recorded? {
+		for declaration in 0..<DeclarationID(world.declarationCount) {
+			switch world.kind(of: declaration) {
+			case .erasedInstantiator, .sendableErasedInstantiator:
+				guard let property = world.property(of: declaration),
+				      property.firstGenericMatchesForwardedProperties(of: world.scope(of: declaration).instantiable, declaringModuleNames: [], declaredTypeNames: declaredTypeNames)
+				else { return nil }
+			case .constant, .instantiator, .sendableInstantiator, .lazy, .sendableLazy, .alias, .hole:
+				break
+			}
+		}
+		var routes: Routes?
+		guard case let .judged(judged) = judged(in: world, beneath: nil, callerModule: callerModule, compilesGeneratedMocks: true, routes: &routes),
+		      !judged.findings.isEmpty,
+		      !judged.readsWhatAnUnansweredKindReads
+		else { return nil }
+		return Recorded(findings: judged.findings, seamTreeReceives: judged.seamTreeReceives)
+	}
+
+	/// The findings of a root's fills as the world judges them, before what the fills' trees receive of a seam's
+	/// parameters completes them, or why the world declines.
+	private enum Judgement {
+		struct Judged {
+			let findings: [DependencyTreeGenerator.DependencyTreeGeneratorError.FillFinding]
+			let seamTreeReceives: DependencyTreeGenerator.SeamTreeReceives
+			let work: Int
+			/// Whether the world does not make a fill's tree's reads, or the judge finds a finding of a kind the world does
+			/// not answer.
+			let readsWhatAnUnansweredKindReads: Bool
+		}
+
+		case judged(Judged)
+		case declined(Decline)
+	}
+
+	private static func judged(in world: TypeFactsGraph, beneath startingCall: DeclarationID?, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool, routes: inout Routes?) -> Judgement {
 		var merge = DependencyTreeGenerator.FillFindingsMerge()
+		var readsWhatAnUnansweredKindReads = false
 		var seamTreeReceives = DependencyTreeGenerator.SeamTreeReceives()
 		var work = 0
-		// What every filled call reads of the world's routes, made the first time a call fills a place.
-		var routes: Routes?
 		/// A declaration with the keys of the fills of the calls enclosing it, and what the fills of public mock calls
 		/// enclosing it hide from the fills of public mock calls nested in them, of each label no scope between declares
 		/// (`inheritedCalledCopyDeclarations` in the tree's `fillFindings(inTreesRootedAt:…)`): a public mock call nested in
 		/// a fill of an enclosing one hands its fills what they read of the caller's scope from that enclosing fill's.
-		struct Visit: Hashable {
+		struct Visit: Equatable {
 			let declaration: DeclarationID
 			let enclosingKeys: Set<String>
 			let inheritedCalledCopyDeclarations: [String: [SeamSignature.Hole.UncarriedDeclaration]]
 		}
-		var visited = Set<Visit>()
+		// The visits made, by declaration: a declaration is nearly always visited once, so a visit is compared with the few
+		// of its own declaration rather than hashed, which hashes every key and label it carries.
+		var visitsByDeclaration = [DeclarationID: [Visit]]()
+		var declaredByFills = DeclaredByFillsMemo()
 		var visits = [Visit(declaration: startingCall ?? world.rootDeclaration, enclosingKeys: [], inheritedCalledCopyDeclarations: [:])]
 		while let visit = visits.popLast() {
-			guard visit.declaration >= 0, visited.insert(visit).inserted else { continue }
+			guard visit.declaration >= 0, !(visitsByDeclaration[visit.declaration]?.contains(visit) ?? false) else { continue }
+			visitsByDeclaration[visit.declaration, default: []].append(visit)
 			work += 1
 			let call = visit.declaration
 			let enclosingKeys = visit.enclosingKeys
@@ -124,14 +196,14 @@ enum FillFindingsFromFacts {
 			}
 			let madeRoutes = routes ?? Routes(world: world)
 			routes = madeRoutes
-			let judged: JudgedFills.Made
-			switch judgedFills(of: call, enclosingKeys: enclosingKeys, inheritedCalledCopyDeclarations: inherited, routes: madeRoutes, in: world, work: &work) {
+			let madeFills: JudgedFills.Made
+			switch judgedFills(of: call, enclosingKeys: enclosingKeys, inheritedCalledCopyDeclarations: inherited, routes: madeRoutes, declaredByFills: &declaredByFills, in: world, work: &work) {
 			case let .judgements(made):
-				judged = made
+				madeFills = made
 			case let .declined(decline):
 				return .declined(decline)
 			}
-			let judgements = judged.judgements
+			let judgements = madeFills.judgements
 			// A fill of a public mock call passes on to the calls in its tree what it is hidden, the labels already inherited
 			// first, less the fields it binds of its place's.
 			let keysInsideCall = enclosingKeys.union(fillEdges.map(\.key))
@@ -139,13 +211,13 @@ enum FillFindingsFromFacts {
 			for fillEdge in ownFillEdges {
 				var childInherited = inherited
 				if isPublicMockCall {
-					for (label, declarations) in judged.hidings[fillEdge.key]?.calledCopyDeclarations ?? [:] where childInherited[label] == nil {
+					for (label, declarations) in madeFills.hidings[fillEdge.key]?.calledCopyDeclarations ?? [:] where childInherited[label] == nil {
 						work += 1
 						childInherited[label] = declarations
 					}
 				}
 				if !childInherited.isEmpty {
-					for label in judged.placeFieldLabelsBoundByFillKey[fillEdge.key] ?? [] {
+					for label in madeFills.placeFieldLabelsBoundByFillKey[fillEdge.key] ?? [] {
 						work += 1
 						childInherited[label] = nil
 					}
@@ -158,7 +230,11 @@ enum FillFindingsFromFacts {
 				var labelsReceivedBySite = [SeamSignature.Hole.Site: Set<String>]()
 				for entry in entries where labelsReceivedBySite[entry.hole.site] == nil {
 					var labels = Set<String>()
-					for case let .receive(receive) in entry.fill.reads()?.reads ?? [] {
+					let reads = entry.fill.reads()
+					if reads == nil {
+						readsWhatAnUnansweredKindReads = true
+					}
+					for case let .receive(receive) in reads?.reads ?? [] {
 						labels.insert(receive.property.label)
 					}
 					labelsReceivedBySite[entry.hole.site] = labels
@@ -168,16 +244,21 @@ enum FillFindingsFromFacts {
 				}
 				let receivedLabels = labelsReceivedBySite
 				let judgedCall = DependencyTreeGenerator.JudgedCall(calledBuilders: scope.calledBuilders, labelsReceivedByFillJudgingPlace: { receivedLabels[$0] })
-				for finding in DependencyTreeGenerator.caseJudgement(of: entries, call: judgedCall, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, seamTreeReceives: &seamTreeReceives) where answeredKindNames.contains(finding.kindName) {
-					merge.record(finding)
+				for finding in DependencyTreeGenerator.caseJudgement(of: entries, call: judgedCall, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, seamTreeReceives: &seamTreeReceives) {
+					if answeredKindNames.contains(finding.kindName) {
+						merge.record(finding)
+					} else {
+						readsWhatAnUnansweredKindReads = true
+					}
 				}
 			}
 		}
-		return .findings(merge.findings(completedBy: seamTreeReceives), work: work)
+		// Completed by no receives, which leaves each finding as it was recorded.
+		return .judged(.init(findings: merge.findings(completedBy: DependencyTreeGenerator.SeamTreeReceives()), seamTreeReceives: seamTreeReceives, work: work, readsWhatAnUnansweredKindReads: readsWhatAnUnansweredKindReads))
 	}
 
 	/// What the judgement of a world's filled calls reads of its routes, made once per world.
-	private struct Routes {
+	struct Routes {
 		init(world: TypeFactsGraph) {
 			callerSources = FillCallerSources(world: world)
 			var variantsByDeclaration = [DeclarationID: [VariantID]]()
@@ -185,12 +266,31 @@ enum FillFindingsFromFacts {
 				variantsByDeclaration[world.declaration(of: variant), default: []].append(variant)
 			}
 			self.variantsByDeclaration = variantsByDeclaration
+			// A call re-enters a fill of a call enclosing it by passing that fill's key on, so a key no second declaration
+			// passes is re-entered by no call but its own, on a cycle through it.
+			var passingDeclarationByKey = [String: DeclarationID]()
+			var keysPassedBySeveralDeclarations = Set<String>()
+			for declaration in 0..<DeclarationID(world.declarationCount) {
+				for fillEdge in world.reentryFillEdges(of: declaration) {
+					if let passingDeclaration = passingDeclarationByKey[fillEdge.key] {
+						if passingDeclaration != declaration {
+							keysPassedBySeveralDeclarations.insert(fillEdge.key)
+						}
+					} else {
+						passingDeclarationByKey[fillEdge.key] = declaration
+					}
+				}
+			}
+			self.keysPassedBySeveralDeclarations = keysPassedBySeveralDeclarations
 		}
 
 		/// The declarations each call's caller binds (`FillCallerSources`).
 		let callerSources: FillCallerSources
 		/// The variants of each declaration, in their order.
 		let variantsByDeclaration: [DeclarationID: [VariantID]]
+		/// The keys of the fills more than one declaration of the world passes: the only fills a call other than the one that
+		/// declares them can re-enter.
+		let keysPassedBySeveralDeclarations: Set<String>
 	}
 
 	/// The fills of one call as the judge reads them, one judgement per set of routes whose caller binds the same, or why
@@ -213,7 +313,7 @@ enum FillFindingsFromFacts {
 	/// the call's variants whose caller binds the same of what its places leave uncarried, in the order of their first
 	/// variants. A fill of a public mock call is also hidden `inheritedCalledCopyDeclarations` of the labels its own calls
 	/// hide nothing of, as the tree merges them.
-	private static func judgedFills(of call: DeclarationID, enclosingKeys: Set<String>, inheritedCalledCopyDeclarations: [String: [SeamSignature.Hole.UncarriedDeclaration]], routes: Routes, in world: TypeFactsGraph, work: inout Int) -> JudgedFills {
+	private static func judgedFills(of call: DeclarationID, enclosingKeys: Set<String>, inheritedCalledCopyDeclarations: [String: [SeamSignature.Hole.UncarriedDeclaration]], routes: Routes, declaredByFills: inout DeclaredByFillsMemo, in world: TypeFactsGraph, work: inout Int) -> JudgedFills {
 		let scope = world.scope(of: call)
 		let holeArguments = scope.holeArguments
 		guard let fillNodeByKey = fillNodesByKey(of: call, in: world) else { return .declined(.fillWithoutNode) }
@@ -233,7 +333,7 @@ enum FillFindingsFromFacts {
 		// What each fill's trees read beneath its node, read once per fill.
 		var readsByKey = [String: FillReads]()
 		func readsOfFill(_ fill: ScopeGeneratorUnderConstruction.Fill, beneath node: DeclarationID) -> FillReads {
-			let made = readsByKey[fill.key] ?? fillReads(beneath: node, filling: fill.hole, emitsCode: fill.emitsCode, labelsBuiltOnRoutes: labelsBuiltOnRoutes, reenteringKeys: reenteredKeys, in: world, work: &work)
+			let made = readsByKey[fill.key] ?? fillReads(beneath: node, filling: fill.hole, emitsCode: fill.emitsCode, labelsBuiltOnRoutes: labelsBuiltOnRoutes, reenteringKeys: reenteredKeys, declaredByFills: &declaredByFills, in: world, work: &work)
 			readsByKey[fill.key] = made
 			return made
 		}
@@ -266,7 +366,7 @@ enum FillFindingsFromFacts {
 		// (`FillsOfCall.structBindings(receivedByFillTarget:)`): the labels a fill's tree reads only as the place's field, of
 		// which it is handed no memo, and then the `SendableLazilyInstantiated` a fill's tree reads beside a label it is handed
 		// a memo of, which that wrapper takes as the memo.
-		var madeFills = callFills(leavingOut: [:], readingSendableWrapper: [:])
+		var madeFills = declaredByFills.plainCallFills(of: call, in: world)
 		var labelsReadOnlyAsPlaceField = [String: Set<String>]()
 		for (fill, _, _) in madeFills.fills where fill.emitsCode && !fill.labelsHandedAsMemo.isEmpty {
 			guard let node = fillNodeByKey[fill.key] else { return .declined(.fillWithoutNode) }
@@ -307,7 +407,15 @@ enum FillFindingsFromFacts {
 		// The judge reads what the calls inside the fills hide of the labels the fills' trees receive alone
 		// (`DependencyTreeGenerator.caseJudgement`), so the declarations on the paths to them are folded for those labels.
 		let hidings: [String: DependencyTreeGenerator.FillReentryHidings]
-		switch world.fillReentryHidings(ofFillsOf: call, enclosingKeys: enclosingKeys, pathLabels: receivedLabels, work: &work) {
+		// A call no other declaration passes an own fill of, and off every cycle, is re-entered by no call inside its fills,
+		// which then hide nothing: the fold, which walks every state beneath the fills, finds none.
+		let ownKeys = Set(fillNodeByKey.keys).subtracting(enclosingKeys)
+		let fold: TypeFactsGraph.ReentryHidingsFold = if world.isOnCycle(call) || !routes.keysPassedBySeveralDeclarations.isDisjoint(with: ownKeys) {
+			world.fillReentryHidings(ofFillsOf: call, enclosingKeys: enclosingKeys, pathLabels: receivedLabels, work: &work)
+		} else {
+			.hidings([:])
+		}
+		switch fold {
 		case let .hidings(found):
 			hidings = found
 		case .closesCycle:
@@ -336,6 +444,20 @@ enum FillFindingsFromFacts {
 				}
 			}
 		}
+		// A deferred parameter's field a fill binds as a `LazilyInstantiated` memo, whose label its tree reads inside a
+		// `@Sendable` function, it binds by value instead (`ScopeGenerator.fillDeferredLabelsReadInsideSendableFunction`, which
+		// the tree finds on the pass before), so the routes that hand it a plain memo are judged as the tree judges them
+		// (`sendableWrapperReadBesidePlainMemo`). Only a fill whose tree reads a `SendableLazilyInstantiated` of the caller's
+		// can be judged otherwise for it, so no other fill is walked, or declined.
+		var deferredLabelsBoundByValueByKey = [String: Set<String>]()
+		for judgedFill in judged where deferredLabelsBoundByValueByKey[judgedFill.fill.key] == nil && judgedFill.reads.reads.contains(where: \.readsSendableLazilyInstantiated) {
+			let (_, boundFields) = ScopeGeneratorUnderConstruction.boundFill(judgedFill.fill, readsDeferredFieldsFromStruct: judgedFill.fill.hole.innerSeamType != nil && scope.publicMockCall == nil, deferredLabelsBoundFromStruct: [], deferredLabelsBoundByValue: [])
+			let nonSendableMemoLabels = Set(boundFields.filter { $0.deferral == .deferred(isSendable: false) }.map(\.property.label))
+			guard !nonSendableMemoLabels.isEmpty else { continue }
+			guard let node = fillNodeByKey[judgedFill.fill.key] else { return .declined(.fillWithoutNode) }
+			guard let labelsRead = labelsReadInsideSendableFunction(among: nonSendableMemoLabels, beneath: node, in: world, work: &work) else { return .declined(.fillBindingPlainMemoHoldsCycleOrFill) }
+			deferredLabelsBoundByValueByKey[judgedFill.fill.key] = labelsRead
+		}
 		var placeFieldLabelsBoundByFillKey = [String: [String]]()
 		let judgements = droppedSets.map { dropped in
 			zip(judged, dropped).map { judgedFill, droppedIndices in
@@ -343,7 +465,7 @@ enum FillFindingsFromFacts {
 				for index in droppedIndices.reversed() {
 					fill.hole.uncarriedDeclarations.remove(at: index)
 				}
-				let (boundFill, boundFields) = ScopeGeneratorUnderConstruction.boundFill(fill, readsDeferredFieldsFromStruct: fill.hole.innerSeamType != nil && scope.publicMockCall == nil, deferredLabelsBoundFromStruct: [], deferredLabelsBoundByValue: [])
+				let (boundFill, boundFields) = ScopeGeneratorUnderConstruction.boundFill(fill, readsDeferredFieldsFromStruct: fill.hole.innerSeamType != nil && scope.publicMockCall == nil, deferredLabelsBoundFromStruct: [], deferredLabelsBoundByValue: deferredLabelsBoundByValueByKey[fill.key] ?? [])
 				let reads = judgedFill.reads
 				if placeFieldLabelsBoundByFillKey[fill.key] == nil {
 					placeFieldLabelsBoundByFillKey[fill.key] = boundFields.map(\.property.label).filter { label in boundFill.hole.fields.contains { $0.property.label == label } }
@@ -420,27 +542,59 @@ enum FillFindingsFromFacts {
 		return Array(edges.dropLast(fillCount)) + world.reentryFillEdges(of: declaration).filter { !reenteringKeys.contains($0.key) }.map(\.target)
 	}
 
+	/// Each call's fills as its generator makes them with no memo left out, and what they declare for their trees
+	/// (`declaredByFills(of:callFills:in:)`), made once per call of one answer: every call's fill tree that holds a call
+	/// reads what it declares, and the call's own judgement reads its fills, so a call nested k deep was made again at
+	/// each of the k calls around it.
+	private struct DeclaredByFillsMemo {
+		private var callFillsByCall = [DeclarationID: ScopeGeneratorUnderConstruction.CallFills]()
+		private var declaredByCall = [DeclarationID: [DeclarationID: Set<Property>]]()
+
+		/// The fills `call` passes, as its generator makes them with no memo left out.
+		mutating func plainCallFills(of call: DeclarationID, in world: TypeFactsGraph) -> ScopeGeneratorUnderConstruction.CallFills {
+			if let callFills = callFillsByCall[call] {
+				return callFills
+			} else {
+				let scope = world.scope(of: call)
+				var log = ConstructionLog(recording: false)
+				let callFills = ScopeGeneratorUnderConstruction.callFills(
+					of: scope,
+					holeArguments: scope.holeArguments,
+					callPath: [],
+					enclosingFills: [:],
+					enclosingFillNames: .init([]),
+					enclosingCarriedInnerScopes: [:],
+					seamHoles: SeamHoles(),
+					childNearestDeclarations: NearestDeclarations(),
+					fillLabelsReadOnlyAsPlaceField: [:],
+					fillSendableWrapperReads: [:],
+					log: &log,
+				)
+				callFillsByCall[call] = callFills
+				return callFills
+			}
+		}
+
+		/// What each fill `call` passes declares for its tree, or `nil` where the world holds no one node for a fill,
+		/// which ends the answer.
+		mutating func of(_ call: DeclarationID, in world: TypeFactsGraph) -> [DeclarationID: Set<Property>]? {
+			if let declared = declaredByCall[call] {
+				return declared
+			} else {
+				let declared = FillFindingsFromFacts.declaredByFills(of: call, callFills: plainCallFills(of: call, in: world), in: world)
+				declaredByCall[call] = declared
+				return declared
+			}
+		}
+	}
+
 	/// What each fill `call`, a call in the tree of another call's fill, passes declares for its own tree, by the fill's
 	/// node: the forms of the fields it binds and the property it builds (`ScopeGenerator.fieldForms(of:boundLabels:)`,
 	/// `propertiesBeingBuilt(byFillOf:)`), as the fill's generator declares them; `nil` where the world holds no one node
 	/// for a fill.
-	private static func declaredByFills(of call: DeclarationID, in world: TypeFactsGraph) -> [DeclarationID: Set<Property>]? {
+	private static func declaredByFills(of call: DeclarationID, callFills: ScopeGeneratorUnderConstruction.CallFills, in world: TypeFactsGraph) -> [DeclarationID: Set<Property>]? {
 		let scope = world.scope(of: call)
 		guard let fillNodeByKey = fillNodesByKey(of: call, in: world) else { return nil }
-		var log = ConstructionLog(recording: false)
-		let callFills = ScopeGeneratorUnderConstruction.callFills(
-			of: scope,
-			holeArguments: scope.holeArguments,
-			callPath: [],
-			enclosingFills: [:],
-			enclosingFillNames: .init([]),
-			enclosingCarriedInnerScopes: [:],
-			seamHoles: SeamHoles(),
-			childNearestDeclarations: NearestDeclarations(),
-			fillLabelsReadOnlyAsPlaceField: [:],
-			fillSendableWrapperReads: [:],
-			log: &log,
-		)
 		var declaredByNode = [DeclarationID: Set<Property>]()
 		for (fill, _, _) in callFills.fills {
 			guard let node = fillNodeByKey[fill.key] else { return nil }
@@ -476,6 +630,7 @@ enum FillFindingsFromFacts {
 		emitsCode: Bool,
 		labelsBuiltOnRoutes: Set<String>,
 		reenteringKeys: Set<String>,
+		declaredByFills: inout DeclaredByFillsMemo,
 		in world: TypeFactsGraph,
 		work: inout Int,
 	) -> FillReads {
@@ -495,7 +650,7 @@ enum FillFindingsFromFacts {
 			return pathDeclarationByIdentity[ScopeGenerator.BuiltDeclaration(property: property.asValidatedForDependencyCycles, concreteType: scope.instantiable.concreteInstantiable)]
 		}
 		let own: TreeReads
-		switch treeReads(beneath: fill, closedOnDeclaration: pathDeclarationByIdentity.isEmpty ? { _, _ in nil } : closedOnDeclaration, labelsBuiltOnRoutes: labelsBuiltOnRoutes, reenteringKeys: reenteringKeys, in: world, work: &work) {
+		switch treeReads(beneath: fill, closedOnDeclaration: pathDeclarationByIdentity.isEmpty ? { _, _ in nil } : closedOnDeclaration, labelsBuiltOnRoutes: labelsBuiltOnRoutes, reenteringKeys: reenteringKeys, declaredByFills: &declaredByFills, in: world, work: &work) {
 		case let .reads(made):
 			own = made
 		case let .declined(decline):
@@ -505,7 +660,7 @@ enum FillFindingsFromFacts {
 		if emitsCode, own.closesCycleOnPath {
 			// The tree that builds the closers holds what the one that prunes them holds, and more of it, so it declines only
 			// where a cycle or a call's fill beneath a closer meets a scope a route builds.
-			guard case let .reads(made) = treeReads(beneath: fill, closedOnDeclaration: { _, _ in nil }, labelsBuiltOnRoutes: labelsBuiltOnRoutes, reenteringKeys: reenteringKeys, in: world, work: &work) else { return .declined(.fillOfRouteBuiltScopeHoldsCycleOrFill) }
+			guard case let .reads(made) = treeReads(beneath: fill, closedOnDeclaration: { _, _ in nil }, labelsBuiltOnRoutes: labelsBuiltOnRoutes, reenteringKeys: reenteringKeys, declaredByFills: &declaredByFills, in: world, work: &work) else { return .declined(.fillOfRouteBuiltScopeHoldsCycle) }
 			judged = made
 		} else {
 			judged = own
@@ -547,6 +702,53 @@ enum FillFindingsFromFacts {
 		return readers.min { [$0.declarationLocation].lexicographicallyPrecedes([$1.declarationLocation], by: Dependency.DeclarationLocation.precedesInSourceOrder) }
 	}
 
+	/// The labels among `labels` the tree of the fill whose node is `fill` reads inside a `@Sendable` function, or hands a
+	/// seam call that takes them `@Sendable`, where no declaration beneath the fill hides them, as
+	/// `ScopeGenerator.labelsReadInsideSendableFunction(among:)` reads them of the fill's generator tree: the fill's own
+	/// function is not one of those functions. `nil` where a declaration beneath the fill is on a cycle of the world, whose
+	/// closers the tree reads nothing of, or where a call beneath it has a fill, which the walk does not enter yet. For each
+	/// label, each declaration is visited at most twice, inside a `@Sendable` function and outside one, and no further than
+	/// a declaration that declares the label, so the work grows with the labels times the declarations beneath the fill.
+	private static func labelsReadInsideSendableFunction(among labels: Set<String>, beneath fill: DeclarationID, in world: TypeFactsGraph, work: inout Int) -> Set<String>? {
+		var labelsRead = Set<String>()
+		for label in labels.sorted() {
+			var pending = [(declaration: fill, insideSendableFunction: NodeRecords.buildsInSendableFunction(fill, in: world))]
+			var visitedInsideSendableFunction = Set<DeclarationID>()
+			var visitedOutsideSendableFunction = Set<DeclarationID>()
+			while let (declaration, insideSendableFunction) = pending.popLast() {
+				guard insideSendableFunction ? visitedInsideSendableFunction.insert(declaration).inserted : visitedOutsideSendableFunction.insert(declaration).inserted else { continue }
+				work += 1
+				// A fill of a call beneath the fill is not followed yet: the world declines the root.
+				guard !world.isOnCycle(declaration), world.fillIndices(ofEdgesIn: world.edges(from: declaration).indices).isEmpty else { return nil }
+				let scope = world.scope(of: declaration)
+				let instantiable = scope.instantiable
+				let providedLabels = Set(scope.propertiesToDeclare.union(instantiable.forwardedReceivableProperties).map(\.label))
+				// A seam's call reads what it passes where the call is, and a parameter it takes `@Sendable` inside a `@Sendable`
+				// autoclosure.
+				var readsLabel = scope.seamCall?.parameters.contains { $0.property.label == label && (insideSendableFunction || $0.deferral == .deferred(isSendable: true)) } ?? false
+				if insideSendableFunction {
+					for dependency in instantiable.dependencies {
+						if case .received = dependency.source {
+							readsLabel = readsLabel || dependency.property.label == label
+						} else if case let .aliased(fulfillingProperty, _, _) = dependency.source {
+							// An alias that keeps its fulfilling property's label is not in scope where that property is read.
+							readsLabel = readsLabel || fulfillingProperty.label == label && (fulfillingProperty.label == dependency.property.label || !providedLabels.contains(label))
+						}
+					}
+				}
+				if readsLabel {
+					labelsRead.insert(label)
+					break
+				}
+				guard !providedLabels.contains(label) else { continue }
+				for target in world.edges(from: declaration) {
+					pending.append((target, insideSendableFunction || NodeRecords.buildsInSendableFunction(target, in: world)))
+				}
+			}
+		}
+		return labelsRead
+	}
+
 	/// The reads of one tree of a fill, its open scopes, and whether a scope of it closes a cycle on the path to the place.
 	private struct TreeReads {
 		let reads: [DependencyTreeGenerator.FillTreeReads.Read]
@@ -576,16 +778,18 @@ enum FillFindingsFromFacts {
 	/// call that passes it (`PassingCall`): only the finding of a call that re-enters the seam prints one
 	/// (`fieldOfReenteringPlace`) or reads one (`SeamTreeReceives.add`'s `calledSeam`), and the world declines a root that
 	/// holds such a call. A fill a call passes is no scope of its own: its tree is this tree's, beneath what the fill
-	/// declares (`declaredByFills(of:in:)`), which no path into the fill's node crosses without.
+	/// declares (`declaredByFills(of:callFills:in:)`), which no path into the fill's node crosses without.
 	///
 	/// A cycle of the world beneath the fill closes where it re-enters the one scope of it the fill's paths enter first,
 	/// as cycle validation closes it on the scope above that it repeats. Where route-built scopes are beneath the fill, the
-	/// world declines a cycle entered at two scopes, and a call's fill, whose closers are its own fill's to judge.
+	/// world declines a cycle entered at two scopes, and a scope it reaches both inside and outside a call's fill; and
+	/// wherever the fill closes a cycle on its path, a call's fill, whose closers are its own fill's to judge.
 	private static func treeReads(
 		beneath fill: DeclarationID,
 		closedOnDeclaration: (DeclarationID, Property) -> ScopeGenerator.BuiltDeclaration?,
 		labelsBuiltOnRoutes: Set<String>,
 		reenteringKeys: Set<String>,
+		declaredByFills: inout DeclaredByFillsMemo,
 		in world: TypeFactsGraph,
 		work: inout Int,
 	) -> TreeReadsOrDecline {
@@ -624,11 +828,12 @@ enum FillFindingsFromFacts {
 			scopes.append(declaration)
 			let targets = built(from: declaration)
 			if world.edges(from: declaration).contains(where: { world.construction(of: $0) == .fill }) {
-				guard let declaredByNode = declaredByFills(of: declaration, in: world) else { return .declined(.fillWithoutNode) }
+				guard let declaredByNode = declaredByFills.of(declaration, in: world) else { return .declined(.fillWithoutNode) }
 				work += declaredByNode.count
 				for (node, declared) in declaredByNode where targets.contains(node) {
-					// One node filled by two calls is declared the same fields by both, or the world holds no one node for the fill.
-					guard declaredByFillNode.updateValue(declared, forKey: node).map({ $0 == declared }) ?? true else { return .declined(.fillWithoutNode) }
+					// One node two calls fill is one declaration of the world beneath both fills: a receive there leaves the
+					// fills wherever one of them declares no form it reads, so the node holds what every fill declares.
+					declaredByFillNode[node] = declaredByFillNode[node].map { $0.intersection(declared) } ?? declared
 				}
 			}
 			for target in targets.reversed() {
@@ -708,7 +913,7 @@ enum FillFindingsFromFacts {
 		// The fill's own scope is the first ancestor of every scope beneath it; a set holds the others.
 		let fillAncestorIndex = ancestorIndexByScope[fill]
 		let tracksRouteBuiltScopes = ancestorIndexByScope.keys.contains { $0 != fill }
-		guard declaredByFillNode.isEmpty || (!tracksRouteBuiltScopes && closers.isEmpty) else { return .declined(.fillOfRouteBuiltScopeHoldsCycleOrFill) }
+		guard declaredByFillNode.isEmpty || closers.isEmpty else { return .declined(.fillOfRouteBuiltScopeHoldsCycle) }
 		// The scopes that re-enter a cycle of the world beneath the fill, by the scope they re-enter, and the scopes in an
 		// order where each comes after every scope that declares it but those.
 		var closingSourcesByScope = [DeclarationID: Set<DeclarationID>]()
@@ -720,7 +925,7 @@ enum FillFindingsFromFacts {
 				let entries = component.filter { member in
 					member == fill || (sourcesByScope[member] ?? []).contains { !members.contains($0) }
 				}
-				guard entries.count == 1, let entry = entries.first else { return .declined(.fillOfRouteBuiltScopeHoldsCycleOrFill) }
+				guard entries.count == 1, let entry = entries.first else { return .declined(.fillOfRouteBuiltScopeHoldsCycle) }
 				closingSourcesByScope[entry] = Set((sourcesByScope[entry] ?? []).filter(members.contains))
 			}
 			var remainingSources = [DeclarationID: Int]()
@@ -739,7 +944,7 @@ enum FillFindingsFromFacts {
 					}
 				}
 			}
-			guard order.count == scopes.count else { return .declined(.fillOfRouteBuiltScopeHoldsCycleOrFill) }
+			guard order.count == scopes.count else { return .declined(.fillOfRouteBuiltScopeHoldsCycle) }
 			topologicalScopes = order
 		}
 		/// Whether the tree builds `target` beneath `source`, where `source` builds a scope.
@@ -776,7 +981,8 @@ enum FillFindingsFromFacts {
 		for receive in receives where reachedByProperty[receive.property] == nil {
 			let property = receive.property
 			guard !tracksRouteBuiltScopes else {
-				let above = routeBuiltScopesAbove(passingOnFrom: { !provides($0, property) }, into: { _ in true })
+				// A fill's node is entered only beneath what the fill declares.
+				let above = routeBuiltScopesAbove(passingOnFrom: { !provides($0, property) }, into: { !holds(declaredByFillNode[$0], property) })
 				reachedByProperty[property] = (above, Set(above.keys.filter { provides($0, property) }))
 				continue
 			}
@@ -827,9 +1033,15 @@ enum FillFindingsFromFacts {
 		// No route closes a cycle at an open scope where no route builds a scope beneath the fill.
 		var openScopes = [DependencyTreeGenerator.FillTreeReads.OpenScope]()
 		if tracksRouteBuiltScopes {
-			let setsByScope = routeBuiltScopesAbove(passingOnFrom: { _ in true }, into: { _ in true })
+			// The tree walks on into a fill a call beneath the fill passes for receives, but records no open scope there, whose
+			// closers are that fill's to judge (`FillTreeReads.init(walking:recordsOpenScopes:)`): a scope the tree reaches both
+			// inside and outside such a fill is one declaration of the world for two of the tree's, and only the routes that
+			// enter no such fill's node record it, from the scopes those routes build it beneath. A route closes a cycle at an
+			// open scope only where the scope builds a declaration of the path, which a scope inside a call's fill does only
+			// in a world that holds a cycle beside that fill, which declines above, so no answer reads these yet.
+			let setsByScope = routeBuiltScopesAbove(passingOnFrom: { _ in true }, into: { declaredByFillNode[$0] == nil })
 			// Every scope but the fill's own is a dependency of the scope that declares it, so it has a property.
-			for (scope, property) in scopes.compactMap({ scope in world.property(of: scope).map { (scope, $0) } }) where scope != fill {
+			for (scope, property) in scopes.compactMap({ scope in world.property(of: scope).map { (scope, $0) } }) where scope != fill && declaredByFillNode[scope] == nil {
 				for source in sourcesByScope[scope] ?? [] where builds(scope, beneath: source) {
 					for set in (setsByScope[source] ?? []).sorted(by: { $0.lexicographicallyPrecedes($1) }) {
 						openScopes.append(.init(
@@ -995,72 +1207,13 @@ public enum FillFindingsObservation {
 	}
 }
 
-extension TypeFactsGraph {
-	/// Whether no check of the tree of this world's root needs it for the calls of other modules' public mocks that fill
-	/// builders (`MockRootTreeChecks.asksWorldForFills`): the world answers its fills' findings and finds none
-	/// (`FillFindingsFromFacts.answer(in:beneath:callerModule:compilesGeneratedMocks:)`); no declaration of it is on a cycle, so
-	/// no cycle's function takes a label a fill's receives could make unpassable; and no declaration of it, a fill's tree's
-	/// included, is held in or receives a `Sendable` wrapper, and no call takes a `@Sendable` builder, so no function of
-	/// the tree is `@Sendable` and none captures. A world that declines its findings, or holds any of these, keeps its tree.
-	///
-	/// `answeredByCall` holds what the module answered once of a call's fills, by the call's key
-	/// (`filledCallFindsNothing(_:callerModule:compilesGeneratedMocks:)`, `MockWorldsGraph.filledCallsFindingNothing`).
-	/// Where it answers every call of this world that passes fills and is in no fill, and each call that passes fills is
-	/// reached on one route, those answers stand for the world's, which then judges no fill again: the work is the world's
-	/// declarations, never its fills' trees. Any other world answers for itself.
-	func filledCallsNeedNoTree(answeredByCall: [PublicMockCallKey: Bool], callParts: MockWorldsCallParts, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool) -> Bool {
-		var callsPassingFills = [DeclarationID]()
-		for declaration in 0..<Int32(declarationCount) {
-			guard !graph.isOnCycle(Int(declaration)), !MockWorldsSharedColumns.holdsSendableWrapper(declaration, in: self) else { return false }
-			if edges(from: declaration).contains(where: { construction(of: $0) == .fill }) {
-				callsPassingFills.append(declaration)
-			}
+extension DependencyTreeGenerator.FillTreeReads.Read {
+	/// Whether the read is a receive of a `SendableLazilyInstantiated`.
+	fileprivate var readsSendableLazilyInstantiated: Bool {
+		if case let .receive(receive) = self {
+			receive.property.propertyType == .sendableLazilyInstantiated
+		} else {
+			false
 		}
-		GenerationWork.record(declarationCount, by: .answeringFilledCalls)
-		if !answeredByCall.isEmpty {
-			let routeCounts = FillFacts.routeCounts(in: self)
-			var everyCallIsAnswered = true
-			for call in callsPassingFills {
-				guard routeCounts[Int(call)] <= 1 else { return false }
-				guard !FillInnerScopes.isInsideFill(call, in: self) else { continue }
-				guard let key = callParts.key(ofCallOf: scope(of: call)), let findsNothing = answeredByCall[key] else {
-					everyCallIsAnswered = false
-					break
-				}
-				guard findsNothing else { return false }
-			}
-			guard !everyCallIsAnswered else { return true }
-		}
-		// A world that declines its findings keeps its tree.
-		guard case let .findings(findings, work) = FillFindingsFromFacts.answer(in: self, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks) else { return false }
-		GenerationWork.record(work, by: .answeringFilledCalls)
-		return findings.isEmpty
-	}
-
-	/// Whether the fills of `call`, a call of this world in no fill, and of every call in their trees have no finding the
-	/// tree's check of fills would report, read of nothing above the call, so that the answer stands for every world that
-	/// makes a call of the same key (`PublicMockCallKey`); `nil` where a fill binds a declaration from an argument of the
-	/// call's caller, whose answer is each caller's own.
-	func filledCallFindsNothing(_ call: DeclarationID, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool) -> Bool? {
-		var calls = [call]
-		var visited = Set(calls)
-		var pending = edges(from: call).filter { construction(of: $0) == .fill }
-		while let declaration = pending.popLast() {
-			guard visited.insert(declaration).inserted else { continue }
-			let targets = edges(from: declaration)
-			if targets.contains(where: { construction(of: $0) == .fill }) {
-				calls.append(declaration)
-			}
-			pending.append(contentsOf: targets)
-		}
-		for judged in calls {
-			for case let .fill(hole, _, _) in scope(of: judged).holeArguments where hole.uncarriedDeclarations.contains(where: \.isBoundFromCallersArgument) {
-				return nil
-			}
-		}
-		// A call the world declines to judge keeps the tree of every root that makes it.
-		guard case let .findings(findings, work) = FillFindingsFromFacts.answer(in: self, beneath: call, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks) else { return false }
-		GenerationWork.record(visited.count + work, by: .answeringFilledCalls)
-		return findings.isEmpty
 	}
 }
