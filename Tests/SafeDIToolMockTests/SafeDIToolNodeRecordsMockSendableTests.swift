@@ -1048,6 +1048,65 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		}
 	}
 
+	/// A member of a loop of builders built in a `@Sendable` function has two parents of one type, one of them built in a
+	/// `@Sendable` function itself: each parent's body binds the member's local once, at its level, of its own overrides.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTheWalksValues_whenLoopMemberHasSendableParentAndPlainParentOfOneType() async throws {
+		let fixture = [
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public struct Root: Instantiable {
+			    public init(firstBuilder: SendableInstantiator<First>, first: First) {
+			        self.firstBuilder = firstBuilder
+			        self.first = first
+			    }
+
+			    @Instantiated let firstBuilder: SendableInstantiator<First>
+			    @Instantiated let first: First
+			}
+
+			@Instantiable
+			public struct First: Instantiable, Sendable {
+			    public init(childBuilder: SendableInstantiator<Child>) {
+			        self.childBuilder = childBuilder
+			    }
+
+			    @Instantiated let childBuilder: SendableInstantiator<Child>
+			}
+
+			@Instantiable
+			public struct Child: Instantiable, Sendable {
+			    public init(name: String, childBuilder: SendableInstantiator<Child>) {
+			        self.name = name
+			        self.childBuilder = childBuilder
+			    }
+
+			    @Forwarded let name: String
+			    @Received let childBuilder: SendableInstantiator<Child>
+			    public var marker = ""
+			}
+			""",
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Root.mock().firstBuilder.instantiate().childBuilder.instantiate(\"a\").childBuilder.instantiate(\"b\")"),
+				DifferentialValueProbe("Root.mock().first.childBuilder.instantiate(\"a\").childBuilder.instantiate(\"b\")"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+	}
+
 	/// A node built in a `@Sendable` function has two parents, one of them built in a `@Sendable` function itself: each
 	/// parent's body binds the node's override from its own overrides, the `@Sendable` parent's from the local it captures.
 	@Test
