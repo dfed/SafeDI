@@ -117,7 +117,7 @@ extension DependencyTreeGenerator {
 		of seam: Instantiable,
 		seamRoot: ScopeGenerator.SeamRoot,
 		walk: TypeFactsWalk,
-		declaredTypeNames: DeclaredTypeNames,
+		declaredTypeNames _: DeclaredTypeNames,
 		mayHaveUnpassableCycleLabel: () -> Bool,
 		world makeWorld: (_ rootDeclarations: [Property]) -> TypeFactsGraph,
 	) throws -> Result<NodeRecordsLayout, SeamOwnRootTreeReason> {
