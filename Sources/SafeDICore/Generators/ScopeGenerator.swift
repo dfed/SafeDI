@@ -4664,7 +4664,6 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		var fillSeamType: TypeDescription?
 		/// For such a fill, whether it is `@Sendable` only for where it is passed on.
 		var fillIsPassedOn = false
-
 	}
 
 	enum ScopeData {
