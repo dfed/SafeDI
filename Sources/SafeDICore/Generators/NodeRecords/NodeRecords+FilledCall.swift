@@ -406,11 +406,10 @@ struct FilledCallRecordsMemo {
 		self.seamTree = seamTree
 	}
 
-	/// The records of `call`, a filled seam call of `world`, as it is reached as `variant` (its first variant where `nil`),
-	/// made the first time they are asked for: a call reached on several routes is spelled on each from that route's
-	/// records, since its callers' bindings and `@Sendable` family may differ between them.
-	mutating func records(of call: DeclarationID, variant: VariantID? = nil, in world: some NodeRecordWholeWorldFacts & NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount) -> Result<FilledCallRecords, NodeRecordRefusal> {
-		let variant = variant ?? firstVariant(of: call, in: world)
+	/// The records of `call`, a filled seam call of `world`, as it is reached as `variant`, made the first time they are asked
+	/// for: a call reached on several routes is spelled on each from that route's records, since its callers' bindings and
+	/// `@Sendable` family may differ between them.
+	mutating func records(of call: DeclarationID, variant: VariantID, in world: some NodeRecordWholeWorldFacts & NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount) -> Result<FilledCallRecords, NodeRecordRefusal> {
 		if let records = recordsByVariant[variant] {
 			return records
 		} else {
@@ -527,24 +526,7 @@ struct FilledCallRecordsMemo {
 		}
 	}
 
-	/// The first variant `declaration` is reached as in `world`, or the root's where none is, found for every declaration in
-	/// one pass the first time it is asked: a filled call's records are made on it.
-	private mutating func firstVariant(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount & NodeRecordRootBody) -> VariantID {
-		if let firstVariantByDeclaration {
-			return firstVariantByDeclaration[Int(declaration)] ?? world.rootVariant
-		} else {
-			GenerationWork.record(world.variantCount, by: .findingFirstVariantsOfDeclarations)
-			var firstVariants = [VariantID?](repeating: nil, count: world.declarationCount)
-			for variant in 0..<Int32(world.variantCount) where firstVariants[Int(world.declaration(of: variant))] == nil {
-				firstVariants[Int(world.declaration(of: variant))] = variant
-			}
-			firstVariantByDeclaration = firstVariants
-			return firstVariants[Int(declaration)] ?? world.rootVariant
-		}
-	}
-
 	private var routeCountByDeclaration: [Int]?
-	private var firstVariantByDeclaration: [VariantID?]?
 	/// The sources of the world's fills' caller reads, made the first time a filled call's records are (`FillCallerSources`).
 	private var callerSources: FillCallerSources?
 	private var fillCountByType: [TypeDescription: Int]?
