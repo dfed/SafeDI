@@ -63,7 +63,7 @@ enum FillFindingsFromFacts {
 	/// Why a world answers none of a root's findings.
 	enum Decline: String {
 		case fillClosesCycleAndBuildsSeamAgain = "a fill that builds its seam again closes a cycle"
-		case fillOfRouteBuiltScopeHoldsCycleOrFill = "a fill that builds a scope of its place’s path holds a cycle or a call’s fill"
+		case fillOfRouteBuiltScopeHoldsCycleOrFill = "a fill that builds a scope of its place’s path holds a cycle entered at two scopes, or a fill holds a cycle beside a call’s fill"
 		case fillWithoutNode = "the world holds no one node for a fill"
 	}
 
@@ -708,7 +708,9 @@ enum FillFindingsFromFacts {
 		// The fill's own scope is the first ancestor of every scope beneath it; a set holds the others.
 		let fillAncestorIndex = ancestorIndexByScope[fill]
 		let tracksRouteBuiltScopes = ancestorIndexByScope.keys.contains { $0 != fill }
-		guard declaredByFillNode.isEmpty || (!tracksRouteBuiltScopes && closers.isEmpty) else { return .declined(.fillOfRouteBuiltScopeHoldsCycleOrFill) }
+		// A call's fill beneath this one is entered only beneath what it declares, which every walk below applies; a cycle
+		// closed beside it is not modeled yet.
+		guard declaredByFillNode.isEmpty || closers.isEmpty else { return .declined(.fillOfRouteBuiltScopeHoldsCycleOrFill) }
 		// The scopes that re-enter a cycle of the world beneath the fill, by the scope they re-enter, and the scopes in an
 		// order where each comes after every scope that declares it but those.
 		var closingSourcesByScope = [DeclarationID: Set<DeclarationID>]()
@@ -776,7 +778,8 @@ enum FillFindingsFromFacts {
 		for receive in receives where reachedByProperty[receive.property] == nil {
 			let property = receive.property
 			guard !tracksRouteBuiltScopes else {
-				let above = routeBuiltScopesAbove(passingOnFrom: { !provides($0, property) }, into: { _ in true })
+				// A fill's node is entered only beneath what the fill declares, on every set of route-built scopes alike.
+				let above = routeBuiltScopesAbove(passingOnFrom: { !provides($0, property) }, into: { !holds(declaredByFillNode[$0], property) })
 				reachedByProperty[property] = (above, Set(above.keys.filter { provides($0, property) }))
 				continue
 			}
