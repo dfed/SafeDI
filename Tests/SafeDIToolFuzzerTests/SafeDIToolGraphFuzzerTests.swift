@@ -4984,6 +4984,44 @@ struct SafeDIToolGraphFuzzerTests {
 		#expect(!aspects.contains(.mockCode))
 	}
 
+	/// A public mock laid out from node records builds a node with a construction function, which takes the node's override
+	/// (`safeDIBuilder:`), and builds a leaf child with its override read beside it, or hands a leaf's function its override
+	/// (`safeDIOverrides:`). Where no configuration that could set one reaches the node's function, one naming passes `nil`
+	/// and builds the leaf plainly, while the other reads the fields of the new configuration a dropped field reads as, which
+	/// hold nothing: seed 3's `HoleLoop`, beneath a field one naming drops. Seeds 99 and 213 enter the function by the field
+	/// in one naming and with a new configuration in the other, where the node records read the configuration in both
+	/// namings (99) or in the one only (213), so the reads go with the field in either outcome.
+	@Test(arguments: [3, 99, 213] as [UInt64])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func renamedGraphFailures_nameThePresenceOfAConfigurationField_whenALaidOutPublicMockBuildsWithNoOverrideATypeOnlyADroppedFieldConfigures(seed: UInt64) async throws {
+		let (toolRuns, mockRootReports) = try await Self.toolRunsLayingOutMockRoots(of: GraphFuzzerGenerator.fixture(forSeed: seed, features: [.generateMockPublic]))
+
+		#expect(mockRootReports.contains { $0.isLaidOutFromNodeRecords })
+		let aspects = Set(toolRuns.renamedGraphFailures.map(\.renamedGraphDifference))
+		#expect(aspects.contains(.mockConfigurationFieldPresence))
+		#expect(!aspects.contains(.mockCode))
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func differences_nameNeitherReason_whenALaidOutPublicMockReadsAKeptConfigurationsOverrideOfALeafAsNil() async throws {
+		let (toolRuns, _) = try await Self.toolRunsLayingOutMockRoots(of: GraphFuzzerGenerator.fixture(forSeed: 3, features: [.generateMockPublic]))
+		guard case let .accepted(files, _) = toolRuns.firstOutcome, let fileName = files.keys.first(where: { $0.hasSuffix("S3_T6+SafeDIMock.swift") }) else {
+			Issue.record("The fixture's graph is rejected.")
+			return
+		}
+		// `T6`'s `holeHost` function is handed the root's overrides, which every naming keeps, so its node's override is
+		// read in each; reading it as `nil` in one is the file's code.
+		let read = "return S3_HoleHost.__safeDI_init(hole: hole, holeLoopBuilder: holeLoopBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)"
+
+		let differences = try Self.differencesUnderReversalOfTypeNames(of: toolRuns, editingFileNamed: fileName, outcomeBy: { code in
+			#expect(code.contains(read))
+			return code.replacingOccurrences(of: read, with: "return S3_HoleHost.__safeDI_init(hole: hole, holeLoopBuilder: holeLoopBuilder, safeDIBuilder: nil)")
+		}, renamedOutcomeBy: { $0 })
+
+		#expect(differences.filter { $0.fileName == fileName }.map(\.aspect) == [.mockCode])
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func differences_nameNeitherReason_whenALaidOutMockBuildsWithNoOverrideATypeAKeptConfigurationReaches() async throws {
