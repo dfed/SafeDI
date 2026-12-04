@@ -688,6 +688,21 @@ def shape_stacked_features(screens, features, seed=7):
     return modules
 
 
+def shape_dispatchers_of_one_call(screens):
+    """Two modules. `Feature`: the protocols `Api` and `Store`, `screens` screens that each instantiate `any Api` and
+    `any Store`, and the public seam `Entry`, which instantiates every screen. `App`: the two fulfilling types and a root
+    that instantiates `Entry`. So one seam call fills two places beneath each of `screens` declarations: as many
+    dispatchers, and twice as many fills."""
+    feature = "import SafeDI\n\npublic protocol Api {}\npublic protocol Store {}\n\n"
+    for screen in range(screens):
+        feature += declaration("@Instantiable", f"Screen{screen}", [("@Instantiated", "api", "any Api"), ("@Instantiated", "store", "any Store")])
+    feature += declaration("@Instantiable(generateDependencyTree: true)", "Entry", [("@Instantiated", f"screen{screen}", f"Screen{screen}") for screen in range(screens)])
+    app = declaration("@Instantiable(fulfillingAdditionalTypes: [(any Api).self])", "LiveApi", [], conformances="Api, Instantiable")
+    app += declaration("@Instantiable(fulfillingAdditionalTypes: [(any Store).self])", "LiveStore", [], conformances="Store, Instantiable")
+    app += declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", "entry", "Entry")])
+    return [("Feature", [], feature), ("App", ["Feature"], "import Feature\nimport SafeDI\n\n" + app)]
+
+
 def shape_m(hole_types, mocks):
     """`mocks` mocks in `App` that each call the public mock of `F` in `Feat` and fill its `hole_types` hole types."""
     base = "import SafeDI\n\n" + "".join(f"public protocol Api{hole}: Sendable {{ func value() -> Int }}\n" for hole in range(hole_types))
@@ -1823,6 +1838,10 @@ GROWTH_ROWS = {
     # beneath it grows faster than the features: listed debt of the release, so the limits are 2.4.6's growth with
     # room for noise, and no more.
     "MT-stacked-feature-seams": (lambda features: shape_stacked_features(25 * features // 2, features), (8, 16), {"time": 4.2, "memory": 2.8, "code": 2.3}, lambda features: "App"),
+    # One seam call whose dispatchers and fills both grow with the screens: each dispatcher's declaration once copied every
+    # fill's parameters, which grew with the square of the screens. Work and output are linear in what the call declares,
+    # so the limits are the linear ones. 2.4.6 is over them too, in time and in the size of the modules' `.safedi` files.
+    "DP-dispatchers-of-one-call": (lambda screens: shape_dispatchers_of_one_call(screens), (200, 400), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
     "LPB-lifelike-chain-with-back-edges": (lambda features: shape_lifelike_chain(features, back_edges=True), (5, 10), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}, lambda features: f"F{features - 1}"),
 }
 GROWTH_STEP = 2
