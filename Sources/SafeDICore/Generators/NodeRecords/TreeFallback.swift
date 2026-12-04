@@ -49,6 +49,8 @@ enum TreeFallback: Hashable, Sendable {
 	case drawnGraphTree
 	/// Census only: a tree built at `site` (`Scope.createScopeGenerator`), named or not by another case.
 	case treeBuilt(site: String)
+	/// Census only: the step of `laidOutRootCode` that could not lay a root out.
+	case notLaidOutStep(String)
 	/// The plan of a public mock computed from its mock root's tree, where its world cannot name the root
 	/// (`DependencyTreeGenerator.publicMockPlan(ofOwnType:mockScopes:publicMockContext:foreignPublicMockPlans:recordFacts:)`), and why.
 	case publicMockPlanTree(PublicMockPlanTreeReason)
@@ -80,6 +82,8 @@ enum TreeFallback: Hashable, Sendable {
 			"drawn graph tree"
 		case .treeBuilt:
 			"tree built"
+		case .notLaidOutStep:
+			"not laid out at"
 		case .publicMockPlanTree:
 			"public mock plan tree"
 		}
@@ -109,6 +113,8 @@ enum TreeFallback: Hashable, Sendable {
 			refusal?.rawValue ?? "no refusal recorded"
 		case let .treeBuilt(site):
 			site
+		case let .notLaidOutStep(step):
+			step
 		case let .publicMockPlanTree(reason):
 			reason.description
 		}
