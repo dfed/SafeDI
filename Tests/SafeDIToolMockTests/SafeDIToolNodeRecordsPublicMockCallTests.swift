@@ -6865,7 +6865,8 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_refusesCall_whenCallReceivesValueOnlyIfAvailableMockOverrides() async throws {
+	mutating func mock_laysOutCall_whenCallReceivesValueOnlyIfAvailableMockOverrides() async throws {
+		// Nothing in `Root`’s world declares `session`, so the call passes the override `Root`’s mock binds under its label.
 		let (_, reports) = try await mockOfRoot(
 			feed: Self.screen(receivesSessionOnlyIfAvailable: true),
 			app: """
@@ -6879,7 +6880,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			}
 			""",
 		)
-		#expect(reports.map(\.refusal) == ["onlyIfAvailable"])
+		#expect(reports.map(\.refusal) == [nil])
 	}
 
 	@Test

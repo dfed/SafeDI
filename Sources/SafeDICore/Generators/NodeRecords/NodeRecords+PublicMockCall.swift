@@ -218,16 +218,18 @@ extension NodeRecords {
 
 	/// Where a call passes a tier's parameter the leaf receives only if available: the nearest declaration of its label,
 	/// where every call into the variant binds the read of whether it is handed a value (`ReadChannel.optional`) to a
-	/// declaration. A variant's keys leave that answer out (rule 1), so it is read from what each call hands its callee
+	/// declaration, or, where no declaration above answers it, the override of the value the mock root binds under its
+	/// label. A variant's keys leave that answer out (rule 1), so it is read from what each call hands its callee
 	/// (`TypeFactsWorld.sources(ofCall:of:)`), followed up through each call that passes its caller's answer through. A
-	/// declaration still being built, a lazy or optional form, or no declaration at all (where a mock binds its own
-	/// override of the value, which the root's body answers) is a shape this stage does not make. Calls that disagree are
-	/// among these, since every call that does not hand a declaration refuses.
+	/// declaration still being built, or a lazy or optional form, is a shape this stage does not make. A call that passes a
+	/// builder is answered only by a declaration (`takesMockRootsOverride` is `false`): a place built inside the builder can
+	/// read the label only if available where a value of the called scope hides it, which the records do not tell apart.
 	private static func passedOnlyIfAvailable(
 		_ dependency: Dependency,
 		by declaration: DeclarationID,
 		variant: VariantID,
-		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount & NodeRecordCallSources,
+		takesMockRootsOverride: Bool,
+		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount & NodeRecordCallSources & NodeRecordRootBody,
 	) throws(NodeRecordRefusal) -> ArgumentSource {
 		let reads = world.reads(of: declaration)
 		guard let position = reads.indices.first(where: {
@@ -252,13 +254,19 @@ extension NodeRecords {
 						if followed.insert(passingCaller).inserted {
 							pending.append(passingCaller)
 						}
-					case .bound, .none:
-						guard source.kind == .bound, world.answer(source.answer).form == .declared else { throw .onlyIfAvailable }
+					case .bound:
+						guard world.answer(source.answer).form == .declared else { throw .onlyIfAvailable }
+					case .none:
+						// No declaration above answers it: the mock root binds its own override of the value under its label, which
+						// `mock()` takes as a `T? = nil` parameter only calls receive (`MockRootParameterInputs.passedByPublicMockCalls`).
+						guard takesMockRootsOverride else { throw .onlyIfAvailable }
 					}
 					isCalled = true
 				}
 			}
-			guard isCalled else { throw .onlyIfAvailable }
+			// A mock root's body has no caller: what it passes through is the override `mock()` binds under the label, as
+			// where nothing above answers the read.
+			guard isCalled || (takesMockRootsOverride && callee == world.rootVariant && world.isMockWorld) else { throw .onlyIfAvailable }
 		}
 		return .binding(label: dependency.property.label)
 	}
@@ -273,7 +281,7 @@ extension NodeRecords {
 	static func publicMockCallRecord(
 		of declaration: DeclarationID,
 		variant: VariantID,
-		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount & NodeRecordCallSources & NodeRecordParentFacts,
+		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount & NodeRecordCallSources & NodeRecordParentFacts & NodeRecordRootBody,
 		receivesBoundAgain: [MockReceiveBoundAgain],
 		enteredSlots: MockEnteredSlots?,
 		typesDeclaredEscaping: Set<TypeDescription>,
@@ -294,7 +302,7 @@ extension NodeRecords {
 	static func publicMockCallInputs(
 		of declaration: DeclarationID,
 		variant: VariantID,
-		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount & NodeRecordCallSources & NodeRecordParentFacts,
+		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount & NodeRecordCallSources & NodeRecordParentFacts & NodeRecordRootBody,
 		receivesBoundAgain: [MockReceiveBoundAgain],
 		enteredSlots: MockEnteredSlots?,
 		typesDeclaredEscaping: Set<TypeDescription>,
@@ -311,6 +319,7 @@ extension NodeRecords {
 		      let initializer = calledMockFunction(of: instantiable, builtAs: property)
 		else { throw NodeRecordRefusal.construction }
 		var passedUpBuilderLabels = Set<String>()
+		let passesBuilder = call.passedParameters.contains { $0.builder != nil }
 		for calledArgument in initializer.arguments where !filledLabels.contains(calledArgument.label) {
 			guard let dependency = instantiable.dependencies.first(where: { $0.property.label == calledArgument.innerLabel }) else { continue }
 			if call.passesUpBuilder(receivedAs: dependency.property), world.rootLevelNames.passedUpBuilderName(of: dependency.property) != nil {
@@ -318,7 +327,7 @@ extension NodeRecords {
 			} else if dependency.source == .received(onlyIfAvailable: true), !receivesBoundAgain.contains(where: { $0.property == dependency.property }) {
 				// A receive only if available reads what the callers hand the variant, which records refuse where they do not
 				// hand it the declaration of its label.
-				_ = try passedOnlyIfAvailable(dependency, by: declaration, variant: variant, in: world)
+				_ = try passedOnlyIfAvailable(dependency, by: declaration, variant: variant, takesMockRootsOverride: !passesBuilder, in: world)
 			}
 		}
 		// An `Instantiator` or an `ErasedInstantiator` declares the builder function it holds, as does a call that binds a

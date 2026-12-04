@@ -119,11 +119,18 @@ extension TypeFactsGraph {
 				}
 				let aliasIsDeclared = isRoot ? recordIDs.aliasIsDeclaredAtRoot : recordIDs.aliasIsDeclaredBeneathRoot
 				let publicMockCall = node.scope.publicMockCall
+				// A call of another module's public mock receives only if available only what it passes: a parameter its tier
+				// omits it passes nothing for, and the called mock builds or leaves it `nil`, as the tree's walk of what a call
+				// receives reads it (`WalkedReceivedProperties`, `passedByPublicMockCalls`).
+				var labelsPassedOnlyIfAvailable: Set<String>?
 				if let publicMockCall {
 					holdsPublicMockCall = true
+					var labels = Set<String>()
 					for parameter in publicMockCall.passedParameters where parameter.dependency.source == .received(onlyIfAvailable: true) {
 						ownPassedOnlyIfAvailableByCall[index].append(ids.id(of: parameter.dependency.property))
+						labels.insert(parameter.dependency.property.label)
 					}
+					labelsPassedOnlyIfAvailable = labels
 				}
 				for (dependencyIndex, dependency) in node.scope.instantiable.dependencies.enumerated() {
 					switch dependency.source {
@@ -132,12 +139,13 @@ extension TypeFactsGraph {
 					case let .received(isOnlyIfAvailable):
 						let property = dependency.property
 						if isOnlyIfAvailable {
-							onlyIfAvailable.append(ids.id(of: property))
-							onlyIfAvailableUnwrapped.append(ids.id(of: property.asUnwrappedProperty))
-							ownOnlyIfAvailableReceives[index].append(OwnOnlyIfAvailableReceive(property: ids.id(of: property), dependency: dependency))
 							if publicMockCall != nil {
 								ownReceivedOnlyIfAvailableByCall[index].append(ids.id(of: property))
 							}
+							guard labelsPassedOnlyIfAvailable?.contains(property.label) ?? true else { continue }
+							onlyIfAvailable.append(ids.id(of: property))
+							onlyIfAvailableUnwrapped.append(ids.id(of: property.asUnwrappedProperty))
+							ownOnlyIfAvailableReceives[index].append(OwnOnlyIfAvailableReceive(property: ids.id(of: property), dependency: dependency))
 						} else {
 							required.append(ids.id(of: property))
 						}

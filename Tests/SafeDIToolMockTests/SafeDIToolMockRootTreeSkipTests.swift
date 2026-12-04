@@ -1989,9 +1989,9 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
-	mutating func mock_keepsTree_whenCalledPublicMockReceivesValueOnlyIfAvailable() async throws {
-		// `Screen`'s mock takes `session: Session? = nil`, which `Root`'s call passes where its tree holds one and for which
-		// `Root`'s mock takes an override, named from its tree: the root keeps it.
+	mutating func mock_leavesRootUnbuilt_whenCalledPublicMockReceivesValueOnlyIfAvailable() async throws {
+		// `Screen`'s mock takes `session: Session? = nil`, which `Root`'s call passes the override `Root`'s mock binds under
+		// the label, since nothing in its world declares one: its records lay the call out as its tree does.
 		let modules = [
 			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": """
 			import SafeDI
@@ -2023,14 +2023,18 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			}
 			"""], dependencies: ["Feed"]),
 		]
-		let (_, reports) = try await observingSkipReports(leavesTreesUnbuilt: true) { filesToDelete in
-			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete).modules["App"]?.generatedFiles ?? [:]
+		func generate(leavesTreesUnbuilt: Bool) async throws -> ([String: String], [MockRootTreeSkipReport]) {
+			try await observingSkipReports(leavesTreesUnbuilt: leavesTreesUnbuilt) { filesToDelete in
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete).modules["App"]?.generatedFiles ?? [:]
+			}
 		}
+		let (generatedFiles, reports) = try await generate(leavesTreesUnbuilt: true)
 		// `Screen`'s records refuse the value it receives only if available, so its tree is built after all.
 		#expect(reports == [
 			MockRootTreeSkipReport(root: "Screen", outcome: MockRootTreeSkipReport.builtAfterRecordsRefused),
-			MockRootTreeSkipReport(root: "Root", outcome: "treeCheck"),
+			MockRootTreeSkipReport(root: "Root", outcome: MockRootTreeSkipReport.leftUnbuilt),
 		])
+		#expect(try await generatedFiles == generate(leavesTreesUnbuilt: false).0)
 	}
 
 	@Test
