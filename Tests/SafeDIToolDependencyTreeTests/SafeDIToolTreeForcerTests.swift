@@ -380,20 +380,23 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_buildsAppRootsTree_whenModuleHoldsSeamAndNodeRecordsRefuseRootsWorld() async throws {
+	mutating func generate_laysOutAppRoot_whenModuleHoldsSeamAndRootBuildsCycleMemberThroughPlainAndSendableBuilder() async throws {
 		// `Root` builds `Step` through an `Instantiator` and through a `SendableInstantiator`, whose cycles today's tree
-		// writes once per family, which node records refuse (`cycleMemberBuiltTwoWays`).
-		let (forcers, _) = try await treeForcers(
-			of: Self.rootCallingOwnSeam(rootDeclarations: ["@Instantiated let stepBuilder: Instantiator<Step>", "@Instantiated let sendableStepBuilder: SendableInstantiator<Step>"]) + [
-				seamFixtureType(named: "Step", isFinalClass: true, declarations: ["@Instantiated let detailBuilder: Instantiator<Detail>"], conformances: ", @unchecked Sendable"),
-				seamFixtureType(named: "Detail", isFinalClass: true, declarations: ["@Instantiated let stepBuilder: Instantiator<Step>"], conformances: ", @unchecked Sendable"),
-			],
-			moduleMembershipArguments: ["--module-name", "Feature"],
-		)
+		// writes once per family: node records lay the root out from the per-type plan, which differs from the tree's text
+		// only, as in a module without seams.
+		let (forcers, _) = try await NodeRecordsChecks.$rootsNotComparedWithTree.withValue(["Root"]) {
+			try await treeForcers(
+				of: Self.rootCallingOwnSeam(rootDeclarations: ["@Instantiated let stepBuilder: Instantiator<Step>", "@Instantiated let sendableStepBuilder: SendableInstantiator<Step>"]) + [
+					seamFixtureType(named: "Step", isFinalClass: true, declarations: ["@Instantiated let detailBuilder: Instantiator<Detail>"], conformances: ", @unchecked Sendable"),
+					seamFixtureType(named: "Detail", isFinalClass: true, declarations: ["@Instantiated let stepBuilder: Instantiator<Step>"], conformances: ", @unchecked Sendable"),
+				],
+				moduleMembershipArguments: ["--module-name", "Feature"],
+			)
+		}
 		#expect(forcers == """
-		Root\tkind cycleMemberBuiltTwoWays
+		Root\tnone
 		Screen\tnone
-		roots that built a tree: 1 of 2
+		roots that built a tree: 0 of 2
 		mock roots listed: 0
 
 		""")
@@ -448,23 +451,25 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_namesKindNodeRecordsRefuse_whenSeamsOwnWorldBuildsItsTree() async throws {
-		// `Screen`'s tree builds `Step` by value and again through an `Instantiator` that `Detail` receives: every cycle
-		// member is built one way, so the seam's own root keeps its tree (`ownSeamRootLayout`), and the report names, after
-		// the seam world, the kind node records refuse its world with
-		// (`nodeRecordRefusal(ofSeamWorldRoot:typeFacts:declaredTypeNames:)`): the cycle closes on `Step`'s place, built as
-		// another property above it.
+		// `Screen` builds `Second` first, whose `model` is on the cycle through `secondBuilder`; `First`'s lazy `model`, its
+		// twin, then reaches `secondBuilder`'s shared place. The seam's own root keeps its tree (`ownSeamRootLayout`), and the
+		// report names, after the seam world, the kind node records refuse its world with
+		// (`nodeRecordRefusal(ofSeamWorldRoot:typeFacts:declaredTypeNames:)`): in a seam's own tree the shared place's
+		// closer takes the seam's cycle parameters, which the records leave out.
 		let (forcers, _) = try await treeForcers(
 			of: [
 				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let screen: Screen"]),
-				seamFixtureType(named: "Screen", isSeam: true, declarations: ["@Instantiated let step: Step"]),
-				seamFixtureType(named: "Step", declarations: ["@Instantiated let stepBuilder: Instantiator<Step>", "@Instantiated let detail: Detail"]),
-				seamFixtureType(named: "Detail", declarations: ["@Received let stepBuilder: Instantiator<Step>"]),
+				seamFixtureType(named: "Screen", isSeam: true, declarations: ["@Instantiated let secondBuilder: Instantiator<Second>", "@Instantiated let firstBuilder: Instantiator<First>"]),
+				seamFixtureType(named: "First", declarations: ["@Instantiated let theme: Theme", "@Instantiated let model: LazilyInstantiated<Model>"]),
+				seamFixtureType(named: "Second", declarations: ["@Instantiated let theme: Theme", "@Instantiated let model: Model"]),
+				seamFixtureType(named: "Model", declarations: ["@Received let theme: Theme", "@Instantiated let secondBuilder: Instantiator<Second>"]),
+				seamFixtureType(named: "Theme", declarations: []),
 			],
 			moduleMembershipArguments: ["--module-name", "Feature"],
 		)
 		#expect(forcers == """
 		Root\tnone
-		Screen\tseam world, kind cycleReentersTypeAsAnotherProperty
+		Screen\tseam world, kind cycleVariantsPartitionApart
 		roots that built a tree: 1 of 2
 		mock roots listed: 0
 
@@ -772,12 +777,12 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_buildsRootsTree_whenRootBuildsCycleMemberThroughPlainAndSendableBuilder() async throws {
+	mutating func generate_laysOutRoot_whenRootBuildsCycleMemberThroughPlainAndSendableBuilder() async throws {
 		// `Root` builds `Step` through an `Instantiator` and through a `SendableInstantiator`, and `Step`'s `Detail` closes the
 		// cycle on the nearest builder of `Step` above it: the tree writes `Step`'s cycle twice, a plain family closing on
 		// `stepBuilder` and a `@Sendable` one closing on `sendableStepBuilder`, where the plan holds one function of each
-		// member, so the root keeps its tree.
-		let (forcers, _) = try await treeForcers(of: [
+		// member. The root is laid out from its records, whose text differs from the tree's and whose values do not.
+		let (forcers, _) = try await NodeRecordsChecks.$rootsNotComparedWithTree.withValue(["Root"]) { try await treeForcers(of: [
 			"""
 			@Instantiable(isRoot: true) public final class Root: Instantiable {
 			    @Instantiated let stepBuilder: Instantiator<Step>
@@ -795,10 +800,10 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 			    public init(stepBuilder: Instantiator<Step>) { self.stepBuilder = stepBuilder }
 			}
 			""",
-		])
+		]) }
 		#expect(forcers == """
-		Root\tkind cycleMemberBuiltTwoWays
-		roots that built a tree: 1 of 1
+		Root\tnone
+		roots that built a tree: 0 of 1
 		mock roots listed: 0
 
 		""")
