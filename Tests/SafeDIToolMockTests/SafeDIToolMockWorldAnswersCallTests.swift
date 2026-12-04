@@ -162,8 +162,10 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 		    public init(xBuilder: Instantiator<X>, fBuilder: SendableInstantiator<F>) { self.xBuilder = xBuilder; self.fBuilder = fBuilder }
 		}
 		""", expectsError: true)
+		// Laid out, the root leaves its filled call to the world it is named from, which asks once more whether the call
+		// needs the tree, finds the capture and keeps it.
 		#expect(answers == Answers(
-			questionsAskedOfWorld: 2,
+			questionsAskedOfWorld: 3,
 			sendableCapture: Finding(foldClears: false, world: true, tree: true),
 			cycleLabel: Finding(foldClears: false, world: false, tree: false),
 		))

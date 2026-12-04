@@ -59,7 +59,7 @@ public enum MockWorldColumnsObservation {
 						of: name,
 						"filled calls need no tree",
 						joined: ["\(joinedAnswer)"],
-						builtWhole: ["\(whole.filledCallsNeedNoTree(answeredByCall: graph.filledCallsFindingNothing, callParts: graph.callParts, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks))"],
+						builtWhole: ["\(whole.filledCallsNeedNoTree(answeredByCall: graph.filledCallsFindingNothing, callParts: graph.callParts, boundLabels: Set(root.received.map(\.label)), callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks))"],
 					)
 				}
 				differences += difference(of: name, "root level nodes", joined: MockLowering.rootLevelNodes(ofWorld: join.topGraph).map { "\($0)" }, builtWhole: MockLowering.rootLevelNodes(ofWorld: whole).map { "\($0)" })

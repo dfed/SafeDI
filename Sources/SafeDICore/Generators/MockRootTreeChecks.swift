@@ -130,13 +130,12 @@ struct MockRootTreeChecks: Sendable {
 		self.callsThatNeedTree = callsThatNeedTree
 		self.readsScopes = true
 		keepsTreeForPublicMock = publicMockNeedsTree
-		// What needs the tree once the world answers for the fills: the checks the records alone say need it.
+		// What needs the tree once the world answers for the fills: the checks the records alone say need it. The `Sendable`
+		// capture check is none: the world the root is named from answers it, fills included
+		// (`TypeFactsGraph.filledCallsNeedNoTree(answeredByCall:callParts:boundLabels:callerModule:compilesGeneratedMocks:)`).
 		var needingTreeBesideFills = Set<MockRootTreeCheck>()
 		if canHoldUnpassableCycleLabel {
 			needingTreeBesideFills.insert(.cycleLabels)
-		}
-		if holdings.sendableWrapper {
-			needingTreeBesideFills.insert(.sendableCaptures)
 		}
 		self.needingTreeBesideFills = needingTreeBesideFills
 		self.asksWorldForFills = asksWorldForFills
@@ -264,7 +263,7 @@ struct MockRootTreeChecks: Sendable {
 
 	/// These checks, with the root's calls that fill builders left to its world (`asksWorldForFills`): no check walks the
 	/// tree for them, and no call needs it, where the world then answers that they need no tree
-	/// (`TypeFactsGraph.filledCallsNeedNoTree(answeredByCall:callerModule:compilesGeneratedMocks:)`), which the root left
+	/// (`TypeFactsGraph.filledCallsNeedNoTree(answeredByCall:callParts:boundLabels:callerModule:compilesGeneratedMocks:)`), which the root left
 	/// unbuilt asks of the world it is named from (`UnbuiltMockRoot.namedFromWorld`).
 	func leavingFilledCallsToWorld() -> MockRootTreeChecks {
 		var checks = self

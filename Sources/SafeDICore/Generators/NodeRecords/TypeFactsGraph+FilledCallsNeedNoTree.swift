@@ -25,20 +25,26 @@ extension TypeFactsGraph {
 	/// cycle, it holds no label a cycle's function could not pass (`mayHoldUnpassableCycleLabel`, which reads a fill's
 	/// subtree along the fill's edge), so the tree's check of cycle labels, which the root's records leave out where no
 	/// scope outside a fill declares a label its scopes receive in two forms (`MockRootTreeChecks`), finds nothing a fill's
-	/// receives add; and no declaration of it, a fill's tree's included, is held in or receives a `Sendable` wrapper, and no
-	/// call takes a `@Sendable` builder, so no function of the tree is `@Sendable` and none captures. A world that declines
-	/// its findings, or holds any of these, keeps its tree.
+	/// receives add; where a declaration of it, a fill's tree's included, is held in or receives a `Sendable` wrapper, no
+	/// `@Sendable` function captures a wrapper that is not `Sendable` (`DeclarationsAnsweringReads`, which reads a fill's
+	/// tree along the fill's edge and resolves a read nothing in the world declares by what `mock()` binds, `boundLabels`),
+	/// so the tree's capture check finds nothing; and no call takes a `@Sendable` builder, which the world does not answer
+	/// yet. A world that declines its findings, or holds any of these, keeps its tree.
 	///
 	/// `answeredByCall` holds what the module answered once of a call's fills, by the call's key
 	/// (`filledCallFindsNothing(_:callerModule:compilesGeneratedMocks:)`, `MockWorldsGraph.filledCallsFindingNothing`).
 	/// Where it answers every call of this world that passes fills and is in no fill, and each call that passes fills is
 	/// reached on one route, those answers stand for the world's, which then judges no fill again: the work is the world's
 	/// declarations, never its fills' trees. Any other world answers for itself.
-	func filledCallsNeedNoTree(answeredByCall: [PublicMockCallKey: Bool], callParts: MockWorldsCallParts, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool) -> Bool {
+	func filledCallsNeedNoTree(answeredByCall: [PublicMockCallKey: Bool], callParts: MockWorldsCallParts, boundLabels: Set<String>, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool) -> Bool {
 		var callsPassingFills = [DeclarationID]()
 		var holdsCycle = false
+		var holdsSendableWrapper = false
 		for declaration in 0..<Int32(declarationCount) {
-			guard !MockWorldsSharedColumns.holdsSendableWrapper(declaration, in: self) else { return false }
+			guard !MockWorldsSharedColumns.takesSendableBuilder(declaration, in: self) else { return false }
+			if MockWorldsSharedColumns.holdsSendableWrapper(declaration, in: self) {
+				holdsSendableWrapper = true
+			}
 			if graph.isOnCycle(Int(declaration)) {
 				holdsCycle = true
 			}
@@ -52,6 +58,9 @@ extension TypeFactsGraph {
 		// through twins, which the world sees as no cycle, is left to the records, as the joined answer leaves it
 		// (`MockWorldJoin.filledCallsNeedNoTree(answeredByCall:)`), which reads no twin beneath a frontier: a known gap.
 		guard !holdsCycle || !mayHoldUnpassableCycleLabel else { return false }
+		// A world with a `Sendable` wrapper keeps its tree only where a `@Sendable` function captures a wrapper that is not
+		// `Sendable`, which the tree's check then reports.
+		guard !holdsSendableWrapper || !DeclarationsAnsweringReads(world: self, mockRoot: DeclarationsAnsweringReads.MockRoot(boundLabels: boundLabels, wrapperParameters: []), countingWorkAs: .answeringFilledCalls).sendableFunctionCapturesWrapper else { return false }
 		if !answeredByCall.isEmpty {
 			let routeCounts = FillFacts.routeCounts(in: self)
 			var everyCallIsAnswered = true
