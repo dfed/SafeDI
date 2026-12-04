@@ -1020,6 +1020,11 @@ extension DependencyTreeGenerator {
 			keepsFirstPassTrees: keepsFirstPassTrees,
 			ownRootLayout: ownRootLayout,
 			seamsReachingThemselves: seamComponents.seamsReachingThemselves,
+			// A record of the module's own seam, or of a seam call, is one no pass reads: each pass freezes its seams' roots and
+			// the calls they reach anew (`FrozenScopeMap.freezing(seamRoots:)` and `overlaying`).
+			recordFacts: TypeFactsRecordFacts.ByRecord.Frozen(ofRecordsOf: baseFrozenScopeMap.table) { record in
+				record.seamCall == nil && !ownSeamTypes.contains(record.instantiable.concreteInstantiable)
+			},
 		)
 		// safedi-source-rule: allow outsideRead — the processor count decides only how many tasks run a level at once; what they produce depends on no completion order.
 		let width = SeamSignatureObservation.width ?? ProcessInfo.processInfo.activeProcessorCount
@@ -1142,6 +1147,10 @@ extension DependencyTreeGenerator {
 		let keepsFirstPassTrees: Bool
 		let ownRootLayout: OwnSeamRootLayoutInPass?
 		let seamsReachingThemselves: Set<TypeDescription>
+		/// The facts of every record of the base map, which every table of every pass shares (`FrozenScopeMap.overlaying`):
+		/// made once per run, before the components fan out, so that a pass makes only those of the records it freezes
+		/// anew, its seams' roots and the seam calls they reach, where a store per pass made every record's again.
+		let recordFacts: TypeFactsRecordFacts.ByRecord.Frozen
 
 		func initialSeamRoot(of seam: Instantiable) -> ScopeGenerator.SeamRoot {
 			let parameters = DependencyTreeGenerator.ownParameters(of: seam, proof: proof)
@@ -1232,10 +1241,11 @@ extension DependencyTreeGenerator {
 		// The facts world of each seam the pass read from its facts, held where its own root is laid out in its last pass
 		// (`OwnSeamRootLayoutInPass`): a settled pass's are laid out, and any other pass's are dropped unread.
 		var heldWorldsOfPass = [TypeDescription: HeldSeamRootWorld]()
-		// The record facts of every seam the pass reads from its facts, and of the layouts of its held worlds: one store per
-		// pass, emptied at each pass, since its records are the pass's own freeze (`FrozenScopeMap.freezing(seamRoots:)`),
-		// which no other pass's store or the module's holds. Seams of one pass that reach one record make its facts once.
-		var passRecordFacts = TypeFactsRecordFacts.ByRecord()
+		// The record facts of every seam the pass reads from its facts, and of the layouts of its held worlds: those of the
+		// base map's records read from the run's (`SeamComponentContext.recordFacts`), and those of the records the pass
+		// freezes anew (`FrozenScopeMap.freezing(seamRoots:)` and `overlaying`) made in one store per pass, emptied at each
+		// pass, since no other pass holds them. Seams of one pass that reach one record make its facts once.
+		var passRecordFacts = TypeFactsRecordFacts.ByRecord(reading: context.recordFacts)
 		var passErrors = [DependencyTreeGeneratorError]()
 		for _ in 0..<Self.seamSignatureComputationLimit(forComponentOf: component.count) {
 			heldWorldsOfPass = [:]

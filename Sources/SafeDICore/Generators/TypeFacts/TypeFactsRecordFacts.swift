@@ -217,6 +217,24 @@ struct TypeFactsRecordFacts {
 		/// Each record's facts, frozen: every record a store reached, kept alive with its facts for as long as a holder
 		/// keeps this. The mock driver's lives until its last lowering task returns.
 		struct Frozen: Sendable {
+			/// The facts of each record `table` was frozen with (`ScopeTable.frozenRecords`) that `isIncluded`, each made once
+			/// and counted (`GenerationWork.Step.makingRecordFacts`): the seam driver's, made before its components fan out,
+			/// which every signature pass of every seam reads, making for itself only the facts of the records that pass
+			/// freezes anew.
+			init(ofRecordsOf table: ScopeTable, where isIncluded: (ScopeRecord) -> Bool) {
+				var factsByRecord = [ObjectIdentifier: (record: ScopeRecord, facts: TypeFactsRecordFacts)]()
+				for record in table.frozenRecords where isIncluded(record) {
+					factsByRecord[ObjectIdentifier(record)] = (record, TypeFactsRecordFacts(of: ConstructionScope(table: table, record: record)))
+				}
+				GenerationWork.record(factsByRecord.count, by: .makingRecordFacts)
+				self.init(factsByRecord: factsByRecord, dispatchersByRecord: [:])
+			}
+
+			fileprivate init(factsByRecord: [ObjectIdentifier: (record: ScopeRecord, facts: TypeFactsRecordFacts)], dispatchersByRecord: [ObjectIdentifier: (record: ScopeRecord, dispatchers: CallDispatchers)]) {
+				self.factsByRecord = factsByRecord
+				self.dispatchersByRecord = dispatchersByRecord
+			}
+
 			/// The facts of `scope`'s record, or `nil` where no world the store built reached it.
 			func facts(of scope: ConstructionScope) -> TypeFactsRecordFacts? {
 				factsByRecord[ObjectIdentifier(scope.identity)]?.facts
