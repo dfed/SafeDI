@@ -733,10 +733,10 @@ extension DependencyTreeGenerator {
 				owner = seam
 			}
 			let dependency = owner.dependencies.first { $0.property == property }
-			let erasedToConcreteExistential = if case let .instantiated(_, erasedToConcreteExistential)? = dependency?.source {
-				erasedToConcreteExistential
-			} else {
-				false
+			// A hole is an `@Instantiated` property of its owner, so it is erased where that declaration says so.
+			let erasedToConcreteExistential = owner.dependencies.contains { candidate in
+				guard candidate.property == property, case .instantiated(_, true) = candidate.source else { return false }
+				return true
 			}
 			ownSites.append(OwnSite(
 				owner: owner,
