@@ -1772,9 +1772,10 @@ struct NodeRecords: Sendable {
 				in: world,
 				makePlace: { variant, placesOnPath, sitePath, instancePropertiesAbove in
 					let made = try place(of: variant, body: body(of: variant, placesOnPath: placesOnPath), path: (sitePath, instancePropertiesAbove))
-					// A mock's place of a node on the path is made of its record, so the payloads bound before it go beside it.
+					// A mock's place of a node on the path is made of its record, so the payloads bound before it go beside it. A
+					// hole's place is its site's code, which writes the payloads bound before it itself (`seamHolePlace`).
 					let payloadsBefore: [GeneratedCode] = if bindsHolesPayloads, world.isMockWorld, kinds[Int(world.declaration(of: variant))] != .seamHole, let seamHoles {
-						HoleSitePlaces.valuesBindingPlaces(of: seamHoles.valuesBindings(at: sitePath), readingInstancesOf: instancePropertiesAbove) ?? []
+						Self.payloadPlacesOnRouteToHole(seamHoles: seamHoles, at: sitePath, readingInstancesOf: instancePropertiesAbove)
 					} else {
 						[]
 					}
