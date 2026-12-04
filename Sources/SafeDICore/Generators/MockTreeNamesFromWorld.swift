@@ -28,7 +28,9 @@
 /// declaration on it: a node whose declaration is an ancestor's closes a cycle (`isPropertyCycle`), refers to that
 /// ancestor's builder function, and builds nothing. So every path of the tree is a path of the world that repeats no
 /// declaration, and every such path is a path of the tree. A declaration whose cycle identity another shares (`twins`)
-/// is refused: the tree closes on it where the world holds no edge back. Field by field:
+/// is closed on by the tree where the world holds no edge back, so beneath it the tree builds less than the world: the
+/// labels and builder function names it leaves out are its twin's type's, which the tree builds beneath the other twin,
+/// and a root that holds one is refused where a name reads beneath it (`Refusal.twin`). Field by field:
 /// - Which declarations the tree builds: those the root reaches, since the shortest path to one repeats nothing.
 ///   `builderFunctionNames` and `namesDeclaredInBuilderFunctions` are what the built declarations and the closers
 ///   declare, and a closer repeats a built declaration, so each is one visit per reached declaration.
@@ -71,7 +73,9 @@ enum MockTreeNamesFromWorld {
 		/// (`passedUpBuilderFamilies`).
 		case callOrPlace
 		/// A declaration whose cycle identity another declaration of the world shares (a value and a lazy wrapper of one
-		/// label and type): the tree closes a cycle on the other declaration, which the world holds no edge to.
+		/// label and type): the tree closes a cycle on the other declaration, which the world holds no edge to, where a name
+		/// reads beneath it: an uncovered dependency beneath the root, a property bound to `nil` inside a `@Sendable`
+		/// function, or a call that fills or passes up builders.
 		case twin
 		/// A `Sendable` wrapper on a cycle: a cycle-closing node beneath it makes the builder functions it refers to
 		/// `@Sendable` on some paths and not on others (`ScopeGenerator.buildsInSendableFunction`), where a name reads which:
@@ -359,11 +363,17 @@ enum MockTreeNamesFromWorld {
 				|| !childrenOf(declaration).unavailable.isEmpty
 				|| world.frontierTreeNames(of: declaration)?.unavailablePropertiesOutsideSendableFunctions.isEmpty == false
 		}
-		// A `Sendable` wrapper on a cycle leaves to the tree which builder functions are `@Sendable`. The names read that only
-		// for an uncovered dependency beneath the root, a property bound to `nil` inside such a function, and a call that fills
-		// or passes up builders; a root whose world holds none of them names the same whatever the tree makes `@Sendable`.
-		if reach.holdsSendableWrapperOnCycle, !uncoveredLabels.isEmpty || bindsUnavailableProperty || !filledCalls.isEmpty || !passedUpBuilderFamilies.isEmpty {
+		// A `Sendable` wrapper on a cycle leaves to the tree which builder functions are `@Sendable`, and a twin leaves to it
+		// where it closes a cycle on the other twin. The names read either only for an uncovered dependency beneath the root, a
+		// property bound to `nil` inside a `@Sendable` function, and a call that fills or passes up builders: each other name is
+		// a label or a builder function name of a type the tree builds, which a twin's type builds again beneath the other
+		// twin. A root whose world holds none of them names the same whatever the tree makes `@Sendable` or closes.
+		let namesReadPaths = !uncoveredLabels.isEmpty || bindsUnavailableProperty || !filledCalls.isEmpty || !passedUpBuilderFamilies.isEmpty
+		if reach.holdsSendableWrapperOnCycle, namesReadPaths {
 			return .refused(.sendableCycle)
+		}
+		if reach.holdsTwin, namesReadPaths {
+			return .refused(.twin)
 		}
 		var hiddenProperties = Set<Property>()
 		if !uncoveredLabels.isEmpty {
@@ -460,7 +470,7 @@ enum MockTreeNamesFromWorld {
 			GenerationWork.record(reachVisits, by: .readingMockTreeNamesReach)
 		}
 		guard case let .reached(reach) = reach(of: instantiable, world: world, from: start, visits: &reachVisits, fillVisits: &fillVisits) else { return false }
-		return !reach.holdsSendableWrapperOnCycle
+		return !reach.holdsSendableWrapperOnCycle && !reach.holdsTwin
 	}
 
 	/// The declarations the root of a mock's tree reaches along its built edges, each with its children, and the built edges'
@@ -475,6 +485,9 @@ enum MockTreeNamesFromWorld {
 		/// refers to `@Sendable` on some paths and not on others (`ScopeGenerator.buildsInSendableFunction`), so that the
 		/// names read inside or outside a `@Sendable` function are not the world's to answer (`Refusal.sendableCycle`).
 		let holdsSendableWrapperOnCycle: Bool
+		/// Whether a declaration reached has a twin (`TypeFactsGraph.twins`): the tree closes a cycle on the other twin, which
+		/// the world holds no edge to, so that the names read beneath it are not the world's to answer (`Refusal.twin`).
+		let holdsTwin: Bool
 
 		func children(of declaration: DeclarationID) -> Children {
 			childrenByDeclaration[Int(declaration)] ?? Children()
@@ -561,6 +574,7 @@ enum MockTreeNamesFromWorld {
 			}
 		}
 		var reached = [DeclarationID]()
+		var holdsTwin = false
 		var isReached = [Bool](repeating: false, count: declarationCount)
 		var pending: [DeclarationID] = [start]
 		isReached[Int(start)] = true
@@ -580,7 +594,7 @@ enum MockTreeNamesFromWorld {
 			for child in declarationChildren.built where !isReached[Int(child.declaration)] {
 				// A mock world's top graph holds both twins of every pair its world holds: the mock worlds' table shares no twin of
 				// the union of the worlds, nor anything that reaches one (`MockWorldsTable`), so no twin is beneath a frontier.
-				guard world.twins[Int(child.declaration)] < 0 else { return .refused(.twin) }
+				holdsTwin = holdsTwin || world.twins[Int(child.declaration)] >= 0
 				isReached[Int(child.declaration)] = true
 				pending.append(child.declaration)
 			}
@@ -592,7 +606,7 @@ enum MockTreeNamesFromWorld {
 				holdsSendableWrapperOnCycle = true
 			}
 		}
-		return .reached(Reach(reached: reached, childrenByDeclaration: childrenByDeclaration, built: built, namesDeclaredInFills: namesDeclaredInFills, holdsSendableWrapperOnCycle: holdsSendableWrapperOnCycle))
+		return .reached(Reach(reached: reached, childrenByDeclaration: childrenByDeclaration, built: built, namesDeclaredInFills: namesDeclaredInFills, holdsSendableWrapperOnCycle: holdsSendableWrapperOnCycle, holdsTwin: holdsTwin))
 	}
 
 	/// The uncovered dependencies a builder function around their creators hides, over `built`, the world's built edges:
