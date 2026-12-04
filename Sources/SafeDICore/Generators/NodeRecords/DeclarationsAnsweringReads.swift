@@ -30,7 +30,7 @@
 /// a record reads its own type's from its key instead (`NodeRecords.lazilyInstantiatedInstanceProperties(of:variant:in:)`).
 ///
 /// The same walk finds whether a seam call drops a value its world holds (`seamCallOmitsProvidedValue`), which the tree
-/// reports as an error too (`ScopeGenerator.seamTierOmissions(ofTreeRootedAt:isOwnFile:)`): a read of a parameter the
+/// check reports as an error too (`TierOmissionsFromFacts`): a read of a parameter the
 /// tier the call reaches omits, or no tier takes, which the call's leaf declares a receive only if available, that a
 /// declaration of the world or what the root is handed answers, but for a read passed `nil` (`isPassedNil`). A value a
 /// function a lazy cycle closes on takes as a parameter, which the tree judges per call of the function, is none here:

@@ -207,10 +207,6 @@ public struct GenerationWork: Sendable {
 		/// each seam. Each place that walk gives no
 		/// answer is a row of the fallbacks the signature switch waits on, and no run counts it yet.
 		case presentingPassedUpPlacesByTreeWalk
-		/// Finding the values a seam tier a tree calls omits (`ScopeGenerator.seamTierOmissions(ofTreeRootedAt:isOwnFile:)`):
-		/// each place the walk visits. The walk enters no tree that holds no call of a seam tier that omits a parameter, and
-		/// in a tree that holds one only a place whose subtree holds such a call or a scope that closes a lazy cycle.
-		case findingSeamTierOmissions
 		/// Building the world of a mock root in `generateMockCode`'s loop over its mock roots
 		/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:foreignPublicMockTypes:worldsBuiltWhole:recordFacts:)`,
 		/// `DependencyTreeGenerator.worldAnswers(of:boundProperties:instancesReadThroughWrapperParameters:)`): each
@@ -282,15 +278,10 @@ public struct GenerationWork: Sendable {
 		/// Judging the values a seam tier a seam's own tree calls omits from a place graph of its facts
 		/// (`SeamTierOmissionsFromPlaces`): each level of the graph, once for each label a call that omits a parameter reads.
 		case judgingSeamTierOmissionsFromPlaces
-		/// A seam's own tree whose omissions the walk judges, since the graph's form cannot yet: one for each tree, by why
-		/// (`SeamTierOmissionsFromPlaces.Fallback`). A level a cycle parameter is reached at along several routes.
-		case judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes
-		/// As `judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes`, for a provider that is a cycle
-		/// parameter.
-		case judgingSeamTierOmissionsByWalkForProviderIsCycleParameter
-		/// As `judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes`, for a provider in a file the run
-		/// cannot read.
-		case judgingSeamTierOmissionsByWalkForProviderInUnreadableFile
+		/// Judging the values a mock root's tree holds for parameters the tiers of other modules' public mocks it calls omit,
+		/// from a place graph of its world (`PublicMockTierOmissionsFromPlaces`): each level of the graph, once for each label a
+		/// call that omits a parameter reads.
+		case judgingPublicMockTierOmissionsFromPlaces
 		/// Finding which fills of a world's calls build in a `@Sendable` function (`TypeFactsFillSendability`): each node and
 		/// edge the one walk of the world's graph visits, each key a call adds or resolves, and each key a summary hands its
 		/// parent. A node stands for every place of its declaration, so the declarations and the keys count, not the paths.

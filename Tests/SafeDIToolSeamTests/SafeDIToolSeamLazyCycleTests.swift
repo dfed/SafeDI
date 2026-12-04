@@ -723,8 +723,8 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsErrorAtScopeBetween_whenSeamsOwnTreesCycleClosingScopePassesValueThatTierCalledInClosedOnFunctionOmits() async {
 		// As above, with `Root` a seam: its own tree is judged as a production root's is. The value `Service`'s `public`
-		// tier omits is a parameter of `A`'s builder function, which the seam's place graph does not judge at the calls of the
-		// function yet, so the walk of its tree judges it (`SeamTierOmissionsFromPlaces.Fallback.providerIsCycleParameter`).
+		// tier omits is a parameter of `A`'s builder function, which the seam's place graph judges at the calls of the
+		// function: `Mid`'s call, which closes the cycle on `A`, passes its own `theme`.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			Self.tierOmissionError(provider: "Mid", fixtures)
 		}) {
@@ -743,9 +743,8 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		// The seam `Root` builds `T` and `C`, each of which builds the other: `T` is built in line beneath `Root` and beneath
 		// `Root`'s `C`, and beneath `Root`'s `T` the `C` that builds `T` again closes the cycle on it, passing its `theme` to
 		// `T`'s builder function. `T` calls `Service`'s `public` tier, which omits `theme`. The value the tier omits is a
-		// parameter of `T`'s builder function, so the walk of the seam's tree judges it
-		// (`SeamTierOmissionsFromPlaces.Fallback.providerIsCycleParameter`): `C`'s `theme` is dropped on both routes, and
-		// reported once.
+		// parameter of `T`'s builder function, judged at the calls of the function: `C`'s `theme` is dropped on both routes,
+		// and reported once.
 		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 			Self.tierOmissionError(provider: "C", fixtures)
 		}) {
@@ -759,72 +758,23 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_judgesSeamsOwnTreeByWalk_whenValueTierOmitsIsParameterOfFunctionCycleClosesOn() async {
-		// The seam's tree above: its place graph hands the judgement of the omitted `theme` to the walk, since the value is a
-		// parameter of `A`'s builder function, and no other fallback: once for each of the two of the three runs of `generate`
-		// over `App` that observe the place graph (`SeamPlaceLevels.observer`). The run that observes none builds no place graph
-		// of the seam's tree, whose walk judges it with no fallback, until the seam world reads the module's set.
-		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-		await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			_ = try? await executeSafeDIToolMultiModuleTest(modules: Self.tierOmissionModules(appPackage: "Other", appFiles: [
-				seamFixtureType(named: "Root", isSeam: true, declarations: ["@Instantiated let aBuilder: Instantiator<A>"]),
-				seamFixtureType(named: "A", declarations: ["@Instantiated let service: Service", "@Instantiated let midBuilder: Instantiator<Mid>", "@Instantiated let detourBuilder: Instantiator<Detour>"]),
-				seamFixtureType(named: "Mid", declarations: ["@Forwarded let theme: [3 of Int]", "@Instantiated let aBuilder: Instantiator<A>"]),
-				seamFixtureType(named: "Detour", declarations: ["@Instantiated let aBuilder: Instantiator<A>"]),
-			]), integration: .moduleInfo, filesToDelete: &filesToDelete)
-		}
-		continuation.finish()
-		let fallbackSteps: [GenerationWork.Step] = [
-			.judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes,
-			.judgingSeamTierOmissionsByWalkForProviderIsCycleParameter,
-			.judgingSeamTierOmissionsByWalkForProviderInUnreadableFile,
-		]
-		var fallbacks = Dictionary(uniqueKeysWithValues: fallbackSteps.map { ($0, 0) })
-		for await work in stream where fallbackSteps.contains(work.step) {
-			fallbacks[work.step, default: 0] += work.elementCount
-		}
-		#expect(fallbacks == [
-			.judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes: 0,
-			.judgingSeamTierOmissionsByWalkForProviderIsCycleParameter: 2,
-			.judgingSeamTierOmissionsByWalkForProviderInUnreadableFile: 0,
-		])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_judgesSeamsOwnTreeByWalk_whenFunctionCycleClosesOnTakesDifferentParametersAtPlacesOfLevelReachedAlongSeveralRoutes() async {
-		// The seam `Root` builds a ring of three members, each declaring a mark of its own, receiving the other two's,
-		// building the other two and calling `Service`'s `public` tier, which omits `theme`. Where a member's function is
-		// entered decides which members above a call closes the cycle on, and so where its body ends: each member's function
-		// takes different marks at different places, while its level, reached along several routes, holds one list of them.
-		// The place graph hands the judgement to the walk
-		// (`SeamTierOmissionsFromPlaces.Fallback.cycleParameterReachedAlongSeveralRoutes`), and no other fallback.
+	mutating func generate_throwsErrorAtEachProvider_whenRingMembersFunctionTakesOmittedValueAtSomePlacesOfLevelReachedAlongSeveralRoutes() async {
+		// The ring above, with the seam `Root` and `M0` forwarding `theme` and `M1` and `M2` receiving it: where a call closes
+		// the cycle on a member's function decides whether the function takes `theme` there, while its level, reached along
+		// several routes, holds one list of what it takes at any place. `Service`'s `public` tier omits `theme`, which `M0`
+		// and the seam provide.
 		let members = ["M0", "M1", "M2"]
-		var appFiles = [seamFixtureType(named: "Root", isSeam: true, declarations: members.map { "@Instantiated let mark\($0): Mark\($0)" } + members.map { "@Instantiated let \($0.lowercased())Builder: Instantiator<\($0)>" })]
+		var appFiles = [seamFixtureType(named: "Root", isSeam: true, declarations: ["@Forwarded let theme: [3 of Int]"] + members.map { "@Instantiated let mark\($0): Mark\($0)" } + members.map { "@Instantiated let \($0.lowercased())Builder: Instantiator<\($0)>" })]
 		for member in members {
 			let others = members.filter { $0 != member }
 			appFiles.append(seamFixtureType(named: "Mark\(member)", isFinalClass: true, declarations: []))
-			appFiles.append(seamFixtureType(named: member, declarations: ["@Instantiated let mark\(member): Mark\(member)"] + others.map { "@Received let mark\($0): Mark\($0)" } + others.map { "@Instantiated let \($0.lowercased())Builder: Instantiator<\($0)>" } + ["@Instantiated let service: Service"]))
+			appFiles.append(seamFixtureType(named: member, declarations: [member == "M0" ? "@Forwarded let theme: [3 of Int]" : "@Received let theme: [3 of Int]", "@Instantiated let mark\(member): Mark\(member)"] + others.map { "@Received let mark\($0): Mark\($0)" } + others.map { "@Instantiated let \($0.lowercased())Builder: Instantiator<\($0)>" } + ["@Instantiated let service: Service"]))
 		}
-		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-		await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			_ = try? await executeSafeDIToolMultiModuleTest(modules: Self.tierOmissionModules(appPackage: "Other", appFiles: appFiles), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			Self.tierOmissionError(provider: "M0", line: 16, fixtures) + "\n" + Self.tierOmissionError(provider: "Root", line: 16, fixtures)
+		}) {
+			try await executeSafeDIToolMultiModuleTest(modules: Self.tierOmissionModules(appPackage: "Other", appFiles: appFiles), integration: .moduleInfo, filesToDelete: &filesToDelete)
 		}
-		continuation.finish()
-		let fallbackSteps: [GenerationWork.Step] = [
-			.judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes,
-			.judgingSeamTierOmissionsByWalkForProviderIsCycleParameter,
-			.judgingSeamTierOmissionsByWalkForProviderInUnreadableFile,
-		]
-		var fallbacks = Dictionary(uniqueKeysWithValues: fallbackSteps.map { ($0, 0) })
-		for await work in stream where fallbackSteps.contains(work.step) {
-			fallbacks[work.step, default: 0] += work.elementCount
-		}
-		#expect(fallbacks == [
-			.judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes: 1,
-			.judgingSeamTierOmissionsByWalkForProviderIsCycleParameter: 0,
-			.judgingSeamTierOmissionsByWalkForProviderInUnreadableFile: 0,
-		])
 	}
 
 	@Test
@@ -3166,9 +3116,9 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 
 	/// The error a call of `Service`'s `public` tier in a tree of `tierOmissionModules` reports for the `theme` `provider`
 	/// forwards, its first declaration.
-	private static func tierOmissionError(provider: String, _ fixtures: [String: FixturePaths]) -> String {
+	private static func tierOmissionError(provider: String, line: Int = 11, _ fixtures: [String: FixturePaths]) -> String {
 		"""
-		\(fixtures["App"]!["\(provider).swift"]):11:5: error: `\(provider)` provides `theme: [3 of Int]`, but the `public` initializer SafeDI generated for `Service` in module `Feature`, the narrowest one module `App` can call, does not take it: `Service` takes `theme` only on its `package` initializer, so this call would pass `nil` to `Badge`, which the tree would hand `theme` were it built inline. `[3 of Int]` is `package` as far as SafeDI can tell: SafeDI cannot read its spelling, and every initializer, `instantiate(…)` and mock method that mentions it in module `Feature` or on a type that receives it is `package` (`Badge.init(theme:)`); a mention on any other declaration matches it by name alone, so it does not count. Widen `Badge.init(theme:)` to `public`; mention `[3 of Int]` in a `public` initializer, `instantiate(…)` or mock method SafeDI records; or stop providing `theme` on this path.
+		\(fixtures["App"]!["\(provider).swift"]):\(line):5: error: `\(provider)` provides `theme: [3 of Int]`, but the `public` initializer SafeDI generated for `Service` in module `Feature`, the narrowest one module `App` can call, does not take it: `Service` takes `theme` only on its `package` initializer, so this call would pass `nil` to `Badge`, which the tree would hand `theme` were it built inline. `[3 of Int]` is `package` as far as SafeDI can tell: SafeDI cannot read its spelling, and every initializer, `instantiate(…)` and mock method that mentions it in module `Feature` or on a type that receives it is `package` (`Badge.init(theme:)`); a mention on any other declaration matches it by name alone, so it does not count. Widen `Badge.init(theme:)` to `public`; mention `[3 of Int]` in a `public` initializer, `instantiate(…)` or mock method SafeDI records; or stop providing `theme` on this path.
 		\(fixtures["Feature"]!["Badge.swift"]):7:5: note: `Badge` receives `theme: [3 of Int]?` here.
 		"""
 	}

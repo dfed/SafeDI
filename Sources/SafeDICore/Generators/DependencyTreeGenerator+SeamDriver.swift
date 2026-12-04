@@ -617,6 +617,7 @@ extension DependencyTreeGenerator {
 				treeForcers: treeForcers,
 				// The root's captures, folded from its world, where the module checks captures.
 				sendableCaptures: foldsCaptures ? WorldCaptureFold.captures(in: TypeFactsGraph(walk: TypeFactsWalk(root: constructionScope), forMockGeneration: false), rootDeclarations: [:], mockBoundProperties: nil) : nil,
+				seamTierOmissions: comparedSeamTierOmissions(of: scope.instantiable, rootScope: constructionScope, comparisonTree: comparisonTree, typeFacts: &typeFacts),
 				unpassableCycleLabels: unpassableCycleLabels,
 			)
 			rootInfo.fillValidationTree = fillValidationTree
@@ -735,7 +736,7 @@ extension DependencyTreeGenerator {
 			let fulfillers: Set<FulfillerImports.Fulfiller>
 			let receivedValueSupplies: ReceivedValueSupplies?
 			let rootScope: ConstructionScope?
-			let seamTierOmissions: SeamTierOmissionsFromPlaces.Judgement?
+			let seamTierOmissions: [ScopeGenerator.SeamTierOmission]?
 			let capturesOfRoot: [ScopeGenerator.NonSendableWrapperCapture]?
 			if let firstPassTree = firstPassTrees.removeValue(forKey: seam.concreteInstantiable) {
 				scopeGenerator = ScopeGenerator.reseating(treeRootedAt: firstPassTree.generator, of: seam.concreteInstantiable, seamRoot: seamRoot)
@@ -745,7 +746,7 @@ extension DependencyTreeGenerator {
 				receivedValueSupplies = firstPassTree.receivedValueSupplies
 				rootScope = firstPassTree.rootScope
 				// Nor any call of a seam's tier.
-				seamTierOmissions = .omissions([])
+				seamTierOmissions = []
 				capturesOfRoot = sendableCaptures(rootScope: rootScope)
 				if let observer = SeamTreeReuseObservation.comparesBuiltTrees {
 					let treeBuiltAnew = try builtTree(fallback: nil).generator
@@ -762,11 +763,7 @@ extension DependencyTreeGenerator {
 				receivedValueSupplies = TypeFactsReceivedValueSupplies.whereRead(root: tree.rootScope)
 				rootScope = RootScopeInfo.kept(tree.rootScope)
 				capturesOfRoot = sendableCaptures(rootScope: tree.rootScope)
-				// Only where a test observes the place graph: a plain run builds no world of the seam's root for it, and the walk
-				// judges the tree, until the seam world reads the module's set.
-				seamTierOmissions = SeamPlaceLevels.observer == nil ? nil : emittingModule.map { emittingModule in
-					SeamTierOmissionsFromPlaces.judgement(ofSeamRootedAt: tree.rootScope, seam: seam, signature: finalSeamRoot.signature, isReadableFile: emittingModule.isReadableFile)
-				}
+				seamTierOmissions = seamTierOmissionsFromWorld(of: seam, rootScope: tree.rootScope, seamSignature: finalSeamRoot.signature, tree: tree.generator, typeFacts: &typeFacts)
 			}
 			// A test compares the records of a seam's own tree with its tree's places, and no run lays the seam's
 			// initializers out from them: they are written around its tree's body (`ScopeGenerator.generateSeamRootCode`).

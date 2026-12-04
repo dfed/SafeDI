@@ -187,7 +187,7 @@ struct MockRootTreeChecks: Sendable {
 	/// whose module's mock condition is another (`PromotionRecordFacts.TreeHoldings.callThatNeedsTree`).
 	/// The module's checks of calls report the second (`ScopeGenerator.publicMockCallsUnderOtherMockCondition(ofTreeRootedAt:)`)
 	/// and, of the first, a parameter the call's tier omits whose value the tree holds
-	/// (`ScopeGenerator.publicMockTierOmissions(ofTreeRootedAt:)`), and `mock()` takes an override, named from the tree, for
+	/// (`TierOmissionsFromFacts.publicMockTierOmissions(world:)`), and `mock()` takes an override, named from the tree, for
 	/// a `T? = nil` parameter only calls receive, which the world's names do not hold yet; `true` where the scopes are not
 	/// read, and for a public mock that holds a call, a hole or a fill, which its world does not hold
 	/// yet.

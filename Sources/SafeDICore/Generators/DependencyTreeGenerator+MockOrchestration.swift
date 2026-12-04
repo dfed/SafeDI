@@ -181,6 +181,9 @@ extension DependencyTreeGenerator {
 		let keepsTreeWorldRoots = NodeRecordsObservation.sharesMockWorlds
 		// Which checks of each mock root's tree can find anything in it, by mocked type (`MockRootTreeChecks`).
 		var treeChecksByMockedType = [TypeDescription: MockRootTreeChecks]()
+		// What each mock root's world finds of the values the tiers of the public mocks it calls omit
+		// (`TierOmissionsFromFacts.publicMockTierOmissions(world:)`), in a module that calls another module's public mock.
+		var publicMockTierOmissionsByMockedType = [TypeDescription: [ScopeGenerator.PublicMockTierOmission]]()
 		// What each mock root's world answers of its tree's checks, where a test compares them with the tree.
 		var worldAnswersByMockedType = [TypeDescription: MockRootWorldAnswers]()
 		// The `@Sendable` captures of a wrapper that is not `Sendable` each mock root's world holds, folded where the root is
@@ -457,6 +460,12 @@ extension DependencyTreeGenerator {
 						worldsBuiltWholeOfTreeRoots[instantiable.concreteInstantiable] = worldBuiltWhole
 					}
 				}
+				if !seams.foreignPublicMocks.isEmpty {
+					// Only a root whose scopes hold a call that needs its tree can hold a call omitting a parameter.
+					publicMockTierOmissionsByMockedType[instantiable.concreteInstantiable] = promoted.scopeTreeChecks.callsThatNeedTree
+						? TierOmissionsFromFacts.publicMockTierOmissions(world: worldOfTreeRoot ?? Self.world(of: promoted))
+						: []
+				}
 				treeChecksByMockedType[instantiable.concreteInstantiable] = mockRootTree.treeChecks
 				worldAnswersByMockedType[instantiable.concreteInstantiable] = mockRootTree.worldAnswers
 				capturesOfMockRoots.append((mockedType: instantiable.concreteInstantiable, captures: mockRootTree.sendableCaptures))
@@ -502,7 +511,7 @@ extension DependencyTreeGenerator {
 			var omissions = [ScopeGenerator.PublicMockTierOmission]()
 			for (instantiable, mockRoot) in mockRoots {
 				await callsUnderOtherMockCondition += mockRoot.publicMockCallsUnderOtherMockCondition(ofTreeRootedAt: instantiable)
-				await omissions += mockRoot.publicMockTierOmissions(ofTreeRootedAt: instantiable)
+				omissions += publicMockTierOmissionsByMockedType[instantiable.concreteInstantiable] ?? []
 			}
 			if !callsUnderOtherMockCondition.isEmpty {
 				mockRootErrors.append(.publicMockUnderOtherMockCondition(callsUnderOtherMockCondition))
