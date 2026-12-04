@@ -52,9 +52,8 @@ extension NodeRecords {
 	/// another module's public mock, as a constant, an `Instantiator` or a `LazilyInstantiated`, erased or not, or is a
 	/// rename, and is neither built in a `@Sendable` function, unless it builds no child and no name its locals take is
 	/// taken (`isPublicMockSendableLeaf(_:in:takenNames:)`), built for an actor's argument where the records make no extraction of
-	/// it (`NodeRecords+PublicMockActor.swift`), nor a property nothing fulfills, and is no place, or, where
-	/// `NodeRecordsObservation.laysOutPublicMockPlaces` holds (a test, until debt row 47), no place the records write other than as the walk
-	/// does (`isPlaceLaidOutAsWalkWritesIt(_:in:)`)
+	/// it (`NodeRecords+PublicMockActor.swift`), nor a property nothing fulfills, and is no place the records write other
+	/// than as the walk does (`isPlaceLaidOutAsWalkWritesIt(_:in:)`)
 	/// (a default-valued parameter is read from the node's configuration, as its construction function takes it); a child
 	/// the root promotes is a constant built by its initializer or its hand-written mock and overridden by a closure, in place and by no other
 	/// parent, since its record reads the value `mock()` takes wherever it is built. A wrapper `mock()` takes in place of a
@@ -81,7 +80,7 @@ extension NodeRecords {
 					&& (publicMockActorExtractionStart(of: declaration, in: world).map { $0 != declaration || publicMockActorExtractionRefusal(startedBy: $0, in: world) == nil } ?? true)
 					&& (!isPromoted || ((kind == .constant || isPromotedLazyWrapperBoundUnderItsLabel(declaration, in: world)) && !isOverriddenByConfiguration(declaration, in: world) && world.parents(of: declaration).allSatisfy { $0.parent == world.rootDeclaration }))
 			case .hole:
-				NodeRecordsObservation.laysOutPublicMockPlaces && isPlaceLaidOutAsWalkWritesIt(declaration, in: world)
+				isPlaceLaidOutAsWalkWritesIt(declaration, in: world)
 			}
 			guard isLaidOut else { return .publicMockForm }
 		}

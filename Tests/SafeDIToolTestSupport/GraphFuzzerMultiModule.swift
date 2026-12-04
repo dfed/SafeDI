@@ -691,14 +691,14 @@ enum GraphFuzzerMultiModuleProperty {
 		let outputsByModuleName: [String: ModuleTestOutput]
 		var rejection: GraphFuzzerMultiModuleOutcome.ModuleVerdict?
 		do {
-			outputsByModuleName = try await GraphFuzzerOracle.judgingNoRecordsAgainstTreeText { try await executeSafeDIToolMultiModuleTest(
+			outputsByModuleName = try await executeSafeDIToolMultiModuleTest(
 				modules: modules,
 				integration: integration,
 				compileVerification: .skipped,
 				filesToDelete: &filesToDelete,
 				// The fuzzer's graphs are no test's expectations, so a record run never writes them.
 				recordDirectory: nil,
-			) }.modules
+			).modules
 		} catch let error as SafeDIToolMultiModuleTestError {
 			outputsByModuleName = error.outputs
 			rejection = GraphFuzzerMultiModuleOutcome.ModuleVerdict(moduleName: error.moduleName, kind: .rejected(diagnostics: reducingFixtureRootPaths(in: "\(error.underlyingError)")))
