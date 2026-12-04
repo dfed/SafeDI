@@ -175,6 +175,11 @@ extension NodeRecords {
 		var labelsSeenApartByVariant = [Set<String>](repeating: [], count: world.variantCount)
 		var labelsHiddenByVariant = [Set<String>](repeating: [], count: world.variantCount)
 		visibleNames[Int(world.rootVariant)] = (namesBoundAgain, wrapperBindingNames)
+		// The values each variant's node sees in scope only as the instance of a lazy wrapper declared above it: a receive by
+		// value of one reads the wrapper's instance, never a name apart of its own form, as the walk reads it
+		// (`ScopeGenerator.lazilyInstantiatedInstanceProperties`).
+		var visibleLazyInstances = [Set<Property>](repeating: [], count: world.variantCount)
+		visibleLazyInstances[Int(world.rootVariant)] = Set(world.scope(of: world.rootDeclaration).instantiable.dependencies.compactMap(\.property.asLazilyInstantiatedInstanceProperty))
 		// Whether each variant's node is built inside a `@Sendable` function, where a read of a lazy wrapper's instance takes
 		// the `SendableLazilyInstantiated` the mock binds of its label first, as the walk reads it.
 		var isInsideSendableFunction = [Bool](repeating: false, count: world.variantCount)
@@ -189,6 +194,7 @@ extension NodeRecords {
 			let calls = world.calls(of: variant)
 			// The names a node's builder function sees: those above it, less those its own declarations hide.
 			let functionNames: (namesApart: [String: [TypeDescription: String]], wrapperNames: [String: [TypeDescription: String]])
+			var functionLazyInstances = visibleLazyInstances[Int(variant)]
 			// Whether the node's builder function is, or is inside, a `@Sendable` function.
 			let requiresSendable = variant != world.rootVariant && (isInsideSendableFunction[Int(variant)] || Self.buildsInSendableFunction(declaration, in: world))
 			if variant == world.rootVariant {
@@ -226,6 +232,8 @@ extension NodeRecords {
 				let uncoveredProperties = world.scope(of: declaration).instantiatedDependenciesNotGenerated.map(\.property)
 				declarations += uncoveredProperties
 				labelsHiddenByVariant[Int(variant)] = Set(declarations.map(\.label))
+				let lazyInstances = visibleLazyInstances[Int(variant)]
+				functionLazyInstances = lazyInstances.filter { !labelsHiddenByVariant[Int(variant)].contains($0.label) }.union(declarations.compactMap(\.asLazilyInstantiatedInstanceProperty))
 				let visible = visibleNames[Int(variant)] ?? ([:], [:])
 				var namesApart = MockLowering.removingRenames(hiddenBy: declarations, from: visible.namesApart)
 				for property in uncoveredProperties {
@@ -267,8 +275,10 @@ extension NodeRecords {
 						continue
 					}
 					guard let names = namesApart[dependency.property.label] else { continue }
+					// A receive of a value in scope only as a lazy wrapper's instance reads no name apart of its own form.
+					let readsLazyInstance = lazyInstances.contains(dependency.property.asUnwrappedProperty)
 					// The receive's own form, or the non-optional form the root binds for its optional one.
-					if let nameApart: Property = [dependency.property.typeDescription, dependency.property.asUnwrappedProperty.typeDescription].lazy.compactMap({ type in names[type].map { Property(label: $0, typeDescription: type) } }).first {
+					if !readsLazyInstance, let nameApart: Property = [dependency.property.typeDescription, dependency.property.asUnwrappedProperty.typeDescription].lazy.compactMap({ type in names[type].map { Property(label: $0, typeDescription: type) } }).first {
 						if labelsRenamed.contains(dependency.property.label) {
 							// A rename on the node reads the label's own binding, which a binding again under the label would
 							// hide, so the construction is passed the name apart, as the walk passes it.
@@ -292,6 +302,7 @@ extension NodeRecords {
 					labelsSeenApartByVariant[Int(callee)].formUnion(Self.labelsNamedApart(differentlyIn: calleeNames.wrapperNames, and: functionNames.wrapperNames))
 				} else {
 					visibleNames[Int(callee)] = functionNames
+					visibleLazyInstances[Int(callee)] = functionLazyInstances
 					isInsideSendableFunction[Int(callee)] = requiresSendable
 					variantsToVisit.append(callee)
 				}
