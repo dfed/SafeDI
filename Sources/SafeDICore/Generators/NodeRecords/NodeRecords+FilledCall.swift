@@ -27,12 +27,13 @@ struct FilledCallRecords: Sendable {
 	/// a fill, which laying out a call's record makes of each of its fills, retains one reference rather than each of its
 	/// facts' many fields.
 	final class Fill: Sendable {
-		init(facts: FillFacts, signature: FillSignature, functionName: String, scopeParameterName: String, callerDeclarations: [Property]) {
+		init(facts: FillFacts, signature: FillSignature, functionName: String, scopeParameterName: String, callerDeclarations: [Property], variant: VariantID?) {
 			self.facts = facts
 			self.signature = signature
 			self.functionName = functionName
 			self.scopeParameterName = scopeParameterName
 			self.callerDeclarations = callerDeclarations
+			self.variant = variant
 		}
 
 		let facts: FillFacts
@@ -45,7 +46,7 @@ struct FilledCallRecords: Sendable {
 		/// The variant of the fill's node whose place the fill's function is laid out from: one the call reaches on an edge
 		/// that carries the fill's case, and whose every case takes the caller's reads as this one does. Each is a callee of
 		/// the call's variant, so its place is among the call's children. `nil` where the call is a public mock's.
-		var variant: VariantID?
+		let variant: VariantID?
 	}
 
 	/// The call's node.
