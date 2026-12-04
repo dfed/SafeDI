@@ -26,7 +26,7 @@ extension NodeRecords {
 	/// in a mock, only the variants a level builds beside another member of their loop take the loop's level
 	/// (`mockLoopLevelArgument(of:variant:in:levels:)`).
 	static func loopRefusals(of declaration: DeclarationID, in world: some NodeRecordSources) -> [NodeRecordRefusal] {
-		let isMockMember = isMockLoopMember(declaration, in: world) && !mockLoopRefusesNothing(ofMember: declaration, in: world)
+		let isMockMember = world.wholeWorld.map { whole in isMockLoopMember(declaration, in: whole) && !mockLoopRefusesNothing(ofMember: declaration, in: whole) } == true
 		// A rebinding names the member's function, so it captures that member's wrapper: a `@Sendable` member that makes a
 		// member again that is not `Sendable` captures it, the error the tree reports (`nonSendableWrapperCaptures`). Only a
 		// whole world holds a rebinding: a row of the mock worlds' shared graph holds no part of a loop of builders
@@ -57,7 +57,7 @@ extension NodeRecords {
 	/// struct, `MockLoopLevels.sendableStructByLevel`), none builds a property nothing fulfills, whose override a member's
 	/// function would take beside its own, and none is a call of another module's public mock, whose function takes no
 	/// level's configuration.
-	static func mockLoopRefusesNothing(ofMember member: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts) -> Bool {
+	static func mockLoopRefusesNothing(ofMember member: DeclarationID, in world: some NodeRecordMockLoopFacts) -> Bool {
 		let members = mockLoopMembers(atLevelOf: member, in: world)
 		guard !members.allSatisfy({ mockLoopMemberTakesNothing($0, in: world) }) else { return true }
 		let level = world.parents(of: member).first?.parent ?? world.rootDeclaration
@@ -126,7 +126,7 @@ extension NodeRecords {
 
 	/// The members of loops of builders in a mock root's world that `member` makes again or is made again by, each in turn,
 	/// in declaration order: the members one level's argument passes between, which take one type of it.
-	static func mockLoopComponent(of member: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts) -> [DeclarationID] {
+	static func mockLoopComponent(of member: DeclarationID, in world: some NodeRecordMockLoopFacts) -> [DeclarationID] {
 		var component: Set<DeclarationID> = [member]
 		var stack = [member]
 		while let next = stack.popLast() {
@@ -148,7 +148,7 @@ extension NodeRecords {
 	/// is built as a member only where its level builds another member beside it: a level that builds it alone builds a
 	/// variant that makes none of its loop's members again, as the walk builds it, whose function reads the wrappers above
 	/// it and takes no level's overrides. Counted over each member's parents once.
-	static func mockLoopLevelsByMember(ofComponent component: Set<DeclarationID>, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts) -> [DeclarationID: Set<DeclarationID>] {
+	static func mockLoopLevelsByMember(ofComponent component: Set<DeclarationID>, in world: some NodeRecordMockLoopFacts) -> [DeclarationID: Set<DeclarationID>] {
 		var membersByLevel = [DeclarationID: Set<DeclarationID>]()
 		for member in component {
 			for parent in world.parents(of: member) {
@@ -173,7 +173,7 @@ extension NodeRecords {
 	}
 
 	/// Whether `parent`'s place of `member` closes a cycle on it: a parent of the member's own component.
-	static func closesCycle(onMember member: DeclarationID, from parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts) -> Bool {
+	static func closesCycle(onMember member: DeclarationID, from parent: DeclarationID, in world: some NodeRecordMockLoopFacts) -> Bool {
 		world.isOnCycle(member) && world.component(of: parent) == world.component(of: member)
 	}
 
@@ -184,7 +184,7 @@ extension NodeRecords {
 	}
 
 	/// The members of loops of builders at the level that builds `member`, in the order the level builds them.
-	static func mockLoopMembers(atLevelOf member: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts) -> [DeclarationID] {
+	static func mockLoopMembers(atLevelOf member: DeclarationID, in world: some NodeRecordMockLoopFacts) -> [DeclarationID] {
 		let level = world.parents(of: member).first?.parent ?? world.rootDeclaration
 		return world.edges(from: level).filter { isMockLoopMember($0, in: world) }
 	}
@@ -259,7 +259,7 @@ extension NodeRecords {
 
 	/// The members of `world`'s loops of builders that take their level's overrides (`MockLoopLevels`), a least fixed
 	/// point over the members, and their levels' names, claimed in declaration order.
-	static func mockLoopLevels(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts) -> MockLoopLevels {
+	static func mockLoopLevels(in world: some NodeRecordMockLoopFacts) -> MockLoopLevels {
 		var levels = MockLoopLevels()
 		guard world.isMockWorld else { return levels }
 		let members = (0..<world.declarationCount).map { DeclarationID($0) }.filter { isMockLoopMember($0, in: world) }
@@ -504,7 +504,7 @@ extension NodeRecords {
 
 	/// Whether `declaration` is a member of a loop of builders in a mock root's world: its function makes another member
 	/// again, or a sibling's function makes it again.
-	static func isMockLoopMember(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts) -> Bool {
+	static func isMockLoopMember(_ declaration: DeclarationID, in world: some NodeRecordMockLoopFacts) -> Bool {
 		// A world with no loop makes nothing again, so no node is a member; asking each parent's children of every node
 		// would walk the root's children once per node.
 		guard world.isMockWorld, world.hasLoopOfBuilders else { return false }
