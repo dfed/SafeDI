@@ -111,8 +111,9 @@ struct TypeFactsModuleReads: Sendable {
 		let receives = world.receives
 		var readRowsGiven = [[Int32]]()
 		var labelRowsGiven = [[Int32]]()
+		let moduleDeclarationIDs = world.moduleDeclarationIDs
 		for index in world.graph.nodes.indices where world.isCleanNode[index] {
-			let declaration = world.moduleDeclarationID(ofNode: index)
+			let declaration = moduleDeclarationIDs[index]
 			// A served node's reads are the module's row, which the world read rather than folded: the world's oracle
 			// compares the two (`TypeFactsGraph.Fields`).
 			for row in Row.allCases where row != .reads || !world.reads.isServed(index) {
