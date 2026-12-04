@@ -279,6 +279,7 @@ enum SourceRuleCheck {
 		"Sources/SafeDICore/Generators/NodeRecords/MockWorldsSharing+Report.swift": PendingRootedSites(count: 2, growsWith: "mock worlds a sharing report observes", lane: "scaling"),
 		"Sources/SafeDICore/Generators/NodeRecords/MockWorldsSharing.swift": PendingRootedSites(count: 1, growsWith: "modules with shared mock worlds", lane: "scaling"),
 		"Sources/SafeDICore/Generators/NodeRecords/NodeRecords.swift": PendingRootedSites(count: 1, growsWith: "roots the records refuse", lane: "node records integrator, with the refusal bit"),
+		"Sources/SafeDICore/Generators/PublicMockBuilderFacts.swift": PendingRootedSites(count: 1, growsWith: "public mock roots, one scan of the records of each world", lane: "lane 7, whose builder facts read the world built whole instead (8df865db8000073e1177a4d075bb4a2122218361)"),
 		"Sources/SafeDICore/Generators/TypeFacts/MockWorldsSharedGraph.swift": PendingRootedSites(count: 1, growsWith: "mock roots", lane: "scaling"),
 		"Sources/SafeDICore/Generators/TypeFacts/TypeFactsGraph.swift": PendingRootedSites(count: 1, growsWith: "callers of its own `init(root:)`", lane: "facts core, with the root-free split"),
 		"Sources/SafeDICore/Generators/TypeFacts/TypeFactsReceivedValueSupplies.swift": PendingRootedSites(count: 2, growsWith: "seam roots", lane: "facts core"),

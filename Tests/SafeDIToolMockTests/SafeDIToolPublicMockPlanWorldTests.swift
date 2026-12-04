@@ -219,10 +219,10 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 
 	@Test(arguments: MultiModuleIntegration.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func publicMockPlan_buildsTreeForPlan_whenPublicMocksTreeCallsAnotherModulesPublicMock(integration: MultiModuleIntegration) async throws {
-		// `Services` cannot call `Client`'s internal initializer, so `Service`'s public mock calls `Client`'s, a call its world
-		// does not hold: `Service`'s plan is computed from its tree, and counted, while `Client`'s, which `Services` computes in
-		// turn, is read from its world.
+	mutating func publicMockPlan_readsPlanFromWorld_whenPublicMocksTreeCallsAnotherModulesPublicMockAsLeaf(integration: MultiModuleIntegration) async throws {
+		// `Services` cannot call `Client`'s internal initializer, so `Service`'s public mock calls `Client`'s. The call passes
+		// nothing up, fills nothing, and its tier omits nothing, so it is a leaf the world names, and no plan is computed from
+		// a tree: `Service`'s and `Client`'s are both read from their worlds.
 		let reads = try await planReads(of: [
 			ModuleFixture(name: "Clients", packageName: "plans", swiftFileContentByFilePath: [
 				"Client.swift": """
