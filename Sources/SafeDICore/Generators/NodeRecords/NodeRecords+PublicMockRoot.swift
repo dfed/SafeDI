@@ -282,7 +282,7 @@ extension NodeRecords {
 				concreteType: childInstantiable.concreteInstantiable,
 				source: .built(
 					isConfigured: isOverriddenByConfiguration,
-					builderClosureType: "(\(builderParameters.spelled)) -> \(propertyType.asInstantiatedTypeSpelledAsDeclared.asSource)",
+					builderClosureType: builderParameters.closureType(returning: propertyType.asInstantiatedTypeSpelledAsDeclared.asSource),
 					requiresSendable: requiresSendable || record.isSendable || childrenAreBuiltForActorArgument,
 					accessTypes: (childInstantiable.initializer?.arguments ?? []).map(\.typeDescription) + [propertyType.asInstantiatedType],
 				),

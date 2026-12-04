@@ -901,6 +901,10 @@ enum GraphFuzzerMirrorSkip: String, CaseIterable, Comparable {
 	/// its chain, nothing builds: a mock binds every property its tree receives only if available, to an override, so
 	/// it creates the alias, which production does not create, and rejects the receive.
 	case requiredReceiveOfUncreatedAlias
+	/// The mocked type is one of the base corpus's draw of a main-actor builder (`addingMainActorBuilderPassedFromPreview`),
+	/// whose tree builds `MainLoader`, whose initializer only a main-actor caller may call: a mirror, a nonisolated root,
+	/// cannot build it. The preview the compile adds judges that draw.
+	case mainActorBuilderDraw
 
 	static func < (lhs: GraphFuzzerMirrorSkip, rhs: GraphFuzzerMirrorSkip) -> Bool {
 		lhs.rawValue < rhs.rawValue
@@ -1761,6 +1765,10 @@ struct GraphFuzzerValueOraclePlan {
 			let mockRoot = model.mockRoot(ofTypeNamed: typeName, cache: &cache)
 			if let disagreement = GraphFuzzerMockOverrides.disagreement(between: model.expectation(of: mockRoot, mockedTypeName: typeName), andMockFile: mockFile, typeNamePrefix: fixture.typeNamePrefix) {
 				modelFailures.append(disagreement)
+				continue
+			}
+			guard !["MainLibrary", "MainShelf", "MainScreen"].contains(where: { typeName == fixture.typeNamePrefix + $0 }) else {
+				skips.append((typeName, .mainActorBuilderDraw))
 				continue
 			}
 			// The mock's required parameters are handed sample values, which the mirror forwards.

@@ -117,6 +117,33 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 		#expect(firstLeaf.module == secondLeaf.module)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_numbersModuleDeclarationsInNoFreezeAfterSeamSignatures_whenModuleGeneratesSeam() async throws {
+		// A module that generates a seam freezes its whole map twice: once for the validated world, once for the base of its
+		// seams' signature passes. The seam world, whose trees `Root` and `Home` are built from, is that base with the final
+		// seam calls overlaid, so `shared`, which both the passes and the seam world reach, keeps the one module declaration
+		// ID the base gave it. A third freeze would number every declaration of the seam world again.
+		let types = [
+			seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let home: Home", "@Instantiated let shared: Shared"]),
+			seamFixtureType(named: "Home", isSeam: true, declarations: ["@Instantiated let shared: Shared"]),
+			seamFixtureType(named: "Shared", declarations: []),
+		]
+		let (stream, continuation) = AsyncStream.makeStream(of: Int.self)
+		_ = try await FrozenModuleDeclarationsObservation.$idOrder.withValue(TaskLocalFunction { count in
+			continuation.yield(count)
+			return Array(0..<count)
+		}) {
+			try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+		}
+		continuation.finish()
+		var freezeCount = 0
+		for await _ in stream {
+			freezeCount += 1
+		}
+		#expect(freezeCount == 2)
+	}
+
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func generate_writesSameCodeDiagnosticsAndModuleInfo_whenFreezeNumbersModuleDeclarationsInAnotherOrder(isRejected: Bool) async throws {
