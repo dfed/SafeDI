@@ -512,7 +512,7 @@ extension DependencyTreeGenerator {
 	/// The report of a root laid out from `layout`, its node records, beside `tree`, the tree a test builds for it: every
 	/// way the records differ from the tree's places, and each fact a check of the tree reads that the records' answer
 	/// for it misses (`TreeForcer`). `seamTierOmissions` are what the root's world finds of the values the tree's seam calls
-	/// omit (`comparedSeamTierOmissions(of:rootScope:comparisonTree:typeFacts:)`).
+	/// omit (`comparedSeamTierOmissions(of:rootScope:isCompared:typeFacts:)`).
 	/// Never inlined, for the reason `observedTreeCode(of:scopeGenerator:world:observer:declaredTypeNames:)` gives.
 	@inline(never)
 	private static func comparison(of layout: NodeRecordsLayout, with tree: ScopeGenerator, of instantiable: Instantiable, seamTierOmissions omissions: [ScopeGenerator.SeamTierOmission]) async throws -> NodeRecordsReport {

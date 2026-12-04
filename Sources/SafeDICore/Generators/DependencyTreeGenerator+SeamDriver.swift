@@ -587,8 +587,8 @@ extension DependencyTreeGenerator {
 				rootScope: RootScopeInfo.kept(constructionScope),
 				treeForcers: treeForcers,
 				seamTierOmissions: layout.seamCallOmitsProvidedValue
-					? seamTierOmissionsFromWorld(of: scope.instantiable, rootScope: constructionScope, seamSignature: nil, holdsSeamCallOmittingParameter: true, typeFacts: &typeFacts)
-					: comparedSeamTierOmissions(of: scope.instantiable, rootScope: constructionScope, comparisonTree: comparisonTree, typeFacts: &typeFacts),
+					? seamTierOmissionsFromWorld(of: scope.instantiable, rootScope: constructionScope, seamSignature: nil, typeFacts: &typeFacts)
+					: comparedSeamTierOmissions(of: scope.instantiable, rootScope: constructionScope, isCompared: comparisonTree != nil, typeFacts: &typeFacts),
 			)
 			rootInfo.fillValidationTree = fillValidationTree
 			roots.append(rootInfo)
@@ -677,7 +677,7 @@ extension DependencyTreeGenerator {
 					ownSeamRoot: finalSeamRoot,
 					treeForcers: [],
 					seamTierOmissions: laidOut.tierOmissionRootScope.flatMap { rootScope in
-						seamTierOmissionsFromWorld(of: seam, rootScope: rootScope, seamSignature: finalSeamRoot.signature, holdsSeamCallOmittingParameter: true, typeFacts: &typeFacts)
+						seamTierOmissionsFromWorld(of: seam, rootScope: rootScope, seamSignature: finalSeamRoot.signature, typeFacts: &typeFacts)
 					},
 				))
 				continue
@@ -712,7 +712,7 @@ extension DependencyTreeGenerator {
 				fulfillers = TypeFactsImports(root: tree.rootScope, buildingMock: false).fulfillers
 				receivedValueSupplies = TypeFactsReceivedValueSupplies.whereRead(root: tree.rootScope)
 				rootScope = RootScopeInfo.kept(tree.rootScope)
-				seamTierOmissions = seamTierOmissionsFromWorld(of: seam, rootScope: tree.rootScope, seamSignature: finalSeamRoot.signature, holdsSeamCallOmittingParameter: tree.generator.holdsSeamCallOmittingParameter, typeFacts: &typeFacts)
+				seamTierOmissions = seamTierOmissionsFromWorld(of: seam, rootScope: tree.rootScope, seamSignature: finalSeamRoot.signature, typeFacts: &typeFacts)
 			}
 			// A test compares the records of a seam's own tree with its tree's places, and no run lays the seam's
 			// initializers out from them: they are written around its tree's body (`ScopeGenerator.generateSeamRootCode`).
