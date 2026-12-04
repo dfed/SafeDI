@@ -287,9 +287,6 @@ public struct GenerationWork: Sendable {
 		/// As `judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes`, for a provider that is a cycle
 		/// parameter.
 		case judgingSeamTierOmissionsByWalkForProviderIsCycleParameter
-		/// As `judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes`, for a provider in a file the run
-		/// cannot read.
-		case judgingSeamTierOmissionsByWalkForProviderInUnreadableFile
 		/// Finding which fills of a world's calls build in a `@Sendable` function (`TypeFactsFillSendability`): each node and
 		/// edge the one walk of the world's graph visits, each key a call adds or resolves, and each key a summary hands its
 		/// parent. A node stands for every place of its declaration, so the declarations and the keys count, not the paths.

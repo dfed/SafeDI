@@ -777,7 +777,6 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		let fallbackSteps: [GenerationWork.Step] = [
 			.judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes,
 			.judgingSeamTierOmissionsByWalkForProviderIsCycleParameter,
-			.judgingSeamTierOmissionsByWalkForProviderInUnreadableFile,
 		]
 		var fallbacks = Dictionary(uniqueKeysWithValues: fallbackSteps.map { ($0, 0) })
 		for await work in stream where fallbackSteps.contains(work.step) {
@@ -786,7 +785,6 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		#expect(fallbacks == [
 			.judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes: 0,
 			.judgingSeamTierOmissionsByWalkForProviderIsCycleParameter: 2,
-			.judgingSeamTierOmissionsByWalkForProviderInUnreadableFile: 0,
 		])
 	}
 
@@ -814,7 +812,6 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		let fallbackSteps: [GenerationWork.Step] = [
 			.judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes,
 			.judgingSeamTierOmissionsByWalkForProviderIsCycleParameter,
-			.judgingSeamTierOmissionsByWalkForProviderInUnreadableFile,
 		]
 		var fallbacks = Dictionary(uniqueKeysWithValues: fallbackSteps.map { ($0, 0) })
 		for await work in stream where fallbackSteps.contains(work.step) {
@@ -823,7 +820,6 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 		#expect(fallbacks == [
 			.judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes: 1,
 			.judgingSeamTierOmissionsByWalkForProviderIsCycleParameter: 0,
-			.judgingSeamTierOmissionsByWalkForProviderInUnreadableFile: 0,
 		])
 	}
 

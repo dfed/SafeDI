@@ -99,21 +99,48 @@ extension DependencyTreeGenerator {
 			case nil:
 				rootOmissions = await scopeGenerator.seamTierOmissions(ofTreeRootedAt: root.instantiable, isOwnFile: emittingModule.isOwnFile)
 			}
-			for omission in rootOmissions {
-				// A provider in a file this run cannot read – another module's, in a build that hands this run that
-				// module's declarations but not its files – is reported where this module refers to what leads to the
-				// call, naming the provider's module.
-				let providerIsReadable = omission.providerDeclarationLocation.map { emittingModule.isReadableFile($0.filePath) } == true
-				omissions.append(DependencyTreeGeneratorError.ProvidedValueOmission(
-					omission: omission,
-					callingType: root.typeDescription,
-					location: providerIsReadable ? omission.providerDeclarationLocation : omission.referenceLocation,
-					unreadableProviderModuleName: providerIsReadable ? nil : omission.providerDeclaringType.flatMap { typeDescriptionToFulfillingInstantiableMap[$0]?.moduleName },
-				))
+			let rootProvidedValueOmissions = providedValueOmissions(rootOmissions, callingType: root.typeDescription, isReadableFile: emittingModule.isReadableFile)
+			omissions.append(contentsOf: rootProvidedValueOmissions)
+			if let observer = TierOmissionsOracleObservation.observer, let rootScope = root.rootScope {
+				// A test compares what facts find of the root with what the walk found, as each prints. No run does this work,
+				// so the tests that count a run's work count none of it.
+				let outcome = GenerationWork.$observer.withValue(nil) {
+					TierOmissionsFromFacts.seamTierOmissions(of: root.instantiable, seamSignature: root.ownSeamRoot?.signature, world: TypeFactsGraph(root: rootScope, forMockGeneration: false), isReadableFile: emittingModule.isReadableFile, isOwnFile: emittingModule.isOwnFile)
+				}
+				func printed(_ omissions: [DependencyTreeGeneratorError.ProvidedValueOmission]) -> [String] {
+					DependencyTreeGeneratorError.seamTierOmitsProvidedValue(omissions).sourceDiagnostics.map(\.formatted)
+				}
+				let facts: [String]?
+				let declined: String?
+				switch outcome {
+				case let .judged(factsOmissions):
+					facts = printed(providedValueOmissions(factsOmissions, callingType: root.typeDescription, isReadableFile: emittingModule.isReadableFile))
+					declined = nil
+				case let .declined(unread):
+					facts = nil
+					declined = unread.rawValue
+				}
+				observer(TierOmissionsOracleObservation.Report(root: root.typeDescription.asSource, kind: .seamTier, walk: printed(rootProvidedValueOmissions), facts: facts, declined: declined))
 			}
 		}
 		if !omissions.isEmpty {
 			throw DependencyTreeGeneratorError.seamTierOmitsProvidedValue(omissions)
+		}
+	}
+
+	/// The errors `omissions`, found in the tree of the root `callingType`, report.
+	private func providedValueOmissions(_ omissions: [ScopeGenerator.SeamTierOmission], callingType: TypeDescription, isReadableFile: (String) -> Bool) -> [DependencyTreeGeneratorError.ProvidedValueOmission] {
+		omissions.map { omission in
+			// A provider in a file this run cannot read – another module's, in a build that hands this run that
+			// module's declarations but not its files – is reported where this module refers to what leads to the
+			// call, naming the provider's module.
+			let providerIsReadable = omission.providerDeclarationLocation.map { isReadableFile($0.filePath) } == true
+			return DependencyTreeGeneratorError.ProvidedValueOmission(
+				omission: omission,
+				callingType: callingType,
+				location: providerIsReadable ? omission.providerDeclarationLocation : omission.referenceLocation,
+				unreadableProviderModuleName: providerIsReadable ? nil : omission.providerDeclaringType.flatMap { typeDescriptionToFulfillingInstantiableMap[$0]?.moduleName },
+			)
 		}
 	}
 

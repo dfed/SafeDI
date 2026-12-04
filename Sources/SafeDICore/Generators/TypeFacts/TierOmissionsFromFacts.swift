@@ -25,7 +25,7 @@
 /// `.publicMockTierOmitsProvidedValue`), and the text and order of the diagnostics cannot drift.
 ///
 /// Each writer lands beside its walk with an oracle on the printed diagnostics (`TierOmissionsOracleObservation`); the walk
-/// and every guard the writer retires go in the same head. Production: `seamTierOmissions(of:rootScope:seamSignature:world:isReadableFile:isOwnFile:)`
+/// and every guard the writer retires go in the same head. Production: `seamTierOmissions(of:seamSignature:world:isReadableFile:isOwnFile:)`
 /// (tier omissions lane). Mock: `publicMockTierOmissions(ofMockRoot:world:)` (cycles).
 enum TierOmissionsFromFacts {
 	/// Why facts do not judge a root yet, where the walk still does. Every case is a reason a later head removes; no case
@@ -38,9 +38,6 @@ enum TierOmissionsFromFacts {
 		case cycleParameterReachedAlongSeveralRoutes
 		/// The provider is a parameter of a builder function a lazy cycle closes on, judged at each call of the function.
 		case providerIsCycleParameter
-		/// The provider is declared in a file the run cannot read, reported where the module refers to what leads to
-		/// the call.
-		case providerInUnreadableFile
 	}
 
 	/// What facts find of one root.
@@ -51,26 +48,38 @@ enum TierOmissionsFromFacts {
 		case declined(Unread)
 	}
 
-	/// Every value the production tree rooted at `rootScope` holds for a parameter a seam tier it calls omits, as
-	/// `ScopeGenerator.seamTierOmissions(ofTreeRootedAt:isOwnFile:)` finds it, read from `world`, the root's world built
-	/// with `forMockGeneration: false`.
+	/// Every value the production tree of `instantiable` holds for a parameter a seam tier it calls omits, as
+	/// `ScopeGenerator.seamTierOmissions(ofTreeRootedAt:isOwnFile:)` finds it, each with the receives that make its
+	/// provider a parameter of the seam (`ScopeGenerator.withProviderReceivers(_:)`), read from `world`, the root's world
+	/// built with `forMockGeneration: false`.
 	/// - Parameters:
 	///   - instantiable: The root's type.
-	///   - rootScope: The root's scope, which `world` was built from.
 	///   - seamSignature: The signature of the seam whose own tree this is, whose parameters its root declares first;
 	///     `nil` for any other root.
 	///   - world: The root's world.
 	///   - isReadableFile: Whether the run can read a file a declaration records.
 	///   - isOwnFile: Whether a file a declaration records is one of the module's own files.
 	static func seamTierOmissions(
-		of _: Instantiable,
-		rootScope _: ConstructionScope,
-		seamSignature _: SeamSignature?,
-		world _: TypeFactsGraph,
-		isReadableFile _: (String) -> Bool,
-		isOwnFile _: (String) -> Bool,
+		of instantiable: Instantiable,
+		seamSignature: SeamSignature?,
+		world: TypeFactsGraph,
+		isReadableFile: (String) -> Bool,
+		isOwnFile: (String) -> Bool,
 	) -> Outcome<ScopeGenerator.SeamTierOmission> {
-		.declined(.notWrittenYet)
+		switch SeamTierOmissionsFromPlaces.judgement(ofTreeIn: world, root: instantiable, parameters: seamSignature?.parameters ?? [], isReadableFile: isReadableFile, isOwnFile: isOwnFile) {
+		case let .omissions(omissions):
+			.judged(omissions.map { omission in
+				// A provider no type declares is a parameter of the seam, which the seam's signature names the receives of.
+				guard omission.providerDeclaringType == nil else { return omission }
+				var omission = omission
+				omission.providerReceivers = seamSignature?.parameters.first { $0.property == omission.providerProperty }?.receivers ?? []
+				return omission
+			})
+		case .fallback(.cycleParameterReachedAlongSeveralRoutes):
+			.declined(.cycleParameterReachedAlongSeveralRoutes)
+		case .fallback(.providerIsCycleParameter):
+			.declined(.providerIsCycleParameter)
+		}
 	}
 
 	/// Every value the mock tree of `instantiable` holds for a parameter a tier of a public mock it calls omits, as

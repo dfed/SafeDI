@@ -628,6 +628,12 @@ func generateUnderTestObservers(
 			try await generate()
 		}
 	}
+	// Every root’s tier omissions from its world must print as the walk of its generator tree’s do (`TierOmissionsOracleChecks`).
+	observers.append { generate in
+		try await TierOmissionsOracleChecks.comparing(handingOn: TierOmissionsOracleObservation.observer) {
+			try await generate()
+		}
+	}
 	// Every root’s imports from its union fact must equal the walk of its generator tree’s (`TypeFactsImportsChecks`).
 	observers.append { generate in
 		try await TypeFactsImportsChecks.comparing(handingOn: TypeFactsImportsObservation.comparesWalk) {

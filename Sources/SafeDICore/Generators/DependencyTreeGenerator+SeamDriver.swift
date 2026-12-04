@@ -669,7 +669,7 @@ extension DependencyTreeGenerator {
 				// Only where a test observes the place graph: a plain run builds no world of the seam's root for it, and the walk
 				// judges the tree, until the seam world reads the module's set.
 				seamTierOmissions = SeamPlaceLevels.observer == nil ? nil : emittingModule.map { emittingModule in
-					SeamTierOmissionsFromPlaces.judgement(ofSeamRootedAt: tree.rootScope, seam: seam, signature: finalSeamRoot.signature, isReadableFile: emittingModule.isReadableFile)
+					SeamTierOmissionsFromPlaces.judgement(ofSeamRootedAt: tree.rootScope, seam: seam, signature: finalSeamRoot.signature, isReadableFile: emittingModule.isReadableFile, isOwnFile: emittingModule.isOwnFile)
 				}
 			}
 			// A test compares the records of a seam's own tree with its tree's places, and no run lays the seam's

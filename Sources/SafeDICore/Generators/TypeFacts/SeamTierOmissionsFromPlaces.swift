@@ -30,7 +30,8 @@
 /// property; one bound later is unavailable there, and the call passes `nil`. The levels each label is decided at are
 /// found once per label, from the root down, so the work grows with the levels and the labels, never with the routes.
 ///
-/// Where the graph cannot answer yet, the walk judges the tree (`Fallback`).
+/// A provider in a file the run cannot read is reported where the module refers to what leads to the call, on each route
+/// the level that declares it decides the label on. Where the graph cannot answer yet, the walk judges the tree (`Fallback`).
 enum SeamTierOmissionsFromPlaces {
 	/// Why the walk of a seam's tree judges its omissions instead of its graph.
 	enum Fallback: String, Sendable {
@@ -42,9 +43,6 @@ enum SeamTierOmissionsFromPlaces {
 		/// A call reads a value from a parameter of a builder function a lazy cycle closes on, which is judged at the calls of
 		/// the function (`OmissionFindings`), which the graph does not read yet.
 		case providerIsCycleParameter
-		/// A provider is declared in a file the run cannot read, which is reported where the module refers to what leads to
-		/// the call, a location of each route that the graph does not read yet.
-		case providerInUnreadableFile
 
 		/// The step a tree that falls back for this reason counts.
 		var workStep: GenerationWork.Step {
@@ -53,8 +51,6 @@ enum SeamTierOmissionsFromPlaces {
 				.judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes
 			case .providerIsCycleParameter:
 				.judgingSeamTierOmissionsByWalkForProviderIsCycleParameter
-			case .providerInUnreadableFile:
-				.judgingSeamTierOmissionsByWalkForProviderInUnreadableFile
 			}
 		}
 	}
@@ -72,13 +68,25 @@ enum SeamTierOmissionsFromPlaces {
 	///   - seam: The seam.
 	///   - signature: The seam's signature, whose parameters its root declares first.
 	///   - isReadableFile: Whether the run can read a file a declaration records.
-	static func judgement(ofSeamRootedAt rootScope: ConstructionScope, seam: Instantiable, signature: SeamSignature, isReadableFile: (String) -> Bool) -> Judgement {
+	///   - isOwnFile: Whether a file a declaration records is one of the module's own files.
+	static func judgement(ofSeamRootedAt rootScope: ConstructionScope, seam: Instantiable, signature: SeamSignature, isReadableFile: (String) -> Bool, isOwnFile: (String) -> Bool) -> Judgement {
 		// Building the world is no run's work, as the world is the root's own only until the seam world reads the module's set,
 		// so the tests that count a run's graph work count none of it; judging from it is counted.
 		let world = GenerationWork.$observer.withValue(nil) { TypeFactsGraph(root: rootScope, forMockGeneration: false) }
+		return judgement(ofTreeIn: world, root: seam, parameters: signature.parameters, isReadableFile: isReadableFile, isOwnFile: isOwnFile)
+	}
+
+	/// What the graph finds of the production tree `world` was built from: a seam's own tree, or any other root's.
+	/// - Parameters:
+	///   - world: The root's world, built with `forMockGeneration: false`.
+	///   - root: The root's type. A seam's own dependencies declare those of its parameters that are not passed through.
+	///   - parameters: The seam's parameters, which its root declares first; empty for a root that is no seam.
+	///   - isReadableFile: Whether the run can read a file a declaration records.
+	///   - isOwnFile: Whether a file a declaration records is one of the module's own files.
+	static func judgement(ofTreeIn world: TypeFactsGraph, root seam: Instantiable, parameters: [SeamSignature.Parameter], isReadableFile: (String) -> Bool, isOwnFile: (String) -> Bool) -> Judgement {
 		let drafts = SeamPlacesDrafts(world: world, targets: .callsOmittingParameters)
 		guard !drafts.levels.isEmpty else { return .omissions([]) }
-		let assembly = drafts.assembledLevels(parameters: signature.parameters, solvesCycleFunctionParameters: true)
+		let assembly = drafts.assembledLevels(parameters: parameters, solvesCycleFunctionParameters: true)
 		let places = SeamSignature.Places(levels: assembly.levels, cases: [], declarationLists: assembly.declarationLists)
 		guard !(assembly.takesDifferentCycleParametersAtSomePlace && places.holdsCycleParameterReachedAlongSeveralRoutes) else { return .fallback(.cycleParameterReachedAlongSeveralRoutes) }
 		var children = [[Int]](repeating: [], count: places.levels.count)
@@ -125,6 +133,53 @@ enum SeamTierOmissionsFromPlaces {
 			return deciding
 		}
 
+		// Where the module refers to what leads to a scope, on each route to it, as the walk finds it: a scope's construction is
+		// referred to by its parent's dependency that builds it where the parent is declared in one of the module's own files,
+		// and otherwise where the parent's construction is; the root's is its own declaration. Each route's location is paired
+		// with the level that decides the label on it, as each route's call reads the value that level declares. Found only for
+		// a provider in a file the run cannot read, which is reported there.
+		func instantiable(ofLevel level: Int) -> Instantiable {
+			world.graph.nodes[Int(world.declaration(of: assembly.draftedLevels[level].variant))].scope.instantiable
+		}
+		func referenceLocation(of property: Property?, in instantiable: Instantiable, below enclosing: Dependency.DeclarationLocation?) -> Dependency.DeclarationLocation? {
+			guard let property, instantiable.sourceFilePath.map(isOwnFile) ?? false else { return enclosing }
+			return instantiable.dependencies.first { !$0.source.isReceived && $0.property == property }?.declarationLocation ?? enclosing
+		}
+		struct RouteReference: Hashable {
+			let decidingLevel: Int?
+			let location: Dependency.DeclarationLocation?
+		}
+		var routeReferencesByLabel = [String: [Set<RouteReference>]]()
+		func routeReferences(ofLabel label: String) -> [Set<RouteReference>] {
+			if let known = routeReferencesByLabel[label] {
+				return known
+			}
+			var references = [Set<RouteReference>](repeating: [], count: places.levels.count)
+			let declares = places.levels.indices.map { !hidingDeclarations(ofLabel: label, at: $0).isEmpty }
+			let rootLevels = places.levels.indices.filter { places.levels[$0].parents.isEmpty }
+			for level in rootLevels {
+				references[level] = [RouteReference(decidingLevel: declares[level] ? level : nil, location: seam.declarationLocation)]
+			}
+			var levelsToVisit = rootLevels
+			while let level = levelsToVisit.popLast() {
+				let levelInstantiable = instantiable(ofLevel: level)
+				for child in children[level] {
+					let childProperty = world.graph.nodes[Int(world.declaration(of: assembly.draftedLevels[child].variant))].property
+					let reached = Set(references[level].map { reference in
+						RouteReference(
+							decidingLevel: declares[child] ? child : reference.decidingLevel,
+							location: referenceLocation(of: childProperty, in: levelInstantiable, below: reference.location),
+						)
+					})
+					guard !references[child].isSuperset(of: reached) else { continue }
+					references[child].formUnion(reached)
+					levelsToVisit.append(child)
+				}
+			}
+			routeReferencesByLabel[label] = references
+			return references
+		}
+
 		var omissions = [ScopeGenerator.SeamTierOmission]()
 		for (index, (level, draft)) in zip(places.levels, assembly.draftedLevels).enumerated() where level.closesOn == nil && !level.key.isInFill && assembly.inLineLevelByDraft[draft] == index {
 			let targets = world.edges(from: world.declaration(of: draft.variant))
@@ -141,18 +196,28 @@ enum SeamTierOmissionsFromPlaces {
 					else { continue }
 					guard !provider.isCycleParameter else { return .fallback(.providerIsCycleParameter) }
 					let (declaringType, location) = Self.declaringTypeAndLocation(of: provider, seam: seam)
-					guard location.map({ isReadableFile($0.filePath) }) ?? false else { return .fallback(.providerInUnreadableFile) }
-					omissions.append(ScopeGenerator.SeamTierOmission(
-						seam: leaf,
-						seamCall: seamCall,
-						parameter: parameter,
-						isNoTierParameter: isNoTierParameter,
-						providerProperty: provider.field.property,
-						providerDeclaringType: declaringType,
-						providerDeclarationLocation: location,
-						// Read only where the provider's file cannot be read, which falls back to the walk.
-						referenceLocation: nil,
-					))
+					// Read only where the provider's file cannot be read: once for each location a route the level decides
+					// refers to the call from.
+					let referenceLocations: [Dependency.DeclarationLocation?] = if location.map({ isReadableFile($0.filePath) }) ?? false {
+						[nil]
+					} else {
+						routeReferences(ofLabel: parameter.property.label)[index]
+							.filter { $0.decidingLevel == decidingLevel }
+							.map { referenceLocation(of: call.property, in: instantiable(ofLevel: index), below: $0.location) }
+							.uniqued()
+					}
+					for referenceLocation in referenceLocations {
+						omissions.append(ScopeGenerator.SeamTierOmission(
+							seam: leaf,
+							seamCall: seamCall,
+							parameter: parameter,
+							isNoTierParameter: isNoTierParameter,
+							providerProperty: provider.field.property,
+							providerDeclaringType: declaringType,
+							providerDeclarationLocation: location,
+							referenceLocation: referenceLocation,
+						))
+					}
 				}
 			}
 		}
