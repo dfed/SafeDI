@@ -41,7 +41,7 @@ struct FillReferences: Sendable {
 	///     would read to decide which of the enclosing call's dispatchers it reuses.
 	/// - Throws: Why node records leave a call inside a fill to the tree: it holds a call inside one of its own fills
 	///   (`NodeRecordRefusal.fillCallNestsCall`), decides what it reuses from levels node records do not hand it
-	///   (`fillSeamCallReadsCallingTreesLevels`), reads a value of the fill's case (`fillCallReadsCasePayload`), or has a
+	///   (`fillSeamCallReadsCallingTreesLevels`), is a seam's call that reads a value of the fill's case (`fillCallReadsCasePayload`), or has a
 	///   `@Sendable` dispatcher lead to one of its own that serves both families (`fillCallReachesBothFamiliesDispatcher`).
 	static func of(
 		fills: [(key: String, node: DeclarationID, payloadLabels: Set<String>)],
@@ -91,10 +91,11 @@ struct FillReferences: Sendable {
 		let scope = world.scope(of: call)
 		let isPublicMockCall = scope.publicMockCall != nil
 		// A seam's call decides whether a dispatcher returns its builder struct from the levels of the tree that makes it. A
-		// value of the fill's case a call reads, which the fill then takes by itself, its facts do not hold yet.
+		// value of the fill's case a seam's call reads, which the fill then takes by itself, its facts do not hold yet; a public
+		// mock's call's reads they hold (`FillFacts.labelsReadByPublicMockCalls(beneath:in:)`).
 		let readsPayloadValue = world.reads(of: call).contains { payloadLabels.contains(world.text(ofLabel: world.read($0).label)) }
 		guard isPublicMockCall || !callingTreeHoldsHoles else { throw .fillSeamCallReadsCallingTreesLevels }
-		guard !readsPayloadValue else { throw .fillCallReadsCasePayload }
+		guard !readsPayloadValue || isPublicMockCall else { throw .fillCallReadsCasePayload }
 		var referenced = Set<String>()
 		var referencedFromSendableFunctions = Set<String>()
 		var named = Set<String>()

@@ -66,13 +66,12 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	case uncoveredDependency
 	/// The node's call passes fills, which no record makes yet.
 	case fill
-	/// The node's call fills a place, and a fill encloses it.
-	case fillInsideFill
 	/// The node's call fills a place, and is on a cycle.
 	case fillCycleMember
 	/// The node's call fills a place, and is reached on more than one route, whose caller's declarations may differ.
 	case fillCallSeveralVariants
-	/// A fill of the node's call makes a call of a seam or a public mock, which may re-enter the call's levels.
+	/// A fill of the node's call is, or makes, a call of a seam or a public mock whose fills records do not make yet, or the
+	/// call is inside a fill of a call that declares a function in its body, which a fill declared at the root's top cannot name.
 	case fillHoldsCall
 	/// A fill of the node's call reads what `DependencyTreeGenerator.validateFills` judges on the tree
 	/// (`FillFindingFacts.mayBeReported(_:in:)`), so the root keeps its tree for the check.
@@ -83,7 +82,7 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	/// A seam's call inside a fill of the node's call, made where the calling tree holds holes, whose levels decide which of
 	/// the enclosing call's dispatchers it reuses.
 	case fillSeamCallReadsCallingTreesLevels
-	/// A call inside a fill of the node's call reads a value of the fill's case, which the fill then takes by itself: the
+	/// A seam's call inside a fill of the node's call reads a value of the fill's case, which the fill then takes by itself: the
 	/// fill's facts do not hold that read yet.
 	case fillCallReadsCasePayload
 	/// A `@Sendable` dispatcher of a call inside a fill of the node's call leads to one of its own call that serves both
@@ -189,6 +188,9 @@ protocol NodeRecordVariantFacts {
 	func mockConfigurationFieldArguments(of declaration: DeclarationID) -> [(position: Int, argument: Initializer.Argument)]
 	func isOnCycle(_ declaration: DeclarationID) -> Bool
 	func edges(from declaration: DeclarationID) -> ArraySlice<Int32>
+	/// Whether the edge at `edgeIndex` among `declaration`'s edges is a fill a call inside an enclosing call's fill passes by
+	/// name, which no record builds (`OrderedGraph.isReenteredFill`).
+	func isReenteredFill(from declaration: DeclarationID, edgeIndex: Int) -> Bool
 	func edgeFacts(from declaration: DeclarationID) -> TypeFactsNodeEdges
 	func reads(of declaration: DeclarationID) -> ArraySlice<ReadID>
 	func read(_ read: ReadID) -> Read
@@ -373,9 +375,10 @@ protocol NodeRecordWholeWorldFacts: NodeRecordRootBody, NodeRecordCallSources, N
 	/// - Parameters:
 	///   - variant: The variant the call is reached as: a call of a root's tree is reached on one route
 	///     (`NodeRecordRefusal.fillCallSeveralVariants`).
+	///   - enclosing: What the calls whose fills hold the call declare (`EnclosingFilledCalls`).
 	///   - callerSources: The sources of the world's fills' caller reads, made the first time any filled call's records are
 	///     and read by each after it (`FilledCallRecordsMemo`).
-	func filledCallRecords(of call: DeclarationID, variant: VariantID, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, callerSources: inout FillCallerSources?) -> Result<FilledCallRecords, NodeRecordRefusal>
+	func filledCallRecords(of call: DeclarationID, variant: VariantID, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, enclosing: EnclosingFilledCalls, callerSources: inout FillCallerSources?) -> Result<FilledCallRecords, NodeRecordRefusal>
 	/// The records of `call`, a call of another module's public mock at a mock root's level that fills places of the mock it
 	/// calls (`PublicMockFilledCallRecords`), or why node records leave the call to the walk.
 	func publicMockFilledCallRecords(of call: DeclarationID) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal>
@@ -454,10 +457,10 @@ extension TypeFactsGraph: NodeRecordSources, NodeRecordWholeWorldFacts, NodeReco
 		labelTexts[Int(label)]
 	}
 
-	func filledCallRecords(of call: DeclarationID, variant: VariantID, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, callerSources: inout FillCallerSources?) -> Result<FilledCallRecords, NodeRecordRefusal> {
+	func filledCallRecords(of call: DeclarationID, variant: VariantID, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, enclosing: EnclosingFilledCalls, callerSources: inout FillCallerSources?) -> Result<FilledCallRecords, NodeRecordRefusal> {
 		let sources = callerSources ?? FillCallerSources(world: self, seamTree: seamTree)
 		callerSources = sources
-		return Result { () throws(NodeRecordRefusal) -> FilledCallRecords in try FilledCallRecords.of(call: call, variant: variant, in: self, seamTree: seamTree, reservedNames: [], callerSources: sources) }
+		return Result { () throws(NodeRecordRefusal) -> FilledCallRecords in try FilledCallRecords.of(call: call, variant: variant, in: self, seamTree: seamTree, enclosing: enclosing, callerSources: sources) }
 	}
 
 	func publicMockFilledCallRecords(of call: DeclarationID) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal> {
@@ -703,8 +706,9 @@ struct NodeRecords: Sendable {
 		guard !answeringDeclarations.seamCallOmitsProvidedValue else { throw NodeRecordRefusal.seamCallOmitsProvidedValue }
 		// The call of each deferred parameter's autoclosure that the seam's own rename keeping its label is bound from.
 		let autoclosureCallByLabel = seamTree?.seamRoot.autoclosureCallByLabel(of: world.scope(of: world.rootDeclaration).instantiable) ?? [:]
+		// A re-entered fill is passed by name, never built, so it is no child of its call.
 		func edgeIndices(of declaration: DeclarationID) -> [Int] {
-			order?.edgeIndices(of: declaration) ?? world.edgeFacts(from: declaration).enumerated().sorted { $0.element.buildPosition < $1.element.buildPosition }.map(\.offset)
+			(order?.edgeIndices(of: declaration) ?? world.edgeFacts(from: declaration).enumerated().sorted { $0.element.buildPosition < $1.element.buildPosition }.map(\.offset)).filter { !world.isReenteredFill(from: declaration, edgeIndex: $0) }
 		}
 		// A public mock root's calls of other modules' public mocks pass up the members of its own struct by the same routes.
 		let seamCallRoutes = if let seamTree {

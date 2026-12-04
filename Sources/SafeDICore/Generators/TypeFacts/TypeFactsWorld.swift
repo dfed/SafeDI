@@ -427,6 +427,15 @@ extension TypeFactsGraph: TypeFactsWorld {
 		graph.isOnCycle(Int(declaration))
 	}
 
+	/// Whether a fill edge of the world is re-entered (`OrderedGraph.holdsReenteredFill`).
+	var holdsReenteredFill: Bool {
+		graph.holdsReenteredFill
+	}
+
+	func isReenteredFill(from declaration: DeclarationID, edgeIndex: Int) -> Bool {
+		graph.isReentered(graph.edgeOffset(of: Int(declaration)) + edgeIndex)
+	}
+
 	func firstRoute(to declaration: DeclarationID) -> [DeclarationID] {
 		graph.firstRoute(to: Int(declaration)).map(Int32.init)
 	}

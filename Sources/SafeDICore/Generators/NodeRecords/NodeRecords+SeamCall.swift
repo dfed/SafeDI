@@ -50,8 +50,7 @@ extension NodeRecords {
 	/// Whether `declaration` is built as a call of another module's seam that fills none of its places: a node whose
 	/// construction is the call, or, once records of filled calls are on, a fill's node, which its call builds as the
 	/// fill's tree builds it, a call of a seam too, which its scope says (`FillFacts.treesHoldCall(_:in:)`), where the call
-	/// passes the seam no builder: one it passes up reads the levels the fill is handed, which no record reads yet
-	/// (`FillFacts.fillsHoldCall(_:in:)`).
+	/// passes the seam no builder: one it passes up reads the levels the fill is handed, which no record reads yet.
 	static func callsSeamPassingEveryBuilderUp(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts) -> Bool {
 		switch world.construction(of: declaration) {
 		case .seamCall:

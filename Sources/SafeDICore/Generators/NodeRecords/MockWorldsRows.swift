@@ -790,6 +790,10 @@ struct MockWorldsRowWorld: NodeRecordSources {
 		graph.isOnCycle(declaration)
 	}
 
+	func isReenteredFill(from declaration: DeclarationID, edgeIndex: Int) -> Bool {
+		declaration != TypeFactsGraph.noRoot && graph.isReenteredFill(from: declaration, edgeIndex: edgeIndex)
+	}
+
 	/// The shared graph has no root, so the root the records ask of (`TypeFactsGraph.noRoot`) builds nothing.
 	func edges(from declaration: DeclarationID) -> ArraySlice<Int32> {
 		declaration == TypeFactsGraph.noRoot ? [] : graph.edges(from: declaration)
