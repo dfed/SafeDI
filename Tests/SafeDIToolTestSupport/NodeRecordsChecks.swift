@@ -99,6 +99,9 @@ enum NodeRecordsChecks {
 	/// `pinnedLaysOutMockRoots` says of the layout: set by a test whose fixture is meant for one path of the rows.
 	@TaskLocal static var pinnedSharesMockWorlds: Bool?
 
+	/// Everything copy only: tests from heads offered before the comparison was removed still name roots here; nothing reads it.
+	@TaskLocal static var rootsNotComparedWithTree: [String] = []
+
 	static func checking<Result>(_ body: () async throws -> Result) async rethrows -> Result {
 		let reportPath = ProcessInfo.processInfo.environment["SAFEDI_NODE_RECORDS_REPORT"]
 		let testName = Test.current?.name ?? "unknown test"
