@@ -81,39 +81,70 @@ struct TypeFactsModuleTables: Sendable {
 	/// then hold too. Each property's forms are made, whether or not a world compares them, so the facts of a property are
 	/// the same for every world.
 	mutating func publishedPropertyFacts(hashed: inout Int) -> TypeFactsPropertyFacts {
+		let firstProperty = propertyFacts.count
 		var labelIDs = [Int32]()
 		var unwrapped = [Int32]()
 		var isOptional = [Bool]()
 		var instances = [Int32]()
 		var isBuilder = [Bool]()
-		var formsRead = [[Int32]]()
-		var formsProvided = [[Int32]]()
-		var index = propertyFacts.count
+		var formsRead = [Int32]()
+		var formsReadCounts = [Int32]()
+		var formsProvided = [Int32]()
+		var formsProvidedCounts = [Int32]()
+		var index = firstProperty
 		while index < properties.values.count {
 			let property = properties.values[index]
-			isOptional.append(property.typeDescription.isOptional)
+			let propertyIsOptional = property.typeDescription.isOptional
+			isOptional.append(propertyIsOptional)
 			isBuilder.append(ScopeGenerator.isBuilder(property))
 			labelIDs.append(labels.id(ofValue: property.label, hashed: &hashed))
-			unwrapped.append(properties.id(ofValue: property.asUnwrappedProperty, hashed: &hashed))
-			if let instance = property.asLazilyInstantiatedInstanceProperty {
-				instances.append(properties.id(ofValue: instance, hashed: &hashed))
+			// Each form is looked up once, in the order a lookup of each in turn would first give it an ID: its unwrapped form,
+			// the instance a lazy wrapper creates, the forms an only-if-available receive reads, then the forms a declaration
+			// provides (`CycleParameter.forms(providedBy:)`), which name no form the others did not but the instance's
+			// optional form.
+			let propertyID = properties.id(ofValue: property, hashed: &hashed)
+			let unwrappedID = propertyIsOptional ? properties.id(ofValue: property.asUnwrappedProperty, hashed: &hashed) : propertyID
+			unwrapped.append(unwrappedID)
+			let instance = property.asLazilyInstantiatedInstanceProperty
+			let instanceID = instance.map { properties.id(ofValue: $0, hashed: &hashed) } ?? -1
+			instances.append(instanceID)
+			if propertyIsOptional {
+				// `formsReadByOnlyIfAvailableReceive`: the property and its unwrapped form. A declaration of an optional
+				// property provides that property alone.
+				formsRead.append(propertyID)
+				formsRead.append(unwrappedID)
+				formsProvided.append(propertyID)
+				formsProvidedCounts.append(1)
 			} else {
-				instances.append(-1)
+				// `formsReadByOnlyIfAvailableReceive`: the property and its optional form, both of which it provides, with the
+				// instance and its optional form where it is lazily instantiated, in the order of their values.
+				let optional = property.asOptionalProperty
+				let optionalID = properties.id(ofValue: optional, hashed: &hashed)
+				formsRead.append(propertyID)
+				formsRead.append(optionalID)
+				var provided = [(form: Property, id: Int32)]()
+				provided.reserveCapacity(4)
+				provided.append((property, propertyID))
+				provided.append((optional, optionalID))
+				if let instance {
+					let optionalInstance = instance.asOptionalProperty
+					provided.append((instance, instanceID))
+					provided.append((optionalInstance, properties.id(ofValue: optionalInstance, hashed: &hashed)))
+				}
+				// The forms share the property's label, so they are ordered by their types' source text, each spelled once.
+				let ordered = provided.map { (source: $0.form.typeDescription.asSource, id: $0.id) }.sorted {
+					$0.source != $1.source ? $0.source < $1.source : $0.id < $1.id
+				}
+				for form in ordered {
+					formsProvided.append(form.id)
+				}
+				formsProvidedCounts.append(Int32(ordered.count))
 			}
-			var read = [Int32]()
-			for form in property.formsReadByOnlyIfAvailableReceive {
-				read.append(properties.id(ofValue: form, hashed: &hashed))
-			}
-			formsRead.append(read)
-			var provided = [Int32]()
-			for form in CycleParameter.forms(providedBy: property).sorted() {
-				provided.append(properties.id(ofValue: form, hashed: &hashed))
-			}
-			formsProvided.append(provided)
+			formsReadCounts.append(2)
 			index += 1
 		}
 		GenerationWork.record(labelIDs.count, by: .makingModulePropertyFacts)
-		propertyFacts.append(labels: labelIDs, unwrapped: unwrapped, isOptional: isOptional, instances: instances, isBuilder: isBuilder, formsRead: formsRead, formsProvided: formsProvided)
+		propertyFacts.append(labels: labelIDs, unwrapped: unwrapped, isOptional: isOptional, instances: instances, isBuilder: isBuilder, formsRead: formsRead, formsReadCounts: formsReadCounts, formsProvided: formsProvided, formsProvidedCounts: formsProvidedCounts)
 		return propertyFacts
 	}
 

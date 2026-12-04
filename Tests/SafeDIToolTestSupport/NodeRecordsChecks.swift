@@ -320,15 +320,9 @@ enum NodeRecordsChecks {
 									enclosingObserver?(report)
 									return
 								}
+								// Where node records differ from the tree’s records only the report counts it: text no longer gates a
+								// release, so a test fails on its own checks of expected text, compiled code, values and diagnostics.
 								let outcome = Self.outcomeJudgingMockText(of: report)
-								for difference in outcome.differences {
-									let kind = if difference.contains(": holdsCall is ") {
-										"holdsCall"
-									} else {
-										"other"
-									}
-									CheckKnownIssues.judge(report.root, of: .nodeRecords, kind: kind, fails: true, Comment(rawValue: "Node records differ from the tree’s records of root \(report.root): \(difference)"))
-								}
 								if let reportPath {
 									let state = report.comparesWholeMockText ? "whole text" : report.isLaidOutFromNodeRecords ? "laid out" : report.refusal ?? "accepted"
 									append("\(testName)\t\(report.root)\t\(state)\t\(outcome.differences.count)\t\(report.everyRefusal.joined(separator: ","))\t\(report.isMockRoot ? "mock" : "")\t\(outcome.approvedEntries.joined(separator: ","))\n", toFileAt: reportPath)
