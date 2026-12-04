@@ -2229,20 +2229,20 @@ struct SafeDIToolPublicMockSelfRecursiveTests: ~Copyable {
 			            let featureBuilder = if let featureBuilder { featureBuilder } else { SendableInstantiator<Feature>(__safeDI_featureBuilder) }
 			            let token = if let safeDIBuilder = __safeDI_featureBuilder__featureBuilder_token_safeDIBuilder { safeDIBuilder() } else { Token() }
 			            let __safeDI_apiSendableBuilder_part = __safeDI_apiSendableBuilder_featureBuilder.part(SafeDIMockScope_Api.part_Values(token: token, featureBuilder: featureBuilder))
-			            let part: Part = __safeDI_part(featureBuilder: featureBuilder, __safeDI_apiSendableBuilder_part: __safeDI_apiSendableBuilder_part, safeDIOverrides: __safeDI_featureBuilder__featureBuilder_part_safeDIBuilder)
+			            func __safeDI_part() -> Part {
+			                let service: any Api = __safeDI_apiSendableBuilder_part.service(SafeDIMockScope_Api.Part_Scope.service_Values())
+			                return if let safeDIBuilder = __safeDI_featureBuilder__featureBuilder_part_safeDIBuilder { safeDIBuilder(service, featureBuilder) } else { Part(service: service, featureBuilder: featureBuilder) }
+			            }
+			            let part: Part = __safeDI_part()
 			            return Feature.__safeDI_init(token: token, part: part, safeDIBuilder: __safeDI_featureBuilder__safeDIBuilder)
-			        }
-			        @Sendable nonisolated func __safeDI_part(featureBuilder: SendableInstantiator<Feature>, __safeDI_apiSendableBuilder_part: SafeDIMockScope_Api.Part_Scope.__safeDI_Builder<any Api>, safeDIOverrides: ((any Api, SendableInstantiator<Feature>) -> Part)?) -> Part {
-			            let service: any Api = __safeDI_apiSendableBuilder_part.service(SafeDIMockScope_Api.Part_Scope.service_Values())
-			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(service, featureBuilder) } else { Part(service: service, featureBuilder: featureBuilder) }
 			        }
 			        let featureBuilder = if let featureBuilder { featureBuilder } else { SendableInstantiator<Feature>(__safeDI_featureBuilder) }
 			        let __safeDI_apiBuilder_part = __safeDI_apiBuilder.part(SafeDIMockScope_Api.part_Values(token: token, featureBuilder: featureBuilder))
-			        func __safeDI_part_(safeDIOverrides: ((any Api, SendableInstantiator<Feature>) -> Part)?) -> Part {
+			        func __safeDI_part() -> Part {
 			            let service: any Api = __safeDI_apiBuilder_part.service(SafeDIMockScope_Api.Part_Scope.service_Values())
-			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(service, featureBuilder) } else { Part(service: service, featureBuilder: featureBuilder) }
+			            return if let safeDIBuilder = safeDIOverrides.part { safeDIBuilder(service, featureBuilder) } else { Part(service: service, featureBuilder: featureBuilder) }
 			        }
-			        let part: Part = __safeDI_part_(safeDIOverrides: safeDIOverrides.part)
+			        let part: Part = __safeDI_part()
 			        return Feature(token: token, part: part)
 			    }
 			}

@@ -3523,15 +3523,15 @@ struct SafeDIToolPublicMockStaticCallTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let __safeDI_apiBuilder_middle = __safeDI_apiBuilder.middle(SafeDIMockScope_Api.middle_Values(session: session))
-		        func __safeDI_middle() -> Middle {
-		            _ = Detail.__safeDI_Detail_mock_761E40A8BF1136DD.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            func __safeDI_detailBuilder() -> Detail {
-		                Detail.__safeDI_mock(session: session, apiBuilder: __safeDI_apiBuilder_middle.detailBuilder(SafeDIMockScope_Api.Middle_Scope.detailBuilder_Values()))
-		            }
-		            let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
-		            return Middle.__safeDI_init(session: session, detailBuilder: detailBuilder, safeDIBuilder: safeDIOverrides.middle.safeDIBuilder)
+		        _ = Detail.__safeDI_Detail_mock_761E40A8BF1136DD.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		        func __safeDI_detailBuilder() -> Detail {
+		            Detail.__safeDI_mock(session: session, apiBuilder: __safeDI_apiBuilder_middle.detailBuilder(SafeDIMockScope_Api.Middle_Scope.detailBuilder_Values()))
 		        }
-		        let middle: Middle = __safeDI_middle()
+		        func __safeDI_middle(safeDIOverrides: __safeDI_App_Middle_MockConfiguration) -> Middle {
+		            let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+		            return Middle.__safeDI_init(session: session, detailBuilder: detailBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        let middle: Middle = __safeDI_middle(safeDIOverrides: safeDIOverrides.middle)
 		        return Root(session: session, middle: middle)
 		    }
 		}
