@@ -46,6 +46,7 @@ struct BitRows: Sendable {
 	private init(rowCount: Int, columnCount: Int, space: BitColumnSpace?, columnsOfRow: (_ row: Int, _ insert: (Int32) -> Void) -> Void) {
 		var accumulator = RowAccumulator(columnCount: columnCount)
 		self.init(columnCount: columnCount, space: space)
+		rowBounds.reserveCapacity(2 * rowCount)
 		for row in 0..<rowCount {
 			columnsOfRow(row) { id in
 				let column: Int32
