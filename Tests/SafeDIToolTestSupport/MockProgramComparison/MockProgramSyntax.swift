@@ -1004,6 +1004,32 @@ struct MockProgramSyntaxReader {
 			}
 			return try .conditional(expression(condition), then: onlyValue(of: conditional.body.statements, in: node), else: otherwise, line: line(of: node))
 		}
+		// `if let name = value, other == nil, … { … } else …`, as a place of another module's public mock built inline reads
+		// the builder `mock()` takes where its own override is not set: each condition in turn, the `else` where one fails.
+		if let conditional = node.as(IfExprSyntax.self), conditional.conditions.count > 1, let elseBody = conditional.elseBody {
+			let otherwise: [MockProgramStatement] = switch elseBody {
+			case let .codeBlock(block): try statements(block.statements)
+			case let .ifExpr(nested): try [.expression(expression(ExprSyntax(nested)))]
+			}
+			var body = try statements(conditional.body.statements)
+			for condition in conditional.conditions.reversed() {
+				if let binding = condition.condition.as(OptionalBindingConditionSyntax.self), binding.bindingSpecifier.tokenKind == .keyword(.let), binding.typeAnnotation == nil, let pattern = binding.pattern.as(IdentifierPatternSyntax.self) {
+					let value: MockProgramExpression = if let initializer = binding.initializer {
+						try expression(initializer.value)
+					} else {
+						.name(pattern.identifier.unescapedText, line: line(of: node))
+					}
+					body = [.expression(.ifLet(name: pattern.identifier.unescapedText, value: value, then: body, else: otherwise, line: line(of: node)))]
+				} else if case let .expression(comparison) = condition.condition, let sequence = comparison.as(SequenceExprSyntax.self), sequence.elements.count == 3, Array(sequence.elements)[1].as(BinaryOperatorExprSyntax.self)?.operator.text == "==", Array(sequence.elements)[2].is(NilLiteralExprSyntax.self) {
+					// `value == nil`: the `else` where the value is set.
+					body = try [.expression(.ifLet(name: "__compared\(identifier())", value: expression(Array(sequence.elements)[0]), then: otherwise, else: body, line: line(of: node)))]
+				} else {
+					throw fault(node, "an `if` condition other than `let name = value` or `value == nil` among several")
+				}
+			}
+			guard case let .expression(value) = body.first, body.count == 1 else { throw fault(node, "an `if` with no condition") }
+			return value
+		}
 		if let conditional = node.as(IfExprSyntax.self) {
 			guard conditional.conditions.count == 1, let binding = conditional.conditions.first?.condition.as(OptionalBindingConditionSyntax.self),
 			      binding.bindingSpecifier.tokenKind == .keyword(.let), binding.typeAnnotation == nil,

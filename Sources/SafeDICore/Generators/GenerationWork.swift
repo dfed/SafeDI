@@ -253,6 +253,10 @@ public struct GenerationWork: Sendable {
 		/// (`NodeRecords.publicMockActorExtractionLocals(startedBy:in:)`): each node beneath the starting node the walk
 		/// visits, once per extraction it is asked for.
 		case findingPublicMockActorExtractionLocals
+		/// Finding the places of other modules' public mocks an internal mock's world builds inline that read a builder
+		/// `mock()` takes (`NodeRecords.mockInlinePlaceBuilders(in:buildersByFamily:foreignPublicMocks:)`): each declaration
+		/// the walk visits, once per world whose `mock()` takes a builder.
+		case findingMockInlinePlaceBuilders
 		/// Promoting a mock root's received dependencies and checking its promoted scope
 		/// (`DependencyTreeGenerator.promoteMockRootScope`): each scope each walk of the mock root's tree visits there (the
 		/// order of the promoted children, the forwarded-property check, the hand-written mocks' parameters and

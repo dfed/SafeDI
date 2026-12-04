@@ -93,7 +93,7 @@ extension NodeRecords {
 		// A wrapper the actor builds calls its function in a closure, which would capture the configuration the actor's
 		// function is handed, so its override is read into a local before it (`isWrapperSentToActor(_:in:)`).
 		// The root's own default-valued parameters are parameters of `mock()`, which the root's lowering judges
-		// (`ScopeGenerator.nodeRecordsMockStatements(of:worldRoot:worldBuiltWhole:mockRootHoles:bindsOnlyNodesBesideNames:sitesOfBindingsBeforeNodes:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:publicMockCallParts:declaresEnteredPlacesInModule:)`).
+		// (`ScopeGenerator.nodeRecordsMockStatements(of:worldRoot:worldBuiltWhole:mockRootHoles:walkBuildsInlinePlaces:inlinePlaceBuildersByFamily:foreignPublicMocks:bindsOnlyNodesBesideNames:sitesOfBindingsBeforeNodes:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:publicMockCallParts:declaresEnteredPlacesInModule:)`).
 		// A `@Sendable` `@autoclosure` argument is the records' where the node starts an extraction of its own
 		// (`startsSendableAutoclosureExtraction(_:in:)`).
 		if declaration != world.rootDeclaration, let construction = mockConstructionFunction(of: declaration, in: world) {
@@ -148,6 +148,20 @@ extension NodeRecords {
 			typesDeclaredEscaping: typesDeclaredEscaping,
 			children: children,
 		)
-		return isMockErased(declaration, in: world) ? mockErasedDecoration(of: record) : record
+		var decorated = isMockErased(declaration, in: world) ? mockErasedDecoration(of: record) : record
+		// A place of another module's public mock built inline reads the builder `mock()` takes for its hole type and
+		// family first, where its own override is not set, as a call of the public mock hands the place the builder
+		// (`ScopeGenerator.FillPlaceBindings.HoleBuilder.inlinePlaceValue(construction:overrideExpression:wrappingBuilderIn:)`).
+		if let builder = world.rootLevelNames.inlinePlaceBuilders[declaration] {
+			let override = decorated.alternatives.first { $0.bindingName == ReservedName.configurationBuilderPropertyName }?.closure
+			decorated.alternatives.insert(ConstructionAlternative(
+				closure: .spliced([.text(builder.name)]),
+				bindingName: builder.isOptional ? builder.name : nil,
+				requiresAbsent: override.map { [$0] } ?? [],
+				use: .calledWithNoArguments,
+				resultWrapper: nil,
+			), at: 0)
+		}
+		return decorated
 	}
 }

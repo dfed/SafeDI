@@ -202,7 +202,7 @@ extension ScopeGenerator {
 		// What the laid-out statements' functions enter places with, where the module declares the places' types once.
 		var moduleEnteredPlacesUse: MockEnteredPlacesUse?
 		// Where a test observes node records, an internal mock that binds nothing but its nodes has the statements that build
-		// them laid out from the records of its world (`nodeRecordsMockStatements(of:worldRoot:worldBuiltWhole:mockRootHoles:bindsOnlyNodesBesideNames:sitesOfBindingsBeforeNodes:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:publicMockCallParts:declaresEnteredPlacesInModule:)`).
+		// them laid out from the records of its world (`nodeRecordsMockStatements(of:worldRoot:worldBuiltWhole:mockRootHoles:walkBuildsInlinePlaces:inlinePlaceBuildersByFamily:foreignPublicMocks:bindsOnlyNodesBesideNames:sitesOfBindingsBeforeNodes:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:publicMockCallParts:declaresEnteredPlacesInModule:)`).
 		if let worldRoot {
 			// `mock()`'s parameters and the overrides it binds before the nodes are the declarations the nodes' reads resolve
 			// to, as a seam's parameters are for its root's body, each by its label: one named apart, or an uncovered
@@ -211,12 +211,6 @@ extension ScopeGenerator {
 			// The mocked type's own places of a seam's own mock, each bound from its builder before the nodes.
 			let rootPlaces = mockedTypeUncoveredProperties.filter { property in signature.passedUpBuilders.contains { $0.places.contains { $0.property == property } } }
 			let bindingsBeforeNodes = builderBindingCount + rootPlaces.count + (instantiable.generateMock == .public ? 0 : overridesBoundBeforeNodes.count)
-			// Whether `mock()` binds nothing before its nodes but what node records bind there too, by the one rule a root left
-			// unbuilt reads from its world's signature (`MockLowering.bindsOnlyNodesBesideNames(of:signature:callsBindNothing:)`):
-			// a place of another module's public mock the tree builds inline reads a builder `mock()` takes, which no record
-			// reads. A builder of a call's places bound apart is among the bindings kept before the nodes.
-			let callsBindNothing = walk.filledCallBuilders.holeBuildersByInlinePlace.isEmpty
-			let bindsOnlyNodesBesideNames = MockLowering.bindsOnlyNodesBesideNames(of: instantiable, signature: signature, callsBindNothing: callsBindNothing)
 			var outerDeclarations = signature.parameters.map { Property(label: $0.name, typeDescription: $0.property.typeDescription) }
 			for builder in signature.passedUpBuilders {
 				for property in builder.properties.prefix(1) {
@@ -343,8 +337,15 @@ extension ScopeGenerator {
 				worldRoot: worldRoot.scope,
 				worldBuiltWhole: worldRoot.worldBuiltWhole,
 				mockRootHoles: mockRootHoles,
-				bindsOnlyNodesBesideNames: bindsOnlyNodesBesideNames,
-				sitesOfBindingsBeforeNodes: { MockLowering.sitesOfBindingsBeforeNodes(of: instantiable, signature: signature, callsBindNothing: callsBindNothing) },
+				walkBuildsInlinePlaces: !walk.filledCallBuilders.holeBuildersByInlinePlace.isEmpty,
+				// An internal mock's places read the builders of its signature; a public mock's, the optional builders its calls read.
+				inlinePlaceBuildersByFamily: publicMockRoot == nil ? Dictionary(
+					signature.seamMockBuilders.map { (MockFilledCallBuilder.Family(holeType: $0.family.holeType, isSendable: $0.family.isSendable), MockFilledCallBuilder(name: $0.internalName, isOptional: $0.isOptional)) },
+					uniquingKeysWith: { first, _ in first },
+				) : rootNames.filledCallBuilders,
+				foreignPublicMocks: context.foreignPublicMocks,
+				bindsOnlyNodesBesideNames: { MockLowering.bindsOnlyNodesBesideNames(of: instantiable, signature: signature, callsBindNothing: $0) },
+				sitesOfBindingsBeforeNodes: { MockLowering.sitesOfBindingsBeforeNodes(of: instantiable, signature: signature, callsBindNothing: $0) },
 				rootBindings: rootBindings(of:),
 				sendableConfigurationTypeNames: context.sendableConfigurationTypeNames,
 				rootNames: rootNames,

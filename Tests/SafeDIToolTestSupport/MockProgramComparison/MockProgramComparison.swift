@@ -420,6 +420,9 @@ public enum MockProgramComparison {
 		}
 
 		mutating func pair(_ firstInstance: Int, _ secondInstance: Int, at place: String) throws {
+			// Two runs that read one value again, as an `if` of several conditions reads its `else` once per condition
+			// (`MockProgramSyntax`), pair its instances again alike.
+			guard firstToSecond[firstInstance] != secondInstance || secondToFirst[secondInstance] != firstInstance else { return }
 			guard firstToSecond[firstInstance] == nil, secondToFirst[secondInstance] == nil else { throw Difference(reason: place + " pairs an instance twice") }
 			let firstFunction = first.functionOfInstance[firstInstance]
 			let secondFunction = second.functionOfInstance[secondInstance]

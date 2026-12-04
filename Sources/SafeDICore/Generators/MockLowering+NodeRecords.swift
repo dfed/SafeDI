@@ -35,10 +35,16 @@ extension ScopeGenerator {
 	/// it declares the label, as the walk passes them. What `rootBindings` gives is returned with the statements: the
 	/// mocked type's construction reads its names.
 	///
+	/// A place of another module's public mock the walk builds inline that reads a builder `mock()` takes
+	/// (`walkBuildsInlinePlaces`) reads, in the records, the builder of `inlinePlaceBuildersByFamily` its world finds for it
+	/// (`NodeRecords.mockInlinePlaceBuilders(in:buildersByFamily:foreignPublicMocks:)`); where the world finds none it can
+	/// read so, `mock()` binds what no record reads, which `bindsOnlyNodesBesideNames` and `sitesOfBindingsBeforeNodes` are
+	/// asked with (`MockLowering.bindsOnlyNodesBesideNames(of:signature:callsBindNothing:)`).
+	///
 	/// The function awaits nothing and is kept out of the frame of the mock's walk, which every root's lowering holds.
 	/// Anything the records throw refuses the world (`NodeRecords.refusingWhatRecordsThrow(_:)`), whose walk reports it.
 	@inline(never)
-	static func nodeRecordsMockStatements(of instantiable: Instantiable, worldRoot: ConstructionScope, worldBuiltWhole: TypeFactsGraph?, mockRootHoles: SeamHoles?, bindsOnlyNodesBesideNames: Bool, sitesOfBindingsBeforeNodes: () -> [NodeRecordRefusalSite], rootBindings: (MockLowering.RootLevelNames) -> MockLowering.RootBindings, sendableConfigurationTypeNames: Set<String>, rootNames: MockRootNames, outerDeclarations: (beforeReceivesBoundAgain: [Property], afterReceivesBoundAgain: [Property]), levelNamesTaken: MockLowering.RootLevelNamesTaken, renamesAbove: [String: [TypeDescription: String]], handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]], publicMockCallParts: MockWorldsCallParts, declaresEnteredPlacesInModule: Bool) -> (statements: String, surface: MockLowering.RootSurface, bindings: MockLowering.RootBindings, calledHomeRows: [Int32], homeClaims: MockHomeClaims?, callsOwnHome: Bool, moduleEnteredPlacesUse: MockEnteredPlacesUse?)? {
+	static func nodeRecordsMockStatements(of instantiable: Instantiable, worldRoot: ConstructionScope, worldBuiltWhole: TypeFactsGraph?, mockRootHoles: SeamHoles?, walkBuildsInlinePlaces: Bool, inlinePlaceBuildersByFamily: [MockFilledCallBuilder.Family: MockFilledCallBuilder], foreignPublicMocks: [TypeDescription: SeamResolution.ForeignPublicMock], bindsOnlyNodesBesideNames: (_ callsBindNothing: Bool) -> Bool, sitesOfBindingsBeforeNodes: @escaping (_ callsBindNothing: Bool) -> [NodeRecordRefusalSite], rootBindings: (MockLowering.RootLevelNames) -> MockLowering.RootBindings, sendableConfigurationTypeNames: Set<String>, rootNames: MockRootNames, outerDeclarations: (beforeReceivesBoundAgain: [Property], afterReceivesBoundAgain: [Property]), levelNamesTaken: MockLowering.RootLevelNamesTaken, renamesAbove: [String: [TypeDescription: String]], handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]], publicMockCallParts: MockWorldsCallParts, declaresEnteredPlacesInModule: Bool) -> (statements: String, surface: MockLowering.RootSurface, bindings: MockLowering.RootBindings, calledHomeRows: [Int32], homeClaims: MockHomeClaims?, callsOwnHome: Bool, moduleEnteredPlacesUse: MockEnteredPlacesUse?)? {
 		// The world the pre-pass named the root from, where it built it whole, holds what one built now would: a world's
 		// build reads no names.
 		var world: TypeFactsGraph
@@ -55,7 +61,14 @@ extension ScopeGenerator {
 		let levelNames = NodeRecords.mockRootLevelNames(in: world, besideNamesTaken: levelNamesTaken, renamesAbove: renamesAbove)
 		world.mockRootNames.namesApart = levelNames.namesApart
 		LevelFunctionRecordsObservation.observe(root: instantiable.concreteInstantiable.asSource, world: world, mockRootHoles: mockRootHoles)
-		return nodeRecordsMockStatements(of: instantiable, world: world, levelNames: levelNames, bindsOnlyNodesBesideNames: bindsOnlyNodesBesideNames, sitesOfBindingsBeforeNodes: sitesOfBindingsBeforeNodes, rootBindings: rootBindings, sendableConfigurationTypeNames: sendableConfigurationTypeNames, outerDeclarations: outerDeclarations, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters, reportsRefusal: true, cleanWorld: nil, declaresEnteredPlacesInModule: declaresEnteredPlacesInModule, mockRootHoles: mockRootHoles)
+		let inlinePlaceBuilders: [DeclarationID: MockFilledCallBuilder]? = if walkBuildsInlinePlaces {
+			try? NodeRecords.mockInlinePlaceBuilders(in: world, buildersByFamily: inlinePlaceBuildersByFamily, foreignPublicMocks: foreignPublicMocks)
+		} else {
+			[:]
+		}
+		world.mockRootNames.inlinePlaceBuilders = inlinePlaceBuilders ?? [:]
+		let callsBindNothing = inlinePlaceBuilders != nil
+		return nodeRecordsMockStatements(of: instantiable, world: world, levelNames: levelNames, bindsOnlyNodesBesideNames: bindsOnlyNodesBesideNames(callsBindNothing), sitesOfBindingsBeforeNodes: { sitesOfBindingsBeforeNodes(callsBindNothing) }, rootBindings: rootBindings, sendableConfigurationTypeNames: sendableConfigurationTypeNames, outerDeclarations: outerDeclarations, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters, reportsRefusal: true, cleanWorld: nil, declaresEnteredPlacesInModule: declaresEnteredPlacesInModule, mockRootHoles: mockRootHoles)
 	}
 
 	/// The same, laid out from `world`, the mock root's world, whose `mockRootNames` are complete, and `levelNames`, the

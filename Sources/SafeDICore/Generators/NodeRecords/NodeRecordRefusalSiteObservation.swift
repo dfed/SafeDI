@@ -35,7 +35,8 @@ public enum NodeRecordRefusalSite: String, Sendable, CaseIterable {
 	/// A root whose `mock()` takes a dependency it cannot build as a `@Sendable` autoclosure, read into a local before its
 	/// nodes.
 	case uncoveredSendableAutoclosureParameter = "B2"
-	/// A root whose walk builds a place of another module's public mock inline from a builder `mock()` takes.
+	/// A root whose walk builds a place of another module's public mock inline from a builder `mock()` takes, which its
+	/// world's records cannot read as the walk does (`NodeRecords.mockInlinePlaceBuilders(in:buildersByFamily:foreignPublicMocks:)`).
 	case callBindsBuilderBeforeNodes = "B3"
 	/// A root whose `mock()` binds an adapter of a builder a call passes up.
 	case passedUpBuilderAdapter = "B4"

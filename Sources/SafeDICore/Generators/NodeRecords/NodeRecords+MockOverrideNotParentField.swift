@@ -127,6 +127,11 @@ struct MockRootNames: Sendable {
 		filledCallBuilders[family]
 	}
 
+	/// The builder each place of another module's public mock built inline reads, by the place's declaration in the root's
+	/// world built whole (`NodeRecords.mockInlinePlaceBuilders(in:buildersByFamily:foreignPublicMocks:)`): its record tries
+	/// the builder before its override and its construction, as a call of that public mock hands the place the builder.
+	var inlinePlaceBuilders = [DeclarationID: MockFilledCallBuilder]()
+
 	/// The name the mock root binds `property` under where it names it apart from a sibling of its label, and `nil`
 	/// where the root binds the property under its label or does not bind it.
 	func nameApart(of property: Property) -> String? {

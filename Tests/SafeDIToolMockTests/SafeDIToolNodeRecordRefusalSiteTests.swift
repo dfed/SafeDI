@@ -243,9 +243,9 @@ struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_namesInlinePlaceBuilderSite_whenRootBuildsAnotherModulesPublicMockInline() async throws {
+	mutating func mock_namesNoSite_whenRootBuildsAnotherModulesPublicMockInline() async throws {
 		// `Root`'s mock calls `F`'s public mock and builds `G`'s inline, whose place `api` reads the builder `mock()` takes for
-		// its hole type, which no record reads.
+		// its hole type, which its record reads too.
 		let (_, sites) = try await NodeRecordRefusalSiteChecks.layingOutMockRoots(recordsFilledCalls: true, filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolMultiModuleTest(
 				modules: Self.feedAndApp(
@@ -287,6 +287,156 @@ struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 
 					    @Instantiated let f: F
 					    @Instantiated let g: G
+					}
+					""",
+				),
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+
+		#expect(sites == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_findsInlinePlaceBuildersInWorkLinearInWorld_whenRootBuildsMoreTypes() async throws {
+		// `Root` builds `G`'s public mock inline beside `count` types of its own, so its world grows by one declaration per type.
+		var visits = [Int]()
+		for count in [1, 2, 3] {
+			let types = (0..<count).map { index in
+				"""
+				@Instantiable
+				public struct Leaf\(index): Instantiable {
+				    public init() {}
+				}
+				"""
+			}.joined(separator: "\n\n")
+			let parameters = (0..<count).map { "leaf\($0): Leaf\($0)" }.joined(separator: ", ")
+			let assignments = (0..<count).map { "        self.leaf\($0) = leaf\($0)" }.joined(separator: "\n")
+			let properties = (0..<count).map { "    @Instantiated let leaf\($0): Leaf\($0)" }.joined(separator: "\n")
+			let modules = Self.feedAndApp(
+				feed: """
+				import SafeDI
+
+				public protocol Api {}
+
+				@Instantiable(generateMock: .public)
+				public struct F: Instantiable {
+				    init(api: any Api) {
+				        self.api = api
+				    }
+
+				    @Instantiated public let api: any Api
+				}
+
+				@Instantiable(generateMock: .public)
+				public struct G: Instantiable {
+				    public init(api: any Api) {
+				        self.api = api
+				    }
+
+				    @Instantiated public let api: any Api
+				}
+				""",
+				app: """
+				@Instantiable(fulfillingAdditionalTypes: [Api.self])
+				public struct Live: Api, Instantiable {
+				    public init() {}
+				}
+
+				\(types)
+
+				@Instantiable(generateMock: true)
+				public struct Root: Instantiable {
+				    public init(f: F, g: G, \(parameters)) {
+				        self.f = f
+				        self.g = g
+				\(assignments)
+				    }
+
+				    @Instantiated let f: F
+				    @Instantiated let g: G
+				\(properties)
+				}
+				""",
+			)
+			// The test counts generation's work: the same shape compiles in `mock_namesNoSite_whenRootBuildsAnotherModulesPublicMockInline`.
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			let (_, sites) = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await NodeRecordRefusalSiteChecks.layingOutMockRoots(recordsFilledCalls: true, filesToDelete: &filesToDelete) { filesToDelete in
+					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+				}
+			}
+			continuation.finish()
+			var visitCount = 0
+			for await work in stream where work.step == .findingMockInlinePlaceBuilders {
+				visitCount += work.elementCount
+			}
+			visits.append(visitCount)
+			#expect(sites == [])
+		}
+		#expect(visits[0] > 0, "\(visits)")
+		#expect(visits[2] - visits[1] == visits[1] - visits[0], "\(visits)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_namesInlinePlaceBuilderSite_whenTypeAboveInlinePlaceIsBuiltInsideAndOutsideAnotherModulesPublicMock() async throws {
+		// `H` is built inside `G`'s public mock built inline, where its place `api` reads the builder `mock()` takes, and by
+		// `Root` itself, where it does not: the walk judges the place per path, which no one record of it can.
+		let (_, sites) = try await NodeRecordRefusalSiteChecks.layingOutMockRoots(recordsFilledCalls: true, filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolMultiModuleTest(
+				modules: Self.feedAndApp(
+					feed: """
+					import SafeDI
+
+					public protocol Api {}
+
+					@Instantiable(generateMock: .public)
+					public struct F: Instantiable {
+					    init(api: any Api) {
+					        self.api = api
+					    }
+
+					    @Instantiated public let api: any Api
+					}
+
+					@Instantiable(generateMock: .public)
+					public struct G: Instantiable {
+					    public init(h: H) {
+					        self.h = h
+					    }
+
+					    @Instantiated public let h: H
+					}
+
+					@Instantiable
+					public struct H: Instantiable {
+					    public init(api: any Api) {
+					        self.api = api
+					    }
+
+					    @Instantiated public let api: any Api
+					}
+					""",
+					app: """
+					@Instantiable(fulfillingAdditionalTypes: [Api.self])
+					public struct Live: Api, Instantiable {
+					    public init() {}
+					}
+
+					@Instantiable(generateMock: true)
+					public struct Root: Instantiable {
+					    public init(f: F, g: G, h: H) {
+					        self.f = f
+					        self.g = g
+					        self.h = h
+					    }
+
+					    @Instantiated let f: F
+					    @Instantiated let g: G
+					    @Instantiated let h: H
 					}
 					""",
 				),
