@@ -737,7 +737,8 @@ extension DependencyTreeGenerator {
 	///     (`SeamTreeReads.builderFunctionNames(includingHoleSites:)`), which a builder's internal name is named apart from.
 	///   - callsSeam: Whether the seam's tree calls a seam, whose calls the facts walk for the places they pass up.
 	/// - Throws: `PlacesNotReadFromFacts`, with the reason the tree's walk is needed: the facts hold no contents for a site,
-	///   no declaration of its owner, or no route to a call.
+	///   no declaration of its owner, or no route to a call; or the fold of a fill around a site closes a cycle, or the
+	///   fill's hole is not found.
 	static func ownHolesFromFacts(
 		of seam: Instantiable,
 		assembledPlaces: SeamAssembledPlaces,
@@ -769,7 +770,8 @@ extension DependencyTreeGenerator {
 				var work = 0
 				let fold = hidingsByCall[callInsideFills] ?? factsView.world.fillReentryHidings(ofFillsOf: fillAround.call, enclosingKeys: fillAround.enclosingKeys, work: &work)
 				hidingsByCall[callInsideFills] = fold
-				// The seam's tree closes no cycle, so no fill's tree closes one, and each fill fills a hole of its call's.
+				// A site inside a fill is beneath a seam call, and `treeReadFromFacts(of:declaredTypeNames:)` declines a tree that
+				// holds a seam call and closes a cycle, so no fill's tree closes one; and each fill fills a hole of its call's.
 				guard case let .hidings(hidings) = fold, let fillHole = fillAround.hole else { throw PlacesNotReadFromFacts(reason: .ownSitesNotReadFromFacts) }
 				fillContexts.append(FillContext(hidden: hidings[ScopeGenerator.fillKey(of: fillHole)] ?? FillReentryHidings(), fillHole: fillHole, declaredLabels: fillAround.declaredLabels))
 			}
