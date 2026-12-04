@@ -240,6 +240,136 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutAFillTakingASendableMemo_whenItsTreeReadsTheMemoInsideASendableFunction() async throws {
+		// As in the test above, `Root`'s fill takes the `SendableLazilyInstantiated` the place carries; `ServiceImpl` builds
+		// `TokenLeaf`, which reads its instance, inside a `SendableInstantiator`'s `@Sendable` function.
+		let (output, reports) = try await Self.layingOutRoots(Self.sendableTokenModulesReadInsideASendableFunction, filesToDelete: &filesToDelete)
+		#expect(output.modules["Other"]?.generatedFiles == ["Other.swift": generatedFileHeader + """
+		#if canImport(Core)
+		import Core
+		#endif
+		#if canImport(Feature)
+		import Feature
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_serviceImpl_ServiceBuilder_Inner_serviceBuilder(token: SendableLazilyInstantiated<Token>) -> ErasedInstantiator<(), any Service>.Builder {
+		            func __safeDI_serviceBuilder() -> ServiceImpl {
+		                @Sendable nonisolated func __safeDI_leafBuilder() -> TokenLeaf {
+		                    TokenLeaf(token: token.instance)
+		                }
+		                let leafBuilder = SendableInstantiator<TokenLeaf>(__safeDI_leafBuilder)
+		                return ServiceImpl(leafBuilder: leafBuilder)
+		            }
+		            return { _ in __safeDI_serviceBuilder() }
+		        }
+		        func __safeDI_serviceImpl_ServiceBuilder_Outer() -> Outer.__safeDI_ServiceImpl_ServiceCarrier<any Service> {
+		            .init(inner: __safeDI_serviceImpl_ServiceBuilder_Inner())
+		        }
+		        func __safeDI_serviceImpl_ServiceBuilder_Inner() -> Inner.__safeDI_ServiceImpl_ServiceCarrier<any Service> {
+		            .init(serviceBuilder: { values_token, values_reader in __safeDI_serviceImpl_ServiceBuilder_Inner_serviceBuilder(token: values_token) })
+		        }
+		        let token = Token()
+		        func __safeDI_outer() -> Outer {
+		            _ = Outer.__safeDI_Outer_006526674BF107E7.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Outer(__safeDI_token: token, __safeDI_serviceImpl_ServiceBuilder: __safeDI_serviceImpl_ServiceBuilder_Outer())
+		        }
+		        let outer: Outer = __safeDI_outer()
+		        self.init(token: token, outer: outer)
+		    }
+		}
+		"""])
+		Self.expectLaidOut(reports, root: "Root")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutAFillTakingASendableMemo_whenItsTreeReadsThatWrapperBesideTheValue() async throws {
+		// `ThingImpl` reads `chainToken` and builds `WrapperReader`, which reads `TopRoot`'s `SendableLazilyInstantiated`;
+		// `SeamB` defers `chainToken` `@Sendable`, so the fill takes that memo, which its tree reads as the wrapper too
+		// (`SafeDIToolSeamPassedUpDeferredFieldTests`' cell of these modules holds the output).
+		let (_, reports) = try await Self.layingOutRoots(
+			SafeDIToolSeamPassedUpDeferredFieldTests.chainTokenModules(thingImpl: SafeDIToolSeamPassedUpDeferredFieldTests.thingImplReadingValueAndSendableWrapper, topChainToken: "@Instantiated let chainToken: SendableLazilyInstantiated<ChainToken>", outerHoldsOnlySeamB: true),
+			filesToDelete: &filesToDelete,
+		)
+		Self.expectLaidOut(reports, root: "TopRoot")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_keepsTheTree_whenAFillHandedASendableMemoReadsOnlyThatWrapper() async throws {
+		// `ThingImpl` builds `WrapperReader`, which receives `TopRoot`'s `SendableLazilyInstantiated`, and reads no value of
+		// `chainToken`: `SeamB` defers `chainToken` `@Sendable`, and the tree's fill takes no memo and reads `TopRoot`'s
+		// declaration, where the records would hand it the memo.
+		let (_, reports) = try await Self.layingOutRoots(
+			SafeDIToolSeamPassedUpDeferredFieldTests.chainTokenModules(thingImpl: SafeDIToolSeamPassedUpDeferredFieldTests.thingImplReadingOnlySendableWrapper, topChainToken: SafeDIToolSeamPassedUpDeferredFieldTests.rootSendableChainToken, outerHoldsOnlySeamB: true),
+			filesToDelete: &filesToDelete,
+		)
+		Self.expectKeepsTheTree(reports, root: "TopRoot")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutAPlaceASendableBuilderBuilds_whenAnotherPlaceOfItsCallIsHandedAMemo() async throws {
+		// `Inner` defers `token` for `serviceBuilder`'s fill and builds `gadgetBuilder`, another place, in a
+		// `SendableErasedInstantiator`: the seam's `@Sendable` builder builds that place, whose fill takes no memo.
+		let (output, reports) = try await Self.layingOutRoots(Self.tokenModulesWithSendableGadgetPlace, filesToDelete: &filesToDelete)
+		#expect(output.modules["Other"]?.generatedFiles == ["Other.swift": generatedFileHeader + """
+		#if canImport(Core)
+		import Core
+		#endif
+		#if canImport(Feature)
+		import Feature
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        @Sendable nonisolated func __safeDI_gadgetImpl_GadgetSendableBuilder_Inner_gadgetBuilder() -> SendableErasedInstantiator<(), any Gadget>.Builder {
+		            @Sendable nonisolated func __safeDI_gadgetBuilder() -> GadgetImpl {
+		                GadgetImpl()
+		            }
+		            return { _ in __safeDI_gadgetBuilder() }
+		        }
+		        func __safeDI_serviceImpl_ServiceBuilder_Inner_serviceBuilder(token: LazilyInstantiated<Token>) -> ErasedInstantiator<(), any Service>.Builder {
+		            func __safeDI_serviceBuilder() -> ServiceImpl {
+		                ServiceImpl(token: token.instance)
+		            }
+		            return { _ in __safeDI_serviceBuilder() }
+		        }
+		        @Sendable nonisolated func __safeDI_gadgetImpl_GadgetSendableBuilder_Outer() -> Outer.__safeDI_GadgetImpl_GadgetSendableCarrier<any Gadget> {
+		            .init(inner_Sendable: __safeDI_gadgetImpl_GadgetSendableBuilder_Inner())
+		        }
+		        @Sendable nonisolated func __safeDI_gadgetImpl_GadgetSendableBuilder_Inner() -> Inner.__safeDI_GadgetImpl_GadgetSendableCarrier<any Gadget> {
+		            .init(gadgetBuilder: { __safeDI_gadgetImpl_GadgetSendableBuilder_Inner_gadgetBuilder() })
+		        }
+		        func __safeDI_serviceImpl_ServiceBuilder_Outer() -> Outer.__safeDI_ServiceImpl_ServiceCarrier<any Service> {
+		            .init(inner: __safeDI_serviceImpl_ServiceBuilder_Inner())
+		        }
+		        func __safeDI_serviceImpl_ServiceBuilder_Inner() -> Inner.__safeDI_ServiceImpl_ServiceCarrier<any Service> {
+		            .init(serviceBuilder: { values_token, values_reader in __safeDI_serviceImpl_ServiceBuilder_Inner_serviceBuilder(token: values_token) })
+		        }
+		        let token = Token()
+		        func __safeDI_outer() -> Outer {
+		            _ = Outer.__safeDI_Outer_0F9F72A1FD315B76.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Outer(__safeDI_token: token, __safeDI_gadgetImpl_GadgetSendableBuilder: __safeDI_gadgetImpl_GadgetSendableBuilder_Outer(), __safeDI_serviceImpl_ServiceBuilder: __safeDI_serviceImpl_ServiceBuilder_Outer())
+		        }
+		        let outer: Outer = __safeDI_outer()
+		        self.init(token: token, outer: outer)
+		    }
+		}
+		"""])
+		Self.expectLaidOut(reports, root: "Root")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_keepsTheTree_whenAFillHandedAMemoReadsTheCallersSendableWrapper() async throws {
 		// `ThingImpl` receives `chainToken` as a `SendableLazilyInstantiated`, which the fill reads from `TopRoot`'s scope
 		// beside the plain memo `Seam` hands it.
@@ -374,6 +504,47 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 				.replacingOccurrences(of: "public final class Reader: Instantiable {", with: "public final class Reader: Instantiable, Sendable {")
 				.replacingOccurrences(of: "public init(reader: Reader, serviceBuilder:", with: "public init(reader: SendableInstantiator<Reader>, serviceBuilder:")
 				.replacingOccurrences(of: "@Instantiated let reader: Reader", with: "@Instantiated let reader: SendableInstantiator<Reader>")], dependencies: feature.dependencies)
+		return modules
+	}
+
+	/// `sendableTokenModules`, with `ServiceImpl` building `TokenLeaf`, which receives `token`, in a `SendableInstantiator`,
+	/// so that the fill reads the memo it takes inside a `@Sendable` function.
+	private static var sendableTokenModulesReadInsideASendableFunction: [ModuleFixture] {
+		var modules = sendableTokenModules
+		let other = modules[2]
+		modules[2] = ModuleFixture(name: other.name, packageName: other.packageName, swiftFileContent: [other.swiftFileContent[0]
+				.replacingOccurrences(of: """
+				public final class ServiceImpl: Instantiable, Service {
+					public init(token: Token) { self.token = token }
+					@Received let token: Token
+				}
+				""", with: """
+				public final class ServiceImpl: Instantiable, Service {
+					public init(leafBuilder: SendableInstantiator<TokenLeaf>) { self.leafBuilder = leafBuilder }
+					@Instantiated let leafBuilder: SendableInstantiator<TokenLeaf>
+				}
+
+				@Instantiable
+				public final class TokenLeaf: Instantiable, Sendable {
+					public init(token: Token) { self.token = token }
+					@Received let token: Token
+				}
+				""")], dependencies: other.dependencies)
+		return modules
+	}
+
+	/// `SafeDIToolSeamPassedUpDeferredFieldTests.tokenModules(isRequired: true)`, with `Inner` also building `gadgetBuilder`,
+	/// a place of `Gadget` that `Other`'s `GadgetImpl` fills, in a `SendableErasedInstantiator`.
+	private static var tokenModulesWithSendableGadgetPlace: [ModuleFixture] {
+		var modules = SafeDIToolSeamPassedUpDeferredFieldTests.tokenModules(isRequired: true)
+		let core = modules[0]
+		modules[0] = ModuleFixture(name: core.name, packageName: core.packageName, swiftFileContent: [core.swiftFileContent[0] + "\n\npublic protocol Gadget: Sendable {}"], dependencies: core.dependencies)
+		let feature = modules[1]
+		modules[1] = ModuleFixture(name: feature.name, packageName: feature.packageName, swiftFileContent: [feature.swiftFileContent[0]
+				.replacingOccurrences(of: "public init(reader: Reader, serviceBuilder: ErasedInstantiator<(), any Service>) {", with: "public init(reader: Reader, serviceBuilder: ErasedInstantiator<(), any Service>, gadgetBuilder: SendableErasedInstantiator<(), any Gadget>) {\n\t\tself.gadgetBuilder = gadgetBuilder")
+				.replacingOccurrences(of: "@Instantiated(fulfilledByType: \"ServiceImpl\") let serviceBuilder: ErasedInstantiator<(), any Service>", with: "@Instantiated(fulfilledByType: \"ServiceImpl\") let serviceBuilder: ErasedInstantiator<(), any Service>\n\t@Instantiated(fulfilledByType: \"GadgetImpl\") let gadgetBuilder: SendableErasedInstantiator<(), any Gadget>")], dependencies: feature.dependencies)
+		let other = modules[2]
+		modules[2] = ModuleFixture(name: other.name, packageName: other.packageName, swiftFileContent: [other.swiftFileContent[0] + "\n\n@Instantiable\npublic final class GadgetImpl: Instantiable, Gadget {\n\tpublic init() {}\n}"], dependencies: other.dependencies)
 		return modules
 	}
 

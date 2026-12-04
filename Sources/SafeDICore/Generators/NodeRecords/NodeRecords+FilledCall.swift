@@ -23,8 +23,19 @@
 /// what the call passes each builder it fills, what the root dispatcher hands of the caller's scope, and the call's names.
 /// Each fill is laid out once per case, whatever the paths that reach it. The engine spells the call in place from these.
 struct FilledCallRecords: Sendable {
-	/// One fill of the call: its facts, its function's record, and the names the call gives it.
-	struct Fill: Sendable {
+	/// One fill of the call: its facts, its function's record, and the names the call gives it. A class, so that a copy of
+	/// a fill, which laying out a call's record makes of each of its fills, retains one reference rather than each of its
+	/// facts' many fields.
+	final class Fill: Sendable {
+		init(facts: FillFacts, signature: FillSignature, functionName: String, scopeParameterName: String, callerDeclarations: [Property], variant: VariantID?) {
+			self.facts = facts
+			self.signature = signature
+			self.functionName = functionName
+			self.scopeParameterName = scopeParameterName
+			self.callerDeclarations = callerDeclarations
+			self.variant = variant
+		}
+
 		let facts: FillFacts
 		let signature: FillSignature
 		let functionName: String
@@ -35,7 +46,7 @@ struct FilledCallRecords: Sendable {
 		/// The variant of the fill's node whose place the fill's function is laid out from: one the call reaches on an edge
 		/// that carries the fill's case, and whose every case takes the caller's reads as this one does. Each is a callee of
 		/// the call's variant, so its place is among the call's children. `nil` where the call is a public mock's.
-		var variant: VariantID?
+		let variant: VariantID?
 	}
 
 	/// The call's node.
@@ -71,7 +82,7 @@ struct FilledCallRecords: Sendable {
 		GenerationWork.record(1, by: .makingRecordsOfAFilledCall)
 		let innerScopes = try FillInnerScopes.of(call: call, in: world, seamTree: seamTree)
 		let allFacts = try FillFacts.of(call: call, in: world, levelsOfCallingTree: innerScopes.levelsOfCallingTree).facts()
-		guard !FillFindingFacts.mayBeReported(allFacts, in: world) else { throw .fillFinding }
+		guard !FillFindingFacts.refuses(allFacts, call: call, in: world) else { throw .fillFinding }
 		guard !allFacts.contains(where: { $0.mayCaptureBoundWrapperInSendableFunction(in: world) }) else { throw .sendableFunctionCapturesWrapper }
 		// What the root dispatcher hands each parameter of the caller's scope a fill takes: the first fill that reads it bound.
 		var callerArguments = [Property: ArgumentSource]()
