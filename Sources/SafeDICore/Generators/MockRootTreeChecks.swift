@@ -194,44 +194,48 @@ struct MockRootTreeChecks: Sendable {
 	let callsUnderOtherMockCondition: [ScopeGenerator.PublicMockCallUnderOtherMockCondition]
 
 	/// The calls of `callsUnderOtherMockCondition`, read from the records of `plan`'s tree: the dependency of a record's
-	/// type that builds a child leads to the child's call, and the one that leads to a call leads to every call the trees
-	/// of its fills make. Each record is walked once for each dependency that can lead to what its tree calls.
+	/// type that builds a child leads to the child's call, and the one that leads to a call leads to every call its fills
+	/// make, a fill that is itself a call included. Each record is walked once for each dependency that can lead to what its
+	/// tree calls.
 	private static func callsUnderOtherMockCondition(inMockTreeOf plan: MockRootPromotionPlan, rows: some PromotionRows) -> [ScopeGenerator.PublicMockCallUnderOtherMockCondition] {
 		var calls = [ScopeGenerator.PublicMockCallUnderOtherMockCondition]()
 		var visited = Set<CallConditionVisitKey>()
 		// A stack of its own, since a mock tree can be as deep as the module has types.
-		var rootChildren = rows.instantiatedChildren(of: plan.rootRecord)
-		rootChildren.append(contentsOf: plan.promoted.map { (property: $0.property, record: $0.record) })
+		var rootChildren = rows.instantiatedChildren(of: plan.rootRecord).map { (label: Optional($0.property.label), record: $0.record) }
+		rootChildren.append(contentsOf: plan.promoted.map { (label: Optional($0.property.label), record: $0.record) })
 		var visits = [CallConditionVisit(children: rootChildren, instantiable: plan.instantiable, fillReferenceLocation: nil)]
 		while let visit = visits.popLast() {
-			for (property, record) in visit.children {
-				let dependencyLocation: Dependency.DeclarationLocation? = visit.instantiable.dependencies.first { $0.property.label == property.label }?.declarationLocation
+			for (label, record) in visit.children {
+				// Inside a fill, every call is reported where the dependency that leads to the fill's call is declared.
 				let referenceLocation: Dependency.DeclarationLocation? = if let fillReferenceLocation = visit.fillReferenceLocation {
 					fillReferenceLocation
 				} else {
-					dependencyLocation ?? visit.instantiable.declarationLocation
+					visit.instantiable.dependencies.first { $0.property.label == label }?.declarationLocation ?? visit.instantiable.declarationLocation
 				}
+				// A call is reported once for each place that leads to it, and what any other record builds is walked once
+				// for each fill it is inside.
+				let key = record.publicMockCall == nil
+					? CallConditionVisitKey(record: ObjectIdentifier(record), isCall: false, location: visit.fillReferenceLocation)
+					: CallConditionVisitKey(record: ObjectIdentifier(record), isCall: true, location: .some(referenceLocation))
+				guard visited.insert(key).inserted else { continue }
 				if let publicMockCall = record.publicMockCall {
 					if !publicMockCall.mockConditionsAgree {
 						calls.append(ScopeGenerator.PublicMockCallUnderOtherMockCondition(publicMockCall: publicMockCall, referenceLocation: referenceLocation))
 					}
 					// The call's fills are its children.
-					let fillReferenceLocation: Dependency.DeclarationLocation?? = .some(referenceLocation)
-					for fill in rows.holeFills(of: record) where visited.insert(CallConditionVisitKey(record: ObjectIdentifier(fill.record), fillReferenceLocation: fillReferenceLocation)).inserted {
-						visits.append(CallConditionVisit(children: rows.instantiatedChildren(of: fill.record), instantiable: record.instantiable, fillReferenceLocation: fillReferenceLocation))
-					}
-				} else if visited.insert(CallConditionVisitKey(record: ObjectIdentifier(record), fillReferenceLocation: visit.fillReferenceLocation)).inserted {
-					visits.append(CallConditionVisit(children: rows.instantiatedChildren(of: record), instantiable: record.instantiable, fillReferenceLocation: visit.fillReferenceLocation))
+					visits.append(CallConditionVisit(children: rows.holeFills(of: record).map { (label: nil, record: $0.record) }, instantiable: record.instantiable, fillReferenceLocation: .some(referenceLocation)))
+				} else {
+					visits.append(CallConditionVisit(children: rows.instantiatedChildren(of: record).map { (label: Optional($0.property.label), record: $0.record) }, instantiable: record.instantiable, fillReferenceLocation: visit.fillReferenceLocation))
 				}
 			}
 		}
 		return calls
 	}
 
-	/// The children of a record that `callsUnderOtherMockCondition(inMockTreeOf:rows:)` walks, with the type that builds
-	/// them.
+	/// The children of a record that `callsUnderOtherMockCondition(inMockTreeOf:rows:)` walks, each with the label it is
+	/// built under (`nil` for a fill), with the type that builds them.
 	private struct CallConditionVisit {
-		let children: [(property: Property, record: ScopeRecord)]
+		let children: [(label: String?, record: ScopeRecord)]
 		let instantiable: Instantiable
 		/// The dependency that leads to the call whose fill holds these children, `nil` outside every fill.
 		let fillReferenceLocation: Dependency.DeclarationLocation??
@@ -240,7 +244,10 @@ struct MockRootTreeChecks: Sendable {
 	/// A record `callsUnderOtherMockCondition(inMockTreeOf:rows:)` walks, with what leads to the calls its tree makes.
 	private struct CallConditionVisitKey: Hashable {
 		let record: ObjectIdentifier
-		let fillReferenceLocation: Dependency.DeclarationLocation??
+		let isCall: Bool
+		/// A call's reference location; for any other record, the reference location of the fill it is inside, `nil`
+		/// outside every fill.
+		let location: Dependency.DeclarationLocation??
 	}
 
 	/// Whether the root's world is built at all: a root that keeps its tree whatever its world answers, and whose records
