@@ -314,7 +314,7 @@ extension ScopeGenerator {
 			// A public mock's root is laid out from its records wherever they make every form its world holds
 			// (`NodeRecords.publicMockRootRefusal(in:)`), and keeps the walk's body, with its holes' builders and its calls'
 			// fills, where they refuse it.
-			if let layout = Self.nodeRecordsMockStatements(
+			if let layout = try Self.nodeRecordsMockStatements(
 				of: instantiable,
 				worldRoot: worldRoot.scope,
 				worldBuiltWhole: worldRoot.worldBuiltWhole,
