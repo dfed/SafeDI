@@ -90,6 +90,9 @@ extension NodeRecords {
 	///     accepts a filled call only where its records assemble (`filledSeamCallClaim(of:in:filledCalls:)`), as a root's call.
 	///   - answers: Which of the parameters the call's leaf receives only if available the call is passed `nil` for, as
 	///     `seamCallRecord` reads them.
+	///   - statementsBeforeGuard: What the call's function binds before its guard, as `seamCallRecord`'s `loopRebindings`:
+	///     the member calls a seam's own tree makes at the top of the function on a route to a place inside a fill
+	///     (`memberCallPlaces`), and the members of a loop of builders it makes again.
 	///   - childPlaces: The declaration and place of each of the node's children, in the order its body builds them.
 	///   - typesDeclaredEscapingOf: The types a node's tree declares `@escaping`, as the tree's generator of the node unions
 	///     them over its children.
@@ -104,6 +107,7 @@ extension NodeRecords {
 		answers: OnlyIfAvailableAnswers,
 		lazilyInstantiatedInstanceProperties: Set<Property>,
 		typesDeclaredEscaping: Set<TypeDescription>,
+		statementsBeforeGuard: [GeneratedCode],
 		childPlaces: [(declaration: DeclarationID, place: GeneratedCode)],
 		typesDeclaredEscapingOf: (DeclarationID) -> Set<TypeDescription>,
 	) throws(NodeRecordRefusal) -> AliasPlaceRecord {
@@ -118,15 +122,36 @@ extension NodeRecords {
 		let namesInScope = Set([construction.functionName] + childLabels + childLabels.map(ScopeGenerator.functionName(toBuildPropertyNamed:)) + records.dispatcherNames.values + records.fills.map(\.functionName))
 		// A fill node reached on several routes is the place of one fill per case that reaches it, in the call's order.
 		let fillsByDeclaration = Dictionary(grouping: records.fills, by: \.facts.declaration)
+		// Which of a fill node's places, in the order the call's body builds them, each fill's hole's edge reaches: a node two
+		// holes of the call fill alike (a plain place and its `@Sendable` twin) is among the children once per edge, each the
+		// place of its own variant, and the call's body builds its fill edges in the order of its fill arguments.
+		let filledSites = scope.holeArguments.compactMap { argument -> SeamSignature.Hole.Site? in
+			switch argument {
+			case let .fill(hole, _, _): hole.site
+			case .passUp: nil
+			}
+		}
+		let fillNodes = world.edges(from: declaration).filter { world.construction(of: $0) == .fill }
+		func childOrdinal(of fill: FilledCallRecords.Fill) -> Int {
+			var ordinal = 0
+			for (site, node) in zip(filledSites, fillNodes) where node == fill.facts.declaration {
+				guard site != fill.facts.hole.site else { return ordinal }
+				ordinal += 1
+			}
+			return 0
+		}
 		var statements = [GeneratedCode]()
 		var inlinedFills = [String: ScopeGenerator.FillDispatcher.InlinedFill]()
-		// A fill node the call reaches on more than one of its variants is among its children once per variant, and its
-		// fills are declared once, at the first.
+		// A fill node the call reaches on more than one of its variants is among its children once per variant, and each of
+		// its fills is declared once, at the child its hole's edge reaches.
 		var declaredFillKeys = Set<String>()
+		var childOrdinals = [DeclarationID: Int]()
 		for child in childPlaces {
 			// A seam call is a leaf of its caller's tree, so its only children are its fills; a child that is none keeps the tree.
 			guard let fills = fillsByDeclaration[child.declaration] else { throw NodeRecordRefusal.fill }
-			for fill in fills where declaredFillKeys.insert(fill.facts.key).inserted {
+			let ordinal = childOrdinals[child.declaration, default: 0]
+			childOrdinals[child.declaration] = ordinal + 1
+			for fill in fills where childOrdinal(of: fill) == ordinal && declaredFillKeys.insert(fill.facts.key).inserted {
 				let typesEscaping = typesDeclaredEscapingOf(fill.facts.declaration)
 				if records.decisions.inlinedFillKeys.contains(fill.facts.key),
 				   let inlinedFill = try ScopeGenerator.FillDispatcher.InlinedFill(hole: fill.facts.hole, carrierUse: fill.facts.carrierUse, builtProperty: world.property(of: fill.facts.declaration), code: fill.functionLines(place: child.place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope).map { indent + $0 }.joined(separator: "\n"), leadingMemberWhitespace: indent)
@@ -192,7 +217,7 @@ extension NodeRecords {
 		// call reads the list, not the call's plan, so the calls nested k deep are read once each, not k times.
 		alias.calledRootFunctionNames = RootFunctionHoisting.names(in: statements)
 		alias.listsEveryRootFunctionOfPlan = true
-		alias.call = InPlaceCall(record: record, statementsBeforeLeadingStatement: [], statementsAfterLeadingStatement: statements)
+		alias.call = InPlaceCall(record: record, statementsBeforeLeadingStatement: statementsBeforeGuard, statementsAfterLeadingStatement: statements)
 		return alias
 	}
 }

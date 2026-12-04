@@ -155,6 +155,7 @@ extension NodeRecords {
 		var node = declaration
 		while node != world.rootDeclaration, let property = world.property(of: node), let parent = world.parents(of: node).first {
 			path.append(property)
+			path.append(contentsOf: pathBeforePropertyInItsFill(of: node, in: world, isCallOfFill: { _ in true }).reversed())
 			node = parent.parent
 			scopesAbove.append(node)
 		}
@@ -167,6 +168,32 @@ extension NodeRecords {
 			)
 		}
 		return (path.reversed(), lazilyInstantiatedInstanceProperties)
+	}
+
+	/// What a site's path holds between the call and the property of `declaration`, where it is the root of a fill the call
+	/// passes (`SeamSignature.Hole.pathBeforePropertyInItsFill`), as the tree's fill generator's path holds it: the seam that
+	/// holds the filled hole, where the called seam passes it up, and the properties from that seam's root to the hole's
+	/// owner. Empty for any other node. A call's fill nodes are its fill edges, in the order of its fill arguments
+	/// (`TypeFactsGraph`'s graph adds a scope's fill edges after its properties', in the order of its `holeArguments`).
+	/// - Parameter isCallOfFill: Whether the call's edge at the offset given is the fill's edge. A path that reaches the
+	///   fill along its one parent takes its first edge to it; a fill shared by two holes of the call, one built in a
+	///   `@Sendable` function and one not, is two variants, each its own edge's (`NodeRecords+SeamHolePaths`).
+	static func pathBeforePropertyInItsFill(of declaration: DeclarationID, in world: some NodeRecordSources, isCallOfFill: (_ edgeOffset: Int) -> Bool) -> [Property] {
+		guard world.construction(of: declaration) == .fill, let call = world.parents(of: declaration).first?.parent else { return [] }
+		let filledHoles = world.scope(of: call).holeArguments.compactMap { argument -> SeamSignature.Hole? in
+			switch argument {
+			case let .fill(hole, _, _): hole
+			case .passUp: nil
+			}
+		}
+		var fillOrdinal = 0
+		for (offset, node) in world.edges(from: call).enumerated() where world.construction(of: node) == .fill {
+			if node == declaration, isCallOfFill(offset), filledHoles.indices.contains(fillOrdinal) {
+				return filledHoles[fillOrdinal].pathBeforePropertyInItsFill
+			}
+			fillOrdinal += 1
+		}
+		return []
 	}
 
 	/// What `scope` hands its children as the instances of `LazilyInstantiated` properties, where the scopes above it hand
