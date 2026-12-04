@@ -535,6 +535,9 @@ extension DependencyTreeGenerator {
 			},
 			checkingSeamTrees: generatedSeams.map { (instantiable: $0.seam, scope: $0.rootScope) },
 		)
+		// Only a module that names a wrapper that is not `Sendable` and a `Sendable` builder folds each root's world for a
+		// capture (`validateSendableBuildersCaptureNoNonSendableWrapper(capturing:)`).
+		let foldsCaptures = namesNonSendableWrapperAndSendableBuilder
 		var constructionMemo = ConstructionMemo()
 		// Each root is laid out from its node records where they stand in for its tree, as in a module without seams; every
 		// other root is built as there, today's tree per path or its per-type plan past the limit, where each seam its tree
@@ -611,6 +614,8 @@ extension DependencyTreeGenerator {
 				receivedValueSupplies: TypeFactsReceivedValueSupplies.whereRead(root: constructionScope),
 				rootScope: RootScopeInfo.kept(constructionScope),
 				treeForcers: treeForcers,
+				// The root's captures, folded from its world, where the module checks captures.
+				sendableCaptures: foldsCaptures ? WorldCaptureFold.captures(in: TypeFactsGraph(walk: TypeFactsWalk(root: constructionScope), forMockGeneration: false), rootDeclarations: [:], mockBoundProperties: nil) : nil,
 				unpassableCycleLabels: unpassableCycleLabels,
 			)
 			rootInfo.fillValidationTree = fillValidationTree
@@ -644,6 +649,16 @@ extension DependencyTreeGenerator {
 			seamRoot.generatesPlainInitializers = seams.generatesPlainDependencyTreeInitializers
 			let finalSeamRoot = seamRoot
 			let declaredTypeNames = declaredTypeNames
+			// The seam's own root's captures, folded from its world whatever its code is laid out from, where the module
+			// checks captures (`validateSendableBuildersCaptureNoNonSendableWrapper(capturing:)`).
+			func sendableCaptures(rootScope: ConstructionScope?) -> [ScopeGenerator.NonSendableWrapperCapture]? {
+				guard foldsCaptures else { return nil }
+				let rootScope = rootScope ?? {
+					let (table, record) = seamWorld.frozenScopeMap.freezing(rootScope: seamRootScope)
+					return ConstructionScope(table: table, record: record)
+				}()
+				return Self.ownSeamRootCaptures(of: seam, seamRoot: finalSeamRoot, rootScope: rootScope)
+			}
 			// A layout its last signature pass made is read in the seams' order, whichever pass finished first. An enum
 			// that holds itself is marked once every seam is settled, so a seam with one is laid out here.
 			let passLayout = passLayouts.removeValue(forKey: seam.concreteInstantiable)
@@ -707,6 +722,7 @@ extension DependencyTreeGenerator {
 					rootScope: laidOut.rootScope,
 					ownSeamRoot: finalSeamRoot,
 					treeForcers: [],
+					sendableCaptures: sendableCaptures(rootScope: laidOut.rootScope),
 					unpassableCycleLabels: ownRootUnpassableCycleLabels,
 				))
 				continue
@@ -718,6 +734,7 @@ extension DependencyTreeGenerator {
 			let receivedValueSupplies: ReceivedValueSupplies?
 			let rootScope: ConstructionScope?
 			let seamTierOmissions: SeamTierOmissionsFromPlaces.Judgement?
+			let capturesOfRoot: [ScopeGenerator.NonSendableWrapperCapture]?
 			if let firstPassTree = firstPassTrees.removeValue(forKey: seam.concreteInstantiable) {
 				scopeGenerator = ScopeGenerator.reseating(treeRootedAt: firstPassTree.generator, of: seam.concreteInstantiable, seamRoot: seamRoot)
 				// The pass's tree holds no seam call or fill (`confirmingPassFindsNothingNew`), so every record it reaches is
@@ -727,6 +744,7 @@ extension DependencyTreeGenerator {
 				rootScope = firstPassTree.rootScope
 				// Nor any call of a seam's tier.
 				seamTierOmissions = .omissions([])
+				capturesOfRoot = sendableCaptures(rootScope: rootScope)
 				if let observer = SeamTreeReuseObservation.comparesBuiltTrees {
 					let treeBuiltAnew = try builtTree(fallback: nil).generator
 					observer(ReusedSeamTree(
@@ -741,6 +759,7 @@ extension DependencyTreeGenerator {
 				fulfillers = TypeFactsImports(root: tree.rootScope, buildingMock: false).fulfillers
 				receivedValueSupplies = TypeFactsReceivedValueSupplies.whereRead(root: tree.rootScope)
 				rootScope = RootScopeInfo.kept(tree.rootScope)
+				capturesOfRoot = sendableCaptures(rootScope: tree.rootScope)
 				// Only where a test observes the place graph: a plain run builds no world of the seam's root for it, and the walk
 				// judges the tree, until the seam world reads the module's set.
 				seamTierOmissions = SeamPlaceLevels.observer == nil ? nil : emittingModule.map { emittingModule in
@@ -760,6 +779,7 @@ extension DependencyTreeGenerator {
 				// Held only beside the root's scope, where node records are made of it: a run keeps a root's info for
 				// every seam, and holding each seam's root in it grew what a run of many seams allocates by about 1%.
 				ownSeamRoot: rootScope == nil ? nil : finalSeamRoot,
+				sendableCaptures: capturesOfRoot,
 				seamTierOmissions: seamTierOmissions,
 				unpassableCycleLabels: ownRootUnpassableCycleLabels,
 			))
@@ -2097,7 +2117,7 @@ extension DependencyTreeGenerator {
 		if let fallback {
 			TreeFallbackObservation.record(.seamOwnRootTree(fallback), root: rootScope.instantiable.concreteInstantiable.asSource)
 		}
-		let (nearestDeclarations, lazilyInstantiatedInstanceProperties, _) = seamRootDeclarations(of: rootScope.instantiable, seamRoot: seamRoot)
+		let (nearestDeclarations, lazilyInstantiatedInstanceProperties) = seamRootDeclarations(of: rootScope.instantiable, seamRoot: seamRoot)
 		// A seam's tree reads its own `SeamHoles`, constant within the tree but not across trees, so it keeps a memo of its
 		// own, for one pass: a seam without holes reuses its places within a pass, and one with holes stores none.
 		var constructionMemo = ConstructionMemo()
@@ -2362,15 +2382,13 @@ extension DependencyTreeGenerator {
 	}
 
 	/// What a seam's root is handed (`seamRootGenerator`): its parameters, as the nearest declarations of their labels, and
-	/// the instances of `LazilyInstantiated` properties among them, a deferred parameter's memo included; and, for the
-	/// seam's node records, the labels of those held in a wrapper that is not `Sendable`.
+	/// the instances of `LazilyInstantiated` properties among them, a deferred parameter's memo included.
 	static func seamRootDeclarations(
 		of seam: Instantiable,
 		seamRoot: ScopeGenerator.SeamRoot,
-	) -> (nearestDeclarations: NearestDeclarations, lazilyInstantiatedInstanceProperties: Set<Property>, nonSendableWrapperLabels: Set<String>) {
+	) -> (nearestDeclarations: NearestDeclarations, lazilyInstantiatedInstanceProperties: Set<Property>) {
 		var nearestDeclarations = NearestDeclarations()
 		var lazilyInstantiatedInstanceProperties = Set<Property>()
-		var nonSendableWrapperLabels = Set<String>()
 		let autoclosureCallByLabel = seamRoot.autoclosureCallByLabel(of: seam)
 		for parameter in seamRoot.signature.parameters {
 			let property = parameter.property
@@ -2389,19 +2407,8 @@ extension DependencyTreeGenerator {
 			if parameter.isDeferred, autoclosureCallByLabel[property.label] == nil {
 				lazilyInstantiatedInstanceProperties.insert(property.asUnwrappedProperty)
 			}
-			// A `@Sendable` function of the tree that reads a parameter held in a wrapper that is not `Sendable` captures
-			// it, as `ScopeGenerator.nonSendableWrapperCaptures(ofTreeRootedAt:)` declares them: a wrapper parameter, or
-			// the memo of a deferred one that no `@Sendable` function was found to read.
-			let isHeldInNonSendableWrapper = if case let .deferred(isSendable) = parameter.deferral, autoclosureCallByLabel[property.label] == nil {
-				!isSendable
-			} else {
-				!property.propertyType.isConstant && !property.propertyType.isSendable
-			}
-			if isHeldInNonSendableWrapper {
-				nonSendableWrapperLabels.insert(property.label)
-			}
 		}
-		return (nearestDeclarations, lazilyInstantiatedInstanceProperties, nonSendableWrapperLabels)
+		return (nearestDeclarations, lazilyInstantiatedInstanceProperties)
 	}
 
 	/// A seam's tree kept for emission, with the modules its file imports for the types it builds, read from the

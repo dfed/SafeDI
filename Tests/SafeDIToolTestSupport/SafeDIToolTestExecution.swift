@@ -693,11 +693,6 @@ func generateUnderTestObservers(
 		}
 	}
 	observers.append { generate in
-		try await PlanCaptureChecks.comparing(handingOn: PlanCaptureObservation.observer) {
-			try await generate()
-		}
-	}
-	observers.append { generate in
 		try await UnpassableCycleLabelChecks.checking(handingOn: UnpassableCycleLabelObservation.detectorObserver) {
 			try await generate()
 		}
