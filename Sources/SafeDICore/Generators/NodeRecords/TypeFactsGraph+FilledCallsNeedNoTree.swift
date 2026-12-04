@@ -38,11 +38,10 @@ extension TypeFactsGraph {
 	/// declarations, never its fills' trees. Any other world answers for itself.
 	func filledCallsNeedNoTree(answeredByCall: [PublicMockCallKey: Bool], callParts: MockWorldsCallParts, boundLabels: Set<String>, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool) -> Bool {
 		var callsPassingFills = [DeclarationID]()
-		var holdsSendableWrapper = false
 		for declaration in 0..<Int32(declarationCount) {
-			if MockWorldsSharedColumns.holdsSendableWrapper(declaration, in: self) {
-				holdsSendableWrapper = true
-			}
+			// A world with a `Sendable` wrapper keeps its tree: the everything copy folds a mock root's captures from its
+			// world, and this merge does not yet answer from that fold whether the tree is needed.
+			guard !MockWorldsSharedColumns.holdsSendableWrapper(declaration, in: self) else { return false }
 			if edges(from: declaration).contains(where: { construction(of: $0) == .fill }) {
 				callsPassingFills.append(declaration)
 			}
@@ -52,10 +51,6 @@ extension TypeFactsGraph {
 		// tree, whose capture walk judges it: one made `@Sendable` only where a `@Sendable` function that does not enclose
 		// it refers to it (`TypeFactsFillSendability`).
 		guard !fills.contains(where: { $0.buildsInSendableFunction && !edgeFacts[Int($0.edge)].opens.isSendable }) else { return false }
-		// A world with a `Sendable` wrapper, or a call taking a `@Sendable` builder, whose fills its edges open in a
-		// `@Sendable` function, keeps its tree only where a `@Sendable` function captures a wrapper that is not `Sendable`,
-		// which the tree's check then reports.
-		guard !holdsSendableWrapper || !DeclarationsAnsweringReads(world: self, mockRoot: DeclarationsAnsweringReads.MockRoot(boundLabels: boundLabels, wrapperParameters: []), countingWorkAs: .answeringFilledCalls).sendableFunctionCapturesWrapper else { return false }
 		return filledCallsFindNothing(callsPassingFills, answeredByCall: answeredByCall, callParts: callParts, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks)
 	}
 
