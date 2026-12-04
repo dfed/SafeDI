@@ -224,7 +224,7 @@ extension FilledCallRecords.Fill {
 	/// What the fill binds of its case and takes as a function's parameters.
 	private var takenDeclarations: [Property] {
 		let bound = signature.bound.map { $0.bindsMemo ? $0.field.bindingItsMemo.memoProperty : $0.field.property }
-		return bound + (signature.fieldsTakenUnbound + signature.parameters).map { $0.bindsMemo ? $0.memoProperty : $0.property }
+		return bound + (signature.fieldsTakenUnbound + signature.parameters).map(\.takenDeclaration)
 	}
 }
 
