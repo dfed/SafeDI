@@ -244,16 +244,15 @@ enum WorldCaptureFold {
 			let declaration = world.declaration(of: variant)
 			let scope = world.scope(of: declaration)
 			switch world.kind(of: declaration) {
-			case .alias:
-				// An alias is bound in its parent's body, whose scope it holds, where it reads its fulfilling property.
+			case .alias, .hole:
+				// An alias is bound in its parent's body, whose scope it holds, where it reads its fulfilling property. A hole
+				// receives nothing: its property is instantiated, never aliased, so it finds no fulfilling property.
 				guard let aliasProperty = world.property(of: declaration),
 				      let aliasDependency = scope.instantiable.dependencies.first(where: { $0.property == aliasProperty }),
 				      case let .aliased(fulfillingProperty, _, onlyIfAvailable) = aliasDependency.source,
 				      fulfillingProperty.label == label
 				else { return [] }
 				return [(fulfillingProperty, onlyIfAvailable, aliasDependency.declarationLocation)]
-			case .hole:
-				return []
 			case .constant, .instantiator, .erasedInstantiator, .lazy, .sendableInstantiator, .sendableErasedInstantiator, .sendableLazy:
 				return scope.instantiable.dependencies.compactMap { dependency in
 					guard case let .received(onlyIfAvailable) = dependency.source, dependency.property.label == label else { return nil }
@@ -401,11 +400,7 @@ enum WorldCaptureFold {
 				var items = [Item]()
 				let calls = world.calls(of: variant)
 				let edgeOrder = world.edgeFacts(from: declaration).enumerated().sorted { $0.element.buildPosition < $1.element.buildPosition }.map(\.offset)
-				if var context = state.context {
-					// A member of a loop of builders the body rebinds at the top of its function is given, never still being built.
-					if context.isPassedNilOnlyIfAvailable, world.hasLoopOfBuilders, world.madeAgainProperties(of: variant).contains(where: { $0.label == context.label }) {
-						context = Context(label: context.label, declaring: context.declaring, field: context.field, builder: context.builder, outermost: context.outermost, isPassedNilOnlyIfAvailable: false, isInsideFill: context.isInsideFill, builderOutsideFills: context.builderOutsideFills, routeWrappers: context.routeWrappers)
-					}
+				if let context = state.context {
 					// The body's own receives of the label.
 					for receive in receives(ofLabel: context.label, in: variant) where mockReceivesPinned[context.label]?[type(of: declaration)]?.contains(receive.property) != true {
 						guard let builder = context.builder ?? seamDeferralBuilder(ofLabel: context.label, in: variant) else { continue }
