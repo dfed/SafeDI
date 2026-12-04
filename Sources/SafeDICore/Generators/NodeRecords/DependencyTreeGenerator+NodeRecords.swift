@@ -635,17 +635,37 @@ extension DependencyTreeGenerator {
 	/// cannot lay out every statement of the body.
 	static func laidOutRootCode(of instantiable: Instantiable, body: [GeneratedCode], cycleVariants: [CycleVariantRecord] = []) throws -> GeneratedCode? {
 		guard let rootInitializer = try ScopeGenerator.rootInitializer(of: instantiable) else { return .empty }
-		guard let hoisting = hoistingEveryRootFunction(of: body) else { return nil }
+		let censusRoot = instantiable.concreteInstantiable.asSource
+		guard let hoisting = hoistingEveryRootFunction(of: body) else {
+			TreeFallbackObservation.record(.notLaidOutStep("root functions not hoisted"), root: censusRoot)
+			return nil
+		}
 		// A root whose cycle members are called by index is laid out from the per-type plan of its cycles.
 		guard cycleVariants.isEmpty else {
-			guard let statements = TypeKeyBody.statements(ofRootBody: body, variants: cycleVariants, hoisting: hoisting) else { return nil }
+			guard let statements = TypeKeyBody.statements(ofRootBody: body, variants: cycleVariants, hoisting: hoisting) else {
+				if case let .failure(refusal) = TypeKeyBody.layOut(body, variants: cycleVariants, outerDeclarations: [], namesInScope: [], hoisting: hoisting) {
+					TreeFallbackObservation.record(.notLaidOutStep("cycle plan statements: \(String(describing: refusal).prefix { $0 != "(" })"), root: censusRoot)
+				}
+				return nil
+			}
 			return rootInitializer.spelled(writing: BuilderFunctionGraph(body: statements.map(Statement.verbatim)))
 		}
 		// A statement the engine cannot lay out would be copied as its text, which a node records place does not hold, so
 		// every loop of builders is laid out, as a mock's are, where the tree keeps the path key's body for one written once.
-		guard body.allSatisfy(\.statementsAreLaidOutByTypeKey),
-		      let statements = TypeKeyBody.statements(ofRootBody: body, laysOutEveryLoop: true, declaresLoopMembersAsThePathKeyDoes: true, hoisting: hoisting)
-		else { return nil }
+		guard body.allSatisfy(\.statementsAreLaidOutByTypeKey) else {
+			TreeFallbackObservation.record(.notLaidOutStep("statement not laid out by type key"), root: censusRoot)
+			return nil
+		}
+		guard let statements = TypeKeyBody.statements(ofRootBody: body, laysOutEveryLoop: true, declaresLoopMembersAsThePathKeyDoes: true, hoisting: hoisting) else {
+			var censusLayout = TypeKeyLayout()
+			censusLayout.declareOuter([])
+			if case let .failure(refusal) = TypeKeyBody.layOut(body, in: &censusLayout, laysOutEveryLoop: true, declaresLoopMembersAsThePathKeyDoes: true, hoisting: hoisting) {
+				TreeFallbackObservation.record(.notLaidOutStep("root body statements: \(String(describing: refusal).prefix { $0 != "(" }) \(censusLayout.censusPlacementRefusal)"), root: censusRoot)
+			} else {
+				TreeFallbackObservation.record(.notLaidOutStep("root body statements: no refusal"), root: censusRoot)
+			}
+			return nil
+		}
 		return rootInitializer.spelled(writing: BuilderFunctionGraph(body: statements.map(Statement.verbatim)))
 	}
 
