@@ -737,13 +737,7 @@ struct SafeDIToolSeamLoopLevelsTests: ~Copyable {
 		// `Home` builds `Flow` twice, as `flowA` and `flowB`, and `Flow` declares the loop of `aBuilder` and `bBuilder`: each
 		// build binds the loop's levels in a box of its own, under the same names and of the same types, so both boxes are
 		// one class, declared once.
-		let feature = [
-			"public protocol Api {}",
-			seamFixtureType(named: "Home", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let flowA: Flow", "@Instantiated let flowB: Flow"]),
-			seamFixtureType(named: "Flow", isFinalClass: true, declarations: ["@Instantiated let aBuilder: Instantiator<A>", "@Instantiated let bBuilder: Instantiator<B>"]),
-			seamFixtureType(named: "A", isFinalClass: true, declarations: ["@Instantiated let api: any Api", "@Received let bBuilder: Instantiator<B>"]),
-			seamFixtureType(named: "B", isFinalClass: true, declarations: ["@Instantiated let api: any Api", "@Received let aBuilder: Instantiator<A>"]),
-		]
+		let feature = Self.twoFlowsFeature
 		let modules = Self.modules(feature: feature, app: [Self.defaultApi, Self.root])
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		expectGeneratedFiles(output.modules["Feature"]?.generatedFiles, [
@@ -1403,16 +1397,7 @@ struct SafeDIToolSeamLoopLevelsTests: ~Copyable {
 		// loop whose payloads `Flow`'s function binds in a box, and `Left` and `Right`, which each build `Shelf`. The
 		// statement that builds `Flow` keeps the path key's code, and the root's other statements are laid out by type, so
 		// `Shelf`'s function is declared once in the root's body and takes its carrier, as 2.4.5 writes it.
-		let feature = [
-			"public protocol Api {}",
-			seamFixtureType(named: "Home", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let flow: Flow", "@Instantiated let left: Left", "@Instantiated let right: Right"]),
-			seamFixtureType(named: "Flow", isFinalClass: true, declarations: ["@Instantiated let screenABuilder: Instantiator<ScreenA>", "@Instantiated let screenBBuilder: Instantiator<ScreenB>"]),
-			seamFixtureType(named: "ScreenA", isFinalClass: true, declarations: ["@Forwarded let id: Int", "@Instantiated let api: any Api", "@Received let screenBBuilder: Instantiator<ScreenB>"]),
-			seamFixtureType(named: "ScreenB", isFinalClass: true, declarations: ["@Forwarded let id: Int", "@Instantiated let api: any Api", "@Received let screenABuilder: Instantiator<ScreenA>"]),
-			seamFixtureType(named: "Left", isFinalClass: true, declarations: ["@Instantiated let shelf: Shelf"]),
-			seamFixtureType(named: "Right", isFinalClass: true, declarations: ["@Instantiated let shelf: Shelf"]),
-			seamFixtureType(named: "Shelf", isFinalClass: true, declarations: ["@Instantiated let api: any Api"]),
-		]
+		let feature = Self.flowBesideShelvesFeature
 		let modules = Self.modules(feature: feature, app: [Self.defaultApi, Self.root])
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		expectGeneratedFiles(output.modules["Feature"]?.generatedFiles, [
@@ -1579,6 +1564,32 @@ struct SafeDIToolSeamLoopLevelsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutSeamsOwnRootFromNodeRecords_whenTwoLoopsBindTheSameLevels() async throws {
+		// The seam of `generate_declaresOneClassForBothBoxes_whenTwoLoopsBindTheSameLevels`: `flowA` and `flowB` each bind a
+		// box of their own payloads before the loop, and the members' shared places unbox under one name from whichever
+		// box their build binds, as the tree does.
+		let modules = Self.modules(feature: Self.twoFlowsFeature, app: [Self.defaultApi, Self.root])
+		let reports = try await Self.homeReports(laidOutFrom: modules, filesToDelete: &filesToDelete)
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(reports.flatMap(\.differences) == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutSeamsOwnRootFromNodeRecords_whenStatementOfSeamsRootHoldsLoopThatBindsPayloads() async throws {
+		// The seam of `generate_sharesFunctionOfTypeBuiltBesideLoop_whenStatementOfSeamsRootHoldsLoopThatBindsPayloads`:
+		// `Shelf`'s hole is reached along two paths, so the places on its routes are placed once for each path, beside
+		// `Flow`'s boxed loop, which binds its members' payloads before its first member alone, as the tree does.
+		let modules = Self.modules(feature: Self.flowBesideShelvesFeature, app: [Self.defaultApi, Self.root])
+		let reports = try await Self.homeReports(laidOutFrom: modules, filesToDelete: &filesToDelete)
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(reports.flatMap(\.differences) == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutSeamsOwnRootFromNodeRecords_whenLoopMembersTypeDeclaresAnotherLoop() async throws {
 		// The loops of `generate_holdsEachLoopsLevelsInABoxOfItsOwn_whenLoopMembersTypeDeclaresAnotherLoop`: the inner loop's
 		// box is bound inside `ScreenA`'s function, after the outer box's unboxing, and the type key reads both as statements
@@ -1597,6 +1608,29 @@ struct SafeDIToolSeamLoopLevelsTests: ~Copyable {
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 		#expect(reports.flatMap(\.differences) == [])
 	}
+
+	// MARK: Fixtures
+
+	/// The feature module of `generate_sharesFunctionOfTypeBuiltBesideLoop_whenStatementOfSeamsRootHoldsLoopThatBindsPayloads`.
+	private static let flowBesideShelvesFeature = [
+		"public protocol Api {}",
+		seamFixtureType(named: "Home", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let flow: Flow", "@Instantiated let left: Left", "@Instantiated let right: Right"]),
+		seamFixtureType(named: "Flow", isFinalClass: true, declarations: ["@Instantiated let screenABuilder: Instantiator<ScreenA>", "@Instantiated let screenBBuilder: Instantiator<ScreenB>"]),
+		seamFixtureType(named: "ScreenA", isFinalClass: true, declarations: ["@Forwarded let id: Int", "@Instantiated let api: any Api", "@Received let screenBBuilder: Instantiator<ScreenB>"]),
+		seamFixtureType(named: "ScreenB", isFinalClass: true, declarations: ["@Forwarded let id: Int", "@Instantiated let api: any Api", "@Received let screenABuilder: Instantiator<ScreenA>"]),
+		seamFixtureType(named: "Left", isFinalClass: true, declarations: ["@Instantiated let shelf: Shelf"]),
+		seamFixtureType(named: "Right", isFinalClass: true, declarations: ["@Instantiated let shelf: Shelf"]),
+		seamFixtureType(named: "Shelf", isFinalClass: true, declarations: ["@Instantiated let api: any Api"]),
+	]
+
+	/// The feature module of `generate_declaresOneClassForBothBoxes_whenTwoLoopsBindTheSameLevels`.
+	private static let twoFlowsFeature = [
+		"public protocol Api {}",
+		seamFixtureType(named: "Home", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let flowA: Flow", "@Instantiated let flowB: Flow"]),
+		seamFixtureType(named: "Flow", isFinalClass: true, declarations: ["@Instantiated let aBuilder: Instantiator<A>", "@Instantiated let bBuilder: Instantiator<B>"]),
+		seamFixtureType(named: "A", isFinalClass: true, declarations: ["@Instantiated let api: any Api", "@Received let bBuilder: Instantiator<B>"]),
+		seamFixtureType(named: "B", isFinalClass: true, declarations: ["@Instantiated let api: any Api", "@Received let aBuilder: Instantiator<A>"]),
+	]
 
 	// MARK: Private
 

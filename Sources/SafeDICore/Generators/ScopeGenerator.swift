@@ -10999,7 +10999,9 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 
 	/// What a seam's narrowest tier declares before its tree's body, which the type key reads as the declarations before a
 	/// root's body: each parameter, a deferred one as the memo bound under its label, then each builder under its internal
-	/// name; and the names bound around the body, which no function the body declares takes.
+	/// name; and the names bound around the body, which no function the body declares takes: a deferred parameter's
+	/// autoclosure and each builder under its internal name. A parameter taken by value binds only its label, which its
+	/// outer declaration names: the label it is passed under is no name of the body's.
 	static func seamRootBodyDeclarations(of instantiable: Instantiable, seamRoot: SeamRoot) -> (outerDeclarations: [Property], namesInScope: Set<String>) {
 		let signature = seamRoot.signature
 		let autoclosureCallByLabel = seamRoot.autoclosureCallByLabel(of: instantiable)
@@ -11009,7 +11011,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			return Property(label: parameter.property.label, typeDescription: .simple(name: isSendable ? Dependency.sendableLazilyInstantiatedType : Dependency.lazilyInstantiatedType, generics: [parameter.property.typeDescription]))
 		}
 		outerDeclarations.append(contentsOf: signature.builders.map { Property(label: $0.internalName, typeDescription: $0.parameterType) })
-		return (outerDeclarations, Set(signature.parameters.map(\.internalName) + signature.builders.map(\.internalName)))
+		return (outerDeclarations, Set(signature.parameters.filter(\.isDeferred).map(\.internalName) + signature.builders.map(\.internalName)))
 	}
 
 	/// The code `generateSeamRootCode` writes for the seam `instantiable`, whose narrowest tier writes
