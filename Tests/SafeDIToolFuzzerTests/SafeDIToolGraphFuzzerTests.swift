@@ -7649,9 +7649,9 @@ struct SafeDIToolGraphFuzzerTests {
 	/// `SAFEDI_GRAPH_FUZZER_ITERATIONS=corpus` selects. `knownIssues` lists every one that fails.
 	static let corpusSeedCount = 5_000
 
-	static let corpusFixtureHash: UInt64 = 0x12DAC0949091598B
+	static let corpusFixtureHash: UInt64 = 0xE8DF03690D98B8F4
 
-	static let corpusPartitionHash: UInt64 = 0x4E8FAB0147834FE8
+	static let corpusPartitionHash: UInt64 = 0x4B766D647366084A
 
 	/// How many of the corpus's graphs the tool accepts, and which ones, as a `GraphFuzzerSeedSetSum`, which
 	/// shards of the corpus can add up.
@@ -7663,10 +7663,10 @@ struct SafeDIToolGraphFuzzerTests {
 	/// corpus, so a generator change that stops drawing a feature, or a tool change that stops accepting the graphs that
 	/// draw it, changes these and must update them deliberately, with the hashes and the accepted-seed pins.
 	static let corpusAcceptedFeatureCounts: [GraphFuzzerFeature: Int] = [
-		.constantProperty: 2_637,
+		.constantProperty: 2_641,
 		.erasedConstantProperty: 560,
-		.instantiatorProperty: 2_214,
-		.sendableInstantiatorProperty: 931,
+		.instantiatorProperty: 2_218,
+		.sendableInstantiatorProperty: 933,
 		.erasedInstantiatorProperty: 1_487,
 		.sendableErasedInstantiatorProperty: 524,
 		.lazilyInstantiatedProperty: 968,
@@ -7678,7 +7678,7 @@ struct SafeDIToolGraphFuzzerTests {
 		.optionalForwardedProperty: 889,
 		.requiredReceive: 2_554,
 		.requiredOptionalReceive: 371,
-		.onlyIfAvailableReceive: 2_322,
+		.onlyIfAvailableReceive: 2_347,
 		.requiredAlias: 1_446,
 		.onlyIfAvailableAlias: 1_033,
 		.aliasOfOnlyIfAvailableAlias: 78,
@@ -7709,9 +7709,9 @@ struct SafeDIToolGraphFuzzerTests {
 		.forwardedPropertiesTypealiasArgument: 156,
 		.forwardedTupleBuilderReceivedByMockedType: 137,
 		.multipleRoots: 2_134,
-		.generateMock: 2_539,
+		.generateMock: 2_552,
 		.lazyCycle: 1_524,
-		.constantCycleCloser: 301,
+		.constantCycleCloser: 364,
 		.builderReceivedInsideItsTree: 179,
 		.sendableBuilderReceivedInsideItsTree: 68,
 		.builderReceivedInsideItsTreeBesideBuilderLeftNil: 40,
@@ -7895,10 +7895,10 @@ struct SafeDIToolGraphFuzzerTests {
 
 	/// What the base corpus's value oracle compares and skips over the whole corpus (`GraphFuzzerValueOracleCounts`).
 	static let corpusValueOracleCounts = GraphFuzzerValueOracleCounts(
-		rootPairCount: 6_441,
-		rootPairsSum: GraphFuzzerSeedSetSum(value: 0xA1002BC9DE105045),
-		mirroredPairCount: 6_825,
-		mirroredPairsSum: GraphFuzzerSeedSetSum(value: 0xCFD5A9DE3C2D61F5),
+		rootPairCount: 6_440,
+		rootPairsSum: GraphFuzzerSeedSetSum(value: 0xF378837E4C3B76C7),
+		mirroredPairCount: 7_022,
+		mirroredPairsSum: GraphFuzzerSeedSetSum(value: 0xE348653AE59EF661),
 		skipCounts: [
 			.requiredParameter: 1_666,
 			.twoFormsOfOneLabel: 360,
@@ -7911,29 +7911,29 @@ struct SafeDIToolGraphFuzzerTests {
 			.rootTreeLabelDeclaredAtTwoDepthsAboveReceiver: 285,
 			.promotedDependencyReceivedByTwoOrMoreTypes: 565,
 			.onlyIfAvailableAliasOfPromotedDependency: 122,
-			.requiredAliasOfPromotedDependency: 402,
+			.requiredAliasOfPromotedDependency: 401,
 			.promotedWrapperReceivedInAnotherForm: 66,
 			.instanceOfPromotedWrapperPassedToMockedType: 4,
-			.onlyIfAvailableReceiveInMockedTypesTreeLeftUnbuilt: 723,
+			.onlyIfAvailableReceiveInMockedTypesTreeLeftUnbuilt: 923,
 		],
-		drawnMocksMatchingOnlyAfterNormalizationCount: 953,
+		drawnMocksMatchingOnlyAfterNormalizationCount: 952,
 		drawnMocksMatchingOnlyAfterMergingHomesCount: 4,
 		mirroredPairsTakingSamplesCount: 972,
-		forwardedPropertiesSampleCount: 2_818,
-		overridePairCount: 8_935,
-		overridePairsSum: GraphFuzzerSeedSetSum(value: 0x45CD2E97DB835639),
+		forwardedPropertiesSampleCount: 2_817,
+		overridePairCount: 9_134,
+		overridePairsSum: GraphFuzzerSeedSetSum(value: 0x405D630780723667),
 		overrideFieldKindCounts: [
-			.builder: 5_727,
-			.configuration: 3_208,
+			.builder: 5_728,
+			.configuration: 3_406,
 		],
 		// Not pinned yet: the corpus run that first judges the every-depth override oracle writes these seven.
-		everyDepthOverridePairCount: 7_637,
-		everyDepthOverridePairsSum: GraphFuzzerSeedSetSum(value: 0xAD1F937D9A028010),
-		everyDepthOverrideFieldCount: 26_957,
-		everyDepthOverrideNestedFieldCount: 8_464,
-		everyDepthOverrideInstantiatedFieldCount: 12_977,
+		everyDepthOverridePairCount: 7_836,
+		everyDepthOverridePairsSum: GraphFuzzerSeedSetSum(value: 0x42F7CEFC908C3BDC),
+		everyDepthOverrideFieldCount: 28_064,
+		everyDepthOverrideNestedFieldCount: 9_174,
+		everyDepthOverrideInstantiatedFieldCount: 13_421,
 		everyDepthOverrideEveryLapFieldCount: 5_987,
-		everyDepthOverrideLeafPairCount: 4_198,
+		everyDepthOverrideLeafPairCount: 4_398,
 		pinnedPlacePairCount: 105,
 		nestedCyclePairCount: 92,
 	)
