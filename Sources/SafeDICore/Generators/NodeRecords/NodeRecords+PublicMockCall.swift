@@ -143,27 +143,12 @@ extension NodeRecords {
 		      world.kind(of: declaration) == .constant || world.kind(of: declaration) == .instantiator,
 		      !world.isErased(declaration),
 		      case let .success(records) = filledCalls.publicMockRecords(of: declaration, in: world),
-		      records.fills.allSatisfy({ fill in fill.facts.labelsReceived.isSubset(of: fill.outerDeclarations.map(\.label)) }),
-		      !fillsBuildOneTypeTwice(declaration, in: world)
+		      records.fills.allSatisfy({ fill in fill.facts.labelsReceived.isSubset(of: fill.outerDeclarations.map(\.label)) })
 		else { return .publicMockCallFills }
 		for fill in records.fills where !buildsTreeRecordsMake(fill.facts.declaration, in: world) {
 			return .publicMockCallFills
 		}
 		return nil
-	}
-
-	/// Whether two fills `call` passes build one type: one case of the called mock with a place on each of several routes,
-	/// whose fills read the caller's scope where the routes hold different labels
-	/// (`ScopeGeneratorUnderConstruction.callerReads(of:child:labelsHandedToReenteredFunctions:log:)`), which the call's
-	/// record does not read (`publicMockFilledCallRecord`). Such a call is left to the walk. Fills of one type that two calls
-	/// pass are the records' to make: each call's fill calls the body they share, which the root declares once where two or
-	/// more fills call it (`FilledCallRecords.Fill.sharedBodyFunctionCode`, `MockLowering.Walk.declareFillBodies`).
-	private static func fillsBuildOneTypeTwice(_ call: DeclarationID, in world: some NodeRecordVariantFacts) -> Bool {
-		var types = Set<TypeDescription>()
-		for fill in world.edges(from: call) where world.construction(of: fill) == .fill {
-			guard types.insert(world.scope(of: fill).instantiable.concreteInstantiable).inserted else { return true }
-		}
-		return false
 	}
 
 	/// Whether the records make the tree of `fill`, a fill of a call of another module's public mock: every node beneath it

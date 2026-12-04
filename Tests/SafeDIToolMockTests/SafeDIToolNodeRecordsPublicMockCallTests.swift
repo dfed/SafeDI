@@ -7263,6 +7263,135 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_readsCallersScopeOnEachRoute_whenCallFillsOnePlaceOnTwoRoutesAndFillReceivesValueOneRouteForwards() async throws {
+		// `Screen` holds a place of `Service` and builds `Detail`, which forwards `id` and holds the same place: the call of
+		// `Screen`'s public mock fills the place on two routes with `DefaultService`, which receives `id` only if available,
+		// from `Detail`'s field on one route and from the root's override binding on the other, as the walk reads it.
+		let (output, reports, comparisonCount, wholeTextDifferences) = try await mockOfRootUnderMockGateSwitches(
+			feed: """
+			import SafeDI
+
+			public protocol Service {}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(service: Service, detailBuilder: Instantiator<Detail>) {
+			        self.service = service
+			        self.detailBuilder = detailBuilder
+			    }
+
+			    @Instantiated let service: Service
+			    @Instantiated let detailBuilder: Instantiator<Detail>
+			}
+
+			@Instantiable
+			public final class Detail: Instantiable {
+			    init(id: Int, service: Service) {
+			        self.id = id
+			        self.service = service
+			    }
+
+			    @Forwarded let id: Int
+			    @Instantiated let service: Service
+			}
+			""",
+			app: """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init(id: Int?) {
+			        self.id = id
+			    }
+
+			    @Received(onlyIfAvailable: true) let id: Int?
+			}
+			""",
+		)
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(comparisonCount == 1)
+		#expect(wholeTextDifferences == [])
+		#expect(output == generatedFileHeader + """
+		#if canImport(Feed)
+		import Feed
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            screen: Screen.SafeDIOverrides = .init(),
+		            id: Int? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                screen: screen
+		            )
+		            self.id = id
+		        }
+
+		        var screen: Screen.SafeDIOverrides { __safeDI_storage.screen }
+		        let id: Int?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                screen: Screen.SafeDIOverrides
+		            ) {
+		                self.screen = screen
+		            }
+
+		            let screen: Screen.SafeDIOverrides
+		        }
+		    }
+
+		    static func mock(
+		        serviceBuilder: (() -> Service)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let id: Int? = safeDIOverrides.id
+		        func __safeDI_screen() -> Screen {
+		            func __safeDI_serviceBuilder_Screen() -> Screen.SafeDIMockScope_Service.__safeDI_Builder<Service> {
+		                .init(
+		                    service: { _ in
+		                        let service: Service = DefaultService(id: id)
+		                        return service
+		                    },
+		                    detailBuilder: { _ in __safeDI_serviceBuilder_Screen_Detail_Scope() }
+		                )
+		            }
+		            func __safeDI_serviceBuilder_Screen_Detail_Scope() -> Screen.SafeDIMockScope_Service.Detail_Scope.__safeDI_Builder<Service> {
+		                .init(service: { scope in
+		                    let id = scope.id
+		                    let service: Service = DefaultService(id: id)
+		                    return service
+		                })
+		            }
+		            _ = Screen.__safeDI_Screen_mock_E04C45B40F037944.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Screen.__safeDI_mock(serviceBuilder: serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Screen(), safeDIOverrides: safeDIOverrides.screen)
+		        }
+		        let screen: Screen = __safeDI_screen()
+		        return Root(screen: screen)
+		    }
+		}
+		#endif
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_bindsReceiveAgainAfterGuard_whenFilledCallTakesLabelRootNamesApart() async throws {
 		// `Root.mock()` promotes `user` in two forms, named apart, so the call of `F`'s public mock, which fills `api`, binds
 		// `user` again in its function after the mock's guard, as the walk does, before the call passes it.

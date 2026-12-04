@@ -168,14 +168,16 @@ extension NodeRecords {
 		}
 		// The call names the mock's guard after its fills.
 		record.callFields = CallFields(leadingStatement: CallGuard(calledType: calledType, guardTypeName: call.guardTypeName, comment: call.comment), closureArguments: [])
-		// What the call reads of the caller's scope, which its function captures: its arguments but a builder's value. Its fills
-		// read nothing of the caller's scope here: a fill reads it only where routes to its case nested by type hold different
-		// labels (`ScopeGeneratorUnderConstruction.callerReads(of:child:labelsHandedToReenteredFunctions:log:)`), so the case
-		// has a place on each route, each a fill of one type, and the records leave a call with two fills of a type to the walk
-		// (`NodeRecords.fillsBuildOneTypeTwice(_:in:)`).
-		let reads = callerReads.filter { argument in
+		// What the call reads of the caller's scope, which its function captures: its arguments but a builder's value, and
+		// what its fills read of it, which a fill reads where routes to its case nested by type hold different labels
+		// (`ScopeGeneratorUnderConstruction.callerReads(of:child:labelsHandedToReenteredFunctions:log:)`): the case then has
+		// a place on each route, each a fill of one type, written whole, as the walk writes each.
+		var reads = callerReads.filter { argument in
 			guard case .spelledArgument = argument.source else { return true }
 			return false
+		}
+		for declaration in records.callerReadDeclarations where !reads.contains(where: { $0.label == declaration.label }) {
+			reads.append(PlaceRead(argumentLabel: declaration.label, label: declaration.label, property: declaration, source: .binding(label: declaration.label)))
 		}
 		var alias = AliasPlaceRecord(property: record.property, fulfillingProperty: nil, text: "", reads: reads)
 		alias.declaredFunctionNames = [record.functionName]
