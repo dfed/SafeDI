@@ -954,7 +954,6 @@ public enum FillFindingsObservation {
 	static var boundObserver: TaskLocalFunction<@Sendable (FillFindingsComparison) -> Void>? {
 		TestObservation.bindsObservers ? observer : nil
 	}
-
 }
 
 extension TypeFactsGraph {

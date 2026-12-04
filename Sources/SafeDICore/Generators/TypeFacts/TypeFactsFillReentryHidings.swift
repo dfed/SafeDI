@@ -400,7 +400,6 @@ extension TypeFactsGraph {
 }
 
 extension DependencyTreeGenerator {
-
 	/// One call's hidings of its own fills, `ownKeys`, as lines under `header`, or `nil` where they hide nothing.
 	static func projection(of hidings: [String: FillReentryHidings], ownKeys: [String], header: String) -> String? {
 		func describe(_ declaration: SeamSignature.Hole.UncarriedDeclaration) -> String {
