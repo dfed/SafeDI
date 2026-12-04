@@ -203,29 +203,29 @@ enum SeamTierOmissionsFromPlaces {
 				let unwrappedProperty = leafDependency.property.asUnwrappedProperty
 				for decidingLevel in decidingLevels(ofLabel: parameter.property.label)[index].sorted() {
 					for provider in providers(ofLabel: parameter.property.label, readingAs: unwrappedProperty, decidedAt: decidingLevel) {
-					let (declaringType, location) = Self.declaringTypeAndLocation(of: provider, seam: seam)
-					// Read only where the provider's file cannot be read: once for each location a route the level decides
-					// refers to the call from.
-					let referenceLocations: [Dependency.DeclarationLocation?] = if location.map({ isReadableFile($0.filePath) }) ?? false {
-						[nil]
-					} else {
-						routeReferences(ofLabel: parameter.property.label)[index]
-							.filter { $0.decidingLevel == decidingLevel }
-							.map { referenceLocation(of: call.property, in: instantiable(ofLevel: index), below: $0.location) }
-							.uniqued()
-					}
-					for referenceLocation in referenceLocations {
-						omissions.append(ScopeGenerator.SeamTierOmission(
-							seam: leaf,
-							seamCall: seamCall,
-							parameter: parameter,
-							isNoTierParameter: isNoTierParameter,
-							providerProperty: provider.field.property,
-							providerDeclaringType: declaringType,
-							providerDeclarationLocation: location,
-							referenceLocation: referenceLocation,
-						))
-					}
+						let (declaringType, location) = Self.declaringTypeAndLocation(of: provider, seam: seam)
+						// Read only where the provider's file cannot be read: once for each location a route the level decides
+						// refers to the call from.
+						let referenceLocations: [Dependency.DeclarationLocation?] = if location.map({ isReadableFile($0.filePath) }) ?? false {
+							[nil]
+						} else {
+							routeReferences(ofLabel: parameter.property.label)[index]
+								.filter { $0.decidingLevel == decidingLevel }
+								.map { referenceLocation(of: call.property, in: instantiable(ofLevel: index), below: $0.location) }
+								.uniqued()
+						}
+						for referenceLocation in referenceLocations {
+							omissions.append(ScopeGenerator.SeamTierOmission(
+								seam: leaf,
+								seamCall: seamCall,
+								parameter: parameter,
+								isNoTierParameter: isNoTierParameter,
+								providerProperty: provider.field.property,
+								providerDeclaringType: declaringType,
+								providerDeclarationLocation: location,
+								referenceLocation: referenceLocation,
+							))
+						}
 					}
 				}
 			}
