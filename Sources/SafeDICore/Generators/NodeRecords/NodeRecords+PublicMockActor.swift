@@ -262,13 +262,21 @@ extension NodeRecords {
 		var locals = [PublicMockActorLocal]()
 		// Each node with the labels from the start's child down to it: a node the start's function builds again, whose
 		// first parent is above the start, is named along this path.
-		var stack = world.edges(from: start).reversed().compactMap { node in world.property(of: node).map { (node, [$0.label]) } }
-		while let (node, labelsBeneathStart) = stack.popLast() {
+		// A child already on its path closes a cycle there, calling the function it closes on, which reads the locals bound
+		// for that node, so the walk binds nothing for it and goes no deeper.
+		func children(of node: DeclarationID, labels: [String], path: [DeclarationID]) -> [(DeclarationID, [String], [DeclarationID])] {
+			world.edges(from: node).reversed().compactMap { child in
+				guard !path.contains(child), let property = world.property(of: child) else { return nil }
+				return (child, labels + [property.label], path)
+			}
+		}
+		var stack = children(of: start, labels: [], path: [start])
+		while let (node, labelsBeneathStart, path) = stack.popLast() {
 			if let own = publicMockActorLocals(of: node, startedBy: start, labelsBeneathStart: labelsBeneathStart, in: world) {
 				locals.append(own.builder)
 				locals.append(contentsOf: own.fields)
 			}
-			stack.append(contentsOf: world.edges(from: node).reversed().compactMap { child in world.property(of: child).map { (child, labelsBeneathStart + [$0.label]) } })
+			stack.append(contentsOf: children(of: node, labels: labelsBeneathStart, path: path + [node]))
 		}
 		if let own = publicMockActorLocals(of: start, startedBy: start, in: world) {
 			if world.kind(of: start) == .constant {
