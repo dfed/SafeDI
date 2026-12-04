@@ -118,12 +118,12 @@ struct SeamPlacesDeclarationDrafter {
 		// The siblings the child's tree receives only if available, each found by the form it receives, not by a walk of
 		// every sibling for each child, which grew with the square of a scope's children.
 		var receivedSiblings = [Siblings.Sibling]()
-		for received in Set(world.receives.onlyIfAvailableUnwrapped.columns(inRow: Int(child)).map({ world.propertyTable[Int($0)] })) {
+		for received in Set(world.receives.onlyIfAvailableUnwrapped.columns(inRow: Int(child)).map { world.propertyTable[Int($0)] }) {
 			receivedSiblings += siblings.byUnwrappedProperty[received] ?? []
 		}
 		// The siblings that start as carriers and that the child's tree requires, the first two in build order.
 		var carriers = [Siblings.Sibling]()
-		for required in Set(world.receives.required.columns(inRow: Int(child)).map({ world.propertyTable[Int($0)] })) {
+		for required in Set(world.receives.required.columns(inRow: Int(child)).map { world.propertyTable[Int($0)] }) {
 			carriers += (siblings.byProperty[required] ?? []).filter(\.isCarrier)
 		}
 		return SeamSignature.Places.ChildFacts(
