@@ -342,7 +342,6 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		)
 		cycleClosingRedeclaredLabels = cycleParameterSearch.cycleClosingRedeclaredLabels
 		foundCycleParameters = cycleParameterSearch.foundCycleParameters
-		unpassableCycleLabelsInTree = cycleParameterSearch.unpassableCycleLabelsInTree
 		cycleParametersChangedInTree = cycleParameterSearch.foundCycleParameters != builtCycleParameters
 			|| propertiesToGenerate.contains(where: \.cycleParametersChangedInTree)
 		let holdsCycleClosingScope = isPropertyCycle || propertiesToGenerate.contains(where: \.holdsCycleClosingScope)
@@ -1103,7 +1102,6 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	struct CycleParameterSearch {
 		let cycleClosingRedeclaredLabels: CycleClosingRedeclaredLabels
 		let foundCycleParameters: [CycleParameter]
-		let unpassableCycleLabelsInTree: [UnpassableCycleLabel]
 	}
 
 	@inline(never)
@@ -1136,7 +1134,6 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			cycleClosingRedeclaredLabels = childrenCycleClosingRedeclaredLabels
 		}
 		var foundCycleParameters = [CycleParameter]()
-		var unpassableCycleLabelsInTree = [UnpassableCycleLabel]()
 		// The labels declared between this scope and the scopes that close a cycle on it, where one does. They are declared
 		// between every other cycle-closing scope in this subtree and the scope it closes on, too (see below).
 		var redeclarationsOfOwnCycle = [String: CycleParameter.Redeclaration]()
@@ -1161,7 +1158,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				receivedRedeclarations[receivedProperty.label] = redeclarations[receivedProperty.label]
 			}
 			if !receivedRedeclarations.isEmpty {
-				(foundCycleParameters, unpassableCycleLabelsInTree) = CycleParameter.parameters(
+				(foundCycleParameters, _) = CycleParameter.parameters(
 					firstReceives: inOrderTheBodyFirstReceives(
 						ofLabels: receivedRedeclarations,
 						builtProperty: property,
@@ -1177,11 +1174,6 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 					builtType: instantiable.concreteInstantiable,
 				)
 			}
-		}
-		for child in children {
-			let childUnpassableCycleLabels = child.searchUnpassableCycleLabelsInTree
-			guard !childUnpassableCycleLabels.isEmpty else { continue }
-			unpassableCycleLabelsInTree.append(contentsOf: childUnpassableCycleLabels)
 		}
 		if !isPropertyCycle, !cycleClosingRedeclaredLabels.isEmpty {
 			// This scope's declarations, forwarded properties and own parameters are between each of those cycle-closing
@@ -1215,7 +1207,6 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		return CycleParameterSearch(
 			cycleClosingRedeclaredLabels: cycleClosingRedeclaredLabels,
 			foundCycleParameters: foundCycleParameters,
-			unpassableCycleLabelsInTree: unpassableCycleLabelsInTree,
 		)
 	}
 
@@ -1314,7 +1305,6 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		cycleParameterUnavailableProperties = []
 		callSiteLazilyInstantiatedInstanceProperties = []
 		foundCycleParameters = []
-		unpassableCycleLabelsInTree = []
 		cycleParametersChangedInTree = false
 		receivedBuilderLoops = ReceivedBuilderLoops()
 		receivedBuilderLoopsChangedInTree = false
@@ -1403,7 +1393,6 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		cycleParameterUnavailableProperties = []
 		callSiteLazilyInstantiatedInstanceProperties = ownerLazilyInstantiatedInstanceProperties
 		foundCycleParameters = []
-		unpassableCycleLabelsInTree = []
 		cycleParametersChangedInTree = false
 		receivedBuilderLoops = ReceivedBuilderLoops()
 		receivedBuilderLoopsChangedInTree = false
@@ -1525,7 +1514,6 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		cycleParameterUnavailableProperties = generator.cycleParameterUnavailableProperties
 		callSiteLazilyInstantiatedInstanceProperties = generator.callSiteLazilyInstantiatedInstanceProperties
 		foundCycleParameters = generator.foundCycleParameters
-		unpassableCycleLabelsInTree = generator.unpassableCycleLabelsInTree
 		cycleParametersChangedInTree = generator.cycleParametersChangedInTree
 		receivedBuilderLoops = generator.receivedBuilderLoops
 		orderedPropertyToGenerateIndices = generator.orderedPropertyToGenerateIndices
@@ -1600,7 +1588,6 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			"cycleParameterUnavailableProperties": .copied,
 			"callSiteLazilyInstantiatedInstanceProperties": .copied,
 			"foundCycleParameters": .copied,
-			"unpassableCycleLabelsInTree": .copied,
 			"cycleParametersChangedInTree": .copied,
 			"receivedBuilderLoops": .copied,
 			"receivedBuilderLoopsChangedInTree": .copied,
@@ -5622,10 +5609,6 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	/// the tree with: the labels its tree receives from the scopes enclosing it that a scope between it and one of its
 	/// cycle-closing scopes declares (see `CycleParameter.parameters`). Empty for nearly every scope.
 	let foundCycleParameters: [CycleParameter]
-	/// The labels that the builder functions of the scopes in this tree would need as parameters but that no one
-	/// parameter can pass (see `UnpassableCycleLabel`), which `DependencyTreeGenerator` reports. Empty for nearly every
-	/// tree.
-	let unpassableCycleLabelsInTree: [UnpassableCycleLabel]
 	/// Whether a scope in this tree found other parameters for its builder function than it was created with, so that
 	/// `Scope.createScopeGenerator` creates the tree again.
 	let cycleParametersChangedInTree: Bool
@@ -13691,10 +13674,6 @@ extension ScopeGenerator: CycleParameterSearchNode {
 
 	nonisolated var searchOnlyIfAvailableUnwrappedReceivedProperties: Set<Property> {
 		onlyIfAvailableUnwrappedReceivedProperties
-	}
-
-	nonisolated var searchUnpassableCycleLabelsInTree: [UnpassableCycleLabel] {
-		unpassableCycleLabelsInTree
 	}
 
 	nonisolated var searchBuiltInstantiable: Instantiable? {
