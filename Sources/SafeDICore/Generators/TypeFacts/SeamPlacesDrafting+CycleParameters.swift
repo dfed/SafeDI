@@ -37,17 +37,9 @@ struct SeamPlacesCycleParameters {
 	/// solved, where no variant takes any.
 	private let variantParameters: TypeFactsVariantCycleParameters?
 
-	/// Whether some variant's function takes different parameters at different places
-	/// (`TypeFactsVariantCycleParameters.parametersAtEachPlace(of:)` lists more than one set): the tree builds a function
-	/// for each of those places, where the graph holds one level, and so one list of parameters, for the variant.
-	var takesDifferentParametersAtSomePlace: Bool {
-		variantParameters?.parametersAtEachPlaceByVariant.values.contains { $0.count > 1 } ?? false
-	}
-
 	/// What the one cycle fold gives each variant and each place, for a route to read what each of its places takes: a
-	/// variant's levels list what it takes at any place, and a place of it can take fewer, none included, which
-	/// `takesDifferentParametersAtSomePlace` does not count. `nil` for a world without a cycle, or where the parameters are
-	/// not solved.
+	/// variant's levels list what it takes at any place, and a place of it can take fewer, none included. `nil` for a world
+	/// without a cycle, or where the parameters are not solved.
 	var solved: TypeFactsVariantCycleParameters? {
 		variantParameters
 	}
