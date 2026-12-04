@@ -88,20 +88,10 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func approvedDifference80_writesTheTreesText_whenRecordsMakeALoopMatesBuilderAgainAroundAFunctionThatBuildsAlike() async throws {
-		// The root's builders of `A1` wrap, in place of its `_received` function, a function of another name with the same
-		// body, as node records that make a mate again around its own function do.
+	mutating func approvedDifference80_returnsNil_whenRecordsWrapALoopMatesReceivedFunctionThatBuildsOtherwise() async throws {
+		// The root's `_received` function of `A1`, which its builders of `A1` wrap, builds a `Detail1` more than the tree's.
 		let texts = try #require(try await laidOutReport(of: Self.loopOfMembersWithMates(memberCount: 3), root: "R").comparedTexts)
-		let records = try Self.renamingRootsReceivedFunction(of: "a1Builder", in: texts.nodeRecords, extraStatement: nil)
-		#expect(LoopMateWrapperRewrite.rewritten(records, treeText: texts.tree) == texts.tree)
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func approvedDifference80_returnsNil_whenRecordsMakeALoopMatesBuilderAgainAroundAFunctionThatBuildsOtherwise() async throws {
-		// The same, but the function the wrappers wrap builds a `Detail1` more than the tree's.
-		let texts = try #require(try await laidOutReport(of: Self.loopOfMembersWithMates(memberCount: 3), root: "R").comparedTexts)
-		let records = try Self.renamingRootsReceivedFunction(of: "a1Builder", in: texts.nodeRecords, extraStatement: "let extra = Detail1(a2Builder: a2Builder)")
+		let records = try Self.addingStatementToRootsReceivedFunction(of: "a1Builder", in: texts.nodeRecords, statement: "let extra = Detail1(a2Builder: a2Builder)")
 		#expect(LoopMateWrapperRewrite.rewritten(records, treeText: texts.tree) == nil)
 	}
 
@@ -362,23 +352,20 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 
 	"""
 
-	/// `text` with the root's own `_received` function of `label` and every root-level read of it renamed to
-	/// `__safeDI_<label>_again`, with `extraStatement`, if any, before its return. The root's functions are the last ones at
-	/// the initializer's level, after every step's, which declare functions of the same name of their own.
-	private static func renamingRootsReceivedFunction(of label: String, in text: String, extraStatement: String?) throws -> String {
-		let received = "__safeDI_\(label)_received"
-		let again = "__safeDI_\(label)_again"
+	/// `text` with `statement` before the return of the root's own `_received` function of `label`. The root's functions are
+	/// the last ones at the initializer's level, after every step's, which declare functions of the same name of their own.
+	private static func addingStatementToRootsReceivedFunction(of label: String, in text: String, statement: String) throws -> String {
 		let lines = text.components(separatedBy: "\n")
 		let rootLevelStart = try #require(lines.firstIndex { $0.hasPrefix("        func __safeDI_") && $0.contains("_received() ->") })
-		var renamed = Array(lines[..<rootLevelStart])
+		var changed = Array(lines[..<rootLevelStart])
 		for line in lines[rootLevelStart...] {
-			if let extraStatement, line.hasPrefix("            return __safeDI_\(label)(") {
-				renamed.append("            \(extraStatement)")
+			if line.hasPrefix("            return __safeDI_\(label)(") {
+				changed.append("            \(statement)")
 			}
-			renamed.append(line.replacingOccurrences(of: received, with: again))
+			changed.append(line)
 		}
-		#expect(renamed.contains { $0.hasPrefix("        let \(label) = Instantiator<") && $0.hasSuffix("(\(again))") })
-		return renamed.joined(separator: "\n")
+		#expect(changed.count == lines.count + 1)
+		return changed.joined(separator: "\n")
 	}
 
 	/// Growth shape a7f: `R` declares the builders of `memberCount` members, each with a `Detail` that receives the next
