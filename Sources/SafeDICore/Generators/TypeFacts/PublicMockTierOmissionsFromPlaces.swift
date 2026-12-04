@@ -43,7 +43,7 @@ enum PublicMockTierOmissionsFromPlaces {
 				for decidingLevel in levels.decidingLevels(ofLabel: property.label)[index].sorted() {
 					let level = levels.places.levels[decidingLevel]
 					for provider in levels.providers(ofLabel: property.label, readingAs: unwrappedProperty, decidedAt: decidingLevel) {
-						let omission: ScopeGenerator.PublicMockTierOmission = if level.key.builtType == nil, let filledType = level.key.filledType {
+						let omission = if level.key.builtType == nil, let filledType = level.key.filledType {
 							// A field of the hole's struct is built by the called mock's tree and handed to the fill through the call,
 							// located at the dependency that leads to the outermost call, as the walk locates it.
 							ScopeGenerator.PublicMockTierOmission(
