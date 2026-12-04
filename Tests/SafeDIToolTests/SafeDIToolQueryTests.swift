@@ -3678,6 +3678,280 @@ struct SafeDIToolQueryTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func query_buildsMockRootsTree_whenTwinClosesCycleAroundLabelItsFunctionReceivesInTwoForms() async throws {
+		var output: QueryTestOutput?
+		let reads = try await Self.treeReads {
+			output = try await executeSafeDIToolQuery(
+				typeName: "Root",
+				modules: [
+					QueryTestModule("CycleModule", [
+						"""
+						@Instantiable
+						public final class Root: Instantiable {
+						    public init(x: X, a: LazilyInstantiated<A>) {
+						        self.x = x
+						        self.a = a
+						    }
+						    @Instantiated let x: X
+						    @Instantiated let a: LazilyInstantiated<A>
+						}
+						""",
+						"""
+						@Instantiable
+						public final class X: Instantiable {
+						    public init() {}
+						}
+						""",
+						"""
+						@Instantiable
+						public final class A: Instantiable {
+						    public init(x: X, b: B, mBuilder: Instantiator<M>) {
+						        self.x = x
+						        self.b = b
+						        self.mBuilder = mBuilder
+						    }
+						    @Received let x: X
+						    @Instantiated let b: B
+						    @Instantiated let mBuilder: Instantiator<M>
+						}
+						""",
+						"""
+						@Instantiable
+						public final class B: Instantiable {
+						    public init(x: X?) {
+						        self.x = x
+						    }
+						    @Received(onlyIfAvailable: true) let x: X?
+						}
+						""",
+						"""
+						@Instantiable
+						public final class M: Instantiable {
+						    public init(x: X, a: A) {
+						        self.x = x
+						        self.a = a
+						    }
+						    @Instantiated let x: X
+						    @Instantiated let a: A
+						}
+						""",
+					]),
+				],
+				filesToDelete: &filesToDelete,
+			)
+		}
+
+		// `M` builds `a: A`, which the tree closes on the lazy `a` above it, its twin, and declares `x` again between, which
+		// `A`'s tree receives as `x: X` and `x: X?`: the world may hold a label no one parameter of the cycle's function
+		// passes, so the check of cycle labels needs the tree, which both views build.
+		#expect(reads.fallbacks == ["Root: mock tree check (cycle labels)", "Root: mock tree check (cycle labels)"])
+		#expect(reads.builtNodeCounts == [])
+		#expect(output?.formatted == """
+		`Root` is built from declarations in 1 module:
+
+		CycleModule
+		  @Instantiable A
+		  @Instantiable B
+		  @Instantiable M
+		  @Instantiable Root
+		  @Instantiable X
+
+		@Forwarded parameters of `Root`:
+		  (none)
+
+		Dependencies of `Root` no @Instantiable declaration fulfills:
+		  (none)
+
+		No module generates `Root.mock()`; a #SafeDIConfiguration that lists `Root` in `additionalMocksToGenerate` would generate it from the same declarations.
+
+		Required @Forwarded parameters of `Root.mock()`:
+		  (none)
+
+		Defaulted @Forwarded parameters of `Root.mock()`:
+		  (none)
+
+		Required parameters of `Root.mock()` that no @Instantiable declaration removes:
+		  (none)
+
+		Defaulted parameters of `Root.mock()` that no @Instantiable declaration removes:
+		  (none)
+		""", "Unexpected output \(output?.formatted ?? "")")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func query_buildsPublicMockRootsTree_whenTwinClosesCycleAroundLabelItsFunctionReceivesInTwoForms() async throws {
+		var output: QueryTestOutput?
+		let reads = try await Self.treeReads {
+			output = try await executeSafeDIToolQuery(
+				typeName: "Root",
+				modules: [
+					QueryTestModule("CycleModule", [
+						"""
+						@Instantiable(generateMock: .public)
+						public final class Root: Instantiable {
+						    public init(x: X, a: LazilyInstantiated<A>) {
+						        self.x = x
+						        self.a = a
+						    }
+						    @Instantiated let x: X
+						    @Instantiated let a: LazilyInstantiated<A>
+						}
+						""",
+						"""
+						@Instantiable
+						public final class X: Instantiable {
+						    public init() {}
+						}
+						""",
+						"""
+						@Instantiable
+						public final class A: Instantiable {
+						    public init(x: X, b: B, mBuilder: Instantiator<M>) {
+						        self.x = x
+						        self.b = b
+						        self.mBuilder = mBuilder
+						    }
+						    @Received let x: X
+						    @Instantiated let b: B
+						    @Instantiated let mBuilder: Instantiator<M>
+						}
+						""",
+						"""
+						@Instantiable
+						public final class B: Instantiable {
+						    public init(x: X?) {
+						        self.x = x
+						    }
+						    @Received(onlyIfAvailable: true) let x: X?
+						}
+						""",
+						"""
+						@Instantiable
+						public final class M: Instantiable {
+						    public init(x: X, a: A) {
+						        self.x = x
+						        self.a = a
+						    }
+						    @Instantiated let x: X
+						    @Instantiated let a: A
+						}
+						""",
+					]),
+				],
+				filesToDelete: &filesToDelete,
+			)
+		}
+
+		// `M` builds `a: A`, which the tree closes on the lazy `a` above it, its twin, and declares `x` again between, which
+		// `A`'s tree receives as `x: X` and `x: X?`: the world may hold a label no one parameter of the cycle's function
+		// passes, so the check of cycle labels needs the tree, which both views build and read the public mock's findings from.
+		#expect(reads.fallbacks == ["Root: mock tree check (cycle labels)", "Root: mock tree check (cycle labels)"])
+		#expect(reads.builtNodeCounts == [])
+		#expect(output?.formatted == """
+		`Root` is built from declarations in 1 module:
+
+		CycleModule
+		  @Instantiable A
+		  @Instantiable B
+		  @Instantiable M
+		  @Instantiable Root
+		  @Instantiable X
+
+		@Forwarded parameters of `Root`:
+		  (none)
+
+		Dependencies of `Root` no @Instantiable declaration fulfills:
+		  (none)
+
+		`Root.mock()` is generated in CycleModule from the same declarations.
+
+		Required @Forwarded parameters of `Root.mock()`:
+		  (none)
+
+		Defaulted @Forwarded parameters of `Root.mock()`:
+		  (none)
+
+		Required parameters of `Root.mock()` that no @Instantiable declaration removes:
+		  (none)
+
+		Defaulted parameters of `Root.mock()` that no @Instantiable declaration removes:
+		  (none)
+		""", "Unexpected output \(output?.formatted ?? "")")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func query_readsPublicMockRootFromItsWorld_whenTypeThatGeneratesItsDependencyTreeHasPlace() async throws {
+		var output: QueryTestOutput?
+		let reads = try await Self.treeReads {
+			output = try await executeSafeDIToolQuery(
+				typeName: "Feature",
+				modules: [
+					QueryTestModule("FeatureModule", [
+						"""
+						public protocol UserService {}
+
+						@Instantiable(generateDependencyTree: true, generateMock: .public)
+						public final class Feature: Instantiable {
+						    public init(profile: Profile) {
+						        self.profile = profile
+						    }
+						    @Instantiated private let profile: Profile
+						}
+						""",
+						"""
+						@Instantiable
+						public final class Profile: Instantiable {
+						    public init(userService: any UserService) {
+						        self.userService = userService
+						    }
+						    @Instantiated private let userService: any UserService
+						}
+						""",
+					]),
+				],
+				filesToDelete: &filesToDelete,
+			)
+		}
+
+		// The public mock of a type that generates its dependency tree, whose tree holds a place, is read from its world in
+		// both views: `Feature`'s one node, `profile`, and no tree.
+		#expect(reads.fallbacks == [])
+		#expect(reads.builtNodeCounts == [1, 1])
+		#expect(output?.formatted == """
+		`Feature` is built from declarations in 1 module:
+
+		FeatureModule
+		  @Instantiable Feature
+		  @Instantiable Profile
+
+		@Forwarded parameters of `Feature`:
+		  (none)
+
+		Dependencies of `Feature` no @Instantiable declaration fulfills:
+		  userService: any UserService
+		    No @Instantiable declaration fulfills `UserService`.
+
+		`Feature.mock()` is generated in FeatureModule from the same declarations.
+
+		Required @Forwarded parameters of `Feature.mock()`:
+		  (none)
+
+		Defaulted @Forwarded parameters of `Feature.mock()`:
+		  (none)
+
+		Required parameters of `Feature.mock()` that no @Instantiable declaration removes:
+		  userService: any UserService
+		    No @Instantiable declaration fulfills `UserService`.
+
+		Defaulted parameters of `Feature.mock()` that no @Instantiable declaration removes:
+		  (none)
+		""", "Unexpected output \(output?.formatted ?? "")")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func query_buildsMockRootsTree_whenItsWorldCannotNameASendableInstantiatorOnACycle() async throws {
 		var output: QueryTestOutput?
 		let reads = try await Self.treeReads {
