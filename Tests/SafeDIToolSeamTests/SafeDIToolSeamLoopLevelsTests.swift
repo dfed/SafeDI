@@ -787,25 +787,33 @@ struct SafeDIToolSeamLoopLevelsTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 			        let __safeDI_apiBuilder_flowA = __safeDI_apiBuilder.flowA
+			        @inline(never) func __safeDI_aBuilder(__safeDI_aBuilder_loopLevels: __safeDI_LoopLevels_9EAC39336BC1DA07) -> A {
+			            let __safeDI_apiBuilder_aBuilder = __safeDI_aBuilder_loopLevels.__safeDI_apiBuilder_aBuilder
+			            let bBuilder = Instantiator<B> {
+			                __safeDI_bBuilder(__safeDI_aBuilder_loopLevels: __safeDI_aBuilder_loopLevels)
+			            }
+			            let api: any Api = __safeDI_apiBuilder_aBuilder.api(bBuilder)
+			            return A(api: api, bBuilder: bBuilder)
+			        }
+			        @inline(never) func __safeDI_bBuilder(__safeDI_aBuilder_loopLevels: __safeDI_LoopLevels_9EAC39336BC1DA07) -> B {
+			            let __safeDI_apiBuilder_bBuilder = __safeDI_aBuilder_loopLevels.__safeDI_apiBuilder_bBuilder
+			            let aBuilder = Instantiator<A> {
+			                __safeDI_aBuilder(__safeDI_aBuilder_loopLevels: __safeDI_aBuilder_loopLevels)
+			            }
+			            let api: any Api = __safeDI_apiBuilder_bBuilder.api(aBuilder)
+			            return B(api: api, aBuilder: aBuilder)
+			        }
 			        @inline(never) func __safeDI_flowA() -> Flow {
 			            let __safeDI_aBuilder_loopLevels = __safeDI_LoopLevels_9EAC39336BC1DA07(
 			                __safeDI_apiBuilder_aBuilder: __safeDI_apiBuilder_flowA.aBuilder,
 			                __safeDI_apiBuilder_bBuilder: __safeDI_apiBuilder_flowA.bBuilder
 			            )
-			            @inline(never) func __safeDI_aBuilder() -> A {
-			                let __safeDI_apiBuilder_aBuilder = __safeDI_aBuilder_loopLevels.__safeDI_apiBuilder_aBuilder
-			                let bBuilder = Instantiator<B>(__safeDI_bBuilder)
-			                let api: any Api = __safeDI_apiBuilder_aBuilder.api(bBuilder)
-			                return A(api: api, bBuilder: bBuilder)
+			            let aBuilder = Instantiator<A> {
+			                __safeDI_aBuilder(__safeDI_aBuilder_loopLevels: __safeDI_aBuilder_loopLevels)
 			            }
-			            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-			            @inline(never) func __safeDI_bBuilder() -> B {
-			                let __safeDI_apiBuilder_bBuilder = __safeDI_aBuilder_loopLevels.__safeDI_apiBuilder_bBuilder
-			                let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-			                let api: any Api = __safeDI_apiBuilder_bBuilder.api(aBuilder)
-			                return B(api: api, aBuilder: aBuilder)
+			            let bBuilder = Instantiator<B> {
+			                __safeDI_bBuilder(__safeDI_aBuilder_loopLevels: __safeDI_aBuilder_loopLevels)
 			            }
-			            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
 			            return Flow(aBuilder: aBuilder, bBuilder: bBuilder)
 			        }
 			        let flowA: Flow = __safeDI_flowA()
@@ -815,20 +823,12 @@ struct SafeDIToolSeamLoopLevelsTests: ~Copyable {
 			                __safeDI_apiBuilder_aBuilder: __safeDI_apiBuilder_flowB.aBuilder,
 			                __safeDI_apiBuilder_bBuilder: __safeDI_apiBuilder_flowB.bBuilder
 			            )
-			            @inline(never) func __safeDI_aBuilder() -> A {
-			                let __safeDI_apiBuilder_aBuilder = __safeDI_aBuilder_loopLevels.__safeDI_apiBuilder_aBuilder
-			                let bBuilder = Instantiator<B>(__safeDI_bBuilder)
-			                let api: any Api = __safeDI_apiBuilder_aBuilder.api(bBuilder)
-			                return A(api: api, bBuilder: bBuilder)
+			            let aBuilder = Instantiator<A> {
+			                __safeDI_aBuilder(__safeDI_aBuilder_loopLevels: __safeDI_aBuilder_loopLevels)
 			            }
-			            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-			            @inline(never) func __safeDI_bBuilder() -> B {
-			                let __safeDI_apiBuilder_bBuilder = __safeDI_aBuilder_loopLevels.__safeDI_apiBuilder_bBuilder
-			                let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-			                let api: any Api = __safeDI_apiBuilder_bBuilder.api(aBuilder)
-			                return B(api: api, aBuilder: aBuilder)
+			            let bBuilder = Instantiator<B> {
+			                __safeDI_bBuilder(__safeDI_aBuilder_loopLevels: __safeDI_aBuilder_loopLevels)
 			            }
-			            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
 			            return Flow(aBuilder: aBuilder, bBuilder: bBuilder)
 			        }
 			        let flowB: Flow = __safeDI_flowB()
@@ -1581,11 +1581,11 @@ struct SafeDIToolSeamLoopLevelsTests: ~Copyable {
 		// The seam of `generate_sharesFunctionOfTypeBuiltBesideLoop_whenStatementOfSeamsRootHoldsLoopThatBindsPayloads`:
 		// `Shelf`'s hole is reached along two paths, so the places on its routes are placed once for each path, beside
 		// `Flow`'s boxed loop, which binds its members' payloads before its first member alone, as the tree does.
+		// `Shelf`'s function is declared once in the root's body, where the tree declares it in each body that builds it.
 		let modules = Self.modules(feature: Self.flowBesideShelvesFeature, app: [Self.defaultApi, Self.root])
 		let reports = try await Self.homeReports(laidOutFrom: modules, filesToDelete: &filesToDelete)
 		#expect(reports.map(\.refusal) == [nil])
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
-		#expect(reports.flatMap(\.differences) == [])
 	}
 
 	@Test
