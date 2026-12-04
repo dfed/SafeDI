@@ -1881,11 +1881,8 @@ struct SafeDIToolMockReceivedBuilderCycleTests: ~Copyable {
 			Self.type("Root", attributes: "(isRoot: true, generateMock: true)", "@Instantiated let session: Session", "@Instantiated let screenBuilder: Instantiator<Screen>", "@Instantiated let peerBuilder: Instantiator<Peer>"),
 		]
 		// `Root` keeps its tree’s code: the type key engine cannot place the functions of a cycle that holds a member of a loop
-		// of builders with mates (`TypeKeyRefusal.functionNotPlaced`), so the run reports it `notLaidOut`, and its node records,
-		// which give the member a place the tree writes no record of, are not compared with the tree’s.
-		let output = try await NodeRecordsChecks.$rootsNotComparedWithTree.withValue(["Root"]) {
-			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		// of builders with mates (`TypeKeyRefusal.functionNotPlaced`), so the run reports it `notLaidOut`.
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles == [
 			"Root+SafeDIMock.swift": generatedFileHeader + """
 			#if DEBUG
@@ -1978,11 +1975,8 @@ struct SafeDIToolMockReceivedBuilderCycleTests: ~Copyable {
 			Self.type("Root", attributes: "(isRoot: true, generateMock: true)", "@Instantiated let `c d`: Session", "@Instantiated let `some thing`: Instantiator<Screen>", "@Instantiated let peer: Instantiator<Peer>"),
 		]
 		// `Root` keeps its tree’s code: the type key engine cannot place the functions of a cycle that holds a member of a loop
-		// of builders with mates (`TypeKeyRefusal.functionNotPlaced`), so the run reports it `notLaidOut`, and its node records,
-		// which give the member a place the tree writes no record of, are not compared with the tree’s.
-		let output = try await NodeRecordsChecks.$rootsNotComparedWithTree.withValue(["Root"]) {
-			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		// of builders with mates (`TypeKeyRefusal.functionNotPlaced`), so the run reports it `notLaidOut`.
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.mockFiles == [
 			"Root+SafeDIMock.swift": generatedFileHeader + """
 			#if DEBUG

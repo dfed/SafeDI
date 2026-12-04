@@ -2084,11 +2084,8 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 			Self.type("Root", attributes: "(isRoot: true)", "@Instantiated let session: Session", "@Instantiated let screenBuilder: Instantiator<Screen>", "@Instantiated let peerBuilder: Instantiator<Peer>"),
 		]
 		// `Root` keeps its tree’s code: the type key engine cannot place the functions of a cycle that holds a member of a loop
-		// of builders with mates (`TypeKeyRefusal.functionNotPlaced`), so the run reports it `notLaidOut`, and its node records,
-		// which give the member a place the tree writes no record of, are not compared with the tree’s.
-		let output = try await NodeRecordsChecks.$rootsNotComparedWithTree.withValue(["Root"]) {
-			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		// of builders with mates (`TypeKeyRefusal.functionNotPlaced`), so the run reports it `notLaidOut`.
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles == [
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
@@ -2139,11 +2136,8 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 			Self.type("Root", attributes: "(isRoot: true)", "@Instantiated let `c d`: Session", "@Instantiated let `some thing`: Instantiator<Screen>", "@Instantiated let peer: Instantiator<Peer>"),
 		]
 		// `Root` keeps its tree’s code: the type key engine cannot place the functions of a cycle that holds a member of a loop
-		// of builders with mates (`TypeKeyRefusal.functionNotPlaced`), so the run reports it `notLaidOut`, and its node records,
-		// which give the member a place the tree writes no record of, are not compared with the tree’s.
-		let output = try await NodeRecordsChecks.$rootsNotComparedWithTree.withValue(["Root"]) {
-			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		// of builders with mates (`TypeKeyRefusal.functionNotPlaced`), so the run reports it `notLaidOut`.
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles == [
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
@@ -2204,11 +2198,8 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 			Self.type("Root", attributes: "(isRoot: true)", "@Instantiated let session: Session", "@Instantiated let aBuilder: Instantiator<A>", "@Instantiated let bBuilder: Instantiator<B>"),
 		]
 		// `Root` keeps its tree’s code: the type key engine cannot place the functions of a cycle that holds a member of a loop
-		// of builders with mates (`TypeKeyRefusal.functionNotPlaced`), so the run reports it `notLaidOut`, and its node records,
-		// which give the member a place the tree writes no record of, are not compared with the tree’s.
-		let output = try await NodeRecordsChecks.$rootsNotComparedWithTree.withValue(["Root"]) {
-			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		// of builders with mates (`TypeKeyRefusal.functionNotPlaced`), so the run reports it `notLaidOut`.
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles == [
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
@@ -2404,11 +2395,8 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 			Self.type("Root", attributes: "(isRoot: true)", "@Instantiated let session: Session", "@Instantiated let aBuilder: SendableInstantiator<A>", "@Instantiated(fulfilledByType: \"B\") let bBuilder: SendableErasedInstantiator<(), any Screen>", conformances: ", Sendable"),
 		]
 		// `Root` keeps its tree’s code: the type key engine cannot place the functions of a cycle that holds a member of a loop
-		// of builders with mates (`TypeKeyRefusal.functionNotPlaced`), so the run reports it `notLaidOut`, and its node records,
-		// which give the member a place the tree writes no record of, are not compared with the tree’s.
-		let output = try await NodeRecordsChecks.$rootsNotComparedWithTree.withValue(["Root"]) {
-			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		// of builders with mates (`TypeKeyRefusal.functionNotPlaced`), so the run reports it `notLaidOut`.
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles == [
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
@@ -2585,9 +2573,7 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 		]
 		// `Root`’s node records differ from its tree’s in text alone, which no longer gates a release: the records’ code builds
 		// the tree’s values, which the end of the test compares.
-		let output = try await NodeRecordsChecks.$rootsNotComparedWithTree.withValue(["Root"]) {
-			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles == [
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {

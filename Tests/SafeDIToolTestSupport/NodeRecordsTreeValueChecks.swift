@@ -22,9 +22,8 @@ import Foundation
 import SafeDICore
 import Testing
 
-/// The check of a root laid out from node records whose records differ from its tree's in text alone, which a test
-/// leaves out of the comparison with the tree (`NodeRecordsChecks.rootsNotComparedWithTree`): what the two texts build
-/// is compared instead.
+/// The check of a root laid out from node records whose records differ from its tree's in text alone, which no unit
+/// test judges: what the two texts build is compared instead.
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 enum NodeRecordsTreeValueChecks {
 	/// Generates `fixture`, a stamp of creation added to every type it declares, laying out every root node records
@@ -40,11 +39,9 @@ enum NodeRecordsTreeValueChecks {
 	) async throws {
 		let fixtureFiles = ["\(root).swift": stamped(fixture.joined(separator: "\n") + "\n")]
 		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
-		let output = try await NodeRecordsChecks.$rootsNotComparedWithTree.withValue([root]) {
-			try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
-				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-					try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-				}
+		let output = try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
+			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 			}
 		}
 		continuation.finish()
