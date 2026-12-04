@@ -271,10 +271,8 @@ extension NodeRecords {
 				record = publicMockConstruction(of: record, instantiable: instantiable, usesMockInitializer: handWrittenMock != nil, builderValue: .read(locals.builder.local))
 				record = publicMockConstructionReadingExtractionLocals(of: record, declaration: declaration, locals: locals, in: world)
 			} else {
+				// A node no configuration overrides takes no field of one (`isOverriddenByConfiguration(_:in:)`).
 				record.passedArguments = []
-				for ((position, argument), field) in zip(fieldArguments, locals.fields) {
-					record.argumentValues[position] = publicMockSendableFieldValue(of: argument, readFrom: field.local, storesFieldsAsClosures: storesFieldsAsClosures)
-				}
 				record.alternatives = [ConstructionAlternative(
 					closure: .read(locals.builder.local),
 					bindingName: ReservedName.configurationBuilderPropertyName,
