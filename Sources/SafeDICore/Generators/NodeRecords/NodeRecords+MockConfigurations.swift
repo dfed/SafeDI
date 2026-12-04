@@ -128,7 +128,17 @@ extension NodeRecords {
 			let instantiable = world.scope(of: declaration).instantiable
 			let concreteType = instantiable.concreteInstantiable.asSource
 			let recordIndex: Int?
-			if top.recordsConfiguration || top.wasBeneathRepeatedAncestor && top.insertedType != nil {
+			if !top.recordsConfiguration, world.mockRootNames.publicMock != nil {
+				// Every node a public mock builds with a construction function declares it, beneath a repeated configured
+				// ancestor too, as the walk records it: a construction with no configuration of its own, whose type's
+				// configuration a node that records one describes (`PublicConstructionRecord.describesConfiguration`).
+				guard var configurationRecord = Self.mockConfigurationRecord(of: declaration, children: [], requiresSendable: top.requiresSendable, childrenAreBuiltForActorArgument: top.childrenAreBuiltForActorArgument, in: world, handWrittenMockDefaultParameters: handWrittenMockDefaultParameters) else { return nil }
+				configurationRecord.publicConstruction = Self.publicMockConstructionRecord(of: declaration, children: [], requiresSendable: top.requiresSendable, childrenAreBuiltForActorArgument: top.childrenAreBuiltForActorArgument, defaultFields: configurationRecord.defaultFields, in: world)
+				configurationRecord.publicConstruction?.describesConfiguration = false
+				configurationRecord.publicConstruction?.fulfillers = configurationRecord.fulfillers
+				items.append(.record(configurationRecord))
+				recordIndex = nil
+			} else if top.recordsConfiguration || top.wasBeneathRepeatedAncestor && top.insertedType != nil {
 				let recorded = inlineOrdered(entries, of: declaration, in: world).filter { entry in
 					switch entry {
 					case let .place(child): !isLeftOut(declarationByVariant[Int(child)], beneath: concreteType)

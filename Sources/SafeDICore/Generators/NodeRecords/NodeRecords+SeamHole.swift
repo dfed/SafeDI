@@ -66,23 +66,22 @@ extension NodeRecords {
 		readingInstancesOf lazilyInstantiatedInstanceProperties: Set<Property>,
 	) -> GeneratedCode {
 		let carrierSite = seamHoles.carrierSite(at: sitePath)
-		// A hole is a leaf its scope declares, built as its property (`TypeFactsDeclaration.init(leafOf:...)`). Only a seam's
-		// own tree holds one, whose local functions are `@inline(never)` (`LocalFunctionInlining`), as the function a wrapper
-		// that holds the hole is built around.
+		// A hole is a leaf its scope declares, built as its property (`TypeFactsDeclaration.init(leafOf:...)`), in a seam's
+		// own tree or a public mock's. The function a wrapper that holds the hole is built around is `@inline(never)` as the
+		// tree's other local functions are (`LocalFunctionInlining`): in a seam's tree, which `init(world:...)` marks so, and
+		// not in a public mock's, as the walk writes it.
 		return world.property(of: declaration).map { property in
-			LocalFunctionInlining.$isNeverInlined.withValue(true) {
-				HoleSitePlaces.place(
-					of: property,
-					at: seamHoles.site(at: sitePath),
-					routeMembers: seamHoles.routeMembers(at: sitePath),
-					functionName: nil,
-					valuesBindings: carrierSite?.formations ?? [],
-					carrierUse: carrierSite?.use,
-					readingInstancesOf: lazilyInstantiatedInstanceProperties,
-					loopBindsPayloads: false,
-					readsStructHandedToFill: true,
-				)
-			}
+			HoleSitePlaces.place(
+				of: property,
+				at: seamHoles.site(at: sitePath),
+				routeMembers: seamHoles.routeMembers(at: sitePath),
+				functionName: nil,
+				valuesBindings: carrierSite?.formations ?? [],
+				carrierUse: carrierSite?.use,
+				readingInstancesOf: lazilyInstantiatedInstanceProperties,
+				loopBindsPayloads: false,
+				readsStructHandedToFill: true,
+			)
 		} ?? .empty
 	}
 

@@ -120,9 +120,10 @@ struct BuiltPlaceRecord: Sendable {
 	/// wrapper's function builds, or the builder an instantiator keeps, a closure that hands the function what it is
 	/// forwarded. A fill of a wrapper's place is such a place (`NodeRecordsObservation.recordsFilledCalls`).
 	var returnsInsteadOfBindingItsWrapper = false
-	/// The optional value a wrapper's binding reads first, `if let <name> { <name> } else { <wrapper> }`: the wrapper a
-	/// public mock's caller passes for a wrapper its root promotes, which the wrapper's function, building the wrapped
-	/// value, cannot return. `nil` for every other place.
+	/// The optional value a binding reads first, `if let <name> { <name> } else { <call> }`: the value a public mock's
+	/// caller passes for a property its root promotes. A wrapper's function, building the wrapped value, cannot return
+	/// it, and a constant's function would build its children before reading it, so each binding of a call reads it
+	/// first, as the walk does; a constant built in line reads it as its first alternative. `nil` for every other place.
 	var wrapperValueTriedFirst: String?
 	/// The row of the module's shared subtrees the place is built from, or `nil` for a place its world makes of its own.
 	/// Every place built from one row records the same, so a layout can spell the row's function once and replay it in
@@ -233,6 +234,10 @@ struct ClosingPlaceRecord: Sendable {
 	/// property, which the place declares, with its type annotated, bound to the wrapper made again of the member's function;
 	/// `nil` for every other place.
 	var rebindsRenameAs: Property?
+	/// The optional value the place's binding reads first, `if let <name> { <name> } else { <wrapper> }`: the member a
+	/// public mock's caller passes for a loop member its root promotes, which every rebinding of the member reads, as the
+	/// root's binding does (`BuiltPlaceRecord.wrapperValueTriedFirst`). `nil` for every other place.
+	var wrapperValueTriedFirst: String?
 
 	/// The property the place declares: the rename it rebinds, or else `property`.
 	var boundProperty: Property {

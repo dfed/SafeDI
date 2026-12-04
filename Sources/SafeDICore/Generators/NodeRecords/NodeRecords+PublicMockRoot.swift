@@ -75,23 +75,8 @@ extension NodeRecords {
 		)
 	}
 
-	/// Whether `declaration`, a node of a public mock's world built in a `@Sendable` function of its own, builds no child,
-	/// and no node's label or function takes the name of a local its function reads (`publicMockSendableLocals(of:labeled:in:)`):
-	/// its function then reads only those locals, which its parent's body binds before it, where a function beneath it
-	/// would be handed a configuration, which a `@Sendable` function cannot capture, since a public mock's configurations
-	/// are never `Sendable`. A configured node is built by the root alone, whose body declares the function beside the
-	/// locals it captures; a node overridden by a closure is handed the one local, its override, by any parent, as an
-	/// internal mock's node is handed its configuration's (`mockSendableOverrideSlot(of:labeled:typed:in:)`).
-	/// - Parameter takenNames: The world's `takenNames(in:)`, found the first time a node asks and kept for the next.
-	static func isPublicMockSendableLeaf(_ declaration: DeclarationID, in world: some NodeRecordSources, takenNames: inout Set<String>?) -> Bool {
-		guard world.edges(from: declaration).isEmpty, capturesOverridesLocal(declaration, in: world) || !isOverriddenByConfiguration(declaration, in: world), let label = world.property(of: declaration)?.label else { return false }
-		let names = takenNames ?? Self.takenNames(in: world)
-		takenNames = names
-		return publicMockSendableLocals(of: declaration, labeled: label, in: world).allSatisfy { !names.contains($0.local.label) }
-	}
-
 	/// The locals the `@Sendable` function of `declaration`, a configured node of a public mock's world built as the
-	/// property labeled `label` (`isPublicMockSendableLeaf(_:in:takenNames:)`), reads in place of its configuration, each with the
+	/// property labeled `label`, reads in place of its configuration, each with the
 	/// member of the configuration its parent's body binds it to before the function, as the walk names and binds them:
 	/// each field its construction takes, `<function>__<label>_<field>`, then the configuration's builder,
 	/// `<function>__safeDIBuilder`.
@@ -185,7 +170,7 @@ extension NodeRecords {
 					members.append(MockLowering.PublicConstructionRecord.ChildMember(
 						name: field.name,
 						concreteType: world.scope(of: childDeclaration).instantiable.concreteInstantiable,
-						source: .calledMockOverrides(typeSource: field.typeSource, defaultValue: field.defaultValue),
+						source: .calledMockOverrides(typeSource: field.typeSource, defaultValue: field.defaultValue, sendableForm: field.sendableForm),
 					))
 				}
 				continue
@@ -195,7 +180,7 @@ extension NodeRecords {
 					members.append(MockLowering.PublicConstructionRecord.ChildMember(
 						name: field.name,
 						concreteType: world.scope(of: childDeclaration).instantiable.concreteInstantiable,
-						source: .calledMockOverrides(typeSource: field.typeSource, defaultValue: field.defaultValue),
+						source: .calledMockOverrides(typeSource: field.typeSource, defaultValue: field.defaultValue, sendableForm: field.sendableForm),
 					))
 				}
 				continue
