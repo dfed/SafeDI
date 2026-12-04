@@ -30,8 +30,7 @@
 ///
 /// Where the root's body builds the starting node, it declares the locals beside every function of the tree, which
 /// capture them; beneath another node's body, each function is handed the locals it reads, under their own names, as
-/// parameters whose types the records spell for builders alone, so a tree there that reads a field of its configuration
-/// is still the walk's (`publicMockActorExtractionRefusal(startedBy:in:)`).
+/// parameters whose types the records spell for builders alone.
 extension NodeRecords {
 	/// Whether `declaration`, a node of a public mock's world, is built for an actor's argument: its parent is an actor
 	/// the mock builds with its initializer, or a node so built that is no wrapper, whose children are what the
@@ -271,30 +270,5 @@ extension NodeRecords {
 			}
 		}
 		return locals
-	}
-
-	/// Why the records of a public mock's world leave an extraction to the walk, or `nil` where they make it: no node of
-	/// its tree reads a field of its configuration, unless the root alone builds its starting node; no node of
-	/// its tree has another parent or is built in a `@Sendable` function, whose own locals the walk reads otherwise; and
-	/// no node's label or function takes a local's name, and no two locals share one, which the walk names apart.
-	static func publicMockActorExtractionRefusal(startedBy start: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> NodeRecordRefusal? {
-		// A function beneath a body other than the root's is handed each local it reads, whose type the records spell for a
-		// builder alone: a field's is the walk's to spell.
-		let readsFieldsOnlyByCapture = world.isBuiltByRootAlone(start)
-		var stack = [start]
-		while let node = stack.popLast() {
-			guard world.hasExactlyOneParent(node),
-			      !isBuiltInSendableFunction(node, in: world),
-			      readsFieldsOnlyByCapture || mockConfigurationFieldArguments(of: node, in: world).isEmpty
-			else { return .publicMockForm }
-			stack.append(contentsOf: world.edges(from: node))
-		}
-		let localNames = publicMockActorExtractionLocals(startedBy: start, in: world).map(\.local.label)
-		guard Set(localNames).count == localNames.count else { return .publicMockForm }
-		let names = Set(localNames)
-		// Every node but the root is built as a property.
-		let labels = (1..<Int32(world.declarationCount)).compactMap { world.property(of: $0)?.label }
-		guard !labels.contains(where: { names.contains($0) || names.contains(ScopeGenerator.functionName(toBuildPropertyNamed: $0)) }) else { return .publicMockForm }
-		return nil
 	}
 }
