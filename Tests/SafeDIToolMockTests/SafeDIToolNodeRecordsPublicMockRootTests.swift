@@ -639,6 +639,355 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutPublicMockAsTheWalkWritesIt_whenRootPromotesLazilyInstantiatedChild() async throws {
+		// `Feed` receives `session` as a `LazilyInstantiated<Session>`, which the root promotes: `mock()` takes the wrapper, and
+		// the root's binding reads it before it wraps the function that builds `Session`, as the walk binds it.
+		let fixture = [
+			"""
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    public init(feed: Feed) {
+			        self.feed = feed
+			    }
+
+			    @Instantiated let feed: Feed
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Feed: Instantiable {
+			    public init(session: LazilyInstantiated<Session>) {
+			        self.session = session
+			    }
+
+			    @Received let session: LazilyInstantiated<Session>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Session: Instantiable {
+			    public init() {}
+			}
+			""",
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.mockFiles == walkOutput.mockFiles)
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutWalksBody_whenRootPromotesLazilyInstantiatedChildItNamesApart() async throws {
+		// `Feed` receives `formSession` as a `LazilyInstantiated<FormSession>` and `Mark` receives a `FormMark` under the same
+		// label, both of which the root promotes: the root binds the wrapper apart (`formSession_FormSession`), while `mock()`
+		// takes it as `formSession`, which `Reader`'s rename of the value reads. The records lay the root out as the walk does.
+		let fixture = [
+			"""
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    public init(feed: Feed, mark: Mark, reader: Reader) {
+			        self.feed = feed
+			        self.mark = mark
+			        self.reader = reader
+			    }
+
+			    @Instantiated let feed: Feed
+			    @Instantiated let mark: Mark
+			    @Instantiated let reader: Reader
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Feed: Instantiable {
+			    public init(formSession: LazilyInstantiated<FormSession>) {
+			        self.formSession = formSession
+			    }
+
+			    @Received let formSession: LazilyInstantiated<FormSession>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Mark: Instantiable {
+			    public init(formSession: FormMark) {
+			        self.formSession = formSession
+			    }
+
+			    @Received let formSession: FormMark
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Reader: Instantiable {
+			    public init(currentFormSession: FormSession) {
+			        self.currentFormSession = currentFormSession
+			    }
+
+			    @Received(fulfilledByDependencyNamed: "formSession", ofType: FormSession.self) let currentFormSession: FormSession
+			}
+			""",
+			"""
+			@Instantiable
+			public final class FormSession: Instantiable {
+			    public init() {}
+			}
+			""",
+			"""
+			@Instantiable
+			public final class FormMark: Instantiable {
+			    public init() {}
+			}
+			""",
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.mockFiles == walkOutput.mockFiles)
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutPublicMockAsTheWalkWritesIt_whenHandWrittenMockReturnsAnotherType() async throws {
+		// `ConcreteService`'s hand-written mock returns `ServiceProtocol`, which its construction function returns as it is, so
+		// both properties, held as that protocol, take what the function returns, as the walk writes them.
+		let fixture = [
+			"""
+			public protocol ServiceProtocol {}
+
+			@Instantiable(fulfillingAdditionalTypes: [ServiceProtocol.self])
+			public final class ConcreteService: ServiceProtocol, Instantiable {
+			    public init() {}
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [ServiceProtocol.self], mockOnly: true)
+			extension ConcreteService {
+			    public static func mock(name: String = "mock") -> ServiceProtocol {
+			        ConcreteService()
+			    }
+			}
+			""",
+			"""
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    public init(service: ServiceProtocol, serviceBuilder: ErasedInstantiator<(), ServiceProtocol>) {
+			        self.service = service
+			        self.serviceBuilder = serviceBuilder
+			    }
+
+			    @Instantiated let service: ServiceProtocol
+			    @Instantiated(fulfilledByType: "ConcreteService") let serviceBuilder: ErasedInstantiator<(), ServiceProtocol>
+			}
+			""",
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.mockFiles == walkOutput.mockFiles)
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_declaresHandWrittenMocksConstructionFunction_whenTypeBuiltByItsInitializerIsBuiltBeneathItselfByItsMock() async throws {
+		// `Screen` builds `ShareService` by its initializer, and beneath it `Ticker` builds `shareApi` with `ShareService`'s
+		// hand-written mock, which returns `ShareApi`. The second place repeats its type, so it has no configuration of its own,
+		// and still calls the construction function `__safeDI_mock` and reads the mock's default `mood`, which the module declares.
+		let fixture = [
+			"""
+			public protocol ShareApi {}
+
+			public struct ShareStub: ShareApi {}
+
+			@Instantiable(fulfillingAdditionalTypes: [ShareApi.self])
+			public final class ShareService: Instantiable, ShareApi {
+			    public init(tickerBuilder: Instantiator<Ticker>) {
+			        self.tickerBuilder = tickerBuilder
+			    }
+
+			    @Instantiated let tickerBuilder: Instantiator<Ticker>
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [ShareApi.self], mockOnly: true)
+			extension ShareService {
+			    public static func mock(mood: String? = "calm") -> ShareApi {
+			        ShareStub()
+			    }
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Ticker: Instantiable {
+			    public init(shareApi: ShareApi) {
+			        self.shareApi = shareApi
+			    }
+
+			    @Instantiated let shareApi: ShareApi
+			}
+			""",
+			"""
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    public init(shareService: ShareService) {
+			        self.shareService = shareService
+			    }
+
+			    @Instantiated let shareService: ShareService
+			}
+			""",
+		]
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.mockFiles == ["Screen+SafeDIMock.swift": generatedFileHeader + """
+		#if DEBUG
+		extension Screen {
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            shareService: __safeDI_ShareService_MockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                shareService: shareService
+		            )
+		        }
+
+		        public var shareService: __safeDI_ShareService_MockConfiguration { __safeDI_storage.shareService }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                shareService: __safeDI_ShareService_MockConfiguration
+		            ) {
+		                self.shareService = shareService
+		            }
+
+		            let shareService: __safeDI_ShareService_MockConfiguration
+		        }
+		    }
+
+		    public static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Screen {
+		        Screen.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Screen {
+		        func __safeDI_tickerBuilder(safeDIOverrides: __safeDI_Ticker_MockConfiguration) -> Ticker {
+		            let shareApi: ShareApi = __safeDI_shareApi()
+		            return Ticker.__safeDI_init(shareApi: shareApi, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        func __safeDI_shareApi() -> ShareApi {
+		            return ShareService.__safeDI_mock(mood: ShareService.__safeDI_mockDefault_mood(), safeDIBuilder: nil)
+		        }
+		        func __safeDI_shareService(safeDIOverrides: __safeDI_ShareService_MockConfiguration) -> ShareService {
+		            let tickerBuilder = Instantiator<Ticker> {
+		                __safeDI_tickerBuilder(safeDIOverrides: safeDIOverrides.tickerBuilder)
+		            }
+		            return ShareService.__safeDI_init(tickerBuilder: tickerBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        let shareService: ShareService = __safeDI_shareService(safeDIOverrides: safeDIOverrides.shareService)
+		        return Screen(shareService: shareService)
+		    }
+		}
+
+		extension Screen {
+		    public enum __safeDI_Screen_mock_51799E6AA5E7B634 {}
+		}
+		#endif
+		"""])
+		#expect(output.mockConfigurationFile == generatedFileHeader + """
+		#if DEBUG
+		/// Configuration for how `Ticker` is constructed within the public mock trees of this module.
+		nonisolated public struct __safeDI_Ticker_MockConfiguration {
+		    public init(
+		        _ safeDIBuilder: ((ShareApi) -> Ticker)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    /// Overrides how `Ticker` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: ((ShareApi) -> Ticker)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage {
+		        init(
+		            safeDIBuilder: ((ShareApi) -> Ticker)?
+		        ) {
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let safeDIBuilder: ((ShareApi) -> Ticker)?
+		    }
+		}
+
+		extension Ticker {
+		    static func __safeDI_init(shareApi: ShareApi, safeDIBuilder: ((ShareApi) -> Ticker)?) -> Ticker {
+		        if let safeDIBuilder { safeDIBuilder(shareApi) } else { Ticker(shareApi: shareApi) }
+		    }
+		}
+
+		/// Configuration for how `ShareService` is constructed within the public mock trees of this module.
+		nonisolated public struct __safeDI_ShareService_MockConfiguration {
+		    public init(
+		        tickerBuilder: __safeDI_Ticker_MockConfiguration = .init(),
+		        _ safeDIBuilder: ((Instantiator<Ticker>) -> ShareService)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            tickerBuilder: tickerBuilder,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var tickerBuilder: __safeDI_Ticker_MockConfiguration { __safeDI_storage.tickerBuilder }
+		    /// Overrides how `ShareService` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: ((Instantiator<Ticker>) -> ShareService)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage {
+		        init(
+		            tickerBuilder: __safeDI_Ticker_MockConfiguration,
+		            safeDIBuilder: ((Instantiator<Ticker>) -> ShareService)?
+		        ) {
+		            self.tickerBuilder = tickerBuilder
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let tickerBuilder: __safeDI_Ticker_MockConfiguration
+		        let safeDIBuilder: ((Instantiator<Ticker>) -> ShareService)?
+		    }
+		}
+
+		extension ShareService {
+		    nonisolated static func __safeDI_mockDefault_mood() -> String? { "calm" }
+		    static func __safeDI_init(tickerBuilder: Instantiator<Ticker>, safeDIBuilder: ((Instantiator<Ticker>) -> ShareService)?) -> ShareService {
+		        if let safeDIBuilder { safeDIBuilder(tickerBuilder) } else { ShareService(tickerBuilder: tickerBuilder) }
+		    }
+		    static func __safeDI_mock(mood: String?, safeDIBuilder: ((String?) -> ShareService)?) -> ShareApi {
+		        if let safeDIBuilder { safeDIBuilder(mood) } else { ShareService.mock(mood: mood) }
+		    }
+		}
+		#endif
+
+		""")
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutPublicMockAsTheWalkWritesIt_whenPublicMocksRootBuildsPlaceByValue() async throws {
 		// A place is its builder's site, which the records write as a seam's tree writes it, so a root that builds one by value
 		// is laid out, in the walk's text.
@@ -725,9 +1074,9 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsWalksBody_whenPublicMocksPlaceIsTheOnlyChildOfItsParent() async throws {
-		// The walk counts a place as no child with an override, so `Row`, which builds only the place, takes an override
-		// closure in the walk, where the records would configure it: the root keeps the walk's body.
+	mutating func mock_laysOutRoot_whenPublicMocksPlaceIsTheOnlyChildOfItsParent() async throws {
+		// `Row` builds only the place, which the records lay out, handing `Row`'s function its override closure where the walk
+		// reads it from the root's overrides: the same value, so the root is laid out from its records.
 		let fixture = [
 			"""
 			public protocol Service {}
@@ -753,12 +1102,10 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 			}
 			""",
 		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+		let (_, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		#expect(output.mockFiles == walkOutput.mockFiles)
-		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["publicMockForm false"])
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
 	}
 
 	@Test
@@ -790,9 +1137,9 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsWalksBody_whenPublicMocksPlaceIsBesideALazyWrapper() async throws {
-		// The records bind `Row`'s `LazilyInstantiated` in the root's body, where the walk declares it in `Row`'s, so the root
-		// keeps the walk's body.
+	mutating func mock_laysOutRoot_whenPublicMocksPlaceIsBesideALazyWrapper() async throws {
+		// `Row` holds a `LazilyInstantiated` beside the place, which the records lay out: the root is laid out from its
+		// records.
 		let fixture = [
 			"""
 			public protocol Service {}
@@ -826,12 +1173,10 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 			}
 			""",
 		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+		let (_, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		#expect(output.mockFiles == walkOutput.mockFiles)
-		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["publicMockForm false"])
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
 	}
 
 	@Test
@@ -1929,6 +2274,223 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		guard let comparison else { return }
 		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 		#expect(comparison.featureDescription.contains("\"built overridden child\""), "\(comparison.featureDescription)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_listsActorArgumentsLocalsInWorkLinearInLayers_whenEachLayerBuildsTheNextUnderTwoParentsOnACycle() async throws {
+		// The actor's argument builds a ladder in which two types of each layer build the next layer's type, and the last
+		// layer builds the first again, so every layer is on a cycle and the paths to the last layer double with each layer.
+		// The walk that lists the extraction's locals visits each node once, so adding layers adds work in proportion.
+		var visits = [Int]()
+		for layerCount in [3, 6, 12] {
+			var fixture = [
+				"""
+				@Instantiable(generateMock: .public)
+				public final class Screen: Instantiable {
+				    public init(store: Store) {
+				        self.store = store
+				    }
+
+				    @Instantiated let store: Store
+				}
+				""",
+				"""
+				@Instantiable
+				public actor Store: Instantiable {
+				    public init(layer0: Layer0) {
+				        self.layer0 = layer0
+				    }
+
+				    @Instantiated let layer0: Layer0
+				}
+				""",
+			]
+			for layer in 0..<layerCount {
+				let isLast = layer + 1 == layerCount
+				fixture.append(isLast ? """
+				@Instantiable
+				public final class Layer\(layer): Instantiable {
+				    public init(layer0Builder: Instantiator<Layer0>) {
+				        self.layer0Builder = layer0Builder
+				    }
+
+				    @Instantiated let layer0Builder: Instantiator<Layer0>
+				}
+				""" : """
+				@Instantiable
+				public final class Layer\(layer): Instantiable {
+				    public init(left\(layer): Left\(layer), right\(layer): Right\(layer)) {
+				        self.left\(layer) = left\(layer)
+				        self.right\(layer) = right\(layer)
+				    }
+
+				    @Instantiated let left\(layer): Left\(layer)
+				    @Instantiated let right\(layer): Right\(layer)
+				}
+				""")
+				guard !isLast else { continue }
+				for side in ["Left", "Right"] {
+					fixture.append("""
+					@Instantiable
+					public final class \(side)\(layer): Instantiable {
+					    public init(layer\(layer + 1): Layer\(layer + 1)) {
+					        self.layer\(layer + 1) = layer\(layer + 1)
+					    }
+
+					    @Instantiated let layer\(layer + 1): Layer\(layer + 1)
+					}
+					""")
+				}
+			}
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			let (_, reports) = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [fixture] in
+				try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+					try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+				}
+			}
+			continuation.finish()
+			var visitCount = 0
+			for await work in stream where work.step == .findingPublicMockActorExtractionLocals {
+				visitCount += work.elementCount
+			}
+			visits.append(visitCount)
+			#expect(reports.contains { $0.root == "Screen" })
+		}
+		#expect(visits[0] > 0, "\(visits)")
+		#expect(visits[2] - visits[1] == 2 * (visits[1] - visits[0]), "\(visits)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutWalksBody_whenNodeBuiltAgainInSendableFunctionHoldsNoPlace() async throws {
+		// `Link`'s `SendableInstantiator` builds `Node` again inside the extraction, while the root builds `Token` and `Link`
+		// outside it too. Each node has one parent inside the extraction and its tree holds no place, so the records build each
+		// in one function, which each parent hands its own overrides.
+		let fixture = Self.nodeBuiltAgainFixture(tokenInstantiates: nil)
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.mockFiles == walkOutput.mockFiles)
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_keepsWalk_whenNodeBuiltAgainInSendableFunctionHoldsPlace() async throws {
+		// As above, but `Token` instantiates `leaf`, which nothing fulfills, so the mock takes a builder for it. The one function
+		// would read the builder members the extraction binds for the `@Sendable` family, which the parent outside binds none of.
+		let fixture = Self.nodeBuiltAgainFixture(tokenInstantiates: "Leaf")
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.mockFiles == walkOutput.mockFiles)
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["sendable false"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_keepsWalk_whenTwoSendableFunctionsBuildOneType() async throws {
+		// `Screen` holds two `SendableInstantiator`s, of `Left` and `Right`, each of which builds `Shared`. `Shared` is a member of
+		// both extractions, whose overrides the one function would be handed for the other's path.
+		let fixture = [
+			"""
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    public init(leftBuilder: SendableInstantiator<Left>, rightBuilder: SendableInstantiator<Right>) {
+			        self.leftBuilder = leftBuilder
+			        self.rightBuilder = rightBuilder
+			    }
+
+			    @Instantiated let leftBuilder: SendableInstantiator<Left>
+			    @Instantiated let rightBuilder: SendableInstantiator<Right>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Left: Instantiable, @unchecked Sendable {
+			    public init(shared: Shared) {
+			        self.shared = shared
+			    }
+
+			    @Instantiated let shared: Shared
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Right: Instantiable, @unchecked Sendable {
+			    public init(shared: Shared) {
+			        self.shared = shared
+			    }
+
+			    @Instantiated let shared: Shared
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Shared: Instantiable, @unchecked Sendable {
+			    public init(timeout: Int = 30) {}
+			}
+			""",
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.mockFiles == walkOutput.mockFiles)
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["sendable false"])
+	}
+
+	private static func nodeBuiltAgainFixture(tokenInstantiates leafType: String?) -> [String] {
+		var fixture = [
+			"""
+			@Instantiable(generateMock: .public)
+			public final class Node: Instantiable, @unchecked Sendable {
+			    public init(token: Token, link: Link) {
+			        self.token = token
+			        self.link = link
+			    }
+
+			    @Instantiated let token: Token
+			    @Instantiated let link: Link
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Link: Instantiable, @unchecked Sendable {
+			    public init(nodeBuilder: SendableInstantiator<Node>) {
+			        self.nodeBuilder = nodeBuilder
+			    }
+
+			    @Received let nodeBuilder: SendableInstantiator<Node>
+			}
+			""",
+		]
+		if let leafType {
+			fixture.append("""
+			@Instantiable
+			public final class Token: Instantiable, @unchecked Sendable {
+			    public init(leaf: \(leafType)) {
+			        self.leaf = leaf
+			    }
+
+			    @Instantiated let leaf: \(leafType)
+			}
+			""")
+			fixture.append("""
+			public protocol \(leafType): Sendable {}
+			""")
+		} else {
+			fixture.append("""
+			@Instantiable
+			public final class Token: Instantiable, @unchecked Sendable {
+			    public init() {}
+			}
+			""")
+		}
+		return fixture
 	}
 
 	@Test

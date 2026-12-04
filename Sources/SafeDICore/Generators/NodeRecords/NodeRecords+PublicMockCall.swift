@@ -141,8 +141,7 @@ extension NodeRecords {
 	/// records both pass it `nil`, since that property is still being built. Every other
 	/// call is left to the walk, as is a call that binds a receive again (`publicMockFilledCallRecord`).
 	private static func filledCallRefusal(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts & NodeRecordWorldCounts & NodeRecordWholeWorldFacts, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordRefusal? {
-		guard NodeRecordsObservation.recordsMockFilledCalls,
-		      world.kind(of: declaration) == .constant || world.kind(of: declaration) == .instantiator,
+		guard world.kind(of: declaration) == .constant || world.kind(of: declaration) == .instantiator,
 		      !world.isErased(declaration),
 		      case let .success(records) = filledCalls.publicMockRecords(of: declaration, in: world),
 		      records.fills.allSatisfy({ fill in fill.facts.labelsReceived.isSubset(of: fill.outerDeclarations.map(\.label)) })
@@ -294,8 +293,9 @@ extension NodeRecords {
 	///   - takesOverrideFills: Whether the call's override closure is handed a function over a fill
 	///     (`MockOverrideFill`).
 	///   - isSpelledInPlace: Whether the call is written in the body that builds it (`publicMockFilledCallRecord`).
-	///   - ownStructRoute: Where the root is a public mock whose tree holds places, its holes and the call's path from the
-	///     root, on which the call finds the member of the root's own struct it passes each builder up as.
+	///   - ownStructRoute: Where the root is a public mock whose tree holds places, the routes its calls pass builders up by
+	///     and the call's path from the root, by which the call finds the member of the root's own struct it passes each
+	///     builder up as.
 	static func publicMockCallInputs(
 		of declaration: DeclarationID,
 		variant: VariantID,
@@ -322,18 +322,17 @@ extension NodeRecords {
 			// A public mock's leaf receives no builder (`publicMockLeafInstantiable(…takesBuildersFromOwnEnums:)`): the call
 			// passes up the member of the root's own struct for its case, as the walk does (`Scope`'s `builderCallArguments`).
 			if world.mockRootNames.publicMock != nil, let builder = call.passedParameters.first(where: { $0.name == calledArgument.label })?.builder {
-				guard let ownStructRoute,
-				      let passedUpStruct = ownStructRoute.seamHoles.routeCase(at: ownStructRoute.sitePath, innerKey: builder.enumKey)?.passedUpStruct
+				guard let passedUp = ownStructRoute?.routes.read(passedUpBy: declaration, at: ownStructRoute?.sitePath, to: builder)
 				else { throw NodeRecordRefusal.publicMockCallPassesUp }
 				let structRead = PlaceRead(
 					argumentLabel: calledArgument.label,
-					label: passedUpStruct.name,
-					property: Property(label: passedUpStruct.name, typeDescription: passedUpStruct.type),
-					source: .binding(label: passedUpStruct.name),
+					label: passedUp.structName,
+					property: Property(label: passedUp.structName, typeDescription: passedUp.read.structType),
+					source: .binding(label: passedUp.structName),
 					// SafeDI cannot tell the struct is `Sendable`, as for a hole site's read of it.
 					staysOutsideSendableFunctions: true,
 				)
-				passedUpMembers[calledArgument.label] = PassedUpMember(structRead: structRead, value: passedUpStruct.member.value(reading: structRead, caseName: passedUpStruct.caseName))
+				passedUpMembers[calledArgument.label] = PassedUpMember(structRead: structRead, value: passedUp.read.member.value(reading: structRead, caseName: passedUp.read.caseName))
 				continue
 			}
 			guard let dependency = instantiable.dependencies.first(where: { $0.property.label == calledArgument.innerLabel }) else { continue }
@@ -357,7 +356,7 @@ extension NodeRecords {
 		let extractedOverride = world.mockRootNames.publicMock == nil ? nil : publicMockActorExtractionStart(of: declaration, in: world).flatMap { start in
 			publicMockActorLocals(of: declaration, startedBy: start, in: world)?.builder.local
 		}
-		let slot: (value: ValuePath, passedArguments: [PassedArgument])? = if !(call.takesOverrides || !isSpelledInPlace || takesOverrideFills) {
+		let slot: (value: ValuePath, passedArguments: [PassedArgument])? = if !(call.takesOverrides || !isSpelledInPlace || takesOverrideFills) || publicMockRootPassesPlaceUp(through: declaration, in: world) {
 			nil
 		} else if let extractedOverride {
 			(.read(extractedOverride), [])
@@ -533,8 +532,13 @@ extension NodeRecords {
 			node: PlanNode(),
 		)
 		// A call a public mock's root promotes reads the value `mock()` takes for it first, as every node the root promotes
-		// does (`mockConstructionRecord`), and as the walk passes it (`ScopeGenerator.passing(_:orBuilding:)`).
-		let promotedAlternatives = inputs.promotedParameterName.map { [publicMockPromotedAlternative(named: $0, of: property.typeDescription.unwrapped)] } ?? []
+		// does (`mockConstructionRecord`), and as the walk passes it (`ScopeGenerator.passing(_:orBuilding:)`): a constant
+		// in its construction, a wrapper around the binding of the wrapper its function builds the value of.
+		let promotesConstant = property.propertyType.isConstant
+		let promotedAlternatives = promotesConstant ? inputs.promotedParameterName.map { [publicMockPromotedAlternative(named: $0, of: property.typeDescription.unwrapped)] } ?? [] : []
+		if !promotesConstant, let promotedParameterName = inputs.promotedParameterName {
+			record.wrapperValueTriedFirst = promotedParameterName
+		}
 		record.sharingFields = PlaceSharingFields(passedArguments: passedArguments, constructionValue: nil, alternatives: promotedAlternatives + alternatives, argumentValues: argumentValues, functionReturnType: nil)
 		// An erased call's function returns the property's type, as an erased construction's does. So does a call's function
 		// that tries a value of the property's type first, the override closure's or the one `mock()` takes for a call it
@@ -714,9 +718,10 @@ struct PassedUpMember: Sendable {
 	let value: ValuePath
 }
 
-/// Where a public mock root whose tree holds places finds the members of its own struct a call passes up: the root's holes
-/// and the call's path from the root.
+/// Where a public mock root whose tree holds places finds the members of its own struct a call passes up: the routes its
+/// calls pass them up by (`SeamCallRoutes`), as a seam's own tree's, and the call's path from the root, where the call is
+/// placed once for each path.
 struct PublicMockCallRoute {
-	let seamHoles: SeamHoles
-	let sitePath: [Property]
+	let routes: SeamCallRoutes
+	let sitePath: [Property]?
 }

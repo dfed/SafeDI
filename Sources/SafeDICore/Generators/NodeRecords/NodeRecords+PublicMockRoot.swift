@@ -36,6 +36,9 @@ struct PublicMockRootNames: Sendable {
 	/// The parameter `mock()` takes for a promoted child where it is not the child's binding name
 	/// (`PublicMockPlan.promotedParameterNames`).
 	let promotedParameterNames: [Property: String]
+	/// The values the tree receives by value whose wrapper `mock()` takes in their place, which the tree reads as the
+	/// wrapper's instance (`MockLowering.RootSignature.instancesReadThroughWrapperParameters`).
+	let instancesReadThroughWrapperParameters: Set<Property>
 
 	/// The module-level configuration of `type`, a configured type, as a node's function takes it.
 	func configurationType(of type: TypeDescription) -> TypeDescription? {
@@ -193,7 +196,7 @@ extension NodeRecords {
 				concreteType: childInstantiable.concreteInstantiable,
 				source: .built(
 					isConfigured: isOverriddenByConfiguration,
-					builderClosureType: "(\(builderParameters.spelled)) -> \(propertyType.asInstantiatedTypeSpelledAsDeclared.asSource)",
+					builderClosureType: builderParameters.closureType(returning: propertyType.asInstantiatedTypeSpelledAsDeclared.asSource),
 					requiresSendable: requiresSendable || record.isSendable || childrenAreBuiltForActorArgument,
 					accessTypes: (childInstantiable.initializer?.arguments ?? []).map(\.typeDescription) + [propertyType.asInstantiatedType],
 				),

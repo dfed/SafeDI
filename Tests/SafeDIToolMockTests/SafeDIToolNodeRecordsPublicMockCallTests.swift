@@ -5764,8 +5764,8 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			}
 			""",
 		)
-		// Where records of a mock root's filled calls are on, they lay the call out.
-		#expect(reports.map(\.refusal) == (NodeRecordsObservation.recordsMockFilledCalls ? [nil] : ["publicMockCallFills"]))
+		// Records of a mock root's filled calls lay the call out.
+		#expect(reports.map(\.refusal) == [nil])
 	}
 
 	@Test
@@ -5793,8 +5793,8 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			}
 			""",
 		)
-		// Where records of a mock root's filled calls are on, they lay the call's constant fill out, so nothing is refused.
-		#expect(reports.map(\.everyRefusal) == (NodeRecordsObservation.recordsMockFilledCalls ? [[]] : [["construction", "publicMockCallFills", "fill", "readAnsweredTwoWays"]]))
+		// Records of a mock root's filled calls lay the call's constant fill out, so nothing is refused.
+		#expect(reports.map(\.everyRefusal) == [[]])
 	}
 
 	@Test

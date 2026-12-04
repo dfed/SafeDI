@@ -229,7 +229,7 @@ extension NodeRecords {
 		let isBuilderSendable = !isInternalMock || storesFieldsAsClosures
 		let builder = local(
 			named: declaration == start ? builderName : "\(path)_\(builderName)",
-			type: .unknown(text: "(\(isBuilderSendable ? "@Sendable " : "")(\(builderParameters.spelled)) -> \(returnType))?"),
+			type: .unknown(text: "(\(isBuilderSendable ? "@Sendable " : "")\(builderParameters.closureType(returning: returnType)))?"),
 			value: isConfigured ? .member(builderName, of: configurationValue) : configurationValue,
 		)
 		let fields = mockConfigurationFieldArguments(of: declaration, in: world).map { _, argument in
@@ -255,6 +255,60 @@ extension NodeRecords {
 		return valueType.isOptional ? valueType : .optional(valueType)
 	}
 
+	/// Throws `sendable` where a node beneath the start of an extraction of a public mock's world, for an actor's argument
+	/// or a `@Sendable` function (`publicMockActorExtractionStart(of:in:)`), is one the records' one function cannot build
+	/// for each of its parents, off every cycle:
+	/// - two parents inside the extraction: the walk builds it once per path, each reading the override of its own path,
+	///   while the records' function reads the locals the walk names by the first path
+	///   (`publicMockActorExtractionLocals(startedBy:in:)`), so the second parent would hand it another path's overrides;
+	/// - a parent outside the extraction while its tree inside holds a place: the one function reads the builder members
+	///   the extraction binds for the place's `@Sendable` family, which the parent outside binds none of.
+	/// A node built by one parent inside and others outside, whose tree holds no place, shares its function: each parent
+	/// hands it its own overrides. Each node beneath a start visited once.
+	static func checkPublicMockActorExtractions(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) throws(NodeRecordRefusal) {
+		guard world.isMockWorld, world.mockRootNames.publicMock != nil else { return }
+		// The start of the extraction each node beneath a start is a member of, found the first time a walk from a start
+		// meets it: a node a second start meets too is built by parents in two extractions.
+		var startByMember = [DeclarationID: DeclarationID]()
+		for start in 1..<Int32(world.declarationCount) where publicMockActorExtractionStart(of: start, in: world) == start {
+			var members = [DeclarationID]()
+			var beneath = world.edges(from: start)
+			while let node = beneath.popLast() {
+				guard node != start else { continue }
+				if let memberOf = startByMember[node] {
+					guard memberOf == start || world.isOnCycle(node) else { throw .sendable }
+					continue
+				}
+				GenerationWork.record(1, by: .findingPublicMockActorExtractionLocals)
+				startByMember[node] = start
+				members.append(node)
+				beneath.append(contentsOf: world.edges(from: node))
+			}
+			func isInExtraction(_ node: DeclarationID) -> Bool {
+				node == start || startByMember[node] == start
+			}
+			// The one parent inside the extraction of each member off every cycle.
+			var parentInside = [DeclarationID: DeclarationID]()
+			for node in members where !world.isOnCycle(node) {
+				for parent in world.parents(of: node) where isInExtraction(parent.parent) {
+					guard parentInside.updateValue(parent.parent, forKey: node) == nil else { throw .sendable }
+				}
+			}
+			// The members whose tree inside the extraction holds a place, marked up from each place along the one parent
+			// inside, each once.
+			var holdsPlace = Set<DeclarationID>()
+			for place in members where world.kind(of: place) == .hole {
+				var node: DeclarationID? = place
+				while let marked = node, marked != start, holdsPlace.insert(marked).inserted {
+					node = parentInside[marked]
+				}
+			}
+			for node in members where holdsPlace.contains(node) && !world.isOnCycle(node) {
+				guard world.parents(of: node).allSatisfy({ isInExtraction($0.parent) }) else { throw .sendable }
+			}
+		}
+	}
+
 	/// The locals the extraction `start` starts binds before its function, in the order the walk reads them: each node
 	/// beneath it its builder, its fields, then its children's; the starting node its children's, then its builder and
 	/// its fields, or, for a wrapper, its fields and its builder.
@@ -262,13 +316,24 @@ extension NodeRecords {
 		var locals = [PublicMockActorLocal]()
 		// Each node with the labels from the start's child down to it: a node the start's function builds again, whose
 		// first parent is above the start, is named along this path.
-		var stack = world.edges(from: start).reversed().compactMap { node in world.property(of: node).map { (node, [$0.label]) } }
+		// Each node is visited once, along the first path the walk meets it on, which names its locals: a child already
+		// visited closes a cycle there or is built by another parent too, and its function reads the locals bound the first
+		// time, so the walk binds nothing for it again and goes no deeper. The walk grows with the nodes, never the paths.
+		var visited: Set<DeclarationID> = [start]
+		func children(of node: DeclarationID, labels: [String]) -> [(DeclarationID, [String])] {
+			world.edges(from: node).reversed().compactMap { child in
+				world.property(of: child).map { (child, labels + [$0.label]) }
+			}
+		}
+		var stack = children(of: start, labels: [])
 		while let (node, labelsBeneathStart) = stack.popLast() {
+			guard visited.insert(node).inserted else { continue }
+			GenerationWork.record(1, by: .findingPublicMockActorExtractionLocals)
 			if let own = publicMockActorLocals(of: node, startedBy: start, labelsBeneathStart: labelsBeneathStart, in: world) {
 				locals.append(own.builder)
 				locals.append(contentsOf: own.fields)
 			}
-			stack.append(contentsOf: world.edges(from: node).reversed().compactMap { child in world.property(of: child).map { (child, labelsBeneathStart + [$0.label]) } })
+			stack.append(contentsOf: children(of: node, labels: labelsBeneathStart))
 		}
 		if let own = publicMockActorLocals(of: start, startedBy: start, in: world) {
 			if world.kind(of: start) == .constant {

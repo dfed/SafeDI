@@ -83,6 +83,8 @@ extension DependencyTreeGenerator {
 					var foreignPublicMockPlans = PublicMockPlans()
 					mockScopes = try await self.mockScopes(
 						additionalMocksToGenerate: [query.typeName],
+						// Every later type's mock root is built from these scopes too.
+						laterMockRootTypeNames: Set(queries.map(\.typeName)),
 						mockEmittingModule: mockEmittingModule,
 						receivedPropertiesCache: &receivedPropertiesCache,
 						foreignPublicMockPlans: &foreignPublicMockPlans,
