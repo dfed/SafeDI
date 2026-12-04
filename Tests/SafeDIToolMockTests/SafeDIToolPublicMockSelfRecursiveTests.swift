@@ -1187,12 +1187,8 @@ struct SafeDIToolPublicMockSelfRecursiveTests: ~Copyable {
 	/// The comment a generated call of `Feature`'s public mock carries.
 	private static let featureCallComment = MultiModuleIntegration.moduleInfo.seamCallComment(type: "Feature", declaringModule: "Feature")
 
-	/// Expects `Feature`'s and `App`'s generated files to be exactly `expectedFeature` and `expectedApp`, each after the file
-	/// header, every module to compile, and `App`'s mock to build, for each of `probes`, the values the same graph's mock
-	/// builds inline: every declaration in one module, every public mock internal.
 	/// A public mock's configurations are never `Sendable`, so a mock that builds itself again in a `@Sendable` function keeps
 	/// the walk's body, which reads each override into a local, rather than handing its configuration with the places entered.
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_compiles_whenPublicMockWithNoPlaceInstantiatesItselfInSendableFunction() async throws {
@@ -1367,6 +1363,10 @@ struct SafeDIToolPublicMockSelfRecursiveTests: ~Copyable {
 		)
 	}
 
+	/// Expects `Feature`'s and `App`'s generated files to be exactly `expectedFeature` and `expectedApp`, each after the file
+	/// header, every module to compile, and `App`'s mock to build, for each of `probes`, the values the same graph's mock
+	/// builds inline: every declaration in one module, every public mock internal.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func expectOutput(
 		of modules: [ModuleFixture],
 		probes: [DifferentialValueProbe],
