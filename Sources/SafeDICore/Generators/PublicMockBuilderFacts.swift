@@ -163,6 +163,9 @@ enum PublicMockHolesDecline: String, Hashable, Sendable {
 	/// A declaration of the world on a cycle, or a type of it that receives an instantiator, beside a site, which the seam's
 	/// reader of its own sites leaves to the tree too (`treeReadFromFacts(of:declaredTypeNames:)`).
 	case siteBesideCycle
+	/// A loop of builders in the world (`TypeFactsGraph.hasLoopOfBuilders`), the labels of whose members the root level holds
+	/// as the tree holds them, which the facts do not read yet (public corpus seed 12, `S12_T8`).
+	case siteBesideLoopOfBuilders
 }
 
 /// Why the calls piece declines a root.
@@ -260,6 +263,7 @@ extension DependencyTreeGenerator {
 	) throws -> PublicMockBuilderReading<ShapedBuilders, PublicMockHolesDecline> {
 		let world = unbuilt.worldBuiltWhole(recordFacts: &recordFacts)
 		guard !(0..<Int32(world.declarationCount)).contains(where: { world.isOnCycle($0) || Self.receivesBuilder(world.scope(of: $0).instantiable) }) else { return .declined(.siteBesideCycle) }
+		guard !world.hasLoopOfBuilders else { return .declined(.siteBesideLoopOfBuilders) }
 		let rootLevelParameters = ScopeGenerator.mockRootParameters(instantiable: instantiable, mockDefaults: mockDefaults, treeNames: unbuilt.treeNames.names, inputs: unbuilt.inputs)
 		let rootHoleSiteProperties = unbuilt.treeNames.names.rootHoleSiteProperties
 		let rootLevel = Self.publicMockRootLevel(

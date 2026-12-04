@@ -2736,6 +2736,97 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
+	mutating func mock_keepsPublicMocksTree_whenItsHoleHostIsMemberOfLoopOfBuilders() async throws {
+		// `HoleHost`, which holds `Panel`'s own hole `api`, builds `HoleLoop`, which builds `HoleHost` again: a loop of builders,
+		// the labels of whose members the facts do not read for a public mock's root level yet, so the facts decline the
+		// builders and `Panel` keeps its tree, which shapes them, and generates what the tree's run does.
+		let modules = [
+			ModuleFixture(name: "Base", packageName: "basepkg", swiftFileContentByFilePath: ["Api.swift": "public protocol Api: Sendable {}"]),
+			ModuleFixture(name: "Feat", packageName: "featpkg", swiftFileContentByFilePath: ["Panel.swift": """
+			import Base
+			import SafeDI
+
+			@Instantiable(generateMock: .public)
+			public struct Panel: Instantiable {
+			    init(holeHost: HoleHost) {
+			        self.holeHost = holeHost
+			    }
+
+			    @Instantiated let holeHost: HoleHost
+			}
+
+			@Instantiable
+			public struct HoleHost: Instantiable {
+			    init(api: any Api, holeLoopBuilder: Instantiator<HoleLoop>) {
+			        self.api = api
+			        self.holeLoopBuilder = holeLoopBuilder
+			    }
+
+			    @Instantiated let api: any Api
+			    @Instantiated let holeLoopBuilder: Instantiator<HoleLoop>
+			}
+
+			@Instantiable
+			public struct HoleLoop: Instantiable {
+			    init(holeHostBuilder: Instantiator<HoleHost>) {
+			        self.holeHostBuilder = holeHostBuilder
+			    }
+
+			    @Instantiated let holeHostBuilder: Instantiator<HoleHost>
+			}
+			"""], dependencies: ["Base"]),
+		]
+		func generate(leavesTreesUnbuilt: Bool) async throws -> ([String: String], [MockRootTreeSkipReport]) {
+			try await observingSkipReports(leavesTreesUnbuilt: leavesTreesUnbuilt) { filesToDelete in
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete).modules["Feat"]?.generatedFiles ?? [:]
+			}
+		}
+		let (mockFiles, reports) = try await generate(leavesTreesUnbuilt: true)
+		#expect(reports == [MockRootTreeSkipReport(root: "Panel", outcome: "publicMockHoles")])
+		#expect(try await mockFiles == generate(leavesTreesUnbuilt: false).0)
+	}
+
+	@Test(arguments: [4, 8])
+	mutating func mock_buildsOneWorldPerPublicMock_whenEachPublicMockHoldsHoleSiteOfItsOwn(screenCount: Int) async throws {
+		// Each `Screen` holds a hole site of its own, which it binds from the builder its facts shape: each is left unbuilt,
+		// and the run builds one world per public mock, which its facts and its lowering both read, and no tree.
+		var screens = [String: String]()
+		for index in 0..<screenCount {
+			screens["Screen\(index).swift"] = """
+			import Base
+			import SafeDI
+
+			@Instantiable(generateMock: .public)
+			public struct Screen\(index): Instantiable {
+			    init(api: any Api) {
+			        self.api = api
+			    }
+
+			    @Instantiated let api: any Api
+			}
+			"""
+		}
+		let modules = [
+			ModuleFixture(name: "Base", packageName: "basepkg", swiftFileContentByFilePath: ["Api.swift": "public protocol Api: Sendable {}"]),
+			ModuleFixture(name: "Feat", packageName: "featpkg", swiftFileContentByFilePath: screens, dependencies: ["Base"]),
+		]
+		let (workStream, workContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		let (_, reports) = try await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
+			try await observingSkipReports(leavesTreesUnbuilt: true) { filesToDelete in
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete).modules["Feat"]?.generatedFiles ?? [:]
+			}
+		}
+		workContinuation.finish()
+		var worlds = 0
+		for await work in workStream where work.step == .buildingMockRootWorld {
+			worlds += 1
+		}
+		#expect(reports.count == screenCount)
+		#expect(reports.allSatisfy { $0.outcome == MockRootTreeSkipReport.leftUnbuilt })
+		#expect(worlds == screenCount)
+	}
+
+	@Test
 	mutating func mock_buildsNoWorldForTreeRoot_whenRootsRecordsRefuseFillReadingCallersOwnValue() async throws {
 		let modules = [
 			ModuleFixture(name: "Feat", packageName: "featpkg", swiftFileContentByFilePath: ["Home.swift": """
