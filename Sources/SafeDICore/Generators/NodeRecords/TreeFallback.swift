@@ -104,9 +104,10 @@ enum TreeFallback: Hashable, Sendable {
 
 /// Why the plan of a public mock is computed from its mock root's tree (`TreeFallback.publicMockPlanTree`).
 enum PublicMockPlanTreeReason: Hashable, Sendable, CustomStringConvertible {
-	/// A call of another module's public mock in the tree whose module's mock condition is another, or whose leaf receives a
-	/// value only if available (`MockRootTreeChecks.callThatNeedsTree`), which keeps every mock root's tree for the call's
-	/// emission, whatever its builders read; or the mock root's scopes were not read.
+	/// A call of another module's public mock in the tree whose module's mock condition is another, whose tier omits a
+	/// parameter, or that passes a value its leaf receives only if available beside a `Sendable` wrapper
+	/// (`MockRootTreeChecks.callThatNeedsTree`), which keeps every mock root's tree for the call's emission, whatever its
+	/// builders read; or the mock root's scopes were not read.
 	case callThatNeedsTree
 	/// The tree holds a hole, a call or a fill whose piece of the builder parameters the facts do not read
 	/// (`DependencyTreeGenerator.publicMockBuilderDeclines(of:)`, `publicMockBuilders(of:unbuilt:…)`): one reason
