@@ -2225,10 +2225,11 @@ extension DependencyTreeGenerator {
 				))
 			}
 		}
+		var comparedTreeOutcome = Result<Void, any Error>.success(())
 		if let observer = SeamTreeReadsObservation.comparesFacts, let graph {
 			// The tree, and the reads and signature of it, are made only for a test, so they count no work of the run's. Building
 			// the tree throws what the pass would have thrown building it, which is the outcome.
-			do {
+			comparedTreeOutcome = Result {
 				try GenerationWork.$observer.withValue(nil) {
 					let tree = try comparedTree ?? seamRootGenerator(rootScope: rootScope, in: world, seamRoot: treeSeamRoot, declaredTypeNames: declaredTypeNames, fallback: nil)
 					let treeReads = SeamTreeReads(tree: tree.generator, of: seam, instantiables: instantiables)
@@ -2244,11 +2245,9 @@ extension DependencyTreeGenerator {
 						),
 					))
 				}
-			} catch {
-				return (.failure(error), heldWorld)
 			}
 		}
-		return (fromFacts, heldWorld)
+		return (comparedTreeOutcome.flatMap { _ in fromFacts }, heldWorld)
 	}
 
 	/// What emission reads of `seamRoot` beside its signature, spelled for a test to compare: its own sites' paths in walk order,
