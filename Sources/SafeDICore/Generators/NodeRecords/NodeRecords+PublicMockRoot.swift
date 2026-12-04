@@ -66,6 +66,23 @@ extension NodeRecords {
 		return record
 	}
 
+	/// `record`, the record of `declaration`, a configured node of a public mock's world built by its type's construction
+	/// function (`publicMockConstruction(of:instantiable:usesMockInitializer:builderValue:)`), as a body of the extraction
+	/// of a `@Sendable` function builds it: each field its construction takes read of its local of `locals`, and its
+	/// configuration's builder of the builder's, handed nothing, so the function that builds it reads no configuration,
+	/// which is not `Sendable`.
+	static func publicMockConstructionReadingExtractionLocals(of record: BuiltPlaceRecord, declaration: DeclarationID, locals: (builder: PublicMockActorLocal, fields: [PublicMockActorLocal]), in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> BuiltPlaceRecord {
+		var record = record
+		let storesFieldsAsClosures = world.mockRootNames.sendableConfigurationTypeNames.contains(world.scope(of: declaration).instantiable.concreteInstantiable.asSource)
+		record.passedArguments = []
+		for ((position, argument), field) in zip(mockConfigurationFieldArguments(of: declaration, in: world), locals.fields) {
+			record.argumentValues[position] = publicMockSendableFieldValue(of: argument, readFrom: field.local, storesFieldsAsClosures: storesFieldsAsClosures)
+		}
+		// The construction function takes the builder after the construction's arguments.
+		record.argumentValues[record.arguments.count - 1] = .read(locals.builder.local)
+		return record
+	}
+
 	/// The alternative a child a public mock's root promotes tries before every other: the value `mock()` takes for it,
 	/// under `name`, of `type`'s optional form.
 	static func publicMockPromotedAlternative(named name: String, of type: TypeDescription) -> ConstructionAlternative {
