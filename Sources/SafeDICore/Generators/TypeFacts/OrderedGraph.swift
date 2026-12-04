@@ -50,14 +50,16 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 			edgeTargets.append(contentsOf: targets)
 		}
 		edgeOffsets.append(Int32(edgeTargets.count))
-		nodes = walk.nodes.trimmedToCount()
-		slotsByHash = Self.slotsByHash(of: walk.nodes)
-		self.edgeOffsets = edgeOffsets
-		self.edgeTargets = edgeTargets
-		parentByNode = walk.parentByNode.trimmedToCount()
-		componentByNode = walk.componentByNode.trimmedToCount()
-		componentSizes = walk.componentSizes.trimmedToCount()
-		finishedNodeTargets = walk.finishedNodeTargets.trimmedToCount()
+		storage = Storage(
+			nodes: walk.nodes.trimmedToCount(),
+			componentByNode: walk.componentByNode.trimmedToCount(),
+			slotsByHash: Self.slotsByHash(of: walk.nodes),
+			edgeOffsets: edgeOffsets,
+			edgeTargets: edgeTargets,
+			parentByNode: walk.parentByNode.trimmedToCount(),
+			componentSizes: walk.componentSizes.trimmedToCount(),
+			finishedNodeTargets: walk.finishedNodeTargets.trimmedToCount(),
+		)
 	}
 
 	/// The state of the walk while the graph is built, which dies with the build.
@@ -161,11 +163,15 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 	}
 
 	/// The nodes in first-reach order: `nodes[0]` is the first root.
-	let nodes: [Node]
+	var nodes: [Node] {
+		storage.nodes
+	}
 
 	/// The strongly connected component of each node. Components are numbered in the order the walk completes them, so a
 	/// component's number is lower than that of every other component that reaches it.
-	let componentByNode: [Int32]
+	var componentByNode: [Int32] {
+		storage.componentByNode
+	}
 
 	/// How many components the graph has.
 	var componentCount: Int {
@@ -290,17 +296,60 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 		var nextEdge = 0
 	}
 
-	/// Each node's index, by the node's hash (`slotsByHash(of:)`).
-	private let slotsByHash: [Int32]
-	/// Where each node's targets start in `edgeTargets`; the last entry is the number of edges.
-	private let edgeOffsets: [Int32]
 	/// The target of every edge, each node's in a run starting at its offset.
-	let edgeTargets: [Int32]
-	/// The node the walk first reached each node from; a root's is itself.
-	private let parentByNode: [Int32]
-	private let componentSizes: [Int32]
-	/// The target of each edge that enters a node whose walk is finished, in walk order, duplicates kept.
-	private let finishedNodeTargets: [Int32]
+	var edgeTargets: [Int32] {
+		storage.edgeTargets
+	}
+
+	private var slotsByHash: [Int32] {
+		storage.slotsByHash
+	}
+
+	private var edgeOffsets: [Int32] {
+		storage.edgeOffsets
+	}
+
+	private var parentByNode: [Int32] {
+		storage.parentByNode
+	}
+
+	private var componentSizes: [Int32] {
+		storage.componentSizes
+	}
+
+	private var finishedNodeTargets: [Int32] {
+		storage.finishedNodeTargets
+	}
+
+	/// The graph's columns, held by one reference: a world's build hands its graph to every phase, and the phases' folds
+	/// and tables keep it, so a copy of the graph is one reference rather than one per column.
+	private let storage: Storage
+
+	private final class Storage: Sendable {
+		init(nodes: [Node], componentByNode: [Int32], slotsByHash: [Int32], edgeOffsets: [Int32], edgeTargets: [Int32], parentByNode: [Int32], componentSizes: [Int32], finishedNodeTargets: [Int32]) {
+			self.nodes = nodes
+			self.componentByNode = componentByNode
+			self.slotsByHash = slotsByHash
+			self.edgeOffsets = edgeOffsets
+			self.edgeTargets = edgeTargets
+			self.parentByNode = parentByNode
+			self.componentSizes = componentSizes
+			self.finishedNodeTargets = finishedNodeTargets
+		}
+
+		let nodes: [Node]
+		let componentByNode: [Int32]
+		/// Each node's index, by the node's hash (`slotsByHash(of:)`).
+		let slotsByHash: [Int32]
+		/// Where each node's targets start in `edgeTargets`; the last entry is the number of edges.
+		let edgeOffsets: [Int32]
+		let edgeTargets: [Int32]
+		/// The node the walk first reached each node from; a root's is itself.
+		let parentByNode: [Int32]
+		let componentSizes: [Int32]
+		/// The target of each edge that enters a node whose walk is finished, in walk order, duplicates kept.
+		let finishedNodeTargets: [Int32]
+	}
 }
 
 extension Array {
