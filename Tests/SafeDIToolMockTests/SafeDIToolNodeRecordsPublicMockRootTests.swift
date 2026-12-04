@@ -2475,6 +2475,54 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		#expect(comparison.featureDescription.contains("7"), "\(comparison.featureDescription)")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutPublicMockWithWalksValues_whenConfiguredTypeTakesDefaultValuedSendableAutoclosure() async throws {
+		// `Screen`'s public mock builds `Child`, whose initializer takes a default-valued `@Sendable` `@autoclosure`, with
+		// `Child`'s construction function, which reads the field of its configuration where it builds `Child`.
+		let fixture = [
+			"""
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    public init(child: Child) {
+			        self.child = child
+			    }
+
+			    @Instantiated let child: Child
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Child: Instantiable {
+			    public init(timeout: @autoclosure @escaping @Sendable () -> Int = 30) {
+			        self.timeout = timeout()
+			    }
+
+			    let timeout: Int
+			}
+			""",
+		]
+		let fixtureFiles = Dictionary(uniqueKeysWithValues: zip(["Screen.swift", "Child.swift"], fixture))
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Screen.mock()"),
+				DifferentialValueProbe(name: "overridden", expression: "Screen.mock(safeDIOverrides: .init(child: .init(timeout: { 7 })))"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		#expect(comparison.featureDescription.contains("7"), "\(comparison.featureDescription)")
+	}
+
 	/// `Node`'s public mock, whose `Link` receives the `SendableInstantiator` of `Node` the mock promotes, so `Node` and its
 	/// `Token` are built at the root and again inside the instantiator's `@Sendable` function; where `tokenInstantiatesLeaf`,
 	/// `Token` instantiates `Leaf`, a protocol nothing `@Instantiable` fulfills, a place of the mock.

@@ -122,6 +122,17 @@ extension NodeRecords {
 		return true
 	}
 
+	/// Whether a public mock builds `declaration`'s node with its type's construction function, which takes each field of
+	/// the type's configuration and evaluates a `@Sendable` `@autoclosure` one where it builds the type, as the walk passes it
+	/// (`constructionPassesConfigurationReadToSendableAutoclosure` in `MockLowering+Defaults.swift`): every configured node of
+	/// a public mock's world but a call of another module's public mock (`mockConstructionRecord`'s `publicMockConstruction`).
+	static func isBuiltByPublicConstructionFunction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
+		world.isMockWorld
+			&& world.mockRootNames.publicMock != nil
+			&& world.construction(of: declaration) != .publicMockCall
+			&& isOverriddenByConfiguration(declaration, in: world)
+	}
+
 	/// Throws `mockDefaultValuedParameter` where a node that starts an extraction of its own
 	/// (`startsSendableAutoclosureExtraction(_:in:)`) cannot read its locals as the walk writes them: where its function or
 	/// its parent's takes the places entered in place of its overrides (`takesMockEnteredPlaces(_:in:)`), which no local is
