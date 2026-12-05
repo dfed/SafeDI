@@ -1112,16 +1112,25 @@ public enum MockTreeNamesObservation {
 	/// Every field of the plan of a public mock its module stores for its callers, `tree`, computed from its tree, beside the
 	/// same field of `world`, computed from its world with no tree
 	/// (`ScopeGenerator.publicMockPlan(of:parameters:parameterNames:rootLevelProperties:builtInstantiables:treePropertyNodes:context:)`),
-	/// each projected to text: its guard, which hashes its signature, its tiers, and each parameter with its access.
+	/// each projected to text: its guard, which hashes its signature, its tiers, each parameter with its access, and each
+	/// builder it takes optional for the places its calls fill with the name its body calls it by and the labels of the
+	/// called builders it fills (`PublicMockParameter.internalName`, `filledCallBuilders`), which no guard hashes.
 	static func fields(of tree: PublicMockPlan, besideThoseOf world: PublicMockPlan) -> [MockTreeNamesReport.Field] {
 		func parameters(_ parameters: [PublicMockParameter]) -> String {
 			parameters.map { "\($0.name): \($0.typeSource) = \($0.defaultSource ?? "none") \($0.access)" }.joined(separator: "; ")
+		}
+		func optionalBuilders(_ parameters: [PublicMockParameter]) -> String {
+			parameters
+				.filter { $0.optionalBuilderFamily != nil }
+				.map { "\($0.name) as \($0.internalName ?? "none") fills \($0.filledCallBuilders.map(\.label).joined(separator: ", "))" }
+				.joined(separator: "; ")
 		}
 		return [
 			MockTreeNamesReport.Field(field: "publicMockGuardTypeName", tree: tree.guardTypeName, world: world.guardTypeName),
 			MockTreeNamesReport.Field(field: "publicMockTiers", tree: tree.tiers.map { "\($0)" }.joined(separator: ", "), world: world.tiers.map { "\($0)" }.joined(separator: ", ")),
 			MockTreeNamesReport.Field(field: "publicMockParameters", tree: parameters(tree.parameters), world: parameters(world.parameters)),
 			MockTreeNamesReport.Field(field: "publicMockNoTierParameters", tree: parameters(tree.noTierParameters), world: parameters(world.noTierParameters)),
+			MockTreeNamesReport.Field(field: "publicMockOptionalBuilders", tree: optionalBuilders(tree.parameters), world: optionalBuilders(world.parameters)),
 		]
 	}
 
@@ -1271,6 +1280,7 @@ public enum MockTreeNamesObservation {
 						rootLevelProperties: worldRootLevelProperties,
 						builtInstantiables: worldBuiltFrom,
 						treePropertyNodes: [],
+						filledFamilies: ScopeGenerator.publicMockFilledFamilies(ofWorldNames: world.names),
 						context: publicMockContext,
 					),
 				))
