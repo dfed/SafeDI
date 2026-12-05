@@ -87,6 +87,30 @@ struct SafeDIToolNodeRecordsFillBeingBuiltTests: ~Copyable {
 		#expect(reports.flatMap(\.differences) == [])
 	}
 
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutFillFromNodeRecords_whenFillReadsLazyWrapperItTakesOptionallyOnlyIfAvailable(rootDeclaresToken: Bool) async throws {
+		// `Desk` binds `token` lazily before it builds `Model`, whose place `DefaultUserService` fills reading `token` only if
+		// available, and `Office` builds `Model` beside `Desk` too: the fill takes the wrapper optionally, `Desk`’s on its
+		// route and `Root`’s value wrapped, or `nil`, on the other, and reads its instance through the optional.
+		let reports = try await reports(of: SafeDIToolSeamBuilderParameterTests.modules(
+			feature: [
+				"public protocol UserService {}",
+				seamFixtureType(named: "Token", isFinalClass: true, declarations: [], conformances: ", Sendable"),
+				seamFixtureType(named: "Model", declarations: ["@Instantiated let userService: any UserService"]),
+				seamFixtureType(named: "Desk", declarations: ["@Instantiated let token: LazilyInstantiated<Token>", "@Instantiated let model: Model"]),
+				seamFixtureType(named: "Office", isSeam: true, declarations: ["@Instantiated let desk: Desk", "@Instantiated let model: Model"]),
+			],
+			app: [
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultUserService", fulfilling: "UserService", declarations: ["@Received(onlyIfAvailable: true) let token: Token?"]),
+				seamFixtureType(named: "Root", isRoot: true, declarations: (rootDeclaresToken ? ["@Instantiated let token: Token"] : []) + ["@Instantiated let office: Office"]),
+			],
+		))
+		#expect(reports.filter { $0.root == "Root" }.map(\.everyRefusal) == [[]])
+		#expect(reports.filter { $0.root == "Root" }.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(reports.flatMap(\.differences) == [])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

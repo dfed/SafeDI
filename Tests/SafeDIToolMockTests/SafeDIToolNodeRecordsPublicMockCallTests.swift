@@ -4684,10 +4684,10 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsTree_whenFillReceivesValueOnlyIfAvailableCallerDeclaresAfterCall() async throws {
-		// `Root` declares `session` after `screen`, so the world finds the fill's receive of it unanswered on its path, while
-		// the tree builds `session` first for the fill to read: the fill's record passes no receive `nil`, so the root keeps
-		// its tree.
+	mutating func mock_laysOutFromNodeRecords_whenFillReceivesValueOnlyIfAvailableCallerDeclaresAfterCall() async throws {
+		// `Root` declares `session` after `screen`, and the fill receives it only if available: the records order the call
+		// after what its fill reads only if available, as the tree builds `session` first for the fill to read, so the root
+		// is laid out from its records with the tree's text.
 		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
 			try await mockOfRoot(
 				feed: Self.screen(holdsService: true, receivesSession: false),
@@ -4776,8 +4776,8 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		}
 		#endif
 		""")
-		#expect(reports.map(\.refusal) == ["onlyIfAvailable"])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [false])
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
