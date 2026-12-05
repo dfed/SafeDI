@@ -107,6 +107,8 @@ struct OnlyIfAvailableAnswers: Sendable {
 		var labels = Set<String>()
 		// The labels a rename only if available is fulfilled by.
 		var renamedLabels = Set<String>()
+		// Whether a mock's world holds a cycle, beneath which a scope being built around one call of a variant is refused.
+		let holdsCycle = world.isMockWorld && (0..<Int32(world.declarationCount)).contains(where: world.isOnCycle)
 		let holdsHoleOrFill = (0..<Int32(world.declarationCount)).contains { declaration in
 			world.kind(of: declaration) == .hole || world.edgeFacts(from: declaration).contains(where: \.isFill)
 		}
@@ -183,9 +185,6 @@ struct OnlyIfAvailableAnswers: Sendable {
 		// By variant, the receives only if available of the types above it, by label, that no type between declares again:
 		// what the nearest declaration of a label is where the walk reaches a rename beneath them.
 		var onlyIfAvailableReceivesAboveByVariant = [[String: Set<Property>]](repeating: [:], count: world.variantCount)
-		// By variant, in a mock's world, for each followed label, the callers whose calls see it only hidden (`true`) and
-		// those whose calls see it (`false`) (`isHidden(atOneCallOf:_:)`).
-		var callersByHiddenByVariant = [[String: [Bool: Set<VariantID>]]](repeating: [:], count: world.isMockWorld ? world.variantCount : 0)
 		// By variant, the followed labels something on some path to it declares where the variant cannot read it, with no
 		// declaration of the label it can read nearer: a caller that declares the label after the call on that path, which
 		// the walk builds before a seam call whose fills read it, and a seam tree whose fill is on that path and declares the
@@ -333,18 +332,6 @@ struct OnlyIfAvailableAnswers: Sendable {
 				// decides whether a read beneath sees it only hidden, by a child being built or built later.
 				let labelsReadBeneath = labelsReadByDeclaration[Int(world.declaration(of: callee))]
 				calleeContext = calleeContext.filter { labelsReadBeneath.contains($0.key) }
-				// Two variants of one type the type key lays out as one function, which makes one call of the callee for both: where
-				// one sees the label only hidden and the other sees it, that call cannot answer each apart.
-				if world.isMockWorld, !world.isOnCycle(declaration), !world.isOnCycle(world.declaration(of: callee)) {
-					let callerType = scope.instantiable.concreteInstantiable
-					for (label, bindings) in calleeContext {
-						let isHidden = Self.isHidden(bindings)
-						callersByHiddenByVariant[Int(callee)][label, default: [:]][isHidden, default: []].insert(variant)
-						guard !(callersByHiddenByVariant[Int(callee)][label]?[!isHidden] ?? []).contains(where: { $0 != variant && world.scope(of: world.declaration(of: $0)).instantiable.concreteInstantiable == callerType }) else {
-							throw .onlyIfAvailableAnsweredApart
-						}
-					}
-				}
 				var calleeLabelsDeclaredOutOfReach = labelsDeclaredOutOfReachAboveByVariant[Int(variant)]
 				for (label, bindings) in childBindingsByLabel where bindings.contains(where: { $0.state == .builtLater }) {
 					calleeLabelsDeclaredOutOfReach.insert(label)
@@ -385,13 +372,14 @@ struct OnlyIfAvailableAnswers: Sendable {
 								labelsSeenHiddenAtOneCall.insert(label)
 							}
 						}
-						// The variant's one function is declared where the call that sees the label is made, and every other call
-						// of it calls that function, so a read beneath it would find the declaration that a scope still being built
-						// around the other call hides from the walk's copy, which passes `nil` there (corpus seed 21, where the
-						// callers are of two types). A declaration a later sibling hides the layout passes `nil` for
-						// (`hidesDeclarationsAboveLaterOnes`). Unless the function, or the caller's function it is called in, takes
-						// each such label from its calls as a parameter, the world is refused.
-						guard labelsSeenHiddenAtOneCall.allSatisfy({ Self.takesAsParameter($0, callee, in: world) || Self.takesAsParameter($0, variant, in: world) }) else {
+						// A scope still being built around one call hides the label from it. Off every cycle the type key resolves
+						// the label to none at that call, as the statement building the scope hides its own label while it is built
+						// (`TypeKeyLayout.resolution(of:atPlace:edge:)`), and the variant's function takes it as a parameter. In a
+						// world with a cycle the variant's one function can be hoisted where the call that sees the label is made,
+						// so a read beneath it would find the declaration the walk's copy passes `nil` for at the other call
+						// (corpus seed 21). There, unless the function, or the caller's function it is called in, takes each such
+						// label from its calls as a parameter, the world is refused.
+						guard !holdsCycle || labelsSeenHiddenAtOneCall.allSatisfy({ Self.takesAsParameter($0, callee, in: world) || Self.takesAsParameter($0, variant, in: world) }) else {
 							throw .onlyIfAvailableAnsweredApart
 						}
 					}

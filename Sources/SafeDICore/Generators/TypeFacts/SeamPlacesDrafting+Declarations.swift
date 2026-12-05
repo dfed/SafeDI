@@ -62,9 +62,9 @@ struct SeamPlacesDeclarationDrafter {
 	/// What decides, for the child a binding of `variant`'s scope builds, whether a type above the seam can build it: the
 	/// labels the seam's caller would hold, sorted, and the places its tree holds or passes up. `nil` for an alias, a fill
 	/// and a child whose tree receives a label the caller does not hold other than its own.
-	func buildability(ofBinding property: Property, atVariant variant: VariantID) -> SeamPlacesDraftedBuildability? {
+	func buildability(ofBinding property: Property, atVariant variant: VariantID, siblings: Siblings) -> SeamPlacesDraftedBuildability? {
 		let targets = world.edges(from: world.declaration(of: variant))
-		guard let edge = targets.firstIndex(where: { world.graph.nodes[Int($0)].property == property }) else { return nil }
+		guard let edge = siblings.edgeIndexByProperty[property] else { return nil }
 		let child = targets[edge]
 		let node = world.graph.nodes[Int(child)]
 		guard node.alias == nil, !node.key.isFill else { return nil }
@@ -106,25 +106,25 @@ struct SeamPlacesDeclarationDrafter {
 
 	/// The facts of the child a binding of `variant`'s scope builds that decide its declaration before each next property
 	/// (`Places.Declaration.beforeNextProperty(of:)`). `nil` for a binding that is no child, and a fill.
-	func childFacts(ofBinding property: Property, atVariant variant: VariantID) -> SeamSignature.Places.ChildFacts? {
+	func childFacts(ofBinding property: Property, atVariant variant: VariantID, siblings: Siblings) -> SeamSignature.Places.ChildFacts? {
 		let declaration = world.declaration(of: variant)
 		let targets = world.edges(from: declaration)
 		let edgeFacts = world.edgeFacts(from: Int(declaration))
-		guard let edge = targets.firstIndex(where: { world.graph.nodes[Int($0)].property == property }) else { return nil }
+		guard let edge = siblings.edgeIndexByProperty[property] else { return nil }
 		let child = targets[edge]
 		let node = world.graph.nodes[Int(child)]
 		let facts = edgeFacts[edgeFacts.startIndex + (edge - targets.startIndex)]
 		guard !facts.isFill else { return nil }
-		let receivedOnlyIfAvailable = Set(world.receives.onlyIfAvailableUnwrapped.columns(inRow: Int(child)).map { world.propertyTable[Int($0)] })
-		let siblings = zip(targets, edgeFacts).compactMap { target, siblingFacts -> (position: Int32, property: Property)? in
-			guard !siblingFacts.isFill, let siblingProperty = world.graph.nodes[Int(target)].property, receivedOnlyIfAvailable.contains(siblingProperty.asUnwrappedProperty) else { return nil }
-			return (siblingFacts.buildPosition, siblingProperty)
+		// The siblings the child's tree receives only if available, each found by the form it receives, not by a walk of
+		// every sibling for each child, which grew with the square of a scope's children.
+		var receivedSiblings = [Siblings.Sibling]()
+		for received in Set(world.receives.onlyIfAvailableUnwrapped.columns(inRow: Int(child)).map { world.propertyTable[Int($0)] }) {
+			receivedSiblings += siblings.byUnwrappedProperty[received] ?? []
 		}
 		// The siblings that start as carriers and that the child's tree requires, the first two in build order.
-		let required = Set(world.receives.required.columns(inRow: Int(child)).map { world.propertyTable[Int($0)] })
-		let carriers = zip(targets, edgeFacts).compactMap { target, siblingFacts -> (position: Int32, property: Property)? in
-			guard siblingFacts.isCarrier, !siblingFacts.isFill, let siblingProperty = world.graph.nodes[Int(target)].property, required.contains(siblingProperty) else { return nil }
-			return (siblingFacts.buildPosition, siblingProperty)
+		var carriers = [Siblings.Sibling]()
+		for required in Set(world.receives.required.columns(inRow: Int(child)).map { world.propertyTable[Int($0)] }) {
+			carriers += (siblings.byProperty[required] ?? []).filter(\.isCarrier)
 		}
 		return SeamSignature.Places.ChildFacts(
 			position: Int(facts.buildPosition),
@@ -132,22 +132,63 @@ struct SeamPlacesDeclarationDrafter {
 			loop: facts.loop < 0 ? nil : Int(facts.loop),
 			builtType: node.key.leaf == .none ? world.typeTable[Int(world.builtTypes[Int(child)])] : nil,
 			isPlace: node.key.leaf == .hole,
-			receivesOnlyIfAvailable: siblings.sorted { $0.position < $1.position }.map(\.property),
-			carriers: Array(carriers.sorted { $0.position < $1.position }.prefix(2).map(\.property)),
+			receivesOnlyIfAvailable: receivedSiblings.sorted(by: Siblings.Sibling.isBuiltBefore).map(\.property),
+			carriers: Array(carriers.sorted(by: Siblings.Sibling.isBuiltBefore).prefix(2).map(\.property)),
 		)
+	}
+
+	/// What the children of one variant's scope are found by, made once for the scope rather than once per binding:
+	/// each edge by its child's property, and the children that are no fill by their property and its unwrapped form.
+	struct Siblings {
+		init(of variant: VariantID, in world: TypeFactsGraph) {
+			let declaration = world.declaration(of: variant)
+			let targets = world.edges(from: declaration)
+			let edgeFacts = world.edgeFacts(from: Int(declaration))
+			for (offset, (target, facts)) in zip(targets, edgeFacts).enumerated() {
+				guard let property = world.graph.nodes[Int(target)].property else { continue }
+				let edge = targets.startIndex + offset
+				// The first edge whose child has the property, as a walk of the edges in order finds it.
+				if edgeIndexByProperty[property] == nil {
+					edgeIndexByProperty[property] = edge
+				}
+				guard !facts.isFill else { continue }
+				let sibling = Sibling(position: facts.buildPosition, edge: edge, property: property, isCarrier: facts.isCarrier)
+				byProperty[property, default: []].append(sibling)
+				byUnwrappedProperty[property.asUnwrappedProperty, default: []].append(sibling)
+			}
+		}
+
+		struct Sibling {
+			let position: Int32
+			let edge: Int
+			let property: Property
+			let isCarrier: Bool
+
+			/// Build order, and edge order between two built at one position, the order a stable sort of the edges by position
+			/// gives.
+			static func isBuiltBefore(_ lhs: Sibling, _ rhs: Sibling) -> Bool {
+				(lhs.position, lhs.edge) < (rhs.position, rhs.edge)
+			}
+		}
+
+		fileprivate(set) var edgeIndexByProperty = [Property: Int]()
+		fileprivate(set) var byProperty = [Property: [Sibling]]()
+		fileprivate(set) var byUnwrappedProperty = [Property: [Sibling]]()
 	}
 
 	/// A binding of `variant`'s scope as the place graph's list holds it, before any next property, with the places of its
 	/// buildability, which the cases the graph assembles name. The rows the facts do not give yet keep the walk's defaults.
-	func declaration(of binding: TypeFactsWorldBinding, atVariant variant: VariantID) -> (declaration: SeamSignature.Places.Declaration, placesInTree: [SeamPlacesPlaceInTree]) {
+	/// - Parameter siblings: The children of `variant`'s scope (`Siblings(of:in:)`), which a caller drafting each binding of
+	///   one scope makes once.
+	func declaration(of binding: TypeFactsWorldBinding, atVariant variant: VariantID, siblings: Siblings) -> (declaration: SeamSignature.Places.Declaration, placesInTree: [SeamPlacesPlaceInTree]) {
 		let boundProperty = world.propertyTable[Int(binding.property)]
 		// A public mock's root binds what it promotes as the non-optional value it builds (`mockRootBinding(ofChild:of:)`).
 		let bindsAtPublicMockRoot = publicMockRoot != nil && variant == rootVariant
 		let property = bindsAtPublicMockRoot
 			? DependencyTreeGenerator.mockRootBinding(ofChild: boundProperty, isDependencyOfMockedType: { seamDependencyByProperty[boundProperty] != nil })
 			: boundProperty
-		let buildability = buildability(ofBinding: boundProperty, atVariant: variant)
-		let child = childFacts(ofBinding: boundProperty, atVariant: variant)
+		let buildability = buildability(ofBinding: boundProperty, atVariant: variant, siblings: siblings)
+		let child = childFacts(ofBinding: boundProperty, atVariant: variant, siblings: siblings)
 		let targets = world.edges(from: world.declaration(of: variant))
 		let aliasNode = targets.lazy.map { world.graph.nodes[Int($0)] }.first { $0.property == boundProperty && $0.alias != nil }
 		let declaringType = world.typeTable[Int(binding.declaringType)]
