@@ -120,12 +120,13 @@ enum TypeKeyBody {
 	static func layOut(_ rootBody: [GeneratedCode], in layout: inout TypeKeyLayout, laysOutEveryLoop: Bool = false, declaresLoopMembersAsThePathKeyDoes: Bool = false, nestsFunctionsWhereNoLoopIs: Bool = false, hoisting: RootFunctionHoisting.Hoisting? = nil, indentation: String = rootStatementIndentation) -> Result<[GeneratedCode], TypeKeyRefusal> {
 		// The root functions the plan's places call are declared once, before every statement, as the path key declares
 		// them (`RootFunctionHoisting`). A statement of the root's body that holds one the path key keeps in place keeps the
-		// path key's code, which declares it where its call does, and every other statement is laid out by type.
+		// path key's code, which declares it where its call does, and every other statement is laid out by type; a node
+		// records body's calls write such a function where they are themselves (`Hoisting.callsWriteKeptFunctions`).
 		let given = layout
 		let hoisting = hoisting ?? RootFunctionHoisting.hoisting(rootBody, indentation: rootStatementIndentation)
 		let rootFunctionDeclarations = hoisting.declarations
 		layout.rootFunctionNames = hoisting.declaredNames
-		layout.keptRootFunctionNames = hoisting.rootFunctionNames.subtracting(hoisting.declaredNames)
+		layout.keptRootFunctionNames = hoisting.callsWriteKeptFunctions ? [] : hoisting.rootFunctionNames.subtracting(hoisting.declaredNames)
 		layout.namesInScope.formUnion(hoisting.rootFunctionNames)
 		let unread = layout
 		guard layout.read(rootBody) else { return .failure(.placeNotRead) }

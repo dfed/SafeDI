@@ -228,6 +228,10 @@ public enum RootFunctionHoisting {
 		let declarations: [GeneratedCode]
 		/// The body, without the root functions the root declares at its top.
 		let body: [GeneratedCode]
+		/// Whether the body's calls write each root function the root does not declare at its top where the call is, as a
+		/// node records body's do (`TypeKeyLayout.spelledInPlace(_:inClass:at:)`), so no statement keeps the path key's code
+		/// for one (`TypeKeyLayout.keptRootFunctionNames`).
+		var callsWriteKeptFunctions = false
 
 		/// The body preceded by the root functions it declares once.
 		var hoistedStatements: [GeneratedCode] {
