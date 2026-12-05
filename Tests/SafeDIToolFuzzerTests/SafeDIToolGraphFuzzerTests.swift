@@ -10332,11 +10332,12 @@ struct SafeDIToolGraphFuzzerTests {
 	/// The base corpus's seeds whose laid-out mocks show `cycleEdgeChosenByNameReason`, observed in the long run with every
 	/// mock root laid out. Most are listed under another shape too, which the run without layout shows alone. 525, 869, 2616,
 	/// 2667, 2727, 3040, 3247 and 4699 follow the name in the last release too: 2.4.5's mocks change under the same renamings,
-	/// and the values both namings build equal 2.4.5's (lead, 2026-12-02). The change that stops choosing a cycle edge by
-	/// name deletes this list.
+	/// and the values both namings build equal 2.4.5's (lead, 2026-12-02). 4549 compiles in every naming and builds 2.4.5's
+	/// values in 2.4.5's order (value harness, 2026-12-05). The change that stops choosing a cycle edge by name deletes this
+	/// list.
 	static let cycleEdgeChosenByNameSeeds: [UInt64] = [
 		24, 168, 204, 525, 869, 1_677, 1_970, 2_518, 2_553, 2_616, 2_667, 2_669, 2_727, 3_040, 3_049, 3_247, 3_577,
-		3_579, 3_894, 4_206, 4_428, 4_640, 4_699, 4_781, 4_786, 4_795,
+		3_579, 3_894, 4_206, 4_428, 4_549, 4_640, 4_699, 4_781, 4_786, 4_795,
 	]
 
 	/// Why a laid-out mock's configuration file changes under a renaming beyond its fields, in the seeds listed by seed
