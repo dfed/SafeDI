@@ -66,6 +66,7 @@ extension DependencyTreeGenerator {
 		// module's once for all its mock roots (`moduleRecordFacts`): each is keyed by its record, which the scope map
 		// every type is built from holds.
 		var recordFacts = TypeFactsRecordFacts.ByRecord()
+		GenerationWork.record(1, by: .makingRecordFactsStoreOfARun)
 		for (index, query) in queries.enumerated() {
 			do {
 				let mockEmittingModule = constructsOnlyPublicDeclarations ? nil : query.mockEmittingModule
