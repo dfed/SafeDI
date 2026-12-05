@@ -19,6 +19,60 @@
 // SOFTWARE.
 
 extension TypeFactsGraph {
+	/// What each edge of a world opens and which nodes some route builds inside a `@Sendable` function, read of the graph and
+	/// its fills alone, so the receives' folds (`receiveColumns(of:…)`) and the edges' facts (`edgeColumns(of:…)`) share one
+	/// computation: an array per edge and one per node, which the world keeps in its edges' facts.
+	struct SendableFunctionColumns {
+		/// What the function each edge's target is built in opens, by the edge's position among the graph's edges.
+		let opensByEdge: [TypeFactsFunctionOpened]
+		/// Whether some route builds each node inside a `@Sendable` function.
+		let buildsInsideSendableFunction: [Bool]
+
+		/// Whether `edge`, from `source`, is a call of a cycle, whose callee's function is declared apart.
+		func isCallEdge(_ edge: Int, from source: Int, in graph: OrderedGraph<TypeFactsDeclaration>) -> Bool {
+			graph.componentByNode[Int(graph.edgeTargets[edge])] == graph.componentByNode[source] && graph.isOnCycle(source)
+		}
+	}
+
+	/// What each edge of `graph` opens and the nodes some route builds inside a `@Sendable` function (`SendableFunctionColumns`).
+	static func sendableFunctionColumns(
+		of graph: OrderedGraph<TypeFactsDeclaration>,
+		fillHoles: [(edge: Int32, hole: SeamSignature.Hole)],
+	) -> SendableFunctionColumns {
+		let nodes = graph.nodes
+		var fillHoleByEdge = [Int32: SeamSignature.Hole]()
+		for (edge, hole) in fillHoles {
+			fillHoleByEdge[edge] = hole
+		}
+		var opensByEdge = [TypeFactsFunctionOpened]()
+		opensByEdge.reserveCapacity(graph.edgeCount)
+		for edge in 0..<graph.edgeCount {
+			// A fill opens what its fulfiller's wrapper opens, or, where the place is built in another `@Sendable` function,
+			// that function.
+			let targetOpens = TypeFactsGraph.opens(nodes[Int(graph.edgeTargets[edge])])
+			opensByEdge.append(fillHoleByEdge[Int32(edge)].map { $0.isSendable && targetOpens != .sendableInstantiatorBuilder && targetOpens != .sendableLazyWrapper ? TypeFactsFunctionOpened.otherSendableFunction : targetOpens } ?? targetOpens)
+		}
+		let columns = SendableFunctionColumns(opensByEdge: opensByEdge, buildsInsideSendableFunction: [])
+
+		// The nodes some route builds inside a `@Sendable` function: beneath an edge that opens one, through every edge but a
+		// call of a cycle, whose callee's function is declared apart. Each node is marked once.
+		var buildsInsideSendableFunction = [Bool](repeating: false, count: nodes.count)
+		var insideSendableToVisit = [Int]()
+		for source in nodes.indices {
+			for edge in graph.edgeIndices(from: source) where opensByEdge[edge].isSendable && !columns.isCallEdge(edge, from: source, in: graph) && !buildsInsideSendableFunction[Int(graph.edgeTargets[edge])] {
+				buildsInsideSendableFunction[Int(graph.edgeTargets[edge])] = true
+				insideSendableToVisit.append(Int(graph.edgeTargets[edge]))
+			}
+		}
+		while let node = insideSendableToVisit.popLast() {
+			for edge in graph.edgeIndices(from: node) where !columns.isCallEdge(edge, from: node, in: graph) && !buildsInsideSendableFunction[Int(graph.edgeTargets[edge])] {
+				buildsInsideSendableFunction[Int(graph.edgeTargets[edge])] = true
+				insideSendableToVisit.append(Int(graph.edgeTargets[edge]))
+			}
+		}
+		return SendableFunctionColumns(opensByEdge: opensByEdge, buildsInsideSendableFunction: buildsInsideSendableFunction)
+	}
+
 	/// What `edgeColumns(of:…)` finds of a world’s edges and parents.
 	struct EdgeColumns {
 		let cycleIDs: [CycleID]
@@ -33,7 +87,6 @@ extension TypeFactsGraph {
 	/// `@Sendable` function, and the parents of each node.
 	static func edgeColumns(
 		of graph: OrderedGraph<TypeFactsDeclaration>,
-		fillHoles: [(edge: Int32, hole: SeamSignature.Hole)],
 		edgeIsFill: [Bool],
 		positions: [Int32],
 		inlinePositions: [Int32],
@@ -41,6 +94,7 @@ extension TypeFactsGraph {
 		carrierEdges: Set<Int>,
 		bindingOffsets: [Int32],
 		bindingsBefore: [Int32],
+		sendableFunctions: SendableFunctionColumns,
 	) -> EdgeColumns {
 		let nodes = graph.nodes
 
@@ -49,45 +103,23 @@ extension TypeFactsGraph {
 		// The edges' facts.
 		var edgeFacts = [TypeFactsEdge]()
 		edgeFacts.reserveCapacity(graph.edgeCount)
-		var fillHoleByEdge = [Int32: SeamSignature.Hole]()
-		for (edge, hole) in fillHoles {
-			fillHoleByEdge[edge] = hole
-		}
 		for index in nodes.indices {
 			for edge in graph.edgeIndices(from: index) {
 				let target = graph.edgeTargets[edge]
-				// A fill opens what its fulfiller's wrapper opens, or, where the place is built in another `@Sendable` function,
-				// that function.
-				let targetOpens = TypeFactsGraph.opens(nodes[Int(target)])
-				let opens = fillHoleByEdge[Int32(edge)].map { $0.isSendable && targetOpens != .sendableInstantiatorBuilder && targetOpens != .sendableLazyWrapper ? TypeFactsFunctionOpened.otherSendableFunction : targetOpens } ?? targetOpens
 				edgeFacts.append(TypeFactsEdge(
 					child: target,
 					buildPosition: positions[edge],
 					inlinePosition: inlinePositions[edge],
 					loop: loops[edge],
-					opens: opens,
+					opens: sendableFunctions.opensByEdge[edge],
 					isFill: edgeIsFill[edge],
 					bindingsBefore: bindingsBefore[edge],
-					isCallEdge: graph.componentByNode[Int(target)] == graph.componentByNode[index] && graph.isOnCycle(index),
+					isCallEdge: sendableFunctions.isCallEdge(edge, from: index, in: graph),
 					isCarrier: carrierEdges.contains(edge),
 				))
 			}
 		}
-
-		// The nodes some route builds inside a `@Sendable` function: beneath an edge that opens one, through every edge but a
-		// call of a cycle, whose callee's function is declared apart. Each node is marked once.
-		var buildsInsideSendableFunction = [Bool](repeating: false, count: nodes.count)
-		var insideSendableToVisit = [Int]()
-		for edge in edgeFacts.indices where edgeFacts[edge].opens.isSendable && !edgeFacts[edge].isCallEdge && !buildsInsideSendableFunction[Int(edgeFacts[edge].child)] {
-			buildsInsideSendableFunction[Int(edgeFacts[edge].child)] = true
-			insideSendableToVisit.append(Int(edgeFacts[edge].child))
-		}
-		while let node = insideSendableToVisit.popLast() {
-			for edge in graph.edgeIndices(from: node) where !edgeFacts[edge].isCallEdge && !buildsInsideSendableFunction[Int(edgeFacts[edge].child)] {
-				buildsInsideSendableFunction[Int(edgeFacts[edge].child)] = true
-				insideSendableToVisit.append(Int(edgeFacts[edge].child))
-			}
-		}
+		let buildsInsideSendableFunction = sendableFunctions.buildsInsideSendableFunction
 
 		// The parents of each node, in the order the walk meets each edge, each with the bindings before its edge.
 		var parentCounts = [Int32](repeating: 0, count: nodes.count + 1)
