@@ -20,7 +20,7 @@
 
 // A public mock's builder parameters read from its mock root's world and records, never from its tree: the world fact whose
 // absence keeps a public mock's tree wherever it holds a hole, a call of another module's public mock, or a fill
-// (`MockRootTreeChecks.callsThatNeedTree`, through `TreeHoldings.publicMockTreeOnly`, `fillOrPlace` and
+// (`MockRootTreeChecks.callsThatNeedTree`, through `TreeHoldings.fillOrPlace` and
 // `callThatNeedsTree`). Where the tree is built, `shapedBuilders(of:generator:holesAndPlaces:…)` shapes them from the holes the
 // tree's walk gives (`holes(of:generator:…)`), in `buildMockRootTree`.
 //

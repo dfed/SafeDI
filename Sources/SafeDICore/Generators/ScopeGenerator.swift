@@ -1817,19 +1817,63 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		handedMemoByLabel: [String: FillDispatcher.HandedMemo] = [:],
 		callerReadLabels: Set<String> = [],
 	) -> FillStructBindings {
+		structBindingLabels(ofFillOf: hole, passedByPublicMockCall: passedByPublicMockCall, labelsSomeInnerRouteLacks: labelsSomeInnerRouteLacks, handedMemoByLabel: handedMemoByLabel, callerReadLabels: callerReadLabels).bindings
+	}
+
+	/// The fields and labels `structBindings(ofFillOf:passedByPublicMockCall:labelsSomeInnerRouteLacks:handedMemoByLabel:callerReadLabels:)`
+	/// makes its forms of, for a caller that numbers each form as it reads it rather than gathering the forms by value.
+	static func structBindingLabels(
+		ofFillOf hole: SeamSignature.Hole,
+		passedByPublicMockCall: Bool,
+		labelsSomeInnerRouteLacks: Set<String>,
+		handedMemoByLabel: [String: FillDispatcher.HandedMemo] = [:],
+		callerReadLabels: Set<String> = [],
+	) -> FillStructBindingLabels {
 		let readsDeferredFieldsFromStruct = passedByPublicMockCall || hole.innerSeamType != nil
-		let fields = hole.fields.map { field in
+		let fields = handedMemoByLabel.isEmpty ? hole.fields : hole.fields.map { field in
 			handedMemoByLabel[field.property.label].map { field.handedAsMemo($0) } ?? field
 		}
-		let boundLabels = Set(fields.filter { readsDeferredFieldsFromStruct || !$0.isDeferredParameter || handedMemoByLabel[$0.property.label] != nil }.map(\.property.label))
-		let beingBuilt = propertiesBeingBuilt(byFillOf: hole)
-		let bound = fieldForms(of: fields, boundLabels: boundLabels).union(beingBuilt)
-		// Most fills read no bound label of the caller's scope, so what hides the fill's reads is what it binds, made once.
+		var boundLabels = Set<String>()
+		for field in fields where readsDeferredFieldsFromStruct || !field.isDeferredParameter || handedMemoByLabel[field.property.label] != nil {
+			boundLabels.insert(field.property.label)
+		}
+		// Most fills read no bound label of the caller's scope, so what hides the fill's reads is what it binds.
 		let hiddenLabels = boundLabels.subtracting(labelsSomeInnerRouteLacks).subtracting(callerReadLabels)
-		return FillStructBindings(
-			bound: bound,
-			hiddenFromCaller: hiddenLabels.count == boundLabels.count ? bound : fieldForms(of: fields, boundLabels: hiddenLabels).union(beingBuilt),
-		)
+		return FillStructBindingLabels(fields: fields, boundLabels: boundLabels, hiddenLabels: hiddenLabels.count == boundLabels.count ? nil : hiddenLabels, beingBuilt: propertiesBeingBuilt(byFillOf: hole))
+	}
+
+	/// The fields a fill binds from the site's scope struct by label, of which `structBindings(ofFillOf:…)` makes the forms
+	/// (`FillStructBindings`).
+	struct FillStructBindingLabels {
+		/// The fields of the fill's place, each handed as the memo some route hands the fill of its label.
+		let fields: [SeamSignature.Hole.Field]
+		/// The labels of the fields the fill binds from the struct.
+		let boundLabels: Set<String>
+		/// The labels of `boundLabels` whose forms hide the fill's reads from the caller, where some bound label does not;
+		/// `nil` where each does.
+		let hiddenLabels: Set<String>?
+		/// The property the fill builds (`propertiesBeingBuilt(byFillOf:)`).
+		let beingBuilt: Set<Property>
+
+		/// Each form of the fields labeled in `labels` the fill binds (`fieldForms(of:boundLabels:)`), and those it builds,
+		/// in field order, a form twice where two fields hold it.
+		func forEachForm(labeledIn labels: Set<String>, _ body: (Property) -> Void) {
+			for field in fields where labels.contains(field.property.label) {
+				body(field.property)
+				if let instanceProperty = field.property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding {
+					body(instanceProperty)
+				}
+			}
+			beingBuilt.forEach(body)
+		}
+
+		var bindings: FillStructBindings {
+			let bound = ScopeGenerator.fieldForms(of: fields, boundLabels: boundLabels).union(beingBuilt)
+			return FillStructBindings(
+				bound: bound,
+				hiddenFromCaller: hiddenLabels.map { ScopeGenerator.fieldForms(of: fields, boundLabels: $0).union(beingBuilt) } ?? bound,
+			)
+		}
 	}
 
 	/// The properties a fill declares that binds those of `fields` labeled in `boundLabels`: the property of each field of
@@ -7054,7 +7098,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	/// (`instantiatorDeclaration(handing:forwardedArguments:inlinePlaceBuilder:)`). Where `rename` is set, the declaration is
 	/// of that rename of `property`, a member of a loop of builders, with its type annotated: the rename's rebinding, bound to
 	/// the wrapper made again of the member's function (`LoopRebinding`).
-	static func instantiatorDeclaration(of property: Property, isExtension: Bool, isErased: Bool, handing functionName: String, forwardedArguments: String, onOneLine: Bool = false, declaringRename rename: Property? = nil, inlinePlaceBuilder: FillPlaceBindings.HoleBuilder? = nil) -> String {
+	static func instantiatorDeclaration(of property: Property, isExtension: Bool, isErased: Bool, handing functionName: String, forwardedArguments: String, onOneLine: Bool = false, declaringRename rename: Property? = nil, inlinePlaceBuilder: FillPlaceBindings.HoleBuilder? = nil, triedFirst: String? = nil) -> String {
 		// A type constructed by annotation spells its generic arguments only in the declaration.
 		let unwrappedTypeDescription = property
 			.typeDescription
@@ -7066,7 +7110,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				property: property,
 				rule: .instantiator(isExtension: isExtension, constructionSpellsPropertyType: property.typeDescription.asSource == unwrappedTypeDescription),
 			)
-			guard let inlinePlaceBuilder else { return "\(propertyDeclaration.spelled) = \(expression)" }
+			guard let inlinePlaceBuilder else { return "\(propertyDeclaration.spelled) = \(triedFirst.map { "if let \($0) { \($0) } else { \(expression) }" } ?? expression)" }
 			return "\(propertyDeclaration.spelled) = \(inlinePlaceBuilder.inlinePlaceValue(construction: expression, overrideExpression: nil, wrappingBuilderIn: unwrappedTypeDescription))"
 		}
 		return "let \(rename.asSource) = \(expression)"
