@@ -1294,6 +1294,8 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 	///     (`ScopeGenerator.fillLabelsReadOnlyAsPlaceField`); empty without a pass before.
 	///   - fillSendableWrapperReads: What the pass before found of each fill, by key
 	///     (`ScopeGenerator.fillSendableWrapperReads`); empty without a pass before.
+	///   - madeDispatchers: The call's dispatchers where node records made them already (`FillDispatchers.unnamed(of:in:innerScopes:enclosing:)`),
+	///     named apart from this pass: the fills read only their keys and cases. `nil` makes them here.
 	static func callFills(
 		of scope: ConstructionScope,
 		holeArguments: [ConstructionScope.HoleArgument],
@@ -1305,6 +1307,7 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 		childNearestDeclarations: NearestDeclarations,
 		fillLabelsReadOnlyAsPlaceField: [String: Set<String>],
 		fillSendableWrapperReads: [String: [String: Property]],
+		madeDispatchers: [ScopeGenerator.FillDispatcher]? = nil,
 		log: inout ConstructionLog,
 	) -> CallFills {
 		var fillsOfThisCall = [(fill: Fill, scope: ConstructionScope, context: ScopeRecord.FillContext)]()
@@ -1436,7 +1439,9 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 			}
 			fillsOfThisCall.append((fill, fulfillingScope, fillContext))
 		}
-		if let calledBuilders = scope.calledBuilders {
+		if let madeDispatchers {
+			dispatchersOfThisCall = madeDispatchers
+		} else if let calledBuilders = scope.calledBuilders {
 			dispatchersOfThisCall = ScopeGenerator.FillDispatcher.dispatchers(
 				of: calledBuilders,
 				filledSites: Self.filledSites(of: holeArguments),
@@ -1456,8 +1461,9 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 				decidesPerRoute: scope.publicMockCall != nil,
 			)
 		}
-		// Where a test observes them, the call's names are made again from its fills and dispatchers alone.
-		if let observer = FillNamesObservation.observer {
+		// Where a test observes them, the call's names are made again from its fills and dispatchers alone: the names this
+		// pass claims, which dispatchers node records made are not named by.
+		if madeDispatchers == nil, let observer = FillNamesObservation.observer {
 			let fills = holeArguments.compactMap { argument -> FillNames.Fill? in
 				guard case let .fill(hole, _, _) = argument, enclosingFills[ScopeGenerator.fillKey(of: hole)] == nil else { return nil }
 				return FillNames.Fill(caseKey: ScopeGenerator.fillCaseKey(of: hole), functionNameStem: ScopeGenerator.fillFunctionName(of: hole), labelsReadOrDeclared: [])
