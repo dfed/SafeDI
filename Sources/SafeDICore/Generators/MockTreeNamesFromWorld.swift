@@ -799,7 +799,8 @@ extension MockTreeNamesFromWorld {
 
 	/// The inputs `world`, a mock root's world, holds for its root: what the root's subtree receives from above it,
 	/// the names it declares `@escaping`, and its children in the order the world builds them.
-	/// What the subtree receives is the world's rows, each received property spelled as `bound` spells it, or as the world
+	/// What the subtree receives is the world's rows, what its calls' fills read from above it among them
+	/// (`readFromAboveOnlyByFills(at:in:)`), each received property spelled as `bound` spells it, or as the world
 	/// spells it where `bound` holds no spelling of it: the properties
 	/// `promoteMockRootScope` binds at the mock root (`MockRootPromotion.received`), each in the most explicit
 	/// spelling its receivers give, before the tree is built. Only the received properties' spellings reach the signature
@@ -831,13 +832,23 @@ extension MockTreeNamesFromWorld {
 		var receivedProperties = Set<Property>()
 		// A declaration beneath a world's root reads no root-level pins.
 		let receives = declaration == 0 ? world.rootReceives : world.receives
-		for property in properties(receives.received) {
+		// What the fills of the root's calls read from above it that no other edge reads: the tree's root receives it, as it
+		// receives what its children read and a call's fills are among the call's children, so `mock()` takes it and binds it
+		// before its nodes, where a fill's read finds it (`FillCallerSources.readsAboveRoot`).
+		let readOnlyByFills = readFromAboveOnlyByFills(at: Int(declaration), in: world)
+		rowElementsRead += readOnlyByFills.columnsRead
+		for property in properties(receives.received).union(readOnlyByFills.required).union(readOnlyByFills.onlyIfAvailable) {
 			if let index = bound.firstIndex(of: property) {
 				receivedProperties.insert(bound[index])
 			} else {
 				receivedProperties.insert(property)
 			}
 		}
+		let requiredReceivedProperties = properties(receives.required).union(readOnlyByFills.required)
+		// A property some receiver requires is required, though a fill receives it only if available.
+		let onlyIfAvailableUnwrappedReceivedProperties = properties(receives.onlyIfAvailableUnwrapped)
+			.union(readOnlyByFills.onlyIfAvailable.map(\.asUnwrappedProperty))
+			.subtracting(readOnlyByFills.required.map(\.asUnwrappedProperty))
 		// A child that lists a property a sibling before it lists is never built (`orderedPropertiesToGenerate`).
 		var listed = Set<Property>()
 		let childrenInBuildOrder = world.edgeFacts(from: Int(declaration))
@@ -847,8 +858,8 @@ extension MockTreeNamesFromWorld {
 		GenerationWork.record(rowElementsRead + childrenInBuildOrder.count, by: .readingMockRootInputs)
 		let inputs = MockRootParameterInputs(
 			receivedProperties: receivedProperties,
-			requiredReceivedProperties: properties(receives.required),
-			onlyIfAvailableUnwrappedReceivedProperties: properties(receives.onlyIfAvailableUnwrapped),
+			requiredReceivedProperties: requiredReceivedProperties,
+			onlyIfAvailableUnwrappedReceivedProperties: onlyIfAvailableUnwrappedReceivedProperties,
 			typesDeclaredEscaping: Set(world.typesDeclaredEscapingBeneathRoot(from: Int(declaration)).map { world.typeTable[Int($0)] }),
 			propertiesToDeclare: propertiesToDeclare ?? world.scope(of: declaration).propertiesToDeclare,
 			receivedOnlyByPublicMockCalls: surfacedByPublicMockCalls,
@@ -857,6 +868,28 @@ extension MockTreeNamesFromWorld {
 			mockBuilders: nil,
 		)
 		return (inputs, childrenInBuildOrder)
+	}
+
+	/// What the fills of `world`'s calls read from above `node` that the subtree of no other edge reads: each property
+	/// required, and each received only if available that none of those requires, in the world's spellings, as the fold
+	/// that follows every edge, fill edges included, counts them (`TypeFactsReceives.receivedIncludingFills(inRow:)`) and
+	/// the fold that follows no fill edge does not (`TypeFactsReceives.received`). Empty in a world without fills.
+	/// `columnsRead` counts the rows' elements read.
+	private static func readFromAboveOnlyByFills(at node: Int, in world: TypeFactsGraph) -> (required: [Property], onlyIfAvailable: [Property], columnsRead: Int) {
+		let receives = world.receives
+		guard let fillRows = receives.fillRows else { return ([], [], 0) }
+		let receivedColumns = receives.received.columns(inRow: node)
+		let requiredIncludingFillsColumns = receives.requiredIncludingFills.columns(inRow: node)
+		let onlyIfAvailableIncludingFillsColumns = fillRows.onlyIfAvailableIncludingFills.columns(inRow: node)
+		let received = Set(receivedColumns)
+		let required = requiredIncludingFillsColumns.filter { !received.contains($0) }
+		let requiredSet = Set(required)
+		let onlyIfAvailable = onlyIfAvailableIncludingFillsColumns.filter { !received.contains($0) && !requiredSet.contains($0) }
+		return (
+			required.map { world.propertyTable[Int($0)] },
+			onlyIfAvailable.map { world.propertyTable[Int($0)] },
+			receivedColumns.count + requiredIncludingFillsColumns.count + onlyIfAvailableIncludingFillsColumns.count,
+		)
 	}
 
 	/// The declaration each type the mock root's tree builds is built from, beneath its root, each once, in the order the
