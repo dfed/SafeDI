@@ -702,8 +702,12 @@ extension TypeKeyLayout {
 		} else {
 			// The call is one of the function's call sites, whose declarations' types `computeParameterTypes` combined into
 			// `parameterType` (`parameterType(combining:)`), so a declaration that is not the parameter's type, or its
-			// unwrapped type, is the instance of the lazy wrapper the parameter takes.
-			guard parameterType.unwrapped.lazilyInstantiatedInstanceType == declaredType, !declaredType.isOptional else { return nil }
+			// unwrapped type, is the instance of the lazy wrapper the parameter takes, or, for a cycle parameter a text place
+			// reads (typed as the path key types it), a wrapper whose instance the parameter takes.
+			guard parameterType.unwrapped.lazilyInstantiatedInstanceType == declaredType, !declaredType.isOptional else {
+				guard !declaredType.isOptional, declaredType.lazilyInstantiatedInstanceType == parameterType.unwrapped else { return nil }
+				return "\(label).\(Dependency.lazilyInstantiatedInstancePropertyName)"
+			}
 			return "\(parameterType.unwrapped.asSource) { \(label) }"
 		}
 	}
