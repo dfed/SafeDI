@@ -105,9 +105,6 @@ enum TypeKeyRefusal: Error, Hashable, Sendable {
 	case leafDescendantMeetsReadClass(rowsToWalk: Set<Int32>)
 	/// A loop of builders the path key writes once (`laysOutLoops`).
 	case loopWrittenOnce
-	/// A seam's loop of builders that binds its members' payloads before it is written more than once
-	/// (`TypeKeyLayout.holdsLoopPayloadBindings`).
-	case loopPayloadsBoundBeforeLoopBuiltTwice
 	/// A function has no place every call of it sees (`computePlacement`).
 	case functionNotPlaced
 	/// A loop member declared as the path key declares it, or a function that reaches one a place written as text

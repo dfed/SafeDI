@@ -24,8 +24,8 @@
 ///
 /// - `validateFills` and the tier omission check (`TierOmissionsFromFacts`, read from the world of each root built as a tree) judge seam calls and fills, which a module without seams has none of. In a
 ///   module with seams, node records refuse every fill (`.fill`), a world that holds one makes no records at
-///   all (`SeamCallCheck.passesFill`), and they refuse a world whose seam call omits a value the world holds
-///   (`NodeRecordRefusal.seamCallOmitsProvidedValue`, from `DeclarationsAnsweringReads`).
+///   all (`SeamCallCheck.passesFill`). A root laid out from its records whose seam call omits a value the world holds
+///   (`NodeRecordsLayout.seamCallOmitsProvidedValue`, from `DeclarationsAnsweringReads`) is judged from its world.
 /// - A `@Sendable` builder function's captures are folded from every root's world (`WorldCaptureFold`), whatever the root
 ///   is laid out from, so they force no tree. Node records refuse every cycle (`.cycle`), whose labels no one parameter can
 ///   pass the world's facts find (`unpassableCycleLabels(of:)`).
@@ -114,6 +114,9 @@ struct NodeRecordsLayout: Sendable {
 	let isLaidOutFromCyclePlan: Bool
 	/// Whether node records write a shared place once where today's tree builds it again (`NodeRecords.writesSharedPlaceOnce`).
 	let writesSharedPlaceOnce: Bool
+	/// Whether a seam call of the root's world omits a value the world holds (`NodeRecords.seamCallOmitsProvidedValue`),
+	/// which the tier omission check judges from the world.
+	let seamCallOmitsProvidedValue: Bool
 
 	/// The layout of `instantiable`'s code from `nodeRecords`, which throws `NodeRecordRefusal.notLaidOut` where the
 	/// engine cannot lay them out.
@@ -131,5 +134,6 @@ struct NodeRecordsLayout: Sendable {
 		recordCount = nodeRecords.recordCount
 		isLaidOutFromCyclePlan = !nodeRecords.cycleVariants.isEmpty
 		writesSharedPlaceOnce = nodeRecords.writesSharedPlaceOnce
+		seamCallOmitsProvidedValue = nodeRecords.seamCallOmitsProvidedValue
 	}
 }

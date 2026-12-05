@@ -474,11 +474,11 @@ public actor DependencyTreeGenerator {
 			}
 		}
 		// A root laid out from its node records has no tree, and needs none of these checks: node records refuse a world
-		// with a fill (`fill`), and one whose seam call omits a value the world holds (`seamCallOmitsProvidedValue`), so
-		// each root these checks could report keeps its tree. A root whose seam call passes a fill, where records of filled
-		// calls lay it out, needs none either: records refuse every fill `validateFills` may report
-		// (`NodeRecordRefusal.fillFinding`). A test judges the tree it builds beside such a root's records
-		// (`RootScopeInfo.fillValidationTree`). Every root's `@Sendable` captures are folded from its world where it is made.
+		// with a fill (`fill`), so each root that check could report keeps its tree; one whose seam call omits a value the
+		// world holds is judged from its world. A root whose seam call passes a fill, where records of filled calls lay it
+		// out, needs none either: records refuse every fill `validateFills` may report (`NodeRecordRefusal.fillFinding`). A
+		// test judges the tree it builds beside such a root's records (`RootScopeInfo.fillValidationTree`). Every root's
+		// `@Sendable` captures are folded from its world where it is made.
 		try Self.validateFills(inTreesRootedAt: roots.compactMap(\.scopeGenerator), callerModule: seams.currentModule)
 		if let observer = NodeRecordsObservation.judgesRootFillsOnTree {
 			let callerModule = seams.currentModule
@@ -867,6 +867,19 @@ public actor DependencyTreeGenerator {
 			}
 		}
 
+		/// Whether the tier omission check judges the root (`DependencyTreeGenerator.validateNoSeamTierOmitsProvidedValue(inTreesRootedAt:)`):
+		/// a root built as a tree, or laid out from node records that found a seam call omitting a value its world holds.
+		var isJudgedForSeamTierOmissions: Bool {
+			switch built {
+			case .tree:
+				true
+			case let .nodeRecords(layout, _):
+				layout.seamCallOmitsProvidedValue
+			case .perType:
+				false
+			}
+		}
+
 		/// The root and its place tree, where this run built one for its code.
 		var tree: (instantiable: Instantiable, scopeGenerator: ScopeGenerator)? {
 			scopeGenerator.map { (instantiable, $0) }
@@ -1182,7 +1195,9 @@ public actor DependencyTreeGenerator {
 					rootScope: RootScopeInfo.kept(constructionScope),
 					treeForcers: treeForcers,
 					sendableCaptures: sendableCaptures,
-					seamTierOmissions: comparedSeamTierOmissions(of: scope.instantiable, rootScope: constructionScope, comparisonTree: comparisonTree, typeFacts: &typeFacts),
+					seamTierOmissions: nodeRecordsLayout.seamCallOmitsProvidedValue
+						? seamTierOmissionsFromWorld(of: scope.instantiable, rootScope: constructionScope, seamSignature: nil, typeFacts: &typeFacts)
+						: comparedSeamTierOmissions(of: scope.instantiable, rootScope: constructionScope, isCompared: comparisonTree != nil, typeFacts: &typeFacts),
 					unpassableCycleLabels: unpassableCycleLabels,
 				))
 			}
@@ -1265,8 +1280,7 @@ public actor DependencyTreeGenerator {
 			}
 			let built: RootScopeInfo.Built
 			var drawnTree: ScopeGenerator?
-			// Only a root built as a tree is judged: node records refuse a world whose seam call omits a value it holds
-			// (`NodeRecordRefusal.seamCallOmitsProvidedValue`), and no root laid out from its plan by type is checked.
+			// Only a root built as a tree is judged here, and no root laid out from its plan by type is checked.
 			var seamTierOmissions: [ScopeGenerator.SeamTierOmission]?
 			if passedLimit, let perTypeTree {
 				built = perTypeTree
@@ -1300,7 +1314,7 @@ public actor DependencyTreeGenerator {
 				)
 				todaysTree = scopeGenerator
 				built = .tree(scopeGenerator)
-				seamTierOmissions = seamTierOmissionsFromWorld(of: scope.instantiable, rootScope: constructionScope, seamSignature: nil, tree: scopeGenerator, typeFacts: &typeFacts)
+				seamTierOmissions = seamTierOmissionsFromWorld(of: scope.instantiable, rootScope: constructionScope, seamSignature: nil, typeFacts: &typeFacts)
 			}
 			roots.append(RootScopeInfo(
 				typeDescription: typeDescription,
