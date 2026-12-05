@@ -254,7 +254,7 @@ struct SafeDIToolMockRootTreeChecksTests: ~Copyable {
 	}
 
 	@Test(arguments: MockLayout.allCases)
-	mutating func mock_needsNoTreeForCycleLabels_whenLazyCycleReceivesInTwoFormsLabelDeclaredAboveIt(layout: MockLayout) async throws {
+	mutating func mock_findsNoUnpassableCycleLabel_whenLazyCycleReceivesInTwoFormsLabelDeclaredAboveIt(layout: MockLayout) async throws {
 		// `Root` declares `token` above a lazy cycle of `S1` and `S2`, which receive it as `Token` and as `Token?`: the cycle
 		// declares only its builders, so its functions pass `token` from above whatever its forms.
 		let findings = try await cycleLabelFindingByRoot(layout: layout, of: """
@@ -278,20 +278,15 @@ struct SafeDIToolMockRootTreeChecksTests: ~Copyable {
 		    public init(token: Token?, s1Builder: Instantiator<S1>) { self.token = token; self.s1Builder = s1Builder }
 		}
 		""")
-		switch layout {
-		case .byTheWalk:
-			#expect(findings == ["Root": CycleLabelFinding(needsTree: false, world: false, tree: false)])
-		case .laidOut:
-			// A root laid out from node records compares no tree check.
-			#expect(findings == [:])
-		}
+		// The root's scopes ask its world whatever its layout, and its facts find no label.
+		#expect(findings == ["Root": CycleLabelFinding(asksWorld: true, world: false, factsFind: false)])
 	}
 
 	@Test
-	mutating func mock_needsNoTreeForCycleLabels_whenLazyCycleRedeclaresLabelItsFunctionReceivesInFormsOneParameterPasses() async throws {
+	mutating func mock_findsNoUnpassableCycleLabel_whenLazyCycleRedeclaresLabelItsFunctionReceivesInFormsOneParameterPasses() async throws {
 		// `A` requires `x: X` and `B` beneath it receives `x: X?`, and `S` declares `x` again on the cycle that closes on
 		// `A`: one parameter `x: X` passes both forms, whichever of them the function's body receives or requires, so the
-		// world holds no label no one parameter passes, and the check needs no tree.
+		// world holds no label no one parameter passes, and its facts find none.
 		let findings = try await cycleLabelFindingByRoot(layout: .byTheWalk, of: """
 		@Instantiable(generateMock: true) public final class Root: Instantiable {
 		    @Instantiated let x: X
@@ -319,15 +314,15 @@ struct SafeDIToolMockRootTreeChecksTests: ~Copyable {
 		    public init(x: X, aBuilder: Instantiator<A>) { self.x = x; self.aBuilder = aBuilder }
 		}
 		""")
-		#expect(findings == ["Root": CycleLabelFinding(needsTree: false, world: false, tree: false)])
+		#expect(findings == ["Root": CycleLabelFinding(asksWorld: true, world: false, factsFind: false)])
 	}
 
 	@Test
-	mutating func mock_needsTreeForCycleLabels_whenLazyCycleRedeclaresLabelItsFunctionReceivesInFormsNoOneParameterPassesUnlessOneIsRequired() async throws {
+	mutating func mock_findsNoUnpassableCycleLabel_whenLazyCycleRedeclaresLabelItsFunctionReceivesInFormsNoOneParameterPassesUnlessOneIsRequired() async throws {
 		// `A` requires `x: LazilyInstantiated<X>` and `B` beneath it receives `x: X?`, and `S` declares `x` again on the
 		// cycle that closes on `A`: a body that received both forms and required neither would have no one parameter for
 		// them, since an optional wrapper offers no instance, and the world cannot tell, so it may hold a label no one
-		// parameter passes. The tree's walk judges it, and finds the required `x: LazilyInstantiated<X>` passes both.
+		// parameter passes. Its facts judge it, and find the required `x: LazilyInstantiated<X>` passes both.
 		let findings = try await cycleLabelFindingByRoot(layout: .byTheWalk, of: """
 		@Instantiable(generateMock: true) public final class Root: Instantiable {
 		    @Instantiated let x: LazilyInstantiated<X>
@@ -355,14 +350,14 @@ struct SafeDIToolMockRootTreeChecksTests: ~Copyable {
 		    public init(x: LazilyInstantiated<X>, aBuilder: Instantiator<A>) { self.x = x; self.aBuilder = aBuilder }
 		}
 		""")
-		#expect(findings == ["Root": CycleLabelFinding(needsTree: true, world: true, tree: false)])
+		#expect(findings == ["Root": CycleLabelFinding(asksWorld: true, world: true, factsFind: false)])
 	}
 
 	@Test
-	mutating func mock_needsTreeForCycleLabels_whenTwinClosesCycleAroundLabelItsFunctionReceivesInTwoForms() async throws {
+	mutating func mock_findsNoUnpassableCycleLabel_whenTwinClosesCycleAroundLabelItsFunctionReceivesInTwoForms() async throws {
 		// `M`, built through an instantiator inside `A`, builds `a: A`, which the tree closes on the lazy `a` above it, its
 		// twin. `M` declares `x` again between, and `A`'s tree receives `x: X` and `x: X?`: the world may hold a label no
-		// one parameter passes, so the tree's walk judges it, and finds `x: X` passes both forms. A mock rejects the
+		// one parameter passes, so its facts judge it, and find `x: X` passes both forms. A mock rejects the
 		// unpassable forms of this shape as hidden before any tree is checked.
 		let findings = try await cycleLabelFindingByRoot(of: """
 		@Instantiable(generateMock: true) public final class Root: Instantiable {
@@ -391,7 +386,7 @@ struct SafeDIToolMockRootTreeChecksTests: ~Copyable {
 		    public init(x: X, a: A) { self.x = x; self.a = a }
 		}
 		""")
-		#expect(findings == ["Root": CycleLabelFinding(needsTree: true, world: true, tree: false)])
+		#expect(findings == ["Root": CycleLabelFinding(asksWorld: true, world: true, factsFind: false)])
 	}
 
 	// MARK: Private
@@ -426,27 +421,31 @@ struct SafeDIToolMockRootTreeChecksTests: ~Copyable {
 	}
 
 	private struct CycleLabelFinding: Equatable {
-		/// Whether the cycle label check needs the root's tree.
-		let needsTree: Bool
+		/// Whether the root's scopes ask its world for its labels.
+		let asksWorld: Bool
+		/// Whether the world may hold a label no one parameter can pass.
 		let world: Bool?
-		let tree: Bool
+		/// Whether the world's facts find one.
+		let factsFind: Bool
 	}
 
-	/// Whether each mock root's cycle label check needs its tree, and what its world and its tree find of a label no one
-	/// parameter of a cycle's function can pass, by mocked type, of a run over `swiftFileContent`.
-	/// Where `throwsError`, the run must throw, as an unpassable label's error does: its roots are compared before any tree is
-	/// checked.
+	/// Whether each mock root's scopes ask its world for its labels no one parameter of a cycle's function can pass, and
+	/// what its world and its facts find of them, by mocked type, of a run over `swiftFileContent`.
+	/// Where `throwsError`, the run must throw, as an unpassable label's error does.
 	private mutating func cycleLabelFindingByRoot(layout: MockLayout = .laidOut, of swiftFileContent: String, throwsError: Bool = false) async throws -> [String: CycleLabelFinding] {
-		let (comparisons, continuation) = AsyncStream.makeStream(of: MockRootTreeChecksComparison.self)
+		let (comparisons, continuation) = AsyncStream.makeStream(of: MockRootWorldAnswersFoldComparison.self)
 		var didThrow = false
 		do {
 			_ = try await layout.generating {
-				try await MockRootTreeChecksObservation.$comparesTree.withValue(TaskLocalFunction { continuation.yield($0) }) {
-					try await executeSafeDIToolTest(
-						swiftFileContent: [swiftFileContent],
-						buildSwiftOutputDirectory: true,
-						filesToDelete: &filesToDelete,
-					)
+				// The world answers the fold's comparison only where a test compares the tree's checks too.
+				try await MockRootTreeChecksObservation.$comparesTree.withValue(TaskLocalFunction { _ in }) {
+					try await MockRootTreeChecksObservation.$comparesFold.withValue(TaskLocalFunction { continuation.yield($0) }) {
+						try await executeSafeDIToolTest(
+							swiftFileContent: [swiftFileContent],
+							buildSwiftOutputDirectory: true,
+							filesToDelete: &filesToDelete,
+						)
+					}
 				}
 			}
 		} catch {
@@ -457,9 +456,9 @@ struct SafeDIToolMockRootTreeChecksTests: ~Copyable {
 		var findings = [String: CycleLabelFinding]()
 		for await comparison in comparisons {
 			findings[comparison.root] = CycleLabelFinding(
-				needsTree: comparison.needingTree.contains(.cycleLabels),
-				world: comparison.cycleLabelFinding.world,
-				tree: comparison.cycleLabelFinding.tree,
+				asksWorld: comparison.scopesAsk.cycleLabel,
+				world: comparison.cycleLabel.worldFinds,
+				factsFind: comparison.cycleLabel.factsFind,
 			)
 		}
 		return findings

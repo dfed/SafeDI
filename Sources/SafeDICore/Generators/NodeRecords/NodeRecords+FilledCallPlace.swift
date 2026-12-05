@@ -104,8 +104,9 @@ extension NodeRecords {
 		answers: OnlyIfAvailableAnswers,
 		lazilyInstantiatedInstanceProperties: Set<Property>,
 		typesDeclaredEscaping: Set<TypeDescription>,
-		childPlaces: [(declaration: DeclarationID, place: GeneratedCode)],
+		childPlaces: [(declaration: DeclarationID, variant: VariantID, place: GeneratedCode)],
 		typesDeclaredEscapingOf: (DeclarationID) -> Set<TypeDescription>,
+		loopRebindings: [GeneratedCode],
 	) throws(NodeRecordRefusal) -> AliasPlaceRecord {
 		guard !isInSeamTree, case let .success(records) = filledCallRecords else { throw NodeRecordRefusal.fill }
 		let scope = world.scope(of: declaration)
@@ -126,7 +127,9 @@ extension NodeRecords {
 		for child in childPlaces {
 			// A seam call is a leaf of its caller's tree, so its only children are its fills; a child that is none keeps the tree.
 			guard let fills = fillsByDeclaration[child.declaration] else { throw NodeRecordRefusal.fill }
-			for fill in fills where declaredFillKeys.insert(fill.facts.key).inserted {
+			// Each case's fill is laid out from the place of the variant its case reaches the node as, whose tree reads the label
+			// in the form the fill takes it.
+			for fill in fills where fill.variant == child.variant && declaredFillKeys.insert(fill.facts.key).inserted {
 				let typesEscaping = typesDeclaredEscapingOf(fill.facts.declaration)
 				if records.decisions.inlinedFillKeys.contains(fill.facts.key),
 				   let inlinedFill = try ScopeGenerator.FillDispatcher.InlinedFill(hole: fill.facts.hole, carrierUse: fill.facts.carrierUse, builtProperty: world.property(of: fill.facts.declaration), code: fill.functionLines(place: child.place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope).map { indent + $0 }.joined(separator: "\n"), leadingMemberWhitespace: indent)
@@ -192,7 +195,9 @@ extension NodeRecords {
 		// call reads the list, not the call's plan, so the calls nested k deep are read once each, not k times.
 		alias.calledRootFunctionNames = RootFunctionHoisting.names(in: statements)
 		alias.listsEveryRootFunctionOfPlan = true
-		alias.call = InPlaceCall(record: record, statementsBeforeLeadingStatement: [], statementsAfterLeadingStatement: statements)
+		// A call that makes a member of a loop of builders again rebinds it before its guard, as an unfilled call does
+		// (`seamCallRecord`), so its fills read the rebinding.
+		alias.call = InPlaceCall(record: record, statementsBeforeLeadingStatement: loopRebindings, statementsAfterLeadingStatement: statements)
 		return alias
 	}
 }
@@ -318,16 +323,16 @@ extension FilledCallRecords {
 		for fill in fills {
 			fillParametersByKey[fill.facts.key] = fill.facts.memberParameters
 		}
+		let parametersByKey = FilledCallFields.parametersByKey(fillParametersByKey: fillParametersByKey, among: dispatchers)
 		let fillsTakingPayloadFields = Set(fills.filter(\.facts.takesPayloadFields).map(\.facts.key))
 		return dispatchers.map { dispatcher in
 			let asRootFunction = decisions.rootFunctionDispatcherKeys.contains(dispatcher.key)
 			let text = fields.declaration(
 				of: dispatcher,
-				among: dispatchers,
 				asRootFunction: asRootFunction,
 				indent: indent,
 				inlinedFills: inlinedFills,
-				fillParametersByKey: fillParametersByKey,
+				parametersByKey: parametersByKey,
 				typesDeclaredEscaping: typesDeclaredEscaping,
 				fillsTakingPayloadFields: fillsTakingPayloadFields,
 			)

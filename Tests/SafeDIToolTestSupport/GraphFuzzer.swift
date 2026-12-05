@@ -18842,15 +18842,6 @@ enum GraphFuzzerOracle {
 		return (value, claimsByType)
 	}
 
-	/// Runs `body`, a run of the tool over a graph the fuzzer draws, judging no root's node records against the text of the
-	/// tree's records (`NodeRecordsChecks.rootsNotComparedWithTree`, whose empty prefix names every root): only whether
-	/// the graph's code compiles, the values it builds and its diagnostics fail a seed.
-	static func judgingNoRecordsAgainstTreeText<Result>(_ body: () async throws -> Result) async rethrows -> Result {
-		try await NodeRecordsChecks.$rootsNotComparedWithTree.withValue([""]) {
-			try await body()
-		}
-	}
-
 	static func toolOutcome(of fixture: GraphFuzzerFixture, fileNames: [String]? = nil, integration: MultiModuleIntegration = .moduleInfo, listsTransitiveDependencies: Bool = false, discardingStoredSeamSignatures: Bool = false) async throws -> GraphFuzzerToolOutcome {
 		try await toolRun(of: fixture, fileNames: fileNames, integration: integration, listsTransitiveDependencies: listsTransitiveDependencies, discardingStoredSeamSignatures: discardingStoredSeamSignatures).outcome
 	}
@@ -18882,7 +18873,7 @@ enum GraphFuzzerOracle {
 			}
 		}
 		do {
-			let output = try await GraphFuzzerOracle.judgingNoRecordsAgainstTreeText { try await executeSafeDIToolTest(
+			let output = try await executeSafeDIToolTest(
 				swiftFileContent: fileNames == nil ? swiftFileContent : [],
 				swiftFileContentByFilePath: fileNames.map { Dictionary(uniqueKeysWithValues: zip($0, swiftFileContent)) } ?? [:],
 				buildSwiftOutputDirectory: true,
@@ -18893,7 +18884,7 @@ enum GraphFuzzerOracle {
 				recordDirectory: nil,
 				// The graph's first run compares the place graph (`collectingPlaceLevelDisagreements`).
 				placeGraphComparison: .none,
-			) }
+			)
 			try GraphFuzzerAcceptedFixtures.write(seed: fixture.seed, isSplit: false, modules: [GraphFuzzerAcceptedFixtures.Module(
 				name: "Module",
 				passesModuleName: false,
@@ -18951,7 +18942,7 @@ enum GraphFuzzerOracle {
 		}
 		do {
 			// The fuzzer's graphs are no test's expectations, so a record run never writes them.
-			let output = try await GraphFuzzerOracle.judgingNoRecordsAgainstTreeText { try await executeSafeDIToolMultiModuleTest(modules: moduleFixtures, integration: integration, compileVerification: .skipped, discardsStoredSeamSignatures: discardingStoredSeamSignatures, filesToDelete: &filesToDelete, recordDirectory: nil, placeGraphComparison: .none) }
+			let output = try await executeSafeDIToolMultiModuleTest(modules: moduleFixtures, integration: integration, compileVerification: .skipped, discardsStoredSeamSignatures: discardingStoredSeamSignatures, filesToDelete: &filesToDelete, recordDirectory: nil, placeGraphComparison: .none)
 			try GraphFuzzerAcceptedFixtures.write(seed: fixture.seed, moduleFixtures: moduleFixtures)
 			let normalize = normalizer(fixtureDirectory: output.fixtureRoot.path)
 			var generatedFiles = [String: String]()

@@ -255,7 +255,16 @@ extension NodeRecords {
 					isCalled = true
 				}
 			}
-			guard isCalled else { throw .onlyIfAvailable }
+			// The root's body is called by nothing: an internal mock binds its override of the label before its nodes, or takes a
+			// value of the label and type as a flat parameter, which the call is passed where nothing above it declares the label
+			// (`MockRootNames.onlyIfAvailableOverrideNames`, `MockRootNames.flatReceivedParameterNames`). The flat parameter is
+			// read by its label and type: one of another type is no value of the call's. Read by label alone, the layout
+			// refuses such a call later anyway, since it spells no statement passing it (`statementNotSpelled` in
+			// TypeKeyBody.swift's `layOut`; mock_refusesCall_whenRootTakesCalledMockReceivesLabelAsParameterOfAnotherType).
+			guard isCalled || (world.declaration(of: callee) == world.rootDeclaration && (
+				world.rootLevelNames.onlyIfAvailableOverrideNames[dependency.property.label] == dependency.property.label
+					|| world.rootLevelNames.flatReceivedParameterNames[dependency.property.asUnwrappedProperty] == dependency.property.label
+			)) else { throw .onlyIfAvailable }
 		}
 		return .binding(label: dependency.property.label)
 	}
