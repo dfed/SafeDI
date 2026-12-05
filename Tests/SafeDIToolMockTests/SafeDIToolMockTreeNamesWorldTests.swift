@@ -333,6 +333,54 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 
 	@Test(.mocksByTheWalk)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func treeNames_equalTreesInputs_whenOnlyCallOfAnotherModulesPublicMockReceivesOverrideOnlyIfAvailable() async throws {
+		// `Screen` calls `Cache`'s public mock, which takes `filter` because the `TokenCache` it builds receives it only if
+		// available, and `Log` receives `token` only if available beside the call: `filter` is received only by the call,
+		// which passes it.
+		let reports = try await observingReports { filesToDelete in
+			_ = try await executeSafeDIToolMultiModuleTest(modules: Self.callReceivingOnlyIfAvailableModules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+		let report = try #require(reports.first { $0.root == "Screen" })
+		#expect(reports.count { $0.root == "Screen" } == 1)
+		#expect(report.refusal == nil)
+		#expect(report.differences == [])
+		#expect(report.worldValue(of: "receivedOnlyByPublicMockCalls") == "filter: (any FilterProtocol)?")
+		#expect(report.worldValue(of: "passedByPublicMockCalls") == "filter: (any FilterProtocol)?")
+	}
+
+	@Test(.mocksByTheWalk)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func treeNames_equalTreesInputs_whenCallOfAnotherModulesPublicMockPassingValueOnlyIfAvailableIsBuiltInSendableFunction() async throws {
+		// `Screen` builds `Cache` in a `SendableInstantiator`'s `@Sendable` function, so the call there passes `filter`
+		// inside it: the mock binds no override of `filter`, which the function could not capture, and the call passes `nil`.
+		let reports = try await observingReports { filesToDelete in
+			_ = try await executeSafeDIToolMultiModuleTest(modules: Self.callReceivingOnlyIfAvailableModules(screenBuildsCacheInSendableFunction: true), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+		let report = try #require(reports.first { $0.root == "Screen" })
+		#expect(reports.count { $0.root == "Screen" } == 1)
+		#expect(report.refusal == nil)
+		#expect(report.differences == [])
+		#expect(report.worldValue(of: "passedByPublicMockCalls") == "filter: (any FilterProtocol)?")
+		#expect(report.worldValue(of: "passedByPublicMockCallLabelsReadInsideSendableFunctions") == "filter")
+	}
+
+	@Test(.mocksByTheWalk)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func treeNames_equalTreesInputs_whenAnotherReceiverAlsoReceivesWhatCallOfAnotherModulesPublicMockReceivesOnlyIfAvailable() async throws {
+		// `Log` receives `filter` only if available too, so `filter` is not the call's alone.
+		let reports = try await observingReports { filesToDelete in
+			_ = try await executeSafeDIToolMultiModuleTest(modules: Self.callReceivingOnlyIfAvailableModules(logReceives: "filter: (any FilterProtocol)?"), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+		let report = try #require(reports.first { $0.root == "Screen" })
+		#expect(reports.count { $0.root == "Screen" } == 1)
+		#expect(report.refusal == nil)
+		#expect(report.differences == [])
+		#expect(report.worldValue(of: "receivedOnlyByPublicMockCalls") == "")
+		#expect(report.worldValue(of: "passedByPublicMockCalls") == "")
+	}
+
+	@Test(.mocksByTheWalk)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func treeNames_equalTreesFindings_whenPublicMocksRequiredReceivedParameterIsNarrower() async throws {
 		// `Left` and `Right` each receive an `internal` `Token`, which `Service`'s `public` tier cannot take, so the mock is
 		// not generated: its world names both receivers, as its tree does.
@@ -1637,6 +1685,70 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 			""")
 		}
 		return fixture
+	}
+
+	/// A `Core` module declaring `Cache`, whose public mock takes `filter` because the `package` `TokenCache` it builds
+	/// receives it only if available, and an `App` module whose mocked `Screen` calls that mock beside `Log`, which receives
+	/// `logReceives` only if available; with `screenBuildsCacheInSendableFunction`, `Screen` builds `Cache` in a
+	/// `SendableInstantiator`.
+	private static func callReceivingOnlyIfAvailableModules(logReceives: String = "token: Token?", screenBuildsCacheInSendableFunction: Bool = false) -> [ModuleFixture] {
+		let logLabel = String(logReceives.prefix { $0 != ":" })
+		let cacheProperty = screenBuildsCacheInSendableFunction ? "cacheBuilder: SendableInstantiator<Cache>" : "cache: Cache"
+		let cacheLabel = String(cacheProperty.prefix { $0 != ":" })
+		return [
+			ModuleFixture(name: "Core", packageName: "Core", swiftFileContentByFilePath: ["Cache.swift": """
+			import SafeDI
+
+			public protocol FilterProtocol {}
+			public final class Token {}
+
+			@Instantiable(generateMock: .public)
+			public struct Cache: Instantiable {
+			    package init(tokenCache: TokenCache) {
+			        self.tokenCache = tokenCache
+			    }
+
+			    @Instantiated let tokenCache: TokenCache
+			}
+
+			@Instantiable
+			package struct TokenCache: Instantiable {
+			    package init(filter: (any FilterProtocol)?) {
+			        self.filter = filter
+			    }
+
+			    @Received(onlyIfAvailable: true) let filter: (any FilterProtocol)?
+			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: ["Screen.swift": """
+			import Core
+			import SafeDI
+
+			@Instantiable
+			public struct Log: Instantiable {
+			    public init(\(logReceives)) {
+			        self.\(logLabel) = \(logLabel)
+			    }
+
+			    @Received(onlyIfAvailable: true) let \(logReceives)
+			}
+
+			@Instantiable(generateMock: true)
+			public struct Screen: Instantiable {
+			    public init(\(cacheProperty), log: Log) {
+			        self.\(cacheLabel) = \(cacheLabel)
+			        self.log = log
+			    }
+
+			    @Instantiated let \(cacheProperty)
+			    @Instantiated let log: Log
+			}
+			"""], dependencies: ["Core"]),
+		]
+	}
+
+	private static var callReceivingOnlyIfAvailableModules: [ModuleFixture] {
+		callReceivingOnlyIfAvailableModules()
 	}
 
 	/// The report of the mock root `root` of the module of `fixture`, which must be reported once.
