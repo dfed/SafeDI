@@ -89,10 +89,10 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 			seamFixtureType(named: "Service", declarations: []),
 		], generatesAsRunNoTestObserves: true)
 		// As a build runs it: `Plain`'s mock is laid out from its node records; `Holder`'s public mock instantiates a
-		// protocol no type in the module fulfills, a hole its tree's check keeps the tree for, so its body is walked from
-		// that tree. Neither counts toward the roots that built a tree, which are the module's production roots and seams.
+		// protocol no type in the module fulfills, a hole its world answers the check of fills for, so it is laid out from
+		// its world too. Neither counts toward the roots that built a tree, which are the module's production roots and seams.
 		#expect(forcers == """
-		mock root\tHolder\tmock keeps tree (treeCheck), public mock needs tree
+		mock root\tHolder\tnone
 		mock root\tPlain\tnone
 		roots that built a tree: 0 of 0
 		mock roots listed: 2

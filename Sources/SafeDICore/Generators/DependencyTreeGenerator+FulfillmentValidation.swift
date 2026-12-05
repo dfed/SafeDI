@@ -163,6 +163,21 @@ extension DependencyTreeGenerator {
 		}
 	}
 
+	/// Throws the error for each place among `places`, the places of the public mock of `instantiable`, that forwards another
+	/// value than the first place of the builder among `builders` whose enums reach it, since a builder's places must forward
+	/// one value, as a seam's must. The mock's tree and its facts (`publicMockBuilders(of:unbuilt:mockDefaults:publicMockContext:recordFacts:)`)
+	/// both shape its builders and ask this.
+	func throwIfPublicMockBuildersPlacesForwardOtherValues(of instantiable: Instantiable, places: [SeamSignature.Hole], builders: ShapedBuilders) throws {
+		let enumsByKey = Dictionary(builders.scopeEnums.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
+		let errors = builders.builders.flatMap { builder in
+			let reachedSites = SeamSignature.ScopeEnum.sitesReached(from: builder.enumKey, in: enumsByKey)
+			return Self.placesForwardingOtherValuesErrors(of: instantiable, places: places.filter { reachedSites.contains($0.site) }, holeType: builder.enumKey.holeType, isSendable: builder.enumKey.isSendable, instantiables: typeDescriptionToFulfillingInstantiableMap, declaredTypeNames: declaredTypeNames)
+		}
+		if let error = DependencyTreeGeneratorError.reportingAll(of: errors) {
+			throw error
+		}
+	}
+
 	/// The error for each place among `places`, the places of one builder of `seam`'s – a seam, or a mock in its place – that
 	/// builds `holeType` in the `@Sendable` family where `isSendable`, that forwards another value than the first place by
 	/// location (`placesForwardingOtherValues(among:comparison:)`).
@@ -3109,7 +3124,7 @@ extension DependencyTreeGenerator {
 			throw error
 		}
 		// Walking the other additional mock roots for cycles here could reject a mock that compiles today. Their
-		// mocks are validated for cycles after promotion, in `createMockRootScopeGenerator`. That holds only where no
+		// mocks are validated for cycles after promotion, in `promoteMockRootScope`. That holds only where no
 		// call's place is filled: over the trees built inline with the fills, `validateCyclesOfCallsWithPlaces` walks
 		// them among the roots above (`validatesAdditionalMockRootsForCycles`), since a cycle through a fill is real there
 		// and the mock that fills the place does not compile.

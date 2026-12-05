@@ -11510,7 +11510,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	///
 	/// A deliberate gap from the inline mock and the public mock, which take such a value, as an override or a parameter
 	/// that does not compile where the value is not `Sendable`. The other site of the gap is the mock root's walk in
-	/// `DependencyTreeGenerator.createMockRootScopeGenerator`.
+	/// `DependencyTreeGenerator.promoteMockRootScope`.
 	nonisolated func passedByPublicMockCallLabelsReadInsideSendableFunctions(of instantiable: Instantiable) -> Set<String> {
 		guard instantiable.generateMock != .public, !passedByPublicMockCalls.isEmpty else { return [] }
 		return labelsReadInsideSendableFunction(among: Set(passedByPublicMockCalls.map(\.label)))
@@ -11592,7 +11592,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	}
 
 	/// How a mock spells each dependency it binds in a form it does not build itself: a promoted dependency
-	/// (`DependencyTreeGenerator.createMockRootScopeGenerator`), a flat `mock()` parameter, and an `onlyIfAvailable` override
+	/// (`DependencyTreeGenerator.promoteMockRootScope`), a flat `mock()` parameter, and an `onlyIfAvailable` override
 	/// or parameter (`mockRootParameters`). `==` reads `any P` and `P` as one type, so the properties a mock's tree receives
 	/// would hold whichever spelling a walk met first, and a protocol spelled with `any` could lose it in the mock, which
 	/// warns in a module that enables the `ExistentialAny` upcoming feature. A dependency the mocked type receives, directly
@@ -12318,7 +12318,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 
 	/// The values this generator's tree, a public mock's, receives by value whose public mock takes the wrapper its tree
 	/// also receives (`publicMockWrapperParameters(…)`): the tree reads each as the wrapper's instance, which
-	/// `DependencyTreeGenerator.createMockRootScopeGenerator` builds the tree again to read.
+	/// `DependencyTreeGenerator.buildMockRootTree` builds the tree again to read.
 	func instancesReadThroughPublicMockWrapperParameters(of instantiable: Instantiable, mockDefaults: [TypeDescription: FlatParameterMockDefault]) async -> Set<Property> {
 		Self.instancesReadThroughPublicMockWrapperParameters(of: mockRootParameters(instantiable: instantiable, mockDefaults: mockDefaults), receivedProperties: receivedProperties)
 	}
