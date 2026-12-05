@@ -94,9 +94,10 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	case fillHandedSendableMemo
 	/// The node is on a cycle, and no kind that makes a node on a cycle claims it (`cycleClaim(of:in:)`).
 	case cycle
-	/// A variant of a node on a cycle holds an optional parameter's key (`TypeFactsGraph.optionalParameterKey`, a value
-	/// or `nil`), or a cycle's identity is twinned (a value and a lazily instantiated wrapper of it), where the facts'
-	/// variants and today's bodies may partition the cycle's places apart.
+	/// In a mock's world, a place of a declaration on a cycle is built beneath a place of itself or of its twin (a value
+	/// and a lazily instantiated wrapper of one label and type), whose records lay the mock out other than the walk does
+	/// under some naming of its types; or a production world's function on a cycle takes a label only if available that
+	/// its records take no parameter for.
 	case cycleVariantsPartitionApart
 	/// A node on a cycle is built at two places whose trees close the cycle on different places above them, in a production
 	/// world whose loops of builders the per-type plan's calls do not make again, so that one place of its variant cannot stand
@@ -301,6 +302,9 @@ protocol NodeRecordCycleParameterSources {
 	/// solves them, a call that closes a cycle on any declaration being built above it included
 	/// (`TypeFactsGraph.variantCycleParameters(of:)`).
 	func placeCycleParameters(in cycleFacts: TypeFactsCycleFacts) -> TypeFactsVariantCycleParameters
+	/// `placeCycleParameters(in:)` from the parameters of the functions lazy cycles close on that the caller already solved
+	/// (`TypeFactsGraph.cycleFunctionParameters(in:)`), so that a world's cycle functions are solved once.
+	func placeCycleParameters(of solved: TypeFactsCycleFunctionParameters) -> TypeFactsVariantCycleParameters
 	/// `parameterOrder(of:among:in:)` with each of `joined` too, where the walk first meets a receive of it: a label the
 	/// declaration's subtree receives in a form that no declaration of the label nearer to it provides. `labels(of:)` holds no
 	/// such label, since the facts hide a label behind its nearest declaration, while today's tree takes it as a parameter
@@ -403,6 +407,10 @@ extension TypeFactsGraph: NodeRecordSources, NodeRecordWholeWorldFacts, NodeReco
 
 	func placeCycleParameters(in cycleFacts: TypeFactsCycleFacts) -> TypeFactsVariantCycleParameters {
 		variantCycleParameters(of: cycleFunctionParameters(in: cycleFacts))
+	}
+
+	func placeCycleParameters(of solved: TypeFactsCycleFunctionParameters) -> TypeFactsVariantCycleParameters {
+		variantCycleParameters(of: solved)
 	}
 
 	/// A mock world's top graph has a frontier where any node holds rows (`frontierBuildsMockChildWithOverride`).
@@ -578,6 +586,16 @@ struct NodeRecords: Sendable {
 		}
 	}
 
+	/// The walk that claims each declaration of `world` in turn, appending its kind to `kinds`, and stops at the first
+	/// refusal, or the first error a check of a declaration throws, in declaration order.
+	static func claimEachDeclaration(of world: some NodeRecordSources, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, declaredTypeNames: DeclaredTypeNames?, kinds: inout [NodeRecordKind], filledCalls: inout FilledCallRecordsMemo) throws {
+		for declaration in 0..<Int32(world.declarationCount) {
+			try kinds.append(kind(of: declaration, in: world, filledCalls: &filledCalls))
+			try checkMakesNoLoopMemberAgain(inSeamTree: seamTree, declaration, in: world)
+			try checkForwardsBuiltTypesProperties(declaration, in: world, declaredTypeNames: declaredTypeNames)
+		}
+	}
+
 	/// The kind of record `declaration`, a declaration of the mock worlds' shared graph, is made as, or the first refusal
 	/// it holds, as a world's walk finds it (`MockWorldsRows`).
 	/// - Parameter filledCalls: The row's memo, which the shared graph's rows hand the declarations a fill builds beneath it
@@ -600,20 +618,25 @@ struct NodeRecords: Sendable {
 	///   - declaredTypeNames: The names the modules SafeDI read declare types by at file scope, which the check of an erased
 	///     instantiator's first generic argument reads (`checkForwardsBuiltTypesProperties(_:in:declaredTypeNames:)`).
 	///     `nil` for a mock root's world, where no kind claims an erased instantiator and the mock's own tree reports it.
+	///   - filledCalls: The world's filled calls' records made before the walk (`FilledCallRecordsMemo.madeInParallel(in:seamTree:declaredTypeNames:)`),
+	///     which the walk reads where it reaches each; `nil` where the walk makes each as it reaches it.
+	///   - solvedCycleFunctionParameters: The parameters of the world's cycle functions where the caller solved them for the
+	///     world's labels (`DependencyTreeGenerator.solvedCycleFunctionParameters(of:)`), which the records read rather
+	///     than solve again; `nil` where the caller solved none.
 	/// - Throws: A `NodeRecordRefusal` where the world holds a kind node records do not make, or what an initializer's
 	///   arguments throw.
-	init(world: some NodeRecordWholeWorld, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree? = nil, seamHoles: SeamHoles? = nil, outerDeclarations: [Property] = [], declaredTypeNames: DeclaredTypeNames?) throws {
+	init(world: some NodeRecordWholeWorld, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree? = nil, seamHoles: SeamHoles? = nil, outerDeclarations: [Property] = [], declaredTypeNames: DeclaredTypeNames?, filledCalls: FilledCallRecordsMemo? = nil, solvedCycleFunctionParameters: TypeFactsCycleFunctionParameters? = nil) throws {
 		// The code a seam's own tree declares inside a filled call is spelled as the tree spells it, every local function
 		// `@inline(never)` (`LocalFunctionInlining`), where the records make it: a fill's function and its body.
 		self = try LocalFunctionInlining.$isNeverInlined.withValue(seamTree != nil || LocalFunctionInlining.isNeverInlined) {
-			try NodeRecords(world: world, seamTree: seamTree, seamHoles: seamHoles, outerDeclarations: outerDeclarations, declaredTypeNames: declaredTypeNames, frontierRows: nil)
+			try NodeRecords(world: world, seamTree: seamTree, seamHoles: seamHoles, outerDeclarations: outerDeclarations, declaredTypeNames: declaredTypeNames, frontierRows: nil, filledCalls: filledCalls, solvedCycleFunctionParameters: solvedCycleFunctionParameters)
 		}
 	}
 
 	/// The walk every entry point shares: `init(world:seamTree:seamHoles:outerDeclarations:declaredTypeNames:)`, and
 	/// `init(cleanWorld:frontierCalls:rows:rowOfVariant:expandedRows:outerDeclarations:)`, whose world is a mock world's top graph and
 	/// whose frontier's variants take the rows' records (`FrontierRowRecords`) where any other walk makes one.
-	init(world: some NodeRecordWholeWorld, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, seamHoles: SeamHoles?, outerDeclarations: [Property], declaredTypeNames: DeclaredTypeNames?, frontierRows: FrontierRowRecords?) throws {
+	init(world: some NodeRecordWholeWorld, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, seamHoles: SeamHoles?, outerDeclarations: [Property], declaredTypeNames: DeclaredTypeNames?, frontierRows: FrontierRowRecords?, filledCalls madeFilledCalls: FilledCallRecordsMemo? = nil, solvedCycleFunctionParameters: TypeFactsCycleFunctionParameters? = nil) throws {
 		// A mock root's walk asks each node whether it reads its overrides beneath a child of a `@Sendable` function that
 		// captures the local, whose answer is its chain of parents up to the root: folded once here, the chain is read once
 		// for the world rather than once for each node beneath it.
@@ -624,12 +647,8 @@ struct NodeRecords: Sendable {
 		let declarationCount = world.declarationCount
 		var kinds = [NodeRecordKind]()
 		kinds.reserveCapacity(declarationCount)
-		var filledCalls = FilledCallRecordsMemo(seamTree: seamTree)
-		for declaration in 0..<Int32(declarationCount) {
-			try kinds.append(Self.kind(of: declaration, in: world, filledCalls: &filledCalls))
-			try Self.checkMakesNoLoopMemberAgain(inSeamTree: seamTree, declaration, in: world)
-			try Self.checkForwardsBuiltTypesProperties(declaration, in: world, declaredTypeNames: declaredTypeNames)
-		}
+		var filledCalls = madeFilledCalls ?? FilledCallRecordsMemo(seamTree: seamTree)
+		try Self.claimEachDeclaration(of: world, seamTree: seamTree, declaredTypeNames: declaredTypeNames, kinds: &kinds, filledCalls: &filledCalls)
 		// Which members of a mock's loops of builders take their level's overrides, and under which names.
 		let mockLoopLevels = world.wholeWorld.map { Self.mockLoopLevels(in: $0) } ?? MockLoopLevels()
 		let rootLazilyInstantiatedInstanceProperties = seamTree?.rootLazilyInstantiatedInstanceProperties ?? world.mockRootNames.publicMock?.instancesReadThroughWrapperParameters ?? []
@@ -637,6 +656,13 @@ struct NodeRecords: Sendable {
 		// their routes (`placeOnRouteToHole`).
 		let bindsHolesPayloads = seamHoles.map { kinds.contains(.seamHole) || $0.bindsPayloads } ?? false
 		let holdsCycle = (0..<Int32(declarationCount)).contains(where: world.isOnCycle)
+		// A mock world with a cycle keeps refusing a dependency `mock()` takes as a `@Sendable` autoclosure, a deliberate gap:
+		// each function on the cycle is declared at the top of `mock()`, so a type built in one of them that receives the
+		// value another node binds at the top of its own function (`mockBindingsAtTopOfFunction(of:in:)`) would be passed
+		// `nil` or the parameter itself, where the walk, which nests the functions, hands it the binding.
+		if holdsCycle, world.isMockWorld, (0..<Int32(declarationCount)).contains(where: { Self.bindsUncoveredAutoclosureDependency($0, in: world) }) {
+			throw NodeRecordRefusal.uncoveredDependency
+		}
 		// A world with a cycle makes a record per variant, each read of its own calls; any other world, one per variant, each
 		// read of its key.
 		// Each declaration's first variant, which a filled call reads of its fills' nodes: a call reached on one route
@@ -1047,13 +1073,10 @@ struct NodeRecords: Sendable {
 						isBuiltTwoWays = true
 					}
 					// Today's tree closes the cycle on a place of the declaration, or of its twin, above, where the shared place
-					// builds it again, and every such world keeps its tree. Writing the shared place once, building its own
-					// variant, gives the tree's text only where both twins' closers take the same parameters: where the twins
-					// hold a label the closers take in two forms (one by value, one lazily, base corpus seeds 4148 and 4923), or
-					// a `@Sendable` and a plain function of the member (seed 1497), the tree lays out a copy for one twin that
-					// the shared place would not, and a seam's own tree closes on the seam's cycle parameters (seam corpus seeds
-					// 35 and 84).
-					guard calleesCycleVariantsBuilt.allSatisfy({ !twins.holdsPlaceOfItOrItsTwin(world.declaration(of: $0)) }) else {
+					// builds it again; the records write the shared place once, building its own variant: other text, the same
+					// values. A mock's world keeps its tree there: its shared place's function takes the entered configuration,
+					// which a call built inside another builder's body of the cycle does not hand it (base corpus seed 114).
+					guard !world.isMockWorld || calleesCycleVariantsBuilt.allSatisfy({ !twins.holdsPlaceOfItOrItsTwin(world.declaration(of: $0)) }) else {
 						throw NodeRecordRefusal.cycleVariantsPartitionApart
 					}
 					// The shared place's closers close on places above on this path too, so what this path's places between
@@ -1215,9 +1238,29 @@ struct NodeRecords: Sendable {
 		// turn: every function takes the parameters today's tree solves for its place instead, read from the facts' one fold
 		// of the cycles' functions, which closes a call on any declaration being built above it.
 		let closesOnPlacesBuiltAgain = !world.isMockWorld && twinsClosedOn.contains { !$0.isEmpty }
+		// A member of a loop of builders that makes a mate again: its one function takes each mate as a parameter, and a call
+		// hands it the mate it holds where today's tree, closing on the place above, makes the mate's builder again around the
+		// same function (approved difference 80). A member that makes only itself again takes no mate: its function makes
+		// itself again at its top, as the tree's does.
+		func makesMatesAgain(_ variant: VariantID) -> Bool {
+			let declaration = world.declaration(of: variant)
+			return world.madeAgain(of: variant).contains { $0 != declaration }
+		}
+		// Whether some place closed on so is not such a member: a world built two ways then solves every place's parameters,
+		// writing the shared place once (other text, the same values), where one that closes only on such members reads the
+		// facts' parameters.
+		let closesOnPlacesBuiltAgainOutsideLoops = closesOnPlacesBuiltAgain && twinsClosedOn.indices.contains { variant in
+			!twinsClosedOn[variant].isEmpty && !makesMatesAgain(VariantID(variant))
+		}
+		// A seam's own tree built two ways keeps its tree where it closes on places the facts build again outside loops of
+		// builders: the function today's tree closes on reads its labels as the seam's tree declares them above it, where the
+		// variant built again reads a nearer declaration (seam corpus seed 605's tangle, where `C` declares its own `mark`).
+		guard seamTree == nil || !closesOnPlacesBuiltAgainOutsideLoops || !isBuiltTwoWays else { throw NodeRecordRefusal.cycleVariantsPartitionApart }
 		var solvedPlaceParameters: TypeFactsVariantCycleParameters?
 		func placeParameters(of variant: VariantID, in cycleFacts: TypeFactsCycleFacts) -> [TypeFactsParameter] {
-			let solved = solvedPlaceParameters ?? world.placeCycleParameters(in: cycleFacts)
+			// The cycle functions a caller already solved for the world's labels are not solved again: a world laid out from its
+			// records then solved them twice, the costliest step of a root whose twins partition its variants apart.
+			let solved = solvedPlaceParameters ?? solvedCycleFunctionParameters.map { world.placeCycleParameters(of: $0) } ?? world.placeCycleParameters(in: cycleFacts)
 			solvedPlaceParameters = solved
 			return solved.parameters(of: variant).map { TypeFactsParameter(property: $0.parameter.property, readsInstanceOfWrapper: false) }
 		}
@@ -1246,10 +1289,10 @@ struct NodeRecords: Sendable {
 			func generatorForm(of parameter: TypeFactsParameter) -> TypeFactsParameter {
 				parameter.generatorProperty.map { TypeFactsParameter(property: $0, readsInstanceOfWrapper: false) } ?? parameter
 			}
-			// A world built two ways that closes on places built again closes only on members of loops of builders that make
-			// mates again (`closesOnPlacesBuiltAgainOutsideLoops`), whose functions take their two-ways parameters: the facts'
-			// parameters serve it, where solving every place's parameters grows faster than the loop.
-			let factsParameters = closesOnPlacesBuiltAgain && !isBuiltTwoWays ? placeParameters(of: variant, in: cycleFacts) : world.parameters(of: variant, arrivals: arrivals(), in: cycleFacts).filter(isTaken)
+			// A world built two ways that closes on places built again only on members of loops of builders that make mates
+			// again (not `closesOnPlacesBuiltAgainOutsideLoops`) takes their two-ways parameters: the facts' parameters serve it,
+			// where solving every place's parameters grows faster than the loop.
+			let factsParameters = closesOnPlacesBuiltAgain && (!isBuiltTwoWays || closesOnPlacesBuiltAgainOutsideLoops) ? placeParameters(of: variant, in: cycleFacts) : world.parameters(of: variant, arrivals: arrivals(), in: cycleFacts).filter(isTaken)
 			var parameters = factsParameters.map(generatorForm(of:))
 			// A call that closes the cycle on its twin's place, in a mock's world, calls this variant's function, which the
 			// facts fold no parameter for where only the twin's own place is closed on: the function takes the twin's too.
@@ -1285,21 +1328,6 @@ struct NodeRecords: Sendable {
 				guard labelsTodaysFunctionTakesOnlyIfAvailable(of: variant).isSubset(of: labelsTaken) else { throw NodeRecordRefusal.cycleVariantsPartitionApart }
 			}
 		}
-		// A production call of another variant of a declaration whose place is on the path closes on that place, as today's
-		// tree closes it, where the facts build that variant again (`closesOnPlacesBuiltAgain`). A world laid out from the
-		// per-type plan, which calls each variant's own function, keeps its tree, unless each place closed on so is a
-		// member of a loop of builders that makes a mate again: its one function takes each mate as a parameter, and the call
-		// hands it the mate it holds where today's tree, closing on the place above, makes the mate's builder again around
-		// the same function (approved difference 80).
-		// A member that makes only itself again takes no mate: its function makes itself again at its top, as the tree's does.
-		func makesMatesAgain(_ variant: VariantID) -> Bool {
-			let declaration = world.declaration(of: variant)
-			return world.madeAgain(of: variant).contains { $0 != declaration }
-		}
-		let closesOnPlacesBuiltAgainOutsideLoops = closesOnPlacesBuiltAgain && twinsClosedOn.indices.contains { variant in
-			!twinsClosedOn[variant].isEmpty && !makesMatesAgain(VariantID(variant))
-		}
-		guard !closesOnPlacesBuiltAgainOutsideLoops || !isBuiltTwoWays else { throw NodeRecordRefusal.cycleVariantsPartitionApart }
 		// The parameters of the function of `variant`, a variant of the per-type plan where a member of a cycle is built two
 		// ways: a read the facts fold to a parameter (`TypeFactsWorld.parameters(of:arrivals:)`), optional where some call
 		// passes `nil`, so that one function serves a call that finds the value and one that finds it still being built,
@@ -2309,9 +2337,9 @@ struct NodeRecords: Sendable {
 			// A row holds no call of another module's public mock (`MockWorldsTable`), so only a whole world's claims one.
 			return world.wholeWorld.flatMap { publicMockCallClaim(of: declaration, in: $0, filledCalls: &filledCalls) }.map { joiningProductionMarks([.erased], to: $0, of: declaration, in: world) }
 				?? testClaim(of: declaration, in: world)
-				// A public mock's place is its builder's site, as a seam's is (`seamHoleClaim(of:in:)`); an internal mock's
+				// A public mock's place is its builder's site, as a seam's is (`seamHoleClaim(of:in:isOnCycleEnteredAtSeveralDeclarations:)`); an internal mock's
 				// world holds no place, only values `mock()` takes that its tree cannot build.
-				?? (world.mockRootNames.publicMock != nil ? seamHoleClaim(of: declaration, in: world) : nil)
+				?? (world.mockRootNames.publicMock != nil ? seamHoleClaim(of: declaration, in: world, isOnCycleEnteredAtSeveralDeclarations: { parent in world.wholeWorld.map { filledCalls.isOnCycleEnteredAtSeveralDeclarations(parent, in: $0) } ?? true }) : nil)
 				?? renameClaim(of: declaration, in: world)
 				// A fill of a call is built as its type's initializer builds it, reading no override (`fillClaim(of:in:)`).
 				?? fillClaim(of: declaration, in: world)
@@ -2321,7 +2349,7 @@ struct NodeRecords: Sendable {
 				?? mockConstructionClaim(of: declaration, in: world, filledCalls: &filledCalls)
 		}
 		// A hole is claimed apart from the chains below, which the compiler cannot type-check as one.
-		guard let claim = testClaim(of: declaration, in: world) ?? seamHoleClaim(of: declaration, in: world) else {
+		guard let claim = testClaim(of: declaration, in: world) ?? seamHoleClaim(of: declaration, in: world, isOnCycleEnteredAtSeveralDeclarations: { filledCalls.isOnCycleEnteredAtSeveralDeclarations($0, in: world) }) else {
 			let seamClaim = inlineSeamClaim(of: declaration, in: world)
 				?? filledSeamCallClaim(of: declaration, in: world, filledCalls: &filledCalls)
 				?? seamCallClaim(of: declaration, in: world)

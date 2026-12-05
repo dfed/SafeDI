@@ -423,6 +423,11 @@ extension DependencyTreeGenerator {
 							capturesOfMockRoots.append((mockedType: instantiable.concreteInstantiable, captures: Self.sendableCaptures(of: promoted, boundProperties: promoted.allReceived, instancesReadThroughWrapperParameters: wrapperInstances, worldAnswers: wrapperInstances.isEmpty ? worldAnswers : nil, worldBuiltWhole: worldBuiltWhole)))
 						}
 						foreignPublicMockTypesUnbuiltRootsBuildInline.formUnion(unbuilt.foreignPublicMockTypesBuiltInline)
+						// A root left unbuilt whose scopes hold a call omitting a parameter has its world asked what the call omits, as
+						// a root that keeps its tree has below.
+						if promoted.scopeTreeChecks.holdsCallOmittingParameter {
+							publicMockTierOmissionsByMockedType[instantiable.concreteInstantiable] = TierOmissionsFromFacts.publicMockTierOmissions(world: Self.world(of: promoted))
+						}
 						unbuiltMockRoots.append((instantiable: instantiable, unbuilt: unbuilt, promoted: promoted))
 						continue
 					case let .keepsTree(refusal, _):
@@ -490,8 +495,8 @@ extension DependencyTreeGenerator {
 					}
 				}
 				if !seams.foreignPublicMocks.isEmpty {
-					// Only a root whose scopes hold a call that needs its tree can hold a call omitting a parameter.
-					publicMockTierOmissionsByMockedType[instantiable.concreteInstantiable] = promoted.scopeTreeChecks.callsThatNeedTree
+					// Only a root whose scopes hold a call omitting a parameter has its world asked what the call omits.
+					publicMockTierOmissionsByMockedType[instantiable.concreteInstantiable] = promoted.scopeTreeChecks.holdsCallOmittingParameter
 						? TierOmissionsFromFacts.publicMockTierOmissions(world: worldOfTreeRoot ?? Self.world(of: promoted))
 						: []
 				}
@@ -522,8 +527,8 @@ extension DependencyTreeGenerator {
 		// A call of another module's public mock that would pass `nil` for a value the tree holds is rejected before any
 		// code is generated, root by root in type order, and reported in source order, as is a hand-written method named
 		// `mock` this module sees for such a type that its mocks reach, which would make every call ambiguous. A root left
-		// unbuilt is in none of these walks: no call in its scopes or its fills omits a parameter
-		// (`MockRootTreeChecks.callsThatNeedTree`), its records list its calls under another mock condition
+		// unbuilt is in none of these walks: its world judged what its calls omit (`MockRootTreeChecks.holdsCallOmittingParameter`),
+		// its records list its calls under another mock condition
 		// (`MockRootTreeChecks.callsUnderOtherMockCondition`), and the types with such a mock that it calls or builds inline are
 		// read from its world (`UnbuiltMockRoot.foreignPublicMockTypesBuiltInline`).
 		if !seams.foreignPublicMocks.isEmpty {
@@ -543,9 +548,11 @@ extension DependencyTreeGenerator {
 				await callsUnderOtherMockCondition += mockRoot.publicMockCallsUnderOtherMockCondition(ofTreeRootedAt: instantiable)
 				omissions += publicMockTierOmissionsByMockedType[instantiable.concreteInstantiable] ?? []
 			}
-			// A root left unbuilt lists its own from its records (`MockRootTreeChecks.callsUnderOtherMockCondition`).
-			for (_, _, promoted) in unbuiltMockRoots {
+			// A root left unbuilt lists its own from its records (`MockRootTreeChecks.callsUnderOtherMockCondition`), and its
+			// omissions from its world.
+			for (instantiable, _, promoted) in unbuiltMockRoots {
 				callsUnderOtherMockCondition += promoted.scopeTreeChecks.callsUnderOtherMockCondition
+				omissions += publicMockTierOmissionsByMockedType[instantiable.concreteInstantiable] ?? []
 			}
 			if !callsUnderOtherMockCondition.isEmpty {
 				mockRootErrors.append(.publicMockUnderOtherMockCondition(callsUnderOtherMockCondition))
