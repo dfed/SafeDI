@@ -790,7 +790,7 @@ struct NodeRecords: Sendable {
 			// A public mock call's override local is bound before its function, and that binding writes the call's guard line
 			// (`mockOverridesBindingPlace(of:record:in:slots:hasConfigurationByDeclaration:)`).
 			if case var .built(built) = record, built.target.isPublicMockCall, Self.publicMockSendableBindingPlaces(of: declaration, record: record, in: world) == nil, Self.mockOverridesBindingPlace(of: declaration, record: record, in: world, slots: enteredSlots, hasConfigurationByDeclaration: hasConfigurationByDeclaration) != nil {
-				built.leadingLineWrittenByOverridesBinding = true
+				built.leadingLineWrittenByEarlierBinding = true
 				record = .built(built)
 			}
 			// The record reads its configuration of the overrides the body that places it hands its children, which each
