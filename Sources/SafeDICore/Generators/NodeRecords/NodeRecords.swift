@@ -1847,7 +1847,7 @@ struct NodeRecords: Sendable {
 					let labelsPassedNil: Set<String> = if variant == world.rootVariant, let names = mockNamesReadApart.namesPassedNilByRootCall[callee] {
 						names
 					} else if passesNilPerCall {
-						Self.labelsPassedNil(byCallOf: callee, from: variant, in: world)
+						Self.labelsPassedNil(byCallOf: callee, from: variant, in: world).union(onlyIfAvailableAnswers.rootParameterLabelsPassedNil(byCallOf: callee, from: variant))
 					} else {
 						[]
 					}
