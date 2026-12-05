@@ -22,9 +22,10 @@
 // list holds it, before any next property, and each signature parameter as the root's list holds it.
 
 struct SeamPlacesDeclarationDrafter {
-	init(drafts: SeamPlacesDrafts, parameters: [SeamSignature.Parameter], access: SeamPlacesFieldAccess? = nil) {
+	init(drafts: SeamPlacesDrafts, parameters: [SeamSignature.Parameter], access: SeamPlacesFieldAccess? = nil, cycleParameters: TypeFactsVariantCycleParameters? = nil) {
 		self.drafts = drafts
 		self.access = access
+		self.cycleParameters = cycleParameters
 		let world = drafts.world
 		rootVariant = world.rootVariant(0)
 		let rootForwardedLabels = world.worldBindings(of: Int(world.declaration(of: rootVariant))).filter(\.isForwarded).map { world.propertyTable[Int($0.property)].label }
@@ -43,6 +44,9 @@ struct SeamPlacesDeclarationDrafter {
 	/// What proves each field's access, where the drafts are assembled into a signature's graph; `nil` for a report, whose
 	/// fields keep `internal`.
 	let access: SeamPlacesFieldAccess?
+	/// The parameters of the functions lazy cycles close on, with what each call that closes one passes; `nil` where they are
+	/// not solved, or the world holds no cycle.
+	let cycleParameters: TypeFactsVariantCycleParameters?
 	let rootVariant: VariantID
 	let receivedLabels: Set<String>
 	let seam: Instantiable
@@ -68,14 +72,32 @@ struct SeamPlacesDeclarationDrafter {
 		let child = targets[edge]
 		let node = world.graph.nodes[Int(child)]
 		guard node.alias == nil, !node.key.isFill else { return nil }
-		// The tree receives what the fills of the seam calls in it receive: a type above the seam that built the tree would
-		// hand the fills their values too.
-		let receivedByTree = world.receives.receivedIncludingFills(inRow: Int(child)).map { world.propertyTable[Int($0)].label }
+		let level = SeamPlacesLevelID(variant: variant, edge: Int32(edge - targets.startIndex))
+		let receivedByTree: [String] = if drafts.closesCycle(level), !drafts.buildsInLine(level) {
+			labelsReceived(byCallClosingCycleAt: level, building: child)
+		} else {
+			// The tree receives what the fills of the seam calls in it receive: a type above the seam that built the tree would
+			// hand the fills their values too.
+			world.receives.receivedIncludingFills(inRow: Int(child)).map { world.propertyTable[Int($0)].label }
+		}
 		guard receivedByTree.allSatisfy({ receivedLabels.contains($0) || $0 == property.label }) else { return nil }
 		return SeamPlacesDraftedBuildability(
 			labelsHeldAboveSeam: receivedLabels.union([property.label]).sorted(),
 			placesInTree: placesInTree(of: SeamPlacesLevelID(variant: variant, edge: Int32(edge - targets.startIndex))),
 		)
+	}
+
+	/// What the call at `level`'s next edge receives, where every route to it closes a cycle: as the tree's scope that closes
+	/// it (`ScopeGenerator.receives`), the receives of the built type's own dependencies from above its builder function and
+	/// the parameters the call passes the function it closes on, since that function builds the rest. The edge's
+	/// declaration, which the build closed on shares, receives its whole tree.
+	func labelsReceived(byCallClosingCycleAt level: SeamPlacesLevelID, building child: DeclarationID) -> [String] {
+		var labels = ScopeGenerator.receivesFromAbove(ofOwnDependencies: world.graph.nodes[Int(child)].scope.instantiable.dependencies).map(\.property.label)
+		let calls = world.calls(of: level.variant)
+		for closingCall in cycleParameters?.closingCalls(of: calls[calls.startIndex + Int(level.edge)]) ?? [] where closingCall.closer == child {
+			labels += closingCall.passed.map(\.label)
+		}
+		return labels
 	}
 
 	/// The places the tree a level's next edge builds holds or passes up, each once, in the order a last-in-first-out walk

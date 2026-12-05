@@ -57,7 +57,8 @@ extension SeamPlacesDrafts {
 	///   fold keys a place by its path through a cycle, which a tangle of cycles makes many, until the per-variant fold of
 	///   the facts core replaces it.
 	func assembledLevels(parameters: [SeamSignature.Parameter], access: SeamPlacesFieldAccess? = nil, solvesCycleFunctionParameters: Bool) -> SeamPlacesLevelAssembly {
-		let drafter = SeamPlacesDeclarationDrafter(drafts: self, parameters: parameters, access: access)
+		let cycleParameters = SeamPlacesCycleParameters(world: world, solvesCycleFunctionParameters: solvesCycleFunctionParameters)
+		let drafter = SeamPlacesDeclarationDrafter(drafts: self, parameters: parameters, access: access, cycleParameters: cycleParameters.solved)
 		let rootVariant = drafter.rootVariant
 		let closesOn = Dictionary(closedOnEntries().map { ($0.level, $0.entry) }, uniquingKeysWith: { first, _ in first })
 		let draftByLevel = Dictionary((levels + closingLevels).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -86,7 +87,6 @@ extension SeamPlacesDrafts {
 				return .init(property: property, function: .sendableLazyWrapper(builtType: builtType))
 			}
 		}
-		let cycleParameters = SeamPlacesCycleParameters(world: world, solvesCycleFunctionParameters: solvesCycleFunctionParameters)
 		// The declarations a variant's scope binds: the seam's root, its parameters, then its children; any other scope, its
 		// bindings, with the members of loops its function makes again and the parameters of the function a lazy cycle closes on
 		// after the properties its type forwards.
