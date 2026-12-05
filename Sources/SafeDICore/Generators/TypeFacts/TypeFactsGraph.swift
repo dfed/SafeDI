@@ -392,7 +392,7 @@ struct TypeFactsGraph: Sendable {
 			let bindingOffsets = worldBindings.bindingOffsets
 			let bindingsBefore = worldBindings.bindingsBefore
 
-			let edgeColumns = TypeFactsGraph.edgeColumns(of: graph, fillHoles: fillHoles, edgeIsFill: edgeIsFill, positions: buildOrder.positions, loops: buildOrder.loops, carrierEdges: buildOrder.carrierEdges, bindingOffsets: bindingOffsets, bindingsBefore: bindingsBefore)
+			let edgeColumns = TypeFactsGraph.edgeColumns(of: graph, fillHoles: fillHoles, edgeIsFill: edgeIsFill, positions: buildOrder.positions, inlinePositions: buildOrder.inlinePositions, loops: buildOrder.loops, carrierEdges: buildOrder.carrierEdges, bindingOffsets: bindingOffsets, bindingsBefore: bindingsBefore)
 			let cycleIDs = edgeColumns.cycleIDs
 			let twins = edgeColumns.twins
 			let edgeFacts = edgeColumns.edgeFacts
@@ -451,7 +451,7 @@ struct TypeFactsGraph: Sendable {
 				holesArePlaces: holesArePlaces,
 				ids: &ids,
 			)
-			edgeFlags = edgeFacts.map { TypeFactsEdgeFlags(loop: $0.loop, isFill: $0.isFill, bindingsBefore: $0.bindingsBefore, isCallEdge: $0.isCallEdge, isCarrier: $0.isCarrier) }
+			edgeFlags = edgeFacts.map { TypeFactsEdgeFlags(loop: $0.loop, isFill: $0.isFill, bindingsBefore: $0.bindingsBefore, isCallEdge: $0.isCallEdge, isCarrier: $0.isCarrier, inlinePosition: $0.inlinePosition) }
 			let served = TypeFactsGraph.servedReadRows(of: graph, isCleanNode: isCleanNode, moduleDeclarationIDs: moduleDeclarationIDs, hasLoop: buildOrder.hasLoop, forMockGeneration: forMockGeneration, ids: ids)
 			let readColumns = TypeFactsGraph.readColumns(of: walk, forMockGeneration: forMockGeneration, bindings: bindings, bindingOffsets: bindingOffsets, fills: fills, fillFields: fillFields, hasLoop: buildOrder.hasLoop, madeAgainByEdge: buildOrder.madeAgainByEdge, served: served, ids: &ids, recordFacts: &recordFactsByRecord)
 			// Every read of the world has its ID once its read columns are made: the world keeps the reads as published.
@@ -1040,6 +1040,7 @@ struct TypeFactsGraph: Sendable {
 				fillFields: graph.fillFields,
 				rootDeclarations: [],
 				hasRoot: false,
+				rootHandsValues: false,
 			)
 			worklist = TypeFactsVariants.Worklist(tracksOffered: true, rootSources: [])
 			edgeOpens = graph.edgeFacts.map(\.opens)
@@ -1407,6 +1408,9 @@ struct TypeFactsGraph: Sendable {
 			fills: fills,
 			fillFields: fillFields,
 			rootDeclarations: rootDeclarations,
+			// A mock root binds every label its tree reads from above it before its nodes (`mock()`'s parameters and the
+			// overrides it binds), so what reaches a read from above the root is a value, never `nil` (rule A).
+			rootHandsValues: forMockGeneration,
 			seeds: seeds,
 		)
 		let joined = Self.joinedFacts(of: variants, seeds: seeds ?? [], graph: graph, edgeFacts: edgeFacts, madeAgain: madeAgain, cycleIDs: cycleIDs, twins: twins, readRow: readRows.readRow(ofNode:))
@@ -1551,6 +1555,7 @@ struct TypeFactsGraph: Sendable {
 		fills: [TypeFactsFill],
 		fillFields: [TypeFactsFillField],
 		rootDeclarations: [(property: Property, id: Int32)],
+		rootHandsValues: Bool,
 		seeds: [Seed]?,
 	) -> (variants: TypeFactsVariants, table: AnswerTable) {
 		var table = AnswerTable(
@@ -1567,6 +1572,7 @@ struct TypeFactsGraph: Sendable {
 			fillFields: fillFields,
 			rootDeclarations: rootDeclarations,
 			hasRoot: seeds == nil,
+			rootHandsValues: rootHandsValues,
 		)
 		if let seeds {
 			var worklist = TypeFactsVariants.Worklist(tracksOffered: true, rootSources: [])
@@ -1610,6 +1616,7 @@ struct TypeFactsGraph: Sendable {
 			fillFields: [TypeFactsFillField],
 			rootDeclarations: [(property: Property, id: Int32)],
 			hasRoot: Bool,
+			rootHandsValues: Bool,
 		) {
 			self.graph = graph
 			self.reads = reads
@@ -1779,12 +1786,16 @@ struct TypeFactsGraph: Sendable {
 						} else if let callerSlot = optionalSlot(of: read, in: node) {
 							edgeClasses.append((Int(target), slot, 0, callerSlot))
 						} else {
-							edgeClasses.append((Int(target), slot, 8, nil))
+							// A mock root hands its own calls a value for every label its tree reads from above it (`rootHandsValues`),
+							// as its slots say. Only the root's own edges: a read of any other node with no slot of its caller's is
+							// beneath a declaration of its label, which hides what the root hands, so `nil` reaches it.
+							edgeClasses.append((Int(target), slot, node == 0 && hasRoot && rootHandsValues ? 1 : 8, nil))
 						}
 					}
 				}
 			}
-			// The root's slots come first: what the root is handed answers its own reads, and nothing answers the rest. The
+			// The root's slots come first: what the root is handed answers its own reads, and nothing answers the rest, but in a
+			// mock root's world, whose root binds a value for each of them (`rootHandsValues`). The
 			// shared graph has no root: its seeds' reads are answered by the calls into it, and the table shares nothing whose
 			// `nil` keys apart (`MockWorldsTable`).
 			if hasRoot {
@@ -1792,6 +1803,10 @@ struct TypeFactsGraph: Sendable {
 					guard let slot = optionalSlot(of: read, in: 0) else { continue }
 					reaching[slot] = if let bound = rootAnswer(of: read) {
 						bit(of: bound.answer)
+					} else if rootHandsValues {
+						// A mock root's parameter or override: a value of the declared form, which no wrapper's optional
+						// parameter takes, so a call it reaches keys apart from a wrapper's.
+						1
 					} else {
 						8
 					}
@@ -2987,7 +3002,19 @@ struct TypeFactsGraph: Sendable {
 	}
 
 	/// `receives` where each node also requires `addingRequired`'s row of it, folded up its tree again as `ownRequired` is.
-	static func receives(addingRequired: [[Int32]], to receives: TypeFactsReceives, ownRequired: [[Int32]], onlyIfAvailableRows: BitRows, graph: OrderedGraph<TypeFactsDeclaration>, hidden: BitRows, followsEdge: (Int) -> Bool) -> TypeFactsReceives {
+	static func receives(
+		addingRequired: [[Int32]],
+		addingOnlyIfAvailableUnwrapped: [[Int32]],
+		to receives: TypeFactsReceives,
+		ownRequired: [[Int32]],
+		ownOnlyIfAvailableUnwrapped: [[Int32]],
+		onlyIfAvailableRows: BitRows,
+		unwrapped: TypeFactsSharedValues<Int32>,
+		graph: OrderedGraph<TypeFactsDeclaration>,
+		hidden: BitRows,
+		hiddenFromOnlyIfAvailableUnwrapped: BitRows,
+		followsEdge: (Int) -> Bool,
+	) -> TypeFactsReceives {
 		let required = ReadsFromAbove(
 			graph: graph,
 			own: BitRows(rowCount: graph.nodes.count, columnsOf: hidden) { node, insert in
@@ -3001,9 +3028,24 @@ struct TypeFactsGraph: Sendable {
 			required.columns(inRow: node).forEach(insert)
 			onlyIfAvailableRows.columns(inRow: node).forEach(insert)
 		}
+		let onlyIfAvailableUnwrappedIncludingRequired = ReadsFromAbove(
+			graph: graph,
+			own: BitRows(rowCount: graph.nodes.count, columnsOf: hidden) { node, insert in
+				ownOnlyIfAvailableUnwrapped[node].forEach(insert)
+				addingOnlyIfAvailableUnwrapped[node].forEach(insert)
+			},
+			hidden: hiddenFromOnlyIfAvailableUnwrapped,
+			followsEdge: followsEdge,
+		).rows
+		let onlyIfAvailableUnwrapped = BitRows(rowCount: graph.nodes.count, columnsOf: hidden) { node, insert in
+			let requiredUnwrapped = Set(required.columns(inRow: node).map { unwrapped[Int($0)] })
+			for property in onlyIfAvailableUnwrappedIncludingRequired.columns(inRow: node) where !requiredUnwrapped.contains(property) {
+				insert(property)
+			}
+		}
 		// What the fold including fills counts already holds what a fill's caller requires: only sibling order reads the
 		// rows made again.
-		return TypeFactsReceives(received: received, required: required, requiredIncludingFills: receives.requiredIncludingFills, fillRows: receives.fillRows, onlyIfAvailableUnwrapped: receives.onlyIfAvailableUnwrapped, requiredAliasFulfilling: receives.requiredAliasFulfilling)
+		return TypeFactsReceives(received: received, required: required, requiredIncludingFills: receives.requiredIncludingFills, fillRows: receives.fillRows, onlyIfAvailableUnwrapped: onlyIfAvailableUnwrapped, requiredAliasFulfilling: receives.requiredAliasFulfilling)
 	}
 
 	/// A run of a call's fill fields in one world: the type the call calls, which names its `PublicMockCall` in the module,

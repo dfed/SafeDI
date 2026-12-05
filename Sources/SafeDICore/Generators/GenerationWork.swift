@@ -226,6 +226,9 @@ public struct GenerationWork: Sendable {
 		/// Reading a mock root's inputs from its world (`MockTreeNamesFromWorld.rootInputs(ofWorld:spelledAs:at:declaring:)`): each
 		/// element of the root's received row and each edge from the root.
 		case readingMockRootInputs
+		/// Reading the nodes a mock root's tree builds from its world, for `query needs`
+		/// (`MockTreeNamesFromWorld.builtNodes(ofWorld:)`): each node listed.
+		case readingMockRootBuiltNodes
 		/// Scanning a mock root's world for an erased instantiator (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:recordFacts:)`):
 		/// each declaration scanned, of its world built whole, or of its top graph, where a frontier stands for its shared
 		/// subtree with its column's bit (`MockWorldJoin`).
@@ -274,6 +277,10 @@ public struct GenerationWork: Sendable {
 		/// Judging the values a seam tier a seam's own tree calls omits from a place graph of its facts
 		/// (`SeamTierOmissionsFromPlaces`): each level of the graph, once for each label a call that omits a parameter reads.
 		case judgingSeamTierOmissionsFromPlaces
+		/// Judging the values a mock root's tree holds for parameters the tiers of other modules' public mocks it calls omit,
+		/// from a place graph of its world (`PublicMockTierOmissionsFromPlaces`): each level of the graph, once for each label a
+		/// call that omits a parameter reads.
+		case judgingPublicMockTierOmissionsFromPlaces
 		/// Finding which fills of a world's calls build in a `@Sendable` function (`TypeFactsFillSendability`): each node and
 		/// edge the one walk of the world's graph visits, each key a call adds or resolves, and each key a summary hands its
 		/// parent. A node stands for every place of its declaration, so the declarations and the keys count, not the paths.

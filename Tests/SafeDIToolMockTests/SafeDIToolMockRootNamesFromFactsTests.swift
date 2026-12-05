@@ -285,6 +285,65 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_reportsPublicMockHolesAsReason_whenPublicMocksWorldHoldsTypeReceivingInstantiatorBesideHoleSite() async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					public protocol Api {}
+					""",
+					"""
+					@Instantiable
+					public struct Clock: Instantiable {
+					    public init() {}
+					}
+					""",
+					"""
+					@Instantiable
+					public struct Panel: Instantiable {
+					    public init(clockBuilder: Instantiator<Clock>) {
+					        self.clockBuilder = clockBuilder
+					    }
+
+					    @Received let clockBuilder: Instantiator<Clock>
+					}
+					""",
+					"""
+					@Instantiable(generateMock: .public)
+					public struct Service: Instantiable {
+					    public init(clockBuilder: Instantiator<Clock>, panel: Panel, api: any Api) {
+					        self.clockBuilder = clockBuilder
+					        self.panel = panel
+					        self.api = api
+					    }
+
+					    @Instantiated let clockBuilder: Instantiator<Clock>
+					    @Instantiated let panel: Panel
+					    @Instantiated let api: any Api
+					}
+					""",
+					"""
+					@Instantiable(generateMock: true)
+					public struct Screen: Instantiable {
+					    public init(clock: Clock) {
+					        self.clock = clock
+					    }
+
+					    @Instantiated let clock: Clock
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// `Panel`, beside `Service`'s hole, receives an instantiator, so `Service`'s facts decline the hole's builders and the
+		// root keeps its tree, which the report of the pre-pass `Screen` is in names as the reason.
+		#expect(report.printed.split(separator: "\n").filter { $0.hasPrefix("Service") } == ["Service: keeps tree (publicMockHoles)"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_reportsRootsInMockedTypeOrder_whenSixMockRootsAreDeclaredInEitherOrder() async throws {
 		let screens = ["Alpha", "Beta", "Gamma", "Delta", "Epsilon", "Zeta"].map { name in
 			"""
@@ -1081,7 +1140,7 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_namesNoRootFromFacts_whenTwinsAreBeneathWhatWouldBeTheirFrontier() async throws {
+	mutating func generate_namesRootsFromWorldsBuiltWhole_whenTwinsAreBeneathWhatWouldBeTheirFrontier() async throws {
 		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
 				swiftFileContent: Self.screensWhoseSectionHoldsClockTwins,
@@ -1089,9 +1148,9 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 				filesToDelete: &filesToDelete,
 			)
 		}
-		// Each world built whole refuses its root's names on the twins `x` and lazy `x`, so each root keeps its tree, and the
-		// table shares neither twin nor what reaches them, so no top graph could name the root otherwise.
-		#expect(report.namesFromTopGraph == ["AlphaScreen: not named from facts (treeNames)", "BetaScreen: not named from facts (treeNames)"])
+		// The table shares neither twin `x` and lazy `x` nor what reaches them, so each top graph is its world built whole.
+		// No name beneath the twins reads which path reached a declaration, so that world names its root as the tree does.
+		#expect(report.namesFromTopGraph == ["AlphaScreen: differences []", "BetaScreen: differences []"])
 		#expect(report.roots.map(\.differences) == [[], []])
 	}
 

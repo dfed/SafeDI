@@ -31,8 +31,9 @@ extension DependencyTreeGenerator {
 		constructionScope: ConstructionScope,
 		declaredTypeNames: DeclaredTypeNames,
 		readersOfEveryTree: [TreeForcer],
+		drawsGraph: Bool,
 		typeFacts: inout TypeFactsModuleSet.Builder,
-	) throws -> (layout: NodeRecordsLayout?, treeForcers: [TreeForcer], walk: TypeFactsWalk?, unpassableCycleLabels: [UnpassableCycleLabel]) {
+	) throws -> (layout: NodeRecordsLayout?, treeForcers: [TreeForcer], walk: TypeFactsWalk?, unpassableCycleLabels: [UnpassableCycleLabel], dotGraph: String?) {
 		// The walk is the world's own, handed to the world and the imports, so a root without a cycle pays nothing for it. A
 		// test fails where the plan finds a member built two ways the walk missed
 		// (`NodeRecordsObservation.cycleVariantsWalkObserver`).
@@ -50,12 +51,12 @@ extension DependencyTreeGenerator {
 		// A root every tree's reader forces is built from its tree, so only a test that observes node records makes its
 		// records, to name what they refuse; a world that holds a cycle is still built, for the labels its facts find.
 		let makesRecords = readersOfEveryTree.isEmpty || NodeRecordsObservation.observer != nil
-		guard makesRecords || holdsCycle else { return (nil, readersOfEveryTree, walk, []) }
+		guard makesRecords || holdsCycle else { return (nil, readersOfEveryTree, walk, [], nil) }
 		// The world is read by the labels, the records and the layout made here, and kept in the module's type facts for any
 		// reader after them, where one can look the root up (`RootScopeInfo.kept(_:)`): otherwise it dies with this step.
 		let world = typeFacts.build(rootedAt: constructionScope, forMockGeneration: false, walk: walk, holds: RootScopeInfo.kept(constructionScope) != nil).world
 		let unpassableCycleLabels = unpassableCycleLabels(of: world)
-		guard makesRecords else { return (nil, readersOfEveryTree, walk, unpassableCycleLabels) }
+		guard makesRecords else { return (nil, readersOfEveryTree, walk, unpassableCycleLabels, nil) }
 		switch try NodeRecords.refusingWhatRecordsThrow({ () throws -> NodeRecordsLayout? in
 			let nodeRecords = try NodeRecords(world: world, declaredTypeNames: declaredTypeNames)
 			NodeRecordsObservation.cycleVariantsWalkObserver?(instantiable.concreteInstantiable.asSource, walkFindsMemberMayBeBuiltTwoWays, !nodeRecords.cycleVariants.isEmpty)
@@ -65,10 +66,15 @@ extension DependencyTreeGenerator {
 			return try NodeRecordsLayout(of: instantiable, nodeRecords: nodeRecords)
 		}) {
 		case let .success(layout):
-			guard let layout else { return (nil, [.nodeRecordKind(NodeRecordRefusal.cycle.rawValue)] + readersOfEveryTree, walk, unpassableCycleLabels) }
-			return (readersOfEveryTree.isEmpty ? layout : nil, readersOfEveryTree, walk, unpassableCycleLabels)
+			guard let layout else { return (nil, [.nodeRecordKind(NodeRecordRefusal.cycle.rawValue)] + readersOfEveryTree, walk, unpassableCycleLabels, nil) }
+			guard readersOfEveryTree.isEmpty else { return (nil, readersOfEveryTree, walk, unpassableCycleLabels, nil) }
+			// A run that draws the graph draws a root laid out from its records from the world's facts, walking its paths
+			// only then; a world whose places only a tree draws yet keeps its tree for the drawing.
+			guard drawsGraph else { return (layout, [], walk, unpassableCycleLabels, nil) }
+			guard let dotGraph = TypeFactsDOT(graph: world)?.unfolded else { return (nil, [.reader(.dotGraph)], walk, unpassableCycleLabels, nil) }
+			return (layout, [], walk, unpassableCycleLabels, dotGraph)
 		case let .failure(refusal):
-			return (nil, [.nodeRecordKind(refusal.rawValue)] + readersOfEveryTree, walk, unpassableCycleLabels)
+			return (nil, [.nodeRecordKind(refusal.rawValue)] + readersOfEveryTree, walk, unpassableCycleLabels, nil)
 		}
 	}
 
@@ -148,17 +154,15 @@ extension DependencyTreeGenerator {
 		let holdsCycle = walk.cycleShape != .none
 		let unpassableCycleLabels = holdsCycle ? Self.unpassableCycleLabels(of: world()) : []
 		// A world that holds a cycle is laid out where a root's is (`nodeRecordsLayout(of:constructionScope:declaredTypeNames:readersOfEveryTree:typeFacts:)`):
-		// from the per-type plan of its cycles, where a cycle member may be built two ways and no declaration reads a value
-		// only if available. A world whose every cycle member is built one way keeps its tree.
+		// a cycle whose every member is built one way as a root's is, and one whose member may be built two ways from the
+		// per-type plan of its cycles, where no declaration reads a value only if available.
 		func outcome() throws -> Result<NodeRecordsLayout, SeamOwnRootTreeReason> {
 			if let treeReason {
 				return .failure(treeReason)
 			}
 			switch walk.cycleShape {
-			case .none:
+			case .none, .everyMemberBuiltOneWay:
 				break
-			case .everyMemberBuiltOneWay:
-				return .failure(.cycleMemberBuiltOneWay)
 			case .memberMayBeBuiltTwoWays:
 				guard !walk.readsValueOnlyIfAvailable else { return .failure(.cycleReadsValueOnlyIfAvailable) }
 			}
@@ -169,7 +173,7 @@ extension DependencyTreeGenerator {
 			case let .failure(refusal):
 				return .failure(.recordsRefused(refusal))
 			}
-			guard !holdsCycle || !nodeRecords.cycleVariants.isEmpty else { return .failure(.cycleWithoutVariants) }
+			guard walk.cycleShape != .memberMayBeBuiltTwoWays || !nodeRecords.cycleVariants.isEmpty else { return .failure(.cycleWithoutVariants) }
 			guard let code = try laidOutSeamRootCode(of: seam, seamRoot: seamRoot, nodeRecords: nodeRecords) else { return .failure(.notLaidOut) }
 			return .success(NodeRecordsLayout(code: code, nodeRecords: nodeRecords))
 		}
@@ -197,7 +201,8 @@ extension DependencyTreeGenerator {
 		constructionScope: ConstructionScope,
 		declaredTypeNames: DeclaredTypeNames,
 		readersOfEveryTree: [TreeForcer],
-	) async throws -> (layout: NodeRecordsLayout?, treeForcers: [TreeForcer], validatesFillsOnTree: Bool, unpassableCycleLabels: [UnpassableCycleLabel]) {
+		drawsGraph: Bool,
+	) async throws -> (layout: NodeRecordsLayout?, treeForcers: [TreeForcer], validatesFillsOnTree: Bool, unpassableCycleLabels: [UnpassableCycleLabel], dotGraph: String?) {
 		// A world that holds a cycle is built for the labels its facts find, whatever then forces the root's tree.
 		let walk = TypeFactsWalk(root: constructionScope)
 		let holdsCycle = walk.cycleShape != .none
@@ -211,23 +216,27 @@ extension DependencyTreeGenerator {
 			return world
 		}
 		let unpassableCycleLabels = holdsCycle ? unpassableCycleLabels(of: world()) : []
-		guard NodeRecordsObservation.laysOutSeamWorldRoots else { return (nil, [.seamWorld] + readersOfEveryTree, false, unpassableCycleLabels) }
+		guard NodeRecordsObservation.laysOutSeamWorldRoots else { return (nil, [.seamWorld] + readersOfEveryTree, false, unpassableCycleLabels, nil) }
 		// With filled calls off, as they are in every run no test turns them on in, records refuse every filled call, so the
 		// checks read only the world's scopes, and a world that goes to its tree for a fill builds no facts it never reads,
 		// nor the records of each call (`makingRecordsOfAFilledCall`).
 		let checksOfScopes = NodeRecordsObservation.recordsFilledCalls ? [] : seamCallChecks(of: constructionScope.scopesOfWorld)
-		guard checksOfScopes.isEmpty else { return (nil, checksOfScopes + readersOfEveryTree, false, unpassableCycleLabels) }
+		guard checksOfScopes.isEmpty else { return (nil, checksOfScopes + readersOfEveryTree, false, unpassableCycleLabels, nil) }
 		// A root that a reader forces is built from its tree whatever its records say, so only a run that names what they
 		// refuse builds its records: one that a test observes, or that reports what forced each tree. Any other run would
 		// pay for them and then for the tree.
 		let namesRefusal = NodeRecordsObservation.observer != nil || RootScopeInfo.keepsRootScopes
-		guard namesRefusal || readersOfEveryTree.isEmpty else { return (nil, readersOfEveryTree, false, unpassableCycleLabels) }
+		guard namesRefusal || readersOfEveryTree.isEmpty else { return (nil, readersOfEveryTree, false, unpassableCycleLabels, nil) }
 		let world = world()
 		// With filled calls on, every world's records are made, so the checks read the scopes of the facts' own walk.
 		let checks = NodeRecordsObservation.recordsFilledCalls ? seamCallChecks(of: (0..<Int32(world.declarationCount)).lazy.map { world.scope(of: $0) }) : []
 		let passesFill = checks.contains(.seamCallCheck(.passesFill))
 		let (layout, treeForcers) = try await acceptedLayout(of: instantiable, world: world, declaredTypeNames: declaredTypeNames, holdsCycleBesideFill: holdsCycle && passesFill, forcers: checks.filter { $0 != .seamCallCheck(.passesFill) } + readersOfEveryTree)
-		return (layout, treeForcers, passesFill, unpassableCycleLabels)
+		// A run that draws the graph draws a root laid out from its records from the world's facts, as a module without seams
+		// does (`nodeRecordsLayout`).
+		guard drawsGraph, layout != nil else { return (layout, treeForcers, passesFill, unpassableCycleLabels, nil) }
+		guard let dotGraph = TypeFactsDOT(graph: world)?.unfolded else { return (nil, [.reader(.dotGraph)], passesFill, unpassableCycleLabels, nil) }
+		return (layout, treeForcers, passesFill, unpassableCycleLabels, dotGraph)
 	}
 
 	/// The layout of `instantiable`'s code from the node records of `world` where `forcers` is empty, the records lay it
@@ -541,7 +550,7 @@ extension DependencyTreeGenerator {
 	/// The report of a root laid out from `layout`, its node records, beside `tree`, the tree a test builds for it: every
 	/// way the records differ from the tree's places, and each fact a check of the tree reads that the records' answer
 	/// for it misses (`TreeForcer`). `seamTierOmissions` are what the root's world finds of the values the tree's seam calls
-	/// omit (`comparedSeamTierOmissions(of:rootScope:comparisonTree:typeFacts:)`).
+	/// omit (`comparedSeamTierOmissions(of:rootScope:isCompared:typeFacts:)`).
 	/// Never inlined, for the reason `observedTreeCode(of:scopeGenerator:world:observer:declaredTypeNames:)` gives.
 	@inline(never)
 	private static func comparison(of layout: NodeRecordsLayout, with tree: ScopeGenerator, of instantiable: Instantiable, seamTierOmissions omissions: [ScopeGenerator.SeamTierOmission]) async throws -> NodeRecordsReport {
