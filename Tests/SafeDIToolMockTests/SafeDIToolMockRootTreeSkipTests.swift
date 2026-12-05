@@ -2244,9 +2244,10 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			}
 		}
 		let (mockFiles, reports) = try await generate(leavesTreesUnbuilt: true)
-		// `Screen`'s records refuse the value it receives only if available, so its tree is built after all.
+		// `Screen`, a public mock, takes the value it receives only if available as a parameter of `mock()`, which binds
+		// nothing before its nodes, so its records lay it out too.
 		#expect(reports == [
-			MockRootTreeSkipReport(root: "Screen", outcome: MockRootTreeSkipReport.builtAfterRecordsRefused),
+			MockRootTreeSkipReport(root: "Screen", outcome: MockRootTreeSkipReport.leftUnbuilt),
 			MockRootTreeSkipReport(root: "Root", outcome: MockRootTreeSkipReport.leftUnbuilt),
 		])
 		#expect(try await mockFiles == generate(leavesTreesUnbuilt: false).0)
@@ -2296,7 +2297,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		}
 		let (generatedFiles, reports) = try await generate(leavesTreesUnbuilt: true)
 		#expect(reports == [
-			MockRootTreeSkipReport(root: "Screen", outcome: MockRootTreeSkipReport.builtAfterRecordsRefused),
+			MockRootTreeSkipReport(root: "Screen", outcome: MockRootTreeSkipReport.leftUnbuilt),
 			MockRootTreeSkipReport(root: "Root", outcome: MockRootTreeSkipReport.leftUnbuilt),
 		])
 		#expect(try await generatedFiles == generate(leavesTreesUnbuilt: false).0)

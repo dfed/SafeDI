@@ -291,7 +291,8 @@ extension NodeRecords {
 					isCalled = true
 				}
 			}
-			// The root's body is called by nothing: an internal mock binds its override of the label before its nodes, or takes a
+			// The root's body is called by nothing: a mock binds its override of the label before its nodes (a public mock takes
+			// it as its `T? = nil` parameter of that name, `PublicMockGeneration`'s `onlyIfAvailableOverrides`), or an internal mock takes a
 			// value of the label and type as a flat parameter, which the call is passed where nothing above it declares the label
 			// (`MockRootNames.onlyIfAvailableOverrideNames`, `MockRootNames.flatReceivedParameterNames`). The flat parameter is
 			// read by its label and type: one of another type is no value of the call's. Read by label alone, the layout
