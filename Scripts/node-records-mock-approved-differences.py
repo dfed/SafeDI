@@ -844,6 +844,24 @@ def e8(text,walk=None):
             return m.group(0)
         return m.group(1)+' = '+m.group(4) if re.search(r'else \{ (?:try |await )*'+re.escape(m.group(3))+r'\.[a-z_]\w*\(',m.group(0)+m.string[m.end():m.string.find('\n',m.end())]) else m.group(0)
     return re.sub(r'^(\s*let (\w+)): (.+?) = ((?:if let \2 \{ \2 \} else )?if let safeDIBuilder = )',f,text,flags=re.M)
+# entry 48, as widened (lead, 12-01; G1): a child the public mock promotes, bound first from the value mock() takes
+# (`let x: T = if let x { x } else …`), states its type where the walk's binding leaves it out. Rewritten only where
+# the walk holds the same line without the annotation, so no other change on the line, and no other form of binding,
+# is rewritten.
+# An optional annotation changes the binding's type (not approved), so it is never rewritten. A binding whose else
+# branch reads a builder (`else if let safeDIBuilder = …`) is entry 8's, which proves the type from the flat
+# parameter's declaration, and is left to it.
+E48_ANNOTATION=re.compile(r'^(\s*let (\w+)): ((?!Optional<)[^=]+?(?<![?!])) = (if let \2 \{ \2 \} else (?!if let safeDIBuilder = ).*)$')
+def e48_annotation(text,walk=None):
+    if walk is None: return text
+    walk_lines=set(walk.split('\n'))
+    out=[]
+    for line in text.split('\n'):
+        annotated=E48_ANNOTATION.match(line)
+        if annotated and line not in walk_lines and annotated.group(1)+' = '+annotated.group(4) in walk_lines:
+            line=annotated.group(1)+' = '+annotated.group(4)
+        out.append(line)
+    return '\n'.join(out)
 def e9(text,walk=None):
     # entry 9: only a member of a path that starts at safeDIOverrides, so nothing else in the text is touched
     return re.sub(r'(safeDIOverrides(?:\.\w+)*)\.`(Type|Protocol)`',r'\1.\2',text)
@@ -3110,7 +3128,7 @@ def e77(text,walk=None):
         if any('ErasedInstantiator<' in other and (other.endswith(handed_after_arguments) or other.endswith(handed_alone)) for other in lines):
             lines[i]=match.group(1)+existential+' {'
     return '\n'.join(lines)
-REWRITES=[('39 homes',e39_homes),('41',e41),('49',e49),('35',e35),('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('48',e48),('71',e71),('65',e65),('50',e50),('19 reads',e19_reads),('28',e28),('11 nested',e11_nested),('11',e11),('5',e5),('3',e3),('8',e8),('9',e9),('6',e6),('4',e4),('23 reverse',e23_reverse),('21',e21),('18',e18),('26',e26),('42',e42),('68',e68),('25',e25),('36',e36),('11 per scope',e11_scopes),('77',e77)]
+REWRITES=[('39 homes',e39_homes),('41',e41),('49',e49),('35',e35),('20',e20),('19',e19),('16',e16_init),('1+2',unhoist),('48',e48),('71',e71),('65',e65),('50',e50),('19 reads',e19_reads),('28',e28),('11 nested',e11_nested),('11',e11),('5',e5),('3',e3),('8',e8),('48 annotation',e48_annotation),('9',e9),('6',e6),('4',e4),('23 reverse',e23_reverse),('21',e21),('18',e18),('26',e26),('42',e42),('68',e68),('25',e25),('36',e36),('11 per scope',e11_scopes),('77',e77)]
 
 MOCK_PARAMETER=re.compile(r'^        (\w+): (.+?),?$')
 ROOT_CONSTANT_BINDING=re.compile(r'^( *)let (\w+)(?:: ([^=]+))? = (\w+)$')

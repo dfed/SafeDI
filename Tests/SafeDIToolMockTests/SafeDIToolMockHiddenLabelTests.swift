@@ -3417,20 +3417,20 @@ struct SafeDIToolMockHiddenLabelTests: ~Copyable {
 		        promoted: Promoted? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
-		        func __safeDI_promoted() -> Promoted {
-		            func __safeDI_middle() -> Middle {
-		                let count: String? = count_String
-		                func __safeDI_child() -> Child {
-		                    let count: Bool? = count_Bool
-		                    return if let safeDIBuilder = safeDIOverrides.promoted.middle.child { safeDIBuilder(count) } else { Child(count: count) }
-		                }
-		                let child: Child = __safeDI_child()
-		                return Middle.__safeDI_init(count: count, child: child, safeDIBuilder: safeDIOverrides.promoted.middle.safeDIBuilder)
-		            }
-		            let middle: Middle = __safeDI_middle()
-		            return Promoted.__safeDI_init(middle: middle, safeDIBuilder: safeDIOverrides.promoted.safeDIBuilder)
+		        func __safeDI_middle(safeDIOverrides: __safeDI_Middle_MockConfiguration) -> Middle {
+		            let count: String? = count_String
+		            let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
+		            return Middle.__safeDI_init(count: count, child: child, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        let promoted: Promoted = if let promoted { promoted } else { __safeDI_promoted() }
+		        func __safeDI_child(safeDIOverrides: ((Bool?) -> Child)?) -> Child {
+		            let count: Bool? = count_Bool
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(count) } else { Child(count: count) }
+		        }
+		        func __safeDI_promoted(safeDIOverrides: __safeDI_Promoted_MockConfiguration) -> Promoted {
+		            let middle: Middle = __safeDI_middle(safeDIOverrides: safeDIOverrides.middle)
+		            return Promoted.__safeDI_init(middle: middle, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        let promoted: Promoted = if let promoted { promoted } else { __safeDI_promoted(safeDIOverrides: safeDIOverrides.promoted) }
 		        return Screen(promoted: promoted)
 		    }
 		}
@@ -3760,20 +3760,93 @@ struct SafeDIToolMockHiddenLabelTests: ~Copyable {
 		    ) -> Screen {
 		        let user_Draft: Draft? = safeDIOverrides.user_Draft
 		        let user = if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User() }
-		        func __safeDI_promoted() -> Promoted {
-		            func __safeDI_middle() -> Middle {
-		                let child = if let safeDIBuilder = safeDIOverrides.promoted.middle.child { safeDIBuilder(user) } else { Child(user: user) }
-		                return if let safeDIBuilder = safeDIOverrides.promoted.middle.safeDIBuilder { safeDIBuilder(user_Draft, child) } else { Middle(user: user_Draft, child: child) }
-		            }
-		            let middle: Middle = __safeDI_middle()
-		            return if let safeDIBuilder = safeDIOverrides.promoted.safeDIBuilder { safeDIBuilder(middle) } else { Promoted(middle: middle) }
+		        func __safeDI_middle(safeDIOverrides: Middle.SafeDIMockConfiguration) -> Middle {
+		            let child = if let safeDIBuilder = safeDIOverrides.child { safeDIBuilder(user) } else { Child(user: user) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(user_Draft, child) } else { Middle(user: user_Draft, child: child) }
 		        }
-		        let promoted: Promoted = __safeDI_promoted()
+		        func __safeDI_promoted(safeDIOverrides: Promoted.SafeDIMockConfiguration) -> Promoted {
+		            let middle: Middle = __safeDI_middle(safeDIOverrides: safeDIOverrides.middle)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(middle) } else { Promoted(middle: middle) }
+		        }
+		        let promoted: Promoted = __safeDI_promoted(safeDIOverrides: safeDIOverrides.promoted)
 		        return Screen(user: user, promoted: promoted)
 		    }
 		}
 		#endif
 		""", "Unexpected output \(output.mockFiles["Screen+SafeDIMock.swift"] ?? "")")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_carriesEachReadOfLabelUpOnce_whenChainOfReceivesNamedApartGrows() async throws {
+		// `Promoted` builds a chain of `Middle<i>`, each receiving `user: Draft?` only if available, which the mock names apart
+		// beside the `user: User` it promotes, and building the next; the last builds `Child`, which reads `user` by name. Each
+		// receive asks whether a read by name sits beneath it, and one pass carries `Child`'s read up the chain for all of
+		// them, so the work doubles when the chain does. A walk down from each receive visited the links beneath it, n²/2.
+		var carriedByLength = [Int]()
+		for length in [8, 16] {
+			var types = [
+				"""
+				@Instantiable(generateMock: true)
+				public final class Screen: Instantiable {
+				    public init(user: User, promoted: Promoted) { self.user = user; self.promoted = promoted }
+				    @Received let user: User
+				    @Received let promoted: Promoted
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Promoted: Instantiable {
+				    public init(middle0: Middle0) { self.middle0 = middle0 }
+				    @Instantiated let middle0: Middle0
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Child: Instantiable {
+				    public init(user: User?) { self.user = user }
+				    @Received(onlyIfAvailable: true) let user: User?
+				}
+				""",
+				"""
+				@Instantiable
+				public final class User: Instantiable {
+				    public init() {}
+				}
+
+				public final class Draft {}
+				""",
+			]
+			for index in 0..<length {
+				let next = index + 1 < length ? ("middle\(index + 1)", "Middle\(index + 1)") : ("child", "Child")
+				types.append("""
+				@Instantiable
+				public final class Middle\(index): Instantiable {
+				    public init(user: Draft?, \(next.0): \(next.1)) { self.user = user; self.\(next.0) = \(next.0) }
+				    @Received(onlyIfAvailable: true) let user: Draft?
+				    @Instantiated let \(next.0): \(next.1)
+				}
+				""")
+			}
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [types] in
+				var filesToDelete = [URL]()
+				defer {
+					for file in filesToDelete {
+						try? FileManager.default.removeItem(at: file)
+					}
+				}
+				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: length != 8)
+			}
+			continuation.finish()
+			var carried = 0
+			for await work in stream where work.step == .carryingLabelReadsByNameUp {
+				carried += work.elementCount
+			}
+			carriedByLength.append(carried)
+		}
+		// Each link adds its variant and the one call its read is carried across: two elements per link.
+		#expect(carriedByLength == [22, 38])
 	}
 
 	@Test
@@ -3878,19 +3951,19 @@ struct SafeDIToolMockHiddenLabelTests: ~Copyable {
 		    ) -> Screen {
 		        let user_Draft: Draft? = safeDIOverrides.user_Draft
 		        let user = if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User() }
-		        func __safeDI_promoted() -> Promoted {
-		            func __safeDI_middle() -> Middle {
-		                func __safeDI_inner() -> Inner {
-		                    let child = if let safeDIBuilder = safeDIOverrides.promoted.middle.inner.child { safeDIBuilder(user) } else { Child(user: user) }
-		                    return if let safeDIBuilder = safeDIOverrides.promoted.middle.inner.safeDIBuilder { safeDIBuilder(child) } else { Inner(child: child) }
-		                }
-		                let inner: Inner = __safeDI_inner()
-		                return if let safeDIBuilder = safeDIOverrides.promoted.middle.safeDIBuilder { safeDIBuilder(user_Draft, inner) } else { Middle(user: user_Draft, inner: inner) }
-		            }
-		            let middle: Middle = __safeDI_middle()
-		            return if let safeDIBuilder = safeDIOverrides.promoted.safeDIBuilder { safeDIBuilder(middle) } else { Promoted(middle: middle) }
+		        func __safeDI_middle(safeDIOverrides: Middle.SafeDIMockConfiguration) -> Middle {
+		            let inner: Inner = __safeDI_inner(safeDIOverrides: safeDIOverrides.inner)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(user_Draft, inner) } else { Middle(user: user_Draft, inner: inner) }
 		        }
-		        let promoted: Promoted = __safeDI_promoted()
+		        func __safeDI_inner(safeDIOverrides: Inner.SafeDIMockConfiguration) -> Inner {
+		            let child = if let safeDIBuilder = safeDIOverrides.child { safeDIBuilder(user) } else { Child(user: user) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(child) } else { Inner(child: child) }
+		        }
+		        func __safeDI_promoted(safeDIOverrides: Promoted.SafeDIMockConfiguration) -> Promoted {
+		            let middle: Middle = __safeDI_middle(safeDIOverrides: safeDIOverrides.middle)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(middle) } else { Promoted(middle: middle) }
+		        }
+		        let promoted: Promoted = __safeDI_promoted(safeDIOverrides: safeDIOverrides.promoted)
 		        return Screen(user: user, promoted: promoted)
 		    }
 		}
@@ -4125,11 +4198,11 @@ struct SafeDIToolMockHiddenLabelTests: ~Copyable {
 		    ) -> Screen {
 		        let user_Draft: Draft? = safeDIOverrides.user_Draft
 		        let user = if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User() }
-		        func __safeDI_middle() -> Middle {
-		            let child = if let safeDIBuilder = safeDIOverrides.middle.child { safeDIBuilder(user) } else { Child(user: user) }
-		            return if let safeDIBuilder = safeDIOverrides.middle.safeDIBuilder { safeDIBuilder(user_Draft, child) } else { Middle(user: user_Draft, child: child) }
+		        func __safeDI_middle(safeDIOverrides: Middle.SafeDIMockConfiguration) -> Middle {
+		            let child = if let safeDIBuilder = safeDIOverrides.child { safeDIBuilder(user) } else { Child(user: user) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(user_Draft, child) } else { Middle(user: user_Draft, child: child) }
 		        }
-		        let middle: Middle = __safeDI_middle()
+		        let middle: Middle = __safeDI_middle(safeDIOverrides: safeDIOverrides.middle)
 		        let promoted = if let safeDIBuilder = safeDIOverrides.promoted { safeDIBuilder(user) } else { Promoted(user: user) }
 		        return Screen(middle: middle, promoted: promoted)
 		    }
@@ -4337,15 +4410,17 @@ struct SafeDIToolMockHiddenLabelTests: ~Copyable {
 		    ) -> Screen {
 		        let user_Draft: Draft? = safeDIOverrides.user_Draft
 		        let user = if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User() }
-		        func __safeDI_promoted() -> Promoted {
-		            func __safeDI_middleBuilder() -> Middle {
-		                let child = if let safeDIBuilder = safeDIOverrides.promoted.middleBuilder.child { safeDIBuilder(user) } else { Child(user: user) }
-		                return if let safeDIBuilder = safeDIOverrides.promoted.middleBuilder.safeDIBuilder { safeDIBuilder(user_Draft, child) } else { Middle(user: user_Draft, child: child) }
-		            }
-		            let middleBuilder = Instantiator<Middle>(__safeDI_middleBuilder)
-		            return if let safeDIBuilder = safeDIOverrides.promoted.safeDIBuilder { safeDIBuilder(middleBuilder) } else { Promoted(middleBuilder: middleBuilder) }
+		        func __safeDI_middleBuilder(safeDIOverrides: Middle.SafeDIMockConfiguration) -> Middle {
+		            let child = if let safeDIBuilder = safeDIOverrides.child { safeDIBuilder(user) } else { Child(user: user) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(user_Draft, child) } else { Middle(user: user_Draft, child: child) }
 		        }
-		        let promoted: Promoted = __safeDI_promoted()
+		        func __safeDI_promoted(safeDIOverrides: Promoted.SafeDIMockConfiguration) -> Promoted {
+		            let middleBuilder = Instantiator<Middle> {
+		                __safeDI_middleBuilder(safeDIOverrides: safeDIOverrides.middleBuilder)
+		            }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(middleBuilder) } else { Promoted(middleBuilder: middleBuilder) }
+		        }
+		        let promoted: Promoted = __safeDI_promoted(safeDIOverrides: safeDIOverrides.promoted)
 		        return Screen(user: user, promoted: promoted)
 		    }
 		}
@@ -4457,15 +4532,15 @@ struct SafeDIToolMockHiddenLabelTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let user = if let user { user } else if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User() }
-		        func __safeDI_promoted() -> Promoted {
-		            func __safeDI_middle() -> Middle {
-		                let child = if let safeDIBuilder = safeDIOverrides.promoted.middle.child { safeDIBuilder(user) } else { Child(user: user) }
-		                return Middle.__safeDI_init(user: user_Draft, child: child, safeDIBuilder: safeDIOverrides.promoted.middle.safeDIBuilder)
-		            }
-		            let middle: Middle = __safeDI_middle()
-		            return Promoted.__safeDI_init(middle: middle, safeDIBuilder: safeDIOverrides.promoted.safeDIBuilder)
+		        func __safeDI_middle(safeDIOverrides: __safeDI_Middle_MockConfiguration) -> Middle {
+		            let child = if let safeDIBuilder = safeDIOverrides.child { safeDIBuilder(user) } else { Child(user: user) }
+		            return Middle.__safeDI_init(user: user_Draft, child: child, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        let promoted: Promoted = if let promoted { promoted } else { __safeDI_promoted() }
+		        func __safeDI_promoted(safeDIOverrides: __safeDI_Promoted_MockConfiguration) -> Promoted {
+		            let middle: Middle = __safeDI_middle(safeDIOverrides: safeDIOverrides.middle)
+		            return Promoted.__safeDI_init(middle: middle, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        let promoted: Promoted = if let promoted { promoted } else { __safeDI_promoted(safeDIOverrides: safeDIOverrides.promoted) }
 		        return Screen(user: user, promoted: promoted)
 		    }
 		}
@@ -4575,15 +4650,15 @@ struct SafeDIToolMockHiddenLabelTests: ~Copyable {
 		            if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User() }
 		        }
 		        let user = LazilyInstantiated<User>(__safeDI_user)
-		        func __safeDI_promoted() -> Promoted {
-		            func __safeDI_middle() -> Middle {
-		                let child = if let safeDIBuilder = safeDIOverrides.promoted.middle.child { safeDIBuilder(user.instance) } else { Child(user: user.instance) }
-		                return if let safeDIBuilder = safeDIOverrides.promoted.middle.safeDIBuilder { safeDIBuilder(user_Draft, child) } else { Middle(user: user_Draft, child: child) }
-		            }
-		            let middle: Middle = __safeDI_middle()
-		            return if let safeDIBuilder = safeDIOverrides.promoted.safeDIBuilder { safeDIBuilder(middle) } else { Promoted(middle: middle) }
+		        func __safeDI_middle(safeDIOverrides: Middle.SafeDIMockConfiguration) -> Middle {
+		            let child = if let safeDIBuilder = safeDIOverrides.child { safeDIBuilder(user.instance) } else { Child(user: user.instance) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(user_Draft, child) } else { Middle(user: user_Draft, child: child) }
 		        }
-		        let promoted: Promoted = __safeDI_promoted()
+		        func __safeDI_promoted(safeDIOverrides: Promoted.SafeDIMockConfiguration) -> Promoted {
+		            let middle: Middle = __safeDI_middle(safeDIOverrides: safeDIOverrides.middle)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(middle) } else { Promoted(middle: middle) }
+		        }
+		        let promoted: Promoted = __safeDI_promoted(safeDIOverrides: safeDIOverrides.promoted)
 		        return Screen(user: user, promoted: promoted)
 		    }
 		}
@@ -4706,6 +4781,128 @@ struct SafeDIToolMockHiddenLabelTests: ~Copyable {
 		}
 		#endif
 		""", "Unexpected output \(output.mockFiles["Screen+SafeDIMock.swift"] ?? "")")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_passesNilBeneathChildBeingBuilt_whenAnotherCallOfItsTypeSeesTheMockRootsBinding() async throws {
+		// `Holder` is built by `First`’s builder, where `Badge` reads the mock root’s `holder`, and by `Second` as `holder`,
+		// which hides the mock root’s from `Badge` while it is being built: `Badge` is passed `nil` there. `Second` declares
+		// the label again, so the facts’ reads of `Second` hold none of it, though its call decides what `Badge` sees.
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				@Instantiable(generateMock: true)
+				public final class Root: Instantiable {
+				    public init(first: First, second: Second) { self.first = first; self.second = second }
+				    @Instantiated let first: First
+				    @Instantiated let second: Second
+				}
+				""",
+				"""
+				@Instantiable
+				public final class First: Instantiable {
+				    public init(holderBuilder: Instantiator<Holder>) { self.holderBuilder = holderBuilder }
+				    @Instantiated let holderBuilder: Instantiator<Holder>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Second: Instantiable {
+				    public init(holder: Holder) { self.holder = holder }
+				    @Instantiated let holder: Holder
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Holder: Instantiable {
+				    public init(badgeBuilder: Instantiator<Badge>) { self.badgeBuilder = badgeBuilder }
+				    @Instantiated let badgeBuilder: Instantiator<Badge>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Badge: Instantiable {
+				    public init(holder: Holder?) { self.holder = holder }
+				    @Received(onlyIfAvailable: true) let holder: Holder?
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.mockFiles["Root+SafeDIMock.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            first: First.SafeDIMockConfiguration = .init(),
+		            second: Second.SafeDIMockConfiguration = .init(),
+		            holder: Holder? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                first: first,
+		                second: second
+		            )
+		            self.holder = holder
+		        }
+
+		        var first: First.SafeDIMockConfiguration { __safeDI_storage.first }
+		        var second: Second.SafeDIMockConfiguration { __safeDI_storage.second }
+		        let holder: Holder?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                first: First.SafeDIMockConfiguration,
+		                second: Second.SafeDIMockConfiguration
+		            ) {
+		                self.first = first
+		                self.second = second
+		            }
+
+		            let first: First.SafeDIMockConfiguration
+		            let second: Second.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let holder: Holder? = safeDIOverrides.holder
+		        func __safeDI_holderBuilder(holder: Holder?, safeDIOverrides: Holder.SafeDIMockConfiguration) -> Holder {
+		            let badgeBuilder = Instantiator<Badge> {
+		                __safeDI_badgeBuilder(holder: holder, safeDIOverrides: safeDIOverrides.badgeBuilder)
+		            }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(badgeBuilder) } else { Holder(badgeBuilder: badgeBuilder) }
+		        }
+		        func __safeDI_badgeBuilder(holder: Holder?, safeDIOverrides: ((Holder?) -> Badge)?) -> Badge {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(holder) } else { Badge(holder: holder) }
+		        }
+		        func __safeDI_first(safeDIOverrides: First.SafeDIMockConfiguration) -> First {
+		            let holderBuilder = Instantiator<Holder> {
+		                __safeDI_holderBuilder(holder: holder, safeDIOverrides: safeDIOverrides.holderBuilder)
+		            }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(holderBuilder) } else { First(holderBuilder: holderBuilder) }
+		        }
+		        let first: First = __safeDI_first(safeDIOverrides: safeDIOverrides.first)
+		        func __safeDI_second(safeDIOverrides: Second.SafeDIMockConfiguration) -> Second {
+		            let holder: Holder = __safeDI_holderBuilder(holder: nil, safeDIOverrides: safeDIOverrides.holder)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(holder) } else { Second(holder: holder) }
+		        }
+		        let second: Second = __safeDI_second(safeDIOverrides: safeDIOverrides.second)
+		        return Root(first: first, second: second)
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
 	}
 
 	// MARK: Private

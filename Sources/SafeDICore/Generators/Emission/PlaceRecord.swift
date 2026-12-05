@@ -120,10 +120,32 @@ struct BuiltPlaceRecord: Sendable {
 	/// wrapper's function builds, or the builder an instantiator keeps, a closure that hands the function what it is
 	/// forwarded. A fill of a wrapper's place is such a place (`NodeRecordsObservation.recordsFilledCalls`).
 	var returnsInsteadOfBindingItsWrapper = false
+	/// The optional value a binding reads first, `if let <name> { <name> } else { <call> }`: the value a public mock's
+	/// caller passes for a property its root promotes. A wrapper's function, building the wrapped value, cannot return
+	/// it, and a constant's function would build its children before reading it, so each binding of a call reads it
+	/// first, as the walk does; a constant built in line reads it as its first alternative. `nil` for every other place.
+	var wrapperValueTriedFirst: String?
 	/// The row of the module's shared subtrees the place is built from, or `nil` for a place its world makes of its own.
 	/// Every place built from one row records the same, so a layout can spell the row's function once and replay it in
 	/// another world with that world's names.
 	var row: Int32?
+	/// The labels this place's call passes `nil` though a declaration of each is visible where it is made: a mock root's call
+	/// beneath a required receive of its own type that pins the binding the callee's function reads, where another call of
+	/// that function is not beneath it (`NodeRecords.MockNamesReadApart.namesPassedNilByRootCall`). Its function takes each as
+	/// a parameter, and the call resolves each to none.
+	var labelsCallPassesNil: Set<String> = []
+	/// A line written before this place, which another place's target leads with: the guard line of a call of another
+	/// module's public mock, written before the local its parent binds the call's override closure to, as the walk writes
+	/// it (`NodeRecords`' bound place). `nil` for every other place.
+	var leadingLineBefore: String?
+	/// Whether the place leaves its target's leading line out, since the place before it writes the line
+	/// (`leadingLineBefore`).
+	var omitsTargetLeadingLine = false
+
+	/// The line written before the place's construction, or before its builder function.
+	var leadingLine: String? {
+		leadingLineBefore ?? (omitsTargetLeadingLine ? nil : target.leadingLine)
+	}
 
 	/// The statement the place's builder function begins with, before its children.
 	var leadingStatement: CallGuard? {
@@ -224,6 +246,10 @@ struct ClosingPlaceRecord: Sendable {
 	/// property, which the place declares, with its type annotated, bound to the wrapper made again of the member's function;
 	/// `nil` for every other place.
 	var rebindsRenameAs: Property?
+	/// The optional value the place's binding reads first, `if let <name> { <name> } else { <wrapper> }`: the member a
+	/// public mock's caller passes for a loop member its root promotes, which every rebinding of the member reads, as the
+	/// root's binding does (`BuiltPlaceRecord.wrapperValueTriedFirst`). `nil` for every other place.
+	var wrapperValueTriedFirst: String?
 
 	/// The property the place declares: the rename it rebinds, or else `property`.
 	var boundProperty: Property {
@@ -270,8 +296,9 @@ struct AliasPlaceRecord: Sendable {
 	/// The labels the text binds besides `property`, which code after it may read.
 	var otherBindings = [Property]()
 	/// Whether the text binds payloads of a seam's loop of builders before the loop's first member, or the box that holds
-	/// them (`ScopeGenerator`'s `valuesBindingPlacesByLoop`, `SeamLoopPayloads`), which the type key lays out only where
-	/// the path key writes the loop once (`TypeKeyLayout.holdsLoopPayloadBindings`).
+	/// them (`ScopeGenerator`'s `valuesBindingPlacesByLoop`, `SeamLoopPayloads`): a statement of the root's body that holds
+	/// one is kept as the path key's code by a layout that does not lay out every loop
+	/// (`TypeKeyLayout.rootStatementsBindingLoopPayloads`).
 	var bindsLoopPayloads = false
 	/// Whether the rename reads `fulfillingProperty` only if available where the path key binds it optionally, so the
 	/// text takes `nil` and requires nothing of the function it is in: the path key takes that cycle parameter
@@ -316,6 +343,10 @@ final class CallingFunction: Sendable {
 	let parameters: [Property]
 	let typesDeclaredEscaping: Set<TypeDescription>
 	let returnType: TypeDescription
+	/// The statements before the call: each a member of the function's loop of builders made again, a call of that
+	/// member's own `_received` function, which the call's cycle arguments read in place of the declarations around the
+	/// function.
+	let rebindings: [ClosingPlaceRecord]
 	/// The call the body returns: a closing place on the function it calls, whose cycle arguments read the declarations
 	/// around the function.
 	let returnedCall: ClosingPlaceRecord
@@ -323,12 +354,13 @@ final class CallingFunction: Sendable {
 	/// the function (`TypeKeyBody.spelledBinding(ofFunctionOf:)`): the place's text is empty.
 	let bindingIsErased: Bool
 
-	init(name: String, isSendable: Bool, parameters: [Property], typesDeclaredEscaping: Set<TypeDescription>, returnType: TypeDescription, returnedCall: ClosingPlaceRecord, bindingIsErased: Bool) {
+	init(name: String, isSendable: Bool, parameters: [Property], typesDeclaredEscaping: Set<TypeDescription>, returnType: TypeDescription, rebindings: [ClosingPlaceRecord], returnedCall: ClosingPlaceRecord, bindingIsErased: Bool) {
 		self.name = name
 		self.isSendable = isSendable
 		self.parameters = parameters
 		self.typesDeclaredEscaping = typesDeclaredEscaping
 		self.returnType = returnType
+		self.rebindings = rebindings
 		self.returnedCall = returnedCall
 		self.bindingIsErased = bindingIsErased
 	}

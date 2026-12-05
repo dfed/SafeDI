@@ -84,6 +84,9 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// `generate_writesRowColumnsGrowingWithTheWorldsNotTheRows_whenEachOfKRootsSharesChainOfKLinks`. Folding the module's
 		// `Sendable` configuration names over its mock worlds runs there too: `SafeDIToolMockRootNamesFromFactsTests` counts it
 		// in `generate_foldsRingWithChordsAsOneComponent_whenRingGrows`.
+		// Ordering a mock root's promoted children on promotion's records path, and folding the facts that path reads once per
+		// mock scope map, run for mock roots alone: `SafeDIToolMockRootPromotionRecordsTests` counts both on mock roots over a
+		// growing chain.
 		// Folding a per-type plan's `@Sendable` captures runs only for a root laid out from its plan, which no seam's tree is:
 		// `SafeDIToolPerTypePlanShapesTests` counts it on layers of screens that open the layer above.
 		// The steps of the loop over a module's mock roots count what each mock root added to a module costs, which grows
@@ -125,6 +128,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// Reading the memos handed a filled call's fills runs only where records of filled calls are made, which no run of
 		// `generate` here makes: `SafeDIToolNodeRecordsHandedMemoTests` counts it on a root making a growing number of calls,
 		// and `SafeDIToolPerRootScalingTests` judges it on mock roots.
+		// Finding the callers of a world's variants, counting the routes to its declarations and finding their first variants run
+		// only there too: `SafeDIToolNodeRecordsHandedMemoTests` counts each on a root making a growing number of calls.
 		// Spelling a fill's function of a call of another module's public mock runs only for mock roots:
 		// `SafeDIToolCallingMockHoleBuilderTests` counts it on twenty roots that make one call
 		// (`mock_spellsEachFillFunctionOncePerModule_whenTwentyRootsMakeCallOfOneKey`).
@@ -132,11 +137,19 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// `SafeDIToolMockRootTreeSkipTests` counts it on twenty roots that make one call
 		// (`mock_spellsCallsStatementsOnceForTwentyRootsLeftUnbuilt_whenEachRootMakesTheCall`), which counts the listing of
 		// the families such calls fill, and the making of the builders `mock()` takes for them, too.
+		// Making the record-facts store of a run no module store serves runs only where a module computes another module's
+		// public mock plans, or for `query needs`: `SafeDIToolPublicMockPlanWorldTests` and `SafeDIToolQueryTests` count it.
+		// Finding a world's cycle entries runs only where a hole sits beside a call on a cycle, which no seam shape here
+		// draws: `SafeDIToolSeamHoleNodeRecordsTests` counts it on a ring whose every member declares such a hole
+		// (`generate_findsCycleEntriesOncePerWorld_whenEveryMemberOfARingDeclaresAHoleBesideACall`).
 		// Reading an override's local parent chain runs only while a mock is built, which no seam shape counts:
 		// `SafeDIToolDeepTreeTests` counts it once per node on a chain of features under a type whose mock is generated
 		// (`run_readsEachNodesParentChainOnce_whenTypeWhoseMockIsGeneratedStartsAChainOfFeaturesEachInstantiatingTheNext`),
 		// and `SafeDIToolPerRootScalingTests` judges it on mock roots.
-		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([.claimingNamesBeneathHomes, .layingOutTypeKeyViews, .findingRootFunctions, .checkingReadsAtEveryMember, .askingMemoCandidates, .filingMemoEntryReads, .collectingTypesOfATree, .collectingDeclarationsOfACycle, .findingCarrierASiblingRequires, .findingSeamTierOmissions, .findingReceivedValueSupplies, .resolvingWhatAPublicMocksModuleSees, .findingOwedFacts, .foldingMockRootPinColumns, .findingMockRootPins, .buildingTypeFactsGraphs, .walkingMockWorldsForRows, .namingMockRoots, .namingMockRootsLeftOutOfRows, .buildingMockWorldsSharedGraph, .addingRoundToSharedGraph, .findingSharedGraphOutcomes, .foldingSharedDeclarationParents, .answeringWorldParents, .makingMockWorldTopGraphs, .standingInForWorldsNotAdded, .findingMockWorldsRowArrivals, .walkingMockWorldsRows, .matchingMockWorldsRows, .askingMockWorldsRowQuestions, .writingMockWorldsRowColumns, .foldingPlanCaptures, .foldingReceivedCycleFacts, .askingMockRootWorld, .foldingMockWorldColumns, .buildingMockRootWorld, .readingMockTreeNamesReach, .readingMockTreeNamesInGenerationOrder, .readingMockTreeNamesInDeclarationOrder, .readingMockTreeNamesHidden, .readingMockRootInputs, .scanningMockWorldForErased, .foldingMockSendableConfigurations, .findingMockSendableCapture, .readingOverridesLocalParentChain, .promotingMockRoot, .expandingPrelayRows, .expandingCleanWorldRows, .orderingCycleParameters, .walkingCycleFunctionBodies, .holdingWorldFacts, .hashingWorldValues, .sharingFillFieldsAsPrefixes, .givingWorldIDs, .hidingOnlyIfAvailableReceives, .findingRootEnumOfAFamily, .judgingSeamTierOmissionsFromPlaces, .judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes, .judgingSeamTierOmissionsByWalkForProviderIsCycleParameter, .judgingSeamTierOmissionsByWalkForProviderInUnreadableFile, .findingDispatchersOfAFilledCall, .makingRecordsOfAFilledCall, .readingHandedMemosOfFilledCall, .foldingMockWorldsSendableNames, .foldingMockRootWorldAnswers, .collectingImportsOfLaidOutRoots, .collectingImportsOfHostedRows, .presentingPassedUpPlacesByTreeWalk, .collectingCycleReentriesFromFacts, .placingHolesOnSeveralPaths, .placingRoutesToHolesOnSeveralPaths, .joiningCapturesOfCalledFunctions, .foldingTwoWaysParameters, .joiningCycleLabelsNoCallAnswers, .answeringFilledCalls, .makingRecordFactsMissingFromModule, .buildingMockWorldTopGraphInTask, .makingMockWorldTopGraphBatches, .rebuildingTopGraphInputs, .spellingFillFunction, .spellingFilledCallStatements, .makingFilledCallPlaceRecord, .findingBuildersCallPassesUp, .findingMockLoopMembers, .makingPublicMockCallKey, .listingFilledFamiliesOfCalls, .makingBuildersOfFilledFamilies, .foldingRowsGraphForCandidacy, .refusingMockWorldCandidatesForWantOfFact, .readingTopGraphsBeforeNames, .askingWhetherFileIsOwn, .askingConfigurationFieldArgument, .standingInForTests, .readingParameterLabelsOfFacts])
+		// Climbing a node's parent chain to its `@Sendable` node runs only while a mock is built too: `SafeDIToolDeepTreeTests`
+		// counts it once per node on the same chain
+		// (`run_climbsEachNodesParentChainToSendableNodeOnce_whenTypeWhoseMockIsGeneratedStartsAChainOfFeaturesEachInstantiatingTheNext`).
+		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([.climbingToSendableNodeHandedItsConfiguration, .holdingModuleGraphColumns, .holdingModuleReadColumns, .holdingEdgeColumns, .holdingReadColumns, .claimingNamesBeneathHomes, .layingOutTypeKeyViews, .findingRootFunctions, .checkingReadsAtEveryMember, .askingMemoCandidates, .filingMemoEntryReads, .collectingTypesOfATree, .collectingDeclarationsOfACycle, .findingCarrierASiblingRequires, .findingReceivedValueSupplies, .resolvingWhatAPublicMocksModuleSees, .findingOwedFacts, .foldingMockRootPinColumns, .findingMockRootPins, .buildingTypeFactsGraphs, .walkingMockWorldsForRows, .namingMockRoots, .namingMockRootsLeftOutOfRows, .buildingMockWorldsSharedGraph, .addingRoundToSharedGraph, .findingSharedGraphOutcomes, .foldingSharedDeclarationParents, .answeringWorldParents, .makingMockWorldTopGraphs, .standingInForWorldsNotAdded, .findingMockWorldsRowArrivals, .walkingMockWorldsRows, .matchingMockWorldsRows, .askingMockWorldsRowQuestions, .writingMockWorldsRowColumns, .foldingPlanCaptures, .foldingReceivedCycleFacts, .askingMockRootWorld, .foldingMockWorldColumns, .buildingMockRootWorld, .readingMockTreeNamesReach, .readingMockTreeNamesInGenerationOrder, .readingMockTreeNamesInDeclarationOrder, .readingMockTreeNamesHidden, .readingMockRootInputs, .scanningMockWorldForErased, .foldingMockSendableConfigurations, .findingMockSendableCapture, .readingOverridesLocalParentChain, .promotingMockRoot, .expandingPrelayRows, .expandingCleanWorldRows, .orderingCycleParameters, .walkingCycleFunctionBodies, .holdingWorldFacts, .sizingWorldFoldColumns, .hashingWorldValues, .sharingFillFieldsAsPrefixes, .givingWorldIDs, .hidingOnlyIfAvailableReceives, .carryingLabelReadsByNameUp, .findingRootEnumOfAFamily, .judgingSeamTierOmissionsFromPlaces, .judgingPublicMockTierOmissionsFromPlaces, .findingDispatchersOfAFilledCall, .makingRecordsOfAFilledCall, .readingHandedMemosOfFilledCall, .foldingMockWorldsSendableNames, .foldingMockRootWorldAnswers, .collectingImportsOfLaidOutRoots, .collectingImportsOfHostedRows, .presentingPassedUpPlacesByTreeWalk, .collectingCycleReentriesFromFacts, .placingHolesOnSeveralPaths, .placingRoutesToHolesOnSeveralPaths, .findingCycleEntries, .joiningCapturesOfCalledFunctions, .foldingTwoWaysParameters, .joiningCycleLabelsNoCallAnswers, .answeringFilledCalls, .makingRecordFactsMissingFromModule, .makingRecordFactsStoreOfARun, .buildingMockWorldTopGraphInTask, .makingMockWorldTopGraphBatches, .rebuildingTopGraphInputs, .spellingFillFunction, .spellingFilledCallStatements, .makingFilledCallPlaceRecord, .findingBuildersCallPassesUp, .findingMockLoopMembers, .makingPublicMockCallKey, .listingFilledFamiliesOfCalls, .makingBuildersOfFilledFamilies, .foldingRowsGraphForCandidacy, .refusingMockWorldCandidatesForWantOfFact, .readingTopGraphsBeforeNames, .askingWhetherFileIsOwn, .askingConfigurationFieldArgument, .standingInForTests, .readingParameterLabelsOfFacts, .makingMockWorldTopGraphsBeforeNames, .handingOutMockWorldTopGraphs, .readingMockWorldTopGraphsMadeBeforeNames, .rebuildingTopGraphInputsForTests, .orderingPromotedChildren, .foldingPromotionRecordFacts, .foldingMockRootCycleSubtrees, .foldingMockRootCycleLabelReach, .validatingMockRootChildrenRequiringEachOther, .foldingPromotedTreesHiddenReceives, .walkingMockRootCycleSubtrees, .foldingMockRootCycleErrorReach, .findingCallersOfVariants, .countingRoutesOfDeclarations, .findingSendableAutoclosureExtractionNodes, .findingRecordsMockRootCycleWalksReach, .findingMockRootCycleErrorSites, .checkingForwardedPropertiesOfMockTree, .readingMockRootBuiltNodes, .findingPublicMockActorExtractionLocals])
 		var countedSteps = Set<GenerationWork.Step>()
 		for shape in Shape.allCases {
 			var measures = [Measure]()
@@ -191,16 +204,20 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			seamFixtureType(named: "Root", isRoot: true, declarations: (0..<8).map { "@Instantiated let seam\($0): Seam\($0)" }),
 		]
 		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-		try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [app] in
-			_ = try await executeSafeDIToolTest(
-				swiftFileContent: app,
-				dependentModuleInfoPaths: [featureModuleInfoPath],
-				buildSwiftOutputDirectory: true,
-				filesToDelete: &filesToDelete,
-				skipCompileVerification: true,
-				moduleMembershipArguments: ["--module-name", "App"],
-				generatesAsRunNoTestObserves: true,
-			)
+		// Production records of filled calls are set off here, as 2.4.6 ships them, so that the test proves that off makes none
+		// on the 2.4.7 line too, where they default on.
+		try await NodeRecordsObservation.$recordsFilledCalls.withValue(false) { [app] in
+			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [app] in
+				_ = try await executeSafeDIToolTest(
+					swiftFileContent: app,
+					dependentModuleInfoPaths: [featureModuleInfoPath],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					skipCompileVerification: true,
+					moduleMembershipArguments: ["--module-name", "App"],
+					generatesAsRunNoTestObserves: true,
+				)
+			}
 		}
 		continuation.finish()
 		var recordedCalls = 0
@@ -208,6 +225,46 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			recordedCalls += work.elementCount
 		}
 		#expect(recordedCalls == 0)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesEachSharedRecordsFactsOncePerRun_whenEverySeamBuildsTheSameFeatureGraph() async throws {
+		// Every seam of the module builds the same eight types. Each signature pass that reads its seam from its facts reads
+		// the facts of each record its seam reaches: with one store per pass, eight seams made the eight types' facts eight
+		// times, and sixteen seams sixteen times. The run makes the facts of the base map's records once, before its
+		// components fan out, so that a pass makes only those of the records it freezes anew: its seam's root, one per seam.
+		var made = [[GenerationWork.Step: Int]]()
+		for seamCount in [8, 16] {
+			var fixture = [String]()
+			for shared in 0..<8 {
+				fixture.append(seamFixtureType(named: "Shared\(shared)", declarations: shared < 7 ? ["@Instantiated let shared\(shared + 1): Shared\(shared + 1)"] : []))
+			}
+			for seam in 0..<seamCount {
+				fixture.append(seamFixtureType(named: "Screen\(seam)", isSeam: true, declarations: ["@Instantiated let shared0: Shared0"]))
+			}
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [fixture] in
+				_ = try await executeSafeDIToolTest(
+					swiftFileContent: [fixture.joined(separator: "\n\n")],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					skipCompileVerification: seamCount != 8,
+					moduleMembershipArguments: ["--module-name", "Feature"],
+					generatesAsRunNoTestObserves: true,
+				)
+			}
+			continuation.finish()
+			var workByStep = [GenerationWork.Step: Int]()
+			for await work in stream where work.step == .makingRecordFacts || work.step == .makingRecordFactsMissingFromModule {
+				workByStep[work.step, default: 0] += work.elementCount
+			}
+			made.append(workByStep)
+		}
+		#expect(made == [
+			[.makingRecordFacts: 8, .makingRecordFactsMissingFromModule: 8],
+			[.makingRecordFacts: 8, .makingRecordFactsMissingFromModule: 16],
+		])
 	}
 
 	@Test
@@ -248,6 +305,42 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_asksEachSeamsRecordsInWorkLinearInSeams_whenEverySeamHoldsHoleBesideCallOfNextSeam() async throws {
+		// Seams `Home0` to `Home{count - 1}` each hold a hole site beside a call of the next seam, and `App`'s `Fill{index}`
+		// fills each place. No test observes node records here, as in a build, and every seam's own root asks its records,
+		// whether its signature's pass read its facts or its tree: the facts its records are made of add the same work per
+		// seam, 7, the base map's facts being made once per run, so that work grows with the seams and no faster.
+		var work = [Int]()
+		for count in [8, 16, 32] {
+			var feature = [String]()
+			var app = [seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let home0: Home0"])]
+			for index in 0..<count {
+				feature.append("public protocol Held\(index) {}")
+				let next = index + 1 < count ? ["@Instantiated let home\(index + 1): Home\(index + 1)"] : []
+				feature.append(seamFixtureType(named: "Home\(index)", isSeam: true, declarations: ["@Instantiated let held\(index): any Held\(index)"] + next))
+				app.append(SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "Fill\(index)", fulfilling: "Held\(index)", declarations: []))
+			}
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				_ = try await executeSafeDIToolMultiModuleTest(
+					modules: SafeDIToolSeamBuilderParameterTests.modules(feature: feature, app: app),
+					integration: .moduleInfo,
+					compileVerification: count == 8 ? .recordingIssues : .skipped,
+					filesToDelete: &filesToDelete,
+				)
+			}
+			continuation.finish()
+			var total = 0
+			for await generationWork in stream where generationWork.step == .makingRecordFacts {
+				total += generationWork.elementCount
+			}
+			work.append(total)
+		}
+		#expect(work == [56, 112, 224])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_findsRootFunctionsInWorkLinearInDepth_whenFillsNestDeep() async throws {
 		// Seams `Home0` to `Home{depth - 1}` each hold a place `App`'s `Fill{index}` fills, and each fill but the last calls
 		// the next seam, so the call to each seam is nested in every fill before it. Each call's place lists the root
@@ -281,7 +374,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		}
 		// A call's place lists the root functions of the calls nested in it, which a call holding it takes as listed: each
 		// level adds what its own call and fill hold, and the root's hoisting reads every level once.
-		#expect(work == [500, 1_044, 2_132])
+		#expect(work == [453, 957, 1_965])
 	}
 
 	@Test
@@ -329,7 +422,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			}
 			#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
 		}
-		#expect(work == [1_841, 3_729, 7_505])
+		#expect(work == [1_965, 3_981, 8_013])
 	}
 
 	@Test
@@ -398,8 +491,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// four and six layers, 160 and 1,456 visits each.
 		let visits = try await visitsInLayersOfScreens()
 		#expect(visits == [
-			[.collectingBuilderFunctionNames: 96, .findingSeamReceivers: 100, .findingSeamTierOmissions: 0, .judgingSeamTierOmissionsFromPlaces: 0],
-			[.collectingBuilderFunctionNames: 160, .findingSeamReceivers: 196, .findingSeamTierOmissions: 0, .judgingSeamTierOmissionsFromPlaces: 0],
+			[.collectingBuilderFunctionNames: 96, .findingSeamReceivers: 100, .judgingSeamTierOmissionsFromPlaces: 0],
+			[.collectingBuilderFunctionNames: 160, .findingSeamReceivers: 196, .judgingSeamTierOmissionsFromPlaces: 0],
 		])
 	}
 
@@ -414,8 +507,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			layer + 1 == layerCount ? ["@Instantiated let screen\(layer)x\(position)Builder: Instantiator<Screen\(layer)x\(position)>"] : []
 		})
 		#expect(visits == [
-			[.collectingBuilderFunctionNames: 128, .findingSeamReceivers: 116, .findingSeamTierOmissions: 0, .judgingSeamTierOmissionsFromPlaces: 0],
-			[.collectingBuilderFunctionNames: 192, .findingSeamReceivers: 212, .findingSeamTierOmissions: 0, .judgingSeamTierOmissionsFromPlaces: 0],
+			[.collectingBuilderFunctionNames: 128, .findingSeamReceivers: 116, .judgingSeamTierOmissionsFromPlaces: 0],
+			[.collectingBuilderFunctionNames: 192, .findingSeamReceivers: 212, .judgingSeamTierOmissionsFromPlaces: 0],
 		])
 	}
 
@@ -440,8 +533,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			},
 		)
 		#expect(visits == [
-			[.collectingBuilderFunctionNames: 288, .findingSeamReceivers: 196, .findingSeamTierOmissions: 0, .judgingSeamTierOmissionsFromPlaces: 0],
-			[.collectingBuilderFunctionNames: 480, .findingSeamReceivers: 356, .findingSeamTierOmissions: 0, .judgingSeamTierOmissionsFromPlaces: 0],
+			[.collectingBuilderFunctionNames: 288, .findingSeamReceivers: 196, .judgingSeamTierOmissionsFromPlaces: 0],
+			[.collectingBuilderFunctionNames: 480, .findingSeamReceivers: 356, .judgingSeamTierOmissionsFromPlaces: 0],
 		])
 	}
 
@@ -453,7 +546,10 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// is a seam, whose own tree is judged on its place graph drafted to the calls that omit a parameter
 		// (`SeamTierOmissionsFromPlaces`): one level, the screen's root before the call, read for one label, and none of the
 		// layers beneath, which hold no such call. The walk of the tree enters nothing: the same work at four and six layers.
-		let visits = try await visitsInLayersOfScreens(
+		// Node records lay out a seam's own root that calls a seam where they accept its world, and their reads judge the
+		// omission with no tree (`DeclarationsAnsweringReads`); a world they refuse keeps its tree, which is judged as this
+		// test judges every screen, with node records' layout of seam worlds off.
+		let visits = try await NodeRecordsObservation.$laysOutSeamWorldRoots.withValue(false) { try await visitsInLayersOfScreens(
 			screenDeclarations: { layer, _, _ in layer == 0 ? ["@Instantiated let panel: Panel"] : [] },
 			libraryModule: ModuleFixture(
 				name: "Library",
@@ -479,10 +575,10 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 				],
 				dependencies: [],
 			),
-		)
+		) }
 		#expect(visits == [
-			[.collectingBuilderFunctionNames: 216, .findingSeamReceivers: 212, .findingSeamTierOmissions: 0, .judgingSeamTierOmissionsFromPlaces: 4],
-			[.collectingBuilderFunctionNames: 344, .findingSeamReceivers: 404, .findingSeamTierOmissions: 0, .judgingSeamTierOmissionsFromPlaces: 4],
+			[.collectingBuilderFunctionNames: 216, .findingSeamReceivers: 212, .judgingSeamTierOmissionsFromPlaces: 4],
+			[.collectingBuilderFunctionNames: 344, .findingSeamReceivers: 404, .judgingSeamTierOmissionsFromPlaces: 4],
 		])
 	}
 
@@ -530,6 +626,46 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		#expect(generatorsRead == [18, 132])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsEachNestedCycleOnce_whenCyclesNestInsideEveryCycleAroundAPlace() async throws {
+		// `Entry` builds a chain of screens, each building the next, and each screen after the first building the one before
+		// it again, which closes a cycle on that screen: every cycle nests inside the cycles of the screens above it. The last
+		// screen holds a place, so a builder of each screen on the chain is passed what the screens between declare.
+		var generatorsRead = [Int]()
+		for screenCount in [4, 8] {
+			var fixture = ["public protocol Gizmo {}"]
+			fixture.append(seamFixtureType(named: "Entry", isSeam: true, declarations: ["@Instantiated let next0Builder: Instantiator<Screen0>"]))
+			for screen in 0..<screenCount {
+				var declarations = [String]()
+				if screen > 0 {
+					declarations.append("@Instantiated let back\(screen)Builder: Instantiator<Screen\(screen - 1)>")
+				}
+				declarations.append(screen + 1 < screenCount ? "@Instantiated let next\(screen + 1)Builder: Instantiator<Screen\(screen + 1)>" : "@Instantiated let gizmo: any Gizmo")
+				fixture.append(seamFixtureType(named: "Screen\(screen)", declarations: declarations))
+			}
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [fixture] in
+				_ = try await executeSafeDIToolMultiModuleTest(
+					modules: [ModuleFixture(name: "Feature", packageName: "App", swiftFileContent: [fixture.joined(separator: "\n\n")], dependencies: [])],
+					integration: .moduleInfo,
+					compileVerification: screenCount == 4 ? .recordingIssues : .skipped,
+					filesToDelete: &filesToDelete,
+				)
+			}
+			continuation.finish()
+			var count = 0
+			for await work in stream where work.step == .collectingDeclarationsOfACycle {
+				count += work.elementCount
+			}
+			generatorsRead.append(count)
+		}
+		// Each nested cycle's walk is kept for every cycle around it. Walked again for each enclosing cycle, the reads were 51
+		// and 770, and 10,740 and 153,512 at 16 and 32 screens, growing with the fourth power of the screens; kept, 45 and 415,
+		// then 3,187 and 24,027, one power less.
+		#expect(generatorsRead == [45, 415])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -566,16 +702,20 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 				dependencies: libraryModule.map { [$0.name] } ?? [],
 			)
 			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				_ = try await executeSafeDIToolMultiModuleTest(
-					modules: (libraryModule.map { [$0] } ?? []) + [feature],
-					integration: .moduleInfo,
-					compileVerification: layerCount == 4 ? .recordingIssues : .skipped,
-					filesToDelete: &filesToDelete,
-				)
+			// No screen's tree holds a place, so each seam's signature would be read from its facts, building no tree: these
+			// tests measure the walks of the trees that seams holding places still build.
+			try await SeamSignatureObservation.$readsEverySignatureFromItsTree.withValue(true) {
+				try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					_ = try await executeSafeDIToolMultiModuleTest(
+						modules: (libraryModule.map { [$0] } ?? []) + [feature],
+						integration: .moduleInfo,
+						compileVerification: layerCount == 4 ? .recordingIssues : .skipped,
+						filesToDelete: &filesToDelete,
+					)
+				}
 			}
 			continuation.finish()
-			let countedSteps: [GenerationWork.Step] = [.collectingBuilderFunctionNames, .findingSeamReceivers, .findingSeamTierOmissions, .judgingSeamTierOmissionsFromPlaces]
+			let countedSteps: [GenerationWork.Step] = [.collectingBuilderFunctionNames, .findingSeamReceivers, .judgingSeamTierOmissionsFromPlaces]
 			var visits = Dictionary(uniqueKeysWithValues: countedSteps.map { ($0, 0) })
 			for await work in stream where countedSteps.contains(work.step) {
 				visits[work.step, default: 0] += work.elementCount

@@ -78,18 +78,23 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"answeringWorldParents": 9, // world parents answered per world, until the content split
 			"buildingTypeFactsGraphs": 9, // the top graph built per world, until it reads the module's fact set
 			"collectingImportsOfLaidOutRoots": 9, // imports collected per laid-out root
+			"countingRoutesOfDeclarations": 9, // routes to a world’s declarations counted once per world over its variants, until the content split
 			"drawingFills": 18, // fills drawn per world, until the content split
+			"findingCallersOfVariants": 9, // a world’s variants mapped to their callers once per world, until the content split
 			"findingOwedFacts": 18, // owed facts found per world, until the content split
 			"foldingFillSendability": 36, // fill sendability folded per world, until the content split
 			"givingWorldIDs": 36, // IDs given per world, until module-wide IDs
-			"hashingWorldValues": 234, // world values hashed per world, until the content split
-			"holdingWorldFacts": 918, // variants, outcomes and answers held per world, until they are made once per module
-			"readingOverridesLocalParentChain": 9, // parent chains folded per mock world, until the content split
+			"hashingWorldValues": 99, // world values hashed per world, until the content split; a public mock call’s fill bindings are looked up by property ID
+			"holdingEdgeColumns": 63, // edge rows given by mock rooted sites, whose worlds build off the module set
+			"holdingReadColumns": 135, // read columns each world owns, until mock roots' worlds are built on the module's set
+			"holdingWorldFacts": 747, // variants, outcomes and answers held per world, until they are made once per module
+			"makingModulePropertyFacts": 18, // a mock world built off the module's set makes its properties' facts again, until mock worlds number on the module set
+			"sizingWorldFoldColumns": 45, // fold columns per mock world, until mock worlds number on the module set
+			"climbingToSendableNodeHandedItsConfiguration": 18, // parent chains climbed to a `@Sendable` node per mock world, beside the overrides-local chains, until the content split
+			"readingOverridesLocalParentChain": 18, // parent chains folded per mock world (its walk, the prelay's top graph), until the content split
 			"scanningMockWorldForErased": 9, // the erased scan per mock world
 		])
-		#expect(verdict.debt == [
-			"promotingMockRoot": 9, // promotion per mock root
-		])
+		#expect(verdict.debt == [:])
 		#expect(verdict.besideOutput == [:])
 		#expect(verdict.superlinearInRoots == [:])
 	}
@@ -101,17 +106,15 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// declarations too, to be removed by that work, never raised.
 		#expect(verdict.broken == [
 			"askingMockWorldsRowQuestions": 18, // row questions asked per world, until the content split
-			"findingMockSendableCapture": 9, // sendable captures found per mock world
 			"givingWorldIDs": 9, // IDs given per world, until module-wide IDs
 			"hashingWorldValues": 9, // world values hashed per world, until the content split
 			"holdingWorldFacts": 9, // variants, outcomes and answers held per world, until they are made once per module
 			"matchingMockWorldsRows": 9, // rows matched per world, until the content split
 			"writingMockWorldsRowColumns": 18, // row columns written per world, until the content split
 		])
-		#expect(verdict.debt == [
-			"buildingMockRootWorld": 9, // a world built whole
-			"promotingMockRoot": 27, // promotion per mock root
-		])
+		// The module's fold of what mock roots' worlds answer clears every root's capture question here, so no root's world
+		// is built whole or scanned for a capture.
+		#expect(verdict.debt == [:])
 		#expect(verdict.besideOutput == [:])
 		#expect(verdict.superlinearInRoots == [:])
 	}
@@ -127,22 +130,87 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"askingMockWorldsRowQuestions": 18, // row questions asked per world, until the content split
 			"buildingTypeFactsGraphs": 9, // the top graph built per world, until it reads the module's fact set
 			"collectingImportsOfLaidOutRoots": 9, // imports collected per laid-out root
+			"countingRoutesOfDeclarations": 9, // routes to a world’s declarations counted once per world over its variants, until the content split
 			"drawingFills": 18, // fills drawn per world, until the content split
+			"findingCallersOfVariants": 18, // a world’s variants mapped to their callers once per world, until the content split
 			"findingOwedFacts": 18, // owed facts found per world, until the content split
 			"foldingFillSendability": 36, // fill sendability folded per world, until the content split
 			"givingWorldIDs": 45, // IDs given per world, until module-wide IDs
-			"hashingWorldValues": 243, // world values hashed per world, until the content split
-			"holdingWorldFacts": 927, // variants, outcomes and answers held per world, until they are made once per module
+			"hashingWorldValues": 108, // world values hashed per world, until the content split; a public mock call’s fill bindings are looked up by property ID
+			"holdingEdgeColumns": 63, // edge rows given by mock rooted sites, whose worlds build off the module set
+			"holdingReadColumns": 135, // read columns each world owns, until mock roots' worlds are built on the module's set
+			"holdingWorldFacts": 756, // variants, outcomes and answers held per world, until they are made once per module
+			"makingModulePropertyFacts": 18, // a mock world built off the module's set makes its properties' facts again, until mock worlds number on the module set
+			"sizingWorldFoldColumns": 45, // fold columns per mock world, until mock worlds number on the module set
 			"matchingMockWorldsRows": 9, // rows matched per world, until the content split
-			"readingOverridesLocalParentChain": 18, // parent chains folded per mock world, until the content split
+			"readingOverridesLocalParentChain": 27, // parent chains folded per mock world (its walk, the world built whole beside it, the prelay's top graph), until the content split
 			"scanningMockWorldForErased": 9, // the erased scan per mock world
 			"writingMockWorldsRowColumns": 18, // row columns written per world, until the content split
 		])
 		#expect(verdict.debt == [
-			"promotingMockRoot": 36, // promotion per mock root
+			"promotingMockRoot": 9, // promotion per mock root
 		])
 		#expect(verdict.besideOutput == [:])
 		#expect(verdict.superlinearInRoots == [:])
+	}
+
+	@Test
+	mutating func generate_judgesPublicMockTierOmissionsInWorkThatStaysFlatPerRoot_whenRootsCallingOneOmittingMockDouble() async throws {
+		// Each root's pass reads only its own levels to the call, so the callee being shared adds nothing per root.
+		var counts = [Int]()
+		for rootCount in [2, 4, 8] {
+			let (work, _) = try await work(of: Self.rootsCallingOmittingMock(rootCount: rootCount, chainLength: 1))
+			counts.append(work[.judgingPublicMockTierOmissionsFromPlaces, default: 0])
+		}
+		#expect(counts[0] > 0)
+		#expect(counts == [counts[0], 2 * counts[0], 4 * counts[0]])
+	}
+
+	@Test
+	mutating func generate_judgesPublicMockTierOmissionsInWorkThatGrowsLinearly_whenLevelsAboveTheCallDouble() async throws {
+		var counts = [Int]()
+		for chainLength in [4, 8, 16] {
+			let (work, _) = try await work(of: Self.rootsCallingOmittingMock(rootCount: 1, chainLength: chainLength))
+			counts.append(work[.judgingPublicMockTierOmissionsFromPlaces, default: 0])
+		}
+		#expect(counts[1] > counts[0])
+		#expect(counts[2] - counts[1] == 2 * (counts[1] - counts[0]))
+	}
+
+	@Test
+	mutating func generate_judgesPublicMockNoTierParametersInWorkThatAtMostDoubles_whenOmittingCallsOfOnePublicMockDouble() async throws {
+		// The public mock's parameters on no tier are read in the pass that judges its calls' omissions, over the levels
+		// drafted for this mock once, so the calls doubling at most doubles that pass.
+		var counts = [Int]()
+		for callCount in [4, 8] {
+			let (work, _) = try await work(of: Self.publicMockCallingOmittingMocks(callCount: callCount, rotation: 0))
+			counts.append(work[.judgingPublicMockTierOmissionsFromPlaces, default: 0])
+		}
+		#expect(counts[0] > 0)
+		#expect(counts[1] <= 2 * counts[0])
+	}
+
+	@Test
+	mutating func generate_leavesPublicMockTreeUnbuilt_whenItsOnlyCallsOmitParametersOfTheirTiers() async throws {
+		let (_, treeSkips) = try await generatedFilesAndTreeSkips(of: Self.publicMockCallingOmittingMocks(callCount: 4, rotation: 0), leavesTreesUnbuilt: true)
+		#expect(treeSkips["Outer"] == [MockRootTreeSkipReport.leftUnbuilt])
+	}
+
+	@Test
+	mutating func generate_generatesWhatTheTreeGeneratesInEveryFileOrder_whenPublicMockLeftUnbuiltMakesTwentyOmittingCalls() async throws {
+		// Twenty calls, each of whose tiers omits a parameter of its own label, so the public mock takes twenty
+		// parameters on no tier, in its tree's order, whatever order the files declaring the callees are read in.
+		var outputs = [[String: [String: String]]]()
+		for rotation in 0..<6 {
+			let modules = Self.publicMockCallingOmittingMocks(callCount: 20, rotation: rotation)
+			let (world, worldSkips) = try await generatedFilesAndTreeSkips(of: modules, leavesTreesUnbuilt: true)
+			let (tree, _) = try await generatedFilesAndTreeSkips(of: modules, leavesTreesUnbuilt: false)
+			#expect(worldSkips["Outer"] == [MockRootTreeSkipReport.leftUnbuilt])
+			#expect(world == tree, "rotation \(rotation)")
+			// `Core`'s own file lists its files' mocks in the order the files are read; what `Mid` and `App` generate is the same.
+			outputs.append(world.filter { $0.key != "Core" })
+		}
+		#expect(outputs.allSatisfy { $0 == outputs[0] })
 	}
 
 	// MARK: Private
@@ -202,6 +270,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.gatheringFillsOfACall: Unit(of: .seam, asserting: .noInteraction),
 		.findingRootEnumOfAFamily: Unit(of: .seam, asserting: .noInteraction),
 		.findingDispatchersOfAFilledCall: Unit(of: .world, asserting: .noInteraction),
+		.findingCallersOfVariants: Unit(of: .world, asserting: .noInteraction),
+		.countingRoutesOfDeclarations: Unit(of: .world, asserting: .noInteraction),
 		.makingRecordsOfAFilledCall: Unit(of: .world, asserting: .noInteraction),
 		.spellingFillFunction: Unit(of: .world, asserting: .noInteraction),
 		.spellingFilledCallStatements: Unit(of: .world, asserting: .noInteraction),
@@ -221,6 +291,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingReceivedValueSupplies: Unit(of: .productionRoot, asserting: .flatInRoots),
 		.collectingDeclarationsOfACycle: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.collectingCycleReentriesFromFacts: Unit(of: .seam, asserting: .zeroWithoutSeams),
+		.findingCycleEntries: Unit(of: .world, asserting: .noInteraction),
 		.placingHolesOnSeveralPaths: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.placingRoutesToHolesOnSeveralPaths: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.findingCarrierASiblingRequires: Unit(of: .seam, asserting: .zeroWithoutSeams),
@@ -228,21 +299,40 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.collectingBuilderFunctionNames: Unit(of: .seam, asserting: .noInteraction),
 		.findingSeamReceivers: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.presentingPassedUpPlacesByTreeWalk: Unit(of: .seam, asserting: .zeroWithoutSeams),
-		.findingSeamTierOmissions: Unit(of: .tree, asserting: .noInteraction),
 		.buildingMockRootWorld: Unit(of: .worldBuiltWhole, asserting: .listedDebt),
 		.readingMockTreeNamesReach: Unit(of: .world, asserting: .noInteraction),
 		.readingMockTreeNamesInGenerationOrder: Unit(of: .world, asserting: .noInteraction),
 		.readingMockTreeNamesInDeclarationOrder: Unit(of: .world, asserting: .noInteraction),
 		.readingMockTreeNamesHidden: Unit(of: .world, asserting: .noInteraction),
 		.readingMockRootInputs: Unit(of: .world, asserting: .noInteraction),
+		// Only `query needs` lists a root's built nodes, one list per queried root; generate never reads them.
+		.readingMockRootBuiltNodes: Unit(of: .world, asserting: .noInteraction),
 		.scanningMockWorldForErased: Unit(of: .world, asserting: .noInteraction),
 		.foldingMockSendableConfigurations: Unit(of: .worldBuiltWhole, asserting: .listedDebt),
 		.findingMockSendableCapture: Unit(of: .world, asserting: .noInteraction),
+		.findingSendableAutoclosureExtractionNodes: Unit(of: .world, asserting: .noInteraction),
+		.findingPublicMockActorExtractionLocals: Unit(of: .world, asserting: .noInteraction),
+		// Each a tree's own work, no debt: ordering a scope's children once per scope, each child's received properties looked
+		// up once in its scope's declarations, and each node of a mock tree's dependencies indexed once and its children
+		// checked once. None interacts in any shape here.
+		.orderingSiblings: Unit(of: .tree, asserting: .noInteraction),
+		.collectingReceivedPropertiesOfChild: Unit(of: .tree, asserting: .noInteraction),
+		.checkingForwardedPropertiesOfMockTree: Unit(of: .tree, asserting: .noInteraction),
 		.promotingMockRoot: Unit(of: .tree, asserting: .listedDebt),
+		// Accepted by the growth fuzzer lane (12-02): the steps of mock root promotion from records. All but the ordering of
+		// promoted children fold each record of the map once, however many mock roots reach it.
+		.validatingMockRootChildrenRequiringEachOther: Unit(of: .record, asserting: .flatInRoots),
+		.foldingPromotedTreesHiddenReceives: Unit(of: .record, asserting: .flatInRoots),
+		.orderingPromotedChildren: Unit(of: .world, asserting: .noInteraction),
+		.foldingPromotionRecordFacts: Unit(of: .record, asserting: .flatInRoots),
+		.foldingMockRootCycleSubtrees: Unit(of: .record, asserting: .flatInRoots),
+		.foldingMockRootCycleLabelReach: Unit(of: .record, asserting: .flatInRoots),
+		.foldingMockRootCycleErrorReach: Unit(of: .record, asserting: .flatInRoots),
+		.walkingMockRootCycleSubtrees: Unit(of: .record, asserting: .flatInRoots),
+		.findingRecordsMockRootCycleWalksReach: Unit(of: .record, asserting: .flatInRoots),
+		.findingMockRootCycleErrorSites: Unit(of: .record, asserting: .flatInRoots),
 		.judgingSeamTierOmissionsFromPlaces: Unit(of: .seam, asserting: .zeroWithoutSeams),
-		.judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes: Unit(of: .seam, asserting: .zeroWithoutSeams),
-		.judgingSeamTierOmissionsByWalkForProviderIsCycleParameter: Unit(of: .seam, asserting: .zeroWithoutSeams),
-		.judgingSeamTierOmissionsByWalkForProviderInUnreadableFile: Unit(of: .seam, asserting: .zeroWithoutSeams),
+		.judgingPublicMockTierOmissionsFromPlaces: Unit(of: .world, asserting: .noInteraction),
 		.foldingFillSendability: Unit(of: .world, asserting: .noInteraction),
 		.drawingFills: Unit(of: .world, asserting: .noInteraction),
 		.walkingTreeForFills: Unit(of: .tree, asserting: .noInteraction),
@@ -269,9 +359,14 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.givingWorldIDs: Unit(of: .world, asserting: .noInteraction),
 		.standingInForTests: Unit(of: .testOracle, asserting: .zeroWithoutSeams),
 		.makingMockWorldTopGraphBatches: Unit(of: .module, asserting: .flatInRoots),
+		.makingMockWorldTopGraphsBeforeNames: Unit(of: .world, asserting: .noInteraction),
+		.readingMockWorldTopGraphsMadeBeforeNames: Unit(of: .world, asserting: .noInteraction),
+		.handingOutMockWorldTopGraphs: Unit(of: .world, asserting: .noInteraction),
+		.rebuildingTopGraphInputsForTests: Unit(of: .testOracle, asserting: .zeroWithoutSeams),
 		.rebuildingTopGraphInputs: Unit(of: .world, asserting: .noInteraction),
 		.readingParameterLabelsOfFacts: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.readingOverridesLocalParentChain: Unit(of: .world, asserting: .noInteraction),
+		.climbingToSendableNodeHandedItsConfiguration: Unit(of: .world, asserting: .noInteraction),
 		.askingConfigurationFieldArgument: Unit(of: .world, asserting: .noInteraction),
 		.collectingImportsOfLaidOutRoots: Unit(of: .world, asserting: .noInteraction),
 		.collectingImportsOfHostedRows: Unit(of: .record, asserting: .flatInRoots),
@@ -285,6 +380,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.writingMockWorldsRowColumns: Unit(of: .record, asserting: .noInteraction),
 		.walkingCycleFunctionBodies: Unit(of: .world, asserting: .noInteraction),
 		.holdingWorldFacts: Unit(of: .world, asserting: .noInteraction),
+		// Provisional, until the growth fuzzer confirms it: a fold's columns and its space are the IDs one world touches.
+		.sizingWorldFoldColumns: Unit(of: .world, asserting: .noInteraction),
 		.hashingWorldValues: Unit(of: .world, asserting: .noInteraction),
 		.foldingMockWorldsSendableNames: Unit(of: .module, asserting: .flatInRoots),
 		.foldingPlanCaptures: Unit(of: .productionRoot, asserting: .flatInRoots),
@@ -294,6 +391,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.expandingPrelayRows: Unit(of: .record, asserting: .flatInRoots),
 		.expandingCleanWorldRows: Unit(of: .world, asserting: .noInteraction),
 		.hidingOnlyIfAvailableReceives: Unit(of: .record, asserting: .noInteraction),
+		.carryingLabelReadsByNameUp: Unit(of: .world, asserting: .noInteraction),
 		.foldingTwoWaysParameters: Unit(of: .record, asserting: .flatInRoots),
 		.joiningCycleLabelsNoCallAnswers: Unit(of: .record, asserting: .flatInRoots),
 		.foldingMockRootWorldAnswers: Unit(of: .record, asserting: .flatInRoots),
@@ -306,13 +404,30 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.matchingMockWorldsRows: Unit(of: .world, asserting: .noInteraction),
 		.askingMockWorldsRowQuestions: Unit(of: .world, asserting: .noInteraction),
 		.makingRecordFacts: Unit(of: .record, asserting: .flatInRoots),
+		// Confirmed by the growth fuzzer (12-01 22:12Z): the module holds each declaration's rows
+		// and edges once, however many worlds reach it, as it makes each record's facts once.
+		.holdingModuleReadColumns: Unit(of: .record, asserting: .flatInRoots),
+		.holdingModuleGraphColumns: Unit(of: .record, asserting: .flatInRoots),
+		// The module declaration IDs no freeze gives (`TypeFactsModuleIDs.DeclarationBuilder`): a world's root and its own
+		// slots, so what one world adds, never what another world's root adds.
+		.numberingDeclarationsBeyondFreeze: Unit(of: .world, asserting: .noInteraction),
+		// The edge rows of clean declarations, held once by the module as its other columns are; a world's own rows are
+		// its dirty declarations'.
+		.holdingEdgeColumns: Unit(of: .record, asserting: .flatInRoots),
+		// Each property's facts are made once per module, however many worlds give the property an ID.
+		.makingModulePropertyFacts: Unit(of: .record, asserting: .flatInRoots),
 		.makingRecordFactsMissingFromModule: Unit(of: .world, asserting: .noInteraction),
+		// One store per run that no module store serves: per other module whose plans a module computes, per query view.
+		.makingRecordFactsStoreOfARun: Unit(of: .module, asserting: .flatInRoots),
 		.makingFillSendabilityDispatchers: Unit(of: .record, asserting: .flatInRoots),
 		.buildingMockWorldTopGraphInTask: Unit(of: .world, asserting: .noInteraction),
+		// A world holds read columns only for what is not served from the module: listed as growing until its property facts
+		// are the module's too (facts core: properties as module IDs).
+		.holdingReadColumns: Unit(of: .record, asserting: .flatInRoots),
 	]
 
 	/// A shape: its smaller point, and its modules at any point.
-	private struct Shape: Sendable {
+	struct Shape: Sendable {
 		let rootCount: Int
 		let sharedCount: Int
 		let modules: @Sendable (_ rootCount: Int, _ sharedCount: Int) -> [ModuleFixture]
@@ -387,6 +502,45 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 	}
 
 	/// The work each step did generating `modules` with the switches set as they ship, and the lines `App` wrote.
+	/// Every module's generated files, and the outcome of each mock root of each module that the mock worlds' pre-pass
+	/// reported (`MockRootTreeSkipReport`), with every root that may be left unbuilt left so where `leavesTreesUnbuilt`,
+	/// else built as a tree, under the switches `work(of:)` sets.
+	private mutating func generatedFilesAndTreeSkips(of modules: [ModuleFixture], leavesTreesUnbuilt: Bool) async throws -> ([String: [String: String]], [String: [String]]) {
+		let (stream, continuation) = AsyncStream.makeStream(of: MockRootTreeSkipReport.self)
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		var generatedFiles = [String: [String: String]]()
+		try await NodeRecordsObservation.$laysOutRoots.withValue(false) {
+			try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+				try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+					try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+						try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
+							try await MockRootTreeSkipObservation.$leavesTreesUnbuilt.withValue(leavesTreesUnbuilt) {
+								try await MockRootTreeSkipObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+									let output = try await executeSafeDIToolMultiModuleTest(
+										modules: modules,
+										integration: .moduleInfo,
+										compileVerification: .skipped,
+										filesToDelete: &filesMade,
+									)
+									for (name, module) in output.modules {
+										generatedFiles[name] = module.generatedFiles
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+		continuation.finish()
+		var treeSkips = [String: [String]]()
+		for await report in stream {
+			treeSkips[report.root, default: []].append(report.outcome)
+		}
+		return (generatedFiles, treeSkips)
+	}
+
 	private mutating func work(of modules: [ModuleFixture]) async throws -> ([GenerationWork.Step: Int], Int) {
 		let (workStream, workContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
 		var filesMade = [URL]()
@@ -423,7 +577,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 	/// protocols; module `Feat` declares `F`, with a public mock, instantiating one of each; module `App` fulfills each and
 	/// declares R mocked roots that each instantiate `F`, so that each root's mock calls `F`'s public mock and fills its T
 	/// holes.
-	private static let callingPublicMock = Shape(rootCount: 3, sharedCount: 3) { rootCount, holeCount in
+	static let callingPublicMock = Shape(rootCount: 3, sharedCount: 3) { rootCount, holeCount in
 		let holes = (0..<holeCount).map { (label: "api\($0)", type: "any Api\($0)") }
 		let base = (0..<holeCount).map { "public protocol Api\($0): Sendable { func value() -> Int }" }.joined(separator: "\n")
 		let feat = """
@@ -471,7 +625,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 
 	/// One module: R mocked roots `Screen<i>`, each with a leaf of its own and a `Shared` that builds a chain of T
 	/// declarations, `Chain0` to `Chain<T − 1>`, which every root's world holds.
-	private static let rootsSharingChain = Shape(rootCount: 3, sharedCount: 3) { rootCount, chainLength in
+	static let rootsSharingChain = Shape(rootCount: 3, sharedCount: 3) { rootCount, chainLength in
 		var files = [String]()
 		for root in 0..<rootCount {
 			files.append(seamFixtureType(
@@ -495,7 +649,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 	/// fulfills each and declares R mocked roots that each instantiate `Screen` and a `Shared0` that builds a chain of T
 	/// declarations, `Shared0` to `Shared<T − 1>`, so that each root's mock both holds what the roots share and calls
 	/// `Screen`'s public mock, filling its T places.
-	private static let rootsSharingChainAndCallingPublicMock = Shape(rootCount: 3, sharedCount: 3) { rootCount, sharedCount in
+	static let rootsSharingChainAndCallingPublicMock = Shape(rootCount: 3, sharedCount: 3) { rootCount, sharedCount in
 		let screen = """
 		\((0..<sharedCount).map { "public protocol Service\($0) {}" }.joined(separator: "\n"))
 
@@ -547,6 +701,131 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		return [
 			ModuleFixture(name: "Feed", packageName: "App", swiftFileContent: [screen]),
 			ModuleFixture(name: "App", packageName: "App", swiftFileContent: app, dependencies: ["Feed"]),
+		]
+	}
+
+	/// Module `Core` declares `Service`, whose `public` mock omits the `filter` its tree's `TokenCache` receives only if
+	/// available; module `App` declares R mocked roots, each building its own chain of L types whose last builds `Service`,
+	/// so that each root's mock calls `Service`'s public mock, whose tier omits a parameter nothing provides.
+	/// Module `Core` declares `callCount` public mocks, each of whose tiers omits a value of its own label that a type it
+	/// builds receives only if available, each in a file of its own, whose names put the files in an order turned by
+	/// `rotation`; module `Mid` declares `Outer`, with a public mock, instantiating each; module `App` declares a mocked root
+	/// instantiating `Outer`, whose mock calls `Outer`'s public mock.
+	static func publicMockCallingOmittingMocks(callCount: Int, rotation: Int) -> [ModuleFixture] {
+		var core = [String: String]()
+		for call in 0..<callCount {
+			let position = (call + rotation) % callCount
+			let fileName = "F" + String(repeating: "0", count: 2 - String(position).count) + "\(position)_Service\(call).swift"
+			core[fileName] = """
+			import SafeDI
+
+			@Instantiable
+			package struct TokenCache\(call): Instantiable {
+			    package init(filter\(call): [\(call + 1) of Int]?) {
+			        self.filter\(call) = filter\(call)
+			    }
+
+			    @Received(onlyIfAvailable: true) let filter\(call): [\(call + 1) of Int]?
+			}
+
+			@Instantiable(generateMock: .public)
+			public struct Service\(call): Instantiable {
+			    package init(tokenCache\(call): TokenCache\(call)) {
+			        self.tokenCache\(call) = tokenCache\(call)
+			    }
+
+			    @Instantiated let tokenCache\(call): TokenCache\(call)
+			}
+			"""
+		}
+		let services = (0..<callCount).map { (label: "service\($0)", type: "Service\($0)") }
+		let outer = """
+		import Core
+		import SafeDI
+
+		@Instantiable(generateMock: .public)
+		public struct Outer: Instantiable {
+		    package init(\(services.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {
+		\(services.map { "        self.\($0.label) = \($0.label)" }.joined(separator: "\n"))
+		    }
+
+		\(services.map { "    @Instantiated let \($0.label): \($0.type)" }.joined(separator: "\n"))
+		}
+		"""
+		let app = """
+		import Mid
+		import SafeDI
+
+		@Instantiable(generateMock: true)
+		public struct AppRoot: Instantiable {
+		    public init(outer: Outer) {
+		        self.outer = outer
+		    }
+
+		    @Instantiated let outer: Outer
+		}
+		"""
+		return [
+			ModuleFixture(name: "Core", packageName: "pkg", swiftFileContentByFilePath: core),
+			ModuleFixture(name: "Mid", packageName: "mid", swiftFileContentByFilePath: ["Outer.swift": outer], dependencies: ["Core"]),
+			ModuleFixture(name: "App", packageName: "app", swiftFileContentByFilePath: ["AppRoot.swift": app], dependencies: ["Core", "Mid"]),
+		]
+	}
+
+	static func rootsCallingOmittingMock(rootCount: Int, chainLength: Int) -> [ModuleFixture] {
+		let core = """
+		import SafeDI
+
+		@Instantiable
+		package struct TokenCache: Instantiable {
+		    package init(filter: [3 of Int]?) {
+		        self.filter = filter
+		    }
+
+		    @Received(onlyIfAvailable: true) let filter: [3 of Int]?
+		}
+
+		@Instantiable(generateMock: .public)
+		public struct Service: Instantiable {
+		    package init(tokenCache: TokenCache) {
+		        self.tokenCache = tokenCache
+		    }
+
+		    @Instantiated let tokenCache: TokenCache
+		}
+		"""
+		let app = (0..<rootCount).map { root in
+			let links = (0..<chainLength).map { link in
+				let next = link + 1 < chainLength ? (label: "link\(link + 1)", type: "Link\(root)x\(link + 1)") : (label: "service", type: "Service")
+				return """
+				@Instantiable
+				public struct Link\(root)x\(link): Instantiable {
+				    public init(\(next.label): \(next.type)) {
+				        self.\(next.label) = \(next.label)
+				    }
+
+				    @Instantiated let \(next.label): \(next.type)
+				}
+				"""
+			}
+			return """
+			import Core
+			import SafeDI
+
+			@Instantiable(generateMock: true)
+			public struct Root\(root): Instantiable {
+			    public init(link0: Link\(root)x0) {
+			        self.link0 = link0
+			    }
+
+			    @Instantiated let link0: Link\(root)x0
+			}
+
+			""" + links.joined(separator: "\n\n")
+		}
+		return [
+			ModuleFixture(name: "Core", packageName: "pkg", swiftFileContent: [core]),
+			ModuleFixture(name: "App", packageName: "app", swiftFileContent: app, dependencies: ["Core"]),
 		]
 	}
 }

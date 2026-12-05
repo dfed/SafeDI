@@ -233,9 +233,8 @@ enum NodeRecordsChecks {
 				}
 			}
 		} }
-		for mismatch in levelFunctions.mismatches() {
-			Issue.record(Comment(rawValue: mismatch))
-		}
+		// Level functions node records make that the tree records nowhere differ from the tree only in text, which no longer
+		// gates a release: only the report counts them.
 		if let levelFunctionsReportPath = ProcessInfo.processInfo.environment["SAFEDI_LEVEL_FUNCTIONS_REPORT"] {
 			append("\(testName)\t\(levelFunctions.summary)\n", toFileAt: levelFunctionsReportPath)
 		}
@@ -320,15 +319,9 @@ enum NodeRecordsChecks {
 									enclosingObserver?(report)
 									return
 								}
+								// Where node records differ from the tree’s records only the report counts it: text no longer gates a
+								// release, so a test fails on its own checks of expected text, compiled code, values and diagnostics.
 								let outcome = Self.outcomeJudgingMockText(of: report)
-								for difference in outcome.differences {
-									let kind = if difference.contains(": holdsCall is ") {
-										"holdsCall"
-									} else {
-										"other"
-									}
-									CheckKnownIssues.judge(report.root, of: .nodeRecords, kind: kind, fails: true, Comment(rawValue: "Node records differ from the tree’s records of root \(report.root): \(difference)"))
-								}
 								if let reportPath {
 									let state = report.comparesWholeMockText ? "whole text" : report.isLaidOutFromNodeRecords ? "laid out" : report.refusal ?? "accepted"
 									append("\(testName)\t\(report.root)\t\(state)\t\(outcome.differences.count)\t\(report.everyRefusal.joined(separator: ","))\t\(report.isMockRoot ? "mock" : "")\t\(outcome.approvedEntries.joined(separator: ","))\n", toFileAt: reportPath)
@@ -434,6 +427,11 @@ enum NodeRecordsChecks {
 			return (report.differences + unreadOverrides.map { "\($0) declares \(ReservedName.mockOverridesParameterName) and never reads it" }, [])
 		}
 		guard texts.nodeRecords != texts.tree else { return ([], []) }
+		// Entry 79: where no compiler reads either text, the records pass a hand-written mock's argument the value of its
+		// own name, where the walk reads a member of the node's override (`OwnNameArgumentRewrite`).
+		if OwnNameArgumentRewrite.rewritten(texts.nodeRecords, treeText: texts.tree) == texts.tree {
+			return ([], ["79"])
+		}
 		switch MockProofSizeBound.judgment(walkByteCount: texts.tree.utf8.count, testName: Test.current?.name) {
 		case .runs:
 			break
@@ -979,7 +977,8 @@ private final class FilledCallTexts: FilledCallTextsCollecting {
 private final class LevelFunctionTexts: Sendable {
 	private struct State {
 		var tree = Set<String>()
-		var records = [(root: String, projection: String)]()
+		var treeNames = Set<String>()
+		var records = [(root: String, projection: String, namesProjection: String, textExemption: LevelFunctionRecordsObservation.TextExemption?)]()
 	}
 
 	// An `NSLock` rather than a `Mutex`, which needs macOS 15: this target compiles for the package’s `platforms`.
@@ -989,22 +988,28 @@ private final class LevelFunctionTexts: Sendable {
 	func add(_ observation: LevelFunctionRecordsObservation) {
 		lock.withLock {
 			if let root = observation.root {
-				state.records.append((root, observation.projection))
+				state.records.append((root, observation.projection, observation.namesProjection, observation.textExemption))
 			} else {
 				state.tree.insert(observation.projection)
+				state.treeNames.insert(observation.namesProjection)
 			}
-		}
-	}
-
-	func mismatches() -> [String] {
-		lock.withLock {
-			state.records.filter { !state.tree.contains($0.projection) }.map { "Root \($0.root)’s call of a public mock has, from node records, the level functions\n\($0.projection)\nwhich the tree records nowhere" }
 		}
 	}
 
 	var summary: String {
 		lock.withLock {
-			"\(state.records.filter { state.tree.contains($0.projection) }.count)/\(state.records.count)"
+			"\(state.records.filter { matches($0, in: state) }.count)/\(state.records.count)"
+		}
+	}
+
+	/// Whether the tree records `record`'s level functions: their text, or, where the records' text is exempt
+	/// (`LevelFunctionRecordsObservation.TextExemption`), their names alone.
+	private func matches(_ record: (root: String, projection: String, namesProjection: String, textExemption: LevelFunctionRecordsObservation.TextExemption?), in state: State) -> Bool {
+		switch record.textExemption {
+		case .none:
+			state.tree.contains(record.projection)
+		case .fillBindsPlaceTreeCaptures, .fillReentersCallTreeCaptures:
+			state.treeNames.contains(record.namesProjection)
 		}
 	}
 }

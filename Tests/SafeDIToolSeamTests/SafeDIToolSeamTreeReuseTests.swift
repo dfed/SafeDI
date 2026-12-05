@@ -104,37 +104,40 @@ struct SafeDIToolSeamTreeReuseTests: ~Copyable {
 		// `Home`, a seam of this module, instantiates `Service`, a seam in a directory a `#SafeDIConfiguration` adds, which no
 		// run generates the initializer of: `Home`'s tree builds it inline, with a comment that says so. The comment is the
 		// scope's (`Scope.builtInlineSeamComment`), so the first signature pass's tree carries it only if that pass's scopes do.
-		// Node records lay out `Home`'s own world, which calls no seam and holds no hole, without its tree, so the run draws
-		// the DOT graph, which reads every tree, to reuse it.
+		// Node records lay out `Home`'s own world, which calls no seam and holds no hole, without its tree, so the run keeps
+		// every tree, to reuse it. `Home`'s tree holds no place, so its signature would be read from
+		// its facts, keeping no tree to reuse: the run reads it from its tree, as a seam's that holds a place.
 		let (stream, continuation) = AsyncStream.makeStream(of: ReusedSeamTree.self)
 		var filesToDelete = filesToDelete
 		defer { self.filesToDelete = filesToDelete }
-		_ = try await SeamTreeReuseObservation.$comparesBuiltTrees.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			try await executeSafeDIToolTest(
-				swiftFileContent: [
-					"""
-					#SafeDIConfiguration(
-					    additionalDirectoriesToInclude: ["$ADDITIONAL_DIRECTORY"]
-					)
-					""",
-					"public protocol UserService {}",
-					"""
-					@Instantiable(fulfillingAdditionalTypes: [UserService.self])
-					public final class DefaultUserService: Instantiable, UserService {
-					    public init() {}
-					}
-					""",
-					seamFixtureType(named: "Home", isSeam: true, declarations: ["@Instantiated let service: Service"]),
-				],
-				additionalDirectorySwiftFileContent: [
-					seamFixtureType(named: "Service", isSeam: true, declarations: ["@Instantiated let profile: Profile"]),
-					seamFixtureType(named: "Profile", declarations: ["@Instantiated let userService: any UserService"]),
-				],
-				buildSwiftOutputDirectory: true,
-				buildDOTFileOutput: true,
-				filesToDelete: &filesToDelete,
-				moduleMembershipArguments: ["--module-name", "App"],
-			)
+		_ = try await SeamSignatureObservation.$readsEverySignatureFromItsTree.withValue(true) {
+			try await SeamTreeReuseObservation.$comparesBuiltTrees.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await executeSafeDIToolTest(
+					swiftFileContent: [
+						"""
+						#SafeDIConfiguration(
+						    additionalDirectoriesToInclude: ["$ADDITIONAL_DIRECTORY"]
+						)
+						""",
+						"public protocol UserService {}",
+						"""
+						@Instantiable(fulfillingAdditionalTypes: [UserService.self])
+						public final class DefaultUserService: Instantiable, UserService {
+						    public init() {}
+						}
+						""",
+						seamFixtureType(named: "Home", isSeam: true, declarations: ["@Instantiated let service: Service"]),
+					],
+					additionalDirectorySwiftFileContent: [
+						seamFixtureType(named: "Service", isSeam: true, declarations: ["@Instantiated let profile: Profile"]),
+						seamFixtureType(named: "Profile", declarations: ["@Instantiated let userService: any UserService"]),
+					],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					moduleMembershipArguments: ["--module-name", "App"],
+					keepsEveryTree: true,
+				)
+			}
 		}
 		continuation.finish()
 		var reusedTrees = [ReusedSeamTree]()

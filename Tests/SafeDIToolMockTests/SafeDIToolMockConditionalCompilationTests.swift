@@ -742,7 +742,8 @@ struct SafeDIToolMockConditionalCompilationTests: ~Copyable {
 	mutating func generate_generatesMockWithoutError_whenBuildLeavesMockConditionInactive() async throws {
 		// Only `#if DEBUG`, the mock condition, declares `analytics`. A release build compiles neither it nor the generated
 		// mock, which is under `#if DEBUG` too, so the call of `DefaultUserService.mock(analytics:)` that cannot pass it is
-		// never compiled, and a build that compiles it with `DEBUG` fails at the assertion.
+		// never compiled, and a build that compiles it with `DEBUG` fails at the assertion. The mock passes the hand-written
+		// mock the value of its own name, as a fill's call does (`NodeRecords.argumentsPassedTheirOwnName(of:given:)`).
 		let output = try await executeSafeDIToolMultiModuleTest(
 			modules: [
 				ModuleFixture(
@@ -798,7 +799,7 @@ struct SafeDIToolMockConditionalCompilationTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let analytics = if let safeDIBuilder = safeDIOverrides.analytics { safeDIBuilder() } else { Analytics() }
-		        let userService = if let safeDIBuilder = safeDIOverrides.userService { safeDIBuilder(safeDIOverrides.userService.analytics) } else { DefaultUserService.mock(analytics: safeDIOverrides.userService.analytics) }
+		        let userService = if let safeDIBuilder = safeDIOverrides.userService { safeDIBuilder(analytics) } else { DefaultUserService.mock(analytics: analytics) }
 		        return Screen(analytics: analytics, userService: userService)
 		    }
 		}
@@ -1965,6 +1966,101 @@ struct SafeDIToolMockConditionalCompilationTests: ~Copyable {
 				filesToDelete: &filesToDelete,
 			)
 		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_refusesFillsHandWrittenMockConstruction_whenItTakesDependencyOnlyInactiveClauseDeclares() async throws {
+		// The fill builds `DefaultUserService` with its mock, whose `analytics` only the inactive `#if FEATURE` clause
+		// declares, so the walk passes it the value of its own name, which the world records no read of: the records refuse
+		// the construction, by name, and the root keeps the walk's text.
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		let output = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+			try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+				try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
+					try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+						try await executeSafeDIToolMultiModuleTest(
+							modules: Self.fillModules(isReleaseConfiguration: true),
+							integration: .moduleInfo,
+							filesToDelete: &filesMade,
+						)
+					}
+				}
+			}
+		}
+		continuation.finish()
+		var reports = [NodeRecordsReport]()
+		for await report in stream where report.isMockRoot && report.root == "Screen" {
+			reports.append(report)
+		}
+		let generatedFiles = output.modules["App"]?.generatedFiles
+		#expect(generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Core)
+		import Core
+		#endif
+
+		#if FEATURE
+		#error("SafeDI scanned this module assuming `#if FEATURE` was inactive, but it is active in this compilation. Report the conditions this target compiles with to SafeDITool, as the \\"Reporting active conditions\\" section of the SafeDI manual describes for your build system.")
+		#endif
+
+		#if DEBUG
+		extension Screen {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            analytics: (() -> Analytics)? = nil,
+		            service: Service.SafeDIOverrides = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                analytics: analytics,
+		                service: service
+		            )
+		        }
+
+		        var analytics: (() -> Analytics)? { __safeDI_storage.analytics }
+		        var service: Service.SafeDIOverrides { __safeDI_storage.service }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                analytics: (() -> Analytics)?,
+		                service: Service.SafeDIOverrides
+		            ) {
+		                self.analytics = analytics
+		                self.service = service
+		            }
+
+		            let analytics: (() -> Analytics)?
+		            let service: Service.SafeDIOverrides
+		        }
+		    }
+
+		    static func mock(
+		        defaultUserService_AnyUserServiceBuilder: (() -> AnyUserService)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Screen {
+		        let analytics = if let safeDIBuilder = safeDIOverrides.analytics { safeDIBuilder() } else { Analytics() }
+		        func __safeDI_service() -> Service {
+		            func __safeDI_defaultUserService_AnyUserServiceBuilder_Service() -> Service.SafeDIMockScope_DefaultUserService_AnyUserService.__safeDI_Builder<AnyUserService> {
+		                .init(userService: { _ in
+		                    let userService = AnyUserService(DefaultUserService.mock(analytics: analytics))
+		                    return userService
+		                })
+		            }
+		            _ = Service.__safeDI_Service_mock_040B79113D51A243.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Service.__safeDI_mock(defaultUserService_AnyUserServiceBuilder: defaultUserService_AnyUserServiceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_defaultUserService_AnyUserServiceBuilder_Service(), analytics: analytics, safeDIOverrides: safeDIOverrides.service)
+		        }
+		        let service: Service = __safeDI_service()
+		        return Screen(analytics: analytics, service: service)
+		    }
+		}
+		#endif
+		"""])
+		#expect(reports.map(\.refusal) == ["construction"])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [false])
 	}
 
 	@Test

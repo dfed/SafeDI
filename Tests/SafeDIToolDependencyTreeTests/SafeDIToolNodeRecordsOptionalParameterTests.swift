@@ -128,14 +128,14 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_reportsWorldAsRefused_whenRootThatCannotBeLaidOutDiffersOnlyByOptionalParametersArguments() async throws {
+	mutating func generate_laysOutRootFromNodeRecords_whenRootHoldingLoopOfBuildersDiffersOnlyByOptionalParametersArguments() async throws {
 		// `Leaf` is built by `A`, which builds a `mark` first, and by `B` and `Flow`, which build none, so one function with
-		// an optional parameter serves its `widget`. `A`, `B` and `C` are a loop of builders, which keeps the root's tree
-		// in a plain run, and the engine lays out no text of it to approve the difference against.
+		// an optional parameter serves its `widget`. `A`, `B` and `C` are a loop of builders, which the engine lays out:
+		// `A`'s call passes its `mark`, and the others pass `nil`.
 		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		_ = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+		let output = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
 			try await executeSafeDIToolTest(
 				swiftFileContent: [
 					"""
@@ -232,17 +232,56 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 			reports.append(report)
 		}
 		#expect(reports.map(\.root) == ["Root"])
-		#expect(reports.map(\.refusal) == ["onlyIfAvailableAnsweredApart"])
-		#expect(reports.map(\.everyRefusal) == [["onlyIfAvailableAnsweredApart"]])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [false])
-		#expect(reports.map(\.differences) == [[]])
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		extension Root {
+		    public init() {
+		        func __safeDI_leaf(cBuilder: Instantiator<C>, mark: Mark?) -> Leaf {
+		            let widget = Widget(mark: mark)
+		            return Leaf(cBuilder: cBuilder, widget: widget)
+		        }
+		        func __safeDI_flow() -> Flow {
+		            func __safeDI_aBuilder() -> A {
+		                let cBuilder = Instantiator<C> {
+		                    __safeDI_cBuilder(id: $0)
+		                }
+		                let mark = Mark()
+		                let leaf: Leaf = __safeDI_leaf(cBuilder: cBuilder, mark: mark)
+		                return A(mark: mark, leaf: leaf)
+		            }
+		            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
+		            func __safeDI_bBuilder() -> B {
+		                let aBuilder = Instantiator<A>(__safeDI_aBuilder)
+		                let cBuilder = Instantiator<C> {
+		                    __safeDI_cBuilder(id: $0)
+		                }
+		                let leaf: Leaf = __safeDI_leaf(cBuilder: cBuilder, mark: nil)
+		                return B(aBuilder: aBuilder, leaf: leaf)
+		            }
+		            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+		            func __safeDI_cBuilder(id: Int) -> C {
+		                let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+		                return C(bBuilder: bBuilder, id: id)
+		            }
+		            let cBuilder = Instantiator<C> {
+		                __safeDI_cBuilder(id: $0)
+		            }
+		            let leaf: Leaf = __safeDI_leaf(cBuilder: cBuilder, mark: nil)
+		            return Flow(aBuilder: aBuilder, bBuilder: bBuilder, cBuilder: cBuilder, leaf: leaf)
+		        }
+		        let flow: Flow = __safeDI_flow()
+		        self.init(flow: flow)
+		    }
+		}
+		"""])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_reportsWorldAsRefused_whenRootTheEngineCannotLayOutBesideLoopOfBuildersDiffersOnlyByOptionalParameter() async throws {
-		// Beside the root's loop of builders, which the engine does not lay out, no text shows the call that finds no
-		// declaration passing `nil`, so its world is reported as one function cannot serve (`onlyIfAvailableAnsweredApart`) and the root keeps its tree's code.
+	mutating func generate_laysOutRootFromNodeRecords_whenRootBesideLoopOfBuildersDiffersOnlyByOptionalParameter() async throws {
+		// Beside the root's loop of builders, which the engine lays out, one function serves both callers: the call that finds
+		// no declaration passes `nil`.
 		let fixture = ShapeLaidOut.callerDeclaresNothing.fixture.replacingOccurrences(
 			of: """
 			    @Instantiated let b: B
@@ -267,7 +306,7 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		_ = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+		let output = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
 			try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
 		}
 		continuation.finish()
@@ -275,8 +314,40 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 		for await report in stream where report.root == "Root" {
 			reports.append(report)
 		}
-		#expect(reports.map(\.refusal) == [NodeRecordRefusal.onlyIfAvailableAnsweredApart.rawValue])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [false])
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_viewModel(session: Session?) -> ViewModel {
+		            let avatar = Avatar(session: session)
+		            return ViewModel(session: session, avatar: avatar)
+		        }
+		        func __safeDI_a() -> A {
+		            let viewModel: ViewModel = __safeDI_viewModel(session: nil)
+		            return A(viewModel: viewModel)
+		        }
+		        let a: A = __safeDI_a()
+		        func __safeDI_b() -> B {
+		            let session = Session()
+		            let viewModel: ViewModel = __safeDI_viewModel(session: session)
+		            return B(session: session, viewModel: viewModel)
+		        }
+		        let b: B = __safeDI_b()
+		        func __safeDI_xBuilder() -> X {
+		            let yBuilder = Instantiator<Y>(__safeDI_yBuilder)
+		            return X(yBuilder: yBuilder)
+		        }
+		        let xBuilder = Instantiator<X>(__safeDI_xBuilder)
+		        func __safeDI_yBuilder() -> Y {
+		            let xBuilder = Instantiator<X>(__safeDI_xBuilder)
+		            return Y(xBuilder: xBuilder)
+		        }
+		        let yBuilder = Instantiator<Y>(__safeDI_yBuilder)
+		        self.init(a: a, b: b, xBuilder: xBuilder, yBuilder: yBuilder)
+		    }
+		}
+		"""])
 	}
 
 	@Test(arguments: 0..<6)
@@ -309,6 +380,19 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 		report.comparedTexts = NodeRecordsComparedTexts(tree: "text", nodeRecords: "text")
 		let outcome = NodeRecordsChecks.outcome(of: report)
 		#expect(outcome.differences == [])
+		#expect(outcome.approvedEntries == [])
+	}
+
+	@Test(arguments: [
+		"root.b.viewModel: arguments of an optional parameter is [] in the tree, [] by node records",
+		"root.b.sheetBuilder: arguments of an optional parameter is [] in the tree, [] by node records",
+	])
+	func outcome_failsRootsDifferences_whenEveryDifferenceIsAnOptionalParametersAndItsTextsDiffer(difference: String) {
+		// The call that should pass `nil` passes the binding instead, so the texts differ: no difference is approved.
+		var report = NodeRecordsReport(root: "Root", refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: [difference], recordCount: 2, treePlaceCount: 2, treeForcers: [])
+		report.comparedTexts = NodeRecordsComparedTexts(tree: "Sheet(__safeDI_panel: nil)", nodeRecords: "Sheet(__safeDI_panel: panel)")
+		let outcome = NodeRecordsChecks.outcome(of: report)
+		#expect(outcome.differences == report.differences)
 		#expect(outcome.approvedEntries == [])
 	}
 
@@ -424,13 +508,358 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 		"""])
 	}
 
-	@Test(arguments: ShapeRefused.allCases)
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_refusesWorldAsOnlyIfAvailableAnsweredApart_whenOneOptionalParameterCannotServeEveryCall(shape: ShapeRefused) async throws {
-		let (_, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [shape.fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+	mutating func generate_laysOutRootAsTheTreeWritesIt_whenDeclarationAboveIsHiddenAtOneCallOfFunction() async throws {
+		// `Avatar` is built inside the root's `session`, which nothing answers; inside `A`'s `session`, whose being built hides
+		// the root's; and inside `B`, which reads the root's. Its function takes the read, which each call passes as that
+		// call answers it (the facts' call answers): `nil` inside both builds of `Session`, the root's `session` inside `B`.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [Self.fixtureOfDeclarationAboveHiddenAtOneCall], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		#expect(reports.map(\.refusal) == ["onlyIfAvailableAnsweredApart"])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true], "\(reports.map(\.everyRefusal))")
+		#expect(output.dependencyTreeFiles["Root+SafeDI.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_session() -> Session {
+		            let avatar = Avatar(session: nil)
+		            return Session(avatar: avatar)
+		        }
+		        let session: Session = __safeDI_session()
+		        func __safeDI_a() -> A {
+		            let session: Session = __safeDI_session()
+		            return A(session: session)
+		        }
+		        let a: A = __safeDI_a()
+		        func __safeDI_b() -> B {
+		            let avatar = Avatar(session: session)
+		            return B(avatar: avatar)
+		        }
+		        let b: B = __safeDI_b()
+		        self.init(session: session, a: a, b: b)
+		    }
+		}
+		""", "Unexpected output \(output.dependencyTreeFiles["Root+SafeDI.swift"] ?? "")")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutOneFunctionThatACallPassesNil_whenOneCallerDeclaresLabelWithTypeNoReadReads() async throws {
+		// `Avatar` receives `session: Session?` only if available. `A` builds a `Session` before `viewModel`, and `B` builds
+		// a `Ledger` under the label `session` before it, which no read of the label reads: `B`'s call answers the read as a
+		// call that sees no declaration does, so one `__safeDI_viewModel` takes the read and `B` passes it `nil`.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [Self.fixtureOfLabelDeclaredWithTypeNoReadReads], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.map(\.refusal) == [nil], "\(reports.map(\.everyRefusal))")
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.dependencyTreeFiles["Root+SafeDI.swift"] == generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_viewModel(session: Session?) -> ViewModel {
+		            let avatar = Avatar(session: session)
+		            return ViewModel(avatar: avatar)
+		        }
+		        func __safeDI_a() -> A {
+		            let session = Session()
+		            let viewModel: ViewModel = __safeDI_viewModel(session: session)
+		            return A(session: session, viewModel: viewModel)
+		        }
+		        let a: A = __safeDI_a()
+		        func __safeDI_b() -> B {
+		            let session = Ledger()
+		            let viewModel: ViewModel = __safeDI_viewModel(session: nil)
+		            return B(session: session, viewModel: viewModel)
+		        }
+		        let b: B = __safeDI_b()
+		        self.init(a: a, b: b)
+		    }
+		}
+		""", "Unexpected output \(output.dependencyTreeFiles["Root+SafeDI.swift"] ?? "")")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutOneFunctionThatACallPassesNil_whenCallerDeclaringLabelWithTypeNoReadReadsIsBuiltFirst() async throws {
+		// The shape above with `B`, whose `Ledger` no read of `session` reads, built before `A`: the call that sees a declaration
+		// the read reads is merged second, and the function still takes the read.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [Self.fixtureOfLabelDeclaredWithTypeNoReadReadsBuiltFirst], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.map(\.refusal) == [nil], "\(reports.map(\.everyRefusal))")
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.dependencyTreeFiles["Root+SafeDI.swift"] == generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_viewModel(session: Session?) -> ViewModel {
+		            let avatar = Avatar(session: session)
+		            return ViewModel(avatar: avatar)
+		        }
+		        func __safeDI_b() -> B {
+		            let session = Ledger()
+		            let viewModel: ViewModel = __safeDI_viewModel(session: nil)
+		            return B(session: session, viewModel: viewModel)
+		        }
+		        let b: B = __safeDI_b()
+		        func __safeDI_a() -> A {
+		            let session = Session()
+		            let viewModel: ViewModel = __safeDI_viewModel(session: session)
+		            return A(session: session, viewModel: viewModel)
+		        }
+		        let a: A = __safeDI_a()
+		        self.init(b: b, a: a)
+		    }
+		}
+		""", "Unexpected output \(output.dependencyTreeFiles["Root+SafeDI.swift"] ?? "")")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutOneFunctionThatACallPassesNil_whenOneCallerBuildsTheReadInstantiatorLater() async throws {
+		// `Feed` receives `detailBuilder: Instantiator<Detail>?` only if available. The root builds `feed` before
+		// `detailBuilder`, so its call passes `nil`, and the `feed` `profileBuilder` builds after it sees it available: one
+		// function takes the read.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [Self.fixtureOfInstantiatorBuiltLaterAtOneCaller], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.map(\.refusal) == [nil], "\(reports.map(\.everyRefusal))")
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.dependencyTreeFiles["Root+SafeDI.swift"] == generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        let service = Service()
+		        func __safeDI_feed(detailBuilder: Instantiator<Detail>?) -> Feed {
+		            let feedBuilder = Instantiator<Feed> {
+		                __safeDI_feed(detailBuilder: detailBuilder)
+		            }
+		            return Feed(feedBuilder: feedBuilder, detailBuilder: detailBuilder, service: service)
+		        }
+		        let feed: Feed = __safeDI_feed(detailBuilder: nil)
+		        func __safeDI_detailBuilder() -> Detail {
+		            Detail(feed: feed, service: service)
+		        }
+		        let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+		        func __safeDI_profileBuilder() -> Profile {
+		            let feed: Feed = __safeDI_feed(detailBuilder: detailBuilder)
+		            let detail = Detail(feed: feed, service: service)
+		            return Profile(feed: feed, detail: detail)
+		        }
+		        let profileBuilder = Instantiator<Profile>(__safeDI_profileBuilder)
+		        self.init(profileBuilder: profileBuilder, feed: feed, detailBuilder: detailBuilder, service: service)
+		    }
+		}
+		""", "Unexpected output \(output.dependencyTreeFiles["Root+SafeDI.swift"] ?? "")")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutOneFunction_whenItsCallersSeeLabelApartAndNothingBeneathItReadsTheLabel() async throws {
+		// `Banner` receives `profileBuilder: Instantiator<Profile>?` only if available, so the label is followed. `Detail` is
+		// built inside `profileBuilder`, which is being built there, and at the root, where it is available; `Detail` declares
+		// its own `profileBuilder`, so nothing beneath it reads the root's, and one function serves both calls.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [Self.fixtureOfLabelSeenApartAndReadOutsideTheCallee], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.map(\.refusal) == [nil], "\(reports.map(\.everyRefusal))")
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.dependencyTreeFiles["Root+SafeDI.swift"] == generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        let banner = Banner(profileBuilder: nil)
+		        func __safeDI_profileBuilder() -> Profile {
+		            let headerBuilder = Instantiator<Header> {
+		                __safeDI_headerBuilder(profile: $0)
+		            }
+		            let detailBuilder = Instantiator<Detail> {
+		                __safeDI_detailBuilder(header: $0)
+		            }
+		            return Profile(headerBuilder: headerBuilder, detailBuilder: detailBuilder, banner: banner)
+		        }
+		        func __safeDI_detailBuilder(header: Header) -> Detail {
+		            let profileBuilder = Instantiator<Profile>(__safeDI_profileBuilder)
+		            return Detail(header: header, profileBuilder: profileBuilder)
+		        }
+		        func __safeDI_headerBuilder(profile: Profile) -> Header {
+		            Header(profile: profile, banner: banner)
+		        }
+		        let profileBuilder = Instantiator<Profile>(__safeDI_profileBuilder)
+		        let detailBuilder = Instantiator<Detail> {
+		            __safeDI_detailBuilder(header: $0)
+		        }
+		        self.init(profileBuilder: profileBuilder, banner: banner, detailBuilder: detailBuilder)
+		    }
+		}
+		""", "Unexpected output \(output.dependencyTreeFiles["Root+SafeDI.swift"] ?? "")")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRootAsTheTreeWritesIt_whenFunctionPassesOnReadItsCallsAnswerApart() async throws {
+		// `Avatar` reads `session` beneath `Hop` and `Mid`, which read none of it themselves. `Hop` is built inside the root's
+		// `session`, whose being built hides the root's, and inside `B`, which reads the root's: `Hop`'s function takes the
+		// read and passes its own parameter on to `Mid`'s, and each call of `Hop` passes it as that call answers it.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [Self.fixtureOfFunctionPassingOnReadAnsweredApart], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true], "\(reports.map(\.everyRefusal))")
+		#expect(output.dependencyTreeFiles["Root+SafeDI.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_hop(session: Session?) -> Hop {
+		            let mid: Mid = __safeDI_mid(session: session)
+		            return Hop(mid: mid)
+		        }
+		        func __safeDI_mid(session: Session?) -> Mid {
+		            let avatar = Avatar(session: session)
+		            return Mid(avatar: avatar)
+		        }
+		        func __safeDI_session() -> Session {
+		            let hop: Hop = __safeDI_hop(session: nil)
+		            return Session(hop: hop)
+		        }
+		        let session: Session = __safeDI_session()
+		        func __safeDI_b() -> B {
+		            let hop: Hop = __safeDI_hop(session: session)
+		            return B(hop: hop)
+		        }
+		        let b: B = __safeDI_b()
+		        self.init(session: session, b: b)
+		    }
+		}
+		""", "Unexpected output \(output.dependencyTreeFiles["Root+SafeDI.swift"] ?? "")")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRootFromRecordsAsTheTreeWritesIt_whenTwoCallsSeeLabelApartThatNothingBeneathReads() async throws {
+		// `Shared` is built by `First`, whose own `token` is built after it and hides the root’s, and by `Second`, which sees
+		// the root’s: the two calls see `token` apart. Only `Second` reads the label, and nothing `Shared` builds does, so one
+		// function serves both calls, as in the tree.
+		let fixture = """
+		@Instantiable(isRoot: true) public final class Root: Instantiable {
+		    @Instantiated let token: Token
+		    @Instantiated let first: First
+		    @Instantiated let second: Second
+		    public init(token: Token, first: First, second: Second) { self.token = token; self.first = first; self.second = second }
+		}
+		@Instantiable public final class First: Instantiable {
+		    @Instantiated let shared: Shared
+		    @Instantiated let token: Token
+		    public init(shared: Shared, token: Token) { self.shared = shared; self.token = token }
+		}
+		@Instantiable public final class Second: Instantiable {
+		    @Received(onlyIfAvailable: true) let token: Token?
+		    @Instantiated let shared: Shared
+		    public init(token: Token?, shared: Shared) { self.token = token; self.shared = shared }
+		}
+		@Instantiable public final class Shared: Instantiable {
+		    public init() {}
+		}
+		@Instantiable public final class Token: Instantiable {
+		    public init() {}
+		}
+		"""
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.dependencyTreeFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        let token = Token()
+		        func __safeDI_first() -> First {
+		            let shared = Shared()
+		            let token = Token()
+		            return First(shared: shared, token: token)
+		        }
+		        let first: First = __safeDI_first()
+		        func __safeDI_second() -> Second {
+		            let shared = Shared()
+		            return Second(token: token, shared: shared)
+		        }
+		        let second: Second = __safeDI_second()
+		        self.init(token: token, first: first, second: second)
+		    }
+		}
+		"""])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRootAsTheTreeWritesIt_whenOneCallAlsoSeesDeclarationTheNearerOneBeingBuiltHides() async throws {
+		// `Child` is built inside the root's `childBuilder`, which is being built there, and inside `Inner`'s, which is being
+		// built there too and hides the root's. One call sees one declaration of the label and the other two, but each finds
+		// the nearer one, being built, so both answer the label alike.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [Self.fixtureOfDeclarationBeingBuiltOverAnother], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true], "\(reports.map(\.everyRefusal))")
+		#expect(output.dependencyTreeFiles["Root+SafeDI.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_childBuilder() -> Child {
+		            Child()
+		        }
+		        let childBuilder = Instantiator<Child>(__safeDI_childBuilder)
+		        func __safeDI_inner() -> Inner {
+		            let childBuilder = Instantiator<Child>(__safeDI_childBuilder)
+		            return Inner(childBuilder: childBuilder)
+		        }
+		        func __safeDI_hostBuilder() -> Host {
+		            let inner: Inner = __safeDI_inner()
+		            return Host(inner: inner, childBuilder: childBuilder)
+		        }
+		        let hostBuilder = Instantiator<Host>(__safeDI_hostBuilder)
+		        self.init(childBuilder: childBuilder, hostBuilder: hostBuilder)
+		    }
+		}
+		""", "Unexpected output \(output.dependencyTreeFiles["Root+SafeDI.swift"] ?? "")")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRootAsTheTreeWritesIt_whenLabelOnlyOneCallerAnswersFulfillsRename() async throws {
+		// `Holder` renames `session` only if available, which only `B` declares: `Holder`'s function takes `session` as an
+		// optional parameter, which `A`'s call passes `nil` and `B`'s call its `session`.
+		let (output, _) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [Self.fixtureOfLabelFulfillingRename], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.dependencyTreeFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_viewModel(session: Session?) -> Holder {
+		            let renamed: Session? = session // Declared as Holder.renamed
+		            let reader = Reader(renamed: renamed)
+		            return Holder(renamed: renamed, reader: reader)
+		        }
+		        func __safeDI_a() -> A {
+		            let viewModel: Holder = __safeDI_viewModel(session: nil)
+		            return A(viewModel: viewModel)
+		        }
+		        let a: A = __safeDI_a()
+		        func __safeDI_b() -> B {
+		            let session = Session()
+		            let viewModel: Holder = __safeDI_viewModel(session: session)
+		            return B(session: session, viewModel: viewModel)
+		        }
+		        let b: B = __safeDI_b()
+		        self.init(a: a, b: b)
+		    }
+		}
+		"""])
 	}
 
 	@Test
@@ -877,76 +1306,234 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 		}
 	}
 
-	enum ShapeRefused: CaseIterable {
-		/// `Avatar` is built inside the root's `session`, which nothing answers; inside `A`'s `session`, whose being built hides
-		/// the root's; and inside `B`, which reads the root's. One function taking the root's would be handed it inside `A` too.
-		case declarationAboveIsHidden
-		/// `Holder` renames `session` only if available, which only `B` declares: the rename is one statement, bound to `nil` or not.
-		case labelFulfillsRename
-
-		var fixture: String {
-			switch self {
-			case .declarationAboveIsHidden:
-				"""
-				@Instantiable(isRoot: true) public final class Root: Instantiable {
-				    @Instantiated let session: Session
-				    @Instantiated let a: A
-				    @Instantiated let b: B
-				    public init(session: Session, a: A, b: B) { self.session = session; self.a = a; self.b = b }
-				}
-				@Instantiable public final class A: Instantiable {
-				    @Instantiated let session: Session
-				    public init(session: Session) { self.session = session }
-				}
-				@Instantiable public final class B: Instantiable {
-				    @Instantiated let avatar: Avatar
-				    public init(avatar: Avatar) { self.avatar = avatar }
-				}
-				@Instantiable public final class Session: Instantiable {
-				    @Instantiated let avatar: Avatar
-				    public init(avatar: Avatar) { self.avatar = avatar }
-				}
-				@Instantiable public final class Avatar: Instantiable {
-				    @Received(onlyIfAvailable: true) let session: Session?
-				    public init(session: Session?) { self.session = session }
-				}
-				"""
-			case .labelFulfillsRename:
-				"""
-				@Instantiable(isRoot: true) public final class Root: Instantiable {
-				    @Instantiated let a: A
-				    @Instantiated let b: B
-				    public init(a: A, b: B) { self.a = a; self.b = b }
-				}
-				@Instantiable public final class A: Instantiable {
-				    @Instantiated let viewModel: Holder
-				    public init(viewModel: Holder) { self.viewModel = viewModel }
-				}
-				@Instantiable public final class B: Instantiable {
-				    @Instantiated let session: Session
-				    @Instantiated let viewModel: Holder
-				    public init(session: Session, viewModel: Holder) { self.session = session; self.viewModel = viewModel }
-				}
-				@Instantiable public final class Holder: Instantiable {
-				    @Received(fulfilledByDependencyNamed: "session", ofType: Session.self, onlyIfAvailable: true) let renamed: Session?
-				    @Instantiated let reader: Reader
-				    public init(renamed: Session?, reader: Reader) { self.renamed = renamed; self.reader = reader }
-				}
-				@Instantiable public final class Reader: Instantiable {
-				    @Received(onlyIfAvailable: true) let renamed: Session?
-				    public init(renamed: Session?) { self.renamed = renamed }
-				}
-				@Instantiable public final class Session: Instantiable {
-				    public init() {}
-				}
-				"""
-			}
-		}
-	}
-
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// `Holder` renames `session` only if available, which only `B` declares.
+	private static let fixtureOfLabelFulfillingRename = """
+	@Instantiable(isRoot: true) public final class Root: Instantiable {
+	    @Instantiated let a: A
+	    @Instantiated let b: B
+	    public init(a: A, b: B) { self.a = a; self.b = b }
+	}
+	@Instantiable public final class A: Instantiable {
+	    @Instantiated let viewModel: Holder
+	    public init(viewModel: Holder) { self.viewModel = viewModel }
+	}
+	@Instantiable public final class B: Instantiable {
+	    @Instantiated let session: Session
+	    @Instantiated let viewModel: Holder
+	    public init(session: Session, viewModel: Holder) { self.session = session; self.viewModel = viewModel }
+	}
+	@Instantiable public final class Holder: Instantiable {
+	    @Received(fulfilledByDependencyNamed: "session", ofType: Session.self, onlyIfAvailable: true) let renamed: Session?
+	    @Instantiated let reader: Reader
+	    public init(renamed: Session?, reader: Reader) { self.renamed = renamed; self.reader = reader }
+	}
+	@Instantiable public final class Reader: Instantiable {
+	    @Received(onlyIfAvailable: true) let renamed: Session?
+	    public init(renamed: Session?) { self.renamed = renamed }
+	}
+	@Instantiable public final class Session: Instantiable {
+	    public init() {}
+	}
+	"""
+
+	private static let fixtureOfFunctionPassingOnReadAnsweredApart = """
+	@Instantiable(isRoot: true) public final class Root: Instantiable {
+	    @Instantiated let session: Session
+	    @Instantiated let b: B
+	    public init(session: Session, b: B) { self.session = session; self.b = b }
+	}
+	@Instantiable public final class B: Instantiable {
+	    @Instantiated let hop: Hop
+	    public init(hop: Hop) { self.hop = hop }
+	}
+	@Instantiable public final class Session: Instantiable {
+	    @Instantiated let hop: Hop
+	    public init(hop: Hop) { self.hop = hop }
+	}
+	@Instantiable public final class Hop: Instantiable {
+	    @Instantiated let mid: Mid
+	    public init(mid: Mid) { self.mid = mid }
+	}
+	@Instantiable public final class Mid: Instantiable {
+	    @Instantiated let avatar: Avatar
+	    public init(avatar: Avatar) { self.avatar = avatar }
+	}
+	@Instantiable public final class Avatar: Instantiable {
+	    @Received(onlyIfAvailable: true) let session: Session?
+	    public init(session: Session?) { self.session = session }
+	}
+	"""
+
+	private static let fixtureOfDeclarationBeingBuiltOverAnother = """
+	@Instantiable(isRoot: true) public final class Root: Instantiable {
+	    @Instantiated let childBuilder: Instantiator<Child>
+	    @Instantiated let hostBuilder: Instantiator<Host>
+	    public init(childBuilder: Instantiator<Child>, hostBuilder: Instantiator<Host>) { self.childBuilder = childBuilder; self.hostBuilder = hostBuilder }
+	}
+	@Instantiable public final class Host: Instantiable {
+	    @Instantiated let inner: Inner
+	    @Received(onlyIfAvailable: true) let childBuilder: Instantiator<Child>?
+	    public init(inner: Inner, childBuilder: Instantiator<Child>?) { self.inner = inner; self.childBuilder = childBuilder }
+	}
+	@Instantiable public final class Inner: Instantiable {
+	    @Instantiated let childBuilder: Instantiator<Child>
+	    public init(childBuilder: Instantiator<Child>) { self.childBuilder = childBuilder }
+	}
+	@Instantiable public final class Child: Instantiable {
+	    public init() {}
+	}
+	"""
+
+	private static let fixtureOfDeclarationAboveHiddenAtOneCall = """
+	@Instantiable(isRoot: true) public final class Root: Instantiable {
+	    @Instantiated let session: Session
+	    @Instantiated let a: A
+	    @Instantiated let b: B
+	    public init(session: Session, a: A, b: B) { self.session = session; self.a = a; self.b = b }
+	}
+	@Instantiable public final class A: Instantiable {
+	    @Instantiated let session: Session
+	    public init(session: Session) { self.session = session }
+	}
+	@Instantiable public final class B: Instantiable {
+	    @Instantiated let avatar: Avatar
+	    public init(avatar: Avatar) { self.avatar = avatar }
+	}
+	@Instantiable public final class Session: Instantiable {
+	    @Instantiated let avatar: Avatar
+	    public init(avatar: Avatar) { self.avatar = avatar }
+	}
+	@Instantiable public final class Avatar: Instantiable {
+	    @Received(onlyIfAvailable: true) let session: Session?
+	    public init(session: Session?) { self.session = session }
+	}
+	"""
+
+	private static let fixtureOfLabelDeclaredWithTypeNoReadReads = """
+	@Instantiable(isRoot: true) public final class Root: Instantiable {
+	    @Instantiated let a: A
+	    @Instantiated let b: B
+	    public init(a: A, b: B) { self.a = a; self.b = b }
+	}
+	@Instantiable public final class A: Instantiable {
+	    @Instantiated let session: Session
+	    @Instantiated let viewModel: ViewModel
+	    public init(session: Session, viewModel: ViewModel) { self.session = session; self.viewModel = viewModel }
+	}
+	@Instantiable public final class B: Instantiable {
+	    @Instantiated let session: Ledger
+	    @Instantiated let viewModel: ViewModel
+	    public init(session: Ledger, viewModel: ViewModel) { self.session = session; self.viewModel = viewModel }
+	}
+	@Instantiable public final class ViewModel: Instantiable {
+	    @Instantiated let avatar: Avatar
+	    public init(avatar: Avatar) { self.avatar = avatar }
+	}
+	@Instantiable public final class Avatar: Instantiable {
+	    @Received(onlyIfAvailable: true) let session: Session?
+	    public init(session: Session?) { self.session = session }
+	}
+	@Instantiable public final class Session: Instantiable {
+	    public init() {}
+	}
+	@Instantiable public final class Ledger: Instantiable {
+	    public init() {}
+	}
+	"""
+
+	private static let fixtureOfLabelDeclaredWithTypeNoReadReadsBuiltFirst = """
+	@Instantiable(isRoot: true) public final class Root: Instantiable {
+	    @Instantiated let b: B
+	    @Instantiated let a: A
+	    public init(b: B, a: A) { self.b = b; self.a = a }
+	}
+	@Instantiable public final class A: Instantiable {
+	    @Instantiated let session: Session
+	    @Instantiated let viewModel: ViewModel
+	    public init(session: Session, viewModel: ViewModel) { self.session = session; self.viewModel = viewModel }
+	}
+	@Instantiable public final class B: Instantiable {
+	    @Instantiated let session: Ledger
+	    @Instantiated let viewModel: ViewModel
+	    public init(session: Ledger, viewModel: ViewModel) { self.session = session; self.viewModel = viewModel }
+	}
+	@Instantiable public final class ViewModel: Instantiable {
+	    @Instantiated let avatar: Avatar
+	    public init(avatar: Avatar) { self.avatar = avatar }
+	}
+	@Instantiable public final class Avatar: Instantiable {
+	    @Received(onlyIfAvailable: true) let session: Session?
+	    public init(session: Session?) { self.session = session }
+	}
+	@Instantiable public final class Session: Instantiable {
+	    public init() {}
+	}
+	@Instantiable public final class Ledger: Instantiable {
+	    public init() {}
+	}
+	"""
+
+	private static let fixtureOfInstantiatorBuiltLaterAtOneCaller = """
+	@Instantiable(isRoot: true) public final class Root: Instantiable {
+	    @Instantiated let profileBuilder: Instantiator<Profile>
+	    @Instantiated let feed: Feed
+	    @Instantiated let detailBuilder: Instantiator<Detail>
+	    @Instantiated let service: Service
+	    public init(profileBuilder: Instantiator<Profile>, feed: Feed, detailBuilder: Instantiator<Detail>, service: Service) { self.profileBuilder = profileBuilder; self.feed = feed; self.detailBuilder = detailBuilder; self.service = service }
+	}
+	@Instantiable public final class Profile: Instantiable {
+	    @Instantiated let feed: Feed
+	    @Instantiated let detail: Detail
+	    public init(feed: Feed, detail: Detail) { self.feed = feed; self.detail = detail }
+	}
+	@Instantiable public final class Feed: Instantiable {
+	    @Instantiated let feedBuilder: Instantiator<Feed>
+	    @Received(onlyIfAvailable: true) let detailBuilder: Instantiator<Detail>?
+	    @Received let service: Service
+	    public init(feedBuilder: Instantiator<Feed>, detailBuilder: Instantiator<Detail>?, service: Service) { self.feedBuilder = feedBuilder; self.detailBuilder = detailBuilder; self.service = service }
+	}
+	@Instantiable public final class Detail: Instantiable {
+	    @Received let feed: Feed
+	    @Received(onlyIfAvailable: true) let service: Service?
+	    public init(feed: Feed, service: Service?) { self.feed = feed; self.service = service }
+	}
+	@Instantiable public final class Service: Instantiable {
+	    public init() {}
+	}
+	"""
+
+	private static let fixtureOfLabelSeenApartAndReadOutsideTheCallee = """
+	@Instantiable(isRoot: true) public final class Root: Instantiable {
+	    @Instantiated let profileBuilder: Instantiator<Profile>
+	    @Instantiated let banner: Banner
+	    @Instantiated let detailBuilder: Instantiator<Detail>
+	    public init(profileBuilder: Instantiator<Profile>, banner: Banner, detailBuilder: Instantiator<Detail>) { self.profileBuilder = profileBuilder; self.banner = banner; self.detailBuilder = detailBuilder }
+	}
+	@Instantiable public final class Profile: Instantiable {
+	    @Instantiated let headerBuilder: Instantiator<Header>
+	    @Instantiated let detailBuilder: Instantiator<Detail>
+	    @Received(onlyIfAvailable: true) let banner: Banner?
+	    public init(headerBuilder: Instantiator<Header>, detailBuilder: Instantiator<Detail>, banner: Banner?) { self.headerBuilder = headerBuilder; self.detailBuilder = detailBuilder; self.banner = banner }
+	}
+	@Instantiable public final class Detail: Instantiable {
+	    @Forwarded let header: Header
+	    @Instantiated let profileBuilder: Instantiator<Profile>
+	    public init(header: Header, profileBuilder: Instantiator<Profile>) { self.header = header; self.profileBuilder = profileBuilder }
+	}
+	@Instantiable public final class Header: Instantiable {
+	    @Forwarded let profile: Profile
+	    @Received(onlyIfAvailable: true) let banner: Banner?
+	    public init(profile: Profile, banner: Banner?) { self.profile = profile; self.banner = banner }
+	}
+	@Instantiable public final class Banner: Instantiable {
+	    @Received(onlyIfAvailable: true) let profileBuilder: Instantiator<Profile>?
+	    public init(profileBuilder: Instantiator<Profile>?) { self.profileBuilder = profileBuilder }
+	}
+	"""
 
 	private static let fixtureOfSessionBuiltBeforeAndAfter = """
 	@Instantiable(isRoot: true) public final class Root: Instantiable {

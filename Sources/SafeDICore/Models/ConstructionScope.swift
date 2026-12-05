@@ -41,6 +41,11 @@ struct ConstructionScope: Sendable {
 		record.concreteTypeID
 	}
 
+	/// The ID of the instantiated type of the property at `index` of `propertiesToGenerate` (`ScopeRecord.instantiatedTypeIDs`).
+	func instantiatedTypeID(at index: Int) -> TypeID {
+		record.instantiatedTypeIDs[index]
+	}
+
 	/// The IDs this scope's record holds, and what each projects.
 	var interner: ConstructionInterner {
 		table.interner
@@ -82,6 +87,11 @@ struct ConstructionScope: Sendable {
 	/// See `ScopeRecord.labelsSomeInnerRouteLacksBySite`.
 	var labelsSomeInnerRouteLacksBySite: [SeamSignature.Hole.Site: Set<String>] {
 		record.labelsSomeInnerRouteLacksBySite
+	}
+
+	/// See `ScopeRecord.publicMockCallFillStructBindingIDs`.
+	var publicMockCallFillStructBindingIDs: [ScopeRecord.FillStructBindingIDs] {
+		record.publicMockCallFillStructBindingIDs
 	}
 
 	var fillReceivedProperties: [SeamSignature.Hole.Site: Set<Property>] {
@@ -169,6 +179,15 @@ struct ConstructionScope: Sendable {
 			case let .passUp(hole):
 				.passUp(hole)
 			}
+		}
+	}
+
+	/// The hole the argument at `index` of `holeArguments` is passed for, read without making the scope of each fill,
+	/// which `holeArguments` makes: a call's fills are read one at a time, once per edge.
+	func hole(ofArgumentAt index: Int) -> SeamSignature.Hole {
+		switch record.holeArguments[index] {
+		case let .fill(hole, _, _), let .passUp(hole):
+			hole
 		}
 	}
 

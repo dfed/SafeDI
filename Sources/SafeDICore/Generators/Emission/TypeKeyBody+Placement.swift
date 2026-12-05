@@ -62,6 +62,18 @@ extension TypeKeyLayout {
 		return sites
 	}
 
+	/// The position in `owner`'s body of the statement that reaches `site`: the site's own where the site is in that body,
+	/// and otherwise that of the function declaring the site's body, out along the functions placed already. Under
+	/// `declaresLoopMembersAsThePathKeyDoes` a function can be declared in another function's body, whose positions are not
+	/// the root's.
+	func position(inBodyOf owner: Int, reaching site: CallSite) -> Int {
+		var (current, index) = (site.owner, site.index)
+		while current != owner, placementOwner[current] >= 0 {
+			(current, index) = (placementOwner[current], placementIndex[current])
+		}
+		return index
+	}
+
 	/// The statements of a class's body, which every member's body shares: its first member's, or the root's.
 	func statements(ofClass owner: Int) -> [Statement] {
 		owner == 0 ? bodies[0].statements : bodies[membersByClass[owner][0]].statements
@@ -115,10 +127,14 @@ extension TypeKeyLayout {
 			// A call made in a function a place written as text declares is made, for placement, where that function's
 			// statement is.
 			// A loop rather than `flatMap`, whose closure in this mutating method copied the whole layout for every component.
+			// A call made in a `_received` function of the component, which makes a member of a loop of builders again
+			// (`CallingFunction.rebindings`), is made where that function's statement is too.
 			var externalSites = Set<CallSite>()
-			for site in allSites where !memberSet.contains(site.owner) {
-				for declaringSite in declaringSites(of: site) where !memberSet.contains(declaringSite.owner) {
-					externalSites.insert(declaringSite)
+			for member in members {
+				for site in callSitesByClass[member] where !memberSet.contains(site.owner) || isCallingFunctionClass(site.owner) {
+					for declaringSite in declaringSites(of: site) where !memberSet.contains(declaringSite.owner) {
+						externalSites.insert(declaringSite)
+					}
 				}
 			}
 			// Every function is declared in the root's body, never nested in another, but under
@@ -128,15 +144,16 @@ extension TypeKeyLayout {
 			guard let firstSite = externalSites.first else { return false }
 			// Where the path key writes each loop once, it declares each function in the body that calls it, a loop's
 			// functions in the body that builds the loop. A component the path key writes once per calling body, which the
-			// type key keys as one view, has no one body to be declared in, so the root keeps the path key's body.
-			let isNested = declaresLoopMembersAsThePathKeyDoes
-			guard !isNested || externalSites.allSatisfy({ $0.owner == firstSite.owner }) else { return false }
+			// type key keys as one view, has no one body to be declared in: it is declared once in the root's body, as every
+			// other function is, and takes as parameters what its calling bodies bind apart, such as a seam's loop payloads
+			// each path binds before its own loop.
+			let isNested = declaresLoopMembersAsThePathKeyDoes && externalSites.allSatisfy { $0.owner == firstSite.owner }
 			let owner = isNested ? firstSite.owner : 0
 			let isAttached = members.count == 1 && externalSites.count == 1 && allSites.count == 1 && firstSite.owner == owner
-			// The functions are declared before the first statement of the root's body that reaches them: one that calls a
+			// The functions are declared before the first statement of the owner's body that reaches them: one that calls a
 			// member, or one that reaches a function that calls one, which is placed already, since callers are placed first.
 			let index = externalSites.reduce(Int.max) { first, site in
-				min(first, site.owner == owner ? site.index : placementIndex[site.owner])
+				min(first, position(inBodyOf: owner, reaching: site))
 			}
 			for member in members {
 				placementOwner[member] = owner
@@ -158,8 +175,16 @@ extension TypeKeyLayout {
 			} else if isNested, members.count > 1 {
 				// The path key declares each function of a cycle in the body of the place that builds it, nested as deep as
 				// that place, and a call that closes the cycle names one of them: only the function a body outside the
-				// component calls is declared there. A component it would write otherwise keeps the path key's body.
-				guard let nesting = nestingAsThePathKeyDoes(members, memberSet: memberSet) else { return false }
+				// component calls is declared there. A component it does not nest so, which has several entries, a member
+				// built in several places, or a closing call that would not find its target, declares every member in the
+				// calling body, beside one another, where each closing call finds its target: no deeper than the entry, so it
+				// adds no depth.
+				guard let nesting = nestingAsThePathKeyDoes(members, memberSet: memberSet) else {
+					hoistedFunctions[CallSite(owner: owner, index: index), default: []].append(contentsOf: members)
+					// A member's function may be called before a value it captures is bound, as for a loop's members.
+					loopMembersDeclaredAsThePathKeyDoes.append(contentsOf: members)
+					continue
+				}
 				hoistedFunctions[CallSite(owner: owner, index: index), default: []].append(nesting.entry)
 				for (member, site) in nesting.nested {
 					placementOwner[member] = site.owner

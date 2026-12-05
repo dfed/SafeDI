@@ -195,17 +195,27 @@ extension SeamPlacesDrafts {
 			let list: Int
 			let declaration: Int
 		}
-		var placesByListed = [ListedDeclaration: [Int]]()
+		var placesByListed = [ListedDeclaration: UnionOfDistinct<Int>]()
+		// Each declaration's edges by the property they build, indexed once per declaration: a search of the edges for each
+		// listed declaration of each level is levels times lists times edges, cubic in a seam's holes.
+		var edgesByDeclaration = [DeclarationID: SeamPlacesEdgesByProperty]()
 		for (level, draft) in zip(assembly.levels, assembly.draftedLevels) where level.key.builtType != nil {
 			let declaration = world.declaration(of: draft.variant)
-			let targets = world.edges(from: declaration)
+			let edges: SeamPlacesEdgesByProperty
+			if let indexed = edgesByDeclaration[declaration] {
+				edges = indexed
+			} else {
+				edges = SeamPlacesEdgesByProperty(targets: world.edges(from: declaration), in: world)
+				edgesByDeclaration[declaration] = edges
+			}
 			let familyFlags = [(SeamPlacesFamilies.plain, false), (.sendable, true)].filter { families[Int(draft.variant)].contains($0.0) }.map(\.1)
+			// A public mock's root lists what it promotes as the non-optional value it builds (`mockRootBinding(ofChild:of:)`).
+			let bindsAtPublicMockRoot = access.publicMockRoot != nil && draft.variant == world.rootVariant(0)
 			for (index, listed) in assembly.declarationLists[level.declarationList].enumerated() where listed.buildability != nil {
-				guard let edge = targets.firstIndex(where: { !world.graph.nodes[Int($0)].key.isFill && world.graph.nodes[Int($0)].property == listed.field.property }) else { continue }
-				let edgeLevel = SeamPlacesLevelID(variant: draft.variant, edge: Int32(edge - targets.startIndex))
+				guard let edge = edges.firstEdge(building: listed.field.property, orItsUnwrappedForm: bindsAtPublicMockRoot) else { continue }
+				let edgeLevel = SeamPlacesLevelID(variant: draft.variant, edge: Int32(edge))
 				let found = (familyFlags.isEmpty ? [false] : familyFlags).flatMap { fold.cases(beneath: edgeLevel, isSendable: $0) }
-				let key = ListedDeclaration(list: level.declarationList, declaration: index)
-				placesByListed[key] = ((placesByListed[key] ?? []) + found).uniqued()
+				placesByListed[ListedDeclaration(list: level.declarationList, declaration: index), default: UnionOfDistinct()].add(found)
 			}
 		}
 		let lists = assembly.declarationLists.enumerated().map { listIndex, list in
@@ -213,7 +223,7 @@ extension SeamPlacesDrafts {
 				guard let buildability = declaration.buildability else { return declaration }
 				return declaration.withBuildability(SeamSignature.Places.Buildability(
 					labelsHeldAboveSeam: buildability.labelsHeldAboveSeam,
-					placesInTree: placesByListed[ListedDeclaration(list: listIndex, declaration: index)] ?? [],
+					placesInTree: placesByListed[ListedDeclaration(list: listIndex, declaration: index)]?.elements ?? [],
 				))
 			}
 		}
@@ -228,6 +238,34 @@ extension SeamPlacesDrafts {
 			entryLevelByCall: assembly.entryLevelByCall,
 			variantCycleParameters: assembly.variantCycleParameters,
 		)
+	}
+}
+
+/// A declaration's edges that build a property, the first of each by the property and by its unwrapped form, as offsets into
+/// the declaration's edges. A fill builds no property of its own and is left out.
+struct SeamPlacesEdgesByProperty {
+	private var edgeByProperty = [Property: Int]()
+	private var edgeByUnwrappedProperty = [Property: Int]()
+
+	init(targets: ArraySlice<Int32>, in world: TypeFactsGraph) {
+		for (offset, target) in targets.enumerated() {
+			let node = world.graph.nodes[Int(target)]
+			guard !node.key.isFill, let property = node.property else { continue }
+			if edgeByProperty[property] == nil {
+				edgeByProperty[property] = offset
+			}
+			if edgeByUnwrappedProperty[property.asUnwrappedProperty] == nil {
+				edgeByUnwrappedProperty[property.asUnwrappedProperty] = offset
+			}
+		}
+	}
+
+	/// The first edge that builds `property`, or, with `orItsUnwrappedForm`, the first whose property unwrapped is `property`.
+	func firstEdge(building property: Property, orItsUnwrappedForm: Bool) -> Int? {
+		guard orItsUnwrappedForm, let unwrapped = edgeByUnwrappedProperty[property] else {
+			return edgeByProperty[property]
+		}
+		return min(edgeByProperty[property] ?? unwrapped, unwrapped)
 	}
 }
 
@@ -247,41 +285,5 @@ enum SeamPlacesRouteStep: Hashable {
 		} else {
 			generator.property.map { .property($0) }
 		}
-	}
-}
-
-extension SeamSignature.Places {
-	/// Whether a level whose declarations hold a parameter of a builder function a lazy cycle closes on is reached along more
-	/// than one route: it has two parents or more, or a level above it has. The parameters a type's builder function takes
-	/// follow from where the cycles beneath it close, which can differ between those routes, while the graph holds one level,
-	/// and so one list of parameters, for all of them. Its readers fall back from it to the per-place walks only where the
-	/// one cycle fold finds a variant whose function takes different parameters at different places
-	/// (`SeamPlacesCycleParameters.takesDifferentParametersAtSomePlace`). One read of each level
-	/// `levelsReachedAlongSeveralRoutes` finds reached.
-	var holdsCycleParameterReachedAlongSeveralRoutes: Bool {
-		let isReachedAlongSeveralRoutes = levelsReachedAlongSeveralRoutes
-		return levels.indices.contains { index in
-			isReachedAlongSeveralRoutes[index] && declarationLists[levels[index].declarationList].contains(where: \.isCycleParameter)
-		}
-	}
-
-	/// Per level, whether it is reached along more than one route: it has two parents or more, or a level above it has. One
-	/// pass down from each level with several parents.
-	var levelsReachedAlongSeveralRoutes: [Bool] {
-		var children = [[Int]](repeating: [], count: levels.count)
-		for (index, level) in levels.enumerated() {
-			for parent in level.parents {
-				children[parent].append(index)
-			}
-		}
-		var isReachedAlongSeveralRoutes = levels.map { $0.parents.count > 1 }
-		var levelsToVisit = levels.indices.filter { isReachedAlongSeveralRoutes[$0] }
-		while let level = levelsToVisit.popLast() {
-			for child in children[level] where !isReachedAlongSeveralRoutes[child] {
-				isReachedAlongSeveralRoutes[child] = true
-				levelsToVisit.append(child)
-			}
-		}
-		return isReachedAlongSeveralRoutes
 	}
 }

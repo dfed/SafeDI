@@ -39,21 +39,28 @@
 /// ask. Until then, the memo is filled in the driver's serial loop over the roots, as each root is promoted, which is
 /// where its world's root is made; the answers do not depend on the order.
 ///
-/// The summary keeps each capture the world's check could find, never fewer, which a test observing the mock root tree
-/// checks compares with the world's on every root (`MockRootTreeChecksObservation`):
-/// - the labels the declaration's subtree reads from above it, each with whether some receive of it is a wrapper that is
-///   not `Sendable`. A declaration that declares a label hides it from above, as a world's binding does, whichever
-///   edge the read comes through; a loop's rebinding, which hides more, is not read, so more reads reach above.
+/// The summary keeps each capture the generator tree's check finds, never fewer, which a test observing the mock root
+/// tree checks compares with the tree's on every root (`MockRootTreeChecksObservation`), and judges each read as the
+/// world's check does, so that it clears a root's question wherever the world answers no, and no world is built for it:
+/// - the labels the declaration's subtree reads from above it, each with every receive of it (its property, and whether
+///   it reads it only if available). A declaration that declares a label hides it from above, as a world's binding
+///   does, whichever edge the read comes through; a loop's rebinding, which hides more, is not read, so more reads reach
+///   above.
 /// - of those, the labels a `@Sendable` function opened beneath the declaration reads from outside it, which the
-///   nearest declaration of the label above the function answers. Where that declaration's scope declares a wrapper
-///   that is not `Sendable` under the label, or a receive of it is one, the read may capture it. Whether the wrapper
-///   provides the receive's form, and whether the read is passed `nil` (`DeclarationsAnsweringReads.isPassedNil`), are
-///   not judged: either only takes a capture away.
+///   nearest declaration of the label above the function answers. A receive captures a wrapper where that declaration's
+///   scope makes no `Sendable` declaration of the label that provides its form and one that is not `Sendable` does, or
+///   where none provides it and the receive is such a wrapper, which `mock()` is handed
+///   (`DeclarationsAnsweringReads.readsNonSendableWrapper(receiving:among:)`). A receive only if available of the label
+///   the declaration builds along the edge the read comes through is passed `nil` and captures nothing
+///   (`DeclarationsAnsweringReads.isPassedNil`). A receive only if available that a required receive pins
+///   (`MockReceivesPassedNil`) is not judged, as the world does not judge it: it only takes a capture away.
 /// - every read a declaration answers so, carried to the root as well: a world answers none for a read only if available
 ///   on the mock channel, and for a read of a label its scope binds only after the edge the read comes through, and
 ///   the world's check judges a read nothing answers by what the mock root binds.
-/// - whether the subtree holds what the fold does not read: a fill, a hole, a call of a seam or of another module's
-///   public mock, or a call place. The world answers such a root.
+/// - whether the subtree holds what the fold does not read: a hole, a call of a seam, or a call place; and whether it holds anything `Sendable` (a declaration held in or receiving a
+///   `Sendable` wrapper, a call with a `@Sendable` builder, a seam's parameter deferred `@Sendable`). The world answers
+///   the capture question of a root whose subtree holds both; where it holds nothing `Sendable`, no function of the world
+///   is `@Sendable`, and the question is cleared.
 /// - whether the subtree holds a declaration on a cycle, or one that may be a twin (a property cycle validation sees as
 ///   another, one erased to its concrete existential, or an unavailable dependency, whose record each declaring scope
 ///   makes): the world answers whether such a root may hold an unpassable cycle label.
@@ -76,98 +83,132 @@ struct TypeFactsWorldAnswersFold {
 	mutating func clearance(ofMockRootRootedAt root: ConstructionScope, handed mockRoot: DeclarationsAnsweringReads.MockRoot) -> Clearance {
 		let rootDeclaration = TypeFactsDeclaration(scope: root, property: nil, propertyID: nil, erasedToConcreteExistential: false, isFill: false)
 		let own = Own(of: rootDeclaration)
-		var targets = [(opensSendableFunction: Bool, summary: Summary)]()
+		var targets = [(opensSendableFunction: Bool, isFill: Bool, builtLabel: String?, summary: Summary)]()
 		for edge in rootDeclaration.edges {
-			targets.append((opensSendableFunction: Self.opensSendableFunction(edge.target), summary: summary(of: edge.target)))
+			targets.append((opensSendableFunction: Self.opensSendableFunction(edge), isFill: edge.filledHole != nil, builtLabel: edge.target.property?.label, summary: summary(of: edge.target)))
 		}
 		let summary = Self.summary(of: own, beside: targets)
 		// What the root's level leaves unanswered is read where nothing in the world binds it, and what a declaration beneath
 		// answers may be answered by none: both are judged by what the mock root binds.
 		let wrapperParametersByLabel = Dictionary(grouping: mockRoot.wrapperParameters, by: \.property.label)
-		let readsJudgedAtRoot = summary.readsInsideSendableFunction.merging(summary.readsAnsweredAtRootToo) { $0 || $1 }
-		let mayCapture = summary.mayCapture || readsJudgedAtRoot.contains { label, receivesNonSendableWrapper in
-			if let declaresNonSendableWrapper = own.declarationsByLabel[label] {
-				return declaresNonSendableWrapper || receivesNonSendableWrapper
+		let readsJudgedAtRoot = summary.readsInsideSendableFunction.merging(summary.readsAnsweredAtRootToo) { $0.union($1) }
+		let mayCapture = summary.mayCapture || readsJudgedAtRoot.contains { label, receives in
+			if let declarations = own.declarationsByLabel[label] {
+				return receives.contains { Self.capturesWrapper(receiving: $0.property, among: declarations) }
 			} else {
 				let wrapperParameters = wrapperParametersByLabel[label] ?? []
 				// A label nothing binds is passed `nil`.
 				return (!wrapperParameters.isEmpty || mockRoot.boundLabels.contains(label))
-					&& (wrapperParameters.contains { DeclarationsAnsweringReads.isNonSendableWrapper($0.property) } || receivesNonSendableWrapper)
+					&& receives.contains { Self.capturesWrapper(receiving: $0.property, among: wrapperParameters) }
 			}
 		}
 		return Clearance(
-			clearsSendableCapture: !summary.holdsWhatTheFoldDoesNotRead && !mayCapture,
-			clearsCycleLabel: !summary.holdsWhatTheFoldDoesNotRead && !summary.mayHoldCycleOrTwin,
+			// What the fold does not read is cleared only where nothing of the world is `Sendable`: no function of it is then
+			// `@Sendable`, and none captures.
+			clearsSendableCapture: !(summary.holdsWhatTheFoldDoesNotRead && summary.holdsSendableWrapper) && !mayCapture,
+			// A label no one parameter can pass needs a cycle around its declaration, which the fold sees through every edge,
+			// a fill's included, so what it does not read leaves this question to it.
+			clearsCycleLabel: !summary.mayHoldCycleOrTwin,
 		)
 	}
 
 	/// What a declaration's subtree shows of the two questions, from above it.
 	private struct Summary: Equatable {
 		var holdsWhatTheFoldDoesNotRead: Bool
+		/// Whether the subtree holds a declaration held in or receiving a `Sendable` wrapper, a call of another module's
+		/// public mock with a `@Sendable` builder, or a call of a seam that defers a parameter `@Sendable`: where it holds
+		/// none, no function of it is `@Sendable`.
+		var holdsSendableWrapper: Bool
 		var mayCapture: Bool
 		var mayHoldCycleOrTwin: Bool
-		/// Each label the subtree reads from above the declaration, and whether some receive of it is a wrapper that is not
-		/// `Sendable`.
-		var readsFromAbove: [String: Bool]
+		/// Each label the subtree reads from above the declaration, with each receive of it.
+		var readsFromAbove: [String: Set<Receive>]
 		/// Of `readsFromAbove`, each a `@Sendable` function opened beneath the declaration reads from outside it.
-		var readsInsideSendableFunction: [String: Bool]
+		var readsInsideSendableFunction: [String: Set<Receive>]
 		/// Each read inside a `@Sendable` function that a declaration of the subtree answers, which the world may answer by
 		/// none instead, so the root judges it too.
-		var readsAnsweredAtRootToo: [String: Bool]
+		var readsAnsweredAtRootToo: [String: Set<Receive>]
+	}
+
+	/// A receive of a label from above: the property it reads, and whether it reads it only if available, which a
+	/// declaration still being built around it passes `nil` (`DeclarationsAnsweringReads.isPassedNil`).
+	private struct Receive: Hashable {
+		let property: Property
+		let isOnlyIfAvailable: Bool
+	}
+
+	/// Whether a receive of `receive` inside a `@Sendable` function reads a wrapper that is not `Sendable` among the
+	/// `declarations` of its label the nearest scope declaring it makes, as the world's check resolves it
+	/// (`DeclarationsAnsweringReads.readsNonSendableWrapper(receiving:among:)`): none where a `Sendable` declaration
+	/// provides its form, a capture where another does, and otherwise the receive itself, which `mock()` is handed.
+	private static func capturesWrapper(receiving receive: Property, among declarations: [DeclarationsAnsweringReads.Declaration]) -> Bool {
+		let unwrappedReceive = receive.asUnwrappedProperty
+		let providers = declarations.filter { $0.provides(unwrappedReceive) }
+		guard !providers.isEmpty else { return DeclarationsAnsweringReads.isNonSendableWrapper(receive) }
+		return providers.allSatisfy { DeclarationsAnsweringReads.isNonSendableWrapper($0.property) }
 	}
 
 	/// What a declaration shows of itself.
 	private struct Own {
 		init(of declaration: TypeFactsDeclaration) {
 			let scope = declaration.scope
-			var readsFromAbove = [String: Bool]()
-			func read(_ property: Property) {
-				readsFromAbove[property.label, default: false] = readsFromAbove[property.label, default: false] || DeclarationsAnsweringReads.isNonSendableWrapper(property)
+			var readsFromAbove = [String: Set<Receive>]()
+			func read(_ property: Property, onlyIfAvailable: Bool) {
+				readsFromAbove[property.label, default: []].insert(Receive(property: property, isOnlyIfAvailable: onlyIfAvailable))
 			}
-			var declarationsByLabel = [String: Bool]()
-			func declare(_ property: Property) {
-				declarationsByLabel[property.label, default: false] = declarationsByLabel[property.label, default: false] || DeclarationsAnsweringReads.isNonSendableWrapper(property)
+			var declarationsByLabel = [String: [DeclarationsAnsweringReads.Declaration]]()
+			func declare(_ property: Property, instanceProperty: Property?) {
+				declarationsByLabel[property.label, default: []].append(DeclarationsAnsweringReads.Declaration(property: property, instanceProperty: instanceProperty))
 			}
 			switch declaration.key.leaf {
 			case .alias:
 				// An alias reads its fulfilling label from above its scope's binding of its own.
 				if let fulfillingProperty = declaration.aliasFulfillingProperty {
-					read(fulfillingProperty)
+					read(fulfillingProperty, onlyIfAvailable: declaration.isOnlyIfAvailableAlias)
 				}
 				holdsWhatTheFoldDoesNotRead = false
+				holdsSendableWrapper = declaration.property?.propertyType.isSendable == true
 				mayHoldTwin = false
 			case .hole:
 				holdsWhatTheFoldDoesNotRead = true
+				holdsSendableWrapper = declaration.property?.propertyType.isSendable == true
 				mayHoldTwin = false
 			case .none:
 				let dependencies = scope.instantiable.dependencies
 				let createdLabels = Set(dependencies.filter { $0.source == .forwarded || $0.source.isInstantiated }.map(\.property.label))
 				for dependency in dependencies {
 					switch dependency.source {
-					case .received:
-						read(dependency.property)
-					case let .aliased(fulfillingProperty, _, _):
+					case let .received(onlyIfAvailable):
+						read(dependency.property, onlyIfAvailable: onlyIfAvailable)
+					case let .aliased(fulfillingProperty, _, onlyIfAvailable):
 						if !createdLabels.contains(fulfillingProperty.label) {
-							read(fulfillingProperty)
+							read(fulfillingProperty, onlyIfAvailable: onlyIfAvailable)
 						}
 					case .forwarded:
-						declare(dependency.property)
+						declare(dependency.property, instanceProperty: dependency.lazilyInstantiatedInstanceProperty)
 					case .instantiated:
 						break
 					}
 				}
 				for dependency in scope.instantiatedDependenciesNotGenerated {
-					declare(dependency.property)
+					declare(dependency.property, instanceProperty: dependency.lazilyInstantiatedInstanceProperty)
 				}
-				for edge in declaration.edges {
+				// A fill is built where the call is made, beside the call's own declarations, so it declares nothing for them.
+				for edge in declaration.edges where edge.filledHole == nil {
 					if let property = edge.target.property {
-						declare(property)
+						declare(property, instanceProperty: edge.target.key.leaf == .alias ? property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding : property.asLazilyInstantiatedInstanceProperty)
 					}
 				}
-				holdsWhatTheFoldDoesNotRead = declaration.key.isFill || scope.seamCall != nil || scope.publicMockCall != nil || scope.isCallPlace || !scope.holeArguments.isEmpty
+				// A call of another module's public mock passes its places as the fills it reads along its edges.
+				holdsWhatTheFoldDoesNotRead = scope.seamCall != nil || scope.isCallPlace || (scope.publicMockCall == nil && !scope.holeArguments.isEmpty)
+				holdsSendableWrapper = declaration.property?.propertyType.isSendable == true
+					|| dependencies.contains(where: \.property.propertyType.isSendable)
+					|| scope.publicMockCall?.builders.contains(where: \.enumKey.isSendable) == true
+					|| scope.seamCall?.parameters.contains(where: { $0.deferral == .deferred(isSendable: true) }) == true
 				// Twins are two declarations of one cycle identity: a property cycle validation sees as another, a property
 				// built both erased and not, or an unavailable dependency, which each scope that declares it builds from a
-				// record of its own.
+				// record of its own. A fill twinned with a child of its property and type needs no bit: the world counts it only
+				// through the cycle the two make on one path (`TypeFactsGraph.mayHoldUnpassableCycleLabel`).
 				mayHoldTwin = declaration.key.erasedToConcreteExistential
 					|| scope.isUnavailableDependency
 					|| declaration.propertyID.map { scope.interner.asValidatedForDependencyCycles($0) != $0 } ?? false
@@ -177,51 +218,63 @@ struct TypeFactsWorldAnswersFold {
 		}
 
 		let holdsWhatTheFoldDoesNotRead: Bool
+		let holdsSendableWrapper: Bool
 		let mayHoldTwin: Bool
-		/// Each label the declaration's own type reads from above, and whether some receive of it is a wrapper that is not
-		/// `Sendable`.
-		let readsFromAbove: [String: Bool]
-		/// Each label the declaration's scope declares for its subtree, and whether one of its declarations is a wrapper
-		/// that is not `Sendable`.
-		let declarationsByLabel: [String: Bool]
+		/// Each label the declaration's own type reads from above, with each receive of it.
+		let readsFromAbove: [String: Set<Receive>]
+		/// Each label the declaration's scope declares for its subtree, with its declarations of it, each with the instance
+		/// it offers.
+		let declarationsByLabel: [String: [DeclarationsAnsweringReads.Declaration]]
 	}
 
 	/// The summary of a declaration that shows `own`, given each of its edges' targets' summaries.
-	private static func summary(of own: Own, beside targets: [(opensSendableFunction: Bool, summary: Summary)]) -> Summary {
+	private static func summary(of own: Own, beside targets: [(opensSendableFunction: Bool, isFill: Bool, builtLabel: String?, summary: Summary)]) -> Summary {
 		var summary = Summary(
 			holdsWhatTheFoldDoesNotRead: own.holdsWhatTheFoldDoesNotRead,
+			holdsSendableWrapper: own.holdsSendableWrapper,
 			mayCapture: false,
 			mayHoldCycleOrTwin: own.mayHoldTwin,
 			readsFromAbove: own.readsFromAbove,
 			readsInsideSendableFunction: [:],
 			readsAnsweredAtRootToo: [:],
 		)
-		for (opensSendableFunction, target) in targets {
+		for (opensSendableFunction, isFill, builtLabel, target) in targets {
 			summary.holdsWhatTheFoldDoesNotRead = summary.holdsWhatTheFoldDoesNotRead || target.holdsWhatTheFoldDoesNotRead
+			summary.holdsSendableWrapper = summary.holdsSendableWrapper || target.holdsSendableWrapper
 			summary.mayCapture = summary.mayCapture || target.mayCapture
 			summary.mayHoldCycleOrTwin = summary.mayHoldCycleOrTwin || target.mayHoldCycleOrTwin
-			summary.readsAnsweredAtRootToo.merge(target.readsAnsweredAtRootToo) { $0 || $1 }
-			for (label, receivesNonSendableWrapper) in target.readsFromAbove where own.declarationsByLabel[label] == nil {
-				summary.readsFromAbove[label, default: false] = summary.readsFromAbove[label, default: false] || receivesNonSendableWrapper
+			summary.readsAnsweredAtRootToo.merge(target.readsAnsweredAtRootToo) { $0.union($1) }
+			// A fill's tree is built where the call is made, from what the caller's scope binds, beside the call's own
+			// declarations, which answer none of its reads: they pass above the call.
+			for (label, receives) in target.readsFromAbove where isFill || own.declarationsByLabel[label] == nil {
+				summary.readsFromAbove[label, default: []].formUnion(receives)
 			}
 			// An edge that opens a `@Sendable` function builds its target inside it, so every read of the target's subtree
 			// from above is made from inside the function.
-			let readsInsideSendableFunction = opensSendableFunction ? target.readsFromAbove.merging(target.readsInsideSendableFunction) { $0 || $1 } : target.readsInsideSendableFunction
-			for (label, receivesNonSendableWrapper) in readsInsideSendableFunction {
-				if let declaresNonSendableWrapper = own.declarationsByLabel[label] {
-					summary.mayCapture = summary.mayCapture || declaresNonSendableWrapper || receivesNonSendableWrapper
-					summary.readsAnsweredAtRootToo[label, default: false] = summary.readsAnsweredAtRootToo[label, default: false] || receivesNonSendableWrapper
+			let readsInsideSendableFunction = opensSendableFunction ? target.readsFromAbove.merging(target.readsInsideSendableFunction) { $0.union($1) } : target.readsInsideSendableFunction
+			for (label, receives) in readsInsideSendableFunction {
+				if !isFill, let declarations = own.declarationsByLabel[label] {
+					// A receive only if available of the label this declaration builds along the edge, which its target's
+					// subtree is built inside, is passed `nil` and captures nothing (`DeclarationsAnsweringReads.isPassedNil`).
+					let judged = label == builtLabel ? receives.filter { !$0.isOnlyIfAvailable } : receives
+					summary.mayCapture = summary.mayCapture || judged.contains { Self.capturesWrapper(receiving: $0.property, among: declarations) }
+					if !judged.isEmpty {
+						summary.readsAnsweredAtRootToo[label, default: []].formUnion(judged)
+					}
 				} else {
-					summary.readsInsideSendableFunction[label, default: false] = summary.readsInsideSendableFunction[label, default: false] || receivesNonSendableWrapper
+					summary.readsInsideSendableFunction[label, default: []].formUnion(receives)
 				}
 			}
 		}
 		return summary
 	}
 
-	/// Whether the edge to `target` opens a `@Sendable` function, in which it builds `target`.
-	private static func opensSendableFunction(_ target: TypeFactsDeclaration) -> Bool {
-		switch TypeFactsGraph.opens(target) {
+	/// Whether `edge` opens a `@Sendable` function, in which it builds its target: what the target's wrapper opens, or, for
+	/// a fill whose place the called mock builds in a `@Sendable` function, that function, as a world's edge opens
+	/// (`TypeFactsGraph.edgeColumns`).
+	private static func opensSendableFunction(_ edge: TypeFactsDeclaration.Edge) -> Bool {
+		guard edge.filledHole?.isSendable != true else { return true }
+		return switch TypeFactsGraph.opens(edge.target) {
 		case .sendableInstantiatorBuilder, .sendableLazyWrapper, .otherSendableFunction:
 			true
 		case .none, .instantiatorBuilder:
@@ -278,7 +331,7 @@ struct TypeFactsWorldAnswersFold {
 				finish(members)
 			}
 		}
-		return summariesByKey[start.key] ?? Summary(holdsWhatTheFoldDoesNotRead: true, mayCapture: true, mayHoldCycleOrTwin: true, readsFromAbove: [:], readsInsideSendableFunction: [:], readsAnsweredAtRootToo: [:])
+		return summariesByKey[start.key] ?? Summary(holdsWhatTheFoldDoesNotRead: true, holdsSendableWrapper: true, mayCapture: true, mayHoldCycleOrTwin: true, readsFromAbove: [:], readsInsideSendableFunction: [:], readsAnsweredAtRootToo: [:])
 	}
 
 	/// Folds the summaries of a finished component's `members`, every declaration they reach outside it folded already.
@@ -314,8 +367,8 @@ struct TypeFactsWorldAnswersFold {
 			folds += 1
 			var summary = Self.summary(of: owns[index], beside: edgesByMember[index].map { edge in
 				// A target outside the component was folded before it.
-				let target = summaryIndexByKey[edge.target.key].map { summaries[$0] } ?? summariesByKey[edge.target.key] ?? Summary(holdsWhatTheFoldDoesNotRead: true, mayCapture: true, mayHoldCycleOrTwin: true, readsFromAbove: [:], readsInsideSendableFunction: [:], readsAnsweredAtRootToo: [:])
-				return (opensSendableFunction: Self.opensSendableFunction(edge.target), summary: target)
+				let target = summaryIndexByKey[edge.target.key].map { summaries[$0] } ?? summariesByKey[edge.target.key] ?? Summary(holdsWhatTheFoldDoesNotRead: true, holdsSendableWrapper: true, mayCapture: true, mayHoldCycleOrTwin: true, readsFromAbove: [:], readsInsideSendableFunction: [:], readsAnsweredAtRootToo: [:])
+				return (opensSendableFunction: Self.opensSendableFunction(edge), isFill: edge.filledHole != nil, builtLabel: edge.target.property?.label, summary: target)
 			})
 			summary.mayHoldCycleOrTwin = summary.mayHoldCycleOrTwin || isOnCycle
 			guard summary != summaries[index] else { continue }

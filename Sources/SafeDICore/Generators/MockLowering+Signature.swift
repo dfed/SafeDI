@@ -26,11 +26,12 @@ extension MockLowering {
 	struct RootSignature {
 		/// A parameter of `mock()`: the property it binds under its name, and its default, if it has one.
 		struct Parameter {
-			init(property: Property, defaultExpression: String?, typeSource: String? = nil, name: String? = nil) {
+			init(property: Property, defaultExpression: String?, typeSource: String? = nil, name: String? = nil, isSendableAutoclosure: Bool = false) {
 				self.property = property
 				self.defaultExpression = defaultExpression
 				self.typeSource = typeSource
 				self.name = name ?? property.label
+				self.isSendableAutoclosure = isSendableAutoclosure
 			}
 
 			let property: Property
@@ -39,6 +40,15 @@ extension MockLowering {
 			let typeSource: String?
 			/// The parameter's name: its property's label, unless `mock()` names it apart from another name in its scope.
 			let name: String
+			/// Whether `mock()` takes the parameter as a `@Sendable` autoclosure, which the types that instantiate its value
+			/// call (`ScopeGenerator.SendableAutoclosureParameter`).
+			let isSendableAutoclosure: Bool
+
+			/// What the parameter declares in `mock()`'s body: its property under its name, or, for a `@Sendable`
+			/// autoclosure, the function it is there, which no read of the value reads.
+			var declaration: Property {
+				Property(label: name, typeDescription: isSendableAutoclosure ? MockLowering.closureTaken(forAutoclosureReturning: property.typeDescription, isSendable: true) : property.typeDescription)
+			}
 		}
 
 		/// The mocked type's `@Forwarded` properties, in property order.
@@ -76,6 +86,10 @@ extension MockLowering {
 		// The labels the builder functions of the root's tree declare, which a root alias named apart
 		// is named apart from too (`renamingAliases`' reserved names).
 		let namesDeclaredInBuilderFunctions: Set<String>
+		/// The labels of what only calls of other modules' public mocks receive that the mock takes no override or parameter
+		/// of, since a call reads it inside a `@Sendable` function, so every call passes `nil`
+		/// (`ScopeGenerator.MockRootParameters.receivedOnlyByPublicMockCallsLeftOut`).
+		var labelsPassedNilByPublicMockCalls = Set<String>()
 
 		// The builders the calls of other modules' public mocks pass up, in label order, each one
 		// parameter of `mock()` among the flat received parameters.
@@ -92,6 +106,10 @@ extension MockLowering {
 		/// (`MockRootParameters.unavailableDependencyOverrideProperties`), which the type that declares the property binds it
 		/// from.
 		var unavailableDependencyOverrideNames = [Property: String]()
+
+		/// The values whose wrapper a public mock's `mock()` takes in their place, which every read of them by value or by a
+		/// rename in its tree reads as the wrapper's instance (`ScopeGenerator.MockRootParameters.publicMockWrapperParameterByInstance`).
+		var instancesReadThroughWrapperParameters = Set<Property>()
 
 		/// A builder `mock()` takes for every builder of one hole type and family its tree's calls pass up
 		/// (`MockRootParameters.SeamMockBuilder`).
@@ -163,6 +181,15 @@ extension MockLowering {
 		// The properties of the places the builders build, which `mock()` takes no parameter of.
 		var placeProperties: [Property] {
 			passedUpBuilders.flatMap { $0.places.map(\.property) }
+		}
+
+		/// Whether `mock()` binds apart from its label a builder it takes for the places its calls fill, or for places of its
+		/// own, which the walk writes before the root's nodes and a root left unbuilt does not. A builder only calls pass up
+		/// is bound apart by both (`UnbuiltMockRoot`'s lowering binds it before its records' statements).
+		var bindsBuilderOfPlacesApart: Bool {
+			!seamMockBuilders.allSatisfy { builder in
+				builder.internalName == builder.label || builder.places.isEmpty && builder.fillPlaces.isEmpty && builder.filledCallBuilders.isEmpty
+			}
 		}
 
 		/// The name each property a call's leaf receives a passed-up builder as reads it under.
@@ -245,12 +272,36 @@ extension MockLowering {
 			return bindings
 		}
 
+		/// The binding of each dependency `mock()` takes as a `@Sendable` autoclosure, by its property, as the type that
+		/// instantiates it binds it at the top of its function from the local `mock()` reads the parameter into
+		/// (`sendableAutoclosureLocalBindingLines(indent:)`), which node records read as a rename of that local.
+		var uncoveredAutoclosureBindings: [Property: MockPlaceBuilderBinding] {
+			var bindings = [Property: MockPlaceBuilderBinding]()
+			for parameter in uncoveredRootParameters where parameter.isSendableAutoclosure {
+				let localName = MockLowering.sendableAutoclosureLocalName(of: parameter.label)
+				bindings[parameter.property] = MockPlaceBuilderBinding(
+					dependency: parameter.property,
+					property: Property(label: parameter.label, typeDescription: parameter.property.typeDescription),
+					builder: Property(label: localName, typeDescription: MockLowering.closureTaken(forAutoclosureReturning: parameter.property.typeDescription, isSendable: true)),
+					text: ScopeGenerator.SendableAutoclosureParameter(name: parameter.label, localName: localName).binding,
+				)
+			}
+			return bindings
+		}
+
+		/// Each `@Sendable` autoclosure parameter read into its local, as `sendableAutoclosureLocalBindingLines(indent:)`
+		/// writes it, with the local it declares.
+		var autoclosureLocals: [(line: String, declaration: Property)] {
+			uncoveredRootParameters.filter(\.isSendableAutoclosure).map { parameter in
+				let localName = MockLowering.sendableAutoclosureLocalName(of: parameter.label)
+				return (line: "let \(localName) = \(parameter.label)", declaration: Property(label: localName, typeDescription: MockLowering.closureTaken(forAutoclosureReturning: parameter.property.typeDescription, isSendable: true)))
+			}
+		}
+
 		/// The lines that read each `@Sendable` autoclosure parameter into a local before any builder function, which the
 		/// types that instantiate its value call (`ScopeGenerator.SendableAutoclosureParameter`).
 		func sendableAutoclosureLocalBindingLines(indent: String) -> [String] {
-			uncoveredRootParameters.filter(\.isSendableAutoclosure).map { parameter in
-				"\(indent)let \(MockLowering.sendableAutoclosureLocalName(of: parameter.label)) = \(parameter.label)"
-			}
+			autoclosureLocals.map { "\(indent)\($0.line)" }
 		}
 
 		func parameterLines(indent: String, builders: [(label: String, declaration: String)] = []) -> [String] {
@@ -473,7 +524,7 @@ extension ScopeGenerator {
 			rootDefaultParameters: rootDefaultParameters,
 			flatReceivedParameters: flatReceivedParameters,
 			uncoveredParameters: flatUncoveredParameters.map {
-				MockLowering.RootSignature.Parameter(property: $0.property, defaultExpression: nil, typeSource: $0.isSendableAutoclosure ? "@autoclosure @escaping @Sendable () -> \($0.typeSource)" : $0.typeSource, name: $0.label)
+				MockLowering.RootSignature.Parameter(property: $0.property, defaultExpression: nil, typeSource: $0.isSendableAutoclosure ? "@autoclosure @escaping @Sendable () -> \($0.typeSource)" : $0.typeSource, name: $0.label, isSendableAutoclosure: $0.isSendableAutoclosure)
 			},
 			uncoveredRootParameters: flatUncoveredParameters,
 			sharedValueDocumentation: flatUncoveredParameters.flatMap(\.sharedValueDocumentation),
@@ -488,6 +539,8 @@ extension ScopeGenerator {
 		signature.passedUpBuilders = passedUpBuilders
 		signature.seamMockBuilders = parameters.seamMockBuilders
 		signature.filledCallBuildersByFamilyOfSharedCall = parameters.filledCallBuildersByFamilyOfSharedCall
+		signature.instancesReadThroughWrapperParameters = Set(parameters.publicMockWrapperParameterByInstance.keys)
+		signature.labelsPassedNilByPublicMockCalls = Set(parameters.receivedOnlyByPublicMockCallsLeftOut.map(\.label))
 		for override in onlyIfAvailableOverrides where parameters.unavailableDependencyOverrideProperties.contains(override.receivedProperty) {
 			signature.unavailableDependencyOverrideNames[override.receivedProperty] = override.name
 		}
@@ -768,6 +821,7 @@ struct MockRootParameterInputs {
 	let passedByPublicMockCalls: Set<Property>
 	/// The labels of `passedByPublicMockCalls` a receiver reads inside a `@Sendable` function, for an internal mock.
 	let passedByPublicMockCallLabelsReadInsideSendableFunctions: Set<String>
-	/// The builders a public mock's tree takes, or `nil`.
-	let mockBuilders: DependencyTreeGenerator.ShapedBuilders?
+	/// The builders a public mock's tree takes, or `nil`: a world's inputs hold none, which a public mock's plan read from its
+	/// world sets to the builders its facts shape (`DependencyTreeGenerator.publicMockOfWorld`).
+	var mockBuilders: DependencyTreeGenerator.ShapedBuilders?
 }

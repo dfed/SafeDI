@@ -2526,36 +2526,38 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_buildsWorldsWholeAsTheirRootsKeepTrees_whenTwinsAreBeneathWhatWouldBeTheirFrontier() async throws {
+	mutating func generate_buildsWorldsWholeAndNamesTheirRoots_whenTwinsAreBeneathWhatWouldBeTheirFrontier() async throws {
 		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: Self.screensWhoseSectionHoldsClockTwins, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 		// `section`'s `x` and `holder`'s lazy `x` are twins, which the table shares nothing of nor of what reaches them
-		// (`MockWorldsTable`), so each world's top graph holds both, as its world built whole does, which cannot name its
-		// root (`MockTreeNamesFromWorld.Refusal.twin`): each root keeps its tree and its world takes no row.
+		// (`MockWorldsTable`), so each world's top graph holds both, as its world built whole does. No name beneath the
+		// twins reads which path reached a declaration (`MockTreeNamesFromWorld.Refusal.twin`), so each world names its
+		// root, clean, and takes no row.
 		#expect(report.printed == """
 		rows:
 		worlds:
-		AlphaScreen: built whole (rootKeepsTree), own 5, shared 0, built whole 5
-		BetaScreen: built whole (rootKeepsTree), own 5, shared 0, built whole 5
+		AlphaScreen: clean, own 5, shared 0, built whole 5
+		BetaScreen: clean, own 5, shared 0, built whole 5
 		differences:
 		""")
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_buildsWorldsWholeAsTheirRootsKeepTrees_whenTwinsSitOnEitherSideOfWhatWouldBeTheFrontier() async throws {
+	mutating func generate_buildsWorldsWholeAndNamesTheirRoots_whenTwinsSitOnEitherSideOfWhatWouldBeTheFrontier() async throws {
 		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: Self.screensBuildingClockBesidePanelWhoseHolderBuildsItLazily, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 		// Each screen's own `x` and the lazy `x` its `panel`'s `holder` builds are twins, so the table shares nothing that
-		// reaches the lazy one (`MockWorldsTable`): each world's top graph holds both, as its world built whole does, which
-		// cannot name its root (`MockTreeNamesFromWorld.Refusal.twin`). Each root keeps its tree and its world takes no row.
+		// reaches the lazy one (`MockWorldsTable`): each world's top graph holds both, as its world built whole does. No
+		// name beneath the twins reads which path reached a declaration (`MockTreeNamesFromWorld.Refusal.twin`), so each
+		// world names its root, clean, and takes no row.
 		#expect(report.printed == """
 		rows:
 		worlds:
-		AlphaScreen: built whole (rootKeepsTree), own 5, shared 0, built whole 5
-		BetaScreen: built whole (rootKeepsTree), own 5, shared 0, built whole 5
+		AlphaScreen: clean, own 5, shared 0, built whole 5
+		BetaScreen: clean, own 5, shared 0, built whole 5
 		differences:
 		""")
 	}
@@ -2606,13 +2608,13 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 			try await executeSafeDIToolTest(swiftFileContent: Self.screensReachingClock(panelBuilds: ("clock", "Clock"), holderBuilds: ("clock", "LazilyInstantiated<Clock>")), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 		// `panel`'s `clock` and `holder`'s lazy `clock` are twins in the union of the worlds, so the table shares neither,
-		// though `AlphaScreen`'s world holds only one: no row. `BetaScreen`'s world holds both, so it cannot name its root
-		// (`MockTreeNamesFromWorld.Refusal.twin`).
+		// though `AlphaScreen`'s world holds only one: no row. `BetaScreen`'s world holds both, and still names its root,
+		// since no name beneath the twins reads which path reached a declaration (`MockTreeNamesFromWorld.Refusal.twin`).
 		#expect(report.printed == """
 		rows:
 		worlds:
 		AlphaScreen: clean, own 2, shared 0, built whole 2
-		BetaScreen: built whole (rootKeepsTree), own 4, shared 0, built whole 4
+		BetaScreen: clean, own 4, shared 0, built whole 4
 		differences:
 		""")
 	}
@@ -2628,7 +2630,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		rows:
 		worlds:
 		AlphaScreen: clean, own 2, shared 0, built whole 2
-		BetaScreen: built whole (rootKeepsTree), own 4, shared 0, built whole 4
+		BetaScreen: clean, own 4, shared 0, built whole 4
 		differences:
 		""")
 	}
@@ -2644,7 +2646,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		rows:
 		worlds:
 		AlphaScreen: clean, own 2, shared 0, built whole 2
-		BetaScreen: built whole (rootKeepsTree), own 4, shared 0, built whole 4
+		BetaScreen: clean, own 4, shared 0, built whole 4
 		differences:
 		""")
 	}
@@ -3785,7 +3787,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 	/// builds it too. Its clean world keeps its own `gaugeBuilder` in its top graph, and asks whether only the root builds
 	/// that declaration, which decides where its `@Sendable` function reads its override, of every parent the world reaches
 	/// it through, the shared `Panel` included (`TypeFactsGraph.isBuiltByRootAlone(_:)`), as the world built whole asks it.
-	/// The clean world's records still refuse the world, which is built whole, and both roots generate as they do with
+	/// The world reaches a shared variant that is no row, so it is built whole, and both roots generate as they do with
 	/// sharing off.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -3864,7 +3866,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		0: panel: Panel, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [Gauge], edgesConfigurationsLeaveOut(): []
 		worlds:
 		AlphaScreen: clean, own 1, shared 1, built whole 4
-		GammaScreen: built whole (recordsRefused), own 4, shared 0, built whole 4
+		GammaScreen: built whole (reachesSharedVariantThatIsNoRow), own 4, shared 0, built whole 4
 		differences:
 		""")
 	}
@@ -4516,9 +4518,10 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 	}
 
 	/// `workerBuilder` is each root's own child, which the world keeps in its top graph, and a child of `Frame`, which the
-	/// shared graph builds: the world built whole refuses its `@Sendable` function, built by two parents
-	/// (`NodeRecords.mockSendableRefusals(of:in:filledCalls:)`), and so does the row of the shared variant beneath `frame`, which asks
-	/// every parent the world reaches it through (`MockWorldParents`), so no world is decided clean.
+	/// shared graph builds: the world built whole lays out its `@Sendable` function, built by two parents, but the row of
+	/// the shared variant beneath `frame`, which asks every parent the world reaches it through (`MockWorldParents`),
+	/// refuses it (`NodeRecords.mockSendableRefusals(of:in:filledCalls:)`), so the world reaches a shared variant that is no
+	/// row, and no world is decided clean.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_decidesNoWorldClean_whenRootsSendableBuilderIsBuiltBySharedDeclarationToo() async throws {
@@ -4560,8 +4563,8 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		rows:
 		0: frame: Frame, reading firstParentCapturesOverridesLocal(d0): false, sendableConfigurationTypeNames(): [], edgesConfigurationsLeaveOut(): []
 		worlds:
-		AlphaScreen: built whole (recordsRefused), own 3, shared 0, built whole 3
-		BetaScreen: built whole (recordsRefused), own 3, shared 0, built whole 3
+		AlphaScreen: built whole (reachesSharedVariantThatIsNoRow), own 3, shared 0, built whole 3
+		BetaScreen: built whole (reachesSharedVariantThatIsNoRow), own 3, shared 0, built whole 3
 		differences:
 		""")
 		#expect(report.cleanWorldsLoweredCount == 0)
@@ -5299,11 +5302,12 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsTopGraphInputsAgainForEachStandIn_whenLastRoundDroppedThem() async throws {
 		// What a top graph is built from is dropped after the last round, so the stand-ins the test's oracles make after it,
-		// for the worlds no round added, each build it again; generation makes none.
+		// for the worlds no round added, each build it again; generation stands in for none, so it builds them again for none.
 		let work = try await outWorldWork(of: Self.outWorldRootsFixture(rootCount: 4))
 		#expect(work.standingIn == 0)
 		#expect(work.standingInForTests > 0)
 		#expect(work.rebuiltInputs == work.standingInForTests)
+		#expect(work.rebuiltInputsInGeneration == 0)
 	}
 
 	/// What the shared graph of mock worlds counts for worlds laid out and worlds left out.
@@ -5314,8 +5318,10 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		var standingIn = 0
 		/// The top graphs a test's oracle or report stood in for (`MockWorldsSharedGraph.standsInForTests`).
 		var standingInForTests = 0
-		/// The times what top graphs are built from was made again for a stand-in, after the last round dropped it.
+		/// The times what top graphs are built from was made again for a test's stand-in, after the last round dropped it.
 		var rebuiltInputs = 0
+		/// The same for a stand-in generation made.
+		var rebuiltInputsInGeneration = 0
 		/// The top graphs read before the roots are named (`MockWorldsTopGraphNaming`): none for a world left out.
 		var readBeforeNames = 0
 
@@ -5347,7 +5353,8 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 			case .makingMockWorldTopGraphs: work.topGraphs += counted.elementCount
 			case .standingInForWorldsNotAdded: work.standingIn += counted.elementCount
 			case .standingInForTests: work.standingInForTests += counted.elementCount
-			case .rebuildingTopGraphInputs: work.rebuiltInputs += counted.elementCount
+			case .rebuildingTopGraphInputsForTests: work.rebuiltInputs += counted.elementCount
+			case .rebuildingTopGraphInputs: work.rebuiltInputsInGeneration += counted.elementCount
 			case .readingTopGraphsBeforeNames: work.readBeforeNames += counted.elementCount
 			default: break
 			}

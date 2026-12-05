@@ -29,6 +29,8 @@ import Testing
 /// `@Sendable` function reads a wrapper that is not `Sendable` from outside it, and whether a cycle's function may be
 /// handed a label no one parameter can pass. The executors' oracle (`MockRootTreeChecksOracle`) holds every test to the
 /// answers' soundness; these tests pin what the fold and the world answer where the call's fills hold each shape.
+/// Where a root laid out from node records keeps its tree for its fills, its world is asked for its labels once before
+/// the tree is built and once as it is built, which the laid-out counts hold.
 struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 	// MARK: Initialization
 
@@ -47,7 +49,9 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 	@Test(arguments: MockLayout.allCases)
 	mutating func mock_worldAnswersNoToBothQuestions_whenRootCallsPublicMockWhoseFillHoldsNoWrapper(layout: MockLayout) async throws {
 		// `Root` calls `F`'s public mock, filling its hole with `Live`: no `@Sendable` function and no cycle anywhere. The
-		// fold leaves a call to the world, which answers no to both.
+		// fold clears the capture question, since nothing of the world is `Sendable`, though it does not read the call, and
+		// the cycle label question, since no cycle is reached through any edge. The count holds `F`’s own
+		// two questions too (`answersOfRoot`).
 		let answers = try await answersOfRoot(layout: layout, feat: Self.featHoldingHole, app: """
 		@Instantiable(fulfillingAdditionalTypes: [Api.self])
 		public struct Live: Api, Instantiable {
@@ -59,9 +63,9 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 		switch layout {
 		case .byTheWalk:
 			#expect(answers == Answers(
-				questionsAskedOfWorld: 2,
-				sendableCapture: Finding(foldClears: false, world: false, tree: false),
-				cycleLabel: Finding(foldClears: false, world: false, tree: false),
+				questionsAskedOfWorld: 4,
+				sendableCapture: Finding(foldClears: true, world: false, tree: false),
+				cycleLabel: Finding(foldClears: true, world: false, tree: false),
 			))
 		case .laidOut:
 			// A root laid out from node records compares no tree with its world, so nothing answers for it.
@@ -70,9 +74,10 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 	}
 
 	@Test(arguments: MockLayout.allCases)
-	mutating func mock_worldMayHoldUnpassableCycleLabel_whenFillClosesLazyCycleRedeclaringLabelItsFunctionReceivesInTwoForms(layout: MockLayout) async throws {
+	mutating func mock_worldHoldsNoUnpassableCycleLabel_whenFillClosesLazyCycleRedeclaringLabelItsFunctionReceivesInFormsOneParameterPasses(layout: MockLayout) async throws {
 		// The fill `A` requires `x: X`, and `B` beneath it receives `x: X?`; `S` declares `x` again on the cycle that closes
-		// on `A`: the world may hold a label no one parameter passes, so the tree's walk judges it.
+		// on `A`: one parameter `x: X` passes both forms, whichever of them the function's body receives or requires, so the
+		// world, which holds the fill's subtree along the fill's edge, holds no label no one parameter passes.
 		let answers = try await answersOfRoot(layout: layout, feat: Self.featHoldingHole, app: """
 		@Instantiable public final class X: Instantiable { public init() {} }
 
@@ -97,19 +102,19 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 
 		\(Self.root(holding: ["x: X"]))
 		""")
+		// The count holds `F`’s own two questions too (`answersOfRoot`).
 		switch layout {
 		case .byTheWalk:
 			#expect(answers == Answers(
-				questionsAskedOfWorld: 2,
-				sendableCapture: Finding(foldClears: false, world: false, tree: false),
-				cycleLabel: Finding(foldClears: false, world: true, tree: false),
+				questionsAskedOfWorld: 4,
+				sendableCapture: Finding(foldClears: true, world: false, tree: false),
+				cycleLabel: Finding(foldClears: false, world: false, tree: false),
 			))
 		case .laidOut:
-			#expect(answers == Answers(
-				questionsAskedOfWorld: 3,
-				sendableCapture: Finding(foldClears: false, world: false, tree: false),
-				cycleLabel: Finding(foldClears: false, world: true, tree: false),
-			))
+			// The world holds no label no one parameter passes, so its cycle keeps no tree
+			// (`TypeFactsGraph.filledCallsNeedNoTree`): a root laid out from node records then compares no tree with its world,
+			// and nothing answers for it.
+			#expect(answers == nil)
 		}
 	}
 
@@ -132,13 +137,13 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 			#expect(answers == Answers(
 				questionsAskedOfWorld: 2,
 				sendableCapture: Finding(foldClears: false, world: true, tree: true),
-				cycleLabel: Finding(foldClears: false, world: false, tree: false),
+				cycleLabel: Finding(foldClears: true, world: false, tree: false),
 			))
 		case .laidOut:
 			#expect(answers == Answers(
-				questionsAskedOfWorld: 3,
+				questionsAskedOfWorld: 2,
 				sendableCapture: Finding(foldClears: false, world: true, tree: true),
-				cycleLabel: Finding(foldClears: false, world: false, tree: false),
+				cycleLabel: Finding(foldClears: true, world: false, tree: false),
 			))
 		}
 	}
@@ -163,10 +168,12 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 		    public init(xBuilder: Instantiator<X>, fBuilder: SendableInstantiator<F>) { self.xBuilder = xBuilder; self.fBuilder = fBuilder }
 		}
 		""", expectsError: true)
+		// The root asks for its fills and its captures, which the fold, reading the fill inside the `@Sendable` function,
+		// does not clear, so the root keeps its tree, which reports the capture.
 		#expect(answers == Answers(
 			questionsAskedOfWorld: 2,
 			sendableCapture: Finding(foldClears: false, world: true, tree: true),
-			cycleLabel: Finding(foldClears: false, world: false, tree: false),
+			cycleLabel: Finding(foldClears: true, world: false, tree: false),
 		))
 	}
 
@@ -202,13 +209,13 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 			#expect(answers == Answers(
 				questionsAskedOfWorld: 2,
 				sendableCapture: Finding(foldClears: false, world: true, tree: true),
-				cycleLabel: Finding(foldClears: false, world: false, tree: false),
+				cycleLabel: Finding(foldClears: true, world: false, tree: false),
 			))
 		case .laidOut:
 			#expect(answers == Answers(
-				questionsAskedOfWorld: 3,
+				questionsAskedOfWorld: 2,
 				sendableCapture: Finding(foldClears: false, world: true, tree: true),
-				cycleLabel: Finding(foldClears: false, world: false, tree: false),
+				cycleLabel: Finding(foldClears: true, world: false, tree: false),
 			))
 		}
 	}
@@ -218,6 +225,7 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 	private struct Finding: Equatable {
 		let foldClears: Bool
 		let world: Bool?
+		/// What the tree finds of a `Sendable` capture; what the world's facts find of a label no one parameter can pass.
 		let tree: Bool
 	}
 
@@ -271,7 +279,9 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 		foldContinuation.finish()
 		treeContinuation.finish()
 		workContinuation.finish()
-		// Only `App`'s `Root` asks: `F`'s public mock reads no scopes, so every check walks its tree.
+		// `App`'s `Root` asks each time it is generated. `F`'s public mock, left unbuilt in `Feat`'s run with the builders its
+		// facts shape for its hole, asks its world for its fills and its wrapper captures, and the step counts those two too:
+		// the count per ask of `Root` is its own questions and `F`'s two, divided by its asks, rounded down.
 		var questionsAskedOfWorld = 0
 		for await work in workStream where work.step == .askingMockRootWorld {
 			questionsAskedOfWorld += work.elementCount
@@ -288,7 +298,7 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 			answers = Answers(
 				questionsAskedOfWorld: asksOfRoot == 0 ? 0 : questionsAskedOfWorld / asksOfRoot,
 				sendableCapture: Finding(foldClears: fold.sendableCapture.foldClears, world: fold.sendableCapture.worldFinds, tree: comparison.sendableCaptureFinding.tree),
-				cycleLabel: Finding(foldClears: fold.cycleLabel.foldClears, world: fold.cycleLabel.worldFinds, tree: comparison.cycleLabelFinding.tree),
+				cycleLabel: Finding(foldClears: fold.cycleLabel.foldClears, world: fold.cycleLabel.worldFinds, tree: fold.cycleLabel.factsFind),
 			)
 		}
 		return answers

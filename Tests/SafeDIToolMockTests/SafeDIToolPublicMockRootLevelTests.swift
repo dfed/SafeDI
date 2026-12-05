@@ -59,6 +59,20 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 
 	@Test(arguments: RootValue.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_generatesWhatTheWalkGenerates_whenPublicMocksPlacesComeFromFacts(rootValue: RootValue) async throws {
+		// With the places from facts (`NodeRecordsObservation.assemblesPlacesFromFacts`) the public mock's place graph is the
+		// one its facts drafts assemble, as a seam's is, and each module's code is the walk's.
+		let modules = Self.publicMockModules(rootValue)
+		let walked = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		let assembled = try await NodeRecordsObservation.$assemblesPlacesFromFacts.withValue(true) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+
+		#expect(assembled.modules.mapValues(\.generatedFiles) == walked.modules.mapValues(\.generatedFiles))
+	}
+
+	@Test(arguments: RootValue.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_fillsPublicMocksPlaceWithValueMockBindsBeforeItsTree_whenCallingMocksFulfillerReceivesIt(rootValue: RootValue) async throws {
 		// `Root.mock()` fills `Detail`'s place with `Live`, handing it the value the public mock bound, as the same graph's
 		// mock does when it builds `Detail` inline. On a mock root level that carries nothing, `App` passes the place up:
@@ -172,11 +186,11 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Detail {
 			        let __safeDI_apiBuilder_panel = __safeDI_apiBuilder.panel(SafeDIMockScope_Api.panel_Values(id: id))
-			        func __safeDI_panel() -> Panel {
+			        func __safeDI_panel(safeDIOverrides: ((any Api) -> Panel)?) -> Panel {
 			            let api: any Api = __safeDI_apiBuilder_panel.api(SafeDIMockScope_Api.Panel_Scope.api_Values())
-			            return if let safeDIBuilder = safeDIOverrides.panel { safeDIBuilder(api) } else { Panel(api: api) }
+			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(api) } else { Panel(api: api) }
 			        }
-			        let panel: Panel = __safeDI_panel()
+			        let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
 			        return Detail(id: id, panel: panel)
 			    }
 			}
@@ -409,12 +423,12 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Detail {
 			        let __safeDI_apiBuilder_first = __safeDI_apiBuilder.first(SafeDIMockScope_Api.first_Values(id: id))
-			        func __safeDI_first() -> Child {
+			        func __safeDI_first(safeDIOverrides: ((Token, any Api) -> Child)?) -> Child {
 			            let id: Token = id_Token
 			            let api: any Api = __safeDI_apiBuilder_first.api(SafeDIMockScope_Api.Child_Scope.api_Values(id: id))
-			            return if let safeDIBuilder = safeDIOverrides.first { safeDIBuilder(id, api) } else { Child(id: id, api: api) }
+			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(id, api) } else { Child(id: id, api: api) }
 			        }
-			        let first: Child = if let first { first } else { __safeDI_first() }
+			        let first: Child = if let first { first } else { __safeDI_first(safeDIOverrides: safeDIOverrides.first) }
 			        return Detail(id: id, first: first)
 			    }
 			}
@@ -624,19 +638,19 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Detail {
 			        let __safeDI_apiBuilder_first = __safeDI_apiBuilder.first(SafeDIMockScope_Api.first_Values())
-			        func __safeDI_first() -> Child {
+			        func __safeDI_first(safeDIOverrides: ((Token, any Api) -> Child)?) -> Child {
 			            let id: Token = id_Token
 			            let api: any Api = __safeDI_apiBuilder_first.api(SafeDIMockScope_Api.Child_Scope.api_Values(id: id))
-			            return if let safeDIBuilder = safeDIOverrides.first { safeDIBuilder(id, api) } else { Child(id: id, api: api) }
+			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(id, api) } else { Child(id: id, api: api) }
 			        }
-			        let first: Child = __safeDI_first()
+			        let first: Child = __safeDI_first(safeDIOverrides: safeDIOverrides.first)
 			        let __safeDI_gadgetBuilder_second = __safeDI_gadgetBuilder.second(SafeDIMockScope_Gadget.second_Values(first: first))
-			        func __safeDI_second() -> Other {
+			        func __safeDI_second(safeDIOverrides: ((Badge, any Gadget) -> Other)?) -> Other {
 			            let id: Badge = id_Badge
 			            let gadget: any Gadget = __safeDI_gadgetBuilder_second.gadget(SafeDIMockScope_Gadget.Other_Scope.gadget_Values(id: id))
-			            return if let safeDIBuilder = safeDIOverrides.second { safeDIBuilder(id, gadget) } else { Other(id: id, gadget: gadget) }
+			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(id, gadget) } else { Other(id: id, gadget: gadget) }
 			        }
-			        let second: Other = __safeDI_second()
+			        let second: Other = __safeDI_second(safeDIOverrides: safeDIOverrides.second)
 			        return Detail(first: first, second: second)
 			    }
 			}
@@ -1038,25 +1052,111 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 			        first: Child? = nil,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Detail {
+			        final class __safeDI_Made<Configuration> {
+			            init(_ make: @escaping () -> Configuration) {
+			                self.make = make
+			            }
+			            lazy var configuration: Configuration = make()
+			            let make: () -> Configuration
+			        }
+			        struct __safeDI_Configured<Configuration> {
+			            let made: __safeDI_Made<Configuration>
+			        }
+			        final class __safeDI_Place {
+			            let slot: Int?
+			            let isNearestOfType: Bool
+			            let configured: Any
+			            let above: __safeDI_Place?
+			            let jump: __safeDI_Place?
+			            let nearestOfTypeAbove: __safeDI_Place?
+			            let configuredType: ObjectIdentifier
+			            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+			            let depth: Int
+			            let entered0: UInt64
+			            init(slot: Int?, isNearestOfType: Bool, configured: Any, above: __safeDI_Place?) {
+			                self.slot = slot
+			                self.isNearestOfType = isNearestOfType
+			                self.configured = configured
+			                self.above = above
+			                let depthAbove = above?.depth ?? 0
+			                let near = above?.jump
+			                let nearDepth = near?.depth ?? 0
+			                depth = depthAbove + 1
+			                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+			                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+			                nearestOfTypeAbove = nearestAbove
+			                configuredType = ObjectIdentifier(type(of: configured))
+			                if isNearestOfType, let nearestAbove {
+			                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+			                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+			                    nearestOfEachTypeAbove = nearestOfEachType
+			                } else {
+			                    nearestOfEachTypeAbove = [:]
+			                }
+			                let word = slot.map { $0 >> 6 } ?? -1
+			                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+			                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+			            }
+			            func has(_ slot: Int) -> Bool {
+			                let bit: UInt64 = 1 << UInt64(slot & 63)
+			                switch slot >> 6 {
+			                case 0: return entered0 & bit != 0
+			                default: return false
+			                }
+			            }
+			        }
+			        struct __safeDI_Entered<Configuration> {
+			            init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
+			                self.init(made: __safeDI_Made(configuration), top: top)
+			            }
+			            init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
+			                self.made = made
+			                self.top = top
+			            }
+			            let made: __safeDI_Made<Configuration>
+			            var configuration: Configuration { made.configuration }
+			            let top: __safeDI_Place?
+			            func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
+			                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+			                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+			                if let candidate = place, candidate.configuredType != type {
+			                    place = candidate.nearestOfEachTypeAbove[type]
+			                }
+			                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
+			                return found.made
+			            }
+			            func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+			                if var place = top, place.has(slot) {
+			                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+			                        place = next
+			                    }
+			                    if let found = place.configured as? __safeDI_Configured<Handed> {
+			                        return .init(made: found.made, top: place)
+			                    }
+			                }
+			                if nearestOfType, let nearest = nearest(Handed.self) {
+			                    return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), above: top))
+			                }
+			                let made = __safeDI_Made(handed)
+			                return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), above: top))
+			            }
+			        }
+			        let __safeDI_entered = __safeDI_Entered(configuration: ())
 			        let api: any Api = __safeDI_apiBuilder.api(SafeDIMockScope_Api.api_Values(id: id, session: session))
 			        let __safeDI_gadgetBuilder_first = __safeDI_gadgetBuilder.first(SafeDIMockScope_Gadget.first_Values(id: id, session: session, api: api))
-			        func __safeDI_first() -> Child {
+			        func __safeDI_first(safeDIOverrides: ((Token, any Gadget) -> Child)?) -> Child {
 			            let id: Token = id_Token
 			            let gadget: any Gadget = __safeDI_gadgetBuilder_first.gadget(SafeDIMockScope_Gadget.Child_Scope.gadget_Values(id: id))
-			            return if let safeDIBuilder = safeDIOverrides.first { safeDIBuilder(id, gadget) } else { Child(id: id, gadget: gadget) }
+			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(id, gadget) } else { Child(id: id, gadget: gadget) }
 			        }
-			        let first: Child = if let first { first } else { __safeDI_first() }
+			        let first: Child = if let first { first } else { __safeDI_first(safeDIOverrides: safeDIOverrides.first) }
 			        let __safeDI_apiBuilder_nextBuilder = __safeDI_apiBuilder.nextBuilder(SafeDIMockScope_Api.nextBuilder_Values(id: id, session: session, api: api, first: first))
-			        func __safeDI_nextBuilder(id: Int) -> Detail {
+			        func __safeDI_nextBuilder(id: Int, __safeDI_entered: __safeDI_Entered<__safeDI_Feature_Detail_MockConfiguration>) -> Detail {
 			            let api: any Api = __safeDI_apiBuilder_nextBuilder.api(SafeDIMockScope_Api.api_Values(id: id, session: session))
-			            let nextBuilder = Instantiator<Detail> {
-			                __safeDI_nextBuilder(id: $0)
-			            }
-			            return Detail.__safeDI_init(id: id, session: session, first: first, api: api, nextBuilder: nextBuilder, safeDIBuilder: safeDIOverrides.nextBuilder.safeDIBuilder)
+			            let nextBuilder = Instantiator<Detail> { __safeDI_nextBuilder(id: $0, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_Feature_Detail_MockConfiguration(), nearestOfType: true)) }
+			            return Detail.__safeDI_init(id: id, session: session, first: first, api: api, nextBuilder: nextBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 			        }
-			        let nextBuilder = Instantiator<Detail> {
-			            __safeDI_nextBuilder(id: $0)
-			        }
+			        let nextBuilder = Instantiator<Detail> { __safeDI_nextBuilder(id: $0, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.nextBuilder, nearestOfType: true)) }
 			        return Detail(id: id, session: session, first: first, api: api, nextBuilder: nextBuilder)
 			    }
 			}
@@ -1272,18 +1372,104 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 			        apiBuilder __safeDI_apiBuilder: Detail.SafeDIMockScope_Api.__safeDI_Builder<any Api>,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Detail {
+			        final class __safeDI_Made<Configuration> {
+			            init(_ make: @escaping () -> Configuration) {
+			                self.make = make
+			            }
+			            lazy var configuration: Configuration = make()
+			            let make: () -> Configuration
+			        }
+			        struct __safeDI_Configured<Configuration> {
+			            let made: __safeDI_Made<Configuration>
+			        }
+			        final class __safeDI_Place {
+			            let slot: Int?
+			            let isNearestOfType: Bool
+			            let configured: Any
+			            let above: __safeDI_Place?
+			            let jump: __safeDI_Place?
+			            let nearestOfTypeAbove: __safeDI_Place?
+			            let configuredType: ObjectIdentifier
+			            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+			            let depth: Int
+			            let entered0: UInt64
+			            init(slot: Int?, isNearestOfType: Bool, configured: Any, above: __safeDI_Place?) {
+			                self.slot = slot
+			                self.isNearestOfType = isNearestOfType
+			                self.configured = configured
+			                self.above = above
+			                let depthAbove = above?.depth ?? 0
+			                let near = above?.jump
+			                let nearDepth = near?.depth ?? 0
+			                depth = depthAbove + 1
+			                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+			                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+			                nearestOfTypeAbove = nearestAbove
+			                configuredType = ObjectIdentifier(type(of: configured))
+			                if isNearestOfType, let nearestAbove {
+			                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+			                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+			                    nearestOfEachTypeAbove = nearestOfEachType
+			                } else {
+			                    nearestOfEachTypeAbove = [:]
+			                }
+			                let word = slot.map { $0 >> 6 } ?? -1
+			                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+			                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+			            }
+			            func has(_ slot: Int) -> Bool {
+			                let bit: UInt64 = 1 << UInt64(slot & 63)
+			                switch slot >> 6 {
+			                case 0: return entered0 & bit != 0
+			                default: return false
+			                }
+			            }
+			        }
+			        struct __safeDI_Entered<Configuration> {
+			            init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
+			                self.init(made: __safeDI_Made(configuration), top: top)
+			            }
+			            init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
+			                self.made = made
+			                self.top = top
+			            }
+			            let made: __safeDI_Made<Configuration>
+			            var configuration: Configuration { made.configuration }
+			            let top: __safeDI_Place?
+			            func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
+			                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+			                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+			                if let candidate = place, candidate.configuredType != type {
+			                    place = candidate.nearestOfEachTypeAbove[type]
+			                }
+			                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
+			                return found.made
+			            }
+			            func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+			                if var place = top, place.has(slot) {
+			                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+			                        place = next
+			                    }
+			                    if let found = place.configured as? __safeDI_Configured<Handed> {
+			                        return .init(made: found.made, top: place)
+			                    }
+			                }
+			                if nearestOfType, let nearest = nearest(Handed.self) {
+			                    return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), above: top))
+			                }
+			                let made = __safeDI_Made(handed)
+			                return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), above: top))
+			            }
+			        }
+			        let __safeDI_entered = __safeDI_Entered(configuration: ())
 			        let api: any Api = __safeDI_apiBuilder.api(SafeDIMockScope_Api.api_Values(id: id, session: session))
 			        let __safeDI_apiBuilder_nextBuilder = __safeDI_apiBuilder.nextBuilder(SafeDIMockScope_Api.nextBuilder_Values(id: id, session: session, api: api))
-			        func __safeDI_nextBuilder(id: Int) -> Detail {
+			        func __safeDI_nextBuilder(id: Int, __safeDI_entered: __safeDI_Entered<__safeDI_Feature_Detail_MockConfiguration>) -> Detail {
 			            let api: any Api = __safeDI_apiBuilder_nextBuilder.api(SafeDIMockScope_Api.api_Values(id: id, session: session))
-			            let nextBuilder = Instantiator<Detail> {
-			                __safeDI_nextBuilder(id: $0)
-			            }
-			            return Detail.__safeDI_init(id: id, session: session, api: api, nextBuilder: nextBuilder, safeDIBuilder: safeDIOverrides.nextBuilder.safeDIBuilder)
+			            let nextBuilder = Instantiator<Detail> { __safeDI_nextBuilder(id: $0, __safeDI_entered: __safeDI_entered.entering(0, __safeDI_Feature_Detail_MockConfiguration(), nearestOfType: true)) }
+			            return Detail.__safeDI_init(id: id, session: session, api: api, nextBuilder: nextBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 			        }
-			        let nextBuilder = Instantiator<Detail> {
-			            __safeDI_nextBuilder(id: $0)
-			        }
+			        let nextBuilder = Instantiator<Detail> { __safeDI_nextBuilder(id: $0, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.nextBuilder, nearestOfType: true)) }
 			        return Detail(id: id, session: session, api: api, nextBuilder: nextBuilder)
 			    }
 			}
@@ -1921,11 +2107,11 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Detail {
 			        let __safeDI_apiBuilder_panel = __safeDI_apiBuilder.panel(SafeDIMockScope_Api.panel_Values(session: session))
-			        func __safeDI_panel() -> Panel {
+			        func __safeDI_panel(safeDIOverrides: ((LazilyInstantiated<Session>, any Api) -> Panel)?) -> Panel {
 			            let api: any Api = __safeDI_apiBuilder_panel.api(SafeDIMockScope_Api.Panel_Scope.api_Values())
-			            return if let safeDIBuilder = safeDIOverrides.panel { safeDIBuilder(session, api) } else { Panel(session: session, api: api) }
+			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(session, api) } else { Panel(session: session, api: api) }
 			        }
-			        let panel: Panel = __safeDI_panel()
+			        let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
 			        return Detail(session: session, panel: panel)
 			    }
 			}
@@ -2673,9 +2859,80 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 		}
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutFilledCallFromNodeRecords_whenFulfillerReceivesInstanceOfLazilyInstantiatedValueMockCannotBuild() async throws {
+		// `Root`’s mock binds the wrapper it hands `Detail`’s mock under a name apart, and the call fills `Detail`’s builder
+		// with `Live`: the call’s record reads the wrapper by that name, as the walk passes it.
+		try await expectLaidOutFromNodeRecords(
+			of: Self.modules(
+				feature: [
+					Self.featureTypes,
+					Self.publicMockType(named: "Detail", declarations: ["@Received public let session: LazilyInstantiated<Session>", "@Instantiated public let api: any Api"]),
+				],
+				app: [
+					Self.fulfillingType(named: "Live", declarations: ["@Received public let session: Session"]),
+					Self.mockedRoot(declarations: ["@Received public let session: LazilyInstantiated<Session>", "@Instantiated public let detailBuilder: Instantiator<Detail>"]),
+				],
+			),
+			roots: ["Root"],
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutCallFromNodeRecords_whenCalledMockReceivesValueSiblingsReceiveLazilyOnlyIfAvailable() async throws {
+		// `Root`’s mock promotes `session` as the `LazilyInstantiated` `Feed` reads only if available, binds it under a name apart
+		// beside the instance, and hands `Cache`’s mock the wrapper by that name: the call’s record reads it there, as the walk
+		// passes it.
+		try await expectLaidOutFromNodeRecords(
+			of: Self.modules(
+				feature: [
+					Self.featureTypes,
+					seamFixtureType(named: "Entry", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) public let session: LazilyInstantiated<Session>?"]),
+					Self.publicMockType(named: "Cache", declarations: ["@Received public let session: Session", "@Instantiated public let entry: Entry"]),
+				],
+				app: [
+					seamFixtureType(named: "Feed", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) public let session: LazilyInstantiated<Session>?"]),
+					seamFixtureType(named: "Page", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) public let session: Session?"]),
+					Self.mockedRoot(declarations: ["@Received public let token: Token", "@Instantiated public let cache: Cache", "@Instantiated public let feed: Feed", "@Instantiated public let pageBuilder: Instantiator<Page>"]),
+				],
+			),
+			roots: ["Root"],
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// Expects node records, making the records of filled calls, to lay out the mock of each of `roots` in `modules`, writing
+	/// for every module the text the walk writes.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func expectLaidOutFromNodeRecords(
+		of modules: [ModuleFixture],
+		roots: [String],
+		sourceLocation: SourceLocation = #_sourceLocation,
+	) async throws {
+		let walkOutput = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete, sourceLocation: sourceLocation)
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+			try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade, sourceLocation: sourceLocation)
+				}
+			}
+		}
+		continuation.finish()
+		var reports = [NodeRecordsReport]()
+		for await report in stream where report.isMockRoot && roots.contains(report.root) {
+			reports.append(report)
+		}
+		#expect(reports.sorted { $0.root < $1.root }.map { "\($0.root) \($0.isLaidOutFromNodeRecords)" } == roots.map { "\($0) true" }, sourceLocation: sourceLocation)
+		#expect(output.modules.mapValues(\.generatedFiles) == walkOutput.modules.mapValues(\.generatedFiles), sourceLocation: sourceLocation)
+	}
 
 	/// A public final class named `name` that generates a public mock and has an `internal` initializer, so another module
 	/// calls its mock.

@@ -22,14 +22,14 @@
 /// yet, or a reader of the tree that has no fold over the per-type facts yet. A root that none holds builds no tree. Its
 /// code is laid out from its node records (`NodeRecordsLayout`), and each check that reads a root's tree reads them:
 ///
-/// - `validateFills` and `seamTierOmissions` judge seam calls and fills, which a module without seams has none of. In a
+/// - `validateFills` and the tier omission check (`TierOmissionsFromFacts`, read from the world of each root built as a tree) judge seam calls and fills, which a module without seams has none of. In a
 ///   module with seams, node records refuse every fill (`.fill`), a world that holds one makes no records at
-///   all (`SeamCallCheck.passesFill`), and they refuse a world whose seam call omits a value the world holds
-///   (`NodeRecordRefusal.seamCallOmitsProvidedValue`, from `DeclarationsAnsweringReads`).
+///   all (`SeamCallCheck.passesFill`). A root laid out from its records whose seam call omits a value the world holds
+///   (`NodeRecordsLayout.seamCallOmitsProvidedValue`, from `DeclarationsAnsweringReads`) is judged from its world.
 /// - `nonSendableWrapperCaptures` judges a `@Sendable` builder function, which only a `Sendable` wrapper or a cycle makes:
 ///   node records refuse a world in which one captures a wrapper (`NodeRecordRefusal.sendableFunctionCapturesWrapper`,
 ///   from `DeclarationsAnsweringReads`, which reads a seam call's `@Sendable` deferrals as one more such function), and
-///   every cycle (`.cycle`), which `unpassableCycleLabelsInTree` judges too.
+///   every cycle (`.cycle`), whose labels no one parameter can pass the world's facts find (`unpassableCycleLabels(of:)`).
 /// - `fulfillersOfTree`, the imports, is folded over the root's declarations (`TypeFactsImports`).
 ///
 /// Where a test observes node records, the tree is built beside the records all the same, and each of these is checked
@@ -71,8 +71,12 @@ public enum SeamCallCheck: String, Hashable, Sendable {
 
 /// What a run can read of every root's tree beside its code, which no root's node records stand in for yet.
 public enum TreeReader: String, Hashable, Sendable {
-	/// The DOT graph, whose columns are read from the tree's places (`TypeFactsDOT`).
+	/// The DOT graph of a root whose world's facts do not draw it yet (`TypeFactsDOT.init(graph:)` declines a world that
+	/// holds a fill), or of a seam's own root, which a build draws from the tree its signature keeps. Every other root is
+	/// drawn from its world's facts, with no tree.
 	case dotGraph = "DOT graph"
+	/// A test keeps every root's tree (`NodeRecordsObservation.keepsEveryTree`).
+	case keptByTest = "kept by a test"
 	/// What each tree hands each receive (`DependencyTreeGenerator.receivedValueSupplies()`).
 	case receivedValueSupplies = "received value supplies"
 }
@@ -81,17 +85,23 @@ public enum TreeReader: String, Hashable, Sendable {
 public struct TreeForcerReport: Sendable {
 	/// Each root's concrete type, and what forced its tree: empty where it built none.
 	public let forcersByRoot: [(root: String, forcers: [TreeForcer])]
+	/// Each mock root the run generates, and whether its body is walked from its tree; `nil` where the run generates no
+	/// mocks.
+	var mockRoots: MockRootReport?
 
 	/// How many roots built a tree. The gate of row 7 is 0.
 	public var forcedRootCount: Int {
 		forcersByRoot.count { !$0.forcers.isEmpty }
 	}
 
-	/// A line per root, `<root>\t<forcers, or none>`, then the count of roots that built a tree.
+	/// A line per root, `<root>\t<forcers, or none>`, then a line per mock root (`MockRootReport.lines`), then the count of
+	/// roots that built a tree, which counts no mock root, then the count of mock roots listed, 0 where the run generates
+	/// none: the line that tells a module with no mock root from a tool that lists none.
 	public var lines: [String] {
-		forcersByRoot.map { root in
+		let mockRootLines = mockRoots?.lines ?? []
+		return forcersByRoot.map { root in
 			"\(root.root)\t\(root.forcers.isEmpty ? "none" : root.forcers.map(\.description).joined(separator: ", "))"
-		} + ["roots that built a tree: \(forcedRootCount) of \(forcersByRoot.count)"]
+		} + mockRootLines + ["roots that built a tree: \(forcedRootCount) of \(forcersByRoot.count)", "mock roots listed: \(mockRootLines.count)"]
 	}
 }
 
@@ -109,6 +119,9 @@ struct NodeRecordsLayout: Sendable {
 	let isLaidOutFromCyclePlan: Bool
 	/// Whether node records write a shared place once where today's tree builds it again (`NodeRecords.writesSharedPlaceOnce`).
 	let writesSharedPlaceOnce: Bool
+	/// Whether a seam call of the root's world omits a value the world holds (`NodeRecords.seamCallOmitsProvidedValue`),
+	/// which the tier omission check judges from the world.
+	let seamCallOmitsProvidedValue: Bool
 
 	/// The layout of `instantiable`'s code from `nodeRecords`, which throws `NodeRecordRefusal.notLaidOut` where the
 	/// engine cannot lay them out.
@@ -126,5 +139,6 @@ struct NodeRecordsLayout: Sendable {
 		recordCount = nodeRecords.recordCount
 		isLaidOutFromCyclePlan = !nodeRecords.cycleVariants.isEmpty
 		writesSharedPlaceOnce = nodeRecords.writesSharedPlaceOnce
+		seamCallOmitsProvidedValue = nodeRecords.seamCallOmitsProvidedValue
 	}
 }

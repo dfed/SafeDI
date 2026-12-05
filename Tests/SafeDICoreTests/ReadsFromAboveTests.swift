@@ -23,6 +23,125 @@ import Testing
 
 struct ReadsFromAboveTests {
 	@Test
+	func reads_foldsAsWideAsItsSpaceInIdOrder_whenRowsHoldFarApartIds() {
+		// The same graph as `reads_hidesReadOnlyAtNodeThatHidesIt_whenTargetBeneathReadsIt`, its reads numbered 70000, 5 and
+		// 1000 in a space of their own: the fold is three columns wide, and every row gives back the IDs in their order.
+		let graph = OrderedGraph(root: 0) { node in
+			[0: [1, 2], 1: [2]][node, default: []]
+		}
+		let space = BitColumnSpace(ids: [1_000, 70_000, 5, 1_000])
+		let own = BitRows(rowCount: 3, space: space) { row, insert in
+			[[1_000], [], [5, 70_000, 5]][row].forEach(insert)
+		}
+		let hidden = BitRows(rowCount: 3, space: space) { row, insert in
+			[[], [70_000], []][row].forEach(insert)
+		}
+		let reads = ReadsFromAbove(graph: graph, own: own, hidden: hidden)
+
+		#expect(space.ids == [5, 1_000, 70_000])
+		#expect(own.columnCount == 3)
+		#expect(graph.nodes.indices.map { reads.reads(of: $0) } == [[5, 1_000, 70_000], [5], [5, 70_000]])
+		#expect(reads.rows.contains(70_000, inRow: 2))
+		#expect(!reads.rows.contains(1_000, inRow: 2))
+		#expect(reads.rows.rank(of: 70_000, inRow: 0) == 2)
+		var ranked = [Int32: Int]()
+		reads.rows.forEachColumn(inRow: 0) { id, rank in
+			ranked[id] = rank
+		}
+		#expect(ranked == [5: 0, 1_000: 1, 70_000: 2])
+	}
+
+	@Test
+	func reads_takesNothingAlongReenteredFill_whenItsTargetIsServed() {
+		// 0 calls a seam and fills its place with 1; 2, inside that fill, passes the fill 0 takes by name (a re-entered fill,
+		// which the components leave out), so 2 reads nothing of 1. 1 is served the module's row, which a world holds
+		// whether or not it re-enters the fill: following the edge would give 2 that row in one world and not in another.
+		var graph = OrderedGraph(root: 0) { node in
+			[0: [1], 1: [2], 2: [1]][node, default: []]
+		}
+		graph.leaveReenteredFillsOutOfComponents(edgeFillKeys: [1, -1, 1])
+		let own = BitRows(rowCount: 3, columnCount: 10) { row, insert in
+			[[], [7], [5]][row].forEach(insert)
+		}
+		let hidden = BitRows(rowCount: 3, columnCount: 10) { _, _ in }
+		let served = ServedReadRows(rowByNode: [-1, 0, -1], rows: TypeFactsSharedValues([[5, 7, 9]]), labelRows: TypeFactsSharedValues([[]]))
+		let reads = ReadsFromAbove(graph: graph, own: own, hidden: hidden, served: served)
+
+		#expect(graph.isReenteredFill == [false, false, true])
+		#expect(reads.reads(of: 2) == [5])
+		#expect(reads.reads(of: 0) == [5, 7, 9])
+	}
+
+	@Test
+	func bitRows_tellsObserverOfIdItsSpaceLacks_whenGivenOne() async {
+		let (findings, continuation) = AsyncStream.makeStream(of: BitColumnSpaceObservation.Finding.self)
+		BitColumnSpaceObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			_ = BitRows(rowCount: 2, space: BitColumnSpace(ids: [3, 9])) { row, insert in
+				[[9, 4], [3]][row].forEach(insert)
+			}
+		}
+		continuation.finish()
+
+		#expect(await findings.reduce(into: []) { $0.append($1) } == [.idOutsideSpace(4)])
+	}
+
+	@Test
+	func readsFromAbove_tellsObserverOfHiddenRowsOfOtherColumns_whenOwnRowsHaveSpaceAndHiddenRowsNone() async {
+		// The hidden rows are as wide as the own reads but number their columns by ID, with no space: masking one with the
+		// other column by column would hide the wrong reads.
+		let graph = OrderedGraph(root: 0) { node in
+			[0: [1]][node, default: []]
+		}
+		let space = BitColumnSpace(ids: [5, 1_000])
+		let own = BitRows(rowCount: 2, space: space) { row, insert in
+			[[], [5, 1_000]][row].forEach(insert)
+		}
+		let hidden = BitRows(rowCount: 2, columnCount: 2) { _, _ in }
+		let (findings, continuation) = AsyncStream.makeStream(of: BitColumnSpaceObservation.Finding.self)
+		BitColumnSpaceObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			_ = ReadsFromAbove(graph: graph, own: own, hidden: hidden)
+			_ = ReadsFromAbove(graph: graph, own: own, hidden: BitRows(rowCount: 2, columnsOf: own) { _, _ in })
+		}
+		continuation.finish()
+
+		#expect(await findings.reduce(into: []) { $0.append($1) } == [.foldOverRowsOfOtherSpaces])
+	}
+
+	@Test
+	func readsFromAbove_tellsObserverOfAnsweredRowsOfOtherColumns_whenMadeAgainCallsNumberReadsInAnotherSpace() async {
+		// The made-again calls' answered rows are as wide as the own reads but number them in a space of other IDs: masking
+		// one with the other column by column would answer the wrong reads.
+		let graph = OrderedGraph(root: 0) { node in
+			[0: [1]][node, default: []]
+		}
+		let own = BitRows(rowCount: 2, space: BitColumnSpace(ids: 0..<3)) { row, insert in
+			[[], [1]][row].forEach(insert)
+		}
+		let hidden = BitRows(rowCount: 2, columnsOf: own) { _, _ in }
+		let madeAgain = MadeAgainEdges(graph: graph, setsByEdge: [[(node: 1, label: 0, parentEdge: 0, reboundDeclaration: 1, memberLabel: 0)]], readSpace: BitColumnSpace(ids: [0, 1, 5])) { _, _ in [] }
+		let (findings, continuation) = AsyncStream.makeStream(of: BitColumnSpaceObservation.Finding.self)
+		BitColumnSpaceObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			_ = ReadsFromAbove(graph: graph, own: own, hidden: hidden, madeAgain: madeAgain)
+		}
+		continuation.finish()
+
+		#expect(await findings.reduce(into: []) { $0.append($1) } == [.foldOverRowsOfOtherSpaces])
+	}
+
+	@Test
+	func bitRows_holdsNothingOfIdItsSpaceLacks_whenGivenOne() {
+		let space = BitColumnSpace(ids: [3, 9])
+		let rows = BitRows(rowCount: 1, space: space) { _, insert in
+			[9, 4].forEach(insert)
+		}
+
+		#expect(rows.columns(inRow: 0) == [9])
+		#expect(!rows.contains(4, inRow: 0))
+		#expect(rows.rank(of: 4, inRow: 0) == nil)
+		#expect(space.entryCount == 4)
+	}
+
+	@Test
 	func reads_hidesReadOnlyAtNodeThatHidesIt_whenTargetBeneathReadsIt() {
 		// 0 builds 1 and 2, and 1 builds 2. 2 reads 0 and 1; 1 hides 0, so 0 reaches the root only straight from 2.
 		let graph = OrderedGraph(root: 0) { node in
@@ -123,16 +242,17 @@ struct ReadsFromAboveTests {
 		let graph = OrderedGraph(root: 0) { node in
 			[0: [1, 2, 3]][node, default: []]
 		}
-		let own = BitRows(rowCount: 4, columnCount: 3) { row, insert in
+		let readSpace = BitColumnSpace(ids: 0..<3)
+		let own = BitRows(rowCount: 4, space: readSpace) { row, insert in
 			[[], [1], [2], [0]][row].forEach(insert)
 		}
-		let hidden = BitRows(rowCount: 4, columnCount: 3) { row, insert in
+		let hidden = BitRows(rowCount: 4, space: readSpace) { row, insert in
 			[[], [1], [2], [0]][row].forEach(insert)
 		}
 		// The root answers, at its edge to each member, the member's own label and the label it rebinds, so a call that
 		// makes the member again hands it both.
 		let answered: [Int32: [Int32]] = [1: [0, 1], 2: [1, 2], 3: [2, 0]]
-		let madeAgain = MadeAgainEdges(graph: graph, setsByEdge: [[(node: 2, label: 1, parentEdge: 1, reboundDeclaration: 2, memberLabel: 1)], [(node: 3, label: 2, parentEdge: 2, reboundDeclaration: 3, memberLabel: 2)], [(node: 1, label: 0, parentEdge: 0, reboundDeclaration: 1, memberLabel: 0)]], readCount: 3) { member, _ in
+		let madeAgain = MadeAgainEdges(graph: graph, setsByEdge: [[(node: 2, label: 1, parentEdge: 1, reboundDeclaration: 2, memberLabel: 1)], [(node: 3, label: 2, parentEdge: 2, reboundDeclaration: 3, memberLabel: 2)], [(node: 1, label: 0, parentEdge: 0, reboundDeclaration: 1, memberLabel: 0)]], readSpace: readSpace) { member, _ in
 			answered[member, default: []]
 		}
 		let reads = ReadsFromAbove(graph: graph, own: own, hidden: hidden, madeAgain: madeAgain)

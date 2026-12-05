@@ -218,24 +218,31 @@ final class Scope: Hashable {
 		.dependencies
 		.flatMap(\.receivableProperties)
 
-	private(set) lazy var createdProperties = Set(
-		instantiable
-			.dependencies
-			.filter {
-				switch $0.source {
-				case .instantiated, .forwarded:
-					// The source is being injected into the dependency tree.
-					true
-				case .aliased:
-					// This property is being re-injected into the dependency tree under a new alias.
-					true
-				case .received:
-					false
+	private(set) lazy var createdProperties = Self.createdProperties(of: instantiable)
+
+	/// The properties a scope of `instantiable` creates: those its type instantiates, is forwarded, or declares as an alias,
+	/// each with the by-value form of a lazily instantiated one. A scope's own (`createdProperties`), and a record's, which
+	/// a mock root's cycle validation reads (`DependencyTreeGenerator.closingReceive(of:declaredBy:)`), are this.
+	static func createdProperties(of instantiable: Instantiable) -> Set<Property> {
+		Set(
+			instantiable
+				.dependencies
+				.filter {
+					switch $0.source {
+					case .instantiated, .forwarded:
+						// The source is being injected into the dependency tree.
+						true
+					case .aliased:
+						// This property is being re-injected into the dependency tree under a new alias.
+						true
+					case .received:
+						false
+					}
 				}
-			}
-			// A lazily instantiated property can also be received by value, as the instance it creates.
-			.flatMap(\.receivableProperties),
-	)
+				// A lazily instantiated property can also be received by value, as the instance it creates.
+				.flatMap(\.receivableProperties),
+		)
+	}
 
 	/// The created property that provides each form, for `ScopeRecord.createdBinding(of:)`. A type's labels are distinct, so no two
 	/// of its created properties provide one form.
@@ -1303,6 +1310,8 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 	///     (`ScopeGenerator.fillLabelsReadOnlyAsPlaceField`); empty without a pass before.
 	///   - fillSendableWrapperReads: What the pass before found of each fill, by key
 	///     (`ScopeGenerator.fillSendableWrapperReads`); empty without a pass before.
+	///   - madeDispatchers: The call's dispatchers where node records made them already (`FillDispatchers.unnamed(of:in:innerScopes:enclosing:)`),
+	///     named apart from this pass: the fills read only their keys and cases. `nil` makes them here.
 	static func callFills(
 		of scope: ConstructionScope,
 		holeArguments: [ConstructionScope.HoleArgument],
@@ -1314,6 +1323,7 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 		childNearestDeclarations: NearestDeclarations,
 		fillLabelsReadOnlyAsPlaceField: [String: Set<String>],
 		fillSendableWrapperReads: [String: [String: Property]],
+		madeDispatchers: [ScopeGenerator.FillDispatcher]? = nil,
 		log: inout ConstructionLog,
 	) -> CallFills {
 		var fillsOfThisCall = [(fill: Fill, scope: ConstructionScope, context: ScopeRecord.FillContext)]()
@@ -1445,7 +1455,9 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 			}
 			fillsOfThisCall.append((fill, fulfillingScope, fillContext))
 		}
-		if let calledBuilders = scope.calledBuilders {
+		if let madeDispatchers {
+			dispatchersOfThisCall = madeDispatchers
+		} else if let calledBuilders = scope.calledBuilders {
 			dispatchersOfThisCall = ScopeGenerator.FillDispatcher.dispatchers(
 				of: calledBuilders,
 				filledSites: Self.filledSites(of: holeArguments),
@@ -1465,8 +1477,9 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 				decidesPerRoute: scope.publicMockCall != nil,
 			)
 		}
-		// Where a test observes them, the call's names are made again from its fills and dispatchers alone.
-		if let observer = FillNamesObservation.observer {
+		// Where a test observes them, the call's names are made again from its fills and dispatchers alone: the names this
+		// pass claims, which dispatchers node records made are not named by.
+		if madeDispatchers == nil, let observer = FillNamesObservation.observer {
 			let fills = holeArguments.compactMap { argument -> FillNames.Fill? in
 				guard case let .fill(hole, _, _) = argument, enclosingFills[ScopeGenerator.fillKey(of: hole)] == nil else { return nil }
 				return FillNames.Fill(caseKey: ScopeGenerator.fillCaseKey(of: hole), functionNameStem: ScopeGenerator.fillFunctionName(of: hole), labelsReadOrDeclared: [])
@@ -2633,18 +2646,8 @@ struct ScopeGeneratorUnderConstruction: Sendable {
 					if enumKey.holeType.builtType.isOptional {
 						// Places only if available that nothing fulfills are passed `nil`: the call hands the levels of the builder
 						// built from a builder that returns it, by functions a closure it calls declares (`LevelsWithoutScope`).
-						// The call is written one level into its body, so the closure's lines are indented one level more.
-						let closureIndent = ScopeGenerator.standardIndent
-						let bodyIndent = closureIndent + ScopeGenerator.standardIndent
-						var levelsWithoutScope = ScopeGenerator.LevelsWithoutScope(scopeEnums: calledBuilders.scopeEnums)
-						let functions = levelsWithoutScope.functions(reachedFrom: [enumKey], indent: bodyIndent)
-						let value = """
-						{
-						\(functions.map(\.declaration).joined(separator: "\n"))
-						\(bodyIndent)return \(levelsWithoutScope.call(ofLevel: enumKey, handing: ReservedName.nilBuilderSource))
-						\(closureIndent)}()
-						"""
-						return .init(label: label, value: value, levelFunctionNames: functions.map(\.name))
+						let (value, functionNames) = ScopeGenerator.LevelsWithoutScope.passingNil(toLevelOf: enumKey, scopeEnums: calledBuilders.scopeEnums)
+						return .init(label: label, value: value, levelFunctionNames: functionNames)
 					}
 					return .init(label: label, value: "")
 				}
@@ -3177,7 +3180,12 @@ struct SeamHoles: Sendable {
 		namesBoundBySeam = GenerationWork.Shared([])
 		carrierValues = SeamCarrierValues()
 		carrierSitesByPath = [:]
+		callRoutes = []
 	}
+
+	/// How the tree hands each inner seam's or called public mock's enum up from a call, which the node records of a public
+	/// mock root read as a seam's records read its signature's (`SeamCallRoutes`).
+	let callRoutes: [SeamSignature.CallRoute]
 
 	/// How each carrier level's members take its values, and the runs the tree forms.
 	let carrierValues: SeamCarrierValues
@@ -3198,6 +3206,7 @@ struct SeamHoles: Sendable {
 
 	init(seamType: TypeDescription, holes: [SeamSignature.Hole], builders: [SeamSignature.Builder], parameters: [SeamSignature.Parameter] = [], callRoutes: [SeamSignature.CallRoute] = [], routeMembersBySite: [SeamSignature.Hole.Site: [SeamSignature.Hole.RouteStep.Member?]] = [:], scopeEnums: [SeamSignature.ScopeEnum] = [], holdsLoopPayloadsInBoxes: Bool = false) {
 		self.holdsLoopPayloadsInBoxes = holdsLoopPayloadsInBoxes
+		self.callRoutes = callRoutes
 		var routeCases = [RouteCase]()
 		var routeCaseIndexByCall = [RouteCall: Int]()
 		var routeCaseIndexByCallCase = [CallCase: Int]()

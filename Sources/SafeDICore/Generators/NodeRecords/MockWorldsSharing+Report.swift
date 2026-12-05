@@ -46,7 +46,7 @@ extension MockWorldsSharing {
 	///   - configurationEntriesExpandedCount: How many of them the module expanded into its roots' records.
 	///   - worldsWalkedForImports: How many roots left with no tree folded their imports over their world.
 	///   - sharedDeclarationsVisitedForImports: How many shared declarations the clean roots' imports visited.
-	func report(worldsBuiltWhole: [MockWorldBuiltWhole?], lowerings: [(mockedType: TypeDescription, lowering: UnbuiltMockRootLowering)], typesBuiltWholeByLowering: Set<TypeDescription>, handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]], moduleConfigurationEntryCount: Int, configurationEntriesExpandedCount: Int, worldsWalkedForImports: Int, sharedDeclarationsVisitedForImports: Int, worldsBuiltWholeForNames: Int, topGraphNaming: MockWorldsTopGraphNaming?) -> MockWorldSharingReport {
+	func report(worldsBuiltWhole: [MockWorldBuiltWhole?], lowerings: [(mockedType: TypeDescription, lowering: UnbuiltMockRootLowering)], typesBuiltWholeByLowering: Set<TypeDescription>, handWrittenMockDefaultParameters: [TypeDescription: [ScopeGenerator.DefaultParameter]], moduleConfigurationEntryCount: Int, configurationEntriesExpandedCount: Int, worldsWalkedForImports: Int, sharedDeclarationsVisitedForImports: Int, worldsBuiltWholeForNames: Int, topGraphNaming: MockWorldsTopGraphNaming?) throws -> MockWorldSharingReport {
 		// Each shared declaration's number, in the order the worlds first meet it.
 		var declarationNumbers = [Int32: Int]()
 		// The worlds' walks, which the report alone reads of their whole reach.
@@ -65,7 +65,7 @@ extension MockWorldsSharing {
 		var cleanWorlds = [(records: NodeRecords, topGraph: TypeFactsGraph)?]()
 		for (index, (world, builtWhole)) in zip(worlds, worldsBuiltWhole).enumerated() {
 			let recordCountBuiltWhole = builtWhole?.records?.recordCount ?? TypeFactsGraph(root: world.root, forMockGeneration: true).variantCount - 1
-			switch outcome(ofWorld: index, builtWhole: builtWhole) {
+			switch try outcome(ofWorld: index, builtWhole: builtWhole) {
 			case let .clean(records, topGraph: topGraph, builtWhole: comparedWith, wholeRecords: wholeRecords, outerDeclarations: outerDeclarations):
 				let frontierVariants = Set(shared.standInWorld(ofWorld: index).frontierCalls.map(\.frontierVariant))
 				let ownRecordCount = (0..<Int32(topGraph.variantCount)).count { variant in
@@ -239,20 +239,21 @@ extension MockWorldsSharing {
 	/// (`MockWorldsSharing.reasonWorldIsBuiltWhole(ofWorld:)`), but for a shared variant with no row, which yields to
 	/// records refused built whole, beside which no clean records can be compared, as it did before the pre-pass decided;
 	/// then records refused built whole; and last a refusal of the clean records themselves.
-	private func outcome(ofWorld index: Int, builtWhole: MockWorldBuiltWhole?) -> WorldOutcome {
+	private func outcome(ofWorld index: Int, builtWhole: MockWorldBuiltWhole?) throws -> WorldOutcome {
 		let sharedWorld = shared.standInWorld(ofWorld: index)
 		var topGraph = sharedWorld.topGraph
 		let reason = reasonWorldIsBuiltWhole(ofWorld: index)
 		if let reason, reason != .reachesSharedVariantThatIsNoRow {
 			return .builtWhole(reason)
 		}
-		guard let builtWhole, let wholeRecords = builtWhole.records else { return .builtWhole(.recordsRefused) }
+		guard let builtWhole else { return .builtWhole(.noWorldBuiltWhole) }
+		guard let wholeRecords = builtWhole.records else { return .builtWhole(.recordsRefused) }
 		// A world the pre-pass decides clean names its root, so its outer declarations are read from its top graph.
 		guard reason == nil, let outerDeclarations = outerDeclarations(ofWorld: index) else { return .builtWhole(reason ?? .rootKeepsTree) }
 		let rowOfVariant = rows.rowOfVariantByWorld[index]
 		topGraph.mockRootNames = builtWhole.world.mockRootNames
 		let cleanWorld = topGraph
-		let made = NodeRecords.refusingWhatRecordsThrow { try NodeRecords(cleanWorld: cleanWorld, frontierCalls: sharedWorld.frontierCalls, rows: rows, rowOfVariant: rowOfVariant, expandedRows: expandedRows, outerDeclarations: outerDeclarations) }
+		let made = try NodeRecords.refusingWhatRecordsThrow { try NodeRecords(cleanWorld: cleanWorld, frontierCalls: sharedWorld.frontierCalls, rows: rows, rowOfVariant: rowOfVariant, expandedRows: expandedRows, outerDeclarations: outerDeclarations) }
 		guard case let .success(records) = made else { return .builtWhole(.cleanRecordsRefused) }
 		return .clean(records, topGraph: cleanWorld, builtWhole: builtWhole, wholeRecords: wholeRecords, outerDeclarations: outerDeclarations)
 	}

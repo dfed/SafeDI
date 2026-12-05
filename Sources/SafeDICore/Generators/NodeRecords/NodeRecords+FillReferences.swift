@@ -39,10 +39,9 @@ struct FillReferences: Sendable {
 	///   - dispatchers: The call's dispatchers.
 	///   - callingTreeHoldsHoles: Whether the tree that makes the call holds holes, whose levels a seam's call inside a fill
 	///     would read to decide which of the enclosing call's dispatchers it reuses.
-	/// - Throws: Why node records leave a call inside a fill to the tree: it holds a call inside one of its own fills
-	///   (`NodeRecordRefusal.fillCallNestsCall`), decides what it reuses from levels node records do not hand it
-	///   (`fillSeamCallReadsCallingTreesLevels`), reads a value of the fill's case (`fillCallReadsCasePayload`), or has a
-	///   `@Sendable` dispatcher lead to one of its own that serves both families (`fillCallReachesBothFamiliesDispatcher`).
+	/// - Throws: Why node records leave a call inside a fill to the tree: it decides what it reuses from levels node records
+	///   do not hand it (`NodeRecordRefusal.fillSeamCallReadsCallingTreesLevels`), or reads a value of the fill's case
+	///   (`fillCallReadsCasePayload`).
 	static func of(
 		fills: [(key: String, node: DeclarationID, payloadLabels: Set<String>)],
 		dispatchers: [ScopeGenerator.FillDispatcher],
@@ -52,31 +51,48 @@ struct FillReferences: Sendable {
 		let enclosingKeys = Set(fills.map(\.key) + dispatchers.map(\.key))
 		var references = FillReferences()
 		for fill in fills {
-			var referenced = Set<String>()
-			// Each node of the fill's tree once inside a `@Sendable` function and once outside, as it is reached.
-			var pending = [(node: fill.node, insideSendableFunction: NodeRecords.buildsInSendableFunction(fill.node, in: world))]
-			var visitedInsideSendableFunction = Set<DeclarationID>()
-			var visitedOutsideSendableFunction = Set<DeclarationID>()
-			while let (node, insideSendableFunction) = pending.popLast() {
-				let isFirstVisit = insideSendableFunction ? visitedInsideSendableFunction.insert(node).inserted : visitedOutsideSendableFunction.insert(node).inserted
-				let scope = world.scope(of: node)
-				if isFirstVisit, scope.seamCall != nil || scope.publicMockCall != nil {
-					let call = try referencesOfCall(node, insideFillWithPayloadLabels: fill.payloadLabels, enclosingKeys: enclosingKeys, in: world, callingTreeHoldsHoles: callingTreeHoldsHoles)
-					referenced.formUnion(call.referenced)
-					// A `@Sendable` function between the fill and the call, or the call's own, refers to all the call refers to.
-					references.referencedFromSendableFunctions.formUnion(insideSendableFunction ? call.referenced : call.referencedFromSendableFunctions)
-					references.namedKeys.formUnion(call.named)
-				} else if isFirstVisit {
-					for child in world.edges(from: node) {
-						pending.append((child, insideSendableFunction || NodeRecords.buildsInSendableFunction(child, in: world)))
-					}
-				}
-			}
-			if !referenced.isEmpty {
-				references.referencesByFillKey[fill.key] = referenced
+			let calls = try referencesOfCalls(inTreeOf: fill.node, payloadLabels: fill.payloadLabels, enclosingKeys: enclosingKeys, in: world, callingTreeHoldsHoles: callingTreeHoldsHoles)
+			references.referencedFromSendableFunctions.formUnion(calls.referencedFromSendableFunctions)
+			references.namedKeys.formUnion(calls.named)
+			if !calls.referenced.isEmpty {
+				references.referencesByFillKey[fill.key] = calls.referenced
 			}
 		}
 		return references
+	}
+
+	/// What the calls in the tree of the fill whose node is `fillNode`, whose case's payload holds `payloadLabels`, refer to
+	/// of the fills and dispatchers of `enclosingKeys`: each call's, and, from a `@Sendable` function between the fill and
+	/// the call, or the call's own, all the call refers to.
+	private static func referencesOfCalls(
+		inTreeOf fillNode: DeclarationID,
+		payloadLabels: Set<String>,
+		enclosingKeys: Set<String>,
+		in world: some NodeRecordSources & NodeRecordWholeWorldFacts,
+		callingTreeHoldsHoles: Bool,
+	) throws(NodeRecordRefusal) -> (referenced: Set<String>, referencedFromSendableFunctions: Set<String>, named: Set<String>) {
+		var referenced = Set<String>()
+		var referencedFromSendableFunctions = Set<String>()
+		var named = Set<String>()
+		// Each node of the fill's tree once inside a `@Sendable` function and once outside, as it is reached.
+		var pending = [(node: fillNode, insideSendableFunction: NodeRecords.buildsInSendableFunction(fillNode, in: world))]
+		var visitedInsideSendableFunction = Set<DeclarationID>()
+		var visitedOutsideSendableFunction = Set<DeclarationID>()
+		while let (node, insideSendableFunction) = pending.popLast() {
+			let isFirstVisit = insideSendableFunction ? visitedInsideSendableFunction.insert(node).inserted : visitedOutsideSendableFunction.insert(node).inserted
+			let scope = world.scope(of: node)
+			if isFirstVisit, scope.seamCall != nil || scope.publicMockCall != nil {
+				let call = try referencesOfCall(node, insideFillWithPayloadLabels: payloadLabels, enclosingKeys: enclosingKeys, in: world, callingTreeHoldsHoles: callingTreeHoldsHoles)
+				referenced.formUnion(call.referenced)
+				referencedFromSendableFunctions.formUnion(insideSendableFunction ? call.referenced : call.referencedFromSendableFunctions)
+				named.formUnion(call.named)
+			} else if isFirstVisit {
+				for child in world.edges(from: node) {
+					pending.append((child, insideSendableFunction || NodeRecords.buildsInSendableFunction(child, in: world)))
+				}
+			}
+		}
+		return (referenced, referencedFromSendableFunctions, named)
 	}
 
 	/// What `call`, a call inside a fill whose case's payload holds `payloadLabels` of the call whose fills and dispatchers
@@ -91,15 +107,16 @@ struct FillReferences: Sendable {
 		let scope = world.scope(of: call)
 		let isPublicMockCall = scope.publicMockCall != nil
 		// A seam's call decides whether a dispatcher returns its builder struct from the levels of the tree that makes it. A
-		// value of the fill's case a call reads, which the fill then takes by itself, its facts do not hold yet.
+		// value of the fill's case a seam's call reads, which the fill then takes by itself, its facts do not hold yet; a public
+		// mock's call's reads they hold (`FillFacts.labelsReadByPublicMockCalls(beneath:in:)`).
 		let readsPayloadValue = world.reads(of: call).contains { payloadLabels.contains(world.text(ofLabel: world.read($0).label)) }
 		guard isPublicMockCall || !callingTreeHoldsHoles else { throw .fillSeamCallReadsCallingTreesLevels }
-		guard !readsPayloadValue else { throw .fillCallReadsCasePayload }
+		guard !readsPayloadValue || isPublicMockCall else { throw .fillCallReadsCasePayload }
 		var referenced = Set<String>()
 		var referencedFromSendableFunctions = Set<String>()
 		var named = Set<String>()
 		var ownFills = [String]()
-		var ownFillNodes = [DeclarationID]()
+		var ownFillNodes = [(node: DeclarationID, payloadLabels: Set<String>)]()
 		var filledSites = Set<SeamSignature.Hole.Site>()
 		// The fill nodes the call passes, one per fill argument, in their order: `TypeFactsGraph`'s graph adds a scope's fill
 		// edges after its properties', in the order of its `holeArguments`.
@@ -120,11 +137,9 @@ struct FillReferences: Sendable {
 				referenced.insert(key)
 			} else {
 				ownFills.append(key)
-				ownFillNodes.append(fillNode)
+				ownFillNodes.append((fillNode, Set(hole.enumPlace?.values.map(\.property.label) ?? [])))
 			}
 		}
-		// What a call inside one of the call's own fills refers to of them is a later step's.
-		guard !FillFacts.treesHoldCall(ownFillNodes, in: world) else { throw .fillCallNestsCall }
 		let calledBuilders = scope.calledBuilders
 		// The call passes the enclosing call's dispatcher of a builder's enum by name. A seam's builder that takes a builder
 		// struct is handed the struct its root level returns, unless the enclosing call declares a dispatcher of the hole
@@ -161,10 +176,16 @@ struct FillReferences: Sendable {
 			let targetKeys = dispatcher.cases.compactMap(\.target?.key)
 			named.formUnion(targetKeys)
 			referenced.formUnion(targetKeys.filter { !ownKeys.contains($0) })
-			// A `@Sendable` dispatcher refers to what its cases lead to from a `@Sendable` function. One whose case leads to a
-			// dispatcher of its own call that serves both families would make that one `@Sendable` too: a later step's.
-			guard !sendableDispatcherKeys.contains(dispatcher.key) || targetKeys.allSatisfy({ !ownKeys.contains($0) || sendableDispatcherKeys.contains($0) || ownFills.contains($0) }) else { throw .fillCallReachesBothFamiliesDispatcher }
+			// A `@Sendable` dispatcher refers to what its cases lead to from a `@Sendable` function.
 			referencedFromSendableFunctions.formUnion(sendableDispatcherKeys.contains(dispatcher.key) ? targetKeys.filter { !ownKeys.contains($0) } : [])
+		}
+		// A call inside one of the call's own fills refers to the enclosing call's fills and dispatchers as this call does, by
+		// name, beneath this call's own, which hide those of the same key.
+		for ownFill in ownFillNodes {
+			let nested = try referencesOfCalls(inTreeOf: ownFill.node, payloadLabels: ownFill.payloadLabels, enclosingKeys: enclosingKeys.union(ownKeys), in: world, callingTreeHoldsHoles: callingTreeHoldsHoles)
+			referenced.formUnion(nested.referenced.subtracting(ownKeys))
+			referencedFromSendableFunctions.formUnion(nested.referencedFromSendableFunctions.subtracting(ownKeys))
+			named.formUnion(nested.named)
 		}
 		return (referenced, referencedFromSendableFunctions, named.subtracting(ownKeys))
 	}

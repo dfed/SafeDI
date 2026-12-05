@@ -99,9 +99,21 @@ public actor DependencyTreeGenerator {
 		self.emittingModule = emittingModule
 		self.seams = seams
 		self.plainTypeDeclarations = plainTypeDeclarations
+		// A module the run reads only through a view is one this module does not depend on directly, so a bare name in its
+		// generated code can mean that module's type only where the type's access reaches it: a type it cannot name hides
+		// nothing there. Only a run that names its module reads views, so an unnamed run keeps every view declaration.
+		let viewTypeDeclarationsTheEmitterCanName = emittingModule.map { emittingModule in
+			let canName = { (level: AccessLevel, moduleName: String?, packageName: String?) in
+				level.satisfies(AccessLevel.required(toConstructFrom: emittingModule.identity, declaredIn: ModuleIdentity(moduleName: moduleName, packageName: packageName), isOwnFile: false))
+			}
+			return (
+				instantiables: viewInstantiables.filter { canName(.effective(ofTypeDeclaredBy: $0), $0.moduleName, $0.packageName) },
+				plainTypeDeclarations: viewPlainTypeDeclarations.filter { canName($0.levelBeforeExtendedTypeCap, $0.moduleName, $0.packageName) },
+			)
+		} ?? (instantiables: viewInstantiables, plainTypeDeclarations: viewPlainTypeDeclarations)
 		declaredTypeNames = Self.namesOfTypesDeclaredAtFileScope(
-			instantiables: Array(typeDescriptionToFulfillingInstantiableMap.values) + viewInstantiables,
-			plainTypeDeclarations: plainTypeDeclarations + viewPlainTypeDeclarations,
+			instantiables: Array(typeDescriptionToFulfillingInstantiableMap.values) + viewTypeDeclarationsTheEmitterCanName.instantiables,
+			plainTypeDeclarations: plainTypeDeclarations + viewTypeDeclarationsTheEmitterCanName.plainTypeDeclarations,
 		)
 		extendedTypeDeclarations = ExtendedTypeDeclarations(
 			instantiables: typeDescriptionToFulfillingInstantiableMap,
@@ -356,7 +368,7 @@ public actor DependencyTreeGenerator {
 					ownAccessProof: ownAccessProof,
 					plansCyclesPerType: request.generatesDependencyTrees,
 					drawsTrees: request.generatesDOTTree,
-					readersOfEveryTree: request.generatesDOTTree ? [.reader(.dotGraph)] : [],
+					readersOfEveryTree: NodeRecordsObservation.keepsEveryTree ? [.reader(.keptByTest)] : [],
 				)
 			}
 			: nil
@@ -370,10 +382,10 @@ public actor DependencyTreeGenerator {
 		// at once: making them beside the plans raised a mock-heavy module's peak memory by a fifth.
 		var forcersByRoot = [(root: String, forcers: [TreeForcer])]()
 		for root in trees?.roots ?? [] {
-			let refusal = request.namesNodeRecordRefusals ? await Self.nodeRecordRefusal(ofSeamWorldRoot: root, typeFacts: trees?.typeFacts, declaredTypeNames: declaredTypeNames) : []
+			let refusal = request.namesNodeRecordRefusals ? try await Self.nodeRecordRefusal(ofSeamWorldRoot: root, typeFacts: trees?.typeFacts, declaredTypeNames: declaredTypeNames) : []
 			forcersByRoot.append((root: root.instantiable.concreteInstantiable.asSource, forcers: root.treeForcers + refusal))
 		}
-		let treeForcers = TreeForcerReport(forcersByRoot: forcersByRoot)
+		var treeForcers = TreeForcerReport(forcersByRoot: forcersByRoot)
 		let storedSeamSignatures = if request.generatesDependencyTrees, let trees {
 			trees.storedSeamSignatures
 		} else {
@@ -402,7 +414,7 @@ public actor DependencyTreeGenerator {
 				}
 				// Drawn from the trees the code is generated from, before any mock is built. Drawing a tree throws nothing.
 				let drawnTree: String? = if let trees, request.generatesDOTTree {
-					await generateDOTTree(of: trees.roots.compactMap { $0.scopeGenerator ?? $0.drawnTree })
+					await generateDOTTree(of: trees.roots)
 				} else {
 					nil
 				}
@@ -410,21 +422,56 @@ public actor DependencyTreeGenerator {
 				return (plans, warnings, drawnTree)
 			}
 		}
-		// A read, not an assignment, so the optimizer cannot keep the trees past this point.
+		// The trees are released in a child task while the plans are spelled and the mocks are made: releasing a module's
+		// trees takes long enough to show in its wall time. A read, not an assignment, so the optimizer cannot keep the
+		// trees past this point, and the child task holds the last reference.
+		async let releasedTrees: Void = Self.release(trees)
 		_ = consume trees
 		// The roots' plans are spelled in a child task while the mocks are made.
 		async let roots = Self.spelled(plans)
 		var mocks: MockGenerationResult?
 		if let mockRequest = request.mocks {
-			mocks = try await generateMockCode(
-				mockConditionalCompilation: mockRequest.mockConditionalCompilation,
-				currentModuleSourceFilePaths: mockRequest.currentModuleSourceFilePaths,
-				additionalMocksToGenerate: mockRequest.additionalMocksToGenerate,
-				storesPublicMockPlans: mockRequest.storesPublicMockPlans,
-				publicMockContext: declaresPublicMock ? publicMockContext : nil,
-			)
+			// The report of what forced each tree lists each mock root, with where its body comes from and the fallbacks its
+			// lowering reached, which the mocks' generation reports as it reaches them, beside any test's observer.
+			let fallbacks = AsyncStream.makeStream(of: (root: String, fallback: TreeFallback).self)
+			let steps = AsyncStream.makeStream(of: (root: String, body: MockRootBody).self)
+			let testObserver = TreeFallbackObservation.observer
+			let listsMockRoots = request.namesNodeRecordRefusals
+			mocks = try await TreeFallbackObservation.$observer.withValue(listsMockRoots ? TaskLocalFunction { root, fallback in
+				testObserver?(root, fallback)
+				fallbacks.continuation.yield((root, fallback))
+			} : testObserver) {
+				try await TreeFallbackObservation.$mockRootBodyObserver.withValue(listsMockRoots ? TaskLocalFunction { steps.continuation.yield(($0, $1)) } : nil) {
+					try await generateMockCode(
+						mockConditionalCompilation: mockRequest.mockConditionalCompilation,
+						currentModuleSourceFilePaths: mockRequest.currentModuleSourceFilePaths,
+						additionalMocksToGenerate: mockRequest.additionalMocksToGenerate,
+						storesPublicMockPlans: mockRequest.storesPublicMockPlans,
+						publicMockContext: declaresPublicMock ? publicMockContext : nil,
+					)
+				}
+			}
+			fallbacks.continuation.finish()
+			steps.continuation.finish()
+			if listsMockRoots, let mocks {
+				var recordedFallbacks = [(root: String, fallback: TreeFallback)]()
+				for await fallback in fallbacks.stream {
+					recordedFallbacks.append(fallback)
+				}
+				var recordedSteps = [(root: String, body: MockRootBody)]()
+				for await step in steps.stream {
+					recordedSteps.append(step)
+				}
+				treeForcers.mockRoots = MockRootReport(roots: mocks.generatedRoots.map(\.typeDescription.asSource), fallbacks: recordedFallbacks, steps: recordedSteps)
+			}
 		}
+		await releasedTrees
 		return await GenerationResults(generatedRoots: roots, warnings: warnings, mocks: mocks, dotTree: drawnTree, storedSeamSignatures: storedSeamSignatures, treeForcers: treeForcers)
+	}
+
+	/// Releases `trees`, the last reference to them, in the task that calls it.
+	private static func release(_ trees: consuming DependencyTrees?) async {
+		_ = consume trees
 	}
 
 	/// Runs every whole-module check of `roots`, the trees this module generates, which their code needs to pass.
@@ -448,9 +495,9 @@ public actor DependencyTreeGenerator {
 			}
 		}
 		// A root laid out from its node records has no tree, and needs none of these checks: node records refuse a world
-		// with a fill (`fill`), one whose `@Sendable` function captures a wrapper that is not `Sendable`
-		// (`sendableFunctionCapturesWrapper`, a seam call's `@Sendable` deferrals included), and one whose seam call omits
-		// a value the world holds (`seamCallOmitsProvidedValue`), so each root these checks could report keeps its tree. A
+		// with a fill (`fill`) and one whose `@Sendable` function captures a wrapper that is not `Sendable`
+		// (`sendableFunctionCapturesWrapper`, a seam call's `@Sendable` deferrals included), so each root these checks could
+		// report keeps its tree; one whose seam call omits a value the world holds is judged from its world. A
 		// root whose seam call passes a fill, where records of filled calls lay it out, needs none either: records refuse every fill
 		// `validateFills` may report (`NodeRecordRefusal.fillFinding`), and every `@Sendable` function of a fill that captures
 		// a wrapper (`sendableFunctionCapturesWrapper`). A test judges the tree it builds beside such a root's records
@@ -474,7 +521,7 @@ public actor DependencyTreeGenerator {
 				return root.planCaptures ?? []
 			},
 		)
-		try await validateNoSeamTierOmitsProvidedValue(inTreesRootedAt: roots)
+		try validateNoSeamTierOmitsProvidedValue(inTreesRootedAt: roots)
 	}
 
 	/// What a test observes of `rootInfo`'s facts once its code is planned: its imports and received values, compared with
@@ -623,14 +670,19 @@ public actor DependencyTreeGenerator {
 		}
 	}
 
-	/// The DOT graph of the trees `rootScopeGenerators` root.
-	private func generateDOTTree(of rootScopeGenerators: [ScopeGenerator]) async -> String {
+	/// The DOT graph of `roots`: each drawn from its tree where the run built one, and from its world's facts otherwise
+	/// (`RootScopeInfo.dotGraph`).
+	private func generateDOTTree(of roots: [RootScopeInfo]) async -> String {
 		let dependencyTree = await withTaskGroup(
 			of: String.self,
 			returning: String.self,
 		) { taskGroup in
-			for rootInfo in rootScopeGenerators {
-				taskGroup.addTask { await rootInfo.generateDOT() }
+			for root in roots {
+				if let tree = root.scopeGenerator ?? root.drawnTree {
+					taskGroup.addTask { await tree.generateDOT() }
+				} else if let dotGraph = root.dotGraph {
+					taskGroup.addTask { dotGraph }
+				}
 			}
 			var generatedRoots = [String]()
 			for await generatedRoot in taskGroup {
@@ -734,13 +786,14 @@ public actor DependencyTreeGenerator {
 			NodeRecordsObservation.observer == nil && !NodeRecordsObservation.laysOutRoots && !keepsRootScopes ? nil : rootScope
 		}
 
-		/// What node records read of a seam's own tree beside its world.
-		struct SeamTree: Sendable {
+		/// What node records read of a seam's own tree beside its world. A class, immutable, because node records hand it
+		/// to each of their passes, where a copy of its fields would cost more than the reads.
+		final class SeamTree: Sendable {
 			/// What the seam's root is handed as instances of `LazilyInstantiated` properties, which its tree reads through
-			/// their wrappers (`DependencyTreeGenerator.seamRootDeclarations(of:seamRoot:)`).
+			/// their wrappers (`DependencyTreeGenerator.seamRootWrappers(of:seamRoot:)`).
 			let rootLazilyInstantiatedInstanceProperties: Set<Property>
 			/// The labels of what the seam's root is handed in a wrapper that is not `Sendable`, which a `@Sendable` function
-			/// of its tree would capture (`DependencyTreeGenerator.seamRootDeclarations(of:seamRoot:)`).
+			/// of its tree would capture (`DependencyTreeGenerator.seamRootWrappers(of:seamRoot:)`).
 			let rootNonSendableWrapperLabels: Set<String>
 			/// The seam's parameters, the nearest declarations of their labels in its tree, in signature order.
 			let parameters: [Property]
@@ -764,7 +817,7 @@ public actor DependencyTreeGenerator {
 			let namesBoundForBuilders: [String]
 
 			init(seam: Instantiable, seamRoot: ScopeGenerator.SeamRoot, namesBoundForBuilders: [String]) {
-				let declarations = DependencyTreeGenerator.seamRootDeclarations(of: seam, seamRoot: seamRoot)
+				let declarations = DependencyTreeGenerator.seamRootWrappers(of: seam, seamRoot: seamRoot)
 				rootLazilyInstantiatedInstanceProperties = declarations.lazilyInstantiatedInstanceProperties
 				rootNonSendableWrapperLabels = declarations.nonSendableWrapperLabels
 				parameters = seamRoot.signature.parameters.map(\.property)
@@ -809,8 +862,12 @@ public actor DependencyTreeGenerator {
 
 		/// What made this run build the root's tree (`TreeForcer`); empty where it built none.
 		var treeForcers: [TreeForcer] = [.seamWorld]
-		/// The root's tree per path where its code is laid out from its plan by type and the caller draws the trees.
+		/// The root's tree per path where its code is laid out from its plan by type, the caller draws the trees and the
+		/// world's facts do not draw it (`TypeFactsDOT.init(graph:)`).
 		var drawnTree: ScopeGenerator?
+		/// The root's DOT graph drawn from its world's facts, where the caller draws the trees and the root builds no tree
+		/// to draw (`TypeFactsDOT.init(graph:)`).
+		var dotGraph: String?
 		/// The tree a test builds beside the node records of a root laid out from them whose seam call passes a fill, which the
 		/// checks of fills judge to show the records refuse what they report (`NodeRecordsObservation.judgesRootFillsOnTree`);
 		/// `nil` for every other root, and in every run no test observes.
@@ -820,11 +877,16 @@ public actor DependencyTreeGenerator {
 		/// and, for a root that keeps a tree too, what a test compares with that tree's walk (`PlanCaptureObservation`).
 		var planCaptures: [ScopeGenerator.NonSendableWrapperCapture]?
 
-		/// For a seam's own tree, what its place graph finds of the values the tiers it calls omit, read where the tree is
-		/// built (`SeamTierOmissionsFromPlaces`); `nil` for every other root, whose tree the walk judges.
-		var seamTierOmissions: SeamTierOmissionsFromPlaces.Judgement?
+		/// What the root's world finds of the values the tiers its tree calls omit, read where the tree is built
+		/// (`TierOmissionsFromFacts`), in a run that checks them; `nil` where the run builds no tree of the root. For a root
+		/// laid out from its node records, only what a test compares with them (`comparedSeamTierOmissions`).
+		var seamTierOmissions: [ScopeGenerator.SeamTierOmission]?
+		/// The labels the facts of the root's world find no one parameter of a function a lazy cycle closes on can pass
+		/// (`DependencyTreeGenerator.unpassableCycleLabels(of:)`), which the module reports
+		/// (`validateCycleLabelsArePassable(_:)`), whatever the root's code is made from.
+		var unpassableCycleLabels: [UnpassableCycleLabel]
 
-		init(typeDescription: TypeDescription, instantiable: Instantiable, sourceFilePath: String?, built: Built, fulfillers: Set<FulfillerImports.Fulfiller>, receivedValueSupplies: ReceivedValueSupplies?, rootScope: ConstructionScope?, ownSeamRoot: ScopeGenerator.SeamRoot? = nil, treeForcers: [TreeForcer] = [.seamWorld], drawnTree: ScopeGenerator? = nil, planCaptures: [ScopeGenerator.NonSendableWrapperCapture]? = nil, seamTierOmissions: SeamTierOmissionsFromPlaces.Judgement? = nil) {
+		init(typeDescription: TypeDescription, instantiable: Instantiable, sourceFilePath: String?, built: Built, fulfillers: Set<FulfillerImports.Fulfiller>, receivedValueSupplies: ReceivedValueSupplies?, rootScope: ConstructionScope?, ownSeamRoot: ScopeGenerator.SeamRoot? = nil, treeForcers: [TreeForcer] = [.seamWorld], drawnTree: ScopeGenerator? = nil, planCaptures: [ScopeGenerator.NonSendableWrapperCapture]? = nil, seamTierOmissions: [ScopeGenerator.SeamTierOmission]? = nil, unpassableCycleLabels: [UnpassableCycleLabel], dotGraph: String? = nil) {
 			self.typeDescription = typeDescription
 			self.instantiable = instantiable
 			self.sourceFilePath = sourceFilePath
@@ -837,6 +899,8 @@ public actor DependencyTreeGenerator {
 			self.drawnTree = drawnTree
 			self.planCaptures = planCaptures
 			self.seamTierOmissions = seamTierOmissions
+			self.unpassableCycleLabels = unpassableCycleLabels
+			self.dotGraph = dotGraph
 		}
 
 		/// The root's place tree, where this run built one for its code.
@@ -846,6 +910,19 @@ public actor DependencyTreeGenerator {
 				scopeGenerator
 			case .nodeRecords, .perType:
 				nil
+			}
+		}
+
+		/// Whether the tier omission check judges the root (`DependencyTreeGenerator.validateNoSeamTierOmitsProvidedValue(inTreesRootedAt:)`):
+		/// a root built as a tree, or laid out from node records that found a seam call omitting a value its world holds.
+		var isJudgedForSeamTierOmissions: Bool {
+			switch built {
+			case .tree:
+				true
+			case let .nodeRecords(layout, _):
+				layout.seamCallOmitsProvidedValue
+			case .perType:
+				false
 			}
 		}
 
@@ -969,6 +1046,11 @@ public actor DependencyTreeGenerator {
 			try validateReachableTypeDescriptions(foreignSeamRoots: foreignSeamRoots)
 
 			let typeDescriptionToScopeMap = try createTypeDescriptionToScopeMapping()
+			// Frozen once, before validation, which changes no scope: the frozen map is not yet a validated world, which
+			// only the validation below makes of it, so the facts that validation will read from it are made over graphs
+			// it rejects too.
+			let frozenScopeMap = FrozenScopeMap(freezing: typeDescriptionToScopeMap.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace)
+			GenerationLayerObservation.record(.frozenScopeMap, inRunOf: seams.currentModule.moduleName)
 			var receivedPropertiesCache = ReceivedPropertiesCache()
 			do {
 				try validatePropertiesAreFulfillable(
@@ -992,7 +1074,7 @@ public actor DependencyTreeGenerator {
 				throw error.markingCyclesClosedInSeamFills(DependencyTreeGeneratorError.SeamFillDeclarations.ofFills(ofHolesOf: foreignSeamHoles, in: typeDescriptionToScopeMap))
 			}
 			// Every tree built from the validated scopes reads them frozen, once.
-			let validatedWorld = ValidatedWorld(frozenScopeMap: FrozenScopeMap(freezing: typeDescriptionToScopeMap.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace))
+			let validatedWorld = ValidatedWorld(frozenScopeMap: frozenScopeMap)
 			inlineForeignSeamUnpassableCycleLabels = unpassableCycleLabelsOfForeignSeamsWithHoles(in: typeDescriptionToScopeMap, validatedWorld: validatedWorld, foreignSeamRoots: foreignSeamRoots)
 			validatedScopes = Set(typeDescriptionToScopeMap.values)
 			// A module whose declarations hold no seam generates from the validated scopes.
@@ -1027,9 +1109,11 @@ public actor DependencyTreeGenerator {
 				rootScopeGenerators = seamWorldRoots.roots
 			}
 		}
-		// A root planned per type holds no such label (`mayHaveUnpassableCycleLabel(inTreeOf:cache:)`).
-		// A root laid out from its node records has no tree, and no cycle: node records refuse a world with one (`cycle`).
-		try Self.validateCycleLabelsArePassable(inTreesRootedAt: rootScopeGenerators.compactMap(\.scopeGenerator), besides: inlineForeignSeamUnpassableCycleLabels)
+		// Each root's labels are its world's, whatever its code is made from.
+		try Self.validateCycleLabelsArePassable(
+			rootScopeGenerators.flatMap(\.unpassableCycleLabels)
+				+ inlineForeignSeamUnpassableCycleLabels,
+		)
 		// A root laid out from its node records builds no tree.
 		for root in rootScopeGenerators where root.scopeGenerator != nil {
 			GenerationLayerObservation.record(.dependencyTree(of: root.typeDescription), inRunOf: seams.currentModule.moduleName)
@@ -1092,19 +1176,32 @@ public actor DependencyTreeGenerator {
 			// The walk of the world's declarations, where the decision made one, which the root's imports read before it is
 			// dropped, so no tree is built while it is held.
 			var worldWalk: TypeFactsWalk?
+			// The labels the facts of the root's world find no one parameter can pass around a cycle, where this step builds the
+			// world; a seam world's root has them from the step that decided its layout (`seamWorldRootLayout`).
+			var unpassableCycleLabels = [UnpassableCycleLabel]()
+			var dotGraph: String?
 			if let readersOfEveryTree {
-				(nodeRecordsLayout, treeForcers, worldWalk) = Self.nodeRecordsLayout(
+				(nodeRecordsLayout, treeForcers, worldWalk, unpassableCycleLabels, dotGraph) = try Self.nodeRecordsLayout(
 					of: scope.instantiable,
 					constructionScope: constructionScope,
 					declaredTypeNames: declaredTypeNames,
 					readersOfEveryTree: readersOfEveryTree,
-					mayHaveUnpassableCycleLabel: { Self.mayHaveUnpassableCycleLabel(inTreeOf: scope, cache: &receivedPropertiesCache) },
+					drawsGraph: drawsTrees,
 					typeFacts: &typeFacts,
 				)
 				NodeRecordsObservation.treeForcersObserver?(scope.instantiable.concreteInstantiable.asSource, treeForcers)
 			}
 			let rootFulfillers = (worldWalk.map(TypeFactsImports.init(walk:)) ?? TypeFactsImports(root: constructionScope, buildingMock: false)).fulfillers
 			worldWalk = nil
+			// Whether the plan's detector of labels no one parameter can pass keeps every root whose world finds one per
+			// path, checked only where a test observes it.
+			if let observer = UnpassableCycleLabelObservation.detectorObserver {
+				observer(
+					typeDescription.asSource,
+					Self.mayHaveUnpassableCycleLabel(inTreeOf: scope, cache: &receivedPropertiesCache),
+					!unpassableCycleLabels.isEmpty,
+				)
+			}
 			if let nodeRecordsLayout {
 				// A test that reads the world's facts of a root laid out from its records is handed them here, whether or not a
 				// tree is built beside the records. The work of making them is no run's, so the tests that count a run's work
@@ -1132,6 +1229,11 @@ public actor DependencyTreeGenerator {
 					receivedValueSupplies: TypeFactsReceivedValueSupplies.whereRead(root: constructionScope),
 					rootScope: RootScopeInfo.kept(constructionScope),
 					treeForcers: treeForcers,
+					seamTierOmissions: nodeRecordsLayout.seamCallOmitsProvidedValue
+						? seamTierOmissionsFromWorld(of: scope.instantiable, rootScope: constructionScope, seamSignature: nil, typeFacts: &typeFacts)
+						: comparedSeamTierOmissions(of: scope.instantiable, rootScope: constructionScope, isCompared: comparisonTree != nil, typeFacts: &typeFacts),
+					unpassableCycleLabels: unpassableCycleLabels,
+					dotGraph: dotGraph,
 				))
 			}
 			guard nodeRecordsLayout == nil else { continue }
@@ -1139,6 +1241,9 @@ public actor DependencyTreeGenerator {
 			// the limit is built, checked and generated exactly as before any root was planned by type. So is a root
 			// past it whose tree reaches no cycle or holds a shape outside the plan: the tree is built on, and nothing
 			// built is thrown away, so only a root the plan can take pays for a tree abandoned.
+			for forcer in treeForcers {
+				TreeFallbackObservation.record(.productionRootTree(forcer), root: scope.instantiable.concreteInstantiable.asSource)
+			}
 			var todaysTree: ScopeGenerator?
 			do {
 				todaysTree = try record.createScopeGenerator(
@@ -1217,12 +1322,19 @@ public actor DependencyTreeGenerator {
 			}
 			let built: RootScopeInfo.Built
 			var drawnTree: ScopeGenerator?
+			var perTypeDOTGraph: String?
+			// Only a root built as a tree is judged here, and no root laid out from its plan by type is checked.
+			var seamTierOmissions: [ScopeGenerator.SeamTierOmission]?
 			if passedLimit, let perTypeTree {
 				built = perTypeTree
-				if drawsTrees || comparesWithTodaysTree {
-					// The graph is drawn from a tree per path, whatever the root's code is laid out from, so the code is
-					// the same with and without a graph. A test that compares the plan with today's tree has the tree
-					// built too, after the plan, as a run that draws has.
+				// The graph is drawn from the world's facts, walking its paths only then, whatever the root's code is laid
+				// out from, so the code is the same with and without a graph; a world whose places only a tree draws yet is
+				// drawn from a tree per path.
+				if drawsTrees {
+					perTypeDOTGraph = TypeFactsDOT(graph: typeFacts.build(rootedAt: constructionScope, forMockGeneration: false, holds: false).world)?.unfolded
+				}
+				if drawsTrees && perTypeDOTGraph == nil || comparesWithTodaysTree {
+					// A test that compares the plan with today's tree has the tree built too, after the plan.
 					let scopeGenerator = try record.createScopeGenerator(
 						in: table,
 						lazilyInstantiatedInstanceProperties: [],
@@ -1231,6 +1343,9 @@ public actor DependencyTreeGenerator {
 						constructionMemo: &constructionMemo,
 					)
 					drawnTree = scopeGenerator
+					if drawsTrees {
+						TreeFallbackObservation.record(.drawnGraphTree, root: scope.instantiable.concreteInstantiable.asSource)
+					}
 					if comparesWithTodaysTree {
 						todaysTree = scopeGenerator
 					}
@@ -1246,6 +1361,7 @@ public actor DependencyTreeGenerator {
 				)
 				todaysTree = scopeGenerator
 				built = .tree(scopeGenerator)
+				seamTierOmissions = seamTierOmissionsFromWorld(of: scope.instantiable, rootScope: constructionScope, seamSignature: nil, typeFacts: &typeFacts)
 			}
 			roots.append(RootScopeInfo(
 				typeDescription: typeDescription,
@@ -1256,18 +1372,12 @@ public actor DependencyTreeGenerator {
 				receivedValueSupplies: TypeFactsReceivedValueSupplies.whereRead(root: constructionScope),
 				rootScope: RootScopeInfo.kept(constructionScope),
 				treeForcers: treeForcers,
-				drawnTree: drawnTree,
+				drawnTree: perTypeDOTGraph == nil ? drawnTree : nil,
 				planCaptures: planCaptures,
+				seamTierOmissions: seamTierOmissions,
+				unpassableCycleLabels: unpassableCycleLabels,
+				dotGraph: perTypeDOTGraph,
 			))
-			// Whether the plan's detector of labels no one parameter can pass keeps the root on today's tree, checked
-			// against what today's tree reports only where a test observes it.
-			if let observer = UnpassableCycleLabelObservation.observer, let todaysTree {
-				observer(
-					typeDescription.asSource,
-					Self.mayHaveUnpassableCycleLabel(inTreeOf: scope, cache: &receivedPropertiesCache),
-					!todaysTree.unpassableCycleLabelsInTree.isEmpty,
-				)
-			}
 			if let observer = UnpassableCycleLabelObservation.factsObserver, let todaysTree {
 				typeFacts.build(rootedAt: constructionScope, forMockGeneration: false).world.compareCycleFunctionParameters(of: typeDescription.asSource, with: todaysTree, observer: observer.function)
 			}
@@ -1275,13 +1385,12 @@ public actor DependencyTreeGenerator {
 		return roots
 	}
 
-	/// Rejects each label that a type a dependency cycle builds again, in the trees `generators` root, receives in forms
-	/// no one value SafeDI hands it can provide together (see `UnpassableCycleLabel`). Each is reported once, in source
-	/// order, whichever trees hold it: the trees of several roots, production or mock, can each build the function whose
-	/// label it is, and so can the inline world of a foreign seam with holes, whose labels the facts find
-	/// (`unpassableCycleLabelsOfForeignSeamsWithHoles(in:validatedWorld:foreignSeamRoots:)`), `besides` the trees'.
-	static func validateCycleLabelsArePassable(inTreesRootedAt generators: [ScopeGenerator], besides unpassableCycleLabelsFound: [UnpassableCycleLabel] = []) throws {
-		let unpassableCycleLabels = (generators.flatMap(\.unpassableCycleLabelsInTree) + unpassableCycleLabelsFound).uniqued()
+	/// Rejects each of `unpassableCycleLabels` (see `UnpassableCycleLabel`) once, in source order, however many worlds
+	/// found it: the worlds of several roots, production or mock, can each build the function whose label it is, and so
+	/// can the inline world of a foreign seam with holes
+	/// (`unpassableCycleLabelsOfForeignSeamsWithHoles(in:validatedWorld:foreignSeamRoots:)`).
+	static func validateCycleLabelsArePassable(_ unpassableCycleLabels: [UnpassableCycleLabel]) throws {
+		let unpassableCycleLabels = unpassableCycleLabels.uniqued()
 		if let error = DependencyTreeGeneratorError.reportingAll(of: unpassableCycleLabels.map(DependencyTreeGeneratorError.unpassableCycleLabel)) {
 			throw error
 		}

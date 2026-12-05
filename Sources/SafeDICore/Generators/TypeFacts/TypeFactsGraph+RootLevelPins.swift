@@ -49,18 +49,17 @@ extension TypeFactsGraph {
 	/// over the root's children; it is built only for a world whose pins pin something, and dies with the graph.
 	static func rootLevelReceives(
 		of graph: OrderedGraph<TypeFactsDeclaration>,
+		pins: TypeFactsMockRootPins,
 		edgeIsFill: [Bool],
 		receives: TypeFactsReceives,
 		onlyIfAvailable: BitRows,
 		onlyIfAvailableUnwrappedIncludingRequired: BitRows,
 		ownOnlyIfAvailableReceives: [[OwnOnlyIfAvailableReceive]],
 		properties: [Property],
-		unwrapped: [Int32],
-		requiredSetsBeneath: (Int) -> [MockWorldsPinColumns.RequiredSet],
+		unwrapped: TypeFactsSharedValues<Int32>,
 		hiddenExactly: (_ node: Int, _ insert: (Int32) -> Void) -> Void,
 		hiddenUnwrapped: (_ node: Int, _ insert: (Int32) -> Void) -> Void,
 	) -> TypeFactsReceives? {
-		let pins = TypeFactsMockRootPins(graph: graph, root: 0, edgeIsFill: edgeIsFill, requiredSetsBeneath: requiredSetsBeneath)
 		guard pins.pinsAnyReceive else { return nil }
 		let nodes = graph.nodes
 		func isPinnable(_ property: Int32) -> Bool {
@@ -199,7 +198,7 @@ extension TypeFactsGraph {
 		unwrappedRows[0] = rootRow(base: onlyIfAvailableUnwrappedIncludingRequired, rows: unwrappedRows, hidden: hiddenUnwrapped) { unwrapped[Int(columns[Int($0)].property)] }
 
 		return TypeFactsReceives(
-			received: BitRows(rowCount: nodes.count, columnCount: properties.count) { node, insert in
+			received: BitRows(rowCount: nodes.count, columnsOf: receives.received) { node, insert in
 				guard let exact = exactRows[node] else { return }
 				receives.required.columns(inRow: node).forEach(insert)
 				exact.forEach(insert)
@@ -207,7 +206,7 @@ extension TypeFactsGraph {
 			required: receives.required,
 			requiredIncludingFills: receives.requiredIncludingFills,
 			fillRows: receives.fillRows,
-			onlyIfAvailableUnwrapped: BitRows(rowCount: nodes.count, columnCount: properties.count) { node, insert in
+			onlyIfAvailableUnwrapped: BitRows(rowCount: nodes.count, columnsOf: receives.onlyIfAvailableUnwrapped) { node, insert in
 				guard let unwrappedRow = unwrappedRows[node] else { return }
 				let requiredUnwrapped = Set(receives.required.columns(inRow: node).map { unwrapped[Int($0)] })
 				for property in unwrappedRow where !requiredUnwrapped.contains(property) {
@@ -215,6 +214,7 @@ extension TypeFactsGraph {
 				}
 			},
 			requiredAliasFulfilling: receives.requiredAliasFulfilling,
+			publicMockCallRows: receives.publicMockCallRows,
 		)
 	}
 }

@@ -24,9 +24,10 @@ import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
-/// Which production roots the plan's detector of labels no one parameter can pass keeps on today's tree
-/// (`UnpassableCycleLabelObservation`). Every test that reports such a label checks that the detector fires for its root
-/// (`UnpassableCycleLabelChecks`); these check where it fires though today reports nothing, and where it does not fire.
+/// Which production roots the plan's detector of labels no one parameter can pass keeps per path
+/// (`UnpassableCycleLabelObservation.detectorObserver`). Every test whose root's world finds such a label checks that the
+/// detector fires for its root (`UnpassableCycleLabelChecks`); these check where it fires though the world finds nothing,
+/// and where it does not fire.
 struct SafeDIToolUnpassableCycleLabelDetectorTests: ~Copyable {
 	// MARK: Initialization
 
@@ -44,10 +45,11 @@ struct SafeDIToolUnpassableCycleLabelDetectorTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keepsRootOnTodaysTree_whenCycleRedeclaresLabelItsTreeReceivesInTwoPassableForms() async throws {
+	mutating func generate_laysRootOutFromNodeRecords_whenCycleRedeclaresLabelItsTreeReceivesInTwoPassableForms() async throws {
 		// `A` requires `x: X` and `B` beneath it receives `x: X?` only if available: one parameter `x: X` carries both, so
-		// today reports nothing, but `S` declares `x` again on the cycle and `A`'s tree receives two forms of it, so the
-		// detector keeps the root on today's tree, whose code is today's.
+		// nothing is reported, though `S` declares `x` again on the cycle and `A`'s tree receives two forms of it, where the
+		// detector fires. The root's labels come from its world's facts, so the detector no longer keeps it on a tree: it is
+		// laid out from its node records, which write the tree's code.
 		let (output, detections) = try await detections(of: """
 		@Instantiable(isRoot: true) public final class Root: Instantiable {
 		    @Instantiated let x: X
@@ -76,7 +78,7 @@ struct SafeDIToolUnpassableCycleLabelDetectorTests: ~Copyable {
 		}
 		""")
 
-		#expect(detections == ["Root": Detection(detectorFires: true, todaysTreeReports: false)])
+		#expect(detections == ["Root": Detection(detectorFires: true, worldReports: false)])
 		#expect(output.dependencyTreeFiles == ["Root+SafeDI.swift": generatedFileHeader + """
 		extension Root {
 		    public convenience init() {
@@ -106,10 +108,9 @@ struct SafeDIToolUnpassableCycleLabelDetectorTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_leavesRootToPlan_whenNoTypeOnCycleReceivesLabel() async throws {
 		// Screens open each other through builders whose labels each screen declares again, and no screen receives
-		// anything: no label is passed around the cycle, so the detector leaves the root to its plan. Each screen is built
-		// along one path, so the root keeps its tree, which the detector is checked against. The run draws trees, which
-		// keeps the root off its node records.
-		let (_, detections) = try await detections(drawingTrees: true, of: """
+		// anything: no label is passed around the cycle, so the detector leaves the root to its plan, and the world finds
+		// no label. The run keeps every tree, which keeps the root off its node records.
+		let (_, detections) = try await detections(keepingTrees: true, of: """
 		@Instantiable(isRoot: true) public final class Root: Instantiable {
 		    @Instantiated let home: S0
 		    public init(home: S0) { self.home = home }
@@ -131,29 +132,109 @@ struct SafeDIToolUnpassableCycleLabelDetectorTests: ~Copyable {
 		}
 		""")
 
-		#expect(detections == ["Root": Detection(detectorFires: false, todaysTreeReports: false)])
+		#expect(detections == ["Root": Detection(detectorFires: false, worldReports: false)])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_walksNoCycleFunctionBody_whenLayersOfScreensOpeningScreenAboveCloseOverTwinCycleNoTypeReceivesFrom() async throws {
+		// Each screen below the first layer opens the first screen of the layer above it, so the paths through the layers
+		// grow by a factor with each layer, and each last-layer screen builds `TwinFirst`, beneath which `model` is declared
+		// lazily and by value: twins, which the linear check answers `true` for. No type receives anything, so no label can
+		// be one no parameter passes, and no function's body is walked at any depth. Walked, the bodies' work grew with the
+		// paths.
+		var workByLayerCount = [Int]()
+		for layerCount in [3, 4, 5] {
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await executeSafeDIToolTest(
+					swiftFileContent: [Self.screensOpeningScreenAboveOverTwinCycle(layerCount: layerCount)],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+				)
+			}
+			continuation.finish()
+			var work = 0
+			for await counted in stream where counted.step == .walkingCycleFunctionBodies {
+				work += counted.elementCount
+			}
+			workByLayerCount.append(work)
+		}
+		#expect(workByLayerCount == [0, 0, 0])
 	}
 
 	// MARK: Private
+
+	/// `layerCount` layers of two screens, each instantiating both screens of the next layer, each below the first holding
+	/// an `Instantiator` of the first screen of the layer above, and each last-layer screen instantiating `TwinFirst`, which
+	/// instantiates `model` as a `LazilyInstantiated<Model>`, where `Model` holds an `Instantiator<TwinSecond>` and
+	/// `TwinSecond` instantiates `model` by value.
+	private static func screensOpeningScreenAboveOverTwinCycle(layerCount: Int) -> String {
+		var source = """
+		@Instantiable public final class TwinFirst: Instantiable {
+		    @Instantiated let model: LazilyInstantiated<Model>
+		    public init(model: LazilyInstantiated<Model>) { self.model = model }
+		}
+
+		@Instantiable public final class TwinSecond: Instantiable {
+		    @Instantiated let model: Model
+		    public init(model: Model) { self.model = model }
+		}
+
+		@Instantiable public final class Model: Instantiable {
+		    @Instantiated let secondBuilder: Instantiator<TwinSecond>
+		    public init(secondBuilder: Instantiator<TwinSecond>) { self.secondBuilder = secondBuilder }
+		}
+
+		@Instantiable(isRoot: true) public final class Root: Instantiable {
+		    @Instantiated let next0: Layer0Screen0
+		    @Instantiated let next1: Layer0Screen1
+		    public init(next0: Layer0Screen0, next1: Layer0Screen1) { self.next0 = next0; self.next1 = next1 }
+		}
+
+		"""
+		for layer in 0..<layerCount {
+			for position in 0..<2 {
+				var properties = layer < layerCount - 1
+					? [("next0", "Layer\(layer + 1)Screen0"), ("next1", "Layer\(layer + 1)Screen1")]
+					: [("first", "TwinFirst")]
+				if layer > 0 {
+					properties.append(("parentFlowBuilder", "Instantiator<Layer\(layer - 1)Screen0>"))
+				}
+				let declarations = properties.map { "    @Instantiated let \($0.0): \($0.1)" }.joined(separator: "\n")
+				let parameters = properties.map { "\($0.0): \($0.1)" }.joined(separator: ", ")
+				let assignments = properties.map { "self.\($0.0) = \($0.0)" }.joined(separator: "; ")
+				source += """
+				@Instantiable public final class Layer\(layer)Screen\(position): Instantiable {
+				\(declarations)
+				    public init(\(parameters)) { \(assignments) }
+				}
+
+
+				"""
+			}
+		}
+		return source
+	}
 
 	private var filesToDelete: [URL]
 
 	private struct Detection: Equatable, Sendable {
 		let detectorFires: Bool
-		let todaysTreeReports: Bool
+		let worldReports: Bool
 	}
 
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private mutating func detections(drawingTrees: Bool = false, of swiftFileContent: String) async throws -> (TestOutput, [String: Detection]) {
+	private mutating func detections(keepingTrees: Bool = false, of swiftFileContent: String) async throws -> (TestOutput, [String: Detection]) {
 		let (stream, continuation) = AsyncStream.makeStream(of: (String, Detection).self)
-		let output = try await UnpassableCycleLabelObservation.$observer.withValue(TaskLocalFunction { root, detectorFires, todaysTreeReports in
-			continuation.yield((root, Detection(detectorFires: detectorFires, todaysTreeReports: todaysTreeReports)))
+		let output = try await UnpassableCycleLabelObservation.$detectorObserver.withValue(TaskLocalFunction { root, detectorFires, worldReports in
+			continuation.yield((root, Detection(detectorFires: detectorFires, worldReports: worldReports)))
 		}) {
 			try await executeSafeDIToolTest(
 				swiftFileContent: [swiftFileContent],
 				buildSwiftOutputDirectory: true,
-				buildDOTFileOutput: drawingTrees,
 				filesToDelete: &filesToDelete,
+				keepsEveryTree: keepingTrees,
 			)
 		}
 		continuation.finish()

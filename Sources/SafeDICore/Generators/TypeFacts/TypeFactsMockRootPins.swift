@@ -191,6 +191,13 @@ struct TypeFactsMockRootPins: Sendable {
 		self.promotedChildren = promotedChildren
 		self.onlyIfAvailableByNode = onlyIfAvailableByNode
 		self.declaredLabelsByNode = declaredLabelsByNode
+		var dependenciesByReceive = [Property: [Dependency]]()
+		for receives in onlyIfAvailableByNode {
+			for receive in receives where pinnableLabels.contains(receive.property.label) {
+				dependenciesByReceive[receive.property, default: []].append(receive.dependency)
+			}
+		}
+		self.dependenciesByReceive = dependenciesByReceive
 	}
 
 	/// The properties the place at the end of `path` passes `nil` for, of those its type's dependencies receive only if
@@ -244,6 +251,16 @@ struct TypeFactsMockRootPins: Sendable {
 		requiredSetsByNodeAndLabel[node][property.label]?.contains { DependencyTreeGenerator.requiredReceive(reading: pinSets[Int($0)], pinsReceiveOf: dependency) } == true
 	}
 
+	/// Whether a required receive of `node`'s type pins every receive only if available of `property` the world makes,
+	/// each of the dependencies that receive it: a property received by a plain receive in one type and by an alias in
+	/// another is pinned only where both are, so a node that pins one of them alone pins nothing here.
+	func requiredReceive(of node: Int, pinsEveryReceiveOf property: Property) -> Bool {
+		guard let dependencies = dependenciesByReceive[property], let sets = requiredSetsByNodeAndLabel[node][property.label] else { return false }
+		return dependencies.allSatisfy { dependency in
+			sets.contains { DependencyTreeGenerator.requiredReceive(reading: pinSets[Int($0)], pinsReceiveOf: dependency) }
+		}
+	}
+
 	/// The pinnable labels a required receive of `node`'s type reads, in label order.
 	func pinnableLabelsRequired(by node: Int) -> [String] {
 		requiredSetsByNodeAndLabel[node].keys.sorted()
@@ -270,4 +287,6 @@ struct TypeFactsMockRootPins: Sendable {
 	private let promotedChildren: Set<Int>
 	private let onlyIfAvailableByNode: [[(property: Property, dependency: Dependency)]]
 	private let declaredLabelsByNode: [Set<String>]
+	/// Each receive only if available of a pinnable label by its property, with every dependency that makes it.
+	private let dependenciesByReceive: [Property: [Dependency]]
 }

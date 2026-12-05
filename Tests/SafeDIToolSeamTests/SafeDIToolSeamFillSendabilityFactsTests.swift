@@ -111,8 +111,10 @@ struct SafeDIToolSeamFillSendabilityFactsTests: ~Copyable {
 		// passes a fill, so it goes to its tree, whose fill judge folds a graph of its own beside the module's: two graphs
 		// that hold every call, five visits per call each, 13 per call. Where they are on, records lay `Root` out and judge
 		// its fills with no tree (`DependencyTreeGenerator.seamWorldRootLayout(of:constructionScope:declaredTypeNames:readersOfEveryTree:)`),
-		// so one graph holds every call, read by both the fill judge and the layout: 8 per call.
-		#expect(work == (NodeRecordsChecks.recordsFilledCalls ? [64, 256] : [104, 416]))
+		// so one graph holds every call, read by both the fill judge and the layout: 8 per call. Each seam's signature is read
+		// from its facts too (`seamRootFromFacts`), a graph of its own that holds the calls beneath the seam: two more per
+		// call, 10 per call, and 15 beside the tree.
+		#expect(work == (NodeRecordsChecks.recordsFilledCalls ? [80, 320] : [120, 480]))
 	}
 
 	@Test
@@ -155,8 +157,8 @@ struct SafeDIToolSeamFillSendabilityFactsTests: ~Copyable {
 			seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let credential: Credential", "@Instantiated let alphaBuilder: Instantiator<Alpha>"]),
 		]
 		let report = try await Self.report(ofRoot: "Root") {
-			// A root laid out from its node records builds no tree; the DOT graph reads every root's tree.
-			try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, buildDOTFileOutput: true, filesToDelete: &filesToDelete)
+			// A root laid out from its node records builds no tree; the test keeps every root's tree.
+			try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, keepsEveryTree: true)
 		}
 
 		#expect(Self.nodeSendability(of: report) == [
@@ -191,9 +193,9 @@ struct SafeDIToolSeamFillSendabilityFactsTests: ~Copyable {
 				try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
 			}
 			continuation.finish()
-			// The tree's decisions, beside the column: the DOT graph reads every root's tree.
+			// The tree's decisions, beside the column: the test keeps every root's tree.
 			let report = try await Self.report(ofRoot: "Root") {
-				try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, buildDOTFileOutput: true, filesToDelete: &filesToDelete, skipCompileVerification: length != 8)
+				try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: length != 8, keepsEveryTree: true)
 			}
 			var count = 0
 			for await step in stream where step.step == .foldingFillSendability {

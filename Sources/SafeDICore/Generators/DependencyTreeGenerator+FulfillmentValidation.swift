@@ -163,6 +163,21 @@ extension DependencyTreeGenerator {
 		}
 	}
 
+	/// Throws the error for each place among `places`, the places of the public mock of `instantiable`, that forwards another
+	/// value than the first place of the builder among `builders` whose enums reach it, since a builder's places must forward
+	/// one value, as a seam's must. The mock's tree and its facts (`publicMockBuilders(of:unbuilt:mockDefaults:publicMockContext:recordFacts:)`)
+	/// both shape its builders and ask this.
+	func throwIfPublicMockBuildersPlacesForwardOtherValues(of instantiable: Instantiable, places: [SeamSignature.Hole], builders: ShapedBuilders) throws {
+		let enumsByKey = Dictionary(builders.scopeEnums.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
+		let errors = builders.builders.flatMap { builder in
+			let reachedSites = SeamSignature.ScopeEnum.sitesReached(from: builder.enumKey, in: enumsByKey)
+			return Self.placesForwardingOtherValuesErrors(of: instantiable, places: places.filter { reachedSites.contains($0.site) }, holeType: builder.enumKey.holeType, isSendable: builder.enumKey.isSendable, instantiables: typeDescriptionToFulfillingInstantiableMap, declaredTypeNames: declaredTypeNames)
+		}
+		if let error = DependencyTreeGeneratorError.reportingAll(of: errors) {
+			throw error
+		}
+	}
+
 	/// The error for each place among `places`, the places of one builder of `seam`'s – a seam, or a mock in its place – that
 	/// builds `holeType` in the `@Sendable` family where `isSendable`, that forwards another value than the first place by
 	/// location (`placesForwardingOtherValues(among:comparison:)`).
@@ -203,14 +218,21 @@ extension DependencyTreeGenerator {
 	/// as the diagnostic reports them by `unpassableCycleLabelValues(of:)`), so no tree of the seam is built.
 	func unpassableCycleLabelsOfForeignSeamsWithHoles(in typeDescriptionToScopeMap: [TypeDescription: Scope], validatedWorld: ValidatedWorld, foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) -> [UnpassableCycleLabel] {
 		var labels = [UnpassableCycleLabel]()
+		// The facts each record gives a world, made once per record however many of the seams' worlds reach it.
+		var recordFacts = TypeFactsRecordFacts.ByRecord()
 		// A world no scope of which receives, in two forms, a label a scope of it declares holds no label to report, so its
 		// facts are not folded (`canHoldUnpassableCycleLabel(inTreeRootedAt:)`).
 		for scope in foreignSeamTypesWithHoles(among: foreignSeamRoots).compactMap({ typeDescriptionToScopeMap[$0] }) where Self.canHoldUnpassableCycleLabel(inTreeRootedAt: scope) {
 			let (table, record) = validatedWorld.frozenScopeMap.freezing(rootScope: scope)
+			// One walk per foreign seam with holes, until the module's shared fact set exists: the work grows with the number
+			// of such seams times the size of each one's world. A world with no declaration on a cycle and no twin has no cycle
+			// facts (`TypeFactsGraph.cycleFacts`), so it holds no label, and its facts are not folded.
+			let walk = TypeFactsWalk(root: ConstructionScope(table: table, record: record), recordFacts: &recordFacts)
+			GenerationLayerObservation.record(.walkOfForeignSeam(of: scope.instantiable.concreteInstantiable, declarationCount: walk.graph.nodes.count), inRunOf: seams.currentModule.moduleName)
+			let nodes = walk.graph.nodes
+			guard walk.cycleShape != .none || TypeFactsGraph.cycleIdentitiesAndTwins(count: nodes.count, declaration: { nodes[$0] }).twins.contains(where: { $0 >= 0 }) else { continue }
 			GenerationLayerObservation.record(.inlineWorldOfForeignSeam(of: scope.instantiable.concreteInstantiable), inRunOf: seams.currentModule.moduleName)
-			// One facts graph per foreign seam with holes, until the module's shared fact set exists: the work grows with the
-			// number of such seams times the size of each one's world, and each seam's world is folded once per module run.
-			let world = TypeFactsGraph(root: ConstructionScope(table: table, record: record), forMockGeneration: false)
+			let world = TypeFactsGraph(walk: walk, forMockGeneration: false, mockRootNames: MockRootNames(), seeds: nil, recordFacts: &recordFacts)
 			if let cycleFacts = world.cycleFacts {
 				labels.append(contentsOf: world.unpassableCycleLabelValues(of: world.cycleFunctionParameters(in: cycleFacts)))
 			}
@@ -2970,7 +2992,7 @@ extension DependencyTreeGenerator {
 				// constant, so an instantiation of an instantiator closes no cycle it could report.
 				guard closingReceive != nil || propertyForDependency.propertyType.isConstant, let cycleIndex = Self.indexOfEntryClosedOn(
 					by: declaredPropertyForDependency,
-					of: scope,
+					builtType: { Self.concreteTypeBuilt(for: $0, by: scope) },
 					receivedForms: [propertyForDependency],
 					closesByReceive: closingReceive != nil,
 					propertyStack: childPropertyStack,
@@ -3109,7 +3131,7 @@ extension DependencyTreeGenerator {
 			throw error
 		}
 		// Walking the other additional mock roots for cycles here could reject a mock that compiles today. Their
-		// mocks are validated for cycles after promotion, in `createMockRootScopeGenerator`. That holds only where no
+		// mocks are validated for cycles after promotion, in `promoteMockRootScope`. That holds only where no
 		// call's place is filled: over the trees built inline with the fills, `validateCyclesOfCallsWithPlaces` walks
 		// them among the roots above (`validatesAdditionalMockRootsForCycles`), since a cycle through a fill is real there
 		// and the mock that fills the place does not compile.

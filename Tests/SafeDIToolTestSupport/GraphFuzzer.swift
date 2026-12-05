@@ -3077,6 +3077,7 @@ enum GraphFuzzerGenerator {
 			actorArgumentRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.actorArgumentRandomSeedMask)
 			actorClassWrapperRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.actorClassWrapperRandomSeedMask)
 			erasedFirstPlaceRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.erasedFirstPlaceRandomSeedMask)
+			hiddenAtOneCallRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.hiddenAtOneCallRandomSeedMask)
 			instantiatedOnlyIfAvailableRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.instantiatedOnlyIfAvailableRandomSeedMask)
 			instantiatedOnlyIfAvailableErasureRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.instantiatedOnlyIfAvailableErasureRandomSeedMask)
 			optionalPlaceRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.optionalPlaceRandomSeedMask)
@@ -3188,6 +3189,8 @@ enum GraphFuzzerGenerator {
 			finalDeclarations = addingMockRootEnteringDenseCycleTwice(to: finalDeclarations)
 			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
 			finalDeclarations = addingErasedBuilderFirstReachingMockedType(to: finalDeclarations)
+			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
+			finalDeclarations = addingSubtreeSeeingRedeclaredLabelApart(to: finalDeclarations)
 			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
 			finalDeclarations = addingLazyInstanceReadBesideLabelNamedApart(to: finalDeclarations)
 			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
@@ -3700,6 +3703,9 @@ enum GraphFuzzerGenerator {
 		/// Draws only `addingErasedBuilderFirstReachingMockedType`'s choices: whether a graph gains `ErasedFirstHost`'s tree,
 		/// and every shape of that tree.
 		private var erasedFirstPlaceRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingSubtreeSeeingRedeclaredLabelApart`'s choices: whether a graph gains `HiddenCallRoot`'s tree, and
+		/// every shape of that tree.
+		private var hiddenAtOneCallRandom: GraphFuzzerRandomNumberGenerator
 		/// Draws only `addingDependencyInstantiatedOnlyIfAvailable`'s choices: whether a graph gains `IfAvailableRoot`'s
 		/// tree, and every shape of that tree.
 		private var instantiatedOnlyIfAvailableRandom: GraphFuzzerRandomNumberGenerator
@@ -8820,6 +8826,59 @@ enum GraphFuzzerGenerator {
 		}
 
 		private static let erasedFirstPlaceRandomSeedMask: UInt64 = 0x4572617365644669
+
+		// MARK: A subtree two calls see a redeclared label apart in
+
+		/// The base corpus's draw of one type's subtree that two calls see a label apart in, where the label is declared again
+		/// on the way to one of them. `HiddenCallRoot`, whose mock is generated, builds `HiddenCallFirst` and
+		/// `HiddenCallSecond`, in either order. `HiddenCallFirst` builds `HiddenCallHolder` through an instantiator, so its
+		/// subtree sees the mock root's `hiddenCallHolder`; `HiddenCallSecond` builds it by value as `hiddenCallHolder`,
+		/// which hides the mock root's from everything the holder builds while it is being built. The holder builds
+		/// `HiddenCallBadge`, by value or through an instantiator, which receives `hiddenCallHolder` only if available: the
+		/// root's override beneath `HiddenCallFirst`, `nil` beneath `HiddenCallSecond`. Facts that fold what a subtree reads
+		/// from above see no read of the label in `HiddenCallSecond`, which declares it, though its call decides what the
+		/// badge beneath sees (seed in `SafeDIToolGraphFuzzerHiddenAtOneCallTests`). In `Sendable` graphs, and in half the
+		/// mixed ones, the instantiators are `Sendable`. No root reaches the tree, so the compile and the value oracle's mirror
+		/// of the mock judge it. `hiddenAtOneCallRandom` draws only for this pass, after every other, and only in the base
+		/// corpus.
+		private mutating func addingSubtreeSeeingRedeclaredLabelApart(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			guard features.isEmpty, hiddenAtOneCallRandom.percentChance(8) else { return declarations }
+			// Every roll is made before any is read, so that each draws as it does whatever the others draw.
+			let secondComesFirst = hiddenAtOneCallRandom.percentChance(50)
+			let badgeThroughInstantiator = hiddenAtOneCallRandom.percentChance(60)
+			let sendableRoll = hiddenAtOneCallRandom.percentChance(50)
+			let isSendable = switch sendability {
+			case .nonSendable: false
+			case .sendable: true
+			case .mixed: sendableRoll
+			}
+			let conformances = sendability == .mixed ? ["@unchecked Sendable"] : []
+			func declaration(_ name: String, generatesMock: Bool = false, _ properties: [PropertyDeclaration]) -> TypeDeclaration {
+				TypeDeclaration(
+					name: "\(prefix)\(name)",
+					instantiableArguments: generatesMock ? ["generateMock: true"] : [],
+					properties: properties,
+					declaresHelperTypes: false,
+					additionalConformances: conformances,
+				)
+			}
+			let instantiator = isSendable ? "SendableInstantiator" : "Instantiator"
+			let holderName = "\(prefix)HiddenCallHolder"
+			let badgeName = "\(prefix)HiddenCallBadge"
+			var declarations = declarations
+			declarations.append(declaration("HiddenCallBadge", [PropertyDeclaration(attribute: "@Received(onlyIfAvailable: true)", label: "hiddenCallHolder", type: holderName + "?")]))
+			declarations.append(declaration("HiddenCallHolder", [badgeThroughInstantiator
+					? PropertyDeclaration(attribute: "@Instantiated", label: "hiddenCallBadgeBuilder", type: "\(instantiator)<\(badgeName)>")
+					: PropertyDeclaration(attribute: "@Instantiated", label: "hiddenCallBadge", type: badgeName)]))
+			declarations.append(declaration("HiddenCallFirst", [PropertyDeclaration(attribute: "@Instantiated", label: "hiddenCallHolderBuilder", type: "\(instantiator)<\(holderName)>")]))
+			declarations.append(declaration("HiddenCallSecond", [PropertyDeclaration(attribute: "@Instantiated", label: "hiddenCallHolder", type: holderName)]))
+			let first = PropertyDeclaration(attribute: "@Instantiated", label: "hiddenCallFirst", type: "\(prefix)HiddenCallFirst")
+			let second = PropertyDeclaration(attribute: "@Instantiated", label: "hiddenCallSecond", type: "\(prefix)HiddenCallSecond")
+			declarations.append(declaration("HiddenCallRoot", generatesMock: true, secondComesFirst ? [second, first] : [first, second]))
+			return declarations
+		}
+
+		private static let hiddenAtOneCallRandomSeedMask: UInt64 = 0x48696464656E4361
 
 		// MARK: A dependency instantiated only if available
 

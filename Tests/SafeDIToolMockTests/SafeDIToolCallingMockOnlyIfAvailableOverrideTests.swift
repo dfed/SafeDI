@@ -445,12 +445,14 @@ struct SafeDIToolCallingMockOnlyIfAvailableOverrideTests: ~Copyable {
 		    ) -> Screen {
 		        let cache: Cache? = safeDIOverrides.cache
 		        let filter: (any FilterProtocol)? = safeDIOverrides.filter
-		        func __safeDI_homeBuilder() -> Home {
+		        func __safeDI_homeBuilder(safeDIOverrides: Home.SafeDIMockConfiguration) -> Home {
 		            _ = Cache.__safeDI_Cache_mock_215B449271BCAB93.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            let cache = Cache.__safeDI_mock(filter: filter, safeDIOverrides: safeDIOverrides.homeBuilder.cache)
-		            return if let safeDIBuilder = safeDIOverrides.homeBuilder.safeDIBuilder { safeDIBuilder(cache) } else { Home(cache: cache) }
+		            let cache = Cache.__safeDI_mock(filter: filter, safeDIOverrides: safeDIOverrides.cache)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(cache) } else { Home(cache: cache) }
 		        }
-		        let homeBuilder = Instantiator<Home>(__safeDI_homeBuilder)
+		        let homeBuilder = Instantiator<Home> {
+		            __safeDI_homeBuilder(safeDIOverrides: safeDIOverrides.homeBuilder)
+		        }
 		        return Screen(cache: cache, homeBuilder: homeBuilder)
 		    }
 		}
@@ -811,6 +813,47 @@ struct SafeDIToolCallingMockOnlyIfAvailableOverrideTests: ~Copyable {
 		}
 		#endif
 		"""])
+		try await expectValuesAgreeWithInlineMocks(of: modules, output: output, probes: [
+			DifferentialValueProbe("Screen.mock()"),
+			Self.screenMockPassedFilter,
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutCallFromNodeRecords_whenOnlyPublicMockCallReceivesLazilyInstantiatedValueOnlyIfAvailable() async throws {
+		// `Screen`’s mock wraps the `filter` override it takes in a `LazilyInstantiated`, bound under a name apart, and passes
+		// that wrapper to `Cache`’s public mock: the call’s record reads it by that name, as the walk passes it.
+		let modules = Self.modules(screen: """
+		import Core
+		import SafeDI
+
+		@Instantiable(generateMock: true)
+		public struct Screen: Instantiable {
+		    public init(cache: Cache) {
+		        self.cache = cache
+		    }
+
+		    @Instantiated let cache: Cache
+		}
+		""", filterType: "LazilyInstantiated<any FilterProtocol>?")
+		let walkOutput = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
+			}
+		}
+		continuation.finish()
+		var reports = [NodeRecordsReport]()
+		for await report in stream where report.isMockRoot && report.root == "Screen" {
+			reports.append(report)
+		}
+
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.modules["App"]?.generatedFiles == walkOutput.modules["App"]?.generatedFiles)
 		try await expectValuesAgreeWithInlineMocks(of: modules, output: output, probes: [
 			DifferentialValueProbe("Screen.mock()"),
 			Self.screenMockPassedFilter,

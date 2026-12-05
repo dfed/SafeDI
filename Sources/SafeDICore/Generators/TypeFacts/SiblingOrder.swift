@@ -18,32 +18,75 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-/// What the folds of a world's graph compare of its properties, by the world's property ID: each property's label, its
-/// unwrapped form, the instance a lazy wrapper creates, whether it is an instantiator of any kind, the forms a receive of
-/// it only if available reads (`Property.formsReadByOnlyIfAvailableReceive`) and the forms a declaration of it provides
-/// (`CycleParameter.forms(providedBy:)`), each a run in one flat column. Built where the graph is built, from the
-/// properties' spellings, so no fold reads one. It holds its columns for as long as its graph does.
+/// What the folds of a world's graph compare of its properties, by the property ID of the tables the world numbers its
+/// properties in (`TypeFactsModuleTables`): each property's label, its unwrapped form, the instance a lazy wrapper creates,
+/// whether it is an instantiator of any kind, the forms a receive of it only if available reads
+/// (`Property.formsReadByOnlyIfAvailableReceive`) and the forms a declaration of it provides
+/// (`CycleParameter.forms(providedBy:)`), each a run in one flat column. Made once per property of the tables, from the
+/// properties' spellings, so no fold reads one, and published in runs every world of the tables shares
+/// (`TypeFactsModuleTables.publishedPropertyFacts(hashed:)`).
 struct TypeFactsPropertyFacts: Sendable {
-	let labels: [Int32]
-	let unwrapped: [Int32]
-	let isOptional: [Bool]
+	private(set) var labels = TypeFactsSharedValues<Int32>()
+	private(set) var unwrapped = TypeFactsSharedValues<Int32>()
+	private(set) var isOptional = TypeFactsSharedValues<Bool>()
 	/// The instance a lazily instantiated property creates, which a receive by value reads, or -1.
-	let instances: [Int32]
-	let isBuilder: [Bool]
-	let formsReadOffsets: [Int32]
-	let formsRead: [Int32]
-	let formsProvidedOffsets: [Int32]
-	let formsProvided: [Int32]
+	private(set) var instances = TypeFactsSharedValues<Int32>()
+	private(set) var isBuilder = TypeFactsSharedValues<Bool>()
+	/// Where each property's run of forms read starts in `formsRead`: the run ends where the next property's starts, or at
+	/// the column's end.
+	private(set) var formsReadStarts = TypeFactsSharedValues<Int32>()
+	private(set) var formsRead = TypeFactsSharedValues<Int32>()
+	/// Where each property's run of forms provided starts in `formsProvided`, as `formsReadStarts`.
+	private(set) var formsProvidedStarts = TypeFactsSharedValues<Int32>()
+	private(set) var formsProvided = TypeFactsSharedValues<Int32>()
+	/// Whether the world that reads the facts compares forms: without, each property's runs of forms are empty, since
+	/// nothing compares them.
+	var comparesForms = true
 
-	/// The facts of no property, which a graph's facts extend.
-	static let empty = TypeFactsPropertyFacts(labels: [], unwrapped: [], isOptional: [], instances: [], isBuilder: [], formsReadOffsets: [0], formsRead: [], formsProvidedOffsets: [0], formsProvided: [])
-
-	func formsRead(by property: Int32) -> ArraySlice<Int32> {
-		formsRead[Int(formsReadOffsets[Int(property)])..<Int(formsReadOffsets[Int(property) + 1])]
+	/// How many properties the facts describe.
+	var count: Int {
+		labels.count
 	}
 
-	func formsProvided(by property: Int32) -> ArraySlice<Int32> {
-		formsProvided[Int(formsProvidedOffsets[Int(property)])..<Int(formsProvidedOffsets[Int(property) + 1])]
+	/// The facts extended by those of the properties after the last they describe, made of each property's columns, with
+	/// each property's forms read and provided as runs of `formsRead` and `formsProvided` of the counts given.
+	mutating func append(
+		labels: [Int32],
+		unwrapped: [Int32],
+		isOptional: [Bool],
+		instances: [Int32],
+		isBuilder: [Bool],
+		formsRead: [Int32],
+		formsReadCounts: [Int32],
+		formsProvided: [Int32],
+		formsProvidedCounts: [Int32],
+	) {
+		self.labels.append(contentsOf: labels[...])
+		self.unwrapped.append(contentsOf: unwrapped[...])
+		self.isOptional.append(contentsOf: isOptional[...])
+		self.instances.append(contentsOf: instances[...])
+		self.isBuilder.append(contentsOf: isBuilder[...])
+		func appendRuns(_ forms: [Int32], counts: [Int32], to column: inout TypeFactsSharedValues<Int32>, starts: inout TypeFactsSharedValues<Int32>) {
+			var runStarts = [Int32]()
+			runStarts.reserveCapacity(counts.count)
+			var start = Int32(column.count)
+			for count in counts {
+				runStarts.append(start)
+				start += count
+			}
+			starts.append(contentsOf: runStarts[...])
+			column.append(contentsOf: forms[...])
+		}
+		appendRuns(formsRead, counts: formsReadCounts, to: &self.formsRead, starts: &formsReadStarts)
+		appendRuns(formsProvided, counts: formsProvidedCounts, to: &self.formsProvided, starts: &formsProvidedStarts)
+	}
+
+	func formsRead(by property: Int32) -> Slice<TypeFactsSharedValues<Int32>> {
+		formsRead[run(of: property, starts: formsReadStarts, columnCount: formsRead.count)]
+	}
+
+	func formsProvided(by property: Int32) -> Slice<TypeFactsSharedValues<Int32>> {
+		formsProvided[run(of: property, starts: formsProvidedStarts, columnCount: formsProvided.count)]
 	}
 
 	/// `ScopeGenerator.provides(_:aFormReadBy:)`: whether a declaration of `declared` provides a form a receive of
@@ -53,9 +96,25 @@ struct TypeFactsPropertyFacts: Sendable {
 		return formsRead(by: fulfilling).contains(where: provided.contains)
 	}
 
-	/// The 32-bit elements the columns hold, booleans counted as one each.
-	var columnElementCount: Int {
-		labels.count + unwrapped.count + isOptional.count + instances.count + isBuilder.count + formsReadOffsets.count + formsRead.count + formsProvidedOffsets.count + formsProvided.count
+	/// The same facts with each column as one run of exactly its count (`TypeFactsSharedValues.compacted()`).
+	func compacted() -> Self {
+		var compacted = self
+		compacted.labels = labels.compacted()
+		compacted.unwrapped = unwrapped.compacted()
+		compacted.isOptional = isOptional.compacted()
+		compacted.instances = instances.compacted()
+		compacted.isBuilder = isBuilder.compacted()
+		compacted.formsReadStarts = formsReadStarts.compacted()
+		compacted.formsRead = formsRead.compacted()
+		compacted.formsProvidedStarts = formsProvidedStarts.compacted()
+		compacted.formsProvided = formsProvided.compacted()
+		return compacted
+	}
+
+	private func run(of property: Int32, starts: TypeFactsSharedValues<Int32>, columnCount: Int) -> Range<Int> {
+		guard comparesForms else { return 0..<0 }
+		let next = Int(property) + 1
+		return Int(starts[Int(property)])..<(next < starts.count ? Int(starts[next]) : columnCount)
 	}
 }
 
@@ -63,6 +122,51 @@ struct TypeFactsPropertyFacts: Sendable {
 /// `ScopeGenerator`'s `receivedProperties`, `requiredReceivedProperties`, `onlyIfAvailableUnwrappedReceivedProperties` and
 /// `requiredAliasFulfillingProperties` hold them, a row of property IDs per node. One fold per row over the world's graph,
 /// each a least fixed point per component (`ReadsFromAbove`), so a node on a cycle receives what its cycle receives.
+/// What the calls of other modules' public mocks in each node's subtree receive only if available, apart from every other
+/// receiver, and what they pass, each folded from above as `TypeFactsReceives.received` is: the world's answer to which
+/// `T? = nil` overrides `mock()` takes only for calls, and which of those a call passes, as the generator folds them
+/// (`ScopeGenerator.publicMockCallReceives(children:ownDependencies:publicMockCall:ownReceivedProperties:propertiesToDeclare:forwardedProperties:)`).
+/// A property is received only by calls at a node where some call's receive of it reaches the node and no other
+/// receive does: a receive no node beneath it provides reaches every node above it up to one that provides it, so a
+/// property another receiver receives anywhere in the subtree is the other receiver's at every node it reaches.
+struct PublicMockCallReceiveRows: Sendable {
+	/// What each node's subtree receives only if available, read by a call of another module's public mock.
+	let receivedOnlyIfAvailableByCalls: BitRows
+	/// What each node's subtree receives only if available, read by any receiver but such a call.
+	let receivedOnlyIfAvailableByOthers: BitRows
+	/// What each node's subtree requires (`TypeFactsReceives.required`).
+	let required: BitRows
+	/// What each node's subtree passes to the public mocks it calls of what they receive only if available.
+	let passedByCalls: BitRows
+	/// What each node's subtree passes, of the same, from a call built inside a `@Sendable` function: a mock binds no
+	/// override of such a value, which the function could not capture
+	/// (`ScopeGenerator.passedByPublicMockCallLabelsReadInsideSendableFunctions(of:)`).
+	let passedInsideSendableFunctions: BitRows
+
+	/// What only the calls in the subtree of `node` receive, by the world's property ID.
+	func receivedOnlyByCalls(inRow node: Int) -> Set<Int32> {
+		var properties = Set(receivedOnlyIfAvailableByCalls.columns(inRow: node))
+		guard !properties.isEmpty else { return [] }
+		properties.subtract(receivedOnlyIfAvailableByOthers.columns(inRow: node))
+		properties.subtract(required.columns(inRow: node))
+		return properties
+	}
+
+	/// Of what only the calls in the subtree of `node` receive (`receivedOnlyByCalls`), what some call passes, by the
+	/// world's property ID.
+	func passedByCalls(inRow node: Int, receivedOnlyByCalls: Set<Int32>) -> Set<Int32> {
+		guard !receivedOnlyByCalls.isEmpty else { return [] }
+		return receivedOnlyByCalls.intersection(passedByCalls.columns(inRow: node))
+	}
+
+	/// Of what some call in the subtree of `node` passes (`passedByCalls`), what a call built inside a `@Sendable`
+	/// function passes, by the world's property ID.
+	func passedInsideSendableFunctions(inRow node: Int, passedByCalls: Set<Int32>) -> Set<Int32> {
+		guard !passedByCalls.isEmpty else { return [] }
+		return passedByCalls.intersection(passedInsideSendableFunctions.columns(inRow: node))
+	}
+}
+
 struct TypeFactsReceives: Sendable {
 	let received: BitRows
 	let required: BitRows
@@ -79,6 +183,9 @@ struct TypeFactsReceives: Sendable {
 	let fillRows: (bound: BitRows, hiddenFromCaller: BitRows, onlyIfAvailableIncludingFills: BitRows)?
 	let onlyIfAvailableUnwrapped: BitRows
 	let requiredAliasFulfilling: BitRows
+	/// What only the calls of other modules' public mocks in each node's subtree receive, and what they pass; `nil` in a
+	/// world that calls no public mock.
+	var publicMockCallRows: PublicMockCallReceiveRows?
 
 	/// What the subtree of `node` receives from above it with the receives inside fills counted, as the generator's
 	/// `receivedProperties` holds them, where a seam call's fills are among its children: `received`, in a world without
@@ -128,6 +235,9 @@ enum SiblingOrder {
 	struct Result {
 		/// The children's indices in the order they are built.
 		var orderedIndices = [Int]()
+		/// The children's indices in the order they are listed inline, where carriers start in no particular place: the
+		/// order with no child taken as a carrier, made only where some child is one, from the same graph and loops.
+		var inlineOrderedIndices: [Int]?
 		/// For each child, the index of the first member of the loop of builders it is on, or -1.
 		var loopByChild = [Int]()
 		/// For each child on a loop, the indices of the members its tree receives inside the loop, itself among them where
@@ -158,6 +268,9 @@ enum SiblingOrder {
 		// One child, or none, has no sibling to order against, but can be a loop of its own.
 		guard children.count > 1 else {
 			result.orderedIndices = Array(children.indices)
+			if children.contains(where: \.isCarrier) {
+				result.inlineOrderedIndices = result.orderedIndices
+			}
 			return result
 		}
 		// A loop is ordered as one unit, named by its first member, whose members follow in declaration order, renames last.
@@ -179,16 +292,23 @@ enum SiblingOrder {
 			}
 			dependencies = unitDependencies
 		}
-		var unfulfilled = Set(graph.siblings.map { unitByIndex[$0.index] }).union(children.indices.filter { children[$0].property < 0 })
-		let startIndices: [Int] = if children.contains(where: \.isCarrier) {
-			{
-				let carriers = children.indices.filter { children[$0].isCarrier }.map { unitByIndex[$0] }
-				let reachesCarrier = children.indices.map { index in carriers.contains { reaches($0, from: unitByIndex[index], dependencies) } }
-				return children.indices.filter { !reachesCarrier[$0] }.map { unitByIndex[$0] } + children.indices.filter { reachesCarrier[$0] }.map { unitByIndex[$0] }
-			}()
+		let listedStartIndices = children.indices.map { unitByIndex[$0] }
+		if children.contains(where: \.isCarrier) {
+			let carriers = children.indices.filter { children[$0].isCarrier }.map { unitByIndex[$0] }
+			let reachesCarrier = children.indices.map { index in carriers.contains { reaches($0, from: unitByIndex[index], dependencies) } }
+			let startIndices = children.indices.filter { !reachesCarrier[$0] }.map { unitByIndex[$0] } + children.indices.filter { reachesCarrier[$0] }.map { unitByIndex[$0] }
+			result.orderedIndices = orderedIndices(startingFrom: startIndices, of: children, graph: graph, unitByIndex: unitByIndex, dependencies: dependencies, membersByUnit: membersByUnit)
+			result.inlineOrderedIndices = orderedIndices(startingFrom: listedStartIndices, of: children, graph: graph, unitByIndex: unitByIndex, dependencies: dependencies, membersByUnit: membersByUnit)
 		} else {
-			children.indices.map { unitByIndex[$0] }
+			result.orderedIndices = orderedIndices(startingFrom: listedStartIndices, of: children, graph: graph, unitByIndex: unitByIndex, dependencies: dependencies, membersByUnit: membersByUnit)
 		}
+		return result
+	}
+
+	/// The children's indices in build order: from each of `startIndices` in turn, each unit after the units it depends on.
+	private static func orderedIndices(startingFrom startIndices: [Int], of children: [Child], graph: Graph, unitByIndex: [Int], dependencies: [Set<Int>], membersByUnit: [Int: [Int]]) -> [Int] {
+		var orderedIndices = [Int]()
+		var unfulfilled = Set(graph.siblings.map { unitByIndex[$0.index] }).union(children.indices.filter { children[$0].property < 0 })
 		for start in startIndices where unfulfilled.contains(start) {
 			unfulfilled.remove(start)
 			var path = [(index: start, dependencies: dependencies[start].sorted(), next: 0)]
@@ -201,15 +321,15 @@ enum SiblingOrder {
 					}
 				} else {
 					if let members = membersByUnit[index] {
-						result.orderedIndices.append(contentsOf: members)
+						orderedIndices.append(contentsOf: members)
 					} else {
-						result.orderedIndices.append(index)
+						orderedIndices.append(index)
 					}
 					path.removeLast()
 				}
 			}
 		}
-		return result
+		return orderedIndices
 	}
 
 	/// `ScopeGenerator.SiblingGraph` over IDs.
@@ -279,13 +399,25 @@ enum SiblingOrder {
 				graph.dependencies[index].insert(sibling.index)
 			}
 		}
+		// The siblings each property a receive only if available reads names, by the sibling's unwrapped property and by the
+		// instance it wraps, each list in the siblings' order: a child looks up the few its row reads rather than testing every
+		// sibling, which made the order quadratic in a scope's children.
+		var siblingPositionsByReadProperty = [Int32: [Int]]()
+		for (position, sibling) in graph.siblings.enumerated() {
+			siblingPositionsByReadProperty[facts.unwrapped[Int(sibling.property)], default: []].append(position)
+			if sibling.instance >= 0, sibling.instance != facts.unwrapped[Int(sibling.property)] {
+				siblingPositionsByReadProperty[sibling.instance, default: []].append(position)
+			}
+		}
 		for considersAliases in [true, false] {
 			for (index, child) in children.enumerated() where (child.onlyIfAvailableAliasFulfilling >= 0) == considersAliases {
 				let node = Int(child.node)
-				for sibling in graph.siblings
-					where receives.onlyIfAvailableUnwrapped.contains(facts.unwrapped[Int(sibling.property)], inRow: node)
-					|| (sibling.instance >= 0 && receives.onlyIfAvailableUnwrapped.contains(sibling.instance, inRow: node))
-				{
+				var positions = Set<Int>()
+				for property in receives.onlyIfAvailableUnwrapped.columns(inRow: node) {
+					positions.formUnion(siblingPositionsByReadProperty[property, default: []])
+				}
+				GenerationWork.record(1 + positions.count, by: .orderingSiblings)
+				for sibling in positions.sorted().map({ graph.siblings[$0] }) {
 					if reaches(index, from: sibling.index, graph.dependencies) {
 						graph.receivesLeftNil.append((receiver: index, sibling: sibling.index))
 					} else {

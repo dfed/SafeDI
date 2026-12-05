@@ -103,27 +103,37 @@ struct GraphFuzzerMockDifference: Sendable {
 		// Either outcome's dropped fields decide which places its mock leaves out, so an override read only where the
 		// places entered are not left out goes with the fields dropped on either side.
 		let dropsFields = !droppedFields.isEmpty || !otherDroppedFields.isEmpty
-		func form(of file: SourceFileSyntax, in fields: Fields, dropping droppedFields: Set<ConfigurationField>, sorted: Bool, besideFileThatLeavesPlacesOut otherFileLeavesPlacesOut: Bool, recordingTo movableLists: MovableLists = MovableLists(), readingOverridesOfPlacesLeftOut: Bool = false) -> [UInt8] {
+		func rendering(of file: SourceFileSyntax, in fields: Fields, dropping droppedFields: Set<ConfigurationField>, sorted: Bool = false, besideFileThatLeavesPlacesOut otherFileLeavesPlacesOut: Bool, recordingTo movableLists: MovableLists = MovableLists()) -> Rendering {
 			let collector = MockMethodCollector(viewMode: .sourceAccurate)
 			collector.walk(file)
-			var rendering = Rendering(fields: fields, droppedFields: droppedFields, mockMethods: collector, sortsParametersAndFields: sorted, breaksLabelTiesByText: renaming?.changesOrderOfTypeNames == true, movableLists: movableLists, otherFileLeavesPlacesOut: otherFileLeavesPlacesOut)
+			return Rendering(fields: fields, droppedFields: droppedFields, mockMethods: collector, sortsParametersAndFields: sorted, breaksLabelTiesByText: renaming?.changesOrderOfTypeNames == true, movableLists: movableLists, otherFileLeavesPlacesOut: otherFileLeavesPlacesOut)
+		}
+		// A function a dropped field reaches in one outcome, handed only new configurations in the other too, reads no
+		// override in either: the other outcome's reads of it go with the field as this one's do, where the node records
+		// write them in both.
+		let fileLeavesPlacesOut = Rendering.leavesPlacesOut(file)
+		let otherFileLeavesPlacesOut = Rendering.leavesPlacesOut(otherFile)
+		let reachedByDroppedFields = rendering(of: file, in: fields, dropping: droppedFields, besideFileThatLeavesPlacesOut: otherFileLeavesPlacesOut).functionsEnteredOnlyWithNewConfigurations(in: file).reached
+		let otherReachedByDroppedFields = rendering(of: otherFile, in: otherFields, dropping: otherDroppedFields, besideFileThatLeavesPlacesOut: fileLeavesPlacesOut).functionsEnteredOnlyWithNewConfigurations(in: otherFile).reached
+		func form(of file: SourceFileSyntax, in fields: Fields, dropping droppedFields: Set<ConfigurationField>, sorted: Bool, besideFileThatLeavesPlacesOut otherFileLeavesPlacesOut: Bool, reachedInOtherOutcome: Set<String>, recordingTo movableLists: MovableLists = MovableLists(), readingOverridesOfPlacesLeftOut: Bool = false) -> [UInt8] {
+			var rendering = rendering(of: file, in: fields, dropping: droppedFields, sorted: sorted, besideFileThatLeavesPlacesOut: otherFileLeavesPlacesOut, recordingTo: movableLists)
 			rendering.readsOverridesOfPlacesLeftOut = readingOverridesOfPlacesLeftOut
-			rendering.functionsEnteredOnlyWithNewConfigurations = rendering.functionsEnteredOnlyWithNewConfigurations(in: file)
+			let entered = rendering.functionsEnteredOnlyWithNewConfigurations(in: file)
+			rendering.functionsEnteredOnlyWithNewConfigurations = entered.reached.union(entered.candidates.intersection(reachedInOtherOutcome))
+			rendering.functionsHandedOnlyDroppedFields = rendering.functionsHandedOnlyDroppedFields(in: file)
 			return GraphFuzzerExtensionOrder.sortingExtensionsWithinTheirPlaces(in: rendering.text(of: Syntax(file), in: Rendering.Scope()))
 		}
 		let sortsParametersAndFields = renaming.map { $0.reversesLabels || $0.changesOrderOfTypeNames } ?? false
 		// The entry of a dropped field reads as the other outcome's, which enters it left out where that outcome's mock
 		// leaves places out.
-		let fileLeavesPlacesOut = Rendering.leavesPlacesOut(file)
-		let otherFileLeavesPlacesOut = Rendering.leavesPlacesOut(otherFile)
-		let unchanged = form(of: file, in: fields, dropping: [], sorted: false, besideFileThatLeavesPlacesOut: otherFileLeavesPlacesOut)
-		let otherUnchanged = form(of: otherFile, in: otherFields, dropping: [], sorted: false, besideFileThatLeavesPlacesOut: fileLeavesPlacesOut)
-		let withoutFields = form(of: file, in: fields, dropping: droppedFields, sorted: false, besideFileThatLeavesPlacesOut: otherFileLeavesPlacesOut, readingOverridesOfPlacesLeftOut: dropsFields)
-		let otherWithoutFields = form(of: otherFile, in: otherFields, dropping: otherDroppedFields, sorted: false, besideFileThatLeavesPlacesOut: fileLeavesPlacesOut, readingOverridesOfPlacesLeftOut: dropsFields)
+		let unchanged = form(of: file, in: fields, dropping: [], sorted: false, besideFileThatLeavesPlacesOut: otherFileLeavesPlacesOut, reachedInOtherOutcome: [])
+		let otherUnchanged = form(of: otherFile, in: otherFields, dropping: [], sorted: false, besideFileThatLeavesPlacesOut: fileLeavesPlacesOut, reachedInOtherOutcome: [])
+		let withoutFields = form(of: file, in: fields, dropping: droppedFields, sorted: false, besideFileThatLeavesPlacesOut: otherFileLeavesPlacesOut, reachedInOtherOutcome: otherReachedByDroppedFields, readingOverridesOfPlacesLeftOut: dropsFields)
+		let otherWithoutFields = form(of: otherFile, in: otherFields, dropping: otherDroppedFields, sorted: false, besideFileThatLeavesPlacesOut: fileLeavesPlacesOut, reachedInOtherOutcome: reachedByDroppedFields, readingOverridesOfPlacesLeftOut: dropsFields)
 		let movableLists = MovableLists()
 		let otherMovableLists = MovableLists()
-		let withoutFieldsSorted = form(of: file, in: fields, dropping: droppedFields, sorted: sortsParametersAndFields, besideFileThatLeavesPlacesOut: otherFileLeavesPlacesOut, recordingTo: movableLists, readingOverridesOfPlacesLeftOut: dropsFields)
-		let otherWithoutFieldsSorted = form(of: otherFile, in: otherFields, dropping: otherDroppedFields, sorted: sortsParametersAndFields, besideFileThatLeavesPlacesOut: fileLeavesPlacesOut, recordingTo: otherMovableLists, readingOverridesOfPlacesLeftOut: dropsFields)
+		let withoutFieldsSorted = form(of: file, in: fields, dropping: droppedFields, sorted: sortsParametersAndFields, besideFileThatLeavesPlacesOut: otherFileLeavesPlacesOut, reachedInOtherOutcome: otherReachedByDroppedFields, recordingTo: movableLists, readingOverridesOfPlacesLeftOut: dropsFields)
+		let otherWithoutFieldsSorted = form(of: otherFile, in: otherFields, dropping: otherDroppedFields, sorted: sortsParametersAndFields, besideFileThatLeavesPlacesOut: fileLeavesPlacesOut, reachedInOtherOutcome: reachedByDroppedFields, recordingTo: otherMovableLists, readingOverridesOfPlacesLeftOut: dropsFields)
 
 		guard withoutFieldsSorted == otherWithoutFieldsSorted, listsThatMovedAreInLabelOrder(movableLists, otherMovableLists) else { return [] }
 		var reasons = [Reason]()
@@ -490,17 +500,27 @@ private struct Rendering {
 	/// place of a field this file has and it lacks.
 	let otherFileLeavesPlacesOut: Bool
 	/// The functions of a mock laid out from node records that no configuration able to set an override reaches once
-	/// each dropped field reads as a new configuration, and that a dropped field reaches
+	/// each dropped field reads as a new configuration, and that a dropped field reaches in this outcome or the other
 	/// (`functionsEnteredOnlyWithNewConfigurations(in:)`).
 	var functionsEnteredOnlyWithNewConfigurations = Set<String>()
 	/// Whether an override read only where the places entered are not left out reads as the override itself, which it is
 	/// beside a file that leaves no place out (`overrideReadWhereNotLeftOut(_:)`).
 	var readsOverridesOfPlacesLeftOut = false
+	/// The builder functions of a mock laid out as sibling functions, each taking its node's configuration as
+	/// `safeDIOverrides`, that every call hands a dropped field (`functionsHandedOnlyDroppedFields(in:)`): the other outcome,
+	/// with no such field, declares the function without the parameter and builds the node with no override.
+	var functionsHandedOnlyDroppedFields = Set<String>()
 
 	func text(of node: Syntax, in outerScope: Scope) -> String {
 		let scope = innerScope(of: node, in: outerScope)
 		if let token = node.as(TokenSyntax.self) {
 			return token.description
+		} else if let clause = node.as(FunctionParameterClauseSyntax.self), let function = clause.parent?.parent?.as(FunctionDeclSyntax.self), functionsHandedOnlyDroppedFields.contains(function.name.text) {
+			// The other outcome hands the function no configuration.
+			return "\(clause.leftParen.leadingTrivia)()\(clause.rightParen.trailingTrivia)"
+		} else if let call = node.as(FunctionCallExprSyntax.self), let function = Self.functionCalledAlone(byClosureOf: call), functionsHandedOnlyDroppedFields.contains(function) {
+			// With no configuration to hand, the other outcome passes the function itself to the wrapper.
+			return "\(call.leadingTrivia)\(text(of: Syntax(call.calledExpression), in: scope).trimmingCharacters(in: .whitespacesAndNewlines))(\(function))\(call.trailingTrivia)"
 		} else if let clause = node.as(FunctionParameterClauseSyntax.self), scope.isMockMethod || scope.isConfigurationInitializer {
 			return "\(clause.leftParen.leadingTrivia)(\(parametersText(of: clause.parameters, in: scope)))\(clause.rightParen.trailingTrivia)"
 		} else if let list = node.as(MemberBlockItemListSyntax.self), scope.configurationOwner != nil {
@@ -685,7 +705,14 @@ private struct Rendering {
 	/// the other outcome passes as `nil`.
 	private func argumentsText(of list: LabeledExprListSyntax, in scope: Scope) -> String {
 		joined(list.compactMap { argument -> Place? in
-			if scope.isConfigurationInitializer, isStorageInitialization(list), let label = argument.label?.text, isDroppedField(labeled: label, in: scope) {
+			if let call = list.parent?.as(FunctionCallExprSyntax.self), let function = call.calledExpression.as(DeclReferenceExprSyntax.self)?.baseName.text, functionsHandedOnlyDroppedFields.contains(function), argument.label?.text == mockOverridesParameterName {
+				// The dropped field the function is handed, which the other outcome lacks.
+				nil
+			} else if let label = argument.label?.text, let read = argument.expression.as(MemberAccessExprSyntax.self), read.base?.as(DeclReferenceExprSyntax.self)?.baseName.text == mockOverridesParameterName, let function = Self.nameOfFunction(around: Syntax(list)), functionsHandedOnlyDroppedFields.contains(function) {
+				// A field of the dropped configuration the function is handed: the other outcome builds the node with no
+				// override, so its builder is `nil` and any other field's parameter keeps its default.
+				label == Self.overrideBuilderName && read.declName.baseName.text == Self.overrideBuilderName ? Place(text: "\(label): nil", sortedAs: nil) : nil
+			} else if scope.isConfigurationInitializer, isStorageInitialization(list), let label = argument.label?.text, isDroppedField(labeled: label, in: scope) {
 				// The other outcome's configuration has no such field, so its initializer hands the storage none.
 				nil
 			} else if let label = argument.label?.text,
@@ -695,8 +722,14 @@ private struct Rendering {
 				label == Self.overrideBuilderName ? Place(text: "\(label): nil", sortedAs: nil) : nil
 			} else if let label = argument.label?.text, readsDefaultOfNewConfiguration(argument.expression, labeled: label, in: list) {
 				// No configuration that could set an override reaches the function, so the other outcome, which has no field
-				// through which one could, leaves the parameter its default, which the new configuration's field holds.
-				nil
+				// through which one could, leaves the parameter its default, which the new configuration's field holds. A
+				// public mock's construction function takes the override itself, which a new configuration holds as `nil`,
+				// and the other outcome passes `nil`.
+				label == Self.overrideBuilderName ? Place(text: "\(label): nil", sortedAs: nil) : nil
+			} else if let label = argument.label?.text, label == mockOverridesParameterName, readsOverrideOfLeafFromNewConfiguration(argument.expression, in: list) {
+				// A leaf's function takes its override as its overrides, which a new configuration holds as `nil`, and the
+				// other outcome, with no configuration to read it from, passes `nil`.
+				Place(text: "\(label): nil", sortedAs: nil)
 			} else if argument.label == nil, handsConfigurationToEnteredPlaces(list), let field = droppedFieldOfHandedConfiguration(readBy: argument.expression) {
 				// The other outcome's configuration has no such field, so its function hands the places a new configuration
 				// of the field's type.
@@ -736,6 +769,21 @@ private struct Rendering {
 			expression.as(MemberAccessExprSyntax.self)
 		}
 		guard let read, read.declName.baseName.text == label, Self.isHandedConfiguration(read.base) else { return false }
+		var ancestor = Syntax(list).parent
+		while let current = ancestor, !current.is(FunctionDeclSyntax.self) {
+			ancestor = current.parent
+		}
+		guard let function = ancestor?.as(FunctionDeclSyntax.self) else { return false }
+		return functionsEnteredOnlyWithNewConfigurations.contains(function.name.text)
+	}
+
+	/// Whether `expression` is `__safeDI_entered.configuration.<label>`, a leaf's override handed to the function that
+	/// builds the leaf, in a function handed only new configurations (`functionsEnteredOnlyWithNewConfigurations`), as
+	/// `readsDefaultOfNewConfiguration(_:labeled:in:)` reads a default.
+	private func readsOverrideOfLeafFromNewConfiguration(_ expression: ExprSyntax, in list: LabeledExprListSyntax) -> Bool {
+		guard let call = list.parent?.as(FunctionCallExprSyntax.self), !isBuilderCall(call),
+		      let read = expression.as(MemberAccessExprSyntax.self), Self.isHandedConfiguration(read.base)
+		else { return false }
 		var ancestor = Syntax(list).parent
 		while let current = ancestor, !current.is(FunctionDeclSyntax.self) {
 			ancestor = current.parent
@@ -950,7 +998,9 @@ private struct Rendering {
 	}
 
 	/// The statements of the `else` of `if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { … } else { … }`
-	/// when the `if` is what a function of a mock laid out from node records returns, no configuration that could set an
+	/// when the `if` is what a function of a mock laid out from node records returns, or of
+	/// `let <label> = if let safeDIBuilder = __safeDI_entered.configuration.<label> { … } else { … }` when the function binds
+	/// a leaf child with it, as a public mock's function does, no configuration that could set an
 	/// override reaches that function once each dropped field reads as a new configuration, a dropped field does
 	/// (`functionsEnteredOnlyWithNewConfigurations(in:)`), and the `if` hands the builder what the `else` constructs with. The other outcome has no field through which any
 	/// configuration reaches that function's node, so its function builds the node with no override to read
@@ -961,15 +1011,20 @@ private struct Rendering {
 		guard expression.conditions.count == 1,
 		      case let .optionalBinding(condition) = expression.conditions.first?.condition,
 		      condition.pattern.as(IdentifierPatternSyntax.self)?.identifier.text == Self.overrideBuilderName,
-		      let read = condition.initializer?.value.as(MemberAccessExprSyntax.self),
-		      read.declName.baseName.text == Self.overrideBuilderName,
+		      let value = condition.initializer?.value,
+		      // A mock that may leave a place out reads the override only where its place is not left out, `nil` elsewhere.
+		      let read = (value.as(SequenceExprSyntax.self).flatMap(Self.overrideReadWhereNotLeftOut) ?? value).as(MemberAccessExprSyntax.self),
 		      Self.isHandedConfiguration(read.base),
-		      case let .codeBlock(elseBody) = expression.elseBody,
-		      let function = Self.functionReturning(expression),
+		      case let .codeBlock(elseBody) = expression.elseBody
+		else { return nil }
+		// The node's own override is what its function returns; a leaf child's is the override of the child's label, which
+		// the function binds as it builds the child, and whose builder returns what the child's construction does.
+		let readsOwnOverride = read.declName.baseName.text == Self.overrideBuilderName
+		guard let function = readsOwnOverride ? Self.functionReturning(expression) : Self.functionBinding(expression, as: read.declName.baseName.text),
 		      functionsEnteredOnlyWithNewConfigurations.contains(function.name.text),
 		      let call = onlyCall(in: expression.body.statements),
 		      let construction = onlyCall(in: elseBody.statements),
-		      callsBuilderAs(call, construction: construction, namedByAStructNode: true)
+		      callsBuilderAs(call, construction: construction, namedByAStructNode: readsOwnOverride)
 		else { return nil }
 		return elseBody.statements
 	}
@@ -999,7 +1054,8 @@ private struct Rendering {
 	/// left out is handed a new configuration, whose builder is `nil` and whose default-valued fields hold the defaults the
 	/// first construction leaves the parameters, so the first alternative builds what the rest builds there.
 	/// The read of the handed configuration's override `expression` makes only where the places entered are not left out
-	/// (`__safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.<label>`), as a function of a mock that may
+	/// (`__safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.<label>`, the `nil` typed beside an override of the
+	/// `Sendable` form), as a function of a mock that may
 	/// leave a place out reads the override of a child it builds in place.
 	fileprivate static func overrideReadWhereNotLeftOut(_ expression: SequenceExprSyntax) -> ExprSyntax? {
 		// The parser leaves a ternary unfolded: its condition, the `? then :`, and its else expression in sequence.
@@ -1009,11 +1065,26 @@ private struct Rendering {
 		      condition.base?.as(DeclReferenceExprSyntax.self)?.baseName.text == enteredPlacesParameterName,
 		      condition.declName.baseName.text == isLeftOutMemberName,
 		      let choice = elements[1].as(UnresolvedTernaryExprSyntax.self),
-		      choice.thenExpression.is(NilLiteralExprSyntax.self),
+		      isNil(choice.thenExpression),
 		      let read = elements[2].as(MemberAccessExprSyntax.self),
 		      isHandedConfiguration(read.base)
 		else { return nil }
 		return elements[2]
+	}
+
+	/// `nil`, or `nil` typed as the parameter it is handed, `(nil as T?)`, which a choice beside an override of the
+	/// `Sendable` form spells (Swift 6.2 finds a bare `nil` there ambiguous).
+	private static func isNil(_ expression: ExprSyntax) -> Bool {
+		guard !expression.is(NilLiteralExprSyntax.self) else { return true }
+		guard let tuple = expression.as(TupleExprSyntax.self), tuple.elements.count == 1, let element = tuple.elements.first, element.label == nil else { return false }
+		if let cast = element.expression.as(AsExprSyntax.self) {
+			return cast.expression.is(NilLiteralExprSyntax.self)
+		} else if let sequence = element.expression.as(SequenceExprSyntax.self) {
+			let parts = Array(sequence.elements)
+			return parts.count == 3 && parts[0].is(NilLiteralExprSyntax.self) && parts[1].is(UnresolvedAsExprSyntax.self)
+		} else {
+			return false
+		}
 	}
 
 	fileprivate static func restOfLeftOutAlternative(_ expression: IfExprSyntax) -> IfExprSyntax? {
@@ -1064,6 +1135,18 @@ private struct Rendering {
 		return function
 	}
 
+	/// The function whose body binds `expression` as the value of a local `let <name> = if let safeDIBuilder = …`, or `nil`
+	/// when `expression` is no such value: a leaf's override is the field of its label.
+	private static func functionBinding(_ expression: IfExprSyntax, as name: String) -> FunctionDeclSyntax? {
+		guard let binding = expression.parent?.as(InitializerClauseSyntax.self)?.parent?.as(PatternBindingSyntax.self),
+		      binding.pattern.as(IdentifierPatternSyntax.self)?.identifier.text == name,
+		      let declaration = binding.parent?.as(PatternBindingListSyntax.self)?.parent?.as(VariableDeclSyntax.self),
+		      let item = declaration.parent?.as(CodeBlockItemSyntax.self),
+		      let function = item.parent?.as(CodeBlockItemListSyntax.self)?.parent?.as(CodeBlockSyntax.self)?.parent?.as(FunctionDeclSyntax.self)
+		else { return nil }
+		return function
+	}
+
 	/// The functions of `file` that take the places entered with a configuration and are handed no configuration that
 	/// could set an override, once each dropped field reads as a new configuration: every call hands
 	/// `__safeDI_entered.entering` a new configuration of the function's type, a dropped field of that type, or a field
@@ -1072,7 +1155,92 @@ private struct Rendering {
 	/// counts only where every function taking that type's configuration is one, since the nearest place's configuration
 	/// was handed to one of them. In the other outcome no field reaches its node, and so no configuration.
 	/// A function declared twice with different configurations, called any other way, or referred to uncalled is not one.
-	func functionsEnteredOnlyWithNewConfigurations(in file: SourceFileSyntax) -> Set<String> {
+	/// The builder functions of `file` that take their node's configuration as `safeDIOverrides`, a dropped field's type,
+	/// beside no places entered, and that are only ever called, each call handing them that dropped field of the
+	/// configuration the calling function takes (`<function>(safeDIOverrides: safeDIOverrides.<label>)`). A mock laid out from
+	/// node records declares one such function per node, siblings in the mock's body; the other outcome, whose configuration
+	/// lacks the field, declares it taking nothing and passes it to its wrapper itself.
+	func functionsHandedOnlyDroppedFields(in file: SourceFileSyntax) -> Set<String> {
+		guard !droppedFields.isEmpty else { return [] }
+		let droppedTypes = Set(droppedFields.map(\.type))
+		final class Collector: SyntaxVisitor {
+			var overridesTypeByFunction = [String: String]()
+			var references = [DeclReferenceExprSyntax]()
+
+			override func visit(_ node: FunctionDeclSyntax) -> SyntaxVisitorContinueKind {
+				let parameters = node.signature.parameterClause.parameters
+				if node.name.text.hasPrefix("__safeDI_"),
+				   parameters.count == 1,
+				   let parameter = parameters.first,
+				   (parameter.secondName ?? parameter.firstName).text == mockOverridesParameterName
+				{
+					overridesTypeByFunction[node.name.text] = parameter.type.trimmedDescription
+				}
+				return .visitChildren
+			}
+
+			override func visit(_ node: DeclReferenceExprSyntax) -> SyntaxVisitorContinueKind {
+				references.append(node)
+				return .visitChildren
+			}
+		}
+		let collector = Collector(viewMode: .sourceAccurate)
+		collector.walk(file)
+		var candidates = Set(collector.overridesTypeByFunction.filter { droppedTypes.contains($0.value) }.keys)
+		var called = Set<String>()
+		for reference in collector.references where candidates.contains(reference.baseName.text) {
+			let name = reference.baseName.text
+			guard let call = reference.parent?.as(FunctionCallExprSyntax.self),
+			      call.calledExpression.as(DeclReferenceExprSyntax.self)?.id == reference.id,
+			      call.trailingClosure == nil,
+			      call.arguments.count == 1,
+			      let argument = call.arguments.first,
+			      argument.label?.text == mockOverridesParameterName,
+			      let read = argument.expression.as(MemberAccessExprSyntax.self),
+			      read.base?.as(DeclReferenceExprSyntax.self)?.baseName.text == mockOverridesParameterName,
+			      let owner = overridesParameterType(ofFunctionAround: Syntax(call)),
+			      let field = fields[owner]?[read.declName.baseName.text],
+			      droppedFields.contains(field),
+			      field.type == collector.overridesTypeByFunction[name]
+			else {
+				candidates.remove(name)
+				continue
+			}
+			called.insert(name)
+		}
+		return candidates.intersection(called)
+	}
+
+	/// The name of the function `call`'s trailing closure does nothing but call, where `call` passes nothing else:
+	/// `Wrapper<T> { f(…) }`. A function of `functionsHandedOnlyDroppedFields` is called with its dropped field alone.
+	private static func functionCalledAlone(byClosureOf call: FunctionCallExprSyntax) -> String? {
+		guard call.arguments.isEmpty,
+		      call.leftParen == nil,
+		      call.additionalTrailingClosures.isEmpty,
+		      let closure = call.trailingClosure,
+		      closure.signature == nil,
+		      closure.statements.count == 1,
+		      let inner = closure.statements.first?.item.as(FunctionCallExprSyntax.self),
+		      inner.trailingClosure == nil,
+		      let name = inner.calledExpression.as(DeclReferenceExprSyntax.self)?.baseName.text
+		else { return nil }
+		return name
+	}
+
+	/// The name of the nearest function declaration around `position`.
+	private static func nameOfFunction(around position: Syntax) -> String? {
+		var ancestor = position.parent
+		while let current = ancestor {
+			if let function = current.as(FunctionDeclSyntax.self) {
+				return function.name.text
+			}
+			ancestor = current.parent
+		}
+		return nil
+	}
+
+	/// `candidates` also holds those no dropped field reaches.
+	func functionsEnteredOnlyWithNewConfigurations(in file: SourceFileSyntax) -> (reached: Set<String>, candidates: Set<String>) {
 		let collector = EnteredFunctionCollector(viewMode: .sourceAccurate)
 		collector.walk(file)
 		var candidates = Set(collector.configurationsByFunction.keys)
@@ -1138,7 +1306,7 @@ private struct Rendering {
 				changed = true
 			}
 		}
-		return reached
+		return (reached, candidates)
 	}
 
 	/// Whether `entering` is `__safeDI_entered.entering(slot, configuration, nearestOfType: true)`.

@@ -50,7 +50,7 @@
 /// a record reads its own type's from its key instead (`NodeRecords.lazilyInstantiatedInstanceProperties(of:variant:in:)`).
 ///
 /// The same walk finds whether a seam call drops a value its world holds (`seamCallOmitsProvidedValue`), which the tree
-/// reports as an error too (`ScopeGenerator.seamTierOmissions(ofTreeRootedAt:isOwnFile:)`): a read of a parameter the
+/// check reports as an error too (`TierOmissionsFromFacts`): a read of a parameter the
 /// tier the call reaches omits, or no tier takes, which the call's leaf declares a receive only if available, that a
 /// declaration of the world or what the root is handed answers, but for a read passed `nil` (`isPassedNil`). A value a
 /// function a lazy cycle closes on takes as a parameter, which the tree judges per call of the function, is none here:
@@ -188,8 +188,12 @@ struct DeclarationsAnsweringReads: Sendable {
 					let label = world.text(ofLabel: read.label)
 					// A read handed the nearest declaration of its label reads a wrapper's instance where that declaration's
 					// scope declares one, or where what the root is handed offers one.
-					if Self.isHandedNearestDeclaration(read.channel) {
-						let instanceProperties = answeringDeclaration >= 0 ? world.scope(of: answeringDeclaration).declaredLazilyInstantiatedInstanceProperties : rootLazilyInstantiatedInstanceProperties
+					// A rename in a mock's world that nothing beneath the root answers reads what the root is handed too, where
+					// the root's own declarations of the label are of other forms: a public mock's wrapper parameter offers its
+					// instance (`NodeRecords.renameRecord`).
+					let isRenameReadingRoot = mockRoot != nil && (answeringDeclaration < 0 || answeringDeclaration == root) && read.channel == .alias
+					if Self.isHandedNearestDeclaration(read.channel) || isRenameReadingRoot {
+						let instanceProperties = answeringDeclaration >= 0 && !isRenameReadingRoot ? world.scope(of: answeringDeclaration).declaredLazilyInstantiatedInstanceProperties : rootLazilyInstantiatedInstanceProperties
 						for property in instanceProperties where property.label == label {
 							lazilyInstantiatedInstancePropertiesByVariant[Int(callee)].insert(property)
 						}
@@ -359,7 +363,7 @@ struct DeclarationsAnsweringReads: Sendable {
 	/// a receive up among them (`ScopeGenerator.nonSendableWrapperCaptures`): what its type forwards, what a mock root
 	/// cannot build, then its children in the order it builds them (`TypeFactsEdge.buildPosition`), each with the instance
 	/// it offers (`Dependency.lazilyInstantiatedInstanceProperty`, and an alias's of its declared binding).
-	private static func declarationsByLabel(madeBy declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources) -> [String: [Declaration]] {
+	private static func declarationsByLabel(madeBy declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordEdgeFacts) -> [String: [Declaration]] {
 		let scope = world.scope(of: declaration)
 		var declarations = [String: [Declaration]]()
 		for dependency in scope.instantiable.dependencies.filter({ $0.source == .forwarded }) + scope.instantiatedDependenciesNotGenerated {

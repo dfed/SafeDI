@@ -118,6 +118,8 @@ struct TypeFactsEdge: Equatable, Sendable {
 	let child: DeclarationID
 	/// The child's position in the order its parent builds its children, after the sibling-order fixed point.
 	let buildPosition: Int32
+	/// The child's position in its parent's inline order (`TypeFactsGraph.BuildOrder.inlinePositions`).
+	let inlinePosition: Int32
 	/// The loop of builders the edge is a member of, -1 for none.
 	let loop: Int32
 	let opens: TypeFactsFunctionOpened
@@ -243,7 +245,6 @@ protocol TypeFactsRecordReads {
 	func madeAgain(from declaration: DeclarationID) -> ArraySlice<Int32>
 	/// The loop members whose variants make different sets again, which a stage that writes from nodes refuses.
 	var loopMembersSharedApart: [Int32] { get }
-	func edgeFacts(from declaration: DeclarationID) -> ArraySlice<TypeFactsEdge>
 	func parents(of declaration: DeclarationID) -> ArraySlice<TypeFactsParent>
 	/// What the node's subtree reads from above it, by read ID in increasing order.
 	func reads(of declaration: DeclarationID) -> ArraySlice<ReadID>
@@ -257,12 +258,25 @@ protocol TypeFactsRecordReads {
 }
 
 /// What every track reads of one world.
-protocol TypeFactsWorld: TypeFactsRecordReads, NodeRecordVariantCount {
+protocol TypeFactsWorld: TypeFactsRecordReads, NodeRecordEdgeFacts, NodeRecordVariantCount {
+	/// Whether the source of the variant's call at `edgeIndex` for the callee's read at `position` is pinned by a required
+	/// receive of the variant's type: the callee is passed `nil` where the variant's answer is the mock root's binding
+	/// (`TypeFactsOutcomes.Input.sourceIsPinned`).
+	func sourceIsPinned(ofCall edgeIndex: Int, of variant: VariantID, at position: Int) -> Bool
+	/// What the calls into the variant hand its read at `position`, over every call into it
+	/// (`TypeFactsOutcomes.callAnswers(of:at:)`).
+	func callAnswers(of variant: VariantID, at position: Int) -> TypeFactsCallAnswers
+	/// What the variant's call at `edgeIndex` hands the callee's read at `position` (`TypeFactsCallAnswer`): its source,
+	/// with the mock root's pins applied.
+	func callAnswer(ofCall edgeIndex: Int, of variant: VariantID, at position: Int) -> TypeFactsCallAnswer
 	/// The `PropertyID.raw` of the property the declaration is built as, -1 for the root.
 	func propertyID(of declaration: DeclarationID) -> Int32
 	func builtType(of declaration: DeclarationID) -> TypeID
 	func cycle(of declaration: DeclarationID) -> CycleID
 	func component(of declaration: DeclarationID) -> ComponentID
+	/// The members any variant of `declaration` makes again, in declaration order where its variants differ
+	/// (`loopMembersSharedApart`): `madeAgain(from:)` for every other node.
+	func madeAgainByAnyVariant(from declaration: DeclarationID) -> ArraySlice<Int32>
 	/// The first route from the root in declaration order, root first: diagnostics only.
 	func firstRoute(to declaration: DeclarationID) -> [DeclarationID]
 
@@ -294,6 +308,9 @@ protocol TypeFactsWorld: TypeFactsRecordReads, NodeRecordVariantCount {
 	/// Whether a call builds the variant's body inside a `@Sendable` function, folded over every call into it, so that its
 	/// function is `@Sendable` once any call needs it (`TypeFactsGraph.sendableMarks(of:graph:edgeOpens:)`). Not on the key.
 	func buildsInSendableFunction(_ variant: VariantID) -> Bool
+	/// Whether a call that closes a cycle on the variant makes its function `@Sendable`, as the tree's walk finds the
+	/// closing calls (`TypeFactsGraph.closingCallSendableMarks(of:graph:edgeOpens:cycleIDs:oneFunctionGroups:)`).
+	func isMadeSendableByClosingCall(_ variant: VariantID) -> Bool
 	func answer(_ answer: AnswerID) -> TypeFactsAnswer
 	/// The forms an answer's declaration provides, by value, interned apart from the channel that reads them. Owed with
 	/// answers interned by ID (answers are interned by text tonight).
@@ -412,6 +429,15 @@ extension TypeFactsGraph: TypeFactsWorld {
 		graph.isOnCycle(Int(declaration))
 	}
 
+	/// Whether a fill edge of the world is re-entered (`OrderedGraph.holdsReenteredFill`).
+	var holdsReenteredFill: Bool {
+		graph.holdsReenteredFill
+	}
+
+	func isReenteredFill(from declaration: DeclarationID, edgeIndex: Int) -> Bool {
+		graph.isReentered(graph.edgeOffset(of: Int(declaration)) + edgeIndex)
+	}
+
 	func firstRoute(to declaration: DeclarationID) -> [DeclarationID] {
 		graph.firstRoute(to: Int(declaration)).map(Int32.init)
 	}
@@ -422,6 +448,25 @@ extension TypeFactsGraph: TypeFactsWorld {
 
 	func madeAgain(from declaration: DeclarationID) -> ArraySlice<Int32> {
 		madeAgainSet(of: declaration).map { madeAgain?.targets(ofSet: $0) ?? [] } ?? []
+	}
+
+	func madeAgainByAnyVariant(from declaration: DeclarationID) -> ArraySlice<Int32> {
+		guard madeAgainSet(of: declaration) == nil, !loopMembersSharedApart.isEmpty else {
+			return madeAgain(from: declaration)
+		}
+		// `loopMembersSharedApart` is sorted.
+		var low = 0
+		var high = loopMembersSharedApart.count
+		while low < high {
+			let middle = (low + high) / 2
+			if loopMembersSharedApart[middle] < declaration {
+				low = middle + 1
+			} else {
+				high = middle
+			}
+		}
+		guard low < loopMembersSharedApart.count, loopMembersSharedApart[low] == declaration else { return [] }
+		return loopMembersSharedApartMadeAgain[low][...]
 	}
 
 	func madeAgainLabels(from declaration: DeclarationID) -> ArraySlice<WorldLabelID> {
@@ -449,7 +494,7 @@ extension TypeFactsGraph: TypeFactsWorld {
 		(madeAgain?.reboundDeclarations(ofSet: variants.madeAgainSet(of: Int(variant))) ?? []).compactMap { graph.nodes[Int($0)].property }
 	}
 
-	func edgeFacts(from declaration: DeclarationID) -> ArraySlice<TypeFactsEdge> {
+	func edgeFacts(from declaration: DeclarationID) -> TypeFactsNodeEdges {
 		edgeFacts(from: Int(declaration))
 	}
 
@@ -486,7 +531,7 @@ extension TypeFactsGraph: TypeFactsWorld {
 	}
 
 	func reads(of declaration: DeclarationID) -> ArraySlice<ReadID> {
-		readColumn[Int(readOffsets[Int(declaration)])..<Int(readOffsets[Int(declaration) + 1])]
+		readRow(ofNode: Int(declaration))
 	}
 
 	func read(_ read: ReadID) -> Read {
@@ -494,7 +539,7 @@ extension TypeFactsGraph: TypeFactsWorld {
 	}
 
 	func labels(of declaration: DeclarationID) -> ArraySlice<WorldLabelID> {
-		labelColumn[Int(labelOffsets[Int(declaration)])..<Int(labelOffsets[Int(declaration) + 1])]
+		labelRow(ofNode: Int(declaration))
 	}
 
 	var variantCount: Int {
@@ -571,6 +616,20 @@ extension TypeFactsGraph: TypeFactsWorld {
 
 	func boundBefore(of variant: VariantID) -> ArraySlice<Int32> {
 		outcomes.boundBefore(of: variant)
+	}
+
+	func sourceIsPinned(ofCall edgeIndex: Int, of variant: VariantID, at position: Int) -> Bool {
+		outcomes.sourceIsPinned(ofCall: edgeIndex, of: variant, at: position)
+	}
+
+	func callAnswers(of variant: VariantID, at position: Int) -> TypeFactsCallAnswers {
+		outcomes.callAnswers(of: variant, at: position)
+	}
+
+	func callAnswer(ofCall edgeIndex: Int, of variant: VariantID, at position: Int) -> TypeFactsCallAnswer {
+		let source = sources(ofCall: edgeIndex, of: variant)
+		let calls = calls(of: variant)
+		return outcomes.callAnswer(ofCall: edgeIndex, of: variant, calling: calls[calls.startIndex + edgeIndex], at: position, source: source[source.startIndex + position])
 	}
 
 	var rootReadArrivals: TypeFactsArrivals {

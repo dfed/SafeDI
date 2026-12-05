@@ -1989,6 +1989,158 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 		])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_triesWrapperMockTakesAroundItsBinding_whenPublicMockPromotesLazyValueWhoseTreeHoldsPlace() async throws {
+		// `Node.mock()` promotes the `LazilyInstantiated<Other>` `Leaf` receives and takes it as `other: LazilyInstantiated<Other>? = nil`.
+		// `Other`'s tree holds a place (nothing fulfills `Api`), so `Other` is built in a function of its own: the wrapper
+		// `mock()` is passed is tried around that function's wrapper, never inside the function, which returns `Other`.
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				public protocol Api {}
+
+				@Instantiable(generateMock: .public)
+				public final class Node: Instantiable {
+				    public init(leaf: Leaf) {
+				        self.leaf = leaf
+				    }
+
+				    @Instantiated let leaf: Leaf
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Leaf: Instantiable {
+				    public init(other: LazilyInstantiated<Other>) {
+				        self.other = other
+				    }
+
+				    @Received let other: LazilyInstantiated<Other>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Other: Instantiable {
+				    public init(api: any Api) {
+				        self.api = api
+				    }
+
+				    @Instantiated let api: any Api
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.generatedFiles == [
+			"Node+SafeDIMock.swift": generatedFileHeader + """
+			#if DEBUG
+			extension Node {
+			    nonisolated public enum SafeDIMockScope_Api {
+			        nonisolated public struct other_Values {}
+
+			        nonisolated public enum Other_Scope {
+			            nonisolated public struct api_Values {}
+
+			            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+			                public let api: (api_Values) -> __safeDI_Built
+
+			                public init(api: @escaping (api_Values) -> __safeDI_Built) {
+			                    self.api = api
+			                }
+
+			                public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+			                    self.init(api: { _ in __safeDI_builder() })
+			                }
+			            }
+			        }
+
+			        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+			            public let other: (other_Values) -> SafeDIMockScope_Api.Other_Scope.__safeDI_Builder<__safeDI_Built>
+
+			            public init(other: @escaping (other_Values) -> SafeDIMockScope_Api.Other_Scope.__safeDI_Builder<__safeDI_Built>) {
+			                self.other = other
+			            }
+
+			            public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+			                self.init(other: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+			            }
+			        }
+			    }
+
+			    /// Overrides for the mock dependency tree.
+			    nonisolated public struct SafeDIOverrides {
+			        public init(
+			            other: ((any Api) -> Other)? = nil,
+			            leaf: ((LazilyInstantiated<Other>) -> Leaf)? = nil
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                other: other,
+			                leaf: leaf
+			            )
+			        }
+
+			        public var other: ((any Api) -> Other)? { __safeDI_storage.other }
+			        public var leaf: ((LazilyInstantiated<Other>) -> Leaf)? { __safeDI_storage.leaf }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                other: ((any Api) -> Other)?,
+			                leaf: ((LazilyInstantiated<Other>) -> Leaf)?
+			            ) {
+			                self.other = other
+			                self.leaf = leaf
+			            }
+
+			            let other: ((any Api) -> Other)?
+			            let leaf: ((LazilyInstantiated<Other>) -> Leaf)?
+			        }
+			    }
+
+			    public static func mock(
+			        apiBuilder: @escaping () -> any Api,
+			        other: LazilyInstantiated<Other>? = nil,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Node {
+			        Node.__safeDI_mock(apiBuilder: .init(__safeDI_noScope: apiBuilder), other: other, safeDIOverrides: safeDIOverrides)
+			    }
+
+			    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+			    public static func __safeDI_mock(
+			        apiBuilder __safeDI_apiBuilder: Node.SafeDIMockScope_Api.__safeDI_Builder<any Api>,
+			        other: LazilyInstantiated<Other>? = nil,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Node {
+			        let __safeDI_apiBuilder_other = __safeDI_apiBuilder.other(SafeDIMockScope_Api.other_Values())
+			        func __safeDI_other(safeDIOverrides: ((any Api) -> Other)?) -> Other {
+			            let api: any Api = __safeDI_apiBuilder_other.api(SafeDIMockScope_Api.Other_Scope.api_Values())
+			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(api) } else { Other(api: api) }
+			        }
+			        let other = if let other { other } else { LazilyInstantiated<Other> {
+			            __safeDI_other(safeDIOverrides: safeDIOverrides.other)
+			        } }
+			        let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(other) } else { Leaf(other: other) }
+			        return Node(leaf: leaf)
+			    }
+			}
+
+			extension Node {
+			    public enum __safeDI_Node_mock_7A55A44655731B9B {}
+			}
+			#endif
+			""",
+			"SafeDIMockConfiguration.swift": generatedFileHeader + """
+
+			""",
+		])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -3335,6 +3487,271 @@ struct SafeDIToolPublicMockLazyWrapperTests: ~Copyable {
 		        }
 		        let formFeed4: FormFeed4 = __safeDI_formFeed4()
 		        return FormScreen(formCache: formCache, formFeed1: formFeed1, formFeed2: formFeed2, formFeed3: formFeed3, formFeed4: formFeed4)
+		    }
+		}
+
+		extension FormScreen {
+		    public enum __safeDI_FormScreen_mock_48D456F0D942A1DD {}
+		}
+		#endif
+		"""])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_readsWrapperParametersInstanceInRename_whenTreeRenamesValueMockTakesAsWrapper() async throws {
+		// `FormScreen`'s public mock takes `formSession` as the `LazilyInstantiated<FormSession>` `FormFeed2` receives, and
+		// `FormFeed4` renames the value, so the rename reads the wrapper's instance, as the walk binds it.
+		let modules = [
+			ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: ["AppTypes.swift": """
+			import SafeDI
+
+			@Instantiable(generateMock: .public)
+			public final class FormScreen: Instantiable {
+			    public init(formFeed2: FormFeed2, formFeed4: FormFeed4) {
+			        self.formFeed2 = formFeed2
+			        self.formFeed4 = formFeed4
+			    }
+
+			    @Instantiated let formFeed2: FormFeed2
+			    @Instantiated let formFeed4: FormFeed4
+			}
+
+			@Instantiable
+			public final class FormFeed4: Instantiable {
+			    public init(currentFormSession: FormSession) {
+			        self.currentFormSession = currentFormSession
+			    }
+
+			    @Received(fulfilledByDependencyNamed: "formSession", ofType: FormSession.self) let currentFormSession: FormSession
+			}
+
+			@Instantiable
+			public final class FormFeed2: Instantiable {
+			    public init(formSession: LazilyInstantiated<FormSession>) {
+			        self.formSession = formSession
+			    }
+
+			    @Received let formSession: LazilyInstantiated<FormSession>
+			}
+
+			public final class FormSession: Sendable {
+			    public init() {}
+			}
+			"""]),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension FormScreen {
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            formFeed2: ((LazilyInstantiated<FormSession>) -> FormFeed2)? = nil,
+		            formFeed4: ((FormSession) -> FormFeed4)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                formFeed2: formFeed2,
+		                formFeed4: formFeed4
+		            )
+		        }
+
+		        public var formFeed2: ((LazilyInstantiated<FormSession>) -> FormFeed2)? { __safeDI_storage.formFeed2 }
+		        public var formFeed4: ((FormSession) -> FormFeed4)? { __safeDI_storage.formFeed4 }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                formFeed2: ((LazilyInstantiated<FormSession>) -> FormFeed2)?,
+		                formFeed4: ((FormSession) -> FormFeed4)?
+		            ) {
+		                self.formFeed2 = formFeed2
+		                self.formFeed4 = formFeed4
+		            }
+
+		            let formFeed2: ((LazilyInstantiated<FormSession>) -> FormFeed2)?
+		            let formFeed4: ((FormSession) -> FormFeed4)?
+		        }
+		    }
+
+		    public static func mock(
+		        formSession: LazilyInstantiated<FormSession>,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> FormScreen {
+		        FormScreen.__safeDI_mock(formSession: formSession, safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        formSession: LazilyInstantiated<FormSession>,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> FormScreen {
+		        let formFeed2 = if let safeDIBuilder = safeDIOverrides.formFeed2 { safeDIBuilder(formSession) } else { FormFeed2(formSession: formSession) }
+		        func __safeDI_formFeed4() -> FormFeed4 {
+		            let currentFormSession: FormSession = formSession.instance // Declared as FormFeed4.currentFormSession
+		            return if let safeDIBuilder = safeDIOverrides.formFeed4 { safeDIBuilder(currentFormSession) } else { FormFeed4(currentFormSession: currentFormSession) }
+		        }
+		        let formFeed4: FormFeed4 = __safeDI_formFeed4()
+		        return FormScreen(formFeed2: formFeed2, formFeed4: formFeed4)
+		    }
+		}
+
+		extension FormScreen {
+		    public enum __safeDI_FormScreen_mock_2F490889C0D09F02 {}
+		}
+		#endif
+		"""])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_readsWrapperParametersInstanceByItsBindingNameInRename_whenRootReceivesAnotherTypeUnderTheLabel() async throws {
+		// `FormScreen`'s public mock takes `formSession` as the `LazilyInstantiated<FormSession>?` `FormFeed2` receives only if
+		// available, and `FormFeed1` receives a `FormMark` under the label, so the mock binds the wrapper apart
+		// (`formSession_FormSession`), and `FormFeed4`'s rename of the value reads that wrapper's instance, never the `FormMark`.
+		let modules = [
+			ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: ["AppTypes.swift": """
+			import SafeDI
+
+			@Instantiable(generateMock: .public)
+			public final class FormScreen: Instantiable {
+			    public init(formFeed1: FormFeed1, formFeed2: FormFeed2, formFeed4: FormFeed4) {
+			        self.formFeed1 = formFeed1
+			        self.formFeed2 = formFeed2
+			        self.formFeed4 = formFeed4
+			    }
+
+			    @Instantiated let formFeed1: FormFeed1
+			    @Instantiated let formFeed2: FormFeed2
+			    @Instantiated let formFeed4: FormFeed4
+			}
+
+			@Instantiable
+			public final class FormFeed4: Instantiable {
+			    public init(currentFormSession: FormSession) {
+			        self.currentFormSession = currentFormSession
+			    }
+
+			    @Received(fulfilledByDependencyNamed: "formSession", ofType: FormSession.self) let currentFormSession: FormSession
+			}
+
+			@Instantiable
+			public final class FormFeed1: Instantiable {
+			    public init(formSession: FormMark) {
+			        self.formSession = formSession
+			    }
+
+			    @Received let formSession: FormMark
+			}
+
+			@Instantiable
+			public final class FormFeed2: Instantiable {
+			    public init(formSession: LazilyInstantiated<FormSession>?) {
+			        self.formSession = formSession
+			    }
+
+			    @Received(onlyIfAvailable: true) let formSession: LazilyInstantiated<FormSession>?
+			}
+
+			@Instantiable
+			public final class FormMark: Instantiable {
+			    public init() {}
+			}
+
+			public final class FormSession: Sendable {
+			    public init() {}
+			}
+			"""]),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension FormScreen {
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            formSession: (() -> FormMark)? = nil,
+		            formFeed1: ((FormMark) -> FormFeed1)? = nil,
+		            formFeed2: ((LazilyInstantiated<FormSession>?) -> FormFeed2)? = nil,
+		            formFeed4: ((FormSession) -> FormFeed4)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                formSession: formSession,
+		                formFeed1: formFeed1,
+		                formFeed2: formFeed2,
+		                formFeed4: formFeed4
+		            )
+		        }
+
+		        public var formSession: (() -> FormMark)? { __safeDI_storage.formSession }
+		        public var formFeed1: ((FormMark) -> FormFeed1)? { __safeDI_storage.formFeed1 }
+		        public var formFeed2: ((LazilyInstantiated<FormSession>?) -> FormFeed2)? { __safeDI_storage.formFeed2 }
+		        public var formFeed4: ((FormSession) -> FormFeed4)? { __safeDI_storage.formFeed4 }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                formSession: (() -> FormMark)?,
+		                formFeed1: ((FormMark) -> FormFeed1)?,
+		                formFeed2: ((LazilyInstantiated<FormSession>?) -> FormFeed2)?,
+		                formFeed4: ((FormSession) -> FormFeed4)?
+		            ) {
+		                self.formSession = formSession
+		                self.formFeed1 = formFeed1
+		                self.formFeed2 = formFeed2
+		                self.formFeed4 = formFeed4
+		            }
+
+		            let formSession: (() -> FormMark)?
+		            let formFeed1: ((FormMark) -> FormFeed1)?
+		            let formFeed2: ((LazilyInstantiated<FormSession>?) -> FormFeed2)?
+		            let formFeed4: ((FormSession) -> FormFeed4)?
+		        }
+		    }
+
+		    public static func mock(
+		        formSession_FormSession: LazilyInstantiated<FormSession>,
+		        formSession: FormMark? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> FormScreen {
+		        FormScreen.__safeDI_mock(formSession_FormSession: formSession_FormSession, formSession: formSession, safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        formSession_FormSession: LazilyInstantiated<FormSession>,
+		        formSession: FormMark? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> FormScreen {
+		        let formSession = if let formSession { formSession } else if let safeDIBuilder = safeDIOverrides.formSession { safeDIBuilder() } else { FormMark() }
+		        let formFeed1 = if let safeDIBuilder = safeDIOverrides.formFeed1 { safeDIBuilder(formSession) } else { FormFeed1(formSession: formSession) }
+		        let formFeed2 = if let safeDIBuilder = safeDIOverrides.formFeed2 { safeDIBuilder(formSession_FormSession) } else { FormFeed2(formSession: formSession_FormSession) }
+		        func __safeDI_formFeed4() -> FormFeed4 {
+		            let currentFormSession: FormSession = formSession_FormSession.instance // Declared as FormFeed4.currentFormSession
+		            return if let safeDIBuilder = safeDIOverrides.formFeed4 { safeDIBuilder(currentFormSession) } else { FormFeed4(currentFormSession: currentFormSession) }
+		        }
+		        let formFeed4: FormFeed4 = __safeDI_formFeed4()
+		        return FormScreen(formFeed1: formFeed1, formFeed2: formFeed2, formFeed4: formFeed4)
 		    }
 		}
 

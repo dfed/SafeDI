@@ -306,6 +306,43 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTheWalksValues_whenTheBackEdgeLeavesOneParentOfASharedNodeWithoutConfiguration() async throws {
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.sharedNodeBeyondBackEdgeFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.sharedNodeBeyondBackEdgeFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		// Which edge of the ring the configurations leave out follows the types’ names, and here it leaves `Page3`’s store,
+		// a parent of the `Cache` `Page2`’s store also builds, without a configuration. The root is laid out all the same.
+		#expect(reports.filter(\.isMockRoot).map(\.refusal) == [nil])
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let overridden = """
+		Page4.mock(safeDIOverrides: .init(page2Builder: .init(model: .init(store: .init(cache: { marked(Cache(), "cache") })))))
+		"""
+		let paths = [
+			".page2Builder.instantiate().model.store.cache",
+			".page2Builder.instantiate().page3Builder.instantiate().model.store.cache",
+			".page2Builder.instantiate().page3Builder.instantiate().page2BackBuilder.instantiate().model.store.cache",
+		]
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: Self.sharedNodeBeyondBackEdgeFixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: Self.sharedNodeBeyondBackEdgeFixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: paths.enumerated().flatMap { index, path in
+				[
+					DifferentialValueProbe(name: "path \(index)", expression: "Page4.mock()\(path)"),
+					DifferentialValueProbe(name: "overridden path \(index)", expression: "\(overridden)\(path)"),
+				]
+			},
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// The override was read: it marks the value its closure built.
+		#expect(comparison.featureDescription.contains("\"cache\""), "No value is marked cache:\n\(comparison.featureDescription)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenTwoSpellingsOfOnePropertyCloseRingOnEachOther() async throws {
 		try await expectTwoSpellingsRingBuildsTheWalksValues(sharingMockWorlds: false)
 	}
@@ -600,6 +637,147 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] != nil)
 		#expect(reports.filter(\.isMockRoot).map(\.refusal) == ["onlyIfAvailableAnsweredApart"])
 	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTheWalksValues_whenScreenTheCycleBuildsAgainDeclaresValueSharedPlaceReadsByValue() async throws {
+		// `Screen0`, the mock root, declares `mark`, and `Screen6` beneath `Screen5` reads it by value. `Screen7` builds
+		// `Screen0` again through a `SendableInstantiator`, which declares its own `mark` and enters `Screen5` again. The
+		// records walk `Screen5`'s place once, from the root's call, and its one function takes no `mark`: it would hand
+		// the `Screen6` of the `Screen0` built again the root's `mark`. The world keeps the walk, which passes each
+		// `Screen5` the `mark` of the `Screen0` that builds it.
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.screenBuiltAgainDeclaresValueFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.screenBuiltAgainDeclaresValueFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.refusal) == ["onlyIfAvailableAnsweredApart"])
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: Self.screenBuiltAgainDeclaresValueFixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: Self.screenBuiltAgainDeclaresValueFixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe(name: "root reads its own mark", expression: "{ let root = Screen0.mock(); return root.screen5.screen3.screen6.markReader.mark === root.mark }()"),
+				DifferentialValueProbe(name: "screen built again reads its own mark", expression: "{ let again = Screen0.mock().screen7.screen0Builder.instantiate(); return again.screen5.screen3.screen6.markReader.mark === again.mark }()"),
+				DifferentialValueProbe(name: "lap two reads its own mark", expression: "{ let again = Screen0.mock().screen7.screen0Builder.instantiate().screen7.screen0Builder.instantiate(); return again.screen5.screen3.screen6.markReader.mark === again.mark }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+	}
+
+	private static let screenBuiltAgainDeclaresValueFixture: [String: String] = [
+		"Screen0.swift": """
+		@Instantiable(generateMock: true)
+		public final class Screen0: Instantiable, Sendable {
+		    public init(rootReader: MarkReader, mark: Mark, screen5: Screen5, screen7: Screen7) {
+		        self.rootReader = rootReader
+		        self.mark = mark
+		        self.screen5 = screen5
+		        self.screen7 = screen7
+		    }
+
+		    @Instantiated let screen5: Screen5
+		    @Instantiated let screen7: Screen7
+		    @Instantiated let mark: Mark
+		    @Instantiated let rootReader: MarkReader
+		}
+		""",
+		"Screen2.swift": """
+		@Instantiable
+		public final class Screen2: Instantiable, Sendable {
+		    public init(mark: Mark, screen6Builder: SendableInstantiator<Screen6>) {
+		        self.mark = mark
+		        self.screen6Builder = screen6Builder
+		    }
+
+		    @Instantiated let screen6Builder: SendableInstantiator<Screen6>
+		    @Instantiated let mark: Mark
+		}
+		""",
+		"Screen3.swift": """
+		@Instantiable
+		public final class Screen3: Instantiable, Sendable {
+		    public init(screen6: Screen6) {
+		        self.screen6 = screen6
+		    }
+
+		    @Instantiated let screen6: Screen6
+		}
+		""",
+		"Screen4.swift": """
+		@Instantiable
+		public final class Screen4: Instantiable, Sendable {
+		    public init(screen2: Screen2, screen7: Screen7) {
+		        self.screen2 = screen2
+		        self.screen7 = screen7
+		    }
+
+		    @Instantiated let screen2: Screen2
+		    @Instantiated let screen7: Screen7
+		}
+		""",
+		"Screen5.swift": """
+		@Instantiable
+		public final class Screen5: Instantiable, Sendable {
+		    public init(context: Context, screen3: Screen3) {
+		        self.context = context
+		        self.screen3 = screen3
+		    }
+
+		    @Instantiated let context: Context
+		    @Instantiated let screen3: Screen3
+		}
+		""",
+		"Screen6.swift": """
+		@Instantiable
+		public final class Screen6: Instantiable, Sendable {
+		    public init(markReader: MarkReader, context: Context, screen4: Screen4) {
+		        self.markReader = markReader
+		        self.context = context
+		        self.screen4 = screen4
+		    }
+
+		    @Received let context: Context
+		    @Instantiated let screen4: Screen4
+		    @Instantiated let markReader: MarkReader
+		}
+		""",
+		"Screen7.swift": """
+		@Instantiable
+		public final class Screen7: Instantiable, Sendable {
+		    public init(screen0Builder: SendableInstantiator<Screen0>, screen4Builder: SendableInstantiator<Screen4>) {
+		        self.screen0Builder = screen0Builder
+		        self.screen4Builder = screen4Builder
+		    }
+
+		    @Instantiated let screen0Builder: SendableInstantiator<Screen0>
+		    @Instantiated let screen4Builder: SendableInstantiator<Screen4>
+		}
+		""",
+		"Context.swift": """
+		@Instantiable
+		public final class Context: Instantiable, Sendable {
+		    public init() {}
+		}
+		""",
+		"Mark.swift": """
+		@Instantiable
+		public final class Mark: Instantiable, @unchecked Sendable {
+		    public init() {}
+		}
+		""",
+		"MarkReader.swift": """
+		@Instantiable
+		public final class MarkReader: Instantiable, @unchecked Sendable {
+		    public init(mark: Mark) {
+		        self.mark = mark
+		    }
+
+		    @Received let mark: Mark
+		}
+		""",
+	]
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -2457,7 +2635,243 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		""")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsNilTypedAsParameter_whenSendableConfigurationLeftOutOnEntryHoldsOverrideOfPlainBuilder() async throws {
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.sendableConfigurationHoldsPlainBuilderFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		let mock = try #require(output.mockFiles["Root+SafeDIMock.swift"])
+		#expect(mock == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            service: Service.SafeDIMockConfiguration = .init(),
+		            screenBuilder: Screen.SafeDIMockConfiguration = .init(),
+		            rowBuilder: (@Sendable (Detail?, Service) -> Row)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                service: service,
+		                screenBuilder: screenBuilder,
+		                rowBuilder: rowBuilder
+		            )
+		        }
+
+		        var service: Service.SafeDIMockConfiguration { __safeDI_storage.service }
+		        var screenBuilder: Screen.SafeDIMockConfiguration { __safeDI_storage.screenBuilder }
+		        var rowBuilder: (@Sendable (Detail?, Service) -> Row)? { __safeDI_storage.rowBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                service: Service.SafeDIMockConfiguration,
+		                screenBuilder: Screen.SafeDIMockConfiguration,
+		                rowBuilder: (@Sendable (Detail?, Service) -> Row)?
+		            ) {
+		                self.service = service
+		                self.screenBuilder = screenBuilder
+		                self.rowBuilder = rowBuilder
+		            }
+
+		            let service: Service.SafeDIMockConfiguration
+		            let screenBuilder: Screen.SafeDIMockConfiguration
+		            let rowBuilder: (@Sendable (Detail?, Service) -> Row)?
+		        }
+		    }
+
+		    static func mock(
+		        stamp: Stamp = Stamp(),
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        nonisolated struct __safeDI_Configured<Configuration: Sendable>: Sendable {
+		            let configuration: Configuration
+		        }
+		        nonisolated final class __safeDI_Place: Sendable {
+		            let slot: Int?
+		            let isNearestOfType: Bool
+		            let configured: any Sendable
+		            let above: __safeDI_Place?
+		            let jump: __safeDI_Place?
+		            let nearestOfTypeAbove: __safeDI_Place?
+		            let configuredType: ObjectIdentifier
+		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+		            let depth: Int
+		            let isLeftOut: Bool
+		            let entered0: UInt64
+		            init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, isLeftOut: Bool, above: __safeDI_Place?) {
+		                self.slot = slot
+		                self.isNearestOfType = isNearestOfType
+		                self.configured = configured
+		                self.above = above
+		                self.isLeftOut = isLeftOut
+		                let depthAbove = above?.depth ?? 0
+		                let near = above?.jump
+		                let nearDepth = near?.depth ?? 0
+		                depth = depthAbove + 1
+		                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+		                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                nearestOfTypeAbove = nearestAbove
+		                configuredType = ObjectIdentifier(type(of: configured))
+		                if isNearestOfType, let nearestAbove {
+		                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+		                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+		                    nearestOfEachTypeAbove = nearestOfEachType
+		                } else {
+		                    nearestOfEachTypeAbove = [:]
+		                }
+		                let word = slot.map { $0 >> 6 } ?? -1
+		                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+		            }
+		            func has(_ slot: Int) -> Bool {
+		                let bit: UInt64 = 1 << UInt64(slot & 63)
+		                switch slot >> 6 {
+		                case 0: return entered0 & bit != 0
+		                default: return false
+		                }
+		            }
+		        }
+		        nonisolated struct __safeDI_Entered<Configuration: Sendable>: Sendable {
+		            let configuration: Configuration
+		            var top: __safeDI_Place?
+		            var isLeftOut = false
+		            var leavingOut: __safeDI_Entered<Configuration> { .init(configuration: configuration, top: top, isLeftOut: true) }
+		            func nearest<Handed: Sendable>(_: Handed.Type) -> Handed? {
+		                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                if let candidate = place, candidate.configuredType != type {
+		                    place = candidate.nearestOfEachTypeAbove[type]
+		                }
+		                guard let place, let found = place.configured as? __safeDI_Configured<Handed>, !place.isLeftOut else { return nil }
+		                return found.configuration
+		            }
+		            func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+		                if var place = top, place.has(slot) {
+		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+		                        place = next
+		                    }
+		                    if let found = place.configured as? __safeDI_Configured<Handed> {
+		                        return .init(configuration: place.isLeftOut ? handed() : found.configuration, top: place, isLeftOut: place.isLeftOut)
+		                    }
+		                }
+		                if nearestOfType, let nearest = nearest(Handed.self) {
+		                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), isLeftOut: false, above: top))
+		                }
+		                let configuration = handed()
+		                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), isLeftOut: isLeftOut, above: top), isLeftOut: isLeftOut)
+		            }
+		        }
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_service() -> Service {
+		            return if let safeDIBuilder = safeDIOverrides.service.safeDIBuilder { safeDIBuilder(safeDIOverrides.service.stamp) } else { Service(stamp: safeDIOverrides.service.stamp) }
+		        }
+		        let service: Service = __safeDI_service()
+		        let __safeDI_screenBuilder__overrides = safeDIOverrides.screenBuilder
+		        @Sendable nonisolated func __safeDI_screenBuilder(__safeDI_entered: __safeDI_Entered<Screen.SafeDIMockConfiguration>) -> Screen {
+		            let rowBuilder = Instantiator<Row> {
+		                __safeDI_rowBuilder(detail: $0, safeDIOverrides: __safeDI_entered.isLeftOut ? (nil as ((Detail?, Service) -> Row)?) : __safeDI_entered.configuration.rowBuilder)
+		            }
+		            let screenBuilder = SendableInstantiator<Screen> { __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, Screen.SafeDIMockConfiguration())) }
+		            return if __safeDI_entered.isLeftOut { Screen(rowBuilder: rowBuilder, screenBuilder: screenBuilder, service: service) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(rowBuilder, screenBuilder, service, __safeDI_entered.configuration.stamp()) } else { Screen(rowBuilder: rowBuilder, screenBuilder: screenBuilder, service: service, stamp: __safeDI_entered.configuration.stamp()) }
+		        }
+		        @Sendable nonisolated func __safeDI_rowBuilder(detail: Detail?, safeDIOverrides: ((Detail?, Service) -> Row)?) -> Row {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(detail, service) } else { Row.mock(detail: detail, service: service) }
+		        }
+		        let screenBuilder = SendableInstantiator<Screen> { __safeDI_screenBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_screenBuilder__overrides)) }
+		        let __safeDI_rowBuilder__safeDIBuilder = safeDIOverrides.rowBuilder
+		        @Sendable nonisolated func __safeDI_rowBuilder_(detail: Detail?) -> Row {
+		            if let safeDIBuilder = __safeDI_rowBuilder__safeDIBuilder { safeDIBuilder(detail, service) } else { Row.mock(detail: detail, service: service) }
+		        }
+		        let rowBuilder = SendableInstantiator<Row> {
+		            __safeDI_rowBuilder_(detail: $0)
+		        }
+		        return Root(screenBuilder: screenBuilder, rowBuilder: rowBuilder, stamp: stamp)
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockConfigurationFile ?? "")")
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
 	// MARK: Private
+
+	/// A `@Sendable` builder that builds itself again, whose configuration is therefore of the `Sendable` form and holds
+	/// each override `@Sendable`, and whose body builds a plain `Instantiator` child that a closure overrides: the body may
+	/// be entered along the edge the configurations leave out, so it hands the child's function `nil` there.
+	private static let sendableConfigurationHoldsPlainBuilderFixture: [String: String] = [
+		"Stamp.swift": """
+		public final class Stamp: Sendable {
+		    public init() {}
+		}
+		""",
+		"Root.swift": """
+		@Instantiable(generateMock: true)
+		public final class Root: Instantiable, @unchecked Sendable {
+		    public init(screenBuilder: SendableInstantiator<Screen>, rowBuilder: SendableInstantiator<Row>, stamp: Stamp = Stamp()) {
+		        self.screenBuilder = screenBuilder
+		        self.rowBuilder = rowBuilder
+		    }
+
+		    @Received let screenBuilder: SendableInstantiator<Screen>
+		    @Received let rowBuilder: SendableInstantiator<Row>
+		}
+		""",
+		"Screen.swift": """
+		@Instantiable
+		public final class Screen: Instantiable, @unchecked Sendable {
+		    public init(rowBuilder: Instantiator<Row>, screenBuilder: SendableInstantiator<Screen>, service: Service, stamp: Stamp = Stamp()) {
+		        self.rowBuilder = rowBuilder
+		        self.screenBuilder = screenBuilder
+		        self.service = service
+		    }
+
+		    @Instantiated let rowBuilder: Instantiator<Row>
+		    @Instantiated let screenBuilder: SendableInstantiator<Screen>
+		    @Received let service: Service
+		}
+		""",
+		"Row.swift": """
+		@Instantiable
+		public final class Row: Instantiable, @unchecked Sendable {
+		    public init(detail: Detail?, service: Service, stamp: Stamp = Stamp()) {
+		        self.detail = detail
+		        self.service = service
+		    }
+
+		    @Forwarded let detail: Detail?
+		    @Received let service: Service
+
+		    public static func mock(detail: Detail?, service: Service) -> Row {
+		        Row(detail: detail, service: service)
+		    }
+		}
+		""",
+		"Detail.swift": """
+		@Instantiable
+		public final class Detail: Instantiable, @unchecked Sendable {
+		    public init(screenBuilder: SendableInstantiator<Screen>, service: Service, stamp: Stamp = Stamp()) {
+		        self.screenBuilder = screenBuilder
+		        self.service = service
+		    }
+
+		    @Received let screenBuilder: SendableInstantiator<Screen>
+		    @Received let service: Service
+		}
+		""",
+		"Service.swift": """
+		@Instantiable
+		public final class Service: Instantiable, Sendable {
+		    public init(stamp: Stamp = Stamp()) {}
+		}
+		""",
+	]
 
 	private var filesToDelete: [URL]
 
@@ -2615,6 +3029,105 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		@Instantiable
 		public final class Filter: Instantiable {
 		    public init() {}
+		}
+		""",
+	]
+
+	/// A root that builds `Page2`, which builds `Page3`, which builds `Page2` again: a ring. Each page’s model and store
+	/// build one `Cache` declaration. The configurations leave out the edge back from `Page3` to `Page2`, chosen by the
+	/// types’ names, so `Page3Store` is a parent of `Cache` without a configuration while `Page2Store` has one.
+	private static let sharedNodeBeyondBackEdgeFixture: [String: String] = [
+		"Marked.swift": markedFile,
+		"Cache.swift": """
+		@Instantiable
+		public final class Cache: Instantiable, Marked {
+		    public init() {}
+
+		    public var marker = ""
+		}
+		""",
+		"Page4.swift": """
+		@Instantiable(generateMock: true)
+		public final class Page4: Instantiable {
+		    public init(page2Builder: Instantiator<Page2>) {
+		        self.page2Builder = page2Builder
+		    }
+
+		    @Instantiated let page2Builder: Instantiator<Page2>
+		}
+		""",
+		"Page1.swift": """
+		@Instantiable
+		public final class Page1: Instantiable {
+		    public init(page3Builder: Instantiator<Page3>) {
+		        self.page3Builder = page3Builder
+		    }
+
+		    @Instantiated let page3Builder: Instantiator<Page3>
+		}
+		""",
+		"Page2Model.swift": """
+		@Instantiable
+		public final class Page2Model: Instantiable {
+		    public init(store: Page2Store) {
+		        self.store = store
+		    }
+
+		    @Instantiated let store: Page2Store
+		}
+		""",
+		"Page2Store.swift": """
+		@Instantiable
+		public final class Page2Store: Instantiable {
+		    public init(cache: Cache) {
+		        self.cache = cache
+		    }
+
+		    @Instantiated let cache: Cache
+		}
+		""",
+		"Page2.swift": """
+		@Instantiable
+		public final class Page2: Instantiable {
+		    public init(model: Page2Model, page3Builder: Instantiator<Page3>) {
+		        self.model = model
+		        self.page3Builder = page3Builder
+		    }
+
+		    @Instantiated let model: Page2Model
+		    @Instantiated let page3Builder: Instantiator<Page3>
+		}
+		""",
+		"Page3Model.swift": """
+		@Instantiable
+		public final class Page3Model: Instantiable {
+		    public init(store: Page3Store) {
+		        self.store = store
+		    }
+
+		    @Instantiated let store: Page3Store
+		}
+		""",
+		"Page3Store.swift": """
+		@Instantiable
+		public final class Page3Store: Instantiable {
+		    public init(cache: Cache) {
+		        self.cache = cache
+		    }
+
+		    @Instantiated let cache: Cache
+		}
+		""",
+		"Page3.swift": """
+		@Instantiable
+		public final class Page3: Instantiable {
+		    public init(model: Page3Model, page2BackBuilder: Instantiator<Page2>) {
+		        self.model = model
+		        self.page2BackBuilder = page2BackBuilder
+		    }
+
+		    @Instantiated let model: Page3Model
+		    @Instantiated let page2BackBuilder: Instantiator<Page2>
 		}
 		""",
 	]
