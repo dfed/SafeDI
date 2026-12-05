@@ -1304,12 +1304,12 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
-	mutating func mock_buildsTreesAfterAll_whenTwoCallsOfEachRootFillBuildersOfOneType() async throws {
+	mutating func mock_leavesTreesUnbuilt_whenTwoCallsOfEachRootFillBuildersOfOneType() async throws {
 		// `Screen`'s and `Panel`'s builders of `Service` are one family of `mock()`'s builders, which the world names, and
-		// both calls' parts are made in the first root's world; the records then refuse two fills that build one type, whose
-		// body the walk declares once.
+		// both calls' parts are made in the first root's world; the records make the two fills that build one type, as the walk
+		// writes them, so no root builds its tree.
 		try await expectFilledCallReports(
-			["Root0": MockRootTreeSkipReport.builtAfterRecordsRefused, "Root1": MockRootTreeSkipReport.builtAfterRecordsRefused],
+			["Root0": MockRootTreeSkipReport.leftUnbuilt, "Root1": MockRootTreeSkipReport.leftUnbuilt],
 			sharesMockWorlds: true,
 			whenFeedDeclares: """
 			public protocol Service {}
@@ -2038,6 +2038,97 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		#expect(reports.filter { $0.root == "Root" } == [MockRootTreeSkipReport(root: "Root", outcome: outcome)])
 		let (mockFilesWithTrees, _) = try await generate(leavesTreesUnbuilt: false)
 		#expect(mockFiles == mockFilesWithTrees)
+	}
+
+	@Test(arguments: [false, true])
+	mutating func mock_leavesTreeUnbuilt_whenFillReceivesValueOnlyIfAvailableNothingAboveDeclares(isCallShared: Bool) async throws {
+		// `DefaultService`, the fill, receives `session` only if available, which nothing above the call declares: the root's
+		// world receives it as its tree does, through the fill, so `mock()` takes its override and binds it before its nodes,
+		// where the records find the fill's read answered (`FillCallerSources.readsAboveRoot`).
+		try await expectFilledCallReport(ofRoot: MockRootTreeSkipReport.leftUnbuilt, isCallShared: isCallShared, whenAppDeclares: """
+		@Instantiable(generateMock: true)
+		public final class Root: Instantiable {
+		    public init(screen: Screen) {
+		        self.screen = screen
+		    }
+
+		    @Instantiated let screen: Screen
+		}
+
+		public final class Session {}
+
+		@Instantiable(fulfillingAdditionalTypes: [Service.self])
+		public final class DefaultService: Service, Instantiable {
+		    public init(session: Session?) {
+		        self.session = session
+		    }
+
+		    @Received(onlyIfAvailable: true) let session: Session?
+		}
+		""")
+	}
+
+	@Test(arguments: [false, true])
+	mutating func mock_leavesTreeUnbuilt_whenTypeInsideFillReceivesValueOnlyIfAvailableNothingAboveDeclares(isCallShared: Bool) async throws {
+		// `Cache`, which the fill instantiates, receives `session` only if available, which nothing above the call declares:
+		// the root's world receives it through the fill, as its tree does.
+		try await expectFilledCallReport(ofRoot: MockRootTreeSkipReport.leftUnbuilt, isCallShared: isCallShared, whenAppDeclares: """
+		@Instantiable(generateMock: true)
+		public final class Root: Instantiable {
+		    public init(screen: Screen) {
+		        self.screen = screen
+		    }
+
+		    @Instantiated let screen: Screen
+		}
+
+		public final class Session {}
+
+		@Instantiable(fulfillingAdditionalTypes: [Service.self])
+		public final class DefaultService: Service, Instantiable {
+		    public init(cache: Cache) {
+		        self.cache = cache
+		    }
+
+		    @Instantiated let cache: Cache
+		}
+
+		@Instantiable
+		public final class Cache: Instantiable {
+		    public init(session: Session?) {
+		        self.session = session
+		    }
+
+		    @Received(onlyIfAvailable: true) let session: Session?
+		}
+		""")
+	}
+
+	@Test(arguments: [false, true])
+	mutating func mock_leavesTreeUnbuilt_whenFillRequiresValueNothingAboveDeclares(isCallShared: Bool) async throws {
+		// `DefaultService`, the fill, requires `session`, which nothing above the call declares: the root's world requires it
+		// through the fill, as its tree does, so `mock()` takes it.
+		try await expectFilledCallReport(ofRoot: MockRootTreeSkipReport.leftUnbuilt, isCallShared: isCallShared, whenAppDeclares: """
+		@Instantiable(generateMock: true)
+		public final class Root: Instantiable {
+		    public init(screen: Screen) {
+		        self.screen = screen
+		    }
+
+		    @Instantiated let screen: Screen
+		}
+
+		public final class Session {}
+
+		@Instantiable(fulfillingAdditionalTypes: [Service.self])
+		public final class DefaultService: Service, Instantiable {
+		    public init(session: Session) {
+		        self.session = session
+		    }
+
+		    @Received let session: Session
+		}
+		""")
 	}
 
 	@Test
