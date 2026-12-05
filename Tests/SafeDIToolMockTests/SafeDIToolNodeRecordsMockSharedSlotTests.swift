@@ -718,6 +718,84 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsPublicMockCallNoOverridesWhereEnteredLeftOut_whenCalledPublicMockReadsItsConfigurationToo() async throws {
+		// The shape above, where `Screen`'s own construction reads a default too, so the call takes entered places itself:
+		// the lap of `Bravo` entered along `Charlie` -> `Alpha`, the edge the configurations leave out, still hands its call
+		// no overrides of the lap's configuration, as the walk's call there does.
+		let modules = [
+			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: [
+				"Screen.swift": """
+				import SafeDI
+
+				@Instantiable
+				public final class Analytics: Instantiable {
+				    public init() {}
+				}
+
+				public struct Mark {
+				    public init() {}
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class Screen: Instantiable {
+				    init(analytics: Analytics, mark: Mark = Mark()) {
+				        self.analytics = analytics
+				    }
+
+				    @Instantiated let analytics: Analytics
+				}
+				""",
+			]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: [
+				"Marked.swift": Self.markedFile,
+				"Stamp.swift": Self.stampFile,
+				"Alpha.swift": "import SafeDI\n\n" + Self.type("Alpha", building: ["Bravo"]),
+				"Bravo.swift": """
+				import Feed
+				import SafeDI
+
+				@Instantiable(generateMock: true)
+				public final class Bravo: Instantiable, Marked {
+				    public init(screen: Screen, charlieBuilder: Instantiator<Charlie>, stamp: Stamp = Stamp()) {
+				        self.screen = screen
+				        self.charlieBuilder = charlieBuilder
+				    }
+
+				    @Instantiated let screen: Screen
+				    @Instantiated let charlieBuilder: Instantiator<Charlie>
+				    public var marker = ""
+				}
+				""",
+				"Charlie.swift": "import SafeDI\n\n" + Self.type("Charlie", building: ["Alpha"]),
+			], dependencies: ["Feed"]),
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete) }
+		let (output, _) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+		#expect(Self.publicMockCallLines(of: "Screen", in: output.modules["App"]?.generatedFiles) == [
+			"let screen = Screen.__safeDI_mock(safeDIOverrides: __safeDI_entered.isLeftOut ? .init() : __safeDI_entered.configuration.screen)",
+			"let screen = Screen.__safeDI_mock(safeDIOverrides: safeDIOverrides.screen)",
+			"let screen = Screen.__safeDI_mock(safeDIOverrides: __safeDI_entered.isLeftOut ? .init() : __safeDI_entered.configuration.screen)",
+			"let screen = Screen.__safeDI_mock(safeDIOverrides: __safeDI_entered.isLeftOut ? .init() : __safeDI_entered.configuration.screen)",
+		])
+		let names = ["Alpha", "Bravo", "Charlie"]
+		let graph = ["Alpha": ["Bravo"], "Charlie": ["Alpha"]]
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(output: output, modules: modules),
+			knownRight: DifferentialValuePath(output: walkOutput, modules: modules),
+			probes: Self.probes(from: "Alpha", path: Self.path(aroundRing: names, from: 1, steps: 7))
+				+ Self.probes(from: "Bravo", path: Self.path(aroundRing: names, from: 2, steps: 7), graph: graph)
+				+ Self.probes(from: "Charlie", path: Self.path(aroundRing: names, from: 0, steps: 7), graph: graph),
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_handsPublicMockCallsFunctionNoOverridesWhereEnteredLeftOut_whenCallIsBuiltInFunctionOfItsOwn() async throws {
 		// `Holder` reads its configuration's `stamp` and builds itself again through `holderBuilder`, an edge the
 		// configurations leave out; its call of `Cache`'s public mock, beside the two wrapper kinds of `session` that
