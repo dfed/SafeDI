@@ -174,7 +174,7 @@ enum PublicMockCallsDecline: String, Hashable, Sendable {
 	/// A call of a seam in the tree.
 	case seamCall
 	/// A call of another module's public mock whose module's mock condition is another
-	/// (`PublicMockCall.mockConditionsAgree`), which `TreeHoldings.callThatNeedsTree` keeps every mock root's tree for.
+	/// (`PublicMockCall.mockConditionsAgree`), which `MockRootTreeChecks.callThatNeedsTree` keeps a public mock's tree for.
 	case mockConditionsDisagree
 	/// A call whose leaf receives a value only if available, likewise.
 	case receivesOnlyIfAvailable
