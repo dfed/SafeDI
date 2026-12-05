@@ -2733,7 +2733,6 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		""",
 	]
 
-
 	private var filesToDelete: [URL]
 
 	/// A root that builds a parent, which builds a child, which builds a parent again: a cycle of two builders. Each
