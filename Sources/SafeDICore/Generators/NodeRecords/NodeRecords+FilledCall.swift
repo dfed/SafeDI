@@ -126,7 +126,7 @@ struct FilledCallRecords: Sendable {
 		let levels = unnamedLevels.named(by: names) ?? FillDispatchers.of(call: call, in: world, fillParameters: fillParameters, innerScopes: innerScopes, names: names)
 		let decisions = FillEmissionDecisions.of(
 			fills: allFacts.map { facts in
-				FillEmissionDecisions.Fill(
+				var fill = FillEmissionDecisions.Fill(
 					key: facts.key,
 					hole: facts.hole,
 					carrierUse: facts.carrierUse,
@@ -138,6 +138,8 @@ struct FilledCallRecords: Sendable {
 					declaresFunction: facts.declaresFunction,
 					readLabels: facts.labelsReceived,
 				)
+				fill.readsCallersFormOfHandedLabel = facts.readsCallersFormOfHandedLabel
+				return fill
 			},
 			dispatchers: levels.dispatchers,
 			callerArguments: callerArguments,

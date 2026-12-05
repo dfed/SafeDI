@@ -57,6 +57,8 @@ struct FillFacts: Sendable {
 	let bound: [String]
 	/// The labels of the fields the fill binds as a deferred parameter's memo (`Field.bindsMemo`).
 	let memoBoundLabels: Set<String>
+	/// The labels of `memoBoundLabels` whose memo is `@Sendable`.
+	var sendableMemoBoundLabels: Set<String> = []
 	/// What the fill takes after its case's values, in order (`ScopeGenerator.fillParameterFields`).
 	let parametersTaken: [SeamSignature.Hole.Field]
 	/// What a level function's member hands the fill (`ScopeGenerator.fillMemberParameterFields(takingPayloadFields:)`):
@@ -82,6 +84,10 @@ struct FillFacts: Sendable {
 
 	/// Whether the fill's body declares a function (`FillEmissionDecisions.Fill.declaresFunction`).
 	let declaresFunction: Bool
+	/// Whether the fill's tree receives a label it is handed in a form nothing it is handed gives, such as the
+	/// `SendableLazilyInstantiated` of a label whose `@Sendable` memo it binds no memo of, which reads the caller's
+	/// declaration (`FillEmissionDecisions.Fill.readsCallersFormOfHandedLabel`).
+	var readsCallersFormOfHandedLabel = false
 	/// Whether the property the fill builds is a constant.
 	let returnsBoundValue: Bool
 	/// Whether the fill's tree reads the inner-scope levels it is offered (`FillInnerScopes`): never, for a fill of a
@@ -320,9 +326,8 @@ struct FillFacts: Sendable {
 			// none binds nothing of a memo: its case carries no values.
 			// A fill's tree that reads the caller's `SendableLazilyInstantiated` of a label it takes a `@Sendable` memo of reads
 			// that memo as the wrapper, as the tree's pass before finds (`ScopeGenerator.fillSendableWrapperReads`), so its
-			// dispatchers hand the caller's wrapper itself, where its tree reads the label's value too; a read of any other
-			// `Sendable` wrapper of a label handed as a memo keeps the tree, the wrapper alone included, where the tree's fill
-			// takes no memo and reads the caller's declaration, which the world does not hold.
+			// dispatchers hand the caller's wrapper itself, where its tree reads the label's value too. A read of any other
+			// `Sendable` wrapper of a label handed as a memo, such as one some other fill of the call is handed, keeps the tree.
 			var sendableWrapperReads = [String: [String: Property]]()
 			// Walked only for a call that hands a memo, each fill's tree once.
 			for place in fillPlaces {
@@ -331,12 +336,15 @@ struct FillFacts: Sendable {
 				let isBuiltBySendableBuilder = place.hole.enumPlace?.isBuiltBySendableBuilder == true
 				guard !isBuiltBySendableBuilder || handedMemos.isEmpty else { return .refused(.fillHandedSendableMemo) }
 				let sendableMemoLabels = Set(handedMemos.filter { $0.value.deferral == .deferred(isSendable: true) }.keys)
-				let sendableFunction = Self.sendableFunction(beneath: place.node, readingSendableWrapperOf: labelsHandedAsMemo, in: world)
-				let readsTakenMemo = { (read: Property) in sendableMemoLabels.contains(read.label) && sendableFunction.valueReadLabels.contains(read.label) && read.propertyType == .sendableLazilyInstantiated && !read.typeDescription.isOptional }
-				guard sendableFunction.sendableWrapperReads.allSatisfy(readsTakenMemo) else {
+				let wrapperReads = Self.sendableWrapperReads(beneath: place.node, ofLabels: labelsHandedAsMemo, in: world)
+				// A fill handed a `@Sendable` memo of a label whose tree reads only its `SendableLazilyInstantiated`, never its
+				// value, binds no memo of it and reads the caller's declaration of the wrapper, as the tree's fill does
+				// (`FillFacts.readsCallersFormOfHandedLabel`).
+				let readsTakenMemo = { (read: Property) in sendableMemoLabels.contains(read.label) && read.propertyType == .sendableLazilyInstantiated && !read.typeDescription.isOptional }
+				guard wrapperReads.allSatisfy(readsTakenMemo) else {
 					return .refused(.fillHandedSendableMemo)
 				}
-				let instancePropertyByLabel = ScopeGenerator.FillDispatcher.sendableWrapperReads(ofLabelsHandedAsMemo: sendableMemoLabels, labelsReadOnlyAsPlaceField: labelsReadOnlyAsPlaceField[key] ?? [], among: sendableFunction.sendableWrapperReads)
+				let instancePropertyByLabel = ScopeGenerator.FillDispatcher.sendableWrapperReads(ofLabelsHandedAsMemo: sendableMemoLabels, labelsReadOnlyAsPlaceField: labelsReadOnlyAsPlaceField[key] ?? [], among: wrapperReads)
 				if !instancePropertyByLabel.isEmpty {
 					sendableWrapperReads[key] = instancePropertyByLabel
 				}
@@ -426,24 +434,14 @@ struct FillFacts: Sendable {
 		return labelsRead
 	}
 
-	/// Whether the tree of the fill whose node is `node` builds a `@Sendable` builder or wrapper, the node’s own included,
-	/// or calls a seam that takes a parameter as a `@Sendable` closure, which opens a `@Sendable` function; and the `Sendable`
-	/// wrappers it receives of `labels`, the labels some route hands a fill of the call a memo of, which the fill reads as
-	/// the `@Sendable` memo it takes of the label where the wrapper is that memo's
-	/// (`ScopeGenerator.FillDispatcher.sendableWrapperReads(ofLabelsHandedAsMemo:labelsReadOnlyAsPlaceField:among:)`); and the
-	/// labels among `labels` it receives by value.
-	private static func sendableFunction(beneath node: DeclarationID, readingSendableWrapperOf labels: Set<String>, in world: TypeFactsGraph) -> (opens: Bool, sendableWrapperReads: Set<Property>, valueReadLabels: Set<String>) {
-		var opens = false
+	/// The `Sendable` wrappers the tree of the fill whose node is `node` receives of `labels`, the labels some route hands a
+	/// fill of the call a memo of, which the fill reads as the `@Sendable` memo it takes of the label where the wrapper is
+	/// that memo's (`ScopeGenerator.FillDispatcher.sendableWrapperReads(ofLabelsHandedAsMemo:labelsReadOnlyAsPlaceField:among:)`).
+	private static func sendableWrapperReads(beneath node: DeclarationID, ofLabels labels: Set<String>, in world: TypeFactsGraph) -> Set<Property> {
 		var sendableWrapperReads = Set<Property>()
-		var valueReadLabels = Set<String>()
 		var pending = [node]
 		var visited: Set = [node]
 		while let declaration = pending.popLast() {
-			// A `Sendable`-typed declaration, or a seam call that takes a parameter as a `@Sendable` closure, opens a `@Sendable`
-			// function, as the tree's `treeHoldsSendableFunction` finds them.
-			if world.property(of: declaration)?.propertyType.isSendable == true || world.scope(of: declaration).seamCall?.parameters.contains(where: { $0.deferral == .deferred(isSendable: true) }) == true {
-				opens = true
-			}
 			for dependency in world.scope(of: declaration).instantiable.dependencies {
 				let read: Property? = switch dependency.source {
 				case .received:
@@ -453,19 +451,15 @@ struct FillFacts: Sendable {
 				case .instantiated, .forwarded:
 					nil
 				}
-				if let read, labels.contains(read.label) {
-					if read.propertyType.isSendable {
-						sendableWrapperReads.insert(read)
-					} else if read.propertyType.isConstant {
-						valueReadLabels.insert(read.label)
-					}
+				if let read, labels.contains(read.label), read.propertyType.isSendable {
+					sendableWrapperReads.insert(read)
 				}
 			}
 			for child in world.edges(from: declaration) where visited.insert(child).inserted {
 				pending.append(child)
 			}
 		}
-		return (opens: opens, sendableWrapperReads: sendableWrapperReads, valueReadLabels: valueReadLabels)
+		return sendableWrapperReads
 	}
 
 	/// Whether the fill whose node is `node` is handed the structs of its own level (`ScopeGenerator.readsFillInnerScopes`):
@@ -570,8 +564,15 @@ struct FillFacts: Sendable {
 			}
 		}
 		let (boundFill, _) = ScopeGeneratorUnderConstruction.boundFill(fill, readsDeferredFieldsFromStruct: fill.hole.innerSeamType != nil, deferredLabelsBoundFromStruct: [], deferredLabelsBoundByValue: labelsBoundByValue)
+		// What the fill's tree receives from above it of the labels of the fields it binds, in the forms it reads them.
+		let formsReceived = Set(receivedForms(beneath: node, ofLabels: Set(boundFill.fields.map(\.property.label)), in: world))
+		// A `@Sendable` memo's field whose label the tree reads only as a wrapper the field does not give, the caller's, is no
+		// read of the field, as the tree's fill finds (`FillFacts.readsCallersFormOfHandedLabel`).
+		let sendableMemoFieldsNotRead = Set(boundFill.fields.filter { field in
+			field.isDeferredParameter && field.deferral == .deferred(isSendable: true) && !FillTreeReadFacts.reads(field.property, among: formsReceived)
+		}.map(\.property))
 		let received = Set(boundFill.fields.map(\.property).filter { field in
-			readLabels.contains(field.label) && formsRead.map { FillTreeReadFacts.reads(field, among: $0) } != false
+			readLabels.contains(field.label) && formsRead.map { FillTreeReadFacts.reads(field, among: $0) } != false && !sendableMemoFieldsNotRead.contains(field)
 		})
 		let treeReads = FillTreeReadFacts(
 			received: received,
@@ -646,7 +647,67 @@ struct FillFacts: Sendable {
 			}
 		}
 		facts.labelsDeclaredOutOfReachAtPlaces = labelsDeclaredOutOfReach
+		facts.sendableMemoBoundLabels = Set(boundFill.fields.filter { $0.bindsMemo && $0.deferral == .deferred(isSendable: true) }.map(\.property.label))
+		facts.readsCallersFormOfHandedLabel = readsCallersFormOfHandedLabel(formsReceived, handedFields: boundFill.fields.filter { boundFill.boundLabels.contains($0.property.label) } + facts.memberParameters)
 		return facts
+	}
+
+	/// The forms of `labels` the tree beneath `node`, a fill's, receives from above it: a receive beneath a declaration of the
+	/// label in the fill's tree reads that declaration.
+	private static func receivedForms(beneath node: DeclarationID, ofLabels labels: Set<String>, in world: TypeFactsGraph) -> [Property] {
+		guard !labels.isEmpty else { return [] }
+		var forms = [Property]()
+		var pending = [(declaration: node, declaredLabels: Set<String>())]
+		var visited = Set<DeclarationID>()
+		while let (declaration, declaredLabels) = pending.popLast() {
+			guard visited.insert(declaration).inserted else { continue }
+			for dependency in world.scope(of: declaration).instantiable.dependencies {
+				let received: Property? = switch dependency.source {
+				case .received:
+					dependency.property
+				case let .aliased(fulfillingProperty, _, _):
+					fulfillingProperty
+				case .instantiated, .forwarded:
+					nil
+				}
+				if let received, labels.contains(received.label), !declaredLabels.contains(received.label) {
+					forms.append(received)
+				}
+			}
+			let childDeclaredLabels = declaredLabels.union(NodeRecords.labelsDeclared(by: declaration, in: world)).intersection(labels)
+			for child in world.edges(from: declaration) {
+				pending.append((declaration: child, declaredLabels: childDeclaredLabels))
+			}
+		}
+		return forms
+	}
+
+	/// Whether `forms`, what a fill's tree receives from above it, hold a form of a label of `handedFields` that none of
+	/// them gives, nor a memo the fill binds that serves it, as the tree's fill finds
+	/// (`ScopeGenerator.receivesOnlyWhatItIsHanded(handedParameterFields:)`).
+	private static func readsCallersFormOfHandedLabel(_ forms: Set<Property>, handedFields: [SeamSignature.Hole.Field]) -> Bool {
+		let handedLabels = Set(handedFields.map(\.property.label))
+		func isHanded(_ received: Property) -> Bool {
+			handedFields.contains { field in
+				field.property == received
+					|| field.property.asOptionalProperty == received
+					|| field.property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding.map { $0 == received || $0.asOptionalProperty == received } == true
+			} || servingMemo(of: received)
+		}
+		// A memo the fill binds of the read's own kind of wrapper, whose value its tree reads too
+		// (`ScopeGenerator.fillBoundMemo(servingWrapperRead:)`).
+		func servingMemo(of received: Property) -> Bool {
+			guard let instance = received.asLazilyInstantiatedInstanceProperty else { return false }
+			let deferral = SeamSignature.Parameter.Deferral.deferred(isSendable: received.propertyType == .sendableLazilyInstantiated)
+			return handedFields.contains { field in
+				field.property.label == received.label
+					&& field.bindsMemo
+					&& field.deferral == deferral
+					&& field.property.asUnwrappedProperty == instance.asUnwrappedProperty
+					&& forms.contains(field.property)
+			}
+		}
+		return !forms.filter { handedLabels.contains($0.label) }.allSatisfy { isHanded($0) || isHanded($0.asUnwrappedProperty) }
 	}
 }
 
