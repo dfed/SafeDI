@@ -4024,6 +4024,22 @@ struct SafeDIToolQueryTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func query_makesOneRecordFactsStorePerView_whenItQueriesMoreTypes() async throws {
+		// A run reads each queried type in two views, production and mock, each with one store of record facts for every type
+		// it queries, so querying `Feature` alone or `Feature` and `Service` makes two.
+		let featureAlone = try await Self.treeReads {
+			_ = try await executeSafeDIToolQuery(typeName: "Feature", modules: Self.featureModules, filesToDelete: &filesToDelete)
+		}
+		let featureThenService = try await Self.treeReads {
+			_ = try await executeSafeDIToolQuery(typeName: "Feature", additionalTypeNames: ["Service"], modules: Self.featureModules, filesToDelete: &filesToDelete)
+		}
+
+		#expect(featureAlone.recordFactsStoresMade == 2)
+		#expect(featureThenService.recordFactsStoresMade == 2)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func query_readsMockRootFromItsWorld_whenSendableInstantiatorIsOnACycle() async throws {
 		var output: QueryTestOutput?
 		let reads = try await Self.treeReads {
@@ -4272,8 +4288,9 @@ struct SafeDIToolQueryTests: ~Copyable {
 	private var filesToDelete: [URL]
 
 	/// Each fallback to a tree (`TreeFallback`) `body` records, as `<root>: <kind>`, and the count of each list of nodes
-	/// it reads from a mock root's world (`GenerationWork.Step.readingMockRootBuiltNodes`), each in the order recorded.
-	private static func treeReads(_ body: () async throws -> Void) async throws -> (fallbacks: [String], builtNodeCounts: [Int], recordFactsMade: Int) {
+	/// it reads from a mock root's world (`GenerationWork.Step.readingMockRootBuiltNodes`), each in the order recorded, the
+	/// record facts it made (`makingRecordFacts`), and the stores of record facts its runs made (`makingRecordFactsStoreOfARun`).
+	private static func treeReads(_ body: () async throws -> Void) async throws -> (fallbacks: [String], builtNodeCounts: [Int], recordFactsMade: Int, recordFactsStoresMade: Int) {
 		let (fallbackStream, fallbackContinuation) = AsyncStream.makeStream(of: String.self)
 		let (workStream, workContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
 		try await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in
@@ -4291,14 +4308,17 @@ struct SafeDIToolQueryTests: ~Copyable {
 		}
 		var builtNodeCounts = [Int]()
 		var recordFactsMade = 0
+		var recordFactsStoresMade = 0
 		for await work in workStream {
 			if work.step == .readingMockRootBuiltNodes {
 				builtNodeCounts.append(work.elementCount)
 			} else if work.step == .makingRecordFacts {
 				recordFactsMade += work.elementCount
+			} else if work.step == .makingRecordFactsStoreOfARun {
+				recordFactsStoresMade += work.elementCount
 			}
 		}
-		return (fallbacks, builtNodeCounts, recordFactsMade)
+		return (fallbacks, builtNodeCounts, recordFactsMade, recordFactsStoresMade)
 	}
 
 	/// A new directory for one module's fixtures, removed when the test ends.

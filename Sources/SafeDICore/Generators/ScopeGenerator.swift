@@ -1919,21 +1919,49 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	/// The fields among `fields` whose label they carry in forms that differ in more than optionality, from levels, beside the
 	/// payload of `place`'s enum case (`irreconcilableFields(of:)`).
 	private static func irreconcilableFields(among fields: [SeamSignature.Hole.Field], payloadOf place: SeamSignature.Hole) -> [String: [SeamSignature.Hole.Field]] {
-		let payloadLabels = Set((place.enumPlace?.values ?? []).map(\.property.label))
-		var fieldsByLabel = [String: [Property: SeamSignature.Hole.Field]]()
-		for field in fields where !field.isDeferredParameter && !payloadLabels.contains(field.property.label) {
-			fieldsByLabel[field.property.label, default: [:]][field.property] = fieldsByLabel[field.property.label]?[field.property] ?? field
+		// The first field of each form of each label, in the order the fields come. A case's places carry each label in one
+		// form or few, so a field is compared with its label's forms found so far, and its label is hashed once; a label
+		// carried in many forms looks its forms up instead, so no label costs more than a lookup per field.
+		var formsByLabel = [String: LabelForms]()
+		for field in fields where !field.isDeferredParameter {
+			formsByLabel[field.property.label, default: LabelForms()].insert(field)
 		}
-		return fieldsByLabel.compactMapValues { fieldsByProperty in
-			guard Set(fieldsByProperty.keys.map(\.asUnwrappedProperty)).count > 1 else { return nil }
+		for value in place.enumPlace?.values ?? [] {
+			formsByLabel[value.property.label] = nil
+		}
+		return formsByLabel.compactMapValues { forms in
+			guard forms.fields.count > 1, Set(forms.fields.map(\.property.asUnwrappedProperty)).count > 1 else { return nil }
 			// Each field a place carries is a declaration's, at its own location (`SeamBuilderParameters.fields(of:)`), so the
 			// locations order the forms. The forms are put in property order first, which the stable sort keeps among any
-			// two at one location, so the order never depends on the dictionary's.
-			return fieldsByProperty
-				.sorted { $0.key < $1.key }
-				.map(\.value)
+			// two at one location, so the order never depends on the order the fields came in.
+			return forms.fields
+				.sorted { $0.property < $1.property }
 				.sorted { Dependency.DeclarationLocation.precedesInSourceOrder($0.declarationLocation, $1.declarationLocation) }
 		}
+	}
+
+	/// The first field of each form one label is carried in, in the order the fields come (`irreconcilableFields(among:payloadOf:)`).
+	private struct LabelForms {
+		/// The first field of each form.
+		private(set) var fields = [SeamSignature.Hole.Field]()
+		/// The forms of `fields`, held only once there are more than a few of them, which a field is then looked up in.
+		private var properties = Set<Property>()
+
+		mutating func insert(_ field: SeamSignature.Hole.Field) {
+			if fields.count < Self.formsComparedInTurn {
+				guard !fields.contains(where: { $0.property == field.property }) else { return }
+				fields.append(field)
+				if fields.count == Self.formsComparedInTurn {
+					properties = Set(fields.map(\.property))
+				}
+			} else if properties.insert(field.property).inserted {
+				fields.append(field)
+			}
+		}
+
+		/// How many forms a field is compared with in turn before they are looked up: a label is nearly always carried in one
+		/// form, or two where its places disagree.
+		private static let formsComparedInTurn = 2
 	}
 
 	/// The property a fill of `hole` builds, with its instance, where it is no instantiator: the type that owns the place
@@ -1988,9 +2016,12 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		}
 		let boundLabels = Set(fields.filter { readsDeferredFieldsFromStruct || !$0.isDeferredParameter || handedMemoByLabel[$0.property.label] != nil }.map(\.property.label))
 		let beingBuilt = propertiesBeingBuilt(byFillOf: hole)
+		let bound = fieldForms(of: fields, boundLabels: boundLabels).union(beingBuilt)
+		// Most fills read no bound label of the caller's scope, so what hides the fill's reads is what it binds, made once.
+		let hiddenLabels = boundLabels.subtracting(labelsSomeInnerRouteLacks).subtracting(callerReadLabels)
 		return FillStructBindings(
-			bound: fieldForms(of: fields, boundLabels: boundLabels).union(beingBuilt),
-			hiddenFromCaller: fieldForms(of: fields, boundLabels: boundLabels.subtracting(labelsSomeInnerRouteLacks).subtracting(callerReadLabels)).union(beingBuilt),
+			bound: bound,
+			hiddenFromCaller: hiddenLabels.count == boundLabels.count ? bound : fieldForms(of: fields, boundLabels: hiddenLabels).union(beingBuilt),
 		)
 	}
 
