@@ -154,7 +154,7 @@ struct FillFacts: Sendable {
 		}
 		// The trees beneath the fills' nodes are read from one fold over the world: read for each call, every call nested k
 		// deep was read again at each of the k calls around it.
-		return fillNodeHoldsCall || fillNodes.contains { fillNode in
+		return fillNodes.contains { fillNode in
 			world.edges(from: fillNode).contains { filledCalls.treeHoldsReenteringCall($0, in: world) }
 		}
 	}
