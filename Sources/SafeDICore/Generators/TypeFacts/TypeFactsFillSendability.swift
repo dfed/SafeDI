@@ -80,15 +80,20 @@ enum TypeFactsFillSendability {
 		guard let calledBuilders = scope.calledBuilders else { return [] }
 		GenerationWork.record(1, by: .makingFillSendabilityDispatchers)
 		var filledSites = Set<SeamSignature.Hole.Site>()
+		// The placeholder names a call's records give its fills where no name is read (`FillDispatchers.unnamed(of:in:innerScopes:enclosing:)`),
+		// which read these where no enclosing call declares a function.
+		var fillNames = [String: String]()
 		for case let .fill(hole, _, _) in scope.holeArguments {
 			filledSites.insert(hole.site)
+			let fillKey = ScopeGenerator.fillKey(of: hole)
+			fillNames[fillKey] = "fill \(fillKey)"
 		}
 		var names = GeneratedNameAllocator(reserving: [])
 		return ScopeGenerator.FillDispatcher.dispatchers(
 			of: calledBuilders,
 			filledSites: filledSites,
 			enclosingDispatchers: [:],
-			fillNames: [:],
+			fillNames: fillNames,
 			names: &names,
 			decidesPerRoute: scope.publicMockCall != nil,
 		)

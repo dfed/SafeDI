@@ -683,6 +683,73 @@ struct SafeDIToolSeamSharedFillBodyTests: ~Copyable {
 		"""])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsMemosInstanceInBuilderFunctionOfFillBody_whenFillOfPassedUpErasedBuilderPlaceTakesMemo() async throws {
+		let seamDeclarations = ["@Received public let service: Service", "@Instantiated public let inner: Inner"]
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: Fixture(
+				featureTypes: [
+					"@Instantiable public final class Token: Instantiable { public init() {} }",
+					Fixture.type(named: "Leaf", attribute: "@Instantiable", conformances: "", declarations: ["@Received public let token: Token"]),
+					Fixture.type(named: "Inner", attribute: "@Instantiable(generateDependencyTree: true)", conformances: "", declarations: ["@Instantiated public let leafBuilder: Instantiator<Leaf>", #"@Instantiated(fulfilledByType: "LiveApi") public let apiBuilder: ErasedInstantiator<Void, any Api>"#]),
+				],
+				f0Declarations: seamDeclarations,
+				f1Declarations: seamDeclarations,
+				appTypes: [Fixture.type(named: "Reader", attribute: "@Instantiable", conformances: "", declarations: ["@Received let token: Token"])],
+				liveApiDeclarations: ["@Instantiated let readerBuilder: Instantiator<Reader>"],
+				rootDeclarations: ["@Instantiated let token: Token"] + Fixture.rootDeclarations,
+			).modules,
+			integration: .moduleInfo,
+			filesToDelete: &filesToDelete,
+		)
+		expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_liveApi_ApiBuilder_Inner_apiBuilder(token: LazilyInstantiated<Token>) -> ErasedInstantiator<Void, any Api>.Builder {
+		            return __safeDI_fillBody_EF575D5719BB7E34(token: token)
+		        }
+		        func __safeDI_fillBody_EF575D5719BB7E34(token: LazilyInstantiated<Token>) -> ErasedInstantiator<Void, any Api>.Builder {
+		            func __safeDI_readerBuilder() -> Reader {
+		                Reader(token: token.instance)
+		            }
+		            func __safeDI_apiBuilder() -> LiveApi {
+		                let readerBuilder = Instantiator<Reader>(__safeDI_readerBuilder)
+		                return LiveApi(readerBuilder: readerBuilder)
+		            }
+		            return { _ in __safeDI_apiBuilder() }
+		        }
+		        func __safeDI_liveApi_ApiBuilder_F0() -> F0.__safeDI_LiveApi_ApiCarrier<any Api> {
+		            .init(inner: __safeDI_liveApi_ApiBuilder_Inner())
+		        }
+		        func __safeDI_liveApi_ApiBuilder_Inner() -> Inner.__safeDI_LiveApi_ApiCarrier<any Api> {
+		            .init(apiBuilder: { values_token, values_leafBuilder in __safeDI_liveApi_ApiBuilder_Inner_apiBuilder(token: values_token) })
+		        }
+		        func __safeDI_liveApi_ApiBuilder_F1() -> F1.__safeDI_LiveApi_ApiCarrier<any Api> {
+		            .init(inner: __safeDI_liveApi_ApiBuilder_Inner())
+		        }
+		        let token = Token()
+		        let service = Service()
+		        func __safeDI_f0() -> F0 {
+		            _ = F0.__safeDI_F0_36D5B0B013A4D31F.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return F0(__safeDI_service: service, __safeDI_token: token, __safeDI_liveApi_ApiBuilder: __safeDI_liveApi_ApiBuilder_F0())
+		        }
+		        let f0: F0 = __safeDI_f0()
+		        func __safeDI_f1() -> F1 {
+		            _ = F1.__safeDI_F1_0BEBD9B5AB7F5D56.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return F1(__safeDI_service: service, __safeDI_token: token, __safeDI_liveApi_ApiBuilder: __safeDI_liveApi_ApiBuilder_F1())
+		        }
+		        let f1: F1 = __safeDI_f1()
+		        self.init(token: token, service: service, f0: f0, f1: f1)
+		    }
+		}
+		"""])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
