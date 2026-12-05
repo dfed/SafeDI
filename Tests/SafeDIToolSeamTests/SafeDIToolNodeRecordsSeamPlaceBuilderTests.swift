@@ -218,6 +218,14 @@ struct SeamPlaceBuilderCell: CustomTestStringConvertible, Sendable {
 			markers: ["place", "profile"],
 		),
 		SeamPlaceBuilderCell(
+			testDescription: "the place is beneath a `@Sendable` instantiator",
+			serviceDeclarations: ["@Instantiated public let profileBuilder: SendableInstantiator<SendableProfile>"],
+			overriddenCall: "Service.mock(userServiceSendableBuilder: { marked(LiveUserService(), \"place\") })",
+			plainCall: "Service.mock(userServiceSendableBuilder: { LiveUserService() })",
+			reads: ["service.profileBuilder.instantiate().userService"],
+			markers: ["place"],
+		),
+		SeamPlaceBuilderCell(
 			testDescription: "the place is beside a `@Sendable` instantiator",
 			serviceDeclarations: ["@Instantiated public let profile: Profile", "@Instantiated public let workerBuilder: SendableInstantiator<SendableWorker>"],
 			overriddenCall: "Service.mock(userServiceBuilder: { marked(LiveUserService(), \"place\") }, safeDIOverrides: .init(profile: { marked(Profile(userService: $0), \"profile\") }))",
@@ -262,11 +270,6 @@ struct SeamPlaceBuilderCell: CustomTestStringConvertible, Sendable {
 
 	/// The cells whose mock the walk still writes.
 	static let walked: [SeamPlaceBuilderCell] = [
-		SeamPlaceBuilderCell(
-			testDescription: "the place is beneath a `@Sendable` instantiator",
-			serviceDeclarations: ["@Instantiated public let profileBuilder: SendableInstantiator<SendableProfile>"],
-			overriddenCall: "",
-		),
 		SeamPlaceBuilderCell(
 			testDescription: "the mocked type holds a place lazily beside a node",
 			serviceDeclarations: ["@Instantiated public let userService: LazilyInstantiated<any UserService>", "@Instantiated public let settings: Settings"],
