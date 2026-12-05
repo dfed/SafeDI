@@ -250,7 +250,7 @@ struct FilledCallRecords: Sendable {
 				false
 			}
 		}
-		guard keysNamedOfEnclosing.isEmpty || !callIsSendable && !passesUpAPlace && !enclosing.declaresSendableOrPassesStructs && innerScopes.fills.allSatisfy(\.innerScopeParameters.isEmpty) else { throw .fillHoldsCall }
+		guard keysNamedOfEnclosing.isEmpty || !passesUpAPlace && enclosing.carriedInnerScopesByKey.isEmpty && innerScopes.fills.allSatisfy(\.innerScopeParameters.isEmpty) else { throw .fillHoldsCall }
 		let dispatcherByKey = Dictionary(dispatchers.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
 		var closureArguments = [ClosureArgumentEntry]()
 		var builtClosures = [BuiltClosure]()
