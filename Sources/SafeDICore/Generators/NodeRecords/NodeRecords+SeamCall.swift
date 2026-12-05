@@ -180,7 +180,7 @@ struct SeamCallRoutes: Sendable {
 			// A call whose case is nested in another's reads the struct the member of the last case on its route returns, whose
 			// payloads the records of the scopes on the route bind before them (`SeamHoles.bindsPayloads`). One inside a fill
 			// hands the fill's struct, which has no read here.
-			let read = callRoute.handsFillLevelStruct ? nil : seamHoles.routeCase(at: callRoute.sitePath, innerKey: callRoute.innerKey).flatMap({ $0.passedUpStruct ?? $0.fillLevelStruct }).map { passedUpStruct in
+			let read = callRoute.handsFillLevelStruct ? nil : seamHoles.routeCase(at: callRoute.sitePath, innerKey: callRoute.innerKey).flatMap { $0.passedUpStruct ?? $0.fillLevelStruct }.map { passedUpStruct in
 				PassedUp(
 					read: PassedOnRead(calledType: world.scope(of: declaration).instantiable.concreteInstantiable, builderLabel: calledBuilder.label, structType: passedUpStruct.type, caseName: passedUpStruct.caseName, member: passedUpStruct.member),
 					structName: passedUpStruct.name,
