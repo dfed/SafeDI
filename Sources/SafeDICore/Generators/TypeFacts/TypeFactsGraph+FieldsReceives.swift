@@ -143,9 +143,11 @@ extension TypeFactsGraph {
 							if publicMockCall != nil {
 								ownReceivedOnlyIfAvailableByCall[index].append(ids.id(of: property))
 							}
+							// A parameter the call's tier omits still orders the call's leaf among its siblings, as the leaf's receive
+							// does in the tree (`seamLeafInstantiable`).
+							onlyIfAvailableUnwrapped.append(ids.id(of: property.asUnwrappedProperty))
 							guard labelsPassedOnlyIfAvailable?.contains(property.label) ?? true else { continue }
 							onlyIfAvailable.append(ids.id(of: property))
-							onlyIfAvailableUnwrapped.append(ids.id(of: property.asUnwrappedProperty))
 							ownOnlyIfAvailableReceives[index].append(OwnOnlyIfAvailableReceive(property: ids.id(of: property), dependency: dependency))
 						} else {
 							required.append(ids.id(of: property))

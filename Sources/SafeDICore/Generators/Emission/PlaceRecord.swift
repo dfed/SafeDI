@@ -108,6 +108,16 @@ struct BuiltPlaceRecord: Sendable {
 	/// builds in a function of its own whatever its body holds (`NodeRecords+MockConstruction.swift`). Every other
 	/// function writes it only after statements (`BuilderBody.returnKeyword`).
 	var functionAlwaysWritesReturn = false
+	/// The line written before the place, in place of its target's leading line: the guard line of a public mock call
+	/// whose override local this place binds, which the walk writes before that local
+	/// (`NodeRecords.mockOverridesBindingPlace(of:record:in:slots:hasConfigurationByDeclaration:)`). `nil` elsewhere.
+	var leadingLineBeforeBinding: String?
+	/// Whether the binding of the place's override local writes its target's leading line, so the place writes none.
+	var leadingLineWrittenByOverridesBinding = false
+	/// The line written before the place's construction, or before its builder function.
+	var writtenLeadingLine: String? {
+		leadingLineBeforeBinding ?? (leadingLineWrittenByOverridesBinding ? nil : target.leadingLine)
+	}
 	/// Whether a wrapper built around a call of the place's function that is handed arguments spells its closure on one
 	/// line, `Instantiator<T> { f(…) }`, rather than the call on a line of its own between the braces.
 	var wrapsCallOnOneLine = false

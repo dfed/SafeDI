@@ -262,7 +262,7 @@ extension NodeRecords {
 		// Each variant whose callers' answers are still to read, with the position of the read in its run of keys. Variants
 		// that pass the answer through one another, around a loop or along two paths to one caller, are each read once:
 		// a pair is followed the first time it is met, and reading it again would check the same calls.
-		var pending = [VariantPosition(variant: variant, position: position - reads.startIndex)]
+		var pending = [VariantPosition(variant: variant, position: position - reads.startIndex, isInsideSendableFunction: isBuiltInSendableFunction)]
 		var followed = Set(pending)
 		while let next = pending.popLast() {
 			let callee = next.variant
@@ -273,7 +273,9 @@ extension NodeRecords {
 					let source = sources[sources.startIndex + next.position]
 					switch source.kind {
 					case .passedThrough:
-						let passingCaller = VariantPosition(variant: caller, position: Int(source.payload))
+						// The caller's call builds the callee's body inside a `@Sendable` function where the callee is held in a
+						// `Sendable` wrapper, so the call this walk started from is built inside one too.
+						let passingCaller = VariantPosition(variant: caller, position: Int(source.payload), isInsideSendableFunction: next.isInsideSendableFunction || NodeRecords.isBuiltInSendableFunction(world.declaration(of: callee), in: world))
 						if followed.insert(passingCaller).inserted {
 							pending.append(passingCaller)
 						}
@@ -293,11 +295,11 @@ extension NodeRecords {
 			// read by its label and type: one of another type is no value of the call's. Read by label alone, the layout
 			// refuses such a call later anyway, since it spells no statement passing it (`statementNotSpelled` in
 			// TypeKeyBody.swift's `layOut`; mock_refusesCall_whenRootTakesCalledMockReceivesLabelAsParameterOfAnotherType).
-			// A call that passes a builder reads no such value (`takesMockRootsOverride`). A call built in a `@Sendable` function
+			// A call that passes a builder reads no such value (`takesMockRootsOverride`). A call built in a `@Sendable` function, or beneath one,
 			// reads no override, which that function could not capture: where nothing above declares the label it passes `nil`,
 			// as the tree's does (mock_leavesRootUnbuilt_whenCalledPublicMockReceivingValueOnlyIfAvailableIsBuiltInSendableFunction).
 			guard isCalled || (takesMockRootsOverride && world.isMockWorld && world.declaration(of: callee) == world.rootDeclaration && (
-				isBuiltInSendableFunction
+				next.isInsideSendableFunction
 					|| world.rootLevelNames.onlyIfAvailableOverrideNames[dependency.property.label] == dependency.property.label
 					|| world.rootLevelNames.flatReceivedParameterNames[dependency.property.asUnwrappedProperty] == dependency.property.label
 			)) else { throw .onlyIfAvailable }
@@ -305,10 +307,12 @@ extension NodeRecords {
 		return .binding(label: dependency.property.label)
 	}
 
-	/// A variant, with the position of a read in its run of keys.
+	/// A variant, with the position of a read in its run of keys, and whether the call the walk started from is built
+	/// inside a `@Sendable` function on the way from the variant's body to it.
 	private struct VariantPosition: Hashable {
 		let variant: VariantID
 		let position: Int
+		let isInsideSendableFunction: Bool
 	}
 
 	/// The record of `declaration`'s place, a node of kind `publicMockCall`.

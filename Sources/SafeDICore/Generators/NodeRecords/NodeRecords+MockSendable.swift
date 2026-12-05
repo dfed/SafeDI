@@ -340,7 +340,10 @@ extension NodeRecords {
 		let type = publicMockCallSendableOverrideType(of: declaration, in: world)
 			?? mockOverrideType(of: built, usesHandWrittenMock: usesHandWrittenMock, isConfigured: isConfigured, isSendable: built.isSendable, instantiable: instantiable)
 		let local = mockOverridesLocal(of: declaration, labeled: built.property.label, typed: type, isConfigured: isConfigured, in: world)
-		return mockOverridesBinding(of: local, to: mockConfigurationField(named: built.property.label))
+		var binding = mockOverridesBinding(of: local, to: mockConfigurationField(named: built.property.label))
+		// A public mock call's guard line comes before the local, as the walk writes it, and the call's function writes none.
+		binding.leadingLineBeforeBinding = built.target.leadingLine
+		return binding
 	}
 
 	/// The place that binds `local`, a local a mock's `@Sendable` function reads its override of, to `value`, built in
