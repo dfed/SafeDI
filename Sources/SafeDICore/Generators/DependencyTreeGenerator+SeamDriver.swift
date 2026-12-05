@@ -472,8 +472,9 @@ extension DependencyTreeGenerator {
 		typeFacts: inout TypeFactsModuleSet.Builder,
 	) async throws -> (roots: [RootScopeInfo], rootsOfOtherModules: [Instantiable], storedSeamSignatures: [StoredSeamSignature]) {
 		// A seam laid out from its records in its last signature pass is laid out there, from the world that pass built
-		// (`OwnSeamRootLayoutInPass`), where nothing reads every tree and no test observes node records or the tree beside them.
-		let ownRootLayout = readersOfEveryTree.isEmpty && NodeRecordsObservation.laysOutSeamWorldRoots && NodeRecordsObservation.observer == nil && !RootScopeInfo.keepsRootScopes
+		// (`OwnSeamRootLayoutInPass`), where nothing reads every tree: a test that observes node records, or a run that keeps
+		// root scopes, reads the layout a build makes, and never one laid out again for it.
+		let ownRootLayout = readersOfEveryTree.isEmpty && NodeRecordsObservation.laysOutSeamWorldRoots
 			? OwnSeamRootLayoutInPass(unreadTypeComment: unreadTypeComment)
 			: nil
 		let computedSeamRoots = try await computeSeamRoots(validatedWorld: validatedWorld, foreignSeamRoots: foreignSeamRoots, ownAccessProof: ownAccessProof, ownRootLayout: ownRootLayout)
@@ -1544,7 +1545,8 @@ extension DependencyTreeGenerator {
 	/// for it and no world outlives its pass. Every seam it calls is final in that pass: the pass that changed nothing, or
 	/// the first, where nothing a second would read changed (`confirmingPassFindsNothingNew`). A pass that does not settle
 	/// lays nothing out, and one with an error hands nothing out. Set only for the module's own seams, where nothing reads
-	/// every tree and no test observes node records or keeps root scopes; otherwise each seam is laid out where it is emitted.
+	/// every tree, whether or not a test observes node records or a run keeps root scopes; otherwise each seam is laid out
+	/// where it is emitted.
 	struct OwnSeamRootLayoutInPass: Sendable {
 		let unreadTypeComment: UnreadTypeComment?
 
