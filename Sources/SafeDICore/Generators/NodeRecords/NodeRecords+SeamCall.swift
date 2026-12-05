@@ -34,16 +34,13 @@ extension NodeRecords {
 		// A call held in a wrapper, erased or not, or in a `@Sendable` function is bound as a built place of its form is, which
 		// discharges what that form's claim does.
 		let wrapperDischarges = (erasedClaim(of: declaration, in: world) ?? lazyClaim(of: declaration, in: world) ?? sendableClaim(of: declaration, in: world))?.discharges ?? []
-		// A call that makes a member of a loop of builders again rebinds it in the call's body, which the tree writes as text
-		// rather than spelling the call where its place is (`ScopeGenerator`'s `seamCallRecord`). The record holds the
-		// rebindings (`seamCallRecord`'s `loopRebindings`), but the call spelled from it passes `nil` for a member it rebinds
-		// where the member is an `ErasedInstantiator` another module's seam receives, so the call is refused until it reads them.
-		let rebindsLoopMember = !world.madeAgain(from: declaration).isEmpty
+		// A call that makes a member of a loop of builders again rebinds it before its guard (`seamCallRecord`'s
+		// `loopRebindings`), which the engine spells where the call is (`TypeKeyBody.spelledInPlace(_:inClass:at:)`).
 		return NodeRecordClaim(
 			kind: .seamCall,
 			// Every builder the call passes is passed up: a call that fills a place is claimed above (`filledSeamCallClaim(of:in:filledCalls:)`).
 			discharges: Set<NodeRecordRefusal>([.construction, .fill, .onlyIfAvailable]).union(wrapperDischarges),
-			refusals: rebindsLoopMember ? [.builderLoop] : [],
+			refusals: [],
 		)
 	}
 

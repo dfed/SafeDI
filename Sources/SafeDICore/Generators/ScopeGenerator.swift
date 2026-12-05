@@ -342,7 +342,6 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		)
 		cycleClosingRedeclaredLabels = cycleParameterSearch.cycleClosingRedeclaredLabels
 		foundCycleParameters = cycleParameterSearch.foundCycleParameters
-		unpassableCycleLabelsInTree = cycleParameterSearch.unpassableCycleLabelsInTree
 		cycleParametersChangedInTree = cycleParameterSearch.foundCycleParameters != builtCycleParameters
 			|| propertiesToGenerate.contains(where: \.cycleParametersChangedInTree)
 		let holdsCycleClosingScope = isPropertyCycle || propertiesToGenerate.contains(where: \.holdsCycleClosingScope)
@@ -1103,7 +1102,6 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	struct CycleParameterSearch {
 		let cycleClosingRedeclaredLabels: CycleClosingRedeclaredLabels
 		let foundCycleParameters: [CycleParameter]
-		let unpassableCycleLabelsInTree: [UnpassableCycleLabel]
 	}
 
 	@inline(never)
@@ -1136,7 +1134,6 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			cycleClosingRedeclaredLabels = childrenCycleClosingRedeclaredLabels
 		}
 		var foundCycleParameters = [CycleParameter]()
-		var unpassableCycleLabelsInTree = [UnpassableCycleLabel]()
 		// The labels declared between this scope and the scopes that close a cycle on it, where one does. They are declared
 		// between every other cycle-closing scope in this subtree and the scope it closes on, too (see below).
 		var redeclarationsOfOwnCycle = [String: CycleParameter.Redeclaration]()
@@ -1161,7 +1158,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				receivedRedeclarations[receivedProperty.label] = redeclarations[receivedProperty.label]
 			}
 			if !receivedRedeclarations.isEmpty {
-				(foundCycleParameters, unpassableCycleLabelsInTree) = CycleParameter.parameters(
+				(foundCycleParameters, _) = CycleParameter.parameters(
 					firstReceives: inOrderTheBodyFirstReceives(
 						ofLabels: receivedRedeclarations,
 						builtProperty: property,
@@ -1177,11 +1174,6 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 					builtType: instantiable.concreteInstantiable,
 				)
 			}
-		}
-		for child in children {
-			let childUnpassableCycleLabels = child.searchUnpassableCycleLabelsInTree
-			guard !childUnpassableCycleLabels.isEmpty else { continue }
-			unpassableCycleLabelsInTree.append(contentsOf: childUnpassableCycleLabels)
 		}
 		if !isPropertyCycle, !cycleClosingRedeclaredLabels.isEmpty {
 			// This scope's declarations, forwarded properties and own parameters are between each of those cycle-closing
@@ -1215,7 +1207,6 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		return CycleParameterSearch(
 			cycleClosingRedeclaredLabels: cycleClosingRedeclaredLabels,
 			foundCycleParameters: foundCycleParameters,
-			unpassableCycleLabelsInTree: unpassableCycleLabelsInTree,
 		)
 	}
 
@@ -1314,7 +1305,6 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		cycleParameterUnavailableProperties = []
 		callSiteLazilyInstantiatedInstanceProperties = []
 		foundCycleParameters = []
-		unpassableCycleLabelsInTree = []
 		cycleParametersChangedInTree = false
 		receivedBuilderLoops = ReceivedBuilderLoops()
 		receivedBuilderLoopsChangedInTree = false
@@ -1403,7 +1393,6 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		cycleParameterUnavailableProperties = []
 		callSiteLazilyInstantiatedInstanceProperties = ownerLazilyInstantiatedInstanceProperties
 		foundCycleParameters = []
-		unpassableCycleLabelsInTree = []
 		cycleParametersChangedInTree = false
 		receivedBuilderLoops = ReceivedBuilderLoops()
 		receivedBuilderLoopsChangedInTree = false
@@ -1525,7 +1514,6 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		cycleParameterUnavailableProperties = generator.cycleParameterUnavailableProperties
 		callSiteLazilyInstantiatedInstanceProperties = generator.callSiteLazilyInstantiatedInstanceProperties
 		foundCycleParameters = generator.foundCycleParameters
-		unpassableCycleLabelsInTree = generator.unpassableCycleLabelsInTree
 		cycleParametersChangedInTree = generator.cycleParametersChangedInTree
 		receivedBuilderLoops = generator.receivedBuilderLoops
 		orderedPropertyToGenerateIndices = generator.orderedPropertyToGenerateIndices
@@ -1600,7 +1588,6 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			"cycleParameterUnavailableProperties": .copied,
 			"callSiteLazilyInstantiatedInstanceProperties": .copied,
 			"foundCycleParameters": .copied,
-			"unpassableCycleLabelsInTree": .copied,
 			"cycleParametersChangedInTree": .copied,
 			"receivedBuilderLoops": .copied,
 			"receivedBuilderLoopsChangedInTree": .copied,
@@ -3748,213 +3735,23 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		var providerReceivers = [SeamSignature.Receiver]()
 	}
 
-	/// Every value the tree rooted at this scope holds for a parameter a seam tier it calls omits, in the order the tree's
-	/// code is generated, followed by those read through a parameter of a builder function a lazy cycle closes on: at
-	/// each call of a seam's tier, each parameter the tier omits, or no tier takes, that the call's leaf – which declares
-	/// the whole signature, the omitted parameters as receives only if available – would be handed a binding for rather
-	/// than `nil`, as generation decides it (`unavailableProperties`), located at the closest declaration of its label. A
-	/// seam's own parameters are declarations of the seam's own. Where that declaration is a parameter of a builder
-	/// function a lazy cycle closes on, the value is the one each call of the function passes (see `OmissionFindings`).
-	/// - Parameters:
-	///   - instantiable: The type this root scope builds.
-	///   - isOwnFile: Whether a file a declaration records is one of the module's own files.
-	func seamTierOmissions(ofTreeRootedAt instantiable: Instantiable, isOwnFile: @escaping @Sendable (String) -> Bool) async -> [SeamTierOmission] {
-		// Only a call of a seam tier that omits a parameter reports, and only a scope that closes a lazy cycle records a
-		// call that judges a read elsewhere, so the walk enters no subtree that holds neither, and no tree that holds no
-		// such call: its visits record nothing.
-		// Several places of the tree can share one generator (see `ConstructionMemo`), so entered at every place a tree of
-		// screens that each open three screens of the next layer was walked once per path.
-		let generatorsLeadingToOmissions = Self.generatorsLeadingToSeamTierOmissions(inTreeRootedAt: self)
-		guard generatorsLeadingToOmissions.contains(ObjectIdentifier(self)) else { return [] }
-		var declarationsByLabel = [String: [VisibleDeclaration]]()
-		if case let .root(_, seamRoot?) = scopeData {
-			for parameter in seamRoot.signature.parameters {
-				let ownDependency = instantiable.dependencies.first { $0.property == parameter.property }
-				declarationsByLabel[parameter.property.label, default: []].append(VisibleDeclaration(
-					property: parameter.property,
-					instanceProperty: parameter.property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding,
-					declaringType: ownDependency.map { _ in instantiable.concreteInstantiable },
-					declarationLocation: ownDependency?.declarationLocation ?? instantiable.declarationLocation,
-					sendableBuilderDepth: 0,
-				))
-			}
-		}
-		let omissions = await seamTierOmissions(
-			of: instantiable,
-			propertiesGeneratedLater: [],
-			declarationsByLabel: declarationsByLabel,
-			enclosingCycleFunctions: [:],
-			visitNumber: 0,
-			referenceLocation: { instantiable.declarationLocation },
-			isOwnFile: isOwnFile,
-			generatorsLeadingToOmissions: generatorsLeadingToOmissions,
-		).judged()
-		return withProviderReceivers(omissions)
-	}
-
-	/// `omissions`, found of the tree rooted at this scope, with the receives in this seam's tree that make each provider
-	/// that is a pass-through parameter of the seam one, where this scope is a seam's root: such a provider is declared by
-	/// no type, and the receives say why the seam takes it.
-	nonisolated func withProviderReceivers(_ omissions: [SeamTierOmission]) -> [SeamTierOmission] {
-		guard case let .root(_, seamRoot?) = scopeData else { return omissions }
-		return omissions.map { omission in
-			var omission = omission
-			if omission.providerDeclaringType == nil {
-				omission.providerReceivers = seamRoot.signature.parameters.first { $0.property == omission.providerProperty }?.receivers ?? []
-			}
-			return omission
-		}
-	}
-
-	/// - Parameters:
-	///   - enclosingCycleFunctions: The builder functions enclosing this scope that lazy cycles close on and that take
-	///     parameters (see `CycleParameter`), by the declaration each builds.
-	///   - generatorsLeadingToOmissions: The generators of the tree whose subtree holds a seam call that omits a
-	///     parameter or a scope that closes a lazy cycle (`generatorsLeadingToSeamTierOmissions(inTreeRootedAt:)`).
-	private func seamTierOmissions(
-		of instantiable: Instantiable,
-		propertiesGeneratedLater: Set<Property>,
-		declarationsByLabel: [String: [VisibleDeclaration]],
-		enclosingCycleFunctions: [BuiltDeclaration: Int],
-		visitNumber: Int,
-		referenceLocation: @escaping @Sendable () -> Dependency.DeclarationLocation?,
-		isOwnFile: @escaping @Sendable (String) -> Bool,
-		generatorsLeadingToOmissions: Set<ObjectIdentifier>,
-	) async -> OmissionFindings<SeamTierOmission> {
-		GenerationWork.record(1, by: .findingSeamTierOmissions)
-		let declaringType = instantiable.concreteInstantiable
-		var declarationLocationByProperty = [Property: Dependency.DeclarationLocation?]()
-		for dependency in instantiable.dependencies where !dependency.source.isReceived {
-			declarationLocationByProperty[dependency.property] = dependency.declarationLocation
-		}
-		// A child's construction is referred to by this type's dependency that builds it when this type is declared in
-		// one of the module's own files, and otherwise where this type's construction is. Found only for an omission:
-		// spelling the file of every type the walk passes cost a root that calls many seams more than the walk did.
-		func childReferenceLocation(of property: Property?) -> @Sendable () -> Dependency.DeclarationLocation? {
-			{ [declarationLocationByProperty] in
-				guard let property, instantiable.sourceFilePath.map(isOwnFile) ?? false else { return referenceLocation() }
-				return declarationLocationByProperty[property].flatMap(\.self) ?? referenceLocation()
-			}
-		}
-		func visibleDeclaration(of property: Property, instanceProperty: Property?) -> VisibleDeclaration {
-			VisibleDeclaration(
-				property: property,
-				instanceProperty: instanceProperty,
-				declaringType: declaringType,
-				declarationLocation: declarationLocationByProperty[property] ?? instantiable.declarationLocation,
-				sendableBuilderDepth: 0,
-			)
-		}
-		// Only production trees are walked (`validateNoSeamTierOmitsProvidedValue`), which build every dependency they
-		// instantiate, so no scope here has `instantiatedDependenciesNotGenerated`, which `publicMockTierOmissions` enters.
-		var scopeDeclarationsByLabel = [String: [VisibleDeclaration]]()
-		for dependency in instantiable.dependencies where dependency.source == .forwarded {
-			scopeDeclarationsByLabel[dependency.property.label, default: []].append(visibleDeclaration(
-				of: dependency.property,
-				instanceProperty: dependency.lazilyInstantiatedInstanceProperty,
-			))
-		}
-		let orderedChildren = orderedChildren(propertiesGeneratedLater: propertiesGeneratedLater)
-		for child in orderedChildren {
-			if let property = child.generator.property {
-				scopeDeclarationsByLabel[property.label, default: []].append(visibleDeclaration(
-					of: property,
-					instanceProperty: child.generator.declaredLazilyInstantiatedInstanceProperty,
-				))
-			}
-		}
-		var childDeclarationsByLabel = declarationsByLabel
-		childDeclarationsByLabel.merge(scopeDeclarationsByLabel) { _, scopeDeclarations in scopeDeclarations }
-
-		var findings = OmissionFindings<SeamTierOmission>(nextVisitNumber: visitNumber + 1)
-		for child in orderedChildren {
-			guard case let .property(childInstantiable, _, _, _, isPropertyCycle, seamCall) = child.generator.scopeData else { continue }
-			if isPropertyCycle {
-				// A scope that closes a cycle constructs nothing: it calls the builder function of the declaration it repeats.
-				findings.recordCalls(by: child, of: child.generator.closedOnDeclaration.flatMap { enclosingCycleFunctions[$0] }, among: childDeclarationsByLabel)
-			} else if let seamCall {
-				let omittedParameters = seamCall.omittedParameters.map { ($0, false) } + seamCall.noTierParameters.map { ($0, true) }
-				for (parameter, isNoTierParameter) in omittedParameters {
-					// The leaf receives the parameter only if available, as its optional form: generation passes it
-					// `nil` exactly when it is among the leaf's unavailable properties.
-					guard let leafDependency = childInstantiable.dependencies.first(where: { $0.property.label == parameter.property.label }),
-					      !child.unavailableProperties.contains(leafDependency.property)
-					else { continue }
-					let unwrappedProperty = leafDependency.property.asUnwrappedProperty
-					guard let provider = childDeclarationsByLabel[parameter.property.label]?.first(where: { $0.provides(unwrappedProperty) }) else { continue }
-					// A function a lazy cycle closes on and every type between it and a scope closing the cycle on it lie in one
-					// module, since each builds the next and the last builds the first: the module refers to the call where it
-					// refers to the function, whichever call of the function passes the value.
-					let referenceLocation = childReferenceLocation(of: child.generator.property)()
-					findings.append(reading: unwrappedProperty, from: provider) { provider in
-						SeamTierOmission(
-							seam: childInstantiable,
-							seamCall: seamCall,
-							parameter: parameter,
-							isNoTierParameter: isNoTierParameter,
-							providerProperty: provider.property,
-							providerDeclaringType: provider.declaringType,
-							providerDeclarationLocation: provider.declarationLocation,
-							referenceLocation: referenceLocation,
-						)
-					}
-				}
-			} else if generatorsLeadingToOmissions.contains(ObjectIdentifier(child.generator)) {
-				// This scope calls the child's builder function, which, when a lazy cycle closes on it and it takes parameters,
-				// it passes them as each cycle-closing scope does. The function's body reads its parameters, which hide every
-				// declaration of their labels where it is called, as generation's do.
-				// The function is told apart by the walk's visit of the child, never by its generator, which several places of the
-				// tree can share (see `ConstructionMemo`): each place's calls are of a function of its own. A child the walk
-				// does not enter takes no number: its function's parameters are read only in its body, which holds no call
-				// that omits one.
-				let function = findings.nextVisitNumber
-				findings.recordCalls(by: child, of: function, among: childDeclarationsByLabel)
-				await findings.append(contentsOf: child.generator.seamTierOmissions(
-					of: childInstantiable,
-					propertiesGeneratedLater: child.generator.bodyPropertiesGeneratedLater(child.propertiesGeneratedLater),
-					declarationsByLabel: child.generator.bodyDeclarations(function: function, enclosing: childDeclarationsByLabel),
-					enclosingCycleFunctions: child.generator.bodyEnclosingCycleFunctions(function: function, enclosing: enclosingCycleFunctions),
-					visitNumber: function,
-					referenceLocation: childReferenceLocation(of: child.generator.property),
-					isOwnFile: isOwnFile,
-					generatorsLeadingToOmissions: generatorsLeadingToOmissions,
-				))
-			}
-		}
-		return findings
-	}
-
-	/// The generators of the tree `root` roots whose subtree holds a call of a seam tier that omits a parameter, or one no
-	/// tier takes, or a scope that closes a lazy cycle: the scopes `seamTierOmissions` enters. Empty where the tree holds no
-	/// such call, since a scope that closes a lazy cycle only records calls, which judge the reads of an omitting call
-	/// alone: a tree without one reports nothing, and a lazy cycle in it would have the walk enter every path to it again.
-	/// Each generator is visited once, from the leaves up; the set dies with the walk.
-	private static func generatorsLeadingToSeamTierOmissions(inTreeRootedAt root: ScopeGenerator) -> Set<ObjectIdentifier> {
-		var leadingToOmissions = Set<ObjectIdentifier>()
-		var holdsCallOmittingParameter = false
-		var visitedGenerators = Set<ObjectIdentifier>()
-		var generatorsToVisit = [(generator: root, childrenAreVisited: false)]
-		while let (visited, childrenAreVisited) = generatorsToVisit.popLast() {
-			guard childrenAreVisited else {
-				guard visitedGenerators.insert(ObjectIdentifier(visited)).inserted else { continue }
-				generatorsToVisit.append((visited, true))
-				for child in visited.children where !visitedGenerators.contains(ObjectIdentifier(child)) {
-					generatorsToVisit.append((child, false))
-				}
-				continue
-			}
-			let (closesCycle, callOmitsParameter) = if case let .property(_, _, _, _, isPropertyCycle, seamCall) = visited.scopeData {
-				(isPropertyCycle, seamCall.map { !($0.omittedParameters.isEmpty && $0.noTierParameters.isEmpty) } ?? false)
+	/// Whether the tree rooted at this scope holds a call of a seam tier that omits a parameter, or one no tier takes: the
+	/// only tree whose world `validateNoSeamTierOmitsProvidedValue` builds to judge it. Each generator is visited once.
+	nonisolated var holdsSeamCallOmittingParameter: Bool {
+		var visitedGenerators: Set = [ObjectIdentifier(self)]
+		var generatorsToVisit = [self]
+		while let visited = generatorsToVisit.popLast() {
+			let callOmitsParameter = if case let .property(_, _, _, _, _, seamCall?) = visited.scopeData {
+				!(seamCall.omittedParameters.isEmpty && seamCall.noTierParameters.isEmpty)
 			} else {
-				(false, false)
+				false
 			}
-			holdsCallOmittingParameter = holdsCallOmittingParameter || callOmitsParameter
-			if closesCycle || callOmitsParameter || visited.children.contains(where: { leadingToOmissions.contains(ObjectIdentifier($0)) }) {
-				leadingToOmissions.insert(ObjectIdentifier(visited))
+			guard !callOmitsParameter else { return true }
+			for child in visited.children where visitedGenerators.insert(ObjectIdentifier(child)).inserted {
+				generatorsToVisit.append(child)
 			}
 		}
-		guard holdsCallOmittingParameter else { return [] }
-		return leadingToOmissions
+		return false
 	}
 
 	/// The value each receive in the tree rooted at this scope, a root of the dependency tree, is handed in each place the
@@ -4574,8 +4371,8 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		}
 	}
 
-	/// What a walk finds of the values a tree passes the calls it makes of seams' tiers (`seamTierOmissions`) or of other
-	/// modules' public mocks (`publicMockTierOmissions`), or of the value each receive is handed (`receivedValueSupplies`).
+	/// What a walk finds of the values a tree passes the calls it makes of other modules' public mocks
+	/// (`publicMockTierOmissions`), or of the value each receive is handed (`receivedValueSupplies`).
 	/// A builder function a lazy cycle closes on reads its parameters
 	/// (see `CycleParameter`), which the scope that declares it passes as each scope that closes the cycle on it does, so
 	/// a call in its body that omits one is judged at the calls of the function, by the declarations they pass, never by
@@ -4674,9 +4471,9 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	/// What `receivedValueSupplies` finds: `OmissionFindings` for the value each receive is handed, which also records
 	/// what a call that passes a parameter `nil` finds, and the loop members a `__safeDI_<label>_received` function passes.
 	/// A type of its own rather than more of `OmissionFindings`: Apple Swift 6.4.2 (Xcode 27.2) crashed with "Found
-	/// ownership error" in CopyPropagation compiling `seamTierOmissions` in a release build once `OmissionFindings`
-	/// carried an optional of its generic `Omission` and these members, so the tier walks keep the collector they
-	/// compiled with before.
+	/// ownership error" in CopyPropagation compiling the seam tier walk, since removed, in a release build once
+	/// `OmissionFindings` carried an optional of its generic `Omission` and these members, so the tier walk keeps the
+	/// collector it compiled with before.
 	private struct ReceivedValueSupplyFindings: Sendable {
 		typealias Omission = ReceivedValueSupply
 
@@ -5616,10 +5413,6 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	/// the tree with: the labels its tree receives from the scopes enclosing it that a scope between it and one of its
 	/// cycle-closing scopes declares (see `CycleParameter.parameters`). Empty for nearly every scope.
 	let foundCycleParameters: [CycleParameter]
-	/// The labels that the builder functions of the scopes in this tree would need as parameters but that no one
-	/// parameter can pass (see `UnpassableCycleLabel`), which `DependencyTreeGenerator` reports. Empty for nearly every
-	/// tree.
-	let unpassableCycleLabelsInTree: [UnpassableCycleLabel]
 	/// Whether a scope in this tree found other parameters for its builder function than it was created with, so that
 	/// `Scope.createScopeGenerator` creates the tree again.
 	let cycleParametersChangedInTree: Bool
@@ -8703,17 +8496,17 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		let dispatcherRecords = dispatcherObserver == nil ? [] : body.callDispatchers.map { dispatcher in
 			DispatcherRecord(dispatcher: dispatcher, parameters: body.parametersByKey[dispatcher.key, default: []], isSendable: sendableFillKeys.contains(dispatcher.key))
 		}
+		let recordParametersByKey = dispatcherObserver == nil ? [:] : FilledCallFields.parametersByKey(fillParametersByKey: body.fillParametersByKey, among: dispatcherRecords)
 		func observe(_ text: String, ofDispatcherAt index: Int, asRootFunction: Bool) {
 			guard let dispatcherObserver else { return }
 			dispatcherObserver(DispatcherRecordObservation(
 				text: text,
 				spelledFromRecord: filledCallFields.declaration(
 					of: dispatcherRecords[index],
-					among: dispatcherRecords,
 					asRootFunction: asRootFunction,
 					indent: leadingMemberWhitespace,
 					inlinedFills: body.inlinedFills,
-					fillParametersByKey: body.fillParametersByKey,
+					parametersByKey: recordParametersByKey,
 					typesDeclaredEscaping: typesDeclaredEscaping,
 					fillsTakingPayloadFields: body.fillsTakingPayloadFields,
 				),
@@ -11717,7 +11510,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	///
 	/// A deliberate gap from the inline mock and the public mock, which take such a value, as an override or a parameter
 	/// that does not compile where the value is not `Sendable`. The other site of the gap is the mock root's walk in
-	/// `DependencyTreeGenerator.createMockRootScopeGenerator`.
+	/// `DependencyTreeGenerator.promoteMockRootScope`.
 	nonisolated func passedByPublicMockCallLabelsReadInsideSendableFunctions(of instantiable: Instantiable) -> Set<String> {
 		guard instantiable.generateMock != .public, !passedByPublicMockCalls.isEmpty else { return [] }
 		return labelsReadInsideSendableFunction(among: Set(passedByPublicMockCalls.map(\.label)))
@@ -11799,7 +11592,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	}
 
 	/// How a mock spells each dependency it binds in a form it does not build itself: a promoted dependency
-	/// (`DependencyTreeGenerator.createMockRootScopeGenerator`), a flat `mock()` parameter, and an `onlyIfAvailable` override
+	/// (`DependencyTreeGenerator.promoteMockRootScope`), a flat `mock()` parameter, and an `onlyIfAvailable` override
 	/// or parameter (`mockRootParameters`). `==` reads `any P` and `P` as one type, so the properties a mock's tree receives
 	/// would hold whichever spelling a walk met first, and a protocol spelled with `any` could lose it in the mock, which
 	/// warns in a module that enables the `ExistentialAny` upcoming feature. A dependency the mocked type receives, directly
@@ -12525,7 +12318,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 
 	/// The values this generator's tree, a public mock's, receives by value whose public mock takes the wrapper its tree
 	/// also receives (`publicMockWrapperParameters(…)`): the tree reads each as the wrapper's instance, which
-	/// `DependencyTreeGenerator.createMockRootScopeGenerator` builds the tree again to read.
+	/// `DependencyTreeGenerator.buildMockRootTree` builds the tree again to read.
 	func instancesReadThroughPublicMockWrapperParameters(of instantiable: Instantiable, mockDefaults: [TypeDescription: FlatParameterMockDefault]) async -> Set<Property> {
 		Self.instancesReadThroughPublicMockWrapperParameters(of: mockRootParameters(instantiable: instantiable, mockDefaults: mockDefaults), receivedProperties: receivedProperties)
 	}
@@ -13685,10 +13478,6 @@ extension ScopeGenerator: CycleParameterSearchNode {
 
 	nonisolated var searchOnlyIfAvailableUnwrappedReceivedProperties: Set<Property> {
 		onlyIfAvailableUnwrappedReceivedProperties
-	}
-
-	nonisolated var searchUnpassableCycleLabelsInTree: [UnpassableCycleLabel] {
-		unpassableCycleLabelsInTree
 	}
 
 	nonisolated var searchBuiltInstantiable: Instantiable? {
