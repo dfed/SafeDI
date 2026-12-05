@@ -596,7 +596,7 @@ extension DependencyTreeGenerator {
 					rootLevelProperties: rootLevelProperties,
 					builtInstantiables: builtInstantiables,
 					treePropertyNodes: [],
-					callsOfWorld: publicMockCalls(ofWorld: world),
+					callsOfWorld: { publicMockCalls(ofWorld: world) },
 					context: publicMockContext,
 				),
 				receiversByLabel: Dictionary(grouping: ScopeGenerator.treeReceivers(ofTypesBuiltFrom: builtInstantiables, mockedType: instantiable)) { $0.dependency.property.label },
@@ -610,6 +610,7 @@ extension DependencyTreeGenerator {
 	/// `T? = nil` parameters a call passes and builds when passed `nil`
 	/// (`ScopeGenerator.publicMockPlan(of:parameters:parameterNames:rootLevelProperties:builtInstantiables:treePropertyNodes:callsOfWorld:context:)`).
 	static func publicMockCalls(ofWorld world: TypeFactsGraph) -> [PublicMockCall] {
+		GenerationWork.record(world.declarationCount, by: .readingPublicMockCallsOfWorld)
 		var calls = [PublicMockCall]()
 		for declaration in 0..<Int32(world.declarationCount) where world.construction(of: declaration) == .publicMockCall {
 			if let call = world.scope(of: declaration).publicMockCall {

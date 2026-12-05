@@ -233,7 +233,7 @@ extension ScopeGenerator {
 		builders: DependencyTreeGenerator.ShapedBuilders?,
 		receiverModulesByLabel: [String: Set<String?>],
 		filledFamilies: (families: [FilledFamily], namesInBody: Set<String>)?,
-		callsOfWorld: [PublicMockCall]? = nil,
+		callsOfWorld: (() -> [PublicMockCall])? = nil,
 		hasOverrides: Bool,
 		context: MockContext,
 		publicMockContext: PublicMockContext,

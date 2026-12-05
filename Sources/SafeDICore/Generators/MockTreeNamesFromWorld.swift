@@ -1279,7 +1279,7 @@ public enum MockTreeNamesObservation {
 						rootLevelProperties: worldRootLevelProperties,
 						builtInstantiables: worldBuiltFrom,
 						treePropertyNodes: [],
-						callsOfWorld: DependencyTreeGenerator.publicMockCalls(ofWorld: worldGraph),
+						callsOfWorld: { DependencyTreeGenerator.publicMockCalls(ofWorld: worldGraph) },
 						context: publicMockContext,
 					),
 				))

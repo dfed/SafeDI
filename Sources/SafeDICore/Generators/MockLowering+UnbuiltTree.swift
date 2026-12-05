@@ -735,7 +735,7 @@ extension ScopeGenerator {
 			builders: root.inputs.mockBuilders,
 			receiverModulesByLabel: receiverModules(ofTypesBuiltFrom: MockTreeNamesFromWorld.builtInstantiables(ofWorld: world), context: publicMockContext),
 			filledFamilies: nil,
-			callsOfWorld: DependencyTreeGenerator.publicMockCalls(ofWorld: world),
+			callsOfWorld: { DependencyTreeGenerator.publicMockCalls(ofWorld: world) },
 			hasOverrides: builtProperties.contains { $0 != nil },
 			context: context,
 			publicMockContext: publicMockContext,

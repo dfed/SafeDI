@@ -422,8 +422,8 @@ extension ScopeGenerator {
 	/// The same, from the properties of the nodes the root's level builds, `rootLevelProperties`, the declarations the
 	/// tree's nodes build their types from in the order the nodes first meet them, `builtInstantiables`, and the tree's
 	/// nodes, `treePropertyNodes`, which only its calls of other modules' public mocks are read from. A mock root named from
-	/// its world has no tree's nodes: its world's calls of other modules' public mocks, `callsOfWorld`, answer what the
-	/// tree's calls would (`DependencyTreeGenerator.publicMockCalls(ofWorld:)`).
+	/// its world has no tree's nodes: its world's calls of other modules' public mocks, which `callsOfWorld` reads only where an
+	/// only-if-available parameter asks, answer what the tree's calls would (`DependencyTreeGenerator.publicMockCalls(ofWorld:)`).
 	static func publicMockPlan(
 		of instantiable: Instantiable,
 		parameters: MockRootParameters,
@@ -431,7 +431,7 @@ extension ScopeGenerator {
 		rootLevelProperties: [Property],
 		builtInstantiables: [Instantiable],
 		treePropertyNodes: [MockTreeNames.PropertyNode],
-		callsOfWorld: [PublicMockCall]? = nil,
+		callsOfWorld: (() -> [PublicMockCall])? = nil,
 		context: PublicMockContext,
 	) -> PublicMockPlan {
 		var plan = publicMockPlan(
@@ -534,7 +534,7 @@ extension ScopeGenerator {
 		onlyIfAvailableOverrides: [OnlyIfAvailableOverride],
 		wrapperParameterByInstance: [Property: Property],
 		treePropertyNodes: [MockTreeNames.PropertyNode],
-		callsOfWorld: [PublicMockCall]? = nil,
+		callsOfWorld: (() -> [PublicMockCall])? = nil,
 		builders shapedBuilders: DependencyTreeGenerator.ShapedBuilders?,
 		hasOverrides: Bool,
 		typesDeclaredEscaping: Set<TypeDescription>,
@@ -689,7 +689,7 @@ extension ScopeGenerator {
 		// as most are, walks no fill here.
 		var wrapperBuiltByCallsWhenNil = [Property: Property?]()
 		// Each node's calls, its own then those of the trees of the fills it passes, or each call of a world named with no tree.
-		let callsByNode: [[PublicMockCall]] = onlyIfAvailableOverrides.isEmpty ? [] : callsOfWorld.map { $0.map { [$0] } } ?? treePropertyNodes.map { node in
+		let callsByNode: [[PublicMockCall]] = onlyIfAvailableOverrides.isEmpty ? [] : callsOfWorld.map { $0().map { [$0] } } ?? treePropertyNodes.map { node in
 			var publicMockCalls = [PublicMockCall]()
 			if let publicMockCall = node.generator.publicMockCall {
 				publicMockCalls.append(publicMockCall)

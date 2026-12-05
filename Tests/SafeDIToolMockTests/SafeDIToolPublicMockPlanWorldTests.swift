@@ -378,6 +378,8 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 		], integration: integration)
 
 		#expect(reads.fallbacks == [])
+		// Each plan of `Service`'s mock named from its world reads that world's calls once.
+		#expect(reads.worldCallReads == [])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(Clients)
 		import Clients
@@ -1410,6 +1412,9 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 		/// The run of each module whose generator over another module's declarations named a plan's mock root from its world
 		/// (`GenerationWork.Step.namingMockRoots`), sorted.
 		let plansNamedFromWorld: [String]
+		/// The declarations of each world whose calls a public mock's plan named from it read
+		/// (`GenerationWork.Step.readingPublicMockCallsOfWorld`), sorted.
+		let worldCallReads: [Int]
 
 		/// `App`'s file that holds `Root`'s mock under `integration`.
 		func appMockFile(_ integration: MultiModuleIntegration) -> String? {
@@ -1427,6 +1432,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 	private mutating func planReads(of modules: [ModuleFixture], integration: MultiModuleIntegration) async throws -> PlanReads {
 		let (fallbackStream, fallbackContinuation) = AsyncStream.makeStream(of: String.self)
 		let (namingStream, namingContinuation) = AsyncStream.makeStream(of: String.self)
+		let (callsReadStream, callsReadContinuation) = AsyncStream.makeStream(of: Int.self)
 		var output: MultiModuleTestOutput?
 		try await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in
 			if case .publicMockPlanTree = fallback {
@@ -1438,6 +1444,9 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 					for _ in 0..<work.elementCount {
 						namingContinuation.yield(run.moduleName ?? "")
 					}
+				}
+				if work.step == .readingPublicMockCallsOfWorld {
+					callsReadContinuation.yield(work.elementCount)
 				}
 			}) {
 				output = try await executeSafeDIToolMultiModuleTest(
@@ -1451,6 +1460,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 		}
 		fallbackContinuation.finish()
 		namingContinuation.finish()
+		callsReadContinuation.finish()
 		var fallbacks = [String]()
 		for await fallback in fallbackStream {
 			fallbacks.append(fallback)
@@ -1459,6 +1469,10 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 		for await run in namingStream {
 			plansNamedFromWorld.append(run)
 		}
-		return PlanReads(appFiles: output?.modules["App"]?.generatedFiles ?? [:], fallbacks: fallbacks, plansNamedFromWorld: plansNamedFromWorld.sorted())
+		var worldCallReads = [Int]()
+		for await declarations in callsReadStream {
+			worldCallReads.append(declarations)
+		}
+		return PlanReads(appFiles: output?.modules["App"]?.generatedFiles ?? [:], fallbacks: fallbacks, plansNamedFromWorld: plansNamedFromWorld.sorted(), worldCallReads: worldCallReads.sorted())
 	}
 }
