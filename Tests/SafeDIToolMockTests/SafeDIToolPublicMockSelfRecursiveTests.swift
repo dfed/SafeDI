@@ -1180,6 +1180,341 @@ struct SafeDIToolPublicMockSelfRecursiveTests: ~Copyable {
 		)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_bindsThePartsPlaceAtEachBuildOfTheMockedType_whenPublicMockBuildsItselfAgainBesideAConfiguredPartHoldingAPlace() async throws {
+		try await expectOutput(
+			of: Self.modules(feature: Self.featureOpeningAStepThatOpensItBesideAConfiguredPart),
+			probes: [DifferentialValueProbe("FeatureScreen.mock().feature.step.featureBuilder.instantiate().part.service")],
+			expectedFeature: """
+			#if canImport(Core)
+			import Core
+			#endif
+			#if canImport(SafeDI)
+			import SafeDI
+			#endif
+
+			#if DEBUG
+			extension Feature {
+			    nonisolated public enum SafeDIMockScope_Api {
+			        nonisolated public struct part_Values {}
+
+			        nonisolated public struct step_Values {
+			            public let part: Part
+			        }
+
+			        nonisolated public enum Part_Scope {
+			            nonisolated public struct service_Values {}
+
+			            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+			                public let service: (service_Values) -> __safeDI_Built
+
+			                public init(service: @escaping (service_Values) -> __safeDI_Built) {
+			                    self.service = service
+			                }
+
+			                public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+			                    self.init(service: { _ in __safeDI_builder() })
+			                }
+			            }
+			        }
+
+			        nonisolated public enum Step_Scope {
+			            nonisolated public struct featureBuilder_Values {}
+
+			            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+			                public let featureBuilder: (featureBuilder_Values) -> SafeDIMockScope_Api.__safeDI_Builder<__safeDI_Built>
+
+			                public init(featureBuilder: @escaping (featureBuilder_Values) -> SafeDIMockScope_Api.__safeDI_Builder<__safeDI_Built>) {
+			                    self.featureBuilder = featureBuilder
+			                }
+
+			                public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+			                    self.init(featureBuilder: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+			                }
+			            }
+			        }
+
+			        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+			            public let part: (part_Values) -> SafeDIMockScope_Api.Part_Scope.__safeDI_Builder<__safeDI_Built>
+			            public let step: (step_Values) -> SafeDIMockScope_Api.Step_Scope.__safeDI_Builder<__safeDI_Built>
+
+			            public init(part: @escaping (part_Values) -> SafeDIMockScope_Api.Part_Scope.__safeDI_Builder<__safeDI_Built>, step: @escaping (step_Values) -> SafeDIMockScope_Api.Step_Scope.__safeDI_Builder<__safeDI_Built>) {
+			                self.part = part
+			                self.step = step
+			            }
+
+			            public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+			                self.init(part: { _ in .init(__safeDI_noScope: __safeDI_builder) }, step: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+			            }
+			        }
+			    }
+
+			    /// Overrides for the mock dependency tree.
+			    nonisolated public struct SafeDIOverrides {
+			        public init(
+			            part: __safeDI_Feature_Part_MockConfiguration = .init(),
+			            step: __safeDI_Feature_Step_MockConfiguration = .init()
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                part: part,
+			                step: step
+			            )
+			        }
+
+			        public var part: __safeDI_Feature_Part_MockConfiguration { __safeDI_storage.part }
+			        public var step: __safeDI_Feature_Step_MockConfiguration { __safeDI_storage.step }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                part: __safeDI_Feature_Part_MockConfiguration,
+			                step: __safeDI_Feature_Step_MockConfiguration
+			            ) {
+			                self.part = part
+			                self.step = step
+			            }
+
+			            let part: __safeDI_Feature_Part_MockConfiguration
+			            let step: __safeDI_Feature_Step_MockConfiguration
+			        }
+			    }
+
+			    // SafeDI counts `Api` as `public`: no module it reads declares it narrower. If `Api` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
+			    public static func mock(
+			        apiBuilder: @escaping () -> any Api,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Feature {
+			        Feature.__safeDI_mock(apiBuilder: .init(__safeDI_noScope: apiBuilder), safeDIOverrides: safeDIOverrides)
+			    }
+
+			    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+			    public static func __safeDI_mock(
+			        apiBuilder __safeDI_apiBuilder: Feature.SafeDIMockScope_Api.__safeDI_Builder<any Api>,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Feature {
+			        let __safeDI_apiBuilder_part = __safeDI_apiBuilder.part(SafeDIMockScope_Api.part_Values())
+			        func __safeDI_part() -> Part {
+			            let service: any Api = __safeDI_apiBuilder_part.service(SafeDIMockScope_Api.Part_Scope.service_Values())
+			            return Part.__safeDI_init(service: service, label: safeDIOverrides.part.label, safeDIBuilder: safeDIOverrides.part.safeDIBuilder)
+			        }
+			        let part: Part = __safeDI_part()
+			        let __safeDI_apiBuilder_step = __safeDI_apiBuilder.step(SafeDIMockScope_Api.step_Values(part: part))
+			        func __safeDI_step() -> Step {
+			            let __safeDI_apiBuilder_featureBuilder = __safeDI_apiBuilder_step.featureBuilder(SafeDIMockScope_Api.Step_Scope.featureBuilder_Values())
+			            func __safeDI_featureBuilder() -> Feature {
+			                let __safeDI_apiBuilder_part = __safeDI_apiBuilder_featureBuilder.part(SafeDIMockScope_Api.part_Values())
+			                func __safeDI_part() -> Part {
+			                    let service: any Api = __safeDI_apiBuilder_part.service(SafeDIMockScope_Api.Part_Scope.service_Values())
+			                    return Part.__safeDI_init(service: service, label: nil, safeDIBuilder: nil)
+			                }
+			                let part: Part = __safeDI_part()
+			                let step: Step = __safeDI_step()
+			                return Feature.__safeDI_init(part: part, step: step, safeDIBuilder: nil)
+			            }
+			            let featureBuilder = Instantiator<Feature>(__safeDI_featureBuilder)
+			            return Step.__safeDI_init(featureBuilder: featureBuilder, safeDIBuilder: safeDIOverrides.step.safeDIBuilder)
+			        }
+			        let step: Step = __safeDI_step()
+			        return Feature(part: part, step: step)
+			    }
+			}
+
+			extension Feature {
+			    public enum __safeDI_Feature_mock_479832C2E0C9AA93 {}
+			}
+			#endif
+
+			#if DEBUG
+			/// Configuration for how `Part` is constructed within the public mock trees of module `Feature`.
+			nonisolated public struct __safeDI_Feature_Part_MockConfiguration {
+			    public init(
+			        label: String? = nil,
+			        _ safeDIBuilder: ((any Api, String) -> Part)? = nil
+			    ) {
+			        __safeDI_storage = __safeDI_Storage(
+			            label: label,
+			            safeDIBuilder: safeDIBuilder
+			        )
+			    }
+
+			    /// `nil` keeps the default of `Part`’s `label`.
+			    public var label: String? { __safeDI_storage.label }
+			    /// Overrides how `Part` is constructed. Parameters match the type’s initializer or custom mock method.
+			    public var safeDIBuilder: ((any Api, String) -> Part)? { __safeDI_storage.safeDIBuilder }
+
+			    private let __safeDI_storage: __safeDI_Storage
+
+			    private final class __safeDI_Storage {
+			        init(
+			            label: String?,
+			            safeDIBuilder: ((any Api, String) -> Part)?
+			        ) {
+			            self.label = label
+			            self.safeDIBuilder = safeDIBuilder
+			        }
+
+			        let label: String?
+			        let safeDIBuilder: ((any Api, String) -> Part)?
+			    }
+			}
+
+			extension Part {
+			    static func __safeDI_init(service: any Api, label: String?, safeDIBuilder: ((any Api, String) -> Part)?) -> Part {
+			        let label = label ?? ("part")
+			        return if let safeDIBuilder { safeDIBuilder(service, label) } else { Part(service: service, label: label) }
+			    }
+			}
+
+			/// Configuration for how `Feature` is constructed within the public mock trees of module `Feature`.
+			nonisolated public struct __safeDI_Feature_Feature_MockConfiguration {
+			    public init(
+			        part: __safeDI_Feature_Part_MockConfiguration = .init(),
+			        step: __safeDI_Feature_Step_MockConfiguration = .init(),
+			        _ safeDIBuilder: ((Part, Step) -> Feature)? = nil
+			    ) {
+			        __safeDI_storage = __safeDI_Storage(
+			            part: part,
+			            step: step,
+			            safeDIBuilder: safeDIBuilder
+			        )
+			    }
+
+			    public var part: __safeDI_Feature_Part_MockConfiguration { __safeDI_storage.part }
+			    public var step: __safeDI_Feature_Step_MockConfiguration { __safeDI_storage.step }
+			    /// Overrides how `Feature` is constructed. Parameters match the type’s initializer or custom mock method.
+			    public var safeDIBuilder: ((Part, Step) -> Feature)? { __safeDI_storage.safeDIBuilder }
+
+			    private let __safeDI_storage: __safeDI_Storage
+
+			    private final class __safeDI_Storage {
+			        init(
+			            part: __safeDI_Feature_Part_MockConfiguration,
+			            step: __safeDI_Feature_Step_MockConfiguration,
+			            safeDIBuilder: ((Part, Step) -> Feature)?
+			        ) {
+			            self.part = part
+			            self.step = step
+			            self.safeDIBuilder = safeDIBuilder
+			        }
+
+			        let part: __safeDI_Feature_Part_MockConfiguration
+			        let step: __safeDI_Feature_Step_MockConfiguration
+			        let safeDIBuilder: ((Part, Step) -> Feature)?
+			    }
+			}
+
+			extension Feature {
+			    static func __safeDI_init(part: Part, step: Step, safeDIBuilder: ((Part, Step) -> Feature)?) -> Feature {
+			        if let safeDIBuilder { safeDIBuilder(part, step) } else { Feature(part: part, step: step) }
+			    }
+			}
+
+			/// Configuration for how `Step` is constructed within the public mock trees of module `Feature`.
+			nonisolated public struct __safeDI_Feature_Step_MockConfiguration {
+			    public init(
+			        _ safeDIBuilder: ((Instantiator<Feature>) -> Step)? = nil
+			    ) {
+			        __safeDI_storage = __safeDI_Storage(
+			            safeDIBuilder: safeDIBuilder
+			        )
+			    }
+
+			    /// Overrides how `Step` is constructed. Parameters match the type’s initializer or custom mock method.
+			    public var safeDIBuilder: ((Instantiator<Feature>) -> Step)? { __safeDI_storage.safeDIBuilder }
+
+			    private let __safeDI_storage: __safeDI_Storage
+
+			    private final class __safeDI_Storage {
+			        init(
+			            safeDIBuilder: ((Instantiator<Feature>) -> Step)?
+			        ) {
+			            self.safeDIBuilder = safeDIBuilder
+			        }
+
+			        let safeDIBuilder: ((Instantiator<Feature>) -> Step)?
+			    }
+			}
+
+			extension Step {
+			    static func __safeDI_init(featureBuilder: Instantiator<Feature>, safeDIBuilder: ((Instantiator<Feature>) -> Step)?) -> Step {
+			        if let safeDIBuilder { safeDIBuilder(featureBuilder) } else { Step(featureBuilder: featureBuilder) }
+			    }
+			}
+			#endif
+
+			""",
+			expectedApp: """
+			#if canImport(Core)
+			import Core
+			#endif
+			#if canImport(Feature)
+			import Feature
+			#endif
+			#if canImport(SafeDI)
+			import SafeDI
+			#endif
+
+			#if DEBUG
+			extension FeatureScreen {
+			    /// Overrides for the mock dependency tree.
+			    struct SafeDIOverrides {
+			        init(
+			            feature: Feature.SafeDIOverrides = .init()
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                feature: feature
+			            )
+			        }
+
+			        var feature: Feature.SafeDIOverrides { __safeDI_storage.feature }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                feature: Feature.SafeDIOverrides
+			            ) {
+			                self.feature = feature
+			            }
+
+			            let feature: Feature.SafeDIOverrides
+			        }
+			    }
+
+			    static func mock(
+			        apiBuilder: (() -> any Api)? = nil,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> FeatureScreen {
+			        func __safeDI_feature() -> Feature {
+			            func __safeDI_apiBuilder_Feature() -> Feature.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+			                .init(part: { _ in __safeDI_apiBuilder_Feature_Part_Scope() }, step: { _ in __safeDI_apiBuilder_Feature_Step_Scope() })
+			            }
+			            func __safeDI_apiBuilder_Feature_Part_Scope() -> Feature.SafeDIMockScope_Api.Part_Scope.__safeDI_Builder<any Api> {
+			                .init(service: { _ in
+			                    let service: any Api = LiveApi()
+			                    return service
+			                })
+			            }
+			            func __safeDI_apiBuilder_Feature_Step_Scope() -> Feature.SafeDIMockScope_Api.Step_Scope.__safeDI_Builder<any Api> {
+			                .init(featureBuilder: { _ in __safeDI_apiBuilder_Feature() })
+			            }
+			            _ = Feature.__safeDI_Feature_mock_479832C2E0C9AA93.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Feature.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Feature(), safeDIOverrides: safeDIOverrides.feature)
+			        }
+			        let feature: Feature = __safeDI_feature()
+			        return FeatureScreen(feature: feature)
+			    }
+			}
+			#endif
+			""",
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -2506,6 +2841,45 @@ struct SafeDIToolPublicMockSelfRecursiveTests: ~Copyable {
 	    }
 
 	    @Instantiated let service: any Api
+	    @Instantiated let step: Step
+	}
+	"""
+
+	/// `featureOpeningAStepThatOpensIt`, its place, `service`, beneath a `Part` with a default-valued parameter, which its
+	/// configuration holds: the mock's records would hand the places the cycle enters to one function of `Part` shared by
+	/// both builds of `Feature`, where each build binds the place's builder of its own.
+	private static let featureOpeningAStepThatOpensItBesideAConfiguredPart = """
+	import Core
+	import SafeDI
+
+	@Instantiable
+	public final class Part: Instantiable {
+	    init(service: any Api, label: String = "part") {
+	        self.service = service
+	        self.label = label
+	    }
+
+	    @Instantiated let service: any Api
+	    let label: String
+	}
+
+	@Instantiable
+	public final class Step: Instantiable {
+	    init(featureBuilder: Instantiator<Feature>) {
+	        self.featureBuilder = featureBuilder
+	    }
+
+	    @Instantiated let featureBuilder: Instantiator<Feature>
+	}
+
+	@Instantiable(generateMock: .public)
+	public final class Feature: Instantiable {
+	    init(part: Part, step: Step) {
+	        self.part = part
+	        self.step = step
+	    }
+
+	    @Instantiated let part: Part
 	    @Instantiated let step: Step
 	}
 	"""

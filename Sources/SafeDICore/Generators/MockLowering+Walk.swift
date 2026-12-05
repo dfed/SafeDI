@@ -208,16 +208,18 @@ extension ScopeGenerator {
 			// to, as a seam's parameters are for its root's body, each by its label: one named apart, or an uncovered
 			// parameter handed to the type that instantiates it, is no declaration the records read.
 			let overridesBoundBeforeNodes = signature.onlyIfAvailableOverrides.filter { signature.unavailableDependencyOverrideNames[$0.receivedProperty] == nil }
-			// The mocked type's own places of a seam's own mock, each bound from its builder before the nodes.
-			let rootPlaces = mockedTypeUncoveredProperties.filter { property in signature.passedUpBuilders.contains { $0.places.contains { $0.property == property } } }
-			let bindingsBeforeNodes = builderBindingCount + rootPlaces.count + overridesBoundBeforeNodes.count
+			// The mocked type's own places of a seam's own mock, each bound from its builder before the nodes, and its own
+			// dependencies `mock()` takes as `@Sendable` autoclosures, each bound from the local `mock()` first reads it into.
+			let uncoveredAutoclosureBindings = signature.uncoveredAutoclosureBindings
+			let rootPlaces = mockedTypeUncoveredProperties.filter { property in signature.passedUpBuilders.contains { $0.places.contains { $0.property == property } } || uncoveredAutoclosureBindings[property] != nil }
+			let bindingsBeforeNodes = builderBindingCount + signature.autoclosureLocals.count + rootPlaces.count + overridesBoundBeforeNodes.count
 			// Whether `mock()` binds nothing before its nodes but what node records bind there too, by the one rule a root left
 			// unbuilt reads from its world's signature (`MockLowering.bindsOnlyNodesBesideNames(of:signature:callsBindNothing:)`):
 			// a place of another module's public mock the tree builds inline reads a builder `mock()` takes, which no record
 			// reads, and a builder of a call's fills is bound apart.
 			let callsBindNothing = walk.filledCallBuilders.builderBindingLines.isEmpty && walk.filledCallBuilders.holeBuildersByInlinePlace.isEmpty
 			let bindsOnlyNodesBesideNames = MockLowering.bindsOnlyNodesBesideNames(of: instantiable, signature: signature, callsBindNothing: callsBindNothing)
-			var outerDeclarations = signature.parameters.map { Property(label: $0.name, typeDescription: $0.property.typeDescription) }
+			var outerDeclarations = signature.parameters.map(\.declaration)
 			for builder in signature.passedUpBuilders {
 				for property in builder.properties.prefix(1) {
 					let builderType = property.typeDescription.strippingEscaping
@@ -267,7 +269,8 @@ extension ScopeGenerator {
 					}
 				}
 			}
-			outerDeclarations += rootPlaces.compactMap { placeBuilderBindings[$0]?.property }
+			outerDeclarations += signature.autoclosureLocals.map(\.declaration)
+			outerDeclarations += rootPlaces.compactMap { (placeBuilderBindings[$0] ?? uncoveredAutoclosureBindings[$0])?.property }
 			outerDeclarations += overridesBoundBeforeNodes.map { Property(label: $0.name, typeDescription: $0.typeDescription) }
 			// The override of a property instantiated only if available that nothing fulfills is an ordinary read from above
 			// in the records, so `mock()` binds it before its nodes too, where the walk has the type that declares the
@@ -293,6 +296,7 @@ extension ScopeGenerator {
 				),
 				edgesConfigurationsLeaveOut: context.cycleEdges,
 				placeBuilderBindings: placeBuilderBindings,
+				uncoveredAutoclosureBindings: uncoveredAutoclosureBindings,
 				wrapperBindingNames: signature.lazilyInstantiatedBindingNamesByLabelAndType,
 				loopMembersBoundNowhere: Set(mockLoweringLoopMembersReadOnlyInsideTheirLoop.compactMap { propertiesToGenerate[$0].property }),
 				// A public mock takes no seam mock builder: its calls read the optional builder its plan names for each family
@@ -323,7 +327,7 @@ extension ScopeGenerator {
 			// A public mock's root is laid out from its records wherever they make every form its world holds
 			// (`NodeRecords.publicMockRootRefusal(in:)`), and keeps the walk's body, with its holes' builders and its calls'
 			// fills, where they refuse it.
-			if let layout = Self.nodeRecordsMockStatements(
+			if let layout = try Self.nodeRecordsMockStatements(
 				of: instantiable,
 				worldRoot: worldRoot.scope,
 				worldBuiltWhole: worldRoot.worldBuiltWhole,

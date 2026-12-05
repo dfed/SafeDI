@@ -24,7 +24,7 @@
 /// an order of identities. Labels, reads, types and properties are numbered in the module's tables (`TypeFactsModuleTables`), where
 /// a world's ID of each is already the module's; module names and locations are found here by value. Declarations are
 /// numbered at two sites alone: the freeze of a map's records (`FrozenModuleDeclarations`), and the tables' serial builder
-/// for the rest (`DeclarationBuilder`); a world holds each node's (`TypeFactsGraph.moduleDeclarationID(ofNode:)`). No ID
+/// for the rest (`DeclarationBuilder`); a world holds each node's (`TypeFactsGraph.moduleDeclarationIDs`). No ID
 /// reaches output: what is ordered by one is ordered by value too.
 ///
 /// It holds each module name and location once, for as long as the module's type facts live (`TypeFactsModuleSet`).
@@ -125,11 +125,6 @@ struct TypeFactsModuleDeclarationColumn<Element: Sendable>: Sendable {
 			}
 			values[column][index] = newValue
 		}
-	}
-
-	/// The elements the column holds, set or not.
-	var count: Int {
-		values[0].count + values[1].count
 	}
 
 	private static func position(of declaration: Int32) -> (column: Int, index: Int) {

@@ -1188,9 +1188,11 @@ struct SafeDIToolMockRootPromotionRecordsTests: ~Copyable {
 		// Three reads for each screen and each link but the last (its dependency, its child, and its child's list of one
 		// property), and one for the last link's dependency: 3 × (length + 1) + 1. Then the tree holdings: one for each of
 		// the length + 3 records (two screens, the links, the service) and one for each of the length + 1 edges between
-		// them: 2 × (length + 2). Then whether a call that needs the tree is in a record's tree or its fills: one for each of
-		// the length + 3 records, and none for an edge, since no record holds such a call. Together 6 × (length + 1) + 5.
-		#expect(foldingWorkByLength == [16: [6 * 17 + 5], 64: [6 * 65 + 5], 256: [6 * 257 + 5]])
+		// them: 2 × (length + 2). Then whether a call that needs the tree is in a record's tree or its fills, whether a call
+		// that passes a value only if available is, and whether a call under another mock condition is: one for each of the
+		// length + 3 records for each, and none for an edge, since no record holds such a call: 3 × (length + 3). Together
+		// 8 × length + 17.
+		#expect(foldingWorkByLength == [16: [8 * 16 + 17], 64: [8 * 64 + 17], 256: [8 * 256 + 17]])
 	}
 
 	// MARK: Private

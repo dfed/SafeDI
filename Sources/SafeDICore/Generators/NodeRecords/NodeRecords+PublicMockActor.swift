@@ -148,8 +148,8 @@ extension NodeRecords {
 	/// Throws `mockDefaultValuedParameter` where a node that starts an extraction of its own
 	/// (`startsSendableAutoclosureExtraction(_:in:)`) cannot read its locals as the walk writes them: where its function or
 	/// its parent's takes the places entered in place of its overrides (`takesMockEnteredPlaces(_:in:)`), which no local is
-	/// read from, or where a node's label or function takes a local's name, or two locals share one, which the walk names
-	/// apart. Once per world: one pass over its declarations, and the locals of each starting node, each node beneath a
+	/// read from, or where two locals share a name. Each local is named apart from every node's label and function
+	/// (`publicMockActorLocals(of:startedBy:in:)`). Once per world: one pass over its declarations, and the locals of each starting node, each node beneath a
 	/// start visited once. Returns, by declaration, the node that starts the extraction whose locals it reads: itself where
 	/// it starts one, else the nearest such node above it along its one parent; `nil` where no node starts one.
 	static func checkSendableAutoclosureExtractions(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?) throws(NodeRecordRefusal) -> [DeclarationID?]? {
@@ -160,14 +160,7 @@ extension NodeRecords {
 		for start in starts {
 			startByDeclaration[Int(start)] = start
 		}
-		// Every node but the root is built as a property.
 		var namesTaken = Set<String>()
-		for declaration in 1..<Int32(world.declarationCount) {
-			if let label = world.property(of: declaration)?.label {
-				namesTaken.insert(label)
-				namesTaken.insert(ScopeGenerator.functionName(toBuildPropertyNamed: label))
-			}
-		}
 		for start in starts {
 			// Each node beneath the starting node reads its locals too, so each has the one path the walk names them by, and none
 			// is built in a `@Sendable` function, whose own locals the walk reads otherwise, nor held in a wrapper, whose
@@ -225,8 +218,10 @@ extension NodeRecords {
 		for label in configuration.reversed() {
 			configurationValue = .member(label, of: configurationValue)
 		}
+		// Each local is named apart from every node's label and function, so it shadows none of them.
+		let takenNames = (world as? TypeFactsGraph)?.takenNodeNames ?? takenNames(in: world)
 		func local(named suffix: String, type: TypeDescription, value: ValuePath) -> PublicMockActorLocal {
-			let name = "\(functionName)__\(suffix)".spelledAsJoinedIdentifier
+			let name = freshName("\(functionName)__\(suffix)".spelledAsJoinedIdentifier, apartFrom: takenNames)
 			return PublicMockActorLocal(local: PlaceRead(argumentLabel: name, label: name, property: Property(label: name, typeDescription: type), source: .binding(label: name)), value: value)
 		}
 		let builderName = ReservedName.configurationBuilderPropertyName
