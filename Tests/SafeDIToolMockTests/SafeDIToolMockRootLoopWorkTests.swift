@@ -155,15 +155,13 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 		let t = Self.ownLeafCount + 3
 		let s = chainLength
 		// The world of an added root holds the root, its own leaves, `Shared`, the chain, `EngineHost`, `LiveService` and
-		// `DefaultThing`: t + 2 + S declarations. The erased instantiator forwards its type's properties, so it keeps no
-		// tree; the records refuse each root, whose tree is then built.
+		// `DefaultThing`: t + 2 + S declarations. Its records lay it out, the uncovered `engine` its `@Sendable` builder
+		// function reads from the autoclosure `mock()` takes, so no tree is built. A row keeps refusing that `engine` (a
+		// deliberate gap, `NodeRecords.mockUncoveredDependencyDischarges(of:in:)`), so the world reaches a shared variant that
+		// is no row and is built whole once, to be laid out from.
+		let builtWhole = t + 2 + s
 		#expect(work == [
-			// Two worlds built whole: the one its lowering builds once its clean records refuse it
-			// (`UnbuiltMockRoot.worldBuiltWhole()`), and the one the tree's walk lays it out from. The module's fold clears the
-			// capture question, so generation asks no world of the tree's checks (before the fold was exact, two more, one for
-			// the root left unbuilt and one for the tree built after its records refuse it: 4(t + 2 + S)). The root is named
-			// from its top graph.
-			.buildingMockRootWorld: 2 * (t + 2 + s),
+			.buildingMockRootWorld: builtWhole,
 			// Every declaration of the top graph.
 			.readingMockTreeNamesReach: t,
 			// Every declaration of the top graph but the root.
@@ -188,9 +186,9 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 			// it, the cycle check walks not even the root, and the reach inserts none of the root's own labels (before the
 			// fold, over the larger world: 2(t + 2 + S) + (t − 2) + 3).
 			.promotingMockRoot: 2 * t - 1,
-			// The tree built after the records refuse the root reads its imports from its tree, whose every declaration its
-			// file spells: t + 2 + S, as its text grows.
-			.collectingTypesOfATree: t + 2 + s,
+			// A world built whole collects the types its file imports over every declaration; a clean world reads them from
+			// its rows.
+			.collectingTypesOfATree: builtWhole,
 			// No receive is required, so no column holds a set and no label is pinnable: nothing to fold or walk.
 			.foldingMockRootPinColumns: 0,
 			.findingMockRootPins: 0,
@@ -203,10 +201,10 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 			// No label of the module is received in two forms, so the reach of unpassable cycle labels keeps none.
 			.foldingMockRootCycleLabelReach: 0,
 		])
-		#expect(reports == (0...rootCount).map { MockRootTreeSkipReport(root: "Screen\($0)", outcome: MockRootTreeSkipReport.builtAfterRecordsRefused) })
+		#expect(reports == (0...rootCount).map { MockRootTreeSkipReport(root: "Screen\($0)", outcome: MockRootTreeSkipReport.leftUnbuilt) })
 		#expect(sharingDifferences == [])
-		// Each root, built after its records refuse it, imports what the fold over its world finds, which its tree's walk
-		// finds too.
+		// No root's imports are compared with a fold over its world built whole: a root whose records refuse it reads them
+		// from that fold.
 		#expect(importComparisons == [])
 	}
 

@@ -367,6 +367,78 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
+	mutating func mock_leavesRootUnbuilt_whenTypesInAndBesideSendableFunctionInstantiateValueMockTakesAsSendableAutoclosure() async throws {
+		try await expectReport(of: "Dashboard", outcome: MockRootTreeSkipReport.leftUnbuilt, in: [
+			"""
+			@Instantiable(generateMock: true)
+			public final class Dashboard: Instantiable {
+			    public init(garage: Garage, carBuilder: SendableInstantiator<Car>) {
+			        self.garage = garage
+			        self.carBuilder = carBuilder
+			    }
+
+			    @Instantiated let garage: Garage
+			    @Instantiated let carBuilder: SendableInstantiator<Car>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Garage: Instantiable {
+			    public init(engine: Engine) {
+			        self.engine = engine
+			    }
+
+			    @Instantiated let engine: Engine
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Car: Instantiable, Sendable {
+			    public init(engine: Engine) {
+			        self.engine = engine
+			    }
+
+			    @Instantiated let engine: Engine
+			}
+			""",
+			"""
+			public final class Engine: Sendable {}
+			""",
+		])
+	}
+
+	@Test
+	mutating func mock_leavesRootUnbuilt_whenMockedTypeInstantiatesValueMockTakesAsSendableAutoclosure() async throws {
+		try await expectReport(of: "Dashboard", outcome: MockRootTreeSkipReport.leftUnbuilt, in: [
+			"""
+			@Instantiable(generateMock: true)
+			public final class Dashboard: Instantiable {
+			    public init(engine: Engine, carBuilder: SendableInstantiator<Car>) {
+			        self.engine = engine
+			        self.carBuilder = carBuilder
+			    }
+
+			    @Instantiated let engine: Engine
+			    @Instantiated let carBuilder: SendableInstantiator<Car>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Car: Instantiable, Sendable {
+			    public init(engine: Engine) {
+			        self.engine = engine
+			    }
+
+			    @Instantiated let engine: Engine
+			}
+			""",
+			"""
+			public final class Engine: Sendable {}
+			""",
+		])
+	}
+
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_importsModuleOfFlatParameterDefault_whenRootIsLeftUnbuilt() async throws {
 		let modules = [

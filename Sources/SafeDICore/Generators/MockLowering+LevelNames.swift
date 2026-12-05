@@ -254,8 +254,9 @@ extension MockLowering {
 	}
 
 	/// Whether the mock root of `instantiable`, whose `mock()` takes `signature`, binds nothing before its nodes but what node
-	/// records bind there too, whatever names its level binds: beside the builders its calls pass up, which both bind, only
-	/// the places of a seam's own mock and the overrides of what its tree receives only if available. `callsBindNothing`
+	/// records bind there too, whatever names its level binds: beside the builders its calls pass up and the locals its
+	/// `@Sendable` autoclosure parameters are read into, which both bind, only the places of a seam's own mock and the
+	/// overrides of what its tree receives only if available. `callsBindNothing`
 	/// says the calls of other modules' public mocks in its tree make `mock()` bind no builder apart and no builder for a
 	/// place they build inline (`FilledCallBuilders`), which no record reads; a root in a module that calls no other
 	/// module's public mock binds none (`filledCallBuilders(of:context:seamMockBuilders:optionalBuilderNames:)`).
@@ -277,21 +278,18 @@ extension MockLowering {
 		/// The root is a public mock's that takes an override of a receive only if available, which its records bind before
 		/// its nodes and its walk does not.
 		let publicMockBindsOverrides: Bool
-		/// `mock()` takes a dependency it cannot build as a `@Sendable` autoclosure.
-		let takesSendableAutoclosure: Bool
 		/// The calls of other modules' public mocks bind nothing apart.
 		let callsBindNothing: Bool
 		/// `mock()` binds an adapter of a builder a call passes up.
 		let bindsAdapters: Bool
 
 		var bindsOnlyNodes: Bool {
-			!countsDiffer && !takesSendableAutoclosure && callsBindNothing && !bindsAdapters
+			!countsDiffer && callsBindNothing && !bindsAdapters
 		}
 
 		var sites: [NodeRecordRefusalSite] {
 			let terms: [(holds: Bool, site: NodeRecordRefusalSite)] = [
 				(countsDiffer && publicMockBindsOverrides, .publicMockBindsOverrideBeforeNodes),
-				(takesSendableAutoclosure, .uncoveredSendableAutoclosureParameter),
 				(!callsBindNothing, .callBindsBuilderBeforeNodes),
 				(bindsAdapters, .passedUpBuilderAdapter),
 				(countsDiffer && !publicMockBindsOverrides, .bindingsBeforeNodesDifferFromRecords),
@@ -318,9 +316,13 @@ extension MockLowering {
 		if instantiable.generateMock != .public {
 			bindingsBeforeNodes += overridesBoundBeforeNodes
 		}
-		// What node records bind there: the mocked type's own places of a seam's own mock, each bound from its builder, and
-		// those overrides.
-		let rootPlaceCount = mockedTypeUncoveredProperties.count { property in signature.passedUpBuilders.contains { $0.places.contains { $0.property == property } } }
+		// What node records bind there: each `@Sendable` autoclosure read into its local, the mocked type's own places of a
+		// seam's own mock, each bound from its builder, and its own dependencies taken as `@Sendable` autoclosures, each bound
+		// from its local, and those overrides.
+		let autoclosureLocalCount = signature.uncoveredRootParameters.count { $0.isSendableAutoclosure }
+		let rootPlaceCount = autoclosureLocalCount + mockedTypeUncoveredProperties.count { property in
+			signature.passedUpBuilders.contains { $0.places.contains { $0.property == property } } || sendableAutoclosureBindings[property] != nil
+		}
 		// A parameter or override named apart is a declaration under its name, which the nodes that receive it bind again
 		// under its label (`NodeRecords.mockNamesReadApart(in:)`), and the mocked type's own receive of it is bound
 		// again before the nodes, as the walk binds it.
@@ -333,7 +335,6 @@ extension MockLowering {
 		return BindingsBeforeNodes(
 			countsDiffer: bindingsBeforeNodes != rootPlaceCount + overridesBoundBeforeNodes,
 			publicMockBindsOverrides: instantiable.generateMock == .public && overridesBoundBeforeNodes > 0,
-			takesSendableAutoclosure: signature.uncoveredRootParameters.contains(where: \.isSendableAutoclosure),
 			callsBindNothing: callsBindNothing,
 			bindsAdapters: !signature.passedUpBuilders.allSatisfy(\.adapters.isEmpty),
 		)
