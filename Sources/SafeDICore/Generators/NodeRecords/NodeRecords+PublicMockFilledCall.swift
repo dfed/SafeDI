@@ -177,7 +177,7 @@ struct PublicMockFilledCallRecords: Sendable {
 		PublicMockFilledCallRecords(
 			levelFunctions: callPart.levelFunctions,
 			fills: zip(callPart.fills, callerPart.callerDeclarationsOfFills).map { fill, callerDeclarations in
-				FilledCallRecords.Fill(facts: fill.facts, signature: fill.signature, functionName: fill.functionName, scopeParameterName: fill.scopeParameterName, callerDeclarations: callerDeclarations)
+				FilledCallRecords.Fill(facts: fill.facts, signature: fill.signature, functionName: fill.functionName, scopeParameterName: fill.scopeParameterName, callerDeclarations: callerDeclarations, variant: nil)
 			},
 			inlinedFillKeys: callPart.inlinedFillKeys,
 			sharedBodyFillKeys: callPart.sharedBodyFillKeys,
