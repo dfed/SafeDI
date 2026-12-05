@@ -412,7 +412,7 @@ struct MockEnteredPlacesUse: Hashable, Sendable {
 	/// Whether some call enters a place left out, or from one entered so.
 	let leavesOut: Bool
 	/// Whether the calls read their own field before the nearest of their type (`MockEnteredSlots.readsFieldBeforeNearest`).
-	var readsFieldBeforeNearest = false
+	let readsFieldBeforeNearest: Bool
 	/// How many slots the calls enter: a call names its slot by its position among them.
 	let slotCount: Int
 }
