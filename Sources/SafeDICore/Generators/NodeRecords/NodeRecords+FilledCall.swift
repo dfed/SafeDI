@@ -250,9 +250,10 @@ struct FilledCallRecords: Sendable {
 		// A call that names a function an enclosing call declares keeps the tree where a level of either call takes a struct
 		// of the calling tree's levels, whose fields the tree reads where the call re-enters it, or where the call passes a
 		// place up: node records decide each call's structs and places alone. Where a function of either call is `@Sendable`,
-		// records lay the call out: a `@Sendable` function captures only what is declared before it, and the functions an
-		// inner call names are its enclosing calls', each already `@Sendable` where a `@Sendable` function captures it
-		// (`TypeFactsGraph.isBuiltInsideSendableFunction`, `FillEmissionDecisions.sendableKeys`).
+		// records make the call's records, each call's attributes its own (`TypeFactsGraph.isBuiltInsideSendableFunction`,
+		// `FillEmissionDecisions.sendableKeys`). Where a `@Sendable` root function of the call names an enclosing call's
+		// function the records declare in place, which the tree makes `@Sendable` and declares at the root's top for it, the
+		// root keeps its tree when it is laid out (`DependencyTreeGenerator.hoistingEveryRootFunction(of:)`).
 		// A call that passes a fill an enclosing call declares re-enters that call's levels, and may name any of its functions.
 		let reentersEnclosingCall = world.scope(of: call).holeArguments.contains { argument in
 			switch argument {
