@@ -1,0 +1,188 @@
+name: Release Tool Build
+
+# Builds SafeDITool for one commit exactly as a release ships it on Linux
+# (publish.yml's container and its build action), and keeps the binary where a
+# machine that measures can fetch it. A speed or memory figure counts only
+# between tools built as users get them: the published 2.4.6 binary counted
+# 12.5% fewer instructions on one graph than the same source built with
+# another Swift version and `-Osize`, so a comparison of two such builds says
+# little about what a release will do. The base of a comparison is a
+# published release's binary, downloaded; the head is this workflow's.
+#
+# It runs on every push to a release line (a branch a release is assembled
+# on, whose name ends in the release's three digits), and by hand for any
+# other commit of this repository:
+#
+#   gh workflow run release-tool-build.yml -f commit=<full sha>
+#
+# It publishes nothing. The binary is kept twice: as the run's artifact
+# `SafeDITool-linux-x86_64-<sha>`, and as an asset of one draft release,
+# "Release tool builds (never publish)", because a machine behind a network
+# allowlist can fetch a release's asset but not a run's artifact, whose host
+# changes from run to run. A draft release is visible only to those who can
+# write to the repository and creates no tag. Each binary comes with a record:
+# the commit, the compiler, the container, the build command and the binary's
+# checksum. Assets older than seven days are deleted on each run.
+#
+#   gh api repos/OWNER/REPO/releases --jq '.[] | select(.draft and .name == "Release tool builds (never publish)") | .assets[] | select(.name | startswith("SafeDITool-linux-x86_64-<sha>")) | [.id, .name] | @tsv'
+#   gh api -H 'Accept: application/octet-stream' repos/OWNER/REPO/releases/assets/<id> > <name>
+#
+# Linux x86_64 only: a Mac that measures builds with its own Xcode, as
+# publish.yml's macOS jobs do, without waiting for a macOS runner.
+
+on:
+  push:
+    branches:
+      - 'claude/project-thread-*-[0-9][0-9][0-9]'
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: 'Full sha of the commit to build (empty: the head of the branch the run is dispatched on)'
+        type: string
+        required: false
+        default: ''
+
+# One build per commit: a second run for a commit being built waits for it.
+concurrency:
+  group: ${{ github.workflow }}-${{ inputs.commit || github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build Release SafeDITool for a Commit on Linux
+    runs-on: ubuntu-latest
+    # publish.yml's container, whose comment says why not the default `swift:6.4` image.
+    container: swift:6.4-noble
+    permissions:
+      contents: read
+    outputs:
+      commit: ${{ steps.commit.outputs.sha }}
+    steps:
+      # The action and this workflow's own files, from the ref the run is of.
+      - name: Checkout Repo
+        uses: actions/checkout@v7
+      - name: Check the Commit Input
+        env:
+          COMMIT: ${{ inputs.commit }}
+        shell: bash
+        run: |
+          if [ -n "$COMMIT" ] && ! [[ $COMMIT =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::'commit' takes a full 40-character sha, so that a binary is of one commit whatever a branch does next."
+            exit 1
+          fi
+      - name: Checkout the Commit to Build
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.commit || github.sha }}
+          path: commit
+      - name: Read the Commit
+        id: commit
+        run: echo "sha=$(git -c safe.directory="$PWD/commit" -C commit rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      # About 10 minutes on a 4-core Linux machine from nothing; not yet measured on a runner.
+      - name: Build and Strip SafeDITool
+        id: build
+        uses: ./.github/actions/build-release-tool-on-linux
+        with:
+          directory: commit
+      - name: Smoke test
+        run: '"$SAFEDI_TOOL" --version'
+      - name: Write the Record and Compress the Binary
+        env:
+          COMMIT: ${{ steps.commit.outputs.sha }}
+          COMMAND: ${{ steps.build.outputs.command }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        shell: bash
+        run: |
+          set -eo pipefail
+          name="SafeDITool-linux-x86_64-$COMMIT"
+          mkdir "release-tool"
+          {
+            echo "commit: $COMMIT"
+            echo "swift: $(swift --version 2>&1 | head -n 1)"
+            echo "container: swift:6.4-noble"
+            echo "command: $COMMAND"
+            echo "stripped: strip -s"
+            echo "sha256: $(sha256sum "$SAFEDI_TOOL" | cut -d' ' -f1)"
+            echo "run: $RUN_URL"
+          } > "release-tool/$name.record.txt"
+          cat "release-tool/$name.record.txt"
+          gzip -c "$SAFEDI_TOOL" > "release-tool/$name.gz"
+      - name: Upload the Release SafeDITool
+        uses: actions/upload-artifact@v7
+        timeout-minutes: 5
+        with:
+          name: SafeDITool-linux-x86_64-${{ steps.commit.outputs.sha }}
+          # In the workspace: in a container job `runner.temp` names the runner's path, not the container's.
+          path: release-tool
+          if-no-files-found: error
+          retention-days: 7
+          # The binary is compressed already.
+          compression-level: 0
+
+  # A job of its own so that the job that builds a commit's code asks for `contents: read` only.
+  keep:
+    name: Keep the Release SafeDITool Where an Allowlisted Machine Fetches It
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_NAME: Release tool builds (never publish)
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v7
+      - name: Download the Release SafeDITool
+        uses: ./.github/actions/download-artifact
+        timeout-minutes: 5
+        with:
+          name: SafeDITool-linux-x86_64-${{ needs.build.outputs.commit }}
+          path: ${{ runner.temp }}/release-tool
+      - name: Find or Create the Draft Release
+        id: release
+        timeout-minutes: 3
+        run: |
+          set -eo pipefail
+          # The oldest draft of that name: two first runs at once can each create one, and both then use the older.
+          find_release() {
+            gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq '.[] | select(.draft and .name == env.RELEASE_NAME) | .id' | sort -n | head -n 1
+          }
+          release=$(find_release)
+          if [ -z "$release" ]; then
+            gh api -X POST "repos/$GITHUB_REPOSITORY/releases" -f tag_name=release-tool-builds -f name="$RELEASE_NAME" -F draft=true \
+              -f body='Binaries release-tool-build.yml built to measure commits. Never publish this draft: it is no release.' > /dev/null
+            release=$(find_release)
+          fi
+          if [ -z "$release" ]; then
+            echo "::error::No draft release named '$RELEASE_NAME' was found or created."
+            exit 1
+          fi
+          echo "id=$release" >> "$GITHUB_OUTPUT"
+      - name: Attach the Binary and Its Record
+        timeout-minutes: 5
+        env:
+          RELEASE: ${{ steps.release.outputs.id }}
+        run: |
+          set -eo pipefail
+          for file in "$RUNNER_TEMP"/release-tool/*; do
+            name=$(basename "$file")
+            # A second run for one commit replaces the first one's asset.
+            existing=$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE/assets" --paginate --jq ".[] | select(.name == \"$name\") | .id")
+            for asset in $existing; do
+              gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$asset"
+            done
+            gh api -X POST "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$RELEASE/assets?name=$name" \
+              -H 'Content-Type: application/octet-stream' --input "$file" --jq '.name + " attached"'
+          done
+      - name: Delete Assets Older Than Seven Days
+        timeout-minutes: 3
+        env:
+          RELEASE: ${{ steps.release.outputs.id }}
+        run: |
+          set -eo pipefail
+          export CUTOFF=$(date -u -d '7 days ago' +%Y-%m-%dT%H:%M:%SZ)
+          old=$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE/assets" --paginate --jq '.[] | select(.created_at < env.CUTOFF) | .id')
+          for asset in $old; do
+            gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$asset"
+          done
+          echo "Deleted $(echo "$old" | grep -c . || true) asset(s) created before $CUTOFF."
