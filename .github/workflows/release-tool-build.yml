@@ -19,8 +19,8 @@ name: Release Tool Build
 #
 # It publishes nothing. The binary is the run's artifact
 # `SafeDITool-linux-x86_64-<sha>`, kept seven days, with a record beside it:
-# the commit, the compiler, the container, the build command and the binary's
-# checksum.
+# the commit, the compiler, the container, the build command, whether the
+# build started from a saved one, and the binary's checksum.
 #
 #   gh run download <run> -n SafeDITool-linux-x86_64-<sha>
 #
@@ -79,7 +79,29 @@ jobs:
       - name: Read the Commit
         id: commit
         run: echo "sha=$(git -c safe.directory="$PWD/commit" -C commit rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-      # About 10 minutes on a 4-core Linux machine from nothing; not yet measured on a runner.
+      # A build of another commit is a correct start once every tracked file's time comes from its content
+      # (the script's header): SwiftPM then compiles again only the modules whose files differ, and the
+      # dependencies, most of a build from nothing, not at all. publish.yml restores nothing: a release is
+      # built from nothing, and the record says which of the two a binary is.
+      - name: Stamp Source Times
+        shell: bash
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE/commit"
+          cd commit && "$GITHUB_WORKSPACE/.github/scripts/stamp-source-times.sh"
+      - name: Read the Compiler's Version
+        id: swift
+        shell: bash
+        run: echo "hash=$(swift --version 2>&1 | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      # One saved build per compiler and set of dependencies, on the branch the run is of; a branch also
+      # reads main's. A run that restored one saves none, so the cache does not grow with commits.
+      - name: Restore and Save the Build Directory
+        id: cache
+        uses: actions/cache@v6
+        timeout-minutes: 10
+        with:
+          path: commit/.build
+          key: release-tool-build-v1-${{ runner.os }}-${{ steps.swift.outputs.hash }}-${{ hashFiles('commit/Package.resolved') }}
+      # 16.7 minutes from nothing (run 47453797839).
       - name: Build and Strip SafeDITool
         id: build
         uses: ./.github/actions/build-release-tool-on-linux
@@ -92,6 +114,7 @@ jobs:
           COMMIT: ${{ steps.commit.outputs.sha }}
           COMMAND: ${{ steps.build.outputs.command }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RESTORED: ${{ steps.cache.outputs.cache-hit == 'true' && 'a saved build of another commit, with the same compiler and dependencies' || 'nothing' }}
         shell: bash
         run: |
           set -eo pipefail
@@ -103,6 +126,7 @@ jobs:
             echo "container: swift:6.4-noble"
             echo "command: $COMMAND"
             echo "stripped: strip -s"
+            echo "built from: $RESTORED"
             echo "sha256: $(sha256sum "$SAFEDI_TOOL" | cut -d' ' -f1)"
             echo "run: $RUN_URL"
           } > "release-tool/$name.record.txt"
