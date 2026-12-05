@@ -5153,9 +5153,84 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 		)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutFilledCallFromNodeRecords_whenPublicMockPromotesALazilyInstantiatedOtherType() async throws {
+		// `Screen`’s mock binds the `LazilyInstantiated<Other>` it hands `D`’s mock under a name apart, and the call fills
+		// `D`’s builder: the call’s record reads the wrapper by that name, as the walk passes it.
+		try await expectLaidOutFromNodeRecords(of: Self.callingModules(feat: Self.promotingLazilyInstantiatedOther, caller: .internal), roots: ["Screen"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutFilledCallFromNodeRecords_whenPublicMockPromotesASendableLazilyInstantiatedOtherType() async throws {
+		// As the plain wrapper, a `SendableLazilyInstantiated<Other>`.
+		try await expectLaidOutFromNodeRecords(of: Self.callingModules(feat: Self.promotingSendableLazilyInstantiatedOther, caller: .internal), roots: ["Screen"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutFilledCallFromNodeRecords_whenPublicMockReceivesADependencyItsTreeReceivesLazily() async throws {
+		// `D` receives `Other` by value and its tree lazily: the call is handed the wrapper `Screen`’s mock binds apart.
+		try await expectLaidOutFromNodeRecords(of: Self.callingModules(feat: Self.receivingOtherItsTreeReceivesLazily, caller: .internal), roots: ["Screen"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutFilledCallFromNodeRecords_whenTwoRootsShareCallPassedWrapperNamedApart() async throws {
+		// `Screen`’s and `Panel`’s mocks each bind the `LazilyInstantiated<Other>` they hand `D`’s mock under a name apart, and
+		// make one call of it under one label: the module’s roots share the call’s record, whose key holds the names its wrapper
+		// arguments read.
+		let modules = [
+			ModuleFixture(name: "Feat", packageName: "feat", swiftFileContent: [Self.promotingLazilyInstantiatedOther]),
+			ModuleFixture(name: "App", packageName: "app", swiftFileContent: [Self.screen, Self.liveApi, """
+			import Feat
+			import SafeDI
+
+			@Instantiable(generateMock: true)
+			public struct Panel: Instantiable {
+			    public init(screenD: D) {
+			        self.screenD = screenD
+			    }
+
+			    @Instantiated let screenD: D
+			}
+			"""], dependencies: ["Feat"]),
+		]
+		try await expectLaidOutFromNodeRecords(of: modules, roots: ["Panel", "Screen"])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// Expects node records, making the records of filled calls, to lay out the mock of each of `roots` in `modules`, writing
+	/// for every module the text the walk writes.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func expectLaidOutFromNodeRecords(
+		of modules: [ModuleFixture],
+		roots: [String],
+		sourceLocation: SourceLocation = #_sourceLocation,
+	) async throws {
+		let walkOutput = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete, sourceLocation: sourceLocation)
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+			try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade, sourceLocation: sourceLocation)
+				}
+			}
+		}
+		continuation.finish()
+		var reports = [NodeRecordsReport]()
+		for await report in stream where report.isMockRoot && roots.contains(report.root) {
+			reports.append(report)
+		}
+		#expect(reports.sorted { $0.root < $1.root }.map { "\($0.root) \($0.isLaidOutFromNodeRecords)" } == roots.map { "\($0) true" }, sourceLocation: sourceLocation)
+		#expect(output.modules.mapValues(\.generatedFiles) == walkOutput.modules.mapValues(\.generatedFiles), sourceLocation: sourceLocation)
+	}
 
 	/// Expects each module's generated file to be exactly its entry of `expected`, after the file header, every module to
 	/// compile, and the calling mock to build, for each of `probes`, the values the same graph's mock builds inline: every
