@@ -118,6 +118,14 @@ extension NodeRecords {
 		let component = componentByMember[member] ?? Set(mockLoopComponent(of: member, in: world))
 		let sendableMembers = component.count { world.property(of: $0)?.propertyType.isSendable == true }
 		guard sendableMembers == 0 || sendableMembers == component.count else { return false }
+		// A configuration these records make or hand a loop's member evaluates the default value of each field it is not
+		// given: the value of the home level's type a level of another type hands, a member made again with an empty one,
+		// and a member made beneath an edge left out, which takes its own defaults on every call where the walk reads its
+		// level's configuration. The walk evaluates each default once, where `mock()` makes the configuration, so a loop
+		// whose members or levels take a default-valued parameter into their configurations keeps the walk, whose values a
+		// default with a side effect would otherwise tell apart.
+		let levels = loopLevels(of: component).values.reduce(into: Set<DeclarationID>()) { $0.formUnion($1) }
+		guard !component.union(levels).contains(where: { !mockConfigurationFieldArguments(of: $0, in: world).isEmpty }) else { return false }
 		return members.allSatisfy { member in
 			world.scope(of: member).publicMockCall == nil
 				&& !buildsUnavailableDependency(beneath: member, in: world)
