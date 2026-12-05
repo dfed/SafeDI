@@ -203,14 +203,21 @@ extension DependencyTreeGenerator {
 	/// as the diagnostic reports them by `unpassableCycleLabelValues(of:)`), so no tree of the seam is built.
 	func unpassableCycleLabelsOfForeignSeamsWithHoles(in typeDescriptionToScopeMap: [TypeDescription: Scope], validatedWorld: ValidatedWorld, foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?]) -> [UnpassableCycleLabel] {
 		var labels = [UnpassableCycleLabel]()
+		// The facts each record gives a world, made once per record however many of the seams' worlds reach it.
+		var recordFacts = TypeFactsRecordFacts.ByRecord()
 		// A world no scope of which receives, in two forms, a label a scope of it declares holds no label to report, so its
 		// facts are not folded (`canHoldUnpassableCycleLabel(inTreeRootedAt:)`).
 		for scope in foreignSeamTypesWithHoles(among: foreignSeamRoots).compactMap({ typeDescriptionToScopeMap[$0] }) where Self.canHoldUnpassableCycleLabel(inTreeRootedAt: scope) {
 			let (table, record) = validatedWorld.frozenScopeMap.freezing(rootScope: scope)
+			// One walk per foreign seam with holes, until the module's shared fact set exists: the work grows with the number
+			// of such seams times the size of each one's world. A world with no declaration on a cycle and no twin has no cycle
+			// facts (`TypeFactsGraph.cycleFacts`), so it holds no label, and its facts are not folded.
+			let walk = TypeFactsWalk(root: ConstructionScope(table: table, record: record), recordFacts: &recordFacts)
+			GenerationLayerObservation.record(.walkOfForeignSeam(of: scope.instantiable.concreteInstantiable, declarationCount: walk.graph.nodes.count), inRunOf: seams.currentModule.moduleName)
+			let nodes = walk.graph.nodes
+			guard walk.cycleShape != .none || TypeFactsGraph.cycleIdentitiesAndTwins(count: nodes.count, declaration: { nodes[$0] }).twins.contains(where: { $0 >= 0 }) else { continue }
 			GenerationLayerObservation.record(.inlineWorldOfForeignSeam(of: scope.instantiable.concreteInstantiable), inRunOf: seams.currentModule.moduleName)
-			// One facts graph per foreign seam with holes, until the module's shared fact set exists: the work grows with the
-			// number of such seams times the size of each one's world, and each seam's world is folded once per module run.
-			let world = TypeFactsGraph(root: ConstructionScope(table: table, record: record), forMockGeneration: false)
+			let world = TypeFactsGraph(walk: walk, forMockGeneration: false, mockRootNames: MockRootNames(), seeds: nil, recordFacts: &recordFacts)
 			if let cycleFacts = world.cycleFacts {
 				labels.append(contentsOf: world.unpassableCycleLabelValues(of: world.cycleFunctionParameters(in: cycleFacts)))
 			}

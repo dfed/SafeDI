@@ -438,6 +438,8 @@ struct SafeDIToolGenerationLayerTests: ~Copyable {
 				"frozen scope map"
 			case let .dependencyTree(type):
 				"tree of \(type.asSource)"
+			case let .walkOfForeignSeam(type, declarationCount):
+				"walk of seam \(type.asSource) over \(declarationCount) declarations"
 			case let .inlineWorldOfForeignSeam(type):
 				"inline world of seam \(type.asSource)"
 			case let .mockScopes(moduleName):
