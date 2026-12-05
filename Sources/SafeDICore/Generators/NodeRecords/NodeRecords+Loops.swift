@@ -617,6 +617,11 @@ extension NodeRecords {
 				in: world,
 			)
 			closer.rebindsRenameAs = rebound.label == property.label ? nil : rebound
+			// A member a public mock's root promotes reads first the wrapper `mock()` takes, wherever it is made again, as the
+			// root's own binding of it does (`BuiltPlaceRecord.wrapperValueTriedFirst`).
+			if let publicMock = world.mockRootNames.publicMock, publicMock.promotedProperties.contains(declaredProperty), world.edges(from: world.rootDeclaration).contains(member) {
+				closer.wrapperValueTriedFirst = publicMock.promotedParameterNames[declaredProperty] ?? property.label
+			}
 			if let level {
 				closer.passedArguments = mockLoopRebindingArguments(of: member, level: level, reboundIn: declaration, in: world, levels: mockLoopLevels, slots: enteredSlots)
 			} else if member == declaration {
