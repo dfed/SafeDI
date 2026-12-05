@@ -18,6 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+import Foundation
 import Testing
 @testable import SafeDIToolTestSupport
 
@@ -229,6 +230,13 @@ struct SafeDIToolGraphFuzzerNestedCycleTests {
 		case receivedOnlyIfAvailable
 		/// Every instantiator of the tree is a `SendableInstantiator`.
 		case sendable
+		/// `NestRoot` declares `nestLabel` as a lazy wrapper, which the reader receives by value.
+		case rootDeclaresLabelLazily
+		/// `NestRedeclarer` declares `nestLabel` as a lazy wrapper, which the reader beneath it receives by value.
+		case redeclarerDeclaresLabelLazily
+		/// `NestRoot` declares `nestLabel` lazily and `NestRedeclarer` by value, R48's shape: a reader beneath the
+		/// redeclarer must read its plain label, never the root's.
+		case rootLazilyRedeclarerByValue
 	}
 
 	private static let drawnShapeCounts: [Shape: Int] = [
@@ -269,6 +277,18 @@ struct SafeDIToolGraphFuzzerNestedCycleTests {
 		}
 		if shape.isSendable {
 			shapes.insert(.sendable)
+		}
+		if shape.rootLabelWrapper != nil {
+			shapes.insert(.rootDeclaresLabelLazily)
+		}
+		if shape.redeclarerLabelWrapper != nil {
+			shapes.insert(.redeclarerDeclaresLabelLazily)
+		}
+		if shape.rootLabelWrapper != nil, shape.redeclarerLabelWrapper == nil {
+			shapes.insert(.rootLazilyRedeclarerByValue)
+		}
+		if ProcessInfo.processInfo.environment["ZZNESTSEEDS"] != nil {
+			print("ZZNEST", fixture.typeNamePrefix, shapes.map(\.rawValue).sorted())
 		}
 		return shapes
 	}

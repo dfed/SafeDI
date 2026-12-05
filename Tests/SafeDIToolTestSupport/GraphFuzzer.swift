@@ -3082,6 +3082,7 @@ enum GraphFuzzerGenerator {
 			instantiatedOnlyIfAvailableErasureRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.instantiatedOnlyIfAvailableErasureRandomSeedMask)
 			optionalPlaceRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.optionalPlaceRandomSeedMask)
 			nestedCycleRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.nestedCycleRandomSeedMask)
+			nestedCycleFormRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.nestedCycleFormRandomSeedMask)
 			denseCycleEntryRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.denseCycleEntryRandomSeedMask)
 			perTypePlanRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.perTypePlanRandomSeedMask)
 			perTypePlanJobRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.perTypePlanJobRandomSeedMask)
@@ -3718,6 +3719,9 @@ enum GraphFuzzerGenerator {
 		/// Draws only `addingTypeBuiltAgainThroughSecondLazyCycle`'s choices: whether a graph gains `NestRoot`'s tree, and
 		/// every shape of that tree.
 		private var nestedCycleRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only the forms in which `addingTypeBuiltAgainThroughSecondLazyCycle` declares `nestLabel`, after its other
+		/// choices, so that the graphs it draws keep every other shape.
+		private var nestedCycleFormRandom: GraphFuzzerRandomNumberGenerator
 		/// Draws only `addingMockRootEnteringDenseCycleTwice`'s choices: whether a graph gains `DenseRoot`'s tree, and every
 		/// shape of that tree.
 		private var denseCycleEntryRandom: GraphFuzzerRandomNumberGenerator
@@ -8974,6 +8978,11 @@ enum GraphFuzzerGenerator {
 			let hasThirdCycle = nestedCycleRandom.percentChance(33)
 			let receivesOnlyIfAvailable = nestedCycleRandom.percentChance(25)
 			let instantiator = sendability == .sendable ? "SendableInstantiator" : "Instantiator"
+			// Each declaration of the label by value or lazily, so that the reader, built beneath both, reads the instance
+			// of the nearest one in either form (R48: the root's lazy label read beneath a redeclarer's plain one).
+			let lazyWrapper = sendability == .sendable ? "SendableLazilyInstantiated" : "LazilyInstantiated"
+			let rootDeclaresLazily = nestedCycleFormRandom.percentChance(50)
+			let redeclarerDeclaresLazily = nestedCycleFormRandom.percentChance(50)
 			let conformances = sendability == .mixed ? ["@unchecked Sendable"] : []
 			func append(_ name: String, isRoot: Bool = false, _ properties: [PropertyDeclaration]) {
 				declarations.append(TypeDeclaration(
@@ -8988,7 +8997,9 @@ enum GraphFuzzerGenerator {
 				PropertyDeclaration(attribute: "@Instantiated", label: label, type: "\(instantiator)<\(prefix)\(name)>")
 			}
 			let labelName = "\(prefix)NestLabel"
-			let label = PropertyDeclaration(attribute: "@Instantiated", label: "nestLabel", type: labelName)
+			func label(lazily: Bool) -> PropertyDeclaration {
+				PropertyDeclaration(attribute: "@Instantiated", label: "nestLabel", type: lazily ? "\(lazyWrapper)<\(labelName)>" : labelName)
+			}
 			append(labelName, [])
 			append("\(prefix)NestReader", [receivesOnlyIfAvailable
 					? PropertyDeclaration(attribute: "@Received(onlyIfAvailable: true)", label: "nestLabel", type: labelName + "?")
@@ -9000,12 +9011,13 @@ enum GraphFuzzerGenerator {
 			if hasThirdCycle {
 				append("\(prefix)NestThird", [builder("nestRedeclarerBuilder", of: "NestRedeclarer"), builder("nestInnerBuilder", of: "NestInner")])
 			}
-			append("\(prefix)NestRedeclarer", [label, hasThirdCycle ? builder("nestThirdBuilder", of: "NestThird") : builder("nestInnerBuilder", of: "NestInner")])
-			append("\(prefix)NestRoot", isRoot: true, (receivesOnlyIfAvailable ? [] : [label]) + [builder("nestOuterBuilder", of: "NestOuter")])
+			append("\(prefix)NestRedeclarer", [label(lazily: redeclarerDeclaresLazily), hasThirdCycle ? builder("nestThirdBuilder", of: "NestThird") : builder("nestInnerBuilder", of: "NestInner")])
+			append("\(prefix)NestRoot", isRoot: true, (receivesOnlyIfAvailable ? [] : [label(lazily: rootDeclaresLazily)]) + [builder("nestOuterBuilder", of: "NestOuter")])
 			return declarations
 		}
 
 		private static let nestedCycleRandomSeedMask: UInt64 = 0x6E657374437963
+		private static let nestedCycleFormRandomSeedMask: UInt64 = 0x6E657374466F726D
 
 		/// Adds, to one base corpus graph in twenty-five, `DenseRoot`'s tree: a mocked root that enters one dense cycle at
 		/// two members, at the root and beneath it. `DenseRoot`, declared with `generateMock: true`, opens `Dense0` through an
