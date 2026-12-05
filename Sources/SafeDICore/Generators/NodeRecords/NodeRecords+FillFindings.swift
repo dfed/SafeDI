@@ -107,25 +107,32 @@ enum FillFindingFacts {
 		return !findings.isEmpty
 	}
 
-	/// Whether a fill of `facts` may close a cycle on its seam's path (`closesCycleInSeamTree`), which the guess of
-	/// `mayBeReported(_:in:)` does not judge: only a fill beneath which the world declares a property of that path, built
-	/// as the same concrete type (`Hole.fillPropertyStack`, `fillConcreteTypeStack`), can, and there the world's answer
-	/// judges it. Each fill's subtree is walked once, and only in a world that holds a cycle (`cycleFacts`, read without
-	/// a walk: a scan of the world's declarations for each filled call cost the many-seams row 2%).
+	/// Whether a fill of `facts` may close a cycle on its seam's path (`closesCycleInSeamTree`) or receive an instantiator
+	/// that path is building (`receivesInstantiatorBuildingSite`), which the guess of `mayBeReported(_:in:)` does not judge
+	/// in a world that holds a cycle: only a fill beneath which the world holds a cycle (a closer on the path is an edge
+	/// back to a declaration built above the fill), or that receives a label of that path (`Hole.fillPropertyStack`) or of
+	/// the place itself, can, and there the world's answer judges it. Whether the world holds a cycle is read
+	/// from its cycle facts, never a scan of its declarations, which for each filled call cost the many-seams row 2%; each
+	/// fill's subtree is walked once.
 	private static func mayCloseCycleInSeamTree(_ facts: [FillFacts], in world: TypeFactsGraph) -> Bool {
 		guard world.cycleFacts != nil else { return false }
-		struct PathEntry: Hashable {
-			let property: Property
-			let concreteType: TypeDescription
-		}
 		return facts.contains { fill in
-			let entries = Set(zip(fill.hole.fillPropertyStack, fill.hole.fillConcreteTypeStack).map { PathEntry(property: $0.asValidatedForDependencyCycles, concreteType: $1) })
+			let pathLabels = Set(fill.hole.fillPropertyStack.map(\.label) + [fill.hole.property.label])
 			var pending = [fill.declaration]
 			var visited: Set = [fill.declaration]
 			while let declaration = pending.popLast() {
-				if let property = world.property(of: declaration), entries.contains(PathEntry(property: property.asValidatedForDependencyCycles, concreteType: world.scope(of: declaration).instantiable.concreteInstantiable)) {
-					return true
+				let instantiable = world.scope(of: declaration).instantiable
+				let receivesPathLabel = instantiable.dependencies.contains { dependency in
+					switch dependency.source {
+					case .received:
+						pathLabels.contains(dependency.property.label)
+					case let .aliased(fulfillingProperty, _, _):
+						pathLabels.contains(fulfillingProperty.label)
+					case .instantiated, .forwarded:
+						false
+					}
 				}
+				guard !world.isOnCycle(declaration), !receivesPathLabel else { return true }
 				for child in world.edges(from: declaration) where visited.insert(child).inserted {
 					pending.append(child)
 				}
