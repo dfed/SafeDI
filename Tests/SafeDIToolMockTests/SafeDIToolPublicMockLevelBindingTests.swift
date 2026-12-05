@@ -425,30 +425,38 @@ struct SafeDIToolPublicMockLevelBindingTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Hub {
 			        let __safeDI_widgetBuilder_flow = __safeDI_widgetBuilder.flow(SafeDIMockScope_Widget.flow_Values(bBuilder: bBuilder))
-			        func __safeDI_flow() -> Flow {
+			        func __safeDI_aBuilder(__safeDI_widgetBuilder_aBuilder: SafeDIMockScope_Widget.A_Scope.__safeDI_Builder<any Widget>, safeDIOverrides: __safeDI_Feature_A_MockConfiguration, __safeDI_Flow_loopConfiguration: __safeDI_Feature_Flow_MockConfiguration) -> A {
+			            let bBuilder = Instantiator<B> {
+			                __safeDI_bBuilder(__safeDI_widgetBuilder_aBuilder: __safeDI_widgetBuilder_aBuilder, safeDIOverrides: __safeDI_Flow_loopConfiguration.bBuilder, __safeDI_Flow_loopConfiguration: __safeDI_Flow_loopConfiguration)
+			            }
+			            let mark = if let safeDIBuilder = safeDIOverrides.mark { safeDIBuilder() } else { Mark() }
+			            let widget: any Widget = __safeDI_widgetBuilder_aBuilder.widget(SafeDIMockScope_Widget.A_Scope.widget_Values(bBuilder: bBuilder, mark: mark))
+			            return A.__safeDI_init(mark: mark, bBuilder: bBuilder, widget: widget, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+			        }
+			        func __safeDI_bBuilder(__safeDI_widgetBuilder_aBuilder: SafeDIMockScope_Widget.A_Scope.__safeDI_Builder<any Widget>, safeDIOverrides: ((Instantiator<A>) -> B)?, __safeDI_Flow_loopConfiguration: __safeDI_Feature_Flow_MockConfiguration) -> B {
+			            let aBuilder = Instantiator<A> {
+			                __safeDI_aBuilder(__safeDI_widgetBuilder_aBuilder: __safeDI_widgetBuilder_aBuilder, safeDIOverrides: __safeDI_Flow_loopConfiguration.aBuilder, __safeDI_Flow_loopConfiguration: __safeDI_Flow_loopConfiguration)
+			            }
+			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(aBuilder) } else { B(aBuilder: aBuilder) }
+			        }
+			        func __safeDI_flow(safeDIOverrides: __safeDI_Feature_Flow_MockConfiguration) -> Flow {
 			            let __safeDI_widgetBuilder_aBuilder = __safeDI_widgetBuilder_flow.aBuilder(SafeDIMockScope_Widget.Flow_Scope.aBuilder_Values())
-			            func __safeDI_aBuilder() -> A {
-			                let bBuilder = Instantiator<B>(__safeDI_bBuilder)
-			                let mark = if let safeDIBuilder = safeDIOverrides.flow.aBuilder.mark { safeDIBuilder() } else { Mark() }
-			                let widget: any Widget = __safeDI_widgetBuilder_aBuilder.widget(SafeDIMockScope_Widget.A_Scope.widget_Values(bBuilder: bBuilder, mark: mark))
-			                return A.__safeDI_init(mark: mark, bBuilder: bBuilder, widget: widget, safeDIBuilder: safeDIOverrides.flow.aBuilder.safeDIBuilder)
+			            let aBuilder = Instantiator<A> {
+			                __safeDI_aBuilder(__safeDI_widgetBuilder_aBuilder: __safeDI_widgetBuilder_aBuilder, safeDIOverrides: safeDIOverrides.aBuilder, __safeDI_Flow_loopConfiguration: safeDIOverrides)
 			            }
-			            func __safeDI_bBuilder() -> B {
-			                let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-			                return if let safeDIBuilder = safeDIOverrides.flow.bBuilder { safeDIBuilder(aBuilder) } else { B(aBuilder: aBuilder) }
+			            let bBuilder = Instantiator<B> {
+			                __safeDI_bBuilder(__safeDI_widgetBuilder_aBuilder: __safeDI_widgetBuilder_aBuilder, safeDIOverrides: safeDIOverrides.bBuilder, __safeDI_Flow_loopConfiguration: safeDIOverrides)
 			            }
-			            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-			            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
-			            return Flow.__safeDI_init(aBuilder: aBuilder, bBuilder: bBuilder, safeDIBuilder: safeDIOverrides.flow.safeDIBuilder)
+			            return Flow.__safeDI_init(aBuilder: aBuilder, bBuilder: bBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let flow: Flow = __safeDI_flow()
+			        let flow: Flow = __safeDI_flow(safeDIOverrides: safeDIOverrides.flow)
 			        let __safeDI_widgetBuilder_a = __safeDI_widgetBuilder.a(SafeDIMockScope_Widget.a_Values(bBuilder: bBuilder, flow: flow))
-			        func __safeDI_a() -> A {
-			            let mark = if let safeDIBuilder = safeDIOverrides.a.mark { safeDIBuilder() } else { Mark() }
+			        func __safeDI_a(safeDIOverrides: __safeDI_Feature_A_MockConfiguration) -> A {
+			            let mark = if let safeDIBuilder = safeDIOverrides.mark { safeDIBuilder() } else { Mark() }
 			            let widget: any Widget = __safeDI_widgetBuilder_a.widget(SafeDIMockScope_Widget.A_Scope.widget_Values(bBuilder: bBuilder, mark: mark))
-			            return A.__safeDI_init(mark: mark, bBuilder: bBuilder, widget: widget, safeDIBuilder: safeDIOverrides.a.safeDIBuilder)
+			            return A.__safeDI_init(mark: mark, bBuilder: bBuilder, widget: widget, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let a: A = __safeDI_a()
+			        let a: A = __safeDI_a(safeDIOverrides: safeDIOverrides.a)
 			        return Hub(flow: flow, a: a)
 			    }
 			}
