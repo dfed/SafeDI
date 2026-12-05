@@ -337,7 +337,9 @@ extension NodeRecords {
 		let instantiable = world.scope(of: declaration).instantiable
 		let isConfigured = isConfigured(declaration, in: world)
 		let usesHandWrittenMock = world.construction(of: declaration) == .handWrittenMock && instantiable.mockInitializer != nil
-		let type = mockOverrideType(of: built, usesHandWrittenMock: usesHandWrittenMock, isConfigured: isConfigured, isSendable: built.isSendable, instantiable: instantiable)
+		// A call of another module's public mock reads the closure that builds the called type (`NodeRecords+PublicMockCall.swift`).
+		let type = publicMockCallSendableOverrideType(of: declaration, in: world)
+			?? mockOverrideType(of: built, usesHandWrittenMock: usesHandWrittenMock, isConfigured: isConfigured, isSendable: built.isSendable, instantiable: instantiable)
 		let local = mockOverridesLocal(of: declaration, labeled: built.property.label, typed: type, isConfigured: isConfigured, in: world)
 		return mockOverridesBinding(of: local, to: mockConfigurationField(named: built.property.label))
 	}
@@ -404,7 +406,7 @@ extension NodeRecords {
 	}
 
 	/// Whether a node of a mock root's world is built in a `@Sendable` function of its own.
-	static func isBuiltInSendableFunction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
+	static func isBuiltInSendableFunction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> Bool {
 		switch world.kind(of: declaration) {
 		case .sendableInstantiator, .sendableErasedInstantiator, .sendableLazy:
 			true
