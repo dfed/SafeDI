@@ -105,13 +105,19 @@ extension NodeRecords {
 				// (`isSharedChildOfSendableFunction(_:in:)`), so its children read that one.
 				var beneathChild = Array(world.edges(from: child))
 				var visited = Set<DeclarationID>()
+				var holdsBuilder = isBuiltInFunctionOutsideSendableOnes(child, in: world)
 				while let descendant = beneathChild.popLast() {
 					guard visited.insert(descendant).inserted else { continue }
 					guard !world.isOnCycle(descendant),
 					      !isWrapperSentToActor(descendant, in: world)
 					else { return [.sendable] }
+					holdsBuilder = holdsBuilder || isBuiltInFunctionOutsideSendableOnes(descendant, in: world)
 					beneathChild.append(contentsOf: world.edges(from: descendant))
 				}
+				// A deliberate gap: where another node of the node's type is built in no `@Sendable` function, the builders
+				// beneath the two share one function per type (`TypeKeyLayout`), which cannot be `@Sendable` inside the node's
+				// function and read the overrides outside it, so the node stays refused.
+				guard !holdsBuilder || !filledCalls.typesBuiltOutsideSendableFunctions(in: world).contains(world.scope(of: declaration).instantiable.concreteInstantiable) else { return [.sendable] }
 			}
 		}
 		return []
@@ -425,6 +431,27 @@ extension NodeRecords {
 		let name = mockOverridesLocalName(ofNodeLabeled: label, isConfigured: isConfigured)
 		guard !world.takesRows else { return name }
 		return freshName(name, apartFrom: (world as? TypeFactsGraph)?.takenNodeNames ?? takenNames(in: world))
+	}
+
+	/// Whether a node of a mock root's world is built in a function of its own that is not `@Sendable`: an `Instantiator`,
+	/// erased or not, or a `LazilyInstantiated`.
+	private static func isBuiltInFunctionOutsideSendableOnes(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
+		switch world.kind(of: declaration) {
+		case .instantiator, .erasedInstantiator, .lazy:
+			true
+		case .constant, .sendableInstantiator, .sendableErasedInstantiator, .sendableLazy, .alias, .hole:
+			false
+		}
+	}
+
+	/// The types of the nodes of a mock root's world that are not built in a `@Sendable` function of their own
+	/// (`isBuiltInSendableFunction(_:in:)`), the root's among them.
+	static func typesBuiltOutsideSendableFunctions(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Set<TypeDescription> {
+		var types: Set = [world.scope(of: world.rootDeclaration).instantiable.concreteInstantiable]
+		for declaration in 1..<Int32(world.declarationCount) where !isBuiltInSendableFunction(declaration, in: world) {
+			types.insert(world.scope(of: declaration).instantiable.concreteInstantiable)
+		}
+		return types
 	}
 
 	/// Whether a node of a mock root's world is built in a `@Sendable` function of its own.

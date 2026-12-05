@@ -668,6 +668,20 @@ struct FilledCallRecordsMemo {
 		}
 	}
 
+	/// The types some node of `world` builds in no `@Sendable` function of its own
+	/// (`NodeRecords.typesBuiltOutsideSendableFunctions(in:)`), found the first time they are asked: each node a mock root's
+	/// world builds in a `@Sendable` function with a builder beneath it asks whether its type is among them
+	/// (`NodeRecords.mockSendableRefusals(of:in:filledCalls:)`).
+	mutating func typesBuiltOutsideSendableFunctions(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Set<TypeDescription> {
+		if let typesBuiltOutsideSendableFunctions {
+			return typesBuiltOutsideSendableFunctions
+		} else {
+			let types = NodeRecords.typesBuiltOutsideSendableFunctions(in: world)
+			typesBuiltOutsideSendableFunctions = types
+			return types
+		}
+	}
+
 	/// The number of variants `declaration` is reached as in `world`, its routes (`FillFacts.routeCounts(in:)`), counted for
 	/// every declaration in one pass the first time it is asked: each filled call's claim reads its own.
 	mutating func routeCount(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount) -> Int {
@@ -687,6 +701,7 @@ struct FilledCallRecordsMemo {
 	private var findingRoutes: FillFindingsFromFacts.Routes?
 	private var fillCountByType: [TypeDescription: Int]?
 	private var takenNames: Set<String>?
+	private var typesBuiltOutsideSendableFunctions: Set<TypeDescription>?
 	private var isBeneathFillByDeclaration: [Bool]?
 	private let seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?
 	private var holdsReenteringCallByDeclaration: [Bool]?
