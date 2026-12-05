@@ -208,17 +208,19 @@ extension ScopeGenerator {
 			// to, as a seam's parameters are for its root's body, each by its label: one named apart, or an uncovered
 			// parameter handed to the type that instantiates it, is no declaration the records read.
 			let overridesBoundBeforeNodes = signature.onlyIfAvailableOverrides.filter { signature.unavailableDependencyOverrideNames[$0.receivedProperty] == nil }
-			// The mocked type's own places of a seam's own mock, each bound from its builder before the nodes.
-			let rootPlaces = mockedTypeUncoveredProperties.filter { property in signature.passedUpBuilders.contains { $0.places.contains { $0.property == property } } }
+			// The mocked type's own places of a seam's own mock, each bound from its builder before the nodes, and its own
+			// dependencies `mock()` takes as `@Sendable` autoclosures, each bound from the local `mock()` first reads it into.
+			let uncoveredAutoclosureBindings = signature.uncoveredAutoclosureBindings
+			let rootPlaces = mockedTypeUncoveredProperties.filter { property in signature.passedUpBuilders.contains { $0.places.contains { $0.property == property } } || uncoveredAutoclosureBindings[property] != nil }
 			// A public mock binds none of those overrides: each is a `T? = nil` parameter of `mock()` under its name.
-			let bindingsBeforeNodes = builderBindingCount + rootPlaces.count + (instantiable.generateMock == .public ? 0 : overridesBoundBeforeNodes.count)
+			let bindingsBeforeNodes = builderBindingCount + signature.autoclosureLocals.count + rootPlaces.count + (instantiable.generateMock == .public ? 0 : overridesBoundBeforeNodes.count)
 			// Whether `mock()` binds nothing before its nodes but what node records bind there too, by the one rule a root left
 			// unbuilt reads from its world's signature (`MockLowering.bindsOnlyNodesBesideNames(of:signature:callsBindNothing:)`):
 			// a place of another module's public mock the tree builds inline reads a builder `mock()` takes, which no record
 			// reads, and a builder of a call's fills is bound apart.
 			let callsBindNothing = walk.filledCallBuilders.builderBindingLines.isEmpty && walk.filledCallBuilders.holeBuildersByInlinePlace.isEmpty
 			let bindsOnlyNodesBesideNames = MockLowering.bindsOnlyNodesBesideNames(of: instantiable, signature: signature, callsBindNothing: callsBindNothing)
-			var outerDeclarations = signature.parameters.map { Property(label: $0.name, typeDescription: $0.property.typeDescription) }
+			var outerDeclarations = signature.parameters.map(\.declaration)
 			for builder in signature.passedUpBuilders {
 				for property in builder.properties.prefix(1) {
 					let builderType = property.typeDescription.strippingEscaping
@@ -268,7 +270,8 @@ extension ScopeGenerator {
 					}
 				}
 			}
-			outerDeclarations += rootPlaces.compactMap { placeBuilderBindings[$0]?.property }
+			outerDeclarations += signature.autoclosureLocals.map(\.declaration)
+			outerDeclarations += rootPlaces.compactMap { (placeBuilderBindings[$0] ?? uncoveredAutoclosureBindings[$0])?.property }
 			outerDeclarations += overridesBoundBeforeNodes.map { Property(label: $0.name, typeDescription: $0.typeDescription) }
 			// The override of a property instantiated only if available that nothing fulfills is an ordinary read from above
 			// in the records, so `mock()` binds it before its nodes too, where the walk has the type that declares the
@@ -294,6 +297,7 @@ extension ScopeGenerator {
 				),
 				edgesConfigurationsLeaveOut: context.cycleEdges,
 				placeBuilderBindings: placeBuilderBindings,
+				uncoveredAutoclosureBindings: uncoveredAutoclosureBindings,
 				wrapperBindingNames: signature.lazilyInstantiatedBindingNamesByLabelAndType,
 				loopMembersBoundNowhere: Set(mockLoweringLoopMembersReadOnlyInsideTheirLoop.compactMap { propertiesToGenerate[$0].property }),
 				filledCallBuilders: signature.filledCallBuildersByFamily,
