@@ -312,7 +312,14 @@ extension NodeRecords {
 				}
 			}
 		} else {
-			guard overrides != mockOverridesOfChildren(of: firstParent, in: world, slots: slots) || differsFromFirstParentsPlace else { return place }
+			let readsOtherOverrides = overrides != mockOverridesOfChildren(of: firstParent, in: world, slots: slots)
+			guard readsOtherOverrides || differsFromFirstParentsPlace else { return place }
+			// A node built in a `@Sendable` function reads its override from a local each body that builds it binds just
+			// before it, of that body's overrides: a parent on a cycle binds it of the configuration it is handed with the
+			// places entered.
+			if readsOtherOverrides, isBuiltInSendableFunction(declaration, in: world), let binding = mockOverridesBindingPlace(of: declaration, record: unresolvedRecord, in: world, slots: slots, hasConfigurationByDeclaration: slots.hasConfigurationByDeclaration) {
+				return .sequence([.place(PlacePlan(code: .empty, record: .built(binding.resolvingHandedToChildrenByPlacingBody(to: overrides)))), .place(PlacePlan(code: .empty, record: .built(built)))])
+			}
 		}
 		return .place(PlacePlan(code: .empty, record: .built(built)))
 	}
