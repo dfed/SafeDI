@@ -107,11 +107,10 @@ struct PromotionRecordFacts: Sendable {
 			// hole arguments), which only its tree holds; the parameters its tier omits and the `T? = nil` parameters it passes
 			// it reads from its world (`UnbuiltMockRoot.omittingPublicMockCalls`, `PublicMockPlanCalls`)
 			// (`ScopeGenerator.publicMockPlan(of:parameters:parameterNames:rootLevelProperties:builtInstantiables:treePropertyNodes:calls:context:)`):
-			// a call that binds none of these is a leaf the world names, as an internal mock's is.
-			let publicMockCallReadByPlan = record.publicMockCall.map { publicMockCall in
-				!publicMockCall.mockConditionsAgree
-			} ?? false
-			publicMockTreeOnly = publicMockCallReadByPlan || record.seamCall != nil || !record.holeArguments.isEmpty
+			// a call that binds none of these is a leaf the world names, as an internal mock's is. A call under another mock
+			// condition is an error the records list (`MockRootTreeChecks.callsUnderOtherMockCondition`), for a public mock's
+			// root as for an internal one's.
+			publicMockTreeOnly = record.seamCall != nil || !record.holeArguments.isEmpty
 			if let publicMockCall = record.publicMockCall {
 				// Every parameter the reached tier omits stands for a received value (`omittedParameters` keeps only received ones,
 				// and a parameter on no tier is received), which the call's leaf receives only if available and the call passes
