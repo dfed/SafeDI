@@ -309,9 +309,9 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 	@Test(arguments: MultiModuleIntegration.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func publicMockPlan_marksPassedValueBuiltWhenNil_whenPlanNamedFromWorldCallsPublicMockThatBuildsIt(integration: MultiModuleIntegration) async throws {
-		// `Service`'s public mock, which receives `label`, passes `clock` on to its calls of `Client`'s, which builds a `Meter` when passed `nil`: the
-		// plan `App` names from `Service`'s world marks `clock` built when `nil`, as the tree's plan does, so `Root`'s mock,
-		// which can build `FakeClock`, builds one clock for both calls.
+		// `Service`'s public mock, which receives `label`, passes `clock` on to its calls of `Client`'s, which builds a `Meter`
+		// only `Clients` can construct when passed `nil`: the plan `App` names from `Service`'s world marks `clock` built when
+		// `nil`, as the tree's plan does, so `Root`'s mock, which can build `FakeClock`, builds one clock for both calls.
 		let reads = try await planReads(of: [
 			ModuleFixture(name: "Clients", packageName: "plans", swiftFileContentByFilePath: [
 				"Client.swift": """
@@ -320,8 +320,8 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 				public protocol Clock: Sendable {}
 
 				@Instantiable(fulfillingAdditionalTypes: [Clock.self])
-				package final class Meter: Instantiable, Clock {
-				    package init() {}
+				final class Meter: Instantiable, Clock {
+				    init() {}
 				}
 
 				@Instantiable(generateMock: .public)
