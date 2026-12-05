@@ -1288,6 +1288,12 @@ struct NodeRecords: Sendable {
 				guard labelsTodaysFunctionTakesOnlyIfAvailable(of: variant).isSubset(of: labelsTaken) else { throw NodeRecordRefusal.cycleVariantsPartitionApart }
 			}
 		}
+		// A member of a loop of builders that makes a mate again takes each mate as a parameter of its one function
+		// (approved difference 80); a member that makes only itself again makes itself again at its top, as the tree's does.
+		func makesMatesAgain(_ variant: VariantID) -> Bool {
+			let declaration = world.declaration(of: variant)
+			return world.madeAgain(of: variant).contains { $0 != declaration }
+		}
 		// The parameters of the function of `variant`, a variant of the per-type plan where a member of a cycle is built two
 		// ways: a read the facts fold to a parameter (`TypeFactsWorld.parameters(of:arrivals:)`), optional where some call
 		// passes `nil`, so that one function serves a call that finds the value and one that finds it still being built,
