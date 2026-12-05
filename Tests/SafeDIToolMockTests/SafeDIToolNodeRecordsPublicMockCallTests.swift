@@ -371,6 +371,18 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_keepsWalksBody_whenPublicMocksCallThatFillsPlacesIsBuiltBeneathAnotherNode() async throws {
+		// `Root`'s public mock builds `Holder`, which calls `Screen`'s public mock, whose place of `Service` `DefaultService`
+		// fills: the records hand `Holder` its configuration through a struct the root's body does not declare, so the root
+		// keeps the walk's body, whose text compiles.
+		let (_, reports, _, _) = try await MockRootTreeSkipObservation.$leavesTreesUnbuilt.withValue(false) {
+			try await mockOfRootUnderMockGateSwitches(feed: Self.screenFillingService, app: Self.rootBuildingHolderCallingScreenFillingService)
+		}
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["publicMockForm false"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_keepsWalksBody_whenPublicMocksCallIsFilledByTypeWhosePlaceItTakes() async throws {
 		// `Root`'s public mock calls `Screen`'s and fills its place of `Service` with `DefaultService`, which builds a place
 		// of `Gadget` that `Root`'s mock takes a builder of: the walk writes the call with no override of its own and hands
@@ -8364,6 +8376,33 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	    }
 
 	    @Instantiated let gadget: Gadget
+	}
+	"""
+
+	/// `App`'s `Root`, whose public mock builds `Holder`, which calls `Screen`'s public mock and fills its place of `Service`
+	/// with `DefaultService`.
+	private static let rootBuildingHolderCallingScreenFillingService = """
+	@Instantiable(generateMock: .public)
+	public final class Root: Instantiable {
+	    public init(holder: Holder) {
+	        self.holder = holder
+	    }
+
+	    @Instantiated let holder: Holder
+	}
+
+	@Instantiable
+	public final class Holder: Instantiable {
+	    public init(screen: Screen) {
+	        self.screen = screen
+	    }
+
+	    @Instantiated let screen: Screen
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [Service.self])
+	public final class DefaultService: Service, Instantiable {
+	    public init() {}
 	}
 	"""
 
