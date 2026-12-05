@@ -299,7 +299,8 @@ extension ScopeGenerator {
 				uncoveredAutoclosureBindings: uncoveredAutoclosureBindings,
 				wrapperBindingNames: signature.lazilyInstantiatedBindingNamesByLabelAndType,
 				loopMembersBoundNowhere: Set(mockLoweringLoopMembersReadOnlyInsideTheirLoop.compactMap { propertiesToGenerate[$0].property }),
-				filledCallBuilders: signature.filledCallBuildersByFamily,
+				// A public mock's calls read each builder under the internal name its plan gives it.
+				filledCallBuilders: publicMockRoot?.plan.filledCallBuildersByFamily ?? signature.filledCallBuildersByFamily,
 				receivesPassedNil: worldRoot.receivesPassedNil,
 				publicMock: publicMockRoot.map { publicMockRoot in
 					PublicMockRootNames(
