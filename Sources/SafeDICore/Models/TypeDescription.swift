@@ -371,7 +371,9 @@ public enum TypeDescription: Codable, Hashable, Comparable, Sendable {
 		case let .any(constraint):
 			constraint.withoutAny
 		case let .simple(name, generics):
-			.simple(name: name, generics: generics.map(\.withoutAny))
+			// A name with no generic arguments holds no `any`: it is kept, since a new case would be boxed again, and sorting
+			// types compares through this.
+			generics.isEmpty ? self : .simple(name: name, generics: generics.map(\.withoutAny))
 		case let .nested(name, parentType, generics):
 			.nested(name: name, parentType: parentType.withoutAny, generics: generics.map(\.withoutAny))
 		case let .composition(types):

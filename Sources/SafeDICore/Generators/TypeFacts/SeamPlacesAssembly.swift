@@ -56,7 +56,8 @@ extension SeamPlacesDrafts {
 	/// - Parameter declaresRootForwardedProperties: Whether the root's level declares what its type forwards, as a mock root's
 	///   scope binds it, rather than reading it from the seam's `parameters`.
 	func assembledLevels(parameters: [SeamSignature.Parameter], access: SeamPlacesFieldAccess? = nil, solvesCycleFunctionParameters: Bool, declaresRootForwardedProperties: Bool = false) -> SeamPlacesLevelAssembly {
-		let drafter = SeamPlacesDeclarationDrafter(drafts: self, parameters: parameters, access: access)
+		let cycleParameters = SeamPlacesCycleParameters(world: world, solvesCycleFunctionParameters: solvesCycleFunctionParameters)
+		let drafter = SeamPlacesDeclarationDrafter(drafts: self, parameters: parameters, access: access, cycleParameters: cycleParameters.solved)
 		let rootVariant = drafter.rootVariant
 		let closesOn = Dictionary(closedOnEntries().map { ($0.level, $0.entry) }, uniquingKeysWith: { first, _ in first })
 		let draftByLevel = Dictionary((levels + closingLevels).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -85,7 +86,6 @@ extension SeamPlacesDrafts {
 				return .init(property: property, function: .sendableLazyWrapper(builtType: builtType))
 			}
 		}
-		let cycleParameters = SeamPlacesCycleParameters(world: world, solvesCycleFunctionParameters: solvesCycleFunctionParameters)
 		// The declarations a variant's scope binds: the seam's root, its parameters, then its children; any other scope, its
 		// bindings, with the members of loops its function makes again and the parameters of the function a lazy cycle closes on
 		// after the properties its type forwards.
