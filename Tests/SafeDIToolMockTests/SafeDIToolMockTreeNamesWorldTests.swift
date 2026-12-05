@@ -139,7 +139,7 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 			    @Instantiated(onlyIfAvailable: true) let radio: Radio?
 			}
 			""",
-		])
+		], buildingTree: true)
 		#expect(report.refusal == nil)
 		#expect(report.differences == [])
 		#expect(report.worldValue(of: "uncoveredDependencies") == "engine: Engine instantiates Engine hidden: false sendable: true creatingTypes: [Car]")
@@ -1562,9 +1562,17 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 	/// facts in a later step (P3 of hole-site modeling), so a public mock with a hole compares its names alone until then.
 	private static let fieldsTheBuildersDecide: Set<String> = ["mockBuilders", "publicMockGuardTypeName", "publicMockParameters"]
 
-	private mutating func report(of root: String, in fixture: [String]) async throws -> MockTreeNamesReport {
+	/// With `buildingTree`, the root is lowered from its tree, which is then compared with its world, where node records
+	/// would leave it unbuilt.
+	private mutating func report(of root: String, in fixture: [String], buildingTree: Bool = false) async throws -> MockTreeNamesReport {
 		let reports = try await observingReports { filesToDelete in
-			_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			if buildingTree {
+				try await NodeRecordsObservation.$laysOutMockRoots.withValue(false) {
+					_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+				}
+			} else {
+				_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			}
 		}
 		let reportsOfRoot = reports.filter { $0.root == root }
 		#expect(reportsOfRoot.count == 1)
