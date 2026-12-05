@@ -46,6 +46,8 @@ extension TypeKeyLayout {
 		while case let .read(owner, label) = declaration, !bodies[instance(ofClass: owner, enclosing: body)].cycleParameterLabels.contains(label) {
 			let place = instance(ofClass: owner, enclosing: body)
 			let parent = bodies[place].parent
+			// A call that passes `nil` for the label (`labelsPassedNilByCall`) hands the parameter no declaration.
+			guard labelsPassedNilByCall[[parent, bodies[place].position]]?.contains(label) != true else { return PathValue.none }
 			declaration = typeLookUp(label, inClass: classByBody[parent], before: bodies[place].position)
 			body = parent
 		}
@@ -332,7 +334,11 @@ extension TypeKeyLayout {
 			// declaration above that provides it, which validation rejects (`HiddenReceivedProperty`).
 			let declaration = typeLookUp(label, inClass: owner, before: index)
 			let actual = normalized(evaluate(declaration, inBody: body))
-			if let siblingEdges {
+			if closer == nil, labelsPassedNilByCall[[body, index]]?.contains(label) == true {
+				// The call passes `nil` (`spelledArguments(toCallOf:inClass:at:)`), as the records answer the call: each read of
+				// the parameter in the call's place reads `nil`, which `evaluate(_:inBody:)` checks.
+				continue
+			} else if let siblingEdges {
 				// A member of a loop of builders calls a sibling's function: at each of its own places, the sibling its body's
 				// own parent declares, which reads there what that parent holds before it. The closer passes what its function
 				// was passed for the label, which each place's call passes from that same parent, or a declaration of its own.
