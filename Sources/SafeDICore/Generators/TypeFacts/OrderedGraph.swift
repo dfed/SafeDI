@@ -52,14 +52,13 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 		edgeOffsets.append(Int32(edgeTargets.count))
 		storage = Storage(
 			nodes: walk.nodes.trimmedToCount(),
-			componentByNode: walk.componentByNode.trimmedToCount(),
 			slotsByHash: Self.slotsByHash(of: walk.nodes),
 			edgeOffsets: edgeOffsets,
 			edgeTargets: edgeTargets,
 			parentByNode: walk.parentByNode.trimmedToCount(),
-			componentSizes: walk.componentSizes.trimmedToCount(),
 			finishedNodeTargets: walk.finishedNodeTargets.trimmedToCount(),
 		)
+		components = Components(componentByNode: walk.componentByNode.trimmedToCount(), componentSizes: walk.componentSizes.trimmedToCount())
 	}
 
 	/// The state of the walk while the graph is built, which dies with the build.
@@ -171,7 +170,7 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 	/// Components are numbered in the order the walk completes them, so a component's number is lower than that of every
 	/// other component that reaches it.
 	var componentByNode: [Int32] {
-		componentsLeavingOutReenteredFills?.componentByNode ?? storage.componentByNode
+		components.componentByNode
 	}
 
 	/// Whether each edge is a fill a call above every route to the edge's source already takes beneath one of its fills: a
@@ -179,9 +178,11 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 	/// again (`EnclosingFilledCalls`), so the edge closes no cycle of the tree and the components leave it out. Empty
 	/// where no edge is one (`leaveReenteredFillsOutOfComponents(edgeFillKeys:)`).
 	private(set) var isReenteredFill = [Bool]()
-	/// The components numbered again without the re-entered fills, where some edge is one; `nil` where none is, and the
-	/// walk's components stand.
-	private var componentsLeavingOutReenteredFills: (componentByNode: [Int32], componentSizes: [Int32])?
+	/// The components: the walk's, or, where some edge is a re-entered fill, those numbered again without the re-entered
+	/// fills. Held by one reference and replaced whole, so a read of a node's component reads two stored arrays of one
+	/// object, never an optional that is resolved again on every read (which retained and released both arrays each
+	/// time `isOnCycle` was asked, once per parent of a node on a long mock chain).
+	private var components: Components
 
 	/// How many components the graph has.
 	var componentCount: Int {
@@ -281,7 +282,14 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 	/// Whether the node is on a cycle: its component holds another node, or it has an edge to itself that is no re-entered
 	/// fill.
 	func isOnCycle(_ index: Int) -> Bool {
-		componentSizes[Int(componentByNode[index])] > 1 || edgeIndices(from: index).contains { edgeTargets[$0] == Int32(index) && !isReentered($0) }
+		let components = self.components
+		guard components.componentSizes[Int(components.componentByNode[index])] <= 1 else { return true }
+		let edgeTargets = storage.edgeTargets
+		let target = Int32(index)
+		for edge in edgeIndices(from: index) where edgeTargets[edge] == target && !isReentered(edge) {
+			return true
+		}
+		return false
 	}
 
 	/// Whether the edge is a re-entered fill (`isReenteredFill`).
@@ -376,12 +384,12 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 		}
 		guard isReenteredFill.contains(true) else { return }
 		self.isReenteredFill = isReenteredFill
-		componentsLeavingOutReenteredFills = components(leavingOut: isReenteredFill)
+		components = components(leavingOut: isReenteredFill)
 	}
 
 	/// The strongly connected components along every edge not in `leftOut`, numbered in the order a walk from each root in
 	/// node order completes them, as the building walk numbers them.
-	private func components(leavingOut leftOut: [Bool]) -> (componentByNode: [Int32], componentSizes: [Int32]) {
+	private func components(leavingOut leftOut: [Bool]) -> Components {
 		let unvisited = Int32(-1)
 		var discoveryByNode = [Int32](repeating: unvisited, count: nodes.count)
 		var lowestReachedByNode = [Int32](repeating: 0, count: nodes.count)
@@ -432,7 +440,7 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 				}
 			}
 		}
-		return (componentByNode, componentSizes)
+		return Components(componentByNode: componentByNode, componentSizes: componentSizes)
 	}
 
 	/// Whether the node is a root the walk started from, which no earlier root's walk reached.
@@ -476,7 +484,7 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 	}
 
 	private var componentSizes: [Int32] {
-		componentsLeavingOutReenteredFills?.componentSizes ?? storage.componentSizes
+		components.componentSizes
 	}
 
 	private var finishedNodeTargets: [Int32] {
@@ -488,19 +496,16 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 	private let storage: Storage
 
 	private final class Storage: Sendable {
-		init(nodes: [Node], componentByNode: [Int32], slotsByHash: [Int32], edgeOffsets: [Int32], edgeTargets: [Int32], parentByNode: [Int32], componentSizes: [Int32], finishedNodeTargets: [Int32]) {
+		init(nodes: [Node], slotsByHash: [Int32], edgeOffsets: [Int32], edgeTargets: [Int32], parentByNode: [Int32], finishedNodeTargets: [Int32]) {
 			self.nodes = nodes
-			self.componentByNode = componentByNode
 			self.slotsByHash = slotsByHash
 			self.edgeOffsets = edgeOffsets
 			self.edgeTargets = edgeTargets
 			self.parentByNode = parentByNode
-			self.componentSizes = componentSizes
 			self.finishedNodeTargets = finishedNodeTargets
 		}
 
 		let nodes: [Node]
-		let componentByNode: [Int32]
 		/// Each node's index, by the node's hash (`slotsByHash(of:)`).
 		let slotsByHash: [Int32]
 		/// Where each node's targets start in `edgeTargets`; the last entry is the number of edges.
@@ -508,9 +513,20 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 		let edgeTargets: [Int32]
 		/// The node the walk first reached each node from; a root's is itself.
 		let parentByNode: [Int32]
-		let componentSizes: [Int32]
 		/// The target of each edge that enters a node whose walk is finished, in walk order, duplicates kept.
 		let finishedNodeTargets: [Int32]
+	}
+
+	/// Each node's strongly connected component and each component's size, numbered alike. It lives as long as the graph
+	/// that holds it, and a graph that numbers its components again holds the new one in its place.
+	private final class Components: Sendable {
+		init(componentByNode: [Int32], componentSizes: [Int32]) {
+			self.componentByNode = componentByNode
+			self.componentSizes = componentSizes
+		}
+
+		let componentByNode: [Int32]
+		let componentSizes: [Int32]
 	}
 }
 
