@@ -48,8 +48,9 @@ struct PublicMockRootNames: Sendable {
 
 extension NodeRecords {
 	/// Why the records of `world`, a public mock root's, leave its body to the walk, or `nil` where they lay out every
-	/// node: a node is built by its type's initializer, by its hand-written mock, whatever type that returns, or by a call of
-	/// another module's public mock, as a constant, an `Instantiator` or a `LazilyInstantiated`, erased or not, or is a
+	/// node: a node is built by its type's initializer, by its hand-written mock, whatever type that returns, by a call of
+	/// another module's public mock, or by a fill of such a call, which tries the builder `mock()` takes for its places first
+	/// (`MockRootNames.filledCallBuilders`), as a constant, an `Instantiator` or a `LazilyInstantiated`, erased or not, or is a
 	/// rename, and is neither built in a `@Sendable` function, unless it builds no child and no name its locals take is
 	/// taken (`isPublicMockSendableLeaf(_:in:takenNames:)`), built for an actor's argument where the records make no extraction of
 	/// it (`NodeRecords+PublicMockActor.swift`), nor a property nothing fulfills, and is no place the records write other
@@ -118,14 +119,14 @@ extension NodeRecords {
 	}
 
 	/// Whether `declaration` is built by its type's initializer, by its hand-written mock, whose construction function returns
-	/// what the mock returns, the concrete type or another, for each place to take as its property's type, or by a call of
+	/// what the mock returns, the concrete type or another, for each place to take as its property's type, by a call of
 	/// another module's public mock, whose member of the configuration that holds it is the walk's
-	/// (`publicMockChildMembers(of:requiresSendable:childrenAreBuiltForActorArgument:in:)`).
+	/// (`publicMockChildMembers(of:requiresSendable:childrenAreBuiltForActorArgument:in:)`), or by a fill of such a call.
 	private static func isBuiltByInitializerMockOrPublicMockCall(_ declaration: DeclarationID, in world: some NodeRecordSources) -> Bool {
 		switch world.construction(of: declaration) {
-		case .initializer, .publicMockCall, .handWrittenMock:
+		case .initializer, .publicMockCall, .handWrittenMock, .fill:
 			true
-		case .seamCall, .constructionFunction, .fill:
+		case .seamCall, .constructionFunction:
 			false
 		}
 	}
@@ -244,7 +245,8 @@ extension NodeRecords {
 	/// a call of another module's public mock has the member an internal mock's configuration has
 	/// (`mockPublicMockCallChildField(of:in:)`), as the walk spells it (`ChildMember.init(of:)`'s `.publicMockCall`); a
 	/// place that closes a cycle has the configuration of the type it repeats; a rename and a property nothing fulfills
-	/// have none. A public mock's records lay out no call that fills a builder (`publicMockRootRefusal(in:)`).
+	/// have none. A call that fills a builder of the mock it calls is written where its place is, with no built record, and
+	/// has a call's member too.
 	static func publicMockChildMembers(
 		of children: [MockConfigurationChild],
 		requiresSendable: Bool,
@@ -262,9 +264,11 @@ extension NodeRecords {
 					source: .built(isConfigured: true, builderClosureType: "", requiresSendable: false, accessTypes: []),
 				))
 			}
-			guard case let .place(childDeclaration, record?, isOverriddenByConfiguration) = child else { continue }
-			if record.target.isPublicMockCall {
-				if let field = mockPublicMockCallChildField(of: childDeclaration, in: world) {
+			guard case let .place(childDeclaration, record, isOverriddenByConfiguration) = child else { continue }
+			// A call that fills places of the mock it calls is written where its place is, with no built record
+			// (`isCallSpelledInPlace(_:)`), and has the member any other call has.
+			guard let record, !record.target.isPublicMockCall else {
+				if world.scope(of: childDeclaration).publicMockCall != nil, let field = mockPublicMockCallChildField(of: childDeclaration, in: world) {
 					members.append(MockLowering.PublicConstructionRecord.ChildMember(
 						name: field.name,
 						concreteType: world.scope(of: childDeclaration).instantiable.concreteInstantiable,
