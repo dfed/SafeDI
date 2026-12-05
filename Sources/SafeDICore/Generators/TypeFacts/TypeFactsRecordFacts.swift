@@ -192,6 +192,22 @@ struct TypeFactsRecordFacts {
 			return dispatchers
 		}
 
+		/// Makes the dispatchers of each of `scopes`, calls that pass a fill, `width` at once, and keeps them
+		/// as `callDispatchers(of:)` would the first time a walk reaches each: a module's first world otherwise made each on
+		/// its walk, one after another, though each reads its call's record alone. A record whose dispatchers the store
+		/// holds already is left as it is, so what a walk reads is the same either way.
+		mutating func makeCallDispatchers(of scopes: [ConstructionScope], width: Int) async throws {
+			let pending = scopes.filter { module?.callDispatchers(of: $0) == nil && dispatchersByRecord[ObjectIdentifier($0.identity)] == nil }
+			guard pending.count > 1 else { return }
+			let made = try await BoundedConcurrency.map(pending, width: width) { scope, _ in
+				let dispatchers = TypeFactsFillSendability.callDispatchers(of: scope)
+				return CallDispatchers(dispatchers: dispatchers, sendabilityDispatchers: TypeFactsFillSendability.recordDispatchers(of: dispatchers))
+			}
+			for (scope, dispatchers) in zip(pending, made) {
+				dispatchersByRecord[ObjectIdentifier(scope.identity)] = (scope.identity, dispatchers)
+			}
+		}
+
 		/// A call record's dispatchers (`callDispatchers(of:)`): as the tree declares them where no enclosing call declares
 		/// one of their enums, and what decides its fills' sendability of each.
 		struct CallDispatchers: Sendable {
