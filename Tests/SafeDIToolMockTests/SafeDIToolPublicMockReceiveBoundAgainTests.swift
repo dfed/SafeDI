@@ -991,6 +991,198 @@ struct SafeDIToolPublicMockReceiveBoundAgainTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesNilToFill_whenFillReadsOnlyIfAvailableLabelThatReceiveInSendableInstantiatorBindsAgainInAnotherForm() async throws {
+		// No cycle: `LiveApi` reads `user: User?` only if available, and `B`'s `user: Draft`, beneath `Hub`'s `user: User`, hides it.
+		let modules = Self.modules(feature: Self.feature(wrapper: .sendable, closesCycle: false), liveApiReads: "User?")
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		#expect(output.modules["Feature"]?.generatedFiles == [
+			"Feature.swift": generatedFileHeader + """
+			#if canImport(SafeDI)
+			import SafeDI
+			#endif
+
+			#if DEBUG
+			extension Hub {
+			    nonisolated public enum SafeDIMockScope_Api {
+			        nonisolated public enum B_Scope {
+			            nonisolated public struct api_Values {
+			                public let user: Draft
+			            }
+
+			            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+			                public let api: (api_Values) -> __safeDI_Built
+
+			                public init(api: @escaping (api_Values) -> __safeDI_Built) {
+			                    self.api = api
+			                }
+
+			                public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+			                    self.init(api: { _ in __safeDI_builder() })
+			                }
+			            }
+			        }
+			    }
+
+			    nonisolated public enum SafeDISendableMockScope_Api {
+			        nonisolated public struct bBuilder_Values: Sendable {}
+
+			        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
+			            public let bBuilder: @Sendable (bBuilder_Values) -> SafeDIMockScope_Api.B_Scope.__safeDI_Builder<__safeDI_Built>
+
+			            public init(bBuilder: @escaping @Sendable (bBuilder_Values) -> SafeDIMockScope_Api.B_Scope.__safeDI_Builder<__safeDI_Built>) {
+			                self.bBuilder = bBuilder
+			            }
+
+			            public init(__safeDI_noScope __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) {
+			                self.init(bBuilder: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+			            }
+			        }
+			    }
+
+			    /// Overrides for the mock dependency tree.
+			    nonisolated public struct SafeDIOverrides {
+			        public init(
+			            user: (() -> User)? = nil,
+			            bBuilder: (@Sendable (any Api, Draft) -> B)? = nil
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                user: user,
+			                bBuilder: bBuilder
+			            )
+			        }
+
+			        public var user: (() -> User)? { __safeDI_storage.user }
+			        public var bBuilder: (@Sendable (any Api, Draft) -> B)? { __safeDI_storage.bBuilder }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                user: (() -> User)?,
+			                bBuilder: (@Sendable (any Api, Draft) -> B)?
+			            ) {
+			                self.user = user
+			                self.bBuilder = bBuilder
+			            }
+
+			            let user: (() -> User)?
+			            let bBuilder: (@Sendable (any Api, Draft) -> B)?
+			        }
+			    }
+
+			    public static func mock(
+			        user_Draft: Draft,
+			        apiSendableBuilder: @escaping @Sendable () -> any Api,
+			        bBuilder: SendableInstantiator<B>? = nil,
+			        user: User? = nil,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Hub {
+			        Hub.__safeDI_mock(user_Draft: user_Draft, apiSendableBuilder: .init(__safeDI_noScope: apiSendableBuilder), bBuilder: bBuilder, user: user, safeDIOverrides: safeDIOverrides)
+			    }
+
+			    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+			    public static func __safeDI_mock(
+			        user_Draft: Draft,
+			        apiSendableBuilder __safeDI_apiSendableBuilder: Hub.SafeDISendableMockScope_Api.__safeDI_Builder<any Api>,
+			        bBuilder: SendableInstantiator<B>? = nil,
+			        user: User? = nil,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Hub {
+			        let user = if let user { user } else if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User() }
+			        let __safeDI_bBuilder__safeDIBuilder = safeDIOverrides.bBuilder
+			        @Sendable nonisolated func __safeDI_bBuilder() -> B {
+			            let user: Draft = user_Draft
+			            let __safeDI_apiSendableBuilder_bBuilder = __safeDI_apiSendableBuilder.bBuilder(SafeDISendableMockScope_Api.bBuilder_Values())
+			            let api: any Api = __safeDI_apiSendableBuilder_bBuilder.api(SafeDIMockScope_Api.B_Scope.api_Values(user: user))
+			            return if let safeDIBuilder = __safeDI_bBuilder__safeDIBuilder { safeDIBuilder(api, user) } else { B(api: api, user: user) }
+			        }
+			        let bBuilder = if let bBuilder { bBuilder } else { SendableInstantiator<B>(__safeDI_bBuilder) }
+			        return Hub(user: user, bBuilder: bBuilder)
+			    }
+			}
+
+			extension Hub {
+			    public enum __safeDI_Hub_mock_F3FC3EE051794EEE {}
+			}
+			#endif
+			""",
+		])
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Screen {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            user: (() -> User)? = nil,
+		            hub: Hub.SafeDIOverrides = .init(),
+		            bBuilder: SendableInstantiator<B>? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                user: user,
+		                hub: hub
+		            )
+		            self.bBuilder = bBuilder
+		        }
+
+		        var user: (() -> User)? { __safeDI_storage.user }
+		        var hub: Hub.SafeDIOverrides { __safeDI_storage.hub }
+		        let bBuilder: SendableInstantiator<B>?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                user: (() -> User)?,
+		                hub: Hub.SafeDIOverrides
+		            ) {
+		                self.user = user
+		                self.hub = hub
+		            }
+
+		            let user: (() -> User)?
+		            let hub: Hub.SafeDIOverrides
+		        }
+		    }
+
+		    static func mock(
+		        apiSendableBuilder: (@Sendable () -> any Api)? = nil,
+		        user_Draft: Draft,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Screen {
+		        let bBuilder: SendableInstantiator<B>? = safeDIOverrides.bBuilder
+		        let user = if let safeDIBuilder = safeDIOverrides.user { safeDIBuilder() } else { User() }
+		        func __safeDI_hub() -> Hub {
+		            @Sendable nonisolated func __safeDI_apiSendableBuilder_Hub() -> Hub.SafeDISendableMockScope_Api.__safeDI_Builder<any Api> {
+		                .init(bBuilder: { _ in __safeDI_apiBuilder_Hub_B_Scope() })
+		            }
+		            @Sendable nonisolated func __safeDI_apiBuilder_Hub_B_Scope() -> Hub.SafeDIMockScope_Api.B_Scope.__safeDI_Builder<any Api> {
+		                .init(api: { _ in
+		                    let api: any Api = LiveApi(user: nil)
+		                    return api
+		                })
+		            }
+		            _ = Hub.__safeDI_Hub_mock_F3FC3EE051794EEE.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Hub.__safeDI_mock(user_Draft: user_Draft, apiSendableBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiSendableBuilder_Hub(), bBuilder: bBuilder, user: user, safeDIOverrides: safeDIOverrides.hub)
+		        }
+		        let hub: Hub = __safeDI_hub()
+		        return Screen(hub: hub)
+		    }
+		}
+		#endif
+		"""])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_passesPlaceUp_whenFillReadsLabelThatReceiveInInstantiatorOnCycleBindsAgainInAnotherForm() async throws {
 		// In plain code `Hub`'s level carries `user: User`; `B`'s `user: Draft`, bound again beneath it, hides it, so the fill that reads
 		// `user: User` is passed up rather than handed `Hub`'s, which inline rejects as hidden.

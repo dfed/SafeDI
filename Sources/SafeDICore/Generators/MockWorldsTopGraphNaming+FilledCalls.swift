@@ -20,7 +20,7 @@
 
 extension MockWorldsTopGraphNaming {
 	/// The mock root `promoted` holds, whose calls of other modules' public mocks that fill builders were left to its world
-	/// (`MockRootTreeChecks.leavingFilledCallsToWorld()`), named from its world's top graph with no world built whole, or
+	/// (`MockRootTreeChecks.leavingFilledCallsToWorld(findsSendableCapture:)`), named from its world's top graph with no world built whole, or
 	/// why it keeps its tree. `nil` where its world's join does not answer for its calls
 	/// (`MockWorldJoin.filledCallsNeedNoTree(answeredByCall:)`), or its world is not one the pre-pass can decide clean
 	/// before it is named (`named(_:flatParameterMockDefaults:foreignPublicMockTypes:graphs:)`): its world built whole then
