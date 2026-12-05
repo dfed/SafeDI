@@ -18,28 +18,17 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-import Foundation
-
 extension NodeRecords {
 	/// The claim of `declaration` as a hole its scope declares, `nil` for any other node. A hole's place is its own
 	/// node's, so it discharges the refusal of a hole (`renameOrHole`). A hole beside a sibling on a cycle is laid out:
 	/// its place is its own node's, which no cycle-closing scope beneath the sibling refers to. A hole beside a seam
-	/// call whose parent is on a cycle the world enters at more than one member is refused (`cycle`): the tree writes the
-	/// cycle's function once for each member it is entered at, each binding the builders of its own opening, where the
-	/// records write it once. One the tree
-	/// reaches along more than one path has a place for each path (`NodeRecords+SeamHolePaths.swift`), each made from the
+	/// call on a cycle is laid out too: each call of the cycle's function binds the members its edge reaches and passes
+	/// them (`SeamHoles.valuesBindings(onEdgeFrom:to:)`). One the tree reaches along more than one path has a place for each path (`NodeRecords+SeamHolePaths.swift`), each made from the
 	/// payloads bound along its own path, a wrapper's among them, and a cycle's function on each path that enters it. A
 	/// hole is never a member of a loop of builders: it receives nothing.
-	static func seamHoleClaim(of declaration: DeclarationID, in world: some NodeRecordSources, isOnCycleEnteredAtSeveralDeclarations: (DeclarationID) -> Bool) -> NodeRecordClaim? {
+	static func seamHoleClaim(of declaration: DeclarationID, in world: some NodeRecordSources) -> NodeRecordClaim? {
 		guard world.kind(of: declaration) == .hole else { return nil }
-		var refusals = [NodeRecordRefusal]()
-		let besideACall = world.parents(of: declaration).contains { parent in
-			world.edgeFacts(from: parent.parent).contains { $0.isCallEdge }
-		}
-		if besideACall, ProcessInfo.processInfo.environment["RINGS_LIFT"] == nil, world.parents(of: declaration).contains(where: { isOnCycleEnteredAtSeveralDeclarations($0.parent) }) {
-			refusals.append(.cycle)
-		}
-		return NodeRecordClaim(kind: .seamHole, discharges: [.renameOrHole], refusals: refusals)
+		return NodeRecordClaim(kind: .seamHole, discharges: [.renameOrHole], refusals: [])
 	}
 
 	/// The place of `declaration`, a hole: its site's code, as a seam's tree writes it (`HoleSitePlaces`), from the site and
@@ -108,9 +97,6 @@ extension NodeRecords {
 		at path: [Property],
 		readingInstancesOf lazilyInstantiatedInstanceProperties: Set<Property>,
 	) -> GeneratedCode {
-		if ProcessInfo.processInfo.environment["RINGS_DEBUG_ENTRIES"] != nil {
-			print("RINGSDEBUG route", path.map(\.label), seamHoles.valuesBindings(at: path).map(\.bindingName))
-		}
 		guard let bindingPlaces = HoleSitePlaces.valuesBindingPlaces(of: seamHoles.valuesBindings(at: path), readingInstancesOf: lazilyInstantiatedInstanceProperties) else { return builtPlace }
 		return .sequence(bindingPlaces + [builtPlace])
 	}
