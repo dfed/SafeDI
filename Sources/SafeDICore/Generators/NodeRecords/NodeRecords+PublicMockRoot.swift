@@ -54,6 +54,12 @@ extension NodeRecords {
 		for declaration in 0..<DeclarationID(world.declarationCount) where world.kind(of: declaration) == .hole && isBuiltBeneathFill(declaration, in: world) {
 			return .publicMockForm
 		}
+		// A call that fills places of the mock it calls is written where its place is (`isCallSpelledInPlace(_:)`); beneath
+		// a node other than the root, the records hand that node its configuration through a struct the root's body does
+		// not declare, so the root keeps the walk's body.
+		for declaration in 0..<DeclarationID(world.declarationCount) where world.construction(of: declaration) == .fill && isFillOfCallBeneathNode(declaration, in: world) {
+			return .publicMockForm
+		}
 		// A node built in a `@Sendable` function of its own that captures the local its override is read into
 		// (`capturesOverridesLocal(_:in:)`) hands a configured child it shares with another parent that local's field of it
 		// (`mockOverridesOfChildren(of:in:slots:)`), as the argument of the function both parents call, where a cycle reaches
@@ -67,6 +73,13 @@ extension NodeRecords {
 			}
 		}
 		return nil
+	}
+
+	/// Whether `fill` fills a place of a call built beneath a node other than the root.
+	private static func isFillOfCallBeneathNode(_ fill: DeclarationID, in world: some NodeRecordSources) -> Bool {
+		world.parents(of: fill).contains { call in
+			call.parent != world.rootDeclaration && world.parents(of: call.parent).contains { $0.parent != world.rootDeclaration }
+		}
 	}
 
 	/// Whether a fill of a call builds `declaration`, a place, or a node above it: the walk hands that fill the builder
