@@ -2663,9 +2663,9 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keepsRootOnTodaysTree_whenSiblingBuildersReceiveEachOther() async throws {
+	mutating func generate_laysRootOutFromNodeRecords_whenSiblingBuildersReceiveEachOther() async throws {
 		// The root declares two builders, and each one's tree receives the other's, a loop of two builders; the first is
-		// on a cycle of its own.
+		// on a cycle of its own. The loop has two entries, so the root's body declares its functions beside one another.
 		let choices = try await choicesGeneratingTodaysCode(of: """
 		@Instantiable(isRoot: true) public final class Root: Instantiable {
 		    @Instantiated let aBuilder: Instantiator<A>
@@ -2690,7 +2690,8 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		}
 		""")
 
-		#expect(choices == ["Root": .declaresLoopOfBuilders])
+		#expect(choices == [:])
+		#expect(rootsLaidOutFromNodeRecords == ["Root"])
 	}
 
 	@Test

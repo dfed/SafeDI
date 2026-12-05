@@ -284,7 +284,7 @@ extension TypeKeyLayout {
 			body: builderBody,
 			value: value,
 			lineEnd: representative.lineEnd,
-		).spelled(after: representative.target.leadingLine.map { "\($0)\n" } ?? "")
+		).spelled(after: representative.leadingLine.map { "\($0)\n" } ?? "")
 	}
 
 	/// What a row's function text depends on beyond its row and its mark, in `owner`'s layout: the labels it takes and
@@ -373,7 +373,7 @@ extension TypeKeyLayout {
 			// A closure called with an argument as the place reads it belongs to a place built in a function, which binds
 			// that argument; one of a place built in line is not spelled, so its body is not laid out.
 			guard let value = spelledConstruction(of: record, call: call, argumentValues: argumentValues, argumentValuesAsRead: { _ in nil }, erasingKeptCallTo: record.property.typeDescription.unwrapped, inClass: owner, before: index) else { return nil }
-			let leadingLine = record.target.leadingLine.map { "\($0)\n" } ?? ""
+			let leadingLine = record.leadingLine.map { "\($0)\n" } ?? ""
 			return "\(leadingLine)\(declaration.spelled) = \(value)\(record.lineEnd)"
 		case let .built(child):
 			guard let record = bodies[child].record else { return nil }

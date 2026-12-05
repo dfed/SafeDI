@@ -212,12 +212,13 @@ extension ScopeGenerator {
 			// dependencies `mock()` takes as `@Sendable` autoclosures, each bound from the local `mock()` first reads it into.
 			let uncoveredAutoclosureBindings = signature.uncoveredAutoclosureBindings
 			let rootPlaces = mockedTypeUncoveredProperties.filter { property in signature.passedUpBuilders.contains { $0.places.contains { $0.property == property } } || uncoveredAutoclosureBindings[property] != nil }
-			let bindingsBeforeNodes = builderBindingCount + signature.autoclosureLocals.count + rootPlaces.count + overridesBoundBeforeNodes.count
+			// A public mock binds none of those overrides: each is a `T? = nil` parameter of `mock()` under its name.
+			let bindingsBeforeNodes = builderBindingCount + signature.autoclosureLocals.count + rootPlaces.count + (instantiable.generateMock == .public ? 0 : overridesBoundBeforeNodes.count)
 			// Whether `mock()` binds nothing before its nodes but what node records bind there too, by the one rule a root left
 			// unbuilt reads from its world's signature (`MockLowering.bindsOnlyNodesBesideNames(of:signature:callsBindNothing:)`):
 			// a place of another module's public mock the tree builds inline reads a builder `mock()` takes, which no record
-			// reads, and a builder of a call's fills is bound apart.
-			let callsBindNothing = walk.filledCallBuilders.builderBindingLines.isEmpty && walk.filledCallBuilders.holeBuildersByInlinePlace.isEmpty
+			// reads. A builder of a call's places bound apart is among the bindings kept before the nodes.
+			let callsBindNothing = walk.filledCallBuilders.holeBuildersByInlinePlace.isEmpty
 			let bindsOnlyNodesBesideNames = MockLowering.bindsOnlyNodesBesideNames(of: instantiable, signature: signature, callsBindNothing: callsBindNothing)
 			var outerDeclarations = signature.parameters.map(\.declaration)
 			for builder in signature.passedUpBuilders {
@@ -270,6 +271,14 @@ extension ScopeGenerator {
 				}
 			}
 			outerDeclarations += signature.autoclosureLocals.map(\.declaration)
+			// A builder `mock()` takes for its calls' places is bound apart from its label before the nodes, under the name
+			// the calls read (`FilledCallBuilders.builderBindingLines`).
+			for builder in signature.seamMockBuilders where builder.places.isEmpty && builder.passedUpProperties.isEmpty && builder.internalName != builder.label {
+				let builderProperty = Property(label: builder.internalName, typeDescription: builder.parameterType.strippingEscaping)
+				if !outerDeclarations.contains(builderProperty) {
+					outerDeclarations.append(builderProperty)
+				}
+			}
 			outerDeclarations += rootPlaces.compactMap { (placeBuilderBindings[$0] ?? uncoveredAutoclosureBindings[$0])?.property }
 			outerDeclarations += overridesBoundBeforeNodes.map { Property(label: $0.name, typeDescription: $0.typeDescription) }
 			// The override of a property instantiated only if available that nothing fulfills is an ordinary read from above
@@ -317,7 +326,7 @@ extension ScopeGenerator {
 				builders.holes.isEmpty ? nil : SeamHoles(seamType: instantiable.concreteInstantiable, holes: builders.holes, builders: builders.builders, callRoutes: builders.callRoutes, routeMembersBySite: builders.routeMembersBySite)
 			}
 			// A public mock's root is laid out from its records wherever they make every form its world holds
-			// (`NodeRecords.publicMockRootRefusal(in:)`), and keeps the walk's body, with its holes' builders and its calls'
+			// (`NodeRecords.publicMockRootRefusal(in:takesOnlyIfAvailableOverrides:)`), and keeps the walk's body, with its holes' builders and its calls'
 			// fills, where they refuse it.
 			if let layout = try Self.nodeRecordsMockStatements(
 				of: instantiable,
@@ -325,6 +334,7 @@ extension ScopeGenerator {
 				worldBuiltWhole: worldRoot.worldBuiltWhole,
 				mockRootHoles: mockRootHoles,
 				bindsOnlyNodesBesideNames: bindsOnlyNodesBesideNames,
+				takesOnlyIfAvailableOverrides: MockLowering.takesOnlyIfAvailableOverrides(signature: signature),
 				sitesOfBindingsBeforeNodes: { MockLowering.sitesOfBindingsBeforeNodes(of: instantiable, signature: signature, callsBindNothing: callsBindNothing) },
 				rootBindings: rootBindings(of:),
 				sendableConfigurationTypeNames: context.sendableConfigurationTypeNames,
