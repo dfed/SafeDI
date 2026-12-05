@@ -1799,8 +1799,11 @@ GROWTH_ROWS = {
     # layer: the 2.4.5 release wrote 2.96 MB and 561 MB of code. Laid out from node records on the 2.4.7 line,
     # 133,543 and 361,217 bytes (2.70; the mocks' names and configurations grow with the screens above each), 1,806
     # and 3,500 bytes of `.safedi` (1.94), on a four-core Linux machine. Its code is held to 3.0 and its `.safedi`
-    # to 2.3, so a change that lays these roots out by writing a copy for each path fails here.
-    "SL-linked-layers-of-random-screens": (lambda layers: shape_s_layers(layers), (1, 2), {"code": 3.0, "size": 2.3}),
+    # to 2.3, so a change that lays these roots out by writing a copy for each path fails here. Its time is held to
+    # 3.0, as its code is (the maintainer's yes, 2026-12-05): generate's instructions follow the code it writes, 2.68 to
+    # 2.76 times from one layer to two on the 2.4.7 line. The aim is to bring both back toward 2.0 once a mock's names
+    # and configuration stop growing with the screens above it.
+    "SL-linked-layers-of-random-screens": (lambda layers: shape_s_layers(layers), (1, 2), {"time": 3.0, "code": 3.0, "size": 2.3}),
     # BK: the graph fuzzer's back-cycle draw 247 as a row, 4 and 8 layers of two types, each building the next layer and
     # holding a builder of the first type of the layer above, over a small graph of builders and receives (19 and 27
     # types). The 2.4.5 release took 0.051 s and 0.056 s (1.10), and its counted work is flat in the layers. A build of
