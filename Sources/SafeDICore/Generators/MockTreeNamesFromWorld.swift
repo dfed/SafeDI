@@ -580,7 +580,31 @@ enum MockTreeNamesFromWorld {
 				pending.append(child.declaration)
 			}
 		}
-		let built = OrderedGraph<DeclarationID>(root: start) { (childrenByDeclaration[Int($0)] ?? Children()).built.map(\.declaration) }
+		var built = OrderedGraph<DeclarationID>(root: start) { (childrenByDeclaration[Int($0)] ?? Children()).built.map(\.declaration) }
+		if holdsTwin {
+			switch closingTwins(in: built, world: world, visits: &visits) {
+			case let .some(closedOnByTwin):
+				// Each twin every path reaches beneath another of its identity is a closer in the tree, which builds nothing and
+				// refers to that twin's builder function: the edges into it go to the twin above it, which the walks' visited
+				// sets close as the tree closes the twin, and what only the closer's own edges reached is reached no more.
+				if !closedOnByTwin.isEmpty {
+					for declaration in reached {
+						guard var declarationChildren = childrenByDeclaration[Int(declaration)] else { continue }
+						for index in declarationChildren.built.indices {
+							if let twinAbove = closedOnByTwin[declarationChildren.built[index].declaration] {
+								declarationChildren.built[index].declaration = twinAbove
+							}
+						}
+						childrenByDeclaration[Int(declaration)] = declarationChildren
+					}
+					built = OrderedGraph<DeclarationID>(root: start) { (childrenByDeclaration[Int($0)] ?? Children()).built.map(\.declaration) }
+					reached = reached.filter { built.index(of: $0) != nil }
+				}
+				holdsTwin = false
+			case .none:
+				break
+			}
+		}
 		var holdsSendableWrapperOnCycle = false
 		for node in built.nodes.indices where !holdsSendableWrapperOnCycle {
 			for (target, child) in zip(built.edges(from: node), (childrenByDeclaration[Int(built.nodes[node])] ?? Children()).built) where child.property.propertyType.isSendable && built.componentByNode[Int(target)] == built.componentByNode[node] {
@@ -588,6 +612,86 @@ enum MockTreeNamesFromWorld {
 			}
 		}
 		return .reached(Reach(reached: reached, childrenByDeclaration: childrenByDeclaration, built: built, namesDeclaredInFills: namesDeclaredInFills, holdsSendableWrapperOnCycle: holdsSendableWrapperOnCycle, holdsTwin: holdsTwin))
+	}
+
+	/// Each twin (`TypeFactsGraph.twins`) of `built`, the world's built edges, that the tree closes on another declaration of
+	/// its cycle identity, with the twin it closes on, or `nil` where that depends on the path. The tree closes a
+	/// declaration where a declaration of its identity is above it on the path, so a twin that no path from the root reaches
+	/// beneath another of its identity is built as itself, and one with such a twin on every path, a twin that dominates
+	/// it, is closed on every path. Any other twin with such a twin on some path is closed on some paths and built on others,
+	/// which only a walk of paths tells (`Refusal.twin`). Which twins are above a declaration on some path is folded over
+	/// the components, each before every component it reaches, as `hidden` folds labels; `visits` counts each node the fold
+	/// and the dominators' pass visit.
+	private static func closingTwins(in built: OrderedGraph<DeclarationID>, world: TypeFactsGraph, visits: inout Int) -> [DeclarationID: DeclarationID]? {
+		let nodeCount = built.nodes.count
+		let cycleIDs = world.cycleIDs
+		let twins = world.twins
+		func isTwin(_ node: Int) -> Bool {
+			twins[Int(built.nodes[node])] >= 0
+		}
+		// The twin nodes of each component, and the twin nodes on some path above each component's nodes.
+		var twinsByComponent = [[Int]](repeating: [], count: built.componentCount)
+		for node in 0..<nodeCount where isTwin(node) {
+			twinsByComponent[built.component(of: node)].append(node)
+		}
+		var twinsAboveComponent = [Set<Int>](repeating: [], count: built.componentCount)
+		var membersByComponent = [[Int]](repeating: [], count: built.componentCount)
+		for node in 0..<nodeCount {
+			membersByComponent[built.component(of: node)].append(node)
+		}
+		let dominators = TypeFactsGraph.immediateDominators(of: built, followsEdge: { _ in true })
+		var dominatorVisits = 0
+		defer {
+			visits += dominatorVisits
+		}
+		func dominates(_ dominator: Int, _ node: Int) -> Bool {
+			var above = dominators[node]
+			while above > 0, above != dominator {
+				dominatorVisits += 1
+				above = dominators[above]
+			}
+			return above == dominator
+		}
+		var closedOnByTwin = [DeclarationID: DeclarationID]()
+		for component in membersByComponent.indices.reversed() {
+			let isCycle = membersByComponent[component].count > 1 || membersByComponent[component].contains { built.edges(from: $0).contains(Int32($0)) }
+			for node in membersByComponent[component] {
+				visits += 1
+				if isTwin(node) {
+					let identity = cycleIDs[Int(built.nodes[node])]
+					var twinsAbove = twinsAboveComponent[component]
+					// A twin of the node's own cycle is above it on a path only where some path reaches that twin without passing the
+					// node: never where the node dominates it.
+					if isCycle {
+						twinsAbove.formUnion(twinsByComponent[component].filter { $0 != node && !dominates(node, $0) })
+					}
+					if twinsAbove.contains(where: { $0 != node && cycleIDs[Int(built.nodes[$0])] == identity }) {
+						// The nearest dominator of this identity, which every path to the node passes.
+						var dominator = dominators[node]
+						while dominator > 0, cycleIDs[Int(built.nodes[dominator])] != identity {
+							visits += 1
+							dominator = dominators[dominator]
+						}
+						guard dominator >= 0, dominator != node, cycleIDs[Int(built.nodes[dominator])] == identity else { return nil }
+						closedOnByTwin[built.nodes[node]] = built.nodes[dominator]
+					}
+				}
+				var handedDown = twinsAboveComponent[component]
+				handedDown.formUnion(twinsByComponent[component])
+				for target in built.edges(from: node) where built.component(of: Int(target)) != component {
+					twinsAboveComponent[built.component(of: Int(target))].formUnion(handedDown)
+				}
+			}
+		}
+		// A twin closed on a twin the tree closes in turn is closed on the twin that one is closed on.
+		for (closer, closedOn) in closedOnByTwin {
+			var target = closedOn
+			while let further = closedOnByTwin[target] {
+				target = further
+			}
+			closedOnByTwin[closer] = target
+		}
+		return closedOnByTwin
 	}
 
 	/// The uncovered dependencies a builder function around their creators hides, over `built`, the world's built edges:
