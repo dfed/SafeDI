@@ -1452,6 +1452,116 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		}
 	}
 
+	/// The same, in a world with a cycle beside it: the cycle's places leave the node's configurations as they are.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTheWalksValues_whenNodeBeneathChildOfSendableNodeHasAnotherParentBesideCycle() async throws {
+		let fixture = [
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public struct Root: Instantiable {
+			    public init(firstBuilder: SendableInstantiator<First>, second: Second, loopBuilder: Instantiator<Loop>) {
+			        self.firstBuilder = firstBuilder
+			        self.second = second
+			        self.loopBuilder = loopBuilder
+			    }
+
+			    @Instantiated let firstBuilder: SendableInstantiator<First>
+			    @Instantiated let second: Second
+			    @Instantiated let loopBuilder: Instantiator<Loop>
+			}
+
+			@Instantiable
+			public final class Loop: Instantiable {
+			    public init(loopBuilder: Instantiator<Loop>) {
+			        self.loopBuilder = loopBuilder
+			    }
+
+			    @Instantiated let loopBuilder: Instantiator<Loop>
+			}
+
+			@Instantiable
+			public struct First: Instantiable, Sendable {
+			    public init(middle: Middle) {
+			        self.middle = middle
+			    }
+
+			    @Instantiated let middle: Middle
+			    public var marker = ""
+			}
+
+			@Instantiable
+			public struct Middle: Instantiable, Sendable {
+			    public init(shared: Shared) {
+			        self.shared = shared
+			    }
+
+			    @Instantiated let shared: Shared
+			    public var marker = ""
+			}
+
+			@Instantiable
+			public struct Second: Instantiable {
+			    public init(shared: Shared) {
+			        self.shared = shared
+			    }
+
+			    @Instantiated let shared: Shared
+			    public var marker = ""
+			}
+
+			@Instantiable
+			public struct Shared: Instantiable, Sendable {
+			    public init(helper: Helper) {
+			        self.helper = helper
+			    }
+
+			    @Instantiated let helper: Helper
+			    public var marker = ""
+			}
+
+			@Instantiable
+			public struct Helper: Instantiable, Sendable {
+			    public init() {}
+			    public var marker = ""
+			}
+			""",
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let overridden = """
+		Root.mock(safeDIOverrides: .init(\
+		firstBuilder: .init(middle: .init(shared: .init(\
+		helper: { var helper = Helper(); helper.marker = "firstHelper"; return helper }, \
+		{ helper in var shared = Shared(helper: helper); shared.marker = "firstShared"; return shared }\
+		))), \
+		second: .init(shared: .init(\
+		helper: { var helper = Helper(); helper.marker = "secondHelper"; return helper }\
+		))\
+		))
+		"""
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Root.mock().firstBuilder.instantiate().middle.shared"),
+				DifferentialValueProbe(name: "overridden first", expression: "\(overridden).firstBuilder.instantiate().middle.shared"),
+				DifferentialValueProbe(name: "overridden second", expression: "\(overridden).second.shared"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Every override was read, each by its own parent's path: each marks the value its closure built.
+		for marker in ["firstHelper", "firstShared", "secondHelper"] {
+			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
+		}
+	}
+
 	/// A node built in a `@Sendable` function has two parents, one of them built in a `@Sendable` function of its own: each
 	/// parent's body binds the node's configuration of its own overrides to a local before the node's function, the
 	/// `@Sendable` parent's of the local it captures.
