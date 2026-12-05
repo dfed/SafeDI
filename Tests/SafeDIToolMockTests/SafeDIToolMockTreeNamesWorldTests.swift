@@ -1000,11 +1000,12 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 		#expect(report.differences == [])
 	}
 
-	@Test(.mocksByTheWalk)
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func treeNames_equalTreesNames_whenTwinsAreSiblingsAboveUncoveredDependency() async throws {
-		// `Root` builds `A` as a value and through a lazy wrapper, side by side: no path holds both, so nothing closes, and
-		// `A` instantiates an `Engine` nothing fulfills beneath each.
+	mutating func treeNames_refuses_whenTwinsAreSiblingsAboveUncoveredDependency() async throws {
+		// `Root` builds `A` as a value and through a lazy wrapper, side by side, and `A` instantiates an `Engine` nothing
+		// fulfills beneath each. Neither twin dominates the other: telling that neither reaches the other from one that does
+		// on some paths takes reachability between twins, which the world does not fold, so it refuses.
 		let report = try await report(of: "Root", in: [
 			"""
 			public final class Engine {}
@@ -1040,8 +1041,8 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 			}
 			""",
 		])
-		#expect(report.refusal == nil)
-		#expect(report.differences == [])
+		#expect(report.refusal == "twin")
+		#expect(report.fields == [])
 	}
 
 	@Test(.mocksByTheWalk)
@@ -1097,6 +1098,32 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 		])
 		#expect(report.refusal == nil)
 		#expect(report.differences == [])
+	}
+
+	@Test(.mocksByTheWalk)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func treeNames_closesTwinsInWorkLinearInDeclarations_whenChainHoldsTwinPairAtEveryLayer() async throws {
+		// Each layer of the chain builds `A<i>` as a value, and beneath it, through an `Instantiator` of `B<i>`, lazily again
+		// beside an `Engine` nothing fulfills, and `B<i>` builds the next layer's `A`: every lower twin is closed on the one
+		// above it, and finding which visits each node of the reach once.
+		var workPerLayer = [Double]()
+		for layerCount in [2, 4, 8] {
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			let fixture = Self.twinChain(layerCount: layerCount)
+			let answer = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await report(of: "Root", in: fixture)
+			}
+			continuation.finish()
+			var work = 0
+			for await counted in stream where counted.step == .closingTwinsInMockTreeNamesReach {
+				work += counted.elementCount
+			}
+			#expect(answer.refusal == nil)
+			#expect(answer.differences == [])
+			workPerLayer.append(Double(work) / Double(layerCount))
+		}
+		#expect(workPerLayer.allSatisfy { $0 > 0 })
+		#expect(workPerLayer.allSatisfy { $0 <= workPerLayer[0] * 1.1 }, "work per layer at 2, 4 and 8 layers: \(workPerLayer)")
 	}
 
 	// MARK: Refused
@@ -1802,6 +1829,53 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 		"unavailableDependencyOverrideNames",
 		"builders",
 	]
+
+	/// A root and `layerCount` layers, each `A<i>` building `B<i>` through an `Instantiator`, and `B<i>` building `A<i>`
+	/// again lazily, an `Engine` nothing fulfills, and the next layer's `A`.
+	private static func twinChain(layerCount: Int) -> [String] {
+		var fixture = ["""
+		public final class Engine {}
+
+		@Instantiable(generateMock: true)
+		public final class Root: Instantiable {
+		    public init(a0: A0) {
+		        fatalError("SafeDI doesn't inspect the initializer body")
+		    }
+
+		    @Instantiated let a0: A0
+		}
+		"""]
+		for index in 0..<layerCount {
+			var properties = ["@Instantiated let a\(index): LazilyInstantiated<A\(index)>", "@Instantiated let engine: Engine"]
+			var parameters = ["a\(index): LazilyInstantiated<A\(index)>", "engine: Engine"]
+			if index + 1 < layerCount {
+				properties.append("@Instantiated let a\(index + 1): A\(index + 1)")
+				parameters.append("a\(index + 1): A\(index + 1)")
+			}
+			let initializerParameters = parameters.joined(separator: ", ")
+			let propertyLines = properties.joined(separator: "\n    ")
+			fixture.append("""
+			@Instantiable
+			public final class A\(index): Instantiable {
+			    public init(b\(index)Builder: Instantiator<B\(index)>) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let b\(index)Builder: Instantiator<B\(index)>
+			}
+
+			@Instantiable
+			public final class B\(index): Instantiable {
+			    public init(\(initializerParameters)) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    \(propertyLines)
+			}
+			""")
+		}
+		return fixture
+	}
 
 	/// A ring of `count` types, `Orbit<i>`, each mocked and building the next through an `Instantiator`; every
 	/// `declaringEngineEvery`th type declares an `engine` of its own, and every `instantiatingUnfulfilledEngineEvery`th
