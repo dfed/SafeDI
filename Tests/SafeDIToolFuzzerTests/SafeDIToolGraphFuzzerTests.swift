@@ -5057,7 +5057,7 @@ struct SafeDIToolGraphFuzzerTests {
 		}
 		// `T6`'s `holeHost` function is handed the root's overrides, which every naming keeps, so its node's override is
 		// read in each; reading it as `nil` in one is the file's code.
-		let read = "return S3_HoleHost.__safeDI_init(hole: hole, holeLoopBuilder: holeLoopBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)"
+		let read = "return S3_HoleHost.__safeDI_init(hole: hole, holeLoopBuilder: holeLoopBuilder, safeDIBuilder: safeDIOverrides.holeHost.safeDIBuilder)"
 
 		let differences = try Self.differencesUnderReversalOfTypeNames(of: toolRuns, editingFileNamed: fileName, outcomeBy: { code in
 			#expect(code.contains(read))
@@ -9915,7 +9915,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// Pinned by `publicMockSmokeAndKnownIssueFixtureHash`.
 	static let publicMockSmokeSeeds: [UInt64] = [0, 7, 10, 23, 37, 43, 46, 59, 98, 142, 151, 189, 197, 208, 215, 253, 551, 555, 836, 1_339, 1_649, 2_687, 2_840]
 
-	static let publicMockSmokeAndKnownIssueFixtureHash: UInt64 = 0xBA85F14186D123AA
+	static let publicMockSmokeAndKnownIssueFixtureHash: UInt64 = 0x70E4090DB76BD2BA
 
 	/// Seeds in `0..<publicMockCorpusSeedCount` whose graphs fail today, by shape. Every seed is the feature's own: the
 	/// draw shares no graph with the base corpus.
