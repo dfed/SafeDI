@@ -995,8 +995,8 @@ private struct Rendering {
 	/// when the `if` is what a function of a mock laid out from node records returns, or of
 	/// `let <label> = if let safeDIBuilder = __safeDI_entered.configuration.<label> { … } else { … }`, a leaf child's
 	/// override, anywhere in that function (public mock corpus seeds 4 and 190), when no configuration that could set an
-	/// override reaches that function once each dropped field reads as a new configuration, a dropped field does
-	/// (`functionsEnteredOnlyWithNewConfigurations(in:)`), and the `if` hands the builder what the `else` constructs with. The other outcome has no field through which any
+	/// override reaches that function once each dropped field reads as a new configuration, a dropped field does in this
+	/// outcome or the other (`functionsReadingLeafOverridesAsNil`, base seed 735), and the `if` hands the builder what the `else` constructs with. The other outcome has no field through which any
 	/// configuration reaches that function's node, so its function builds the node with no override to read
 	/// (`MockEnteredSlots.hasConfigurationByDeclaration`); here every configuration it is handed is a new one, whose
 	/// builder is `nil`, so what the `if` discards is only an override that is never set, and both build the same value.
@@ -1017,7 +1017,10 @@ private struct Rendering {
 		if read.declName.baseName.text == Self.overrideBuilderName {
 			guard value.is(MemberAccessExprSyntax.self),
 			      let function = Self.functionReturning(expression),
-			      functionsEnteredOnlyWithNewConfigurations.contains(function.name.text),
+			      // Only new configurations enter it in both outcomes, and a dropped field reaches it in one
+			      // (`functionsReadingLeafOverridesAsNil`): where the other outcome enters it with a new configuration
+			      // outright, its own read goes with the dropped field too (base seed 735 under reversed type names).
+			      functionsReadingLeafOverridesAsNil.contains(function.name.text),
 			      callsBuilderAs(call, construction: construction, namedByAStructNode: true)
 			else { return nil }
 		} else {
