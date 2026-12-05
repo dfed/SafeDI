@@ -1,5 +1,5 @@
 #!/bin/bash
-# Scripts/changed-line-coverage.sh [--full] [--compile-checks] [--first REGEX]… [--first-only] [--no-rest] [--debug] [BASE]
+# Scripts/changed-line-coverage.sh [--full] [--compile-checks] [--first REGEX]… [--also REGEX]… [--first-only] [--no-rest] [--debug] [BASE]
 # (BASE defaults to upstream/main, or origin/main where no `upstream` remote exists)
 # Prints every added or changed line under Sources/ and Plugins/ that no test executed (the lines changed since the
 # merge base with BASE, so a BASE that has moved on adds none of its own), then every Swift file there that the
@@ -28,6 +28,11 @@
 # way, read whether the line is still listed, and repeat, in minutes and before any push; CI's check then confirms
 # what the loop already showed. The status file's `report` is that of the tests that ran.
 #
+# --also REGEX adds a `swift test --filter` pattern to the suites the change touches (or to the --first patterns),
+# where --first replaces them. It is for a changed line that a suite the change does not edit runs: with
+# `--also 'SeamTests' --no-rest` the touched suites and the named ones run and the rest of the suite does not, where
+# one line left by the touched suites would otherwise cost every other test.
+#
 # So a green exit says the changed lines are covered, and that the tests that ran passed; it does not say the suite
 # passes. A failing test does not stop the report: the lines are reported from what the tests that ran executed, and
 # the script then exits with `swift test`'s status. A test process that crashed wrote no counts, so its lines read as
@@ -38,7 +43,7 @@
 # under `set -u`, expanding an empty array is an "unbound variable" error, so an array that can be empty is expanded
 # as ${name[@]+"${name[@]}"}.
 set -euo pipefail
-full=0; compile_checks=0; first_only=0; no_rest=0; configuration=release; first=(); base_argument=
+full=0; compile_checks=0; first_only=0; no_rest=0; configuration=release; first=(); also=(); base_argument=
 while (( $# > 0 )); do
 	case "$1" in
 		--full) full=1 ;;
@@ -49,6 +54,9 @@ while (( $# > 0 )); do
 		--first)
 			if (( $# < 2 )); then echo "--first needs a pattern" >&2; exit 2; fi
 			first+=("$2"); shift ;;
+		--also)
+			if (( $# < 2 )); then echo "--also needs a pattern" >&2; exit 2; fi
+			also+=("$2"); shift ;;
 		-*) echo "unknown option $1" >&2; exit 2 ;;
 		*) base_argument=$1 ;;
 	esac
@@ -71,6 +79,7 @@ if (( ${#first[@]} == 0 )); then
 		first+=("\\.${suite}/")
 	done < <(git diff --name-only --diff-filter=ACMR "$base" -- 'Tests/*Tests.swift')
 fi
+first+=(${also[@]+"${also[@]}"})
 if (( first_only && ${#first[@]} == 0 )); then
 	echo "the change touches no test file, so there is no suite to run" >&2
 	echo "tests=0 report=0" >.build/coverage/status.txt
