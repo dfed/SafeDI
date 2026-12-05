@@ -585,10 +585,12 @@ struct MockHomes: Sendable {
 	}
 
 	/// The declarations of the homes this module writes, grouped by the mocked type whose extension, in that type's own
-	/// file, declares them (its host), each host's by homed type in type order. Which homes are written is a fact of the
-	/// module's rows, never of which `mock()` calls them: every home of a type in `selfHostedTypes`, which this run mocks,
-	/// sits in its type's own extension, and every home such a home or a caller reaches through home calls is written too,
-	/// so a mock that calls a home, or stops calling it, changes no other mock's file. `callers` are the mocked types
+	/// file, declares them (its host), each host's by homed type in type order. The homes written are those `callers`
+	/// reach through home calls, and no other: a home nothing calls can take a configuration of its type that no mock of
+	/// the module reads, which is then never generated (a mocked type whose own `mock()` takes its default-valued
+	/// argument, built in the module only inside fills). Each home of a type in `selfHostedTypes`, which this run mocks,
+	/// sits in its type's own extension, whichever caller reaches it, so a caller that stops calling a home another
+	/// caller still reaches moves it to no other file. `callers` are the mocked types
 	/// whose `mock()`s call homes, each with the rows of the homes it calls, in source order (file path, then position),
 	/// so renaming a type moves no home.
 	///
@@ -617,8 +619,14 @@ struct MockHomes: Sendable {
 				}
 			}
 		}
+		var reached = Set<Int32>()
+		var pendingReached = callers.flatMap(\.calledRows)
+		while let row = pendingReached.popLast() {
+			guard reached.insert(row).inserted else { continue }
+			pendingReached += declarationByRow[row]?.calledRows ?? []
+		}
 		for type in selfHostedTypes {
-			guard let home = homeByType[type] else { continue }
+			guard let home = homeByType[type], reached.contains(home.row) else { continue }
 			host(home.row, by: type)
 		}
 		hostingCalls()
