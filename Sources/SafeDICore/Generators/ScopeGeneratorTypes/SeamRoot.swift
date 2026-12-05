@@ -1,0 +1,65 @@
+// Distributed under the MIT License
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+import Foundation
+import SwiftParser
+import SwiftSyntax
+
+/// What the generator at the root of a seam's tree emits: the seam's generated initializers, one per tier of
+/// `signature`, the narrowest of which builds the tree and calls the seam's own initializer.
+struct SeamRoot: Sendable {
+	/// The signature of the generated initializer.
+	let signature: SeamSignature
+	/// How the seam's tree hands each inner seam's enum up from a call whose case is in an enum nested by type. Only
+	/// the generation of the seam's own tree reads them, so no signature holds them and no module info file stores
+	/// them: a root read from a file, and a root a seam is called through before its signature is computed, have none.
+	let callRoutes: [SeamSignature.CallRoute]
+	/// The member call each step of the route to each of the seam's own sites makes, in the route's order
+	/// (`SeamSignature.Hole.RouteStep.Member`). As `callRoutes`, only the generation of the seam's own tree reads them, so
+	/// no signature holds them and no module info file stores them.
+	let routeMembersBySite: [SeamSignature.Hole.Site: [SeamSignature.Hole.RouteStep.Member?]]
+	/// The comment the generated `public` declarations' file carries, naming the types they name that SafeDI reads
+	/// no declaration of, or `nil` when the run writes none.
+	var unreadTypeComment: UnreadTypeComment?
+	/// Whether each tier has a plain initializer for people beside the one generated code calls: set only for a seam
+	/// this run generates, from its module's configuration (`SeamResolution.generatesPlainDependencyTreeInitializers`).
+	/// No signature, call or guard reads it, so no caller depends on another module's setting.
+	var generatesPlainInitializers = false
+	/// The path of each of the seam's own sites, in the order the seam's tree reaches them, a site's key (`SeamSiteID`)
+	/// being its position (`SeamBuilderParameters.HolesAndPlaces.sitePathsInWalkOrder`). As `callRoutes`, only the
+	/// generation of the seam's own tree reads it, so no signature holds it and no module info file stores it.
+	var sitePathsInWalkOrder = [[Property]]()
+
+	/// The call of each deferred parameter's autoclosure that an alias the seam declares, keeping the parameter's
+	/// label, is bound from, by label. Such an alias is the parameter's only reader – every declaration beneath it
+	/// reads the alias – and is bound where inline binds it, in the generated initializer's body, so the parameter is
+	/// read there and held in no `LazilyInstantiated`, which the alias's binding would redeclare.
+	func autoclosureCallByLabel(of seam: Instantiable) -> [String: String] {
+		var callByLabel = [String: String]()
+		for dependency in seam.dependencies {
+			guard case let .aliased(fulfillingProperty, _, _) = dependency.source,
+			      fulfillingProperty.label == dependency.property.label,
+			      let parameter = signature.parameters.first(where: { $0.isDeferred && $0.property.label == fulfillingProperty.label })
+			else { continue }
+			callByLabel[parameter.property.label] = "\(parameter.internalName)()"
+		}
+		return callByLabel
+	}
+}

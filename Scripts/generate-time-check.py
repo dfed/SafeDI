@@ -1796,6 +1796,13 @@ GROWTH_ROWS = {
     # chain with the root's mock writes 3.40 times the code at twice the features, since each feature's builder function
     # is nested in the one before it: the mock root's tree, listed debt.
     "DL-deep-lazy-cycle": (lambda features: shape_deep_lazy_cycle(features), (300, 600), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
+    # PMH: one public mock, F in Feat, with 80 and 160 hole types, that one mock in App calls. F's own code grows with the
+    # square of its holes, since each hole's builder lists the others (listed debt, a public mock's holes, 2.4.8). A tool
+    # that searched a declaration's edges for each listed declaration of each of the seam's levels
+    # (`SeamPlacesDrafts.assembledPlaces`) grew with their cube: on the 2.4.7 line dfb01c98c, 1,733 M and 5,361 M instructions (3.09) where the code grows
+    # 3.17 and the `.safedi` 2.09; indexing each declaration's edges once, 1,629 M and 4,536 M (2.79). Its time is held to
+    # 3.0, which the cube fails, its code to 3.3 and its `.safedi` to 2.3.
+    "PMH-public-mock-holes": (lambda holes: shape_m(holes, 1), (80, 160), {"time": 3.0, "code": 3.3, "size": 2.3}),
     "TS-leaves-reached-from-two-screens": (lambda layers: shape_leaves_reached_from_two_screens(800 * layers), 2, {"time": 2.3, "memory": 2.8, "size": 2.3, "code": 2.3}),
     "TC-leaves-reached-three-times-down-chain": (lambda layers: shape_leaves_reached_three_times_down_chain(250 * layers), 2, {"time": 3.6, "memory": 2.1, "size": 2.3, "code": 2.3}),
     # TW's graph is twice as large at the larger size, 50 and 100 components to a screen, and nothing in it is more than
@@ -1852,8 +1859,11 @@ GROWTH_ROWS = {
     # layer: the 2.4.5 release wrote 2.96 MB and 561 MB of code. Laid out from node records on the 2.4.7 line,
     # 133,543 and 361,217 bytes (2.70; the mocks' names and configurations grow with the screens above each), 1,806
     # and 3,500 bytes of `.safedi` (1.94), on a four-core Linux machine. Its code is held to 3.0 and its `.safedi`
-    # to 2.3, so a change that lays these roots out by writing a copy for each path fails here.
-    "SL-linked-layers-of-random-screens": (lambda layers: shape_s_layers(layers), (1, 2), {"code": 3.0, "size": 2.3}),
+    # to 2.3, so a change that lays these roots out by writing a copy for each path fails here. Its time is held to
+    # 3.0, as its code is (the maintainer's yes, 2026-12-05): generate's instructions follow the code it writes, 2.68 to
+    # 2.76 times from one layer to two on the 2.4.7 line. The aim is to bring both back toward 2.0 once a mock's names
+    # and configuration stop growing with the screens above it.
+    "SL-linked-layers-of-random-screens": (lambda layers: shape_s_layers(layers), (1, 2), {"time": 3.0, "code": 3.0, "size": 2.3}),
     # BK: the graph fuzzer's back-cycle draw 247 as a row, 4 and 8 layers of two types, each building the next layer and
     # holding a builder of the first type of the layer above, over a small graph of builders and receives (19 and 27
     # types). The 2.4.5 release took 0.051 s and 0.056 s (1.10), and its counted work is flat in the layers. A build of
