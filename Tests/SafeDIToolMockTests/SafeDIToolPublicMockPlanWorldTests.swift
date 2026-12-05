@@ -378,7 +378,61 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 		], integration: integration)
 
 		#expect(reads.fallbacks == [])
-		#expect(reads.appMockFile(integration) == "")
+		#expect(reads.appMockFile(integration) == generatedFileHeader + """
+		#if canImport(Clients)
+		import Clients
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+		#if canImport(Services)
+		import Services
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            clock: (() -> any Clock)? = nil,
+		            service: Service.SafeDIOverrides = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                clock: clock,
+		                service: service
+		            )
+		        }
+
+		        var clock: (() -> any Clock)? { __safeDI_storage.clock }
+		        var service: Service.SafeDIOverrides { __safeDI_storage.service }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                clock: (() -> any Clock)?,
+		                service: Service.SafeDIOverrides
+		            ) {
+		                self.clock = clock
+		                self.service = service
+		            }
+
+		            let clock: (() -> any Clock)?
+		            let service: Service.SafeDIOverrides
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let clock: any Clock = if let safeDIBuilder = safeDIOverrides.clock { safeDIBuilder() } else { FakeClock.mock() }
+		        _ = Service.__safeDI_Service_mock_8588565361AFA7ED.self\(integration.seamCallComment(type: "Service", declaringModule: "Services"))
+		        let service = Service.__safeDI_mock(clock: clock, safeDIOverrides: safeDIOverrides.service)
+		        return Root(service: service)
+		    }
+		}
+		#endif
+		""", "Unexpected output \(reads.appMockFile(integration) ?? "")")
 	}
 
 	@Test(arguments: MultiModuleIntegration.allCases)
