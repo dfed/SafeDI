@@ -49,8 +49,7 @@ public enum NodeRecordsObservation {
 
 	/// Whether node records make the record of a production root's seam call that fills places of the seam it calls
 	/// (`NodeRecords.filledSeamCallRecord`) where its records assemble, rather than refusing it as `fill`. On, since
-	/// production roots are laid out from records. A mock root's filled calls have a switch of their own
-	/// (`recordsMockFilledCalls`).
+	/// production roots are laid out from records. A mock root's filled calls are recorded always.
 	@TaskLocal public static var recordsFilledCalls = true
 
 	/// The fewest filled seam calls plus hole arguments, over every route to a production root's filled seam calls, from
