@@ -1233,6 +1233,10 @@ struct NodeRecords: Sendable {
 		let closesOnPlacesBuiltAgainOutsideLoops = closesOnPlacesBuiltAgain && twinsClosedOn.indices.contains { variant in
 			!twinsClosedOn[variant].isEmpty && !makesMatesAgain(VariantID(variant))
 		}
+		// A seam's own tree built two ways keeps its tree where it closes on places the facts build again outside loops of
+		// builders: the function today's tree closes on reads its labels as the seam's tree declares them above it, where the
+		// variant built again reads a nearer declaration (seam corpus seed 605's tangle, where `C` declares its own `mark`).
+		guard seamTree == nil || !closesOnPlacesBuiltAgainOutsideLoops || !isBuiltTwoWays else { throw NodeRecordRefusal.cycleVariantsPartitionApart }
 		var solvedPlaceParameters: TypeFactsVariantCycleParameters?
 		func placeParameters(of variant: VariantID, in cycleFacts: TypeFactsCycleFacts) -> [TypeFactsParameter] {
 			let solved = solvedPlaceParameters ?? world.placeCycleParameters(in: cycleFacts)

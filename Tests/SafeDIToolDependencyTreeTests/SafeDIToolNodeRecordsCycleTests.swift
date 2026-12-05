@@ -1641,7 +1641,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		// reaches `Mid`'s shared place beneath its own variant of `A`, where today's tree closes the cycle on that place.
 		// The records write the shared place once, building `Mid`'s own variant: other text, the same values, which the
 		// test does not judge against the tree's text.
-		let (output, reports) = try await NodeRecordsChecks.$rootsNotComparedWithTree.withValue(["Root"]) { try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+		let (output, reports) = try await try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
 				swiftFileContent: [
 					"""
@@ -1687,7 +1687,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 				buildSwiftOutputDirectory: true,
 				filesToDelete: &filesToDelete,
 			)
-		} }
+		}
 		#expect(output.generatedFiles == [
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
@@ -1738,7 +1738,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		// twin, then reaches `secondBuilder`'s shared place, where today's tree closes the cycle on the lazy `model`. The
 		// records build the shared place's own variant there, whose places differ from the tree's, which the test does not
 		// judge: the text is the same.
-		let (output, reports) = try await NodeRecordsChecks.$rootsNotComparedWithTree.withValue(["Root"]) { try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+		let (output, reports) = try await try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
 				swiftFileContent: [
 					"""
@@ -1786,7 +1786,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 				buildSwiftOutputDirectory: true,
 				filesToDelete: &filesToDelete,
 			)
-		} }
+		}
 		#expect(output.generatedFiles == [
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
@@ -1824,7 +1824,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		// 4923): the tree lays out `model` again for the lazy `theme`, where the records' one shared place calls the
 		// function the root's `secondBuilder` calls. Each `Second` still builds its own `theme` and `model`: other text,
 		// the same values, which the test does not judge against the tree's text.
-		let (output, reports) = try await NodeRecordsChecks.$rootsNotComparedWithTree.withValue(["Root"]) { try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+		let (output, reports) = try await try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
 				swiftFileContent: [
 					"""
@@ -1872,7 +1872,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 				buildSwiftOutputDirectory: true,
 				filesToDelete: &filesToDelete,
 			)
-		} }
+		}
 		#expect(output.generatedFiles == [
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
@@ -1917,7 +1917,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		// closer calls takes `theme`, and its place beneath the twin is a closer, where the records' `model` takes nothing
 		// and builds the shared place, passing `Second`'s own `theme`, as the tree's closer passes it: the same values,
 		// which the test does not judge against the tree's places.
-		let (_, reports) = try await NodeRecordsChecks.$rootsNotComparedWithTree.withValue(["Seam"]) { try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+		let (_, reports) = try await try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
 				swiftFileContent: [
 					"""
@@ -1972,7 +1972,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 				buildSwiftOutputDirectory: true,
 				filesToDelete: &filesToDelete,
 			)
-		} }
+		}
 		#expect(reports.filter { $0.root == "Seam" }.map(\.refusal) == [nil, nil])
 	}
 
