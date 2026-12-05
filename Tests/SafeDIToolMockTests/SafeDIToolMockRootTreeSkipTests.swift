@@ -2090,11 +2090,11 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
-	mutating func mock_asksRecordsForRoot_whenCalledPublicMockReceivingValueOnlyIfAvailableIsBuiltInSendableFunction() async throws {
+	mutating func mock_leavesRootUnbuilt_whenCalledPublicMockReceivingValueOnlyIfAvailableIsBuiltInSendableFunction() async throws {
 		// `Root` builds `Screen`'s call inside the `@Sendable` function of its `SendableInstantiator`, where the internal mock
 		// takes no override of `session` and the call passes `nil`: the world reads which labels a call passes there, so no
-		// check of the tree keeps it, and `Root` is asked of its records, which refuse a call passing a value only if available
-		// that the root binds no override of (`NodeRecordRefusal.onlyIfAvailable`), so its tree is built after all.
+		// check of the tree keeps it, and `Root`'s records lay the call out passing `nil` in a `@Sendable` function of its own,
+		// which reads its override from a local bound before it, so its tree is left unbuilt.
 		let modules = [
 			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": """
 			import SafeDI
@@ -2134,7 +2134,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		let (generatedFiles, reports) = try await generate(leavesTreesUnbuilt: true)
 		#expect(reports == [
 			MockRootTreeSkipReport(root: "Screen", outcome: MockRootTreeSkipReport.builtAfterRecordsRefused),
-			MockRootTreeSkipReport(root: "Root", outcome: MockRootTreeSkipReport.builtAfterRecordsRefused),
+			MockRootTreeSkipReport(root: "Root", outcome: MockRootTreeSkipReport.leftUnbuilt),
 		])
 		#expect(try await generatedFiles == generate(leavesTreesUnbuilt: false).0)
 	}

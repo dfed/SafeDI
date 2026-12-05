@@ -246,12 +246,17 @@ extension NodeRecords {
 	/// declaration. A variant's keys leave that answer out (rule 1), so it is read from what each call hands its callee
 	/// (`TypeFactsWorld.sources(ofCall:of:)`), followed up through each call that passes its caller's answer through. A
 	/// declaration still being built, a lazy or optional form, or no declaration at all (where a mock binds its own
-	/// override of the value, which the root's body answers) is a shape this stage does not make. Calls that disagree are
-	/// among these, since every call that does not hand a declaration refuses.
+	/// override of the value, which the root's body answers) is a shape this stage does not make, but for a label the mock
+	/// takes no override of because a call reads it inside a `@Sendable` function (`MockRootNames.labelsPassedNilByPublicMockCalls`),
+	/// which every call that no declaration above answers passes `nil`. A call that passes a builder is answered only by a
+	/// declaration (`passesBuilder`): a place built inside the builder can read the label only if available where a value of
+	/// the called scope hides it, which the records do not tell apart. Calls that disagree are among these, since every call
+	/// that does not hand a declaration refuses.
 	private static func passedOnlyIfAvailable(
 		_ dependency: Dependency,
 		by declaration: DeclarationID,
 		variant: VariantID,
+		passesBuilder: Bool,
 		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount & NodeRecordCallSources,
 	) throws(NodeRecordRefusal) -> ArgumentSource {
 		let reads = world.reads(of: declaration)
@@ -259,6 +264,7 @@ extension NodeRecords {
 			let asked = world.read(reads[$0])
 			return asked.channel == .optional && world.text(ofLabel: asked.label) == dependency.property.label
 		}) else { throw .onlyIfAvailable }
+		let isPassedNil = !passesBuilder && world.rootLevelNames.labelsPassedNilByPublicMockCalls.contains(dependency.property.label)
 		// Each variant whose callers' answers are still to read, with the position of the read in its run of keys. Variants
 		// that pass the answer through one another, around a loop or along two paths to one caller, are each read once:
 		// a pair is followed the first time it is met, and reading it again would check the same calls.
@@ -277,8 +283,10 @@ extension NodeRecords {
 						if followed.insert(passingCaller).inserted {
 							pending.append(passingCaller)
 						}
-					case .bound, .none:
-						guard source.kind == .bound, world.answer(source.answer).form == .declared else { throw .onlyIfAvailable }
+					case .bound:
+						guard world.answer(source.answer).form == .declared else { throw .onlyIfAvailable }
+					case .none:
+						guard isPassedNil else { throw .onlyIfAvailable }
 					}
 					isCalled = true
 				}
@@ -290,7 +298,8 @@ extension NodeRecords {
 			// refuses such a call later anyway, since it spells no statement passing it (`statementNotSpelled` in
 			// TypeKeyBody.swift's `layOut`; mock_refusesCall_whenRootTakesCalledMockReceivesLabelAsParameterOfAnotherType).
 			guard isCalled || (world.declaration(of: callee) == world.rootDeclaration && (
-				world.rootLevelNames.onlyIfAvailableOverrideNames[dependency.property.label] == dependency.property.label
+				isPassedNil
+					|| world.rootLevelNames.onlyIfAvailableOverrideNames[dependency.property.label] == dependency.property.label
 					|| world.rootLevelNames.flatReceivedParameterNames[dependency.property.asUnwrappedProperty] == dependency.property.label
 			)) else { throw .onlyIfAvailable }
 		}
@@ -345,6 +354,7 @@ extension NodeRecords {
 		      let initializer = calledMockFunction(of: instantiable, builtAs: property)
 		else { throw NodeRecordRefusal.construction }
 		var passedUpBuilderLabels = Set<String>()
+		let passesBuilder = call.passedParameters.contains { $0.builder != nil }
 		for calledArgument in initializer.arguments where !filledLabels.contains(calledArgument.label) {
 			guard let dependency = instantiable.dependencies.first(where: { $0.property.label == calledArgument.innerLabel }) else { continue }
 			if call.passesUpBuilder(receivedAs: dependency.property), world.rootLevelNames.passedUpBuilderName(of: dependency.property) != nil {
@@ -352,7 +362,7 @@ extension NodeRecords {
 			} else if dependency.source == .received(onlyIfAvailable: true), !receivesBoundAgain.contains(where: { $0.property == dependency.property }) {
 				// A receive only if available reads what the callers hand the variant, which records refuse where they do not
 				// hand it the declaration of its label.
-				_ = try passedOnlyIfAvailable(dependency, by: declaration, variant: variant, in: world)
+				_ = try passedOnlyIfAvailable(dependency, by: declaration, variant: variant, passesBuilder: passesBuilder, in: world)
 			}
 		}
 		// An `Instantiator` or an `ErasedInstantiator` declares the builder function it holds, as does a call that binds a
