@@ -1214,6 +1214,10 @@ public enum FillFindingsObservation {
 extension DependencyTreeGenerator.FillTreeReads.Read {
 	/// Whether the read is a receive of a `SendableLazilyInstantiated`.
 	fileprivate var readsSendableLazilyInstantiated: Bool {
-		if case let .receive(receive) = self { receive.property.propertyType == .sendableLazilyInstantiated } else { false }
+		if case let .receive(receive) = self {
+			receive.property.propertyType == .sendableLazilyInstantiated
+		} else {
+			false
+		}
 	}
 }
