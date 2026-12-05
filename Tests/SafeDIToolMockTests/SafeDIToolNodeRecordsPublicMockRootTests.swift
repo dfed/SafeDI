@@ -565,34 +565,6 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsWalksBody_whenPublicMockHoldsHole() async throws {
-		// With `NodeRecordsObservation.laysOutPublicMockPlaces` off, as 2.4.6 runs, a hole is a form the records of a public mock
-		// do not lay out, so the root keeps the walk's body, even where its records would write the place as the walk does.
-		let fixture = [
-			"""
-			public protocol Service {}
-			""",
-			"""
-			@Instantiable(generateMock: .public)
-			public struct Panel: Instantiable {
-			    public init(service: any Service) {
-			        self.service = service
-			    }
-
-			    @Instantiated let service: any Service
-			}
-			""",
-		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(output.mockFiles == walkOutput.mockFiles)
-		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["publicMockForm false"])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutPublicMockAsTheWalkWritesIt_whenRootPromotesLazilyInstantiatedChild() async throws {
 		// `Feed` receives `session` as a `LazilyInstantiated<Session>`, which the root promotes: `mock()` takes the wrapper, and
 		// the root's binding reads it before it wraps the function that builds `Session`, as the walk binds it.
@@ -961,8 +933,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 			""",
 		]
 		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		// Laid out from records only where the places switch is on, as 2.4.7 turns it on (debt row 47).
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete, laysOutPublicMockPlaces: true) { filesToDelete in
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 		#expect(output.mockFiles == walkOutput.mockFiles)
@@ -1011,8 +982,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		let (_, reports) = try await NodeRecordsChecks.$wholeMockTextObserver.withValue(TaskLocalFunction { report, approvedEntries, differences in
 			continuation.yield((root: report.root, approvedEntries: approvedEntries, differences: differences))
 		}) {
-			// Laid out from records only where the places switch is on, as 2.4.7 turns it on (debt row 47).
-			try await Self.layingOutMockRoots(filesToDelete: &filesToDelete, laysOutPublicMockPlaces: true) { filesToDelete in
+			try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 				try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 			}
 		}
@@ -1059,8 +1029,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 			""",
 		]
 		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		// Laid out from records only where the places switch is on, as 2.4.7 turns it on (debt row 47).
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete, laysOutPublicMockPlaces: true) { filesToDelete in
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 		#expect(output.mockFiles == walkOutput.mockFiles)
@@ -1087,8 +1056,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 			""",
 		]
 		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		// Laid out from records only where the places switch is on, as 2.4.7 turns it on (debt row 47).
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete, laysOutPublicMockPlaces: true) { filesToDelete in
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 		#expect(output.mockFiles == walkOutput.mockFiles)
@@ -1134,8 +1102,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 			""",
 		]
 		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		// Laid out from records only where the places switch is on, as 2.4.7 turns it on (debt row 47).
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete, laysOutPublicMockPlaces: true) { filesToDelete in
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 		#expect(output.mockFiles == walkOutput.mockFiles)
@@ -1171,8 +1138,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 			}
 			""",
 		]
-		// Laid out from records only where the places switch is on, as 2.4.7 turns it on (debt row 47).
-		let (_, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete, laysOutPublicMockPlaces: true) { filesToDelete in
+		let (_, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
@@ -2525,22 +2491,147 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		#expect(comparison.featureDescription.contains("Int 7"), "\(comparison.featureDescription)")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutPublicMockFromRecords_whenRootsReceiveOnlyIfAvailableOfOptionalFormReadsParameterNamedApart() async throws {
+		// Neither `T` nor `U` can be built, so `Screen`'s public mock takes both under names apart, `x_T` and `x_U`.
+		// `Screen`'s own receive only if available, `x: T?`, is bound from `x_T` under its optional form, and `Screen` is
+		// handed `nil`, as 2.4.5 writes it.
+		let fixture = [
+			"""
+			public final class T {}
+			""",
+			"""
+			public final class U {}
+			""",
+			"""
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    public init(x: T?, child: Child, other: Other) {
+			        self.x = x
+			        self.child = child
+			        self.other = other
+			    }
+
+			    @Received(onlyIfAvailable: true) let x: T?
+			    @Instantiated let child: Child
+			    @Instantiated let other: Other
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Child: Instantiable {
+			    public init(x: T) {
+			        self.x = x
+			    }
+
+			    @Received let x: T
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Other: Instantiable {
+			    public init(x: U) {
+			        self.x = x
+			    }
+
+			    @Received let x: U
+			}
+			""",
+		]
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			// The mock binds `let x: T? = x_T` and hands `Screen` `nil`, as 2.4.5 writes it, which Swift warns is an unused
+			// value; the compile check fails on any warning, so it is skipped here.
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+		}
+		#expect(output.mockFiles["Screen+SafeDIMock.swift"] == """
+		// This file was generated by the SafeDIGenerateDependencyTree build tool plugin.
+		// Any modifications made to this file will be overwritten on subsequent builds.
+		// Please refrain from editing this file directly.
+
+		#if DEBUG
+		extension Screen {
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            child: ((T) -> Child)? = nil,
+		            other: ((U) -> Other)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                child: child,
+		                other: other
+		            )
+		        }
+
+		        public var child: ((T) -> Child)? { __safeDI_storage.child }
+		        public var other: ((U) -> Other)? { __safeDI_storage.other }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                child: ((T) -> Child)?,
+		                other: ((U) -> Other)?
+		            ) {
+		                self.child = child
+		                self.other = other
+		            }
+
+		            let child: ((T) -> Child)?
+		            let other: ((U) -> Other)?
+		        }
+		    }
+
+		    public static func mock(
+		        x_T: T,
+		        x_U: U,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Screen {
+		        Screen.__safeDI_mock(x_T: x_T, x_U: x_U, safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        x_T: T,
+		        x_U: U,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Screen {
+		        let x: T? = x_T
+		        func __safeDI_child() -> Child {
+		            let x: T = x_T
+		            return if let safeDIBuilder = safeDIOverrides.child { safeDIBuilder(x) } else { Child(x: x) }
+		        }
+		        let child: Child = __safeDI_child()
+		        func __safeDI_other() -> Other {
+		            let x: U = x_U
+		            return if let safeDIBuilder = safeDIOverrides.other { safeDIBuilder(x) } else { Other(x: x) }
+		        }
+		        let other: Other = __safeDI_other()
+		        return Screen(x: nil, child: child, other: other)
+		    }
+		}
+
+		extension Screen {
+		    public enum __safeDI_Screen_mock_D2525CC86786B4EC {}
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["Screen+SafeDIMock.swift"] ?? "")")
+		#expect(reports.filter(\.isMockRoot).map { "\($0.root) \($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["Screen - true"])
+	}
+
 	private var filesToDelete: [URL]
 
 	/// Runs `body` with mock roots laid out from node records, and the reports of the records it makes.
 	private static func layingOutMockRoots<Output>(
 		filesToDelete: inout [URL],
-		laysOutPublicMockPlaces: Bool = false,
 		_ body: (inout [URL]) async throws -> Output,
 	) async throws -> (Output, [NodeRecordsReport]) {
 		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
 		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$laysOutPublicMockPlaces.withValue(laysOutPublicMockPlaces) {
-				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-					try await body(&filesMade)
-				}
+			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await body(&filesMade)
 			}
 		}
 		continuation.finish()

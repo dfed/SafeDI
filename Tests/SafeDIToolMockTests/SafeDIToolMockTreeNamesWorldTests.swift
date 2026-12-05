@@ -385,9 +385,10 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func treeNames_equalTreesFindings_whenPublicMockThatIsNotGeneratedBuildsAPlace() async throws {
+	mutating func treeNames_leavesPublicMockThatIsNotGeneratedUnbuilt_whenItBuildsAPlace() async throws {
 		// `Service`'s `public` tier cannot take `token: Token`, so the mock is not generated, and its `Widget`, which no
-		// declaration fulfills, is a place of its own tree, which the world names as a site.
+		// declaration fulfills, is a place of its own tree, which the world names as a site and its facts shape a builder for:
+		// the root is left unbuilt, and its world reports the finding, so no tree's names are compared.
 		let reports = try await observingReports { filesToDelete in
 			do {
 				_ = try await executeSafeDIToolTest(swiftFileContent: [
@@ -417,12 +418,11 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 					"public struct Widget {}",
 				], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 				Issue.record("The public mock of `Service` was generated")
-			} catch {}
+			} catch {
+				#expect("\(error)".contains("cannot take `token: Token`, which the initializer of `Left` receives"), "\(error)")
+			}
 		}
-		let report = try #require(reports.first { $0.root == "Service" })
-		#expect(reports.count { $0.root == "Service" } == 1)
-		#expect(report.refusal == nil)
-		#expect(report.differences == [])
+		#expect(!reports.contains { $0.root == "Service" })
 	}
 
 	@Test(.mocksByTheWalk)
