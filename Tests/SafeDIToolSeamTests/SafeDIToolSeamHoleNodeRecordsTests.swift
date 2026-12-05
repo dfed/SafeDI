@@ -590,6 +590,49 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 		}
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_findsEachCallsEdgeBindingsOncePerVariant_whenSeamEntersTanglesOfTwoAtBothMembersBesideAHole() async throws {
+		// The seam builds both members of each tangle of two, and each member declares the hole `api` beside its call of the
+		// other, so every member is built two ways and each call binds its own edge's members. Doubling the tangles doubles
+		// the work of finding those bindings, never more.
+		var work = [Int: Int]()
+		for tangleCount in [8, 16] {
+			var files = ["public protocol Api {}"]
+			var hubDeclarations = [String]()
+			for tangle in 0..<tangleCount {
+				files.append(seamFixtureType(named: "T\(tangle)", isFinalClass: true, declarations: ["@Instantiated let api: any Api", "@Instantiated let c\(tangle)Builder: Instantiator<C\(tangle)>"]))
+				files.append(seamFixtureType(named: "C\(tangle)", isFinalClass: true, declarations: ["@Instantiated let api: any Api", "@Instantiated let t\(tangle)Builder: Instantiator<T\(tangle)>"]))
+				hubDeclarations += ["@Instantiated let t\(tangle)Builder: Instantiator<T\(tangle)>", "@Instantiated let c\(tangle)Builder: Instantiator<C\(tangle)>"]
+			}
+			files.append(seamFixtureType(named: "Hub", isSeam: true, isFinalClass: true, declarations: hubDeclarations))
+			let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+			let (workStream, workContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
+				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await executeSafeDIToolTest(
+						swiftFileContent: files,
+						buildSwiftOutputDirectory: true,
+						filesToDelete: &filesToDelete,
+						moduleMembershipArguments: ["--module-name", "Feature"],
+					)
+				}
+			}
+			continuation.finish()
+			workContinuation.finish()
+			var refusals = [String?]()
+			for await report in stream where report.root == "Hub" && report.placesDraftDifferences == nil {
+				refusals.append(report.refusal)
+			}
+			#expect(refusals == [nil], "\(tangleCount) tangles")
+			for await recorded in workStream where recorded.step == .foldingEdgeBindingParameters {
+				work[tangleCount, default: 0] += recorded.elementCount
+			}
+		}
+		#expect(work[8, default: 0] > 0)
+		#expect(Double(work[16, default: 0]) <= 2.25 * Double(work[8, default: 0]), "\(work)")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
