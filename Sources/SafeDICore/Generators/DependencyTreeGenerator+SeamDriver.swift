@@ -2249,7 +2249,8 @@ extension DependencyTreeGenerator {
 	private struct TreeReadFromFacts {
 		/// Whether the tree calls a seam, which keeps a component's confirming pass (`confirmingPassFindsNothingNew`'s guard).
 		let callsSeam: Bool
-		/// Whether the tree holds a hole site, whose holes the facts give (`ownHolesFromFacts`).
+		/// Whether the tree holds a place, a hole site or a call that passes one up, whose holes the facts give
+		/// (`ownHolesFromFacts`).
 		let holdsOwnSites: Bool
 		/// Whether a seam call of the tree passes a place up, whose hole the facts give (`ownHolesFromFacts`).
 		let passesUp: Bool

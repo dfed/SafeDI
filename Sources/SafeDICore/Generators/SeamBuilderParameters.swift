@@ -350,10 +350,7 @@ extension DependencyTreeGenerator {
 			}
 			holes.append(hole)
 		}
-		// The access of the builder this seam takes for a place a call presents, `inner`, and what proves it: the builder's
-		// type names the inner seam's scope struct, as visible as that seam's type, and the property's type, which this
-		// seam's declarations prove again, its owner's module among those admitted. A fact of the place, the same for every
-		// call that presents it, so the case of each such call and the seam's hole of the place take one access.
+		// The access of the builder this seam takes for a place a call presents (`accessOfBuilder(passingUp:of:…)`).
 		func accessOfBuilder(passingUp inner: SeamSignature.Hole) -> SeamSignature.Places.Case.Access {
 			Self.accessOfBuilder(passingUp: inner, of: seam, seamTypeAccess: seamTypeAccess, proof: proof, instantiables: instantiables)
 		}
@@ -1223,7 +1220,7 @@ extension DependencyTreeGenerator {
 	/// that is handed one place per case names as one handed every place (lead's ruling, 2026-11-27: a label per case; no
 	/// label a person writes moves, only the text of errors that name a builder). 2.4.1 names apart one candidate per place:
 	/// that body returns every index for both lists. A swap is an edit of this function alone.
-	private static func namingCandidates(amongPassedUpHoles passedUpHoles: [SeamSignature.Hole]) -> (candidates: [Int], candidateByHole: [Int]) {
+	static func namingCandidates(amongPassedUpHoles passedUpHoles: [SeamSignature.Hole]) -> (candidates: [Int], candidateByHole: [Int]) {
 		var candidates = [Int]()
 		var candidateByCaseKey = [String: Int]()
 		var candidateByHole = [Int]()
