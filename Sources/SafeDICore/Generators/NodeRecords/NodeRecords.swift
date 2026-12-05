@@ -142,7 +142,8 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	/// The engine could not lay the root out from the records.
 	case notLaidOut
 	/// A public mock's root whose hole site is built in a function handed the places its cycles enter, or beneath one
-	/// (`NodeRecords.checkHoleSitesOutsideEnteredPlaces(kinds:slots:)`): the root keeps the walk's body.
+	/// (`NodeRecords.checkHoleSitesOutsideEnteredPlaces(kinds:slots:)`), or beneath a fill of a call
+	/// (`NodeRecords.publicMockRootRefusal(in:)`): the root keeps the walk's body.
 	case publicMockForm
 	/// A member of a mock world's loop of builders under two parents whose loops make different members of it again: its
 	/// loop levels are the node's (`NodeRecords+Loops.swift`). Off a mock, each parent's variant has a record of its own.
