@@ -1128,17 +1128,17 @@ struct SafeDIToolMockInstantiatedOnlyIfAvailableTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let __safeDI_analyticsOptionalBuilder_left = __safeDI_analyticsOptionalBuilder.left(SafeDIMockScope_AnalyticsOptional.left_Values())
-		        func __safeDI_left() -> Left {
+		        func __safeDI_left(safeDIOverrides: (((any Analytics)?) -> Left)?) -> Left {
 		            let analytics: (any Analytics)? = __safeDI_analyticsOptionalBuilder_left.analytics(SafeDIMockScope_AnalyticsOptional.Left_Scope.analytics_Values())
-		            return if let safeDIBuilder = safeDIOverrides.left { safeDIBuilder(analytics) } else { Left(analytics: analytics) }
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(analytics) } else { Left(analytics: analytics) }
 		        }
-		        let left: Left = __safeDI_left()
+		        let left: Left = __safeDI_left(safeDIOverrides: safeDIOverrides.left)
 		        let __safeDI_trackerOptionalBuilder_right = __safeDI_trackerOptionalBuilder.right(SafeDIMockScope_TrackerOptional.right_Values(left: left))
-		        func __safeDI_right() -> Right {
+		        func __safeDI_right(safeDIOverrides: (((any Tracker)?) -> Right)?) -> Right {
 		            let analytics: (any Tracker)? = __safeDI_trackerOptionalBuilder_right.analytics(SafeDIMockScope_TrackerOptional.Right_Scope.analytics_Values())
-		            return if let safeDIBuilder = safeDIOverrides.right { safeDIBuilder(analytics) } else { Right(analytics: analytics) }
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(analytics) } else { Right(analytics: analytics) }
 		        }
-		        let right: Right = __safeDI_right()
+		        let right: Right = __safeDI_right(safeDIOverrides: safeDIOverrides.right)
 		        return Screen(left: left, right: right)
 		    }
 		}
@@ -1299,17 +1299,17 @@ struct SafeDIToolMockInstantiatedOnlyIfAvailableTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Screen {
 		        let __safeDI_analyticsOptionalBuilder_middle = __safeDI_analyticsOptionalBuilder.middle(SafeDIMockScope_AnalyticsOptional.middle_Values())
-		        func __safeDI_middle() -> Middle {
-		            let analytics = if let safeDIBuilder = safeDIOverrides.middle.analytics { safeDIBuilder() } else { AnalyticsClient() }
-		            let __safeDI_analyticsOptionalBuilder_child = __safeDI_analyticsOptionalBuilder_middle.child(SafeDIMockScope_AnalyticsOptional.Middle_Scope.child_Values(analytics: analytics))
-		            func __safeDI_child() -> Child {
-		                let analytics: (any Analytics)? = __safeDI_analyticsOptionalBuilder_child.analytics(SafeDIMockScope_AnalyticsOptional.Child_Scope.analytics_Values())
-		                return if let safeDIBuilder = safeDIOverrides.middle.child { safeDIBuilder(analytics) } else { Child(analytics: analytics) }
-		            }
-		            let child: Child = __safeDI_child()
-		            return Middle.__safeDI_init(analytics: analytics, child: child, safeDIBuilder: safeDIOverrides.middle.safeDIBuilder)
+		        func __safeDI_child(__safeDI_analyticsOptionalBuilder_child: SafeDIMockScope_AnalyticsOptional.Child_Scope.__safeDI_Builder<(any Analytics)?>, safeDIOverrides: (((any Analytics)?) -> Child)?) -> Child {
+		            let analytics: (any Analytics)? = __safeDI_analyticsOptionalBuilder_child.analytics(SafeDIMockScope_AnalyticsOptional.Child_Scope.analytics_Values())
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(analytics) } else { Child(analytics: analytics) }
 		        }
-		        let middle: Middle = __safeDI_middle()
+		        func __safeDI_middle(safeDIOverrides: __safeDI_Middle_MockConfiguration) -> Middle {
+		            let analytics = if let safeDIBuilder = safeDIOverrides.analytics { safeDIBuilder() } else { AnalyticsClient() }
+		            let __safeDI_analyticsOptionalBuilder_child = __safeDI_analyticsOptionalBuilder_middle.child(SafeDIMockScope_AnalyticsOptional.Middle_Scope.child_Values(analytics: analytics))
+		            let child: Child = __safeDI_child(__safeDI_analyticsOptionalBuilder_child: __safeDI_analyticsOptionalBuilder_child, safeDIOverrides: safeDIOverrides.child)
+		            return Middle.__safeDI_init(analytics: analytics, child: child, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        let middle: Middle = __safeDI_middle(safeDIOverrides: safeDIOverrides.middle)
 		        return Screen(middle: middle)
 		    }
 		}
