@@ -306,7 +306,7 @@ struct SafeDIToolMockWorldAnswersFoldTests: ~Copyable {
 		continuation.finish()
 		var clearances = [String: Clearance]()
 		for await comparison in comparisons {
-			clearances[comparison.root] = Clearance(sendableCapture: comparison.sendableCapture, cycleLabel: comparison.cycleLabel)
+			clearances[comparison.root] = Clearance(sendableCapture: comparison.sendableCapture, cycleLabel: (foldClears: comparison.cycleLabel.foldClears, worldFinds: comparison.cycleLabel.worldFinds))
 		}
 		return clearances
 	}

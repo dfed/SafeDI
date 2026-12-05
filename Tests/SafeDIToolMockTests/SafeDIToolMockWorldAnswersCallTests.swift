@@ -29,6 +29,8 @@ import Testing
 /// `@Sendable` function reads a wrapper that is not `Sendable` from outside it, and whether a cycle's function may be
 /// handed a label no one parameter can pass. The executors' oracle (`MockRootTreeChecksOracle`) holds every test to the
 /// answers' soundness; these tests pin what the fold and the world answer where the call's fills hold each shape.
+/// Where a root laid out from node records keeps its tree for its fills, its world is asked for its labels once before
+/// the tree is built and once as it is built, which the laid-out counts hold.
 struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 	// MARK: Initialization
 
@@ -47,7 +49,9 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 	@Test(arguments: MockLayout.allCases)
 	mutating func mock_worldAnswersNoToBothQuestions_whenRootCallsPublicMockWhoseFillHoldsNoWrapper(layout: MockLayout) async throws {
 		// `Root` calls `F`'s public mock, filling its hole with `Live`: no `@Sendable` function and no cycle anywhere. The
-		// fold leaves a call to the world, which answers no to both.
+		// fold leaves the call's capture question to the world, which answers no, and clears the cycle label question, since
+		// no cycle is reached through any edge. The count holds `F`’s own
+		// two questions too (`answersOfRoot`).
 		let answers = try await answersOfRoot(layout: layout, feat: Self.featHoldingHole, app: """
 		@Instantiable(fulfillingAdditionalTypes: [Api.self])
 		public struct Live: Api, Instantiable {
@@ -59,9 +63,9 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 		switch layout {
 		case .byTheWalk:
 			#expect(answers == Answers(
-				questionsAskedOfWorld: 2,
+				questionsAskedOfWorld: 4,
 				sendableCapture: CaptureFinding(foldClears: false, world: false),
-				cycleLabel: Finding(foldClears: false, world: false, tree: false),
+				cycleLabel: Finding(foldClears: true, world: false, tree: false),
 			))
 		case .laidOut:
 			// A root laid out from node records compares no tree with its world, so nothing answers for it.
@@ -98,10 +102,11 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 
 		\(Self.root(holding: ["x: X"]))
 		""")
+		// The count holds `F`’s own two questions too (`answersOfRoot`).
 		switch layout {
 		case .byTheWalk:
 			#expect(answers == Answers(
-				questionsAskedOfWorld: 2,
+				questionsAskedOfWorld: 4,
 				sendableCapture: CaptureFinding(foldClears: false, world: false),
 				cycleLabel: Finding(foldClears: false, world: false, tree: false),
 			))
@@ -133,13 +138,13 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 			#expect(answers == Answers(
 				questionsAskedOfWorld: 2,
 				sendableCapture: CaptureFinding(foldClears: false, world: true),
-				cycleLabel: Finding(foldClears: false, world: false, tree: false),
+				cycleLabel: Finding(foldClears: true, world: false, tree: false),
 			))
 		case .laidOut:
 			#expect(answers == Answers(
-				questionsAskedOfWorld: 3,
+				questionsAskedOfWorld: 2,
 				sendableCapture: CaptureFinding(foldClears: false, world: true),
-				cycleLabel: Finding(foldClears: false, world: false, tree: false),
+				cycleLabel: Finding(foldClears: true, world: false, tree: false),
 			))
 		}
 	}
@@ -166,9 +171,9 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 		""", expectsError: true)
 		// The capture keeps no tree, so the world is also asked whether the root's filled call needs one.
 		#expect(answers == Answers(
-			questionsAskedOfWorld: 3,
+			questionsAskedOfWorld: 2,
 			sendableCapture: CaptureFinding(foldClears: false, world: true),
-			cycleLabel: Finding(foldClears: false, world: false, tree: false),
+			cycleLabel: Finding(foldClears: true, world: false, tree: false),
 		))
 	}
 
@@ -204,13 +209,13 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 			#expect(answers == Answers(
 				questionsAskedOfWorld: 2,
 				sendableCapture: CaptureFinding(foldClears: false, world: true),
-				cycleLabel: Finding(foldClears: false, world: false, tree: false),
+				cycleLabel: Finding(foldClears: true, world: false, tree: false),
 			))
 		case .laidOut:
 			#expect(answers == Answers(
-				questionsAskedOfWorld: 3,
+				questionsAskedOfWorld: 2,
 				sendableCapture: CaptureFinding(foldClears: false, world: true),
-				cycleLabel: Finding(foldClears: false, world: false, tree: false),
+				cycleLabel: Finding(foldClears: true, world: false, tree: false),
 			))
 		}
 	}
@@ -227,6 +232,7 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 	private struct Finding: Equatable {
 		let foldClears: Bool
 		let world: Bool?
+		/// What the tree finds of a `Sendable` capture; what the world's facts find of a label no one parameter can pass.
 		let tree: Bool
 	}
 
@@ -280,7 +286,9 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 		foldContinuation.finish()
 		treeContinuation.finish()
 		workContinuation.finish()
-		// Only `App`'s `Root` asks: `F`'s public mock reads no scopes, so every check walks its tree.
+		// `App`'s `Root` asks each time it is generated. `F`'s public mock, left unbuilt in `Feat`'s run with the builders its
+		// facts shape for its hole, asks its world for its fills and its wrapper captures, and the step counts those two too:
+		// the count per ask of `Root` is its own questions and `F`'s two, divided by its asks, rounded down.
 		var questionsAskedOfWorld = 0
 		for await work in workStream where work.step == .askingMockRootWorld {
 			questionsAskedOfWorld += work.elementCount
@@ -297,7 +305,7 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 			answers = Answers(
 				questionsAskedOfWorld: asksOfRoot == 0 ? 0 : questionsAskedOfWorld / asksOfRoot,
 				sendableCapture: CaptureFinding(foldClears: fold.sendableCapture.foldClears, world: fold.sendableCapture.worldFinds),
-				cycleLabel: Finding(foldClears: fold.cycleLabel.foldClears, world: fold.cycleLabel.worldFinds, tree: comparison.cycleLabelFinding.tree),
+				cycleLabel: Finding(foldClears: fold.cycleLabel.foldClears, world: fold.cycleLabel.worldFinds, tree: fold.cycleLabel.factsFind),
 			)
 		}
 		return answers

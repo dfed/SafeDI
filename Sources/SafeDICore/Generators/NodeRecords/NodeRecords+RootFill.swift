@@ -37,6 +37,12 @@ struct FillFacts: Sendable {
 	let functionNameStem: String
 	/// The place the fill fills, its case's first.
 	let hole: SeamSignature.Hole
+	/// The labels the fill's tree reads that some place of its case, on some route to it, declares where the place cannot
+	/// carry it: after the site, on a cycle's re-entry, behind a field, or outside a `@Sendable` function the place is
+	/// inside (the places' `Hole.uncarriedDeclarations`, `cycleReentryDeclarations` and `declarationsHiddenByFields`, and
+	/// each route's answers where the called seam nests its places by type), as `validateFills` judges each. A receive only
+	/// if available of one is no receive nothing answers (`OnlyIfAvailableAnswers.unavailablePropertiesAnsweredByNothing(of:)`).
+	var labelsDeclaredOutOfReachAtPlaces: Set<String> = []
 	/// The labels whose fields differ, between the places of the fill's case, in forms one value cannot carry, as
 	/// `validateFills` finds them over the routes to those places (`fieldFormsDifferBetweenPlaces`), which
 	/// `FillFindingFacts.mayBeReported(_:in:)` reads.
@@ -121,7 +127,7 @@ struct FillFacts: Sendable {
 	/// Why node records leave `call`, a seam call of a production world that fills a place, to the tree, or `nil`.
 	/// - Parameter routeCount: The number of variants of `call`.
 	/// - Parameter filledCalls: The facts of `world` made once for all its calls, which the fills' trees are read from.
-	static func refusal(ofCall call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordRouteFacts & NodeRecordFillFacts, routeCount: Int, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordRefusal? {
+	static func refusal(ofCall call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordRouteFacts & NodeRecordFillFacts, routeCount _: Int, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordRefusal? {
 		// A production world's call is no public mock's: only mock orchestration makes a scope of a public mock call
 		// (`DependencyTreeGenerator.publicMockLeafInstantiable(of:calling:takesBuildersFromOwnEnums:)`'s scope, built for mock
 		// roots alone), and both callers judge production worlds (`filledSeamCallClaim(of:in:filledCalls:)` refuses a mock world).
@@ -129,8 +135,6 @@ struct FillFacts: Sendable {
 			.fillInsideFill
 		} else if world.isOnCycle(call) {
 			.fillCycleMember
-		} else if routeCount > 1 {
-			.fillCallSeveralVariants
 		} else if fillsHoldCall(call, in: world, filledCalls: &filledCalls) {
 			.fillHoldsCall
 		} else {
@@ -532,6 +536,25 @@ struct FillFacts: Sendable {
 			ScopeGenerator.irreconcilableFields(of: fill.caseHoles)
 		}
 		facts.irreconcilableLabels = Set(irreconcilableFields.keys)
+		var labelsDeclaredOutOfReach = Set(fill.caseHoles.flatMap { hole in
+			hole.uncarriedDeclarations.map(\.property.label) + hole.cycleReentryDeclarations.map(\.property.label) + hole.declarationsHiddenByFields.map(\.property.label)
+		})
+		for resolved in holdingCases ?? [] {
+			for label in readLabels where !labelsDeclaredOutOfReach.contains(label) {
+				let isOutOfReach = resolved.query.answers(ofLabel: label, at: resolved.caseIndex).contains { answer in
+					switch answer {
+					case .uncarried, .boundOutsideSendableFunction:
+						true
+					case .field, .callersOwn:
+						false
+					}
+				}
+				if isOutOfReach {
+					labelsDeclaredOutOfReach.insert(label)
+				}
+			}
+		}
+		facts.labelsDeclaredOutOfReachAtPlaces = labelsDeclaredOutOfReach
 		return facts
 	}
 }
@@ -748,13 +771,26 @@ struct FillCallerSources {
 
 	/// The parameter the function of `fill`, a fill's node, takes of `label` it reads of its caller, or `nil` where `fill` is
 	/// none, its call's facts are refused, or it takes no parameter of the label.
-	private func fillParameter(ofLabel label: String, fill: DeclarationID) -> Property? {
-		guard world.construction(of: fill) == .fill else { return nil }
-		let facts = world.parents(of: fill).lazy.compactMap { parent -> FillFacts? in
-			guard case let .facts(allFacts) = FillFacts.of(call: parent.parent, in: world) else { return nil }
-			return allFacts.first { $0.declaration == fill }
-		}.first
+	private func fillParameter(ofLabel label: String, fill variant: VariantID) -> Property? {
+		let fill = world.declaration(of: variant)
+		guard world.construction(of: fill) == .fill,
+		      let (callVariant, edge) = callerByVariant[Int(variant)]
+		else { return nil }
+		let call = world.declaration(of: callVariant)
+		guard case let .facts(allFacts) = FillFacts.of(call: call, in: world) else { return nil }
+		// A fill node that several cases of the call fill is reached as a variant per case: the case is the one whose fill
+		// argument the edge to the variant carries, and its function's parameter is what the fill's tree reads.
+		let caseKey = Self.caseKey(ofFillEdge: world.edges(from: call).startIndex + edge, of: call, in: world)
+		let facts = allFacts.first { $0.declaration == fill && ScopeGenerator.fillCaseKey(of: $0.hole) == caseKey }
 		return facts?.parametersTakenOfCallerReads.first { $0.label == label }
+	}
+
+	/// The key of the case whose fill argument `call`'s edge at `edge`, an index of the world's edges, carries, or `nil` where
+	/// the edge carries none.
+	static func caseKey(ofFillEdge edge: Int, of call: DeclarationID, in world: TypeFactsGraph) -> String? {
+		let scope = world.scope(of: call)
+		// The world makes a fill of each `.fill` among the call's `holeArguments`, recording its index there as `holeIndex`.
+		return world.fillIndices(ofEdgesIn: edge..<(edge + 1)).first.map { ScopeGenerator.fillCaseKey(of: scope.hole(ofArgumentAt: Int(world.fill($0).holeIndex))) }
 	}
 
 	/// Whether what the mock's body is declared inside declares `parameter`'s label in a form that provides it.
@@ -776,7 +812,7 @@ struct FillCallerSources {
 			if let declared = world.edges(from: binder).lazy.filter({ world.construction(of: $0) != .fill }).compactMap({ world.property(of: $0) }).first(where: { $0.label == label }) {
 				return declared
 			} else if let declared = world.scope(of: binder).instantiable.dependencies.lazy.map(\.property).first(where: { $0.label == label }) {
-				return fillParameter(ofLabel: label, fill: binder)
+				return fillParameter(ofLabel: label, fill: caller)
 					?? NodeRecords.lazilyInstantiatedWrapper(answeringReceiveOf: label, of: binder, variant: caller, in: world)
 					?? declared
 			} else {
@@ -858,7 +894,8 @@ public struct FillFactsObservation: Sendable {
 extension NodeRecords {
 	/// The claim of `declaration` as `seamCall` where it calls another module's seam and fills a place of it, in a production
 	/// world, above `seamCallClaim(of:in:)`, which claims a call that passes every builder up. It discharges what that claim
-	/// does but `fill`, and refuses the call with why node records leave it to the tree (`FillFacts.refusal(ofCall:in:routeCount:)`),
+	/// does, a receive only if available among them, which the call is passed `nil` for where `OnlyIfAvailableAnswers` finds
+	/// it unavailable (`filledSeamCallRecord`), but `fill`, and refuses the call with why node records leave it to the tree (`FillFacts.refusal(ofCall:in:routeCount:)`),
 	/// or `fill` where no reason holds, until the call's record is assembled.
 	static func filledSeamCallClaim(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount & NodeRecordWholeWorldFacts, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordClaim? {
 		// A mock root's world builds every seam inline, so it holds no seam call to fill (`seamCallClaim(of:in:)`), and its nodes
@@ -873,7 +910,7 @@ extension NodeRecords {
 		}
 		return NodeRecordClaim(
 			kind: .seamCall,
-			discharges: Set<NodeRecordRefusal>([.construction, .fill]).union(wrapperDischarges),
+			discharges: Set<NodeRecordRefusal>([.construction, .fill, .onlyIfAvailable]).union(wrapperDischarges),
 			refusals: fillRefusals(ofCall: declaration, in: world, routeCount: routeCount, filledCalls: &filledCalls),
 		)
 	}
@@ -885,13 +922,16 @@ extension NodeRecords {
 		if let refusal = FillFacts.refusal(ofCall: declaration, in: world, routeCount: routeCount, filledCalls: &filledCalls) {
 			[refusal]
 		} else if NodeRecordsObservation.recordsFilledCalls {
-			switch filledCalls.records(of: declaration, in: world) {
-			case let .success(records):
-				// A fill of an instantiator whose inner seams it calls with the forwarded value binds them first, which no record
-				// spells yet.
-				records.fills.contains(where: \.signature.callsInnerScopesWithForwardedValue) ? [.fill] : []
-			case let .failure(refusal):
-				[refusal]
+			// Each route the call is reached on is spelled from its own records.
+			(0..<Int32(world.variantCount)).filter { world.declaration(of: $0) == declaration }.flatMap { variant -> [NodeRecordRefusal] in
+				switch filledCalls.records(of: declaration, variant: variant, in: world) {
+				case let .success(records):
+					// A fill of an instantiator whose inner seams it calls with the forwarded value binds them first, which no
+					// record spells yet.
+					records.fills.contains(where: \.signature.callsInnerScopesWithForwardedValue) ? [.fill] : []
+				case let .failure(refusal):
+					[refusal]
+				}
 			}
 		} else {
 			[.fill]
