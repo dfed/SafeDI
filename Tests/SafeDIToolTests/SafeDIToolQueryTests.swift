@@ -3678,7 +3678,7 @@ struct SafeDIToolQueryTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func query_buildsMockRootsTree_whenTwinClosesCycleAroundLabelItsFunctionReceivesInTwoForms() async throws {
+	mutating func query_readsMockRootFromItsWorld_whenTwinClosesCycleAroundLabelItsFunctionReceivesInTwoForms() async throws {
 		var output: QueryTestOutput?
 		let reads = try await Self.treeReads {
 			output = try await executeSafeDIToolQuery(
@@ -3743,9 +3743,10 @@ struct SafeDIToolQueryTests: ~Copyable {
 
 		// `M` builds `a: A`, which the tree closes on the lazy `a` above it, its twin, and declares `x` again between, which
 		// `A`'s tree receives as `x: X` and `x: X?`: the world may hold a label no one parameter of the cycle's function
-		// passes, which the world's facts report; the world cannot name the cycle's root, so both views build the tree.
-		#expect(reads.fallbacks == ["Root: mock keeps tree (treeNames)", "Root: mock keeps tree (treeNames)"])
-		#expect(reads.builtNodeCounts == [])
+		// passes, which the world's facts report. No name in the world reads which path reached a declaration, so both views
+		// read the root from its world and build no tree.
+		#expect(reads.fallbacks == [])
+		#expect(reads.builtNodeCounts == [8, 8])
 		#expect(output?.formatted == """
 		`Root` is built from declarations in 1 module:
 
@@ -3780,7 +3781,7 @@ struct SafeDIToolQueryTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func query_buildsPublicMockRootsTree_whenTwinClosesCycleAroundLabelItsFunctionReceivesInTwoForms() async throws {
+	mutating func query_readsPublicMockRootFromItsWorld_whenTwinClosesCycleAroundLabelItsFunctionReceivesInTwoForms() async throws {
 		var output: QueryTestOutput?
 		let reads = try await Self.treeReads {
 			output = try await executeSafeDIToolQuery(
@@ -3845,10 +3846,10 @@ struct SafeDIToolQueryTests: ~Copyable {
 
 		// `M` builds `a: A`, which the tree closes on the lazy `a` above it, its twin, and declares `x` again between, which
 		// `A`'s tree receives as `x: X` and `x: X?`: the world may hold a label no one parameter of the cycle's function
-		// passes, which the world's facts report; the world cannot name the cycle's root, so both views build the tree and read
-		// the public mock's findings from it.
-		#expect(reads.fallbacks == ["Root: mock keeps tree (treeNames)", "Root: mock keeps tree (treeNames)"])
-		#expect(reads.builtNodeCounts == [])
+		// passes, which the world's facts report. No name in the world reads which path reached a declaration, so both views
+		// read the public mock's root from its world and build no tree.
+		#expect(reads.fallbacks == [])
+		#expect(reads.builtNodeCounts == [8, 8])
 		#expect(output?.formatted == """
 		`Root` is built from declarations in 1 module:
 
@@ -4023,7 +4024,7 @@ struct SafeDIToolQueryTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func query_buildsMockRootsTree_whenItsWorldCannotNameASendableInstantiatorOnACycle() async throws {
+	mutating func query_readsMockRootFromItsWorld_whenSendableInstantiatorIsOnACycle() async throws {
 		var output: QueryTestOutput?
 		let reads = try await Self.treeReads {
 			output = try await executeSafeDIToolQuery(
@@ -4063,10 +4064,10 @@ struct SafeDIToolQueryTests: ~Copyable {
 			)
 		}
 
-		// The world does not name a tree whose `@Sendable` builder is on a cycle, so each view of `Root` builds its tree,
-		// which reports what the world would.
-		#expect(reads.fallbacks == ["Root: mock keeps tree (treeNames)", "Root: mock keeps tree (treeNames)"])
-		#expect(reads.builtNodeCounts == [])
+		// `Root`'s `@Sendable` builder is on a cycle, but no name in the world reads which path reached a declaration, so
+		// each view of `Root` reads its nodes from its world and builds no tree.
+		#expect(reads.fallbacks == [])
+		#expect(reads.builtNodeCounts == [3, 3])
 		#expect(output?.formatted == """
 		`Root` is built from declarations in 1 module:
 
