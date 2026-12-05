@@ -83,21 +83,35 @@ struct FilledCallRecords: Sendable {
 	static func of(call: DeclarationID, variant: VariantID, in world: TypeFactsGraph, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, reservedNames: [String], callerSources: FillCallerSources, findingRoutes: inout FillFindingsFromFacts.Routes?) throws(NodeRecordRefusal) -> FilledCallRecords {
 		GenerationWork.record(1, by: .makingRecordsOfAFilledCall)
 		let innerScopes = try FillInnerScopes.of(call: call, in: world, seamTree: seamTree)
-		let allFacts = try FillFacts.of(call: call, in: world, levelsOfCallingTree: innerScopes.levelsOfCallingTree).facts()
+		// Found once, with placeholder names, for both the fills' facts and the dispatchers' records: those the world's store
+		// made once for the call's record where the call hands no enum a level's scope or struct, which the store's leave out
+		// alike, so the fills' findings, their re-entry hidings and the records of every world that reaches the call read one set.
+		let unnamedDispatchers = innerScopes.enums.isEmpty
+			? world.callDispatchers(ofCall: call) ?? FillDispatchers.unnamed(of: call, in: world, innerScopes: innerScopes)
+			: FillDispatchers.unnamed(of: call, in: world, innerScopes: innerScopes)
+		let allFacts = try FillFacts.of(call: call, in: world, levelsOfCallingTree: innerScopes.levelsOfCallingTree, madeDispatchers: unnamedDispatchers).facts()
 		guard !FillFindingFacts.refuses(allFacts, call: call, in: world, routes: &findingRoutes) else { throw .fillFinding }
 		guard !allFacts.contains(where: { $0.mayCaptureBoundWrapperInSendableFunction(in: world) }) else { throw .sendableFunctionCapturesWrapper }
 		// What the root dispatcher hands each parameter of the caller's scope a fill takes: the first fill that reads it bound.
 		var callerArguments = [Property: ArgumentSource]()
 		// A caller's value a fill reads that the caller builds after the call, which the tree's sibling order builds before
-		// it, or that no declaration above the call answers, keeps the tree (`FillCallerSources.readsAboveRoot`).
-		guard !allFacts.contains(where: { callerSources.readsAboveRoot(facts: $0, call: call, variant: variant) }) else { throw .fill }
-		for facts in allFacts {
+		// it, or that no declaration above the call answers (`FillCallerSources.readsAnsweredAboveRoot`), is unavailable to the
+		// fill: a label its tree receives only if available in every form is passed `nil`, as the tree passes it, and any
+		// other keeps the tree.
+		let readsAnsweredAboveRoot = allFacts.map { callerSources.readsAnsweredAboveRoot(facts: $0, call: call, variant: variant) }
+		for (facts, answeredAboveRoot) in zip(allFacts, readsAnsweredAboveRoot) {
+			for (read, isAnsweredAboveRoot) in zip(facts.callerReads, answeredAboveRoot) where isAnsweredAboveRoot {
+				let forms = receivedForms(ofLabel: read.label, beneath: facts.declaration, in: world)
+				guard !forms.isEmpty, forms.allSatisfy(\.isOnlyIfAvailable) else { throw .fill }
+			}
+		}
+		for (facts, answeredAboveRoot) in zip(allFacts, readsAnsweredAboveRoot) {
 			let declarations = callerSources.declarations(facts: facts, call: call, variant: variant)
 			let sources = callerSources.of(facts: facts, call: call, variant: variant)
-			for (read, (declared, (parameter, source))) in zip(facts.callerReads, zip(declarations, zip(facts.parametersTakenOfCallerReads, sources))) {
+			for (read, (declared, (parameter, (source, isAnsweredAboveRoot)))) in zip(facts.callerReads, zip(declarations, zip(facts.parametersTakenOfCallerReads, zip(sources, answeredAboveRoot)))) {
 				// A form of the label the fill's tree receives only if available that the caller's declaration does not provide is
 				// unavailable to it; a label every form of which is unavailable is passed `nil`, unless another fill finds it.
-				let isAvailable = source != .nil && receivedForms(ofLabel: read.label, beneath: facts.declaration, in: world).contains { form in
+				let isAvailable = !isAnsweredAboveRoot && source != .nil && receivedForms(ofLabel: read.label, beneath: facts.declaration, in: world).contains { form in
 					// An optional declaration stands for the value it may hold, as a forwarded optional does.
 					!form.isOnlyIfAvailable || declared.map { CycleParameter.forms(providedBy: $0).union(CycleParameter.forms(providedBy: $0.asUnwrappedProperty)).contains(form.property.asUnwrappedProperty) } ?? false
 				}
@@ -111,7 +125,7 @@ struct FilledCallRecords: Sendable {
 		let fillParameters = allFacts.map { (fillKey: $0.key, parameters: $0.memberParameters) }
 		// The names are claimed from the dispatchers' stems, which do not depend on names; the dispatchers are then named,
 		// each other and their fills, as the call names them.
-		let unnamedLevels = FillDispatchers.of(call: call, in: world, fillParameters: fillParameters, innerScopes: innerScopes)
+		let unnamedLevels = FillDispatchers.of(call: call, in: world, fillParameters: fillParameters, innerScopes: innerScopes, madeDispatchers: unnamedDispatchers)
 		let names = FillNames(
 			reserving: reservedNames,
 			fills: allFacts.map { FillNames.Fill(caseKey: ScopeGenerator.fillCaseKey(of: $0.hole), functionNameStem: $0.functionNameStem, labelsReadOrDeclared: $0.labelsReadOrDeclared) },

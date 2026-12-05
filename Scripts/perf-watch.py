@@ -6,7 +6,9 @@
 Reads the report "Check Generate Time on Linux" writes (Scripts/generate-time-check.py's summary, which CI uploads
 as the artifact `timing-comment-generate-time` and posts in the pull request's timing comment) and prints, as
 Markdown, every row over its limit with its ratio and its limit, and, given an earlier report, how each such row's
-ratio moved since and every other row whose ratio rose to RATIO (default 1.05) times the earlier one or more.
+ratio moved since and every other row whose ratio rose to RATIO (default 1.05) times the earlier one or more. A
+growth row's instruction count (the report `--growth-instructions` writes, in the same artifact) is read as one more
+measure of the row.
 A measure over its limit fails no check, so that a change is not answered by a commit that moves a limit and a run
 of every check again; this is how such a row is seen, compared with the run before, and given to whoever fixes it.
 
@@ -32,6 +34,7 @@ FINDING_MEASURES = (
     ("times the peak memory it needed at", "growth: peak memory"),
     ("wrote `.safedi` files", "growth: `.safedi` size"),
     ("times the code it generated at", "growth: generated code"),
+    ("times the instructions it executed at", "growth: instructions"),
 )
 GROWTH_MEASURES = ("growth: wall time", "growth: peak memory", "growth: `.safedi` size", "growth: generated code")
 
@@ -53,13 +56,19 @@ def read_report(text):
     table = None
     reports = 0
     reported = False
+    instructions = False
     for line in text.splitlines():
         if line.startswith("**`generate`, head against "):
             reports += 1
             reported = False
-        if reports != 1:
+            instructions = False
+        elif line.startswith("**`generate` growth by instructions"):
+            # The head tool's instruction counts, a report of their own after the comparisons: read wherever it is.
+            instructions = True
+            reported = False
+        if reports != 1 and not instructions:
             continue
-        if line.startswith("Reported and not failed:"):
+        if line.startswith(("Reported and not failed:", "Over the limit, reported and not failed:")):
             reported = True
         elif line.startswith("- "):
             sentence = line[2:]
@@ -75,6 +84,8 @@ def read_report(text):
             table = "shapes"
         elif line.startswith("| Shape | Module |"):
             table = "sizes"
+        elif line.startswith("| Row | Layers | Instructions"):
+            table = "instructions"
         elif line.startswith("| Row | Layers |"):
             table = "growth"
         elif not line.startswith("|"):
@@ -89,6 +100,8 @@ def read_report(text):
                     ratios[(cells[0], "peak memory with one arena")] = float(one_arena.group(1))
             elif table == "sizes" and len(cells) >= 5:
                 ratios[(f"{cells[0]} / {cells[1]}", "`.safedi` size")] = number(cells[4])
+            elif table == "instructions" and len(cells) >= 5:
+                ratios[(cells[0], "growth: instructions")] = number(cells[4])
             elif table == "growth" and len(cells) >= 6:
                 for measure, cell in zip(GROWTH_MEASURES, cells[2:6]):
                     ratio = re.search(r", (\d+(?:\.\d+)?)(?: \(limit|$)", cell)
@@ -145,7 +158,8 @@ def gh(*arguments, binary=False):
 
 
 def report_of_commit(repository, commit):
-    """The first Markdown file of the artifact of the newest run of `commit` that has one."""
+    """The Markdown files, in name order, of the artifact of the newest run of `commit` that has one: the comparison
+    with the base first, and after it the head tool's instruction counts where the run counted them."""
     runs = json.loads(gh(f"repos/{repository}/actions/runs?head_sha={commit}&per_page=100"))["workflow_runs"]
     for run in sorted(runs, key=lambda run: run["created_at"], reverse=True):
         artifacts = json.loads(gh(f"repos/{repository}/actions/runs/{run['id']}/artifacts?per_page=100"))["artifacts"]
@@ -154,7 +168,7 @@ def report_of_commit(repository, commit):
                 archive = zipfile.ZipFile(io.BytesIO(gh(f"repos/{repository}/actions/artifacts/{artifact['id']}/zip", binary=True)))
                 names = sorted(name for name in archive.namelist() if name.endswith(".md"))
                 if names:
-                    return archive.read(names[0]).decode(errors="replace"), f"{commit[:9]} (run {run['id']})"
+                    return "\n".join(archive.read(name).decode(errors="replace") for name in names), f"{commit[:9]} (run {run['id']})"
     raise ValueError(f"no run of {commit} has a `{ARTIFACT}` artifact: has \"Check Generate Time on Linux\" finished there, within the artifact's 30 days?")
 
 
@@ -190,6 +204,20 @@ Reported and not failed:
 Reported and not failed:
 
 - S16: `generate` took 9.00 times as long as the base tool (9.000 s against 1.000 s, median wall of 3); the limit is 2
+
+**`generate` growth by instructions, head tool: 0 failure(s), 1 row(s) over the limit reported.**
+
+Over the limit, reported and not failed:
+
+- K: at 6 layers `generate` executed 7.250 times the instructions it executed at 4 layers (7250000000 against 1000000000); the limit is 6.5, and the graph has 1.50 times the layers
+
+<details><summary>Every row</summary>
+
+| Row | Layers | Instructions: fewer layers | More layers | Ratio | Verdict |
+|---|---|---|---|---|---|
+| K | 4 and 6 | 1000000000 | 7250000000 | 7.250 (limit 6.5) | **over the limit** |
+
+</details>
 """
 
 
@@ -197,15 +225,15 @@ def self_test():
     failures = []
     ratios, findings = read_report(SAMPLE)
     expected = {("S12-mocks", "wall time"): 1.2, ("S12-mocks", "peak memory"): 1.27, ("S12-mocks", "peak memory with one arena"): 1.28, ("S16", "wall time"): 1.1, ("S16", "peak memory"): 1.0,
-                ("M / Root", "`.safedi` size"): 2.5, ("K", "growth: wall time"): 6.62, ("K", "growth: peak memory"): 1.2, ("K", "growth: `.safedi` size"): 1.5, ("K", "growth: generated code"): 1.5}
+                ("M / Root", "`.safedi` size"): 2.5, ("K", "growth: wall time"): 6.62, ("K", "growth: peak memory"): 1.2, ("K", "growth: `.safedi` size"): 1.5, ("K", "growth: generated code"): 1.5, ("K", "growth: instructions"): 7.25}
     if ratios != expected:
         failures.append(f"the sample's tables read as {ratios}")
     read = [finding[:5] for finding in findings]
-    if read != [("E16-seam", None, None, None, True), ("S12-mocks", "peak memory with one arena", 1.28, 1.1, False), ("M / Root", "`.safedi` size", 2.5, 2.0, False), ("K", "growth: wall time", 6.62, 6.5, False)]:
+    if read != [("E16-seam", None, None, None, True), ("S12-mocks", "peak memory with one arena", 1.28, 1.1, False), ("M / Root", "`.safedi` size", 2.5, 2.0, False), ("K", "growth: wall time", 6.62, 6.5, False), ("K", "growth: instructions", 7.25, 6.5, False)]:
         failures.append(f"the sample's findings read as {read}: the second report's are not the base comparison's")
     earlier = SAMPLE.replace("1.200 s / 1.200 s | 1.20 |", "1.000 s / 1.000 s | 1.00 |").replace("200.4 MB, 1.28, the", "170.0 MB, 1.09, the")
     text, found = watch(SAMPLE, earlier)
-    for line in ("3 row(s) over a limit, of 10 measured.", "| S12-mocks | peak memory with one arena | 1.28 | 1.1 | 1.09 in the earlier run, +0.19 | no, reported |", "| K | growth: wall time | 6.62 | 6.5 | 6.62 in the earlier run, +0.00 | no, reported |",
+    for line in ("4 row(s) over a limit, of 11 measured.", "| K | growth: instructions | 7.25 | 6.5 | 7.25 in the earlier run, +0.00 | no, reported |", "| S12-mocks | peak memory with one arena | 1.28 | 1.1 | 1.09 in the earlier run, +0.19 | no, reported |", "| K | growth: wall time | 6.62 | 6.5 | 6.62 in the earlier run, +0.00 | no, reported |",
                  "- E16-seam: the head tool did not generate it: refused", "1 other row(s) whose ratio rose", "| S12-mocks | wall time | 1.20 | 1.00 | +0.20 |"):
         if line not in text:
             failures.append(f"the sample against an earlier run lacks {line!r} in {text!r}")
