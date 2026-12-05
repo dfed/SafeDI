@@ -29,6 +29,8 @@ import Testing
 /// DOT 1. The unfolded text equals the tree's.
 /// DOT 2. Every place of one declaration draws the same edges, but for fills a call passes on, so one column stands for
 /// the declaration.
+/// DOT 3. The text drawn from the world's facts alone (`TypeFactsDOT.init(graph:)`), for a world with no fill, equals the
+/// tree's: what a run that draws writes for a root that builds no tree.
 ///
 /// Findings are recorded as issues only where `SAFEDI_TYPE_FACTS_STRICT` is set, until every graph passes; a run that sets
 /// `SAFEDI_TYPE_FACTS_DOT_LOG` to a file appends a line per tree to it, for a sweep.
@@ -43,7 +45,7 @@ enum TypeFactsDOTChecks {
 		}
 		if let path = environment["SAFEDI_TYPE_FACTS_DOT_LOG"], !path.isEmpty {
 			var line = "root=\(report.root) mock=\(report.forMockGeneration) nodes=\(report.nodes.count) places=\(report.places.count) lines=\(report.dot.drawnByTree.isEmpty ? 0 : report.dot.drawnByTree.split(separator: "\n", omittingEmptySubsequences: false).count)"
-			line.append(" dot1=\(findings.contains { $0.check == 1 } ? 1 : 0) dot2=\(report.dot.declarationsDrawnPerPath.count)")
+			line.append(" dot1=\(findings.contains { $0.check == 1 } ? 1 : 0) dot2=\(report.dot.declarationsDrawnPerPath.count) dot3=\(report.dot.unfoldedFromFacts == nil ? "-" : findings.contains { $0.check == 3 } ? "1" : "0")")
 			for (check, finding) in findings {
 				line.append(" firstDOT\(check)=«\(finding.replacingOccurrences(of: "\n", with: " ⏎ "))»")
 			}
@@ -60,6 +62,14 @@ enum TypeFactsDOTChecks {
 			let drawnLine = index < drawn.count ? String(drawn[index]) : "(end)"
 			let unfoldedLine = index < unfolded.count ? String(unfolded[index]) : "(end)"
 			findings.append((1, "the unfolded DOT graph differs at line \(index + 1) of \(drawn.count): tree «\(drawnLine)», unfolded «\(unfoldedLine)» (\(unfolded.count) lines)"))
+		}
+		if let unfoldedFromFacts = dot.unfoldedFromFacts, !dot.drawnByTree.utf8.elementsEqual(unfoldedFromFacts.utf8) {
+			let drawn = dot.drawnByTree.split(separator: "\n", omittingEmptySubsequences: false)
+			let unfolded = unfoldedFromFacts.split(separator: "\n", omittingEmptySubsequences: false)
+			let index = Array(zip(drawn, unfolded)).firstIndex { !$0.utf8.elementsEqual($1.utf8) } ?? min(drawn.count, unfolded.count)
+			let drawnLine = index < drawn.count ? String(drawn[index]) : "(end)"
+			let unfoldedLine = index < unfolded.count ? String(unfolded[index]) : "(end)"
+			findings.append((3, "the DOT graph drawn from the facts differs at line \(index + 1) of \(drawn.count): tree «\(drawnLine)», facts «\(unfoldedLine)» (\(unfolded.count) lines)"))
 		}
 		if let first = dot.declarationsDrawnPerPath.first {
 			findings.append((2, "\(dot.declarationsDrawnPerPath.count) declarations draw otherwise at two places, first \(first)"))
