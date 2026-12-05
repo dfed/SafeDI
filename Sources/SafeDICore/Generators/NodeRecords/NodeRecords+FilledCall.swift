@@ -468,18 +468,19 @@ struct FilledCallRecordsMemo {
 	/// A first walk finds the calls, deferring their records, up to its first refusal or error; their records are then
 	/// made in the walk's order, and no call is started after one whose records refuse it, since the walk throws there.
 	/// The walk that then makes the node records reads them, and throws what it threw before, in the same order. A test
-	/// that observes node records makes them one at a time. `nil` where the world's filled calls pass fewer hole arguments
-	/// than `NodeRecordsObservation.fewestHoleArgumentsMadeInParallel`, whose walk makes their records itself.
+	/// that observes node records makes them one at a time. `nil` where the world's filled calls and the hole arguments they
+	/// pass are fewer than `NodeRecordsObservation.fewestCallsAndHoleArgumentsMadeInParallel`, whose walk makes their records
+	/// itself.
 	static func madeInParallel(in world: TypeFactsGraph, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, declaredTypeNames: DeclaredTypeNames?) async -> FilledCallRecordsMemo? {
-		// A world whose filled calls pass few hole arguments, or none whose records are made, makes each call's records as
-		// the walk reaches it, with no first walk: counted on every route of every filled call of the world, as a route the
-		// walk never reaches only makes the count larger.
+		// A world of few filled calls and hole arguments, or none whose records are made, makes each call's records as the
+		// walk reaches it, with no first walk: counted on every route of every filled call of the world, as a route the walk
+		// never reaches only makes the count larger.
 		guard NodeRecordsObservation.recordsFilledCalls else { return nil }
-		var holeArgumentsOfFilledCalls = Int.zero
+		var callsAndHoleArguments = Int.zero
 		for declaration in (0..<Int32(world.variantCount)).map({ world.declaration(of: $0) }) where world.construction(of: declaration) == .seamCall && NodeRecords.fillsAPlace(declaration, in: world) {
-			holeArgumentsOfFilledCalls += world.scope(of: declaration).holeArguments.count
+			callsAndHoleArguments += 1 + world.scope(of: declaration).holeArguments.count
 		}
-		guard holeArgumentsOfFilledCalls >= NodeRecordsObservation.fewestHoleArgumentsMadeInParallel else { return nil }
+		guard callsAndHoleArguments >= NodeRecordsObservation.fewestCallsAndHoleArgumentsMadeInParallel else { return nil }
 		var memo = FilledCallRecordsMemo(seamTree: seamTree)
 		memo.defersRecords = true
 		var kinds = [NodeRecordKind]()

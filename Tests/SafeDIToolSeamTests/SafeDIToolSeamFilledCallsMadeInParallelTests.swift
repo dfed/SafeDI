@@ -24,12 +24,12 @@ import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
-/// A production root whose filled seam calls pass at least `NodeRecordsObservation.fewestHoleArgumentsMadeInParallel`
-/// hole arguments makes their records in parallel before the walk that reads them
-/// (`FilledCallRecordsMemo.madeInParallel(in:seamTree:declaredTypeNames:)`); one whose calls pass fewer makes each as the
+/// A production root whose filled seam calls and the hole arguments they pass number at least
+/// `NodeRecordsObservation.fewestCallsAndHoleArgumentsMadeInParallel` makes their records in parallel before the walk that reads them
+/// (`FilledCallRecordsMemo.madeInParallel(in:seamTree:declaredTypeNames:)`); one with fewer makes each as the
 /// walk reaches it. Both write the code the walk writes when it makes every call's records itself, one after another. The
-/// tests move the number to `fewestHoleArguments`, so that a graph of a few calls sits on either side of it; each call
-/// passes one hole argument.
+/// tests move the number to `fewestCallsAndHoleArguments`, so that a graph of a few calls sits on either side of it; each
+/// call passes one hole argument, so counts two.
 struct SafeDIToolSeamFilledCallsMadeInParallelTests: ~Copyable {
 	// MARK: Initialization
 
@@ -45,16 +45,16 @@ struct SafeDIToolSeamFilledCallsMadeInParallelTests: ~Copyable {
 
 	// MARK: Tests
 
-	/// `Root` opens one `Panel` fewer than the number, each call filling `Panel`'s hole with `AppScreen`: the walk makes each
+	/// `Root` opens one `Panel` fewer than half the number, each call filling `Panel`'s hole with `AppScreen`: the walk makes each
 	/// call's records as it reaches it.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_writesTheSerialWalksCode_whenFilledCallsPassOneHoleArgumentFewerThanAreMadeInParallel() async throws {
-		let modules = Self.panelModules(callCount: Self.fewestHoleArguments - 1)
-		let serialOutput = try await NodeRecordsObservation.$fewestHoleArgumentsMadeInParallel.withValue(Int.max) {
+	mutating func generate_writesTheSerialWalksCode_whenFilledCallsAndHoleArgumentsAreTwoFewerThanAreMadeInParallel() async throws {
+		let modules = Self.panelModules(callCount: Self.fewestCallsAndHoleArguments / 2 - 1)
+		let serialOutput = try await NodeRecordsObservation.$fewestCallsAndHoleArgumentsMadeInParallel.withValue(Int.max) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		}
-		let output = try await NodeRecordsObservation.$fewestHoleArgumentsMadeInParallel.withValue(Self.fewestHoleArguments) {
+		let output = try await NodeRecordsObservation.$fewestCallsAndHoleArgumentsMadeInParallel.withValue(Self.fewestCallsAndHoleArguments) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		}
 
@@ -66,12 +66,12 @@ struct SafeDIToolSeamFilledCallsMadeInParallelTests: ~Copyable {
 	/// whose length follows the width, and read in the walk's order, at each width.
 	@Test(arguments: [1, 2, 8])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_writesTheSerialWalksCode_whenFilledCallsPassAsManyHoleArgumentsAsAreMadeInParallel(width: Int) async throws {
-		let modules = Self.panelModules(callCount: Self.fewestHoleArguments)
-		let serialOutput = try await NodeRecordsObservation.$fewestHoleArgumentsMadeInParallel.withValue(Int.max) {
+	mutating func generate_writesTheSerialWalksCode_whenFilledCallsAndHoleArgumentsAreAsManyAsAreMadeInParallel(width: Int) async throws {
+		let modules = Self.panelModules(callCount: Self.fewestCallsAndHoleArguments / 2)
+		let serialOutput = try await NodeRecordsObservation.$fewestCallsAndHoleArgumentsMadeInParallel.withValue(Int.max) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		}
-		let output = try await NodeRecordsObservation.$fewestHoleArgumentsMadeInParallel.withValue(Self.fewestHoleArguments) {
+		let output = try await NodeRecordsObservation.$fewestCallsAndHoleArgumentsMadeInParallel.withValue(Self.fewestCallsAndHoleArguments) {
 			try await NodeRecordsObservation.$filledCallRecordsWidth.withValue(width) {
 				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 			}
@@ -88,11 +88,11 @@ struct SafeDIToolSeamFilledCallsMadeInParallelTests: ~Copyable {
 	@Test(arguments: [1, 8])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_reportsTheSerialWalksFindings_whenFilledCallsRecordsRefuseThemInParallel(width: Int) async throws {
-		let modules = Self.serviceModules(callCount: Self.fewestHoleArguments)
-		let serialDiagnostics = try await NodeRecordsObservation.$fewestHoleArgumentsMadeInParallel.withValue(Int.max) {
+		let modules = Self.serviceModules(callCount: Self.fewestCallsAndHoleArguments / 2)
+		let serialDiagnostics = try await NodeRecordsObservation.$fewestCallsAndHoleArgumentsMadeInParallel.withValue(Int.max) {
 			try await diagnostics(of: modules)
 		}
-		let parallelDiagnostics = try await NodeRecordsObservation.$fewestHoleArgumentsMadeInParallel.withValue(Self.fewestHoleArguments) {
+		let parallelDiagnostics = try await NodeRecordsObservation.$fewestCallsAndHoleArgumentsMadeInParallel.withValue(Self.fewestCallsAndHoleArguments) {
 			try await NodeRecordsObservation.$filledCallRecordsWidth.withValue(width) {
 				try await diagnostics(of: modules)
 			}
@@ -108,7 +108,7 @@ struct SafeDIToolSeamFilledCallsMadeInParallelTests: ~Copyable {
 
 	/// The number of hole arguments the tests make parallel records start from: enough calls for several runs on a
 	/// machine of a few processors.
-	private static let fewestHoleArguments = 24
+	private static let fewestCallsAndHoleArguments = 48
 
 	/// `Seam`'s `Panel`, whose hole `screenBuilder` only `App` fills, with `AppScreen`, and `App`'s `Root`, which opens
 	/// `callCount` panels, each a filled call of `Panel`.
