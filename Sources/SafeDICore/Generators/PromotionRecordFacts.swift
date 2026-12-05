@@ -75,7 +75,8 @@ struct PromotionRecordFacts: Sendable {
 		/// A call of another module's public mock whose module's mock condition is another, reached as `callThatNeedsTree`
 		/// is, whose error the mock root's records list (`MockRootTreeChecks.callsUnderOtherMockCondition`).
 		var callUnderOtherMockCondition = false
-		/// A call the plan reads or a fill, which only the tree of a public mock holds (`MockRootTreeChecks`).
+		/// A call the plan reads, a seam's call, or a call that passes a builder up, which only the tree of a public mock holds
+		/// (`MockRootTreeChecks`).
 		var publicMockTreeOnly = false
 		/// A call of another module's public mock that passes a `T? = nil` parameter of its tier, which its leaf receives
 		/// only if available, in the tree or inside a fill a record of it passes, at any depth: an internal mock binds its
@@ -111,7 +112,10 @@ struct PromotionRecordFacts: Sendable {
 			let publicMockCallReadByPlan = record.publicMockCall.map { publicMockCall in
 				!publicMockCall.mockConditionsAgree
 			} ?? false
-			publicMockTreeOnly = publicMockCallReadByPlan || record.seamCall != nil || !record.holeArguments.isEmpty
+			// A call of another module's public mock that fills every builder it takes is laid out by the root's records
+			// (`NodeRecords+PublicMockFilledCall.swift`), its fills judged by its world, as an internal mock's are.
+			let publicMockCallOnlyFills = record.publicMockCall != nil && !passesBuilderUp
+			publicMockTreeOnly = publicMockCallReadByPlan || record.seamCall != nil || (!record.holeArguments.isEmpty && !publicMockCallOnlyFills)
 			if let publicMockCall = record.publicMockCall {
 				// Every parameter the reached tier omits stands for a received value (`omittedParameters` keeps only received ones,
 				// and a parameter on no tier is received), which the call's leaf receives only if available and the call passes
