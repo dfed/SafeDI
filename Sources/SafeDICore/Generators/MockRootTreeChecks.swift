@@ -110,13 +110,12 @@ struct MockRootTreeChecks: Sendable {
 		// sits beside the call: a place the call passes up reads the label only if available where a value of the called
 		// scope hides it, which the records answer with the root's own value. A call under another mock condition needs no
 		// tree: the records list its error (`callsUnderOtherMockCondition`).
-		let callNeedsTree = holdings.callThatNeedsTree
-			|| (holdings.callPassingOnlyIfAvailable && holdings.placeOrFillBesidePublicMockCalls)
-		let callsThatNeedTree = callNeedsTree || holdsFillOrPlace || publicMockNeedsTree
-		// A root whose world is asked for its fills holds no call that passes a value received only if available, or is
-		// under another mock condition, either.
-		let asksWorldForFills = holdsFillOrPlace && !holdings.placeOrFillBesidePublicMockCalls && !holdings.callThatNeedsTree
-			&& !holdings.callUnderOtherMockCondition && !publicMockNeedsTree
+		// A call whose tier omits a parameter needs no tree either: the root's world judges what it omits
+		// (`holdsCallOmittingParameter`).
+		let callsThatNeedTree = (holdings.callPassingOnlyIfAvailable && holdings.placeOrFillBesidePublicMockCalls) || holdsFillOrPlace || publicMockNeedsTree
+		// A root whose world is asked for its fills holds no call under another mock condition either.
+		let asksWorldForFills = holdsFillOrPlace && !holdings.placeOrFillBesidePublicMockCalls && !holdings.callUnderOtherMockCondition
+			&& !publicMockNeedsTree
 		// A label is unpassable only where a scope of the tree declares a label its scopes receive in two forms
 		// (`DependencyTreeGenerator.canHoldUnpassableCycleLabel(inTreeRootedAt:)`), or inside a fill, whose receives the
 		// function's body makes too but which no scope reaches by an instantiated child, and which the world holds along
@@ -136,7 +135,8 @@ struct MockRootTreeChecks: Sendable {
 		// A public mock that keeps its tree for what its world does not hold yet keeps every check of it.
 		self.needingTree = publicMockNeedsTree ? Set(MockRootTreeCheck.allCases) : needingTree
 		needingTreeByRecords = needingTree
-		callsNeedTreeByRecords = holdings.callThatNeedsTree || holdsFillOrPlace
+		callsNeedTreeByRecords = holdsFillOrPlace
+		holdsCallOmittingParameter = holdings.callThatNeedsTree
 		holdsCall = holdings.call
 		self.callsThatNeedTree = callsThatNeedTree
 		callThatNeedsTree = holdings.callThatNeedsTree || holdings.callUnderOtherMockCondition
@@ -266,13 +266,11 @@ struct MockRootTreeChecks: Sendable {
 	let holdsCall: Bool
 
 	/// Whether a call in the tree needs it: one that fills a builder or passes one up, a seam's, a hole's site, or a call of
-	/// another module's public mock, in a record of the tree or inside a fill, that receives a value only if available or
-	/// whose module's mock condition is another (`PromotionRecordFacts.TreeHoldings.callThatNeedsTree`).
-	/// The module's checks of calls report the second (`ScopeGenerator.publicMockCallsUnderOtherMockCondition(ofTreeRootedAt:)`)
-	/// and, of the first, a parameter the call's tier omits whose value the tree holds
-	/// (`TierOmissionsFromFacts.publicMockTierOmissions(world:)`), and `mock()` takes an override, named from the tree, for
+	/// another module's public mock, in a record of the tree or inside a fill, that passes a value its leaf receives only if
+	/// available in a tree that holds a `Sendable` wrapper, for which `mock()` takes an override, named from the tree, for
 	/// a `T? = nil` parameter only calls receive, which the world's names do not hold yet; `true` where the scopes are not
-	/// read, and for a public mock that holds a call or a fill, which its world does not hold yet.
+	/// read, and for a public mock that holds a call or a fill, which its world does not hold yet. A call whose tier omits
+	/// a parameter is judged from the root's world (`holdsCallOmittingParameter`).
 	/// A root none of whose calls does may be left with no tree (`UnbuiltMockRoot.leavingTreeUnbuilt`).
 	private(set) var callsThatNeedTree: Bool
 
@@ -283,6 +281,12 @@ struct MockRootTreeChecks: Sendable {
 	/// public mock's plan reads it before it asks the facts for its builder parameters
 	/// (`DependencyTreeGenerator.publicMockPlan(ofOwnType:mockScopes:publicMockContext:foreignPublicMockPlans:recordFacts:)`).
 	private(set) var callThatNeedsTree = true
+
+	/// Whether a call of another module's public mock in the tree, or inside a fill, reaches a tier that omits a parameter
+	/// (`PromotionRecordFacts.TreeHoldings.callThatNeedsTree`): only such a root's world is asked whether the tree holds a
+	/// value the tier omits (`TierOmissionsFromFacts.publicMockTierOmissions(world:)`), whether or not the root keeps its
+	/// tree; `true` where the scopes are not read.
+	private(set) var holdsCallOmittingParameter = true
 
 	/// The checks that need the tree where the root's world answers for its fills (`asksWorldForFills`).
 	private let needingTreeBesideFills: Set<MockRootTreeCheck>
