@@ -164,7 +164,7 @@ struct UnbuiltMockRoot: Sendable {
 		// A root whose records refuse it keeps its tree before its world is built to name it (`MockRootTreeChecks.buildsNoWorld`).
 		guard !promoted.scopeTreeChecks.buildsNoWorld else { return nil }
 		let answeredChecks = worldAnswers.map { promoted.scopeTreeChecks.answering(fromWorld: $0) } ?? promoted.scopeTreeChecks
-		let treeChecks = answeredChecks.asksWorldForFills ? answeredChecks.leavingFilledCallsToWorld() : answeredChecks
+		let treeChecks = answeredChecks.asksWorldForFills ? answeredChecks.leavingFilledCallsToWorld(findsSendableCapture: worldAnswers?.findsSendableCapture) : answeredChecks
 		guard treeChecks.needingTree.isEmpty, !treeChecks.callsThatNeedTree else {
 			treeChecks.recordFallbacks(root: promoted.instantiable.concreteInstantiable.asSource)
 			return nil
@@ -247,7 +247,7 @@ struct UnbuiltMockRoot: Sendable {
 		let world = builtWorld ?? worldBuiltWhole(of: promoted.worldRoot, recordFacts: &recordFacts)
 		worldsBuiltWhole += 1
 		GenerationWork.record(world.declarationCount, by: .buildingMockRootWorld)
-		// A root whose calls that fill builders were left to its world (`MockRootTreeChecks.leavingFilledCallsToWorld()`)
+		// A root whose calls that fill builders were left to its world (`MockRootTreeChecks.leavingFilledCallsToWorld(findsSendableCapture:)`)
 		// keeps its tree where the world finds they need it: `filledCalls` is `nil` for every other root.
 		if let filledCalls {
 			GenerationWork.record(1, by: .askingMockRootWorld)
