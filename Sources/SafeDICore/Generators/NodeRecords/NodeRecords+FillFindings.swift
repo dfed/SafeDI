@@ -96,7 +96,7 @@ enum FillFindingFacts {
 	/// - Parameter routes: What the world's answers read of its routes, made by the first and kept for every one after it.
 	static func refuses(_ facts: [FillFacts], call: DeclarationID, in world: TypeFactsGraph, routes: inout FillFindingsFromFacts.Routes?) -> Bool {
 		let guessFires = mayBeReported(facts, in: world)
-		guard guessFires || world.holdsReenteredFill || mayCloseCycleInSeamTree(in: world) else { return false }
+		guard guessFires || world.holdsReenteredFill || mayCloseCycleInSeamTree(facts, in: world) else { return false }
 		let isInsideFill = FillInnerScopes.isInsideFill(call, in: world)
 		guard !(guessFires && isInsideFill), !mayReadWrapperBesideMemo(facts, in: world), !receivesDeferredValueOnlyIfAvailable(facts, in: world) else { return true }
 		let root = world.scope(of: world.rootDeclaration).instantiable
@@ -108,9 +108,30 @@ enum FillFindingFacts {
 	}
 
 	/// Whether a fill of `facts` may close a cycle on its seam's path (`closesCycleInSeamTree`), which the guess of
-	/// `mayBeReported(_:in:)` does not judge: only a world that holds a cycle can, and there the world's answer judges it.
-	private static func mayCloseCycleInSeamTree(in world: TypeFactsGraph) -> Bool {
-		(0..<Int32(world.declarationCount)).contains(where: world.isOnCycle)
+	/// `mayBeReported(_:in:)` does not judge: only a fill beneath which the world declares a property of that path, built
+	/// as the same concrete type (`Hole.fillPropertyStack`, `fillConcreteTypeStack`), can, and there the world's answer
+	/// judges it. Each fill's subtree is walked once, and only in a world that holds a cycle (`cycleFacts`, read without
+	/// a walk: a scan of the world's declarations for each filled call cost the many-seams row 2%).
+	private static func mayCloseCycleInSeamTree(_ facts: [FillFacts], in world: TypeFactsGraph) -> Bool {
+		guard world.cycleFacts != nil else { return false }
+		struct PathEntry: Hashable {
+			let property: Property
+			let concreteType: TypeDescription
+		}
+		return facts.contains { fill in
+			let entries = Set(zip(fill.hole.fillPropertyStack, fill.hole.fillConcreteTypeStack).map { PathEntry(property: $0.asValidatedForDependencyCycles, concreteType: $1) })
+			var pending = [fill.declaration]
+			var visited: Set = [fill.declaration]
+			while let declaration = pending.popLast() {
+				if let property = world.property(of: declaration), entries.contains(PathEntry(property: property.asValidatedForDependencyCycles, concreteType: world.scope(of: declaration).instantiable.concreteInstantiable)) {
+					return true
+				}
+				for child in world.edges(from: declaration) where visited.insert(child).inserted {
+					pending.append(child)
+				}
+			}
+			return false
+		}
 	}
 
 	/// Whether a fill of `facts` reads, of a label the fill binds a memo of, a lazy wrapper its tree receives: the
