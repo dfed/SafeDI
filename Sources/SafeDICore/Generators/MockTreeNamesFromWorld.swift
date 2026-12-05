@@ -620,8 +620,9 @@ enum MockTreeNamesFromWorld {
 	/// dominates is closed on every path, on the topmost such twin, which no twin of its identity is above. Where one twin
 	/// of an identity dominates no other of it, none is above the others on every path: whether one is above another on
 	/// some path, closing it there and building it elsewhere, only a walk of paths tells, so the answer is `nil`
-	/// (`Refusal.twin`), also where neither reaches the other. One walk of the dominator tree, holding the topmost twin of
-	/// each identity on the way down, visits each node once (`GenerationWork.Step.closingTwinsInMockTreeNamesReach`).
+	/// (`Refusal.twin`), also where neither reaches the other, and so it is where the world declares a twin of the identity
+	/// that the reach does not hold. One pass over the world's twins, then one walk of the dominator tree holding the
+	/// topmost twin of each identity on the way down, visit each once (`GenerationWork.Step.closingTwinsInMockTreeNamesReach`).
 	private static func closingTwins(in built: OrderedGraph<DeclarationID>, world: TypeFactsGraph) -> [DeclarationID: DeclarationID]? {
 		let nodeCount = built.nodes.count
 		let cycleIDs = world.cycleIDs
@@ -634,6 +635,20 @@ enum MockTreeNamesFromWorld {
 		var visits = 0
 		defer {
 			GenerationWork.record(visits, by: .closingTwinsInMockTreeNamesReach)
+		}
+		// A twin whose identity the world builds outside the reach as well, as a fill a call passes, is left to the tree: the
+		// reach holds no edge to that declaration, whatever dominates what within it.
+		var twinCountByIdentity = [CycleID: Int]()
+		for node in 0..<nodeCount where twins[Int(built.nodes[node])] >= 0 {
+			twinCountByIdentity[cycleIDs[Int(built.nodes[node])], default: 0] += 1
+		}
+		for declaration in twins.indices where twins[declaration] >= 0 {
+			visits += 1
+			if let count = twinCountByIdentity[cycleIDs[declaration]], count > 0 {
+				twinCountByIdentity[cycleIDs[declaration]] = count - 1
+			} else if twinCountByIdentity[cycleIDs[declaration]] != nil {
+				return nil
+			}
 		}
 		var topmostByIdentity = [CycleID: Int]()
 		var identitiesWithTopmost = Set<CycleID>()
