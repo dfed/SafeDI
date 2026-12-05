@@ -1635,13 +1635,14 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 
 	@Test(arguments: [true, false])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsTheWalk_whenOnlyOneCallerOfSharedReceiverForwardsLabelMockRootNamesApart(forwardingIsBuiltFirst: Bool) async throws {
+	mutating func mock_buildsTheWalksValues_whenOnlyOneCallerOfSharedReceiverForwardsLabelMockRootNamesApart(forwardingIsBuiltFirst: Bool) async throws {
 		// `Middle` builds `Leaf`, which receives `service` only if available. `Root` builds `Middle` beneath `Forwarding`,
 		// which is forwarded `service`, and beneath `Plain`, which declares none, so the mock root binds an override of it.
 		// `Gauge`, beside them, receives an `Instantiator` of it only if available, so `mock()` names both overrides
 		// apart. `Leaf` beneath `Forwarding` reads the forwarded `service`, and beneath `Plain` the override, yet both calls
-		// reach one variant of `Middle`, since the read is keyed alike whichever answers it. Node records refuse the mock
-		// root, whose walk writes a function for each call, whichever caller `Root` builds first.
+		// reach one variant of `Middle`, since the read is keyed alike whichever answers it. `Forwarding` binds the name apart
+		// again to what it is forwarded, so `Middle`'s one function takes it as a parameter, whichever caller `Root` builds
+		// first, and the mock builds the walk's values.
 		let fixture = Self.namesApartSeenApartFixture(
 			forwardingIsBuiltFirst: forwardingIsBuiltFirst,
 			leaf: """
@@ -1659,8 +1660,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		#expect(reports.filter(\.isMockRoot).map(\.refusal) == ["onlyIfAvailableAnsweredApart"])
-		#expect(output.mockFiles == walkOutput.mockFiles)
+		#expect(reports.filter(\.isMockRoot).map(\.refusal) == [nil])
 		let comparison = try await DifferentialValueOracle.compare(
 			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
 			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
@@ -1678,7 +1678,7 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 
 	@Test(arguments: [true, false])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsTheWalk_whenOnlyOneCallerOfSharedRenamerForwardsLabelMockRootNamesApart(forwardingIsBuiltFirst: Bool) async throws {
+	mutating func mock_buildsTheWalksValues_whenOnlyOneCallerOfSharedRenamerForwardsLabelMockRootNamesApart(forwardingIsBuiltFirst: Bool) async throws {
 		// As above, with `Leaf` renaming `service` only if available instead of receiving it.
 		let fixture = Self.namesApartSeenApartFixture(
 			forwardingIsBuiltFirst: forwardingIsBuiltFirst,
@@ -1697,13 +1697,25 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		#expect(reports.filter(\.isMockRoot).map(\.refusal) == ["onlyIfAvailableAnsweredApart"])
-		#expect(output.mockFiles == walkOutput.mockFiles)
+		#expect(reports.filter(\.isMockRoot).map(\.refusal) == [nil])
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Root.mock()"),
+				DifferentialValueProbe("{ let service = Engine(); return Root.mock().forwardingBuilder.instantiate(service).middle.leaf.other === service }()"),
+				DifferentialValueProbe("{ let service = Engine(); return Root.mock(safeDIOverrides: .init(service_Engine: service)).plain.middle.leaf.other === service }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsTheWalk_whenTwoVariantsOfOneTypeCallOneRenameOfLabelMockRootNamesApart() async throws {
+	mutating func mock_buildsTheWalksValues_whenTwoVariantsOfOneTypeCallOneRenameOfLabelMockRootNamesApart() async throws {
 		// `Middle` renames `service` only if available and receives `flag`, which `Forwarding` builds by value and `Plain`
 		// lazily: `Middle` takes two variants, each called once, which call one variant of the rename. Beneath
 		// `Forwarding` the rename reads the forwarded `service`, beneath `Plain` the mock root's override.
@@ -1756,8 +1768,94 @@ struct SafeDIToolNodeRecordsMockOnlyIfAvailableTests: ~Copyable {
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		#expect(reports.filter(\.isMockRoot).map(\.refusal) == ["onlyIfAvailableAnsweredApart"])
-		#expect(output.mockFiles == walkOutput.mockFiles)
+		#expect(reports.filter(\.isMockRoot).map(\.refusal) == [nil])
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Root.mock()"),
+				DifferentialValueProbe("{ let service = Engine(); return Root.mock().forwardingBuilder.instantiate(service).middle.renamedService === service }()"),
+				DifferentialValueProbe("{ let service = Engine(); return Root.mock(safeDIOverrides: .init(service_Engine: service)).plain.middle.renamedService === service }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTheWalksValues_whenOneCallerOfCycleMemberDeclaresLabelMockCannotBuildAndMockRootNamesApart() async throws {
+		// `Gamma`, `Alpha` and `Beta` build each other in a cycle, and each instantiates a value of a type the mock cannot
+		// build, which `mock()` takes as a parameter named apart. `Beta`'s mock root calls `Gamma` where no `first` is
+		// declared, and `Beta` beneath `Alpha` calls `Gamma` where `Alpha` declares `first`, which `Gamma` receives only if
+		// available.
+		let fixture = [
+			"Types.swift": """
+			public final class FirstValue {}
+
+			public final class SecondValue {}
+
+			@Instantiable(generateMock: true)
+			public final class Alpha: Instantiable {
+			    public init(betaBuilder: Instantiator<Beta>, first: FirstValue, second: SecondValue?, zeroth: FirstValue) {
+			        self.betaBuilder = betaBuilder
+			        self.first = first
+			        self.second = second
+			        self.zeroth = zeroth
+			    }
+
+			    @Instantiated let betaBuilder: Instantiator<Beta>
+			    @Instantiated let first: FirstValue
+			    @Received(onlyIfAvailable: true) let second: SecondValue?
+			    @Received let zeroth: FirstValue
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Beta: Instantiable {
+			    public init(gammaBuilder: Instantiator<Gamma>, second: SecondValue) {
+			        self.gammaBuilder = gammaBuilder
+			        self.second = second
+			    }
+
+			    @Instantiated let gammaBuilder: Instantiator<Gamma>
+			    @Instantiated let second: SecondValue
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Gamma: Instantiable {
+			    public init(alphaBuilder: Instantiator<Alpha>, zeroth: FirstValue, first: FirstValue?) {
+			        self.alphaBuilder = alphaBuilder
+			        self.zeroth = zeroth
+			        self.first = first
+			    }
+
+			    @Instantiated let alphaBuilder: Instantiator<Alpha>
+			    @Instantiated let zeroth: FirstValue
+			    @Received(onlyIfAvailable: true) let first: FirstValue?
+			}
+			""",
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.refusal) == [nil, nil, nil])
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("{ let first = FirstValue(); return Beta.mock(second_SecondValue: SecondValue(), zeroth: FirstValue(), first_FirstValue: first).gammaBuilder.instantiate().first == nil }()"),
+				DifferentialValueProbe("{ let first = FirstValue(); return Beta.mock(second_SecondValue: SecondValue(), zeroth: FirstValue(), first_FirstValue: first).gammaBuilder.instantiate().alphaBuilder.instantiate().betaBuilder.instantiate().gammaBuilder.instantiate().first === first }()"),
+				DifferentialValueProbe("{ let first = FirstValue(); return Alpha.mock(zeroth: FirstValue(), first_FirstValue: first, second_SecondValue: SecondValue(), zeroth_FirstValue: FirstValue()).betaBuilder.instantiate().gammaBuilder.instantiate().first === first }()"),
+				DifferentialValueProbe("{ let second = SecondValue(); return Alpha.mock(zeroth: FirstValue(), first_FirstValue: FirstValue(), second_SecondValue: second, zeroth_FirstValue: FirstValue()).betaBuilder.instantiate().gammaBuilder.instantiate().alphaBuilder.instantiate().second === second }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 	}
 
 	/// `R0` renames `x0` only if available beneath `P1`'s mock root, which takes `x0` by value, since `R2` requires it and
