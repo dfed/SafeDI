@@ -674,6 +674,7 @@ struct NodeRecords: Sendable {
 		let enteredSlots = holdsCycle && world.isMockWorld ? MockEnteredSlots(world: world) : nil
 		if let enteredSlots {
 			try Self.checkMockCycles(in: world, slots: enteredSlots)
+			try Self.checkHoleSitesOutsideEnteredPlaces(kinds: kinds, slots: enteredSlots)
 		}
 		let sendableAutoclosureExtractionStartByDeclaration = try Self.checkSendableAutoclosureExtractions(in: world, slots: enteredSlots)
 		// Which declarations have a configuration to read their overrides from: in a mock world with no cycle, those a path
