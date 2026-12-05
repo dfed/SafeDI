@@ -259,6 +259,7 @@ struct TypeFactsGraph: Sendable {
 		var answerIsMadeAgain: [Bool]
 		let madeAgain: MadeAgainEdges?
 		var loopMembersSharedApart: [Int32]
+		var loopMembersSharedApartMadeAgain: [[Int32]]
 		var madeAgainSetByNode: [Int32]
 		let rootLoopMembersReadOutsideTheirLoop: [DeclarationID]
 		var answerTexts: [String]
@@ -389,7 +390,7 @@ struct TypeFactsGraph: Sendable {
 			let bindingOffsets = worldBindings.bindingOffsets
 			let bindingsBefore = worldBindings.bindingsBefore
 
-			let edgeColumns = TypeFactsGraph.edgeColumns(of: graph, fillHoles: fillHoles, edgeIsFill: edgeIsFill, positions: buildOrder.positions, loops: buildOrder.loops, carrierEdges: buildOrder.carrierEdges, bindingOffsets: bindingOffsets, bindingsBefore: bindingsBefore)
+			let edgeColumns = TypeFactsGraph.edgeColumns(of: graph, fillHoles: fillHoles, edgeIsFill: edgeIsFill, positions: buildOrder.positions, inlinePositions: buildOrder.inlinePositions, loops: buildOrder.loops, carrierEdges: buildOrder.carrierEdges, bindingOffsets: bindingOffsets, bindingsBefore: bindingsBefore)
 			let cycleIDs = edgeColumns.cycleIDs
 			let twins = edgeColumns.twins
 			let edgeFacts = edgeColumns.edgeFacts
@@ -447,7 +448,7 @@ struct TypeFactsGraph: Sendable {
 				holesArePlaces: holesArePlaces,
 				ids: &ids,
 			)
-			edgeFlags = edgeFacts.map { TypeFactsEdgeFlags(loop: $0.loop, isFill: $0.isFill, bindingsBefore: $0.bindingsBefore, isCallEdge: $0.isCallEdge, isCarrier: $0.isCarrier) }
+			edgeFlags = edgeFacts.map { TypeFactsEdgeFlags(loop: $0.loop, isFill: $0.isFill, bindingsBefore: $0.bindingsBefore, isCallEdge: $0.isCallEdge, isCarrier: $0.isCarrier, inlinePosition: $0.inlinePosition) }
 			let served = TypeFactsGraph.servedReadRows(of: graph, isCleanNode: isCleanNode, moduleDeclarationIDs: moduleDeclarationIDs, hasLoop: buildOrder.hasLoop, forMockGeneration: forMockGeneration, ids: ids)
 			let readColumns = TypeFactsGraph.readColumns(of: walk, forMockGeneration: forMockGeneration, bindings: bindings, bindingOffsets: bindingOffsets, fills: fills, fillFields: fillFields, hasLoop: buildOrder.hasLoop, madeAgainByEdge: buildOrder.madeAgainByEdge, served: served, ids: &ids, recordFacts: &recordFactsByRecord)
 			// Every read of the world has its ID once its read columns are made: the world keeps the reads as published.
@@ -603,6 +604,7 @@ struct TypeFactsGraph: Sendable {
 			dropsClosingOfVariantMetAgain = seedAnswers.joined.dropsClosingOfVariantMetAgain
 			madeAgainSetByNode = seedAnswers.joined.madeAgainSetByNode
 			loopMembersSharedApart = seedAnswers.joined.loopMembersSharedApart
+			loopMembersSharedApartMadeAgain = seedAnswers.joined.loopMembersSharedApartMadeAgain
 			outcomes = seedAnswers.outcomes
 			GenerationWork.record(valuesHashed, by: .hashingWorldValues)
 			GenerationWork.record(worldIDsGiven, by: .givingWorldIDs)
@@ -859,6 +861,14 @@ struct TypeFactsGraph: Sendable {
 	private(set) var loopMembersSharedApart: [Int32] {
 		get { storage.fields.loopMembersSharedApart }
 		set { changeFields { $0.loopMembersSharedApart = newValue } }
+	}
+
+	/// For each member of `loopMembersSharedApart`, in its order, the members any of its variants makes again, in
+	/// declaration order: the union of its variants' sets, which a mock's loop levels read where a member's levels make
+	/// different members of it again.
+	private(set) var loopMembersSharedApartMadeAgain: [[Int32]] {
+		get { storage.fields.loopMembersSharedApartMadeAgain }
+		set { changeFields { $0.loopMembersSharedApartMadeAgain = newValue } }
 	}
 
 	/// Per node, the set every variant of it makes again, 0 for none or for a member shared apart, -1 for a node with no
@@ -1139,6 +1149,7 @@ struct TypeFactsGraph: Sendable {
 			finished.dropsClosingOfVariantMetAgain = joined.dropsClosingOfVariantMetAgain
 			finished.madeAgainSetByNode = joined.madeAgainSetByNode
 			finished.loopMembersSharedApart = joined.loopMembersSharedApart
+			finished.loopMembersSharedApartMadeAgain = joined.loopMembersSharedApartMadeAgain
 			return finished
 		}
 
@@ -1325,6 +1336,7 @@ struct TypeFactsGraph: Sendable {
 		let dropsClosingOfVariantMetAgain: Bool
 		let madeAgainSetByNode: [Int32]
 		let loopMembersSharedApart: [Int32]
+		let loopMembersSharedApartMadeAgain: [[Int32]]
 	}
 
 	/// The answers, variants and outcomes a graph's seeds, or its root where `seeds` is `nil`, start from.
@@ -1441,13 +1453,28 @@ struct TypeFactsGraph: Sendable {
 		for node in membersSharedApart {
 			madeAgainSetByNode[Int(node)] = 0
 		}
+		// The members each member shared apart makes again under any of its parents, gathered in one pass over the variants.
+		let sharedApart = membersSharedApart.sorted()
+		var madeAgainBySharedApart = [Set<Int32>](repeating: [], count: sharedApart.count)
+		if let madeAgain, !sharedApart.isEmpty {
+			var indexByNode = [Int32: Int]()
+			for (index, node) in sharedApart.enumerated() {
+				indexByNode[node] = index
+			}
+			for variant in 0..<variants.count {
+				if let index = indexByNode[variants.node(of: variant)] {
+					madeAgainBySharedApart[index].formUnion(madeAgain.targets(ofSet: variants.madeAgainSet(of: variant)))
+				}
+			}
+		}
 		return JoinedFacts(
 			oneFunctionGroups: oneFunctionGroups,
 			variantBuildsInSendableFunction: variantBuildsInSendableFunction,
 			variantIsMadeSendableByClosingCall: variantIsMadeSendableByClosingCall,
 			dropsClosingOfVariantMetAgain: dropsClosingOfVariantMetAgain,
 			madeAgainSetByNode: madeAgainSetByNode,
-			loopMembersSharedApart: membersSharedApart.sorted(),
+			loopMembersSharedApart: sharedApart,
+			loopMembersSharedApartMadeAgain: madeAgainBySharedApart.map { $0.sorted() },
 		)
 	}
 
@@ -3823,9 +3850,6 @@ struct TypeFactsWalk {
 		// its scope's properties to generate, or among its fills, is appended in edge order.
 		var edgeEntries = [Int32]()
 		var edgeIsFill = [Bool]()
-		// The ID of each fill edge's key, -1 for an edge that is no fill (`OrderedGraph.leaveReenteredFillsOutOfComponents`).
-		var edgeFillKeys = [Int32]()
-		var reenteredFillKeys = TypeFactsInterner<String>()
 		var fillHoles = [(edge: Int32, hole: SeamSignature.Hole)]()
 		// Each call that passes fills, with what the memos it hands them read (`FillsOfCall`).
 		var fillsOfCalls = [FillsOfCall]()
@@ -3850,7 +3874,6 @@ struct TypeFactsWalk {
 				}
 				edgeEntries.append(edge.entry)
 				edgeIsFill.append(edge.filledHole != nil)
-				edgeFillKeys.append(edge.filledHole.map { reenteredFillKeys.id(of: ScopeGenerator.fillKey(of: $0)) } ?? -1)
 			}
 			if !fillEdges.isEmpty {
 				fillHoles += fillEdges
@@ -3860,8 +3883,17 @@ struct TypeFactsWalk {
 			}
 			return edges.map(\.target)
 		}
-		// In every world: the tree never builds a fill a call inside an enclosing call's fill passes by name.
-		graph.leaveReenteredFillsOutOfComponents(edgeFillKeys: edgeFillKeys)
+		// In every world: the tree never builds a fill a call inside an enclosing call's fill passes by name. Each fill edge's
+		// key is the ID the sendability facts already interned for it, so no key is spelled or hashed again here.
+		if !sendabilityCalls.isEmpty {
+			var edgeFillKeys = [Int32](repeating: -1, count: edgeEntries.count)
+			for call in sendabilityCalls {
+				for fill in call.fills {
+					edgeFillKeys[Int(fill.edge)] = fill.key
+				}
+			}
+			graph.leaveReenteredFillsOutOfComponents(edgeFillKeys: edgeFillKeys)
+		}
 		self.graph = graph
 		self.edgeEntries = edgeEntries
 		self.edgeIsFill = edgeIsFill

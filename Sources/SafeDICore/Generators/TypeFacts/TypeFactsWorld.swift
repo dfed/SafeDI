@@ -118,6 +118,8 @@ struct TypeFactsEdge: Equatable, Sendable {
 	let child: DeclarationID
 	/// The child's position in the order its parent builds its children, after the sibling-order fixed point.
 	let buildPosition: Int32
+	/// The child's position in its parent's inline order (`TypeFactsGraph.BuildOrder.inlinePositions`).
+	let inlinePosition: Int32
 	/// The loop of builders the edge is a member of, -1 for none.
 	let loop: Int32
 	let opens: TypeFactsFunctionOpened
@@ -273,6 +275,9 @@ protocol TypeFactsWorld: TypeFactsRecordReads, NodeRecordVariantCount {
 	func builtType(of declaration: DeclarationID) -> TypeID
 	func cycle(of declaration: DeclarationID) -> CycleID
 	func component(of declaration: DeclarationID) -> ComponentID
+	/// The members any variant of `declaration` makes again, in declaration order where its variants differ
+	/// (`loopMembersSharedApart`): `madeAgain(from:)` for every other node.
+	func madeAgainByAnyVariant(from declaration: DeclarationID) -> ArraySlice<Int32>
 	/// The first route from the root in declaration order, root first: diagnostics only.
 	func firstRoute(to declaration: DeclarationID) -> [DeclarationID]
 
@@ -444,6 +449,25 @@ extension TypeFactsGraph: TypeFactsWorld {
 
 	func madeAgain(from declaration: DeclarationID) -> ArraySlice<Int32> {
 		madeAgainSet(of: declaration).map { madeAgain?.targets(ofSet: $0) ?? [] } ?? []
+	}
+
+	func madeAgainByAnyVariant(from declaration: DeclarationID) -> ArraySlice<Int32> {
+		guard madeAgainSet(of: declaration) == nil, !loopMembersSharedApart.isEmpty else {
+			return madeAgain(from: declaration)
+		}
+		// `loopMembersSharedApart` is sorted.
+		var low = 0
+		var high = loopMembersSharedApart.count
+		while low < high {
+			let middle = (low + high) / 2
+			if loopMembersSharedApart[middle] < declaration {
+				low = middle + 1
+			} else {
+				high = middle
+			}
+		}
+		guard low < loopMembersSharedApart.count, loopMembersSharedApart[low] == declaration else { return [] }
+		return loopMembersSharedApartMadeAgain[low][...]
 	}
 
 	func madeAgainLabels(from declaration: DeclarationID) -> ArraySlice<WorldLabelID> {

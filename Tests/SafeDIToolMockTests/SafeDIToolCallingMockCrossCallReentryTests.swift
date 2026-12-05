@@ -3305,12 +3305,12 @@ struct SafeDIToolCallingMockCrossCallReentryTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> F {
 			        let __safeDI_apiBuilder_a = __safeDI_apiBuilder.a(SafeDIMockScope_Api.a_Values())
-			        func __safeDI_a() -> A {
-			            let log = if let safeDIBuilder = safeDIOverrides.a.log { safeDIBuilder() } else { Log() }
+			        func __safeDI_a(safeDIOverrides: __safeDI_Feat_A_MockConfiguration) -> A {
+			            let log = if let safeDIBuilder = safeDIOverrides.log { safeDIBuilder() } else { Log() }
 			            let api: any Api = __safeDI_apiBuilder_a.api(SafeDIMockScope_Api.A_Scope.api_Values(log: log))
-			            return A.__safeDI_init(api: api, log: log, safeDIBuilder: safeDIOverrides.a.safeDIBuilder)
+			            return A.__safeDI_init(api: api, log: log, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let a: A = __safeDI_a()
+			        let a: A = __safeDI_a(safeDIOverrides: safeDIOverrides.a)
 			        return F(a: a)
 			    }
 			}

@@ -92,7 +92,8 @@ enum FillFindingFacts {
 	/// answered whether or not the guess fires, whose facts leave such a call out: the tree's findings of a fill that
 	/// re-enters its call are found beneath the outermost call on the call's route, which answers the calls inside its fills
 	/// with their enclosing keys.
-	static func refuses(_ facts: [FillFacts], call: DeclarationID, in world: TypeFactsGraph) -> Bool {
+	/// - Parameter routes: What the world's answers read of its routes, made by the first and kept for every one after it.
+	static func refuses(_ facts: [FillFacts], call: DeclarationID, in world: TypeFactsGraph, routes: inout FillFindingsFromFacts.Routes?) -> Bool {
 		let guessFires = mayBeReported(facts, in: world)
 		guard guessFires || world.holdsReenteredFill else { return false }
 		let isInsideFill = FillInnerScopes.isInsideFill(call, in: world)
@@ -100,7 +101,7 @@ enum FillFindingFacts {
 		let root = world.scope(of: world.rootDeclaration).instantiable
 		let callerModule = ModuleIdentity(moduleName: root.moduleName, packageName: root.packageName)
 		let answeredCall = isInsideFill ? EnclosingFilledCalls.calls(enclosing: call, in: world).first ?? call : call
-		guard case let .findings(findings, work) = FillFindingsFromFacts.answer(in: world, beneath: answeredCall, callerModule: callerModule, compilesGeneratedMocks: true) else { return true }
+		guard case let .findings(findings, work) = FillFindingsFromFacts.answer(in: world, beneath: answeredCall, callerModule: callerModule, compilesGeneratedMocks: true, routes: &routes) else { return true }
 		GenerationWork.record(work, by: .answeringFilledCalls)
 		return !findings.isEmpty
 	}
