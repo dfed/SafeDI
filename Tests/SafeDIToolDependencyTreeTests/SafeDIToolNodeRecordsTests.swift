@@ -4138,10 +4138,11 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keepsTheTree_whenACallInsideAFillWouldNameAFunctionTheEnclosingCallDeclaresInItsBody() async throws {
+	mutating func generate_laysOutRootFromNodeRecords_whenACallInsideAFillTheRootWouldDeclareAtItsTopNamesAFunctionTheEnclosingCallDeclaresInItsBody() async throws {
 		// `LiveLogger`, `Screen`'s other fill, reads the root's `token`, so the call of `Screen` declares that fill and its
-		// dispatcher in its body, where the fill of `api`, which the root declares at its top, cannot reach them: the call of
-		// `Screen` inside that fill would name them, so the root keeps its tree.
+		// dispatcher in its body, which the fill of `api`, a function of what it is handed alone, could not reach from the
+		// root's top: the call of `Panel` inside that fill names them, so the call of `Screen` declares the fill of `api` in
+		// its body too.
 		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
 			try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 				try await executeSafeDIToolMultiModuleTest(modules: Self.modulesFillingWithACallInsideTheFill(panelCallsScreen: true, screenLoggerReadsToken: true), integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
@@ -4198,8 +4199,8 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		}
 		"""])
 		let rootReports = reports.filter { $0.root == "Root" }
-		#expect(rootReports.map(\.refusal) == ["fillHoldsCall"])
-		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [false])
+		#expect(rootReports.map(\.refusal) == [nil])
+		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test
