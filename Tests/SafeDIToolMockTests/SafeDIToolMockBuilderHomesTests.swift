@@ -1411,15 +1411,6 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 		    }
 		}
 		#endif
-
-		#if DEBUG
-		extension Feature {
-		    @MainActor static func __safeDI_mockBuilder(token: Token, safeDIOverrides: Feature.SafeDIMockConfiguration) -> Feature {
-		        let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder() } else { Leaf() }
-		        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, leaf) } else { Feature(token: token, leaf: leaf) }
-		    }
-		}
-		#endif
 		""", "Unexpected output \(output.mockFiles["Feature+SafeDIMock.swift"] ?? "")")
 	}
 
@@ -4989,6 +4980,83 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 		}
 		let homeDeclarations = output.mockFiles.values.flatMap { $0.split(separator: "\n") }.filter { $0.contains("static func __safeDI_mockBuilder(") }.map(String.init).sorted()
 		#expect(homeDeclarations == (isSendable ? [] : ["    static func __safeDI_mockBuilder(token: Token, safeDIOverrides: Feature.SafeDIMockConfiguration) -> Feature {"]), "\(output.mockFiles)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_writesNoHomeOfMockedTypeNothingCalls_whenMockedTypeIsBuiltOnlyInsideFillsWithDefaultValuedArgument() async throws {
+		// `Cache`'s own `mock()` takes its default-valued argument, so it calls no home, and the module builds `Cache` only
+		// inside the fill of `Screen`'s call, which reads no configuration: no mock reads `Cache.SafeDIMockConfiguration`,
+		// which is then never generated, so a home of `Cache` taking it would not compile. The compile verifier compiles
+		// App's files.
+		let modules = [
+			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": """
+			import SafeDI
+
+			public protocol Service {}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(service: Service) {
+			        self.service = service
+			    }
+
+			    @Instantiated let service: Service
+			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": """
+			import Feed
+			import SafeDI
+
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init(store: Store) {
+			        self.store = store
+			    }
+
+			    @Instantiated let store: Store
+			}
+
+			@Instantiable
+			public final class Store: Instantiable {
+			    public init(cache: Cache) {
+			        self.cache = cache
+			    }
+
+			    @Instantiated let cache: Cache
+			}
+
+			public struct Stamp {
+			    public init() {}
+			}
+
+			@Instantiable(generateMock: true)
+			public final class Cache: Instantiable {
+			    public init(stamp: Stamp = Stamp()) {
+			        self.stamp = stamp
+			    }
+
+			    let stamp: Stamp
+			}
+			"""], dependencies: ["Feed"]),
+		]
+		let output = try await Self.withHomesWritten {
+			try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+			}
+		}
+		let appFiles = output.modules["App"]?.generatedFiles ?? [:]
+		let homeDeclarations = appFiles.values.flatMap { $0.split(separator: "\n") }.filter { $0.contains("static func __safeDI_mockBuilder(") }.map(String.init).sorted()
+		#expect(homeDeclarations == [], "\(appFiles)")
 	}
 
 	private static func withHomesWritten<T>(_ body: () async throws -> T) async throws -> T {
