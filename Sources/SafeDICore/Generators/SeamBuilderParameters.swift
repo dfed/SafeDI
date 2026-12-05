@@ -706,9 +706,16 @@ extension DependencyTreeGenerator {
 	/// no call and closes no cycle: the holes `holes(of:generator:…)` makes of the tree's walk of each site's path, which the
 	/// facts give site by site, named as the tree's are. Such a seam presents none of its places through a call, so no
 	/// presentation adds to a hole and no fill on a site's route leaves anything uncarried. `nil` where the facts hold no
-	/// contents for a site, or no declaration of its owner, which the tree's walk then gives.
-	/// - Parameter builderFunctionNames: The builder functions the seam's tree declares, a hole site's included, read from its
-	///   facts (`SeamTreeReads.builderFunctionNames(includingHoleSites:)`), which a builder's internal name is named apart from.
+	/// contents for a site, or no declaration of its owner, which the tree's walk then gives. A public mock's own sites are
+	/// read here too, for a plan another module computes, with its root level in place of `parameters`
+	/// (`publicMockBuilders(of:unbuilt:mockDefaults:publicMockContext:recordFacts:)`), for a tree that holds no call,
+	/// no fill and no cycle.
+	/// - Parameters:
+	///   - builderFunctionNames: The builder functions the seam's tree declares, a hole site's included, read from its facts
+	///     (`SeamTreeReads.builderFunctionNames(includingHoleSites:)`), which a builder's internal name is named apart from.
+	///   - presentsPlaces: Whether the holes come with the place graph the facts assemble and each site's case in it, as the
+	///     tree's walk gives them where a test observes the place graph (`SeamPlaceLevels.observer`): a public mock's plan,
+	///     which a calling module's observed places read, asks for them there. A seam that a test observes reads its tree.
 	static func ownHolesFromFacts(
 		of seam: Instantiable,
 		assembledPlaces: SeamAssembledPlaces,
@@ -717,6 +724,7 @@ extension DependencyTreeGenerator {
 		builderFunctionNames: Set<String>,
 		proof: TypeAccessProof,
 		instantiables: [TypeDescription: Instantiable],
+		presentsPlaces: Bool = false,
 	) -> HolesAndPlaces? {
 		let seamModule = ModuleIdentity(moduleName: seam.moduleName, packageName: seam.packageName)
 		let placedSites = SeamSiteWalk.ownSites(of: assembledPlaces, view: factsView, seamType: seam.concreteInstantiable, seamModule: seamModule)
@@ -777,7 +785,14 @@ extension DependencyTreeGenerator {
 			))
 		}
 		let order = holes.indices.sorted { holes[$0].builderLabel < holes[$1].builderLabel }
-		return HolesAndPlaces(holes: order.map { holes[$0] }, sitePathsInWalkOrder: placedSites.map(\.path))
+		var holesAndPlaces = HolesAndPlaces(holes: order.map { holes[$0] }, sitePathsInWalkOrder: placedSites.map(\.path))
+		if presentsPlaces {
+			holesAndPlaces.places = assembledPlaces.places(presentedWith: [:])
+			for (hole, placedSite) in zip(holes, placedSites) {
+				holesAndPlaces.caseIndexBySite[hole.site] = placedSite.caseIndex
+			}
+		}
+		return holesAndPlaces
 	}
 
 	/// What an own site's hole is made of besides what its path binds: its owner and the property it builds, and the paths

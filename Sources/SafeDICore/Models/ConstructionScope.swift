@@ -182,6 +182,15 @@ struct ConstructionScope: Sendable {
 		}
 	}
 
+	/// The hole the argument at `index` of `holeArguments` is passed for, read without making the scope of each fill,
+	/// which `holeArguments` makes: a call's fills are read one at a time, once per edge.
+	func hole(ofArgumentAt index: Int) -> SeamSignature.Hole {
+		switch record.holeArguments[index] {
+		case let .fill(hole, _, _), let .passUp(hole):
+			hole
+		}
+	}
+
 	/// The scope of every declaration of the world this scope builds, each once: this scope, then each scope a scope met
 	/// instantiates or fills, depth first. They are the scopes the facts' walk reaches (`TypeFactsDeclaration.edges`), found
 	/// without making a declaration of each edge, for a question any one of them answers.
