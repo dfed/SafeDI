@@ -40,9 +40,6 @@ struct SeamPlacesLevelAssembly {
 	let passingUpLevelByLevelIndex: [Int]
 	/// For each drafted level whose next edge is a fill, the fill's entry level for the hole that edge fills.
 	let entryLevelByCall: [SeamPlacesLevelID: Int]
-	/// Whether some variant's function takes different cycle parameters at different places
-	/// (`SeamPlacesCycleParameters.takesDifferentParametersAtSomePlace`).
-	let takesDifferentCycleParametersAtSomePlace: Bool
 	/// The cycle parameters each variant's and each place's function takes (`SeamPlacesCycleParameters.solved`).
 	let variantCycleParameters: TypeFactsVariantCycleParameters?
 }
@@ -490,7 +487,6 @@ extension SeamPlacesDrafts {
 			inLineLevelByLevelIndex: inLineLevelByLevelIndex,
 			passingUpLevelByLevelIndex: passingUpLevelByLevelIndex,
 			entryLevelByCall: entryLevelByCall,
-			takesDifferentCycleParametersAtSomePlace: cycleParameters.takesDifferentParametersAtSomePlace,
 			variantCycleParameters: cycleParameters.solved,
 		)
 	}

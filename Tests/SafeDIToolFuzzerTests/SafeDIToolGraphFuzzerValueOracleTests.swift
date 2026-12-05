@@ -1292,6 +1292,23 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func valueOracleFixtureFailure_isNil_whenRootsMockMakesDefaultsPassedToBuilderFunctionSendableClosures() async throws {
+		// `S1_Screen`'s mock builds `S1_Detail` through an instantiator, whose builder function reads `S1_Ext`'s fields into
+		// locals and passes them to the function that builds `S1_Ext`. The root's mock builds `S1_Detail` in a `Sendable`
+		// builder, which makes `S1_Ext`'s configuration `@Sendable`-typed, so in the value-oracle run that function takes
+		// `@Sendable` closures where the corpus run's takes values (base corpus seed 3043).
+		let runs = try await Self.valueOracleToolRuns(of: Self.sendableRootOfDetailBehindMockedScreensInstantiatorFixture)
+		let drawnMock = try Self.generatedFile("S1_Screen+SafeDIMock.swift", of: runs.firstOutcome)
+		let valueOracleMock = try Self.generatedFile("S1_Screen+SafeDIMock.swift", of: #require(runs.valueOracle?.outcome))
+		#expect(drawnMock.contains("func __safeDI_ext(__safeDI_ext__detailBuilder_ext_title: String, __safeDI_ext__detailBuilder_ext_pollInterval: @escaping @Sendable () -> Int, __safeDI_ext__safeDIBuilder: ((String, Int) -> S1_Ext)?) -> S1_Ext {"))
+		#expect(valueOracleMock.contains("func __safeDI_ext(__safeDI_ext__detailBuilder_ext_title: @escaping @Sendable () -> String, __safeDI_ext__detailBuilder_ext_pollInterval: @escaping @Sendable () -> Int, __safeDI_ext__safeDIBuilder: (@Sendable (String, Int) -> S1_Ext)?) -> S1_Ext {"))
+
+		#expect(GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(valueOracleMock) == GraphFuzzerMockOverrides.comparableWithAnotherRunsMocks(drawnMock))
+		#expect(runs.valueOracleFixtureFailure == nil)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func valueOracleFixtureFailure_isNil_whenMirrorWritesAliasOfOptionalFormWithNonOptionalType() async throws {
 		// Production accepts the retyped alias, and the model agrees with the mock about what it builds.
 		let runs = try await Self.valueOracleToolRuns(of: Self.retypedAliasFixture)
@@ -2480,6 +2497,26 @@ struct SafeDIToolGraphFuzzerValueOracleTests {
 		@Instantiable
 		extension S1_Ext: Instantiable {
 			public static func instantiate(retryCount: Int = 3, pollInterval: @autoclosure @escaping @Sendable () -> Int = 3) -> S1_Ext {
+				S1_Ext()
+			}
+		}
+
+		public final class S1_Ext: Sendable {
+			public init() {}
+		}
+		""",
+	])
+
+	/// A root that builds a detail in a `Sendable` builder and a mocked screen that builds the detail through an
+	/// instantiator; the detail's extension-based child takes a plain default and a `@Sendable` autoclosure with a default.
+	private static let sendableRootOfDetailBehindMockedScreensInstantiatorFixture = fixture([
+		type("S1_Root", arguments: "isRoot: true", properties: ["@Instantiated let detailBuilder: SendableInstantiator<S1_Detail>", "@Instantiated let screen: S1_Screen"]),
+		type("S1_Screen", arguments: "generateMock: true", properties: ["@Instantiated let detailBuilder: Instantiator<S1_Detail>"]),
+		type("S1_Detail", properties: ["@Instantiated let ext: S1_Ext"]),
+		"""
+		@Instantiable
+		extension S1_Ext: Instantiable {
+			public static func instantiate(title: String = "default", pollInterval: @autoclosure @escaping @Sendable () -> Int = 3) -> S1_Ext {
 				S1_Ext()
 			}
 		}

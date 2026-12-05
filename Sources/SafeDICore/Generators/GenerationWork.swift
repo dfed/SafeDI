@@ -61,9 +61,6 @@ public struct GenerationWork: Sendable {
 		/// Counting the routes to each declaration of a world (`FillFacts.routeCounts(in:)`): one element per variant each time.
 		/// A world counts them once for all of its filled calls' claims (`FilledCallRecordsMemo.routeCount(of:in:)`).
 		case countingRoutesOfDeclarations
-		/// Finding the first variant of each declaration of a world, which a filled call's records are made on
-		/// (`FilledCallRecordsMemo`): one element per variant each time, once per world.
-		case findingFirstVariantsOfDeclarations
 		/// Making the node records of a filled call (`FilledCallRecords.of`, `PublicMockFilledCallRecords.of`): one element
 		/// each time.
 		case makingRecordsOfAFilledCall
@@ -207,10 +204,6 @@ public struct GenerationWork: Sendable {
 		/// each seam. Each place that walk gives no
 		/// answer is a row of the fallbacks the signature switch waits on, and no run counts it yet.
 		case presentingPassedUpPlacesByTreeWalk
-		/// Finding the values a seam tier a tree calls omits (`ScopeGenerator.seamTierOmissions(ofTreeRootedAt:isOwnFile:)`):
-		/// each place the walk visits. The walk enters no tree that holds no call of a seam tier that omits a parameter, and
-		/// in a tree that holds one only a place whose subtree holds such a call or a scope that closes a lazy cycle.
-		case findingSeamTierOmissions
 		/// Building the world of a mock root in `generateMockCode`'s loop over its mock roots
 		/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:recordFacts:)`,
 		/// `DependencyTreeGenerator.worldAnswers(of:boundProperties:instancesReadThroughWrapperParameters:)`): each
@@ -284,15 +277,6 @@ public struct GenerationWork: Sendable {
 		/// Judging the values a seam tier a seam's own tree calls omits from a place graph of its facts
 		/// (`SeamTierOmissionsFromPlaces`): each level of the graph, once for each label a call that omits a parameter reads.
 		case judgingSeamTierOmissionsFromPlaces
-		/// A seam's own tree whose omissions the walk judges, since the graph's form cannot yet: one for each tree, by why
-		/// (`SeamTierOmissionsFromPlaces.Fallback`). A level a cycle parameter is reached at along several routes.
-		case judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes
-		/// As `judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes`, for a provider that is a cycle
-		/// parameter.
-		case judgingSeamTierOmissionsByWalkForProviderIsCycleParameter
-		/// As `judgingSeamTierOmissionsByWalkForCycleParameterReachedAlongSeveralRoutes`, for a provider in a file the run
-		/// cannot read.
-		case judgingSeamTierOmissionsByWalkForProviderInUnreadableFile
 		/// Finding which fills of a world's calls build in a `@Sendable` function (`TypeFactsFillSendability`): each node and
 		/// edge the one walk of the world's graph visits, each key a call adds or resolves, and each key a summary hands its
 		/// parent. A node stands for every place of its declaration, so the declarations and the keys count, not the paths.
@@ -528,6 +512,11 @@ public struct GenerationWork: Sendable {
 		/// declares under the label, it grew with the bindings times the types that share the label, and hiding each column
 		/// of the label, with the bindings times the types whose receives share it.
 		case hidingOnlyIfAvailableReceives
+		/// Carrying the reads of a label a mock root names apart up its world's calls, to find the receives beneath which a
+		/// read by name sits (`NodeRecords.variantsReadingLabelByNameBeneath`): one element per variant seeded and per call a
+		/// read is carried across, once per label and names apart a world asks, so it grows with the world's calls times the
+		/// forms of the label read beneath, never with the routes to a read.
+		case carryingLabelReadsByNameUp
 		/// Folding the parameters of each variant's function in a world where a cycle member is built two ways
 		/// (`NodeRecords`' `twoWaysParameters(of:)`): each visit of the per-variant cache, and, the first time a variant is
 		/// asked, each read of its declaration the fold passes over. Each variant is folded once, however many places and

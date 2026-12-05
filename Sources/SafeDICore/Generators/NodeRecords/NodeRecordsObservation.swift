@@ -336,7 +336,11 @@ public enum NodeRecordsObservation {
 		compare("calledFunctionNames", tree.calledFunctionNames, nodeRecords.calledFunctionNames)
 		compare("declaredFunctionNames", tree.declaredFunctionNames, nodeRecords.declaredFunctionNames)
 		compare("calledRootFunctionNames", tree.calledRootFunctionNames, nodeRecords.calledRootFunctionNames)
-		compare("holdsCall", tree.call != nil, nodeRecords.call != nil)
+		// The tree writes a call that makes a member of a loop of builders again as text, which the engine spells from the call
+		// node records hold (`TypeKeyBody.spelledInPlace(_:inClass:at:)`).
+		if !Self.rebindsLoopMember(nodeRecords.call) {
+			compare("holdsCall", tree.call != nil, nodeRecords.call != nil)
+		}
 		if let treeCall = tree.call, let nodeRecordsCall = nodeRecords.call {
 			differences += fieldDifferences(between: treeCall.record, and: nodeRecordsCall.record).map { "call: \($0)" }
 			compare("call: argumentValues", treeCall.record.argumentValues, nodeRecordsCall.record.argumentValues)
@@ -344,6 +348,14 @@ public enum NodeRecordsObservation {
 			compare("call: statements after the leading statement", treeCall.statementsAfterLeadingStatement.count, nodeRecordsCall.statementsAfterLeadingStatement.count)
 		}
 		return differences
+	}
+
+	/// Whether `call` makes a member of a loop of builders again before its guard.
+	static func rebindsLoopMember(_ call: InPlaceCall?) -> Bool {
+		call?.statementsBeforeLeadingStatement.contains { code in
+			guard case let .closer(closer)? = code.placeRecord else { return false }
+			return closer.rebindsLoopMember
+		} ?? false
 	}
 
 	/// Whether each argument of `nodeRecords` is `tree`'s, or reads the optional parameter of one function that serves a

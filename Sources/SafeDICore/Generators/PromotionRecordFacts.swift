@@ -67,12 +67,18 @@ struct PromotionRecordFacts: Sendable {
 		/// A seam's call, a hole argument of a scope that is no call of another module's public mock, or a call that passes
 		/// a builder up.
 		var placeOrFillBesidePublicMockCalls = false
-		/// A call of another module's public mock whose module's mock condition is another, or whose leaf receives a value
-		/// only if available (each parameter its tier omits and each `T? = nil` parameter it takes), in the tree or inside a
-		/// fill a record of it passes, at any depth (`foldTreeOrders(of:table:into:)`).
+		/// A call of another module's public mock whose module's mock condition is another, or whose tier omits a parameter
+		/// its leaf receives only if available, which the module's checks of calls walk the tree for, in the tree or inside a
+		/// fill a record of it passes, at any depth (`foldTreeOrders(of:table:into:)`). A `T? = nil` parameter the tier takes
+		/// is `callPassingOnlyIfAvailable`.
 		var callThatNeedsTree = false
-		/// A call or a fill, which only the tree of a public mock holds (`MockRootTreeChecks`).
+		/// A call the plan reads or a fill, which only the tree of a public mock holds (`MockRootTreeChecks`).
 		var publicMockTreeOnly = false
+		/// A call of another module's public mock that passes a `T? = nil` parameter of its tier, which its leaf receives
+		/// only if available, in the tree or inside a fill a record of it passes, at any depth: an internal mock binds its
+		/// override, but leaves it out where a call reads it inside a `@Sendable` function, which only the tree tells
+		/// (`ScopeGenerator.passedByPublicMockCallLabelsReadInsideSendableFunctions(of:)`).
+		var callPassingOnlyIfAvailable = false
 		/// A call of another module’s public mock one of whose fills reads a value of the caller’s own, which the mock root’s
 		/// records refuse (`LevelFunctionRecordsObservation.readsCallersOwnValue(of:fillReceivedProperties:places:)`).
 		var callReadsCallersOwnValue = false
@@ -94,9 +100,22 @@ struct PromotionRecordFacts: Sendable {
 			}
 			placeOrFillBesidePublicMockCalls = record.seamCall != nil || (record.publicMockCall == nil && !record.holeArguments.isEmpty) || passesBuilderUp
 			holeSite = Self.holdsHole(record.propertiesToGenerate)
-			publicMockTreeOnly = record.publicMockCall != nil || record.seamCall != nil || !record.holeArguments.isEmpty
+			// A public mock's plan reads, of a call of another module's public mock, only what the call passes up or fills (its
+			// hole arguments), the parameters its tier omits, and the `T? = nil` parameters it passes, which only its tree
+			// holds (`ScopeGenerator.publicMockPlan(of:parameters:parameterNames:rootLevelProperties:builtInstantiables:treePropertyNodes:context:)`):
+			// a call that binds none of these is a leaf the world names, as an internal mock's is.
+			let publicMockCallReadByPlan = record.publicMockCall.map { publicMockCall in
+				!publicMockCall.mockConditionsAgree
+					|| !publicMockCall.omittedParameters.isEmpty
+					|| publicMockCall.passedParameters.contains { $0.dependency.source == .received(onlyIfAvailable: true) }
+			} ?? false
+			publicMockTreeOnly = publicMockCallReadByPlan || record.seamCall != nil || !record.holeArguments.isEmpty
 			if let publicMockCall = record.publicMockCall {
-				callThatNeedsTree = !publicMockCall.mockConditionsAgree || record.instantiable.dependencies.contains(where: { $0.source == .received(onlyIfAvailable: true) })
+				// Every parameter the reached tier omits stands for a received value (`omittedParameters` keeps only received ones,
+				// and a parameter on no tier is received), which the call's leaf receives only if available and the call passes
+				// `nil` for (`ScopeGenerator.publicMockTierOmissions(ofTreeRootedAt:)`).
+				callThatNeedsTree = !publicMockCall.mockConditionsAgree || !publicMockCall.omittedParameters.isEmpty
+				callPassingOnlyIfAvailable = publicMockCall.passedParameters.contains { $0.dependency.source == .received(onlyIfAvailable: true) }
 				let places = record.holeArguments.compactMap { argument -> SeamSignature.Hole? in
 					switch argument {
 					case let .fill(hole, _, _): hole
@@ -115,6 +134,7 @@ struct PromotionRecordFacts: Sendable {
 			placeOrFillBesidePublicMockCalls = placeOrFillBesidePublicMockCalls || other.placeOrFillBesidePublicMockCalls
 			callThatNeedsTree = callThatNeedsTree || other.callThatNeedsTree
 			publicMockTreeOnly = publicMockTreeOnly || other.publicMockTreeOnly
+			callPassingOnlyIfAvailable = callPassingOnlyIfAvailable || other.callPassingOnlyIfAvailable
 			callReadsCallersOwnValue = callReadsCallersOwnValue || other.callReadsCallersOwnValue
 		}
 
@@ -458,18 +478,25 @@ extension DependencyTreeGenerator {
 				}
 			}
 		}
-		var reachesCallThatNeedsTree = ownHoldings.map(\.callThatNeedsTree)
-		var indicesToWalk = records.indices.filter { reachesCallThatNeedsTree[$0] }
-		work += records.count
-		while let index = indicesToWalk.popLast() {
-			work += parentIndices[index].count
-			for parentIndex in parentIndices[index] where !reachesCallThatNeedsTree[parentIndex] {
-				reachesCallThatNeedsTree[parentIndex] = true
-				indicesToWalk.append(parentIndex)
+		// So is whether a call that passes a value its leaf receives only if available is.
+		func reaching(_ ownReaches: [Bool]) -> [Bool] {
+			var reaches = ownReaches
+			var indicesToWalk = records.indices.filter { reaches[$0] }
+			work += records.count
+			while let index = indicesToWalk.popLast() {
+				work += parentIndices[index].count
+				for parentIndex in parentIndices[index] where !reaches[parentIndex] {
+					reaches[parentIndex] = true
+					indicesToWalk.append(parentIndex)
+				}
 			}
+			return reaches
 		}
+		let reachesCallThatNeedsTree = reaching(ownHoldings.map(\.callThatNeedsTree))
+		let reachesCallPassingOnlyIfAvailable = reaching(ownHoldings.map(\.callPassingOnlyIfAvailable))
 		for index in records.indices {
 			holdingsByIndex[index].callThatNeedsTree = reachesCallThatNeedsTree[index]
+			holdingsByIndex[index].callPassingOnlyIfAvailable = reachesCallPassingOnlyIfAvailable[index]
 		}
 
 		for (index, record) in records.enumerated() {
