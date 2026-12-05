@@ -1383,6 +1383,31 @@ struct NodeRecords: Sendable {
 		// carry is never a variant. A parameter keeps the facts' form, unlike a cycle parameter's: where a lazily instantiated
 		// declaration answers the read, the function takes its wrapper and the body reads the instance where the receiver
 		// is built, so the instance is created where the tree creates it, never at the call (approved difference 64).
+		// The payloads a seam's tree binds just before a call of a function of the per-type plan, which a hole place in the
+		// function's body reads (`SeamHoles.valuesBindings(onEdgeFrom:to:)`): bound in the calling body, and passed to the
+		// function, which takes each payload bound on any edge into it as a parameter of the binding's name, so each call
+		// passes its own nearest binding. A binding's name is its node's, so every edge into a variant binds it alike.
+		func edgeBindings(of entry: BodyEntry, inBodyOf variant: VariantID) -> [SeamHoles.ValuesBinding] {
+			guard isBuiltTwoWays, bindsHolesPayloads, let seamHoles else { return [] }
+			let calledDeclaration: DeclarationID = switch entry {
+			case let .place(placed): world.declaration(of: placed)
+			case let .closer(closingOn: _, building: declaration): declaration
+			}
+			guard let property = world.property(of: calledDeclaration) else { return [] }
+			return seamHoles.valuesBindings(onEdgeFrom: world.property(of: world.declaration(of: variant)), to: property)
+		}
+		var edgeBindingParametersByVariant = [[TypeFactsParameter]](repeating: [], count: isBuiltTwoWays && bindsHolesPayloads ? world.variantCount : 0)
+		if isBuiltTwoWays, bindsHolesPayloads {
+			for body in 0..<Int32(world.variantCount) {
+				for entry in entries[Int(body)] {
+					guard let index = Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex) else { continue }
+					let callee = cycleVariants[index]
+					for binding in edgeBindings(of: entry, inBodyOf: body) where !edgeBindingParametersByVariant[Int(callee)].contains(where: { $0.property.label == binding.bindingName }) {
+						edgeBindingParametersByVariant[Int(callee)].append(TypeFactsParameter(property: Property(label: binding.bindingName, typeDescription: binding.boundType), readsInstanceOfWrapper: false))
+					}
+				}
+			}
+		}
 		var twoWaysParametersByVariant = [[TypeFactsParameter]?](repeating: nil, count: isBuiltTwoWays ? world.variantCount : 0)
 		func twoWaysParameters(of variant: VariantID) -> [TypeFactsParameter] {
 			GenerationWork.record(1, by: .foldingTwoWaysParameters)
@@ -1399,6 +1424,9 @@ struct NodeRecords: Sendable {
 				for (member, property) in zip(world.madeAgain(of: variant), world.madeAgainProperties(of: variant)) where member != declaration && !parameters.contains(where: { $0.property.label == property.label }) {
 					parameters.append(TypeFactsParameter(property: property, readsInstanceOfWrapper: false))
 				}
+			}
+			if !edgeBindingParametersByVariant.isEmpty {
+				parameters.append(contentsOf: edgeBindingParametersByVariant[Int(variant)])
 			}
 			twoWaysParametersByVariant[Int(variant)] = parameters
 			return parameters
@@ -1743,6 +1771,11 @@ struct NodeRecords: Sendable {
 				}
 				if let index = Self.calledVariant(of: entry, cycleVariantIndex: cycleVariantIndex) {
 					let callee = cycleVariants[index]
+					if let bindingPlaces = HoleSitePlaces.valuesBindingPlaces(of: edgeBindings(of: entry, inBodyOf: variant), readingInstancesOf: instancePropertiesInBody(of: variant)) {
+						for place in bindingPlaces {
+							children.append(.indented(place, by: indentation))
+						}
+					}
 					let record = try Self.callPlaceRecord(
 						callingVariant: index,
 						of: world.declaration(of: callee),

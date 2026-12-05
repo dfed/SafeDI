@@ -108,6 +108,9 @@ extension NodeRecords {
 		at path: [Property],
 		readingInstancesOf lazilyInstantiatedInstanceProperties: Set<Property>,
 	) -> GeneratedCode {
+		if ProcessInfo.processInfo.environment["RINGS_DEBUG_ENTRIES"] != nil {
+			print("RINGSDEBUG route", path.map(\.label), seamHoles.valuesBindings(at: path).map(\.bindingName))
+		}
 		guard let bindingPlaces = HoleSitePlaces.valuesBindingPlaces(of: seamHoles.valuesBindings(at: path), readingInstancesOf: lazilyInstantiatedInstanceProperties) else { return builtPlace }
 		return .sequence(bindingPlaces + [builtPlace])
 	}
