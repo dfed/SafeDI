@@ -210,14 +210,11 @@ extension NodeRecords {
 				return .place(PlacePlan(code: .empty, record: .built(built)))
 			}
 			return .sequence([.place(PlacePlan(code: .empty, record: .built(binding))), .place(PlacePlan(code: .empty, record: .built(built)))])
-		} else if parent != world.rootDeclaration, !slots.hasConfigurationByDeclaration[Int(parent)], !built.target.isPublicMockCall, !isOverriddenByConfiguration(declaration, in: world), world.mockRootNames.publicMock != nil || !takesMockEnteredPlaces(parent, in: slots) {
-			// A node a closure overrides, built beneath a place that has no configuration, is built with no override there, as
-			// the walk builds it. A public mock's module-level configuration of a type holds no such override. In any mock the
-			// edge the configurations leave out (chosen by the types' names) can leave one parent of a shared node without a
-			// configuration while another parent has one: where the node's one function is also called by a body that has a
-			// configuration, the function keeps reading the override it takes, and this body hands it `nil`. In an
-			// internal mock, a parent whose body takes the places entered is left to the branches below: it reads the field of
-			// the configuration it was handed, made afresh where no configuration reaches it, which holds no override.
+		} else if world.mockRootNames.publicMock != nil, parent != world.rootDeclaration, !slots.hasConfigurationByDeclaration[Int(parent)], !built.target.isPublicMockCall, !isOverriddenByConfiguration(declaration, in: world) {
+			// A public mock's module-level configuration of a type holds no override of a node a closure overrides beneath a
+			// place that has no configuration: the walk builds the node with no override there. Where the node's one function
+			// is also called by a body that has a configuration, the function keeps reading the override it takes, and this
+			// body hands it `nil`, which builds the node as the walk does here.
 			if built.hasFunction, world.parents(of: declaration).contains(where: { $0.parent == world.rootDeclaration || slots.hasConfigurationByDeclaration[Int($0.parent)] }) {
 				built.passedArguments = built.passedArguments.map { argument in
 					argument.parameterName == ReservedName.mockOverridesParameterName

@@ -21,23 +21,6 @@ Sources/SafeDICore/Generators/CycleTree/PlaceReadLabels.swift: structs of stored
 Sources/SafeDICore/Generators/CycleTree/PlanStatement.swift: enums of cases and a struct of stored properties only, which compile to no executable lines a coverage report records
 Sources/SafeDICore/Generators/Emission/Answer.swift: an enum of cases only, which compiles to no executable lines a coverage report records
 Sources/SafeDICore/Generators/NodeRecords/MockWorldSharingObservation.swift: an enum of a @TaskLocal declaration and structs of stored properties only, which compile to no executable lines a coverage report records
-Sources/SafeDICore/Generators/ScopeGeneratorTypes/BodyStatements.swift: a struct of stored properties only, moved out of ScopeGenerator, which compiles to no executable lines a coverage report records
-Sources/SafeDICore/Generators/ScopeGeneratorTypes/BuiltDeclaration.swift: a struct of stored properties only, moved out of ScopeGenerator, which compiles to no executable lines a coverage report records
-Sources/SafeDICore/Generators/ScopeGeneratorTypes/CodeGeneration.swift: an enum of cases only, moved out of ScopeGenerator, which compiles to no executable lines a coverage report records
-Sources/SafeDICore/Generators/ScopeGeneratorTypes/ConstructedType.swift: a struct of stored properties only, moved out of ScopeGenerator, which compiles to no executable lines a coverage report records
-Sources/SafeDICore/Generators/ScopeGeneratorTypes/CycleEdge.swift: a struct of stored properties only, moved out of ScopeGenerator, which compiles to no executable lines a coverage report records
-Sources/SafeDICore/Generators/ScopeGeneratorTypes/CycleParameterSearch.swift: a struct of stored properties only, moved out of ScopeGenerator, which compiles to no executable lines a coverage report records
-Sources/SafeDICore/Generators/ScopeGeneratorTypes/FillPlace.swift: a struct of stored properties only, moved out of ScopeGenerator, which compiles to no executable lines a coverage report records
-Sources/SafeDICore/Generators/ScopeGeneratorTypes/FillStoodFor.swift: a struct of stored properties only, moved out of ScopeGenerator, which compiles to no executable lines a coverage report records
-Sources/SafeDICore/Generators/ScopeGeneratorTypes/FillStructBindings.swift: a struct of stored properties only, moved out of ScopeGenerator, which compiles to no executable lines a coverage report records
-Sources/SafeDICore/Generators/ScopeGeneratorTypes/MockContext.swift: a struct of stored properties only, moved out of ScopeGenerator, which compiles to no executable lines a coverage report records
-Sources/SafeDICore/Generators/ScopeGeneratorTypes/MockRootParameterNames.swift: a struct of stored properties only, moved out of ScopeGenerator, which compiles to no executable lines a coverage report records
-Sources/SafeDICore/Generators/ScopeGeneratorTypes/MockRootTopLevelNames.swift: a struct of stored properties only, moved out of ScopeGenerator, which compiles to no executable lines a coverage report records
-Sources/SafeDICore/Generators/ScopeGeneratorTypes/OnlyIfAvailableOverride.swift: a struct of stored properties only, moved out of ScopeGenerator, which compiles to no executable lines a coverage report records
-Sources/SafeDICore/Generators/ScopeGeneratorTypes/PublicMockTierOmission.swift: a struct of stored properties only, moved out of ScopeGenerator, which compiles to no executable lines a coverage report records
-Sources/SafeDICore/Generators/ScopeGeneratorTypes/Receives.swift: a struct of stored properties only, moved out of ScopeGenerator, which compiles to no executable lines a coverage report records
-Sources/SafeDICore/Generators/ScopeGeneratorTypes/ReseatedField.swift: an enum of cases only, moved out of ScopeGenerator, which compiles to no executable lines a coverage report records
-Sources/SafeDICore/Generators/ScopeGeneratorTypes/ScopeGenerator+MovedTypes.swift: type aliases only, which keep the moved types' ScopeGenerator-qualified names and compile to no executable code
 Sources/SafeDICore/Generators/SeamFillSharing.swift: an enum of @TaskLocal declarations and a struct of stored properties only, which compile to no executable lines a coverage report records
 Sources/SafeDICore/Generators/ValidationWalkObservation.swift: an enum of cases and @TaskLocal declarations only, which compile to no executable lines a coverage report records
 Sources/SafeDITool/SafeDIToolMain.swift: the executable's entry point; test targets depend on SafeDIToolLibrary, never on an executable target
