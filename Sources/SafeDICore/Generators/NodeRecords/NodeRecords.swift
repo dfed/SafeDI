@@ -169,7 +169,6 @@ protocol NodeRecordVariantFacts {
 	func mockConfigurationFieldArguments(of declaration: DeclarationID) -> [(position: Int, argument: Initializer.Argument)]
 	func isOnCycle(_ declaration: DeclarationID) -> Bool
 	func edges(from declaration: DeclarationID) -> ArraySlice<Int32>
-	func edgeFacts(from declaration: DeclarationID) -> TypeFactsNodeEdges
 	func reads(of declaration: DeclarationID) -> ArraySlice<ReadID>
 	func read(_ read: ReadID) -> Read
 	func declaration(of variant: VariantID) -> DeclarationID
@@ -202,6 +201,12 @@ protocol NodeRecordVariantFacts {
 	/// root's level, since its world has no root (`TypeFactsGraph.noRoot`, from which no edge leaves), so a row's are
 	/// empty, and a row that asked would differ from the world built whole (`MockWorldsRows`' check of each row).
 	var rootLevelNames: MockRootNames { get }
+}
+
+/// The facts of a declaration's edges: their build positions, what each opens and passes. A row of the mock worlds'
+/// shared graph answers none of it, since nothing its record makes reads them.
+protocol NodeRecordEdgeFacts {
+	func edgeFacts(from declaration: DeclarationID) -> TypeFactsNodeEdges
 }
 
 /// How many declarations a world holds, for a walk that visits every one of them. A row of the mock worlds' shared graph
@@ -377,7 +382,7 @@ protocol NodeRecordWholeWorldFacts: NodeRecordRootBody, NodeRecordCallSources, N
 
 /// The root's body, which only a whole world has: a row of the mock worlds' shared graph holds declarations built beneath
 /// the worlds' roots, never a root's body.
-protocol NodeRecordRootBody {
+protocol NodeRecordRootBody: NodeRecordEdgeFacts {
 	/// The variant the root's body is: `TypeFactsWorld.rootVariant(_:)` of the world's one root. The records read the root
 	/// here, never as a literal (`SourceRule.nodeRecordsRootLiteral`).
 	var rootVariant: VariantID { get }
@@ -393,7 +398,7 @@ extension NodeRecordSources {
 	}
 }
 
-extension TypeFactsGraph: NodeRecordSources, NodeRecordWholeWorldFacts, NodeRecordCycleParameterSources {
+extension TypeFactsGraph: NodeRecordSources, NodeRecordEdgeFacts, NodeRecordWholeWorldFacts, NodeRecordCycleParameterSources {
 	var wholeWorld: TypeFactsGraph? {
 		self
 	}
