@@ -382,34 +382,39 @@ struct FillFacts: Sendable {
 	/// declaration of the label of its own, as the tree finds them (`ScopeGenerator.labelsReadInsideSendableFunction(among:)`):
 	/// a declaration built in a `@Sendable` function of its own opens one for everything beneath it, and a seam call reads
 	/// what it passes where the call is, and a parameter it takes `@Sendable` inside a `@Sendable` autoclosure. `nil` where
-	/// the tree holds a seam call that fills a place, whose fill's own function may be `@Sendable` for reasons the walk does
-	/// not see (`ScopeGenerator.buildsInSendableFunction(ofFill:)`), or where such a read is anything but a receive of the
-	/// label's value under its own label: the world binds the memo for an alias, a seam call's parameter and a wrapper's
-	/// receive, where the tree binds the value.
+	/// the tree reads one of `labels` beneath a seam call that fills a place, whose fill's own function may be `@Sendable` for
+	/// reasons the walk does not see (`ScopeGenerator.buildsInSendableFunction(ofFill:)`); a call whose fills read none of
+	/// them binds the same either way. `nil` too where such a read is anything but a receive of the label's value under its
+	/// own label: the world binds the memo for an alias, a seam call's parameter and a wrapper's receive, where the tree
+	/// binds the value.
 	private static func labelsReadInsideSendableFunction(beneath node: DeclarationID, among labels: Set<String>, in world: TypeFactsGraph) -> Set<String>? {
 		struct Visit: Hashable {
 			let declaration: DeclarationID
 			let insideSendable: Bool
+			/// Beneath a seam call that fills a place, whose fills' functions may be `@Sendable` for reasons this walk does
+			/// not see (`ScopeGenerator.buildsInSendableFunction(ofFill:)`).
+			let beneathFillingCall: Bool
 			let declaredLabels: Set<String>
 		}
 		var labelsRead = Set<String>()
 		var visits = Set<Visit>()
-		var pending = [Visit(declaration: node, insideSendable: NodeRecords.buildsInSendableFunction(node, in: world), declaredLabels: [])]
+		var pending = [Visit(declaration: node, insideSendable: NodeRecords.buildsInSendableFunction(node, in: world), beneathFillingCall: false, declaredLabels: [])]
 		while let visit = pending.popLast() {
 			guard visits.insert(visit).inserted else { continue }
-			let (declaration, insideSendable, declaredLabels) = (visit.declaration, visit.insideSendable, visit.declaredLabels)
+			let (declaration, insideSendable, beneathFillingCall, declaredLabels) = (visit.declaration, visit.insideSendable, visit.beneathFillingCall, visit.declaredLabels)
 			let scope = world.scope(of: declaration)
-			guard !scope.holeArguments.contains(where: { argument in
+			let fillsAPlace = scope.holeArguments.contains(where: { argument in
 				switch argument {
 				case .fill: true
 				case .passUp: false
 				}
-			}) else { return nil }
+			})
 			var readsInAnotherForm = false
 			func recordRead(of label: String, insideSendable: Bool, isValueUnderOwnLabel: Bool) {
-				guard insideSendable, labels.contains(label), !declaredLabels.contains(label) else { return }
+				guard insideSendable || beneathFillingCall, labels.contains(label), !declaredLabels.contains(label) else { return }
 				labelsRead.insert(label)
-				readsInAnotherForm = readsInAnotherForm || !isValueUnderOwnLabel
+				// Beneath a call that fills a place, the walk cannot tell whether the read is inside a `@Sendable` function.
+				readsInAnotherForm = readsInAnotherForm || !isValueUnderOwnLabel || beneathFillingCall
 			}
 			for parameter in scope.seamCall?.parameters ?? [] {
 				recordRead(of: parameter.property.label, insideSendable: insideSendable || parameter.deferral == .deferred(isSendable: true), isValueUnderOwnLabel: false)
@@ -431,7 +436,7 @@ struct FillFacts: Sendable {
 			guard !readsInAnotherForm else { return nil }
 			for child in world.edges(from: declaration) {
 				// Only the labels the child reads matter beneath it.
-				pending.append(Visit(declaration: child, insideSendable: insideSendable || NodeRecords.buildsInSendableFunction(child, in: world), declaredLabels: declaredLabels.union(declaredHere).intersection(labels)))
+				pending.append(Visit(declaration: child, insideSendable: insideSendable || NodeRecords.buildsInSendableFunction(child, in: world), beneathFillingCall: beneathFillingCall || fillsAPlace, declaredLabels: declaredLabels.union(declaredHere).intersection(labels)))
 			}
 		}
 		return labelsRead
