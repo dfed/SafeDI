@@ -47,6 +47,9 @@ struct FillFacts: Sendable {
 	/// `validateFills` finds them over the routes to those places (`fieldFormsDifferBetweenPlaces`), which
 	/// `FillFindingFacts.mayBeReported(_:in:)` reads.
 	var irreconcilableLabels: Set<String> = []
+	/// The labels the fill's tree reads that a field it declares holds in none of the forms it reads, which hides the
+	/// caller's declaration of the label from the tree, as the fill's generator declares every field it binds.
+	var labelsHiddenByFieldsOfOtherForms: Set<String> = []
 	/// How a member of the seam's carrier takes the case's values, where it does.
 	let carrierUse: SeamCarrierValues.Use?
 	/// Whether the fill takes each field of its payload by itself: one that returns its wrapper's builder.
@@ -569,6 +572,14 @@ struct FillFacts: Sendable {
 		let received = Set(boundFill.fields.map(\.property).filter { field in
 			readLabels.contains(field.label) && (labelsReadByPublicMockCalls.contains(field.label) || formsRead.map { FillTreeReadFacts.reads(field, among: $0) } != false)
 		})
+		// A field the fill declares of a label its tree reads in none of the field's forms hides the caller's declaration
+		// there, as the fill's generator declares every field it binds, so the read sees the field, in no form it reads: a level
+		// of the called mock, not its root, binds the label again in another form (`mockBindsAgain`), which inline's read
+		// sees too. A call inside the fill's tree reads it in the field's form, and a root's field is the caller's own value.
+		let labelsHiddenByFieldsOfOtherForms = Set(boundFill.fields.filter { field in
+			formsRead != nil && readLabels.contains(field.property.label) && !field.isBoundByPublicMockRoot
+				&& !labelsReadByPublicMockCalls.contains(field.property.label) && !received.contains { $0.label == field.property.label }
+		}.map(\.property.label))
 		let treeReads = FillTreeReadFacts(
 			received: received,
 			required: received.filter { requiredLabels.contains($0.label) },
@@ -623,6 +634,7 @@ struct FillFacts: Sendable {
 			ScopeGenerator.irreconcilableFields(of: fill.caseHoles)
 		}
 		facts.irreconcilableLabels = Set(irreconcilableFields.keys)
+		facts.labelsHiddenByFieldsOfOtherForms = labelsHiddenByFieldsOfOtherForms
 		var labelsDeclaredOutOfReach = Set(fill.caseHoles.flatMap { hole in
 			hole.uncarriedDeclarations.map(\.property.label) + hole.cycleReentryDeclarations.map(\.property.label) + hole.declarationsHiddenByFields.map(\.property.label)
 		})
@@ -752,7 +764,7 @@ struct FillCallerSources {
 	/// a node of the fill's tree binds a place from (`NodeRecords.mockPlaceBuilderBindings(of:in:)`), once, in the order the
 	/// tree first binds it, which the fill captures as the walk's does.
 	func visibleDeclarations(facts: FillFacts, call: DeclarationID, variant: VariantID) -> [Property] {
-		let read = facts.readLabels.compactMap { label in
+		let read = facts.readLabels.filter { !facts.labelsHiddenByFieldsOfOtherForms.contains($0) }.compactMap { label in
 			callsOwnDeclaration(of: label, call: call) ?? nearestDeclaration(of: label, above: variant)
 		}
 		return read + placeBuilders(boundInTreeOf: facts.declaration, besideLabels: Set(read.map(\.label)))
