@@ -2405,6 +2405,56 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_keepsWalk_whenSendableFunctionSharesConfiguredChildWithPlainParent() async throws {
+		// `Node`'s public mock builds `link` at its root and again inside the `@Sendable` function of the `nodeBuilder` it
+		// promotes for `Link`, whose default-valued `timeout` each path overrides apart. The `@Sendable` function would hand
+		// the function both parents call its field of a local a public mock never binds, so the root keeps the walk.
+		let fixture = [
+			"""
+			@Instantiable(generateMock: .public)
+			public final class Node: Instantiable, @unchecked Sendable {
+			    public init(link: Link) {
+			        self.link = link
+			    }
+
+			    @Instantiated let link: Link
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Link: Instantiable, @unchecked Sendable {
+			    public init(nodeBuilder: SendableInstantiator<Node>, timeout: Int = 30) {
+			        self.nodeBuilder = nodeBuilder
+			        self.timeout = timeout
+			    }
+
+			    @Received let nodeBuilder: SendableInstantiator<Node>
+			    let timeout: Int
+			}
+			""",
+		]
+		let fixtureFiles = Dictionary(uniqueKeysWithValues: zip(["Node.swift", "Link.swift"], fixture))
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["publicMockForm false"])
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Node.mock()"),
+				DifferentialValueProbe(name: "inner", expression: "Node.mock(safeDIOverrides: .init(nodeBuilder: .init(link: .init(timeout: 7)), link: .init(timeout: 5))).link.nodeBuilder.instantiate().link"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_laysOutPublicMockWithWalksValues_whenTwoSendableFunctionsBuildOneType() async throws {
 		// `Screen` holds two `SendableInstantiator`s, of `Left` and `Right`, each of which builds `Shared`, whose default-valued
 		// `timeout` each path overrides apart. `Shared` is built in one function, which each `@Sendable` function hands the
