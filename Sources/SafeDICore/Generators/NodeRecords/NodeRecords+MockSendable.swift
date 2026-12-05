@@ -310,16 +310,10 @@ extension NodeRecords {
 	/// outside the function is handed the configuration of the `Sendable` form too (`isSharedChildOfSendableFunction(_:in:)`),
 	/// so a builder beneath it built inside the function is a `@Sendable` copy of the one built outside it.
 	private static func isBuiltInsideSendableFunction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
-		let answers = world.builtInsideSendableFunctionAnswers
-		guard answers.isEmpty else { return answers[Int(declaration)] }
-		var visited = Set<DeclarationID>()
-		var unvisited = [declaration]
-		while let current = unvisited.popLast() {
-			guard current != world.rootDeclaration, !world.isOnCycle(current), visited.insert(current).inserted else { continue }
-			guard !isBuiltInSendableFunction(current, in: world) else { return true }
-			unvisited.append(contentsOf: world.parents(of: current).map(\.parent))
-		}
-		return false
+		// A world built whole folds the answers once ahead of its walk (`TypeFactsGraph.builtInsideSendableFunctionAnswers`);
+		// a world that takes rows never asks (`isSharedChildOfSendableFunction(_:in:)`).
+		let folded = (world as? TypeFactsGraph)?.builtInsideSendableFunctionAnswers ?? []
+		return (folded.isEmpty ? builtInsideSendableFunctionAnswers(in: world) : folded)[Int(declaration)]
 	}
 
 	/// The answers of `isBuiltInsideSendableFunction(_:in:)` for every declaration of `world`, each declaration read once,

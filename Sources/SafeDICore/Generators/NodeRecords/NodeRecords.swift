@@ -257,19 +257,10 @@ protocol NodeRecordParentFacts {
 	/// ahead of its walk (`NodeRecordWholeWorldFacts.answerOverridesLocalParentChains()`); empty for any world that was
 	/// not, which walks each question's chain itself.
 	var overridesLocalParentChainAnswers: [Bool] { get }
-	/// Whether some body of each declaration runs inside a `@Sendable` function
-	/// (`NodeRecords.isBuiltInsideSendableFunction(_:in:)`), folded once for every declaration of a whole world ahead of its
-	/// walk (`NodeRecordWholeWorldFacts.answerOverridesLocalParentChains()`); empty for any world that was not, which walks
-	/// each question's parents itself.
-	var builtInsideSendableFunctionAnswers: [Bool] { get }
 }
 
 extension NodeRecordParentFacts {
 	var overridesLocalParentChainAnswers: [Bool] {
-		[]
-	}
-
-	var builtInsideSendableFunctionAnswers: [Bool] {
 		[]
 	}
 }

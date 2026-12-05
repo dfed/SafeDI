@@ -800,8 +800,9 @@ struct TypeFactsGraph: Sendable {
 		set { changeFields { $0.overridesLocalParentChainAnswers = newValue } }
 	}
 
-	/// Whether some body of each declaration runs inside a `@Sendable` function, folded once ahead of a walk
-	/// (`NodeRecordParentFacts.builtInsideSendableFunctionAnswers`); empty until then.
+	/// Whether some body of each declaration runs inside a `@Sendable` function (`NodeRecords.isBuiltInsideSendableFunction(_:in:)`),
+	/// folded once ahead of a walk of the whole world (`NodeRecordWholeWorldFacts.answerOverridesLocalParentChains()`); empty
+	/// until then.
 	var builtInsideSendableFunctionAnswers: [Bool] {
 		get { storage.fields.builtInsideSendableFunctionAnswers }
 		set { changeFields { $0.builtInsideSendableFunctionAnswers = newValue } }
