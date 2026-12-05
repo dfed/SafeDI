@@ -71,7 +71,7 @@ extension NodeRecords {
 	/// from a local bound before the function (`NodeRecords+MockSendable.swift`); a dependency the mock cannot build is a
 	/// parameter of `mock()` (`NodeRecords+MockUncoveredDependency.swift`); a node on a cycle finds its place among those
 	/// entered above it (`NodeRecords+MockCycle.swift`).
-	static func mockOverrideDischargesAndRefusals(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, filledCalls: inout FilledCallRecordsMemo) -> (discharges: Set<NodeRecordRefusal>, refusals: [NodeRecordRefusal]) {
+	static func mockOverrideDischargesAndRefusals(of declaration: DeclarationID, in world: some NodeRecordSources, filledCalls: inout FilledCallRecordsMemo) -> (discharges: Set<NodeRecordRefusal>, refusals: [NodeRecordRefusal]) {
 		let rename = mockRenameDischargesAndRefusals(of: declaration, in: world)
 		var discharges: Set<NodeRecordRefusal> = world.construction(of: declaration) == .handWrittenMock ? [.construction, .noInitializer] : []
 		discharges.formUnion(mockOnlyIfAvailableDischarges(of: declaration, in: world))
