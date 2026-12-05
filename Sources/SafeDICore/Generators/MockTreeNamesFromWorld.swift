@@ -813,7 +813,7 @@ extension MockTreeNamesFromWorld {
 	///   each a `T? = nil` parameter of the tier a call reaches that nothing in the tree declares, which they pass
 	///   (`MockRootPromotionPlan.surfacedByPublicMockCalls`): an internal mock binds an override of each, named apart from its
 	///   own.
-	static func rootInputs(ofWorld world: TypeFactsGraph, spelledAs bound: Set<Property>, at declaration: DeclarationID = 0, declaring propertiesToDeclare: Set<Property>? = nil, surfacedByPublicMockCalls: Set<Property> = []) -> (inputs: MockRootParameterInputs, childrenInBuildOrder: [Property]) {
+	static func rootInputs(ofWorld world: TypeFactsGraph, spelledAs bound: Set<Property>, at declaration: DeclarationID = 0, declaring propertiesToDeclare: Set<Property>? = nil, surfacedByPublicMockCalls: Set<Property> = [], leavesOutReceivesBoundNowhere: Bool = false) -> (inputs: MockRootParameterInputs, childrenInBuildOrder: [Property]) {
 		// The world tells every two spellings apart, and a set of received properties keeps the most explicit of each.
 		// The elements of the root's rows read, which `GenerationWork` counts with the root's edges.
 		var rowElementsRead = 0
@@ -831,10 +831,15 @@ extension MockTreeNamesFromWorld {
 		var receivedProperties = Set<Property>()
 		// A declaration beneath a world's root reads no root-level pins.
 		let receives = declaration == 0 ? world.rootReceives : world.receives
+		// Where `bound` is everything the promotion binds (`MockRootPromotionPlan.allReceived`: every receive of the tree's
+		// records and what the calls of other modules' public mocks pass), a receive outside it that the mocked type does not
+		// forward is one only those calls receive and every call omits, which the tree takes no parameter or override for
+		// (`ScopeGenerator.receivedOnlyByPublicMockCallsLeftOut`), so neither does the world.
+		let forwardedProperties = leavesOutReceivesBoundNowhere ? Set(world.scope(of: declaration).instantiable.dependencies.compactMap { $0.source == .forwarded ? $0.property : nil }) : []
 		for property in properties(receives.received) {
 			if let index = bound.firstIndex(of: property) {
 				receivedProperties.insert(bound[index])
-			} else {
+			} else if !leavesOutReceivesBoundNowhere || forwardedProperties.contains(property) || forwardedProperties.contains(property.asUnwrappedProperty) {
 				receivedProperties.insert(property)
 			}
 		}
