@@ -168,16 +168,11 @@ extension DependencyTreeGenerator {
 		let unpassableCycleLabels = solvedCycleFunctionParameters.map { world().unpassableCycleLabelValues(of: $0) } ?? []
 		// A world that holds a cycle is laid out where a root's is (`nodeRecordsLayout(of:constructionScope:declaredTypeNames:readersOfEveryTree:typeFacts:)`):
 		// a cycle whose every member is built one way as a root's is, and one whose member may be built two ways from the
-		// per-type plan of its cycles, where no declaration reads a value only if available.
+		// per-type plan of its cycles, whose variants' functions take a read only if available as a parameter
+		// (`NodeRecords.twoWaysParameters(of:)`).
 		func outcome() throws -> Result<NodeRecordsLayout, SeamOwnRootTreeReason> {
 			if let treeReason {
 				return .failure(treeReason)
-			}
-			switch walk.cycleShape {
-			case .none, .everyMemberBuiltOneWay:
-				break
-			case .memberMayBeBuiltTwoWays:
-				guard !walk.readsValueOnlyIfAvailable else { return .failure(.cycleReadsValueOnlyIfAvailable) }
 			}
 			let nodeRecords: NodeRecords
 			switch try NodeRecords.refusingWhatRecordsThrow({ try NodeRecords(world: world(), seamTree: seamTree, seamHoles: seamHoles, declaredTypeNames: declaredTypeNames, solvedCycleFunctionParameters: solvedCycleFunctionParameters) }) {
