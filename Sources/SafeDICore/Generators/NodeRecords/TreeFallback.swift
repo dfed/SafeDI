@@ -33,13 +33,10 @@ enum TreeFallback: Hashable, Sendable {
 	/// A mock root that keeps its tree before its records are asked, and why.
 	case mockKeepsTree(UnbuiltMockRoot.Refusal)
 	/// One check of a mock root's tree that its world does not answer (`MockRootTreeChecks.needingTree`); a root that fails
-	/// several checks counts once under each. A public mock that keeps its tree for what its world does not hold yet
-	/// counts under `mockPublicMockNeedsTree` and under the checks its records alone fail, not under every check.
+	/// several checks counts once under each.
 	case mockTreeCheck(MockRootTreeCheck)
 	/// A mock root whose calls need its tree (`MockRootTreeChecks.callsThatNeedTree`).
 	case mockCallsNeedTree
-	/// A public mock that keeps its tree for what its world does not hold yet: its calls or received wrappers.
-	case mockPublicMockNeedsTree
 	/// A public mock left unbuilt whose facts do not read the builders of its own hole sites, and why
 	/// (`DependencyTreeGenerator.publicMockBuilders(of:unbuilt:mockDefaults:publicMockContext:recordFacts:)`).
 	case mockPublicMockHolesDeclined(PublicMockHolesDecline)
@@ -68,8 +65,6 @@ enum TreeFallback: Hashable, Sendable {
 			"mock tree check"
 		case .mockCallsNeedTree:
 			"mock calls need tree"
-		case .mockPublicMockNeedsTree:
-			"public mock needs tree"
 		case .mockPublicMockHolesDeclined:
 			"public mock holes declined"
 		case .mockBuiltAfterRecordsRefused:
@@ -93,7 +88,7 @@ enum TreeFallback: Hashable, Sendable {
 			forcer.description
 		case let .seamOwnRootTree(reason):
 			reason.description
-		case .cycleVariantTreeView, .mockCallsNeedTree, .mockPublicMockNeedsTree, .drawnGraphTree:
+		case .cycleVariantTreeView, .mockCallsNeedTree, .drawnGraphTree:
 			""
 		case let .mockKeepsTree(refusal):
 			refusal.rawValue

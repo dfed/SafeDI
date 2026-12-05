@@ -400,6 +400,73 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 		)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_walksEachSeamButFoldsNoInlineWorld_whenSeamsWorldsHoldNoCycle() async throws {
+		// Each `Hub` receives `tag` in two forms, so `App` walks its inline world, but no declaration of it is on a cycle and
+		// none has a twin, so the walk shows no function can take `tag`, and no world is folded.
+		let layers = try await foreignSeamLayers(of: Self.seamModules(seamCount: 2, isCyclic: false))
+		#expect(layers.walks.map(\.seam) == ["App: Hub0", "App: Hub1"])
+		#expect(layers.worlds == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_foldsInlineWorldOncePerSeam_whenEachSeamsWorldHoldsCycle() async throws {
+		// Each `Hub`'s `B` builds its `A` again: each world holds a cycle, and is folded once.
+		let layers = try await foreignSeamLayers(of: Self.seamModules(seamCount: 4, isCyclic: true))
+		#expect(layers.walks.map(\.seam) == ["App: Hub0", "App: Hub1", "App: Hub2", "App: Hub3"])
+		#expect(layers.worlds == ["App: Hub0", "App: Hub1", "App: Hub2", "App: Hub3"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_walksDeclarationsInProportionToSeams_whenSeamsReachingDisjointTypesDouble() async throws {
+		// Each seam's walk reaches only its own types, so doubling the seams doubles the declarations walked, and doubling the
+		// module's other types walks none more.
+		let two = try await foreignSeamLayers(of: Self.seamModules(seamCount: 2, isCyclic: true, extraTypeCount: 10)).walkedDeclarations
+		let four = try await foreignSeamLayers(of: Self.seamModules(seamCount: 4, isCyclic: true, extraTypeCount: 10)).walkedDeclarations
+		let twoWithMoreTypes = try await foreignSeamLayers(of: Self.seamModules(seamCount: 2, isCyclic: true, extraTypeCount: 20)).walkedDeclarations
+		#expect(two > 0)
+		#expect(four == 2 * two)
+		#expect(twoWithMoreTypes == two)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_generatesSameCodeForEveryOrder_whenSixSeamsWithCyclesShareTheirWorldsRecords() async throws {
+		// Six `Hub`s reach one `Tag`, `Reader`, `A` and `B`, so the facts the first walk makes of their records serve the
+		// rest: every order in which the files list them generates the same code.
+		var outputs = Set<[String: String]>()
+		for rotation in 0..<6 {
+			let modules = Self.seamModules(seamCount: 6, isCyclic: true, sharesTypes: true, rotation: rotation)
+			let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			outputs.insert(output.modules["App"]?.generatedFiles ?? [:])
+		}
+		#expect(outputs.count == 1)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_reportsSameLabelsForEveryOrder_whenSixSeamsWithCyclesHoldUnpassableLabels() async throws {
+		// Each of six `Hub`s holds `tag` in forms one parameter cannot carry: every order in which `Root` builds them and the
+		// files list them reports the same labels in the same order.
+		var reports = Set<String>()
+		for rotation in 0..<6 {
+			let modules = Self.seamModules(seamCount: 6, isCyclic: true, readerReceive: { "@Received(onlyIfAvailable: true) public let tag: LazilyInstantiated<\($0)>?" }, rotation: rotation, rotatesRoot: true)
+			do {
+				_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+				reports.insert("no error")
+			} catch {
+				// Each run writes its fixtures to a directory of its own, so only each path's file name is compared.
+				reports.insert(String(describing: error).replacing(/[^\s`]*\/([^\/\s`]+\.swift)/) { $0.output.1 })
+			}
+		}
+		#expect(reports.count == 1)
+		#expect(reports.first?.contains("Reader0.swift") == true)
+		#expect(reports.first?.contains("Reader5.swift") == true)
+	}
+
 	// MARK: Fixtures
 
 	/// The declaration of `LiveApi`, which fulfills `Api` and receives `tag` as `liveApiReceive` declares it.
@@ -449,6 +516,48 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 		]
 	}
 
+	/// `Feature`, in package `Shop`, with `seamCount` seams `Hub0`…, and `App`, in package `Other`, which fills each seam's
+	/// hole and whose `Root` builds every seam, beside `extraTypeCount` types no seam reaches, each module's files listed
+	/// from the one `rotation` names, and `Root`'s seams too where `rotatesRoot`. Each `HubN` instantiates `tag: LazilyInstantiated<TagN>` and `aBuilder: Instantiator<AN>`; `AN` builds
+	/// `ReaderN`, which receives `tag` as `readerReceive` declares it, and the hole `api: any ApiN`, which `App` fills with
+	/// `LiveApiN`, which receives `tag: TagN?` only if available; where `isCyclic`, `AN` builds `BN` too, which builds `AN`
+	/// again. Where `sharesTypes`, every seam reaches the types of `Hub0` in place of its own, its hole of `any Api0`.
+	private static func seamModules(seamCount: Int, isCyclic: Bool, sharesTypes: Bool = false, readerReceive: (String) -> String = { "@Received public let tag: LazilyInstantiated<\($0)>" }, extraTypeCount: Int = 0, rotation: Int = 0, rotatesRoot: Bool = false) -> [ModuleFixture] {
+		var feature = [String]()
+		var app = [String]()
+		for seam in 0..<seamCount {
+			let own = sharesTypes ? "0" : "\(seam)"
+			feature.append(seamFixtureType(named: "Hub\(seam)", isSeam: true, declarations: ["@Instantiated public let tag: LazilyInstantiated<Tag\(own)>", "@Instantiated public let aBuilder: Instantiator<A\(own)>"]))
+			guard !sharesTypes || seam == 0 else { continue }
+			feature += [
+				"public protocol Api\(seam) {}",
+				seamFixtureType(named: "Tag\(seam)", isFinalClass: true, declarations: []),
+				seamFixtureType(named: "Reader\(seam)", declarations: [readerReceive("Tag\(seam)")]),
+				seamFixtureType(named: "A\(seam)", declarations: ["@Instantiated public let reader: Reader\(seam)", "@Instantiated public let api: any Api\(seam)"] + (isCyclic ? ["@Instantiated public let bBuilder: Instantiator<B\(seam)>"] : [])),
+			]
+			if isCyclic {
+				feature.append(seamFixtureType(named: "B\(seam)", declarations: ["@Instantiated public let tag: LazilyInstantiated<Tag\(seam)>", "@Instantiated public let aBuilder: Instantiator<A\(seam)>"]))
+			}
+			app.append(seamFixtureType(named: "LiveApi\(seam)", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) public let tag: Tag\(seam)?"], conformances: ", Api\(seam)")
+				.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [Api\(seam).self])\n"))
+		}
+		let order = (0..<seamCount).map { ($0 + (rotatesRoot ? rotation : 0)) % seamCount }
+		app.append(seamFixtureType(named: "Root", isRoot: true, declarations: order.map { "@Instantiated public let hub\($0): Hub\($0)" }))
+		for extra in 0..<extraTypeCount {
+			app.append(seamFixtureType(named: "Extra\(extra)", declarations: []))
+		}
+		return [
+			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: rotated(feature, by: rotation)),
+			ModuleFixture(name: "App", packageName: "Other", swiftFileContent: rotated(app, by: rotation).map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
+		]
+	}
+
+	/// `elements`, starting at the one at `offset`.
+	private static func rotated(_ elements: [String], by offset: Int) -> [String] {
+		let start = offset % elements.count
+		return Array(elements[start...]) + Array(elements[..<start])
+	}
+
 	private static let stamp = DifferentialValueCreationStamp.property(counterNamed: "Counter")
 
 	/// What a scope above `layer` builds: both builders of the layer, or `bBuilder` past the last.
@@ -487,6 +596,38 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 		)
 	}
 
+	/// The walks and folded inline worlds of other modules' seams the runs of the build of `modules` make, each as the
+	/// run's module and the seam's type, in order, with the declarations all the walks reach.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func foreignSeamLayers(of modules: [ModuleFixture]) async throws -> (walks: [(seam: String, declarationCount: Int)], worlds: [String], walkedDeclarations: Int) {
+		let (stream, continuation) = AsyncStream.makeStream(of: (seam: String, declarationCount: Int?).self)
+		var filesToDelete = filesToDelete
+		try await GenerationLayerObservation.$observer.withValue(TaskLocalFunction { runModuleName, layer in
+			switch layer {
+			case let .walkOfForeignSeam(type, declarationCount):
+				continuation.yield(("\(runModuleName ?? "nil"): \(type.asSource)", declarationCount))
+			case let .inlineWorldOfForeignSeam(type):
+				continuation.yield(("\(runModuleName ?? "nil"): \(type.asSource)", nil))
+			case .seamSignatures, .accessProof, .frozenScopeMap, .dependencyTree, .mockScopes:
+				break
+			}
+		}) {
+			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+		}
+		self.filesToDelete = filesToDelete
+		continuation.finish()
+		var walks = [(seam: String, declarationCount: Int)]()
+		var worlds = [String]()
+		for await layer in stream {
+			if let declarationCount = layer.declarationCount {
+				walks.append((layer.seam, declarationCount))
+			} else {
+				worlds.append(layer.seam)
+			}
+		}
+		return (walks, worlds, walks.reduce(0) { $0 + $1.declarationCount })
+	}
+
 	/// The inline worlds of other modules' seams that the runs of the build with `LiveApi` in `App` build, each as the
 	/// run's module and the seam's type, in order.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -498,7 +639,7 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 			switch layer {
 			case let .inlineWorldOfForeignSeam(type):
 				continuation.yield("\(runModuleName ?? "nil"): \(type.asSource)")
-			case .seamSignatures, .accessProof, .frozenScopeMap, .dependencyTree, .mockScopes:
+			case .seamSignatures, .accessProof, .frozenScopeMap, .dependencyTree, .walkOfForeignSeam, .mockScopes:
 				break
 			}
 		}) {

@@ -821,6 +821,47 @@ struct SafeDIToolCallingMockOnlyIfAvailableOverrideTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutCallFromNodeRecords_whenOnlyPublicMockCallReceivesLazilyInstantiatedValueOnlyIfAvailable() async throws {
+		// `Screen`’s mock wraps the `filter` override it takes in a `LazilyInstantiated`, bound under a name apart, and passes
+		// that wrapper to `Cache`’s public mock: the call’s record reads it by that name, as the walk passes it.
+		let modules = Self.modules(screen: """
+		import Core
+		import SafeDI
+
+		@Instantiable(generateMock: true)
+		public struct Screen: Instantiable {
+		    public init(cache: Cache) {
+		        self.cache = cache
+		    }
+
+		    @Instantiated let cache: Cache
+		}
+		""", filterType: "LazilyInstantiated<any FilterProtocol>?")
+		let walkOutput = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
+			}
+		}
+		continuation.finish()
+		var reports = [NodeRecordsReport]()
+		for await report in stream where report.isMockRoot && report.root == "Screen" {
+			reports.append(report)
+		}
+
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.modules["App"]?.generatedFiles == walkOutput.modules["App"]?.generatedFiles)
+		try await expectValuesAgreeWithInlineMocks(of: modules, output: output, probes: [
+			DifferentialValueProbe("Screen.mock()"),
+			Self.screenMockPassedFilter,
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_takesOverrideCalledMockBuildsWhenPassedNil_whenCallerCannotConstructValueCalledMockRequires() async throws {
 		// `Session` is `public` with a `package` initializer, so `App` names it but cannot build it: `Cache`’s mock builds it
 		// when passed `nil`, since `SessionReader` requires it, and `Screen`’s mock takes an override that defaults to `nil`.
