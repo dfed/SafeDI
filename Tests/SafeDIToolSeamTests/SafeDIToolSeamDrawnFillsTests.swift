@@ -128,9 +128,10 @@ struct SafeDIToolSeamDrawnFillsTests: ~Copyable {
 			#expect(drawn.facts == (0..<length).map(Self.key).sorted())
 			#expect(drawn.differences == [])
 		}
-		// 58 per link of the chain, less 25, summed over every world the run builds that holds the chain: each `Sub<i>`
-		// holds a site of its own and calls no seam, so its signature reads its facts, which draw its fills.
-		#expect(work == [439, 1_367])
+		// 50 per link of the chain, less 18, summed over every world the run builds that holds the chain: each `Sub<i>`
+		// holds a site of its own and calls no seam, so its signature reads its facts, which draw its fills. An observed run
+		// lays each seam out as a build does, in its signature's pass, and draws no world again for a layout of its own.
+		#expect(work == [382, 1_182])
 	}
 
 	// MARK: Private

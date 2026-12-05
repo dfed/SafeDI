@@ -68,7 +68,7 @@ struct SafeDIToolSeamTreeFallbackCountTests: ~Copyable {
 		"layeredFeatureInFillModules: seam own root tree (signature reads tree)": 4,
 		"layeredFeatureInFillModules: seam-world root tree (kind notLaidOut)": 1,
 		"shapeE: seam own root tree (signature reads tree)": 2,
-		"shapeEPlacesInFillsOfInnerSeam: seam own root tree (fill)": 1,
+		"shapeEPlacesInFillsOfInnerSeam: seam own root tree (records not asked)": 1,
 		"shapeEPlacesInFillsOfInnerSeam: seam own root tree (signature reads tree)": 4,
 	]
 

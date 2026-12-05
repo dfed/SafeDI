@@ -63,7 +63,7 @@ extension SeamSignature: BinarySchemaMember {
 				BinaryLayoutField("places", \.places),
 				BinaryLayoutField("caseIndexByHole", \.caseIndexByHole),
 			],
-			unwrittenProperties: ["callShape", "guardTypeName"],
+			unwrittenProperties: ["callShapeOfAllButHoles", "guardTypeName"],
 		)
 	}
 
