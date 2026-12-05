@@ -586,19 +586,21 @@ extension DependencyTreeGenerator {
 		for case let .property(property, isUnavailableDependency: false) in unbuilt.rootLevelNodes {
 			rootLevelProperties.append(property)
 		}
+		var plan = ScopeGenerator.publicMockPlan(
+			of: instantiable,
+			parameters: parameters,
+			parameterNames: ScopeGenerator.mockRootParameterNames(of: parameters),
+			rootLevelProperties: rootLevelProperties,
+			builtInstantiables: builtInstantiables,
+			treePropertyNodes: [],
+			context: publicMockContext,
+		)
+		plan.noTierParameters = ScopeGenerator.noTierParameters(ofCalls: unbuilt.omittingPublicMockCalls, leftOut: parameters.receivedOnlyByPublicMockCallsLeftOut)
 		return (
 			findings,
 			OwnPublicMockPlan(
 				instantiable: instantiable,
-				plan: ScopeGenerator.publicMockPlan(
-					of: instantiable,
-					parameters: parameters,
-					parameterNames: ScopeGenerator.mockRootParameterNames(of: parameters),
-					rootLevelProperties: rootLevelProperties,
-					builtInstantiables: builtInstantiables,
-					treePropertyNodes: [],
-					context: publicMockContext,
-				),
+				plan: plan,
 				receiversByLabel: Dictionary(grouping: ScopeGenerator.treeReceivers(ofTypesBuiltFrom: builtInstantiables, mockedType: instantiable)) { $0.dependency.property.label },
 				typesDeclaredEscaping: parameters.typesDeclaredEscaping,
 			),
