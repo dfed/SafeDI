@@ -68,7 +68,7 @@ extension NodeRecords {
 	/// with names.
 	static func publicMockRootRefusal(in world: some NodeRecordSources, takesOnlyIfAvailableOverrides: Bool) -> NodeRecordRefusal? {
 		guard let publicMock = world.mockRootNames.publicMock else { return nil }
-		guard !takesOnlyIfAvailableOverrides || world.mockRootNames.edgesConfigurationsLeaveOut.isEmpty else { return .publicMockForm }
+		guard !takesOnlyIfAvailableOverrides || world.mockRootNames.edgesConfigurationsLeaveOut.isEmpty else { return .publicMockOverrideBesideLeftOutCycleEdge }
 		let rootChildren = Set(world.edges(from: world.rootDeclaration))
 		// The names the world's nodes take, found once, the first time a node built in a `@Sendable` function asks.
 		var takenNames: Set<String>?
