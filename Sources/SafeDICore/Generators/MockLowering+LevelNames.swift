@@ -257,9 +257,10 @@ extension MockLowering {
 	/// records bind there too, whatever names its level binds: beside the builders its calls pass up and the locals its
 	/// `@Sendable` autoclosure parameters are read into, which both bind, only the places of a seam's own mock and the
 	/// overrides of what its tree receives only if available. `callsBindNothing`
-	/// says the calls of other modules' public mocks in its tree make `mock()` bind no builder apart and no builder for a
-	/// place they build inline (`FilledCallBuilders`), which no record reads; a root in a module that calls no other
-	/// module's public mock binds none (`filledCallBuilders(of:context:seamMockBuilders:optionalBuilderNames:)`).
+	/// says no place of another module's public mock that its tree builds inline reads a builder `mock()` takes
+	/// (`FilledCallBuilders.holeBuildersByInlinePlace`), which no record reads; a builder its calls' places read, bound apart
+	/// from its label, is a declaration the records read. A root in a module that calls no other module's public mock
+	/// reads none (`filledCallBuilders(of:context:seamMockBuilders:optionalBuilderNames:)`).
 	static func bindsOnlyNodesBesideNames(of instantiable: Instantiable, signature: RootSignature, callsBindNothing: Bool) -> Bool {
 		bindingsBeforeNodes(of: instantiable, signature: signature, callsBindNothing: callsBindNothing).bindsOnlyNodes
 	}
@@ -278,7 +279,7 @@ extension MockLowering {
 		/// The root is a public mock's that takes an override of a receive only if available, which its records bind before
 		/// its nodes and its walk does not.
 		let publicMockBindsOverrides: Bool
-		/// The calls of other modules' public mocks bind nothing apart.
+		/// No place of another module's public mock built inline reads a builder `mock()` takes.
 		let callsBindNothing: Bool
 		/// `mock()` binds an adapter of a builder a call passes up.
 		let bindsAdapters: Bool
