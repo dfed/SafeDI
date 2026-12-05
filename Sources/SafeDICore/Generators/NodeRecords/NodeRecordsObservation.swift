@@ -53,14 +53,15 @@ public enum NodeRecordsObservation {
 	/// (`recordsMockFilledCalls`).
 	@TaskLocal public static var recordsFilledCalls = true
 
-	/// The fewest filled seam calls plus hole arguments, over every route to a production root's filled seam calls, from
-	/// which their records are made in parallel before the walk that reads them
+	/// The fewest filled seam calls plus hole arguments, over every route to a production root's filled seam calls, plus
+	/// declarations built beneath a fill, from which their records are made in parallel before the walk that reads them
 	/// (`FilledCallRecordsMemo.madeInParallel(in:seamTree:declaredTypeNames:)`). A call's records cost about as much for the
-	/// call itself as for each hole argument it passes: a world of 1,200 calls of one argument each and one of 16 calls of
-	/// 10,000 arguments both spend most of their root's layout making them. A world with less makes each as the walk
-	/// reaches it: making small records on several cores costs more processor time than it saves. Either way the records,
-	/// and so the code, are the same. A test moves it to compare both ways.
-	@TaskLocal public static var fewestCallsAndHoleArgumentsMadeInParallel = 1_024
+	/// call itself as for each hole argument it passes and each declaration its fills' trees build: a world of 1,200 calls
+	/// of one argument each, one of 16 calls of 10,000 arguments, and one of 16 calls whose fills build thousands of
+	/// declarations all spend most of their root's layout making them. A world with less makes each as the walk reaches it:
+	/// making small records on several cores costs more processor time than it saves. Either way the records, and so the
+	/// code, are the same. A test moves it to compare both ways.
+	@TaskLocal public static var fewestFilledCallsWorkMadeInParallel = 1_024
 
 	/// How many runs of filled calls' records are made at once where they are made in parallel, `nil` for one per
 	/// processor. A test sets it, to compare widths with each other and with the serial walk.

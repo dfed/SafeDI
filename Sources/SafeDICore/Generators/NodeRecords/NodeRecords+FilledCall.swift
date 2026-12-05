@@ -476,20 +476,27 @@ struct FilledCallRecordsMemo {
 	/// A first walk finds the calls, deferring their records, up to its first refusal or error; their records are then
 	/// made in the walk's order, and no call is started after one whose records refuse it, since the walk throws there.
 	/// The walk that then makes the node records reads them, and throws what it threw before, in the same order. A test
-	/// that observes node records makes them one at a time. `nil` where the world's filled calls and the hole arguments they
-	/// pass are fewer than `NodeRecordsObservation.fewestCallsAndHoleArgumentsMadeInParallel`, whose walk makes their records
-	/// itself.
+	/// that observes node records makes them one at a time. `nil` where the world's filled calls, the hole arguments they
+	/// pass and the declarations their fills' trees build are fewer than
+	/// `NodeRecordsObservation.fewestFilledCallsWorkMadeInParallel`, whose walk makes their records itself.
 	static func madeInParallel(in world: TypeFactsGraph, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, declaredTypeNames: DeclaredTypeNames?) async -> FilledCallRecordsMemo? {
-		// A world of few filled calls and hole arguments, or none whose records are made, makes each call's records as the
-		// walk reaches it, with no first walk: counted on every route of every filled call of the world, as a route the walk
-		// never reaches only makes the count larger.
+		// A world of little filled-call work, or none whose records are made, makes each call's records as the walk reaches
+		// it, with no first walk. The calls and hole arguments are counted on every route of every filled call of the world,
+		// as a route the walk never reaches only makes the count larger; a call's records also read every declaration its
+		// fills' trees build, so a few calls whose fills build large trees cost as much as many small ones.
 		guard NodeRecordsObservation.recordsFilledCalls else { return nil }
-		var callsAndHoleArguments = Int.zero
+		var work = Int.zero
 		for declaration in (0..<Int32(world.variantCount)).map({ world.declaration(of: $0) }) where world.construction(of: declaration) == .seamCall && NodeRecords.fillsAPlace(declaration, in: world) {
-			callsAndHoleArguments += 1 + world.scope(of: declaration).holeArguments.count
+			work += 1 + world.scope(of: declaration).holeArguments.count
 		}
-		guard callsAndHoleArguments >= NodeRecordsObservation.fewestCallsAndHoleArgumentsMadeInParallel else { return nil }
+		guard work > 0 else { return nil }
+		let isBeneathFill = declarationsBuiltBeneathFill(in: world)
+		for isBuiltBeneathFill in isBeneathFill where isBuiltBeneathFill {
+			work += 1
+		}
+		guard work >= NodeRecordsObservation.fewestFilledCallsWorkMadeInParallel else { return nil }
 		var memo = FilledCallRecordsMemo(seamTree: seamTree)
+		memo.isBeneathFillByDeclaration = isBeneathFill
 		memo.defersRecords = true
 		var kinds = [NodeRecordKind]()
 		// safedi-source-rule: allow optionalTry — the walk that makes the node records claims the same declarations in the same order, and throws this error again.
