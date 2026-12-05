@@ -13651,6 +13651,50 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsError_whenTypeMockBuildsCallsPublicMockGeneratedUnderAnotherMockCondition() async {
+		// `Screen`'s mock builds `Feed`, whose `service` calls `Service.mock()`, which `Core` generates under `TESTING`: the
+		// error points at `Feed`'s dependency, where the call is made.
+		let screen = """
+		import Core
+		import SafeDI
+
+		@Instantiable(generateMock: true)
+		public struct Screen: Instantiable {
+		    public init(feed: Feed) {
+		        self.feed = feed
+		    }
+
+		    @Instantiated let feed: Feed
+		}
+
+		@Instantiable
+		public struct Feed: Instantiable {
+		    public init(service: Service) {
+		        self.service = service
+		    }
+
+		    @Instantiated let service: Service
+		}
+		"""
+		let modules = [
+			Self.mockConditionModules(appMockCondition: nil)[0],
+			ModuleFixture(name: "App", packageName: "app", swiftFileContentByFilePath: ["Screen.swift": screen], dependencies: ["Core"]),
+		]
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["App"]!["Screen.swift"]):19:5: error: `Service.mock()` is generated under `#if TESTING` in `Core`, but this module’s mocks compile under `#if DEBUG`. Give both modules one `mockConditionalCompilation`.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: modules,
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_callsPublicMock_whenPluginReadsDeclaringModulesConfigurationThatNamesTheSameMockCondition() async throws {
 		// M11.5b: under the plugin, the condition is read from the configuration in a file of `Core`, which names
 		// `TESTING`, as `App`'s does, so the call is generated under `TESTING`.

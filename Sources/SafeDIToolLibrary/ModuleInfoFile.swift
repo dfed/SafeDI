@@ -141,14 +141,15 @@ public struct ModuleInfoFile: Codable, Sendable {
 			view: view,
 		)
 		if storesOwnEntryChecksum {
-			ownEntryChecksum = ownEntry.checksum
+			ownEntryChecksum = projectedOwnEntry.checksum
 		}
 	}
 
 	/// The module the file describes.
 	let moduleName: String
-	/// The checksum of the bytes of `ownEntry`, which a view that refers to this module holds, when the run that wrote the
-	/// file stored it. Written right after `moduleName`, so a reader finds both without reading the rest of the file
+	/// The checksum of the bytes of `projectedOwnEntry`, which a view that refers to this module holds, when the run that
+	/// wrote the file stored it: of the declarations other modules can name, so an edit of the module's internal
+	/// declarations leaves every reference to it unchanged (`ModuleProjection`). Written right after `moduleName`, so a reader finds both without reading the rest of the file
 	/// (`ModuleInfoFile.Head`).
 	private(set) var ownEntryChecksum: UInt64?
 	/// See `ModuleInfo.packageName`.
@@ -257,6 +258,22 @@ public struct ModuleInfoFile: Codable, Sendable {
 			plainTypeDeclarations: plainTypeDeclarations.map { $0.withoutPositions() },
 			seamSignatures: seamSignatures,
 			publicMockPlans: publicMockPlans,
+		)
+	}
+
+	/// `ownEntry` without the declarations no other module can name, which a module projection file holds
+	/// (`ModuleProjection`): each `@Instantiable` declaration whose type is `package` or wider, and each plain type
+	/// declaration that is.
+	var projectedOwnEntry: ViewedModule {
+		let ownEntry = ownEntry
+		return ViewedModule(
+			moduleName: ownEntry.moduleName,
+			imports: ownEntry.imports,
+			mockImports: ownEntry.mockImports,
+			instantiables: ownEntry.instantiables.filter { AccessLevel.effective(ofTypeDeclaredBy: $0).isNameableByOtherModules },
+			plainTypeDeclarations: ownEntry.plainTypeDeclarations.filter(\.levelBeforeExtendedTypeCap.isNameableByOtherModules),
+			seamSignatures: ownEntry.seamSignatures,
+			publicMockPlans: ownEntry.publicMockPlans,
 		)
 	}
 
@@ -470,6 +487,7 @@ struct MergedModuleInfoView {
 		var identities = [String: (identity: ViewedModuleIdentity, path: String)]()
 		var identityBytes = [String: [UInt8]]()
 		var declarations = [String: (entry: ViewedModule, path: String, checksum: UInt64?)]()
+		var projectedSeamTypesTakingNoBuilderByModuleName = [String: Set<TypeDescription>]()
 		var writtenDeclarationNames = Set<String>()
 		func merge(_ identity: ViewedModuleIdentity, from path: String) throws(ModuleInfoDisagreementError) {
 			if let existing = identities[identity.moduleName] {
@@ -498,6 +516,7 @@ struct MergedModuleInfoView {
 				}
 			} else {
 				declarations[moduleName] = (viewed.entry, path, viewed.checksum)
+				projectedSeamTypesTakingNoBuilderByModuleName[moduleName] = viewed.projectedSeamTypesTakingNoBuilder
 			}
 		}
 		// A file's own module first, so a module given both directly and in a view is read from its own file.
@@ -529,6 +548,7 @@ struct MergedModuleInfoView {
 		storedPublicMockPlansByModuleName = declarations
 			.filter { !$0.value.entry.publicMockPlans.isEmpty }
 			.mapValues(\.entry.publicMockPlans)
+		self.projectedSeamTypesTakingNoBuilderByModuleName = projectedSeamTypesTakingNoBuilderByModuleName
 		identitiesByModuleName = identities.mapValues(\.identity)
 		declarationsByModuleName = declarations.mapValues(\.entry)
 		self.directModuleNames = directModuleNames
@@ -557,6 +577,9 @@ struct MergedModuleInfoView {
 	let declarationsByModuleName: [String: ViewedModule]
 	/// The modules whose files the run was given.
 	let directModuleNames: Set<String>
+	/// The modules whose entry the run read from a projection (`ModuleProjection`), which holds only the declarations other
+	/// modules can name, each with the seams of the module whose stored signature takes no builder.
+	let projectedSeamTypesTakingNoBuilderByModuleName: [String: Set<TypeDescription>]
 	/// The signatures of the seams of each module the files carry the declarations of, by module name: the file's own for a
 	/// module whose file the run was given.
 	let storedSeamSignaturesByModuleName: [String: ModuleSeamSignatures]
