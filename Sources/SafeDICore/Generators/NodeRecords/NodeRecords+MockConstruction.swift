@@ -298,7 +298,7 @@ extension NodeRecords {
 			if property.propertyType.isConstant {
 				record.alternatives.insert(publicMockPromotedAlternative(named: parameterName, of: record.property.typeDescription), at: 0)
 			} else {
-				// A promoted lazy wrapper, the only promoted wrapper laid out (`publicMockRootRefusal(in:)`): `mock()` takes the
+				// A promoted lazy wrapper, the only promoted wrapper laid out (`publicMockRootRefusal(in:takesOnlyIfAvailableOverrides:)`): `mock()` takes the
 				// wrapper, which the binding reads before it wraps the place's function.
 				record.promotedWrapperParameterName = parameterName
 			}

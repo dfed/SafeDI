@@ -77,8 +77,14 @@ extension NodeRecords {
 		// graph, which no world logs, so it keeps refusing the node (a deliberate gap), and so does a world where a parent is
 		// on a cycle or is a wrapper an actor is sent, whose body does not bind its children's configurations so yet: such a
 		// parent hands the node `nil`. A parent built in a `@Sendable` function binds the local of its own overrides
-		// (`mockPlace(_:record:of:builtBy:in:slots:bindsEnteredConfigurationAhead:differsFromFirstParentsPlace:)`).
-		guard world.hasExactlyOneParent(declaration) || (!world.takesRows && world.parents(of: declaration).allSatisfy { $0.parent == world.rootDeclaration || (!world.isOnCycle($0.parent) && !isWrapperSentToActor($0.parent, in: world)) }) else { return [.sendable] }
+		// (`mockPlace(_:record:of:builtBy:in:slots:bindsEnteredConfigurationAhead:differsFromFirstParentsPlace:)`), unless
+		// another parent of its type is built in a `@Sendable` function too: the one function the type's parents share
+		// (`TypeKeyLayout`) cannot bind each its own captured local, which the walk does in a copy nested in each parent's,
+		// so the node stays refused (a deliberate gap).
+		let parents = world.parents(of: declaration)
+		guard world.hasExactlyOneParent(declaration) || (!world.takesRows && parents.allSatisfy { parent in
+			parent.parent == world.rootDeclaration || (!world.isOnCycle(parent.parent) && !isWrapperSentToActor(parent.parent, in: world) && (!isBuiltInSendableFunction(parent.parent, in: world) || !parents.contains { $0.parent != parent.parent && isBuiltInSendableFunction($0.parent, in: world) && world.scope(of: $0.parent).instantiable.concreteInstantiable == world.scope(of: parent.parent).instantiable.concreteInstantiable }))
+		}) else { return [.sendable] }
 		for child in world.edges(from: declaration) where !world.isOnCycle(child) {
 			if world.takesRows {
 				// A deliberate gap: rows answer parents from the shared graph, which no world logs, so a world that takes
@@ -337,7 +343,9 @@ extension NodeRecords {
 		let instantiable = world.scope(of: declaration).instantiable
 		let isConfigured = isConfigured(declaration, in: world)
 		let usesHandWrittenMock = world.construction(of: declaration) == .handWrittenMock && instantiable.mockInitializer != nil
-		let type = mockOverrideType(of: built, usesHandWrittenMock: usesHandWrittenMock, isConfigured: isConfigured, isSendable: built.isSendable, instantiable: instantiable)
+		// A call of another module's public mock reads the closure that builds the called type (`NodeRecords+PublicMockCall.swift`).
+		let type = publicMockCallSendableOverrideType(of: declaration, in: world)
+			?? mockOverrideType(of: built, usesHandWrittenMock: usesHandWrittenMock, isConfigured: isConfigured, isSendable: built.isSendable, instantiable: instantiable)
 		let local = mockOverridesLocal(of: declaration, labeled: built.property.label, typed: type, isConfigured: isConfigured, in: world)
 		return mockOverridesBinding(of: local, to: mockConfigurationField(named: built.property.label))
 	}
@@ -404,7 +412,7 @@ extension NodeRecords {
 	}
 
 	/// Whether a node of a mock root's world is built in a `@Sendable` function of its own.
-	static func isBuiltInSendableFunction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
+	static func isBuiltInSendableFunction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> Bool {
 		switch world.kind(of: declaration) {
 		case .sendableInstantiator, .sendableErasedInstantiator, .sendableLazy:
 			true
