@@ -19,8 +19,8 @@
 // SOFTWARE.
 
 import Foundation
-import SafeDICore
 import Testing
+@testable import SafeDICore
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
@@ -13875,6 +13875,63 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 				filesToDelete: &filesToDelete,
 			)
 		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsErrorWithoutKeepingPublicMocksTree_whenPublicMockBuildsTypeThatCallsPublicMockGeneratedUnderAnotherMockCondition() async {
+		// `Screen`'s public mock builds `Feed`, whose `service` calls `Service.mock()`, which `Core` generates under `TESTING`:
+		// the error points at `Feed`'s dependency, listed from `Screen`'s records, which keeps no tree for it.
+		let screen = """
+		import Core
+		import SafeDI
+
+		@Instantiable(generateMock: .public)
+		public struct Screen: Instantiable {
+		    public init(feed: Feed) {
+		        self.feed = feed
+		    }
+
+		    @Instantiated let feed: Feed
+		}
+
+		@Instantiable
+		public struct Feed: Instantiable {
+		    public init(service: Service) {
+		        self.service = service
+		    }
+
+		    @Instantiated let service: Service
+		}
+		"""
+		let modules = [
+			Self.mockConditionModules(appMockCondition: nil)[0],
+			ModuleFixture(name: "App", packageName: "app", swiftFileContentByFilePath: ["Screen.swift": screen], dependencies: ["Core"]),
+		]
+		let (fallbackStream, fallbackContinuation) = AsyncStream.makeStream(of: String.self)
+		await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in
+			if case .mockPublicMockNeedsTree = fallback {
+				fallbackContinuation.yield(root)
+			}
+		}) {
+			await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+				"""
+				\(fixtures["App"]!["Screen.swift"]):19:5: error: `Service.mock()` is generated under `#if TESTING` in `Core`, but this module’s mocks compile under `#if DEBUG`. Give both modules one `mockConditionalCompilation`.
+				"""
+			}) {
+				try await executeSafeDIToolMultiModuleTest(
+					modules: modules,
+					integration: .moduleInfo,
+					filesToDelete: &filesToDelete,
+				)
+			}
+		}
+		fallbackContinuation.finish()
+		var rootsKeepingTree = [String]()
+		for await root in fallbackStream {
+			rootsKeepingTree.append(root)
+		}
+		#expect(rootsKeepingTree == [])
 	}
 
 	@Test
