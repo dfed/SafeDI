@@ -2291,6 +2291,53 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_wrapsNestedCloserThroughReceivedFunction_whenMateIsDeclaredAfterMember() async throws {
+		let output = try await executeSafeDIToolTest(swiftFileContent: [
+			Self.type("Screen", "@Received let otherBuilder: Instantiator<Other>", "@Instantiated let stepBuilder: Instantiator<Step>"),
+			Self.type("Other", "@Received let screenBuilder: Instantiator<Screen>"),
+			Self.type("Step", "@Instantiated let screenBuilder: Instantiator<Screen>", "@Instantiated let otherBuilder: Instantiator<Other>"),
+			Self.type("Root", attributes: "(isRoot: true)", "@Instantiated let screenBuilder: Instantiator<Screen>", "@Instantiated let otherBuilder: Instantiator<Other>"),
+		], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		#expect(output.generatedFiles == [
+			"Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_screenBuilder(otherBuilder: Instantiator<Other>) -> Screen {
+			            func __safeDI_stepBuilder() -> Step {
+			                func __safeDI_screenBuilder_received() -> Screen {
+			                    let otherBuilder = Instantiator<Other>(__safeDI_otherBuilder)
+			                    return __safeDI_screenBuilder(otherBuilder: otherBuilder)
+			                }
+			                let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder_received)
+			                func __safeDI_otherBuilder() -> Other {
+			                    let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder_received)
+			                    return Other(screenBuilder: screenBuilder)
+			                }
+			                let otherBuilder = Instantiator<Other>(__safeDI_otherBuilder)
+			                return Step(screenBuilder: screenBuilder, otherBuilder: otherBuilder)
+			            }
+			            let stepBuilder = Instantiator<Step>(__safeDI_stepBuilder)
+			            return Screen(otherBuilder: otherBuilder, stepBuilder: stepBuilder)
+			        }
+			        func __safeDI_screenBuilder_received() -> Screen {
+			            let otherBuilder = Instantiator<Other>(__safeDI_otherBuilder)
+			            return __safeDI_screenBuilder(otherBuilder: otherBuilder)
+			        }
+			        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder_received)
+			        func __safeDI_otherBuilder() -> Other {
+			            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder_received)
+			            return Other(screenBuilder: screenBuilder)
+			        }
+			        let otherBuilder = Instantiator<Other>(__safeDI_otherBuilder)
+			        self.init(screenBuilder: screenBuilder, otherBuilder: otherBuilder)
+			    }
+			}
+			""",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_declaresReceivedFunctionForEachMember_whenEachMemberFunctionTakesTheOtherAsCycleParameter() async throws {
 		let output = try await executeSafeDIToolTest(swiftFileContent: [
 			Self.type("DetailA", "@Received let bBuilder: Instantiator<B>"),
