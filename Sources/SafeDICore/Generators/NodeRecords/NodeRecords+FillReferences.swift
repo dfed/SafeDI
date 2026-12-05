@@ -40,8 +40,8 @@ struct FillReferences: Sendable {
 	///   - callingTreeHoldsHoles: Whether the tree that makes the call holds holes, whose levels a seam's call inside a fill
 	///     would read to decide which of the enclosing call's dispatchers it reuses.
 	/// - Throws: Why node records leave a call inside a fill to the tree: it decides what it reuses from levels node records
-	///   do not hand it (`NodeRecordRefusal.fillSeamCallReadsCallingTreesLevels`), is a seam's call that reads a value of the fill's case (`fillCallReadsCasePayload`), or has a
-	///   `@Sendable` dispatcher lead to one of its own that serves both families (`fillCallReachesBothFamiliesDispatcher`).
+	///   do not hand it (`NodeRecordRefusal.fillSeamCallReadsCallingTreesLevels`), or reads a value of the fill's case
+	///   (`fillCallReadsCasePayload`).
 	static func of(
 		fills: [(key: String, node: DeclarationID, payloadLabels: Set<String>)],
 		dispatchers: [ScopeGenerator.FillDispatcher],
@@ -176,9 +176,7 @@ struct FillReferences: Sendable {
 			let targetKeys = dispatcher.cases.compactMap(\.target?.key)
 			named.formUnion(targetKeys)
 			referenced.formUnion(targetKeys.filter { !ownKeys.contains($0) })
-			// A `@Sendable` dispatcher refers to what its cases lead to from a `@Sendable` function. One whose case leads to a
-			// dispatcher of its own call that serves both families would make that one `@Sendable` too: a later step's.
-			guard !sendableDispatcherKeys.contains(dispatcher.key) || targetKeys.allSatisfy({ !ownKeys.contains($0) || sendableDispatcherKeys.contains($0) || ownFills.contains($0) }) else { throw .fillCallReachesBothFamiliesDispatcher }
+			// A `@Sendable` dispatcher refers to what its cases lead to from a `@Sendable` function.
 			referencedFromSendableFunctions.formUnion(sendableDispatcherKeys.contains(dispatcher.key) ? targetKeys.filter { !ownKeys.contains($0) } : [])
 		}
 		// A call inside one of the call's own fills refers to the enclosing call's fills and dispatchers as this call does, by
