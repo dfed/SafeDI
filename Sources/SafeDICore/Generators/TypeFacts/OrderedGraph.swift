@@ -296,27 +296,32 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 	/// - Parameter edgeFillKeys: A column parallel to the edges: the ID of the key of each fill edge's fill
 	///   (`ScopeGenerator.fillKey(of:)`), which a call inside the fill passes by name, and -1 for an edge that is no fill.
 	mutating func leaveReenteredFillsOutOfComponents(edgeFillKeys: [Int32]) {
-		var fillEdgeCountByKey = [Int32: Int32]()
-		var keysLeavingCycles = Set<Int32>()
+		// Key IDs are dense (an interner's), so each key's facts are an array's elements, never a hashed table's.
+		let keyCount = Int(edgeFillKeys.max() ?? -1) + 1
+		var fillEdgeCountByKey = [Int32](repeating: 0, count: keyCount)
+		var leavesCycleByKey = [Bool](repeating: false, count: keyCount)
 		for source in nodes.indices {
+			var sourceIsOnCycle: Bool?
 			for edge in edgeIndices(from: source) where edgeFillKeys[edge] >= 0 {
-				fillEdgeCountByKey[edgeFillKeys[edge], default: 0] += 1
-				if isOnCycle(source) {
-					keysLeavingCycles.insert(edgeFillKeys[edge])
-				}
+				let key = Int(edgeFillKeys[edge])
+				fillEdgeCountByKey[key] += 1
+				let isOnCycle = sourceIsOnCycle ?? self.isOnCycle(source)
+				sourceIsOnCycle = isOnCycle
+				leavesCycleByKey[key] = leavesCycleByKey[key] || isOnCycle
 			}
 		}
-		let followedKeys = keysLeavingCycles.union(fillEdgeCountByKey.compactMap { $0.value > 1 ? $0.key : nil })
-		guard !followedKeys.isEmpty else { return }
 		let edgeIsFill = edgeFillKeys.map { $0 >= 0 }
 		// Each followed key's bit, in key order, and each edge's (-1 for an edge whose key is not followed): the keys taken
 		// above a node are a row of words, so meeting two routes is a word-wise and, never a hashed set.
-		var bitByKey = [Int32: Int]()
-		for key in followedKeys.sorted() {
-			bitByKey[key] = bitByKey.count
+		var bitByKey = [Int](repeating: -1, count: keyCount)
+		var followedKeyCount = 0
+		for key in 0..<keyCount where fillEdgeCountByKey[key] > 1 || leavesCycleByKey[key] {
+			bitByKey[key] = followedKeyCount
+			followedKeyCount += 1
 		}
-		let edgeBits = edgeFillKeys.map { bitByKey[$0] ?? -1 }
-		let wordCount = (bitByKey.count + 63) / 64
+		guard followedKeyCount > 0 else { return }
+		let edgeBits = edgeFillKeys.map { $0 >= 0 ? bitByKey[Int($0)] : -1 }
+		let wordCount = (followedKeyCount + 63) / 64
 		// The keys of the fills a call above every route to each node takes beneath one of its fills, a row of `wordCount`
 		// words per node, read only once a route has arrived (`isReached`).
 		var fillsTakenAbove = [UInt64](repeating: 0, count: nodes.count * wordCount)
