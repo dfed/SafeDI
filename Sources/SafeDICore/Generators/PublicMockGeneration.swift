@@ -468,6 +468,17 @@ extension ScopeGenerator {
 		return plan
 	}
 
+	/// The families the calls of a public mock's world fill, `names` its tree's names as its world answers them
+	/// (`MockTreeNamesFromWorld`), with the names the narrowest tier's body declares beside its parameters, apart from
+	/// which its optional builders are named, as `publicMockOptionalBuilders` reads them from a tree's nodes: the builder
+	/// function of each property the tree builds, the labels each type it builds declares, and the labels its calls' fills
+	/// declare. `nil` where the world's calls fill nothing (`MockTreeNames.filledFamiliesOfWorld`).
+	static func publicMockFilledFamilies(ofWorldNames names: MockTreeNames) -> (families: [FilledFamily], namesInBody: Set<String>)? {
+		names.filledFamiliesOfWorld.map { families in
+			(families: families, namesInBody: names.builderFunctionNames.union(names.namesDeclaredInBuilderFunctions).union(names.namesDeclaredInFills))
+		}
+	}
+
 	/// The parameters on no tier of a public mock whose tree makes `calls` (see `PublicMockPlan.noTierParameters`): each
 	/// property of `leftOut` that a call of another module's public mock in the tree omits, once per label, in tree order.
 	private static func noTierParameters(of calls: PublicMockPlanCalls, leftOut: Set<Property>) -> [PublicMockParameter] {

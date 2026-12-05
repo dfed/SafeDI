@@ -545,6 +545,10 @@ extension TypeFactsGraph: NodeRecordSources, NodeRecordEdgeFacts, NodeRecordWhol
 		overridesLocalParentChainAnswers = NodeRecords.overridesLocalParentChainAnswers(in: self)
 		if NodeRecords.readsOverridesIntoLocal(in: self) {
 			takenNodeNames = NodeRecords.takenNames(in: self)
+			builtInsideSendableFunctionAnswers = NodeRecords.builtInsideSendableFunctionAnswers(in: self)
+		} else {
+			// No node is built in a `@Sendable` function, so no body runs inside one.
+			builtInsideSendableFunctionAnswers = [Bool](repeating: false, count: declarationCount)
 		}
 	}
 
