@@ -139,7 +139,7 @@ enum MockTreeNamesFromWorld {
 			switch construction {
 			case .publicMockCall, .seamCall, .fill:
 				true
-			case .initializer, .handWrittenMock, .constructionFunction:
+			case .initializer, .handWrittenMock:
 				false
 			}
 		}
@@ -524,7 +524,7 @@ enum MockTreeNamesFromWorld {
 			switch construction {
 			case .publicMockCall, .seamCall, .fill:
 				true
-			case .initializer, .handWrittenMock, .constructionFunction:
+			case .initializer, .handWrittenMock:
 				false
 			}
 		}

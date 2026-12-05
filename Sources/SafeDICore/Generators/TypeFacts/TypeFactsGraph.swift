@@ -145,14 +145,13 @@ struct TypeFactsDeclaration: Hashable, Sendable {
 /// How a declaration's type comes to exist, beside its kind (the property's form), which varies apart from it: an
 /// `Instantiator<T>` whose `T` a hand-written mock builds is kind `instantiator`, construction `handWrittenMock`. Read
 /// from the record: a call of another module's seam or public mock, a fill, or the type's own initializer. In a mock
-/// world it is part of the declaration, and the mock writer's column decides `handWrittenMock` and
-/// `constructionFunction` per declaration; until it lands no node holds either.
+/// world it is part of the declaration, where the type's hand-written mock decides `handWrittenMock`, and no node is a
+/// seam call: a mock builds another module's seam with its initializer.
 enum TypeFactsConstruction: UInt8, Sendable {
 	case initializer
 	case handWrittenMock
 	case seamCall
 	case publicMockCall
-	case constructionFunction
 	case fill
 }
 

@@ -50,7 +50,8 @@ extension NodeRecords {
 	/// Why the records of `world`, a public mock root's, leave its body to the walk, or `nil` where they lay out every
 	/// node: a node is built by its type's initializer, by its hand-written mock, whatever type that returns, by a call of
 	/// another module's public mock, or by a fill of such a call, which tries the builder `mock()` takes for its places first
-	/// (`MockRootNames.filledCallBuilders`), as a constant, an `Instantiator` or a `LazilyInstantiated`, erased or not, or is a
+	/// (`MockRootNames.filledCallBuilders`), which is every way a mock's world builds one (a mock builds another module's
+	/// seam with its initializer, since only a seam's own world calls a tier, `createSeamScopeMapping`), as a constant, an `Instantiator` or a `LazilyInstantiated`, erased or not, or is a
 	/// rename, and is neither built in a `@Sendable` function, unless it builds no child and no name its locals take is
 	/// taken (`isPublicMockSendableLeaf(_:in:takenNames:)`), built for an actor's argument where the records make no extraction of
 	/// it (`NodeRecords+PublicMockActor.swift`), nor a property nothing fulfills, and is no place the records write other
@@ -81,8 +82,7 @@ extension NodeRecords {
 			case .alias:
 				true
 			case .constant, .instantiator, .sendableInstantiator, .erasedInstantiator, .sendableErasedInstantiator, .lazy, .sendableLazy:
-				isBuiltByInitializerMockOrPublicMockCall(declaration, in: world)
-					&& (!isBuiltInSendableFunction(declaration, in: world) || isPublicMockSendableLeaf(declaration, in: world, takenNames: &takenNames))
+				(!isBuiltInSendableFunction(declaration, in: world) || isPublicMockSendableLeaf(declaration, in: world, takenNames: &takenNames))
 					&& !scope.isUnavailableDependency
 					&& !isSharedBesidePublicMockActorArgument(declaration, in: world)
 					&& (publicMockActorExtractionStart(of: declaration, in: world).map { $0 != declaration || publicMockActorExtractionRefusal(startedBy: $0, in: world) == nil } ?? true)
@@ -139,19 +139,6 @@ extension NodeRecords {
 			guard siblings.allSatisfy({ world.property(of: $0)?.propertyType.isConstant == true }) else { return false }
 			return siblings.contains { world.kind(of: $0) != .hole && isChildWithOverride(kind: world.kind(of: $0), scope: world.scope(of: $0)) }
 				|| !mockConfigurationFieldArguments(of: parent.parent, in: world).isEmpty
-		}
-	}
-
-	/// Whether `declaration` is built by its type's initializer, by its hand-written mock, whose construction function returns
-	/// what the mock returns, the concrete type or another, for each place to take as its property's type, by a call of
-	/// another module's public mock, whose member of the configuration that holds it is the walk's
-	/// (`publicMockChildMembers(of:requiresSendable:childrenAreBuiltForActorArgument:in:)`), or by a fill of such a call.
-	private static func isBuiltByInitializerMockOrPublicMockCall(_ declaration: DeclarationID, in world: some NodeRecordSources) -> Bool {
-		switch world.construction(of: declaration) {
-		case .initializer, .publicMockCall, .handWrittenMock, .fill:
-			true
-		case .seamCall, .constructionFunction:
-			false
 		}
 	}
 

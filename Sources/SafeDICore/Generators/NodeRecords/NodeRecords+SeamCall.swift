@@ -54,7 +54,7 @@ extension NodeRecords {
 			true
 		case .fill:
 			NodeRecordsObservation.recordsFilledCalls(inMockWorld: world.isMockWorld) && world.scope(of: declaration).seamCall != nil && world.scope(of: declaration).holeArguments.isEmpty
-		case .initializer, .handWrittenMock, .publicMockCall, .constructionFunction:
+		case .initializer, .handWrittenMock, .publicMockCall:
 			false
 		}
 	}
