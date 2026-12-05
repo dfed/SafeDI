@@ -107,7 +107,6 @@ struct PromotionRecordFacts: Sendable {
 			let publicMockCallReadByPlan = record.publicMockCall.map { publicMockCall in
 				!publicMockCall.mockConditionsAgree
 					|| !publicMockCall.omittedParameters.isEmpty
-					|| publicMockCall.passedParameters.contains { $0.dependency.source == .received(onlyIfAvailable: true) }
 			} ?? false
 			publicMockTreeOnly = publicMockCallReadByPlan || record.seamCall != nil || !record.holeArguments.isEmpty
 			if let publicMockCall = record.publicMockCall {
