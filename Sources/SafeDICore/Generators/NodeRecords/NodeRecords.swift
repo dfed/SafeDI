@@ -257,10 +257,19 @@ protocol NodeRecordParentFacts {
 	/// ahead of its walk (`NodeRecordWholeWorldFacts.answerOverridesLocalParentChains()`); empty for any world that was
 	/// not, which walks each question's chain itself.
 	var overridesLocalParentChainAnswers: [Bool] { get }
+	/// Whether each declaration lies beneath a node built in a `@Sendable` function that is handed its configuration
+	/// (`NodeRecords.isBeneathSendableNodeHandedItsConfiguration(_:in:)`), folded once for every declaration of a whole
+	/// world ahead of its walk (`NodeRecordWholeWorldFacts.answerOverridesLocalParentChains()`); empty for any world that
+	/// was not, which climbs each question's chain itself.
+	var sendableNodeHandedConfigurationAnswers: [Bool] { get }
 }
 
 extension NodeRecordParentFacts {
 	var overridesLocalParentChainAnswers: [Bool] {
+		[]
+	}
+
+	var sendableNodeHandedConfigurationAnswers: [Bool] {
 		[]
 	}
 }
@@ -381,8 +390,8 @@ protocol NodeRecordWholeWorldFacts: NodeRecordRootBody, NodeRecordCallSources, N
 	/// The sources of the world's fills' caller reads, made the first time any filled call's records, or a call's variants,
 	/// are asked for, and read by each after it (`FilledCallRecordsMemo`).
 	func fillCallerSources(seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, callerSources: inout FillCallerSources?) -> FillCallerSources
-	/// Folds `overridesLocalParentChainAnswers` for every declaration, once, so that a mock root's walk, which asks it of
-	/// each node, never walks a chain of parents again for each node beneath it.
+	/// Folds `overridesLocalParentChainAnswers` and `sendableNodeHandedConfigurationAnswers` for every declaration, once, so
+	/// that a mock root's walk, which asks them of each node, never walks a chain of parents again for each node beneath it.
 	mutating func answerOverridesLocalParentChains()
 }
 
@@ -542,6 +551,7 @@ extension TypeFactsGraph: NodeRecordSources, NodeRecordWholeWorldFacts, NodeReco
 
 	mutating func answerOverridesLocalParentChains() {
 		overridesLocalParentChainAnswers = NodeRecords.overridesLocalParentChainAnswers(in: self)
+		sendableNodeHandedConfigurationAnswers = NodeRecords.sendableNodeHandedConfigurationAnswers(in: self)
 		if NodeRecords.readsOverridesIntoLocal(in: self) {
 			takenNodeNames = NodeRecords.takenNames(in: self)
 		}

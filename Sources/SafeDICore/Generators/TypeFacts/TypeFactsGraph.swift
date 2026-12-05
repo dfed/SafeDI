@@ -248,6 +248,7 @@ struct TypeFactsGraph: Sendable {
 		let frontierRequiredSetsBeneath: [[MockWorldsPinColumns.RequiredSet]]
 		var parentsAcrossSharedGraph: [MockWorldsSharedGraph.ParentsAcrossSharedGraph?] = .init()
 		var overridesLocalParentChainAnswers = [Bool]()
+		var sendableNodeHandedConfigurationAnswers = [Bool]()
 		var takenNodeNames: Set<String>?
 		var variants: TypeFactsVariants
 		var oneFunctionGroups: [[Int]]
@@ -797,6 +798,13 @@ struct TypeFactsGraph: Sendable {
 	var overridesLocalParentChainAnswers: [Bool] {
 		get { storage.fields.overridesLocalParentChainAnswers }
 		set { changeFields { $0.overridesLocalParentChainAnswers = newValue } }
+	}
+
+	/// Whether each declaration lies beneath a node built in a `@Sendable` function that is handed its configuration,
+	/// folded once ahead of a walk (`NodeRecordParentFacts.sendableNodeHandedConfigurationAnswers`); empty until then.
+	var sendableNodeHandedConfigurationAnswers: [Bool] {
+		get { storage.fields.sendableNodeHandedConfigurationAnswers }
+		set { changeFields { $0.sendableNodeHandedConfigurationAnswers = newValue } }
 	}
 
 	/// The labels and builder functions of every node but the root (`NodeRecords.takenNames(in:)`), which a local the
