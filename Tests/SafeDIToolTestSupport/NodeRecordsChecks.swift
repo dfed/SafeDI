@@ -91,6 +91,9 @@ enum NodeRecordsChecks {
 	/// `NodeRecordsObservation.laysOutMockRoots` and the sweep's switch, which can only turn it on.
 	@TaskLocal static var pinnedLaysOutMockRoots: Bool?
 
+	/// Everything copy only: tests from heads offered before the comparison was removed still name roots here; nothing reads it.
+	@TaskLocal static var rootsNotComparedWithTree: [String] = []
+
 	/// Handed each comparison of a mock's whole text laid out from node records with the walk's, with what the approved
 	/// mock differences judge of it, which no test's report observer is: a test whose subject is that the comparison runs.
 	@TaskLocal static var wholeMockTextObserver: TaskLocalFunction<@Sendable (_ report: NodeRecordsReport, _ approvedEntries: [String], _ differences: [String]) -> Void>?
@@ -978,7 +981,8 @@ private final class FilledCallTexts: FilledCallTextsCollecting {
 private final class LevelFunctionTexts: Sendable {
 	private struct State {
 		var tree = Set<String>()
-		var records = [(root: String, projection: String)]()
+		var treeNames = Set<String>()
+		var records = [(root: String, projection: String, namesProjection: String, textExemption: LevelFunctionRecordsObservation.TextExemption?)]()
 	}
 
 	// An `NSLock` rather than a `Mutex`, which needs macOS 15: this target compiles for the package’s `platforms`.
@@ -988,22 +992,34 @@ private final class LevelFunctionTexts: Sendable {
 	func add(_ observation: LevelFunctionRecordsObservation) {
 		lock.withLock {
 			if let root = observation.root {
-				state.records.append((root, observation.projection))
+				state.records.append((root, observation.projection, observation.namesProjection, observation.textExemption))
 			} else {
 				state.tree.insert(observation.projection)
+				state.treeNames.insert(observation.namesProjection)
 			}
 		}
 	}
 
 	func mismatches() -> [String] {
 		lock.withLock {
-			state.records.filter { !state.tree.contains($0.projection) }.map { "Root \($0.root)’s call of a public mock has, from node records, the level functions\n\($0.projection)\nwhich the tree records nowhere" }
+			state.records.filter { !matches($0, in: state) }.map { "Root \($0.root)’s call of a public mock has, from node records, the level functions\n\($0.projection)\nwhich the tree records nowhere" }
 		}
 	}
 
 	var summary: String {
 		lock.withLock {
-			"\(state.records.filter { state.tree.contains($0.projection) }.count)/\(state.records.count)"
+			"\(state.records.filter { matches($0, in: state) }.count)/\(state.records.count)"
+		}
+	}
+
+	/// Whether the tree records `record`'s level functions: their text, or, where the records' text is exempt
+	/// (`LevelFunctionRecordsObservation.TextExemption`), their names alone.
+	private func matches(_ record: (root: String, projection: String, namesProjection: String, textExemption: LevelFunctionRecordsObservation.TextExemption?), in state: State) -> Bool {
+		switch record.textExemption {
+		case .none:
+			state.tree.contains(record.projection)
+		case .fillBindsPlaceTreeCaptures, .fillReentersCallTreeCaptures:
+			state.treeNames.contains(record.namesProjection)
 		}
 	}
 }
