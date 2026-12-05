@@ -139,7 +139,7 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 			    @Instantiated(onlyIfAvailable: true) let radio: Radio?
 			}
 			""",
-		])
+		], buildingTree: true)
 		#expect(report.refusal == nil)
 		#expect(report.differences == [])
 		#expect(report.worldValue(of: "uncoveredDependencies") == "engine: Engine instantiates Engine hidden: false sendable: true creatingTypes: [Car]")
@@ -329,6 +329,54 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 		#expect(report.worldValue(of: "rootProperties") == "cache: LazilyInstantiated<Cache>, child: Child")
 		#expect(report.worldValue(of: "mockedTypeUncoveredDependencies") == "engine: Engine instantiates Engine")
 		#expect(report.worldValue(of: "uncoveredDependencies") == "engine: Engine instantiates Engine hidden: false sendable: false creatingTypes: [Root, Child]")
+	}
+
+	@Test(.mocksByTheWalk)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func treeNames_equalTreesInputs_whenOnlyCallOfAnotherModulesPublicMockReceivesOverrideOnlyIfAvailable() async throws {
+		// `Screen` calls `Cache`'s public mock, which takes `filter` because the `TokenCache` it builds receives it only if
+		// available, and `Log` receives `token` only if available beside the call: `filter` is received only by the call,
+		// which passes it.
+		let reports = try await observingReports { filesToDelete in
+			_ = try await executeSafeDIToolMultiModuleTest(modules: Self.callReceivingOnlyIfAvailableModules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+		let report = try #require(reports.first { $0.root == "Screen" })
+		#expect(reports.count { $0.root == "Screen" } == 1)
+		#expect(report.refusal == nil)
+		#expect(report.differences == [])
+		#expect(report.worldValue(of: "receivedOnlyByPublicMockCalls") == "filter: (any FilterProtocol)?")
+		#expect(report.worldValue(of: "passedByPublicMockCalls") == "filter: (any FilterProtocol)?")
+	}
+
+	@Test(.mocksByTheWalk)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func treeNames_equalTreesInputs_whenCallOfAnotherModulesPublicMockPassingValueOnlyIfAvailableIsBuiltInSendableFunction() async throws {
+		// `Screen` builds `Cache` in a `SendableInstantiator`'s `@Sendable` function, so the call there passes `filter`
+		// inside it: the mock binds no override of `filter`, which the function could not capture, and the call passes `nil`.
+		let reports = try await observingReports { filesToDelete in
+			_ = try await executeSafeDIToolMultiModuleTest(modules: Self.callReceivingOnlyIfAvailableModules(screenBuildsCacheInSendableFunction: true), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+		let report = try #require(reports.first { $0.root == "Screen" })
+		#expect(reports.count { $0.root == "Screen" } == 1)
+		#expect(report.refusal == nil)
+		#expect(report.differences == [])
+		#expect(report.worldValue(of: "passedByPublicMockCalls") == "filter: (any FilterProtocol)?")
+		#expect(report.worldValue(of: "passedByPublicMockCallLabelsReadInsideSendableFunctions") == "filter")
+	}
+
+	@Test(.mocksByTheWalk)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func treeNames_equalTreesInputs_whenAnotherReceiverAlsoReceivesWhatCallOfAnotherModulesPublicMockReceivesOnlyIfAvailable() async throws {
+		// `Log` receives `filter` only if available too, so `filter` is not the call's alone.
+		let reports = try await observingReports { filesToDelete in
+			_ = try await executeSafeDIToolMultiModuleTest(modules: Self.callReceivingOnlyIfAvailableModules(logReceives: "filter: (any FilterProtocol)?"), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+		let report = try #require(reports.first { $0.root == "Screen" })
+		#expect(reports.count { $0.root == "Screen" } == 1)
+		#expect(report.refusal == nil)
+		#expect(report.differences == [])
+		#expect(report.worldValue(of: "receivedOnlyByPublicMockCalls") == "")
+		#expect(report.worldValue(of: "passedByPublicMockCalls") == "")
 	}
 
 	@Test(.mocksByTheWalk)
@@ -1639,14 +1687,86 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 		return fixture
 	}
 
+	/// A `Core` module declaring `Cache`, whose public mock takes `filter` because the `package` `TokenCache` it builds
+	/// receives it only if available, and an `App` module whose mocked `Screen` calls that mock beside `Log`, which receives
+	/// `logReceives` only if available; with `screenBuildsCacheInSendableFunction`, `Screen` builds `Cache` in a
+	/// `SendableInstantiator`.
+	private static func callReceivingOnlyIfAvailableModules(logReceives: String = "token: Token?", screenBuildsCacheInSendableFunction: Bool = false) -> [ModuleFixture] {
+		let logLabel = String(logReceives.prefix { $0 != ":" })
+		let cacheProperty = screenBuildsCacheInSendableFunction ? "cacheBuilder: SendableInstantiator<Cache>" : "cache: Cache"
+		let cacheLabel = String(cacheProperty.prefix { $0 != ":" })
+		return [
+			ModuleFixture(name: "Core", packageName: "Core", swiftFileContentByFilePath: ["Cache.swift": """
+			import SafeDI
+
+			public protocol FilterProtocol {}
+			public final class Token {}
+
+			@Instantiable(generateMock: .public)
+			public struct Cache: Instantiable {
+			    package init(tokenCache: TokenCache) {
+			        self.tokenCache = tokenCache
+			    }
+
+			    @Instantiated let tokenCache: TokenCache
+			}
+
+			@Instantiable
+			package struct TokenCache: Instantiable {
+			    package init(filter: (any FilterProtocol)?) {
+			        self.filter = filter
+			    }
+
+			    @Received(onlyIfAvailable: true) let filter: (any FilterProtocol)?
+			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: ["Screen.swift": """
+			import Core
+			import SafeDI
+
+			@Instantiable
+			public struct Log: Instantiable {
+			    public init(\(logReceives)) {
+			        self.\(logLabel) = \(logLabel)
+			    }
+
+			    @Received(onlyIfAvailable: true) let \(logReceives)
+			}
+
+			@Instantiable(generateMock: true)
+			public struct Screen: Instantiable {
+			    public init(\(cacheProperty), log: Log) {
+			        self.\(cacheLabel) = \(cacheLabel)
+			        self.log = log
+			    }
+
+			    @Instantiated let \(cacheProperty)
+			    @Instantiated let log: Log
+			}
+			"""], dependencies: ["Core"]),
+		]
+	}
+
+	private static var callReceivingOnlyIfAvailableModules: [ModuleFixture] {
+		callReceivingOnlyIfAvailableModules()
+	}
+
 	/// The report of the mock root `root` of the module of `fixture`, which must be reported once.
 	/// The fields a public mock's builders decide, which its world does not make yet: the holes and builders come from the
 	/// facts in a later step (P3 of hole-site modeling), so a public mock with a hole compares its names alone until then.
 	private static let fieldsTheBuildersDecide: Set<String> = ["mockBuilders", "publicMockGuardTypeName", "publicMockParameters"]
 
-	private mutating func report(of root: String, in fixture: [String]) async throws -> MockTreeNamesReport {
+	/// With `buildingTree`, the root is lowered from its tree, which is then compared with its world, where node records
+	/// would leave it unbuilt.
+	private mutating func report(of root: String, in fixture: [String], buildingTree: Bool = false) async throws -> MockTreeNamesReport {
 		let reports = try await observingReports { filesToDelete in
-			_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			if buildingTree {
+				try await NodeRecordsObservation.$laysOutMockRoots.withValue(false) {
+					_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+				}
+			} else {
+				_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			}
 		}
 		let reportsOfRoot = reports.filter { $0.root == root }
 		#expect(reportsOfRoot.count == 1)

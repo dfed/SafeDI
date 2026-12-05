@@ -53,8 +53,11 @@ extension SeamPlacesDrafts {
 	///   not, no level lists them. The draft report solves them only where the places from facts replace the walk's: the
 	///   fold keys a place by its path through a cycle, which a tangle of cycles makes many, until the per-variant fold of
 	///   the facts core replaces it.
-	func assembledLevels(parameters: [SeamSignature.Parameter], access: SeamPlacesFieldAccess? = nil, solvesCycleFunctionParameters: Bool) -> SeamPlacesLevelAssembly {
-		let drafter = SeamPlacesDeclarationDrafter(drafts: self, parameters: parameters, access: access)
+	/// - Parameter declaresRootForwardedProperties: Whether the root's level declares what its type forwards, as a mock root's
+	///   scope binds it, rather than reading it from the seam's `parameters`.
+	func assembledLevels(parameters: [SeamSignature.Parameter], access: SeamPlacesFieldAccess? = nil, solvesCycleFunctionParameters: Bool, declaresRootForwardedProperties: Bool = false) -> SeamPlacesLevelAssembly {
+		let cycleParameters = SeamPlacesCycleParameters(world: world, solvesCycleFunctionParameters: solvesCycleFunctionParameters)
+		let drafter = SeamPlacesDeclarationDrafter(drafts: self, parameters: parameters, access: access, cycleParameters: cycleParameters.solved)
 		let rootVariant = drafter.rootVariant
 		let closesOn = Dictionary(closedOnEntries().map { ($0.level, $0.entry) }, uniquingKeysWith: { first, _ in first })
 		let draftByLevel = Dictionary((levels + closingLevels).map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
@@ -83,16 +86,16 @@ extension SeamPlacesDrafts {
 				return .init(property: property, function: .sendableLazyWrapper(builtType: builtType))
 			}
 		}
-		let cycleParameters = SeamPlacesCycleParameters(world: world, solvesCycleFunctionParameters: solvesCycleFunctionParameters)
 		// The declarations a variant's scope binds: the seam's root, its parameters, then its children; any other scope, its
 		// bindings, with the members of loops its function makes again and the parameters of the function a lazy cycle closes on
 		// after the properties its type forwards.
 		func declarations(of variant: VariantID, isInFill: Bool) -> [SeamSignature.Places.Declaration] {
 			let parameterDeclarations = variant == rootVariant ? parameters.map(drafter.parameterDeclaration(of:)) : []
 			let labelsNoRootChildDeclares = variant == rootVariant ? drafter.publicMockRoot?.labelsNoRootChildDeclares ?? [] : []
-			let bindings = world.worldBindings(of: Int(world.declaration(of: variant))).filter { variant != rootVariant || !$0.isForwarded && !labelsNoRootChildDeclares.contains(world.propertyTable[Int($0.property)].label) }
+			let bindings = world.worldBindings(of: Int(world.declaration(of: variant))).filter { variant != rootVariant || (declaresRootForwardedProperties || !$0.isForwarded) && !labelsNoRootChildDeclares.contains(world.propertyTable[Int($0.property)].label) }
 			let forwardedCount = bindings.prefix { $0.isForwarded }.count
-			let bindingDeclarations = bindings.map { drafter.declaration(of: $0, atVariant: variant).declaration }
+			let siblings = SeamPlacesDeclarationDrafter.Siblings(of: variant, in: world)
+			let bindingDeclarations = bindings.map { drafter.declaration(of: $0, atVariant: variant, siblings: siblings).declaration }
 			return parameterDeclarations + Array(bindingDeclarations.prefix(forwardedCount)) + cycleParameters.reboundDeclarations(atVariant: variant, drafter: drafter) + cycleParameters.declarations(atVariant: variant, drafter: drafter) + (isInFill ? [] : drafter.receivesBoundAgainDeclarations(atVariant: variant)) + Array(bindingDeclarations.dropFirst(forwardedCount))
 		}
 		// What a parent declares on the way to a level: the level's property, declared by the parent's type.
@@ -109,6 +112,12 @@ extension SeamPlacesDrafts {
 		struct ListKey: Hashable {
 			let builtType: TypeDescription?
 			let declarations: [SeamSignature.Places.Declaration]
+			let opensSendableFunction: SeamSignature.Places.SendableFunctionOpened?
+			let pathSegment: [Property]
+		}
+		/// What decides a level's list besides its variant, whose built type and declarations are its own.
+		struct VariantListKey: Hashable {
+			let variant: VariantID
 			let opensSendableFunction: SeamSignature.Places.SendableFunctionOpened?
 			let pathSegment: [Property]
 		}
@@ -136,6 +145,7 @@ extension SeamPlacesDrafts {
 		}
 		var lists = [[SeamSignature.Places.Declaration]]()
 		var listIndexByKey = [ListKey: Int]()
+		var listIndexByVariantListKey = [VariantListKey: Int]()
 		var assembled = [AssembledLevel]()
 		var levelIndexByKey = [LevelKey: Int]()
 		// The level each drafted level is built in line as, which its children's levels are enclosed by.
@@ -315,15 +325,24 @@ extension SeamPlacesDrafts {
 			let fillEntry = fillEntriesByVariant[draft.id.variant]?.first
 			let opened = fillEntry == nil ? opensSendableFunction(into: draft) : nil
 			let pathSegment = draft.id.variant == rootVariant ? [] : fillEntry.map { [$0.hole.property] } ?? variantNode.property.map { [$0] } ?? []
-			let listDeclarations = declarations(of: draft.id.variant, isInFill: isInFill.contains(draft.id.variant))
-			let listKey = ListKey(builtType: builtType, declarations: listDeclarations, opensSendableFunction: opened, pathSegment: pathSegment)
+			// The list of a variant's levels, drafted and found once for each function opened into them and path segment, not again
+			// for each level: a variant's scope is the scope of each of its levels, one per edge, so drafting its bindings for each
+			// level grew with the cube of a scope's children.
+			let variantListKey = VariantListKey(variant: draft.id.variant, opensSendableFunction: opened, pathSegment: pathSegment)
 			let listIndex: Int
-			if let known = listIndexByKey[listKey] {
+			if let known = listIndexByVariantListKey[variantListKey] {
 				listIndex = known
 			} else {
-				listIndex = lists.count
-				listIndexByKey[listKey] = listIndex
-				lists.append(listDeclarations)
+				let listDeclarations = declarations(of: draft.id.variant, isInFill: isInFill.contains(draft.id.variant))
+				let listKey = ListKey(builtType: builtType, declarations: listDeclarations, opensSendableFunction: opened, pathSegment: pathSegment)
+				if let known = listIndexByKey[listKey] {
+					listIndex = known
+				} else {
+					listIndex = lists.count
+					listIndexByKey[listKey] = listIndex
+					lists.append(listDeclarations)
+				}
+				listIndexByVariantListKey[variantListKey] = listIndex
 			}
 			let next = world.graph.nodes[Int(target(of: draft.id))]
 			let key = SeamSignature.Places.LevelKey(builtType: builtType, nextProperty: next.key.isFill ? nil : next.property, isSeamRoot: draft.id.variant == rootVariant, isInFill: isInFill.contains(draft.id.variant), filledType: nil)

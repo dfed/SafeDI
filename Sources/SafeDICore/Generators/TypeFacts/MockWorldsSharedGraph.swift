@@ -373,7 +373,7 @@ struct MockWorldsSharedGraph: Sendable {
 			roots.append(contentsOf: table.frontierDeclarations(ofWorld: world).map(table.declaration(ofID:)))
 			topByWorld.append(Set(table.topDeclarations(ofWorld: world)))
 		}
-		var seedInputs = TypeFactsGraph.SeedInputs()
+		var seedInputs = TypeFactsGraph.SeedInputs.empty
 		let rowsWalk = TypeFactsWalk(roots: roots, frontierRows: { _ in nil }, recordFacts: &recordFacts)
 		let rowsGraph = TypeFactsGraph(walk: rowsWalk, forMockGeneration: true, mockRootNames: MockRootNames(), seeds: [], rootDeclarations: [], recordFacts: &recordFacts, seedInputs: &seedInputs)
 		// What a root's tree names read beneath each shared declaration, in one pass over the rows' graph, for every world.

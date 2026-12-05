@@ -75,9 +75,11 @@ struct ModulesBeneathSelection {
 
 	/// Whether the module's trees reach a type that nothing read so far declares: whether the files of the modules beneath
 	/// are opened at all.
-	func reachesTypeNothingReadDeclares() -> Bool {
+	/// - Throws: `ModuleProjectionInsufficiency` when the walk enters the tree of a seam whose module the run read a
+	///   projection of and whose stored signature takes a builder.
+	func reachesTypeNothingReadDeclares() throws(ModuleProjectionInsufficiency) -> Bool {
 		var walkState = WalkState()
-		return walk(resuming: &walkState).reachesTypeNothingReadDeclares
+		return try walk(resuming: &walkState).reachesTypeNothingReadDeclares
 	}
 
 	/// The indices of those of `files` that declare what the module's trees need.
@@ -96,7 +98,8 @@ struct ModulesBeneathSelection {
 	/// build lists carry: every module beneath is in the closure of a listed module, whose view holds each seam module of
 	/// that closure and the modules that module's run read.
 	/// - Parameter modulesBeneath: The modules beneath, without those the build lists.
-	/// - Throws: When the file of a module the selection reads cannot be read.
+	/// - Throws: When the file of a module the selection reads cannot be read, and as `reachesTypeNothingReadDeclares()`
+	///   throws.
 	mutating func indicesOfFilesToRead(among modulesBeneath: ModulesBeneath) throws -> Set<Int> {
 		for (index, declaredTypes) in modulesBeneath.declaredTypes.enumerated() {
 			for declaredType in declaredTypes.declaredTypes {
@@ -105,7 +108,7 @@ struct ModulesBeneathSelection {
 		}
 		var indicesRead = Set<Int>()
 		var walkState = WalkState()
-		var indicesToRead = walk(resuming: &walkState).fileIndicesToRead
+		var indicesToRead = try walk(resuming: &walkState).fileIndicesToRead
 		while !indicesToRead.isEmpty {
 			for index in indicesToRead.sorted() {
 				let file = try modulesBeneath.file(index)
@@ -113,7 +116,7 @@ struct ModulesBeneathSelection {
 				read(file)
 			}
 			indicesRead.formUnion(indicesToRead)
-			indicesToRead = walk(resuming: &walkState).fileIndicesToRead
+			indicesToRead = try walk(resuming: &walkState).fileIndicesToRead
 		}
 		return indicesRead
 	}
@@ -171,6 +174,7 @@ struct ModulesBeneathSelection {
 	/// most once, its first source winning, so which of its sources a lookup reads decides nothing.
 	private struct OtherModules {
 		mutating func add(_ file: ModuleInfoFile, viewing viewedEntries: [ViewedModuleEntry]) {
+			moduleNamesReadWhole.insert(file.moduleName)
 			moduleNamesReadByModuleName[file.moduleName] = Set(file.dependencyModuleNames + [file.moduleName])
 			add(moduleNamed: file.moduleName, instantiables: file.instantiables)
 			for identity in file.view.moduleGraph {
@@ -178,7 +182,16 @@ struct ModulesBeneathSelection {
 			}
 			for viewed in viewedEntries {
 				add(moduleNamed: viewed.entry.moduleName, instantiables: viewed.entry.instantiables)
+				if let seamTypesTakingNoBuilder = viewed.projectedSeamTypesTakingNoBuilder, projectedSeamTypesTakingNoBuilderByModuleName[viewed.entry.moduleName] == nil, !moduleNamesReadWhole.contains(viewed.entry.moduleName) {
+					projectedSeamTypesTakingNoBuilderByModuleName[viewed.entry.moduleName] = seamTypesTakingNoBuilder
+				}
 			}
+		}
+
+		/// Where the entry of the module named `moduleName` is a projection, which holds only the declarations other
+		/// modules can name, the seams of the module whose stored signature takes no builder; `nil` otherwise.
+		func projectedSeamTypesTakingNoBuilder(ofModuleNamed moduleName: String) -> Set<TypeDescription>? {
+			projectedSeamTypesTakingNoBuilderByModuleName[moduleName]
 		}
 
 		/// The production declaration of the first of `types` that one of the modules the run of the module named
@@ -191,6 +204,9 @@ struct ModulesBeneathSelection {
 		}
 
 		private var moduleNamesReadByModuleName = [String: Set<String>]()
+		/// The modules whose files were added whole.
+		private var moduleNamesReadWhole = Set<String>()
+		private var projectedSeamTypesTakingNoBuilderByModuleName = [String: Set<TypeDescription>]()
 		/// Each production declaration of the modules added, once, which `productionDeclarationsByType` indexes, so that a
 		/// declaration of several types is held once.
 		private var productionDeclarations = [Declaration]()
@@ -265,7 +281,11 @@ struct ModulesBeneathSelection {
 	/// stands between its trees and a hole they fill.
 	///
 	/// Holes are settled when nothing is left to walk, since a fill's tree can reach another hole, or another route to one.
-	private func walk(resuming walkState: inout WalkState) -> (reachesTypeNothingReadDeclares: Bool, fileIndicesToRead: Set<Int>) {
+	///
+	/// Inside the tree of a seam whose module it read a projection of, which holds only what other modules can name, it
+	/// walks nothing: where the seam's stored signature takes no builder, the seam's module read every type the tree
+	/// builds and filled every hole beneath it, so no hole beneath reaches this run; elsewhere it throws.
+	private func walk(resuming walkState: inout WalkState) throws(ModuleProjectionInsufficiency) -> (reachesTypeNothingReadDeclares: Bool, fileIndicesToRead: Set<Int>) {
 		// A type recorded as more qualified was declared by nothing read when it was recorded, so only the declarations read
 		// since the last walk can declare one, and a round costs what it read.
 		let declarationsReadSinceLastWalk = declarationsRead[walkState.checkedDeclarationCount...]
@@ -287,6 +307,14 @@ struct ModulesBeneathSelection {
 				guard walkState.visitedKeys.insert(visit.key).inserted else { continue }
 				let instantiable = visit.declaration.instantiable
 				let walk = visit.walkOfDependencies
+				if case let .treeOfSeam(moduleName) = walk,
+				   let seamTypesTakingNoBuilder = otherModules.projectedSeamTypesTakingNoBuilder(ofModuleNamed: moduleName)
+				{
+					guard instantiable.generatesDependencyTree, visit.walk != walk, seamTypesTakingNoBuilder.contains(instantiable.concreteInstantiable) else {
+						throw ModuleProjectionInsufficiency(moduleName: moduleName)
+					}
+					continue
+				}
 				for dependency in instantiable.dependencies where dependency.isInstantiated {
 					// Most qualified first, as the compiler searches for the type where the declaration spells it.
 					let types = TypeDescription.nestedOptions(

@@ -85,6 +85,8 @@ struct MockRootNames: Sendable {
 	///     no field for the child. A fact of the module's types together, which no root's world holds.
 	///   - placeBuilderBindings: The binding of each place of a seam's own mock from the builder `mock()` takes for it, by the
 	///     place's property (`MockLowering.RootSignature.PassedUpBuilder.places`).
+	///   - uncoveredAutoclosureBindings: The binding of each dependency `mock()` takes as a `@Sendable` autoclosure, from the
+	///     local `mock()` reads it into, by the dependency's property (`MockLowering.RootSignature.uncoveredAutoclosureBindings`).
 	///   - wrapperBindingNames: The name `mock()` binds each lazy wrapper under that it makes of an instance it takes, by the
 	///     wrapper's label and then type (`MockLowering.RootSignature.lazilyInstantiatedBindingNamesByLabelAndType`), which
 	///     every receive of the wrapper is passed by name.
@@ -106,7 +108,7 @@ struct MockRootNames: Sendable {
 	///     available under before its nodes, by the label of the property it overrides
 	///     (`MockLowering.RootSignature.onlyIfAvailableOverrides`), which a call of another module's public mock at the
 	///     root's level is passed where nothing above the call declares the label.
-	init(namesApart: [String: [TypeDescription: String]] = [:], unavailableDependencyOverrides: [(property: Property, name: String)] = [], onlyIfAvailableOverrideNames: [String: String] = [:], flatReceivedParameterNames: [Property: String] = [:], passedUpBuilderNames: [Property: String] = [:], uncoveredParameterNames: [Property: String] = [:], edgesConfigurationsLeaveOut: Set<ScopeGenerator.CycleEdge> = [], placeBuilderBindings: [Property: MockPlaceBuilderBinding] = [:], wrapperBindingNames: [String: [TypeDescription: String]] = [:], loopMembersBoundNowhere: Set<Property> = [], filledCallBuilders: [MockFilledCallBuilder.Family: MockFilledCallBuilder] = [:], receivesPassedNil: MockReceivesPassedNil = MockReceivesPassedNil(), publicMock: PublicMockRootNames? = nil) {
+	init(namesApart: [String: [TypeDescription: String]] = [:], unavailableDependencyOverrides: [(property: Property, name: String)] = [], onlyIfAvailableOverrideNames: [String: String] = [:], flatReceivedParameterNames: [Property: String] = [:], passedUpBuilderNames: [Property: String] = [:], uncoveredParameterNames: [Property: String] = [:], edgesConfigurationsLeaveOut: Set<ScopeGenerator.CycleEdge> = [], placeBuilderBindings: [Property: MockPlaceBuilderBinding] = [:], uncoveredAutoclosureBindings: [Property: MockPlaceBuilderBinding] = [:], wrapperBindingNames: [String: [TypeDescription: String]] = [:], loopMembersBoundNowhere: Set<Property> = [], filledCallBuilders: [MockFilledCallBuilder.Family: MockFilledCallBuilder] = [:], receivesPassedNil: MockReceivesPassedNil = MockReceivesPassedNil(), publicMock: PublicMockRootNames? = nil) {
 		self.publicMock = publicMock
 		self.onlyIfAvailableOverrideNames = onlyIfAvailableOverrideNames
 		self.flatReceivedParameterNames = flatReceivedParameterNames
@@ -116,6 +118,7 @@ struct MockRootNames: Sendable {
 		self.namesApart = namesApart
 		self.edgesConfigurationsLeaveOut = edgesConfigurationsLeaveOut
 		self.placeBuilderBindings = placeBuilderBindings
+		self.uncoveredAutoclosureBindings = uncoveredAutoclosureBindings
 		self.wrapperBindingNames = wrapperBindingNames
 		self.passedUpBuilderNames = passedUpBuilderNames
 		self.uncoveredParameterNames = uncoveredParameterNames
@@ -125,6 +128,11 @@ struct MockRootNames: Sendable {
 	/// The name of each override of what an internal mock's tree receives only if available that it binds before its nodes,
 	/// by label (`init`'s `onlyIfAvailableOverrideNames`).
 	let onlyIfAvailableOverrideNames: [String: String]
+
+	/// The labels an internal mock takes no override or parameter of, though only calls of other modules' public mocks
+	/// receive them, since a call reads each inside a `@Sendable` function, so every call passes `nil`
+	/// (`MockLowering.RootSignature.labelsPassedNilByPublicMockCalls`).
+	var labelsPassedNilByPublicMockCalls = Set<String>()
 
 	/// The name of each flat parameter an internal mock takes, by its property unwrapped (`init`'s
 	/// `flatReceivedParameterNames`).
@@ -138,7 +146,7 @@ struct MockRootNames: Sendable {
 	var publicMock: PublicMockRootNames?
 
 	/// The builder `mock()` takes for the places of a hole type and family its calls fill (`init`'s `filledCallBuilders`).
-	let filledCallBuilders: [MockFilledCallBuilder.Family: MockFilledCallBuilder]
+	var filledCallBuilders: [MockFilledCallBuilder.Family: MockFilledCallBuilder]
 
 	/// The builder `mock()` takes for the places of `family` its calls fill, `nil` where it takes none.
 	func filledCallBuilder(of family: MockFilledCallBuilder.Family) -> MockFilledCallBuilder? {
@@ -246,6 +254,14 @@ struct MockRootNames: Sendable {
 	}
 
 	private let placeBuilderBindings: [Property: MockPlaceBuilderBinding]
+
+	/// The binding of `property`, a dependency `mock()` takes as a `@Sendable` autoclosure, from the local `mock()` reads it
+	/// into, and `nil` where `mock()` takes no such parameter for it.
+	func uncoveredAutoclosureBinding(of property: Property) -> MockPlaceBuilderBinding? {
+		uncoveredAutoclosureBindings[property]
+	}
+
+	private let uncoveredAutoclosureBindings: [Property: MockPlaceBuilderBinding]
 
 	private let passedUpBuilderNames: [Property: String]
 	private let unavailableDependencyOverrideNames: [Property: String]
