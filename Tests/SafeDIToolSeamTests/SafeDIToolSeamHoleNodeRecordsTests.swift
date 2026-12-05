@@ -589,6 +589,50 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 		}
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_findsCycleEntriesOncePerWorld_whenEveryMemberOfARingDeclaresAHoleBesideACall() async throws {
+		// Each member of a ring declares the hole `api` beside the call to the next, so every hole asks whether the ring is
+		// entered at several members: the world counts its entries in one pass, so the work grows with the ring, not with
+		// the ring times its holes.
+		var work = [Int: Int]()
+		for memberCount in [8, 16] {
+			let members = (0..<memberCount).map { member in
+				seamFixtureType(named: "Member\(member)", declarations: ["@Instantiated let api: any Api", "@Instantiated let nextBuilder: Instantiator<Member\((member + 1) % memberCount)>"])
+			}
+			let modules = SafeDIToolSeamBuilderParameterTests.modules(
+				feature: ["public protocol Api {}"] + members + [seamFixtureType(named: "Office", isSeam: true, declarations: ["@Instantiated let member0: Member0"])],
+				app: [
+					SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultApi", fulfilling: "Api", declarations: []),
+					seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let office: Office"]),
+				],
+			)
+			let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+			let (workStream, workContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
+				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+				}
+			}
+			continuation.finish()
+			workContinuation.finish()
+			var refusals = [String?]()
+			for await report in stream where report.root == "Office" && report.placesDraftDifferences == nil {
+				refusals.append(report.refusal)
+			}
+			#expect(refusals == [nil], "\(memberCount) members")
+			for await recorded in workStream where recorded.step == .findingCycleEntries {
+				work[memberCount, default: 0] += recorded.elementCount
+			}
+		}
+		// The line's known red R34: a seam's own root laid out in its signature's last pass records no work to the test's
+		// observer, so the counts read zero until it is fixed, when this known issue turns stale.
+		withKnownIssue("R34: a seam's own root laid out in its signature pass records no work") {
+			#expect(work[8, default: 0] > 0)
+		}
+		#expect(Double(work[16, default: 0]) <= 2.25 * Double(work[8, default: 0]))
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

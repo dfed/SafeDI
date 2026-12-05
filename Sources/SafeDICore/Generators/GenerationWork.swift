@@ -171,6 +171,10 @@ public struct GenerationWork: Sendable {
 		/// each build a way down from a place a cycle closes on reads, once per place, so the places count, not the sites
 		/// or the paths through them.
 		case collectingCycleReentriesFromFacts
+		/// Counting, for each cycle of a world, the members a parent outside the cycle builds
+		/// (`FilledCallRecordsMemo.isOnCycleEnteredAtSeveralDeclarations(_:in:)`): one element per declaration and edge of the
+		/// world, once per world that holds a hole beside a call, never once per hole.
+		case findingCycleEntries
 		/// Placing each hole of a seam's world the tree reaches along several paths once for each path
 		/// (`NodeRecords.placesOfHolesOnSeveralPaths`): one place for each of the tree's sites of such a hole.
 		case placingHolesOnSeveralPaths

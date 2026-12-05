@@ -527,11 +527,15 @@ struct FilledCallRecordsMemo {
 		} else {
 			var isEntry = Array(repeating: false, count: world.declarationCount)
 			isEntry[Int(world.rootDeclaration)] = true
+			var edgeCount = 0
 			for parent in 0..<DeclarationID(world.declarationCount) {
-				for child in world.edges(from: parent) where world.component(of: child) != world.component(of: parent) {
+				let edges = world.edges(from: parent)
+				edgeCount += edges.count
+				for child in edges where world.component(of: child) != world.component(of: parent) {
 					isEntry[Int(child)] = true
 				}
 			}
+			GenerationWork.record(world.declarationCount + edgeCount, by: .findingCycleEntries)
 			var entryCount = [ComponentID: Int]()
 			for member in 0..<DeclarationID(world.declarationCount) where isEntry[Int(member)] && world.isOnCycle(member) {
 				entryCount[world.component(of: member), default: 0] += 1
