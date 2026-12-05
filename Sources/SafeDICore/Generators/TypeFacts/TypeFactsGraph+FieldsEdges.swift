@@ -89,6 +89,7 @@ extension TypeFactsGraph {
 		of graph: OrderedGraph<TypeFactsDeclaration>,
 		edgeIsFill: [Bool],
 		positions: [Int32],
+		inlinePositions: [Int32],
 		loops: [Int32],
 		carrierEdges: Set<Int>,
 		bindingOffsets: [Int32],
@@ -108,6 +109,7 @@ extension TypeFactsGraph {
 				edgeFacts.append(TypeFactsEdge(
 					child: target,
 					buildPosition: positions[edge],
+					inlinePosition: inlinePositions[edge],
 					loop: loops[edge],
 					opens: sendableFunctions.opensByEdge[edge],
 					isFill: edgeIsFill[edge],
@@ -150,9 +152,10 @@ struct TypeFactsEdgeFlags: Sendable {
 	let bindingsBefore: Int32
 	let isCallEdge: Bool
 	let isCarrier: Bool
+	let inlinePosition: Int32
 
 	/// The 32-bit elements one holds.
-	static let elementCount = 5
+	static let elementCount = 6
 }
 
 /// What each node of a world is and how it builds its edges, by node: a node the module holds a row of reads it
@@ -241,6 +244,7 @@ struct TypeFactsEdgeColumn: RandomAccessCollection, Sendable {
 		return TypeFactsEdge(
 			child: graph.edgeTargets[edge],
 			buildPosition: served.buildPosition,
+			inlinePosition: flags.inlinePosition,
 			loop: flags.loop,
 			opens: served.opens,
 			isFill: flags.isFill,

@@ -154,7 +154,7 @@ extension NodeRecords {
 		      case let .success(records) = filledCalls.publicMockRecords(of: declaration, in: world),
 		      records.fills.allSatisfy({ fill in fill.facts.labelsReceived.isSubset(of: fill.outerDeclarations.map(\.label)) })
 		else { return .publicMockCallFills }
-		for fill in records.fills where !buildsTreeRecordsMake(fill.facts.declaration, in: world, filledCalls: &filledCalls) {
+		for fill in records.fills where !buildsTreeRecordsMake(fill.facts.declaration, in: world) {
 			return .publicMockCallFills
 		}
 		return nil
@@ -163,12 +163,9 @@ extension NodeRecords {
 	/// Whether the records make the tree of `fill`, a fill of a call of another module's public mock: every node beneath it
 	/// is built with the initializer or hand-written mock of a type that declares no public mock, of any wrapper and
 	/// erased or not, and built by no body outside the fill's tree, so the records make each as the walk builds it, reading
-	/// no override (`insideFillClaim(of:in:filledCalls:)`); and no other fill of the world builds its type, whose body the
-	/// walk would declare once for both (`MockLowering.Walk.declareFillBodies`), even where it builds nothing else, as where
-	/// a mock root reaches one call at two places. A place of a public mock built inline in the tree is bound from a builder
-	/// `mock()` takes, which no record reads yet. Every other fill is left to the walk.
-	private static func buildsTreeRecordsMake(_ fill: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts & NodeRecordWorldCounts, filledCalls: inout FilledCallRecordsMemo) -> Bool {
-		guard filledCalls.isOnlyFillOfItsType(fill, in: world) else { return false }
+	/// no override (`insideFillClaim(of:in:filledCalls:)`). A place of a public mock built inline in the tree is bound from a
+	/// builder `mock()` takes, which no record reads yet. Every other fill is left to the walk.
+	private static func buildsTreeRecordsMake(_ fill: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts & NodeRecordWorldCounts) -> Bool {
 		guard !world.edges(from: fill).isEmpty else { return true }
 		var tree: Set<DeclarationID> = [fill]
 		var pending = Array(world.edges(from: fill))
@@ -254,6 +251,7 @@ extension NodeRecords {
 		by declaration: DeclarationID,
 		variant: VariantID,
 		takesMockRootsOverride: Bool,
+		isBuiltInSendableFunction: Bool,
 		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount & NodeRecordCallSources & NodeRecordRootBody,
 	) throws(NodeRecordRefusal) -> ArgumentSource {
 		let reads = world.reads(of: declaration)
@@ -289,9 +287,20 @@ extension NodeRecords {
 					isCalled = true
 				}
 			}
-			// A mock root's body has no caller: what it passes through is the override `mock()` binds under the label, as
-			// where nothing above answers the read.
-			guard isCalled || (takesMockRootsOverride && callee == world.rootVariant && world.isMockWorld) else { throw .onlyIfAvailable }
+			// The root's body is called by nothing: an internal mock binds its override of the label before its nodes, or takes a
+			// value of the label and type as a flat parameter, which the call is passed where nothing above it declares the label
+			// (`MockRootNames.onlyIfAvailableOverrideNames`, `MockRootNames.flatReceivedParameterNames`). The flat parameter is
+			// read by its label and type: one of another type is no value of the call's. Read by label alone, the layout
+			// refuses such a call later anyway, since it spells no statement passing it (`statementNotSpelled` in
+			// TypeKeyBody.swift's `layOut`; mock_refusesCall_whenRootTakesCalledMockReceivesLabelAsParameterOfAnotherType).
+			// A call that passes a builder reads no such value (`takesMockRootsOverride`). A call built in a `@Sendable` function
+			// reads no override, which that function could not capture: where nothing above declares the label it passes `nil`,
+			// as the tree's does (mock_leavesRootUnbuilt_whenCalledPublicMockReceivingValueOnlyIfAvailableIsBuiltInSendableFunction).
+			guard isCalled || (takesMockRootsOverride && world.isMockWorld && world.declaration(of: callee) == world.rootDeclaration && (
+				isBuiltInSendableFunction
+					|| world.rootLevelNames.onlyIfAvailableOverrideNames[dependency.property.label] == dependency.property.label
+					|| world.rootLevelNames.flatReceivedParameterNames[dependency.property.asUnwrappedProperty] == dependency.property.label
+			)) else { throw .onlyIfAvailable }
 		}
 		return .binding(label: dependency.property.label)
 	}
@@ -345,6 +354,7 @@ extension NodeRecords {
 		else { throw NodeRecordRefusal.construction }
 		var passedUpBuilderLabels = Set<String>()
 		let passesBuilder = call.passedParameters.contains { $0.builder != nil }
+		let isSendable = isBuiltInSendableFunction(declaration, in: world)
 		for calledArgument in initializer.arguments where !filledLabels.contains(calledArgument.label) {
 			guard let dependency = instantiable.dependencies.first(where: { $0.property.label == calledArgument.innerLabel }) else { continue }
 			if call.passesUpBuilder(receivedAs: dependency.property), world.rootLevelNames.passedUpBuilderName(of: dependency.property) != nil {
@@ -352,12 +362,11 @@ extension NodeRecords {
 			} else if dependency.source == .received(onlyIfAvailable: true), !receivesBoundAgain.contains(where: { $0.property == dependency.property }) {
 				// A receive only if available reads what the callers hand the variant, which records refuse where they do not
 				// hand it the declaration of its label.
-				_ = try passedOnlyIfAvailable(dependency, by: declaration, variant: variant, takesMockRootsOverride: !passesBuilder, in: world)
+				_ = try passedOnlyIfAvailable(dependency, by: declaration, variant: variant, takesMockRootsOverride: !passesBuilder, isBuiltInSendableFunction: isSendable, in: world)
 			}
 		}
 		// An `Instantiator` or an `ErasedInstantiator` declares the builder function it holds, as does a call that binds a
 		// builder again; any other constant call is made where it is bound.
-		let isSendable = isBuiltInSendableFunction(declaration, in: world)
 		let hasFunction = isSpelledInPlace || isSendable || world.kind(of: declaration) == .instantiator || world.kind(of: declaration) == .erasedInstantiator || !receivesBoundAgain.isEmpty
 		// A call spelled in place is written in the body that builds it, whose function captures that body's configuration:
 		// it reads its member of it as a call with no function does, and is handed nothing.

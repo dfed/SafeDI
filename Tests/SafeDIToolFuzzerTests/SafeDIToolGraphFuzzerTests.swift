@@ -3428,13 +3428,10 @@ struct SafeDIToolGraphFuzzerTests {
 		// name every place with a finding: all three, or, for the value bound after its place, the last parent's, whose
 		// fill the call does not build. With the capture walk not walking the places a fill stands for, seeds 384 and 1880
 		// differ; with a closer's depth read from the path of the place the fill was built for, seeds 319 and 756 do; with
-		// the places a fill stands for not judged, the build of seeds 772 and 835 that shares fills is accepted. Seeds 772
-		// and 835’s node records differ from the tree’s only in text, which the test does not judge.
+		// the places a fill stands for not judged, the build of seeds 772 and 835 that shares fills is accepted.
 		let fixture = GraphFuzzerGenerator.fixture(forSeed: seed, features: [.generateDependencyTree])
 		#expect(GraphFuzzerFeature.seamDrawFeatures(of: fixture).contains(feature))
-		let runs = try await NodeRecordsChecks.$rootsNotComparedWithTree.withValue(["S772_", "S835_"]) {
-			try await GraphFuzzerOracle.toolRuns(of: fixture, renamings: [])
-		}
+		let runs = try await GraphFuzzerOracle.toolRuns(of: fixture, renamings: [])
 		guard case let .rejected(diagnostics) = runs.firstOutcome else {
 			Issue.record("Seed \(seed)’s build that shares fills is not rejected")
 			return
@@ -7684,7 +7681,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// one compile and one link.
 	static let smokeSeeds: [UInt64] = [4, 5, 12, 18, 25, 30, 40, 53, 59, 62, 70, 86, 94, 97, 98, 99, 133, 161, 212, 267, 304, 327, 378, 466, 520, 582, 691, 705, 731, 930, 2_186, 2_314, 2_420, 2_449, 2_611, 3_360, 4_002, 4_224, 4_516, 5_889, 6_388]
 
-	static let smokeAndKnownIssueFixtureHash: UInt64 = 0x259E032824727EDF
+	static let smokeAndKnownIssueFixtureHash: UInt64 = 0x6DC0209D4756580D
 
 	/// The remedies the remedy oracle applies in the smoke batch's rejected graphs. `SafeDIToolGraphFuzzerRemedyTests`
 	/// holds a representative of every kind.
@@ -7694,7 +7691,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// them; `corpusPartitionHash` pins the whole corpus's. The partition draws nothing from the seed, so changing it
 	/// changes neither the graphs nor the pins on them: these pins make a change to the partition deliberate. They
 	/// move with the generator and, this one, with the smoke and known-issue seeds too, as the fixture hashes do.
-	static let smokeAndKnownIssuePartitionHash: UInt64 = 0xC194300E297378E1
+	static let smokeAndKnownIssuePartitionHash: UInt64 = 0xDDC1888CC19C4CAF
 
 	/// The corpus, seeds `0..<corpusSeedCount`, which ci.yml fuzzes on every pull request and push to main and
 	/// `SAFEDI_GRAPH_FUZZER_ITERATIONS=corpus` selects. `knownIssues` lists every one that fails.
@@ -7768,8 +7765,8 @@ struct SafeDIToolGraphFuzzerTests {
 		.builderReceivedInsideItsTreeBesideBuilderLeftNil: 40,
 		.buildersReceivingEachOther: 246,
 		.sendableBuildersReceivingEachOther: 80,
-		.receivedLoopMemberWithCycleParameters: 17,
-		.sendableReceivedLoopMemberWithCycleParameters: 8,
+		.receivedLoopMemberWithCycleParameters: 19,
+		.sendableReceivedLoopMemberWithCycleParameters: 9,
 		.sameLabelWithDifferentTypes: 1_405,
 		.labelSpelledAsGeneratedName: 699,
 		.dependencyMockCannotBuild: 1_579,
@@ -7946,10 +7943,10 @@ struct SafeDIToolGraphFuzzerTests {
 
 	/// What the base corpus's value oracle compares and skips over the whole corpus (`GraphFuzzerValueOracleCounts`).
 	static let corpusValueOracleCounts = GraphFuzzerValueOracleCounts(
-		rootPairCount: 6_440,
-		rootPairsSum: GraphFuzzerSeedSetSum(value: 0xF378837E4C3B76C7),
-		mirroredPairCount: 7_022,
-		mirroredPairsSum: GraphFuzzerSeedSetSum(value: 0xE348653AE59EF661),
+		rootPairCount: 6_441,
+		rootPairsSum: GraphFuzzerSeedSetSum(value: 0xA1002BC9DE105045),
+		mirroredPairCount: 7_025,
+		mirroredPairsSum: GraphFuzzerSeedSetSum(value: 0xB28CB7EE1F9F1FF9),
 		skipCounts: [
 			.requiredParameter: 1_666,
 			.twoFormsOfOneLabel: 360,
@@ -7962,27 +7959,27 @@ struct SafeDIToolGraphFuzzerTests {
 			.rootTreeLabelDeclaredAtTwoDepthsAboveReceiver: 285,
 			.promotedDependencyReceivedByTwoOrMoreTypes: 565,
 			.onlyIfAvailableAliasOfPromotedDependency: 122,
-			.requiredAliasOfPromotedDependency: 401,
+			.requiredAliasOfPromotedDependency: 402,
 			.promotedWrapperReceivedInAnotherForm: 66,
 			.instanceOfPromotedWrapperPassedToMockedType: 4,
 			.onlyIfAvailableReceiveInMockedTypesTreeLeftUnbuilt: 923,
 		],
-		drawnMocksMatchingOnlyAfterNormalizationCount: 952,
+		drawnMocksMatchingOnlyAfterNormalizationCount: 953,
 		drawnMocksMatchingOnlyAfterMergingHomesCount: 4,
 		mirroredPairsTakingSamplesCount: 972,
-		forwardedPropertiesSampleCount: 2_817,
-		overridePairCount: 9_134,
-		overridePairsSum: GraphFuzzerSeedSetSum(value: 0x405D630780723667),
+		forwardedPropertiesSampleCount: 2_818,
+		overridePairCount: 9_135,
+		overridePairsSum: GraphFuzzerSeedSetSum(value: 0x42D3CDE295E43F91),
 		overrideFieldKindCounts: [
 			.builder: 5_728,
-			.configuration: 3_406,
+			.configuration: 3_407,
 		],
 		// Not pinned yet: the corpus run that first judges the every-depth override oracle writes these seven.
-		everyDepthOverridePairCount: 7_836,
-		everyDepthOverridePairsSum: GraphFuzzerSeedSetSum(value: 0x42F7CEFC908C3BDC),
-		everyDepthOverrideFieldCount: 28_064,
+		everyDepthOverridePairCount: 7_837,
+		everyDepthOverridePairsSum: GraphFuzzerSeedSetSum(value: 0x5C9C576AD378CF5F),
+		everyDepthOverrideFieldCount: 28_067,
 		everyDepthOverrideNestedFieldCount: 9_174,
-		everyDepthOverrideInstantiatedFieldCount: 13_421,
+		everyDepthOverrideInstantiatedFieldCount: 13_424,
 		everyDepthOverrideEveryLapFieldCount: 5_987,
 		everyDepthOverrideLeafPairCount: 4_398,
 		pinnedPlacePairCount: 105,
@@ -10317,11 +10314,13 @@ struct SafeDIToolGraphFuzzerTests {
 	/// The base corpus's seeds whose laid-out mocks show `cycleEdgeChosenByNameReason`, observed in the long run with every
 	/// mock root laid out. Most are listed under another shape too, which the run without layout shows alone. 525, 869, 2616,
 	/// 2667, 2727, 3040, 3247 and 4699 follow the name in the last release too: 2.4.5's mocks change under the same renamings,
-	/// and the values both namings build equal 2.4.5's (lead, 2026-12-02). The change that stops choosing a cycle edge by
-	/// name deletes this list.
+	/// and the values both namings build equal 2.4.5's (lead, 2026-12-02). 107, 121, 1533, 2394, 2564, 2974 and 4549 follow
+	/// the name in the last two releases too: the released 2.4.5 and 2.4.6 tools change these graphs' mocks under the same
+	/// renamings, byte for byte alike, gaining and losing the same override fields (lead, 2026-12-04). The change that stops
+	/// choosing a cycle edge by name deletes this list.
 	static let cycleEdgeChosenByNameSeeds: [UInt64] = [
-		24, 168, 204, 525, 869, 1_677, 1_970, 2_518, 2_553, 2_616, 2_667, 2_669, 2_727, 3_040, 3_049, 3_247, 3_577,
-		3_579, 3_894, 4_206, 4_428, 4_640, 4_699, 4_781, 4_786, 4_795,
+		24, 107, 121, 168, 204, 525, 869, 993, 1_533, 1_677, 1_970, 2_394, 2_518, 2_553, 2_564, 2_616, 2_667, 2_669, 2_727,
+		2_974, 3_040, 3_049, 3_247, 3_577, 3_579, 3_805, 3_894, 4_206, 4_428, 4_549, 4_640, 4_699, 4_781, 4_786, 4_795,
 	]
 
 	/// Why a laid-out mock's configuration file changes under a renaming beyond its fields, in the seeds listed by seed

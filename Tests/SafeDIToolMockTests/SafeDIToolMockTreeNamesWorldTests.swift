@@ -139,7 +139,7 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 			    @Instantiated(onlyIfAvailable: true) let radio: Radio?
 			}
 			""",
-		])
+		], buildingTree: true)
 		#expect(report.refusal == nil)
 		#expect(report.differences == [])
 		#expect(report.worldValue(of: "uncoveredDependencies") == "engine: Engine instantiates Engine hidden: false sendable: true creatingTypes: [Car]")
@@ -433,9 +433,10 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func treeNames_equalTreesFindings_whenPublicMockThatIsNotGeneratedBuildsAPlace() async throws {
+	mutating func treeNames_leavesPublicMockThatIsNotGeneratedUnbuilt_whenItBuildsAPlace() async throws {
 		// `Service`'s `public` tier cannot take `token: Token`, so the mock is not generated, and its `Widget`, which no
-		// declaration fulfills, is a place of its own tree, which the world names as a site.
+		// declaration fulfills, is a place of its own tree, which the world names as a site and its facts shape a builder for:
+		// the root is left unbuilt, and its world reports the finding, so no tree's names are compared.
 		let reports = try await observingReports { filesToDelete in
 			do {
 				_ = try await executeSafeDIToolTest(swiftFileContent: [
@@ -465,12 +466,11 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 					"public struct Widget {}",
 				], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 				Issue.record("The public mock of `Service` was generated")
-			} catch {}
+			} catch {
+				#expect("\(error)".contains("cannot take `token: Token`, which the initializer of `Left` receives"), "\(error)")
+			}
 		}
-		let report = try #require(reports.first { $0.root == "Service" })
-		#expect(reports.count { $0.root == "Service" } == 1)
-		#expect(report.refusal == nil)
-		#expect(report.differences == [])
+		#expect(!reports.contains { $0.root == "Service" })
 	}
 
 	@Test(.mocksByTheWalk)
@@ -1562,9 +1562,17 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 	/// facts in a later step (P3 of hole-site modeling), so a public mock with a hole compares its names alone until then.
 	private static let fieldsTheBuildersDecide: Set<String> = ["mockBuilders", "publicMockGuardTypeName", "publicMockParameters"]
 
-	private mutating func report(of root: String, in fixture: [String]) async throws -> MockTreeNamesReport {
+	/// With `buildingTree`, the root is lowered from its tree, which is then compared with its world, where node records
+	/// would leave it unbuilt.
+	private mutating func report(of root: String, in fixture: [String], buildingTree: Bool = false) async throws -> MockTreeNamesReport {
 		let reports = try await observingReports { filesToDelete in
-			_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			if buildingTree {
+				try await NodeRecordsObservation.$laysOutMockRoots.withValue(false) {
+					_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+				}
+			} else {
+				_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			}
 		}
 		let reportsOfRoot = reports.filter { $0.root == root }
 		#expect(reportsOfRoot.count == 1)

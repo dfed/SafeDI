@@ -279,8 +279,9 @@ struct AliasPlaceRecord: Sendable {
 	/// The labels the text binds besides `property`, which code after it may read.
 	var otherBindings = [Property]()
 	/// Whether the text binds payloads of a seam's loop of builders before the loop's first member, or the box that holds
-	/// them (`ScopeGenerator`'s `valuesBindingPlacesByLoop`, `SeamLoopPayloads`), which the type key lays out only where
-	/// the path key writes the loop once (`TypeKeyLayout.holdsLoopPayloadBindings`).
+	/// them (`ScopeGenerator`'s `valuesBindingPlacesByLoop`, `SeamLoopPayloads`): a statement of the root's body that holds
+	/// one is kept as the path key's code by a layout that does not lay out every loop
+	/// (`TypeKeyLayout.rootStatementsBindingLoopPayloads`).
 	var bindsLoopPayloads = false
 	/// Whether the rename reads `fulfillingProperty` only if available where the path key binds it optionally, so the
 	/// text takes `nil` and requires nothing of the function it is in: the path key takes that cycle parameter
@@ -325,6 +326,10 @@ final class CallingFunction: Sendable {
 	let parameters: [Property]
 	let typesDeclaredEscaping: Set<TypeDescription>
 	let returnType: TypeDescription
+	/// The statements before the call: each a member of the function's loop of builders made again, a call of that
+	/// member's own `_received` function, which the call's cycle arguments read in place of the declarations around the
+	/// function.
+	let rebindings: [ClosingPlaceRecord]
 	/// The call the body returns: a closing place on the function it calls, whose cycle arguments read the declarations
 	/// around the function.
 	let returnedCall: ClosingPlaceRecord
@@ -332,12 +337,13 @@ final class CallingFunction: Sendable {
 	/// the function (`TypeKeyBody.spelledBinding(ofFunctionOf:)`): the place's text is empty.
 	let bindingIsErased: Bool
 
-	init(name: String, isSendable: Bool, parameters: [Property], typesDeclaredEscaping: Set<TypeDescription>, returnType: TypeDescription, returnedCall: ClosingPlaceRecord, bindingIsErased: Bool) {
+	init(name: String, isSendable: Bool, parameters: [Property], typesDeclaredEscaping: Set<TypeDescription>, returnType: TypeDescription, rebindings: [ClosingPlaceRecord], returnedCall: ClosingPlaceRecord, bindingIsErased: Bool) {
 		self.name = name
 		self.isSendable = isSendable
 		self.parameters = parameters
 		self.typesDeclaredEscaping = typesDeclaredEscaping
 		self.returnType = returnType
+		self.rebindings = rebindings
 		self.returnedCall = returnedCall
 		self.bindingIsErased = bindingIsErased
 	}
