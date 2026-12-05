@@ -108,7 +108,7 @@ extension DependencyTreeGenerator {
 		// deleted.
 		var factsContentsBySitePath = [[Property]: SeamSiteWalk.HoleContents]()
 		let factsSites = if let assembledPlaces, let factsView {
-			SeamSiteWalk.ownSites(of: assembledPlaces, view: factsView, seamType: seam.concreteInstantiable, seamModule: seamModule)
+			SeamSiteWalk.ownSites(of: assembledPlaces, view: factsView, walk: SeamSiteWalk(view: factsView, foldedBuildsInLine: assembledPlaces.drafts.buildsInLine), seamType: seam.concreteInstantiable, seamModule: seamModule)
 		} else {
 			[SeamSiteWalk.PlacedSite]()
 		}
@@ -738,6 +738,8 @@ extension DependencyTreeGenerator {
 	/// - Parameters:
 	///   - builderFunctionNames: The builder functions the seam's tree declares, a hole site's included, read from its facts
 	///     (`SeamTreeReads.builderFunctionNames(includingHoleSites:)`), which a builder's internal name is named apart from.
+	///   - siteWalk: The seam's walk, not yet stepped (`SeamSiteWalk(view:foldedBuildsInLine:)`), which the caller shapes the
+	///     seam's builders from too (`SeamFactsNode.root(of:walk:)`), so that the seam makes its tables once.
 	///   - callsSeam: Whether the seam's tree calls a seam, whose calls the facts walk for the places they pass up.
 	///   - presentsPlaces: Whether the holes come with the place graph the facts assemble and each site's case in it, as the
 	///     tree's walk gives them where a test observes the place graph (`SeamPlaceLevels.observer`): a public mock's plan,
@@ -749,6 +751,7 @@ extension DependencyTreeGenerator {
 		of seam: Instantiable,
 		assembledPlaces: SeamAssembledPlaces,
 		factsView: SeamFactsView,
+		siteWalk: SeamSiteWalk,
 		parameters: [SeamSignature.Parameter],
 		builderFunctionNames: Set<String>,
 		callsSeam: Bool,
@@ -757,7 +760,7 @@ extension DependencyTreeGenerator {
 		presentsPlaces: Bool = false,
 	) throws(PlacesNotReadFromFacts) -> HolesAndPlaces {
 		let seamModule = ModuleIdentity(moduleName: seam.moduleName, packageName: seam.packageName)
-		let placedSites = SeamSiteWalk.ownSites(of: assembledPlaces, view: factsView, seamType: seam.concreteInstantiable, seamModule: seamModule)
+		let placedSites = SeamSiteWalk.ownSites(of: assembledPlaces, view: factsView, walk: siteWalk, seamType: seam.concreteInstantiable, seamModule: seamModule)
 		var ownSites = [OwnSite]()
 		var siteContents = [SeamSiteWalk.HoleContents]()
 		var sitesInsideFills = [(reenteringCallDeclarations: [SeamSignature.Hole.ReenteringCallDeclaration], reenteringPlaceFields: [SeamSignature.Hole.ReenteringPlaceField], calledCopyDeclarations: [SeamSignature.Hole.UncarriedDeclaration])]()
