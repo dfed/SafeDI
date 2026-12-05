@@ -65,8 +65,6 @@ extension MockLowering {
 		let receiverBindingLines: [String]
 		/// The properties `receiverBindingLines` bind.
 		let receivesBoundAgain: [Property]
-		/// Whether each name in `renames` is one a node, an alias, a parameter, an override or a wrapper binds.
-		let namesAreBindings: Bool
 	}
 
 	/// The name each node of one level, `nodes` in generation order, is bound under, `nil` for a node that is no property
@@ -252,18 +250,7 @@ extension MockLowering {
 		for (label, names) in rootOptionalFormRenames(of: rootOptionalForms, renames: rootRenames) {
 			rootRenames[label, default: [:]].merge(names) { renamed, _ in renamed }
 		}
-		// A node or an alias the root's level names apart is bound under that name by its record, and a parameter or override
-		// under the name `mock()` gives it, an uncovered dependency's included; any other name is neither's.
-		let namesAreBindings = rootRenames.allSatisfy { label, names in
-			names.allSatisfy { type, name in
-				levelNames.propertyNodeBindingNames.contains(name)
-					|| levelNames.aliasBindingNamesApart.contains(name)
-					|| signature.renamesByLabelAndType[label]?[type] == name
-					|| signature.uncoveredParameterNamesByLabelAndType[label]?[type] == name
-					|| signature.lazilyInstantiatedBindingNamesByLabelAndType[label]?[type] == name
-			}
-		}
-		return RootBindings(renames: rootRenames, receiverBindingLines: rootReceiverBindingLines, receivesBoundAgain: rootReceivesBoundAgain, namesAreBindings: namesAreBindings)
+		return RootBindings(renames: rootRenames, receiverBindingLines: rootReceiverBindingLines, receivesBoundAgain: rootReceivesBoundAgain)
 	}
 
 	/// Whether the mock root of `instantiable`, whose `mock()` takes `signature`, binds nothing before its nodes but what node
@@ -351,13 +338,6 @@ extension MockLowering {
 			callsBindNothing: callsBindNothing,
 			bindsAdapters: !signature.passedUpBuilders.allSatisfy(\.adapters.isEmpty),
 		)
-	}
-
-	/// Whether `mock()` binds nothing but its nodes, so that its nodes can be laid out from the node records of its world:
-	/// it binds nothing else before them (`bindsOnlyNodesBesideNames`), and every name the mocked type is passed apart from
-	/// its label is one the records bind too (`bindings`, `RootBindings.namesAreBindings`).
-	static func bindsOnlyNodes(besideNames bindsOnlyNodesBesideNames: Bool, bindings: RootBindings) -> Bool {
-		bindsOnlyNodesBesideNames && bindings.namesAreBindings
 	}
 }
 

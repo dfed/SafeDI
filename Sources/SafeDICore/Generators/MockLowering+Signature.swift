@@ -807,6 +807,7 @@ struct MockRootParameterInputs {
 	let passedByPublicMockCalls: Set<Property>
 	/// The labels of `passedByPublicMockCalls` a receiver reads inside a `@Sendable` function, for an internal mock.
 	let passedByPublicMockCallLabelsReadInsideSendableFunctions: Set<String>
-	/// The builders a public mock's tree takes, or `nil`.
-	let mockBuilders: DependencyTreeGenerator.ShapedBuilders?
+	/// The builders a public mock's tree takes, or `nil`: a world's inputs hold none, which a public mock's plan read from its
+	/// world sets to the builders its facts shape (`DependencyTreeGenerator.publicMockOfWorld`).
+	var mockBuilders: DependencyTreeGenerator.ShapedBuilders?
 }
