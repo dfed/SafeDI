@@ -2345,9 +2345,9 @@ struct NodeRecords: Sendable {
 			// A row holds no call of another module's public mock (`MockWorldsTable`), so only a whole world's claims one.
 			return world.wholeWorld.flatMap { publicMockCallClaim(of: declaration, in: $0, filledCalls: &filledCalls) }.map { joiningProductionMarks([.erased], to: $0, of: declaration, in: world) }
 				?? testClaim(of: declaration, in: world)
-				// A public mock's place is its builder's site, as a seam's is (`seamHoleClaim(of:in:)`); an internal mock's
+				// A public mock's place is its builder's site, as a seam's is (`seamHoleClaim(of:in:isOnCycleEnteredAtSeveralDeclarations:)`); an internal mock's
 				// world holds no place, only values `mock()` takes that its tree cannot build.
-				?? (world.mockRootNames.publicMock != nil ? seamHoleClaim(of: declaration, in: world) : nil)
+				?? (world.mockRootNames.publicMock != nil ? seamHoleClaim(of: declaration, in: world, isOnCycleEnteredAtSeveralDeclarations: { parent in world.wholeWorld.map { filledCalls.isOnCycleEnteredAtSeveralDeclarations(parent, in: $0) } ?? true }) : nil)
 				?? renameClaim(of: declaration, in: world)
 				// A fill of a call is built as its type's initializer builds it, reading no override (`fillClaim(of:in:)`).
 				?? fillClaim(of: declaration, in: world)
@@ -2357,7 +2357,7 @@ struct NodeRecords: Sendable {
 				?? mockConstructionClaim(of: declaration, in: world, filledCalls: &filledCalls)
 		}
 		// A hole is claimed apart from the chains below, which the compiler cannot type-check as one.
-		guard let claim = testClaim(of: declaration, in: world) ?? seamHoleClaim(of: declaration, in: world) else {
+		guard let claim = testClaim(of: declaration, in: world) ?? seamHoleClaim(of: declaration, in: world, isOnCycleEnteredAtSeveralDeclarations: { filledCalls.isOnCycleEnteredAtSeveralDeclarations($0, in: world) }) else {
 			let seamClaim = inlineSeamClaim(of: declaration, in: world)
 				?? filledSeamCallClaim(of: declaration, in: world, filledCalls: &filledCalls)
 				?? seamCallClaim(of: declaration, in: world)

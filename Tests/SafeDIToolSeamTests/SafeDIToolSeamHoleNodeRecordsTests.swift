@@ -238,6 +238,25 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesHolesPlace_whenAHoleIsDeclaredBesideACallOnACycleTheWorldEntersAtOneMember() async throws {
+		// `RingChild` declares `api` beside `grandBuilder`, a call on the cycle through `RingGrand`, which the seam enters
+		// at `RingChild` alone: the tree writes the cycle's function once, as the records do.
+		let (reports, _) = try await reportsOfOffice(officeDeclarations: ["@Instantiated let ring: RingChild"])
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.differences) == [[]])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_refusesSeamsWorld_whenAHoleIsDeclaredBesideACallOnACycleTheWorldEntersAtTwoMembers() async throws {
+		// The seam enters the cycle through `RingGrand` too: the tree writes the cycle's function for each member it is
+		// entered at, each binding the builders of its own opening, where the records write it once.
+		let (reports, _) = try await reportsOfOffice(officeDeclarations: ["@Instantiated let childBuilder: Instantiator<RingChild>", "@Instantiated let grandBuilder: Instantiator<RingGrand>"])
+		#expect(reports.map(\.refusal) == ["cycle"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_makesHolesPlacesAsTheSeamsTreeWritesThem_whenAHoleIsReachedThroughALazyWrapper() async throws {
 		// `panel`'s builder function binds what its hole's site reads, the places of the route's nodes.
 		let (_, generatedFiles) = try await reportsOfOffice(officeDeclarations: ["@Instantiated let panel: LazilyInstantiated<Panel>"])
@@ -647,6 +666,8 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 				seamFixtureType(named: "LoopBack", declarations: ["@Instantiated let stepBuilder: Instantiator<LoopStep>"]),
 				seamFixtureType(named: "PanelTail", declarations: ["@Instantiated let panel: Panel", "@Instantiated let headBuilder: Instantiator<TailHead>"]),
 				seamFixtureType(named: "Grand", declarations: ["@Instantiated let childBuilder: Instantiator<Child>"]),
+				seamFixtureType(named: "RingChild", declarations: ["@Instantiated let api: any Api", "@Instantiated let grandBuilder: Instantiator<RingGrand>"]),
+				seamFixtureType(named: "RingGrand", declarations: ["@Instantiated let childBuilder: Instantiator<RingChild>"]),
 				seamFixtureType(named: "SendableHolder", declarations: ["@Instantiated let panelBuilder: SendableInstantiator<Panel>"], conformances: ", Sendable"),
 				seamFixtureType(named: "LazyPanel", declarations: ["@Instantiated let api: LazilyInstantiated<any Api>"]),
 				seamFixtureType(named: "Watcher", declarations: ["@Received(onlyIfAvailable: true) let panel: Panel?", "@Instantiated let api: any Api"]),
