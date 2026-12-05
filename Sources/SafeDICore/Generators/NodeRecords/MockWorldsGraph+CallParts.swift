@@ -113,11 +113,10 @@ extension MockWorldsGraph {
 					if let findsNothing = whole.world.filledCallFindsNothing(call, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks) {
 						filledCallsFindingNothing[key] = findsNothing
 					}
-					var isVisitedInFill = [Bool](repeating: false, count: whole.world.declarationCount)
-					var labels = Set<String>()
+					var fillTreeVisits = MockTreeNamesFromWorld.FillTreeVisits(declarationCount: whole.world.declarationCount)
 					var visits = 0
-					if MockTreeNamesFromWorld.readsLabelsDeclaredInFills(of: call, in: whole.world, isVisitedInFill: &isVisitedInFill, namesDeclaredInFills: &labels, declarationVisits: &visits) {
-						labelsDeclaredInFillsByCall[key] = labels
+					if let names = MockTreeNamesFromWorld.fillTreeNames(of: call, in: whole.world, visits: &fillTreeVisits, declarationVisits: &visits) {
+						fillTreeNamesByCall[key] = names
 					}
 					GenerationWork.record(visits, by: .answeringFilledCalls)
 				}
