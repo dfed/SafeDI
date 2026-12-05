@@ -385,6 +385,16 @@ extension NodeRecords {
 		// in a world with no cycle: beside the cycle's places, the mock written from records is not yet made as short as
 		// the walk's.
 		guard !(1..<Int32(world.declarationCount)).contains(where: { isSharedChildOfSendableFunction($0, in: world) }) else { throw .sendable }
+		// A public mock's node built in a `@Sendable` function with no configuration, whose child's function a body with a
+		// configuration also calls: `mockPlace(_:record:of:builtBy:in:slots:bindsEnteredConfigurationAhead:differsFromFirstParentsPlace:)`
+		// hands that function `nil` in place of the configuration it takes, which does not compile, so such a world keeps the walk.
+		if world.mockRootNames.publicMock != nil {
+			for parent in 1..<Int32(world.declarationCount) where isBuiltInSendableFunction(parent, in: world) && !slots.hasConfigurationByDeclaration[Int(parent)] {
+				for child in world.edges(from: parent) where world.parents(of: child).contains(where: { $0.parent == world.rootDeclaration || slots.hasConfigurationByDeclaration[Int($0.parent)] }) {
+					throw .publicMockForm
+				}
+			}
+		}
 		guard slots.handsPlacesToSendableFunction else { return }
 		var isBuiltInsideSendableFunction = [Bool](repeating: false, count: world.declarationCount)
 		var pendingInside = (1..<Int32(world.declarationCount)).filter { isBuiltInSendableFunction($0, in: world) }

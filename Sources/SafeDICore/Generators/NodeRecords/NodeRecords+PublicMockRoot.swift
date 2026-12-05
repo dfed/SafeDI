@@ -47,6 +47,32 @@ struct PublicMockRootNames: Sendable {
 }
 
 extension NodeRecords {
+	/// Why the records of `world`, a public mock root's, leave its body to the walk, or `nil` where they lay it out: a place
+	/// a fill of a call builds, or builds beneath a node it builds, keeps the walk (`isBuiltBeneathFill(_:in:)`).
+	static func publicMockRootRefusal(in world: some NodeRecordSources) -> NodeRecordRefusal? {
+		guard world.mockRootNames.publicMock != nil else { return nil }
+		for declaration in 0..<DeclarationID(world.declarationCount) where declaration != world.rootDeclaration && world.kind(of: declaration) == .hole && isBuiltBeneathFill(declaration, in: world) {
+			return .publicMockForm
+		}
+		return nil
+	}
+
+	/// Whether a fill of a call builds `declaration`, a place, or a node above it: the walk hands that fill the struct of
+	/// the place's level as a parameter, which the fill's shared body the records write does not take yet.
+	private static func isBuiltBeneathFill(_ declaration: DeclarationID, in world: some NodeRecordSources) -> Bool {
+		var visited: Set<DeclarationID> = [declaration]
+		var pending = [declaration]
+		while let current = pending.popLast() {
+			for parent in world.parents(of: current) where parent.parent != world.rootDeclaration && visited.insert(parent.parent).inserted {
+				guard case .fill = world.construction(of: parent.parent) else {
+					pending.append(parent.parent)
+					continue
+				}
+				return true
+			}
+		}
+		return false
+	}
 	/// `record`, the record of a configured node of a public mock's world, built by its type's construction function
 	/// (`MockLowering.PublicConstructionRecord`), `__safeDI_mock` where `usesMockInitializer` says the node is built with
 	/// its hand-written mock, else `__safeDI_init`: the function takes the construction's arguments by their inner labels,
