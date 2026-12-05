@@ -48,7 +48,7 @@ name: Verify
 # 43766692766), with every compile check compiling. With `pins`,
 # graph-fuzzer.yml's `coverage` jobs fuzz every corpus from the same bundle
 # and check the pins (job "Fuzz", below), and the test jobs can start later
-# than a plain run's. A run with a filter tests in the job that builds, since
+# than a plain run's; a newer such run on the same branch cancels it. A run with a filter tests in the job that builds, since
 # handing the bundle to another job costs about two minutes.
 #
 # A dispatched run checks out and caches under the ref it is dispatched on, so
@@ -105,6 +105,16 @@ on:
       - '**.md'
 
 permissions: {}
+
+# A run with `pins` asks for about forty jobs, and a branch that moved has no
+# use for the result of its older commit: a newer `pins` run on a branch (with
+# the same switches) cancels the older one still in flight, so its jobs give
+# their runners back. A run without `pins`, eleven jobs, is in a group of its
+# own and is never cancelled by another: a cut's unit tests end whatever is
+# started after them. A cancelled run is neither a pass nor a failure.
+concurrency:
+  group: ${{ inputs.pins && format('verify-pins-{0}-{1}', github.ref, inputs.switches) || format('verify-{0}', github.run_id) }}
+  cancel-in-progress: true
 
 env:
   # The same arguments as "Build and Test on Linux", so main's caches apply.
