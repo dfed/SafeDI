@@ -64,6 +64,8 @@ extension TypeFactsGraph {
 			childNearestDeclarations: NearestDeclarations(),
 			fillLabelsReadOnlyAsPlaceField: [:],
 			fillSendableWrapperReads: [:],
+			// Made once for the call's record (`callDispatchers(ofCall:)`).
+			madeDispatchers: callDispatchers(ofCall: call),
 			log: &log,
 		)
 		var declarationsByKey = [String: [SeamSignature.Hole.UncarriedDeclaration]]()

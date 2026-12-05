@@ -233,7 +233,6 @@ extension TypeKeyLayout {
 				// no read tells apart. The labels it binds besides its own are declarations of its position, as its own is
 				// (`declareChildren`).
 				guard alias.listsItsReads, alias.calledFunctionNames.isEmpty else { return false }
-				holdsLoopPayloadBindings = holdsLoopPayloadBindings || alias.bindsLoopPayloads
 				if alias.bindsLoopPayloads {
 					// The statement of the root's body the walk is beneath, which the root's frame has moved past.
 					rootStatementsBindingLoopPayloads.insert(frames[0].next - 1)
@@ -749,6 +748,9 @@ extension TypeKeyLayout {
 			// as the tree does (`bodyAnswers`): the declaration is not built yet, and hides every one above it, so the read
 			// finds none. Production keeps climbing (`hidesDeclarationsAboveLaterOnes`).
 			guard !hidesDeclarationsAboveLaterOnes || (bodies[body].positionsByLabel[label]?.last ?? index) <= index else { return .none }
+			// The statement of the parent that builds the body declares the label, and hides every declaration above it while
+			// it is being built: the walk passes `nil` to a read beneath it (`NearestDeclarations.build(_:)`).
+			guard !hidesDeclarationsAboveLaterOnes || !(bodies[bodies[body].parent].positionsByLabel[label]?.contains(bodies[body].position) ?? false) else { return .none }
 			// The body's view resolved its domain's labels outside it when the walk reached it.
 			if let resolved = bodies[body].outerView[label] {
 				return resolved
@@ -807,6 +809,10 @@ extension TypeKeyLayout {
 				pathValue(of: $0, inBody: edge.parent, before: edge.position)
 			} ?? .none
 		} else if escapingReads[body][label] == PathValue.none {
+			.none
+		} else if hidesDeclarationsAboveLaterOnes, bodies[edge.parent].positionsByLabel[label]?.contains(edge.position) ?? false {
+			// The statement at the edge declares the label it builds the place for, which hides every declaration above it while
+			// it is being built (`lookUp(_:inBody:before:)`).
 			.none
 		} else {
 			// The walk looked up each label the view reads outside it at each of its places (`outerDeclarationsByEdge`).

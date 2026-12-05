@@ -7894,9 +7894,8 @@ struct SafeDIToolLazilyInstantiatedTests: ~Copyable {
 		        }
 		        let analytics_Analytics = LazilyInstantiated<Analytics>(__safeDI_analytics_Analytics)
 		        func __safeDI_logger() -> Logger {
-		            let analytics: LazilyInstantiated<Analytics>? = analytics_Analytics
 		            let renamed: Analytics = analytics_Analytics.instance // Declared as Logger.renamed
-		            return if let safeDIBuilder = safeDIOverrides.logger { safeDIBuilder(analytics, renamed) } else { Logger(analytics: analytics, renamed: renamed) }
+		            return if let safeDIBuilder = safeDIOverrides.logger { safeDIBuilder(analytics_Analytics, renamed) } else { Logger(analytics: analytics_Analytics, renamed: renamed) }
 		        }
 		        let logger: Logger = __safeDI_logger()
 		        func __safeDI_tracker() -> Tracker {
@@ -8030,9 +8029,8 @@ struct SafeDIToolLazilyInstantiatedTests: ~Copyable {
 		        let tracker: Tracker = __safeDI_tracker()
 		        let analytics_Legacy = if let safeDIBuilder = safeDIOverrides.analytics_Legacy { safeDIBuilder() } else { Legacy() }
 		        func __safeDI_logger() -> Logger {
-		            let analytics: LazilyInstantiated<Analytics>? = analytics_Analytics
 		            let renamed: Analytics = analytics_Analytics.instance // Declared as Logger.renamed
-		            return if let safeDIBuilder = safeDIOverrides.logger { safeDIBuilder(renamed, analytics) } else { Logger(renamed: renamed, analytics: analytics) }
+		            return if let safeDIBuilder = safeDIOverrides.logger { safeDIBuilder(renamed, analytics_Analytics) } else { Logger(renamed: renamed, analytics: analytics_Analytics) }
 		        }
 		        let logger: Logger = __safeDI_logger()
 		        return Screen(tracker: tracker, analytics: analytics_Legacy, logger: logger)
@@ -8653,9 +8651,8 @@ struct SafeDIToolLazilyInstantiatedTests: ~Copyable {
 		        let session_lazilyInstantiated_SessionB = LazilyInstantiated<SessionB> { session_SessionB }
 		        let a = if let safeDIBuilder = safeDIOverrides.a { safeDIBuilder(session_lazilyInstantiated_SessionA) } else { A(session: session_lazilyInstantiated_SessionA) }
 		        func __safeDI_b() -> B {
-		            let session: SessionB = session_SessionB
 		            let other: LazilyInstantiated<SessionB> = session_lazilyInstantiated_SessionB // Declared as B.other
-		            return if let safeDIBuilder = safeDIOverrides.b { safeDIBuilder(session, other) } else { B(session: session, other: other) }
+		            return if let safeDIBuilder = safeDIOverrides.b { safeDIBuilder(session_SessionB, other) } else { B(session: session_SessionB, other: other) }
 		        }
 		        let b: B = __safeDI_b()
 		        return Root(a: a, b: b)

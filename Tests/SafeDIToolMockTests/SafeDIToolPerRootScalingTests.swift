@@ -87,7 +87,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"hashingWorldValues": 99, // world values hashed per world, until the content split; a public mock call’s fill bindings are looked up by property ID
 			"holdingEdgeColumns": 63, // edge rows given by mock rooted sites, whose worlds build off the module set
 			"holdingReadColumns": 135, // read columns each world owns, until mock roots' worlds are built on the module's set
-			"holdingWorldFacts": 738, // variants, outcomes and answers held per world, until they are made once per module
+			"holdingWorldFacts": 747, // variants, outcomes and answers held per world, until they are made once per module
 			"makingModulePropertyFacts": 18, // a mock world built off the module's set makes its properties' facts again, until mock worlds number on the module set
 			"sizingWorldFoldColumns": 45, // fold columns per mock world, until mock worlds number on the module set
 			"readingOverridesLocalParentChain": 18, // parent chains folded per mock world (its walk, the prelay's top graph), until the content split
@@ -138,7 +138,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"hashingWorldValues": 108, // world values hashed per world, until the content split; a public mock call’s fill bindings are looked up by property ID
 			"holdingEdgeColumns": 63, // edge rows given by mock rooted sites, whose worlds build off the module set
 			"holdingReadColumns": 135, // read columns each world owns, until mock roots' worlds are built on the module's set
-			"holdingWorldFacts": 747, // variants, outcomes and answers held per world, until they are made once per module
+			"holdingWorldFacts": 756, // variants, outcomes and answers held per world, until they are made once per module
 			"makingModulePropertyFacts": 18, // a mock world built off the module's set makes its properties' facts again, until mock worlds number on the module set
 			"sizingWorldFoldColumns": 45, // fold columns per mock world, until mock worlds number on the module set
 			"matchingMockWorldsRows": 9, // rows matched per world, until the content split
