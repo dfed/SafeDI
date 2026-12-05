@@ -5076,6 +5076,26 @@ struct SafeDIToolGraphFuzzerTests {
 		#expect(differences.filter { $0.fileName == fileName }.map(\.aspect) == [.mockCode])
 	}
 
+	/// Public mock corpus seed 190: `RingLink1`'s function is entered with the mock root's own `ringLink1` field, which both
+	/// namings keep, so its leaf child's override is read in both, and binding `ringCache` there with no override is the
+	/// file's code, the leaf twin of `differences_nameNeitherReason_whenALaidOutMockBuildsWithNoOverrideATypeAKeptConfigurationReaches`.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func differences_nameNeitherReason_whenALaidOutMockBindsWithNoOverrideALeafChildInAFunctionAKeptConfigurationReaches() async throws {
+		let fixture = GraphFuzzerGenerator.fixture(forSeed: 190, features: [.generateMockPublic])
+		let (toolRuns, _) = try await Self.toolRunsLayingOutMockRoots(of: fixture)
+		let fileName = "FuzzApp/S190_RingScreen+SafeDIMock.swift"
+		let construction = "S190_RingCache.__safeDI_mock(ringSession: ringSession)"
+		let override = "let ringCache = if let safeDIBuilder = __safeDI_entered.configuration.ringCache { safeDIBuilder(ringSession) } else { \(construction) }\n            let ringNext1Builder = "
+
+		let differences = try Self.differencesUnderMoveOfTypeNames(of: toolRuns, fixture: fixture, editingFileNamed: fileName) { code in
+			#expect(code.contains(override))
+			return code.replacingOccurrences(of: override, with: "let ringCache = \(construction)\n            let ringNext1Builder = ")
+		}
+
+		#expect(differences.filter { $0.fileName == fileName }.map(\.aspect) == [.mockCode])
+	}
+
 	/// The differences between the first outcome of `toolRuns`, its file named `fileName` edited by `editOutcome`, and its
 	/// outcome under the move of type names across wrapper names alone.
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
@@ -10069,25 +10089,7 @@ struct SafeDIToolGraphFuzzerTests {
 	]
 
 	/// `publicMockKnownIssuesBesideBuilderSurface` with each part of the builder surface added for its seeds.
-	static let publicMockKnownIssues = addingLaidOutMockShapes(
-		seeds: publicMockCycleEdgeChosenByNameSeeds,
-		to: GraphFuzzerKnownIssue.adding(
-			.renamedGraphDiffers(.mockCode),
-			reason: cycleEdgeChosenByNameReason,
-			seeds: publicMockCallPassingOnlyIfAvailableCycleEdgeChosenByNameSeeds,
-			to: addingBuilderSurfaceShapes(seeds: publicMockBuilderSurfaceSeeds, to: publicMockKnownIssuesBesideBuilderSurface),
-		),
-	)
-
-	/// The public mock corpus's seeds whose mocks show `cycleEdgeChosenByNameReason` in every run, laid out from node
-	/// records or not: a mock root whose call of another module's public mock passes a value received only if available
-	/// is laid out from its records, and its tree holds a lazy cycle whose edge the records choose by name. 946 is
-	/// `T7`, which calls `T1`'s mock beside the stale-value draw's loop around `T6`'s hole (`HoleHost` and `HoleLoop`); the
-	/// others are the pass-through ring's `RingScreen` (`drawPassThroughRingPublicMock`). Each is listed under
-	/// `lazyCycleConfigurationFieldReason` too. Kept for 2.5.0, which stops choosing a cycle edge by name (lead,
-	/// 2026-12-05), on the condition that in both namings each seed's mocks compile and build release 2.4.5's values in its
-	/// order, with its `mock()` signatures and override fields.
-	static let publicMockCallPassingOnlyIfAvailableCycleEdgeChosenByNameSeeds: [UInt64] = [4, 190, 206, 582, 939, 946]
+	static let publicMockKnownIssues = addingLaidOutMockShapes(seeds: publicMockCycleEdgeChosenByNameSeeds, to: addingBuilderSurfaceShapes(seeds: publicMockBuilderSurfaceSeeds, to: publicMockKnownIssuesBesideBuilderSurface))
 
 	/// The public mock corpus's graphs that fail each part of the builder surface today, observed from a run of the tool over
 	/// the corpus (`GraphFuzzerBuilderSurface`), each part's seeds apart: the base check (every graph with a hole the tool
