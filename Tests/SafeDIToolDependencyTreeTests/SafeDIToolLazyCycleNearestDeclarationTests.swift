@@ -1613,48 +1613,122 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 			seamFixtureType(named: "MarkReader", isFinalClass: true, declarations: ["@Received let mark: Mark"]),
 			seamFixtureType(named: "Mark", isFinalClass: true, declarations: []),
 		]
-		try await expectGeneratedTree(of: fixture, root: "Hub", equals: """
+		try await expectGeneratedTree(of: fixture, root: "Hub", equals: Self.hubBuildingTwoWaysTree, buildsTheSameValuesAs: Self.handBuiltHubBuildingTwoWays)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_passesNearestDeclaration_whenTypeBuiltTwoWaysIsBuiltAgainBeneathScopeDeclaringLabel() async throws {
+		// The shape of `generate_passesNearestDeclaration_whenTypeBuiltTwoWaysIsBuiltAgainBeneathScopeDeclaringLabel`, where
+		// `Hub` also generates a mock: every `T` the mock's `C` builds reads that `C`'s `mark`.
+		let fixture = [
+			seamFixtureType(named: "Hub", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let mark: LazilyInstantiated<Mark>", "@Instantiated let tBuilder: Instantiator<T>", "@Instantiated let cBuilder: Instantiator<C>", "@Instantiated let t: T"])
+				.replacingOccurrences(of: "@Instantiable(isRoot: true)", with: "@Instantiable(isRoot: true, generateMock: true)"),
+			seamFixtureType(named: "T", isFinalClass: true, declarations: ["@Instantiated let reader: MarkReader", "@Instantiated let cBuilder: Instantiator<C>"]),
+			seamFixtureType(named: "C", isFinalClass: true, declarations: ["@Instantiated let mark: Mark", "@Instantiated let tBuilder: Instantiator<T>"]),
+			seamFixtureType(named: "MarkReader", isFinalClass: true, declarations: ["@Received let mark: Mark"]),
+			seamFixtureType(named: "Mark", isFinalClass: true, declarations: []),
+		]
+		try await expectGeneratedTree(of: fixture, root: "Hub", equals: Self.hubBuildingTwoWaysTree, mock: """
+		#if DEBUG
 		extension Hub {
-		    public convenience init() {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            mark: (() -> Mark)? = nil,
+		            tBuilder: T.SafeDIMockConfiguration = .init(),
+		            cBuilder: C.SafeDIMockConfiguration = .init(),
+		            t: T.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                mark: mark,
+		                tBuilder: tBuilder,
+		                cBuilder: cBuilder,
+		                t: t
+		            )
+		        }
+
+		        var mark: (() -> Mark)? { __safeDI_storage.mark }
+		        var tBuilder: T.SafeDIMockConfiguration { __safeDI_storage.tBuilder }
+		        var cBuilder: C.SafeDIMockConfiguration { __safeDI_storage.cBuilder }
+		        var t: T.SafeDIMockConfiguration { __safeDI_storage.t }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                mark: (() -> Mark)?,
+		                tBuilder: T.SafeDIMockConfiguration,
+		                cBuilder: C.SafeDIMockConfiguration,
+		                t: T.SafeDIMockConfiguration
+		            ) {
+		                self.mark = mark
+		                self.tBuilder = tBuilder
+		                self.cBuilder = cBuilder
+		                self.t = t
+		            }
+
+		            let mark: (() -> Mark)?
+		            let tBuilder: T.SafeDIMockConfiguration
+		            let cBuilder: C.SafeDIMockConfiguration
+		            let t: T.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Hub {
 		        func __safeDI_mark() -> Mark {
-		            Mark()
+		            if let safeDIBuilder = safeDIOverrides.mark { safeDIBuilder() } else { Mark() }
 		        }
 		        let mark = LazilyInstantiated<Mark>(__safeDI_mark)
-		        func __safeDI_tBuilder(mark: LazilyInstantiated<Mark>) -> T {
-		            let reader = MarkReader(mark: mark.instance)
-		            let cBuilder = Instantiator<C>(__safeDI_cBuilder)
-		            return T(reader: reader, cBuilder: cBuilder)
-		        }
-		        func __safeDI_cBuilder() -> C {
-		            let mark = Mark()
-		            let tBuilder = Instantiator<T> {
-		                __safeDI_tBuilder(mark: LazilyInstantiated<Mark> { mark })
+		        func __safeDI_tBuilder(mark: Mark) -> T {
+		            let reader = if let safeDIBuilder = safeDIOverrides.tBuilder.reader { safeDIBuilder(mark) } else { MarkReader(mark: mark) }
+		            func __safeDI_cBuilder() -> C {
+		                let mark = Mark()
+		                let tBuilder = Instantiator<T> {
+		                    __safeDI_tBuilder(mark: mark)
+		                }
+		                return C(mark: mark, tBuilder: tBuilder)
 		            }
-		            return C(mark: mark, tBuilder: tBuilder)
+		            let cBuilder = Instantiator<C>(__safeDI_cBuilder)
+		            return if let safeDIBuilder = safeDIOverrides.tBuilder.safeDIBuilder { safeDIBuilder(reader, cBuilder) } else { T(reader: reader, cBuilder: cBuilder) }
 		        }
 		        let tBuilder = Instantiator<T> {
-		            __safeDI_tBuilder(mark: mark)
+		            __safeDI_tBuilder(mark: mark.instance)
+		        }
+		        func __safeDI_cBuilder() -> C {
+		            let mark = if let safeDIBuilder = safeDIOverrides.cBuilder.mark { safeDIBuilder() } else { Mark() }
+		            func __safeDI_tBuilder() -> T {
+		                let reader = if let safeDIBuilder = safeDIOverrides.cBuilder.tBuilder.reader { safeDIBuilder(mark) } else { MarkReader(mark: mark) }
+		                let cBuilder = Instantiator<C>(__safeDI_cBuilder)
+		                return if let safeDIBuilder = safeDIOverrides.cBuilder.tBuilder.safeDIBuilder { safeDIBuilder(reader, cBuilder) } else { T(reader: reader, cBuilder: cBuilder) }
+		            }
+		            let tBuilder = Instantiator<T>(__safeDI_tBuilder)
+		            return if let safeDIBuilder = safeDIOverrides.cBuilder.safeDIBuilder { safeDIBuilder(mark, tBuilder) } else { C(mark: mark, tBuilder: tBuilder) }
 		        }
 		        let cBuilder = Instantiator<C>(__safeDI_cBuilder)
-		        let t: T = __safeDI_tBuilder(mark: mark)
-		        self.init(mark: mark, tBuilder: tBuilder, cBuilder: cBuilder, t: t)
+		        func __safeDI_t() -> T {
+		            let reader = if let safeDIBuilder = safeDIOverrides.t.reader { safeDIBuilder(mark.instance) } else { MarkReader(mark: mark.instance) }
+		            func __safeDI_cBuilder() -> C {
+		                let mark = Mark()
+		                func __safeDI_tBuilder() -> T {
+		                    let reader = if let safeDIBuilder = safeDIOverrides.t.reader { safeDIBuilder(mark) } else { MarkReader(mark: mark) }
+		                    let cBuilder = Instantiator<C>(__safeDI_cBuilder)
+		                    return if let safeDIBuilder = safeDIOverrides.t.safeDIBuilder { safeDIBuilder(reader, cBuilder) } else { T(reader: reader, cBuilder: cBuilder) }
+		                }
+		                let tBuilder = Instantiator<T>(__safeDI_tBuilder)
+		                return C(mark: mark, tBuilder: tBuilder)
+		            }
+		            let cBuilder = Instantiator<C>(__safeDI_cBuilder)
+		            return if let safeDIBuilder = safeDIOverrides.t.safeDIBuilder { safeDIBuilder(reader, cBuilder) } else { T(reader: reader, cBuilder: cBuilder) }
+		        }
+		        let t: T = __safeDI_t()
+		        return Hub(mark: mark, tBuilder: tBuilder, cBuilder: cBuilder, t: t)
 		    }
 		}
-		""", buildsTheSameValuesAs: """
-		extension Hub {
-		    public convenience init() {
-		        let mark = LazilyInstantiated<Mark> { Mark() }
-		        func t(mark: Mark) -> T {
-		            T(reader: MarkReader(mark: mark), cBuilder: Instantiator<C> { c() })
-		        }
-		        func c() -> C {
-		            let cMark = Mark()
-		            return C(mark: cMark, tBuilder: Instantiator<T> { t(mark: cMark) })
-		        }
-		        self.init(mark: mark, tBuilder: Instantiator<T> { t(mark: mark.instance) }, cBuilder: Instantiator<C> { c() }, t: t(mark: mark.instance))
-		    }
-		}
-		""")
+		#endif
+		""", buildsTheSameValuesAs: Self.handBuiltHubBuildingTwoWays)
 	}
 
 	// MARK: Tests – Mocks
@@ -5052,6 +5126,54 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 	}
 
 	// MARK: Private
+
+	/// What `Hub` of the tests of a type built two ways beneath a scope declaring a label generates: one function of `T`,
+	/// which takes `mark`, and `C` passes its own.
+	private static let hubBuildingTwoWaysTree = """
+	extension Hub {
+	    public convenience init() {
+	        func __safeDI_mark() -> Mark {
+	            Mark()
+	        }
+	        let mark = LazilyInstantiated<Mark>(__safeDI_mark)
+	        func __safeDI_tBuilder(mark: LazilyInstantiated<Mark>) -> T {
+	            let reader = MarkReader(mark: mark.instance)
+	            let cBuilder = Instantiator<C>(__safeDI_cBuilder)
+	            return T(reader: reader, cBuilder: cBuilder)
+	        }
+	        func __safeDI_cBuilder() -> C {
+	            let mark = Mark()
+	            let tBuilder = Instantiator<T> {
+	                __safeDI_tBuilder(mark: LazilyInstantiated<Mark> { mark })
+	            }
+	            return C(mark: mark, tBuilder: tBuilder)
+	        }
+	        let tBuilder = Instantiator<T> {
+	            __safeDI_tBuilder(mark: mark)
+	        }
+	        let cBuilder = Instantiator<C>(__safeDI_cBuilder)
+	        let t: T = __safeDI_tBuilder(mark: mark)
+	        self.init(mark: mark, tBuilder: tBuilder, cBuilder: cBuilder, t: t)
+	    }
+	}
+	"""
+
+	/// `Hub` of the same tests built by hand as release 2.4.5 builds it: every `T` that `C`'s builder builds reads `C`'s `mark`.
+	private static let handBuiltHubBuildingTwoWays = """
+	extension Hub {
+	    public convenience init() {
+	        let mark = LazilyInstantiated<Mark> { Mark() }
+	        func t(mark: Mark) -> T {
+	            T(reader: MarkReader(mark: mark), cBuilder: Instantiator<C> { c() })
+	        }
+	        func c() -> C {
+	            let cMark = Mark()
+	            return C(mark: cMark, tBuilder: Instantiator<T> { t(mark: cMark) })
+	        }
+	        self.init(mark: mark, tBuilder: Instantiator<T> { t(mark: mark.instance) }, cBuilder: Instantiator<C> { c() }, t: t(mark: mark.instance))
+	    }
+	}
+	"""
 
 	private var filesToDelete: [URL]
 
