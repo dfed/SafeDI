@@ -325,8 +325,11 @@ struct SafeDIToolPublicMockPlanWorldFilledFamiliesTests: ~Copyable {
 		let (stream, continuation) = AsyncStream.makeStream(of: MockTreeNamesReport.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		try await MockTreeNamesObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: integration, filesToDelete: &filesMade)
+		// A root left unbuilt has no tree to compare its world's names with, so each root keeps its tree here.
+		try await MockRootTreeSkipObservation.$leavesTreesUnbuilt.withValue(false) {
+			try await MockTreeNamesObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: integration, filesToDelete: &filesMade)
+			}
 		}
 		continuation.finish()
 		var reports = [MockTreeNamesReport]()

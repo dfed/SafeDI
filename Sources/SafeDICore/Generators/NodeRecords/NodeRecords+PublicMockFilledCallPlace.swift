@@ -59,6 +59,11 @@ extension NodeRecords {
 			let family = call.builders.first { $0.label == label }.map { MockFilledCallBuilder.Family(holeType: $0.enumKey.holeType, isSendable: $0.enumKey.isSendable || records.isBuiltInsideSendableFunction || variantIsBuiltInSendableFunction) }
 			builders[label] = family.flatMap { world.rootLevelNames.filledCallBuilder(of: $0) }
 		}
+		// A public mock takes a builder for the places of each family its calls fill, which the call tries before its fills
+		// (`PublicMockPlan.filledCallBuildersByFamily`), whether its plan is read from its tree or from its world
+		// (`ScopeGenerator.publicMockFilledFamilies(ofWorldNames:)`). Where its names hold none, the walk writes the call,
+		// rather than the records writing it without the builder `mock()` takes.
+		guard world.mockRootNames.publicMock == nil || records.rootCallsByLabel.keys.allSatisfy({ builders[$0] != nil }) else { throw NodeRecordRefusal.publicMockCallFills }
 		let inputs = try publicMockCallInputs(
 			of: declaration,
 			variant: variant,

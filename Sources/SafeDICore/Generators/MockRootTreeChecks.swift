@@ -95,7 +95,8 @@ struct MockRootTreeChecks: Sendable {
 			holdings.formUnion(rows.treeHoldings(of: childRecord))
 		}
 		GenerationWork.record(childRecords.count, by: .promotingMockRoot)
-		// A public mock's calls and their fills are its tree's alone. A wrapper it takes as a parameter its world answers for
+		// A public mock's calls are its tree's alone (`PromotionRecordFacts.TreeHoldings.publicMockTreeOnly`), but a call of
+		// another module's public mock that fills every builder it takes, which its records lay out. A wrapper it takes as a parameter its world answers for
 		// (`DependencyTreeGenerator.publicMockWorldFindsCaptureOfWrapperParameter(of:promoted:flatParameterMockDefaults:worldAnswersFold:)`).
 		let publicMockNeedsTree = isPublicMock && holdings.publicMockTreeOnly
 		// A public mock's own hole sites, the root's own and those its children's trees hold, are places, whose builders its
