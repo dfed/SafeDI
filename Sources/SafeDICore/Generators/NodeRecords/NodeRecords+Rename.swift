@@ -109,7 +109,10 @@ extension NodeRecords {
 		// a value the root names apart too (base corpus seed 224's `ApartLogger`).
 		let readsWrappersInstance = renamedProperty.asUnwrappedProperty.propertyType.isConstant
 			&& (fulfillingKeyIsLazyWrapper || wrapperReadApart != nil || readsPublicMocksWrapperParameter)
-		let fulfillingProperty = (nameReadApart ?? fulfillingNameApart ?? (readsWrappersInstance ? wrapperReadApart ?? publicMocksWrapperName : nil)).map { Property(label: $0, typeDescription: renamedProperty.typeDescription) } ?? renamedProperty
+		// A rename pinned at only some calls reads the name apart its pinning variants bind to `nil`, an optional, which
+		// the one function serving every call takes as a parameter (`OnlyIfAvailableAnswers.variantsPinningRename(of:)`).
+		let readsNameApartBoundToNil = nameReadApart != nil && !answers.variantsPinningRename(of: variant).isEmpty
+		let fulfillingProperty = (nameReadApart ?? fulfillingNameApart ?? (readsWrappersInstance ? wrapperReadApart ?? publicMocksWrapperName : nil)).map { Property(label: $0, typeDescription: readsNameApartBoundToNil ? .optional(renamedProperty.typeDescription.unwrapped) : renamedProperty.typeDescription) } ?? renamedProperty
 		switch answers.renameBinding(of: variant) {
 		case .boundToNil:
 			// A rename only if available is still declared, so that the type declaring it reads it, `nil` included.
