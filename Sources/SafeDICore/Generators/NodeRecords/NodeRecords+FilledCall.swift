@@ -389,7 +389,7 @@ public struct FilledCallRecordsObservation: Sendable {
 		var filledCalls = FilledCallRecordsMemo()
 		let callerSources = FillCallerSources(world: world)
 		var findingRoutes: FillFindingsFromFacts.Routes?
-		for declaration in 0..<Int32(world.declarationCount) where world.construction(of: declaration) == .seamCall {
+		for declaration in 0..<Int32(world.declarationCount) where NodeRecords.callsSeam(declaration, in: world) {
 			// A call refused for nothing but that its record is not assembled yet.
 			guard Set(NodeRecords.kindAndRefusals(of: declaration, in: world, filledCalls: &filledCalls).refusals) == [.fill],
 			      let variant = (0..<Int32(world.variantCount)).first(where: { world.declaration(of: $0) == declaration })

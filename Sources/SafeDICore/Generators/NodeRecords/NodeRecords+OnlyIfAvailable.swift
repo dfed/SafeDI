@@ -235,7 +235,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 			let positionByEdgeIndex = world.edgeFacts(from: declaration).map(\.buildPosition)
 			// The records of a filled seam call, made once for the call rather than once for each fill it builds. A call of a
 			// public mock has records of another kind (`PublicMockFilledCallRecords`), which a seam call's never make.
-			let filledCallRecords: FilledCallRecords? = if NodeRecordsObservation.recordsFilledCalls, world.construction(of: declaration) == .seamCall, calls.contains(where: { world.construction(of: world.declaration(of: $0)) == .fill }), case let .success(records) = filledCalls.records(of: declaration, variant: variant, in: world) {
+			let filledCallRecords: FilledCallRecords? = if NodeRecordsObservation.recordsFilledCalls, NodeRecords.callsSeam(declaration, in: world), calls.contains(where: { world.construction(of: world.declaration(of: $0)) == .fill }), case let .success(records) = filledCalls.records(of: declaration, variant: variant, in: world) {
 				records
 			} else {
 				nil
