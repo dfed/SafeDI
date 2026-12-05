@@ -368,7 +368,9 @@ struct ReadsFromAbove: Sendable {
 	///   - own: The reads each node makes itself, a row per node in position order.
 	///   - hidden: The reads each node hides from the nodes above it, of the same shape.
 	///   - followsEdge: Whether a node takes what the target of an edge, by its position among the graph's edges, reads:
-	///     every edge, unless a fold says otherwise.
+	///     every edge, unless a fold says otherwise. A re-entered fill (`OrderedGraph.isReenteredFill`) is never followed:
+	///     the call passes the enclosing call's fill by name and reads nothing of it there, and the graph's components,
+	///     whose order the fold takes a finished row by, leave the edge out, so following it would read a row not yet folded.
 	///   - hiddenAtEdge: The reads each edge, a row per edge by its position, hides from its source beside what the source
 	///     hides: what a fill's scope struct hands the fill along the call's fill edge. `nil` where no edge hides any.
 	///   - madeAgain: The world's made-again calls, or `nil` for a world with no loop of builders.
@@ -443,7 +445,7 @@ struct ReadsFromAbove: Sendable {
 				guard served?.row(ofNode: index) == nil else { continue }
 				mask.load(row: index, of: hidden)
 				own.add(row: index, to: &accumulator)
-				for edgeIndex in graph.edgeIndices(from: index) where followsEdge(edgeIndex) {
+				for edgeIndex in graph.edgeIndices(from: index) where followsEdge(edgeIndex) && !graph.isReentered(edgeIndex) {
 					let target = Int(graph.edgeTargets[edgeIndex])
 					if let hiddenAtEdge, hiddenAtEdge.wordCount(ofRow: edgeIndex) > 0 {
 						edgeMask.load(row: index, of: hidden)
@@ -471,7 +473,7 @@ struct ReadsFromAbove: Sendable {
 				// two rounds, not one per screen.
 				var predecessorSlotsBySlot = [[Int32]](repeating: [], count: members.count)
 				for (slot, index) in members.enumerated() {
-					for edgeIndex in graph.edgeIndices(from: Int(index)) where followsEdge(edgeIndex) {
+					for edgeIndex in graph.edgeIndices(from: Int(index)) where followsEdge(edgeIndex) && !graph.isReentered(edgeIndex) {
 						let targetSlot = memberSlotByNode[Int(graph.edgeTargets[edgeIndex])]
 						if targetSlot >= 0 {
 							predecessorSlotsBySlot[Int(targetSlot)].append(Int32(slot))
@@ -510,7 +512,7 @@ struct ReadsFromAbove: Sendable {
 					}
 					mask.load(row: index, of: hidden)
 					memberRows.add(row: slot, to: &accumulator)
-					for edgeIndex in graph.edgeIndices(from: index) where followsEdge(edgeIndex) {
+					for edgeIndex in graph.edgeIndices(from: index) where followsEdge(edgeIndex) && !graph.isReentered(edgeIndex) {
 						if let hiddenAtEdge, hiddenAtEdge.wordCount(ofRow: edgeIndex) > 0 {
 							edgeMask.load(row: index, of: hidden)
 							edgeMask.load(row: edgeIndex, of: hiddenAtEdge)
