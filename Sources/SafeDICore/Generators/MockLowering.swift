@@ -255,7 +255,7 @@ extension ScopeGenerator {
 	/// This mock root's code, lowered from its finished generator tree. The walk rethrows what the steps it shares with the
 	/// emitter throw. `worldRoot` is the mock root's world, where a test observes node records
 	/// (`nodeRecordsMockStatements(of:worldRoot:worldBuiltWhole:mockRootHoles:bindsOnlyNodesBesideNames:sitesOfBindingsBeforeNodes:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:publicMockCallParts:declaresEnteredPlacesInModule:)`),
-	/// and `promotion` what `createMockRootScopeGenerator` decided of the root, where a test compares tree names.
+	/// and `promotion` what `promoteMockRootScope` decided of the root, where a test compares tree names.
 	func lowerMockRoot(context: MockContext, worldRoot: MockWorldRoot? = nil, promotion: MockRootPromotion? = nil) async throws -> MockLowering.Result {
 		// A mock root's scope is always a root's.
 		guard case let .root(instantiable, _) = scopeData else { return MockLowering.Result(code: "") }

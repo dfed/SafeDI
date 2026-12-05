@@ -44,17 +44,20 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_buildsTreeOnlyForRootNodeRecordsRefuse_whenNothingElseReadsTrees() async throws {
+	mutating func generate_buildsNoTree_whenNodeRecordsLayOutEveryRootAndNothingElseReadsTrees() async throws {
+		// `Looping`'s cycle runs through `Inner`, beneath which `Detail` receives `tag` lazily and `Badge` receives it by
+		// value: the labels its world's facts find no one parameter can pass are none, so its records lay it out, cycle and
+		// all, as they lay out `Plain`.
 		let (forcers, heldTaskCounts) = try await treeForcers(of: Self.plainAndLoopingRoots)
 		#expect(forcers == """
-		Looping\tkind cycle
+		Looping\tnone
 		Plain\tnone
-		roots that built a tree: 1 of 2
+		roots that built a tree: 0 of 2
 		mock roots listed: 0
 
 		""")
-		// A tree's code tasks are counted once its code is planned: only `Looping` built one.
-		#expect(heldTaskCounts == [0])
+		// A tree's code tasks are counted once its code is planned: no root built one.
+		#expect(heldTaskCounts == [])
 	}
 
 	@Test
@@ -86,10 +89,10 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 			seamFixtureType(named: "Service", declarations: []),
 		], generatesAsRunNoTestObserves: true)
 		// As a build runs it: `Plain`'s mock is laid out from its node records; `Holder`'s public mock instantiates a
-		// protocol no type in the module fulfills, a hole its tree's check keeps the tree for, so its body is walked from
-		// that tree. Neither counts toward the roots that built a tree, which are the module's production roots and seams.
+		// protocol no type in the module fulfills, a hole its world answers the check of fills for, so it is laid out from
+		// its world too. Neither counts toward the roots that built a tree, which are the module's production roots and seams.
 		#expect(forcers == """
-		mock root\tHolder\tmock keeps tree (treeCheck), public mock needs tree
+		mock root\tHolder\tnone
 		mock root\tPlain\tnone
 		roots that built a tree: 0 of 0
 		mock roots listed: 2
@@ -419,10 +422,10 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_buildsAppRootsTree_whenModuleHoldsSeamAndLabelMayBePassedAroundCycleInFormsNoParameterTakes() async throws {
+	mutating func generate_laysOutAppRoot_whenModuleHoldsSeamAndCycleRedeclaresLabelItsTreeReceivesInTwoForms() async throws {
 		// `Root`'s cycle runs through `Inner`, beneath which `Detail` receives `tag` lazily and `Badge` receives it by value:
-		// only the tree reports a label no one parameter can pass (`mayHaveUnpassableCycleLabel`), so the root keeps its tree,
-		// as in a module without seams.
+		// the root's world's facts find no label no one parameter can pass, so its records lay it out, as in a module
+		// without seams.
 		let (forcers, _) = try await treeForcers(
 			of: Self.rootCallingOwnSeam(rootDeclarations: ["@Instantiated let stepBuilder: Instantiator<Step>"]) + [
 				seamFixtureType(named: "Step", declarations: ["@Instantiated let tag: LazilyInstantiated<Tag>", "@Instantiated let innerBuilder: Instantiator<Inner>"]),
@@ -434,9 +437,9 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 			moduleMembershipArguments: ["--module-name", "Feature"],
 		)
 		#expect(forcers == """
-		Root\tkind cycle
+		Root\tnone
 		Screen\tnone
-		roots that built a tree: 1 of 2
+		roots that built a tree: 0 of 2
 		mock roots listed: 0
 
 		""")
@@ -445,23 +448,24 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_namesKindNodeRecordsRefuse_whenSeamsOwnWorldBuildsItsTree() async throws {
-		// `Screen`'s tree builds `Step` by value and again through an `Instantiator` that `Detail` receives: every cycle
-		// member is built one way, so the seam's own root keeps its tree (`ownSeamRootLayout`), and the report names, after
-		// the seam world, the kind node records refuse its world with
-		// (`nodeRecordRefusal(ofSeamWorldRoot:typeFacts:declaredTypeNames:)`): the cycle closes on `Step`'s place, built as
-		// another property above it.
+		// `Screen`'s `Looping` instantiates `api`, which no type fulfills, only if available: a hole of the seam, declared
+		// beside `childBuilder`, whose node is on the cycle through `Grand`. Node records refuse the world, the seam's own
+		// root keeps its tree, and the report names, after the seam world, the kind they refuse it with
+		// (`nodeRecordRefusal(ofSeamWorldRoot:typeFacts:declaredTypeNames:)`).
 		let (forcers, _) = try await treeForcers(
 			of: [
+				"public protocol Api {}",
 				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let screen: Screen"]),
-				seamFixtureType(named: "Screen", isSeam: true, declarations: ["@Instantiated let step: Step"]),
-				seamFixtureType(named: "Step", declarations: ["@Instantiated let stepBuilder: Instantiator<Step>", "@Instantiated let detail: Detail"]),
-				seamFixtureType(named: "Detail", declarations: ["@Received let stepBuilder: Instantiator<Step>"]),
+				seamFixtureType(named: "Screen", isSeam: true, declarations: ["@Instantiated let looping: Looping"]),
+				seamFixtureType(named: "Looping", declarations: ["@Instantiated(onlyIfAvailable: true) let api: (any Api)?", "@Instantiated let childBuilder: Instantiator<Child>"]),
+				seamFixtureType(named: "Child", declarations: ["@Instantiated let grandBuilder: Instantiator<Grand>"]),
+				seamFixtureType(named: "Grand", declarations: ["@Instantiated let childBuilder: Instantiator<Child>"]),
 			],
 			moduleMembershipArguments: ["--module-name", "Feature"],
 		)
 		#expect(forcers == """
 		Root\tnone
-		Screen\tseam world, kind cycleReentersTypeAsAnotherProperty
+		Screen\tseam world, kind cycle
 		roots that built a tree: 1 of 2
 		mock roots listed: 0
 
@@ -684,11 +688,11 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_buildsRootsTree_whenAFunctionOfThePerTypePlanWouldTakeALabelALoopOfBuildersMakesAgain() async throws {
+	mutating func generate_buildsNoTree_whenAFunctionOfThePerTypePlanTakesALabelALoopOfBuildersMakesAgain() async throws {
 		// `T2` and `T3` are built two ways, and `Root`'s `t5Builder` and `anyT3Builder` form a loop whose member `T5` makes
 		// `anyT3Builder` again inside its function, where `T1` receives it only if available. The per-type plan's function of
-		// `T5` would take `anyT3Builder` as a parameter, which `Root`'s call passes `nil` before `anyT3Builder` is built, where
-		// the tree builds it afresh: the root keeps its tree.
+		// `T5` takes `anyT3Builder` as a parameter, and `Root`'s call goes through `T5`'s `_received` function, which makes
+		// `anyT3Builder` again first, as the tree builds it afresh, rather than passing `nil` before `Root` builds it.
 		let (forcers, _) = try await treeForcers(of: [
 			"""
 			@Instantiable(isRoot: true)
@@ -760,8 +764,8 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 			""",
 		])
 		#expect(forcers == """
-		Root\tkind cycleMemberBuiltTwoWays
-		roots that built a tree: 1 of 1
+		Root\tnone
+		roots that built a tree: 0 of 1
 		mock roots listed: 0
 
 		""")

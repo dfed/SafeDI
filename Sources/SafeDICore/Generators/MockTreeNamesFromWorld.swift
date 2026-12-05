@@ -59,9 +59,10 @@
 enum MockTreeNamesFromWorld {
 	/// Why the world of a mock root cannot answer its tree's names exactly.
 	enum Refusal: String, Sendable {
-		/// A public mock's root, which keeps its tree for its plan and its body, so that no generation path reads its world's
-		/// names yet; the tree names comparison answers it (`answerWithInputs(of:world:spelledAs:declarationVisits:)`). A hole's
-		/// site is a place its tree builds nothing beneath (`Children.sites`).
+		/// A public mock's root, refused unless the caller answers it (`answersPublicMockRoot`): the tree names comparison
+		/// (`answerWithInputs(of:world:spelledAs:declarationVisits:)`), and a public mock's plan read from its world, whose
+		/// holes' builders its facts shape (`DependencyTreeGenerator.publicMockBuilders(of:unbuilt:mockDefaults:publicMockContext:recordFacts:)`).
+		/// A hole's site is a place its tree builds nothing beneath (`Children.sites`).
 		case publicMockRoot
 		/// A call of a seam, a call of another module's public mock that fills some builders and passes others up, or a
 		/// fill whose tree holds a call, a place or a fill of its own: the places the tree reads from its generator, which the
@@ -821,7 +822,7 @@ extension MockTreeNamesFromWorld {
 	/// the names it declares `@escaping`, and its children in the order the world builds them.
 	/// What the subtree receives is the world's rows, each received property spelled as `bound` spells it, or as the world
 	/// spells it where `bound` holds no spelling of it: the properties
-	/// `createMockRootScopeGenerator` binds at the mock root (`MockRootPromotion.received`), each in the most explicit
+	/// `promoteMockRootScope` binds at the mock root (`MockRootPromotion.received`), each in the most explicit
 	/// spelling its receivers give, before the tree is built. Only the received properties' spellings reach the signature
 	/// (`MockedTypeSpellings` respells them); the required and only-if-available rows are read for membership alone, which
 	/// `Property`'s `==` reads without `any`, so they keep the world's spellings.
@@ -902,9 +903,55 @@ extension MockTreeNamesFromWorld {
 		}
 		return instantiables
 	}
+
+	/// A node the mock root's tree builds beneath its root, as `query needs` reads it (`MockTreeNames.PropertyNode`).
+	struct BuiltNode {
+		let property: Property
+		/// The declaration the node builds its type from.
+		let instantiable: Instantiable
+		/// Whether the root's own type declares the node's property.
+		let isRootLevel: Bool
+		/// Whether the node builds its type erased to its property's type.
+		let erasedToConcreteExistential: Bool
+		/// Whether the node builds its type with the type's hand-written mock (`NodeRecords.usesHandWrittenMock(_:in:)`).
+		let usesMockInitializer: Bool
+	}
+
+	/// Each node the mock root's tree builds beneath its root, read from `world`, its world built whole: each node before
+	/// its children, depth first in build order (`children(of:declaredBy:in:)`, which orders a node's children by each
+	/// edge's `TypeFactsEdge.buildPosition`), as the tree lists its property nodes (`MockTreeNames.propertyNodes`). A node
+	/// that closes a cycle repeats an ancestor's declaration, which is listed again without its children, as the tree
+	/// lists a node that closes a cycle. Each node listed is counted (`GenerationWork.Step.readingMockRootBuiltNodes`).
+	static func builtNodes(ofWorld world: TypeFactsGraph) -> [BuiltNode] {
+		var nodes = [BuiltNode]()
+		var isEntered = [Bool](repeating: false, count: world.declarationCount)
+		isEntered[0] = true
+		func builtChildren(of declaration: DeclarationID, areRootLevel: Bool) -> [(declaration: DeclarationID, property: Property, isRootLevel: Bool)] {
+			children(of: declaration, declaredBy: world.scope(of: declaration).instantiable.dependencies, in: world).built.map { child in
+				(declaration: child.declaration, property: child.property, isRootLevel: areRootLevel)
+			}
+		}
+		// Each child before the next, so the last pushed is visited first.
+		var pending = Array(builtChildren(of: 0, areRootLevel: true).reversed())
+		while let (declaration, property, isRootLevel) = pending.popLast() {
+			nodes.append(BuiltNode(
+				property: property,
+				instantiable: world.scope(of: declaration).instantiable,
+				isRootLevel: isRootLevel,
+				erasedToConcreteExistential: world.isErased(declaration),
+				usesMockInitializer: NodeRecords.usesHandWrittenMock(declaration, in: world),
+			))
+			if !isEntered[Int(declaration)] {
+				isEntered[Int(declaration)] = true
+				pending.append(contentsOf: builtChildren(of: declaration, areRootLevel: false).reversed())
+			}
+		}
+		GenerationWork.record(nodes.count, by: .readingMockRootBuiltNodes)
+		return nodes
+	}
 }
 
-/// What `createMockRootScopeGenerator` decides of a mock root before its tree is built, which the tree names comparison
+/// What `promoteMockRootScope` decides of a mock root before its tree is built, which the tree names comparison
 /// reads (`MockTreeNamesObservation.recordsMockRootPromotion`).
 struct MockRootPromotion: Sendable {
 	let mockedType: TypeDescription
@@ -918,7 +965,7 @@ struct MockRootPromotion: Sendable {
 /// world for it and compares nothing.
 public enum MockTreeNamesObservation {
 	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (MockTreeNamesReport) -> Void>?
-	/// Handed what `createMockRootScopeGenerator` decides of each mock root before its tree is built, where an `observer` is
+	/// Handed what `promoteMockRootScope` decides of each mock root before its tree is built, where an `observer` is
 	/// set (`DependencyTreeGenerator.generateMockCode`).
 	@TaskLocal static var recordsMockRootPromotion: TaskLocalFunction<@Sendable (MockRootPromotion) -> Void>?
 
@@ -1029,13 +1076,12 @@ public enum MockTreeNamesObservation {
 
 	/// What the mock root of `instantiable`, whose `mock()` takes `signature` and whose level's nodes are `rootLevelNodes` in
 	/// build order, binds, by the one rule the walk and node records' acceptance read
-	/// (`MockLowering.rootLevelNames(of:besideNamesTaken:renamesAbove:)`, `MockLowering.rootBindings(of:instantiable:signature:nodeProperties:bodyIndent:)`,
+	/// (`MockLowering.rootLevelNames(of:besideNamesTaken:renamesAbove:)`,
 	/// `MockLowering.bindsOnlyNodesBesideNames(of:signature:callsBindNothing:)`): a root the world answers makes no call, so
 	/// its calls bind nothing.
 	static func rootLevel(of instantiable: Instantiable, signature: MockLowering.RootSignature, rootLevelNodes: [MockLowering.LevelNode]) -> (names: MockLowering.RootLevelNames, bindsOnlyNodes: Bool) {
 		let names = MockLowering.rootLevelNames(of: rootLevelNodes, besideNamesTaken: MockLowering.RootLevelNamesTaken(of: signature), renamesAbove: MockLowering.rootRenamesAbove(of: instantiable, signature: signature))
-		let bindings = MockLowering.rootBindings(of: names, instantiable: instantiable, signature: signature, nodeProperties: MockLowering.nodeProperties(of: rootLevelNodes), bodyIndent: "")
-		return (names, MockLowering.bindsOnlyNodes(besideNames: MockLowering.bindsOnlyNodesBesideNames(of: instantiable, signature: signature, callsBindNothing: true), bindings: bindings))
+		return (names, MockLowering.bindsOnlyNodesBesideNames(of: instantiable, signature: signature, callsBindNothing: true))
 	}
 
 	/// Every field of what the root's level binds in the tree, `tree`, beside the same field read from the world, `world`
@@ -1158,7 +1204,7 @@ public enum MockTreeNamesObservation {
 	/// `mockRootParameters(instantiable:mockDefaults:treeNames:inputs:)` are `inputs`, whose root builds its children in
 	/// `childrenInBuildOrder`, and whose signature the generator lowered as `signature` with `flatParameterMockDefaults`,
 	/// against its world's answer and the signature that answer lowers with no generator. `promotion` is what
-	/// `createMockRootScopeGenerator` decided of the root before its tree was built.
+	/// `promoteMockRootScope` decided of the root before its tree was built.
 	static func report(
 		of instantiable: Instantiable,
 		tree: ScopeGenerator.TreeNames,

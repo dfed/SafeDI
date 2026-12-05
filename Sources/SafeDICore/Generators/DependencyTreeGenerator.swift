@@ -850,8 +850,12 @@ public actor DependencyTreeGenerator {
 		/// (`TierOmissionsFromFacts`), in a run that checks them; `nil` where the run builds no tree of the root. For a root
 		/// laid out from its node records, only what a test compares with them (`comparedSeamTierOmissions`).
 		var seamTierOmissions: [ScopeGenerator.SeamTierOmission]?
+		/// The labels the facts of the root's world find no one parameter of a function a lazy cycle closes on can pass
+		/// (`DependencyTreeGenerator.unpassableCycleLabels(of:)`), which the module reports
+		/// (`validateCycleLabelsArePassable(_:)`), whatever the root's code is made from.
+		var unpassableCycleLabels: [UnpassableCycleLabel]
 
-		init(typeDescription: TypeDescription, instantiable: Instantiable, sourceFilePath: String?, built: Built, fulfillers: Set<FulfillerImports.Fulfiller>, receivedValueSupplies: ReceivedValueSupplies?, rootScope: ConstructionScope?, ownSeamRoot: ScopeGenerator.SeamRoot? = nil, treeForcers: [TreeForcer] = [.seamWorld], drawnTree: ScopeGenerator? = nil, planCaptures: [ScopeGenerator.NonSendableWrapperCapture]? = nil, seamTierOmissions: [ScopeGenerator.SeamTierOmission]? = nil) {
+		init(typeDescription: TypeDescription, instantiable: Instantiable, sourceFilePath: String?, built: Built, fulfillers: Set<FulfillerImports.Fulfiller>, receivedValueSupplies: ReceivedValueSupplies?, rootScope: ConstructionScope?, ownSeamRoot: ScopeGenerator.SeamRoot? = nil, treeForcers: [TreeForcer] = [.seamWorld], drawnTree: ScopeGenerator? = nil, planCaptures: [ScopeGenerator.NonSendableWrapperCapture]? = nil, seamTierOmissions: [ScopeGenerator.SeamTierOmission]? = nil, unpassableCycleLabels: [UnpassableCycleLabel]) {
 			self.typeDescription = typeDescription
 			self.instantiable = instantiable
 			self.sourceFilePath = sourceFilePath
@@ -864,6 +868,7 @@ public actor DependencyTreeGenerator {
 			self.drawnTree = drawnTree
 			self.planCaptures = planCaptures
 			self.seamTierOmissions = seamTierOmissions
+			self.unpassableCycleLabels = unpassableCycleLabels
 		}
 
 		/// The root's place tree, where this run built one for its code.
@@ -1059,9 +1064,11 @@ public actor DependencyTreeGenerator {
 				rootScopeGenerators = seamWorldRoots.roots
 			}
 		}
-		// A root planned per type, or laid out from its node records, holds no such label: either keeps its tree where
-		// `mayHaveUnpassableCycleLabel(inTreeOf:cache:)` finds a label that may be.
-		try Self.validateCycleLabelsArePassable(inTreesRootedAt: rootScopeGenerators.compactMap(\.scopeGenerator), besides: inlineForeignSeamUnpassableCycleLabels)
+		// Each root's labels are its world's, whatever its code is made from.
+		try Self.validateCycleLabelsArePassable(
+			rootScopeGenerators.flatMap(\.unpassableCycleLabels)
+				+ inlineForeignSeamUnpassableCycleLabels,
+		)
 		// A root laid out from its node records builds no tree.
 		for root in rootScopeGenerators where root.scopeGenerator != nil {
 			GenerationLayerObservation.record(.dependencyTree(of: root.typeDescription), inRunOf: seams.currentModule.moduleName)
@@ -1124,19 +1131,30 @@ public actor DependencyTreeGenerator {
 			// The walk of the world's declarations, where the decision made one, which the root's imports read before it is
 			// dropped, so no tree is built while it is held.
 			var worldWalk: TypeFactsWalk?
+			// The labels the facts of the root's world find no one parameter can pass around a cycle, where this step builds the
+			// world; a seam world's root has them from the step that decided its layout (`seamWorldRootLayout`).
+			var unpassableCycleLabels = [UnpassableCycleLabel]()
 			if let readersOfEveryTree {
-				(nodeRecordsLayout, treeForcers, worldWalk) = try Self.nodeRecordsLayout(
+				(nodeRecordsLayout, treeForcers, worldWalk, unpassableCycleLabels) = try Self.nodeRecordsLayout(
 					of: scope.instantiable,
 					constructionScope: constructionScope,
 					declaredTypeNames: declaredTypeNames,
 					readersOfEveryTree: readersOfEveryTree,
-					mayHaveUnpassableCycleLabel: { Self.mayHaveUnpassableCycleLabel(inTreeOf: scope, cache: &receivedPropertiesCache) },
 					typeFacts: &typeFacts,
 				)
 				NodeRecordsObservation.treeForcersObserver?(scope.instantiable.concreteInstantiable.asSource, treeForcers)
 			}
 			let rootFulfillers = (worldWalk.map(TypeFactsImports.init(walk:)) ?? TypeFactsImports(root: constructionScope, buildingMock: false)).fulfillers
 			worldWalk = nil
+			// Whether the plan's detector of labels no one parameter can pass keeps every root whose world finds one per
+			// path, checked only where a test observes it.
+			if let observer = UnpassableCycleLabelObservation.detectorObserver {
+				observer(
+					typeDescription.asSource,
+					Self.mayHaveUnpassableCycleLabel(inTreeOf: scope, cache: &receivedPropertiesCache),
+					!unpassableCycleLabels.isEmpty,
+				)
+			}
 			if let nodeRecordsLayout {
 				// A test that reads the world's facts of a root laid out from its records is handed them here, whether or not a
 				// tree is built beside the records. The work of making them is no run's, so the tests that count a run's work
@@ -1165,6 +1183,7 @@ public actor DependencyTreeGenerator {
 					rootScope: RootScopeInfo.kept(constructionScope),
 					treeForcers: treeForcers,
 					seamTierOmissions: comparedSeamTierOmissions(of: scope.instantiable, rootScope: constructionScope, comparisonTree: comparisonTree, typeFacts: &typeFacts),
+					unpassableCycleLabels: unpassableCycleLabels,
 				))
 			}
 			guard nodeRecordsLayout == nil else { continue }
@@ -1302,16 +1321,8 @@ public actor DependencyTreeGenerator {
 				drawnTree: drawnTree,
 				planCaptures: planCaptures,
 				seamTierOmissions: seamTierOmissions,
+				unpassableCycleLabels: unpassableCycleLabels,
 			))
-			// Whether the plan's detector of labels no one parameter can pass keeps the root on today's tree, checked
-			// against what today's tree reports only where a test observes it.
-			if let observer = UnpassableCycleLabelObservation.observer, let todaysTree {
-				observer(
-					typeDescription.asSource,
-					Self.mayHaveUnpassableCycleLabel(inTreeOf: scope, cache: &receivedPropertiesCache),
-					!todaysTree.unpassableCycleLabelsInTree.isEmpty,
-				)
-			}
 			if let observer = UnpassableCycleLabelObservation.factsObserver, let todaysTree {
 				typeFacts.build(rootedAt: constructionScope, forMockGeneration: false).world.compareCycleFunctionParameters(of: typeDescription.asSource, with: todaysTree, observer: observer.function)
 			}
@@ -1319,13 +1330,12 @@ public actor DependencyTreeGenerator {
 		return roots
 	}
 
-	/// Rejects each label that a type a dependency cycle builds again, in the trees `generators` root, receives in forms
-	/// no one value SafeDI hands it can provide together (see `UnpassableCycleLabel`). Each is reported once, in source
-	/// order, whichever trees hold it: the trees of several roots, production or mock, can each build the function whose
-	/// label it is, and so can the inline world of a foreign seam with holes, whose labels the facts find
-	/// (`unpassableCycleLabelsOfForeignSeamsWithHoles(in:validatedWorld:foreignSeamRoots:)`), `besides` the trees'.
-	static func validateCycleLabelsArePassable(inTreesRootedAt generators: [ScopeGenerator], besides unpassableCycleLabelsFound: [UnpassableCycleLabel] = []) throws {
-		let unpassableCycleLabels = (generators.flatMap(\.unpassableCycleLabelsInTree) + unpassableCycleLabelsFound).uniqued()
+	/// Rejects each of `unpassableCycleLabels` (see `UnpassableCycleLabel`) once, in source order, however many worlds
+	/// found it: the worlds of several roots, production or mock, can each build the function whose label it is, and so
+	/// can the inline world of a foreign seam with holes
+	/// (`unpassableCycleLabelsOfForeignSeamsWithHoles(in:validatedWorld:foreignSeamRoots:)`).
+	static func validateCycleLabelsArePassable(_ unpassableCycleLabels: [UnpassableCycleLabel]) throws {
+		let unpassableCycleLabels = unpassableCycleLabels.uniqued()
 		if let error = DependencyTreeGeneratorError.reportingAll(of: unpassableCycleLabels.map(DependencyTreeGeneratorError.unpassableCycleLabel)) {
 			throw error
 		}
