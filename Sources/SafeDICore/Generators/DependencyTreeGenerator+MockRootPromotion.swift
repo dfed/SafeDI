@@ -19,8 +19,9 @@
 // SOFTWARE.
 
 extension DependencyTreeGenerator {
-	/// Creates a mock-root ScopeGenerator using the production Scope tree.
-	/// Unsatisfied received dependencies are promoted as root-level children
+	/// Promotes the mock root of `instantiable` from the production Scope tree: everything decided and validated of the
+	/// root before its generator tree is built, which `buildMockRootTree(of:receivedPropertiesCache:constructionMemo:worldAnswersFold:worldBuiltWhole:)`
+	/// builds from it where its world cannot name it. Unsatisfied received dependencies are promoted as root-level children
 	/// on a NEW Scope (the shared Scope is never mutated).
 	/// - Parameter cache: The results of `collectReceivedProperties` for scopes of `typeDescriptionToScopeMap`,
 	///   shared across mock roots. The mock root's own scope never enters it: nothing instantiates the mock
@@ -45,57 +46,6 @@ extension DependencyTreeGenerator {
 	/// - Parameter checksConstructions: Whether an inaccessible construction is an error. A module that computes the plan
 	///   of another module's public mock passes `false` with that module: the declaring module's own run checked its
 	///   constructions, and the plan must promote what that run promoted.
-	func createMockRootScopeGenerator(
-		for instantiable: Instantiable,
-		scope: Scope,
-		rootRecord: ScopeRecord,
-		typeDescriptionToScopeMap: [TypeDescription: Scope],
-		receivedCycleFacts: FulfillmentFold.ReceivedCycleFacts,
-		frozenScopeMap: FrozenScopeMap,
-		promotionFacts: PromotionRecordFacts,
-		flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault],
-		erasedToConcreteTypeMap: [TypeDescription: TypeDescription],
-		publicMockContext: PublicMockContext?,
-		emittingModule: EmittingModule?,
-		checksConstructions: Bool = true,
-		receivedPropertiesCache cache: inout ReceivedPropertiesCache,
-		childrenRequiringEachOtherValidation: inout ChildrenRequiringEachOtherValidation,
-		promotedTreesValidation: inout PromotedTreesValidation,
-		recordsWithValidatedDeclarations: inout Set<ObjectIdentifier>,
-		constructionMemo: inout ConstructionMemo,
-	) async throws -> MockRootTree {
-		let promoted = try await promoteMockRootScope(
-			for: instantiable,
-			scope: scope,
-			rootRecord: rootRecord,
-			typeDescriptionToScopeMap: typeDescriptionToScopeMap,
-			receivedCycleFacts: receivedCycleFacts,
-			frozenScopeMap: frozenScopeMap,
-			promotionFacts: promotionFacts,
-			flatParameterMockDefaults: flatParameterMockDefaults,
-			erasedToConcreteTypeMap: erasedToConcreteTypeMap,
-			publicMockContext: publicMockContext,
-			emittingModule: emittingModule,
-			checksConstructions: checksConstructions,
-			receivedPropertiesCache: &cache,
-			childrenRequiringEachOtherValidation: &childrenRequiringEachOtherValidation,
-			promotedTreesValidation: &promotedTreesValidation,
-			recordsWithValidatedDeclarations: &recordsWithValidatedDeclarations,
-		)
-		// The query and a call of another module's public mock build the root here, not in the mock pass, which asks the same
-		// before it builds a root (`generateMockCode`): the first erased instantiator of the root's world that forwards other
-		// properties is reported before anything of the root is built (`TypeFactsErasedInstantiatorMismatch`).
-		if TypeFactsErasedInstantiatorMismatch.mayHoldMismatch(inScopes: [promoted.mockRootScope], declaredTypeNames: declaredTypeNames), let error = TypeFactsErasedInstantiatorMismatch.firstError(fromRoot: promoted.worldRoot, declaredTypeNames: declaredTypeNames) {
-			throw error
-		}
-		// One root's world is asked here, so the fold is its alone.
-		var worldAnswersFold = TypeFactsWorldAnswersFold()
-		return try await buildMockRootTree(of: promoted, receivedPropertiesCache: &cache, constructionMemo: &constructionMemo, worldAnswersFold: &worldAnswersFold)
-	}
-
-	/// The first half of `createMockRootScopeGenerator`: everything it decides and validates of the mock root before its
-	/// generator tree is built, which `buildMockRootTree(of:receivedPropertiesCache:constructionMemo:worldAnswersFold:)` builds from it. The
-	/// parameters are `createMockRootScopeGenerator`'s.
 	func promoteMockRootScope(
 		for instantiable: Instantiable,
 		scope: Scope,
@@ -640,7 +590,7 @@ extension DependencyTreeGenerator {
 		)
 	}
 
-	/// The second half of `createMockRootScopeGenerator`: the generator tree of the mock root `promoted` holds, and the
+	/// The generator tree of the mock root `promoted` holds, once `promoteMockRootScope` has promoted it, and the
 	/// checks of the root that read it.
 	func buildMockRootTree(
 		of promoted: PromotedMockRoot,
@@ -859,15 +809,7 @@ extension DependencyTreeGenerator {
 			context: publicMockContext,
 		).parameters.filter { $0.builder == nil }.map { (label: $0.name, access: $0.access) }
 		let buildersNamedApart = shapedBuilders(namedApartFrom: otherParameters)
-		// The places of one builder must forward one value, as a seam's must.
-		let enumsByKey = Dictionary(buildersNamedApart.scopeEnums.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
-		let errors = buildersNamedApart.builders.flatMap { builder in
-			let reachedSites = SeamSignature.ScopeEnum.sitesReached(from: builder.enumKey, in: enumsByKey)
-			return Self.placesForwardingOtherValuesErrors(of: instantiable, places: holes.holes.filter { reachedSites.contains($0.site) }, holeType: builder.enumKey.holeType, isSendable: builder.enumKey.isSendable, instantiables: typeDescriptionToFulfillingInstantiableMap, declaredTypeNames: declaredTypeNames)
-		}
-		if let error = DependencyTreeGeneratorError.reportingAll(of: errors) {
-			throw error
-		}
+		try throwIfPublicMockBuildersPlacesForwardOtherValues(of: instantiable, places: holes.holes, builders: buildersNamedApart)
 		guard buildersNamedApart.builders.map(SeamSignature.CallShape.Builder.init) != builders.builders.map(SeamSignature.CallShape.Builder.init) else {
 			return MockRootTree(generator: builtGenerator, worldRoot: worldRoot, treeChecks: treeChecks, worldAnswers: worldAnswers)
 		}
@@ -2110,7 +2052,7 @@ extension DependencyTreeGenerator {
 
 /// A mock root whose own checks have passed: the cycles and hidden receives of the trees of the dependencies it
 /// promotes, and the access of every construction its mock makes. Made only in this file, where
-/// `createMockRootScopeGenerator` runs those checks, and the one way that function freezes the root's tree, so no other
+/// `promoteMockRootScope` runs those checks, and the one way that function freezes the root's tree, so no other
 /// mock root's outcome decides whether this one is built. As `ValidatedWorld` is, a convention the compiler enforces by
 /// access.
 struct MockRootPlan {

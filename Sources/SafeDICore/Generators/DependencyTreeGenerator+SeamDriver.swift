@@ -2105,7 +2105,7 @@ extension DependencyTreeGenerator {
 		var callsSeam = false
 		var holdsOwnSites = false
 		var closesCycle = false
-		var receivesBuilder = Self.receivesBuilder(rootScope)
+		var receivesBuilder = Self.receivesBuilder(rootScope.instantiable)
 		// Each scope's state: on the walk's stack, or finished. A child on the stack closes a cycle.
 		var isOnStack = [ObjectIdentifier: Bool]()
 		var stack = [(scope: rootScope, nextChild: 0)]
@@ -2131,7 +2131,7 @@ extension DependencyTreeGenerator {
 				case nil:
 					guard childScope.publicMockCall == nil, childScope.seamCall?.holes.isEmpty ?? true, childScope.holeArguments.isEmpty else { return nil }
 					callsSeam = callsSeam || childScope.seamCall != nil
-					receivesBuilder = receivesBuilder || Self.receivesBuilder(childScope)
+					receivesBuilder = receivesBuilder || Self.receivesBuilder(childScope.instantiable)
 					isOnStack[ObjectIdentifier(childScope)] = true
 					stack.append((childScope, 0))
 				}
@@ -2145,12 +2145,13 @@ extension DependencyTreeGenerator {
 		return TreeReadFromFacts(callsSeam: callsSeam, holdsOwnSites: holdsOwnSites)
 	}
 
-	/// Whether `scope`'s type receives an instantiator, itself or through a rename: a loop of builders the tree rebinds
+	/// Whether `instantiable` receives an instantiator, itself or through a rename: a loop of builders the tree rebinds
 	/// (`ReceivedBuilderLoops`) is made of such receives, and the facts do not yet give a place's levels the optional form a
 	/// rebinding takes where every receiver receives it only if available (`SafeDIToolSeamReceivedBuilderCycleTests`'
-	/// `generate_givesLevelOptionalFormOfRebinding_…`), so a tree that holds a hole site beside one reads its tree.
-	private static func receivesBuilder(_ scope: Scope) -> Bool {
-		scope.instantiable.dependencies.contains { dependency in
+	/// `generate_givesLevelOptionalFormOfRebinding_…`), so a tree that holds a hole site beside one reads its tree: a seam's,
+	/// and a public mock's whose plan another module computes (`publicMockBuilders(of:unbuilt:mockDefaults:publicMockContext:recordFacts:)`).
+	static func receivesBuilder(_ instantiable: Instantiable) -> Bool {
+		instantiable.dependencies.contains { dependency in
 			switch dependency.source {
 			case .received:
 				dependency.property.propertyType.isInstantiator || dependency.property.propertyType.isErasedInstantiator

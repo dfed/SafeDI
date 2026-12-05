@@ -226,6 +226,9 @@ public struct GenerationWork: Sendable {
 		/// Reading a mock root's inputs from its world (`MockTreeNamesFromWorld.rootInputs(ofWorld:spelledAs:at:declaring:)`): each
 		/// element of the root's received row and each edge from the root.
 		case readingMockRootInputs
+		/// Reading the nodes a mock root's tree builds from its world, for `query needs`
+		/// (`MockTreeNamesFromWorld.builtNodes(ofWorld:)`): each node listed.
+		case readingMockRootBuiltNodes
 		/// Folding the types whose configuration takes the `Sendable` form over a mock root's world
 		/// (`TypeFactsSendableConfigurations`): each declaration of the world, and each (declaration, context) state folded.
 		case foldingMockSendableConfigurations
