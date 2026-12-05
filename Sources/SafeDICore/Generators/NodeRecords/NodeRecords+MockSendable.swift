@@ -283,10 +283,13 @@ extension NodeRecords {
 	/// builder beneath it built inside the `@Sendable` function is a `@Sendable` copy of the one built outside it.
 	static func isBeneathSendableNodeHandedItsConfiguration(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
 		guard !world.takesRows else { return false }
+		let answers = world.sendableNodeHandedConfigurationAnswers
+		guard answers.isEmpty else { return answers[Int(declaration)] }
 		var current = declaration
-		while world.hasExactlyOneParent(current), let parent = world.parents(of: current).first?.parent, parent != world.rootDeclaration, !world.isOnCycle(parent) {
+		while let parent = sendableClimbParent(of: current, in: world) {
+			GenerationWork.record(1, by: .climbingToSendableNodeHandedItsConfiguration)
 			if isBuiltInSendableFunction(parent, in: world) {
-				return !capturesOverridesLocal(parent, in: world) && !isWrapperSentToActor(parent, in: world)
+				return handsItsConfigurationToNodesBeneath(parent, in: world)
 			} else if isSharedChildOfSendableFunction(parent, in: world) {
 				return true
 			} else {
@@ -294,6 +297,54 @@ extension NodeRecords {
 			}
 		}
 		return false
+	}
+
+	/// The answers of `isBeneathSendableNodeHandedItsConfiguration(_:in:)` for every declaration of `world`, climbing each
+	/// chain of parents once: a declaration whose parent is built in no `@Sendable` function and is no shared child of one
+	/// answers as that parent does, so each declaration is read once however many declarations beneath it ask. Empty for a
+	/// world that takes rows, whose every answer is `false`.
+	static func sendableNodeHandedConfigurationAnswers(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> [Bool] {
+		guard !world.takesRows else { return [] }
+		var answers = [Bool?](repeating: nil, count: world.declarationCount)
+		for start in 0..<Int32(world.declarationCount) {
+			var chain = [DeclarationID]()
+			var declaration = start
+			var answer = false
+			while let unanswered = answers[Int(declaration)] == nil ? declaration : nil {
+				GenerationWork.record(1, by: .climbingToSendableNodeHandedItsConfiguration)
+				chain.append(unanswered)
+				guard let parent = sendableClimbParent(of: unanswered, in: world) else { break }
+				guard !isBuiltInSendableFunction(parent, in: world) else {
+					answer = handsItsConfigurationToNodesBeneath(parent, in: world)
+					break
+				}
+				guard !isSharedChildOfSendableFunction(parent, in: world) else {
+					answer = true
+					break
+				}
+				declaration = parent
+			}
+			if let known = answers[Int(declaration)] {
+				answer = known
+			}
+			for member in chain {
+				answers[Int(member)] = answer
+			}
+		}
+		return answers.map { $0 ?? false }
+	}
+
+	/// The parent the climb of `isBeneathSendableNodeHandedItsConfiguration(_:in:)` takes from `declaration`: its one
+	/// parent, where that is no root and on no cycle.
+	private static func sendableClimbParent(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> DeclarationID? {
+		guard world.hasExactlyOneParent(declaration), let parent = world.parents(of: declaration).first?.parent, parent != world.rootDeclaration, !world.isOnCycle(parent) else { return nil }
+		return parent
+	}
+
+	/// Whether `node`, built in a `@Sendable` function, hands the nodes beneath it their configurations: its function
+	/// captures no overrides local, and it is no wrapper sent to an actor.
+	private static func handsItsConfigurationToNodesBeneath(_ node: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
+		!capturesOverridesLocal(node, in: world) && !isWrapperSentToActor(node, in: world)
 	}
 
 	/// Whether a mock root's node on no cycle is a child of a node on no cycle built in a `@Sendable` function, and has
