@@ -167,27 +167,15 @@ struct FillFacts: Sendable {
 		return scope.publicMockCall != nil || scope.seamCall != nil && FillInnerScopes.reentersEnclosingCall(declaration, ancestors: world.firstRoute(to: declaration).dropLast(), in: world)
 	}
 
-	/// Whether the tree of a fill whose node is one of `fillNodes` builds a call of a seam or a public mock.
-	static func treesHoldCall(_ fillNodes: [DeclarationID], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordRouteFacts & NodeRecordFillFacts) -> Bool {
-		// A fill's node is built as its call builds it, a call of a seam or a public mock too, which its scope says.
-		var pending = fillNodes
-		var visited = Set(pending)
-		while let declaration = pending.popLast() {
-			let scope = world.scope(of: declaration)
-			guard scope.seamCall == nil, scope.publicMockCall == nil else { return true }
-			for target in world.edges(from: declaration) where visited.insert(target).inserted {
-				pending.append(target)
-			}
-		}
-		return false
-	}
-
 	/// Whether a `@Sendable` function of the fill's tree may capture a field the fill binds that is a wrapper but not
 	/// `Sendable`, which the tree reports as an error (`ScopeGenerator.nonSendableWrapperCaptures(ofTreeRootedAt:)`): some
 	/// edge beneath the fill's node opens a `@Sendable` function while the fill binds such a field. A read inside the fill
 	/// answered by a field the fill binds is answered by the fill's own node, which declares no field
 	/// (`DeclarationsAnsweringReads`), so that check cannot see it.
 	func mayCaptureBoundWrapperInSendableFunction(in world: TypeFactsGraph) -> Bool {
+		// A set, since a fill of a seam whose places hold many fields binds many labels: searched as the array, the check grew
+		// with the square of them.
+		let boundLabels = Set(boundLabels)
 		let bindsWrapper = hole.fields.contains { field in
 			let unwrapped = field.property.asUnwrappedProperty
 			return boundLabels.contains(field.property.label) && !unwrapped.propertyType.isConstant && !unwrapped.propertyType.isSendable
@@ -635,11 +623,17 @@ struct FillCallerSources {
 	/// (`MockRootNames.outerDeclarations`), as an override of what the mock receives only if available, which it binds in its
 	/// body, is not.
 	func readsAboveRoot(facts: FillFacts, call: DeclarationID, variant: VariantID) -> Bool {
+		readsAnsweredAboveRoot(facts: facts, call: call, variant: variant).contains(true)
+	}
+
+	/// Whether each of `facts`' caller reads, in their order, where `call` is reached as `variant`, is answered by no
+	/// declaration from the call up to the root (`readsAboveRoot(facts:call:variant:)`).
+	func readsAnsweredAboveRoot(facts: FillFacts, call: DeclarationID, variant: VariantID) -> [Bool] {
 		let edges = world.edges(from: call)
 		let reads = Array(world.reads(of: facts.declaration))
-		guard let edge = edges.firstIndex(of: facts.declaration) else { return false }
+		guard let edge = edges.firstIndex(of: facts.declaration) else { return facts.callerReads.map { _ in false } }
 		let sources = Array(world.sources(ofCall: edge - edges.startIndex, of: variant))
-		return zip(facts.callerReads, facts.parametersTakenOfCallerReads).contains { callerRead, parameter in
+		return zip(facts.callerReads, facts.parametersTakenOfCallerReads).map { callerRead, parameter in
 			let readIndex = reads.indices.first { world.read(reads[$0]).channel == .value && world.text(ofLabel: world.read(reads[$0]).label) == callerRead.label }
 				?? reads.indices.first { world.read(reads[$0]).channel == .optionalValue && world.text(ofLabel: world.read(reads[$0]).label) == callerRead.label }
 			guard let readIndex, readIndex < sources.count else { return false }
@@ -949,17 +943,23 @@ extension NodeRecords {
 		} else if NodeRecordsObservation.recordsFilledCalls {
 			// Each route the call is reached on is spelled from its own records.
 			(0..<Int32(world.variantCount)).filter { world.declaration(of: $0) == declaration }.flatMap { variant -> [NodeRecordRefusal] in
-				switch filledCalls.records(of: declaration, variant: variant, in: world) {
-				case let .success(records):
-					// A fill of an instantiator whose inner seams it calls with the forwarded value binds them first, which no
-					// record spells yet.
-					records.fills.contains(where: \.signature.callsInnerScopesWithForwardedValue) ? [.fill] : []
-				case let .failure(refusal):
-					[refusal]
-				}
+				// A walk that only finds which calls it reaches makes no records: they are made after it, in parallel
+				// (`FilledCallRecordsMemo.madeInParallel(in:seamTree:declaredTypeNames:)`).
+				filledCalls.defersRecords ? filledCalls.deferRecords(of: declaration, variant: variant) : refusals(of: filledCalls.records(of: declaration, variant: variant, in: world))
 			}
 		} else {
 			[.fill]
+		}
+	}
+
+	/// Why the records of a filled call's route keep the call's tree: why they were not made, or `fill` where a fill of an
+	/// instantiator calls its inner seams with the forwarded value, which binds them first and no record spells yet.
+	static func refusals(of records: Result<FilledCallRecords, NodeRecordRefusal>) -> [NodeRecordRefusal] {
+		switch records {
+		case let .success(records):
+			records.fills.contains(where: \.signature.callsInnerScopesWithForwardedValue) ? [.fill] : []
+		case let .failure(refusal):
+			[refusal]
 		}
 	}
 

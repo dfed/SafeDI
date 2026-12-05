@@ -108,7 +108,7 @@ extension DependencyTreeGenerator {
 		// deleted.
 		var factsContentsBySitePath = [[Property]: SeamSiteWalk.HoleContents]()
 		let factsSites = if let assembledPlaces, let factsView {
-			SeamSiteWalk.ownSites(of: assembledPlaces, view: factsView, seamType: seam.concreteInstantiable, seamModule: seamModule)
+			SeamSiteWalk.ownSites(of: assembledPlaces, view: factsView, walk: SeamSiteWalk(view: factsView, foldedBuildsInLine: assembledPlaces.drafts.buildsInLine), seamType: seam.concreteInstantiable, seamModule: seamModule)
 		} else {
 			[SeamSiteWalk.PlacedSite]()
 		}
@@ -713,6 +713,8 @@ extension DependencyTreeGenerator {
 	/// - Parameters:
 	///   - builderFunctionNames: The builder functions the seam's tree declares, a hole site's included, read from its facts
 	///     (`SeamTreeReads.builderFunctionNames(includingHoleSites:)`), which a builder's internal name is named apart from.
+	///   - siteWalk: The seam's walk, not yet stepped (`SeamSiteWalk(view:foldedBuildsInLine:)`), which the caller shapes the
+	///     seam's builders from too (`SeamFactsNode.root(of:walk:)`), so that the seam makes its tables once.
 	///   - presentsPlaces: Whether the holes come with the place graph the facts assemble and each site's case in it, as the
 	///     tree's walk gives them where a test observes the place graph (`SeamPlaceLevels.observer`): a public mock's plan,
 	///     which a calling module's observed places read, asks for them there. A seam that a test observes reads its tree.
@@ -720,6 +722,7 @@ extension DependencyTreeGenerator {
 		of seam: Instantiable,
 		assembledPlaces: SeamAssembledPlaces,
 		factsView: SeamFactsView,
+		siteWalk: SeamSiteWalk,
 		parameters: [SeamSignature.Parameter],
 		builderFunctionNames: Set<String>,
 		proof: TypeAccessProof,
@@ -727,7 +730,7 @@ extension DependencyTreeGenerator {
 		presentsPlaces: Bool = false,
 	) -> HolesAndPlaces? {
 		let seamModule = ModuleIdentity(moduleName: seam.moduleName, packageName: seam.packageName)
-		let placedSites = SeamSiteWalk.ownSites(of: assembledPlaces, view: factsView, seamType: seam.concreteInstantiable, seamModule: seamModule)
+		let placedSites = SeamSiteWalk.ownSites(of: assembledPlaces, view: factsView, walk: siteWalk, seamType: seam.concreteInstantiable, seamModule: seamModule)
 		var ownSites = [OwnSite]()
 		var siteContents = [SeamSiteWalk.HoleContents]()
 		for placedSite in placedSites {
@@ -741,10 +744,10 @@ extension DependencyTreeGenerator {
 				owner = seam
 			}
 			let dependency = owner.dependencies.first { $0.property == property }
-			let erasedToConcreteExistential = if case let .instantiated(_, erasedToConcreteExistential)? = dependency?.source {
-				erasedToConcreteExistential
-			} else {
-				false
+			// A hole is an `@Instantiated` property of its owner, so it is erased where that declaration says so.
+			let erasedToConcreteExistential = owner.dependencies.contains { candidate in
+				guard candidate.property == property, case .instantiated(_, true) = candidate.source else { return false }
+				return true
 			}
 			ownSites.append(OwnSite(
 				owner: owner,

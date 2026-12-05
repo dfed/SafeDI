@@ -216,8 +216,8 @@ extension ScopeGenerator {
 			// Whether `mock()` binds nothing before its nodes but what node records bind there too, by the one rule a root left
 			// unbuilt reads from its world's signature (`MockLowering.bindsOnlyNodesBesideNames(of:signature:callsBindNothing:)`):
 			// a place of another module's public mock the tree builds inline reads a builder `mock()` takes, which no record
-			// reads, and a builder of a call's fills is bound apart.
-			let callsBindNothing = walk.filledCallBuilders.builderBindingLines.isEmpty && walk.filledCallBuilders.holeBuildersByInlinePlace.isEmpty
+			// reads. A builder of a call's places bound apart is among the bindings kept before the nodes.
+			let callsBindNothing = walk.filledCallBuilders.holeBuildersByInlinePlace.isEmpty
 			let bindsOnlyNodesBesideNames = MockLowering.bindsOnlyNodesBesideNames(of: instantiable, signature: signature, callsBindNothing: callsBindNothing)
 			var outerDeclarations = signature.parameters.map(\.declaration)
 			for builder in signature.passedUpBuilders {
@@ -270,6 +270,14 @@ extension ScopeGenerator {
 				}
 			}
 			outerDeclarations += signature.autoclosureLocals.map(\.declaration)
+			// A builder `mock()` takes for its calls' places is bound apart from its label before the nodes, under the name
+			// the calls read (`FilledCallBuilders.builderBindingLines`).
+			for builder in signature.seamMockBuilders where builder.places.isEmpty && builder.passedUpProperties.isEmpty && builder.internalName != builder.label {
+				let builderProperty = Property(label: builder.internalName, typeDescription: builder.parameterType.strippingEscaping)
+				if !outerDeclarations.contains(builderProperty) {
+					outerDeclarations.append(builderProperty)
+				}
+			}
 			outerDeclarations += rootPlaces.compactMap { (placeBuilderBindings[$0] ?? uncoveredAutoclosureBindings[$0])?.property }
 			outerDeclarations += overridesBoundBeforeNodes.map { Property(label: $0.name, typeDescription: $0.typeDescription) }
 			// The override of a property instantiated only if available that nothing fulfills is an ordinary read from above
@@ -299,7 +307,8 @@ extension ScopeGenerator {
 				uncoveredAutoclosureBindings: uncoveredAutoclosureBindings,
 				wrapperBindingNames: signature.lazilyInstantiatedBindingNamesByLabelAndType,
 				loopMembersBoundNowhere: Set(mockLoweringLoopMembersReadOnlyInsideTheirLoop.compactMap { propertiesToGenerate[$0].property }),
-				filledCallBuilders: signature.filledCallBuildersByFamily,
+				// A public mock's calls read each builder under the internal name its plan gives it.
+				filledCallBuilders: publicMockRoot?.plan.filledCallBuildersByFamily ?? signature.filledCallBuildersByFamily,
 				receivesPassedNil: worldRoot.receivesPassedNil,
 				publicMock: publicMockRoot.map { publicMockRoot in
 					PublicMockRootNames(

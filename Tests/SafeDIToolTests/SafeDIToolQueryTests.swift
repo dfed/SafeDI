@@ -3678,7 +3678,7 @@ struct SafeDIToolQueryTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func query_buildsMockRootsTree_whenTwinClosesCycleAroundLabelItsFunctionReceivesInTwoForms() async throws {
+	mutating func query_readsMockRootFromItsWorld_whenTwinClosesCycleAroundLabelItsFunctionReceivesInTwoForms() async throws {
 		var output: QueryTestOutput?
 		let reads = try await Self.treeReads {
 			output = try await executeSafeDIToolQuery(
@@ -3743,9 +3743,10 @@ struct SafeDIToolQueryTests: ~Copyable {
 
 		// `M` builds `a: A`, which the tree closes on the lazy `a` above it, its twin, and declares `x` again between, which
 		// `A`'s tree receives as `x: X` and `x: X?`: the world may hold a label no one parameter of the cycle's function
-		// passes, which the world's facts report; the world cannot name the cycle's root, so both views build the tree.
-		#expect(reads.fallbacks == ["Root: mock keeps tree (treeNames)", "Root: mock keeps tree (treeNames)"])
-		#expect(reads.builtNodeCounts == [])
+		// passes, which the world's facts report. No name in the world reads which path reached a declaration, so both views
+		// read the root from its world and build no tree.
+		#expect(reads.fallbacks == [])
+		#expect(reads.builtNodeCounts == [8, 8])
 		#expect(output?.formatted == """
 		`Root` is built from declarations in 1 module:
 
@@ -3780,7 +3781,7 @@ struct SafeDIToolQueryTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func query_buildsPublicMockRootsTree_whenTwinClosesCycleAroundLabelItsFunctionReceivesInTwoForms() async throws {
+	mutating func query_readsPublicMockRootFromItsWorld_whenTwinClosesCycleAroundLabelItsFunctionReceivesInTwoForms() async throws {
 		var output: QueryTestOutput?
 		let reads = try await Self.treeReads {
 			output = try await executeSafeDIToolQuery(
@@ -3845,10 +3846,10 @@ struct SafeDIToolQueryTests: ~Copyable {
 
 		// `M` builds `a: A`, which the tree closes on the lazy `a` above it, its twin, and declares `x` again between, which
 		// `A`'s tree receives as `x: X` and `x: X?`: the world may hold a label no one parameter of the cycle's function
-		// passes, which the world's facts report; the world cannot name the cycle's root, so both views build the tree and read
-		// the public mock's findings from it.
-		#expect(reads.fallbacks == ["Root: mock keeps tree (treeNames)", "Root: mock keeps tree (treeNames)"])
-		#expect(reads.builtNodeCounts == [])
+		// passes, which the world's facts report. No name in the world reads which path reached a declaration, so both views
+		// read the public mock's root from its world and build no tree.
+		#expect(reads.fallbacks == [])
+		#expect(reads.builtNodeCounts == [8, 8])
 		#expect(output?.formatted == """
 		`Root` is built from declarations in 1 module:
 
@@ -4023,7 +4024,23 @@ struct SafeDIToolQueryTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func query_buildsMockRootsTree_whenItsWorldCannotNameASendableInstantiatorOnACycle() async throws {
+	mutating func query_makesOneRecordFactsStorePerView_whenItQueriesMoreTypes() async throws {
+		// A run reads each queried type in two views, production and mock, each with one store of record facts for every type
+		// it queries, so querying `Feature` alone or `Feature` and `Service` makes two.
+		let featureAlone = try await Self.treeReads {
+			_ = try await executeSafeDIToolQuery(typeName: "Feature", modules: Self.featureModules, filesToDelete: &filesToDelete)
+		}
+		let featureThenService = try await Self.treeReads {
+			_ = try await executeSafeDIToolQuery(typeName: "Feature", additionalTypeNames: ["Service"], modules: Self.featureModules, filesToDelete: &filesToDelete)
+		}
+
+		#expect(featureAlone.recordFactsStoresMade == 2)
+		#expect(featureThenService.recordFactsStoresMade == 2)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func query_readsMockRootFromItsWorld_whenSendableInstantiatorIsOnACycle() async throws {
 		var output: QueryTestOutput?
 		let reads = try await Self.treeReads {
 			output = try await executeSafeDIToolQuery(
@@ -4063,10 +4080,10 @@ struct SafeDIToolQueryTests: ~Copyable {
 			)
 		}
 
-		// The world does not name a tree whose `@Sendable` builder is on a cycle, so each view of `Root` builds its tree,
-		// which reports what the world would.
-		#expect(reads.fallbacks == ["Root: mock keeps tree (treeNames)", "Root: mock keeps tree (treeNames)"])
-		#expect(reads.builtNodeCounts == [])
+		// `Root`'s `@Sendable` builder is on a cycle, but no name in the world reads which path reached a declaration, so
+		// each view of `Root` reads its nodes from its world and builds no tree.
+		#expect(reads.fallbacks == [])
+		#expect(reads.builtNodeCounts == [3, 3])
 		#expect(output?.formatted == """
 		`Root` is built from declarations in 1 module:
 
@@ -4102,8 +4119,9 @@ struct SafeDIToolQueryTests: ~Copyable {
 	private var filesToDelete: [URL]
 
 	/// Each fallback to a tree (`TreeFallback`) `body` records, as `<root>: <kind>`, and the count of each list of nodes
-	/// it reads from a mock root's world (`GenerationWork.Step.readingMockRootBuiltNodes`), each in the order recorded.
-	private static func treeReads(_ body: () async throws -> Void) async throws -> (fallbacks: [String], builtNodeCounts: [Int], recordFactsMade: Int) {
+	/// it reads from a mock root's world (`GenerationWork.Step.readingMockRootBuiltNodes`), each in the order recorded, the
+	/// record facts it made (`makingRecordFacts`), and the stores of record facts its runs made (`makingRecordFactsStoreOfARun`).
+	private static func treeReads(_ body: () async throws -> Void) async throws -> (fallbacks: [String], builtNodeCounts: [Int], recordFactsMade: Int, recordFactsStoresMade: Int) {
 		let (fallbackStream, fallbackContinuation) = AsyncStream.makeStream(of: String.self)
 		let (workStream, workContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
 		try await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in
@@ -4121,14 +4139,17 @@ struct SafeDIToolQueryTests: ~Copyable {
 		}
 		var builtNodeCounts = [Int]()
 		var recordFactsMade = 0
+		var recordFactsStoresMade = 0
 		for await work in workStream {
 			if work.step == .readingMockRootBuiltNodes {
 				builtNodeCounts.append(work.elementCount)
 			} else if work.step == .makingRecordFacts {
 				recordFactsMade += work.elementCount
+			} else if work.step == .makingRecordFactsStoreOfARun {
+				recordFactsStoresMade += work.elementCount
 			}
 		}
-		return (fallbacks, builtNodeCounts, recordFactsMade)
+		return (fallbacks, builtNodeCounts, recordFactsMade, recordFactsStoresMade)
 	}
 
 	/// A new directory for one module's fixtures, removed when the test ends.
