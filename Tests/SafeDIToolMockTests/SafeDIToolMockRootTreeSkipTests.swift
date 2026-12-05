@@ -2253,12 +2253,14 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test(arguments: [false, true])
-	mutating func mock_leavesTreeUnbuilt_whenRootWithFilledCallHoldsCycleBesideTwin(isCallShared: Bool) async throws {
+	mutating func mock_keepsTreeForItsNames_whenRootWithFilledCallHoldsCycleBesideTwin(isCallShared: Bool) async throws {
 		// `Host`, which `Token` builds through an instantiator, builds `Token` again lazily: a value and a wrapper of one label
 		// the world holds as twins, beside `Host`'s own cycle. The world names every label no one parameter of a cycle's
 		// function can pass, twins included (`DependencyTreeGenerator.unpassableCycleLabels(of:)`), and finds none, so the
-		// cycle keeps no tree.
-		try await expectFilledCallReport(ofRoot: MockRootTreeSkipReport.leftUnbuilt, isCallShared: isCallShared, whenAppDeclares: """
+		// cycle keeps no tree for that check. The names of a root that holds a twin beside a call that fills builders read
+		// which twin a path closes on, which the world leaves to the tree (`MockTreeNamesFromWorld.Refusal.twin`), so the
+		// root keeps its tree for its names.
+		try await expectFilledCallReport(ofRoot: "treeNames", isCallShared: isCallShared, whenAppDeclares: """
 		@Instantiable(generateMock: true)
 		public final class Root: Instantiable {
 		    public init(screen: Screen, token: Token, hostBuilder: Instantiator<Host>) {
