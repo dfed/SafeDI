@@ -5029,6 +5029,63 @@ struct SafeDIToolGraphFuzzerTests {
 		#expect(!aspects.contains(.mockCode))
 	}
 
+	/// Public mock corpus seeds 4 and 190, rings of `RingLink<n>`s: where one naming leaves the ring's back-edge out, a
+	/// laid-out mock's functions that only new configurations reach bind each link's `ringCache` with no override, while the
+	/// other naming's read the leaf override the handed configuration may set
+	/// (`let ringCache = if let safeDIBuilder = __safeDI_entered.configuration.ringCache { … } else { … }`). Releases 2.4.5
+	/// and 2.4.6 show the same split as the presence of a field alone.
+	@Test(arguments: [4, 190] as [UInt64])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func renamedGraphFailures_nameThePresenceOfAConfigurationField_whenALaidOutMockBindsWithNoOverrideALeafChildOfATypeOnlyADroppedFieldConfigures(seed: UInt64) async throws {
+		let (toolRuns, mockRootReports) = try await Self.toolRunsLayingOutMockRoots(of: GraphFuzzerGenerator.fixture(forSeed: seed, features: [.generateMockPublic]))
+
+		#expect(mockRootReports.contains { $0.isLaidOutFromNodeRecords })
+		let aspects = Set(toolRuns.renamedGraphFailures.map(\.renamedGraphDifference))
+		#expect(aspects.contains(.mockConfigurationFieldPresence))
+		#expect(!aspects.contains(.mockCode))
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func differences_nameNeitherReason_whenALaidOutMocksLeafOverrideNoConfigurationReachesHandsItsBuilderOtherArguments() async throws {
+		let fixture = GraphFuzzerGenerator.fixture(forSeed: 190, features: [.generateMockPublic])
+		let (toolRuns, _) = try await Self.toolRunsLayingOutMockRoots(of: fixture)
+		let fileName = "FuzzApp/S190_RingScreen+SafeDIMock.swift"
+		let override = "{ safeDIBuilder(ringSession) } else { S190_RingCache.__safeDI_mock(ringSession: ringSession) }"
+
+		let differences = try Self.differencesUnderMoveOfTypeNames(of: toolRuns, fixture: fixture, editingFileNamed: fileName) { code in
+			#expect(code.contains(override))
+			return code.replacingOccurrences(of: override, with: "{ safeDIBuilder(nil) } else { S190_RingCache.__safeDI_mock(ringSession: ringSession) }")
+		}
+
+		#expect(differences.filter { $0.fileName == fileName }.map(\.aspect) == [.mockCode])
+	}
+
+	/// The differences between the first outcome of `toolRuns`, its file named `fileName` edited by `editOutcome`, and its
+	/// outcome under the move of type names across wrapper names alone.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private static func differencesUnderMoveOfTypeNames(
+		of toolRuns: GraphFuzzerToolRuns,
+		fixture: GraphFuzzerFixture,
+		editingFileNamed fileName: String,
+		outcomeBy editOutcome: (String) -> String,
+	) throws -> [GraphFuzzerOutcomeDifference] {
+		let move = try #require(toolRuns.renamedOutcomes.first { $0.renaming.movesTypeNamesAcrossWrapperNames })
+		guard case let .accepted(files, warnings) = toolRuns.firstOutcome else {
+			Issue.record("The fixture's graph is rejected.")
+			return []
+		}
+		var editedFiles = files
+		editedFiles[fileName] = editOutcome(files[fileName, default: ""])
+		return GraphFuzzerToolOutcome.differences(
+			between: .accepted(generatedFiles: editedFiles, warnings: warnings),
+			and: move.outcome,
+			comparingCode: .inAnyOrderOfExtensions,
+			renaming: move.renaming,
+			of: fixture,
+		)
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func differences_nameNeitherReason_whenALaidOutMockBuildsWithNoOverrideATypeAKeptConfigurationReaches() async throws {
