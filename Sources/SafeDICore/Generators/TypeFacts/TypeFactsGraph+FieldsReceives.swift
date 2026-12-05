@@ -452,6 +452,9 @@ extension TypeFactsGraph {
 		var firstPositionByLabelByRun = [TypeFactsGraph.FillFieldRunKey: [Int32: Int]]()
 		for (edge, hole) in fillHoles {
 			let source = TypeFactsGraph.source(ofEdge: Int(edge), in: graph)
+			// A public mock call's fill counts every label of its run's prefix as bound. Unlike a seam call's
+			// (`fillCallerReadLabelsByEdge`), it leaves out no label it reads of the caller on another route to its place: no
+			// graph yet has a public mock call whose order that changes.
 			if let run = TypeFactsGraph.fillFieldRun(of: hole, madeBy: nodes[source], calledType: builtTypes[source]) {
 				let (key, placement, runs) = (run.key, run.placement, run.runs)
 				let firstPositions = firstPositionByLabelByRun[key] ?? {
