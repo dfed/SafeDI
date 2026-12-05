@@ -140,9 +140,11 @@ struct SafeDIToolMockKindsNodeValueTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_laysOutWalksValues_whenTwoEntriesToCycleDifferInCycleArgument() async throws {
+	mutating func mock_keepsTheWalksValues_whenTwoEntriesToCycleDifferInCycleArgument() async throws {
 		// `F1` builds `x` after `aBuilder` and `F2` before it, so the two entries to the cycle of `A` and `B` differ only in
-		// the `x` their calls hand it. `A`'s function takes `x` as a parameter, so each entry passes its own.
+		// the `x` their calls hand it. The records share `A`'s place between the two calls and make it from the first, so
+		// the world keeps the walk (`onlyIfAvailableAnsweredApart`, as `SafeDIToolNodeRecordsMockCycleTests`'
+		// `mock_refusesPlaceSharedByCallsThatAnswerReceiveApart_…` pins), which passes each entry its own `x`.
 		let fixtureFiles = [
 			"Root.swift": Self.type("Root", generateMock: true, properties: ["@Instantiated let f1: F1", "@Instantiated let f2: F2"]),
 			"F1.swift": Self.type("F1", properties: ["@Instantiated let aBuilder: Instantiator<A>", "@Instantiated let x: X"]),
@@ -157,7 +159,7 @@ struct SafeDIToolMockKindsNodeValueTests: ~Copyable {
 			DifferentialValueProbe("{ let root = Root.mock(); return root.f1.aBuilder.instantiate().x == nil }()"),
 			DifferentialValueProbe("{ let root = Root.mock(); return root.f2.aBuilder.instantiate().x == nil }()"),
 		], filesToDelete: &filesToDelete)
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true], "\(reports.map(\.everyRefusal))")
+		#expect(reports.map(\.refusal) == ["onlyIfAvailableAnsweredApart"])
 	}
 
 	@Test
