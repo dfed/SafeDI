@@ -416,17 +416,19 @@ extension ScopeGenerator {
 			builtInstantiables: treePropertyNodes.map(\.instantiable),
 			treePropertyNodes: treePropertyNodes,
 			filledFamilies: nil,
+			calls: PublicMockPlanCalls(treePropertyNodes: treePropertyNodes),
 			context: context,
 		)
 	}
 
 	/// The same, from the properties of the nodes the root's level builds, `rootLevelProperties`, the declarations the
 	/// tree's nodes build their types from in the order the nodes first meet them, `builtInstantiables`, the tree's
-	/// nodes, `treePropertyNodes`, which only its calls of other modules' public mocks are read from, and the families
-	/// its calls fill with the names its narrowest tier's body declares, `filledFamilies`, which a plan read from its
-	/// world passes (`publicMockFilledFamilies(ofWorldNames:)`), and a plan read from its tree passes `nil` for, since its
-	/// nodes hold them: a mock root's world that answers holds no call but one that fills every builder it takes
-	/// (`MockTreeNamesFromWorld`), so it answers the plan with no node and those families.
+	/// nodes, `treePropertyNodes`, which only the fills of its calls of other modules' public mocks are read from, the
+	/// families its calls fill with the names its narrowest tier's body declares, `filledFamilies`, which a plan read from
+	/// its world passes (`publicMockFilledFamilies(ofWorldNames:)`), and a plan read from its tree passes `nil` for, since
+	/// its nodes hold them, and the calls themselves, `calls`, which its tree or its world lists: a mock root's world that
+	/// answers holds no call but one that fills every builder it takes (`MockTreeNamesFromWorld`), so it answers the plan
+	/// with no node and those families.
 	static func publicMockPlan(
 		of instantiable: Instantiable,
 		parameters: MockRootParameters,
@@ -435,6 +437,7 @@ extension ScopeGenerator {
 		builtInstantiables: [Instantiable],
 		treePropertyNodes: [MockTreeNames.PropertyNode],
 		filledFamilies: (families: [FilledFamily], namesInBody: Set<String>)?,
+		calls: PublicMockPlanCalls,
 		context: PublicMockContext,
 	) -> PublicMockPlan {
 		var plan = publicMockPlan(
@@ -452,6 +455,7 @@ extension ScopeGenerator {
 			onlyIfAvailableOverrides: parameterNames.onlyIfAvailableOverrides,
 			wrapperParameterByInstance: parameters.publicMockWrapperParameterByInstance,
 			treePropertyNodes: treePropertyNodes,
+			calls: calls,
 			builders: parameters.mockBuilders,
 			// A public mock takes each property received only if available as a parameter, so only the tree's nodes make
 			// a `SafeDIOverrides`.
@@ -461,7 +465,7 @@ extension ScopeGenerator {
 			filledFamilies: filledFamilies,
 			context: context,
 		)
-		plan.noTierParameters = noTierParameters(in: treePropertyNodes, leftOut: parameters.receivedOnlyByPublicMockCallsLeftOut)
+		plan.noTierParameters = noTierParameters(of: calls, leftOut: parameters.receivedOnlyByPublicMockCallsLeftOut)
 		return plan
 	}
 
@@ -476,22 +480,10 @@ extension ScopeGenerator {
 		}
 	}
 
-	/// The parameters on no tier of a public mock whose tree's nodes are `nodes` (`MockTreeNames.propertyNodes`; see
-	/// `PublicMockPlan.noTierParameters`): each property of `leftOut` that a call of another module's public mock in the tree
-	/// omits, once per label, in tree order.
-	private static func noTierParameters(in nodes: [MockTreeNames.PropertyNode], leftOut: Set<Property>) -> [PublicMockParameter] {
-		guard !leftOut.isEmpty else { return [] }
-		var publicMockCalls = [PublicMockCall]()
-		for node in nodes {
-			// A node's call, then the calls the trees of the fills it passes make, depth first.
-			if let publicMockCall = node.generator.publicMockCall {
-				publicMockCalls.append(publicMockCall)
-			}
-			if node.generator.fillsABuilder {
-				publicMockCalls += ScopeGenerator.publicMockCallsInFills(of: node.generator)
-			}
-		}
-		return noTierParameters(ofCalls: publicMockCalls, leftOut: leftOut)
+	/// The parameters on no tier of a public mock whose tree makes `calls` (see `PublicMockPlan.noTierParameters`): each
+	/// property of `leftOut` that a call of another module's public mock in the tree omits, once per label, in tree order.
+	private static func noTierParameters(of calls: PublicMockPlanCalls, leftOut: Set<Property>) -> [PublicMockParameter] {
+		noTierParameters(ofCalls: calls.calls, leftOut: leftOut)
 	}
 
 	/// The parameters on no tier of a public mock whose tree makes `publicMockCalls`, in the tree's order (see
@@ -557,6 +549,7 @@ extension ScopeGenerator {
 		onlyIfAvailableOverrides: [OnlyIfAvailableOverride],
 		wrapperParameterByInstance: [Property: Property],
 		treePropertyNodes: [MockTreeNames.PropertyNode],
+		calls: PublicMockPlanCalls,
 		builders shapedBuilders: DependencyTreeGenerator.ShapedBuilders?,
 		hasOverrides: Bool,
 		typesDeclaredEscaping: Set<TypeDescription>,
@@ -710,15 +703,8 @@ extension ScopeGenerator {
 		// dependency this mock builds itself (M8.8b). Only an only-if-available override reads it, so a mock without one,
 		// as most are, walks no fill here.
 		var wrapperBuiltByCallsWhenNil = [Property: Property?]()
-		for node in treePropertyNodes where !onlyIfAvailableOverrides.isEmpty {
-			var publicMockCalls = [PublicMockCall]()
-			if let publicMockCall = node.generator.publicMockCall {
-				publicMockCalls.append(publicMockCall)
-			}
-			if node.generator.fillsABuilder {
-				publicMockCalls += ScopeGenerator.publicMockCallsInFills(of: node.generator)
-			}
-			for publicMockCall in publicMockCalls {
+		if !onlyIfAvailableOverrides.isEmpty {
+			for publicMockCall in calls.calls {
 				for parameter in publicMockCall.passedParameters where parameter.isBuiltWhenNil && parameter.dependency.source == .received(onlyIfAvailable: true) {
 					// A call that builds the wrapper decides the wrapper, whichever call the tree reaches first.
 					let property = parameter.dependency.property.asUnwrappedProperty
@@ -1803,5 +1789,70 @@ extension ScopeGenerator {
 				message: "`\(publicMockCall.type.asSource).mock()` is generated under \(declaringCondition) in \(declaringModule), but this module’s mocks \(spelling(of: publicMockCall.callerModuleMockCondition)). Give both modules one `mockConditionalCompilation`.",
 			)
 		}
+	}
+}
+
+/// The calls of other modules' public mocks a public mock's tree makes, which its plan reads (`PublicMockPlan.noTierParameters`,
+/// and which of its parameters a call builds when passed `nil`): each call, then the calls the trees of the fills it passes
+/// make, depth first, in the order the tree first builds them. A list of the calls alone, so that the plan reads its tree's
+/// calls from its tree's nodes or from its world (`init(world:)`) alike. Holds the calls until the plan is computed.
+struct PublicMockPlanCalls: Sendable {
+	/// The calls, in tree order.
+	let calls: [PublicMockCall]
+
+	/// No call: a tree that makes none, or a plan that reads none.
+	init() {
+		calls = []
+	}
+
+	/// The calls the tree whose nodes are `treePropertyNodes` (`MockTreeNames.propertyNodes`) makes, each node's own call
+	/// before those its fills' trees make.
+	init(treePropertyNodes: [ScopeGenerator.MockTreeNames.PropertyNode]) {
+		var calls = [PublicMockCall]()
+		for node in treePropertyNodes {
+			if let publicMockCall = node.generator.publicMockCall {
+				calls.append(publicMockCall)
+			}
+			if node.generator.fillsABuilder {
+				calls += ScopeGenerator.publicMockCallsInFills(of: node.generator)
+			}
+		}
+		self.calls = calls
+	}
+
+	/// The calls the mock root's world `world` makes, read from its declarations with no tree: each declaration in the order
+	/// the tree first builds it (its children in build order, depth first), a call's fills' trees right after it, and each
+	/// declaration once, where the tree lists a call once per path to it, which reads the same: a plan keeps the first
+	/// call's parameter of a label and joins what every call builds when passed `nil`. Linear in the world's declarations.
+	init(world: TypeFactsGraph) {
+		var calls = [PublicMockCall]()
+		var isVisited = [Bool](repeating: false, count: world.declarationCount)
+		isVisited[0] = true
+		/// What `declaration` builds that the tree visits, in build order: its children, then, for a call, its fills.
+		func childrenInBuildOrder(of declaration: DeclarationID, includingFills: Bool) -> [DeclarationID] {
+			var children = [(declaration: DeclarationID, position: Int32)]()
+			var fills = [DeclarationID]()
+			for edge in world.edgeFacts(from: declaration) {
+				if edge.isFill {
+					fills.append(edge.child)
+				} else {
+					children.append((edge.child, edge.buildPosition))
+				}
+			}
+			children.sort { $0.position < $1.position }
+			return includingFills ? fills + children.map(\.declaration) : children.map(\.declaration)
+		}
+		// A stack whose last element is visited first, since a tree can be as deep as the module has types.
+		var pending = Array(childrenInBuildOrder(of: 0, includingFills: false).reversed())
+		while let declaration = pending.popLast() {
+			guard !isVisited[Int(declaration)] else { continue }
+			isVisited[Int(declaration)] = true
+			let publicMockCall = world.scope(of: declaration).publicMockCall
+			if let publicMockCall {
+				calls.append(publicMockCall)
+			}
+			pending.append(contentsOf: childrenInBuildOrder(of: declaration, includingFills: publicMockCall != nil).reversed())
+		}
+		self.calls = calls
 	}
 }

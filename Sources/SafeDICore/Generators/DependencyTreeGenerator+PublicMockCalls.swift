@@ -596,6 +596,7 @@ extension DependencyTreeGenerator {
 			builtInstantiables: builtInstantiables,
 			treePropertyNodes: [],
 			filledFamilies: ScopeGenerator.publicMockFilledFamilies(ofWorldNames: unbuilt.treeNames.names),
+			calls: PublicMockPlanCalls(world: world),
 			context: publicMockContext,
 		)
 		plan.noTierParameters = ScopeGenerator.noTierParameters(ofCalls: unbuilt.omittingPublicMockCalls, leftOut: parameters.receivedOnlyByPublicMockCallsLeftOut)

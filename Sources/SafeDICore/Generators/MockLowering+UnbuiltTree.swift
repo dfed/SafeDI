@@ -430,7 +430,7 @@ extension UnbuiltMockRoot {
 	) -> UnbuiltMockRootNames {
 		var names = MockRootNames(
 			unavailableDependencyOverrides: signature.onlyIfAvailableOverrides.compactMap { override in signature.unavailableDependencyOverrideNames[override.receivedProperty].map { (override.receivedProperty, $0) } },
-			onlyIfAvailableOverrideNames: instantiable.generateMock == .public ? [:] : Dictionary(
+			onlyIfAvailableOverrideNames: Dictionary(
 				signature.onlyIfAvailableOverrides.filter { signature.unavailableDependencyOverrideNames[$0.receivedProperty] == nil }.map { ($0.receivedProperty.label, $0.name) },
 				uniquingKeysWith: { first, _ in first },
 			),
@@ -451,6 +451,7 @@ extension UnbuiltMockRoot {
 			filledCallBuilders: signature.filledCallBuildersByFamily,
 			receivesPassedNil: receivesPassedNil,
 		)
+		names.labelsPassedNilByPublicMockCalls = instantiable.generateMock == .public ? [] : signature.labelsPassedNilByPublicMockCalls
 		// What the root's lowering declares its records inside (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:cleanWorld:prelaidRows:)`).
 		let level = MockLowering.rootLevelDeclarations(of: instantiable, signature: signature, rootLevelNodes: rootLevelNodes)
 		names.namesApart = level.names.namesApart
@@ -649,6 +650,7 @@ extension ScopeGenerator {
 				world: world,
 				levelNames: levelNames,
 				bindsOnlyNodesBesideNames: bindsOnlyNodesBesideNames,
+				takesOnlyIfAvailableOverrides: MockLowering.takesOnlyIfAvailableOverrides(signature: signature),
 				sitesOfBindingsBeforeNodes: { MockLowering.sitesOfBindingsBeforeNodes(of: instantiable, signature: signature, callsBindNothing: true) },
 				rootBindings: rootBindings,
 				sendableConfigurationTypeNames: context.sendableConfigurationTypeNames,
@@ -670,9 +672,11 @@ extension ScopeGenerator {
 		}
 		guard let layout = laidOut else { return nil }
 		// Each `@Sendable` autoclosure parameter read into its local, and the value of each the mocked type instantiates
-		// bound from it, as the walk binds them before the overrides.
+		// bound from it, as the walk binds them before the overrides. A public mock takes each override as a `T? = nil`
+		// parameter of `mock()` under its name, which declares it, as the walk reads it
+		// (`MockLowering.bindsOnlyNodesBesideNames(of:signature:callsBindNothing:)`): only an internal mock binds it.
 		var bindingLines = MockLowering.rootAutoclosureBindings(of: instantiable, signature: signature).map { "\(bodyIndent)\($0.line)" }
-		bindingLines += overridesBoundBeforeNodes.map { override in
+		bindingLines += (publicMockRoot == nil ? overridesBoundBeforeNodes : []).map { override in
 			"\(bodyIndent)let \(override.name): \(override.typeDescription.asSource) = \(ReservedName.mockOverridesParameterName).\(override.name)"
 		}
 		bindingLines += unavailableDependencyOverrides.map { override in

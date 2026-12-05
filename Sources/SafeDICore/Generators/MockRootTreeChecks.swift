@@ -106,12 +106,12 @@ struct MockRootTreeChecks: Sendable {
 		let holdsOwnHoleSite = isPublicMock && (holdings.holeSite || PromotionRecordFacts.TreeHoldings.holdsHole(plan.rootRecord.propertiesToGenerate))
 		let holdsFillOrPlace = holdings.fillOrPlace || holdsOwnHoleSite
 		// A call that passes a value its leaf receives only if available is answered by the records, which bind the internal
-		// mock's override of it, but where the tree holds a `Sendable` wrapper, inside whose `@Sendable` function a call may
-		// read it: the mock then takes no override, which only the tree tells. A call under another mock condition needs no
-		// tree: the records list its error (`callsUnderOtherMockCondition`).
+		// mock's override of it, and by the world, which reads the labels a call passes inside a `@Sendable` function, where the
+		// mock takes no override (`PublicMockCallReceiveRows.passedInsideSendableFunctions`). A call under another mock
+		// condition needs no tree: the records list its error (`callsUnderOtherMockCondition`).
 		// A call whose tier omits a parameter needs no tree either: the root's world judges what it omits
 		// (`holdsCallOmittingParameter`).
-		let callsThatNeedTree = (holdings.callPassingOnlyIfAvailable && holdings.sendableWrapper) || holdsFillOrPlace || publicMockNeedsTree
+		let callsThatNeedTree = holdsFillOrPlace || publicMockNeedsTree
 		// A root whose world is asked for its fills holds no call under another mock condition either.
 		let asksWorldForFills = holdsFillOrPlace && !holdings.placeOrFillBesidePublicMockCalls && !holdings.callUnderOtherMockCondition
 			&& !publicMockNeedsTree
@@ -264,12 +264,11 @@ struct MockRootTreeChecks: Sendable {
 	/// tree: its graph holds each fill's subtree, along the fill's edge (`TypeFactsDeclaration.edges`).
 	let holdsCall: Bool
 
-	/// Whether a call in the tree needs it: one that fills a builder or passes one up, a seam's, a hole's site, or a call of
-	/// another module's public mock, in a record of the tree or inside a fill, that passes a value its leaf receives only if
-	/// available in a tree that holds a `Sendable` wrapper, for which `mock()` takes an override, named from the tree, for
-	/// a `T? = nil` parameter only calls receive, which the world's names do not hold yet; `true` where the scopes are not
-	/// read, and for a public mock that holds a call or a fill, which its world does not hold yet. A call whose tier omits
-	/// a parameter is judged from the root's world (`holdsCallOmittingParameter`).
+	/// Whether a call in the tree needs it: one that fills a builder or passes one up, a seam's, or a hole's site, in a record
+	/// of the tree or inside a fill; `true` where the scopes are not read, and for a public mock that holds a call or a fill,
+	/// which its world does not hold yet. A call of another module's public mock is judged from the root's world: the labels
+	/// it passes inside a `@Sendable` function (`PublicMockCallReceiveRows.passedInsideSendableFunctions`), and what its tier
+	/// omits (`holdsCallOmittingParameter`).
 	/// A root none of whose calls does may be left with no tree (`UnbuiltMockRoot.leavingTreeUnbuilt`).
 	private(set) var callsThatNeedTree: Bool
 
