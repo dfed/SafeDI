@@ -2906,6 +2906,46 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		#expect(unshared.worlds == 1)
 	}
 
+	@Test(arguments: [4, 8])
+	mutating func mock_buildsOneWorldPerPublicMock_whenEachPublicMockHoldsHoleSiteOfItsOwn(screenCount: Int) async throws {
+		// Each `Screen` holds a hole site of its own, which it binds from the builder its facts shape: each is left unbuilt,
+		// and the run builds one world per public mock, which its facts and its lowering both read, and no tree.
+		var screens = [String: String]()
+		for index in 0..<screenCount {
+			screens["Screen\(index).swift"] = """
+			import Base
+			import SafeDI
+
+			@Instantiable(generateMock: .public)
+			public struct Screen\(index): Instantiable {
+			    init(api: any Api) {
+			        self.api = api
+			    }
+
+			    @Instantiated let api: any Api
+			}
+			"""
+		}
+		let modules = [
+			ModuleFixture(name: "Base", packageName: "basepkg", swiftFileContentByFilePath: ["Api.swift": "public protocol Api: Sendable {}"]),
+			ModuleFixture(name: "Feat", packageName: "featpkg", swiftFileContentByFilePath: screens, dependencies: ["Base"]),
+		]
+		let (workStream, workContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		let (_, reports) = try await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
+			try await observingSkipReports(leavesTreesUnbuilt: true) { filesToDelete in
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete).modules["Feat"]?.generatedFiles ?? [:]
+			}
+		}
+		workContinuation.finish()
+		var worlds = 0
+		for await work in workStream where work.step == .buildingMockRootWorld {
+			worlds += 1
+		}
+		#expect(reports.count == screenCount)
+		#expect(reports.allSatisfy { $0.outcome == MockRootTreeSkipReport.leftUnbuilt })
+		#expect(worlds == screenCount)
+	}
+
 	@Test
 	mutating func mock_buildsNoWorldForTreeRoot_whenRootsRecordsRefuseFillReadingCallersOwnValue() async throws {
 		let modules = [
