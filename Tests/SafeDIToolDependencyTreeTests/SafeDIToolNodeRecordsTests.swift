@@ -4214,7 +4214,54 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 			}
 		}
 		#expect(output.modules["App"]?.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
-		PENDING
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_trackerBuilder_Panel() -> Panel.__safeDI_TrackerCarrier<any Tracker> {
+		            .init(tracker: { scope_screenBuilder in
+		                let tracker: any Tracker = LiveTracker()
+		                return tracker
+		            })
+		        }
+		        let token = Token()
+		        func __safeDI_screen() -> Screen {
+		            _ = Screen.__safeDI_Screen_F19515253E70660A.self // If this line does not compile, add the SafeDI plugin to the target that declares Screen.
+		            func __safeDI_apiBuilder_Screen_api() -> any Api {
+		                func __safeDI_api() -> LiveApi {
+		                    func __safeDI_panel() -> Panel {
+		                        _ = Panel.__safeDI_Panel_8F843FD8B2C8B3C0.self // If this line does not compile, add the SafeDI plugin to the target that declares Panel.
+		                        func __safeDI_apiBuilder_Panel() -> Panel.__safeDI_ApiCarrier<any Api> {
+		                            .init(screenBuilder: __safeDI_apiBuilder_Screen())
+		                        }
+		                        func __safeDI_loggerBuilder_Panel() -> Panel.__safeDI_LoggerCarrier<any Logger> {
+		                            .init(screenBuilder: __safeDI_loggerBuilder_Screen())
+		                        }
+		                        return Panel(__safeDI_apiBuilder: __safeDI_apiBuilder_Panel(), __safeDI_loggerBuilder: __safeDI_loggerBuilder_Panel(), __safeDI_trackerBuilder: __safeDI_trackerBuilder_Panel())
+		                    }
+		                    let panel: Panel = __safeDI_panel()
+		                    return LiveApi(panel: panel, token: token)
+		                }
+		                let api: any Api = __safeDI_api()
+		                return api
+		            }
+		            func __safeDI_apiBuilder_Screen() -> Screen.__safeDI_ApiCarrier<any Api> {
+		                .init(api: { __safeDI_apiBuilder_Screen_api() })
+		            }
+		            func __safeDI_loggerBuilder_Screen() -> Screen.__safeDI_LoggerCarrier<any Logger> {
+		                .init(logger: { scope_api in
+		                    let logger: any Logger = LiveLogger(token: token)
+		                    return logger
+		                })
+		            }
+		            return Screen(__safeDI_apiBuilder: __safeDI_apiBuilder_Screen(), __safeDI_loggerBuilder: __safeDI_loggerBuilder_Screen())
+		        }
+		        let screen: Screen = __safeDI_screen()
+		        self.init(token: token, screen: screen)
+		    }
+		}
 		"""])
 		let rootReports = reports.filter { $0.root == "Root" }
 		#expect(rootReports.map(\.refusal) == [nil])
