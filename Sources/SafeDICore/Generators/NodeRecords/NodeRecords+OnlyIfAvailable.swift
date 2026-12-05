@@ -107,6 +107,10 @@ struct OnlyIfAvailableAnswers: Sendable {
 		var labels = Set<String>()
 		// The labels a rename only if available is fulfilled by.
 		var renamedLabels = Set<String>()
+		// By label, the property each receive or rename of the label reads, whatever its type: a declaration that provides none
+		// of their forms gives no read anything, so a call that sees only such declarations answers the label as a call that
+		// sees none does (`context(merging:with:readersByLabel:isMockWorld:)`).
+		var readersByLabel = [String: Set<Property>]()
 		// Whether a mock's world holds a cycle, beneath which a scope being built around one call of a variant is refused.
 		let holdsCycle = world.isMockWorld && (0..<Int32(world.declarationCount)).contains(where: world.isOnCycle)
 		let holdsHoleOrFill = (0..<Int32(world.declarationCount)).contains { declaration in
@@ -125,6 +129,26 @@ struct OnlyIfAvailableAnswers: Sendable {
 				}
 			}
 		}
+		// A rename's statement names its fulfilling label, which Swift's look-up resolves to the nearest declaration whatever
+		// its type, so a label a rename reads has no readers here and is merged as before.
+		var labelsRenamed = Set<String>()
+		for declaration in 0..<Int32(world.declarationCount) where world.kind(of: declaration) != .alias && world.kind(of: declaration) != .hole {
+			for dependency in world.scope(of: declaration).instantiable.dependencies {
+				switch dependency.source {
+				case .received:
+					if labels.contains(dependency.property.label) {
+						readersByLabel[dependency.property.label, default: []].insert(dependency.property)
+					}
+				case let .aliased(fulfillingProperty, _, _):
+					labelsRenamed.insert(fulfillingProperty.label)
+				case .instantiated, .forwarded:
+					break
+				}
+			}
+		}
+		for label in labelsRenamed {
+			readersByLabel[label] = nil
+		}
 		var unavailablePropertiesByVariant = [Set<Property>](repeating: [], count: world.variantCount)
 		var unavailablePropertiesAnsweredByNothingByVariant = [Set<Property>](repeating: [], count: world.variantCount)
 		var renameBindingByVariant = [RenameBinding?](repeating: nil, count: world.variantCount)
@@ -134,6 +158,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 		// Per variant of a rename only if available bound from a declaration, its caller's variant and its fulfilling label.
 		var renameCallerByVariant = [(caller: VariantID, label: String)?](repeating: nil, count: world.variantCount)
 		var receivesReadingRootWrappersInstanceByVariant = [Set<Property>](repeating: [], count: world.variantCount)
+		var optionalWrappersInstancesReadByVariant = [Set<Property>](repeating: [], count: world.variantCount)
 		followedLabels = labels
 		guard !labels.isEmpty else {
 			oneVariantsAnswers = nil
@@ -141,6 +166,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 			self.unavailablePropertiesAnsweredByNothingByVariant = unavailablePropertiesAnsweredByNothingByVariant
 			self.renameBindingByVariant = renameBindingByVariant
 			self.receivesReadingRootWrappersInstanceByVariant = receivesReadingRootWrappersInstanceByVariant
+			self.optionalWrappersInstancesReadByVariant = optionalWrappersInstancesReadByVariant
 			variantsPinningReceiveByVariant = []
 			rootCallsPinningReceiveByVariant = []
 			return
@@ -186,9 +212,10 @@ struct OnlyIfAvailableAnswers: Sendable {
 		// what the nearest declaration of a label is where the walk reaches a rename beneath them.
 		var onlyIfAvailableReceivesAboveByVariant = [[String: Set<Property>]](repeating: [:], count: world.variantCount)
 		// By variant, the followed labels something on some path to it declares where the variant cannot read it, with no
-		// declaration of the label it can read nearer: a caller that declares the label after the call on that path, which
-		// the walk builds before a seam call whose fills read it, and a seam tree whose fill is on that path and declares the
-		// label where its place's path cannot carry it (`unavailablePropertiesAnsweredByNothing(of:)`).
+		// declaration of the label it can read nearer: a seam tree whose fill is on that path and declares the label where its
+		// place's path cannot carry it (`unavailablePropertiesAnsweredByNothing(of:)`). A caller that declares the label after
+		// the call is no such declaration: the world's sibling order, as the tree's, builds what a call's fills read before
+		// the call wherever it can, so one built after it answers the read nothing there.
 		var labelsDeclaredOutOfReachAboveByVariant = [Set<String>](repeating: [], count: world.variantCount)
 		var variantsToVisit = [world.rootVariant]
 		// The records of the world's filled calls, each made once, with what every call reads made once for the world.
@@ -324,7 +351,16 @@ struct OnlyIfAvailableAnswers: Sendable {
 				if world.construction(of: world.declaration(of: callee)) == .fill, let fill = filledCallRecords?.fills.first(where: { $0.facts.declaration == world.declaration(of: callee) }) {
 					let capturedLabels = Set(fill.capturedCallerDeclarations.map(\.label))
 					for property in fill.outerDeclarations where labels.contains(property.label) && !capturedLabels.contains(property.label) {
-						calleeContext[property.label] = [Binding(property: property, state: .available)]
+						// A wrapper the fill takes optionally offers a receive only if available its instance through the optional.
+						// So does a memo it binds of a value it may hold, a wrapper of an optional: its instance (`x0.instance`).
+						let optionalWrappersInstance: Property? = if property.typeDescription.isOptional {
+							property.asUnwrappedProperty.asLazilyInstantiatedInstanceProperty?.asOptionalProperty
+						} else if let instanceType = property.typeDescription.lazilyInstantiatedInstanceType, instanceType.isOptional {
+							Property(label: property.label, typeDescription: instanceType)
+						} else {
+							nil
+						}
+						calleeContext[property.label] = [Binding(property: property, state: .available, optionalWrappersInstance: optionalWrappersInstance)]
 					}
 				}
 				// A call hands its callee only the labels its subtree reads, so two calls that differ in a label nothing the callee
@@ -333,9 +369,6 @@ struct OnlyIfAvailableAnswers: Sendable {
 				let labelsReadBeneath = labelsReadByDeclaration[Int(world.declaration(of: callee))]
 				calleeContext = calleeContext.filter { labelsReadBeneath.contains($0.key) }
 				var calleeLabelsDeclaredOutOfReach = labelsDeclaredOutOfReachAboveByVariant[Int(variant)]
-				for (label, bindings) in childBindingsByLabel where bindings.contains(where: { $0.state == .builtLater }) {
-					calleeLabelsDeclaredOutOfReach.insert(label)
-				}
 				// The fills one node builds share its one construction, so a field some of them bind and another does not answers
 				// none of them there.
 				var labelsBoundByEveryFill: Set<String>?
@@ -360,6 +393,10 @@ struct OnlyIfAvailableAnswers: Sendable {
 					// the declaration: a label each call answers apart, judged as one call answers and another does not.
 					if !world.isMockWorld {
 						for (label, bindings) in existingContext where calleeContext[label].map({ Self.isHidden(bindings) != Self.isHidden($0) }) ?? false {
+							labelsOneCallAnswers.insert(label)
+						}
+						// A call that sees only declarations no read of the label reads answers it as a call that sees none.
+						for (label, bindings) in existingContext where calleeContext[label].map({ Self.readable(bindings, by: readersByLabel[label]).isEmpty != Self.readable($0, by: readersByLabel[label]).isEmpty }) ?? false {
 							labelsOneCallAnswers.insert(label)
 						}
 					}
@@ -416,7 +453,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 					if !world.isMockWorld {
 						renamedLabelsAnsweredApartByVariant[Int(callee)].formUnion(renamedLabelsAnsweredApart)
 					}
-					let mergedContext = try Self.context(merging: existingContext, with: calleeContext, isMockWorld: world.isMockWorld)
+					let mergedContext = try Self.context(merging: existingContext, with: calleeContext, readersByLabel: readersByLabel, isMockWorld: world.isMockWorld)
 					// A call that answers a label another call does not: the variant, and everything it calls, is read again.
 					guard mergedContext != existingContext || calleeIsReadAgain else { continue }
 					contextByVariant[Int(callee)] = mergedContext
@@ -437,6 +474,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 					if pinning.isPinnedAtEveryCall {
 						unavailablePropertiesByVariant[Int(variant)].insert(dependency.property)
 					} else if let binding = Self.declaration(reading: dependency.property, in: context) {
+						if let optionalWrappersInstance = binding.optionalWrappersInstance, optionalWrappersInstance == dependency.property.asUnwrappedProperty.asOptionalProperty {
+							optionalWrappersInstancesReadByVariant[Int(variant)].insert(optionalWrappersInstance)
+						}
 						if try binding.readsRootWrappersInstance(dependency.property) {
 							receivesReadingRootWrappersInstanceByVariant[Int(variant)].insert(dependency.property)
 						}
@@ -539,6 +579,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 		self.unavailablePropertiesAnsweredByNothingByVariant = unavailablePropertiesAnsweredByNothingByVariant
 		self.renameBindingByVariant = renameBindingByVariant
 		self.receivesReadingRootWrappersInstanceByVariant = receivesReadingRootWrappersInstanceByVariant
+		self.optionalWrappersInstancesReadByVariant = optionalWrappersInstancesReadByVariant
 		// The callee a pin the mock root makes after it binds the label moves to binds `nil` for every call of it, where each
 		// of its calls is beneath the pin. Where another call of the callee is not, the one function that serves both takes the
 		// mock root's binding as a parameter, which the mock root's own call passes `nil` and every other call the binding:
@@ -689,16 +730,35 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// declaration optional, and such a declaration provides no form another declaration of its label provides, so the
 	/// result does not depend on the order the calls are met in.
 	/// - Throws: `onlyIfAvailableAnsweredApart` where the two calls see declarations of one label that differ otherwise.
-	private static func context(merging existing: [String: [Binding]], with other: [String: [Binding]], isMockWorld: Bool) throws(NodeRecordRefusal) -> [String: [Binding]] {
+	private static func context(merging existing: [String: [Binding]], with other: [String: [Binding]], readersByLabel: [String: Set<Property>], isMockWorld: Bool) throws(NodeRecordRefusal) -> [String: [Binding]] {
 		var merged = existing
 		for (label, bindings) in other {
 			if let existingBindings = existing[label] {
-				merged[label] = try Self.bindings(merging: existingBindings, with: bindings, isMockWorld: isMockWorld)
+				// In a production world, a call that sees only declarations no read of the label reads, such as one of another
+				// type than every receive of the label, is passed `nil` by its own call (`NodeRecords.labelsPassedNil`), as a
+				// call that sees no declaration is, so the variant sees what the other call sees.
+				let existingReadable = isMockWorld ? existingBindings : Self.readable(existingBindings, by: readersByLabel[label])
+				let readable = isMockWorld ? bindings : Self.readable(bindings, by: readersByLabel[label])
+				merged[label] = if existingReadable.isEmpty, !readable.isEmpty {
+					readable
+				} else if readable.isEmpty, !existingReadable.isEmpty {
+					existingReadable
+				} else {
+					try Self.bindings(merging: existingBindings, with: bindings, isMockWorld: isMockWorld)
+				}
 			} else {
 				merged[label] = bindings
 			}
 		}
 		return merged
+	}
+
+	/// Those of `bindings` that provide a form one of `readers` reads (`ScopeGenerator.provides(_:aFormReadBy:)`): the
+	/// declarations a read of their label can be given.
+	private static func readable(_ bindings: [Binding], by readers: Set<Property>?) -> [Binding] {
+		bindings.filter { binding in
+			(readers ?? []).contains { ScopeGenerator.provides(binding.property, aFormReadBy: $0) }
+		}
 	}
 
 	/// Those of `labels` that the subtree of `declaration` reads from above it (`TypeFactsRecordReads.reads(of:)`): the
@@ -821,7 +881,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// its loop instead, the loop's member rebinds it at its top, which its context holds (`TypeFactsWorld.madeAgain(of:)`).
 	private static func declaration(reading property: Property, in context: [String: [Binding]]) -> Binding? {
 		(context[property.label] ?? []).first { binding in
-			binding.state == .available && ScopeGenerator.provides(binding.property, aFormReadBy: property)
+			binding.state == .available && (ScopeGenerator.provides(binding.property, aFormReadBy: property) || binding.optionalWrappersInstance.map(property.formsReadByOnlyIfAvailableReceive.contains) == true)
 		}
 	}
 
@@ -856,9 +916,8 @@ struct OnlyIfAvailableAnswers: Sendable {
 	}
 
 	/// The receives only if available `variant`'s construction is passed `nil` for that no declaration answers in any form
-	/// anywhere on its path: none the variant sees, none a caller on its path declares after the call (which the walk builds
-	/// before a seam call whose fills read it), and none the seam tree of a fill on its path declares where the place's path
-	/// cannot carry it. A fill, or a node a fill's tree builds, passes `nil` for these alone; any other receive the world
+	/// anywhere on its path: none the variant sees, and none the seam tree of a fill on its path declares where the place's
+	/// path cannot carry it. A fill, or a node a fill's tree builds, passes `nil` for these alone; any other receive the world
 	/// finds unavailable keeps the tree (`NodeRecords.fillOnlyIfAvailableDischarges`).
 	func unavailablePropertiesAnsweredByNothing(of variant: VariantID) -> Set<Property> {
 		unavailablePropertiesAnsweredByNothingByVariant.indices.contains(Int(variant)) ? unavailablePropertiesAnsweredByNothingByVariant[Int(variant)] : []
@@ -870,6 +929,14 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// so, since rule 1 keys that read alike whether the root's parameter answers it or nothing does.
 	func rootWrappersInstancesRead(by variant: VariantID) -> Set<Property> {
 		receivesReadingRootWrappersInstanceByVariant.indices.contains(Int(variant)) ? Set(receivesReadingRootWrappersInstanceByVariant[Int(variant)].map(\.asUnwrappedProperty)) : []
+	}
+
+	/// The receives only if available `variant`'s construction reads through a `LazilyInstantiated` a fill takes optionally,
+	/// where that wrapper is the nearest declaration of the label: each in its optional form, which the construction reads
+	/// as the wrapper's instance through the optional (`token?.instance`), as the tree does
+	/// (`Scope.Fill.optionalLazilyInstantiatedLabels`, `lazilyInstantiatedInstanceSource(of:boundAs:)`).
+	func optionalWrappersInstancesRead(by variant: VariantID) -> Set<Property> {
+		optionalWrappersInstancesReadByVariant.indices.contains(Int(variant)) ? optionalWrappersInstancesReadByVariant[Int(variant)] : []
 	}
 
 	/// The receives only if available of `variant` that only some of its calls are beneath a required receive that pins
@@ -899,6 +966,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 		renameBindingByVariant = []
 		// A row holds no column by variant, which `rootWrappersInstancesRead(by:)` reads as no wrapper's instance read.
 		receivesReadingRootWrappersInstanceByVariant = []
+		optionalWrappersInstancesReadByVariant = []
 		followedLabels = []
 		variantsPinningReceiveByVariant = []
 		rootCallsPinningReceiveByVariant = []
@@ -932,6 +1000,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 		/// around the call, rather than built after it: the type key's layout passes `nil` for a declaration a later sibling
 		/// hides (`hidesDeclarationsAboveLaterOnes`), and has no such rule for one a scope being built hides.
 		var isHiddenByScopeBeingBuilt = false
+		/// Where the property is a `LazilyInstantiated` a fill takes optionally, the optional instance a receive only if
+		/// available reads through it (`optionalWrappersInstancesRead(by:)`).
+		var optionalWrappersInstance: Property?
 
 		/// This declaration as two calls' declarations are compared when they merge: why a declaration is hidden is no part
 		/// of what a call sees, and a merge keeps it if either call's declaration has it.
@@ -967,6 +1038,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 	private let unavailablePropertiesAnsweredByNothingByVariant: [Set<Property>]
 	/// By variant.
 	private let receivesReadingRootWrappersInstanceByVariant: [Set<Property>]
+	/// By variant: the receives only if available whose nearest declaration is a wrapper a fill takes optionally, each in
+	/// the optional form the construction reads through it (`optionalWrappersInstancesRead(by:)`).
+	private let optionalWrappersInstancesReadByVariant: [Set<Property>]
 	/// By variant: set for a rename only if available.
 	private let renameBindingByVariant: [RenameBinding?]
 	/// By variant, the receives only if available that only some calls of it are beneath a pin of, with the variants whose
