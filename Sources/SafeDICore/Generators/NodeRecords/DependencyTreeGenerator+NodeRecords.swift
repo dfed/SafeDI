@@ -90,11 +90,12 @@ extension DependencyTreeGenerator {
 	}
 
 	/// The parameters of the functions `world`'s lazy cycles close on that `unpassableCycleLabels(of:)` reads its labels from
-	/// (`TypeFactsGraph.cycleFunctionParameters(in:)`): `nil`, with none solved, for a world without a cycle or one the
-	/// linear check finds no label in. The records of the same world read them (`NodeRecords.init(world:seamTree:seamHoles:outerDeclarations:declaredTypeNames:solvedCycleFunctionParameters:)`)
+	/// (`TypeFactsGraph.cycleFunctionParameters(in:)`): `nil`, with none solved, for a world without a cycle, one the
+	/// linear check finds no label in, or one where nothing is received from above (`receivesNothingFromAbove`), whose
+	/// functions take no parameter. The records of the same world read them (`NodeRecords.init(world:seamTree:seamHoles:outerDeclarations:declaredTypeNames:solvedCycleFunctionParameters:)`)
 	/// rather than solve them again.
 	static func solvedCycleFunctionParameters(of world: TypeFactsGraph) -> TypeFactsCycleFunctionParameters? {
-		guard let cycleFacts = world.cycleFacts, world.mayHoldUnpassableCycleLabel else { return nil }
+		guard let cycleFacts = world.cycleFacts, world.mayHoldUnpassableCycleLabel, !world.receivesNothingFromAbove else { return nil }
 		return world.cycleFunctionParameters(in: cycleFacts)
 	}
 
