@@ -6928,9 +6928,9 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_refusesCall_whenRecordsOfFilledCallsAreOnAndFillsTreeBuildsTypeThatDeclaresPublicMock() async throws {
-		// A place of a public mock built inline in a fill's tree is bound from a builder `mock()` takes, which no record reads
-		// yet, so a fill whose tree builds a type that declares a public mock is left to the walk.
+	mutating func mock_makesCall_whenRecordsOfFilledCallsAreOnAndFillsTreeBuildsTypeThatDeclaresPublicMock() async throws {
+		// No override reaches a fill's tree, so `Clock`, whose type declares a public mock and has no place, is built by its
+		// initializer, as production builds it, and the records make the call.
 		let (_, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
 			try await mockOfRoot(
 				feed: Self.screen(holdsService: true),
@@ -6962,8 +6962,8 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 				""",
 			)
 		}
-		#expect(reports.map(\.refusal) == ["publicMockCallFills"])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [false])
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
 	@Test

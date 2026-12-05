@@ -186,15 +186,18 @@ extension NodeRecords {
 
 	/// Whether the records build `node`, a node of a fill's tree, as the walk does: by its type's initializer or hand-written
 	/// mock, or, for a type that declares a public mock, by its initializer, as production builds it, where it instantiates
-	/// no place, which the walk would bind from a builder `mock()` takes.
+	/// no place, which the walk would bind from a builder `mock()` takes. A call of another module's public mock that takes
+	/// builders keeps the walk, which hands a call of the mock it is inside the enclosing fill.
 	private static func isBuiltInFillTreeAsRecordsMakeIt(_ node: DeclarationID, in world: some NodeRecordVariantFacts) -> Bool {
+		let scope = world.scope(of: node)
 		switch world.construction(of: node) {
 		case .initializer, .handWrittenMock:
-			world.scope(of: node).instantiable.generateMock != .public || world.scope(of: node).instantiatedDependenciesNotGenerated.isEmpty
+			return scope.instantiable.generateMock != .public || scope.instantiatedDependenciesNotGenerated.isEmpty
 		case .publicMockCall:
-			world.scope(of: node).instantiatedDependenciesNotGenerated.isEmpty
+			guard let call = scope.publicMockCall else { return false }
+			return scope.instantiatedDependenciesNotGenerated.isEmpty && call.calledBuilders.builders.isEmpty
 		case .seamCall, .constructionFunction, .fill:
-			false
+			return false
 		}
 	}
 
