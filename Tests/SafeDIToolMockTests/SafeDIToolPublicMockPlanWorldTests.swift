@@ -308,9 +308,9 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 
 	@Test(arguments: MultiModuleIntegration.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func publicMockPlan_buildsTreeForPlan_whenPublicMocksTreeCallsPublicMockThatReceivesValueOnlyIfAvailable(integration: MultiModuleIntegration) async throws {
-		// `Client`'s public mock takes `theme` only if available, so `Service`'s call of it needs the tree whatever the facts
-		// would read of `Service`'s builder parameters: the plan is computed from the tree before any piece is asked.
+	mutating func publicMockPlan_readsPlanFromWorld_whenPublicMocksTreeCallsPublicMockThatReceivesValueOnlyIfAvailable(integration: MultiModuleIntegration) async throws {
+		// `Client`'s public mock takes `theme` only if available, which `Service`'s call of it passes: the world reads what a
+		// call passes only if available, so `Service`'s plan is read from its world, as a leaf call's is.
 		let reads = try await planReads(of: [
 			ModuleFixture(name: "Clients", packageName: "plans", swiftFileContentByFilePath: [
 				"Client.swift": """
@@ -346,8 +346,8 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			Self.app(dependencies: ["Clients", "Services"]),
 		], integration: integration)
 
-		#expect(reads.fallbacks == ["Service: public mock plan tree (calls: unread)"])
-		#expect(reads.plansNamedFromWorld == ["App", "App", "Services"])
+		#expect(reads.fallbacks == [])
+		#expect(reads.plansNamedFromWorld == ["App", "App", "App", "Services"])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(Clients)
 		import Clients
