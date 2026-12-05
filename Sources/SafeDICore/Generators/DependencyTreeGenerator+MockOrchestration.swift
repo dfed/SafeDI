@@ -360,6 +360,13 @@ extension DependencyTreeGenerator {
 						recordFacts: &moduleRecordFacts,
 					) {
 					case var .leftUnbuilt(unbuilt):
+						// A root whose scopes hold a call omitting a parameter has its world asked what the call omits, and which
+						// calls omit what, in one pass, as a root that keeps its tree has below.
+						if promoted.scopeTreeChecks.holdsCallOmittingParameter {
+							let judged = TierOmissionsFromFacts.publicMockTierOmissionsAndOmittingCalls(world: Self.world(of: promoted))
+							publicMockTierOmissionsByMockedType[instantiable.concreteInstantiable] = judged.omissions
+							unbuilt.omittingPublicMockCalls = judged.omittingCalls
+						}
 						// A public mock left unbuilt that holds hole sites of its own takes the builders its facts shape for them, and
 						// keeps its tree, which shapes them, where its facts do not read them.
 						var holesDecline: PublicMockHolesDecline?
@@ -417,11 +424,6 @@ extension DependencyTreeGenerator {
 							foldedFactsOfUnbuiltRoots[instantiable.concreteInstantiable] = MockRootTreeFacts.Folded(worldRoot: promoted.worldRoot, of: instantiable)
 						}
 						foreignPublicMockTypesUnbuiltRootsBuildInline.formUnion(unbuilt.foreignPublicMockTypesBuiltInline)
-						// A root left unbuilt whose scopes hold a call omitting a parameter has its world asked what the call omits, as
-						// a root that keeps its tree has below.
-						if promoted.scopeTreeChecks.holdsCallOmittingParameter {
-							publicMockTierOmissionsByMockedType[instantiable.concreteInstantiable] = TierOmissionsFromFacts.publicMockTierOmissions(world: Self.world(of: promoted))
-						}
 						unbuiltMockRoots.append((instantiable: instantiable, unbuilt: unbuilt, promoted: promoted))
 						continue
 					case let .keepsTree(refusal, _):
