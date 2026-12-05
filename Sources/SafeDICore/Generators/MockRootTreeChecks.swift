@@ -104,9 +104,9 @@ struct MockRootTreeChecks: Sendable {
 		let holdsOwnHoleSite = isPublicMock && (holdings.holeSite || PromotionRecordFacts.TreeHoldings.holdsHole(plan.rootRecord.propertiesToGenerate))
 		let holdsFillOrPlace = holdings.fillOrPlace || holdsOwnHoleSite
 		// A call that passes a value its leaf receives only if available is answered by the records, which bind the internal
-		// mock's override of it, but where the tree holds a `Sendable` wrapper, inside whose `@Sendable` function a call may
-		// read it: the mock then takes no override, which only the tree tells.
-		let callsThatNeedTree = holdings.callThatNeedsTree || (holdings.callPassingOnlyIfAvailable && holdings.sendableWrapper) || holdsFillOrPlace || publicMockNeedsTree
+		// mock's override of it, and by the world, which reads the labels a call passes inside a `@Sendable` function, where the
+		// mock takes no override (`PublicMockCallReceiveRows.passedInsideSendableFunctions`).
+		let callsThatNeedTree = holdings.callThatNeedsTree || holdsFillOrPlace || publicMockNeedsTree
 		let asksWorldForFills = holdsFillOrPlace && !holdings.placeOrFillBesidePublicMockCalls && !holdings.callThatNeedsTree && !publicMockNeedsTree
 		// A label is unpassable only where a scope of the tree declares a label its scopes receive in two forms
 		// (`DependencyTreeGenerator.canHoldUnpassableCycleLabel(inTreeRootedAt:)`), or inside a fill, whose receives the

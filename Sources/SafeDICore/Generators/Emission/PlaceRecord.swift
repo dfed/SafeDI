@@ -133,6 +133,18 @@ struct BuiltPlaceRecord: Sendable {
 	/// that function is not beneath it (`NodeRecords.MockNamesReadApart.namesPassedNilByRootCall`). Its function takes each as
 	/// a parameter, and the call resolves each to none.
 	var labelsCallPassesNil: Set<String> = []
+	/// A line written before this place, which another place's target leads with: the guard line of a call of another
+	/// module's public mock, written before the local its parent binds the call's override closure to, as the walk writes
+	/// it (`NodeRecords`' bound place). `nil` for every other place.
+	var leadingLineBefore: String?
+	/// Whether the place leaves its target's leading line out, since the place before it writes the line
+	/// (`leadingLineBefore`).
+	var omitsTargetLeadingLine = false
+
+	/// The line written before the place's construction, or before its builder function.
+	var leadingLine: String? {
+		leadingLineBefore ?? (omitsTargetLeadingLine ? nil : target.leadingLine)
+	}
 
 	/// The statement the place's builder function begins with, before its children.
 	var leadingStatement: CallGuard? {

@@ -812,6 +812,37 @@ struct NodeRecords: Sendable {
 			} else {
 				record
 			}
+			// A mock's `@Sendable` function captures its override from a local its parent's body binds just before it, which
+			// a node with one parent has, or with the root alone as its parents (`mockSendableRefusals(of:in:filledCalls:)`).
+			func bindingPlace(_ binding: BuiltPlaceRecord) -> GeneratedCode {
+				.place(PlacePlan(code: .empty, record: .built(firstParentsOverrides.map(binding.resolvingHandedToChildrenByPlacingBody(to:)) ?? binding)))
+			}
+			// A public mock's binds a local of each member its function reads (`publicMockSendableBindingPlaces(of:record:in:)`),
+			// and is on no loop of builders (`publicMockRootRefusal(in:)`).
+			let publicMockBindings = Self.publicMockSendableBindingPlaces(of: declaration, record: record, in: world)
+			var bindingRecord = publicMockBindings == nil ? Self.mockOverridesBindingPlace(of: declaration, record: record, in: world, slots: enteredSlots, hasConfigurationByDeclaration: hasConfigurationByDeclaration) : nil
+			// A member of a loop of builders calls the functions of the others, which capture their locals, so its level
+			// binds every member's local before the first member (`mockLoopOverridesBindings`).
+			let isMockLoopMember = world.wholeWorld.map { Self.isMockLoopMember(declaration, in: $0) } == true
+			var leadingBindings = publicMockBindings ?? (isMockLoopMember ? [] : bindingRecord.map { [$0] } ?? [])
+			// A call of another module's public mock writes its guard line before the locals its parent binds for it, as the
+			// walk writes the guard before the call's override locals (`MockLowering+PublicMockCalls.swift`).
+			let movedLeadingLine: String? = if !leadingBindings.isEmpty, case let .built(built) = placedRecord, !built.children.contains(where: \.holdsRootFunction) {
+				built.target.leadingLine
+			} else {
+				nil
+			}
+			if let movedLeadingLine {
+				leadingBindings[0].leadingLineBefore = movedLeadingLine
+				if publicMockBindings == nil {
+					bindingRecord = leadingBindings[0]
+				}
+			}
+			var spelledRecord = placedRecord
+			if movedLeadingLine != nil, case var .built(built) = placedRecord {
+				built.omitsTargetLeadingLine = true
+				spelledRecord = .built(built)
+			}
 			let recordPlace: GeneratedCode = switch placedRecord {
 			case let .alias(aliasRecord):
 				if Self.isBoundBeforeMockNodes(declaration, in: world) {
@@ -824,23 +855,13 @@ struct NodeRecords: Sendable {
 				// A place whose tree holds a root function holds its children, so the root finds the function to declare once.
 				.place(PlacePlan(code: .sequence(builtRecord.children), record: record))
 			case .built, .closer:
-				.place(PlacePlan(code: .empty, record: placedRecord))
+				.place(PlacePlan(code: .empty, record: spelledRecord))
 			}
 			let place = receivedFunctionPlace.map { GeneratedCode.sequence([recordPlace, $0]) } ?? recordPlace
-			// A mock's `@Sendable` function captures its override from a local its parent's body binds just before it, which
-			// a node with one parent has, or with the root alone as its parents (`mockSendableRefusals(of:in:filledCalls:)`).
-			func bindingPlace(_ binding: BuiltPlaceRecord) -> GeneratedCode {
-				.place(PlacePlan(code: .empty, record: .built(firstParentsOverrides.map(binding.resolvingHandedToChildrenByPlacingBody(to:)) ?? binding)))
-			}
-			// A public mock's binds a local of each member its function reads (`publicMockSendableBindingPlaces(of:record:in:)`),
-			// and is on no loop of builders (`publicMockRootRefusal(in:)`).
-			let publicMockBindings = Self.publicMockSendableBindingPlaces(of: declaration, record: record, in: world)
-			let binding = publicMockBindings == nil ? Self.mockOverridesBindingPlace(of: declaration, record: record, in: world, slots: enteredSlots, hasConfigurationByDeclaration: hasConfigurationByDeclaration).map(bindingPlace) : nil
-			// A member of a loop of builders calls the functions of the others, which capture their locals, so its level
-			// binds every member's local before the first member (`mockLoopOverridesBindings`).
-			let loopOverridesBinding = world.wholeWorld.map { Self.isMockLoopMember(declaration, in: $0) } == true ? binding : nil
-			let boundPlace: GeneratedCode = if let publicMockBindings {
-				.sequence(publicMockBindings.map(bindingPlace) + [place])
+			let binding = bindingRecord.map(bindingPlace)
+			let loopOverridesBinding = isMockLoopMember ? binding : nil
+			let boundPlace: GeneratedCode = if publicMockBindings != nil {
+				.sequence(leadingBindings.map(bindingPlace) + [place])
 			} else if let binding, loopOverridesBinding == nil {
 				.sequence([binding, place])
 			} else {
