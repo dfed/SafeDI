@@ -146,8 +146,11 @@ struct MockWorldJoin: Sendable {
 	/// Whether the world's calls that fill builders need no tree, answered as its world built whole answers it
 	/// (`TypeFactsGraph.filledCallsNeedNoTree(answeredByCall:callerModule:compilesGeneratedMocks:)`) with no world built:
 	/// `nil` where `answeredByCall` lacks a call of the world's that passes fills, whose fills only the world built whole
-	/// judges. A call inside a fill is asked as any other: the answer for the call that passes its fill covers it, so one
-	/// answered apart agrees, and one the module did not answer leaves the world built whole to skip it.
+	/// judges, and `nil` where the world holds a cycle, whether a function the cycle closes on can be handed a label it
+	/// cannot pass being read of every declaration's receives, a frontier's subtree's included, which only the world built
+	/// whole holds (`TypeFactsGraph.mayHoldUnpassableCycleLabel`). A call inside a fill is asked as any other: the answer for
+	/// the call that passes its fill covers it, so one answered apart agrees, and one the module did not answer leaves the
+	/// world built whole to skip it.
 	///
 	/// A cycle, a fill, a call of another module's public mock and every declaration that reaches one are the world's own
 	/// (`MockWorldsTable`), so the top graph holds each call with every route to it, and each cycle. The work is the top
@@ -155,7 +158,7 @@ struct MockWorldJoin: Sendable {
 	func filledCallsNeedNoTree(answeredByCall: [PublicMockCallKey: Bool], callParts: MockWorldsCallParts) -> Bool? {
 		var callsPassingFills = [DeclarationID]()
 		for declaration in 0..<Int32(topGraph.declarationCount) where sharedNodeByTopNode[Int(declaration)] < 0 {
-			guard !topGraph.isOnCycle(declaration) else { return false }
+			guard !topGraph.isOnCycle(declaration) else { return nil }
 			if topGraph.edges(from: declaration).contains(where: { topGraph.construction(of: $0) == .fill }) {
 				callsPassingFills.append(declaration)
 			}
