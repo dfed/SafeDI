@@ -1618,6 +1618,80 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesNearestDeclaration_whenTypeBuiltTwoWaysIsBuiltAgainBeneathScopeDeclaringLabelLazily() async throws {
+		// The shape of `generate_passesNearestDeclaration_whenTypeBuiltTwoWaysIsBuiltAgainBeneathScopeDeclaringLabel` with the
+		// forms swapped: `Hub` declares `mark` by value and `C` lazily. Every `T` that `C`'s builder builds reads the instance
+		// of `C`'s `mark`, as release 2.4.5 builds it.
+		let fixture = [
+			seamFixtureType(named: "Hub", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let mark: Mark", "@Instantiated let tBuilder: Instantiator<T>", "@Instantiated let cBuilder: Instantiator<C>", "@Instantiated let t: T"]),
+			seamFixtureType(named: "T", isFinalClass: true, declarations: ["@Instantiated let reader: MarkReader", "@Instantiated let cBuilder: Instantiator<C>"]),
+			seamFixtureType(named: "C", isFinalClass: true, declarations: ["@Instantiated let mark: LazilyInstantiated<Mark>", "@Instantiated let tBuilder: Instantiator<T>"]),
+			seamFixtureType(named: "MarkReader", isFinalClass: true, declarations: ["@Received let mark: Mark"]),
+			seamFixtureType(named: "Mark", isFinalClass: true, declarations: []),
+		]
+		try await expectGeneratedTree(of: fixture, root: "Hub", equals: """
+		extension Hub {
+		    public convenience init() {
+		        let mark = Mark()
+		        func __safeDI_tBuilder(mark: LazilyInstantiated<Mark>) -> T {
+		            let reader = MarkReader(mark: mark.instance)
+		            let cBuilder = Instantiator<C>(__safeDI_cBuilder)
+		            return T(reader: reader, cBuilder: cBuilder)
+		        }
+		        func __safeDI_cBuilder() -> C {
+		            let mark = LazilyInstantiated<Mark>(__safeDI_mark)
+		            let tBuilder = Instantiator<T> {
+		                __safeDI_tBuilder(mark: mark)
+		            }
+		            return C(mark: mark, tBuilder: tBuilder)
+		        }
+		        func __safeDI_mark() -> Mark {
+		            Mark()
+		        }
+		        let tBuilder = Instantiator<T> {
+		            __safeDI_tBuilder(mark: LazilyInstantiated<Mark> { mark })
+		        }
+		        func __safeDI_cBuilder_() -> C {
+		            let mark = LazilyInstantiated<Mark>(__safeDI_mark)
+		            let tBuilder = Instantiator<T> {
+		                __safeDI_tBuilder_(mark: mark)
+		            }
+		            return C(mark: mark, tBuilder: tBuilder)
+		        }
+		        func __safeDI_tBuilder_(mark: LazilyInstantiated<Mark>) -> T {
+		            let reader = MarkReader(mark: mark.instance)
+		            let cBuilder = Instantiator<C>(__safeDI_cBuilder_)
+		            return T(reader: reader, cBuilder: cBuilder)
+		        }
+		        let cBuilder = Instantiator<C>(__safeDI_cBuilder_)
+		        func __safeDI_t() -> T {
+		            let reader = MarkReader(mark: mark)
+		            let cBuilder = Instantiator<C>(__safeDI_cBuilder_)
+		            return T(reader: reader, cBuilder: cBuilder)
+		        }
+		        let t: T = __safeDI_t()
+		        self.init(mark: mark, tBuilder: tBuilder, cBuilder: cBuilder, t: t)
+		    }
+		}
+		""", buildsTheSameValuesAs: """
+		extension Hub {
+		    public convenience init() {
+		        let mark = Mark()
+		        func t(mark: Mark) -> T {
+		            T(reader: MarkReader(mark: mark), cBuilder: Instantiator<C> { c() })
+		        }
+		        func c() -> C {
+		            let cMark = LazilyInstantiated<Mark> { Mark() }
+		            return C(mark: cMark, tBuilder: Instantiator<T> { t(mark: cMark.instance) })
+		        }
+		        self.init(mark: mark, tBuilder: Instantiator<T> { t(mark: mark) }, cBuilder: Instantiator<C> { c() }, t: t(mark: mark))
+		    }
+		}
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_passesNearestDeclaration_whenTypeBuiltTwoWaysIsBuiltAgainBeneathScopeDeclaringLabel() async throws {
 		// The shape of `generate_passesNearestDeclaration_whenTypeBuiltTwoWaysIsBuiltAgainBeneathScopeDeclaringLabel`, where
 		// `Hub` also generates a mock: every `T` the mock's `C` builds reads that `C`'s `mark`.
