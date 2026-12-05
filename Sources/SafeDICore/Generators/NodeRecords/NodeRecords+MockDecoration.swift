@@ -95,10 +95,11 @@ extension NodeRecords {
 		// The root's own default-valued parameters are parameters of `mock()`, which the root's lowering judges
 		// (`ScopeGenerator.nodeRecordsMockStatements(of:worldRoot:worldBuiltWhole:mockRootHoles:bindsOnlyNodesBesideNames:sitesOfBindingsBeforeNodes:rootBindings:sendableConfigurationTypeNames:rootNames:outerDeclarations:levelNamesTaken:renamesAbove:handWrittenMockDefaultParameters:publicMockCallParts:declaresEnteredPlacesInModule:)`).
 		// A `@Sendable` `@autoclosure` argument is the records' where the node starts an extraction of its own
-		// (`startsSendableAutoclosureExtraction(_:in:)`).
+		// (`startsSendableAutoclosureExtraction(_:in:)`), or where a public mock builds the node with its type's construction
+		// function, which is handed the field and calls it where it builds the type (`isBuiltByPublicConstructionFunction(_:in:)`).
 		if declaration != world.rootDeclaration, let construction = mockConstructionFunction(of: declaration, in: world) {
 			let sites = sitesOfValuesNoRecordMakes(construction, given: instantiable.dependencies).filter { site in
-				site != .sendableAutoclosureArgument || !startsSendableAutoclosureExtraction(declaration, in: world)
+				site != .sendableAutoclosureArgument || !(startsSendableAutoclosureExtraction(declaration, in: world) || isBuiltByPublicConstructionFunction(declaration, in: world))
 			}
 			if !sites.isEmpty {
 				NodeRecordRefusalSiteObservation.observe(in: world, sites: sites)

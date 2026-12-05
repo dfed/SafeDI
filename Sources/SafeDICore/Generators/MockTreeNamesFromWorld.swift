@@ -73,10 +73,11 @@ enum MockTreeNamesFromWorld {
 		/// holes' builders its facts shape (`DependencyTreeGenerator.publicMockBuilders(of:unbuilt:mockDefaults:publicMockContext:recordFacts:)`).
 		/// A hole's site is a place its tree builds nothing beneath (`Children.sites`).
 		case publicMockRoot
-		/// A call of a seam, a call of another module's public mock that passes a builder up, or a fill whose
-		/// tree holds a call, a place or a fill of its own: the places and passed-up builders the tree reads from its
-		/// generator, which the world does not hold. A call of another module's public mock that fills every builder it
-		/// takes, each fill's tree building only types, is answered (`filledFamilies`).
+		/// A call of a seam, a call of another module's public mock that fills some builders and passes others up, or a
+		/// fill whose tree holds a call, a place or a fill of its own: the places the tree reads from its generator, which the
+		/// world does not hold. A call of another module's public mock that fills every builder it takes, each fill's tree
+		/// building only types, is answered (`filledFamilies`), and so is one that passes every builder up
+		/// (`passedUpBuilderFamilies`).
 		case callOrPlace
 		/// A declaration whose cycle identity another declaration of the world shares (a value and a lazy wrapper of one
 		/// label and type): the tree closes a cycle on the other declaration, which the world holds no edge to, where a name
@@ -286,6 +287,8 @@ enum MockTreeNamesFromWorld {
 		var visitedInside = [Bool](repeating: false, count: declarationCount)
 		// The calls that fill builders, in the order the walk first meets each inside and outside a `@Sendable` function.
 		var filledCalls = [(call: PublicMockCall, record: ObjectIdentifier, isInsideSendableFunction: Bool)]()
+		// The family of each builder a call that passes builders up passes, by the property its leaf receives it as.
+		var passedUpBuilderFamilies = [Property: MockLowering.PassedUpBuilderFamily]()
 		var visits = rootChildren.built.reversed().map { (declaration: $0.declaration, isInside: $0.property.propertyType.isSendable || reach.isInSendableCycle[Int($0.declaration)]) }
 		while let visit = visits.popLast() {
 			let index = Int(visit.declaration)
@@ -306,6 +309,9 @@ enum MockTreeNamesFromWorld {
 			}
 			if Self.isCallThatFillsEveryBuilder(visit.declaration, in: world), let call = world.scope(of: visit.declaration).publicMockCall {
 				filledCalls.append((call, ObjectIdentifier(world.scope(of: visit.declaration).identity), visit.isInside))
+			}
+			if Self.isCallThatPassesUpEveryBuilder(visit.declaration, in: world), let call = world.scope(of: visit.declaration).publicMockCall {
+				MockLowering.PassedUpBuilderFamily.add(passedUpBy: call, receivedBy: world.scope(of: visit.declaration).instantiable.dependencies, capturesSendably: visit.isInside, to: &passedUpBuilderFamilies)
 			}
 			for dependency in dependencies(of: visit.declaration) {
 				namesDeclaredInBuilderFunctions.insert(dependency.property.label)
@@ -440,6 +446,7 @@ enum MockTreeNamesFromWorld {
 		)
 		names.unavailableDependencyProperties = unavailableProperties
 		names.rootHoleSiteProperties = rootChildren.sites
+		names.passedUpBuilderFamilies = passedUpBuilderFamilies
 		if !filledCalls.isEmpty {
 			names.namesDeclaredInFills = namesDeclaredInFills
 			// A root whose one filled call the module's roots share holds the lists the driver made for the call.
@@ -513,6 +520,20 @@ enum MockTreeNamesFromWorld {
 			}
 	}
 
+	/// Whether `declaration` is a call of another module's public mock that passes up every builder it takes and fills none:
+	/// a leaf the tree names as it names any node, whose leaf receives each builder it passes up (`PassedUpBuilderFamily`).
+	private static func isCallThatPassesUpEveryBuilder(_ declaration: DeclarationID, in world: TypeFactsGraph) -> Bool {
+		let scope = world.scope(of: declaration)
+		return world.construction(of: declaration) == .publicMockCall
+			&& !scope.holeArguments.isEmpty
+			&& scope.holeArguments.allSatisfy { argument in
+				switch argument {
+				case .fill: false
+				case .passUp: true
+				}
+			}
+	}
+
 	/// A reach, or why the world cannot answer it.
 	private enum ReachOutcome {
 		case reached(Reach)
@@ -578,7 +599,7 @@ enum MockTreeNamesFromWorld {
 			} else {
 				for edge in world.edgeFacts(from: declaration) {
 					// A hole's site is a place, a child that builds nothing beneath it (`Children.sites`).
-					guard !edge.isFill, !isCall(world.construction(of: edge.child)) || isCallThatBindsNothing(edge.child) || isCallThatFillsEveryBuilder(edge.child) else { return .refused(.callOrPlace) }
+					guard !edge.isFill, !isCall(world.construction(of: edge.child)) || isCallThatBindsNothing(edge.child) || isCallThatFillsEveryBuilder(edge.child) || Self.isCallThatPassesUpEveryBuilder(edge.child, in: world) else { return .refused(.callOrPlace) }
 				}
 			}
 			let declarationChildren = children(of: declaration, declaredBy: dependencies(of: declaration), in: world)
@@ -1008,6 +1029,28 @@ extension MockTreeNamesFromWorld {
 	/// them, by the argument for first meetings. A public mock's plan reads its receivers' modules from them, and its
 	/// findings their receives (`ScopeGenerator.receiverModules(in:context:)`, `treeReceivers(in:mockedType:)`); a node
 	/// that closes a cycle repeats an ancestor's declaration, which the walk has met.
+	/// The names the narrowest tier's body of the public mock whose root's world is `world` declares for the types its tree
+	/// builds, apart from which its optional builders are named: each built property's builder function and each dependency
+	/// label of the type that builds it, as `ScopeGenerator.publicMockOptionalBuilders` reads them from the tree's nodes.
+	/// Each declaration once, linear in the world's declarations.
+	static func namesInPublicMockBody(ofWorld world: TypeFactsGraph) -> Set<String> {
+		var names = Set<String>()
+		var isVisited = [Bool](repeating: false, count: world.declarationCount)
+		isVisited[0] = true
+		func builtChildren(of declaration: DeclarationID) -> [(declaration: DeclarationID, property: Property)] {
+			children(of: declaration, declaredBy: world.scope(of: declaration).instantiable.dependencies, in: world).built.map { ($0.declaration, $0.property) }
+		}
+		var pending = builtChildren(of: 0)
+		while let (declaration, property) = pending.popLast() {
+			guard !isVisited[Int(declaration)] else { continue }
+			isVisited[Int(declaration)] = true
+			names.insert(ScopeGenerator.functionName(toBuildPropertyNamed: property.label))
+			names.formUnion(world.scope(of: declaration).instantiable.dependencies.map(\.property.label))
+			pending.append(contentsOf: builtChildren(of: declaration))
+		}
+		return names
+	}
+
 	static func builtInstantiables(ofWorld world: TypeFactsGraph) -> [Instantiable] {
 		var instantiables = [Instantiable]()
 		var isVisited = [Bool](repeating: false, count: world.declarationCount)
@@ -1222,16 +1265,25 @@ public enum MockTreeNamesObservation {
 	/// Every field of the plan of a public mock its module stores for its callers, `tree`, computed from its tree, beside the
 	/// same field of `world`, computed from its world with no tree
 	/// (`ScopeGenerator.publicMockPlan(of:parameters:parameterNames:rootLevelProperties:builtInstantiables:treePropertyNodes:context:)`),
-	/// each projected to text: its guard, which hashes its signature, its tiers, and each parameter with its access.
+	/// each projected to text: its guard, which hashes its signature, its tiers, each parameter with its access, and each
+	/// builder it takes optional for the places its calls fill with the name its body calls it by and the labels of the
+	/// called builders it fills (`PublicMockParameter.internalName`, `filledCallBuilders`), which no guard hashes.
 	static func fields(of tree: PublicMockPlan, besideThoseOf world: PublicMockPlan) -> [MockTreeNamesReport.Field] {
 		func parameters(_ parameters: [PublicMockParameter]) -> String {
 			parameters.map { "\($0.name): \($0.typeSource) = \($0.defaultSource ?? "none") \($0.access)" }.joined(separator: "; ")
+		}
+		func optionalBuilders(_ parameters: [PublicMockParameter]) -> String {
+			parameters
+				.filter { $0.optionalBuilderFamily != nil }
+				.map { "\($0.name) as \($0.internalName ?? "none") fills \($0.filledCallBuilders.map(\.label).joined(separator: ", "))" }
+				.joined(separator: "; ")
 		}
 		return [
 			MockTreeNamesReport.Field(field: "publicMockGuardTypeName", tree: tree.guardTypeName, world: world.guardTypeName),
 			MockTreeNamesReport.Field(field: "publicMockTiers", tree: tree.tiers.map { "\($0)" }.joined(separator: ", "), world: world.tiers.map { "\($0)" }.joined(separator: ", ")),
 			MockTreeNamesReport.Field(field: "publicMockParameters", tree: parameters(tree.parameters), world: parameters(world.parameters)),
 			MockTreeNamesReport.Field(field: "publicMockNoTierParameters", tree: parameters(tree.noTierParameters), world: parameters(world.noTierParameters)),
+			MockTreeNamesReport.Field(field: "publicMockOptionalBuilders", tree: optionalBuilders(tree.parameters), world: optionalBuilders(world.parameters)),
 		]
 	}
 
@@ -1382,6 +1434,9 @@ public enum MockTreeNamesObservation {
 						builtInstantiables: worldBuiltFrom,
 						treePropertyNodes: [],
 						calls: PublicMockPlanCalls(world: worldGraph),
+						filledFamilies: world.names.filledFamiliesOfWorld.map { families in
+							(families: families, namesInBody: MockTreeNamesFromWorld.namesInPublicMockBody(ofWorld: worldGraph).union(world.names.namesDeclaredInFills))
+						},
 						context: publicMockContext,
 					),
 				))
