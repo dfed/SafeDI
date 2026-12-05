@@ -152,6 +152,9 @@ extension NodeRecords {
 			named.sharingFields = built.sharingFields
 			named.callFields = built.callFields
 			named.returnsPropertyType = built.returnsPropertyType
+			// A child a public mock's root promotes keeps reading the value `mock()` takes before its function's call, as its
+			// binding does where no cycle closes on it.
+			named.wrapperValueTriedFirst = built.wrapperValueTriedFirst
 			return .built(named)
 		case .alias, .closer:
 			return record
