@@ -3891,6 +3891,13 @@ struct FillsOfCall {
 	/// A call of another module's public mock hands its fills no memo, so each fill binds what its place's fields give it,
 	/// which the call's record decides alone (`publicMockCallBindingIDsByEdge()`): this is asked only of a seam's call.
 	func structBindings(receivedByFillTarget: (_ edge: Int32) -> Set<Property>) -> (bindingsByEdge: [Int32: ScopeGenerator.FillStructBindings], handedMemoByLabelByEdge: [Int32: [String: ScopeGenerator.FillDispatcher.HandedMemo]]) {
+		let (labelsByEdge, handedMemoByLabelByEdge) = structBindingLabels(receivedByFillTarget: receivedByFillTarget)
+		return (labelsByEdge.mapValues(\.bindings), handedMemoByLabelByEdge)
+	}
+
+	/// The fields and labels of `structBindings(receivedByFillTarget:)`'s bindings, by the edge's position
+	/// (`ScopeGenerator.FillStructBindingLabels`), for a world that numbers each form as it reads it.
+	func structBindingLabels(receivedByFillTarget: (_ edge: Int32) -> Set<Property>) -> (labelsByEdge: [Int32: ScopeGenerator.FillStructBindingLabels], handedMemoByLabelByEdge: [Int32: [String: ScopeGenerator.FillDispatcher.HandedMemo]]) {
 		var handedMemosByKey = [String: ScopeGenerator.FillDispatcher.HandedMemos]()
 		var emittedFills = [(fill: ScopeGenerator.FillDispatcher.EmittedFill, edge: Int32, placeFields: [SeamSignature.Hole.Field])]()
 		// The labels the one fill of each case nested by type reads of the caller's scope on a route no level of which
@@ -3955,9 +3962,9 @@ struct FillsOfCall {
 		for (fill, edge, _) in emittedFills {
 			memoByLabelByEdge[edge] = handedMemosByKey[fill.key]?.memoByLabel
 		}
-		var bindingsByEdge = [Int32: ScopeGenerator.FillStructBindings]()
+		var labelsByEdge = [Int32: ScopeGenerator.FillStructBindingLabels]()
 		for (edge, hole) in fillEdges {
-			bindingsByEdge[edge] = ScopeGenerator.structBindings(
+			labelsByEdge[edge] = ScopeGenerator.structBindingLabels(
 				ofFillOf: hole,
 				passedByPublicMockCall: false,
 				labelsSomeInnerRouteLacks: labelsSomeInnerRouteLacksBySite[hole.site, default: []],
@@ -3965,7 +3972,7 @@ struct FillsOfCall {
 				callerReadLabels: hole.enumPlace == nil ? [] : callerReadLabelsByCaseKey[ScopeGenerator.fillCaseKey(of: hole)] ?? [],
 			)
 		}
-		return (bindingsByEdge, memoByLabelByEdge)
+		return (labelsByEdge, memoByLabelByEdge)
 	}
 
 	/// The call, whose record's facts hold what a public mock call's fills bind.
