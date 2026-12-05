@@ -76,8 +76,6 @@ struct MockRootTreeChecks: Sendable {
 			holdsOwnHoleSite = false
 			needingTreeBesideFills = needingTree
 			asksWorldForFills = false
-			needingTreeByRecords = needingTree
-			callsNeedTreeByRecords = true
 			recordsRefuseCallersOwnValue = false
 			callsUnderOtherMockCondition = []
 			return
@@ -126,8 +124,6 @@ struct MockRootTreeChecks: Sendable {
 			needingTree.insert(.sendableCaptures)
 		}
 		self.needingTree = needingTree
-		needingTreeByRecords = needingTree
-		callsNeedTreeByRecords = holdsFillOrPlace
 		holdsCallOmittingParameter = holdings.callThatNeedsTree
 		holdsCall = holdings.call
 		self.callsThatNeedTree = callsThatNeedTree
@@ -282,11 +278,6 @@ struct MockRootTreeChecks: Sendable {
 
 	/// The checks that need the tree where the root's world answers for its fills (`asksWorldForFills`).
 	private let needingTreeBesideFills: Set<MockRootTreeCheck>
-	/// The checks the records alone say need the tree, before a public mock that keeps its tree for what its world does
-	/// not hold yet keeps every check (`TreeFallback.mockPublicMockNeedsTree`).
-	private let needingTreeByRecords: Set<MockRootTreeCheck>
-	/// Whether the calls need the tree by the records alone, as `needingTreeByRecords`.
-	private let callsNeedTreeByRecords: Bool
 
 	/// Whether the root's world is asked for its fills: every fill in the tree is one a call of another module's public
 	/// mock passes, no call passes a builder up, the tree holds no seam's call and no hole's site but a public mock's own,
