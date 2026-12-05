@@ -1959,8 +1959,9 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			}
 		}
 
-		/// How many forms a field is compared with in turn before they are looked up.
-		private static let formsComparedInTurn = 8
+		/// How many forms a field is compared with in turn before they are looked up: a label is nearly always carried in one
+		/// form, or two where its places disagree.
+		private static let formsComparedInTurn = 2
 	}
 
 	/// The property a fill of `hole` builds, with its instance, where it is no instantiator: the type that owns the place
