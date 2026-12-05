@@ -173,6 +173,14 @@ extension NodeRecords {
 	/// entered: the member of its one argument that holds it.
 	static let mockEnteredConfiguration = ValuePath.member(ReservedName.mockEnteredConfigurationMemberName, of: .passedArgument(ReservedName.mockEnteredPlacesParameterName))
 
+	/// The local of the extraction of a public mock's `@Sendable` function (`publicMockActorExtractionStart(of:in:)`) that
+	/// holds the override closure of `declaration`, a node with another parent that `parent`, a node of the extraction,
+	/// builds again in the function; `nil` for any other node, and for a node its configuration overrides.
+	static func publicMockOverrideLocalOfNodeBuiltAgain(_ declaration: DeclarationID, builtBy parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> PlaceRead? {
+		guard world.mockRootNames.publicMock != nil, !world.hasExactlyOneParent(declaration), parent != world.rootDeclaration, publicMockActorExtractionStart(of: declaration, in: world) == nil, !isOverriddenByConfiguration(declaration, in: world), let start = publicMockActorExtractionStart(of: parent, in: world), let labels = labelsBeneathExtractionStart(start, to: declaration, builtBy: parent, in: world) else { return nil }
+		return publicMockActorLocals(of: declaration, startedBy: start, labelsBeneathStart: labels, in: world)?.builder.local
+	}
+
 	/// `place`, the place of `declaration` whose record is `record`, as the body of `parent`'s place holds it. One place
 	/// stands for a node in every body that builds it, its record resolved for its first parent's body
 	/// (`.handedToChildrenByPlacingBody`), and a function that takes the places entered is handed by each parent a
@@ -194,6 +202,23 @@ extension NodeRecords {
 			// parent's body, the `@Sendable` one's reading the local that function captures.
 			guard case let .alias(alias) = record, alias.call != nil, overrides != mockOverridesOfChildren(of: world.parents(of: declaration).first?.parent ?? world.rootDeclaration, in: world, slots: slots) else { return place }
 			return aliasPlace(of: alias.resolvingHandedToChildrenByPlacingBody(to: overrides))
+		}
+		// A node with another parent that a public mock's `@Sendable` function builds again, beneath the start of the
+		// function's extraction, is written again there, reading its override from a local of that extraction named along
+		// the path from the start, as the walk's copy inside the function reads it: the function cannot read the
+		// configuration its first parent's body hands it, which is not `Sendable`.
+		// A configured node each parent builds in an extraction of its own is handed, by each, that extraction's locals.
+		if let locals = publicMockExtractionLocals(handedBy: parent, to: declaration, in: world) {
+			var built = unresolved.resolvingHandedToChildrenByPlacingBody(to: overrides)
+			built.passedArguments = zip(built.passedArguments, [locals.builder] + locals.fields).map { argument, local in
+				PassedArgument(parameterName: argument.parameterName, type: argument.type, value: .read(local.local), staysOutsideSendableFunctions: false)
+			}
+			return .place(PlacePlan(code: .empty, record: .built(built)))
+		}
+		if let local = publicMockOverrideLocalOfNodeBuiltAgain(declaration, builtBy: parent, in: world) {
+			let label = world.property(of: declaration)?.label
+			let built = unresolved.resolvingHandedToChildrenByPlacingBody(readingMember: { $0 == label ? .read(local) : nil }, otherwise: overrides)
+			return .place(PlacePlan(code: .empty, record: .built(built)))
 		}
 		var built = unresolved.resolvingHandedToChildrenByPlacingBody(to: overrides)
 		let firstParent = world.parents(of: declaration).first?.parent ?? world.rootDeclaration
@@ -385,17 +410,6 @@ extension NodeRecords {
 			isBuiltInsideSendableFunction[Int(declaration)] = true
 			guard !readsMockUnavailableDependencyOverride(declaration, in: world) else { throw .sendable }
 			pendingInside.append(contentsOf: world.edges(from: declaration))
-		}
-	}
-
-	/// Refuses a mock root's world whose hole site is built in a function handed the places its cycles enter, or beneath
-	/// one: the function is shared by every level of the cycle, while the hole's carrier is bound per level, on the route
-	/// that reaches the site (`SeamHoles.valuesBindings(at:)`), so the site would read a carrier its function does not see.
-	/// The tree nests a function per level, each beneath its level's carrier.
-	/// - Throws: `publicMockForm` where such a site exists.
-	static func checkHoleSitesOutsideEnteredPlaces(kinds: [NodeRecordKind], slots: MockEnteredSlots) throws(NodeRecordRefusal) {
-		for declaration in kinds.indices where kinds[declaration] == .seamHole {
-			guard !slots.takesEnteredPlacesByDeclaration[declaration], !slots.isBuiltBeneathEnteredPlacesByDeclaration[declaration] else { throw .publicMockForm }
 		}
 	}
 
