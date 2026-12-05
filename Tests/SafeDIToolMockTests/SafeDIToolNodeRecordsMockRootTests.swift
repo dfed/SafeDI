@@ -3583,10 +3583,10 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 
 	@Test(arguments: [true, false])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsWalkForPublicMockRootOnlyWhereItTakesOverride_whenConfigurationsLeaveCycleEdgeOut(tokenCacheReceivesFilter: Bool) async throws {
+	mutating func mock_laysOutPublicMockRootFromNodeRecords_whenConfigurationsLeaveCycleEdgeOutBesideOnlyIfAvailableOverride(tokenCacheReceivesFilter: Bool) async throws {
 		// `Page` and `Detail` build each other, so the configurations leave an edge of their cycle out, and which one follows
-		// the order of type names. Where `TokenCache` receives `filter` only if available, `Cache`'s public mock takes an
-		// override of it, and its root keeps the walk's body; otherwise the records lay it out.
+		// the order of type names. Whether or not `TokenCache` receives `filter` only if available, so that `Cache`'s public
+		// mock takes an override of it, the records lay its root out.
 		let filterReceive = tokenCacheReceivesFilter ? """
 		    public init(filter: (any FilterProtocol)?) {
 		        self.filter = filter
@@ -3639,13 +3639,9 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		#expect(reports.filter(\.isMockRoot).map { "\($0.root) \($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == [tokenCacheReceivesFilter ? "Cache publicMockOverrideBesideLeftOutCycleEdge false" : "Cache - true"])
-		// A root kept on the walk writes the walk's body; one the records lay out writes their body instead.
-		if tokenCacheReceivesFilter {
-			#expect(output.generatedFiles == walkOutput.generatedFiles)
-		} else {
-			#expect(output.generatedFiles != walkOutput.generatedFiles)
-		}
+		#expect(reports.filter(\.isMockRoot).map { "\($0.root) \($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["Cache - true"])
+		// A root the records lay out writes their body, not the walk's.
+		#expect(output.generatedFiles != walkOutput.generatedFiles)
 	}
 
 	// MARK: Private
