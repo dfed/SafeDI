@@ -8344,7 +8344,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	"""
 
 	/// `App`'s `Root`, whose public mock calls `Screen`'s and fills its place of `Service` with `DefaultService`, which
-	/// builds a place of `Gadget`.
+	/// builds a place of `Gadget` and takes a default-valued parameter, so that its configuration has a field.
 	private static let rootCallingScreenFillingServiceThatBuildsPlace = """
 	public protocol Gadget {}
 
@@ -8359,7 +8359,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Instantiable(fulfillingAdditionalTypes: [Service.self])
 	public final class DefaultService: Service, Instantiable {
-	    public init(gadget: Gadget) {
+	    public init(gadget: Gadget, count: Int = 0) {
 	        self.gadget = gadget
 	    }
 

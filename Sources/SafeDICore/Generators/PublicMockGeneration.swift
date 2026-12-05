@@ -481,46 +481,55 @@ extension ScopeGenerator {
 	/// omits, once per label, in tree order.
 	private static func noTierParameters(in nodes: [MockTreeNames.PropertyNode], leftOut: Set<Property>) -> [PublicMockParameter] {
 		guard !leftOut.isEmpty else { return [] }
-		var noTierParameters = [PublicMockParameter]()
-		var labels = Set<String>()
+		var publicMockCalls = [PublicMockCall]()
 		for node in nodes {
 			// A node's call, then the calls the trees of the fills it passes make, depth first.
-			var publicMockCalls = [PublicMockCall]()
 			if let publicMockCall = node.generator.publicMockCall {
 				publicMockCalls.append(publicMockCall)
 			}
 			if node.generator.fillsABuilder {
 				publicMockCalls += ScopeGenerator.publicMockCallsInFills(of: node.generator)
 			}
-			for publicMockCall in publicMockCalls {
-				for parameter in publicMockCall.omittedParameters {
-					guard case let .received(property, _) = parameter.role,
-					      leftOut.contains(property),
-					      labels.insert(property.label).inserted
-					else { continue }
-					var noTierParameter = PublicMockParameter(
-						name: property.label,
-						type: property.typeDescription,
-						typeSource: property.typeDescription.asSource,
-						defaultSource: "nil",
-						defaultKind: .nilValue,
-						access: parameter.access,
-						accessCause: parameter.accessCause,
-						role: .received(property, isRequired: false),
-					)
-					noTierParameter.nestedOmission = parameter.nestedOmission ?? PublicMockParameter.NestedOmission(
-						type: publicMockCall.type,
-						tier: publicMockCall.tier,
-						parameterAccess: parameter.access,
-						declaringModule: publicMockCall.declaringModule,
-						callerModule: publicMockCall.callerModule,
-						requirement: publicMockCall.requirement,
-						receivers: (publicMockCall.receiversByLabel[property.label] ?? []).filter { receiver in
-							receiver.dependency.property.label == property.label && receiver.dependency.source.isReceived
-						},
-					)
-					noTierParameters.append(noTierParameter)
-				}
+		}
+		return noTierParameters(ofCalls: publicMockCalls, leftOut: leftOut)
+	}
+
+	/// The parameters on no tier of a public mock whose tree makes `publicMockCalls`, in the tree's order (see
+	/// `PublicMockPlan.noTierParameters`): each property of `leftOut` that one of them omits, once per label, in call order.
+	/// A public mock left unbuilt reads its calls from its world
+	/// (`PublicMockTierOmissionsFromPlaces.omissionsAndOmittingCalls(ofTreeIn:)`), as its tree would list them.
+	static func noTierParameters(ofCalls publicMockCalls: [PublicMockCall], leftOut: Set<Property>) -> [PublicMockParameter] {
+		guard !leftOut.isEmpty else { return [] }
+		var noTierParameters = [PublicMockParameter]()
+		var labels = Set<String>()
+		for publicMockCall in publicMockCalls {
+			for parameter in publicMockCall.omittedParameters {
+				guard case let .received(property, _) = parameter.role,
+				      leftOut.contains(property),
+				      labels.insert(property.label).inserted
+				else { continue }
+				var noTierParameter = PublicMockParameter(
+					name: property.label,
+					type: property.typeDescription,
+					typeSource: property.typeDescription.asSource,
+					defaultSource: "nil",
+					defaultKind: .nilValue,
+					access: parameter.access,
+					accessCause: parameter.accessCause,
+					role: .received(property, isRequired: false),
+				)
+				noTierParameter.nestedOmission = parameter.nestedOmission ?? PublicMockParameter.NestedOmission(
+					type: publicMockCall.type,
+					tier: publicMockCall.tier,
+					parameterAccess: parameter.access,
+					declaringModule: publicMockCall.declaringModule,
+					callerModule: publicMockCall.callerModule,
+					requirement: publicMockCall.requirement,
+					receivers: (publicMockCall.receiversByLabel[property.label] ?? []).filter { receiver in
+						receiver.dependency.property.label == property.label && receiver.dependency.source.isReceived
+					},
+				)
+				noTierParameters.append(noTierParameter)
 			}
 		}
 		return noTierParameters

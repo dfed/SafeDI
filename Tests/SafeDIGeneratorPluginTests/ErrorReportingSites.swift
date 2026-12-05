@@ -48,6 +48,12 @@ extension ErrorReportingSite {
 			path: "Sources/SafeDICore/Generators/DependencyTreeGenerator.swift",
 			code: "catch is ScopeGeneratorLimitExceeded",
 		),
+		// Never reported: a run of filled calls' records made in parallel stops at a call whose records refuse it, which
+		// the walk that reads them refuses too.
+		"RefusingFilledCallRecords": ErrorReportingSite(
+			path: "Sources/SafeDICore/Generators/NodeRecords/NodeRecords+FilledCall.swift",
+			code: "(error as? RefusingFilledCallRecords)?.records ?? []",
+		),
 		// The macros attach them to the declaration as diagnostics; neither is thrown.
 		"FixableInjectableError": .macroDiagnostic,
 		"FixableInstantiableError": .macroDiagnostic,

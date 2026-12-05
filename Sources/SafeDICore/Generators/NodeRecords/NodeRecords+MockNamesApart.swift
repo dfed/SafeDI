@@ -131,6 +131,18 @@ extension NodeRecords {
 					}
 				}
 			}
+			for variant in receivesBoundAgain.indices {
+				let pinningVariants = answers.variantsPinningRename(of: VariantID(variant))
+				guard !pinningVariants.isEmpty else { continue }
+				// A rename pinned at only some calls reads the mock root's name apart of its fulfilling label, which each
+				// pinning variant binds to `nil` (`OnlyIfAvailableAnswers.variantsPinningRename(of:)`).
+				guard let name = namesReadByRenames[VariantID(variant)],
+				      let fulfillingProperty = renamedProperty(of: world.declaration(of: VariantID(variant)), in: world)
+				else { throw .onlyIfAvailableAnsweredApart }
+				for pinningVariant in pinningVariants {
+					namesBoundToNil[Int(pinningVariant), default: []].insert(Property(label: name, typeDescription: .optional(fulfillingProperty.typeDescription.unwrapped)))
+				}
+			}
 			for (variant, names) in namesBoundToNil {
 				receivesBoundAgain[variant].insert(contentsOf: names.sorted().map { MockReceiveBoundAgain(property: $0, nameApart: nil) }, at: 0)
 			}

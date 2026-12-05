@@ -57,6 +57,11 @@ struct UnbuiltMockRoot: Sendable {
 	/// (`MockWorldsSharing.imports(ofCleanMockedType:calledHomeRows:homes:rowsDeclaration:rowsVisited:)`); `nil` for a
 	/// root named from a graph.
 	let rowsDeclaration: DeclarationID?
+	/// The calls of other modules' public mocks in the root's tree whose tiers omit a parameter, in the tree's order, read
+	/// from its world where its records say it holds one (`MockRootTreeChecks.holdsCallOmittingParameter`), else empty: a
+	/// public mock left unbuilt takes the parameters they omit that nothing else in its tree receives on no tier
+	/// (`ScopeGenerator.noTierParameters(ofCalls:leftOut:)`), as its tree would.
+	var omittingPublicMockCalls = [PublicMockCall]()
 	/// Whether the root's tree's names were read (`named(_:worldRoot:spelledAs:from:flatParameterMockDefaults:foreignPublicMockTypesBuiltInline:declarationVisits:nameListReader:)`).
 	/// `false` for a root that may be one call of its own type's home, made before any name is read
 	/// (`beforeNames(_:worldRoot:rows:declaration:flatParameterMockDefaults:foreignPublicMockTypesBuiltInline:)`): its
@@ -726,7 +731,7 @@ extension ScopeGenerator {
 		}
 		let promotedProperties = Set(publicMockPromotedProperties(of: instantiable, amongRootLevelProperties: builtProperties.compactMap(\.self)))
 		let rootBindingNames = MockLowering.levelBindingNames(of: root.rootLevelNodes, besideParametersKeepingTheirLabels: MockLowering.RootLevelNamesTaken(of: signature).parametersKeepingTheirLabels)
-		let plan = publicMockPlan(
+		var plan = publicMockPlan(
 			of: instantiable,
 			signature: signature,
 			promotedNodes: zip(builtProperties, rootBindingNames).compactMap { property, bindingName in
@@ -739,6 +744,14 @@ extension ScopeGenerator {
 			hasOverrides: builtProperties.contains { $0 != nil },
 			context: context,
 			publicMockContext: publicMockContext,
+		)
+		plan.noTierParameters = ScopeGenerator.noTierParameters(
+			ofCalls: root.omittingPublicMockCalls,
+			leftOut: ScopeGenerator.receivedOnlyByPublicMockCallsLeftOut(
+				receivedOnlyByPublicMockCalls: root.inputs.receivedOnlyByPublicMockCalls,
+				passedByPublicMockCalls: root.inputs.passedByPublicMockCalls,
+				labelsReadInsideSendableFunctions: root.inputs.passedByPublicMockCallLabelsReadInsideSendableFunctions,
+			),
 		)
 		return (
 			plan,
