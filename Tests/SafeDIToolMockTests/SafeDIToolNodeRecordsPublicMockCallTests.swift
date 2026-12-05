@@ -363,11 +363,12 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	mutating func mock_keepsWalksBody_whenPublicMocksCallIsFilledByTypeWhosePlaceItTakes() async throws {
 		// `Root`'s public mock calls `Screen`'s and fills its place of `Service` with `DefaultService`, which builds a place
 		// of `Gadget` that `Root`'s mock takes a builder of: the walk writes the call with no override of its own and hands
-		// the fill the builder of its place, which the records do not yet write, so the root keeps the walk's body.
+		// the fill the builder of its place, which the records do not yet write (`NodeRecordRefusal.fillHoldsPlace`, which
+		// refuses the call's records), so the root keeps the walk's body.
 		let (_, reports, _, _) = try await MockRootTreeSkipObservation.$leavesTreesUnbuilt.withValue(false) {
 			try await mockOfRootUnderMockGateSwitches(feed: Self.screenFillingService, app: Self.rootCallingScreenFillingServiceThatBuildsPlace)
 		}
-		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["publicMockForm false"])
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["publicMockCallFills false"])
 	}
 
 	@Test
