@@ -49,8 +49,8 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 	@Test(arguments: MockLayout.allCases)
 	mutating func mock_worldAnswersNoToBothQuestions_whenRootCallsPublicMockWhoseFillHoldsNoWrapper(layout: MockLayout) async throws {
 		// `Root` calls `F`'s public mock, filling its hole with `Live`: no `@Sendable` function and no cycle anywhere. The
-		// fold leaves the call's capture question to the world, which answers no, and clears the cycle label question, since
-		// no cycle is reached through any edge. The count holds `F`’s own
+		// fold clears the capture question, since nothing of the world is `Sendable`, though it does not read the call, and
+		// the cycle label question, since no cycle is reached through any edge. The count holds `F`’s own
 		// two questions too (`answersOfRoot`).
 		let answers = try await answersOfRoot(layout: layout, feat: Self.featHoldingHole, app: """
 		@Instantiable(fulfillingAdditionalTypes: [Api.self])
@@ -64,7 +64,7 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 		case .byTheWalk:
 			#expect(answers == Answers(
 				questionsAskedOfWorld: 4,
-				sendableCapture: Finding(foldClears: false, world: false, tree: false),
+				sendableCapture: Finding(foldClears: true, world: false, tree: false),
 				cycleLabel: Finding(foldClears: true, world: false, tree: false),
 			))
 		case .laidOut:
@@ -107,15 +107,14 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 		case .byTheWalk:
 			#expect(answers == Answers(
 				questionsAskedOfWorld: 4,
-				sendableCapture: Finding(foldClears: false, world: false, tree: false),
+				sendableCapture: Finding(foldClears: true, world: false, tree: false),
 				cycleLabel: Finding(foldClears: false, world: false, tree: false),
 			))
 		case .laidOut:
-			#expect(answers == Answers(
-				questionsAskedOfWorld: 3,
-				sendableCapture: Finding(foldClears: false, world: false, tree: false),
-				cycleLabel: Finding(foldClears: false, world: false, tree: false),
-			))
+			// The world holds no label no one parameter passes, so its cycle keeps no tree
+			// (`TypeFactsGraph.filledCallsNeedNoTree`): a root laid out from node records then compares no tree with its world,
+			// and nothing answers for it.
+			#expect(answers == nil)
 		}
 	}
 
@@ -169,8 +168,10 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 		    public init(xBuilder: Instantiator<X>, fBuilder: SendableInstantiator<F>) { self.xBuilder = xBuilder; self.fBuilder = fBuilder }
 		}
 		""", expectsError: true)
+		// The root asks for its fills and its captures, which the fold, reading the fill inside the `@Sendable` function,
+		// does not clear, so the root keeps its tree, which reports the capture.
 		#expect(answers == Answers(
-			questionsAskedOfWorld: 1,
+			questionsAskedOfWorld: 2,
 			sendableCapture: Finding(foldClears: false, world: true, tree: true),
 			cycleLabel: Finding(foldClears: true, world: false, tree: false),
 		))
