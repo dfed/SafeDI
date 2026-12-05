@@ -7617,8 +7617,7 @@ extension TypeDescription {
 	}
 }
 
-extension ScopeGenerator: CycleParameterSearchNode {
-}
+extension ScopeGenerator: CycleParameterSearchNode {}
 
 extension Instantiable {
 	/// The names this declaration's initializers declare `@escaping`, and each name an alias of one of them fulfills it with.
