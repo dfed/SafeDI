@@ -346,7 +346,6 @@ extension DependencyTreeGenerator {
 					}
 					switch await UnbuiltMockRoot.leavingTreeUnbuilt(
 						promoted,
-						worldAnswers: asksWorldOnlyForCycleLabels ? nil : worldAnswers,
 						filledCalls: (answeredByCall: graphsNamingRoots?.filledCallsFindingNothing ?? [:], callParts: graphsNamingRoots?.callParts ?? MockWorldsCallParts(), callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks),
 						flatParameterMockDefaults: flatParameterMockDefaults,
 						declaredTypeNames: declaredTypeNames,
@@ -555,7 +554,7 @@ extension DependencyTreeGenerator {
 			mockRoots.filter { treeChecksByMockedType[$0.instantiable.concreteInstantiable]?.needsTree(check) ?? true }
 		}
 		if let observer = MockRootTreeChecksObservation.comparesTree {
-			await Self.compareTreeChecks(of: mockRoots, treeChecksByMockedType: treeChecksByMockedType, worldAnswersByMockedType: worldAnswersByMockedType, handingTo: observer.function)
+			await Self.compareTreeChecks(of: mockRoots, treeChecksByMockedType: treeChecksByMockedType, handingTo: observer.function)
 		}
 		// Each mock root's fill findings, from its tree and from its world, before the check below throws any.
 		if let observer = FillFindingsObservation.boundObserver {
@@ -1813,7 +1812,6 @@ extension DependencyTreeGenerator {
 	private static func compareTreeChecks(
 		of mockRoots: [(instantiable: Instantiable, scopeGenerator: ScopeGenerator)],
 		treeChecksByMockedType: [TypeDescription: MockRootTreeChecks],
-		worldAnswersByMockedType: [TypeDescription: MockRootWorldAnswers],
 		handingTo observer: @Sendable (MockRootTreeChecksComparison) -> Void,
 	) async {
 		for (instantiable, mockRoot) in mockRoots {
