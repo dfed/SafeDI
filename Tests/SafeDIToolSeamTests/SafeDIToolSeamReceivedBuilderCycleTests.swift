@@ -1159,15 +1159,7 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 	mutating func generate_bindsEveryMembersPayloadBeforeLoop_whenThreeLoopMembersShareTypeHoldingHole() async throws {
 		// `A`, `B` and `C` open one another in turn, and `A`, `B` and the seam each build a `Leaf`, which receives `cBuilder`
 		// and holds a hole. Every member's payload is bound before the loop's first function, and none holds another member.
-		let feature = [
-			"public protocol Widget {}",
-			seamFixtureType(named: "Mark", isFinalClass: true, declarations: []),
-			seamFixtureType(named: "Leaf", declarations: ["@Received let cBuilder: Instantiator<C>", "@Instantiated let widget: any Widget"]),
-			seamFixtureType(named: "A", declarations: ["@Instantiated let mark: Mark", "@Instantiated let leaf: Leaf", "@Instantiated let widget: any Widget"]),
-			seamFixtureType(named: "B", declarations: ["@Received let aBuilder: Instantiator<A>", "@Instantiated let leaf: Leaf"]),
-			seamFixtureType(named: "C", declarations: ["@Received let bBuilder: Instantiator<B>", "@Forwarded let id: Int"]),
-			seamFixtureType(named: "Flow", isSeam: true, declarations: ["@Instantiated let aBuilder: Instantiator<A>", "@Instantiated let bBuilder: Instantiator<B>", "@Instantiated let cBuilder: Instantiator<C>", "@Instantiated let leaf: Leaf"]),
-		]
+		let feature = Self.threeLoopMembersSharingTypeHoldingHoleFeature
 		let fulfillers = [Self.fulfillingType(named: "DefaultWidget", fulfilling: "Widget", declarations: ["@Received(onlyIfAvailable: true) let cBuilder: Instantiator<C>?", "@Received(onlyIfAvailable: true) let mark: Mark?"])]
 		let root = seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let flow: Flow"])
 		let modules = Self.modules(feature: feature, app: fulfillers + [root])
@@ -1224,6 +1216,10 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 			            __safeDI_widgetBuilder_aBuilder: __safeDI_widgetBuilder.aBuilder,
 			            __safeDI_widgetBuilder_bBuilder: __safeDI_widgetBuilder.bBuilder
 			        )
+			        @inline(never) func __safeDI_leaf(cBuilder: Instantiator<C>, __safeDI_widgetBuilder_leaf: __safeDI_WidgetCarrier_Leaf<any Widget>) -> Leaf {
+			            let widget: any Widget = __safeDI_widgetBuilder_leaf.widget()
+			            return Leaf(cBuilder: cBuilder, widget: widget)
+			        }
 			        @inline(never) func __safeDI_aBuilder() -> A {
 			            let __safeDI_widgetBuilder_aBuilder = __safeDI_aBuilder_loopLevels.__safeDI_widgetBuilder_aBuilder
 			            let cBuilder = Instantiator<C> {
@@ -1231,11 +1227,7 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 			            }
 			            let mark = Mark()
 			            let __safeDI_widgetBuilder_leaf = __safeDI_widgetBuilder_aBuilder.leaf(cBuilder, mark)
-			            @inline(never) func __safeDI_leaf() -> Leaf {
-			                let widget: any Widget = __safeDI_widgetBuilder_leaf.widget()
-			                return Leaf(cBuilder: cBuilder, widget: widget)
-			            }
-			            let leaf: Leaf = __safeDI_leaf()
+			            let leaf: Leaf = __safeDI_leaf(cBuilder: cBuilder, __safeDI_widgetBuilder_leaf: __safeDI_widgetBuilder_leaf)
 			            let widget: any Widget = __safeDI_widgetBuilder_aBuilder.widget(cBuilder, mark, leaf)
 			            return A(mark: mark, leaf: leaf, widget: widget)
 			        }
@@ -1247,11 +1239,7 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 			                __safeDI_cBuilder(id: $0)
 			            }
 			            let __safeDI_widgetBuilder_leaf = __safeDI_widgetBuilder_bBuilder.leaf(aBuilder, cBuilder)
-			            @inline(never) func __safeDI_leaf() -> Leaf {
-			                let widget: any Widget = __safeDI_widgetBuilder_leaf.widget()
-			                return Leaf(cBuilder: cBuilder, widget: widget)
-			            }
-			            let leaf: Leaf = __safeDI_leaf()
+			            let leaf: Leaf = __safeDI_leaf(cBuilder: cBuilder, __safeDI_widgetBuilder_leaf: __safeDI_widgetBuilder_leaf)
 			            return B(aBuilder: aBuilder, leaf: leaf)
 			        }
 			        let bBuilder = Instantiator<B>(__safeDI_bBuilder)
@@ -1263,11 +1251,7 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 			            __safeDI_cBuilder(id: $0)
 			        }
 			        let __safeDI_widgetBuilder_leaf = __safeDI_widgetBuilder.leaf(aBuilder, bBuilder, cBuilder)
-			        @inline(never) func __safeDI_leaf() -> Leaf {
-			            let widget: any Widget = __safeDI_widgetBuilder_leaf.widget()
-			            return Leaf(cBuilder: cBuilder, widget: widget)
-			        }
-			        let leaf: Leaf = __safeDI_leaf()
+			        let leaf: Leaf = __safeDI_leaf(cBuilder: cBuilder, __safeDI_widgetBuilder_leaf: __safeDI_widgetBuilder_leaf)
 			        self.init(aBuilder: aBuilder, bBuilder: bBuilder, cBuilder: cBuilder, leaf: leaf)
 			    }
 
@@ -1305,14 +1289,7 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 		// `A` receives `bBuilder` only if available. Inside `Flow`'s loop, `aBuilder`'s function wraps `bBuilder` again; the seam
 		// also builds an `A` by value, where `bBuilder` is the seam's optional parameter. `A`'s level takes the optional form,
 		// which both builds bind.
-		let feature = [
-			"public protocol Widget {}",
-			seamFixtureType(named: "Mark", isFinalClass: true, declarations: []),
-			seamFixtureType(named: "A", declarations: ["@Instantiated let mark: Mark", "@Received(onlyIfAvailable: true) let bBuilder: Instantiator<B>?", "@Instantiated let widget: any Widget"]),
-			seamFixtureType(named: "B", declarations: ["@Received let aBuilder: Instantiator<A>"]),
-			seamFixtureType(named: "Flow", declarations: ["@Instantiated let aBuilder: Instantiator<A>", "@Instantiated let bBuilder: Instantiator<B>"]),
-			seamFixtureType(named: "Hub", isSeam: true, declarations: ["@Instantiated let flow: Flow", "@Instantiated let a: A"]),
-		]
+		let feature = Self.loopMemberAlsoBuiltByValueFeature
 		let fulfillers = [Self.fulfillingType(named: "DefaultWidget", fulfilling: "Widget", declarations: ["@Received(onlyIfAvailable: true) let bBuilder: Instantiator<B>?", "@Received let mark: Mark"])]
 		let root = seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let hub: Hub"])
 		let modules = Self.modules(feature: feature, app: fulfillers + [root])
@@ -2406,6 +2383,38 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutSeamsOwnRootFromNodeRecords_whenLoopMemberReceivingInstantiatorOnlyIfAvailableIsAlsoBuiltByValue() async throws {
+		// The seam of `generate_givesLevelOptionalFormOfRebinding_whenLoopMemberReceivesInstantiatorOnlyIfAvailableAndIsAlsoBuiltByValue`:
+		// `A`'s widget is reached along two paths, so the places on its routes are placed once for each path, and `Flow`'s
+		// loop binds `aBuilder`'s payload before its first member. Node records bind it there alone, not again at the
+		// member's place on its path, and name `bBuilder`'s function after its label, which the seam's initializer takes
+		// `bBuilder` under but does not bind, as the tree does.
+		let fulfillers = [Self.fulfillingType(named: "DefaultWidget", fulfilling: "Widget", declarations: ["@Received(onlyIfAvailable: true) let bBuilder: Instantiator<B>?", "@Received let mark: Mark"])]
+		let root = seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let hub: Hub"])
+		let modules = Self.modules(feature: Self.loopMemberAlsoBuiltByValueFeature, app: fulfillers + [root])
+		let reports = try await Self.flowReports(of: "Hub", laidOutFrom: modules, filesToDelete: &filesToDelete)
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(reports.flatMap(\.differences) == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutSeamsOwnRootFromNodeRecords_whenThreeLoopMembersShareTypeHoldingHole() async throws {
+		// The seam of `generate_bindsEveryMembersPayloadBeforeLoop_whenThreeLoopMembersShareTypeHoldingHole`: `Leaf`'s hole is
+		// reached along three paths, so the places on its routes are placed once for each path, and each loop member's
+		// payload is bound before the loop's first member alone, as the tree binds it.
+		// `Leaf`'s function is declared once in the root's body, where the tree declares it in each body that builds it.
+		let fulfillers = [Self.fulfillingType(named: "DefaultWidget", fulfilling: "Widget", declarations: ["@Received(onlyIfAvailable: true) let cBuilder: Instantiator<C>?", "@Received(onlyIfAvailable: true) let mark: Mark?"])]
+		let root = seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let flow: Flow"])
+		let modules = Self.modules(feature: Self.threeLoopMembersSharingTypeHoldingHoleFeature, app: fulfillers + [root])
+		let reports = try await Self.flowReports(laidOutFrom: modules, filesToDelete: &filesToDelete)
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_keepsSeamsOwnRootOnTree_whenLoopMemberIsAlsoBuiltOutsideItsLoop() async throws {
 		// `Other` builds `aBuilder` outside any loop, while `Flow` builds it in its loop with `bBuilder`. A record of a member is
 		// shared by every parent that builds it, so it cannot leave its payloads to the loop under one parent only: `Flow`'s
@@ -2428,6 +2437,29 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 		#expect(reports.map(\.refusal) == ["builderLoopBoxed"])
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [false])
 	}
+
+	// MARK: Fixtures
+
+	/// The feature module of `generate_bindsEveryMembersPayloadBeforeLoop_whenThreeLoopMembersShareTypeHoldingHole`.
+	private static let threeLoopMembersSharingTypeHoldingHoleFeature = [
+		"public protocol Widget {}",
+		seamFixtureType(named: "Mark", isFinalClass: true, declarations: []),
+		seamFixtureType(named: "Leaf", declarations: ["@Received let cBuilder: Instantiator<C>", "@Instantiated let widget: any Widget"]),
+		seamFixtureType(named: "A", declarations: ["@Instantiated let mark: Mark", "@Instantiated let leaf: Leaf", "@Instantiated let widget: any Widget"]),
+		seamFixtureType(named: "B", declarations: ["@Received let aBuilder: Instantiator<A>", "@Instantiated let leaf: Leaf"]),
+		seamFixtureType(named: "C", declarations: ["@Received let bBuilder: Instantiator<B>", "@Forwarded let id: Int"]),
+		seamFixtureType(named: "Flow", isSeam: true, declarations: ["@Instantiated let aBuilder: Instantiator<A>", "@Instantiated let bBuilder: Instantiator<B>", "@Instantiated let cBuilder: Instantiator<C>", "@Instantiated let leaf: Leaf"]),
+	]
+
+	/// The feature module of `generate_givesLevelOptionalFormOfRebinding_whenLoopMemberReceivesInstantiatorOnlyIfAvailableAndIsAlsoBuiltByValue`.
+	private static let loopMemberAlsoBuiltByValueFeature = [
+		"public protocol Widget {}",
+		seamFixtureType(named: "Mark", isFinalClass: true, declarations: []),
+		seamFixtureType(named: "A", declarations: ["@Instantiated let mark: Mark", "@Received(onlyIfAvailable: true) let bBuilder: Instantiator<B>?", "@Instantiated let widget: any Widget"]),
+		seamFixtureType(named: "B", declarations: ["@Received let aBuilder: Instantiator<A>"]),
+		seamFixtureType(named: "Flow", declarations: ["@Instantiated let aBuilder: Instantiator<A>", "@Instantiated let bBuilder: Instantiator<B>"]),
+		seamFixtureType(named: "Hub", isSeam: true, declarations: ["@Instantiated let flow: Flow", "@Instantiated let a: A"]),
+	]
 
 	// MARK: Private
 
@@ -2663,9 +2695,9 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 		return generatedFileHeader + lines.joined(separator: "\n")
 	}
 
-	/// The reports of node records of `Flow`'s own root, laid out from them, in a run of `modules`. A seam's own root also
+	/// The reports of node records of `seam`'s own root, laid out from them, in a run of `modules`. A seam's own root also
 	/// reports how its place graph's drafts differ from its places, which compares no records and is left out.
-	private static func flowReports(laidOutFrom modules: [ModuleFixture], filesToDelete: inout [URL]) async throws -> [NodeRecordsReport] {
+	private static func flowReports(of seam: String = "Flow", laidOutFrom modules: [ModuleFixture], filesToDelete: inout [URL]) async throws -> [NodeRecordsReport] {
 		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
@@ -2676,7 +2708,7 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 		}
 		continuation.finish()
 		var reports = [NodeRecordsReport]()
-		for await report in stream where report.root == "Flow" && report.placesDraftDifferences == nil {
+		for await report in stream where report.root == seam && report.placesDraftDifferences == nil {
 			reports.append(report)
 		}
 		return reports
