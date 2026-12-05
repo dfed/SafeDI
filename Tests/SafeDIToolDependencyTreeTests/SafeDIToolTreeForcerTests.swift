@@ -407,8 +407,8 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_buildsOnlySeamsOwnRootsTree_whenRunDrawsDOTGraph() async throws {
-		// A seam's own root is drawn from the tree its signature keeps; every other root is drawn from its world's facts.
+	mutating func generate_buildsNoTree_whenRunDrawsDOTGraphOfSeamsOwnRoot() async throws {
+		// A seam's own root laid out from its records is drawn from its world's facts, as every other root is.
 		let (forcers, _) = try await treeForcers(
 			of: [
 				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let screen: Screen"]),
@@ -420,8 +420,8 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 		)
 		#expect(forcers == """
 		Root\tnone
-		Screen\tseam world
-		roots that built a tree: 1 of 2
+		Screen\tnone
+		roots that built a tree: 0 of 2
 		mock roots listed: 0
 
 		""")

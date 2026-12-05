@@ -643,9 +643,10 @@ extension DependencyTreeGenerator {
 			// builds its tree only where they refuse, with the reason they give. Whatever the seam's code is made from, its
 			// world is walked, and built where it holds a cycle, for the labels its facts find no one parameter of a cycle's
 			// function can pass, which the module reports.
-			func recordsLayout() throws -> (outcome: Result<SeamOwnRootLaidOut, SeamOwnRootTreeReason>, unpassableCycleLabels: [UnpassableCycleLabel]) {
+			func recordsLayout() throws -> (outcome: Result<SeamOwnRootLaidOut, SeamOwnRootTreeReason>, unpassableCycleLabels: [UnpassableCycleLabel], dotGraph: String?) {
+				// No pass lays a seam out in a run that draws the graph (`OwnSeamRootLayoutInPass`), so its layout draws none.
 				if let passLayout, !finalSeamRoot.signature.scopeEnums.contains(where: { cyclicEnumKeys[$0.key] != nil }) {
-					return try (passLayout.outcome.get(), passLayout.unpassableCycleLabels)
+					return try (passLayout.outcome.get(), passLayout.unpassableCycleLabels, nil)
 				}
 				// The records of a seam's own tree refuse each call that fills a seam's holes as `fill`, until
 				// `NodeRecordsObservation.recordsFilledCallsInSeamTrees` holds, so a tree that fills one is built at that
@@ -659,11 +660,11 @@ extension DependencyTreeGenerator {
 				}
 				let (table, record) = seamWorld.frozenScopeMap.freezing(rootScope: seamRootScope)
 				let constructionScope = ConstructionScope(table: table, record: record)
-				let (outcome, unpassableCycleLabels) = try Self.ownSeamRootLayout(of: seam, seamRoot: finalSeamRoot, constructionScope: constructionScope, declaredTypeNames: declaredTypeNames, readersOfEveryTree: drawsTrees ? readersOfEveryTree + [.reader(.dotGraph)] : readersOfEveryTree, treeReason: treeReason)
-				return (outcome.map { Self.laidOut($0, constructionScope: constructionScope) }, unpassableCycleLabels)
+				let (outcome, unpassableCycleLabels, dotGraph) = try Self.ownSeamRootLayout(of: seam, seamRoot: finalSeamRoot, constructionScope: constructionScope, declaredTypeNames: declaredTypeNames, readersOfEveryTree: readersOfEveryTree, drawsGraph: drawsTrees, treeReason: treeReason)
+				return (outcome.map { Self.laidOut($0, constructionScope: constructionScope) }, unpassableCycleLabels, dotGraph)
 			}
 			let treeFallback: SeamOwnRootTreeReason
-			let (ownRootOutcome, ownRootUnpassableCycleLabels) = try recordsLayout()
+			let (ownRootOutcome, ownRootUnpassableCycleLabels, ownRootDOTGraph) = try recordsLayout()
 			switch ownRootOutcome {
 			case let .failure(reason):
 				treeFallback = reason
@@ -691,6 +692,7 @@ extension DependencyTreeGenerator {
 						seamTierOmissionsFromWorld(of: seam, rootScope: rootScope, seamSignature: finalSeamRoot.signature, typeFacts: &typeFacts)
 					},
 					unpassableCycleLabels: ownRootUnpassableCycleLabels,
+					dotGraph: ownRootDOTGraph,
 				))
 				continue
 			}
@@ -1609,6 +1611,7 @@ extension DependencyTreeGenerator {
 						seamRoot: finalSeamRoot,
 						walk: held.walk,
 						declaredTypeNames: declaredTypeNames,
+						drawsGraph: false,
 						treeReason: nil,
 						world: { rootDeclarations in
 							guard let world = held.world else {

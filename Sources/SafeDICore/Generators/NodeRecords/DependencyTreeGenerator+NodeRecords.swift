@@ -111,7 +111,9 @@ extension DependencyTreeGenerator {
 	/// is built. Beside it, whatever the seam's code is made from, the labels of its world that no one parameter of a
 	/// function a lazy cycle closes on can pass (`unpassableCycleLabels(of:)`), which the module reports
 	/// (`validateCycleLabelsArePassable(_:)`). The seam's holes are its own root's (`SeamHoles(of:seamType:)`), which its
-	/// signature tree settled.
+	/// signature tree settled. A run that draws the graph (`drawsGraph`) draws a seam laid out from its records from its
+	/// world's facts, as it draws any other root (`nodeRecordsLayout`), and keeps the seam's tree only where its world's
+	/// places only a tree draws yet.
 	/// - Throws: What an initializer's arguments throw, as the tree's construction of the same place throws it.
 	static func ownSeamRootLayout(
 		of seam: Instantiable,
@@ -119,12 +121,13 @@ extension DependencyTreeGenerator {
 		constructionScope: ConstructionScope,
 		declaredTypeNames: DeclaredTypeNames,
 		readersOfEveryTree: [TreeForcer],
+		drawsGraph: Bool,
 		treeReason: SeamOwnRootTreeReason? = nil,
-	) throws -> (outcome: Result<NodeRecordsLayout, SeamOwnRootTreeReason>, unpassableCycleLabels: [UnpassableCycleLabel]) {
+	) throws -> (outcome: Result<NodeRecordsLayout, SeamOwnRootTreeReason>, unpassableCycleLabels: [UnpassableCycleLabel], dotGraph: String?) {
 		// One store of record facts serves the walk and the world built from it.
 		var recordFacts = TypeFactsRecordFacts.ByRecord()
 		let walk = seamOwnRootWalk(rootedAt: constructionScope, recordFacts: &recordFacts)
-		return try ownSeamRootLayout(of: seam, seamRoot: seamRoot, walk: walk, declaredTypeNames: declaredTypeNames, treeReason: treeReason ?? readersOfEveryTree.first.map { _ in .readersOfEveryTree(readersOfEveryTree) }) { rootDeclarations in
+		return try ownSeamRootLayout(of: seam, seamRoot: seamRoot, walk: walk, declaredTypeNames: declaredTypeNames, drawsGraph: drawsGraph, treeReason: treeReason ?? readersOfEveryTree.first.map { _ in .readersOfEveryTree(readersOfEveryTree) }) { rootDeclarations in
 			let world = TypeFactsGraph(walk: walk, forMockGeneration: false, mockRootNames: MockRootNames(), seeds: nil, rootDeclarations: rootDeclarations, recordFacts: &recordFacts)
 			SeamRootAnswersObservation.compare(world, builtFrom: walk, rootDeclarations: rootDeclarations, ofSeam: seam.concreteInstantiable)
 			return world
@@ -140,16 +143,19 @@ extension DependencyTreeGenerator {
 
 	/// The layout of a seam's own root from the world `walk` walks, which `world` builds with the root's declarations: built
 	/// there, or answered again from the world its settled signature pass read (`OwnSeamRootLayoutInPass`), and the labels
-	/// that world's facts find no one parameter can pass around a cycle. The world is built only where it holds a cycle or
-	/// is laid out; `treeReason`, where set, keeps the seam's tree for its code.
+	/// that world's facts find no one parameter can pass around a cycle, and, where the run draws the graph (`drawsGraph`), the
+	/// graph a layout's world draws, or the tree kept for a world whose places only a tree draws yet
+	/// (`TypeFactsDOT.init(graph:)`). The world is built only where it holds a cycle or is laid out; `treeReason`, where set,
+	/// keeps the seam's tree for its code.
 	static func ownSeamRootLayout(
 		of seam: Instantiable,
 		seamRoot: ScopeGenerator.SeamRoot,
 		walk: TypeFactsWalk,
 		declaredTypeNames: DeclaredTypeNames,
+		drawsGraph: Bool,
 		treeReason: SeamOwnRootTreeReason?,
 		world makeWorld: (_ rootDeclarations: [Property]) -> TypeFactsGraph,
-	) throws -> (outcome: Result<NodeRecordsLayout, SeamOwnRootTreeReason>, unpassableCycleLabels: [UnpassableCycleLabel]) {
+	) throws -> (outcome: Result<NodeRecordsLayout, SeamOwnRootTreeReason>, unpassableCycleLabels: [UnpassableCycleLabel], dotGraph: String?) {
 		// The names the seam binds for its builders are its holes' (`SeamHoles.namesBoundForBuilders`), which its tree's root
 		// reserves too (`ScopeGenerator.namesBoundForBuilders`).
 		let seamHoles = SeamHoles(of: seamRoot, seamType: seam.concreteInstantiable)
@@ -185,7 +191,11 @@ extension DependencyTreeGenerator {
 			guard let code = try laidOutSeamRootCode(of: seam, seamRoot: seamRoot, nodeRecords: nodeRecords) else { return .failure(.notLaidOut) }
 			return .success(NodeRecordsLayout(code: code, nodeRecords: nodeRecords))
 		}
-		return try (outcome(), unpassableCycleLabels)
+		let laidOut = try outcome()
+		// A run that draws the graph draws the seam from its world's facts, walking its paths only then.
+		guard drawsGraph, case .success = laidOut else { return (laidOut, unpassableCycleLabels, nil) }
+		guard let dotGraph = TypeFactsDOT(graph: world())?.unfolded else { return (.failure(.readersOfEveryTree([.reader(.dotGraph)])), unpassableCycleLabels, nil) }
+		return (laidOut, unpassableCycleLabels, dotGraph)
 	}
 
 	/// The layout of `instantiable`'s code from the node records of its world, the root `constructionScope` builds, where
