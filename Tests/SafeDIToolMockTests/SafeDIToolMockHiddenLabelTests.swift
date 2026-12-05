@@ -4877,30 +4877,27 @@ struct SafeDIToolMockHiddenLabelTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let holder: Holder? = safeDIOverrides.holder
-		        func __safeDI_first() -> First {
-		            func __safeDI_holderBuilder() -> Holder {
-		                func __safeDI_badgeBuilder() -> Badge {
-		                    if let safeDIBuilder = safeDIOverrides.first.holderBuilder.badgeBuilder { safeDIBuilder(holder) } else { Badge(holder: holder) }
-		                }
-		                let badgeBuilder = Instantiator<Badge>(__safeDI_badgeBuilder)
-		                return if let safeDIBuilder = safeDIOverrides.first.holderBuilder.safeDIBuilder { safeDIBuilder(badgeBuilder) } else { Holder(badgeBuilder: badgeBuilder) }
+		        func __safeDI_holderBuilder(holder: Holder?, safeDIOverrides: Holder.SafeDIMockConfiguration) -> Holder {
+		            let badgeBuilder = Instantiator<Badge> {
+		                __safeDI_badgeBuilder(holder: holder, safeDIOverrides: safeDIOverrides.badgeBuilder)
 		            }
-		            let holderBuilder = Instantiator<Holder>(__safeDI_holderBuilder)
-		            return if let safeDIBuilder = safeDIOverrides.first.safeDIBuilder { safeDIBuilder(holderBuilder) } else { First(holderBuilder: holderBuilder) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(badgeBuilder) } else { Holder(badgeBuilder: badgeBuilder) }
 		        }
-		        let first: First = __safeDI_first()
-		        func __safeDI_second() -> Second {
-		            func __safeDI_holder() -> Holder {
-		                func __safeDI_badgeBuilder() -> Badge {
-		                    if let safeDIBuilder = safeDIOverrides.second.holder.badgeBuilder { safeDIBuilder(nil) } else { Badge(holder: nil) }
-		                }
-		                let badgeBuilder = Instantiator<Badge>(__safeDI_badgeBuilder)
-		                return if let safeDIBuilder = safeDIOverrides.second.holder.safeDIBuilder { safeDIBuilder(badgeBuilder) } else { Holder(badgeBuilder: badgeBuilder) }
+		        func __safeDI_badgeBuilder(holder: Holder?, safeDIOverrides: ((Holder?) -> Badge)?) -> Badge {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder(holder) } else { Badge(holder: holder) }
+		        }
+		        func __safeDI_first(safeDIOverrides: First.SafeDIMockConfiguration) -> First {
+		            let holderBuilder = Instantiator<Holder> {
+		                __safeDI_holderBuilder(holder: holder, safeDIOverrides: safeDIOverrides.holderBuilder)
 		            }
-		            let holder: Holder = __safeDI_holder()
-		            return if let safeDIBuilder = safeDIOverrides.second.safeDIBuilder { safeDIBuilder(holder) } else { Second(holder: holder) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(holderBuilder) } else { First(holderBuilder: holderBuilder) }
 		        }
-		        let second: Second = __safeDI_second()
+		        let first: First = __safeDI_first(safeDIOverrides: safeDIOverrides.first)
+		        func __safeDI_second(safeDIOverrides: Second.SafeDIMockConfiguration) -> Second {
+		            let holder: Holder = __safeDI_holderBuilder(holder: nil, safeDIOverrides: safeDIOverrides.holder)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(holder) } else { Second(holder: holder) }
+		        }
+		        let second: Second = __safeDI_second(safeDIOverrides: safeDIOverrides.second)
 		        return Root(first: first, second: second)
 		    }
 		}

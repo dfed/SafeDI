@@ -184,8 +184,9 @@ extension SeamPlacesDrafts {
 			let next = world.graph.nodes[Int(targets[targets.startIndex + Int(level.id.edge)])]
 			let key = "\(builtType(of: level.id.variant)) before \(next.key.isFill ? "fill" : next.property?.label ?? "fill"): \(list(of: level.id.variant))"
 			let parameterFields = level.id.variant == rootVariant ? parameters.map { projected(drafter.parameterDeclaration(of: $0), placesInTree: []) } : []
+			let siblings = SeamPlacesDeclarationDrafter.Siblings(of: level.id.variant, in: world)
 			let fields = parameterFields + world.worldBindings(of: Int(declaration)).filter { level.id.variant != rootVariant || !$0.isForwarded }.map { binding in
-				let drafted = drafter.declaration(of: binding, atVariant: level.id.variant)
+				let drafted = drafter.declaration(of: binding, atVariant: level.id.variant, siblings: siblings)
 				return projected(drafted.declaration, placesInTree: drafted.placesInTree.map(spelled(placeInTree:)).uniqued())
 			}
 			factsFieldsByList[key, default: []].insert(fields)
