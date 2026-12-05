@@ -70,8 +70,12 @@ public enum SeamCallCheck: String, Hashable, Sendable {
 
 /// What a run can read of every root's tree beside its code, which no root's node records stand in for yet.
 public enum TreeReader: String, Hashable, Sendable {
-	/// The DOT graph, whose columns are read from the tree's places (`TypeFactsDOT`).
+	/// The DOT graph of a root whose world's facts do not draw it yet (`TypeFactsDOT.init(graph:)` declines a world that
+	/// holds a fill), or of a seam's own root, which a build draws from the tree its signature keeps. Every other root is
+	/// drawn from its world's facts, with no tree.
 	case dotGraph = "DOT graph"
+	/// A test keeps every root's tree (`NodeRecordsObservation.keepsEveryTree`).
+	case keptByTest = "kept by a test"
 	/// What each tree hands each receive (`DependencyTreeGenerator.receivedValueSupplies()`).
 	case receivedValueSupplies = "received value supplies"
 }

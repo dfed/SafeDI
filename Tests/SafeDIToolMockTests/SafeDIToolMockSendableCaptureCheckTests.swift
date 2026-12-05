@@ -60,7 +60,9 @@ struct SafeDIToolMockSendableCaptureCheckTests: ~Copyable {
 	mutating func mock_findsNoCapture_whenRootPromotesTwoLazyWrapperKindsOfOneLabelAndSendableFunctionReadsTheInstance() async {
 		// The root promotes the `LazilyInstantiated` its panel receives before the `SendableLazilyInstantiated` its gauge
 		// receives, and the worker built in a `@Sendable` function reads the instance through the second, which captures
-		// nothing that is not `Sendable`.
+		// nothing that is not `Sendable`. The panel instantiates an `Engine` nothing fulfills, whose name reads which path
+		// reached it, so the world refuses the root's names (`MockTreeNamesFromWorld.Refusal.twin`) and the root keeps the tree
+		// whose captures the check compares.
 		let findings = await sendableCaptureFindingByRoot(of: [
 			"""
 			@Instantiable(generateMock: true)
@@ -77,6 +79,9 @@ struct SafeDIToolMockSendableCaptureCheckTests: ~Copyable {
 			}
 			""",
 			"""
+			public final class Engine {}
+			""",
+			"""
 			@Instantiable
 			public final class Gauge: Instantiable {
 			    public init(token: SendableLazilyInstantiated<Token>) {
@@ -89,10 +94,12 @@ struct SafeDIToolMockSendableCaptureCheckTests: ~Copyable {
 			"""
 			@Instantiable
 			public final class Panel: Instantiable {
-			    public init(token: LazilyInstantiated<Token>) {
+			    public init(engine: Engine, token: LazilyInstantiated<Token>) {
+			        self.engine = engine
 			        self.token = token
 			    }
 
+			    @Instantiated let engine: Engine
 			    @Received let token: LazilyInstantiated<Token>
 			}
 			""",

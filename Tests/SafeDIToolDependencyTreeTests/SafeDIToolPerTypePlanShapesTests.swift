@@ -46,6 +46,104 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_drawsDOTGraphFromFacts_whenRootIsLaidOutFromItsPlan() async throws {
+		// Past the limit `Root` is laid out from its per-type plan, which builds no tree per path to draw: its graph is
+		// drawn from its world's facts, path by path, as the tree kept within the limit draws it. Keeping every tree keeps
+		// the root off its node records, as a world they refuse is.
+		let (choices, planDOT) = try await choicesAndDOTGraph(of: Self.layersOfScreens(layers: 3, width: 2), abandoningTodaysTreePast: 0)
+		let (_, treeDOT) = try await choicesAndDOTGraph(of: Self.layersOfScreens(layers: 3, width: 2), abandoningTodaysTreePast: .max)
+
+		#expect(choices == ["Root": nil])
+		#expect(planDOT == """
+		graph SafeDI {
+		    ranksep=2
+		    Root -- "service: Service"
+		    Root -- "home: S0_0"
+		    "home: S0_0" -- "s1_0Builder: Instantiator<S1_0>"
+		    "home: S0_0" -- "s1_1Builder: Instantiator<S1_1>"
+		    "s1_0Builder: Instantiator<S1_0>" -- "s2_0Builder: Instantiator<S2_0>"
+		    "s1_0Builder: Instantiator<S1_0>" -- "s2_1Builder: Instantiator<S2_1>"
+		    "s2_0Builder: Instantiator<S2_0>" -- "s0_0Builder: Instantiator<S0_0>"
+		    "s2_0Builder: Instantiator<S2_0>" -- "s0_1Builder: Instantiator<S0_1>"
+		    "s0_0Builder: Instantiator<S0_0>" -- "s1_0Builder: Instantiator<S1_0>"
+		    "s0_0Builder: Instantiator<S0_0>" -- "s1_1Builder: Instantiator<S1_1>"
+		    "s1_1Builder: Instantiator<S1_1>" -- "s2_0Builder: Instantiator<S2_0>"
+		    "s1_1Builder: Instantiator<S1_1>" -- "s2_1Builder: Instantiator<S2_1>"
+		    "s2_1Builder: Instantiator<S2_1>" -- "s0_0Builder: Instantiator<S0_0>"
+		    "s2_1Builder: Instantiator<S2_1>" -- "s0_1Builder: Instantiator<S0_1>"
+		    "s0_1Builder: Instantiator<S0_1>" -- "s1_0Builder: Instantiator<S1_0>"
+		    "s0_1Builder: Instantiator<S0_1>" -- "s1_1Builder: Instantiator<S1_1>"
+		    "s0_1Builder: Instantiator<S0_1>" -- "s1_0Builder: Instantiator<S1_0>"
+		    "s0_1Builder: Instantiator<S0_1>" -- "s1_1Builder: Instantiator<S1_1>"
+		    "s1_1Builder: Instantiator<S1_1>" -- "s2_0Builder: Instantiator<S2_0>"
+		    "s1_1Builder: Instantiator<S1_1>" -- "s2_1Builder: Instantiator<S2_1>"
+		    "s2_1Builder: Instantiator<S2_1>" -- "s0_0Builder: Instantiator<S0_0>"
+		    "s2_1Builder: Instantiator<S2_1>" -- "s0_1Builder: Instantiator<S0_1>"
+		    "s0_0Builder: Instantiator<S0_0>" -- "s1_0Builder: Instantiator<S1_0>"
+		    "s0_0Builder: Instantiator<S0_0>" -- "s1_1Builder: Instantiator<S1_1>"
+		    "s2_1Builder: Instantiator<S2_1>" -- "s0_0Builder: Instantiator<S0_0>"
+		    "s2_1Builder: Instantiator<S2_1>" -- "s0_1Builder: Instantiator<S0_1>"
+		    "s0_0Builder: Instantiator<S0_0>" -- "s1_0Builder: Instantiator<S1_0>"
+		    "s0_0Builder: Instantiator<S0_0>" -- "s1_1Builder: Instantiator<S1_1>"
+		    "s1_1Builder: Instantiator<S1_1>" -- "s2_0Builder: Instantiator<S2_0>"
+		    "s1_1Builder: Instantiator<S1_1>" -- "s2_1Builder: Instantiator<S2_1>"
+		    "s2_0Builder: Instantiator<S2_0>" -- "s0_0Builder: Instantiator<S0_0>"
+		    "s2_0Builder: Instantiator<S2_0>" -- "s0_1Builder: Instantiator<S0_1>"
+		    "s0_1Builder: Instantiator<S0_1>" -- "s1_0Builder: Instantiator<S1_0>"
+		    "s0_1Builder: Instantiator<S0_1>" -- "s1_1Builder: Instantiator<S1_1>"
+		    "s0_1Builder: Instantiator<S0_1>" -- "s1_0Builder: Instantiator<S1_0>"
+		    "s0_1Builder: Instantiator<S0_1>" -- "s1_1Builder: Instantiator<S1_1>"
+		    "s1_1Builder: Instantiator<S1_1>" -- "s2_0Builder: Instantiator<S2_0>"
+		    "s1_1Builder: Instantiator<S1_1>" -- "s2_1Builder: Instantiator<S2_1>"
+		    "s2_0Builder: Instantiator<S2_0>" -- "s0_0Builder: Instantiator<S0_0>"
+		    "s2_0Builder: Instantiator<S2_0>" -- "s0_1Builder: Instantiator<S0_1>"
+		    "s0_0Builder: Instantiator<S0_0>" -- "s1_0Builder: Instantiator<S1_0>"
+		    "s0_0Builder: Instantiator<S0_0>" -- "s1_1Builder: Instantiator<S1_1>"
+		    "s1_1Builder: Instantiator<S1_1>" -- "s2_0Builder: Instantiator<S2_0>"
+		    "s1_1Builder: Instantiator<S1_1>" -- "s2_1Builder: Instantiator<S2_1>"
+		    "s2_0Builder: Instantiator<S2_0>" -- "s0_0Builder: Instantiator<S0_0>"
+		    "s2_0Builder: Instantiator<S2_0>" -- "s0_1Builder: Instantiator<S0_1>"
+		    "s0_0Builder: Instantiator<S0_0>" -- "s1_0Builder: Instantiator<S1_0>"
+		    "s0_0Builder: Instantiator<S0_0>" -- "s1_1Builder: Instantiator<S1_1>"
+		    "s1_0Builder: Instantiator<S1_0>" -- "s2_0Builder: Instantiator<S2_0>"
+		    "s1_0Builder: Instantiator<S1_0>" -- "s2_1Builder: Instantiator<S2_1>"
+		    "s2_1Builder: Instantiator<S2_1>" -- "s0_0Builder: Instantiator<S0_0>"
+		    "s2_1Builder: Instantiator<S2_1>" -- "s0_1Builder: Instantiator<S0_1>"
+		    "s0_1Builder: Instantiator<S0_1>" -- "s1_0Builder: Instantiator<S1_0>"
+		    "s0_1Builder: Instantiator<S0_1>" -- "s1_1Builder: Instantiator<S1_1>"
+		    "s0_1Builder: Instantiator<S0_1>" -- "s1_0Builder: Instantiator<S1_0>"
+		    "s0_1Builder: Instantiator<S0_1>" -- "s1_1Builder: Instantiator<S1_1>"
+		    "s1_0Builder: Instantiator<S1_0>" -- "s2_0Builder: Instantiator<S2_0>"
+		    "s1_0Builder: Instantiator<S1_0>" -- "s2_1Builder: Instantiator<S2_1>"
+		    "s2_1Builder: Instantiator<S2_1>" -- "s0_0Builder: Instantiator<S0_0>"
+		    "s2_1Builder: Instantiator<S2_1>" -- "s0_1Builder: Instantiator<S0_1>"
+		    "s0_0Builder: Instantiator<S0_0>" -- "s1_0Builder: Instantiator<S1_0>"
+		    "s0_0Builder: Instantiator<S0_0>" -- "s1_1Builder: Instantiator<S1_1>"
+		    "s2_1Builder: Instantiator<S2_1>" -- "s0_0Builder: Instantiator<S0_0>"
+		    "s2_1Builder: Instantiator<S2_1>" -- "s0_1Builder: Instantiator<S0_1>"
+		    "s0_0Builder: Instantiator<S0_0>" -- "s1_0Builder: Instantiator<S1_0>"
+		    "s0_0Builder: Instantiator<S0_0>" -- "s1_1Builder: Instantiator<S1_1>"
+		    "s1_0Builder: Instantiator<S1_0>" -- "s2_0Builder: Instantiator<S2_0>"
+		    "s1_0Builder: Instantiator<S1_0>" -- "s2_1Builder: Instantiator<S2_1>"
+		    "s2_0Builder: Instantiator<S2_0>" -- "s0_0Builder: Instantiator<S0_0>"
+		    "s2_0Builder: Instantiator<S2_0>" -- "s0_1Builder: Instantiator<S0_1>"
+		    "s0_1Builder: Instantiator<S0_1>" -- "s1_0Builder: Instantiator<S1_0>"
+		    "s0_1Builder: Instantiator<S0_1>" -- "s1_1Builder: Instantiator<S1_1>"
+		    "s0_1Builder: Instantiator<S0_1>" -- "s1_0Builder: Instantiator<S1_0>"
+		    "s0_1Builder: Instantiator<S0_1>" -- "s1_1Builder: Instantiator<S1_1>"
+		    "s1_0Builder: Instantiator<S1_0>" -- "s2_0Builder: Instantiator<S2_0>"
+		    "s1_0Builder: Instantiator<S1_0>" -- "s2_1Builder: Instantiator<S2_1>"
+		    "s2_0Builder: Instantiator<S2_0>" -- "s0_0Builder: Instantiator<S0_0>"
+		    "s2_0Builder: Instantiator<S2_0>" -- "s0_1Builder: Instantiator<S0_1>"
+		    "s0_0Builder: Instantiator<S0_0>" -- "s1_0Builder: Instantiator<S1_0>"
+		    "s0_0Builder: Instantiator<S0_0>" -- "s1_1Builder: Instantiator<S1_1>"
+		}
+		""")
+		#expect(planDOT == treeDOT)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_writesTodaysParameterOrder_whenNodeRecordsLayOutRootWhoseTreeFirstReceivesLabelsAtCycleClosingCall() async throws {
 		// The base corpus's seed 2185. `PlanScreen1`'s function takes the values its tree receives in the order the tree
 		// first meets them, at the calls that close the cycle as well (`ScopeGenerator.inOrderTheBodyFirstReceives`); a walk
@@ -275,7 +373,7 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		// `A` builds `home: Home` and `B` builds `home: LazilyInstantiated<Home>`, twins beneath two siblings that each declare
 		// the `theme` a type beneath `Home` receives: the one function of the identity takes it as a parameter.
 		// Release 2.4.0 generated the text below. The test fails the day the lift that takes this reason lands, and from then
-		// on the text must hold on the plan. Node records lay this root out with that text, so the run draws its trees to
+		// on the text must hold on the plan. Node records lay this root out with that text, so the run keeps its trees to
 		// ask the plan.
 		let (choices, files) = try await choicesAndFilesGeneratingTodaysCode(of: """
 		@Instantiable(isRoot: true) public final class Root: Instantiable {
@@ -313,7 +411,7 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		}
 
 		@Instantiable public final class Theme: Instantiable { public init() {} }
-		""", drawingTrees: true)
+		""", keepingTrees: true)
 
 		#expect(choices == ["Root": .receivesLabelDeclaredOutsideItsCycle])
 		#expect(files["Root+SafeDI.swift"] == """
@@ -2131,7 +2229,7 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 	mutating func generate_laysRootOutFromItsPlanWithTodaysCode_whenCycleMemberIsBothInstantiatedErasedAndNot() async throws {
 		// One screen opens another both through an `Instantiator` and erased, so the two edges call one function. `S1` is
 		// built beneath `Root`’s `S0` and beneath its own, so node records would lay the root out by variant and build no
-		// tree; the run draws trees, which keeps it.
+		// tree; the run keeps every tree, which keeps it.
 		let choices = try await choicesGeneratingTodaysCode(of: """
 		@Instantiable(isRoot: true) public final class Root: Instantiable {
 		    @Instantiated let s0Builder: Instantiator<S0>
@@ -2150,7 +2248,7 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		}
 
 		public protocol Screen {}
-		""", drawingTrees: true)
+		""", keepingTrees: true)
 
 		#expect(choices == ["Root": nil])
 	}
@@ -2696,8 +2794,8 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysRootOutFromItsPlanWithTodaysCode_whenLayersOfScreensReceiveServiceRootDeclares() async throws {
 		// Three layers of two screens, each opening the next layer's and the last opening the first's, every screen
-		// receiving the root's service. Node records lay this root out, so the run draws its trees to ask the plan.
-		let choices = try await choicesGeneratingTodaysCode(of: Self.layersOfScreens(layers: 3, width: 2), drawingTrees: true)
+		// receiving the root's service. Node records lay this root out, so the run keeps its trees to ask the plan.
+		let choices = try await choicesGeneratingTodaysCode(of: Self.layersOfScreens(layers: 3, width: 2), keepingTrees: true)
 
 		#expect(choices == ["Root": nil])
 	}
@@ -2919,10 +3017,10 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keepsRootOnTodaysTree_whenTreePastTheLimitHoldsFewPlacesForEachTypeItReaches(drawingTrees: Bool) async throws {
+	mutating func generate_keepsRootOnTodaysTree_whenTreePastTheLimitHoldsFewPlacesForEachTypeItReaches(keepingTrees: Bool) async throws {
 		// A root of 4,000 services beside one screen that opens itself: its tree passes the limit the tool ships with
 		// and reaches a cycle, but holds each type once or twice, so it does not grow with its paths. No plan is asked
-		// for, so none is reported. Node records lay the root out without a tree, so only a run that draws the trees,
+		// for, so none is reported. Node records lay the root out without a tree, so only a run that keeps the trees,
 		// which builds every root's tree whatever its records accept, asks the limit again past the places it held.
 		let services = 0..<4_000
 		let properties = services.map { "    @Instantiated let service\($0): Service\($0)" }.joined(separator: "\n")
@@ -2942,7 +3040,7 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		}
 
 		\(declarations)
-		""", abandoningTodaysTreePast: nil, comparingWithTreesWithin: .max, skipCompileVerification: true, drawingTrees: drawingTrees)
+		""", abandoningTodaysTreePast: nil, comparingWithTreesWithin: .max, skipCompileVerification: true, keepingTrees: keepingTrees)
 
 		// The generated initializer takes 4,000 arguments, which the compiler takes minutes over; the code is compared
 		// with the code of a run that keeps every tree.
@@ -2962,8 +3060,8 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysRootOutFromItsPlanWithTodaysCode_whenItsTreePassesTheLimitTheToolShipsWith() async throws {
 		// Layers of screens whose tree per path holds more places than the limit, generated with no limit set by the test,
-		// then with every tree kept per path. Node records lay this root out, so the run draws its trees to ask the plan.
-		let choices = try await choicesGeneratingTodaysCode(of: Self.layersOfScreens(layers: 4, width: 3), abandoningTodaysTreePast: nil, comparingWithTreesWithin: .max, drawingTrees: true)
+		// then with every tree kept per path. Node records lay this root out, so the run keeps its trees to ask the plan.
+		let choices = try await choicesGeneratingTodaysCode(of: Self.layersOfScreens(layers: 4, width: 3), abandoningTodaysTreePast: nil, comparingWithTreesWithin: .max, keepingTrees: true)
 
 		#expect(choices == ["Root": nil])
 	}
@@ -3505,7 +3603,7 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		abandoningTodaysTreePast scopeGeneratorLimit: Int? = 0,
 		comparingWithTreesWithin todaysScopeGeneratorLimit: Int? = nil,
 		skipCompileVerification: Bool = false,
-		drawingTrees: Bool = false,
+		keepingTrees: Bool = false,
 		layingOutSeamWorldRootsFromRecords: Bool = true,
 	) async throws -> [String: RootTreeChoiceObservation.PerPathReason?] {
 		try await choicesAndFilesGeneratingTodaysCode(
@@ -3513,9 +3611,37 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 			abandoningTodaysTreePast: scopeGeneratorLimit,
 			comparingWithTreesWithin: todaysScopeGeneratorLimit,
 			skipCompileVerification: skipCompileVerification,
-			drawingTrees: drawingTrees,
+			keepingTrees: keepingTrees,
 			layingOutSeamWorldRootsFromRecords: layingOutSeamWorldRootsFromRecords,
 		).choices
+	}
+
+	/// The choice made for each root of `swiftFileContent`, keeping every tree, and the DOT graph the run draws.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func choicesAndDOTGraph(
+		of swiftFileContent: String,
+		abandoningTodaysTreePast scopeGeneratorLimit: Int,
+	) async throws -> (choices: [String: RootTreeChoiceObservation.PerPathReason?], dotTree: String?) {
+		let (stream, continuation) = AsyncStream.makeStream(of: (String, RootTreeChoiceObservation.PerPathReason?).self)
+		let output = try await RootTreeChoiceObservation.$scopeGeneratorLimitOverride.withValue(scopeGeneratorLimit) {
+			try await RootTreeChoiceObservation.$observer.withValue(TaskLocalFunction { root, perPathReason in
+				continuation.yield((root, perPathReason))
+			}) {
+				try await executeSafeDIToolTest(
+					swiftFileContent: [swiftFileContent],
+					buildSwiftOutputDirectory: true,
+					buildDOTFileOutput: true,
+					filesToDelete: &filesToDelete,
+					keepsEveryTree: true,
+				)
+			}
+		}
+		continuation.finish()
+		var choices = [String: RootTreeChoiceObservation.PerPathReason?]()
+		for await (root, perPathReason) in stream {
+			choices[root] = perPathReason
+		}
+		return (choices, output.dotTree)
 	}
 
 	/// `choicesGeneratingTodaysCode(of:)`'s choices, with the dependency tree files generated past the limit, by file name.
@@ -3528,7 +3654,7 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 		abandoningTodaysTreePast scopeGeneratorLimit: Int? = 0,
 		comparingWithTreesWithin todaysScopeGeneratorLimit: Int? = nil,
 		skipCompileVerification: Bool = false,
-		drawingTrees: Bool = false,
+		keepingTrees: Bool = false,
 		layingOutSeamWorldRootsFromRecords: Bool = true,
 	) async throws -> (choices: [String: RootTreeChoiceObservation.PerPathReason?], files: [String: String]) {
 		let (stream, continuation) = AsyncStream.makeStream(of: (String, RootTreeChoiceObservation.PerPathReason?).self)
@@ -3546,9 +3672,9 @@ struct SafeDIToolPerTypePlanShapesTests: ~Copyable {
 						try await executeSafeDIToolTest(
 							swiftFileContent: [swiftFileContent],
 							buildSwiftOutputDirectory: true,
-							buildDOTFileOutput: drawingTrees,
 							filesToDelete: &filesToDelete,
 							skipCompileVerification: skipCompileVerification,
+							keepsEveryTree: keepingTrees,
 						)
 					}
 				}
