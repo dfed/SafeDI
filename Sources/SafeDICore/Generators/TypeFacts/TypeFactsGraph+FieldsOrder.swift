@@ -107,12 +107,8 @@ extension TypeFactsGraph {
 			for (position, child) in order.orderedIndices.enumerated() {
 				positions[childEdges[child]] = Int32(position)
 			}
-			if children.contains(where: \.isCarrier) {
-				let inlineChildren = children.map { child in
-					SiblingOrder.Child(property: child.property, instance: child.instance, node: child.node, isAlias: child.isAlias, isErasedAlias: child.isErasedAlias, onlyIfAvailableAliasFulfilling: child.onlyIfAvailableAliasFulfilling, isCarrier: false)
-				}
-				let inlineOrder = SiblingOrder.order(of: inlineChildren, receives: index == 0 ? rootLevelSiblingOrderReceives ?? siblingOrderReceives : siblingOrderReceives, facts: propertyFactsOfNodes)
-				for (position, child) in inlineOrder.orderedIndices.enumerated() {
+			if let inlineOrderedIndices = order.inlineOrderedIndices {
+				for (position, child) in inlineOrderedIndices.enumerated() {
 					inlinePositions[childEdges[child]] = Int32(position)
 				}
 			}

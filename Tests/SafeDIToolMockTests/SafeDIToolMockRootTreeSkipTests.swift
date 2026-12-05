@@ -1576,10 +1576,11 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 
 	@Test
 	mutating func mock_keepsTrees_whenFillOfSharedCallBuildsCalledMockAgain() async throws {
-		// The fill of `Screen`'s builder builds `Screen` again through an `Instantiator`, so the call is on a cycle of each
-		// root's world, whose labels only the tree's check reads: every root keeps its tree.
+		// The fill of `Screen`'s builder builds `Screen` again through an `Instantiator`, whose call re-enters the outer call's
+		// level function: node records make both calls, and the world does not answer the tree's names, so every root keeps
+		// its tree.
 		try await expectFilledCallReports(
-			["Root0": "treeCheck", "Root1": "treeCheck"],
+			["Root0": "treeNames", "Root1": "treeNames"],
 			sharesMockWorlds: true,
 			whenFeedDeclares: """
 			public protocol Service {}
@@ -1625,13 +1626,13 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
-	mutating func mock_keepsTrees_whenModulesAnswerDeclinesFillBuildingRouteLabelAboveCallsFill() async throws {
+	mutating func mock_leavesTreesUnbuilt_whenModulesAnswerJudgesFillBuildingRouteLabelAboveCallsFill() async throws {
 		// The fill of `Screen`'s place beneath `panel` builds a `panel` of its own, a label a route to the place builds, and
-		// that scope holds a call's fill: the world declines to judge it, so the module's one answer keeps every root's tree.
-		// `Aux0` and `Aux1` make the call inside that fill themselves, so the module answers for it too, and only the answer
-		// for `Screen`'s call keeps the trees.
+		// that scope holds a call's fill, entered only beneath what that fill declares on every set of route-built scopes:
+		// the world judges it, so the module's one answer leaves every root's tree unbuilt. `Aux0` and `Aux1` make the call
+		// inside that fill themselves, so the module answers for it too.
 		try await expectFilledCallReports(
-			["Root0": "treeCheck", "Root1": "treeCheck"],
+			["Root0": "treeNames", "Root1": "treeNames"],
 			sharesMockWorlds: true,
 			whenFeedDeclares: """
 			public protocol Service {}
@@ -1729,12 +1730,12 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
-	mutating func mock_keepsTree_whenNoOtherRootMakesCallWhoseFillBuildsRouteLabelAboveCallsFill() async throws {
+	mutating func mock_leavesTreeUnbuilt_whenNoOtherRootMakesCallWhoseFillBuildsRouteLabelAboveCallsFill() async throws {
 		// `Other` makes no call, so no other root makes `Root0`'s, the module answers nothing for it and the root's top
-		// graph cannot: its world built whole declines to judge the fill, which builds a `panel` of its own above a call's fill, and keeps the
-		// tree.
+		// graph cannot: its world built whole judges the fill, which builds a `panel` of its own above a call's fill, and
+		// leaves the tree unbuilt.
 		try await expectFilledCallReports(
-			["Root0": "treeCheck"],
+			["Root0": "treeNames"],
 			sharesMockWorlds: true,
 			whenFeedDeclares: """
 			public protocol Service {}
@@ -1814,10 +1815,10 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
-	mutating func mock_keepsTrees_whenRootsWorldDeclinesFillBuildingRouteLabelAboveCallsFill() async throws {
-		// With no answer of the module's, each root's world declines the same fill, and the root keeps its tree.
+	mutating func mock_leavesTreesUnbuilt_whenRootsWorldJudgesFillBuildingRouteLabelAboveCallsFill() async throws {
+		// With no answer of the module's, each root's world judges the same fill, and the root leaves its tree unbuilt.
 		try await expectFilledCallReports(
-			["Root0": "treeCheck", "Root1": "treeCheck"],
+			["Root0": "treeNames", "Root1": "treeNames"],
 			sharesMockWorlds: false,
 			whenFeedDeclares: """
 			public protocol Service {}
@@ -1891,6 +1892,105 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			@Instantiable(fulfillingAdditionalTypes: [Helper.self])
 			public final class DefaultHelper: Helper, Instantiable {
 			    public init() {}
+			}
+			""",
+		)
+	}
+
+	@Test
+	mutating func mock_leavesTreeUnbuilt_whenFillBuildingRouteLabelAboveCallsFillReadsFieldTheCalledMockBinds() async throws {
+		// `Card`'s fill of `helper` receives `token`, a field `Inner` binds before the place, inside `Screen`'s fill of
+		// `service`, which builds a `panel` of its own above `Card`'s call, while `Panel` declares `token` after `service`.
+		// The world judges the fill with its route-built scopes and finds what the tree finds, nothing, so the root's tree
+		// is left unbuilt.
+		try await expectFilledCallReports(
+			["Root0": "treeNames"],
+			sharesMockWorlds: false,
+			whenFeedDeclares: """
+			public protocol Service {}
+
+			public protocol Helper {}
+
+			@Instantiable(generateMock: .public)
+			public final class Screen: Instantiable {
+			    init(panel: Panel) {
+			        self.panel = panel
+			    }
+
+			    @Instantiated let panel: Panel
+			}
+
+			@Instantiable
+			public final class Panel: Instantiable {
+			    public init(service: Service, token: Token) {
+			        self.service = service
+			        self.token = token
+			    }
+
+			    @Instantiated let service: Service
+			    @Instantiated let token: Token
+			}
+
+			@Instantiable
+			public final class Token: Instantiable {
+			    public init() {}
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Card: Instantiable {
+			    init(inner: Inner) {
+			        self.inner = inner
+			    }
+
+			    @Instantiated let inner: Inner
+			}
+
+			@Instantiable
+			public final class Inner: Instantiable {
+			    public init(token: Token, helper: Helper) {
+			        self.token = token
+			        self.helper = helper
+			    }
+
+			    @Instantiated let token: Token
+			    @Instantiated let helper: Helper
+			}
+			""",
+			appDeclares: """
+			@Instantiable(generateMock: true)
+			public final class Root0: Instantiable {
+			    public init(screen: Screen) {
+			        self.screen = screen
+			    }
+
+			    @Instantiated let screen: Screen
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init(panel: Widget) {
+			        self.panel = panel
+			    }
+
+			    @Instantiated let panel: Widget
+			}
+
+			@Instantiable
+			public final class Widget: Instantiable {
+			    public init(card: Card) {
+			        self.card = card
+			    }
+
+			    @Instantiated let card: Card
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Helper.self])
+			public final class DefaultHelper: Helper, Instantiable {
+			    public init(token: Token) {
+			        self.token = token
+			    }
+
+			    @Received let token: Token
 			}
 			""",
 		)
