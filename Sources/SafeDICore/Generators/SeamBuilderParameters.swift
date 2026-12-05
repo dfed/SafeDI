@@ -732,19 +732,15 @@ extension DependencyTreeGenerator {
 			} else {
 				owner = seam
 			}
-			let dependency = owner.dependencies.first { $0.property == property }
-			let erasedToConcreteExistential = if case let .instantiated(_, erasedToConcreteExistential)? = dependency?.source {
-				erasedToConcreteExistential
-			} else {
-				false
-			}
+			// A hole site is an `@Instantiated` property of its owner (`Scope.PropertyToGenerate.hole`).
+			guard let dependency = owner.dependencies.first(where: { $0.property == property }), case let .instantiated(_, erasedToConcreteExistential) = dependency.source else { return nil }
 			ownSites.append(OwnSite(
 				owner: owner,
 				dependency: dependency,
 				property: property,
 				erasedToConcreteExistential: erasedToConcreteExistential,
 				sitePath: placedSite.path,
-				declaredSitePath: contents.declaredPathToOwner + [SeamSignature.Hole.DeclaredProperty(property: property, declaringType: owner.concreteInstantiable, declarationLocation: dependency?.declarationLocation)],
+				declaredSitePath: contents.declaredPathToOwner + [SeamSignature.Hole.DeclaredProperty(property: property, declaringType: owner.concreteInstantiable, declarationLocation: dependency.declarationLocation)],
 				fillPropertyStack: contents.stack.map(\.property),
 				fillConcreteTypeStack: contents.stack.map(\.concreteType),
 				typesToOwner: contents.typesToOwner,
