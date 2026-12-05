@@ -5055,9 +5055,9 @@ struct SafeDIToolGraphFuzzerTests {
 			Issue.record("The fixture's graph is rejected.")
 			return
 		}
-		// `T6`'s `holeHost` function is handed the root's overrides, which every naming keeps, so its node's override is
-		// read in each; reading it as `nil` in one is the file's code.
-		let read = "return S3_HoleHost.__safeDI_init(hole: hole, holeLoopBuilder: holeLoopBuilder, safeDIBuilder: safeDIOverrides.holeHost.safeDIBuilder)"
+		// `T6`'s `holeHost` function is entered with the root's `holeHost` field, which every naming keeps, so its node's
+		// override is read from the entered configuration in each; reading it as `nil` in one is the file's code.
+		let read = "return S3_HoleHost.__safeDI_init(hole: hole, holeLoopBuilder: holeLoopBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)"
 
 		let differences = try Self.differencesUnderReversalOfTypeNames(of: toolRuns, editingFileNamed: fileName, outcomeBy: { code in
 			#expect(code.contains(read))
