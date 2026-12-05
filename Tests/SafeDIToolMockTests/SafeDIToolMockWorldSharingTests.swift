@@ -2526,36 +2526,38 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_buildsWorldsWholeAsTheirRootsKeepTrees_whenTwinsAreBeneathWhatWouldBeTheirFrontier() async throws {
+	mutating func generate_buildsWorldsWholeAndNamesTheirRoots_whenTwinsAreBeneathWhatWouldBeTheirFrontier() async throws {
 		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: Self.screensWhoseSectionHoldsClockTwins, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 		// `section`'s `x` and `holder`'s lazy `x` are twins, which the table shares nothing of nor of what reaches them
-		// (`MockWorldsTable`), so each world's top graph holds both, as its world built whole does, which cannot name its
-		// root (`MockTreeNamesFromWorld.Refusal.twin`): each root keeps its tree and its world takes no row.
+		// (`MockWorldsTable`), so each world's top graph holds both, as its world built whole does. No name beneath the
+		// twins reads which path reached a declaration (`MockTreeNamesFromWorld.Refusal.twin`), so each world names its
+		// root, clean, and takes no row.
 		#expect(report.printed == """
 		rows:
 		worlds:
-		AlphaScreen: built whole (rootKeepsTree), own 5, shared 0, built whole 5
-		BetaScreen: built whole (rootKeepsTree), own 5, shared 0, built whole 5
+		AlphaScreen: clean, own 5, shared 0, built whole 5
+		BetaScreen: clean, own 5, shared 0, built whole 5
 		differences:
 		""")
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_buildsWorldsWholeAsTheirRootsKeepTrees_whenTwinsSitOnEitherSideOfWhatWouldBeTheFrontier() async throws {
+	mutating func generate_buildsWorldsWholeAndNamesTheirRoots_whenTwinsSitOnEitherSideOfWhatWouldBeTheFrontier() async throws {
 		let report = try await Self.sharingReport(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: Self.screensBuildingClockBesidePanelWhoseHolderBuildsItLazily, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 		// Each screen's own `x` and the lazy `x` its `panel`'s `holder` builds are twins, so the table shares nothing that
-		// reaches the lazy one (`MockWorldsTable`): each world's top graph holds both, as its world built whole does, which
-		// cannot name its root (`MockTreeNamesFromWorld.Refusal.twin`). Each root keeps its tree and its world takes no row.
+		// reaches the lazy one (`MockWorldsTable`): each world's top graph holds both, as its world built whole does. No
+		// name beneath the twins reads which path reached a declaration (`MockTreeNamesFromWorld.Refusal.twin`), so each
+		// world names its root, clean, and takes no row.
 		#expect(report.printed == """
 		rows:
 		worlds:
-		AlphaScreen: built whole (rootKeepsTree), own 5, shared 0, built whole 5
-		BetaScreen: built whole (rootKeepsTree), own 5, shared 0, built whole 5
+		AlphaScreen: clean, own 5, shared 0, built whole 5
+		BetaScreen: clean, own 5, shared 0, built whole 5
 		differences:
 		""")
 	}
@@ -2606,13 +2608,13 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 			try await executeSafeDIToolTest(swiftFileContent: Self.screensReachingClock(panelBuilds: ("clock", "Clock"), holderBuilds: ("clock", "LazilyInstantiated<Clock>")), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 		// `panel`'s `clock` and `holder`'s lazy `clock` are twins in the union of the worlds, so the table shares neither,
-		// though `AlphaScreen`'s world holds only one: no row. `BetaScreen`'s world holds both, so it cannot name its root
-		// (`MockTreeNamesFromWorld.Refusal.twin`).
+		// though `AlphaScreen`'s world holds only one: no row. `BetaScreen`'s world holds both, and still names its root,
+		// since no name beneath the twins reads which path reached a declaration (`MockTreeNamesFromWorld.Refusal.twin`).
 		#expect(report.printed == """
 		rows:
 		worlds:
 		AlphaScreen: clean, own 2, shared 0, built whole 2
-		BetaScreen: built whole (rootKeepsTree), own 4, shared 0, built whole 4
+		BetaScreen: clean, own 4, shared 0, built whole 4
 		differences:
 		""")
 	}
@@ -2628,7 +2630,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		rows:
 		worlds:
 		AlphaScreen: clean, own 2, shared 0, built whole 2
-		BetaScreen: built whole (rootKeepsTree), own 4, shared 0, built whole 4
+		BetaScreen: clean, own 4, shared 0, built whole 4
 		differences:
 		""")
 	}
@@ -2644,7 +2646,7 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		rows:
 		worlds:
 		AlphaScreen: clean, own 2, shared 0, built whole 2
-		BetaScreen: built whole (rootKeepsTree), own 4, shared 0, built whole 4
+		BetaScreen: clean, own 4, shared 0, built whole 4
 		differences:
 		""")
 	}

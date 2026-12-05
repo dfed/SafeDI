@@ -888,10 +888,12 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		0: v0 gauge: Gauge, record, calls []
 		  placeBuilderBinding(service: ServiceA): nil
 		  uncoveredParameterName(service: ServiceA): service
+		  uncoveredAutoclosureBinding(service: ServiceA): nil
 		  sendableConfigurationTypeNames(): []
 		1: v0 gauge: Gauge, record, calls []
 		  placeBuilderBinding(service: ServiceA): nil
 		  uncoveredParameterName(service: ServiceA): service_ServiceA
+		  uncoveredAutoclosureBinding(service: ServiceA): nil
 		  sendableConfigurationTypeNames(): []
 		rows per variant: [2]
 		worlds:
@@ -2460,10 +2462,12 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		1: v1 gauge: Gauge, record, calls []
 		  placeBuilderBinding(service: ServiceA): nil
 		  uncoveredParameterName(service: ServiceA): service
+		  uncoveredAutoclosureBinding(service: ServiceA): nil
 		  sendableConfigurationTypeNames(): []
 		2: v1 gauge: Gauge, record, calls []
 		  placeBuilderBinding(service: ServiceA): nil
 		  uncoveredParameterName(service: ServiceA): service_ServiceA
+		  uncoveredAutoclosureBinding(service: ServiceA): nil
 		  sendableConfigurationTypeNames(): []
 		3: v0 deck: Deck, record, calls [2]
 		  firstParentCapturesOverridesLocal(d0): false
