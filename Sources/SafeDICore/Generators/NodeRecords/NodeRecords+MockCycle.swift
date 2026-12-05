@@ -203,6 +203,9 @@ extension NodeRecords {
 			let label = built.property.label
 			let handed = mockArgumentsHanded(to: declaration, labeled: label, by: parent, in: world, slots: slots)
 			built.passedArguments = handed + built.passedArguments.dropFirst(handed.count)
+			if built.target.isPublicMockCall, !built.hasFunction, takesMockEnteredPlaces(parent, in: slots), slots.mayBeEnteredLeftOutByDeclaration[Int(parent)] {
+				built = callingPublicMockWithNoOverrideWhereEnteredLeftOut(built)
+			}
 			// A body that takes no places binds the configuration it hands a `@Sendable` function to a local before it.
 			guard !bindsEnteredConfigurationAhead, let binding = mockEnteredConfigurationBinding(of: declaration, labeled: label, handedBy: parent, in: world, slots: slots) else {
 				return .place(PlacePlan(code: .empty, record: .built(built)))
@@ -228,6 +231,10 @@ extension NodeRecords {
 			// edge the configurations leave out alone, reads no field of the configuration that body was handed: the walk
 			// calls the mock with no override there (`MockLowering.Walk.publicMockCallNode`).
 			return .place(PlacePlan(code: .empty, record: .built(built.callingPublicMockWithNoOverride)))
+		} else if built.target.isPublicMockCall, takesMockEnteredPlaces(parent, in: slots), slots.mayBeEnteredLeftOutByDeclaration[Int(parent)] {
+			// So, too, where the place may be entered along an edge the configurations leave out: there the walk calls it with
+			// no override, so the body reads none of its configuration, which would be made afresh, evaluating its defaults.
+			return .place(PlacePlan(code: .empty, record: .built(callingPublicMockWithNoOverrideWhereEnteredLeftOut(built))))
 		} else if takesMockEnteredPlaces(parent, in: slots), slots.mayBeEnteredLeftOutByDeclaration[Int(parent)], !isConfigured(declaration, in: world) {
 			// A node a closure overrides, built in the body of a place that may be entered along an edge the configurations
 			// leave out, is built there as the walk builds it, with no override: reading its field would make that body's
@@ -271,6 +278,45 @@ extension NodeRecords {
 			guard overrides != mockOverridesOfChildren(of: firstParent, in: world, slots: slots) else { return place }
 		}
 		return .place(PlacePlan(code: .empty, record: .built(built)))
+	}
+
+	/// `record`, a call of another module's public mock built in the body of a place that may be entered along an edge the
+	/// configurations leave out, calling the mock with no override where the place was entered so, as the walk does there:
+	/// reading its member of that body's configuration would make the configuration afresh and evaluate defaults no
+	/// construction keeps (`MockEnteredSlots.mayBeEnteredLeftOutByDeclaration`).
+	static func callingPublicMockWithNoOverrideWhereEnteredLeftOut(_ record: BuiltPlaceRecord) -> BuiltPlaceRecord {
+		func unlessEnteredLeftOut(_ value: ValuePath, noOverride: String) -> ValuePath {
+			ValuePath.choice(
+				byMember: ReservedName.mockEnteredIsLeftOutMemberName,
+				of: .passedArgument(ReservedName.mockEnteredPlacesParameterName),
+				whenSet: .spliced([.text(noOverride)]),
+				otherwise: value,
+			)
+		}
+		var record = record
+		if record.hasFunction {
+			// The call is written in its function, which reads the overrides, or the override closure, it is handed.
+			record.passedArguments = record.passedArguments.map { argument in
+				argument.parameterName == ReservedName.mockOverridesParameterName
+					? PassedArgument(parameterName: argument.parameterName, type: argument.type, value: unlessEnteredLeftOut(argument.value, noOverride: argument.type.isOptional ? "nil" : ".init()"), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
+					: argument
+			}
+		} else if let position = record.arguments.firstIndex(where: { $0.argumentLabel == ReservedName.mockOverridesParameterName }), let value = record.argumentValues[position] {
+			record.argumentValues[position] = unlessEnteredLeftOut(value, noOverride: ".init()")
+		}
+		record.alternatives = record.alternatives.map { alternative in
+			var read = ConstructionAlternative(
+				closure: unlessEnteredLeftOut(alternative.closure, noOverride: "nil"),
+				bindingName: alternative.bindingName,
+				requiresAbsent: alternative.requiresAbsent,
+				use: alternative.use,
+				resultWrapper: alternative.resultWrapper,
+			)
+			read.positionsCalledWithArgumentAsRead = alternative.positionsCalledWithArgumentAsRead
+			read.argumentsMadeOfOtherArguments = alternative.argumentsMadeOfOtherArguments
+			return read
+		}
+		return record
 	}
 
 	/// The types of the configurations the functions of `world`, a mock root's, that take the places entered are handed,
