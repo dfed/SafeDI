@@ -2706,7 +2706,8 @@ extension DependencyTreeGenerator {
 		// it first where it holds it, so the parameter carries `requiredThroughAlias`.
 		let requiredProperties = reads.requiredReceivedProperties
 		let treeReceivers = reads.receivers
-		let parameterReads = reads.parameterReads
+		// Asked only for a by-value pass-through of a constant type, so a seam with none makes no parameter reads.
+		lazy var parameterReads = reads.parameterReads
 		func receivers(ofLabel label: String) -> [SeamReceiver] {
 			treeReceivers.filter { $0.property.label == label }
 		}
