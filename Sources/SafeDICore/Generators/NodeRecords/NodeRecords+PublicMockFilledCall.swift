@@ -128,6 +128,8 @@ struct PublicMockFilledCallRecords: Sendable {
 	let fills: [FilledCallRecords.Fill]
 	/// The keys of the fills a member of a level function holds the body of, which declare no function.
 	let inlinedFillKeys: Set<String>
+	/// The keys of the fills whose function calls a shared body (`PublicMockCallFillRecords.sharedBodyFillKeys`).
+	let sharedBodyFillKeys: Set<String>
 	/// The call of its root level function each builder the call fills is passed, by the builder's label.
 	let rootCallsByLabel: [String: String]
 	/// The fill an override closure of the call is handed a function over for each builder the call fills, by the builder's
@@ -178,6 +180,7 @@ struct PublicMockFilledCallRecords: Sendable {
 				FilledCallRecords.Fill(facts: fill.facts, signature: fill.signature, functionName: fill.functionName, scopeParameterName: fill.scopeParameterName, callerDeclarations: callerDeclarations, variant: nil)
 			},
 			inlinedFillKeys: callPart.inlinedFillKeys,
+			sharedBodyFillKeys: callPart.sharedBodyFillKeys,
 			rootCallsByLabel: callPart.rootCallsByLabel,
 			overrideFillsByLabel: callPart.overrideFillsByLabel,
 			callerReadDeclarations: callerPart.callerReadDeclarations,
@@ -236,6 +239,9 @@ struct PublicMockCallFillRecords: Sendable {
 	let fills: [Fill]
 	/// The keys of the fills a member of a level function holds the body of, which declare no function.
 	let inlinedFillKeys: Set<String>
+	/// The keys of the fills whose text is a function of what they are handed alone, whose function calls a shared body
+	/// (`FillEmissionDecisions.rootFunctionFillKeys`, `ScopeGenerator.sharesFillBody(handedParameterFields:)`).
+	let sharedBodyFillKeys: Set<String>
 	/// The call of its root level function each builder the call fills is passed, by the builder's label.
 	let rootCallsByLabel: [String: String]
 	/// The fill an override closure of the call is handed a function over for each builder the call fills, by the builder's
@@ -259,7 +265,7 @@ struct PublicMockCallFillRecords: Sendable {
 			guard let node = fillNodeByHoleIndex[fill.holeIndex] else { return nil }
 			fillsAtCall.append(Fill(facts: fill.facts.at(node), signature: fill.signature, functionName: fill.functionName, scopeParameterName: fill.scopeParameterName, holeIndex: fill.holeIndex))
 		}
-		return PublicMockCallFillRecords(levelFunctions: levelFunctions, fills: fillsAtCall, inlinedFillKeys: inlinedFillKeys, rootCallsByLabel: rootCallsByLabel, overrideFillsByLabel: overrideFillsByLabel)
+		return PublicMockCallFillRecords(levelFunctions: levelFunctions, fills: fillsAtCall, inlinedFillKeys: inlinedFillKeys, sharedBodyFillKeys: sharedBodyFillKeys, rootCallsByLabel: rootCallsByLabel, overrideFillsByLabel: overrideFillsByLabel)
 	}
 
 	/// The records `call` makes of the called mock and its fills, whose fills' reads of the caller's scope the caller answers
@@ -411,10 +417,19 @@ struct PublicMockCallFillRecords: Sendable {
 				)
 			}
 		}
+		// A fill whose function the call keeps, whose tree reads nothing but what its case and parameters hand it, calls a
+		// shared body, as the tree's `sharesFillBody(handedParameterFields:)` decides; no fill of a call the records make holds a
+		// place (`LevelFunctionRecordsObservation.fillsHoldPlace`).
+		let sharedBodyFillKeys = Set(allFacts.filter { facts in
+			inlinedFillsBindingScope[facts.key] == nil
+				&& facts.innerScopeParameters.isEmpty
+				&& facts.labelsReceived.isSubset(of: Set(facts.boundLabels).union(facts.memberParameters.map(\.property.label)))
+		}.map(\.key))
 		return PublicMockCallFillRecords(
 			levelFunctions: records,
 			fills: fills,
 			inlinedFillKeys: Set(inlinedFillsBindingScope.keys),
+			sharedBodyFillKeys: sharedBodyFillKeys,
 			rootCallsByLabel: rootCallsByLabel,
 			overrideFillsByLabel: overrideFillsByLabel,
 		)
