@@ -509,9 +509,10 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 
 	@Test(arguments: MultiModuleIntegration.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func publicMockPlan_buildsTreeForPlan_whenWorldCannotNameSendableInstantiatorOnCycle(integration: MultiModuleIntegration) async throws {
-		// `Service`'s tree builds `B` in a `SendableInstantiator` on the cycle through `A`, which its world does not name
-		// (`MockTreeNamesFromWorld.Refusal.sendableCycle`): the plan is computed from the root's tree, and counted.
+	mutating func publicMockPlan_namesPlanFromWorld_whenSendableInstantiatorIsOnCycleNoReadOfPathReaches(integration: MultiModuleIntegration) async throws {
+		// `Service`'s tree builds `B` in a `SendableInstantiator` on the cycle through `A`. No name that reads which path
+		// reached a declaration is in the world (`MockTreeNamesFromWorld.Refusal.sendableCycle`), so the world names the
+		// plan and nothing falls back to the root's tree.
 		let reads = try await planReads(of: [
 			ModuleFixture(name: "Services", packageName: "plans", swiftFileContentByFilePath: [
 				"Service.swift": """
@@ -548,7 +549,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			Self.app(dependencies: ["Services"]),
 		], integration: integration)
 
-		#expect(reads.fallbacks == ["Service: public mock plan tree (treeNames)"])
+		#expect(reads.fallbacks == [])
 		#expect(reads.plansNamedFromWorld == ["App"])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(SafeDI)

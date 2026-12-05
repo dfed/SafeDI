@@ -47,7 +47,7 @@ on:
         required: true
         type: string
       arguments:
-        description: Words passed to the script after its four arguments.
+        description: Words passed to the script after its four arguments, and to the prepare and summary scripts after theirs.
         required: false
         default: ''
         type: string
@@ -71,7 +71,9 @@ permissions:
   contents: read
 
 concurrency:
-  group: sweep-${{ github.ref }}-${{ inputs.script }}-${{ inputs.arguments }}
+  # Every input that makes a run another question is in the group: two runs that differed only in their prepare
+  # script cancelled one another, and one was the control of the other.
+  group: sweep-${{ github.ref }}-${{ inputs.script }}-${{ inputs.arguments }}-${{ inputs.prepare }}-${{ inputs.summary }}-${{ inputs.shards }}
   cancel-in-progress: true
 
 jobs:
@@ -126,12 +128,13 @@ jobs:
         if: ${{ inputs.prepare != '' }}
         env:
           PREPARE: ${{ inputs.prepare }}
+          ARGUMENTS: ${{ inputs.arguments }}
         run: |
           git config --global --add safe.directory "$GITHUB_WORKSPACE"
           mkdir -p "$RUNNER_TEMP/prepared"
           case "$PREPARE" in
-            *.py) python3 -I "$PREPARE" "$RUNNER_TEMP/prepared" ;;
-            *) bash "$PREPARE" "$RUNNER_TEMP/prepared" ;;
+            *.py) python3 -I "$PREPARE" "$RUNNER_TEMP/prepared" $ARGUMENTS ;;
+            *) bash "$PREPARE" "$RUNNER_TEMP/prepared" $ARGUMENTS ;;
           esac
       # One archive, so that what the script made executable stays so.
       - name: Pack What Was Prepared
@@ -247,13 +250,14 @@ jobs:
         if: ${{ inputs.summary != '' }}
         env:
           SUMMARY: ${{ inputs.summary }}
+          ARGUMENTS: ${{ inputs.arguments }}
         run: |
           set -o pipefail
           {
             echo '```'
             case "$SUMMARY" in
-              *.py) python3 -I "$SUMMARY" "$RUNNER_TEMP/sweep-results.txt" ;;
-              *) bash "$SUMMARY" "$RUNNER_TEMP/sweep-results.txt" ;;
+              *.py) python3 -I "$SUMMARY" "$RUNNER_TEMP/sweep-results.txt" $ARGUMENTS ;;
+              *) bash "$SUMMARY" "$RUNNER_TEMP/sweep-results.txt" $ARGUMENTS ;;
             esac
             echo '```'
           } | tee -a "$GITHUB_STEP_SUMMARY"
