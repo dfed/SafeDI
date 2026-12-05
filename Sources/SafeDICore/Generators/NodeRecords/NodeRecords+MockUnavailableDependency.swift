@@ -36,7 +36,7 @@ extension NodeRecords {
 	/// property's label the record is no place (`isBoundBeforeMockNodes(_:in:)`). Where the override is named apart, the
 	/// record binds the label to that name. Where `mock()` takes no override, as of a property declared only inside
 	/// `@Sendable` functions, the property is bound to `nil`.
-	static func mockUnavailableDependencyRecord(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) throws(NodeRecordRefusal) -> AliasPlaceRecord {
+	static func mockUnavailableDependencyRecord(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) throws(NodeRecordRefusal) -> AliasPlaceRecord {
 		let record = try unavailableDependencyRecord(of: declaration, in: world)
 		guard let name = world.mockRootNames.unavailableDependencyOverrideName(of: record.property) else { return record }
 		// The walk binds the property to `nil` where a `@Sendable` function builds the type that declares it, and the
@@ -61,7 +61,7 @@ extension NodeRecords {
 	/// Whether some body that builds `declaration`, a node of a mock root's world, is built in a `@Sendable` function or
 	/// beneath one: a parent, or a parent's parent up to the root, is a `Sendable` wrapper's node
 	/// (`isBuiltInSendableFunction(_:in:)`). Each node is asked once, so the walk ends on a cycle.
-	static func isReachedInsideSendableFunction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> Bool {
+	static func isReachedInsideSendableFunction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
 		var visited: Set<DeclarationID> = [declaration]
 		var pending = [declaration]
 		while let next = pending.popLast() {
