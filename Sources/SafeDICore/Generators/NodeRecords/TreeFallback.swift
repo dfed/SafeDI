@@ -154,8 +154,6 @@ enum SeamOwnRootTreeReason: Error, Hashable, Sendable, CustomStringConvertible {
 	case seamWorldLayoutSwitchedOff
 	/// Built for its code where something reads every tree.
 	case readersOfEveryTree([TreeForcer])
-	/// Built for its code where its world holds a cycle and a declaration reads a value only if available.
-	case cycleReadsValueOnlyIfAvailable
 	/// Built for its code where its node records refuse its world.
 	case recordsRefused(NodeRecordRefusal)
 	/// Built for its code where its world holds a cycle its node records made no variant of.
@@ -175,8 +173,6 @@ enum SeamOwnRootTreeReason: Error, Hashable, Sendable, CustomStringConvertible {
 			"seam world layout switched off"
 		case let .readersOfEveryTree(forcers):
 			forcers.map(\.description).joined(separator: ", ")
-		case .cycleReadsValueOnlyIfAvailable:
-			"cycle reads value only if available"
 		case let .recordsRefused(refusal):
 			refusal.rawValue
 		case .cycleWithoutVariants:
