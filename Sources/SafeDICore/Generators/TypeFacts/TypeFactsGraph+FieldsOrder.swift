@@ -25,6 +25,10 @@ extension TypeFactsGraph {
 		let casesBeneath: BitRows
 		let carrierEdges: Set<Int>
 		let positions: [Int32]
+		/// Each edge's position in the inline order: its parent's build order without a child that holds a place starting
+		/// after its siblings (`ScopeGenerator.inlineOrdered(_:property:)`), which orders a mock's overrides and its
+		/// configurations' fields. The build order where no sibling holds a place.
+		let inlinePositions: [Int32]
 		let loops: [Int32]
 		let madeAgainByEdge: [[LoopTarget]]
 		let hasLoop: Bool
@@ -75,6 +79,7 @@ extension TypeFactsGraph {
 
 		// The order each scope builds its children in, and the loops of builders among them.
 		var positions = [Int32](repeating: -1, count: graph.edgeCount)
+		var inlinePositions = [Int32](repeating: -1, count: graph.edgeCount)
 		var loops = [Int32](repeating: -1, count: graph.edgeCount)
 		// What each edge's member makes again as a member of its parent's loop of builders: a set per edge, never per node, so
 		// one node that two parents' loops make different members again (or that one parent builds off its loop) is made
@@ -101,6 +106,15 @@ extension TypeFactsGraph {
 			let order = SiblingOrder.order(of: children, receives: index == 0 ? rootLevelSiblingOrderReceives ?? siblingOrderReceives : siblingOrderReceives, facts: propertyFactsOfNodes)
 			for (position, child) in order.orderedIndices.enumerated() {
 				positions[childEdges[child]] = Int32(position)
+			}
+			if children.contains(where: \.isCarrier) {
+				let inlineChildren = children.map { child in
+					SiblingOrder.Child(property: child.property, instance: child.instance, node: child.node, isAlias: child.isAlias, isErasedAlias: child.isErasedAlias, onlyIfAvailableAliasFulfilling: child.onlyIfAvailableAliasFulfilling, isCarrier: false)
+				}
+				let inlineOrder = SiblingOrder.order(of: inlineChildren, receives: index == 0 ? rootLevelSiblingOrderReceives ?? siblingOrderReceives : siblingOrderReceives, facts: propertyFactsOfNodes)
+				for (position, child) in inlineOrder.orderedIndices.enumerated() {
+					inlinePositions[childEdges[child]] = Int32(position)
+				}
 			}
 			// A loop is named by its first member's position, which a member ordered before it does not know yet.
 			for (child, edge) in childEdges.enumerated() where order.loopByChild[child] >= 0 {
@@ -159,6 +173,11 @@ extension TypeFactsGraph {
 				}
 			}
 		}
-		return BuildOrder(holesArePlaces: holesArePlaces, casesBeneath: casesBeneath, carrierEdges: carrierEdges, positions: positions, loops: loops, madeAgainByEdge: madeAgainByEdge, hasLoop: hasLoop, rootLoopMembersReadOutsideTheirLoop: rootLoopMembersReadOutsideTheirLoop)
+		// Where no sibling holds a place, and for every edge the order leaves unbuilt or a fill, the inline order is the build
+		// order.
+		for edge in inlinePositions.indices where inlinePositions[edge] < 0 {
+			inlinePositions[edge] = positions[edge]
+		}
+		return BuildOrder(holesArePlaces: holesArePlaces, casesBeneath: casesBeneath, carrierEdges: carrierEdges, positions: positions, inlinePositions: inlinePositions, loops: loops, madeAgainByEdge: madeAgainByEdge, hasLoop: hasLoop, rootLoopMembersReadOutsideTheirLoop: rootLoopMembersReadOutsideTheirLoop)
 	}
 }
