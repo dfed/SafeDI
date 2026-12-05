@@ -146,6 +146,11 @@ rules_swift collects `SwiftInfo.transitive_modules`.""",
 types beside each file of `transitive_module_infos` (`<name>.safedi_types`),
 which a module above reads in place of the `.safedi` to choose which
 modules beneath it to read.""",
+        "transitive_module_projections": """A depset of the projection beside
+each file of `transitive_module_infos` (`<name>.safedi_projection`): what
+another module can name of that module's declarations, which a module above
+reads in place of the `.safedi` of a module its dependencies' views refer to,
+so an edit to an internal declaration reruns no module above the next.""",
     },
 )
 
@@ -201,6 +206,7 @@ def _safedi_compile_impl(ctx):
     # Most edits change the `.safedi` and not the index, so a module
     # above that read only the index does not rerun.
     module_types = ctx.actions.declare_file(ctx.label.name + ".safedi_types") if module_info else None
+    module_projection = ctx.actions.declare_file(ctx.label.name + ".safedi_projection") if module_info else None
 
     combined = ctx.actions.declare_file(ctx.label.name + ".swift")
 
@@ -232,6 +238,10 @@ def _safedi_compile_impl(ctx):
         dependency[SafeDIInfo].transitive_module_types
         for dependency in ctx.attr.deps
     ]
+    module_projections_of_dependencies = [
+        dependency[SafeDIInfo].transitive_module_projections
+        for dependency in ctx.attr.deps
+    ]
 
     # Every module beneath this one, whichever of them `deps` lists. Which
     # of them SafeDITool reads depends on this module's sources, which
@@ -239,6 +249,7 @@ def _safedi_compile_impl(ctx):
     # the run lists those it did not open in `unused_inputs`.
     module_infos_beneath = depset(transitive = module_infos_of_dependencies)
     module_types_beneath = depset(transitive = module_types_of_dependencies)
+    module_projections_beneath = depset(transitive = module_projections_of_dependencies)
 
     arguments = [
         input_csv.path,
@@ -263,7 +274,7 @@ def _safedi_compile_impl(ctx):
         "--warnings-may-be-replayed-from-cache",
     ]
     if module_info:
-        arguments += ["--module-info-output", module_info.path, "--module-types-output", module_types.path]
+        arguments += ["--module-info-output", module_info.path, "--module-types-output", module_types.path, "--module-projection-output", module_projection.path]
     if mock_files:
         arguments.append("--split-combined-output-mocks")
 
@@ -325,11 +336,17 @@ def _safedi_compile_impl(ctx):
         # every file it did not open, indices included, in `unused_inputs`.
         arguments.append("--module-types-beside-module-info")
 
+        # Every module beneath has its projection beside its `.safedi`: a
+        # module the views refer to is read from its projection, and its
+        # `.safedi` is opened only when the run needs what the projection
+        # leaves out, so it is listed in `unused_inputs` otherwise.
+        arguments.append("--module-projections-beside-module-info")
+
     ctx.actions.run(
         executable = ctx.toolchains[_SAFEDITOOL_TOOLCHAIN_TYPE].safeditool,
         toolchain = _SAFEDITOOL_TOOLCHAIN_TYPE,
-        inputs = depset(ctx.files.srcs + [input_csv] + extra_inputs, transitive = [module_infos_beneath, module_types_beneath]),
-        outputs = [combined, unused_inputs] + mock_files + ([module_info, module_types] if module_info else []),
+        inputs = depset(ctx.files.srcs + [input_csv] + extra_inputs, transitive = [module_infos_beneath, module_types_beneath, module_projections_beneath]),
+        outputs = [combined, unused_inputs] + mock_files + ([module_info, module_types, module_projection] if module_info else []),
         unused_inputs_list = unused_inputs,
         arguments = arguments,
         mnemonic = "SafeDI",
@@ -346,6 +363,7 @@ def _safedi_compile_impl(ctx):
             module_info = module_info,
             transitive_module_infos = depset([module_info] if module_info else [], transitive = module_infos_of_dependencies),
             transitive_module_types = depset([module_types] if module_types else [], transitive = module_types_of_dependencies),
+            transitive_module_projections = depset([module_projection] if module_projection else [], transitive = module_projections_of_dependencies),
         ),
     ]
 
