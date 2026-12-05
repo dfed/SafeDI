@@ -696,6 +696,7 @@ extension DependencyTreeGenerator {
 			sendableConfigurationTypeNames: sendableConfigurationTypeNames,
 			publicMockContext: publicMockContext,
 			foreignPublicMocks: foreignPublicMocks,
+			foreignPublicMockTypesCalled: Set(foreignPublicMocks.keys.filter { typeDescriptionToScopeMap[$0]?.publicMockCall != nil }),
 			publicMockCallParts: mockWorldsGraphs?.callParts ?? MockWorldsCallParts(),
 			moduleRecordFacts: frozenModuleRecordFacts,
 		)

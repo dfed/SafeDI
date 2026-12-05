@@ -207,7 +207,7 @@ extension NodeRecords {
 			for (position, argument) in fieldArgumentsPassed {
 				record.argumentValues[position] = mockConfigurationFieldValue(of: argument, readFrom: configuredAfresh, storesFieldsAsClosures: storesFieldsAsClosures)
 			}
-			return record
+			return readingInlinePlaceBuilder(record, of: declaration, in: world)
 		}
 		for (position, argument) in fieldArguments {
 			record.argumentValues[position] = mockConfigurationFieldValue(
@@ -248,7 +248,7 @@ extension NodeRecords {
 			// An internal mock's node that passes a field to a `@Sendable` `@autoclosure` reads the locals its parent's body
 			// binds before its function, which captures them, and is handed nothing (`startsSendableAutoclosureExtraction(_:in:)`), as does
 			// each node beneath it, reading its own locals of that extraction.
-			guard let start = sendableAutoclosureExtractionStartByDeclaration?[Int(declaration)] ?? nil, let locals = publicMockActorLocals(of: declaration, startedBy: start, in: world) else { return record }
+			guard let start = sendableAutoclosureExtractionStartByDeclaration?[Int(declaration)] ?? nil, let locals = publicMockActorLocals(of: declaration, startedBy: start, in: world) else { return readingInlinePlaceBuilder(record, of: declaration, in: world) }
 			record.passedArguments = []
 			for ((position, argument), field) in zip(fieldArguments, locals.fields) {
 				record.argumentValues[position] = publicMockSendableFieldValue(of: argument, readFrom: field.local, storesFieldsAsClosures: storesFieldsAsClosures)
@@ -263,7 +263,7 @@ extension NodeRecords {
 				use: .calledWithConstructionArguments,
 				resultWrapper: record.isErased ? record.property.typeDescription.asInstantiatedTypeSpelledAsDeclared : nil,
 			)]
-			return record
+			return readingInlinePlaceBuilder(record, of: declaration, in: world)
 		}
 		if let start = publicMockActorExtractionStart(of: declaration, in: world), let locals = publicMockActorLocals(of: declaration, startedBy: start, in: world) {
 			// A node built for an actor's argument reads the locals of its extraction (`NodeRecords+PublicMockActor.swift`),

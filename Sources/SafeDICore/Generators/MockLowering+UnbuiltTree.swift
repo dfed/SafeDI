@@ -644,6 +644,15 @@ extension ScopeGenerator {
 					Property(label: publicMockRoot.names.promotedParameterNames[property] ?? property.label, typeDescription: .optional(property.typeDescription))
 				}
 			}
+			// An internal mock's places of other modules' public mocks its world builds inline read the builders its calls
+			// fill (`MockLowering.inlinePlaceBuilders(in:filledCallBuilders:foreignPublicMocks:)`), whatever their labels. A
+			// clean world's top graph ends at frontiers whose rows every world shares, in which no place may read one world's
+			// builder, so such a root is lowered from its world built whole; and a world that does not say which builder a place
+			// reads keeps its tree.
+			if publicMockRoot == nil, !world.mockRootNames.filledCallBuilders.isEmpty, !root.foreignPublicMockTypesBuiltInline.isSubset(of: context.foreignPublicMockTypesCalled) {
+				guard cleanWorld == nil, let inlinePlaceBuilders = try MockLowering.inlinePlaceBuilders(in: world, filledCallBuilders: world.mockRootNames.filledCallBuilders, foreignPublicMocks: context.foreignPublicMocks) else { return nil }
+				world.mockRootNames.inlinePlaceBuilders = inlinePlaceBuilders
+			}
 			laidOut = try nodeRecordsMockStatements(
 				of: instantiable,
 				world: world,
