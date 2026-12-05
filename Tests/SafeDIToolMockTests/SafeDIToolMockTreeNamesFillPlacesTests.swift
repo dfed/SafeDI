@@ -28,7 +28,8 @@ import Testing
 /// the mock root's per-type world (`MockTreeNamesFromWorld`) rather than walked from its generator tree: each cell is a mock
 /// root whose call fills every builder and whose fill's tree instantiates a type no declaration fulfills, a place of a
 /// builder `mock()` takes, and asserts that the world answers with every field equal to the tree's
-/// (`MockTreeNamesObservation`), and the world's value of the builders the places shape.
+/// (`MockTreeNamesObservation`), and the world's value of the builders the places shape; a fill whose tree holds another
+/// call is refused.
 struct SafeDIToolMockTreeNamesFillPlacesTests: ~Copyable {
 	// MARK: Initialization
 
@@ -111,13 +112,35 @@ struct SafeDIToolMockTreeNamesFillPlacesTests: ~Copyable {
 		#expect(report.worldValue(of: "builders") == "seam dialBuilder: @escaping () -> Dial; seam gadgetBuilder: @escaping () -> Gadget; seam widgetBuilder: @escaping () -> Widget")
 	}
 
+	// MARK: Refused
+
+	@Test(.mocksByTheWalk)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func treeNames_refusesCallOrPlace_whenFillOfCallHoldsAnotherCall() async throws {
+		// `AppWidget` instantiates `Card`, whose public mock `App` must call since `Card`'s initializer is internal: the
+		// fill's tree holds a call, whose fills the world's names do not walk, so the root keeps the tree's names.
+		let reports = try await observingReports(of: Self.modules(
+			appWidgetProperties: ["@Instantiated let card: Card"],
+			feedDeclarations: """
+
+			@Instantiable(generateMock: .public)
+			public final class Card: Instantiable {
+			    init() {}
+			}
+			""",
+		))
+		let report = try #require(reports.first)
+		#expect(reports.count == 1)
+		#expect(report.refusal == "callOrPlace")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
 
 	/// `Feed`, which declares `Screen`'s public mock with a hole of `Widget` and the protocol `Gadget`, and `App`, whose
-	/// `Root` calls it and whose `AppWidget`, with `appWidgetProperties`, fills the hole; `appDeclarations` are `App`'s others.
-	private static func modules(appWidgetProperties: [String], appDeclarations: String = "") -> [ModuleFixture] {
+	/// `Root` calls it and whose `AppWidget`, with `appWidgetProperties`, fills the hole; `appDeclarations` are `App`'s others, and `feedDeclarations` `Feed`'s.
+	private static func modules(appWidgetProperties: [String], appDeclarations: String = "", feedDeclarations: String = "") -> [ModuleFixture] {
 		let parameters = appWidgetProperties.map { property in
 			property.replacingOccurrences(of: "@Instantiated let ", with: "")
 		}
@@ -141,6 +164,7 @@ struct SafeDIToolMockTreeNamesFillPlacesTests: ~Copyable {
 
 			    @Instantiated let widget: Widget
 			}
+			\(feedDeclarations)
 			"""]),
 			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": """
 			import Feed
