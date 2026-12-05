@@ -54,7 +54,13 @@ extension NodeRecords {
 		static func layout(entries: [[BodyEntry]], isInSeamTree: Bool, arrivals: @autoclosure () -> TypeFactsReadArrivals, in world: some NodeRecordWholeWorld) -> Layout {
 			var isOtherShape = false
 			let shared = VariantSharedAcrossFamilies(entries: entries, isInSeamTree: isInSeamTree, arrivals: arrivals(), in: world, isOtherShape: &isOtherShape)
-			return if let shared { .shared(shared) } else if isOtherShape { .variantsByIndex } else { .unshared }
+			return if let shared {
+				.shared(shared)
+			} else if isOtherShape {
+				.variantsByIndex
+			} else {
+				.unshared
+			}
 		}
 
 		/// The shared variant of the world whose bodies hold `entries`, or `nil` where no variant a call closes a cycle on
