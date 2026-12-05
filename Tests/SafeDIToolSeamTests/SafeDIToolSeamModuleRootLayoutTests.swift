@@ -19,8 +19,8 @@
 // SOFTWARE.
 
 import Foundation
-import SafeDICore
 import Testing
+@testable import SafeDICore
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
@@ -236,6 +236,75 @@ struct SafeDIToolSeamModuleRootLayoutTests: ~Copyable {
 		    }
 		}
 		""")
+	}
+
+	@Test
+	mutating func generate_laysOutRootFromNodeRecords_whenSeamCallReadsForwardedValueNothingInItsFunctionRequires() async throws {
+		// `Seam`'s call, written as text, passes `key` to `Vault`, which receives it only if available, so nothing in
+		// `Holder`'s function requires it. The function takes `key` as `Host` forwards it, `Key`, which the call's text reads
+		// as the path key reads it, rather than an optional the text was not written for.
+		let files = [
+			"""
+			@Instantiable(isRoot: true)
+			public final class Root: Instantiable {
+				public init(hostBuilder: Instantiator<Host>) { self.hostBuilder = hostBuilder }
+				@Instantiated let hostBuilder: Instantiator<Host>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Host: Instantiable {
+				public init(key: Key, holder: Holder) { self.key = key; self.holder = holder }
+				@Forwarded let key: Key
+				@Instantiated let holder: Holder
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Holder: Instantiable {
+				public init(seam: Seam) { self.seam = seam }
+				@Instantiated let seam: Seam
+			}
+			""",
+			"""
+			@Instantiable(generateDependencyTree: true)
+			public final class Seam: Instantiable {
+				public init(vault: Vault) { self.vault = vault }
+				@Instantiated let vault: Vault
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Vault: Instantiable {
+				public init(key: Key?) { self.key = key }
+				@Received(onlyIfAvailable: true) let key: Key?
+			}
+
+			public final class Key {
+				public init() {}
+			}
+			""",
+		]
+		let treeOutput = try await NodeRecordsObservation.$laysOutSeamWorldRoots.withValue(false) {
+			try await executeSafeDIToolTest(swiftFileContent: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		let (stream, continuation) = AsyncStream.makeStream(of: TreeFallback.self)
+		var filesMade = [URL]()
+		let output = try await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in
+			if root == "Root" {
+				continuation.yield(fallback)
+			}
+		}) {
+			try await executeSafeDIToolTest(swiftFileContent: files, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
+		}
+		filesToDelete += filesMade
+		continuation.finish()
+		var fallbacks = [TreeFallback]()
+		for await fallback in stream {
+			fallbacks.append(fallback)
+		}
+		#expect(fallbacks.isEmpty, "The root built a tree: \(fallbacks)")
+		#expect(output.generatedFiles == treeOutput.generatedFiles)
 	}
 
 	// MARK: Private
