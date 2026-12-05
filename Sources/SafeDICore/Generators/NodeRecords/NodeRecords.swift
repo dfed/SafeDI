@@ -1125,10 +1125,14 @@ struct NodeRecords: Sendable {
 					stack[stack.count - 1].variantsClosedOn.insert(callee)
 				} else if isWalked[Int(callee)] {
 					// A mock's place on a cycle serves every call of its variant from one function, which takes the places entered
-					// above it, and the records make it from the call walked first. Where a second caller enters the cycle at a
-					// place whose tree receives a label only if available, that caller's answer may differ from the first's: the
-					// function takes the label as a cycle parameter, which each call passes from the declaration it sees, `nil`
-					// where none is built before it (`cycleArguments(of:holding:at:inBodyOf:)`), as the walk passes it.
+					// above it, and the records make it from the call walked first. Where a second caller below the root's body enters
+					// the cycle at a place whose tree receives a label only if available, that caller's answer may differ from the
+					// first's, which the one function would hand it: until the entered places carry each call's answers, the world
+					// keeps the walk. A call made in the root's body reads what the mock root binds around its nodes, which the
+					// function's optional parameter carries, as the walk passes it.
+					if enteredSlots != nil, nearestDeclarations[.firstCall(of: callee)] != nil, !followedLabelsReceived[Int(callee)].isEmpty, top.variant != world.rootVariant, walkParent[Int(callee)] != world.rootVariant {
+						throw NodeRecordRefusal.onlyIfAvailableAnsweredApart
+					}
 					// A mock's place serves every place of its variant: whether a call in it returns to a place above or
 					// enters a new one is decided when the mock runs, from the places it is handed (`mockPlace`), and where
 					// two variants build one concrete type, a new place reads the nearest place of that type from the
@@ -1319,10 +1323,6 @@ struct NodeRecords: Sendable {
 		let closesOnPlacesBuiltAgainOutsideLoops = closesOnPlacesBuiltAgain && twinsClosedOn.indices.contains { variant in
 			!twinsClosedOn[variant].isEmpty && !makesMatesAgain(VariantID(variant))
 		}
-		// A seam's own tree built two ways keeps its tree where it closes on places the facts build again outside loops of
-		// builders: the function today's tree closes on reads its labels as the seam's tree declares them above it, where the
-		// variant built again reads a nearer declaration (seam corpus seed 605's tangle, where `C` declares its own `mark`).
-		guard seamTree == nil || !closesOnPlacesBuiltAgainOutsideLoops || !isBuiltTwoWays else { throw NodeRecordRefusal.cycleVariantsPartitionApart }
 		var solvedPlaceParameters: TypeFactsVariantCycleParameters?
 		var receivesNothingFromAbove: Bool?
 		func placeParameters(of variant: VariantID, in cycleFacts: TypeFactsCycleFacts) -> [TypeFactsParameter] {
@@ -1424,6 +1424,21 @@ struct NodeRecords: Sendable {
 				let declaration = world.declaration(of: variant)
 				for (member, property) in zip(world.madeAgain(of: variant), world.madeAgainProperties(of: variant)) where member != declaration && !parameters.contains(where: { $0.property.label == property.label }) {
 					parameters.append(TypeFactsParameter(property: property, readsInstanceOfWrapper: false))
+				}
+			}
+			// A variant a call closes a cycle on, from beneath a declaration between them of a label its tree reads, takes
+			// that label as a parameter, as a world built one way takes it (`cycleParameters(of:)`): each call passes its
+			// own nearest declaration, as today's tree's closer does, where a capture would read the declaration above the
+			// variant's first place (`C` declaring its own `mark` beneath `Hub`'s `T`).
+			if !labelsDeclaredBetween[Int(variant)].isEmpty {
+				for parameter in cycleParameters(of: variant) where !parameters.contains(where: { $0.property.label == parameter.property.label }) {
+					// Where a lazily instantiated declaration answers the variant's own read, the function takes the wrapper, as a
+					// parameter the facts fold takes it, and a call that holds the value wraps it.
+					if let wrapper = Self.lazilyInstantiatedWrapper(answeringReceiveOf: parameter.property.label, of: world.declaration(of: variant), variant: variant, in: world) {
+						parameters.append(TypeFactsParameter(property: wrapper, readsInstanceOfWrapper: true))
+					} else {
+						parameters.append(parameter)
+					}
 				}
 			}
 			twoWaysParametersByVariant[Int(variant)] = parameters
@@ -1752,9 +1767,7 @@ struct NodeRecords: Sendable {
 		// so a call that holds the wrapper and another that holds the value each pass their own.
 		// A parameter whose label nothing above the call answers with a form it reads is passed `nil`, as today's tree passes
 		// it, unless a function the call is in, nearer than that label's nearest declaration, takes the label as its
-		// parameter. In a mock's world, a label the first call sees no declaration of, one a sibling builds after it or one
-		// being built, keeps its binding: the place is shared by every call of its variant, and each call's argument is read
-		// where that call is made, so one that sees no declaration passes `nil` and one that sees it passes it.
+		// parameter.
 		func cycleArguments(of variant: VariantID, holding instanceProperties: Set<Property>, at call: CallIntoCycle, inBodyOf callingVariant: VariantID) -> [PlaceRead] {
 			let arguments = Self.cycleArguments(
 				of: cycleParameters(of: variant),
@@ -1763,7 +1776,7 @@ struct NodeRecords: Sendable {
 			guard let nearest = nearestDeclarations[call] else { return arguments }
 			return arguments.map { argument in
 				let nearestDeclaration = nearest[argument.label]
-				guard argument.property.typeDescription.isOptional, followedLabels.contains(argument.label), !world.isMockWorld || nearestDeclaration?.property != nil, !(nearestDeclaration?.property.map { ScopeGenerator.provides($0, aFormReadBy: argument.property) } ?? false) else { return argument }
+				guard argument.property.typeDescription.isOptional, followedLabels.contains(argument.label), !(nearestDeclaration?.property.map { ScopeGenerator.provides($0, aFormReadBy: argument.property) } ?? false) else { return argument }
 				var frame = callingVariant
 				while frame >= 0, walkDepth[Int(frame)] > (nearestDeclaration?.depth ?? -1) {
 					guard !cycleParameters(of: frame).contains(where: { $0.property.label == argument.label }) else { return argument }
