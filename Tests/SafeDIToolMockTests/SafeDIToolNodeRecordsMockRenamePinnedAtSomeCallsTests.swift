@@ -46,13 +46,16 @@ struct SafeDIToolNodeRecordsMockRenamePinnedAtSomeCallsTests: ~Copyable {
 	@Test(arguments: [
 		Self.renamePinnedBeneathPromotedDependencyBesideUnpinnedRename,
 		Self.renamePinnedThroughInstantiatorBesideRenameInAnotherPromotedDependency,
+		Self.renamePinnedBeneathPromotedDependencyInTypeThatBuildsAChild,
 	])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenRequiredReceivePinsRenameOnlyIfAvailableAtOnlySomeCalls(shape: RenamePinnedAtSomeCallsShape) async throws {
 		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: shape.files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		let (output, _) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: shape.files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
+		// The rename reads the mock root's name apart, which the pinning variant binds to `nil`: the records lay the root out.
+		#expect(reports.filter(\.isMockRoot).map(\.refusal) == [nil], "\(shape.name)")
 		let comparison = try await DifferentialValueOracle.compare(
 			feature: DifferentialValuePath(fixtureFiles: shape.files, generatedFiles: #require(output.generatedFiles)),
 			knownRight: DifferentialValuePath(fixtureFiles: shape.files, generatedFiles: #require(walkOutput.generatedFiles)),
@@ -211,6 +214,34 @@ struct SafeDIToolNodeRecordsMockRenamePinnedAtSomeCallsTests: ~Copyable {
 			}
 			""",
 		],
+	)
+
+	/// As the first shape, with `Leaf` building a child, so that its one function serves both calls and takes the name
+	/// apart of `token` as a parameter, which `Source` passes `nil`.
+	private static let renamePinnedBeneathPromotedDependencyInTypeThatBuildsAChild: RenamePinnedAtSomeCallsShape = .init(
+		name: "renamePinnedBeneathPromotedDependencyInTypeThatBuildsAChild",
+		mockRoot: "Screen",
+		laterProbes: ["{ let screen = Screen.mock(); return screen.source.leaf.tokenAlias == nil && screen.leaf.tokenAlias === screen.reader.token }()"],
+		files: renamePinnedBeneathPromotedDependencyBesideUnpinnedRename.files.merging([
+			"Leaf.swift": """
+			@Instantiable
+			public final class Leaf: Instantiable {
+			    public init(tokenAlias: Token?, badge: Badge) {
+			        self.tokenAlias = tokenAlias
+			        self.badge = badge
+			    }
+
+			    @Received(fulfilledByDependencyNamed: "token", ofType: Token.self, onlyIfAvailable: true) let tokenAlias: Token?
+			    @Instantiated let badge: Badge
+			}
+			""",
+			"Badge.swift": """
+			@Instantiable
+			public final class Badge: Instantiable {
+			    public init() {}
+			}
+			""",
+		]) { _, new in new },
 	)
 
 	/// What `body` returns with every internal mock root node records accept laid out from them, and the report of each
