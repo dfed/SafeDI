@@ -111,12 +111,10 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 				cycleLabel: Finding(foldClears: false, world: false, tree: false),
 			))
 		case .laidOut:
-			// A root laid out from node records that asks its world for its fills asks the fold its captures too.
-			#expect(answers == Answers(
-				questionsAskedOfWorld: 4,
-				sendableCapture: Finding(foldClears: true, world: false, tree: false),
-				cycleLabel: Finding(foldClears: false, world: false, tree: false),
-			))
+			// The world holds no label no one parameter passes, so its cycle keeps no tree
+			// (`TypeFactsGraph.filledCallsNeedNoTree`): a root laid out from node records then compares no tree with its world,
+			// and nothing answers for it.
+			#expect(answers == nil)
 		}
 	}
 

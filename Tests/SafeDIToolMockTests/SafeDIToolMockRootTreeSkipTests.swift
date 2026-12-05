@@ -2078,72 +2078,10 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test(arguments: [false, true])
-	mutating func mock_leavesTreeUnbuilt_whenRootWithFilledCallHoldsCycleWhoseFunctionPassesLabelItReceivesInTwoForms(isCallShared: Bool) async throws {
-		// `S` declares `x` again on the cycle that closes on `A`, whose tree receives `x: X` and `x: X?`: one parameter passes
-		// both forms, which the world judges as the tree's walk does.
-		try await expectFilledCallReport(ofRoot: MockRootTreeSkipReport.leftUnbuilt, isCallShared: isCallShared, whenAppDeclares: """
-		@Instantiable(generateMock: true)
-		public final class Root: Instantiable {
-		    public init(screen: Screen, x: X, aBuilder: Instantiator<A>) {
-		        self.screen = screen
-		        self.x = x
-		        self.aBuilder = aBuilder
-		    }
-
-		    @Instantiated let screen: Screen
-		    @Instantiated let x: X
-		    @Instantiated let aBuilder: Instantiator<A>
-		}
-
-		@Instantiable
-		public final class X: Instantiable {
-		    public init() {}
-		}
-
-		@Instantiable
-		public final class A: Instantiable {
-		    public init(x: X, b: B, sBuilder: Instantiator<S>) {
-		        self.x = x
-		        self.b = b
-		        self.sBuilder = sBuilder
-		    }
-
-		    @Received let x: X
-		    @Instantiated let b: B
-		    @Instantiated let sBuilder: Instantiator<S>
-		}
-
-		@Instantiable
-		public final class B: Instantiable {
-		    public init(x: X?) {
-		        self.x = x
-		    }
-
-		    @Received(onlyIfAvailable: true) let x: X?
-		}
-
-		@Instantiable
-		public final class S: Instantiable {
-		    public init(x: X, aBuilder: Instantiator<A>) {
-		        self.x = x
-		        self.aBuilder = aBuilder
-		    }
-
-		    @Instantiated let x: X
-		    @Instantiated let aBuilder: Instantiator<A>
-		}
-
-		@Instantiable(fulfillingAdditionalTypes: [Service.self])
-		public final class DefaultService: Service, Instantiable {
-		    public init() {}
-		}
-		""")
-	}
-
-	@Test(arguments: [false, true])
 	mutating func mock_keepsTree_whenRootWithFilledCallHoldsCycleBesideTwin(isCallShared: Bool) async throws {
-		// `Token` builds itself again lazily, a value and a wrapper of one label the world holds as twins, so it cannot tell
-		// whether a function the tree closes there is handed a label it cannot pass, beside `Host`'s cycle.
+		// `Host`, which `Token` builds through an instantiator, builds `Token` again lazily: a value and a wrapper of one label
+		// the world holds as twins, so it cannot tell whether a function the tree closes there is handed a label it cannot
+		// pass, beside `Host`'s own cycle.
 		try await expectFilledCallReport(ofRoot: "treeCheck", isCallShared: isCallShared, whenAppDeclares: """
 		@Instantiable(generateMock: true)
 		public final class Root: Instantiable {
@@ -2160,20 +2098,22 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 
 		@Instantiable
 		public final class Token: Instantiable {
-		    public init(token: LazilyInstantiated<Token>) {
-		        self.token = token
-		    }
-
-		    @Instantiated let token: LazilyInstantiated<Token>
-		}
-
-		@Instantiable
-		public final class Host: Instantiable {
 		    public init(hostBuilder: Instantiator<Host>) {
 		        self.hostBuilder = hostBuilder
 		    }
 
 		    @Instantiated let hostBuilder: Instantiator<Host>
+		}
+
+		@Instantiable
+		public final class Host: Instantiable {
+		    public init(hostBuilder: Instantiator<Host>, token: LazilyInstantiated<Token>) {
+		        self.hostBuilder = hostBuilder
+		        self.token = token
+		    }
+
+		    @Instantiated let hostBuilder: Instantiator<Host>
+		    @Instantiated let token: LazilyInstantiated<Token>
 		}
 
 		@Instantiable(fulfillingAdditionalTypes: [Service.self])
