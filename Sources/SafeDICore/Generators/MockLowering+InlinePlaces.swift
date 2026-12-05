@@ -36,7 +36,8 @@ extension MockLowering {
 	/// `nil` where the world does not say which builder a place reads: a declaration reached beneath two public mocks, or
 	/// inside and outside a `@Sendable` function, or a place on a cycle or held in a wrapper, where the root keeps its tree
 	/// (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:cleanWorld:ownHomeCallWorld:prelaidRows:refused:)`). One walk
-	/// of the world's edges, each declaration visited once, then one pass over the declarations it reached.
+	/// of the world's edges, each declaration visited once, then one pass over the declarations it reached
+	/// (`GenerationWork.Step.findingInlinePlaceBuildersOfMockRoot`).
 	static func inlinePlaceBuilders(
 		in world: some NodeRecordVariantFacts,
 		filledCallBuilders: [MockFilledCallBuilder.Family: MockFilledCallBuilder],
@@ -48,6 +49,10 @@ extension MockLowering {
 		var instantiatedTypeByDeclaration = [DeclarationID: TypeDescription]()
 		aboveByDeclaration[root] = Above(publicMockType: nil, isInsideSendableFunction: false)
 		var pending = [root]
+		var visits = 0
+		defer {
+			GenerationWork.record(visits, by: .findingInlinePlaceBuildersOfMockRoot)
+		}
 		while let declaration = pending.popLast() {
 			guard let above = aboveByDeclaration[declaration] else { continue }
 			let scope = world.scope(of: declaration)
@@ -60,6 +65,7 @@ extension MockLowering {
 				isInsideSendableFunction: above.isInsideSendableFunction || (declaration != root && NodeRecords.isBuiltInSendableFunction(declaration, in: world)),
 			)
 			for child in world.edges(from: declaration) {
+				visits += 1
 				guard let property = world.property(of: child) else { continue }
 				let instantiatedType = instantiable.dependencies.first { $0.property == property }?.asInstantiatedType ?? property.typeDescription.asInstantiatedType
 				if let known = instantiatedTypeByDeclaration[child] {
@@ -82,6 +88,7 @@ extension MockLowering {
 		var sight = ScopeGenerator.DeclaringModulesSight()
 		var builders = [DeclarationID: MockFilledCallBuilder]()
 		for (declaration, above) in aboveByDeclaration.sorted(by: { $0.key < $1.key }) {
+			visits += 1
 			guard let publicMockType = above.publicMockType,
 			      let publicMock = foreignPublicMocks[publicMockType],
 			      let property = world.property(of: declaration),

@@ -265,6 +265,29 @@ struct SafeDIToolCallingMockInlineHoleBuilderTests: ~Copyable {
 		#expect(resolutions == [1, 1])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_findsInlinePlaceBuildersInWorkLinearInDeclarations_whenInlineBuiltPublicMockHoldsManyLeaves() async throws {
+		// `G`, built inline by `Root`'s mock and labeling its place apart from `F`'s, holds five, ten or twenty leaves beside
+		// it: the records find the builder `G`'s place reads in one walk of the root's world, each edge and declaration once.
+		var workPerLeaf = [Double]()
+		for leafCount in [5, 10, 20] {
+			let modules = Self.modules(rootAttribute: "@Instantiable(generateMock: true)", leafCountOfG: leafCount, gLabel: "service")
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [modules] in
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
+			}
+			continuation.finish()
+			var work = 0
+			for await counted in stream where counted.step == .findingInlinePlaceBuildersOfMockRoot {
+				work += counted.elementCount
+			}
+			workPerLeaf.append(Double(work) / Double(leafCount))
+		}
+		#expect(workPerLeaf.allSatisfy { $0 > 0 })
+		#expect(workPerLeaf.allSatisfy { $0 <= workPerLeaf[0] * 1.1 }, "work per leaf at 5, 10 and 20 leaves: \(workPerLeaf)")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
