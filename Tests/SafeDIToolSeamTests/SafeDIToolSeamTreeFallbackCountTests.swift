@@ -66,7 +66,7 @@ struct SafeDIToolSeamTreeFallbackCountTests: ~Copyable {
 	private static let baseline = [
 		"layeredFeatureInFillModules: seam own root tree (signature reads tree)": 4,
 		"shapeE: seam own root tree (signature reads tree)": 2,
-		"shapeEPlacesInFillsOfInnerSeam: seam own root tree (records not asked)": 1,
+		"shapeEPlacesInFillsOfInnerSeam: seam own root tree (fill)": 1,
 		"shapeEPlacesInFillsOfInnerSeam: seam own root tree (signature reads tree)": 4,
 	]
 

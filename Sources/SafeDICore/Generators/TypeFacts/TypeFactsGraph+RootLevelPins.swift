@@ -214,6 +214,7 @@ extension TypeFactsGraph {
 				}
 			},
 			requiredAliasFulfilling: receives.requiredAliasFulfilling,
+			publicMockCallRows: receives.publicMockCallRows,
 		)
 	}
 }
