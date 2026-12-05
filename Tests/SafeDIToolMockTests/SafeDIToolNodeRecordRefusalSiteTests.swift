@@ -149,44 +149,6 @@ struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_namesPublicMockOverrideSite_whenPublicMocksTreeReceivesValueOnlyIfAvailable() async throws {
-		// `TokenCache`, in `Cache`'s public mock's tree, receives `filter` only if available, which the records bind before
-		// the nodes and the walk does not.
-		let (_, sites) = try await NodeRecordRefusalSiteChecks.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(
-				swiftFileContent: [
-					"""
-					public protocol FilterProtocol {}
-
-					@Instantiable(generateMock: .public)
-					public struct Cache: Instantiable {
-					    public init(tokenCache: TokenCache) {
-					        self.tokenCache = tokenCache
-					    }
-
-					    @Instantiated let tokenCache: TokenCache
-					}
-
-					@Instantiable
-					public struct TokenCache: Instantiable {
-					    public init(filter: (any FilterProtocol)?) {
-					        self.filter = filter
-					    }
-
-					    @Received(onlyIfAvailable: true) let filter: (any FilterProtocol)?
-					}
-					""",
-				],
-				buildSwiftOutputDirectory: true,
-				filesToDelete: &filesToDelete,
-			)
-		}
-
-		#expect(sites == ["Cache B1 mockRootBindsOtherThanNodes MockLowering+LevelNames.swift"])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_namesCallBindingBuilderSite_whenFillsTreeBindsBuildersLabel() async throws {
 		// `Root`'s mock fills the place of `F`'s public mock with `Live`, and takes an optional builder for it, `apiBuilder`,
 		// which `Live` instantiates a property of, so the walk binds the builder apart before the nodes.

@@ -149,7 +149,7 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	case readAnsweredTwoWays
 	/// The engine could not lay the root out from the records.
 	case notLaidOut
-	/// A public mock's root whose world holds a form its records do not lay out yet (`NodeRecords.publicMockRootRefusal(in:)`):
+	/// A public mock's root whose world holds a form its records do not lay out yet (`NodeRecords.publicMockRootRefusal(in:takesOnlyIfAvailableOverrides:)`):
 	/// the root keeps the walk's body.
 	case publicMockForm
 	/// A loop of builders in a seam's own tree, whose levels the tree holds in a box and whose members bind its holes'
@@ -818,7 +818,7 @@ struct NodeRecords: Sendable {
 				.place(PlacePlan(code: .empty, record: .built(firstParentsOverrides.map(binding.resolvingHandedToChildrenByPlacingBody(to:)) ?? binding)))
 			}
 			// A public mock's binds a local of each member its function reads (`publicMockSendableBindingPlaces(of:record:in:)`),
-			// and is on no loop of builders (`publicMockRootRefusal(in:)`).
+			// and is on no loop of builders (`publicMockRootRefusal(in:takesOnlyIfAvailableOverrides:)`).
 			let publicMockBindings = Self.publicMockSendableBindingPlaces(of: declaration, record: record, in: world)
 			var bindingRecord = publicMockBindings == nil ? Self.mockOverridesBindingPlace(of: declaration, record: record, in: world, slots: enteredSlots, hasConfigurationByDeclaration: hasConfigurationByDeclaration) : nil
 			// A member of a loop of builders calls the functions of the others, which capture their locals, so its level

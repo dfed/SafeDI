@@ -60,8 +60,15 @@ extension NodeRecords {
 	/// value its tree receives is read as its instance wherever the tree reads the value
 	/// (`PublicMockRootNames.instancesReadThroughWrapperParameters`). Each form the records do not yet lay out keeps the
 	/// walk's body.
-	static func publicMockRootRefusal(in world: some NodeRecordSources) -> NodeRecordRefusal? {
+	///
+	/// A root that takes an override of what its tree receives only if available (`takesOnlyIfAvailableOverrides`) in a
+	/// module whose configurations leave an edge of a cycle out keeps the walk's body too: which edges they leave out
+	/// follows the order of type names (`DependencyTreeGenerator.computeCycleEdges(in:)`), and which nodes beneath such an edge the records hand a
+	/// configuration with members follows those edges, where the walk's body does not, so the records' layout would change
+	/// with names.
+	static func publicMockRootRefusal(in world: some NodeRecordSources, takesOnlyIfAvailableOverrides: Bool) -> NodeRecordRefusal? {
 		guard let publicMock = world.mockRootNames.publicMock else { return nil }
+		guard !takesOnlyIfAvailableOverrides || world.mockRootNames.edgesConfigurationsLeaveOut.isEmpty else { return .publicMockForm }
 		let rootChildren = Set(world.edges(from: world.rootDeclaration))
 		// The names the world's nodes take, found once, the first time a node built in a `@Sendable` function asks.
 		var takenNames: Set<String>?
@@ -244,7 +251,7 @@ extension NodeRecords {
 	/// a call of another module's public mock has the member an internal mock's configuration has
 	/// (`mockPublicMockCallChildField(of:in:)`), as the walk spells it (`ChildMember.init(of:)`'s `.publicMockCall`); a
 	/// place that closes a cycle has the configuration of the type it repeats; a rename and a property nothing fulfills
-	/// have none. A public mock's records lay out no call that fills a builder (`publicMockRootRefusal(in:)`).
+	/// have none. A public mock's records lay out no call that fills a builder (`publicMockRootRefusal(in:takesOnlyIfAvailableOverrides:)`).
 	static func publicMockChildMembers(
 		of children: [MockConfigurationChild],
 		requiresSendable: Bool,

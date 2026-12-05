@@ -253,6 +253,12 @@ extension MockLowering {
 		return RootBindings(renames: rootRenames, receiverBindingLines: rootReceiverBindingLines, receivesBoundAgain: rootReceivesBoundAgain)
 	}
 
+	/// Whether `mock()`, which takes `signature`, takes an override of something its tree receives only if available that is
+	/// not a property instantiated only if available that nothing fulfills.
+	static func takesOnlyIfAvailableOverrides(signature: RootSignature) -> Bool {
+		signature.onlyIfAvailableOverrides.contains { signature.unavailableDependencyOverrideNames[$0.receivedProperty] == nil }
+	}
+
 	/// Whether the mock root of `instantiable`, whose `mock()` takes `signature`, binds nothing before its nodes but what node
 	/// records bind there too, whatever names its level binds: beside the builders its calls pass up, which both bind, only
 	/// the places of a seam's own mock and the overrides of what its tree receives only if available. `callsBindNothing`
@@ -274,9 +280,6 @@ extension MockLowering {
 	private struct BindingsBeforeNodes {
 		/// The values bound before the nodes are another count than the records bind there.
 		let countsDiffer: Bool
-		/// The root is a public mock's that takes an override of a receive only if available, which its records bind before
-		/// its nodes and its walk does not.
-		let publicMockBindsOverrides: Bool
 		/// `mock()` takes a dependency it cannot build as a `@Sendable` autoclosure.
 		let takesSendableAutoclosure: Bool
 		/// The calls of other modules' public mocks bind nothing apart.
@@ -290,11 +293,10 @@ extension MockLowering {
 
 		var sites: [NodeRecordRefusalSite] {
 			let terms: [(holds: Bool, site: NodeRecordRefusalSite)] = [
-				(countsDiffer && publicMockBindsOverrides, .publicMockBindsOverrideBeforeNodes),
 				(takesSendableAutoclosure, .uncoveredSendableAutoclosureParameter),
 				(!callsBindNothing, .callBindsBuilderBeforeNodes),
 				(bindsAdapters, .passedUpBuilderAdapter),
-				(countsDiffer && !publicMockBindsOverrides, .bindingsBeforeNodesDifferFromRecords),
+				(countsDiffer, .bindingsBeforeNodesDifferFromRecords),
 			]
 			return terms.compactMap { $0.holds ? $0.site : nil }
 		}
@@ -303,10 +305,11 @@ extension MockLowering {
 	/// What the mock root of `instantiable` binds before its nodes, term by term, as both questions above read it.
 	private static func bindingsBeforeNodes(of instantiable: Instantiable, signature: RootSignature, callsBindNothing: Bool) -> BindingsBeforeNodes {
 		let mockedTypeUncoveredProperties = mockedTypeUncoveredProperties(of: instantiable, signature: signature)
-		// What `mock()` binds before its nodes beyond the builders its calls pass up, as the walk binds it: the mocked type's
-		// receives of such a builder bound again under their labels, each `@Sendable` autoclosure read into a local, each
-		// value of one the mocked type instantiates, and each override of an internal mock that its tree receives only if
-		// available.
+		// What `mock()` binds before its nodes beyond the builders its calls pass up and the overrides of what its tree receives
+		// only if available, as the walk binds it: the mocked type's receives of such a builder bound again under their
+		// labels, each `@Sendable` autoclosure read into a local, and each value of one the mocked type instantiates. An
+		// internal mock binds each override before its nodes, as its records do; a public mock takes each as a `T? = nil`
+		// parameter of `mock()` under the override's name, which declares it for the walk and the records alike.
 		var bindingsBeforeNodes = signature.uncoveredRootParameters.count { $0.isSendableAutoclosure }
 		for dependency in instantiable.dependencies where dependency.source.isReceived {
 			guard let name = signature.passedUpBuilderNames[dependency.property], name != dependency.property.label else { continue }
@@ -314,12 +317,8 @@ extension MockLowering {
 		}
 		let sendableAutoclosureBindings = signature.sendableAutoclosureBindings
 		bindingsBeforeNodes += mockedTypeUncoveredProperties.count { sendableAutoclosureBindings[$0] != nil }
-		let overridesBoundBeforeNodes = signature.onlyIfAvailableOverrides.count { signature.unavailableDependencyOverrideNames[$0.receivedProperty] == nil }
-		if instantiable.generateMock != .public {
-			bindingsBeforeNodes += overridesBoundBeforeNodes
-		}
-		// What node records bind there: the mocked type's own places of a seam's own mock, each bound from its builder, and
-		// those overrides.
+		// What node records bind there beside those overrides: the mocked type's own places of a seam's own mock, each bound
+		// from its builder.
 		let rootPlaceCount = mockedTypeUncoveredProperties.count { property in signature.passedUpBuilders.contains { $0.places.contains { $0.property == property } } }
 		// A parameter or override named apart is a declaration under its name, which the nodes that receive it bind again
 		// under its label (`NodeRecords.mockNamesReadApart(in:)`), and the mocked type's own receive of it is bound
@@ -331,8 +330,7 @@ extension MockLowering {
 		// A builder a call passes up is a parameter of `mock()`, bound again under the name the calls read it by, which the
 		// call's node binds again under its label (`NodeRecords.mockNamesReadApart(in:)`); an adapter of one is not.
 		return BindingsBeforeNodes(
-			countsDiffer: bindingsBeforeNodes != rootPlaceCount + overridesBoundBeforeNodes,
-			publicMockBindsOverrides: instantiable.generateMock == .public && overridesBoundBeforeNodes > 0,
+			countsDiffer: bindingsBeforeNodes != rootPlaceCount,
 			takesSendableAutoclosure: signature.uncoveredRootParameters.contains(where: \.isSendableAutoclosure),
 			callsBindNothing: callsBindNothing,
 			bindsAdapters: !signature.passedUpBuilders.allSatisfy(\.adapters.isEmpty),
