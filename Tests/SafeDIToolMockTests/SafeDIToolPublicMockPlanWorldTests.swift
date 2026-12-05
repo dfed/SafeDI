@@ -309,7 +309,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 	@Test(arguments: MultiModuleIntegration.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func publicMockPlan_marksPassedValueBuiltWhenNil_whenPlanNamedFromWorldCallsPublicMockThatBuildsIt(integration: MultiModuleIntegration) async throws {
-		// `Service`'s public mock passes `clock` on to its calls of `Client`'s, which builds a `Meter` when passed `nil`: the
+		// `Service`'s public mock, which receives `label`, passes `clock` on to its calls of `Client`'s, which builds a `Meter` when passed `nil`: the
 		// plan `App` names from `Service`'s world marks `clock` built when `nil`, as the tree's plan does, so `Root`'s mock,
 		// which can build `FakeClock`, builds one clock for both calls.
 		let reads = try await planReads(of: [
@@ -350,17 +350,34 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 
 				@Instantiable(generateMock: .public)
 				public final class Service: Instantiable {
-				    init(client: Client, otherClient: OtherClient) {
+				    init(client: Client, otherClient: OtherClient, label: String) {
 				        self.client = client
 				        self.otherClient = otherClient
+				        self.label = label
 				    }
 
 				    @Instantiated let client: Client
 				    @Instantiated let otherClient: OtherClient
+				    @Received let label: String
 				}
 				""",
 			], dependencies: ["Clients"]),
 			Self.app(dependencies: ["Clients", "Services"], files: [
+				"Root.swift": """
+				import SafeDI
+				import Services
+
+				@Instantiable(generateMock: true)
+				public final class Root: Instantiable {
+				    public init(service: Service, label: String) {
+				        self.service = service
+				        self.label = label
+				    }
+
+				    @Instantiated let service: Service
+				    @Received let label: String
+				}
+				""",
 				"FakeClock.swift": """
 				import Clients
 				import SafeDI
@@ -379,7 +396,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 
 		#expect(reads.fallbacks == [])
 		// Each plan of `Service`'s mock named from its world reads that world's calls once.
-		#expect(reads.worldCallReads == [])
+		#expect(reads.worldCallReads == [-1])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(Clients)
 		import Clients
