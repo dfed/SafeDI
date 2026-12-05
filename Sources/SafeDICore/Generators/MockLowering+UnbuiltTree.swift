@@ -614,6 +614,12 @@ extension ScopeGenerator {
 				world.mockRootNames = names.names
 			}
 			world.publicMockCallParts = context.publicMockCallParts
+			// A type with a public mock that the world builds inline, not as a call, may build a place of it from a builder a
+			// call passes up, which `mock()` binds and no record reads (`FilledCallBuilders.holeBuildersByInlinePlace`), so a
+			// root with both binds other than nodes.
+			let callsBindNothing = signature.passedUpBuilders.isEmpty || root.foreignPublicMockTypesBuiltInline.isEmpty || !(0..<Int32(world.declarationCount)).contains { declaration in
+				world.construction(of: declaration) != .publicMockCall && root.foreignPublicMockTypesBuiltInline.contains(world.scope(of: declaration).instantiable.concreteInstantiable)
+			}
 			var outerDeclarations = MockLowering.outerDeclarations(of: signature)
 			// A builder a call passes up is in scope under its label and, bound apart, under its internal name, as the walk
 			// declares it (`lowerMockRootWithTree(of:context:worldRoot:)`).
@@ -638,8 +644,8 @@ extension ScopeGenerator {
 				of: instantiable,
 				world: world,
 				levelNames: levelNames,
-				bindsOnlyNodesBesideNames: bindsOnlyNodesBesideNames,
-				sitesOfBindingsBeforeNodes: { MockLowering.sitesOfBindingsBeforeNodes(of: instantiable, signature: signature, callsBindNothing: true) },
+				bindsOnlyNodesBesideNames: callsBindNothing ? bindsOnlyNodesBesideNames : MockLowering.bindsOnlyNodesBesideNames(of: instantiable, signature: signature, callsBindNothing: false),
+				sitesOfBindingsBeforeNodes: { MockLowering.sitesOfBindingsBeforeNodes(of: instantiable, signature: signature, callsBindNothing: callsBindNothing) },
 				rootBindings: rootBindings,
 				sendableConfigurationTypeNames: context.sendableConfigurationTypeNames,
 				outerDeclarations: outerDeclarations,
