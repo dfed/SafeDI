@@ -825,7 +825,7 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 	mutating func generate_laysOutAppRoot_whenRootsSeamCallOmitsParameterNoDeclarationProvides() async throws {
 		// `Library`'s `Panel`, whose `public` tier omits the `token` its `Badge` receives only if available, since `Token`
 		// is internal: `Root`'s world holds no `token`, so its call passes `nil` as the inline build would, and the facts'
-		// check (`DeclarationsAnsweringReads.seamCallOmitsProvidedValue`) refuses nothing.
+		// check (`DeclarationsAnsweringReads.seamCallOmitsProvidedValue`) finds no value to judge.
 		let forcersByRoot = try await treeForcersReported(byModules: [
 			ModuleFixture(
 				name: "Library",

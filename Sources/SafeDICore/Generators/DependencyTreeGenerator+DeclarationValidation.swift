@@ -78,17 +78,18 @@ extension DependencyTreeGenerator {
 
 	/// Validates that no call of a seam's generated initializer in the trees rooted at `roots` drops a value the tree
 	/// holds: a value for a parameter the tier the call reaches omits, or no tier takes, which the receivers inside
-	/// the seam would be handed were the tree built inline. Reads what each root's world found where its tree was built
-	/// (`seamTierOmissionsFromWorld(of:rootScope:seamSignature:tree:)`), before any code is generated, and reports every
-	/// finding of every root, in source order.
+	/// the seam would be handed were the tree built inline. Reads what each root's world found where its tree was built, or
+	/// where its records found a seam call omitting a value the world holds
+	/// (`seamTierOmissionsFromWorld(of:rootScope:seamSignature:holdsSeamCallOmittingParameter:typeFacts:)`), before any code
+	/// is generated, and reports every finding of every root, in source order.
 	func validateNoSeamTierOmitsProvidedValue(inTreesRootedAt roots: [RootScopeInfo]) throws {
 		// A module that calls no seam's tier omitting a parameter has nothing to judge. A run that knows of a seam knows
 		// its module.
 		guard !seams.isEmpty, let emittingModule else { return }
-		// A root laid out from its plan by type or from its node records has no tree per path, and records refuse a root
-		// whose seam call drops a value its world holds (`NodeRecordRefusal.seamCallOmitsProvidedValue`): what its world
-		// finds is only compared, where a test builds a tree beside its records.
-		let omissions = roots.filter { $0.scopeGenerator != nil }.flatMap { root in
+		// A root laid out from its node records is judged where its records found a seam call dropping a value its world
+		// holds (`NodeRecordsLayout.seamCallOmitsProvidedValue`); what the world of any other such root finds is only
+		// compared, where a test builds a tree beside its records.
+		let omissions = roots.filter(\.isJudgedForSeamTierOmissions).flatMap { root in
 			providedValueOmissions(root.seamTierOmissions ?? [], callingType: root.typeDescription, isReadableFile: emittingModule.isReadableFile)
 		}
 		if !omissions.isEmpty {
@@ -101,12 +102,12 @@ extension DependencyTreeGenerator {
 	/// - Parameters:
 	///   - rootScope: The root's scope, which its world is built from.
 	///   - seamSignature: The signature of the seam whose own tree this is; `nil` for any other root.
-	///   - tree: The tree built for the root. Only a tree that holds a seam call omitting a parameter reads a world, so a
-	///     module whose calls omit none reads none for this check.
+	///   - holdsSeamCallOmittingParameter: Whether the root's tree or records hold a seam call omitting a parameter. Only such
+	///     a root reads a world, so a module whose calls omit none reads none for this check.
 	///   - typeFacts: The module's set, whose world of the root this reads, building it unheld where no step before built it.
-	func seamTierOmissionsFromWorld(of instantiable: Instantiable, rootScope: ConstructionScope, seamSignature: SeamSignature?, tree: ScopeGenerator, typeFacts: inout TypeFactsModuleSet.Builder) -> [ScopeGenerator.SeamTierOmission]? {
+	func seamTierOmissionsFromWorld(of instantiable: Instantiable, rootScope: ConstructionScope, seamSignature: SeamSignature?, holdsSeamCallOmittingParameter: Bool, typeFacts: inout TypeFactsModuleSet.Builder) -> [ScopeGenerator.SeamTierOmission]? {
 		guard !seams.isEmpty, let emittingModule else { return nil }
-		guard tree.holdsSeamCallOmittingParameter else { return [] }
+		guard holdsSeamCallOmittingParameter else { return [] }
 		return TierOmissionsFromFacts.seamTierOmissions(
 			of: instantiable,
 			seamSignature: seamSignature,
@@ -122,7 +123,7 @@ extension DependencyTreeGenerator {
 	func comparedSeamTierOmissions(of instantiable: Instantiable, rootScope: ConstructionScope, comparisonTree: ScopeGenerator?, typeFacts: inout TypeFactsModuleSet.Builder) -> [ScopeGenerator.SeamTierOmission]? {
 		guard let comparisonTree else { return nil }
 		return GenerationWork.$observer.withValue(nil) {
-			seamTierOmissionsFromWorld(of: instantiable, rootScope: rootScope, seamSignature: nil, tree: comparisonTree, typeFacts: &typeFacts) ?? []
+			seamTierOmissionsFromWorld(of: instantiable, rootScope: rootScope, seamSignature: nil, holdsSeamCallOmittingParameter: comparisonTree.holdsSeamCallOmittingParameter, typeFacts: &typeFacts) ?? []
 		}
 	}
 
