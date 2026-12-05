@@ -395,8 +395,9 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 		], integration: integration)
 
 		#expect(reads.fallbacks == [])
-		// Each plan of `Service`'s mock named from its world reads that world's calls once.
-		#expect(reads.worldCallReads == [-1])
+		// Each plan of `Service`'s mock named from its world reads that world's calls, walking its three declarations
+		// (`Service`, `Client` and `OtherClient`) once.
+		#expect(reads.worldCallReads == [3, 3, 3])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(Clients)
 		import Clients
@@ -442,12 +443,13 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 		    }
 
 		    static func mock(
+		        label: String,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
 		        let clock: any Clock = if let safeDIBuilder = safeDIOverrides.clock { safeDIBuilder() } else { FakeClock.mock() }
-		        _ = Service.__safeDI_Service_mock_8588565361AFA7ED.self\(integration.seamCallComment(type: "Service", declaringModule: "Services"))
-		        let service = Service.__safeDI_mock(clock: clock, safeDIOverrides: safeDIOverrides.service)
-		        return Root(service: service)
+		        _ = Service.__safeDI_Service_mock_7DDAD11ABE55DD8D.self\(integration.seamCallComment(type: "Service", declaringModule: "Services"))
+		        let service = Service.__safeDI_mock(label: label, clock: clock, safeDIOverrides: safeDIOverrides.service)
+		        return Root(service: service, label: label)
 		    }
 		}
 		#endif
