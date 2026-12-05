@@ -200,6 +200,9 @@ struct FillFacts: Sendable {
 	/// answered by a field the fill binds is answered by the fill's own node, which declares no field
 	/// (`DeclarationsAnsweringReads`), so that check cannot see it.
 	func mayCaptureBoundWrapperInSendableFunction(in world: TypeFactsGraph) -> Bool {
+		// A set, since a fill of a seam whose places hold many fields binds many labels: searched as the array, the check grew
+		// with the square of them.
+		let boundLabels = Set(boundLabels)
 		let bindsWrapper = hole.fields.contains { field in
 			let unwrapped = field.property.asUnwrappedProperty
 			return boundLabels.contains(field.property.label) && !unwrapped.propertyType.isConstant && !unwrapped.propertyType.isSendable
