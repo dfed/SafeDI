@@ -586,55 +586,57 @@ struct SafeDIToolCallingMockInlineHoleBuilderTests: ~Copyable {
 	}
 
 	/// The same types in one module, whose mock builds `F` and `G` inline, `G` labeling its place `gLabel`.
-	private static func inlineModules(gLabel: String = "api") -> [ModuleFixture] { [
-		ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: [
-			"AppTypes.swift": """
-			import SafeDI
+	private static func inlineModules(gLabel: String = "api") -> [ModuleFixture] {
+		[
+			ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: [
+				"AppTypes.swift": """
+				import SafeDI
 
-			public protocol Api {}
+				public protocol Api {}
 
-			@Instantiable
-			public struct F: Instantiable {
-			    init(api: any Api) {
-			        self.api = api
-			    }
+				@Instantiable
+				public struct F: Instantiable {
+				    init(api: any Api) {
+				        self.api = api
+				    }
 
-			    @Instantiated public let api: any Api
-			}
+				    @Instantiated public let api: any Api
+				}
 
-			@Instantiable
-			public struct G: Instantiable {
-			    public init(\(gLabel): any Api) {
-			        self.\(gLabel) = \(gLabel)
-			    }
+				@Instantiable
+				public struct G: Instantiable {
+				    public init(\(gLabel): any Api) {
+				        self.\(gLabel) = \(gLabel)
+				    }
 
-			    @Instantiated public let \(gLabel): any Api
-			}
+				    @Instantiated public let \(gLabel): any Api
+				}
 
-			@Instantiable(fulfillingAdditionalTypes: [Api.self])
-			public struct Live: Api, Instantiable {
-			    public init() {}
-			}
+				@Instantiable(fulfillingAdditionalTypes: [Api.self])
+				public struct Live: Api, Instantiable {
+				    public init() {}
+				}
 
-			public struct Fake: Api {
-			    public init() {}
-			}
+				public struct Fake: Api {
+				    public init() {}
+				}
 
-			public struct Other: Api {
-			    public init() {}
-			}
+				public struct Other: Api {
+				    public init() {}
+				}
 
-			@Instantiable(generateMock: true)
-			public struct Root: Instantiable {
-			    public init(f: F, g: G) {
-			        self.f = f
-			        self.g = g
-			    }
+				@Instantiable(generateMock: true)
+				public struct Root: Instantiable {
+				    public init(f: F, g: G) {
+				        self.f = f
+				        self.g = g
+				    }
 
-			    @Instantiated let f: F
-			    @Instantiated let g: G
-			}
-			""",
-		]),
-	] }
+				    @Instantiated let f: F
+				    @Instantiated let g: G
+				}
+				""",
+			]),
+		]
+	}
 }
