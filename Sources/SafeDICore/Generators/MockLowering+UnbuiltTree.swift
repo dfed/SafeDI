@@ -307,7 +307,7 @@ struct UnbuiltMockRoot: Sendable {
 		let world = graph.graph
 		GenerationWork.record(1, by: .namingMockRoots)
 		guard case let .names(names) = MockTreeNamesFromWorld.treeNames(of: instantiable, world: world, declarationVisits: &declarationVisits, nameListReader: &nameListReader, answersPublicMockRoot: answersPublicMockRoot) else { return nil }
-		let rootInputs = MockTreeNamesFromWorld.rootInputs(ofWorld: world, spelledAs: allReceived, surfacedByPublicMockCalls: surfacedByPublicMockCalls)
+		let rootInputs = MockTreeNamesFromWorld.rootInputs(ofWorld: world, spelledAs: allReceived, surfacedByPublicMockCalls: surfacedByPublicMockCalls, leavesOutReceivesBoundNowhere: true)
 		return UnbuiltMockRoot(
 			worldRoot: worldRoot,
 			namedFrom: graph,
@@ -631,6 +631,8 @@ extension ScopeGenerator {
 			var outerDeclarations = MockLowering.outerDeclarations(of: instantiable, signature: signature)
 			if let publicMockRoot {
 				world.mockRootNames.publicMock = publicMockRoot.names
+				// Its calls read each builder under the internal name its plan gives it.
+				world.mockRootNames.filledCallBuilders = publicMockRoot.plan.filledCallBuildersByFamily
 				// It takes each child it promotes as an optional parameter, which the child reads first
 				// (`NodeRecords.publicMockPromotedAlternative(named:of:)`).
 				outerDeclarations.beforeReceivesBoundAgain += publicMockRoot.names.promotedProperties.sorted().map { property in

@@ -217,6 +217,28 @@ struct TypeFactsRecordFacts {
 		/// Each record's facts, frozen: every record a store reached, kept alive with its facts for as long as a holder
 		/// keeps this. The mock driver's lives until its last lowering task returns.
 		struct Frozen: Sendable {
+			/// The facts of each record `table` was frozen with under one of `keys` that `isIncluded`, each made once and
+			/// counted (`GenerationWork.Step.makingRecordFacts`): the seam driver's, made before its components fan out from
+			/// the types its components reach, which every signature pass of every seam reads, making for itself only the facts
+			/// of the records that pass freezes anew or that no key names.
+			init(ofRecordsOf table: ScopeTable, forKeys keys: some Sequence<TypeDescription>, where isIncluded: (ScopeRecord) -> Bool) {
+				var factsByRecord = [ObjectIdentifier: (record: ScopeRecord, facts: TypeFactsRecordFacts)]()
+				for key in keys {
+					guard let id = table.id(forKey: key) else { continue }
+					let record = table[id]
+					let identifier = ObjectIdentifier(record)
+					guard factsByRecord[identifier] == nil, isIncluded(record) else { continue }
+					factsByRecord[identifier] = (record, TypeFactsRecordFacts(of: ConstructionScope(table: table, record: record)))
+				}
+				GenerationWork.record(factsByRecord.count, by: .makingRecordFacts)
+				self.init(factsByRecord: factsByRecord, dispatchersByRecord: [:])
+			}
+
+			fileprivate init(factsByRecord: [ObjectIdentifier: (record: ScopeRecord, facts: TypeFactsRecordFacts)], dispatchersByRecord: [ObjectIdentifier: (record: ScopeRecord, dispatchers: CallDispatchers)]) {
+				self.factsByRecord = factsByRecord
+				self.dispatchersByRecord = dispatchersByRecord
+			}
+
 			/// The facts of `scope`'s record, or `nil` where no world the store built reached it.
 			func facts(of scope: ConstructionScope) -> TypeFactsRecordFacts? {
 				factsByRecord[ObjectIdentifier(scope.identity)]?.facts
@@ -233,7 +255,15 @@ struct TypeFactsRecordFacts {
 
 		/// The tables every world this store serves numbers its labels in (`TypeFactsModuleTables`), so that their IDs mean one
 		/// label in each of them.
-		var tables = TypeFactsModuleTables()
+		var tables = TypeFactsModuleTables.empty
+
+		/// Empties the store of everything it made, as a store made anew would be, keeping the module it reads: a seam
+		/// signature pass's store, emptied at each pass, whose records are the pass's own freeze.
+		mutating func removeAll() {
+			tables = .empty
+			factsByRecord.removeAll(keepingCapacity: true)
+			dispatchersByRecord.removeAll(keepingCapacity: true)
+		}
 
 		private let module: Frozen?
 		private var factsByRecord = [ObjectIdentifier: (record: ScopeRecord, facts: TypeFactsRecordFacts)]()
@@ -279,7 +309,7 @@ struct TypeFactsWorldIDs: Sendable {
 	/// The world's IDs over `interner`, numbering labels in `tables`, which the world gives back once built
 	/// (`returningTables()`): a world's label ID is then every world's of the tables, while each world lists only the
 	/// labels it gave an ID (`labelsGiven`).
-	init(interner: ConstructionInterner, tables: TypeFactsModuleTables = TypeFactsModuleTables()) {
+	init(interner: ConstructionInterner, tables: TypeFactsModuleTables = .empty) {
 		self.interner = interner
 		self.tables = tables
 	}
@@ -290,7 +320,7 @@ struct TypeFactsWorldIDs: Sendable {
 	/// The tables, with what this world added, for the next world built: the world's IDs give no more labels after.
 	mutating func returningTables() -> TypeFactsModuleTables {
 		let tables = tables
-		self.tables = TypeFactsModuleTables()
+		self.tables = .empty
 		return tables
 	}
 

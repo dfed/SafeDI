@@ -69,7 +69,7 @@ struct PromotionRecordFacts: Sendable {
 		var placeOrFillBesidePublicMockCalls = false
 		/// A call of another module's public mock whose tier omits a parameter, in the tree or inside a fill a record of it
 		/// passes, at any depth (`foldTreeOrders(of:table:into:)`): the module's check of tier omissions walks the tree for it
-		/// (`ScopeGenerator.publicMockTierOmissions(ofTreeRootedAt:)`). A `T? = nil` parameter the tier takes is
+		/// (`PublicMockTierOmissionsFromPlaces`). A `T? = nil` parameter the tier takes is
 		/// `callPassingOnlyIfAvailable`.
 		var callThatNeedsTree = false
 		/// A call of another module's public mock whose module's mock condition is another, reached as `callThatNeedsTree`
