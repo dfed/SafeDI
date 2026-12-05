@@ -105,11 +105,6 @@ extension ScopeGenerator {
 		if let ownHome, let cleanWorld, let laidOut = MockLowering.ownHomeCallStatements(ownHome: ownHome, bindings: bindings, bindsOnlyNodes: bindsOnlyNodesBesideNames, homeWorld: cleanWorld.ownHomeCallWorld) {
 			return laidOut
 		}
-		// A public mock's root keeps the walk's body wherever its world holds a form the records do not lay out yet.
-		if let refusal = NodeRecords.publicMockRootRefusal(in: world) {
-			report(refusal: refusal, everyRefusal: { [refusal] }, isLaidOut: false, recordCount: 0)
-			return nil
-		}
 		let nodeRecords: NodeRecords
 		// The world whose records are laid out: the clean world's top graph, read with the root's names, or the world.
 		let laidOutWorld = world
@@ -150,7 +145,9 @@ extension ScopeGenerator {
 		// which every type built beneath an actor takes: a function handed the places whose type is built beneath none, as
 		// one on another cycle of the mock's is, keeps the walk's statements.
 		let placesThatMustBeSendable = nodeRecords.mockConfigurationTypeNamesHandedWithPlacesThatMustBeSendable
-		let refusalOfPlaces = placesThatMustBeSendable?.refusal(whereConfigurationsOfSendableFormAre: sendableConfigurationTypeNames)
+		// A public mock's configurations are its module-level ones (`publicConfigurationDeclarations`), which hold their fields in
+		// a class and are never of the `Sendable` form, so places that must be `Sendable` refuse its world.
+		let refusalOfPlaces = placesThatMustBeSendable?.refusal(whereConfigurationsOfSendableFormAre: world.mockRootNames.publicMock == nil ? sendableConfigurationTypeNames : [])
 		guard refusalOfPlaces == nil else {
 			report(refusal: refusalOfPlaces, everyRefusal: { [refusalOfPlaces].compactMap(\.self) }, isLaidOut: false, recordCount: 0)
 			return nil

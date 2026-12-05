@@ -253,15 +253,14 @@ extension NodeRecords {
 			for ((position, argument), field) in zip(fieldArguments, locals.fields) {
 				record.argumentValues[position] = publicMockSendableFieldValue(of: argument, readFrom: field.local, storesFieldsAsClosures: storesFieldsAsClosures)
 			}
-			// The local holds the configuration's builder, which returns the concrete type, so an erased node wraps what it
-			// returns in its eraser, as `mockErasedDecoration(of:)` wraps the configuration's member; a closure that overrides
-			// an unconfigured node, read into a local of the same name, returns the property's type and is left alone there.
+			// The local holds the configuration's builder, which returns the concrete type, so an erased node wraps its result
+			// in the property's type, as `mockErasedDecoration(of:)` wraps a builder read from the configuration itself.
 			record.alternatives = [ConstructionAlternative(
 				closure: .read(locals.builder.local),
 				bindingName: ReservedName.configurationBuilderPropertyName,
 				requiresAbsent: [],
 				use: .calledWithConstructionArguments,
-				resultWrapper: record.isErased ? record.property.typeDescription.asInstantiatedTypeSpelledAsDeclared : nil,
+				resultWrapper: isConfigured && record.isErased ? record.property.typeDescription.asInstantiatedTypeSpelledAsDeclared : nil,
 			)]
 			return record
 		}
@@ -294,14 +293,14 @@ extension NodeRecords {
 			record = publicMockConstruction(of: record, instantiable: instantiable, usesMockInitializer: handWrittenMock != nil, builderValue: builderValue)
 		}
 		if let property = world.property(of: declaration), publicMock.promotedProperties.contains(property), world.edges(from: world.rootDeclaration).contains(declaration) {
-			let parameterName = publicMock.promotedParameterNames[property] ?? record.property.label
-			if property.propertyType.isConstant {
-				record.alternatives.insert(publicMockPromotedAlternative(named: parameterName, of: record.property.typeDescription), at: 0)
-			} else {
-				// A promoted lazy wrapper, the only promoted wrapper laid out (`publicMockRootRefusal(in:)`): `mock()` takes the
-				// wrapper, which the binding reads before it wraps the place's function.
-				record.promotedWrapperParameterName = parameterName
+			let name = publicMock.promotedParameterNames[property] ?? record.property.label
+			if record.property.propertyType.isConstant {
+				// Built in line, the constant reads the value as its first alternative; built in a function, its call
+				// reads it first (`BuiltPlaceRecord.wrapperValueTriedFirst`), so that nothing beneath it is built when it is passed.
+				record.alternatives.insert(publicMockPromotedAlternative(named: name, of: record.property.typeDescription), at: 0)
 			}
+			// A wrapper's function builds the wrapped value, so the wrapper `mock()` takes is tried around the binding.
+			record.wrapperValueTriedFirst = name
 		}
 		return record
 	}

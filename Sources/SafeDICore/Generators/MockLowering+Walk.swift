@@ -272,6 +272,13 @@ extension ScopeGenerator {
 			outerDeclarations += signature.autoclosureLocals.map(\.declaration)
 			outerDeclarations += rootPlaces.compactMap { (placeBuilderBindings[$0] ?? uncoveredAutoclosureBindings[$0])?.property }
 			outerDeclarations += overridesBoundBeforeNodes.map { Property(label: $0.name, typeDescription: $0.typeDescription) }
+			// A public mock's `__safeDI_mock` takes each builder's struct under the builder's internal name, whose members its
+			// calls of other modules' public mocks pass up (`SeamCallRoutes`), as a seam's tree passes up its builders'.
+			if publicMockRoot != nil, let mockBuilders {
+				for builder in mockBuilders.builders where !outerDeclarations.contains(where: { $0.label == builder.internalName }) {
+					outerDeclarations.append(Property(label: builder.internalName, typeDescription: builder.parameterType))
+				}
+			}
 			// The override of a property instantiated only if available that nothing fulfills is an ordinary read from above
 			// in the records, so `mock()` binds it before its nodes too, where the walk has the type that declares the
 			// property read `mock()`'s overrides. A public mock takes no override of one: it takes a builder.
@@ -299,7 +306,16 @@ extension ScopeGenerator {
 				uncoveredAutoclosureBindings: uncoveredAutoclosureBindings,
 				wrapperBindingNames: signature.lazilyInstantiatedBindingNamesByLabelAndType,
 				loopMembersBoundNowhere: Set(mockLoweringLoopMembersReadOnlyInsideTheirLoop.compactMap { propertiesToGenerate[$0].property }),
-				filledCallBuilders: signature.filledCallBuildersByFamily,
+				// A public mock takes no seam mock builder: its calls read the optional builder its plan names for each family
+				// they fill, as the walk's calls do (`filledCallBuilders(of:context:seamMockBuilders:optionalBuilderNames:)`).
+				filledCallBuilders: publicMockRoot.map { publicMockRoot in
+					Dictionary(
+						walk.filledCallBuilders.families.compactMap { filled in
+							publicMockRoot.plan.optionalBuilderNames[filled.family].map { (MockFilledCallBuilder.Family(holeType: filled.family.holeType, isSendable: filled.family.isSendable), MockFilledCallBuilder(name: $0, isOptional: true)) }
+						},
+						uniquingKeysWith: { first, _ in first },
+					)
+				} ?? signature.filledCallBuildersByFamily,
 				receivesPassedNil: worldRoot.receivesPassedNil,
 				publicMock: publicMockRoot.map { publicMockRoot in
 					PublicMockRootNames(
@@ -315,9 +331,8 @@ extension ScopeGenerator {
 			let mockRootHoles = mockBuilders.flatMap { builders in
 				builders.holes.isEmpty ? nil : SeamHoles(seamType: instantiable.concreteInstantiable, holes: builders.holes, builders: builders.builders, callRoutes: builders.callRoutes, routeMembersBySite: builders.routeMembersBySite)
 			}
-			// A public mock's root is laid out from its records wherever they make every form its world holds
-			// (`NodeRecords.publicMockRootRefusal(in:)`), and keeps the walk's body, with its holes' builders and its calls'
-			// fills, where they refuse it.
+			// A public mock's root is laid out from its records, and keeps the walk's body, with its holes' builders and its
+			// calls' fills, where they refuse it.
 			if let layout = try Self.nodeRecordsMockStatements(
 				of: instantiable,
 				worldRoot: worldRoot.scope,

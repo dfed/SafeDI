@@ -177,20 +177,28 @@ struct SafeDIToolPublicMockLevelBindingTests: ~Copyable {
 			    ) -> Flow {
 			        let __safeDI_widgetBuilder_aBuilder = __safeDI_widgetBuilder.aBuilder(SafeDIMockScope_Widget.aBuilder_Values())
 			        let __safeDI_widgetBuilder_bBuilder = __safeDI_widgetBuilder.bBuilder(SafeDIMockScope_Widget.bBuilder_Values())
-			        func __safeDI_aBuilder() -> A {
-			            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
-			            let mark = if let safeDIBuilder = safeDIOverrides.aBuilder.mark { safeDIBuilder() } else { Mark() }
+			        func __safeDI_aBuilder(safeDIOverrides: __safeDI_Feature_A_MockConfiguration, __safeDI_Flow_loopConfiguration: SafeDIOverrides) -> A {
+			            let bBuilder = Instantiator<B> {
+			                __safeDI_bBuilder(safeDIOverrides: __safeDI_Flow_loopConfiguration.bBuilder, __safeDI_Flow_loopConfiguration: __safeDI_Flow_loopConfiguration)
+			            }
+			            let mark = if let safeDIBuilder = safeDIOverrides.mark { safeDIBuilder() } else { Mark() }
 			            let widget: any Widget = __safeDI_widgetBuilder_aBuilder.widget(SafeDIMockScope_Widget.A_Scope.widget_Values(bBuilder: bBuilder, mark: mark))
-			            return A.__safeDI_init(mark: mark, bBuilder: bBuilder, widget: widget, safeDIBuilder: safeDIOverrides.aBuilder.safeDIBuilder)
+			            return A.__safeDI_init(mark: mark, bBuilder: bBuilder, widget: widget, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        func __safeDI_bBuilder() -> B {
-			            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-			            let mark = if let safeDIBuilder = safeDIOverrides.bBuilder.mark { safeDIBuilder() } else { Mark() }
+			        func __safeDI_bBuilder(safeDIOverrides: __safeDI_Feature_B_MockConfiguration, __safeDI_Flow_loopConfiguration: SafeDIOverrides) -> B {
+			            let aBuilder = Instantiator<A> {
+			                __safeDI_aBuilder(safeDIOverrides: __safeDI_Flow_loopConfiguration.aBuilder, __safeDI_Flow_loopConfiguration: __safeDI_Flow_loopConfiguration)
+			            }
+			            let mark = if let safeDIBuilder = safeDIOverrides.mark { safeDIBuilder() } else { Mark() }
 			            let widget: any Widget = __safeDI_widgetBuilder_bBuilder.widget(SafeDIMockScope_Widget.B_Scope.widget_Values(aBuilder: aBuilder, mark: mark))
-			            return B.__safeDI_init(mark: mark, aBuilder: aBuilder, widget: widget, safeDIBuilder: safeDIOverrides.bBuilder.safeDIBuilder)
+			            return B.__safeDI_init(mark: mark, aBuilder: aBuilder, widget: widget, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-			        let bBuilder = Instantiator<B>(__safeDI_bBuilder)
+			        let aBuilder = Instantiator<A> {
+			            __safeDI_aBuilder(safeDIOverrides: safeDIOverrides.aBuilder, __safeDI_Flow_loopConfiguration: safeDIOverrides)
+			        }
+			        let bBuilder = Instantiator<B> {
+			            __safeDI_bBuilder(safeDIOverrides: safeDIOverrides.bBuilder, __safeDI_Flow_loopConfiguration: safeDIOverrides)
+			        }
 			        return Flow(aBuilder: aBuilder, bBuilder: bBuilder)
 			    }
 			}
@@ -684,19 +692,19 @@ struct SafeDIToolPublicMockLevelBindingTests: ~Copyable {
 			        let user_User = if let user_User { user_User } else if let safeDIBuilder = safeDIOverrides.user_User { safeDIBuilder() } else { User() }
 			        let user_Draft = if let user_Draft { user_Draft } else if let safeDIBuilder = safeDIOverrides.user_Draft { safeDIBuilder() } else { Draft() }
 			        let __safeDI_apiBuilder_a = __safeDI_apiBuilder.a(SafeDIMockScope_Api.a_Values())
-			        func __safeDI_a() -> A {
+			        func __safeDI_a(safeDIOverrides: ((User, any Api) -> A)?) -> A {
 			            let user: User = user_User
 			            let api: any Api = __safeDI_apiBuilder_a.api(SafeDIMockScope_Api.A_Scope.api_Values(user: user))
-			            return if let safeDIBuilder = safeDIOverrides.a { safeDIBuilder(user, api) } else { A(user: user, api: api) }
+			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(user, api) } else { A(user: user, api: api) }
 			        }
-			        let a: A = __safeDI_a()
+			        let a: A = __safeDI_a(safeDIOverrides: safeDIOverrides.a)
 			        let __safeDI_apiBuilder_b = __safeDI_apiBuilder.b(SafeDIMockScope_Api.b_Values(a: a))
-			        func __safeDI_b() -> B {
+			        func __safeDI_b(safeDIOverrides: ((Draft, any Api) -> B)?) -> B {
 			            let user: Draft = user_Draft
 			            let api: any Api = __safeDI_apiBuilder_b.api(SafeDIMockScope_Api.B_Scope.api_Values(user: user))
-			            return if let safeDIBuilder = safeDIOverrides.b { safeDIBuilder(user, api) } else { B(user: user, api: api) }
+			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(user, api) } else { B(user: user, api: api) }
 			        }
-			        let b: B = __safeDI_b()
+			        let b: B = __safeDI_b(safeDIOverrides: safeDIOverrides.b)
 			        return Hub(a: a, b: b)
 			    }
 			}
@@ -825,12 +833,14 @@ struct SafeDIToolPublicMockLevelBindingTests: ~Copyable {
 			        let user_User = if let user_User { user_User } else if let safeDIBuilder = safeDIOverrides.user_User { safeDIBuilder() } else { User() }
 			        let user_Draft = if let user_Draft { user_Draft } else if let safeDIBuilder = safeDIOverrides.user_Draft { safeDIBuilder() } else { Draft() }
 			        let __safeDI_apiBuilder_bBuilder = __safeDI_apiBuilder.bBuilder(SafeDIMockScope_Api.bBuilder_Values())
-			        func __safeDI_bBuilder() -> B {
+			        func __safeDI_bBuilder(safeDIOverrides: ((any Api, Draft) -> B)?) -> B {
 			            let user: Draft = user_Draft
 			            let api: any Api = __safeDI_apiBuilder_bBuilder.api(SafeDIMockScope_Api.B_Scope.api_Values(user: user))
-			            return if let safeDIBuilder = safeDIOverrides.bBuilder { safeDIBuilder(api, user) } else { B(api: api, user: user) }
+			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(api, user) } else { B(api: api, user: user) }
 			        }
-			        let bBuilder = if let bBuilder { bBuilder } else { Instantiator<B>(__safeDI_bBuilder) }
+			        let bBuilder = if let bBuilder { bBuilder } else { Instantiator<B> {
+			            __safeDI_bBuilder(safeDIOverrides: safeDIOverrides.bBuilder)
+			        } }
 			        return Hub(user: user_User, bBuilder: bBuilder)
 			    }
 			}

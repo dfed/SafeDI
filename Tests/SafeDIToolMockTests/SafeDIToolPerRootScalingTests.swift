@@ -273,6 +273,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.foldingMockSendableConfigurations: Unit(of: .worldBuiltWhole, asserting: .listedDebt),
 		.findingMockSendableCapture: Unit(of: .world, asserting: .noInteraction),
 		.findingSendableAutoclosureExtractionNodes: Unit(of: .world, asserting: .noInteraction),
+		.findingPublicMockActorExtractionLocals: Unit(of: .world, asserting: .noInteraction),
 		// Each a tree's own work, no debt: ordering a scope's children once per scope, each child's received properties looked
 		// up once in its scope's declarations, and each node of a mock tree's dependencies indexed once and its children
 		// checked once. None interacts in any shape here.

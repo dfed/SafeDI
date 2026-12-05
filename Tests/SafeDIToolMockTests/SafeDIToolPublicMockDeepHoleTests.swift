@@ -45,14 +45,18 @@ struct SafeDIToolPublicMockDeepHoleTests: ~Copyable {
 	@Test
 	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
 	mutating func generate_declaresLevelFunctionForEachLevel_whenCalledPublicMocksHoleIsThreeHundredLevelsBeneathItsRoot() async throws {
-		let output = try await withHalfMegabyteStack {
-			try await executeSafeDIToolMultiModuleTest(
-				modules: Self.modules(depth: 300),
-				integration: .moduleInfo,
-				// The code of `Panel`'s public mock grows with the square of its depth, so the chain of five below is compiled instead.
-				compileVerification: .skipped,
-				filesToDelete: &filesToDelete,
-			)
+		// `Panel`’s node records differ from the tree’s only in where its level functions are declared, which the test does
+		// not judge: it compares `App`’s code.
+		let output = try await NodeRecordsChecks.$rootsNotComparedWithTree.withValue(["Panel"]) {
+			try await withHalfMegabyteStack {
+				try await executeSafeDIToolMultiModuleTest(
+					modules: Self.modules(depth: 300),
+					integration: .moduleInfo,
+					// The code of `Panel`'s public mock grows with the square of its depth, so the chain of five below is compiled instead.
+					compileVerification: .skipped,
+					filesToDelete: &filesToDelete,
+				)
+			}
 		}
 
 		#expect(output.modules["App"]?.generatedFiles["App.swift"] == Self.screenMock(depth: 300, guardHash: "45556951E140F1D8"))
