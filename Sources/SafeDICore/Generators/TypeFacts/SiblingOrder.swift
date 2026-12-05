@@ -187,6 +187,9 @@ enum SiblingOrder {
 	struct Result {
 		/// The children's indices in the order they are built.
 		var orderedIndices = [Int]()
+		/// The children's indices in the order they are listed inline, where carriers start in no particular place: the
+		/// order with no child taken as a carrier, made only where some child is one, from the same graph and loops.
+		var inlineOrderedIndices: [Int]?
 		/// For each child, the index of the first member of the loop of builders it is on, or -1.
 		var loopByChild = [Int]()
 		/// For each child on a loop, the indices of the members its tree receives inside the loop, itself among them where
@@ -217,6 +220,9 @@ enum SiblingOrder {
 		// One child, or none, has no sibling to order against, but can be a loop of its own.
 		guard children.count > 1 else {
 			result.orderedIndices = Array(children.indices)
+			if children.contains(where: \.isCarrier) {
+				result.inlineOrderedIndices = result.orderedIndices
+			}
 			return result
 		}
 		// A loop is ordered as one unit, named by its first member, whose members follow in declaration order, renames last.
@@ -238,16 +244,23 @@ enum SiblingOrder {
 			}
 			dependencies = unitDependencies
 		}
-		var unfulfilled = Set(graph.siblings.map { unitByIndex[$0.index] }).union(children.indices.filter { children[$0].property < 0 })
-		let startIndices: [Int] = if children.contains(where: \.isCarrier) {
-			{
-				let carriers = children.indices.filter { children[$0].isCarrier }.map { unitByIndex[$0] }
-				let reachesCarrier = children.indices.map { index in carriers.contains { reaches($0, from: unitByIndex[index], dependencies) } }
-				return children.indices.filter { !reachesCarrier[$0] }.map { unitByIndex[$0] } + children.indices.filter { reachesCarrier[$0] }.map { unitByIndex[$0] }
-			}()
+		let listedStartIndices = children.indices.map { unitByIndex[$0] }
+		if children.contains(where: \.isCarrier) {
+			let carriers = children.indices.filter { children[$0].isCarrier }.map { unitByIndex[$0] }
+			let reachesCarrier = children.indices.map { index in carriers.contains { reaches($0, from: unitByIndex[index], dependencies) } }
+			let startIndices = children.indices.filter { !reachesCarrier[$0] }.map { unitByIndex[$0] } + children.indices.filter { reachesCarrier[$0] }.map { unitByIndex[$0] }
+			result.orderedIndices = orderedIndices(startingFrom: startIndices, of: children, graph: graph, unitByIndex: unitByIndex, dependencies: dependencies, membersByUnit: membersByUnit)
+			result.inlineOrderedIndices = orderedIndices(startingFrom: listedStartIndices, of: children, graph: graph, unitByIndex: unitByIndex, dependencies: dependencies, membersByUnit: membersByUnit)
 		} else {
-			children.indices.map { unitByIndex[$0] }
+			result.orderedIndices = orderedIndices(startingFrom: listedStartIndices, of: children, graph: graph, unitByIndex: unitByIndex, dependencies: dependencies, membersByUnit: membersByUnit)
 		}
+		return result
+	}
+
+	/// The children's indices in build order: from each of `startIndices` in turn, each unit after the units it depends on.
+	private static func orderedIndices(startingFrom startIndices: [Int], of children: [Child], graph: Graph, unitByIndex: [Int], dependencies: [Set<Int>], membersByUnit: [Int: [Int]]) -> [Int] {
+		var orderedIndices = [Int]()
+		var unfulfilled = Set(graph.siblings.map { unitByIndex[$0.index] }).union(children.indices.filter { children[$0].property < 0 })
 		for start in startIndices where unfulfilled.contains(start) {
 			unfulfilled.remove(start)
 			var path = [(index: start, dependencies: dependencies[start].sorted(), next: 0)]
@@ -260,15 +273,15 @@ enum SiblingOrder {
 					}
 				} else {
 					if let members = membersByUnit[index] {
-						result.orderedIndices.append(contentsOf: members)
+						orderedIndices.append(contentsOf: members)
 					} else {
-						result.orderedIndices.append(index)
+						orderedIndices.append(index)
 					}
 					path.removeLast()
 				}
 			}
 		}
-		return result
+		return orderedIndices
 	}
 
 	/// `ScopeGenerator.SiblingGraph` over IDs.
