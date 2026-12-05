@@ -222,25 +222,24 @@ struct SeamCallRoutes: Sendable {
 	}
 
 	/// The node of `world` that `sitePath`, a call route's path from the seam's root, ends on, or `nil` where it names no
-	/// node's way. A step is an edge's property, or the way to a fill: the site's path inside the seam the fill's call calls
-	/// (`TypeFactsWorld.sitePathLabels(ofFill:)`), then the hole's property, which the fill's node is built as.
+	/// node's way (`walk(_:in:)`).
 	private static func declaration(at sitePath: [Property], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & TypeFactsWorld) -> DeclarationID? {
-		walk(sitePath, in: world, enteringFill: nil)?.declaration
+		walk(sitePath, in: world)?.declaration
 	}
 
-	/// The node `sitePath` ends on, and, where the way passes through `fill`, a fill's node, along the fill's edge, how many
-	/// of the path's properties lead to the call that passes the fill.
-	private static func walk(_ sitePath: [Property], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & TypeFactsWorld, enteringFill fill: DeclarationID?) -> (declaration: DeclarationID, callPathLengthOfFill: Int?)? {
+	/// The node `sitePath`, a call route's path from the seam's root, ends on, and each fill's node the way passes through,
+	/// with how many of the path's properties lead to the call that passes the fill; `nil` where the path names no node's
+	/// way. A step is the way to a fill, where the fill's whole way matches: the site's path inside the seam the fill's call
+	/// calls (`TypeFactsWorld.sitePathLabels(ofFill:)`), then the hole's property, which the fill's node is built as; else
+	/// an edge's property.
+	private static func walk(_ sitePath: [Property], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & TypeFactsWorld) -> (declaration: DeclarationID, fillsEntered: [(fill: DeclarationID, callPathLength: Int)])? {
 		var declaration = world.rootDeclaration
 		var position = sitePath.startIndex
-		var callPathLengthOfFill: Int?
+		var fillsEntered = [(fill: DeclarationID, callPathLength: Int)]()
 		while position < sitePath.endIndex {
-			let property = sitePath[position]
 			let edges = world.edges(from: declaration)
-			if let child = edges.first(where: { world.property(of: $0) == property }) {
-				declaration = child
-				position += 1
-			} else if let (child, length) = world.fillIndices(ofEdgesIn: edges.indices).lazy.compactMap({ index -> (DeclarationID, Int)? in
+			// `edges` holds the node's edges at their positions among the world's, which a fill's edge names.
+			if let (child, length) = world.fillIndices(ofEdgesIn: edges.indices).lazy.compactMap({ index -> (DeclarationID, Int)? in
 				let fill = world.fill(index)
 				let child = edges[Int(fill.edge)]
 				let labels = world.sitePathLabels(ofFill: index)
@@ -251,34 +250,54 @@ struct SeamCallRoutes: Sendable {
 				else { return nil }
 				return (child, length)
 			}).first {
-				if child == fill {
-					callPathLengthOfFill = position - sitePath.startIndex
-				}
+				fillsEntered.append((child, position - sitePath.startIndex))
 				declaration = child
 				position += length
+			} else if let child = edges.first(where: { world.property(of: $0) == sitePath[position] }) {
+				declaration = child
+				position += 1
 			} else {
 				return nil
 			}
 		}
-		return (declaration, callPathLengthOfFill)
+		return (declaration, fillsEntered)
 	}
 
-	/// The structs the seam's tree binds outside the fill whose node is `fill` that a call beneath the fill passes a member
-	/// of up (`SeamHoles.RouteCase.passedUpStruct`), in the order of their names. The tree binds each where the route's last
+	/// A route of the seam's calls that passes through a fill's node: its index among the seam's call routes, and how many
+	/// of its path's properties lead to the call that passes the fill.
+	struct RouteThroughFill: Sendable {
+		let routeIndex: Int
+		let callPathLength: Int
+	}
+
+	/// The routes of `seamTree`'s calls whose paths pass through each fill's node of `world`, in the order of the routes: one
+	/// walk per route, made once for the world.
+	static func callRoutesThroughFills(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & TypeFactsWorld, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree) -> [DeclarationID: [RouteThroughFill]] {
+		var routesByFill = [DeclarationID: [RouteThroughFill]]()
+		for (routeIndex, callRoute) in seamTree.callRoutes.enumerated() where !callRoute.reentersEnclosingFill && !callRoute.handsFillLevelStruct {
+			for (fill, callPathLength) in walk(callRoute.sitePath, in: world)?.fillsEntered ?? [] {
+				routesByFill[fill, default: []].append(RouteThroughFill(routeIndex: routeIndex, callPathLength: callPathLength))
+			}
+		}
+		return routesByFill
+	}
+
+	/// The structs the seam's tree binds outside a fill that the calls `routes` lead to, beneath the fill, pass a member of up
+	/// (`SeamHoles.RouteCase.passedUpStruct`), in the order of their names. The tree binds each where the route's last
 	/// member is called, at or above the call that passes the fill, or reads the builder the seam's initializer takes, and
 	/// the fill's code captures it there: the fill's body, laid out alone, declares each around it as it does the caller's
 	/// declarations it reads (`FilledCallRecords.Fill.callerDeclarations`). A struct of the fill's own level is the fill's
-	/// parameter instead (`FillInnerScopes`).
-	static func structsBoundOutside(fill: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & TypeFactsWorld, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree, seamHoles: SeamHoles) -> [Property] {
-		var structsByName = [String: Property]()
-		for callRoute in seamTree.callRoutes where !callRoute.reentersEnclosingFill && !callRoute.handsFillLevelStruct {
-			guard let callPathLength = walk(callRoute.sitePath, in: world, enteringFill: fill)?.callPathLengthOfFill,
-			      let passedUpStruct = seamHoles.routeCase(at: callRoute.sitePath, innerKey: callRoute.innerKey)?.passedUpStruct,
-			      (callRoute.routeMembers.last ?? nil).map({ $0.bindingPathLength <= callPathLength }) ?? true
+	/// parameter instead (`FillInnerScopes`). One binding name is one struct of one type, which the tree binds once.
+	static func structsBoundOutside(by routes: [RouteThroughFill], seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree, seamHoles: SeamHoles) -> [Property] {
+		var structs = Set<Property>()
+		for route in routes {
+			let callRoute = seamTree.callRoutes[route.routeIndex]
+			guard let passedUpStruct = seamHoles.routeCase(at: callRoute.sitePath, innerKey: callRoute.innerKey)?.passedUpStruct,
+			      (callRoute.routeMembers.last ?? nil).map({ $0.bindingPathLength <= route.callPathLength }) ?? true
 			else { continue }
-			structsByName[passedUpStruct.name] = Property(label: passedUpStruct.name, typeDescription: passedUpStruct.type)
+			structs.insert(Property(label: passedUpStruct.name, typeDescription: passedUpStruct.type))
 		}
-		return structsByName.sorted { $0.key < $1.key }.map(\.value)
+		return structs.sorted { ($0.label, $0.typeDescription.asSource) < ($1.label, $1.typeDescription.asSource) }
 	}
 
 	/// The read of the struct `declaration`'s call passes `builder` of the seam it calls: where the call is placed once for
