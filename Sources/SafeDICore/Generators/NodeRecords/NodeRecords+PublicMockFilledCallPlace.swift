@@ -45,7 +45,7 @@ extension NodeRecords {
 		receivesBoundAgain: [MockReceiveBoundAgain],
 		enteredSlots: MockEnteredSlots?,
 		typesDeclaredEscaping: Set<TypeDescription>,
-		childPlaces: [(declaration: DeclarationID, place: GeneratedCode)],
+		childPlaces: [(declaration: DeclarationID, variant: VariantID, place: GeneratedCode)],
 		typesDeclaredEscapingOf: (DeclarationID) -> Set<TypeDescription>,
 		variantIsBuiltInSendableFunction: Bool,
 	) throws(NodeRecordRefusal) -> AliasPlaceRecord {
@@ -199,7 +199,7 @@ extension NodeRecords {
 		sharedBodyFillKeys: Set<String>,
 		spelledCall: SpelledCallKey?,
 		namesInScope: Set<String>,
-		childPlaces: [(declaration: DeclarationID, place: GeneratedCode)],
+		childPlaces: [(declaration: DeclarationID, variant: VariantID, place: GeneratedCode)],
 		typesDeclaredEscapingOf: (DeclarationID) -> Set<TypeDescription>,
 		in world: some NodeRecordSources,
 	) throws(NodeRecordRefusal) -> [GeneratedCode] {

@@ -3343,12 +3343,12 @@ struct SafeDIToolPublicMockBuilderStructTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Deck {
 		        let __safeDI_apiBuilder_card = __safeDI_apiBuilder.card(SafeDIMockScope_Api.card_Values())
-		        func __safeDI_card() -> Card {
-		            let logger = if let safeDIBuilder = safeDIOverrides.card.logger { safeDIBuilder() } else { Logger() }
+		        func __safeDI_card(safeDIOverrides: __safeDI_Feed_Card_MockConfiguration) -> Card {
+		            let logger = if let safeDIBuilder = safeDIOverrides.logger { safeDIBuilder() } else { Logger() }
 		            let api: any Api = __safeDI_apiBuilder_card.api(SafeDIMockScope_Api.Card_Scope.api_Values(logger: logger))
-		            return Card.__safeDI_mock(api: api, logger: logger, retries: safeDIOverrides.card.retries, safeDIBuilder: safeDIOverrides.card.safeDIBuilder)
+		            return Card.__safeDI_mock(api: api, logger: logger, retries: safeDIOverrides.retries, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        let card: Card = __safeDI_card()
+		        let card: Card = __safeDI_card(safeDIOverrides: safeDIOverrides.card)
 		        return Deck(card: card)
 		    }
 		}
@@ -3546,11 +3546,11 @@ struct SafeDIToolPublicMockBuilderStructTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Deck {
 		        let __safeDI_apiBuilder_card = __safeDI_apiBuilder.card(SafeDIMockScope_Api.card_Values())
-		        func __safeDI_card() -> Card {
+		        func __safeDI_card(safeDIOverrides: __safeDI_Feed_Card_MockConfiguration) -> Card {
 		            let api: any Api = __safeDI_apiBuilder_card.api(SafeDIMockScope_Api.Card_Scope.api_Values())
-		            return Card.__safeDI_mock(api: api, retries: safeDIOverrides.card.retries, safeDIBuilder: safeDIOverrides.card.safeDIBuilder)
+		            return Card.__safeDI_mock(api: api, retries: safeDIOverrides.retries, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        let card: Card = __safeDI_card()
+		        let card: Card = __safeDI_card(safeDIOverrides: safeDIOverrides.card)
 		        return Deck(card: card)
 		    }
 		}
