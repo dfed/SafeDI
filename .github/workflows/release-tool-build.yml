@@ -1,0 +1,140 @@
+name: Release Tool Build
+
+# Builds SafeDITool for one commit exactly as a release ships it on Linux
+# (publish.yml's container and its build action), and keeps the binary where a
+# machine that measures can fetch it. A speed or memory figure counts only
+# between tools built as users get them: the published 2.4.6 binary counted
+# 12.5% fewer instructions on one graph than the same source built with
+# another Swift version and `-Osize`, so a comparison of two such builds says
+# little about what a release will do. The base of a comparison is a
+# published release's binary, downloaded; the head is this workflow's.
+#
+# It runs by hand, for any commit of this repository, and on a pull request
+# that changes this workflow or the build action, whose head it builds, so
+# that a change to how a release is built on Linux runs before it lands:
+#
+#   gh workflow run release-tool-build.yml -f commit=<full sha>
+#
+# It publishes nothing. The binary is the run's artifact
+# `SafeDITool-linux-x86_64-<sha>`, kept seven days, with a record beside it:
+# the commit, the compiler, the container, the build command, whether the
+# build started from a saved one, and the binary's checksum.
+#
+#   gh run download <run> -n SafeDITool-linux-x86_64-<sha>
+#
+# Linux x86_64 only: a Mac that measures builds with its own Xcode, as
+# publish.yml's macOS jobs do, without waiting for a macOS runner.
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/release-tool-build.yml'
+      - '.github/actions/build-release-tool-on-linux/**'
+  workflow_dispatch:
+    inputs:
+      commit:
+        description: 'Full sha of the commit to build (empty: the head of the branch the run is dispatched on)'
+        type: string
+        required: false
+        default: ''
+
+# One build per commit: a second run for a commit being built waits for it.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.head.sha || inputs.commit || github.sha }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    name: Build Release SafeDITool for a Commit on Linux
+    runs-on: ubuntu-latest
+    # publish.yml's container, whose comment says why not the default `swift:6.4` image.
+    container: swift:6.4-noble
+    permissions:
+      contents: read
+    outputs:
+      commit: ${{ steps.commit.outputs.sha }}
+    steps:
+      # The action and this workflow's own files, from the ref the run is of.
+      - name: Checkout Repo
+        uses: actions/checkout@v7
+      - name: Check the Commit Input
+        env:
+          COMMIT: ${{ inputs.commit }}
+        shell: bash
+        run: |
+          if [ -n "$COMMIT" ] && ! [[ $COMMIT =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::'commit' takes a full 40-character sha, so that a binary is of one commit whatever a branch does next."
+            exit 1
+          fi
+      - name: Checkout the Commit to Build
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || inputs.commit || github.sha }}
+          path: commit
+      - name: Read the Commit
+        id: commit
+        run: echo "sha=$(git -c safe.directory="$PWD/commit" -C commit rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      # A build of another commit is a correct start once every tracked file's time comes from its content
+      # (the script's header): SwiftPM then compiles again only the modules whose files differ, and the
+      # dependencies, most of a build from nothing, not at all. publish.yml restores nothing: a release is
+      # built from nothing, and the record says which of the two a binary is.
+      - name: Stamp Source Times
+        shell: bash
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE/commit"
+          cd commit && "$GITHUB_WORKSPACE/.github/scripts/stamp-source-times.sh"
+      - name: Read the Compiler's Version
+        id: swift
+        shell: bash
+        run: echo "hash=$(swift --version 2>&1 | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      # One saved build per compiler and set of dependencies, on the branch the run is of; a branch also
+      # reads main's. A run that restored one saves none, so the cache does not grow with commits.
+      - name: Restore and Save the Build Directory
+        id: cache
+        uses: actions/cache@v6
+        timeout-minutes: 10
+        with:
+          path: commit/.build
+          key: release-tool-build-v1-${{ runner.os }}-${{ steps.swift.outputs.hash }}-${{ hashFiles('commit/Package.resolved') }}
+      # 16.7 minutes from nothing (run 47453797839).
+      - name: Build and Strip SafeDITool
+        id: build
+        uses: ./.github/actions/build-release-tool-on-linux
+        with:
+          directory: commit
+      - name: Smoke test
+        run: '"$SAFEDI_TOOL" --version'
+      - name: Write the Record and Compress the Binary
+        env:
+          COMMIT: ${{ steps.commit.outputs.sha }}
+          COMMAND: ${{ steps.build.outputs.command }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          RESTORED: ${{ steps.cache.outputs.cache-hit == 'true' && 'a saved build of another commit, with the same compiler and dependencies' || 'nothing' }}
+        shell: bash
+        run: |
+          set -eo pipefail
+          name="SafeDITool-linux-x86_64-$COMMIT"
+          mkdir "release-tool"
+          {
+            echo "commit: $COMMIT"
+            echo "swift: $(swift --version 2>&1 | head -n 1)"
+            echo "container: swift:6.4-noble"
+            echo "command: $COMMAND"
+            echo "stripped: strip -s"
+            echo "built from: $RESTORED"
+            echo "sha256: $(sha256sum "$SAFEDI_TOOL" | cut -d' ' -f1)"
+            echo "run: $RUN_URL"
+          } > "release-tool/$name.record.txt"
+          cat "release-tool/$name.record.txt"
+          gzip -c "$SAFEDI_TOOL" > "release-tool/$name.gz"
+      - name: Upload the Release SafeDITool
+        uses: actions/upload-artifact@v7
+        timeout-minutes: 5
+        with:
+          name: SafeDITool-linux-x86_64-${{ steps.commit.outputs.sha }}
+          # In the workspace: in a container job `runner.temp` names the runner's path, not the container's.
+          path: release-tool
+          if-no-files-found: error
+          retention-days: 7
+          # The binary is compressed already.
+          compression-level: 0

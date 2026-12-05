@@ -1140,7 +1140,7 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_namesNoRootFromFacts_whenTwinsAreBeneathWhatWouldBeTheirFrontier() async throws {
+	mutating func generate_namesRootsFromWorldsBuiltWhole_whenTwinsAreBeneathWhatWouldBeTheirFrontier() async throws {
 		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
 				swiftFileContent: Self.screensWhoseSectionHoldsClockTwins,
@@ -1148,9 +1148,9 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 				filesToDelete: &filesToDelete,
 			)
 		}
-		// Each world built whole refuses its root's names on the twins `x` and lazy `x`, so each root keeps its tree, and the
-		// table shares neither twin nor what reaches them, so no top graph could name the root otherwise.
-		#expect(report.namesFromTopGraph == ["AlphaScreen: not named from facts (treeNames)", "BetaScreen: not named from facts (treeNames)"])
+		// The table shares neither twin `x` and lazy `x` nor what reaches them, so each top graph is its world built whole.
+		// No name beneath the twins reads which path reached a declaration, so that world names its root as the tree does.
+		#expect(report.namesFromTopGraph == ["AlphaScreen: differences []", "BetaScreen: differences []"])
 		#expect(report.roots.map(\.differences) == [[], []])
 	}
 

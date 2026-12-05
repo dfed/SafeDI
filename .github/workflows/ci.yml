@@ -1746,9 +1746,21 @@ jobs:
       # place a build of this job's own would be: every runner checks the
       # repository out at one path, which the build's files name. The
       # download took 11 to 59 seconds over the first run's four parts and
-      # unpacking 9 to 14.
+      # unpacking 9 to 14; the build has since grown to 930 MB, and with
+      # four parts fetching it at once two took 99 and 151 seconds and two
+      # were stopped at a limit of three minutes. The limit is there for a
+      # server that stalls, not for a slow transfer, so it leaves room, and
+      # a download it stops is tried once more.
       - name: Download Test Build
-        timeout-minutes: 3
+        id: download-test-build
+        timeout-minutes: 10
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          name: xcode-test-build
+      - name: Download Test Build Again
+        if: steps.download-test-build.outcome != 'success'
+        timeout-minutes: 10
         uses: actions/download-artifact@v8
         with:
           name: xcode-test-build
@@ -2217,7 +2229,7 @@ jobs:
   # leaves the builds for the next run or for eviction.
   prune-build-caches:
     name: Delete Older Build Directories
-    needs: [spm, linux-build, linux-latest-swift-group, generate-time, example-integrations, stack-position]
+    needs: [spm, linux-build, linux-latest-swift-group, generate-time, compile-generated-mocks, example-integrations, stack-position]
     if: ${{ !cancelled() && needs.stack-position.outputs.stacked-under == '' && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
     permissions:
@@ -2236,7 +2248,7 @@ jobs:
           REF: ${{ github.ref }}
           COMMIT: ${{ github.sha }}
         run: |
-          for prefix in spm-release-v2-macOS-xcode-26.0- spm-release-v2-Linux-swift-6.2- spm-debug-v2-Linux-swift- generate-time-build-v1-Linux-swift-6.2-; do
+          for prefix in spm-release-v2-macOS-xcode-26.0- spm-release-v2-Linux-swift-6.2- spm-debug-v2-Linux-swift- generate-time-build-v1-Linux-swift-6.2- compile-generated-mocks-build-v1-Linux-swift-6.2-; do
             if ! builds=$(gh api -X GET "repos/$REPOSITORY/actions/caches" -f key="$prefix" -f ref="$REF" -F per_page=100 --jq '.actions_caches[] | "\(.id) \(.key)"' 2>&1); then
               echo "::warning::Listing $REF's builds under $prefix failed: $(printf '%s' "$builds" | tr '\r\n' '  ')"
               continue
@@ -3592,6 +3604,33 @@ jobs:
         with:
           path: .generate-time/cached
           key: generate-time-tool-${{ runner.os }}-swift-6.2-${{ steps.commits.outputs.head }}
+      # The instructions the change's tool executes generating each growth
+      # row at its two sizes, counted by callgrind, against the row's limit
+      # (`--growth-instructions`): work that grows faster than the graph and
+      # writes nothing more moves no other measure but wall time, and one
+      # tool's count on one graph is the same on every run to within a
+      # thousandth (a row counted twice gave 291,455,905 and 291,258,972),
+      # where a row's wall time moves by a tenth and more. A row over its
+      # limit is reported with the other measures (`--report-measures`) and
+      # joins the pull request's timing comment; a row whose instructions
+      # could not be counted fails. Every row at both sizes was 330 billion
+      # instructions for the tool of 33773fa, which took 15 minutes four
+      # runs at a time on a four-core Linux machine. valgrind is installed
+      # here, since the image has none and no other step uses it.
+      - name: Install valgrind
+        if: ${{ !cancelled() && hashFiles('.generate-time/head/SafeDITool') != '' }}
+        uses: ./.github/actions/retry
+        with:
+          command: command -v valgrind >/dev/null || { apt-get update && apt-get install -y --no-install-recommends valgrind; }
+      - name: Count the Growth Rows' Instructions
+        if: ${{ !cancelled() && hashFiles('.generate-time/head/SafeDITool') != '' }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/timing-comment"
+          status=0
+          python3 -I Scripts/generate-time-check.py --growth-instructions --report-measures --summary "$RUNNER_TEMP/timing-comment/3-growth-instructions.md" \
+            .generate-time/head/SafeDITool "$RUNNER_TEMP/growth-instructions" || status=$?
+          cat "$RUNNER_TEMP/timing-comment/3-growth-instructions.md" >> "$GITHUB_STEP_SUMMARY" || true
+          exit "$status"
       # The newest release's tool, for the comparison below, saved once per
       # release by the first push to main that finds none: a pull request's
       # run can restore what main saved and nothing a pull request saves
@@ -3647,6 +3686,73 @@ jobs:
           # Scripts/perf-watch.py compares a run's report with an earlier
           # run's, which may be days older.
           retention-days: 30
+
+  # The generated code of fixed graphs, mocks included, compiled as an
+  # app's debug build compiles it (Scripts/compile-generated-mocks.py): the
+  # lifelike chain at five features with and without screens that open
+  # screens above them, the calling-mocks shape, an app of 150 mocked
+  # features, and each graph under Scripts/compile-generated-mocks/ that a
+  # release candidate's code did not compile for. The tests compare the
+  # generator's text and the graph fuzzer compiles small drawn graphs, so
+  # code the compiler refuses in a shape an app has was otherwise found
+  # only by an app-sized build. A debug build of the tool, the library and its
+  # macros, which no other job builds with these arguments, so the job
+  # keeps a build cache of its own, keyed as "Check Generate Time on
+  # Linux" keys its release build.
+  compile-generated-mocks:
+    name: Compile Generated Mocks on Linux
+    needs: [changes, stack-position]
+    if: ${{ !cancelled() && needs.stack-position.outputs.stacked-under == '' && needs.changes.outputs.source != 'false' }}
+    runs-on: ubuntu-latest
+    container: swift:6.2
+    permissions:
+      contents: read
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@v7
+      # Retried for the reason "Install curl for Codecov" gives.
+      - name: Install Python
+        uses: ./.github/actions/retry
+        with:
+          command: command -v python3 >/dev/null || { timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 update && timeout 120 apt-get -o Acquire::http::Timeout=20 -o Acquire::Retries=0 install -y --no-install-recommends python3; } || { sed -i -E 's#http://(archive|security)\.ubuntu\.com/ubuntu#http://azure.archive.ubuntu.com/ubuntu#' /etc/apt/sources.list.d/ubuntu.sources; false; }
+      - name: Check the Script
+        run: python3 -I Scripts/compile-generated-mocks.py --self-test "$RUNNER_TEMP/compile-generated-mocks-self-test"
+      # For the reason "Build Tests on Linux" gives.
+      - name: Stamp Source Times
+        run: |
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          .github/scripts/stamp-source-times.sh
+      - name: Restore Build Directory
+        if: ${{ needs.stack-position.outputs.clean-build != 'true' }}
+        uses: actions/cache/restore@v6
+        with:
+          path: .build
+          key: compile-generated-mocks-build-v1-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-${{ github.sha }}
+          restore-keys: |
+            compile-generated-mocks-build-v1-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-
+            compile-generated-mocks-build-v1-${{ runner.os }}-swift-6.2-
+      - name: Resolve Package Dependencies
+        uses: ./.github/actions/retry
+        with:
+          command: swift package resolve
+      # The tool, and the library with the macros its users' modules expand.
+      - name: Build SafeDITool, SafeDI and the Macros
+        run: |
+          swift build --traits sourceBuild --product SafeDITool
+          swift build --traits sourceBuild --target SafeDI
+      - name: Save Build Directory
+        if: ${{ !cancelled() && github.event_name == 'push' && github.ref == 'refs/heads/main' }}
+        uses: actions/cache/save@v6
+        with:
+          path: .build
+          key: compile-generated-mocks-build-v1-${{ runner.os }}-swift-6.2-${{ hashFiles('Package.resolved') }}-${{ github.sha }}
+      - name: Generate and Compile the Graphs
+        run: |
+          bin=$(swift build --traits sourceBuild --show-bin-path)
+          python3 -I Scripts/compile-generated-mocks.py --summary "$GITHUB_STEP_SUMMARY" "$bin/SafeDITool" "$bin" "$RUNNER_TEMP/compile-generated-mocks"
 
   # Builds the SafeDITool of the pull request's base, which each fuzzer shard
   # below runs beside this commit's over the shard's graphs
@@ -4382,6 +4488,10 @@ jobs:
       # named only by reading the log of the step it was stopped in.
       - name: Check the Unfinished Tests Script Against Its Fixtures
         run: python3 -I Scripts/unfinished-tests.py --self-test
+      # The push hook refuses a branch whose pull request contains another
+      # open pull request; the rule it applies is checked here on stand-ins.
+      - name: Check the Stacked Pull Request Script Against Its Fixtures
+        run: python3 -I Scripts/stacked-pull-request-check.py --self-test
       # Scripts/changed-line-coverage.sh is how a change is checked before it
       # is pushed; its report of the files no report records must agree with
       # this job's, or a change passes there and fails here.
