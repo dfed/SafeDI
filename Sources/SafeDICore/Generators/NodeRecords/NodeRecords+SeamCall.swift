@@ -51,9 +51,9 @@ extension NodeRecords {
 
 	/// Whether `declaration` is built as a call of another module's seam: a node whose construction is the call, or, once
 	/// records of filled calls are on, a fill's node, which its call builds as the fill's tree builds it, a call of a seam
-	/// too, which its scope says (`FillFacts.treesHoldCall(_:in:)`), claimed as such a call is, whether it passes the seam
+	/// too, which its scope says, claimed as such a call is, whether it passes the seam
 	/// builders up from the levels the fill is handed or fills the seam's places (`filledSeamCallClaim(of:in:filledCalls:)`).
-	static func callsSeam(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts) -> Bool {
+	static func callsSeam(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> Bool {
 		switch world.construction(of: declaration) {
 		case .seamCall:
 			true

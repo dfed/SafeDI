@@ -2624,6 +2624,14 @@ struct TypeFactsGraph: Sendable {
 			owed[Int(declaration)].insert(.fillBeingBuilt)
 			pending.append(Int(declaration))
 		}
+		// A fill a call inside an enclosing call's fill re-enters (`OrderedGraph.isReenteredFill`) is being built there, as a
+		// fill on a cycle is.
+		for source in graph.nodes.indices where graph.holdsReenteredFill {
+			for edge in graph.edgeIndices(from: source) where graph.isReentered(edge) && !owed[Int(graph.edgeTargets[edge])].contains(.fillBeingBuilt) {
+				owed[Int(graph.edgeTargets[edge])].insert(.fillBeingBuilt)
+				pending.append(Int(graph.edgeTargets[edge]))
+			}
+		}
 		while let current = pending.popLast() {
 			visits += 1
 			for target in graph.edges(from: current) where !owed[Int(target)].contains(.fillBeingBuilt) {
@@ -3091,42 +3099,19 @@ struct TypeFactsGraph: Sendable {
 	/// The edges whose children start after their siblings that hold no place (`ScopeGenerator.startsAsCarrier(_:)`), as
 	/// `SeamDeclarationGraph` finds them: an edge whose target dominates its source closes a cycle on every build and is
 	/// removed; a fill is entered where its tree reaches a hole, unless a call above every route to it takes the same fill
-	/// beneath one of its fills, which is entered again there, never built (`SeamPlacesDrafts.routeFold(of:)`); and a child
+	/// beneath one of its fills, which is entered again there, never built (`OrderedGraph.isReenteredFill`); and a child
 	/// holds a place where the edge for its property
 	/// out of any declaration of its parent's type is left and reaches a hole along what is left. A fact of the parent's
 	/// type, so every declaration of it starts its children in one order.
 	static func carrierEdges(of graph: OrderedGraph<TypeFactsDeclaration>, edgeIsFill: [Bool], builtTypes: [Int32], nodeProperties: [Int32]) -> Set<Int> {
 		let nodes = graph.nodes
-		// The fills a call above every route to each node takes beneath one of its fills (`nil` before a route arrives).
-		var fillsTakenAbove = [Set<Int32>?](repeating: nil, count: nodes.count)
-		fillsTakenAbove[0] = []
-		var nodesToFold = [0]
-		while let source = nodesToFold.popLast() {
-			let above = fillsTakenAbove[source] ?? []
-			var beneathFills = above
-			for edge in graph.edgeIndices(from: source) where edgeIsFill[edge] {
-				beneathFills.insert(graph.edgeTargets[edge])
-			}
-			for edge in graph.edgeIndices(from: source) where !edgeIsFill[edge] || !above.contains(graph.edgeTargets[edge]) {
-				let target = Int(graph.edgeTargets[edge])
-				let arriving = edgeIsFill[edge] ? beneathFills : above
-				let met = fillsTakenAbove[target].map { $0.intersection(arriving) } ?? arriving
-				guard met != fillsTakenAbove[target] else { continue }
-				fillsTakenAbove[target] = met
-				nodesToFold.append(target)
-			}
-		}
-		var isReentered = [Bool](repeating: false, count: graph.edgeCount)
-		for source in nodes.indices {
-			for edge in graph.edgeIndices(from: source) where edgeIsFill[edge] {
-				isReentered[edge] = fillsTakenAbove[source]?.contains(graph.edgeTargets[edge]) == true
-			}
-		}
+		// A fill a call above every route to it takes beneath one of its fills, marked once by the graph.
+		let isReentered = graph.isReentered
 		// The nodes that reach a hole along every edge but a re-entered fill: a fill whose tree reaches none is left out, as
 		// the generator's graph skips a fill whose tree holds no site.
 		var predecessors = [[Int]](repeating: [], count: nodes.count)
 		for source in nodes.indices {
-			for edge in graph.edgeIndices(from: source) where !isReentered[edge] {
+			for edge in graph.edgeIndices(from: source) where !isReentered(edge) {
 				predecessors[Int(graph.edgeTargets[edge])].append(source)
 			}
 		}
@@ -3143,7 +3128,7 @@ struct TypeFactsGraph: Sendable {
 		}
 		let reachesHole = reachingHoles(along: predecessors)
 		func isInGraph(_ edge: Int) -> Bool {
-			!edgeIsFill[edge] || (reachesHole[Int(graph.edgeTargets[edge])] && !isReentered[edge])
+			!edgeIsFill[edge] || (reachesHole[Int(graph.edgeTargets[edge])] && !isReentered(edge))
 		}
 		let dominators = immediateDominators(of: graph, followsEdge: isInGraph)
 		func dominates(_ dominator: Int, _ node: Int) -> Bool {
@@ -3888,7 +3873,7 @@ struct TypeFactsWalk {
 		var frontiers = [TypeFactsGraph.FrontierRows?]()
 		// The walk asks for a node's edges once, in node order, so this counts the nodes.
 		var nodeIndex: Int32 = -1
-		let graph = OrderedGraph(roots: roots) { declaration in
+		var graph = OrderedGraph(roots: roots) { declaration in
 			nodeIndex += 1
 			let frontier = frontierRows(declaration)
 			frontiers.append(frontier)
@@ -3910,6 +3895,17 @@ struct TypeFactsWalk {
 				sendabilityCalls.append(TypeFactsGraph.sendabilityCall(at: nodeIndex, fillEdges: fillEdges, fillKeyTexts: recordFacts.facts(of: declaration.scope).fillKeyTexts, dispatchers: callDispatchers.sendabilityDispatchers, keys: &fillKeys))
 			}
 			return edges.map(\.target)
+		}
+		// In every world: the tree never builds a fill a call inside an enclosing call's fill passes by name. Each fill edge's
+		// key is the ID the sendability facts already interned for it, so no key is spelled or hashed again here.
+		if !sendabilityCalls.isEmpty {
+			var edgeFillKeys = [Int32](repeating: -1, count: edgeEntries.count)
+			for call in sendabilityCalls {
+				for fill in call.fills {
+					edgeFillKeys[Int(fill.edge)] = fill.key
+				}
+			}
+			graph.leaveReenteredFillsOutOfComponents(edgeFillKeys: edgeFillKeys)
 		}
 		self.graph = graph
 		self.edgeEntries = edgeEntries
