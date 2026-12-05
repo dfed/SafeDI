@@ -54,12 +54,12 @@ extension NodeRecords {
 		for declaration in 0..<DeclarationID(world.declarationCount) where world.kind(of: declaration) == .hole && isBuiltBeneathFill(declaration, in: world) {
 			return .publicMockForm
 		}
-		// A configured child of a node built in a `@Sendable` function of its own reads its fields of the local that
-		// function captures, its parent's overrides read whole (`mockOverridesOfChildren(of:in:slots:)`), or of the
-		// configuration a function shared with another parent is handed there. A public mock binds no such local: its
-		// configurations are not `Sendable`, so the walk reads each field into a local of its own before the function, which
-		// the records do not yet hand those children.
-		for parent in 1..<DeclarationID(world.declarationCount) where parent != world.rootDeclaration && isBuiltInSendableFunction(parent, in: world) {
+		// A node built in a `@Sendable` function of its own that captures the local its override is read into
+		// (`capturesOverridesLocal(_:in:)`) hands its configured children their fields of that local, whole
+		// (`mockOverridesOfChildren(of:in:slots:)`), a function it shares with another parent included. A public mock binds
+		// no such local: its configurations are not `Sendable`, so the walk reads each field into a local of its own before
+		// the function, which the records do not yet hand those children.
+		for parent in 1..<DeclarationID(world.declarationCount) where parent != world.rootDeclaration && isBuiltInSendableFunction(parent, in: world) && capturesOverridesLocal(parent, in: world) {
 			for child in world.edges(from: parent) where isConfigured(child, in: world) {
 				return .publicMockForm
 			}
