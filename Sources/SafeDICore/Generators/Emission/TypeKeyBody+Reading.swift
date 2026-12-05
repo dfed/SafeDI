@@ -233,7 +233,6 @@ extension TypeKeyLayout {
 				// no read tells apart. The labels it binds besides its own are declarations of its position, as its own is
 				// (`declareChildren`).
 				guard alias.listsItsReads, alias.calledFunctionNames.isEmpty else { return false }
-				holdsLoopPayloadBindings = holdsLoopPayloadBindings || alias.bindsLoopPayloads
 				if alias.bindsLoopPayloads {
 					// The statement of the root's body the walk is beneath, which the root's frame has moved past.
 					rootStatementsBindingLoopPayloads.insert(frames[0].next - 1)
