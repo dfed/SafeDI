@@ -1210,6 +1210,97 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		}
 	}
 
+	/// A node built in a `@Sendable` function has two parents, one of them built in a `@Sendable` function of its own: each
+	/// parent's body binds the node's configuration of its own overrides to a local before the node's function, the
+	/// `@Sendable` parent's of the local it captures.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTheWalksValues_whenSendableNodeHasParentBuiltInSendableFunction() async throws {
+		let fixture = [
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public struct Root: Instantiable {
+			    public init(firstBuilder: SendableInstantiator<First>, second: Second) {
+			        self.firstBuilder = firstBuilder
+			        self.second = second
+			    }
+
+			    @Instantiated let firstBuilder: SendableInstantiator<First>
+			    @Instantiated let second: Second
+			}
+
+			@Instantiable
+			public struct First: Instantiable, Sendable {
+			    public init(childBuilder: SendableInstantiator<Child>) {
+			        self.childBuilder = childBuilder
+			    }
+
+			    @Instantiated let childBuilder: SendableInstantiator<Child>
+			    public var marker = ""
+			}
+
+			@Instantiable
+			public struct Second: Instantiable {
+			    public init(childBuilder: SendableInstantiator<Child>) {
+			        self.childBuilder = childBuilder
+			    }
+
+			    @Instantiated let childBuilder: SendableInstantiator<Child>
+			    public var marker = ""
+			}
+
+			@Instantiable
+			public struct Child: Instantiable, Sendable {
+			    public init(helper: Helper) {
+			        self.helper = helper
+			    }
+
+			    @Instantiated let helper: Helper
+			    public var marker = ""
+			}
+
+			@Instantiable
+			public struct Helper: Instantiable, Sendable {
+			    public init() {}
+			    public var marker = ""
+			}
+			""",
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let overridden = """
+		Root.mock(safeDIOverrides: .init(\
+		firstBuilder: .init(childBuilder: .init(\
+		helper: { var helper = Helper(); helper.marker = "firstHelper"; return helper }, \
+		{ helper in var child = Child(helper: helper); child.marker = "firstChild"; return child }\
+		)), \
+		second: .init(childBuilder: .init(\
+		helper: { var helper = Helper(); helper.marker = "secondHelper"; return helper }\
+		))\
+		))
+		"""
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Root.mock().firstBuilder.instantiate().childBuilder.instantiate()"),
+				DifferentialValueProbe(name: "overridden first", expression: "\(overridden).firstBuilder.instantiate().childBuilder.instantiate()"),
+				DifferentialValueProbe(name: "overridden second", expression: "\(overridden).second.childBuilder.instantiate()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Every override was read, each by its own parent's path: each marks the value its closure built.
+		for marker in ["firstHelper", "firstChild", "secondHelper"] {
+			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
+		}
+	}
+
 	/// A node built in a `@Sendable` function has two parents, and builds a child that builds a child that builds a child
 	/// of its own: the node's function is handed each parent's configuration, and the nodes beneath it read their fields
 	/// of it, at every depth.
