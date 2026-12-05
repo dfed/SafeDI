@@ -19,8 +19,8 @@
 // SOFTWARE.
 
 import Foundation
-import SafeDICore
 import Testing
+@testable import SafeDICore
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
@@ -910,9 +910,11 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 
 	// MARK: Refused
 
-	@Test
+	@Test(.mocksByTheWalk)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func treeNames_refuses_whenLazyWrapperClosesCycleOnValueOfItsLabelAndType() async throws {
+	mutating func treeNames_equalTreesNames_whenLazyWrapperClosesCycleOnValueOfItsLabelAndTypeAndNoNameReadsBeneathIt() async throws {
+		// The tree closes a cycle from `B`'s lazy `a` on the value `a` above it, which the world holds no edge to, but no name
+		// of the tree reads what lies beneath either: nothing beneath the root is uncovered, bound to `nil`, or a call.
 		let report = try await report(of: "Root", in: [
 			"""
 			@Instantiable(generateMock: true)
@@ -945,13 +947,110 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 			}
 			""",
 		])
-		#expect(report.refusal == "twin")
-		#expect(report.fields == [])
+		#expect(report.refusal == nil)
+		#expect(report.differences == [])
+		#expect(report.worldValue(of: "rootProperties") == "a: A")
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func treeNames_refuses_whenSendableInstantiatorIsOnCycle() async throws {
+	mutating func generate_keepsNoTreeForTreesNames_whenLazyWrapperClosesCycleOnValueOfItsLabelAndTypeAndNoNameReadsBeneathIt() async throws {
+		let (stream, continuation) = AsyncStream.makeStream(of: TreeFallback.self)
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		try await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { _, fallback in continuation.yield(fallback) }) {
+			_ = try await executeSafeDIToolTest(swiftFileContent: [
+				"""
+				@Instantiable(generateMock: true)
+				public final class Root: Instantiable {
+				    public init(a: A) {
+				        fatalError("SafeDI doesn't inspect the initializer body")
+				    }
+
+				    @Instantiated let a: A
+				}
+				""",
+				"""
+				@Instantiable
+				public final class A: Instantiable {
+				    public init(bBuilder: Instantiator<B>) {
+				        fatalError("SafeDI doesn't inspect the initializer body")
+				    }
+
+				    @Instantiated let bBuilder: Instantiator<B>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class B: Instantiable {
+				    public init(a: LazilyInstantiated<A>) {
+				        fatalError("SafeDI doesn't inspect the initializer body")
+				    }
+
+				    @Instantiated let a: LazilyInstantiated<A>
+				}
+				""",
+			], buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
+		}
+		continuation.finish()
+		// The cycle's variants are read from a tree view of their own (`TreeFallback.cycleVariantTreeView`), which is not the
+		// mock root's tree.
+		var mockRootFallbacks = [String]()
+		for await fallback in stream where fallback != .cycleVariantTreeView {
+			mockRootFallbacks.append("\(fallback.kind): \(fallback.reason)")
+		}
+		#expect(mockRootFallbacks == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func treeNames_refuses_whenLazyWrapperClosesCycleOnValueOfItsLabelAndTypeAboveUncoveredDependency() async throws {
+		// `B`, beneath the lazy `a` that closes the cycle, instantiates an `Engine` nothing fulfills, whose name the tree reads
+		// along paths the world holds no edge for.
+		let report = try await report(of: "Root", in: [
+			"""
+			public final class Engine {}
+
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(a: A) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let a: A
+			}
+			""",
+			"""
+			@Instantiable
+			public final class A: Instantiable {
+			    public init(bBuilder: Instantiator<B>) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let bBuilder: Instantiator<B>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class B: Instantiable {
+			    public init(a: LazilyInstantiated<A>, engine: Engine) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let a: LazilyInstantiated<A>
+			    @Instantiated let engine: Engine
+			}
+			""",
+		])
+		#expect(report.refusal == "twin")
+		#expect(report.fields == [])
+	}
+
+	@Test(.mocksByTheWalk)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func treeNames_equalTreesNames_whenSendableInstantiatorIsOnCycleAndNoNameReadsWhetherItIsBuiltInsideSendableFunction() async throws {
+		// The cycle through `bBuilder` makes `A`'s builder function `@Sendable` on some paths and not on others, but no name of
+		// the tree reads which: nothing beneath the root is uncovered, bound to `nil`, or a call.
 		let report = try await report(of: "Root", in: [
 			"""
 			@Instantiable(generateMock: true)
@@ -981,6 +1080,101 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 			    }
 
 			    @Instantiated let aBuilder: Instantiator<A>
+			}
+			""",
+		])
+		#expect(report.refusal == nil)
+		#expect(report.differences == [])
+		#expect(report.worldValue(of: "rootProperties") == "aBuilder: Instantiator<A>")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_keepsNoTreeForTreesNames_whenSendableInstantiatorIsOnCycleAndNoNameReadsWhetherItIsBuiltInsideSendableFunction() async throws {
+		let (stream, continuation) = AsyncStream.makeStream(of: TreeFallback.self)
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		try await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { _, fallback in continuation.yield(fallback) }) {
+			_ = try await executeSafeDIToolTest(swiftFileContent: [
+				"""
+				@Instantiable(generateMock: true)
+				public final class Root: Instantiable {
+				    public init(aBuilder: Instantiator<A>) {
+				        fatalError("SafeDI doesn't inspect the initializer body")
+				    }
+
+				    @Instantiated let aBuilder: Instantiator<A>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class A: Instantiable {
+				    public init(bBuilder: SendableInstantiator<B>) {
+				        fatalError("SafeDI doesn't inspect the initializer body")
+				    }
+
+				    @Instantiated let bBuilder: SendableInstantiator<B>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class B: Instantiable {
+				    public init(aBuilder: Instantiator<A>) {
+				        fatalError("SafeDI doesn't inspect the initializer body")
+				    }
+
+				    @Instantiated let aBuilder: Instantiator<A>
+				}
+				""",
+			], buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
+		}
+		continuation.finish()
+		// The cycle's variants are read from a tree view of their own (`TreeFallback.cycleVariantTreeView`), which is not the
+		// mock root's tree.
+		var mockRootFallbacks = [String]()
+		for await fallback in stream where fallback != .cycleVariantTreeView {
+			mockRootFallbacks.append("\(fallback.kind): \(fallback.reason)")
+		}
+		#expect(mockRootFallbacks == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func treeNames_refuses_whenSendableInstantiatorIsOnCycleAboveUncoveredDependency() async throws {
+		// `B`, on the cycle beneath `bBuilder`, instantiates an `Engine` nothing fulfills, whose name reads whether it is built
+		// inside a `@Sendable` function.
+		let report = try await report(of: "Root", in: [
+			"""
+			public final class Engine {}
+
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(aBuilder: Instantiator<A>) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let aBuilder: Instantiator<A>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class A: Instantiable {
+			    public init(bBuilder: SendableInstantiator<B>) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let bBuilder: SendableInstantiator<B>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class B: Instantiable {
+			    public init(aBuilder: Instantiator<A>, engine: Engine) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let aBuilder: Instantiator<A>
+			    @Instantiated let engine: Engine
 			}
 			""",
 		])
