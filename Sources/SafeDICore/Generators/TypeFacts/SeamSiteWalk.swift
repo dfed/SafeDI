@@ -182,10 +182,12 @@ enum SeamSiteWalkEvent: Equatable, Sendable {
 /// The walk of one seam's tree from its facts: a cursor over `SeamSiteWalkEvent`s. `route` is the route to the scope
 /// the last event is at, root first.
 struct SeamSiteWalk {
-	init(view: SeamFactsView) {
+	/// - Parameter foldedBuildsInLine: Whether some route builds each call in line, where the seam's drafts folded it already
+	///   (`SeamPlacesDrafts.buildsInLine`): the fold is one per seam.
+	init(view: SeamFactsView, foldedBuildsInLine: [Bool]? = nil) {
 		let world = view.world
 		self.world = world
-		let (buildsInLine, _, _) = SeamPlacesDrafts.routeFold(of: world)
+		let buildsInLine = foldedBuildsInLine ?? SeamPlacesDrafts.routeFold(of: world).buildsInLine
 		self.buildsInLine = buildsInLine
 		var fillByEdge = [Int32: Int32]()
 		for (index, fill) in world.fills.enumerated() where fillByEdge[fill.edge] == nil {
@@ -363,10 +365,11 @@ struct SeamSiteWalk {
 	///   - seamType: The seam whose tree the world is, which a call that presents one of its own places back names in what
 	///     the path to the call binds (`Hole.UncarriedDeclaration.Reason.boundByPassingUpSeam`).
 	///   - seamModule: The seam's module.
-	static func ownSites(of places: SeamAssembledPlaces, view: SeamFactsView, seamType: TypeDescription, seamModule: ModuleIdentity) -> [PlacedSite] {
+	/// - Parameter walk: The seam's walk, not yet stepped (`SeamSiteWalk(view:foldedBuildsInLine:)`).
+	static func ownSites(of places: SeamAssembledPlaces, view: SeamFactsView, walk givenWalk: SeamSiteWalk, seamType: TypeDescription, seamModule: ModuleIdentity) -> [PlacedSite] {
 		let world = view.world
 		let query = SeamSignature.Places.Query(of: places.places)
-		var walk = SeamSiteWalk(view: view)
+		var walk = givenWalk
 		/// A fill of a call on a site's route: the hole it fills, and the labels the scopes from its root down to the site's
 		/// owner declare.
 		struct FillContext {

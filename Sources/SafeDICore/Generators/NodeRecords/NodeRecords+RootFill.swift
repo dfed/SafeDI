@@ -1095,17 +1095,23 @@ extension NodeRecords {
 		} else if NodeRecordsObservation.recordsFilledCalls {
 			// Each route the call is reached on is spelled from its own records.
 			(0..<Int32(world.variantCount)).filter { world.declaration(of: $0) == declaration }.flatMap { variant -> [NodeRecordRefusal] in
-				switch filledCalls.records(of: declaration, variant: variant, in: world) {
-				case let .success(records):
-					// A fill of an instantiator whose inner seams it calls with the forwarded value binds them first, which no
-					// record spells yet.
-					records.fills.contains(where: \.signature.callsInnerScopesWithForwardedValue) ? [.fill] : []
-				case let .failure(refusal):
-					[refusal]
-				}
+				// A walk that only finds which calls it reaches makes no records: they are made after it, in parallel
+				// (`FilledCallRecordsMemo.madeInParallel(in:seamTree:declaredTypeNames:)`).
+				filledCalls.defersRecords ? filledCalls.deferRecords(of: declaration, variant: variant) : refusals(of: filledCalls.records(of: declaration, variant: variant, in: world))
 			}
 		} else {
 			[.fill]
+		}
+	}
+
+	/// Why the records of a filled call's route keep the call's tree: why they were not made, or `fill` where a fill of an
+	/// instantiator calls its inner seams with the forwarded value, which binds them first and no record spells yet.
+	static func refusals(of records: Result<FilledCallRecords, NodeRecordRefusal>) -> [NodeRecordRefusal] {
+		switch records {
+		case let .success(records):
+			records.fills.contains(where: \.signature.callsInnerScopesWithForwardedValue) ? [.fill] : []
+		case let .failure(refusal):
+			[refusal]
 		}
 	}
 
