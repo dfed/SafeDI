@@ -310,7 +310,7 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_buildsTreeForSeamsOwnRoot_whenEveryCycleMemberOfItsWorldIsBuiltOneWay() async throws {
+	mutating func generate_buildsNoTreeForSeamsOwnRoot_whenEveryCycleMemberOfItsWorldIsBuiltOneWay() async throws {
 		let (forcers, _) = try await treeForcers(
 			of: [
 				seamFixtureType(named: "Home", isSeam: true, declarations: ["@Instantiated let first: First"]),
@@ -319,10 +319,10 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 			],
 			moduleMembershipArguments: ["--module-name", "Feature"],
 		)
-		// A world whose cycles close on the place that builds each member keeps its tree, as a root's does.
+		// A world whose cycles close on the place that builds each member is laid out from its node records, as a root's is.
 		#expect(forcers == """
-		Home\tseam world
-		roots that built a tree: 1 of 1
+		Home\tnone
+		roots that built a tree: 0 of 1
 		mock roots listed: 0
 
 		""")
@@ -828,7 +828,7 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 	mutating func generate_laysOutAppRoot_whenRootsSeamCallOmitsParameterNoDeclarationProvides() async throws {
 		// `Library`'s `Panel`, whose `public` tier omits the `token` its `Badge` receives only if available, since `Token`
 		// is internal: `Root`'s world holds no `token`, so its call passes `nil` as the inline build would, and the facts'
-		// check (`DeclarationsAnsweringReads.seamCallOmitsProvidedValue`) refuses nothing.
+		// check (`DeclarationsAnsweringReads.seamCallOmitsProvidedValue`) finds no value to judge.
 		let forcersByRoot = try await treeForcersReported(byModules: [
 			ModuleFixture(
 				name: "Library",
