@@ -1576,10 +1576,11 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 
 	@Test
 	mutating func mock_keepsTrees_whenFillOfSharedCallBuildsCalledMockAgain() async throws {
-		// The fill of `Screen`'s builder builds `Screen` again through an `Instantiator`, so the call is on a cycle of each
-		// root's world, whose labels only the tree's check reads: every root keeps its tree.
+		// The fill of `Screen`'s builder builds `Screen` again through an `Instantiator`, whose call re-enters the outer call's
+		// level function: node records make both calls, and the world does not answer the tree's names, so every root keeps
+		// its tree.
 		try await expectFilledCallReports(
-			["Root0": "treeCheck", "Root1": "treeCheck"],
+			["Root0": "treeNames", "Root1": "treeNames"],
 			sharesMockWorlds: true,
 			whenFeedDeclares: """
 			public protocol Service {}
@@ -2244,28 +2245,31 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 			}
 		}
 		let (mockFiles, reports) = try await generate(leavesTreesUnbuilt: true)
-		// `Screen`'s records refuse the value it receives only if available, so its tree is built after all.
+		// `Screen`, a public mock, takes the value it receives only if available as a parameter of `mock()`, which binds
+		// nothing before its nodes, so its records lay it out too.
 		#expect(reports == [
-			MockRootTreeSkipReport(root: "Screen", outcome: MockRootTreeSkipReport.builtAfterRecordsRefused),
+			MockRootTreeSkipReport(root: "Screen", outcome: MockRootTreeSkipReport.leftUnbuilt),
 			MockRootTreeSkipReport(root: "Root", outcome: MockRootTreeSkipReport.leftUnbuilt),
 		])
 		#expect(try await mockFiles == generate(leavesTreesUnbuilt: false).0)
 	}
 
 	@Test
-	mutating func mock_keepsTree_whenCallPassingValueOnlyIfAvailableIsBeneathSendableWrapper() async throws {
-		// `Root` builds `Screen` in a `SendableInstantiator`, whose `@Sendable` function makes the call that passes `session`:
-		// an internal mock takes no override for a value a call reads there, which only the tree tells, so the root keeps it.
+	mutating func mock_leavesRootUnbuilt_whenCalledPublicMockReceivingValueOnlyIfAvailableIsBuiltInSendableFunction() async throws {
+		// `Root` builds `Screen`'s call inside the `@Sendable` function of its `SendableInstantiator`, where the internal mock
+		// takes no override of `session` and the call passes `nil`: the world reads which labels a call passes there, so no
+		// check of the tree keeps it, and `Root`'s records lay the call out passing `nil` in a `@Sendable` function of its own,
+		// which reads its override from a local bound before it, so its tree is left unbuilt.
 		let modules = [
 			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": """
 			import SafeDI
 
-			public final class Session: Sendable {
+			public final class Session {
 			    public init() {}
 			}
 
 			@Instantiable(generateMock: .public)
-			public final class Screen: Instantiable, Sendable {
+			public final class Screen: Instantiable {
 			    init(session: Session?) {
 			        self.session = session
 			    }
@@ -2292,9 +2296,12 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete).modules["App"]?.generatedFiles ?? [:]
 			}
 		}
-		let (mockFiles, reports) = try await generate(leavesTreesUnbuilt: true)
-		#expect(reports.filter { $0.root == "Root" } == [MockRootTreeSkipReport(root: "Root", outcome: "treeCheck")])
-		#expect(try await mockFiles == generate(leavesTreesUnbuilt: false).0)
+		let (generatedFiles, reports) = try await generate(leavesTreesUnbuilt: true)
+		#expect(reports == [
+			MockRootTreeSkipReport(root: "Screen", outcome: MockRootTreeSkipReport.leftUnbuilt),
+			MockRootTreeSkipReport(root: "Root", outcome: MockRootTreeSkipReport.leftUnbuilt),
+		])
+		#expect(try await generatedFiles == generate(leavesTreesUnbuilt: false).0)
 	}
 
 	@Test
