@@ -94,9 +94,10 @@ struct MockRootTreeChecks: Sendable {
 		}
 		GenerationWork.record(childRecords.count, by: .promotingMockRoot)
 		// A public mock's own hole sites, the root's own and those its children's trees hold, are places, whose builders its
-		// facts shape (`DependencyTreeGenerator.publicMockBuilders(of:unbuilt:mockDefaults:publicMockContext:recordFacts:)`): the
-		// check of fills is asked of its world, as a call's fills are, and judges no site no call fills.
-		let holdsOwnHoleSite = isPublicMock && (holdings.holeSite || PromotionRecordFacts.TreeHoldings.holdsHole(plan.rootRecord.propertiesToGenerate))
+		// facts shape (`DependencyTreeGenerator.publicMockBuilders(of:unbuilt:mockDefaults:publicMockContext:recordFacts:)`), as
+		// are the places its calls pass up (`TreeHoldings.passesBuilderUp`): the check of fills is asked of its world, as a
+		// call's fills are, and judges no site no call fills.
+		let holdsOwnHoleSite = isPublicMock && (holdings.holeSite || holdings.passesBuilderUp || PromotionRecordFacts.TreeHoldings.holdsHole(plan.rootRecord.propertiesToGenerate))
 		let holdsFillOrPlace = holdings.fillOrPlace || holdsOwnHoleSite
 		// A call that passes a value its leaf receives only if available is answered by the records, which bind the internal
 		// mock's override of it, and by the world, which reads the labels a call passes inside a `@Sendable` function, where the
@@ -105,10 +106,8 @@ struct MockRootTreeChecks: Sendable {
 		// A call whose tier omits a parameter needs no tree either: the root's world judges what it omits
 		// (`holdsCallOmittingParameter`).
 		let callsThatNeedTree = holdsFillOrPlace
-		// A root whose world is asked for its fills holds no call under another mock condition either, and a public mock
-		// whose call passes a builder up keeps its tree, from which its plan takes the builder (`TreeHoldings.passesBuilderUp`).
+		// A root whose world is asked for its fills holds no call under another mock condition either.
 		let asksWorldForFills = holdsFillOrPlace && !holdings.placeOrFillBesidePublicMockCalls && !holdings.callUnderOtherMockCondition
-			&& !(isPublicMock && holdings.passesBuilderUp)
 		// A label is unpassable only where a scope of the tree declares a label its scopes receive in two forms
 		// (`DependencyTreeGenerator.canHoldUnpassableCycleLabel(inTreeRootedAt:)`), or inside a fill, whose receives the
 		// function's body makes too but which no scope reaches by an instantiated child, and which the world holds along
