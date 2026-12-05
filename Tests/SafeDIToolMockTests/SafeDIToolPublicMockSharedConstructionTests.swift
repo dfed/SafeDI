@@ -4911,10 +4911,10 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 			        let __safeDI_clockBoxBuilder__clockBoxBuilder_clock_safeDIBuilder = safeDIOverrides.clockBoxBuilder.clock.safeDIBuilder
 			        let __safeDI_clockBoxBuilder__clockBoxBuilder_clock_zone = safeDIOverrides.clockBoxBuilder.clock.zone
 			        let __safeDI_clockBoxBuilder__safeDIBuilder = safeDIOverrides.clockBoxBuilder.safeDIBuilder
+			        @Sendable nonisolated func __safeDI_clock() -> Clock {
+			            return SystemClock.__safeDI_mock(zone: __safeDI_clockBoxBuilder__clockBoxBuilder_clock_zone(), safeDIBuilder: __safeDI_clockBoxBuilder__clockBoxBuilder_clock_safeDIBuilder)
+			        }
 			        @Sendable nonisolated func __safeDI_clockBoxBuilder() -> ClockBox {
-			            func __safeDI_clock() -> Clock {
-			                return SystemClock.__safeDI_mock(zone: __safeDI_clockBoxBuilder__clockBoxBuilder_clock_zone(), safeDIBuilder: __safeDI_clockBoxBuilder__clockBoxBuilder_clock_safeDIBuilder)
-			            }
 			            let clock: Clock = __safeDI_clock()
 			            return ClockBox.__safeDI_init(clock: clock, safeDIBuilder: __safeDI_clockBoxBuilder__safeDIBuilder)
 			        }
@@ -4968,10 +4968,10 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 			        let __safeDI_systemClockBoxBuilder__systemClockBoxBuilder_systemClock_safeDIBuilder = safeDIOverrides.systemClockBoxBuilder.systemClock.safeDIBuilder
 			        let __safeDI_systemClockBoxBuilder__systemClockBoxBuilder_systemClock_zone = safeDIOverrides.systemClockBoxBuilder.systemClock.zone
 			        let __safeDI_systemClockBoxBuilder__safeDIBuilder = safeDIOverrides.systemClockBoxBuilder.safeDIBuilder
+			        @Sendable nonisolated func __safeDI_systemClock() -> SystemClock {
+			            return SystemClock.__safeDI_init(zone: __safeDI_systemClockBoxBuilder__systemClockBoxBuilder_systemClock_zone(), safeDIBuilder: __safeDI_systemClockBoxBuilder__systemClockBoxBuilder_systemClock_safeDIBuilder)
+			        }
 			        @Sendable nonisolated func __safeDI_systemClockBoxBuilder() -> SystemClockBox {
-			            func __safeDI_systemClock() -> SystemClock {
-			                return SystemClock.__safeDI_init(zone: __safeDI_systemClockBoxBuilder__systemClockBoxBuilder_systemClock_zone(), safeDIBuilder: __safeDI_systemClockBoxBuilder__systemClockBoxBuilder_systemClock_safeDIBuilder)
-			            }
 			            let systemClock: SystemClock = __safeDI_systemClock()
 			            return SystemClockBox.__safeDI_init(systemClock: systemClock, safeDIBuilder: __safeDI_systemClockBoxBuilder__safeDIBuilder)
 			        }
@@ -5182,10 +5182,10 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 				        let __safeDI_clockBoxBuilder__clockBoxBuilder_clock_safeDIBuilder = safeDIOverrides.clockBoxBuilder.clock.safeDIBuilder
 				        let __safeDI_clockBoxBuilder__clockBoxBuilder_clock_zone = safeDIOverrides.clockBoxBuilder.clock.zone
 				        let __safeDI_clockBoxBuilder__safeDIBuilder = safeDIOverrides.clockBoxBuilder.safeDIBuilder
+				        @Sendable nonisolated func __safeDI_clock() -> Clock {
+				            return SystemClock.__safeDI_mock(zone: __safeDI_clockBoxBuilder__clockBoxBuilder_clock_zone(), safeDIBuilder: __safeDI_clockBoxBuilder__clockBoxBuilder_clock_safeDIBuilder)
+				        }
 				        @Sendable nonisolated func __safeDI_clockBoxBuilder() -> ClockBox {
-				            func __safeDI_clock() -> Clock {
-				                return SystemClock.__safeDI_mock(zone: __safeDI_clockBoxBuilder__clockBoxBuilder_clock_zone(), safeDIBuilder: __safeDI_clockBoxBuilder__clockBoxBuilder_clock_safeDIBuilder)
-				            }
 				            let clock: Clock = __safeDI_clock()
 				            return ClockBox.__safeDI_init(clock: clock, safeDIBuilder: __safeDI_clockBoxBuilder__safeDIBuilder)
 				        }
@@ -5239,10 +5239,10 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 				        let __safeDI_systemClockBoxBuilder__systemClockBoxBuilder_systemClock_safeDIBuilder = safeDIOverrides.systemClockBoxBuilder.systemClock.safeDIBuilder
 				        let __safeDI_systemClockBoxBuilder__systemClockBoxBuilder_systemClock_zone = safeDIOverrides.systemClockBoxBuilder.systemClock.zone
 				        let __safeDI_systemClockBoxBuilder__safeDIBuilder = safeDIOverrides.systemClockBoxBuilder.safeDIBuilder
+				        @Sendable nonisolated func __safeDI_systemClock() -> SystemClock {
+				            return SystemClock.__safeDI_init(zone: __safeDI_systemClockBoxBuilder__systemClockBoxBuilder_systemClock_zone(), safeDIBuilder: __safeDI_systemClockBoxBuilder__systemClockBoxBuilder_systemClock_safeDIBuilder)
+				        }
 				        @Sendable nonisolated func __safeDI_systemClockBoxBuilder() -> SystemClockBox {
-				            func __safeDI_systemClock() -> SystemClock {
-				                return SystemClock.__safeDI_init(zone: __safeDI_systemClockBoxBuilder__systemClockBoxBuilder_systemClock_zone(), safeDIBuilder: __safeDI_systemClockBoxBuilder__systemClockBoxBuilder_systemClock_safeDIBuilder)
-				            }
 				            let systemClock: SystemClock = __safeDI_systemClock()
 				            return SystemClockBox.__safeDI_init(systemClock: systemClock, safeDIBuilder: __safeDI_systemClockBoxBuilder__safeDIBuilder)
 				        }
@@ -5990,6 +5990,190 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 		])
 	}
 
+	/// `Holder`'s public mock builds `Service` with its initializer and, beneath it, `Ticker`'s `api` with `Service`'s
+	/// `mockOnly` mock, a repeat of the configured ancestor's type. The module declares both of `Service`'s construction
+	/// functions, and the provider of the default only the hand-written mock takes, as SafeDI 2.4.5 declares them.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_declaresHandWrittenMockConstruction_whenPublicMockBuildsItBeneathNodeOfSameTypeBuiltWithInitializer() async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: [
+				ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContentByFilePath: ["Types.swift": Self.featureServiceWithMockOnlyMock]),
+				ModuleFixture(name: "Other", packageName: "Shop", swiftFileContentByFilePath: ["Holder.swift": Self.otherHolder], dependencies: ["Feature"]),
+			],
+			integration: .moduleInfo,
+			compileVerification: .returningOutcomeOnly,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.modules["Other"]?.generatedFiles == ["Other.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Holder {
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            service: __safeDI_Other_Service_MockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                service: service
+		            )
+		        }
+
+		        public var service: __safeDI_Other_Service_MockConfiguration { __safeDI_storage.service }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                service: __safeDI_Other_Service_MockConfiguration
+		            ) {
+		                self.service = service
+		            }
+
+		            let service: __safeDI_Other_Service_MockConfiguration
+		        }
+		    }
+
+		    public static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Holder {
+		        Holder.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Holder {
+		        func __safeDI_tickerBuilder(safeDIOverrides: __safeDI_Other_Ticker_MockConfiguration) -> Ticker {
+		            let api: Api = __safeDI_api()
+		            return Ticker.__safeDI_init(api: api, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        func __safeDI_api() -> Api {
+		            return Service.__safeDI_mock(name: nil, tone: Service.__safeDI_mockDefault_tone(), mood: Service.__safeDI_mockDefault_mood(), safeDIBuilder: nil)
+		        }
+		        func __safeDI_service(safeDIOverrides: __safeDI_Other_Service_MockConfiguration) -> Service {
+		            let tickerBuilder = Instantiator<Ticker> {
+		                __safeDI_tickerBuilder(safeDIOverrides: safeDIOverrides.tickerBuilder)
+		            }
+		            return Service.__safeDI_init(tickerBuilder: tickerBuilder, name: safeDIOverrides.name, tone: safeDIOverrides.tone, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        let service: Service = __safeDI_service(safeDIOverrides: safeDIOverrides.service)
+		        return Holder(service: service)
+		    }
+		}
+
+		extension Holder {
+		    public enum __safeDI_Holder_mock_51799E6AA5E7B634 {}
+		}
+		#endif
+
+		#if DEBUG
+		/// Configuration for how `Ticker` is constructed within the public mock trees of module `Other`.
+		nonisolated public struct __safeDI_Other_Ticker_MockConfiguration {
+		    public init(
+		        _ safeDIBuilder: ((Api) -> Ticker)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    /// Overrides how `Ticker` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: ((Api) -> Ticker)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage {
+		        init(
+		            safeDIBuilder: ((Api) -> Ticker)?
+		        ) {
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let safeDIBuilder: ((Api) -> Ticker)?
+		    }
+		}
+
+		extension Ticker {
+		    static func __safeDI_init(api: Api, safeDIBuilder: ((Api) -> Ticker)?) -> Ticker {
+		        if let safeDIBuilder { safeDIBuilder(api) } else { Ticker(api: api) }
+		    }
+		}
+
+		/// Configuration for how `Service` is constructed within the public mock trees of module `Other`.
+		nonisolated public struct __safeDI_Other_Service_MockConfiguration {
+		    public init(
+		        tickerBuilder: __safeDI_Other_Ticker_MockConfiguration = .init(),
+		        name: String? = nil,
+		        tone: String? = __safeDI_Other_Service_mockDefault_tone(),
+		        _ safeDIBuilder: ((Instantiator<Ticker>, String, String?) -> Service)? = nil
+		    ) {
+		        __safeDI_storage = __safeDI_Storage(
+		            tickerBuilder: tickerBuilder,
+		            name: name,
+		            tone: tone,
+		            safeDIBuilder: safeDIBuilder
+		        )
+		    }
+
+		    public var tickerBuilder: __safeDI_Other_Ticker_MockConfiguration { __safeDI_storage.tickerBuilder }
+		    /// `nil` keeps the default of `Service`’s `name`.
+		    public var name: String? { __safeDI_storage.name }
+		    /// The default of `Service`’s `tone` unless set.
+		    public var tone: String? { __safeDI_storage.tone }
+		    /// Overrides how `Service` is constructed. Parameters match the type’s initializer or custom mock method.
+		    public var safeDIBuilder: ((Instantiator<Ticker>, String, String?) -> Service)? { __safeDI_storage.safeDIBuilder }
+
+		    private let __safeDI_storage: __safeDI_Storage
+
+		    private final class __safeDI_Storage {
+		        init(
+		            tickerBuilder: __safeDI_Other_Ticker_MockConfiguration,
+		            name: String?,
+		            tone: String?,
+		            safeDIBuilder: ((Instantiator<Ticker>, String, String?) -> Service)?
+		        ) {
+		            self.tickerBuilder = tickerBuilder
+		            self.name = name
+		            self.tone = tone
+		            self.safeDIBuilder = safeDIBuilder
+		        }
+
+		        let tickerBuilder: __safeDI_Other_Ticker_MockConfiguration
+		        let name: String?
+		        let tone: String?
+		        let safeDIBuilder: ((Instantiator<Ticker>, String, String?) -> Service)?
+		    }
+		}
+
+		extension Service {
+		    nonisolated static func __safeDI_mockDefault_tone() -> String? { "loud" }
+		    nonisolated static func __safeDI_mockDefault_mood() -> String? { "calm" }
+		    static func __safeDI_init(tickerBuilder: Instantiator<Ticker>, name: String?, tone: String?, safeDIBuilder: ((Instantiator<Ticker>, String, String?) -> Service)?) -> Service {
+		        let name = name ?? ("share")
+		        return if let safeDIBuilder { safeDIBuilder(tickerBuilder, name, tone) } else { Service(tickerBuilder: tickerBuilder, name: name, tone: tone) }
+		    }
+		    static func __safeDI_mock(name: String?, tone: String?, mood: String?, safeDIBuilder: ((String, String?, String?) -> Service)?) -> Api {
+		        let name = name ?? ("share")
+		        return if let safeDIBuilder { safeDIBuilder(name, tone, mood) } else { Service.mock(name: name, tone: tone, mood: mood) }
+		    }
+		}
+		@usableFromInline nonisolated func __safeDI_Other_Service_mockDefault_tone() -> String? { Service.__safeDI_mockDefault_tone() }
+		#endif
+
+		"""])
+		guard compileVerificationIsEnabled else { return }
+		let compilation = try #require(output.compilation)
+		#expect(compilation.failure == nil, "\(compilation.failure.map { "\($0)" } ?? "")")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -6113,6 +6297,55 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 		}
 
 		@Instantiated let service: ServiceProtocol
+	}
+	"""
+
+	/// `Service`, built with its initializer as itself, and with its `mockOnly` mock as `Api`, which `Ticker` instantiates
+	/// beneath it. Only the hand-written mock takes `mood`.
+	private static let featureServiceWithMockOnlyMock = """
+	import SafeDI
+
+	public protocol Api {}
+
+	@Instantiable(fulfillingAdditionalTypes: [Api.self])
+	public final class Service: Instantiable, Api {
+		public init(tickerBuilder: Instantiator<Ticker>, name: String = "share", tone: String? = "loud") {
+			self.tickerBuilder = tickerBuilder
+		}
+
+		@Instantiated let tickerBuilder: Instantiator<Ticker>
+	}
+
+	@Instantiable
+	public final class Ticker: Instantiable {
+		public init(api: Api) {
+			self.api = api
+		}
+
+		@Instantiated let api: Api
+	}
+
+	public struct Stub: Api {}
+
+	@Instantiable(fulfillingAdditionalTypes: [Api.self], mockOnly: true)
+	extension Service {
+		public static func mock(name: String = "share", tone: String? = "loud", mood: String? = "calm") -> Api {
+			Stub()
+		}
+	}
+	"""
+
+	private static let otherHolder = """
+	import SafeDI
+	import Feature
+
+	@Instantiable(generateMock: .public)
+	public final class Holder: Instantiable {
+		public init(service: Service) {
+			self.service = service
+		}
+
+		@Instantiated let service: Service
 	}
 	"""
 }

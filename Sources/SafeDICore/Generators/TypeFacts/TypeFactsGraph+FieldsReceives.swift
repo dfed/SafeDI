@@ -298,11 +298,14 @@ extension TypeFactsGraph {
 		let fillRows: (bound: BitRows, hiddenFromCaller: BitRows, onlyIfAvailableIncludingFills: BitRows)?
 		// The memo each fill takes of each label some route hands it one of (`TypeFactsFill.handedMemoStart`).
 		var handedMemoByLabelByEdge = [Int32: [String: ScopeGenerator.FillDispatcher.HandedMemo]]()
+		// The labels each seam call's fill binds from the site's struct but reads of the caller's scope on some route, which
+		// hide nothing from the caller (`ScopeGenerator.FillStructBindingLabels.hiddenLabels`), by the fill's edge.
+		var fillCallerReadLabelsByEdge = [Int32: Set<String>]()
 		if fillHoles.isEmpty {
 			requiredIncludingFillsRows = requiredRows
 			fillRows = nil
 		} else {
-			var fillStructBindingsByEdge = [Int32: ScopeGenerator.FillStructBindings]()
+			var fillStructBindingLabelsByEdge = [Int32: ScopeGenerator.FillStructBindingLabels]()
 			// A public mock's call's bindings are its record's, by the generator's IDs, which the world looks up by class: the
 			// record's properties are every world's that reaches the call, so a lookup by value would hash each again in each.
 			var fillStructBindingIDsByEdge = [Int32: ScopeRecord.FillStructBindingIDs]()
@@ -311,15 +314,20 @@ extension TypeFactsGraph {
 				if fillsOfCall.isPublicMockCall {
 					fillStructBindingIDsByEdge.merge(fillsOfCall.publicMockCallBindingIDsByEdge()) { bindingIDs, _ in bindingIDs }
 				} else {
-					let (bindingsByEdge, memoByLabelByEdge) = fillsOfCall.structBindings(receivedByFillTarget: { edge in
+					let (labelsByEdge, memoByLabelByEdge) = fillsOfCall.structBindingLabels(receivedByFillTarget: { edge in
 						Set(received.columns(inRow: Int(graph.edgeTargets[Int(edge)])).map { propertyValues[Int($0)] })
 					})
-					fillStructBindingsByEdge.merge(bindingsByEdge) { bindings, _ in bindings }
+					fillStructBindingLabelsByEdge.merge(labelsByEdge) { labels, _ in labels }
+					for (edge, labels) in labelsByEdge {
+						if let hiddenLabels = labels.hiddenLabels {
+							fillCallerReadLabelsByEdge[edge] = labels.boundLabels.subtracting(hiddenLabels)
+						}
+					}
 					handedMemoByLabelByEdge.merge(memoByLabelByEdge) { memoByLabel, _ in memoByLabel }
 				}
 			}
 			// Each fill edge's world IDs of what its fill binds, and of that what hides the fill's reads from the caller.
-			let (boundIDsByEdge, hiddenFromCallerIDsByEdge) = fillStructBindingWorldIDs(byValue: fillStructBindingsByEdge, byGeneratorID: fillStructBindingIDsByEdge, ids: &ids)
+			let (boundIDsByEdge, hiddenFromCallerIDsByEdge) = fillStructBindingWorldIDs(byLabel: fillStructBindingLabelsByEdge, byGeneratorID: fillStructBindingIDsByEdge, ids: &ids)
 			func rows(_ idsByEdge: [Int32: [Int32]]) -> BitRows {
 				BitRows(rowCount: graph.edgeCount, space: propertySpace) { edge, insert in
 					for id in idsByEdge[Int32(edge)] ?? [] {
@@ -347,6 +355,8 @@ extension TypeFactsGraph {
 			fillRows = (rows(boundIDsByEdge), hiddenFromCaller, onlyIfAvailableIncludingFillsRows)
 		}
 		let onlyIfAvailableUnwrapped = BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in
+			// Most nodes read nothing only if available, and gather no set of what they require.
+			guard onlyIfAvailableUnwrappedIncludingRequired.wordCount(ofRow: node) > 0 else { return }
 			let requiredUnwrapped = Set(requiredRows.columns(inRow: node).map { propertyFactsOfNodes.unwrapped[Int($0)] })
 			for property in onlyIfAvailableUnwrappedIncludingRequired.columns(inRow: node) where !requiredUnwrapped.contains(property) {
 				insert(property)
@@ -400,8 +410,10 @@ extension TypeFactsGraph {
 		}
 		// By edge: one alias leaf is shared by every declaration of its scope, each of which requires it on its own.
 		var aliasEdgesRequired = Set<Int>()
-		var requiredAliasFulfilling = requiredAliasFulfillingRows()
-		var aliasJoined = true
+		// A world with no alias column, as a world of no seam call and no alias received only if available is, requires
+		// nothing through an alias, and no alias joins: its rows are empty, with no fold.
+		var requiredAliasFulfilling = propertyByAliasColumn.isEmpty ? BitRows(rowCount: nodes.count, space: propertySpace) { _, _ in } : requiredAliasFulfillingRows()
+		var aliasJoined = !propertyByAliasColumn.isEmpty
 		while aliasJoined {
 			aliasJoined = false
 			for (index, node) in nodes.enumerated() where node.key.leaf == .none {
@@ -440,6 +452,9 @@ extension TypeFactsGraph {
 		var firstPositionByLabelByRun = [TypeFactsGraph.FillFieldRunKey: [Int32: Int]]()
 		for (edge, hole) in fillHoles {
 			let source = TypeFactsGraph.source(ofEdge: Int(edge), in: graph)
+			// A public mock call's fill counts every label of its run's prefix as bound. Unlike a seam call's
+			// (`fillCallerReadLabelsByEdge`), it leaves out no label it reads of the caller on another route to its place: no
+			// graph yet has a public mock call whose order that changes.
 			if let run = TypeFactsGraph.fillFieldRun(of: hole, madeBy: nodes[source], calledType: builtTypes[source]) {
 				let (key, placement, runs) = (run.key, run.placement, run.runs)
 				let firstPositions = firstPositionByLabelByRun[key] ?? {
@@ -461,9 +476,12 @@ extension TypeFactsGraph {
 				}
 			} else {
 				// A fill binds each field of its place but one bound from a parameter the seam defers, which it reads from the
-				// caller's scope, as the fill channel's fields say (`fillFields`, below).
+				// caller's scope, as the fill channel's fields say (`fillFields`, below), and but one it reads of the caller's
+				// scope on some route to its place, where a level of the place's case takes the caller's value
+				// (`Scope.callerReads(of:child:labelsHandedToReenteredFunctions:log:)`'s `callerReadLabels`).
 				let bindsDeferredFields = hole.innerSeamType != nil && nodes[source].scope.publicMockCall == nil
-				let boundLabels = Set(hole.fields.filter { !$0.isDeferredParameter || bindsDeferredFields }.map { ids.id(ofLabel: $0.property.label) })
+				let callerReadLabels = fillCallerReadLabelsByEdge[edge] ?? []
+				let boundLabels = Set(hole.fields.filter { (!$0.isDeferredParameter || bindsDeferredFields) && !callerReadLabels.contains($0.property.label) }.map { ids.id(ofLabel: $0.property.label) })
 				for property in requiredRows.columns(inRow: Int(graph.edgeTargets[Int(edge)])) where !boundLabels.contains(propertyFactsOfNodes.labels[Int(property)]) {
 					fillCallerRequired[source].append(property)
 				}
@@ -517,32 +535,39 @@ extension TypeFactsGraph {
 	}
 
 	/// Each fill edge's world IDs of what its fill binds, and of that what hides the fill's reads from the caller
-	/// (`ScopeGenerator.FillStructBindings`): a seam call's fill's by value, a public mock call's by the generator's ID,
+	/// (`ScopeGenerator.FillStructBindings`): a seam call's fill's by each form its fields hold
+	/// (`ScopeGenerator.FillStructBindingLabels`), a public mock call's by the generator's ID,
 	/// which the world looks up by class, so that no world hashes the record's properties, which every world that reaches
 	/// the call shares, again. A property no node reads or declares has no ID, and hides nothing. Each edge's IDs are
 	/// gathered here, in edge order, before the rows are built, which then read only these.
 	private static func fillStructBindingWorldIDs(
-		byValue bindingsByEdge: [Int32: ScopeGenerator.FillStructBindings],
+		byLabel labelsByEdge: [Int32: ScopeGenerator.FillStructBindingLabels],
 		byGeneratorID bindingIDsByEdge: [Int32: ScopeRecord.FillStructBindingIDs],
 		ids: inout TypeFactsWorldIDs,
 	) -> (bound: [Int32: [Int32]], hiddenFromCaller: [Int32: [Int32]]) {
 		var boundIDsByEdge = [Int32: [Int32]]()
 		var hiddenFromCallerIDsByEdge = [Int32: [Int32]]()
-		for (edge, bindings) in bindingsByEdge.sorted(by: { $0.key < $1.key }) {
+		// Each form is looked up as the fill's fields hold it, not gathered by value first: the rows the IDs fill hold each
+		// once however often it is listed, so a form two fields hold is only looked up twice.
+		for (edge, labels) in labelsByEdge.sorted(by: { $0.key < $1.key }) {
 			var boundIDs = [Int32]()
-			for property in bindings.bound {
+			labels.forEachForm(labeledIn: labels.boundLabels) { property in
 				if let id = ids.existingID(of: property) {
 					boundIDs.append(id)
 				}
 			}
-			var hiddenFromCallerIDs = [Int32]()
-			for property in bindings.hiddenFromCaller {
-				if let id = ids.existingID(of: property) {
-					hiddenFromCallerIDs.append(id)
-				}
-			}
 			boundIDsByEdge[edge] = boundIDs
-			hiddenFromCallerIDsByEdge[edge] = hiddenFromCallerIDs
+			if let hiddenLabels = labels.hiddenLabels {
+				var hiddenFromCallerIDs = [Int32]()
+				labels.forEachForm(labeledIn: hiddenLabels) { property in
+					if let id = ids.existingID(of: property) {
+						hiddenFromCallerIDs.append(id)
+					}
+				}
+				hiddenFromCallerIDsByEdge[edge] = hiddenFromCallerIDs
+			} else {
+				hiddenFromCallerIDsByEdge[edge] = boundIDs
+			}
 		}
 		// A public mock's call's edges, no seam call's: each edge is one call's.
 		for (edge, bindingIDs) in bindingIDsByEdge.sorted(by: { $0.key < $1.key }) {
