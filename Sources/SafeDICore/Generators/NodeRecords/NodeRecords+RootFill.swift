@@ -167,21 +167,6 @@ struct FillFacts: Sendable {
 		return scope.publicMockCall != nil || scope.seamCall != nil && FillInnerScopes.reentersEnclosingCall(declaration, ancestors: world.firstRoute(to: declaration).dropLast(), in: world)
 	}
 
-	/// Whether the tree of a fill whose node is one of `fillNodes` builds a call of a seam or a public mock.
-	static func treesHoldCall(_ fillNodes: [DeclarationID], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordRouteFacts & NodeRecordFillFacts) -> Bool {
-		// A fill's node is built as its call builds it, a call of a seam or a public mock too, which its scope says.
-		var pending = fillNodes
-		var visited = Set(pending)
-		while let declaration = pending.popLast() {
-			let scope = world.scope(of: declaration)
-			guard scope.seamCall == nil, scope.publicMockCall == nil else { return true }
-			for target in world.edges(from: declaration) where visited.insert(target).inserted {
-				pending.append(target)
-			}
-		}
-		return false
-	}
-
 	/// Whether a `@Sendable` function of the fill's tree may capture a field the fill binds that is a wrapper but not
 	/// `Sendable`, which the tree reports as an error (`ScopeGenerator.nonSendableWrapperCaptures(ofTreeRootedAt:)`): some
 	/// edge beneath the fill's node opens a `@Sendable` function while the fill binds such a field. A read inside the fill
