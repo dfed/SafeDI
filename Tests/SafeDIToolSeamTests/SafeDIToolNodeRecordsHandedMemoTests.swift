@@ -511,21 +511,21 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 		// calls the seam `Pin`, filling its place with `PinFill`, whose tree reads no memo: the fill binds the value, as the
 		// tree does, whether or not the nested fill's function is `@Sendable`.
 		let modules = SafeDIToolSeamPassedUpDeferredFieldTests.chainModules(holeImpl: """
-			@Instantiable(fulfillingAdditionalTypes: [PinService.self])
-			public final class PinFill: Instantiable, PinService {
-				public init() {}
-			}
+		@Instantiable(fulfillingAdditionalTypes: [PinService.self])
+		public final class PinFill: Instantiable, PinService {
+			public init() {}
+		}
 
-			@Instantiable(fulfillingAdditionalTypes: [HoleService.self])
-			public final class HoleImpl: Instantiable, HoleService, @unchecked Sendable {
-				public init(leafBuilder: SendableInstantiator<ChainLeaf>, pin: Pin) {
-					self.leafBuilder = leafBuilder
-					self.pin = pin
-				}
-				@Instantiated let leafBuilder: SendableInstantiator<ChainLeaf>
-				@Instantiated let pin: Pin
+		@Instantiable(fulfillingAdditionalTypes: [HoleService.self])
+		public final class HoleImpl: Instantiable, HoleService, @unchecked Sendable {
+			public init(leafBuilder: SendableInstantiator<ChainLeaf>, pin: Pin) {
+				self.leafBuilder = leafBuilder
+				self.pin = pin
 			}
-			""")
+			@Instantiated let leafBuilder: SendableInstantiator<ChainLeaf>
+			@Instantiated let pin: Pin
+		}
+		""")
 		let pinModule = """
 		import SafeDI
 
