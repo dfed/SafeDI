@@ -105,19 +105,13 @@ extension NodeRecords {
 				// (`isSharedChildOfSendableFunction(_:in:)`), so its children read that one.
 				var beneathChild = Array(world.edges(from: child))
 				var visited = Set<DeclarationID>()
-				var holdsBuilder = isBuiltInFunctionOutsideSendableOnes(child, in: world)
 				while let descendant = beneathChild.popLast() {
 					guard visited.insert(descendant).inserted else { continue }
 					guard !world.isOnCycle(descendant),
 					      !isWrapperSentToActor(descendant, in: world)
 					else { return [.sendable] }
-					holdsBuilder = holdsBuilder || isBuiltInFunctionOutsideSendableOnes(descendant, in: world)
 					beneathChild.append(contentsOf: world.edges(from: descendant))
 				}
-				// A deliberate gap: where another node of the node's type is built in no `@Sendable` function, the builders
-				// beneath the two share one function per type (`TypeKeyLayout`), which cannot be `@Sendable` inside the node's
-				// function and read the overrides outside it, so the node stays refused.
-				guard !holdsBuilder || !filledCalls.typesBuiltOutsideSendableFunctions(in: world).contains(world.scope(of: declaration).instantiable.concreteInstantiable) else { return [.sendable] }
 			}
 		}
 		return []
@@ -280,15 +274,19 @@ extension NodeRecords {
 	}
 
 	/// Whether a node of a mock root's world built whole lies beneath a node built in a `@Sendable` function that does not
-	/// capture its overrides local (`capturesOverridesLocal(_:in:)`), along parents that each have one: that node's
-	/// function is handed its configuration, of the `Sendable` form since it is configured inside a `@Sendable` function,
-	/// so the configuration of each node beneath it, a field of that one, may cross into the functions built inside it.
+	/// capture its overrides local (`capturesOverridesLocal(_:in:)`), or beneath a child of a `@Sendable` function with
+	/// another parent (`isSharedChildOfSendableFunction(_:in:)`), along parents that each have one: that node's function is
+	/// handed its configuration, of the `Sendable` form since it is configured inside a `@Sendable` function, so the
+	/// configuration of each node beneath it, a field of that one, may cross into the functions built inside it, and a
+	/// builder beneath it built inside the `@Sendable` function is a `@Sendable` copy of the one built outside it.
 	static func isBeneathSendableNodeHandedItsConfiguration(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
 		guard !world.takesRows else { return false }
 		var current = declaration
 		while world.hasExactlyOneParent(current), let parent = world.parents(of: current).first?.parent, parent != world.rootDeclaration, !world.isOnCycle(parent) {
 			if isBuiltInSendableFunction(parent, in: world) {
 				return !capturesOverridesLocal(parent, in: world) && !isWrapperSentToActor(parent, in: world)
+			} else if isSharedChildOfSendableFunction(parent, in: world) {
+				return true
 			} else {
 				current = parent
 			}
@@ -307,20 +305,49 @@ extension NodeRecords {
 		!world.takesRows && !world.isOnCycle(declaration) && !world.hasExactlyOneParent(declaration) && world.parents(of: declaration).contains { !world.isOnCycle($0.parent) && isBuiltInsideSendableFunction($0.parent, in: world) }
 	}
 
-	/// Whether the body of `declaration`, a node of a mock root's world on no cycle, runs inside a `@Sendable` function: it
-	/// is built in one of its own, or lies beneath one along parents that each have one.
+	/// Whether some body of `declaration`, a node of a mock root's world, runs inside a `@Sendable` function: it is built in
+	/// one of its own, or lies beneath one along parents on no cycle, through any of its parents. A body beneath it
+	/// outside the function is handed the configuration of the `Sendable` form too (`isSharedChildOfSendableFunction(_:in:)`),
+	/// so a builder beneath it built inside the function is a `@Sendable` copy of the one built outside it.
 	private static func isBuiltInsideSendableFunction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
-		var current = declaration
-		while current != world.rootDeclaration, !world.isOnCycle(current) {
-			if isBuiltInSendableFunction(current, in: world) {
-				return true
-			} else if world.hasExactlyOneParent(current), let parent = world.parents(of: current).first?.parent {
-				current = parent
-			} else {
-				return false
-			}
+		let answers = world.builtInsideSendableFunctionAnswers
+		guard answers.isEmpty else { return answers[Int(declaration)] }
+		var visited = Set<DeclarationID>()
+		var unvisited = [declaration]
+		while let current = unvisited.popLast() {
+			guard current != world.rootDeclaration, !world.isOnCycle(current), visited.insert(current).inserted else { continue }
+			guard !isBuiltInSendableFunction(current, in: world) else { return true }
+			unvisited.append(contentsOf: world.parents(of: current).map(\.parent))
 		}
 		return false
+	}
+
+	/// The answers of `isBuiltInsideSendableFunction(_:in:)` for every declaration of `world`, each declaration read once,
+	/// after its parents, so linear in the world's edges: a declaration on a cycle, and the root, answer `false`.
+	static func builtInsideSendableFunctionAnswers(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> [Bool] {
+		var answers = [Bool?](repeating: nil, count: world.declarationCount)
+		// A member of a loop of builders may be its own ancestor: it is entered once, and a parent still being answered reads
+		// as outside.
+		var isEntered = [Bool](repeating: false, count: world.declarationCount)
+		answers[Int(world.rootDeclaration)] = false
+		for start in 0..<Int32(world.declarationCount) where answers[Int(start)] == nil {
+			var unanswered = [(declaration: start, parentsAnswered: false)]
+			while let (declaration, parentsAnswered) = unanswered.popLast() {
+				guard answers[Int(declaration)] == nil, parentsAnswered || !isEntered[Int(declaration)] else { continue }
+				isEntered[Int(declaration)] = true
+				if world.isOnCycle(declaration) || isBuiltInSendableFunction(declaration, in: world) {
+					answers[Int(declaration)] = !world.isOnCycle(declaration)
+				} else if parentsAnswered {
+					answers[Int(declaration)] = world.parents(of: declaration).contains { answers[Int($0.parent)] == true }
+				} else {
+					unanswered.append((declaration, true))
+					for parent in world.parents(of: declaration) where answers[Int(parent.parent)] == nil {
+						unanswered.append((parent.parent, false))
+					}
+				}
+			}
+		}
+		return answers.map { $0 ?? false }
 	}
 
 	/// Where the children of `parent`, a node of a mock root's world, read their overrides: the configuration a function
@@ -433,27 +460,6 @@ extension NodeRecords {
 		let name = mockOverridesLocalName(ofNodeLabeled: label, isConfigured: isConfigured)
 		guard !world.takesRows else { return name }
 		return freshName(name, apartFrom: (world as? TypeFactsGraph)?.takenNodeNames ?? takenNames(in: world))
-	}
-
-	/// Whether a node of a mock root's world is built in a function of its own that is not `@Sendable`: an `Instantiator`,
-	/// erased or not, or a `LazilyInstantiated`.
-	private static func isBuiltInFunctionOutsideSendableOnes(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
-		switch world.kind(of: declaration) {
-		case .instantiator, .erasedInstantiator, .lazy:
-			true
-		case .constant, .sendableInstantiator, .sendableErasedInstantiator, .sendableLazy, .alias, .hole:
-			false
-		}
-	}
-
-	/// The types of the nodes of a mock root's world that are not built in a `@Sendable` function of their own
-	/// (`isBuiltInSendableFunction(_:in:)`), the root's among them.
-	static func typesBuiltOutsideSendableFunctions(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Set<TypeDescription> {
-		var types: Set = [world.scope(of: world.rootDeclaration).instantiable.concreteInstantiable]
-		for declaration in 1..<Int32(world.declarationCount) where !isBuiltInSendableFunction(declaration, in: world) {
-			types.insert(world.scope(of: declaration).instantiable.concreteInstantiable)
-		}
-		return types
 	}
 
 	/// Whether a node of a mock root's world is built in a `@Sendable` function of its own.

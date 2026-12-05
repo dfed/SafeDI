@@ -1059,8 +1059,8 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 	}
 
 	/// A `@Sendable` node whose type another node builds outside any `@Sendable` function, with builders beneath both: the
-	/// builders' functions read each node's own overrides, the local the `@Sendable` function captures inside it and
-	/// `mock()`'s own outside it.
+	/// builder inside is a `@Sendable` copy of the one outside, and each reads its own node's overrides, the configuration
+	/// the `@Sendable` function's child is handed inside it and `mock()`'s own outside it.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenSendableNodesTypeIsBuiltOutsideSendableFunctionWithBuildersBeneath() async throws {
@@ -1112,9 +1112,10 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 			""",
 		]
 		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		let (output, _) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 		let overridden = """
 		Root.mock(safeDIOverrides: .init(\
 		outer: .init(middleBuilder: .init(innerBuilder: { let inner = Inner(); inner.marker = "outsideInner"; return inner })), \
@@ -1136,6 +1137,92 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 		// Every override was read, each by its own node's path: each marks the value its closure built.
 		for marker in ["outsideInner", "insideInner"] {
+			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
+		}
+	}
+
+	/// The same, where the root builds the innermost builder too: that builder has a parent beneath the `@Sendable` node and
+	/// the root, and each reads its own parent's overrides.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTheWalksValues_whenBuilderBeneathSendableNodesTypeIsAlsoBuiltByRoot() async throws {
+		let fixture = [
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable, @unchecked Sendable {
+			    public init(outer: Outer, holder: Holder, innerBuilder: Instantiator<Inner>) {
+			        self.outer = outer
+			        self.holder = holder
+			        self.innerBuilder = innerBuilder
+			    }
+
+			    @Instantiated let outer: Outer
+			    @Instantiated let holder: Holder
+			    @Instantiated let innerBuilder: Instantiator<Inner>
+			}
+
+			@Instantiable
+			public final class Holder: Instantiable, @unchecked Sendable {
+			    public init(outerBuilder: SendableInstantiator<Outer>) {
+			        self.outerBuilder = outerBuilder
+			    }
+
+			    @Instantiated let outerBuilder: SendableInstantiator<Outer>
+			}
+
+			@Instantiable
+			public final class Outer: Instantiable, @unchecked Sendable {
+			    public init(middleBuilder: Instantiator<Middle>) {
+			        self.middleBuilder = middleBuilder
+			    }
+
+			    @Instantiated let middleBuilder: Instantiator<Middle>
+			}
+
+			@Instantiable
+			public final class Middle: Instantiable, @unchecked Sendable {
+			    public init(innerBuilder: Instantiator<Inner>) {
+			        self.innerBuilder = innerBuilder
+			    }
+
+			    @Instantiated let innerBuilder: Instantiator<Inner>
+			}
+
+			@Instantiable
+			public final class Inner: Instantiable, @unchecked Sendable {
+			    public init() {}
+			    public var marker = ""
+			}
+			""",
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let overridden = """
+		Root.mock(safeDIOverrides: .init(\
+		outer: .init(middleBuilder: .init(innerBuilder: { let inner = Inner(); inner.marker = "outsideInner"; return inner })), \
+		holder: .init(outerBuilder: .init(middleBuilder: .init(innerBuilder: { let inner = Inner(); inner.marker = "insideInner"; return inner }))), \
+		innerBuilder: { let inner = Inner(); inner.marker = "rootInner"; return inner }\
+		))
+		"""
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Root.mock().holder.outerBuilder.instantiate().middleBuilder.instantiate().innerBuilder.instantiate()"),
+				DifferentialValueProbe(name: "overridden outside", expression: "\(overridden).outer.middleBuilder.instantiate().innerBuilder.instantiate()"),
+				DifferentialValueProbe(name: "overridden root", expression: "\(overridden).innerBuilder.instantiate()"),
+				DifferentialValueProbe(name: "overridden inside", expression: "\(overridden).holder.outerBuilder.instantiate().middleBuilder.instantiate().innerBuilder.instantiate()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Every override was read, each by its own node's path: each marks the value its closure built.
+		for marker in ["rootInner", "outsideInner", "insideInner"] {
 			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
 		}
 	}
