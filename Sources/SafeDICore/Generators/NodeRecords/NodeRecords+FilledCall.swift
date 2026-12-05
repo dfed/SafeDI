@@ -73,7 +73,9 @@ struct FilledCallRecords: Sendable {
 	///   one whose inner scope levels they do not make.
 	///   - callerSources: The sources of `world`'s fills' caller reads (`FillCallerSources`), which every filled call of the
 	///     world reads, so the world makes them once.
-	static func of(call: DeclarationID, variant: VariantID, in world: TypeFactsGraph, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, reservedNames: [String], callerSources: FillCallerSources) throws(NodeRecordRefusal) -> FilledCallRecords {
+	///   - seamCallRoutes: The structs `seamTree`'s calls pass their builders up in (`SeamCallRoutes`), made the first time a
+	///     call passes one up and read by each after it.
+	static func of(call: DeclarationID, variant: VariantID, in world: TypeFactsGraph, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, reservedNames: [String], callerSources: FillCallerSources, seamCallRoutes: inout SeamCallRoutes?) throws(NodeRecordRefusal) -> FilledCallRecords {
 		GenerationWork.record(1, by: .makingRecordsOfAFilledCall)
 		let innerScopes = try FillInnerScopes.of(call: call, in: world, seamTree: seamTree)
 		let allFacts = try FillFacts.of(call: call, in: world, levelsOfCallingTree: innerScopes.levelsOfCallingTree).facts()
@@ -170,8 +172,9 @@ struct FilledCallRecords: Sendable {
 		var carriedStructNames = [[String]]()
 		var spelledClosureArguments = [String]()
 		let closuresByLabel = Dictionary(levels.builtClosures.map { ($0.label, $0) }, uniquingKeysWith: { first, _ in first })
-		// In the order of the called seam's builders: a closure for each builder the call fills, and for each it fills no place
-		// of whose places are only if available, the levels built from a builder that returns `nil` (`LevelsWithoutScope`).
+		// In the order of the called seam's builders: a closure for each builder the call fills; for each it fills no place of
+		// that a seam's tree passes up, the member of the struct it passes, as the tree's call does (`SeamCallRoutes`); and for
+		// each other whose places are only if available, the levels built from a builder that returns `nil` (`LevelsWithoutScope`).
 		let calledBuilders = world.scope(of: call).calledBuilders
 		let dispatcherNames = Dictionary(names.dispatchers.map { ($0.key, $0.functionName) }, uniquingKeysWith: { first, _ in first })
 		for builder in calledBuilders?.builders ?? [] {
@@ -186,6 +189,9 @@ struct FilledCallRecords: Sendable {
 				)
 				builtClosures.append(builtClosure)
 				spelledClosureArguments.append(builtClosure.spelled(dispatcherName: dispatcherNames[closure.rootDispatcherKey] ?? "", structNames: closure.carriedStructBindings))
+			} else if let passedUp = passedUp(by: call, to: builder, in: world, seamTree: seamTree, routes: &seamCallRoutes) {
+				closureArguments.append(ClosureArgumentEntry(label: builder.generatedOnlyArgumentLabel, value: .passedOn(passedUp.read)))
+				spelledClosureArguments.append(passedUp.read.member.spelled(on: passedUp.structName, caseName: passedUp.read.caseName))
 			} else if let calledBuilders, builder.enumKey.holeType.builtType.isOptional {
 				closureArguments.append(ClosureArgumentEntry(label: builder.generatedOnlyArgumentLabel, value: .passingNil(builder.enumKey)))
 				spelledClosureArguments.append(ScopeGenerator.LevelsWithoutScope.passingNil(toLevelOf: builder.enumKey, scopeEnums: calledBuilders.scopeEnums).value)
@@ -203,6 +209,15 @@ struct FilledCallRecords: Sendable {
 			carriedStructNames: carriedStructNames,
 			spelledClosureArguments: spelledClosureArguments,
 		)
+	}
+
+	/// The read of the struct `call`, a call in the tree of the seam `seamTree` describes, passes `builder` up in, from
+	/// `routes`, made here the first time a call asks: `nil` for a call of a tree that is no seam's, which passes nothing up.
+	private static func passedUp(by call: DeclarationID, to builder: SeamSignature.Builder, in world: TypeFactsGraph, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, routes: inout SeamCallRoutes?) -> SeamCallRoutes.PassedUp? {
+		guard let seamTree else { return nil }
+		let madeRoutes = routes ?? SeamCallRoutes(world: world, seamTree: seamTree)
+		routes = madeRoutes
+		return madeRoutes.read(passedUpBy: call, at: nil, to: builder)
 	}
 
 	/// The forms of `label` the tree beneath `fill` receives from above it, each with whether it is received only if available.
@@ -357,6 +372,8 @@ public struct FilledCallRecordsObservation: Sendable {
 		let holdsBuilderLoop = NodeRecords.refusals(in: world, declaredTypeNames: nil).contains(.builderLoop)
 		var filledCalls = FilledCallRecordsMemo()
 		let callerSources = FillCallerSources(world: world)
+		// A root's tree passes nothing up, so its calls make no routes.
+		var seamCallRoutes: SeamCallRoutes?
 		for declaration in 0..<Int32(world.declarationCount) where world.construction(of: declaration) == .seamCall {
 			// A call refused for nothing but that its record is not assembled yet.
 			guard Set(NodeRecords.kindAndRefusals(of: declaration, in: world, filledCalls: &filledCalls).refusals) == [.fill],
@@ -364,7 +381,7 @@ public struct FilledCallRecordsObservation: Sendable {
 			else { continue }
 			let records: FilledCallRecords
 			do {
-				records = try FilledCallRecords.of(call: declaration, variant: variant, in: world, seamTree: nil, reservedNames: [], callerSources: callerSources)
+				records = try FilledCallRecords.of(call: declaration, variant: variant, in: world, seamTree: nil, reservedNames: [], callerSources: callerSources, seamCallRoutes: &seamCallRoutes)
 			} catch {
 				continue
 			}
@@ -399,7 +416,7 @@ struct FilledCallRecordsMemo {
 		if let records = recordsByCall[call] {
 			return records
 		} else {
-			let records = world.filledCallRecords(of: call, variant: firstVariant(of: call, in: world), seamTree: seamTree, callerSources: &callerSources)
+			let records = world.filledCallRecords(of: call, variant: firstVariant(of: call, in: world), seamTree: seamTree, callerSources: &callerSources, seamCallRoutes: &seamCallRoutes)
 			recordsByCall[call] = records
 			return records
 		}
@@ -532,6 +549,7 @@ struct FilledCallRecordsMemo {
 	private var firstVariantByDeclaration: [VariantID?]?
 	/// The sources of the world's fills' caller reads, made the first time a filled call's records are (`FillCallerSources`).
 	private var callerSources: FillCallerSources?
+	private var seamCallRoutes: SeamCallRoutes?
 	private var fillCountByType: [TypeDescription: Int]?
 	private var takenNames: Set<String>?
 	private var isBeneathFillByDeclaration: [Bool]?
