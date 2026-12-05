@@ -49,10 +49,11 @@ struct SafeDIToolGraphFuzzerHiddenAtOneCallTests {
 
 	/// Seed 1 draws `HiddenCallRoot`'s tree (`addingSubtreeSeeingRedeclaredLabelApart`): `HiddenCallSecond` declares
 	/// `hiddenCallHolder` again, so the facts' reads of it hold none of the label, though its call hides the mock root's
-	/// from the badge the holder builds. The mock passes the badge `nil` there, as the walk does.
+	/// from the badge the holder builds. The holder's one function takes the label as a parameter, which
+	/// `HiddenCallSecond`'s call passes `nil`, as the walk does.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func mock_keepsTheWalk_whenDrawnSubtreeSeesLabelItsCallerDeclaresAgainApart() async throws {
+	func mock_laysOutHolderTakingLabelAsParameter_whenDrawnSubtreeSeesLabelItsCallerDeclaresAgainApart() async throws {
 		let fixture = GraphFuzzerGenerator.fixture(forSeed: 1)
 		var filesToDelete = [URL]()
 		defer { for file in filesToDelete {
@@ -64,7 +65,7 @@ struct SafeDIToolGraphFuzzerHiddenAtOneCallTests {
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 		let mockFile = "S1_HiddenCallRoot+SafeDIMock.swift"
-		#expect(laidOut.mockFiles[mockFile]?.contains("Badge(hiddenCallHolder: nil)") == true)
+		#expect(laidOut.mockFiles[mockFile]?.contains("__safeDI_hiddenCallHolderBuilder(hiddenCallHolder: nil, safeDIOverrides: safeDIOverrides.hiddenCallHolder)") == true)
 		#expect(laidOut.mockFiles[mockFile] == walk.mockFiles[mockFile])
 	}
 

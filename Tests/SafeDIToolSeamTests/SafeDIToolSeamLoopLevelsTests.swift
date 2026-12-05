@@ -737,13 +737,7 @@ struct SafeDIToolSeamLoopLevelsTests: ~Copyable {
 		// `Home` builds `Flow` twice, as `flowA` and `flowB`, and `Flow` declares the loop of `aBuilder` and `bBuilder`: each
 		// build binds the loop's levels in a box of its own, under the same names and of the same types, so both boxes are
 		// one class, declared once.
-		let feature = [
-			"public protocol Api {}",
-			seamFixtureType(named: "Home", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let flowA: Flow", "@Instantiated let flowB: Flow"]),
-			seamFixtureType(named: "Flow", isFinalClass: true, declarations: ["@Instantiated let aBuilder: Instantiator<A>", "@Instantiated let bBuilder: Instantiator<B>"]),
-			seamFixtureType(named: "A", isFinalClass: true, declarations: ["@Instantiated let api: any Api", "@Received let bBuilder: Instantiator<B>"]),
-			seamFixtureType(named: "B", isFinalClass: true, declarations: ["@Instantiated let api: any Api", "@Received let aBuilder: Instantiator<A>"]),
-		]
+		let feature = Self.twoFlowsFeature
 		let modules = Self.modules(feature: feature, app: [Self.defaultApi, Self.root])
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		expectGeneratedFiles(output.modules["Feature"]?.generatedFiles, [
@@ -793,25 +787,33 @@ struct SafeDIToolSeamLoopLevelsTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_apiBuilder: __safeDI_ApiCarrier<any Api>) {
 			        let __safeDI_apiBuilder_flowA = __safeDI_apiBuilder.flowA
+			        @inline(never) func __safeDI_aBuilder(__safeDI_aBuilder_loopLevels: __safeDI_LoopLevels_9EAC39336BC1DA07) -> A {
+			            let __safeDI_apiBuilder_aBuilder = __safeDI_aBuilder_loopLevels.__safeDI_apiBuilder_aBuilder
+			            let bBuilder = Instantiator<B> {
+			                __safeDI_bBuilder(__safeDI_aBuilder_loopLevels: __safeDI_aBuilder_loopLevels)
+			            }
+			            let api: any Api = __safeDI_apiBuilder_aBuilder.api(bBuilder)
+			            return A(api: api, bBuilder: bBuilder)
+			        }
+			        @inline(never) func __safeDI_bBuilder(__safeDI_aBuilder_loopLevels: __safeDI_LoopLevels_9EAC39336BC1DA07) -> B {
+			            let __safeDI_apiBuilder_bBuilder = __safeDI_aBuilder_loopLevels.__safeDI_apiBuilder_bBuilder
+			            let aBuilder = Instantiator<A> {
+			                __safeDI_aBuilder(__safeDI_aBuilder_loopLevels: __safeDI_aBuilder_loopLevels)
+			            }
+			            let api: any Api = __safeDI_apiBuilder_bBuilder.api(aBuilder)
+			            return B(api: api, aBuilder: aBuilder)
+			        }
 			        @inline(never) func __safeDI_flowA() -> Flow {
 			            let __safeDI_aBuilder_loopLevels = __safeDI_LoopLevels_9EAC39336BC1DA07(
 			                __safeDI_apiBuilder_aBuilder: __safeDI_apiBuilder_flowA.aBuilder,
 			                __safeDI_apiBuilder_bBuilder: __safeDI_apiBuilder_flowA.bBuilder
 			            )
-			            @inline(never) func __safeDI_aBuilder() -> A {
-			                let __safeDI_apiBuilder_aBuilder = __safeDI_aBuilder_loopLevels.__safeDI_apiBuilder_aBuilder
-			                let bBuilder = Instantiator<B>(__safeDI_bBuilder)
-			                let api: any Api = __safeDI_apiBuilder_aBuilder.api(bBuilder)
-			                return A(api: api, bBuilder: bBuilder)
+			            let aBuilder = Instantiator<A> {
+			                __safeDI_aBuilder(__safeDI_aBuilder_loopLevels: __safeDI_aBuilder_loopLevels)
 			            }
-			            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-			            @inline(never) func __safeDI_bBuilder() -> B {
-			                let __safeDI_apiBuilder_bBuilder = __safeDI_aBuilder_loopLevels.__safeDI_apiBuilder_bBuilder
-			                let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-			                let api: any Api = __safeDI_apiBuilder_bBuilder.api(aBuilder)
-			                return B(api: api, aBuilder: aBuilder)
+			            let bBuilder = Instantiator<B> {
+			                __safeDI_bBuilder(__safeDI_aBuilder_loopLevels: __safeDI_aBuilder_loopLevels)
 			            }
-			            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
 			            return Flow(aBuilder: aBuilder, bBuilder: bBuilder)
 			        }
 			        let flowA: Flow = __safeDI_flowA()
@@ -821,20 +823,12 @@ struct SafeDIToolSeamLoopLevelsTests: ~Copyable {
 			                __safeDI_apiBuilder_aBuilder: __safeDI_apiBuilder_flowB.aBuilder,
 			                __safeDI_apiBuilder_bBuilder: __safeDI_apiBuilder_flowB.bBuilder
 			            )
-			            @inline(never) func __safeDI_aBuilder() -> A {
-			                let __safeDI_apiBuilder_aBuilder = __safeDI_aBuilder_loopLevels.__safeDI_apiBuilder_aBuilder
-			                let bBuilder = Instantiator<B>(__safeDI_bBuilder)
-			                let api: any Api = __safeDI_apiBuilder_aBuilder.api(bBuilder)
-			                return A(api: api, bBuilder: bBuilder)
+			            let aBuilder = Instantiator<A> {
+			                __safeDI_aBuilder(__safeDI_aBuilder_loopLevels: __safeDI_aBuilder_loopLevels)
 			            }
-			            let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-			            @inline(never) func __safeDI_bBuilder() -> B {
-			                let __safeDI_apiBuilder_bBuilder = __safeDI_aBuilder_loopLevels.__safeDI_apiBuilder_bBuilder
-			                let aBuilder = Instantiator<A>(__safeDI_aBuilder)
-			                let api: any Api = __safeDI_apiBuilder_bBuilder.api(aBuilder)
-			                return B(api: api, aBuilder: aBuilder)
+			            let bBuilder = Instantiator<B> {
+			                __safeDI_bBuilder(__safeDI_aBuilder_loopLevels: __safeDI_aBuilder_loopLevels)
 			            }
-			            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
 			            return Flow(aBuilder: aBuilder, bBuilder: bBuilder)
 			        }
 			        let flowB: Flow = __safeDI_flowB()
@@ -1403,16 +1397,7 @@ struct SafeDIToolSeamLoopLevelsTests: ~Copyable {
 		// loop whose payloads `Flow`'s function binds in a box, and `Left` and `Right`, which each build `Shelf`. The
 		// statement that builds `Flow` keeps the path key's code, and the root's other statements are laid out by type, so
 		// `Shelf`'s function is declared once in the root's body and takes its carrier, as 2.4.5 writes it.
-		let feature = [
-			"public protocol Api {}",
-			seamFixtureType(named: "Home", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let flow: Flow", "@Instantiated let left: Left", "@Instantiated let right: Right"]),
-			seamFixtureType(named: "Flow", isFinalClass: true, declarations: ["@Instantiated let screenABuilder: Instantiator<ScreenA>", "@Instantiated let screenBBuilder: Instantiator<ScreenB>"]),
-			seamFixtureType(named: "ScreenA", isFinalClass: true, declarations: ["@Forwarded let id: Int", "@Instantiated let api: any Api", "@Received let screenBBuilder: Instantiator<ScreenB>"]),
-			seamFixtureType(named: "ScreenB", isFinalClass: true, declarations: ["@Forwarded let id: Int", "@Instantiated let api: any Api", "@Received let screenABuilder: Instantiator<ScreenA>"]),
-			seamFixtureType(named: "Left", isFinalClass: true, declarations: ["@Instantiated let shelf: Shelf"]),
-			seamFixtureType(named: "Right", isFinalClass: true, declarations: ["@Instantiated let shelf: Shelf"]),
-			seamFixtureType(named: "Shelf", isFinalClass: true, declarations: ["@Instantiated let api: any Api"]),
-		]
+		let feature = Self.flowBesideShelvesFeature
 		let modules = Self.modules(feature: feature, app: [Self.defaultApi, Self.root])
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		expectGeneratedFiles(output.modules["Feature"]?.generatedFiles, [
@@ -1522,20 +1507,24 @@ struct SafeDIToolSeamLoopLevelsTests: ~Copyable {
 			        }
 			        let flow: Flow = __safeDI_flow()
 			        let __safeDI_apiBuilder_left = __safeDI_apiBuilder.left(flow)
-			        @inline(never) func __safeDI_shelf(__safeDI_apiBuilder_shelf: __safeDI_ApiCarrier_Shelf<any Api>) -> Shelf {
-			            let api: any Api = __safeDI_apiBuilder_shelf.api()
-			            return Shelf(api: api)
-			        }
 			        @inline(never) func __safeDI_left() -> Left {
 			            let __safeDI_apiBuilder_shelf = __safeDI_apiBuilder_left.shelf
-			            let shelf: Shelf = __safeDI_shelf(__safeDI_apiBuilder_shelf: __safeDI_apiBuilder_shelf)
+			            @inline(never) func __safeDI_shelf() -> Shelf {
+			                let api: any Api = __safeDI_apiBuilder_shelf.api()
+			                return Shelf(api: api)
+			            }
+			            let shelf: Shelf = __safeDI_shelf()
 			            return Left(shelf: shelf)
 			        }
 			        let left: Left = __safeDI_left()
 			        let __safeDI_apiBuilder_right = __safeDI_apiBuilder.right(flow, left)
 			        @inline(never) func __safeDI_right() -> Right {
 			            let __safeDI_apiBuilder_shelf = __safeDI_apiBuilder_right.shelf
-			            let shelf: Shelf = __safeDI_shelf(__safeDI_apiBuilder_shelf: __safeDI_apiBuilder_shelf)
+			            @inline(never) func __safeDI_shelf() -> Shelf {
+			                let api: any Api = __safeDI_apiBuilder_shelf.api()
+			                return Shelf(api: api)
+			            }
+			            let shelf: Shelf = __safeDI_shelf()
 			            return Right(shelf: shelf)
 			        }
 			        let right: Right = __safeDI_right()
@@ -1579,6 +1568,32 @@ struct SafeDIToolSeamLoopLevelsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutSeamsOwnRootFromNodeRecords_whenTwoLoopsBindTheSameLevels() async throws {
+		// The seam of `generate_declaresOneClassForBothBoxes_whenTwoLoopsBindTheSameLevels`: `flowA` and `flowB` each bind a
+		// box of their own payloads before the loop, and the members' shared places unbox under one name from whichever
+		// box their build binds, as the tree does.
+		let modules = Self.modules(feature: Self.twoFlowsFeature, app: [Self.defaultApi, Self.root])
+		let reports = try await Self.homeReports(laidOutFrom: modules, filesToDelete: &filesToDelete)
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(reports.flatMap(\.differences) == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutSeamsOwnRootFromNodeRecords_whenStatementOfSeamsRootHoldsLoopThatBindsPayloads() async throws {
+		// The seam of `generate_sharesFunctionOfTypeBuiltBesideLoop_whenStatementOfSeamsRootHoldsLoopThatBindsPayloads`:
+		// `Shelf`'s hole is reached along two paths, so the places on its routes are placed once for each path, beside
+		// `Flow`'s boxed loop, which binds its members' payloads before its first member alone, as the tree does.
+		// `Shelf`'s function is declared once in the root's body, where the tree declares it in each body that builds it.
+		let modules = Self.modules(feature: Self.flowBesideShelvesFeature, app: [Self.defaultApi, Self.root])
+		let reports = try await Self.homeReports(laidOutFrom: modules, filesToDelete: &filesToDelete)
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutSeamsOwnRootFromNodeRecords_whenLoopMembersTypeDeclaresAnotherLoop() async throws {
 		// The loops of `generate_holdsEachLoopsLevelsInABoxOfItsOwn_whenLoopMembersTypeDeclaresAnotherLoop`: the inner loop's
 		// box is bound inside `ScreenA`'s function, after the outer box's unboxing, and the type key reads both as statements
@@ -1597,6 +1612,108 @@ struct SafeDIToolSeamLoopLevelsTests: ~Copyable {
 		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
 		#expect(reports.flatMap(\.differences) == [])
 	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_declaresSharedFunctionBeforeEveryStatementReachingIt_whenSeamWithLoopBuildsTypeInPlaceAndInBuilderOfNestedPlace() async throws {
+		// `Home` holds a loop of builders, `ScreenA` and `ScreenB`, so its functions nest as the path key nests them. `Model` is
+		// built by the builders `Desk` and `Shelf` declare, two functions down in `Wing`'s, behind two statements of `Wing`'s
+		// body, so the function both call is declared in `Home`'s body before `Wing`'s statement, which reaches both calls.
+		let feature = [
+			seamFixtureType(named: "Mark", isFinalClass: true, declarations: []),
+			"public protocol Service {}",
+			seamFixtureType(named: "Token", isFinalClass: true, declarations: []),
+			seamFixtureType(named: "ServiceImpl", isFinalClass: true, declarations: ["@Received let token: Token"], conformances: ", Service").replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [Service.self])\n"),
+			seamFixtureType(named: "Model", isFinalClass: true, declarations: ["@Instantiated let service: any Service"]),
+			seamFixtureType(named: "Desk", isFinalClass: true, declarations: ["@Instantiated let token: LazilyInstantiated<Token>", "@Instantiated let modelBuilder: Instantiator<Model>"]),
+			seamFixtureType(named: "Shelf", isFinalClass: true, declarations: ["@Instantiated let token: LazilyInstantiated<Token>", "@Instantiated let modelBuilder: Instantiator<Model>"]),
+			seamFixtureType(named: "Wing", isFinalClass: true, declarations: ["@Instantiated let markA: Mark", "@Instantiated let markB: Mark", "@Instantiated let desk: Desk", "@Instantiated let shelf: Shelf"]),
+			seamFixtureType(named: "Home", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let wing: Wing", "@Instantiated let screenABuilder: Instantiator<ScreenA>", "@Instantiated let screenBBuilder: Instantiator<ScreenB>"]),
+			seamFixtureType(named: "ScreenA", isFinalClass: true, declarations: ["@Instantiated let mark: Mark", "@Received let screenBBuilder: Instantiator<ScreenB>"]),
+			seamFixtureType(named: "ScreenB", isFinalClass: true, declarations: ["@Instantiated let mark: Mark", "@Received let screenABuilder: Instantiator<ScreenA>"]),
+		]
+		let modules = Self.modules(feature: feature, app: [Self.root])
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		expectGeneratedFiles(output.modules["Feature"]?.generatedFiles, [
+			"Feature.swift": generatedFileHeader + """
+			extension Home {
+			    /// Code you write and code SafeDI generates can both call this initializer.
+			    public convenience init() {
+			        @inline(never) func __safeDI_token() -> Token {
+			            Token()
+			        }
+			        @inline(never) func __safeDI_modelBuilder(token: LazilyInstantiated<Token>) -> Model {
+			            let service: any Service = ServiceImpl(token: token.instance)
+			            return Model(service: service)
+			        }
+			        @inline(never) func __safeDI_wing() -> Wing {
+			            let markA = Mark()
+			            let markB = Mark()
+			            @inline(never) func __safeDI_desk() -> Desk {
+			                let token = LazilyInstantiated<Token>(__safeDI_token)
+			                let modelBuilder = Instantiator<Model> {
+			                    __safeDI_modelBuilder(token: token)
+			                }
+			                return Desk(token: token, modelBuilder: modelBuilder)
+			            }
+			            let desk: Desk = __safeDI_desk()
+			            @inline(never) func __safeDI_shelf() -> Shelf {
+			                let token = LazilyInstantiated<Token>(__safeDI_token)
+			                let modelBuilder = Instantiator<Model> {
+			                    __safeDI_modelBuilder(token: token)
+			                }
+			                return Shelf(token: token, modelBuilder: modelBuilder)
+			            }
+			            let shelf: Shelf = __safeDI_shelf()
+			            return Wing(markA: markA, markB: markB, desk: desk, shelf: shelf)
+			        }
+			        let wing: Wing = __safeDI_wing()
+			        @inline(never) func __safeDI_screenABuilder() -> ScreenA {
+			            let screenBBuilder = Instantiator<ScreenB>(__safeDI_screenBBuilder)
+			            let mark = Mark()
+			            return ScreenA(mark: mark, screenBBuilder: screenBBuilder)
+			        }
+			        let screenABuilder = Instantiator<ScreenA>(__safeDI_screenABuilder)
+			        @inline(never) func __safeDI_screenBBuilder() -> ScreenB {
+			            let screenABuilder = Instantiator<ScreenA>(__safeDI_screenABuilder)
+			            let mark = Mark()
+			            return ScreenB(mark: mark, screenABuilder: screenABuilder)
+			        }
+			        let screenBBuilder = Instantiator<ScreenB>(__safeDI_screenBBuilder)
+			        self.init(wing: wing, screenABuilder: screenABuilder, screenBBuilder: screenBBuilder)
+			    }
+			}
+
+			extension Home {
+			    public enum __safeDI_Home_CBF29CE484222325 {}
+			}
+			""",
+		])
+		try await expectValuesAndRetentionEqualInlineBuild(output, modules: modules, inlineModules: Self.modules(feature: inlineFixture(feature), app: [Self.root]))
+	}
+
+	// MARK: Fixtures
+
+	/// The feature module of `generate_sharesFunctionOfTypeBuiltBesideLoop_whenStatementOfSeamsRootHoldsLoopThatBindsPayloads`.
+	private static let flowBesideShelvesFeature = [
+		"public protocol Api {}",
+		seamFixtureType(named: "Home", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let flow: Flow", "@Instantiated let left: Left", "@Instantiated let right: Right"]),
+		seamFixtureType(named: "Flow", isFinalClass: true, declarations: ["@Instantiated let screenABuilder: Instantiator<ScreenA>", "@Instantiated let screenBBuilder: Instantiator<ScreenB>"]),
+		seamFixtureType(named: "ScreenA", isFinalClass: true, declarations: ["@Forwarded let id: Int", "@Instantiated let api: any Api", "@Received let screenBBuilder: Instantiator<ScreenB>"]),
+		seamFixtureType(named: "ScreenB", isFinalClass: true, declarations: ["@Forwarded let id: Int", "@Instantiated let api: any Api", "@Received let screenABuilder: Instantiator<ScreenA>"]),
+		seamFixtureType(named: "Left", isFinalClass: true, declarations: ["@Instantiated let shelf: Shelf"]),
+		seamFixtureType(named: "Right", isFinalClass: true, declarations: ["@Instantiated let shelf: Shelf"]),
+		seamFixtureType(named: "Shelf", isFinalClass: true, declarations: ["@Instantiated let api: any Api"]),
+	]
+
+	/// The feature module of `generate_declaresOneClassForBothBoxes_whenTwoLoopsBindTheSameLevels`.
+	private static let twoFlowsFeature = [
+		"public protocol Api {}",
+		seamFixtureType(named: "Home", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let flowA: Flow", "@Instantiated let flowB: Flow"]),
+		seamFixtureType(named: "Flow", isFinalClass: true, declarations: ["@Instantiated let aBuilder: Instantiator<A>", "@Instantiated let bBuilder: Instantiator<B>"]),
+		seamFixtureType(named: "A", isFinalClass: true, declarations: ["@Instantiated let api: any Api", "@Received let bBuilder: Instantiator<B>"]),
+		seamFixtureType(named: "B", isFinalClass: true, declarations: ["@Instantiated let api: any Api", "@Received let aBuilder: Instantiator<A>"]),
+	]
 
 	// MARK: Private
 
