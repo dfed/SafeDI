@@ -10314,7 +10314,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			}
 			let builderType = TypeDescription.nested(name: Dependency.wrapperBuilderTypeName, parentType: hole.property.typeDescription.unwrapped, generics: [])
 			guard !sharesBody else {
-				return sharedFillBodyFunction(named: functionName, parameters: parameters, bodyParameters: parameters, arguments: fillMemberParameterFields.map(\.property.label), returnType: builderType.asSource, body: sharedBody(outerDeclarations: fillMemberParameterFields.map(\.property), trailing: []), inPlaceBody: body, isSendable: isSendable)
+				return sharedFillBodyFunction(named: functionName, parameters: parameters, bodyParameters: parameters, arguments: fillMemberParameterFields.map(\.property.label), returnType: builderType.asSource, body: sharedBody(outerDeclarations: fillMemberParameterFields.map(\.takenDeclaration), trailing: []), inPlaceBody: body, isSendable: isSendable)
 			}
 			observe(["\(Self.localFunctionPrefix(isSendable: isSendable))func \(functionName)(\(parameters.joined(separator: ", "))) -> \(builderType.asSource) {"], form: .wrapperBuilder(parameters: fillMemberParameterFields, innerScopeLabels: innerScopeLabels))
 			return Self.fillFunction(declaredBy: "\(Self.localFunctionPrefix(isSendable: isSendable))func \(functionName)(\(parameters.joined(separator: ", "))) -> \(builderType.asSource) {", body: body, isSendable: isSendable)
@@ -13241,6 +13241,12 @@ extension SeamSignature.Hole.Field {
 	/// (`ScopeGenerator.FillCallerReads.memoArgumentByMemo`).
 	var memoProperty: Property {
 		Property(label: property.label, typeDescription: boundTypeAsFunctionParameter(amongTypesDeclaredEscaping: []))
+	}
+
+	/// The declaration a function that is handed the field as its parameter declares: the memo's where the field
+	/// `bindsMemo`, else the field's own.
+	var takenDeclaration: Property {
+		bindsMemo ? memoProperty : property
 	}
 
 	/// The type a function that is handed the field takes it as: the memo's where the field `bindsMemo`, else the field's own,
