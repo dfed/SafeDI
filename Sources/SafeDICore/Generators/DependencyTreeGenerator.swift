@@ -781,10 +781,10 @@ public actor DependencyTreeGenerator {
 		/// to each of their passes, where a copy of its fields would cost more than the reads.
 		final class SeamTree: Sendable {
 			/// What the seam's root is handed as instances of `LazilyInstantiated` properties, which its tree reads through
-			/// their wrappers (`DependencyTreeGenerator.seamRootDeclarations(of:seamRoot:)`).
+			/// their wrappers (`DependencyTreeGenerator.seamRootWrappers(of:seamRoot:)`).
 			let rootLazilyInstantiatedInstanceProperties: Set<Property>
 			/// The labels of what the seam's root is handed in a wrapper that is not `Sendable`, which a `@Sendable` function
-			/// of its tree would capture (`DependencyTreeGenerator.seamRootDeclarations(of:seamRoot:)`).
+			/// of its tree would capture (`DependencyTreeGenerator.seamRootWrappers(of:seamRoot:)`).
 			let rootNonSendableWrapperLabels: Set<String>
 			/// The seam's parameters, the nearest declarations of their labels in its tree, in signature order.
 			let parameters: [Property]
@@ -808,7 +808,7 @@ public actor DependencyTreeGenerator {
 			let namesBoundForBuilders: [String]
 
 			init(seam: Instantiable, seamRoot: ScopeGenerator.SeamRoot, namesBoundForBuilders: [String]) {
-				let declarations = DependencyTreeGenerator.seamRootDeclarations(of: seam, seamRoot: seamRoot)
+				let declarations = DependencyTreeGenerator.seamRootWrappers(of: seam, seamRoot: seamRoot)
 				rootLazilyInstantiatedInstanceProperties = declarations.lazilyInstantiatedInstanceProperties
 				rootNonSendableWrapperLabels = declarations.nonSendableWrapperLabels
 				parameters = seamRoot.signature.parameters.map(\.property)
