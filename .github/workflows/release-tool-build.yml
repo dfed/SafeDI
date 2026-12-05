@@ -10,22 +10,19 @@ name: Release Tool Build
 # published release's binary, downloaded; the head is this workflow's.
 #
 # It runs on every push to a release line (a branch a release is assembled
-# on, whose name ends in the release's three digits), and by hand for any
-# other commit of this repository:
+# on, whose name ends in the release's three digits), by hand for any other
+# commit of this repository, and on a pull request that changes this workflow
+# or the build action, whose head it builds, so that a change to how a release
+# is built on Linux runs before it lands:
 #
 #   gh workflow run release-tool-build.yml -f commit=<full sha>
 #
-# It publishes nothing. The binary is kept twice: as the run's artifact
-# `SafeDITool-linux-x86_64-<sha>`, and as an asset of one draft release,
-# "Release tool builds (never publish)", because a machine behind a network
-# allowlist can fetch a release's asset but not a run's artifact, whose host
-# changes from run to run. A draft release is visible only to those who can
-# write to the repository and creates no tag. Each binary comes with a record:
+# It publishes nothing. The binary is the run's artifact
+# `SafeDITool-linux-x86_64-<sha>`, kept seven days, with a record beside it:
 # the commit, the compiler, the container, the build command and the binary's
-# checksum. Assets older than seven days are deleted on each run.
+# checksum.
 #
-#   gh api repos/OWNER/REPO/releases --jq '.[] | select(.draft and .name == "Release tool builds (never publish)") | .assets[] | select(.name | startswith("SafeDITool-linux-x86_64-<sha>")) | [.id, .name] | @tsv'
-#   gh api -H 'Accept: application/octet-stream' repos/OWNER/REPO/releases/assets/<id> > <name>
+#   gh run download <run> -n SafeDITool-linux-x86_64-<sha>
 #
 # Linux x86_64 only: a Mac that measures builds with its own Xcode, as
 # publish.yml's macOS jobs do, without waiting for a macOS runner.
@@ -34,6 +31,10 @@ on:
   push:
     branches:
       - 'claude/project-thread-*-[0-9][0-9][0-9]'
+  pull_request:
+    paths:
+      - '.github/workflows/release-tool-build.yml'
+      - '.github/actions/build-release-tool-on-linux/**'
   workflow_dispatch:
     inputs:
       commit:
@@ -44,7 +45,7 @@ on:
 
 # One build per commit: a second run for a commit being built waits for it.
 concurrency:
-  group: ${{ github.workflow }}-${{ inputs.commit || github.sha }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.head.sha || inputs.commit || github.sha }}
   cancel-in-progress: false
 
 jobs:
@@ -73,7 +74,7 @@ jobs:
       - name: Checkout the Commit to Build
         uses: actions/checkout@v7
         with:
-          ref: ${{ inputs.commit || github.sha }}
+          ref: ${{ github.event.pull_request.head.sha || inputs.commit || github.sha }}
           path: commit
       - name: Read the Commit
         id: commit
@@ -118,71 +119,3 @@ jobs:
           retention-days: 7
           # The binary is compressed already.
           compression-level: 0
-
-  # A job of its own so that the job that builds a commit's code asks for `contents: read` only.
-  keep:
-    name: Keep the Release SafeDITool Where an Allowlisted Machine Fetches It
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    env:
-      GH_TOKEN: ${{ github.token }}
-      RELEASE_NAME: Release tool builds (never publish)
-    steps:
-      - name: Checkout Repo
-        uses: actions/checkout@v7
-      - name: Download the Release SafeDITool
-        uses: ./.github/actions/download-artifact
-        timeout-minutes: 5
-        with:
-          name: SafeDITool-linux-x86_64-${{ needs.build.outputs.commit }}
-          path: ${{ runner.temp }}/release-tool
-      - name: Find or Create the Draft Release
-        id: release
-        timeout-minutes: 3
-        run: |
-          set -eo pipefail
-          # The oldest draft of that name: two first runs at once can each create one, and both then use the older.
-          find_release() {
-            gh api "repos/$GITHUB_REPOSITORY/releases" --paginate --jq '.[] | select(.draft and .name == env.RELEASE_NAME) | .id' | sort -n | head -n 1
-          }
-          release=$(find_release)
-          if [ -z "$release" ]; then
-            gh api -X POST "repos/$GITHUB_REPOSITORY/releases" -f tag_name=release-tool-builds -f name="$RELEASE_NAME" -F draft=true \
-              -f body='Binaries release-tool-build.yml built to measure commits. Never publish this draft: it is no release.' > /dev/null
-            release=$(find_release)
-          fi
-          if [ -z "$release" ]; then
-            echo "::error::No draft release named '$RELEASE_NAME' was found or created."
-            exit 1
-          fi
-          echo "id=$release" >> "$GITHUB_OUTPUT"
-      - name: Attach the Binary and Its Record
-        timeout-minutes: 5
-        env:
-          RELEASE: ${{ steps.release.outputs.id }}
-        run: |
-          set -eo pipefail
-          for file in "$RUNNER_TEMP"/release-tool/*; do
-            name=$(basename "$file")
-            # A second run for one commit replaces the first one's asset.
-            existing=$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE/assets" --paginate --jq ".[] | select(.name == \"$name\") | .id")
-            for asset in $existing; do
-              gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$asset"
-            done
-            gh api -X POST "https://uploads.github.com/repos/$GITHUB_REPOSITORY/releases/$RELEASE/assets?name=$name" \
-              -H 'Content-Type: application/octet-stream' --input "$file" --jq '.name + " attached"'
-          done
-      - name: Delete Assets Older Than Seven Days
-        timeout-minutes: 3
-        env:
-          RELEASE: ${{ steps.release.outputs.id }}
-        run: |
-          set -eo pipefail
-          export CUTOFF=$(date -u -d '7 days ago' +%Y-%m-%dT%H:%M:%SZ)
-          old=$(gh api "repos/$GITHUB_REPOSITORY/releases/$RELEASE/assets" --paginate --jq '.[] | select(.created_at < env.CUTOFF) | .id')
-          for asset in $old; do
-            gh api -X DELETE "repos/$GITHUB_REPOSITORY/releases/assets/$asset"
-          done
-          echo "Deleted $(echo "$old" | grep -c . || true) asset(s) created before $CUTOFF."
