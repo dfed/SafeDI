@@ -2101,10 +2101,10 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 			        let __safeDI_childBuilder__childBuilder_grand_capacity = safeDIOverrides.childBuilder.grand.capacity
 			        let __safeDI_childBuilder__childBuilder_grand_label = safeDIOverrides.childBuilder.grand.label
 			        let __safeDI_childBuilder__safeDIBuilder = safeDIOverrides.childBuilder.safeDIBuilder
+			        @Sendable nonisolated func __safeDI_grand() -> Grand {
+			            return Grand.__safeDI_init(capacity: __safeDI_childBuilder__childBuilder_grand_capacity(), label: __safeDI_childBuilder__childBuilder_grand_label(), safeDIBuilder: __safeDI_childBuilder__childBuilder_grand_safeDIBuilder)
+			        }
 			        @Sendable nonisolated func __safeDI_childBuilder() -> Child {
-			            func __safeDI_grand() -> Grand {
-			                return Grand.__safeDI_init(capacity: __safeDI_childBuilder__childBuilder_grand_capacity(), label: __safeDI_childBuilder__childBuilder_grand_label(), safeDIBuilder: __safeDI_childBuilder__childBuilder_grand_safeDIBuilder)
-			            }
 			            let grand: Grand = __safeDI_grand()
 			            return Child.__safeDI_init(grand: grand, safeDIBuilder: __safeDI_childBuilder__safeDIBuilder)
 			        }
@@ -8142,17 +8142,21 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Service {
 			        let __safeDI_userServiceBuilder_profileBuilder = __safeDI_userServiceBuilder.profileBuilder(SafeDIMockScope_UserService.profileBuilder_Values())
-			        func __safeDI_profileBuilder() -> Profile {
+			        func __safeDI_profileBuilder(safeDIOverrides: ((UserService) -> Profile)?) -> Profile {
 			            let userService: UserService = __safeDI_userServiceBuilder_profileBuilder.userService(SafeDIMockScope_UserService.Profile_Scope.userService_Values())
-			            return if let safeDIBuilder = safeDIOverrides.profileBuilder { safeDIBuilder(userService) } else { Profile(userService: userService) }
+			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(userService) } else { Profile(userService: userService) }
 			        }
-			        let profileBuilder = Instantiator<Profile>(__safeDI_profileBuilder)
+			        let profileBuilder = Instantiator<Profile> {
+			            __safeDI_profileBuilder(safeDIOverrides: safeDIOverrides.profileBuilder)
+			        }
 			        let __safeDI_clockBuilder_settings = __safeDI_clockBuilder.settings(SafeDIMockScope_Clock.settings_Values(profileBuilder: profileBuilder))
-			        func __safeDI_settings() -> Settings {
+			        func __safeDI_settings(safeDIOverrides: ((Clock) -> Settings)?) -> Settings {
 			            let clock: Clock = __safeDI_clockBuilder_settings.clock(SafeDIMockScope_Clock.Settings_Scope.clock_Values())
-			            return if let safeDIBuilder = safeDIOverrides.settings { safeDIBuilder(clock) } else { Settings(clock: clock) }
+			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(clock) } else { Settings(clock: clock) }
 			        }
-			        let settings = LazilyInstantiated<Settings>(__safeDI_settings)
+			        let settings = LazilyInstantiated<Settings> {
+			            __safeDI_settings(safeDIOverrides: safeDIOverrides.settings)
+			        }
 			        return Service(profileBuilder: profileBuilder, settings: settings)
 			    }
 			}
