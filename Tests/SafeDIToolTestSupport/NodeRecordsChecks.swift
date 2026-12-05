@@ -91,6 +91,9 @@ enum NodeRecordsChecks {
 	/// `NodeRecordsObservation.laysOutMockRoots` and the sweep's switch, which can only turn it on.
 	@TaskLocal static var pinnedLaysOutMockRoots: Bool?
 
+	/// Everything copy only: tests from heads offered before the comparison was removed still name roots here; nothing reads it.
+	@TaskLocal static var rootsNotComparedWithTree: [String] = []
+
 	/// Handed each comparison of a mock's whole text laid out from node records with the walk's, with what the approved
 	/// mock differences judge of it, which no test's report observer is: a test whose subject is that the comparison runs.
 	@TaskLocal static var wholeMockTextObserver: TaskLocalFunction<@Sendable (_ report: NodeRecordsReport, _ approvedEntries: [String], _ differences: [String]) -> Void>?
