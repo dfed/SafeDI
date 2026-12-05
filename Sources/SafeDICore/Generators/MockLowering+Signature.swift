@@ -280,6 +280,66 @@ extension MockLowering {
 			return bindings
 		}
 
+		/// The builders `mock()` takes, as the declarations its body is declared inside, after its parameters, and the binding
+		/// of each place a builder builds, by the place's property, as the type that instantiates it binds it from the builder
+		/// (`NodeRecords.mockPlaceBuilderBindings(of:in:)`), or `mock()` binds it before its nodes where the mocked type
+		/// instantiates it. The walk of a tree and a root left unbuilt read one answer
+		/// (`ScopeGenerator.lowerMockRootWithTree(of:context:worldRoot:)`, `MockLowering.outerDeclarations(of:signature:)`).
+		var builderDeclarationsAndPlaceBindings: (declarations: [Property], placeBuilderBindings: [Property: MockPlaceBuilderBinding]) {
+			let parameterDeclarations = parameters.map(\.declaration)
+			var declarations = [Property]()
+			for builder in passedUpBuilders {
+				for property in builder.properties.prefix(1) {
+					let builderType = property.typeDescription.strippingEscaping
+					declarations.append(Property(label: builder.label, typeDescription: builderType))
+					if builder.internalName != builder.label {
+						declarations.append(Property(label: builder.internalName, typeDescription: builderType))
+					}
+				}
+			}
+			// A builder of a seam's own places is a parameter of `mock()` too, which the type that instantiates a place calls
+			// (`NodeRecords.mockPlaceBuilderBindings(of:in:)`).
+			var placeBuilderBindings = [Property: MockPlaceBuilderBinding]()
+			for builder in passedUpBuilders where !builder.places.isEmpty {
+				let builderType = builder.parameterType.strippingEscaping
+				if builder.properties.isEmpty {
+					declarations.append(Property(label: builder.label, typeDescription: builderType))
+					if builder.internalName != builder.label {
+						declarations.append(Property(label: builder.internalName, typeDescription: builderType))
+					}
+				}
+				for place in builder.places {
+					placeBuilderBindings[place.property] = MockPlaceBuilderBinding(
+						dependency: place.property,
+						property: Property(label: place.label, typeDescription: place.property.typeDescription),
+						builder: Property(label: builder.internalName, typeDescription: builderType),
+						text: ScopeGenerator.SendableAutoclosureParameter(name: place.label, localName: builder.internalName, valueType: place.property.typeDescription).binding,
+					)
+				}
+			}
+			// A place inside a fill of a call of another module's public mock is bound from its builder by the type in the fill
+			// that instantiates it, outside every `@Sendable` function, as the walk binds it (`FillPlaceBindings`). Where the mock
+			// also takes a flat parameter for the property, which its own tree reads outside its fills, the place has no binding,
+			// so that no node outside a fill binds it from the builder.
+			let flatParameterProperties = Set(uncoveredRootParameters.map(\.property))
+			for builder in seamMockBuilders {
+				let builderProperty = Property(label: builder.internalName, typeDescription: builder.parameterType.strippingEscaping)
+				for place in builder.fillPlaces where !place.isInsideSendableFunction && placeBuilderBindings[place.dependency.property] == nil && !flatParameterProperties.contains(place.dependency.property) {
+					placeBuilderBindings[place.dependency.property] = MockPlaceBuilderBinding(
+						dependency: place.dependency.property,
+						property: place.dependency.property,
+						builder: builderProperty,
+						text: ScopeGenerator.SendableAutoclosureParameter(name: place.dependency.property.label, localName: builder.internalName, valueType: place.dependency.property.typeDescription).binding,
+					)
+					// The builder is a parameter of `mock()`, which the fill that binds the place captures.
+					if !parameterDeclarations.contains(builderProperty), !declarations.contains(builderProperty) {
+						declarations.append(builderProperty)
+					}
+				}
+			}
+			return (declarations, placeBuilderBindings)
+		}
+
 		/// Each `@Sendable` autoclosure parameter read into its local, as `sendableAutoclosureLocalBindingLines(indent:)`
 		/// writes it, with the local it declares.
 		var autoclosureLocals: [(line: String, declaration: Property)] {

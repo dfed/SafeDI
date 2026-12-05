@@ -2592,7 +2592,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_buildsTreeAfterAll_whenSeamsMockBuildsInlineAnotherModulesPublicMockWhoseModuleFulfillsNothingForItsPlace() async throws {
+	mutating func mock_leavesRootUnbuilt_whenSeamsMockBuildsInlineAnotherModulesPublicMockWhoseModuleFulfillsNothingForItsPlace() async throws {
 		let modules = [
 			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Badge.swift": """
 			import SafeDI
@@ -2638,11 +2638,11 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		}
 		let (mockFiles, reports) = try await generate(leavesTreesUnbuilt: true)
 		// `Shell` builds `Badge` inline, whose place for `Store` `Feed` fulfills with nothing, beside a hole of its own, for which
-		// its mock takes a builder. The node records hold no place, so they refuse the root and its tree is built after all.
-		// `Badge`'s own run leaves its tree unbuilt, binding that place from the builder its facts shape.
+		// its mock takes a builder. The node records bind each place from its builder, as the walk does, so the root is left
+		// unbuilt too. `Badge`'s own run leaves its tree unbuilt, binding that place from the builder its facts shape.
 		#expect(reports == [
 			MockRootTreeSkipReport(root: "Badge", outcome: MockRootTreeSkipReport.leftUnbuilt),
-			MockRootTreeSkipReport(root: "Shell", outcome: MockRootTreeSkipReport.builtAfterRecordsRefused),
+			MockRootTreeSkipReport(root: "Shell", outcome: MockRootTreeSkipReport.leftUnbuilt),
 		])
 		#expect(try await mockFiles == generate(leavesTreesUnbuilt: false).0)
 	}

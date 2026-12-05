@@ -443,7 +443,7 @@ extension UnbuiltMockRoot {
 				uniquingKeysWith: { first, _ in first },
 			),
 			edgesConfigurationsLeaveOut: cycleEdges,
-			placeBuilderBindings: [:],
+			placeBuilderBindings: signature.builderDeclarationsAndPlaceBindings.placeBuilderBindings,
 			uncoveredAutoclosureBindings: signature.uncoveredAutoclosureBindings,
 			wrapperBindingNames: signature.lazilyInstantiatedBindingNamesByLabelAndType,
 			loopMembersBoundNowhere: loopMembersBoundNowhere,
@@ -484,24 +484,30 @@ extension MockLowering {
 
 	/// What `mock()` binds of its `@Sendable` autoclosure parameters before its nodes, in the order the walk binds them
 	/// (`lowerMockRootWithTree(of:context:worldRoot:)`): each parameter read into its local
-	/// (`RootSignature.autoclosureLocals`), then the value of each the mocked type instantiates, bound from its local, in
-	/// the order the type declares them. Each with the declaration it makes, which node records read.
+	/// (`RootSignature.autoclosureLocals`), then the value of each the mocked type instantiates, bound from its local, or, for
+	/// a place of a seam's own mock, from its builder, in the order the type declares them. Each with the declaration it makes, which node records read.
 	static func rootAutoclosureBindings(of instantiable: Instantiable, signature: RootSignature) -> [(line: String, declaration: Property)] {
 		let bindings = signature.uncoveredAutoclosureBindings
+		// The mocked type's own places of a seam's own mock are bound from their builders there too, as the walk binds them
+		// (`RootSignature.sendableAutoclosureBindings`).
+		let placeBuilderBindings = signature.builderDeclarationsAndPlaceBindings.placeBuilderBindings
+		let rootPlaces = Set(signature.passedUpBuilders.flatMap { $0.places.map(\.property) })
 		return signature.autoclosureLocals + mockedTypeUncoveredProperties(of: instantiable, signature: signature).compactMap { property in
-			bindings[property].map { (line: $0.text, declaration: $0.property) }
+			((rootPlaces.contains(property) ? placeBuilderBindings[property] : nil) ?? bindings[property]).map { (line: $0.text, declaration: $0.property) }
 		}
 	}
 
 	/// What the body of the mock of a root left unbuilt is declared inside, around the mocked type's own receives bound
-	/// again: the parameters of `mock()`, the local each `@Sendable` autoclosure parameter is read into and the value of
-	/// each the mocked type instantiates (`rootAutoclosureBindings(of:signature:)`), each override of what its tree
+	/// again: the parameters of `mock()`, the names it binds its place builders under and the builders a call passes up
+	/// (`RootSignature.builderDeclarationsAndPlaceBindings`), the local each `@Sendable` autoclosure parameter is read into
+	/// and the value of each the mocked type instantiates (`rootAutoclosureBindings(of:signature:)`), each override of what its tree
 	/// receives only if available that something fulfills, then each override of a dependency nothing fulfills, and after
 	/// the receives bound again, the wrappers it makes of the instances it takes.
 	static func outerDeclarations(of instantiable: Instantiable, signature: RootSignature) -> (beforeReceivesBoundAgain: [Property], afterReceivesBoundAgain: [Property]) {
 		let overridesBoundBeforeNodes = signature.onlyIfAvailableOverrides.filter { signature.unavailableDependencyOverrideNames[$0.receivedProperty] == nil }
 		let unavailableDependencyOverrides = signature.onlyIfAvailableOverrides.filter { signature.unavailableDependencyOverrideNames[$0.receivedProperty] != nil }
 		var before = signature.parameters.map(\.declaration)
+		before += signature.builderDeclarationsAndPlaceBindings.declarations
 		before += rootAutoclosureBindings(of: instantiable, signature: signature).map(\.declaration)
 		before += overridesBoundBeforeNodes.map { Property(label: $0.name, typeDescription: $0.typeDescription) }
 		before += unavailableDependencyOverrides.map { Property(label: $0.name, typeDescription: $0.typeDescription) }
