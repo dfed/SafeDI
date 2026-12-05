@@ -84,6 +84,47 @@ struct SafeDIToolNodeRecordsMockDrawnRenameValueTests: ~Copyable {
 		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutTheWalksText_whenDrawnRelayOffEveryCycleIsCalledByCallsThatAnswerTheRenameApart() async throws {
+		// Seed 22 draws `Relay`, off every cycle, which renames `renamedService` only if available and is built both where
+		// `Screen0`'s rename of `service` is declared and where no declaration of `renamedService` is. `Relay`'s function
+		// takes the label from each call as a parameter; the mock root's pin of it, which only says whether a receive only
+		// if available is passed `nil`, keys the variant and carries no value, so it does not refuse the world.
+		var files = [String: String]()
+		for (index, content) in SafeDIToolReceivedPropertiesByComponentTests.screensWithOnlyIfAvailableAliases(seed: 22).enumerated() {
+			files["F\(index).swift"] = content
+		}
+		let walkOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		var filesMade = [URL]()
+		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
+			}
+		}
+		continuation.finish()
+		filesToDelete += filesMade
+		var screenReports = [String: [Bool]]()
+		for await report in stream where report.root == "Screen0" || report.root == "Screen1" {
+			screenReports[report.root, default: []].append(report.isLaidOutFromNodeRecords)
+		}
+		#expect(screenReports == ["Screen0": [true], "Screen1": [true]])
+		let generatedFiles = try #require(output.generatedFiles)
+		let walkGeneratedFiles = try #require(walkOutput.generatedFiles)
+		#expect(generatedFiles["F0+SafeDIMock.swift"] == walkGeneratedFiles["F0+SafeDIMock.swift"])
+		#expect(generatedFiles["F1+SafeDIMock.swift"] == walkGeneratedFiles["F1+SafeDIMock.swift"])
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: files, generatedFiles: generatedFiles),
+			knownRight: DifferentialValuePath(fixtureFiles: files, generatedFiles: walkGeneratedFiles),
+			probes: ["Screen0.mock()", "Screen1.mock()", "Entry0.mock()", "Relay.mock()"].map { DifferentialValueProbe($0) },
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

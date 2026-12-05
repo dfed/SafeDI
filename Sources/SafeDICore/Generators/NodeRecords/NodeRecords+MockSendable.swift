@@ -100,12 +100,14 @@ extension NodeRecords {
 			} else {
 				guard !isWrapperSentToActor(child, in: world) else { return [.sendable] }
 				// A child that builds children reads its own field of the local, and hands each node it builds that node's field
-				// of its own, at every depth (`mockOverridesOfChildren(of:in:slots:)`): each node beneath the child has one
-				// parent, so each is visited once, and none reads a local of its own.
+				// of its own, at every depth (`mockOverridesOfChildren(of:in:slots:)`), and none reads a local of its own. A node
+				// beneath the child with another parent is handed each parent's configuration
+				// (`isSharedChildOfSendableFunction(_:in:)`), so its children read that one.
 				var beneathChild = Array(world.edges(from: child))
+				var visited = Set<DeclarationID>()
 				while let descendant = beneathChild.popLast() {
+					guard visited.insert(descendant).inserted else { continue }
 					guard !world.isOnCycle(descendant),
-					      world.hasExactlyOneParent(descendant),
 					      !isWrapperSentToActor(descendant, in: world)
 					else { return [.sendable] }
 					beneathChild.append(contentsOf: world.edges(from: descendant))
@@ -272,15 +274,19 @@ extension NodeRecords {
 	}
 
 	/// Whether a node of a mock root's world built whole lies beneath a node built in a `@Sendable` function that does not
-	/// capture its overrides local (`capturesOverridesLocal(_:in:)`), along parents that each have one: that node's
-	/// function is handed its configuration, of the `Sendable` form since it is configured inside a `@Sendable` function,
-	/// so the configuration of each node beneath it, a field of that one, may cross into the functions built inside it.
+	/// capture its overrides local (`capturesOverridesLocal(_:in:)`), or beneath a child of a `@Sendable` function with
+	/// another parent (`isSharedChildOfSendableFunction(_:in:)`), along parents that each have one: that node's function is
+	/// handed its configuration, of the `Sendable` form since it is configured inside a `@Sendable` function, so the
+	/// configuration of each node beneath it, a field of that one, may cross into the functions built inside it, and a
+	/// builder beneath it built inside the `@Sendable` function is a `@Sendable` copy of the one built outside it.
 	static func isBeneathSendableNodeHandedItsConfiguration(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
 		guard !world.takesRows else { return false }
 		var current = declaration
 		while world.hasExactlyOneParent(current), let parent = world.parents(of: current).first?.parent, parent != world.rootDeclaration, !world.isOnCycle(parent) {
 			if isBuiltInSendableFunction(parent, in: world) {
 				return !capturesOverridesLocal(parent, in: world) && !isWrapperSentToActor(parent, in: world)
+			} else if isSharedChildOfSendableFunction(parent, in: world) {
+				return true
 			} else {
 				current = parent
 			}
@@ -296,7 +302,46 @@ extension NodeRecords {
 	/// elsewhere, where the walk nests a copy of the function in each parent's that reads its parent's overrides
 	/// (approved mock difference 41).
 	static func isSharedChildOfSendableFunction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
-		!world.takesRows && !world.isOnCycle(declaration) && !world.hasExactlyOneParent(declaration) && world.parents(of: declaration).contains { !world.isOnCycle($0.parent) && isBuiltInSendableFunction($0.parent, in: world) }
+		!world.takesRows && !world.isOnCycle(declaration) && !world.hasExactlyOneParent(declaration) && world.parents(of: declaration).contains { !world.isOnCycle($0.parent) && isBuiltInsideSendableFunction($0.parent, in: world) }
+	}
+
+	/// Whether some body of `declaration`, a node of a mock root's world, runs inside a `@Sendable` function: it is built in
+	/// one of its own, or lies beneath one along parents on no cycle, through any of its parents. A body beneath it
+	/// outside the function is handed the configuration of the `Sendable` form too (`isSharedChildOfSendableFunction(_:in:)`),
+	/// so a builder beneath it built inside the function is a `@Sendable` copy of the one built outside it.
+	private static func isBuiltInsideSendableFunction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
+		// A world built whole folds the answers once ahead of its walk (`TypeFactsGraph.builtInsideSendableFunctionAnswers`);
+		// a world that takes rows never asks (`isSharedChildOfSendableFunction(_:in:)`).
+		let folded = (world as? TypeFactsGraph)?.builtInsideSendableFunctionAnswers ?? []
+		return (folded.isEmpty ? builtInsideSendableFunctionAnswers(in: world) : folded)[Int(declaration)]
+	}
+
+	/// The answers of `isBuiltInsideSendableFunction(_:in:)` for every declaration of `world`, each declaration read once,
+	/// after its parents, so linear in the world's edges: a declaration on a cycle, and the root, answer `false`.
+	static func builtInsideSendableFunctionAnswers(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> [Bool] {
+		var answers = [Bool?](repeating: nil, count: world.declarationCount)
+		// A member of a loop of builders may be its own ancestor: it is entered once, and a parent still being answered reads
+		// as outside.
+		var isEntered = [Bool](repeating: false, count: world.declarationCount)
+		answers[Int(world.rootDeclaration)] = false
+		for start in 0..<Int32(world.declarationCount) where answers[Int(start)] == nil {
+			var unanswered = [(declaration: start, parentsAnswered: false)]
+			while let (declaration, parentsAnswered) = unanswered.popLast() {
+				guard answers[Int(declaration)] == nil, parentsAnswered || !isEntered[Int(declaration)] else { continue }
+				isEntered[Int(declaration)] = true
+				if world.isOnCycle(declaration) || isBuiltInSendableFunction(declaration, in: world) {
+					answers[Int(declaration)] = !world.isOnCycle(declaration)
+				} else if parentsAnswered {
+					answers[Int(declaration)] = world.parents(of: declaration).contains { answers[Int($0.parent)] == true }
+				} else {
+					unanswered.append((declaration, true))
+					for parent in world.parents(of: declaration) where answers[Int(parent.parent)] == nil {
+						unanswered.append((parent.parent, false))
+					}
+				}
+			}
+		}
+		return answers.map { $0 ?? false }
 	}
 
 	/// Where the children of `parent`, a node of a mock root's world, read their overrides: the configuration a function
