@@ -10056,8 +10056,9 @@ struct SafeDIToolGraphFuzzerTests {
 	/// others are the pass-through ring's `RingScreen` (`drawPassThroughRingPublicMock`). Each is listed under
 	/// `lazyCycleConfigurationFieldReason` too. Kept for 2.5.0, which stops choosing a cycle edge by name (lead,
 	/// 2026-12-05), on the condition that in both namings each seed's mocks compile and build release 2.4.5's values in its
-	/// order, with its `mock()` signatures and override fields.
-	static let publicMockCallPassingOnlyIfAvailableCycleEdgeChosenByNameSeeds: [UInt64] = [4, 190, 206, 582, 939, 946]
+	/// order, with its `mock()` signatures and override fields. 4 and 190 no longer show it once a public mock is laid out
+	/// from its world, with no tree kept for it.
+	static let publicMockCallPassingOnlyIfAvailableCycleEdgeChosenByNameSeeds: [UInt64] = [206, 582, 939, 946]
 
 	/// The public mock corpus's graphs that fail each part of the builder surface today, observed from a run of the tool over
 	/// the corpus (`GraphFuzzerBuilderSurface`), each part's seeds apart: the base check (every graph with a hole the tool
@@ -10447,13 +10448,13 @@ struct SafeDIToolGraphFuzzerTests {
 	/// draw's `TwinHome` (`drawTwinsPublicMock`), listed by seed alone (lead, 2026-12-02): in every naming their mocks build
 	/// the values, sharing and default evaluations release 2.4.5's do, whose namings differ from one another the same way, so
 	/// they are kept under seed 114's debt for 2.4.7 or later, never a rule for any other seed. 836, the twin draw's too,
-	/// no longer shows it once its root is laid out in every form. The ring seeds 93, 118, 272, 331, 371,
+	/// no longer shows it once its root is laid out in every form. The ring seeds 93, 272, 331, 371,
 	/// 402, 509, 603, 620, 757, 808, 812, 975 and 995, and those three, follow the name in 2.4.5 too, under the same
-	/// renamings, and build the values 2.4.5's mocks build in every naming (lead, 2026-12-03). 12, 104, 112 and 194, whose
-	/// mocks lay out a place beside a cycle, follow the name in 2.4.5 too, under the same renamings (lead, 2026-12-04).
+	/// renamings, and build the values 2.4.5's mocks build in every naming (lead, 2026-12-03). 6, 12, 104, 112, 118, 171 and
+	/// 194 no longer show it once a public mock is laid out from its world, with no tree kept for it.
 	static let publicMockCycleEdgeChosenByNameSeeds: [UInt64] = [
-		6, 12, 93, 104, 112, 118, 171, 194, 212, 219, 241, 265, 272, 296, 319, 331, 343, 362, 371, 372, 402, 406, 425, 440, 498, 509,
-		516, 562, 571, 603, 619, 620, 646, 674, 681, 757, 786, 808, 812, 814, 823, 887, 917, 934, 974, 975, 995,
+		93, 212, 219, 241, 265, 272, 296, 319, 331, 343, 362, 371, 372, 402, 406, 425, 440, 498, 509, 516, 562, 571, 603, 619,
+		620, 646, 674, 681, 757, 786, 808, 812, 814, 823, 887, 917, 934, 974, 975, 995,
 	]
 
 	/// `issues` with `cycleEdgeChosenByNameReason`'s shape, combined with its seeds' other shapes, where the run lays out
