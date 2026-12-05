@@ -1245,6 +1245,248 @@ struct SafeDIToolPublicMockSelfRecursiveTests: ~Copyable {
 		)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsEachFieldOfTheExtractionInSendableFunction_whenPublicMockBuildsAgainAPartItsConfigurationOverrides() async throws {
+		try await expectOutput(
+			of: Self.modules(feature: Self.featureBuildingAConfiguredPartReceivingASendableBuilderOfIt, api: Self.sendableApiAndStamp),
+			probes: [DifferentialValueProbe("FeatureScreen.mock().feature.part.featureBuilder.instantiate().part.featureBuilder.instantiate()")],
+			expectedFeature: """
+			#if canImport(Core)
+			import Core
+			#endif
+			#if canImport(SafeDI)
+			import SafeDI
+			#endif
+
+			#if DEBUG
+			extension Feature {
+			    /// Overrides for the mock dependency tree.
+			    nonisolated public struct SafeDIOverrides {
+			        public init(
+			            featureBuilder: __safeDI_Feature_Feature_MockConfiguration = .init(),
+			            part: __safeDI_Feature_Part_MockConfiguration = .init()
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                featureBuilder: featureBuilder,
+			                part: part
+			            )
+			        }
+
+			        public var featureBuilder: __safeDI_Feature_Feature_MockConfiguration { __safeDI_storage.featureBuilder }
+			        public var part: __safeDI_Feature_Part_MockConfiguration { __safeDI_storage.part }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                featureBuilder: __safeDI_Feature_Feature_MockConfiguration,
+			                part: __safeDI_Feature_Part_MockConfiguration
+			            ) {
+			                self.featureBuilder = featureBuilder
+			                self.part = part
+			            }
+
+			            let featureBuilder: __safeDI_Feature_Feature_MockConfiguration
+			            let part: __safeDI_Feature_Part_MockConfiguration
+			        }
+			    }
+
+			    // SafeDI counts `Stamp` as `public`: no module it reads declares it narrower. If `Stamp` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
+			    public static func mock(
+			        stamp: Stamp? = nil,
+			        featureBuilder: SendableInstantiator<Feature>? = nil,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Feature {
+			        Feature.__safeDI_mock(stamp: stamp, featureBuilder: featureBuilder, safeDIOverrides: safeDIOverrides)
+			    }
+
+			    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+			    public static func __safeDI_mock(
+			        stamp: Stamp? = nil,
+			        featureBuilder: SendableInstantiator<Feature>? = nil,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Feature {
+			        let stamp = stamp ?? (Stamp())
+			        let __safeDI_featureBuilder__featureBuilder_part_safeDIBuilder = safeDIOverrides.featureBuilder.part.safeDIBuilder
+			        let __safeDI_featureBuilder__featureBuilder_part_stamp = safeDIOverrides.featureBuilder.part.stamp
+			        let __safeDI_featureBuilder__featureBuilder_stamp = safeDIOverrides.featureBuilder.stamp
+			        let __safeDI_featureBuilder__safeDIBuilder = safeDIOverrides.featureBuilder.safeDIBuilder
+			        @Sendable nonisolated func __safeDI_featureBuilder() -> Feature {
+			            let featureBuilder = if let featureBuilder { featureBuilder } else { SendableInstantiator<Feature>(__safeDI_featureBuilder) }
+			            let part: Part = __safeDI_part(featureBuilder: featureBuilder)
+			            return Feature.__safeDI_init(part: part, stamp: __safeDI_featureBuilder__featureBuilder_stamp(), safeDIBuilder: __safeDI_featureBuilder__safeDIBuilder)
+			        }
+			        @Sendable nonisolated func __safeDI_part(featureBuilder: SendableInstantiator<Feature>) -> Part {
+			            return Part.__safeDI_init(featureBuilder: featureBuilder, stamp: __safeDI_featureBuilder__featureBuilder_part_stamp(), safeDIBuilder: __safeDI_featureBuilder__featureBuilder_part_safeDIBuilder)
+			        }
+			        let featureBuilder = if let featureBuilder { featureBuilder } else { SendableInstantiator<Feature>(__safeDI_featureBuilder) }
+			        func __safeDI_part_(safeDIOverrides: __safeDI_Feature_Part_MockConfiguration) -> Part {
+			            return Part.__safeDI_init(featureBuilder: featureBuilder, stamp: safeDIOverrides.stamp(), safeDIBuilder: safeDIOverrides.safeDIBuilder)
+			        }
+			        let part: Part = __safeDI_part_(safeDIOverrides: safeDIOverrides.part)
+			        return Feature(part: part, stamp: stamp)
+			    }
+			}
+
+			extension Feature {
+			    public enum __safeDI_Feature_mock_9EC515889208C1C5 {}
+			}
+			#endif
+
+			#if DEBUG
+			/// Configuration for how `Part` is constructed within the public mock trees of module `Feature`.
+			nonisolated public struct __safeDI_Feature_Part_MockConfiguration {
+			    public init(
+			        stamp: @autoclosure @escaping @Sendable () -> Stamp? = nil,
+			        _ safeDIBuilder: (@Sendable (SendableInstantiator<Feature>, Stamp) -> Part)? = nil
+			    ) {
+			        __safeDI_storage = __safeDI_Storage(
+			            stamp: stamp,
+			            safeDIBuilder: safeDIBuilder
+			        )
+			    }
+
+			    /// `nil` keeps the default of `Part`’s `stamp`.
+			    public var stamp: @Sendable () -> Stamp? { __safeDI_storage.stamp }
+			    /// Overrides how `Part` is constructed. Parameters match the type’s initializer or custom mock method.
+			    public var safeDIBuilder: (@Sendable (SendableInstantiator<Feature>, Stamp) -> Part)? { __safeDI_storage.safeDIBuilder }
+
+			    private let __safeDI_storage: __safeDI_Storage
+
+			    private final class __safeDI_Storage {
+			        init(
+			            stamp: @escaping @Sendable () -> Stamp?,
+			            safeDIBuilder: (@Sendable (SendableInstantiator<Feature>, Stamp) -> Part)?
+			        ) {
+			            self.stamp = stamp
+			            self.safeDIBuilder = safeDIBuilder
+			        }
+
+			        let stamp: @Sendable () -> Stamp?
+			        let safeDIBuilder: (@Sendable (SendableInstantiator<Feature>, Stamp) -> Part)?
+			    }
+			}
+
+			extension Part {
+			    static func __safeDI_init(featureBuilder: SendableInstantiator<Feature>, stamp: Stamp?, safeDIBuilder: (@Sendable (SendableInstantiator<Feature>, Stamp) -> Part)?) -> Part {
+			        let stamp = stamp ?? (Stamp())
+			        return if let safeDIBuilder { safeDIBuilder(featureBuilder, stamp) } else { Part(featureBuilder: featureBuilder, stamp: stamp) }
+			    }
+			}
+
+			/// Configuration for how `Feature` is constructed within the public mock trees of module `Feature`.
+			nonisolated public struct __safeDI_Feature_Feature_MockConfiguration {
+			    public init(
+			        part: __safeDI_Feature_Part_MockConfiguration = .init(),
+			        stamp: @autoclosure @escaping @Sendable () -> Stamp? = nil,
+			        _ safeDIBuilder: (@Sendable (Part, Stamp) -> Feature)? = nil
+			    ) {
+			        __safeDI_storage = __safeDI_Storage(
+			            part: part,
+			            stamp: stamp,
+			            safeDIBuilder: safeDIBuilder
+			        )
+			    }
+
+			    public var part: __safeDI_Feature_Part_MockConfiguration { __safeDI_storage.part }
+			    /// `nil` keeps the default of `Feature`’s `stamp`.
+			    public var stamp: @Sendable () -> Stamp? { __safeDI_storage.stamp }
+			    /// Overrides how `Feature` is constructed. Parameters match the type’s initializer or custom mock method.
+			    public var safeDIBuilder: (@Sendable (Part, Stamp) -> Feature)? { __safeDI_storage.safeDIBuilder }
+
+			    private let __safeDI_storage: __safeDI_Storage
+
+			    private final class __safeDI_Storage {
+			        init(
+			            part: __safeDI_Feature_Part_MockConfiguration,
+			            stamp: @escaping @Sendable () -> Stamp?,
+			            safeDIBuilder: (@Sendable (Part, Stamp) -> Feature)?
+			        ) {
+			            self.part = part
+			            self.stamp = stamp
+			            self.safeDIBuilder = safeDIBuilder
+			        }
+
+			        let part: __safeDI_Feature_Part_MockConfiguration
+			        let stamp: @Sendable () -> Stamp?
+			        let safeDIBuilder: (@Sendable (Part, Stamp) -> Feature)?
+			    }
+			}
+
+			extension Feature {
+			    static func __safeDI_init(part: Part, stamp: Stamp?, safeDIBuilder: (@Sendable (Part, Stamp) -> Feature)?) -> Feature {
+			        let stamp = stamp ?? (Stamp())
+			        return if let safeDIBuilder { safeDIBuilder(part, stamp) } else { Feature(part: part, stamp: stamp) }
+			    }
+			}
+			#endif
+
+			""",
+			expectedApp: """
+			#if canImport(Core)
+			import Core
+			#endif
+			#if canImport(Feature)
+			import Feature
+			#endif
+			#if canImport(SafeDI)
+			import SafeDI
+			#endif
+
+			#if DEBUG
+			extension FeatureScreen {
+			    /// Overrides for the mock dependency tree.
+			    struct SafeDIOverrides {
+			        init(
+			            featureBuilder: (@Sendable () -> Feature.SafeDIOverrides)? = nil,
+			            feature: Feature.SafeDIOverrides = .init()
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                featureBuilder: featureBuilder,
+			                feature: feature
+			            )
+			        }
+
+			        var featureBuilder: (@Sendable () -> Feature.SafeDIOverrides)? { __safeDI_storage.featureBuilder }
+			        var feature: Feature.SafeDIOverrides { __safeDI_storage.feature }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                featureBuilder: (@Sendable () -> Feature.SafeDIOverrides)?,
+			                feature: Feature.SafeDIOverrides
+			            ) {
+			                self.featureBuilder = featureBuilder
+			                self.feature = feature
+			            }
+
+			            let featureBuilder: (@Sendable () -> Feature.SafeDIOverrides)?
+			            let feature: Feature.SafeDIOverrides
+			        }
+			    }
+
+			    static func mock(
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> FeatureScreen {
+			        _ = Feature.__safeDI_Feature_mock_9EC515889208C1C5.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			        let __safeDI_featureBuilder__safeDIBuilder = safeDIOverrides.featureBuilder
+			        @Sendable nonisolated func __safeDI_featureBuilder() -> Feature {
+			            let featureBuilder = SendableInstantiator<Feature>(__safeDI_featureBuilder)
+			            return Feature.__safeDI_mock(featureBuilder: featureBuilder, safeDIOverrides: __safeDI_featureBuilder__safeDIBuilder?() ?? .init())
+			        }
+			        let featureBuilder = SendableInstantiator<Feature>(__safeDI_featureBuilder)
+			        _ = Feature.__safeDI_Feature_mock_9EC515889208C1C5.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			        let feature = Feature.__safeDI_mock(featureBuilder: featureBuilder, safeDIOverrides: safeDIOverrides.feature)
+			        return FeatureScreen(feature: feature)
+			    }
+			}
+			#endif
+			""",
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -1479,6 +1721,37 @@ struct SafeDIToolPublicMockSelfRecursiveTests: ~Copyable {
 	    }
 
 	    @Received let token: Token
+	}
+	"""
+
+	private static let featureBuildingAConfiguredPartReceivingASendableBuilderOfIt = """
+	import Core
+	import SafeDI
+
+	@Instantiable
+	public final class Part: Instantiable, Sendable {
+	    init(featureBuilder: SendableInstantiator<Feature>, stamp: Stamp = Stamp()) {
+	        self.featureBuilder = featureBuilder
+	    }
+
+	    @Received let featureBuilder: SendableInstantiator<Feature>
+	}
+
+	@Instantiable(generateMock: .public)
+	public final class Feature: Instantiable, Sendable {
+	    init(part: Part, stamp: Stamp = Stamp()) {
+	        self.part = part
+	    }
+
+	    @Instantiated let part: Part
+	}
+	"""
+
+	private static let sendableApiAndStamp = """
+	public protocol Api: Sendable {}
+
+	public struct Stamp: Sendable {
+	    public init() {}
 	}
 	"""
 }
