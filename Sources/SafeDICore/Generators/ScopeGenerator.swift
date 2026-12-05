@@ -730,7 +730,6 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	struct CycleParameterSearch {
 		let cycleClosingRedeclaredLabels: CycleClosingRedeclaredLabels
 		let foundCycleParameters: [CycleParameter]
-		let unpassableCycleLabelsInTree: [UnpassableCycleLabel]
 	}
 
 	@inline(never)
@@ -763,7 +762,6 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			cycleClosingRedeclaredLabels = childrenCycleClosingRedeclaredLabels
 		}
 		var foundCycleParameters = [CycleParameter]()
-		var unpassableCycleLabelsInTree = [UnpassableCycleLabel]()
 		// The labels declared between this scope and the scopes that close a cycle on it, where one does. They are declared
 		// between every other cycle-closing scope in this subtree and the scope it closes on, too (see below).
 		var redeclarationsOfOwnCycle = [String: CycleParameter.Redeclaration]()
@@ -788,7 +786,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				receivedRedeclarations[receivedProperty.label] = redeclarations[receivedProperty.label]
 			}
 			if !receivedRedeclarations.isEmpty {
-				(foundCycleParameters, unpassableCycleLabelsInTree) = CycleParameter.parameters(
+				(foundCycleParameters, _) = CycleParameter.parameters(
 					firstReceives: inOrderTheBodyFirstReceives(
 						ofLabels: receivedRedeclarations,
 						builtProperty: property,
@@ -804,11 +802,6 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 					builtType: instantiable.concreteInstantiable,
 				)
 			}
-		}
-		for child in children {
-			let childUnpassableCycleLabels = child.searchUnpassableCycleLabelsInTree
-			guard !childUnpassableCycleLabels.isEmpty else { continue }
-			unpassableCycleLabelsInTree.append(contentsOf: childUnpassableCycleLabels)
 		}
 		if !isPropertyCycle, !cycleClosingRedeclaredLabels.isEmpty {
 			// This scope's declarations, forwarded properties and own parameters are between each of those cycle-closing
@@ -842,7 +835,6 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		return CycleParameterSearch(
 			cycleClosingRedeclaredLabels: cycleClosingRedeclaredLabels,
 			foundCycleParameters: foundCycleParameters,
-			unpassableCycleLabelsInTree: unpassableCycleLabelsInTree,
 		)
 	}
 
@@ -916,7 +908,6 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			"cycleParameterUnavailableProperties": .copied,
 			"callSiteLazilyInstantiatedInstanceProperties": .copied,
 			"foundCycleParameters": .copied,
-			"unpassableCycleLabelsInTree": .copied,
 			"cycleParametersChangedInTree": .copied,
 			"receivedBuilderLoops": .copied,
 			"receivedBuilderLoopsChangedInTree": .copied,
@@ -2512,39 +2503,6 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		var providerReceivers = [SeamSignature.Receiver]()
 	}
 
-	/// The generators of the tree `root` roots whose subtree holds a call of a seam tier that omits a parameter, or one no
-	/// tier takes, or a scope that closes a lazy cycle: the scopes `seamTierOmissions` enters. Empty where the tree holds no
-	/// such call, since a scope that closes a lazy cycle only records calls, which judge the reads of an omitting call
-	/// alone: a tree without one reports nothing, and a lazy cycle in it would have the walk enter every path to it again.
-	/// Each generator is visited once, from the leaves up; the set dies with the walk.
-	private static func generatorsLeadingToSeamTierOmissions(inTreeRootedAt root: ScopeGenerator) -> Set<ObjectIdentifier> {
-		var leadingToOmissions = Set<ObjectIdentifier>()
-		var holdsCallOmittingParameter = false
-		var visitedGenerators = Set<ObjectIdentifier>()
-		var generatorsToVisit = [(generator: root, childrenAreVisited: false)]
-		while let (visited, childrenAreVisited) = generatorsToVisit.popLast() {
-			guard childrenAreVisited else {
-				guard visitedGenerators.insert(ObjectIdentifier(visited)).inserted else { continue }
-				generatorsToVisit.append((visited, true))
-				for child in visited.children where !visitedGenerators.contains(ObjectIdentifier(child)) {
-					generatorsToVisit.append((child, false))
-				}
-				continue
-			}
-			let (closesCycle, callOmitsParameter) = if case let .property(_, _, _, _, isPropertyCycle, seamCall) = visited.scopeData {
-				(isPropertyCycle, seamCall.map { !($0.omittedParameters.isEmpty && $0.noTierParameters.isEmpty) } ?? false)
-			} else {
-				(false, false)
-			}
-			holdsCallOmittingParameter = holdsCallOmittingParameter || callOmitsParameter
-			if closesCycle || callOmitsParameter || visited.children.contains(where: { leadingToOmissions.contains(ObjectIdentifier($0)) }) {
-				leadingToOmissions.insert(ObjectIdentifier(visited))
-			}
-		}
-		guard holdsCallOmittingParameter else { return [] }
-		return leadingToOmissions
-	}
-
 	/// The received dependencies and aliases a tree was built around although nothing provides them.
 	struct UnfulfilledReceives: Sendable {
 		/// Where each is declared.
@@ -2679,8 +2637,8 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		}
 	}
 
-	/// What a walk finds of the values a tree passes the calls it makes of seams' tiers (`seamTierOmissions`) or of other
-	/// modules' public mocks (`publicMockTierOmissions`), or of the value each receive is handed (`receivedValueSupplies`).
+	/// What a walk finds of the values a tree passes the calls it makes of other modules' public mocks
+	/// (`publicMockTierOmissions`), or of the value each receive is handed (`receivedValueSupplies`).
 	/// A builder function a lazy cycle closes on reads its parameters
 	/// (see `CycleParameter`), which the scope that declares it passes as each scope that closes the cycle on it does, so
 	/// a call in its body that omits one is judged at the calls of the function, by the declarations they pass, never by
@@ -2779,9 +2737,9 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	/// What `receivedValueSupplies` finds: `OmissionFindings` for the value each receive is handed, which also records
 	/// what a call that passes a parameter `nil` finds, and the loop members a `__safeDI_<label>_received` function passes.
 	/// A type of its own rather than more of `OmissionFindings`: Apple Swift 6.4.2 (Xcode 27.2) crashed with "Found
-	/// ownership error" in CopyPropagation compiling `seamTierOmissions` in a release build once `OmissionFindings`
-	/// carried an optional of its generic `Omission` and these members, so the tier walks keep the collector they
-	/// compiled with before.
+	/// ownership error" in CopyPropagation compiling the seam tier walk, since removed, in a release build once
+	/// `OmissionFindings` carried an optional of its generic `Omission` and these members, so the tier walk keeps the
+	/// collector it compiled with before.
 	private struct ReceivedValueSupplyFindings: Sendable {
 		typealias Omission = ReceivedValueSupply
 
@@ -4071,6 +4029,72 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		/// The child's position among the body's ordered children (`ChildCodeRequest.index`).
 		let index: Int
 		let code: GeneratedCode
+	}
+
+	/// The code of each of `requests`, in their order, each on a task of its own (`appendConcurrentChildCode`).
+	private static func concurrentChildCode(
+		of requests: [ChildCodeRequest],
+		codeGeneration: CodeGeneration,
+		leadingWhitespace: String,
+		fillPlaceBindings: FillPlaceBindings,
+	) async throws -> [ChildCode] {
+		guard requests.count > 1 else {
+			var childCodes = [ChildCode]()
+			for request in requests {
+				try await childCodes.append(ChildCode(
+					index: request.index,
+					code: request.generator.generateCode(
+						codeGeneration: codeGeneration,
+						unavailableProperties: request.unavailableProperties,
+						propertiesGeneratedLater: request.propertiesGeneratedLater,
+						builderFunctionNames: request.builderFunctionNames,
+						leadingWhitespace: leadingWhitespace,
+						fillPlaceBindings: fillPlaceBindings,
+					),
+				))
+			}
+			return childCodes
+		}
+		ConcurrentChildCode.record(childCount: requests.count)
+		let maximumChildrenAtOnce = ConcurrentChildCode.maximumChildrenAtOnce
+		let childCodesInFinishingOrder = try await withThrowingTaskGroup(
+			of: ChildCode.self,
+			returning: [ChildCode].self,
+		) { taskGroup in
+			var childCodes = [ChildCode]()
+			childCodes.reserveCapacity(requests.count)
+			for (position, request) in requests.enumerated() {
+				// A child that waits for a task to finish holds no frame, so the children planned at once never hold more memory
+				// than `maximumChildrenAtOnce` plans do.
+				if position >= maximumChildrenAtOnce, let childCode = try await taskGroup.next() {
+					childCodes.append(childCode)
+				}
+				taskGroup.addTask {
+					// The child's own body plans its children one after another: planning every body's children at once
+					// costs more processor time than it saves.
+					let code = try await ConcurrentChildCode.$plansChildrenAtOnce.withValue(false) {
+						try await request.generator.generateCode(
+							codeGeneration: codeGeneration,
+							unavailableProperties: request.unavailableProperties,
+							propertiesGeneratedLater: request.propertiesGeneratedLater,
+							builderFunctionNames: request.builderFunctionNames,
+							leadingWhitespace: leadingWhitespace,
+							fillPlaceBindings: fillPlaceBindings,
+						)
+					}
+					if let ordering = ConcurrentChildCode.ordering {
+						await ordering.waitForTurn(ofChildAt: position, childCount: requests.count)
+					}
+					return ChildCode(index: request.index, code: code)
+				}
+			}
+			for try await childCode in taskGroup {
+				childCodes.append(childCode)
+			}
+			return childCodes
+		}
+		// The tasks finish in any order: each child's code is put back at its own position.
+		return childCodesInFinishingOrder.sorted { $0.index < $1.index }
 	}
 
 	/// What a body decides of its children before it awaits their code, and what it has written of them since: the
@@ -5819,7 +5843,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 	}
 
 	/// How a mock spells each dependency it binds in a form it does not build itself: a promoted dependency
-	/// (`DependencyTreeGenerator.createMockRootScopeGenerator`), a flat `mock()` parameter, and an `onlyIfAvailable` override
+	/// (`DependencyTreeGenerator.promoteMockRootScope`), a flat `mock()` parameter, and an `onlyIfAvailable` override
 	/// or parameter (`mockRootParameters`). `==` reads `any P` and `P` as one type, so the properties a mock's tree receives
 	/// would hold whichever spelling a walk met first, and a protocol spelled with `any` could lose it in the mock, which
 	/// warns in a module that enables the `ExistentialAny` upcoming feature. A dependency the mocked type receives, directly
@@ -6511,6 +6535,14 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			}
 		}
 		return wrapperByParameter
+	}
+
+	/// The values of `parameters`, a public mock's, taken as a wrapper (`publicMockWrapperParameters(…)`) that its tree,
+	/// which receives `receivedProperties`, also receives by value, and so reads as the wrapper's instance.
+	static func instancesReadThroughPublicMockWrapperParameters(of parameters: MockRootParameters, receivedProperties: Set<Property>) -> Set<Property> {
+		Set(parameters.publicMockWrapperParameterByInstance.keys.filter { instance in
+			receivedProperties.contains(instance) || receivedProperties.contains(instance.asOptionalProperty)
+		})
 	}
 
 	/// The calls of other modules' public mocks in the tree of `treePropertyNodes` and inside their fills
@@ -7585,7 +7617,8 @@ extension TypeDescription {
 	}
 }
 
-extension ScopeGenerator: CycleParameterSearchNode {}
+extension ScopeGenerator: CycleParameterSearchNode {
+}
 
 extension Instantiable {
 	/// The names this declaration's initializers declare `@escaping`, and each name an alias of one of them fulfills it with.
