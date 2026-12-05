@@ -777,8 +777,9 @@ public actor DependencyTreeGenerator {
 			NodeRecordsObservation.observer == nil && !NodeRecordsObservation.laysOutRoots && !keepsRootScopes ? nil : rootScope
 		}
 
-		/// What node records read of a seam's own tree beside its world.
-		struct SeamTree: Sendable {
+		/// What node records read of a seam's own tree beside its world. A class, immutable, because node records hand it
+		/// to each of their passes, where a copy of its fields would cost more than the reads.
+		final class SeamTree: Sendable {
 			/// What the seam's root is handed as instances of `LazilyInstantiated` properties, which its tree reads through
 			/// their wrappers (`DependencyTreeGenerator.seamRootDeclarations(of:seamRoot:)`).
 			let rootLazilyInstantiatedInstanceProperties: Set<Property>
