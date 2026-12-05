@@ -118,6 +118,7 @@ struct BuiltPlaceRecord: Sendable {
 	var writtenLeadingLine: String? {
 		leadingLineBeforeBinding ?? (leadingLineWrittenByOverridesBinding ? nil : target.leadingLine)
 	}
+
 	/// Whether a wrapper built around a call of the place's function that is handed arguments spells its closure on one
 	/// line, `Instantiator<T> { f(…) }`, rather than the call on a line of its own between the braces.
 	var wrapsCallOnOneLine = false
