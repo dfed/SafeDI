@@ -633,6 +633,34 @@ struct FilledCallRecordsMemo {
 		}
 	}
 
+	/// Whether `declaration` is on a cycle that `world` enters at more than one of its members: counted for every cycle of
+	/// the world in one pass over its edges, the first time it is asked. A member is an entry where a parent outside its
+	/// cycle builds it, or where it is the world's root.
+	mutating func isOnCycleEnteredAtSeveralDeclarations(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordMockLoopFacts) -> Bool {
+		guard world.isOnCycle(declaration) else { return false }
+		if let entryCountByComponent {
+			return entryCountByComponent[world.component(of: declaration), default: 0] > 1
+		} else {
+			var isEntry = Array(repeating: false, count: world.declarationCount)
+			isEntry[Int(world.rootDeclaration)] = true
+			var edgeCount = 0
+			for parent in 0..<DeclarationID(world.declarationCount) {
+				let edges = world.edges(from: parent)
+				edgeCount += edges.count
+				for child in edges where world.component(of: child) != world.component(of: parent) {
+					isEntry[Int(child)] = true
+				}
+			}
+			GenerationWork.record(world.declarationCount + edgeCount, by: .findingCycleEntries)
+			var entryCount = [ComponentID: Int]()
+			for member in 0..<DeclarationID(world.declarationCount) where isEntry[Int(member)] && world.isOnCycle(member) {
+				entryCount[world.component(of: member), default: 0] += 1
+			}
+			entryCountByComponent = entryCount
+			return entryCount[world.component(of: declaration), default: 0] > 1
+		}
+	}
+
 	/// Whether one call of `world` passes one fill that builds `fill`'s type: counted over every edge of the world to a
 	/// fill in one pass, the first time it is asked.
 	mutating func isOnlyFillOfItsType(_ fill: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts) -> Bool {
@@ -688,6 +716,7 @@ struct FilledCallRecordsMemo {
 	private var isBeneathFillByDeclaration: [Bool]?
 	private let seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?
 	private var holdsReenteringCallByDeclaration: [Bool]?
+	private var entryCountByComponent: [ComponentID: Int]?
 	private var recordsByVariant = [VariantID: Result<FilledCallRecords, NodeRecordRefusal>]()
 	private var publicMockRecordsByCall = [DeclarationID: Result<PublicMockFilledCallRecords, NodeRecordRefusal>]()
 }

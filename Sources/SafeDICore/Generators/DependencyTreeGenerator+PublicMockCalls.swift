@@ -420,6 +420,7 @@ extension DependencyTreeGenerator {
 		// `generateMockCode` makes a module's once for all its mock roots (`moduleRecordFacts`): each is keyed by its record,
 		// which the mock scopes every plan is built from hold.
 		var recordFacts = TypeFactsRecordFacts.ByRecord()
+		GenerationWork.record(1, by: .makingRecordFactsStoreOfARun)
 		for type in types {
 			do {
 				let plan = try await publicMockPlan(ofOwnType: type, mockScopes: &mockScopes, publicMockContext: publicMockContext, foreignPublicMockPlans: &foreignPublicMockPlans, recordFacts: &recordFacts)

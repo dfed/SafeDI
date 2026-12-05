@@ -28,13 +28,15 @@
 /// composed gate of the tests counts as their own classes (`SeamComposedBuildersComparison`).
 final class SeamFactsNode: SeamShapingNode {
 	/// The node of the seam's root, its children found once per route key.
-	static func root(of view: SeamFactsView) -> SeamFactsNode {
+	/// - Parameter walk: The seam's walk, not yet stepped, where the caller made it for the seam's own sites too
+	///   (`SeamSiteWalk.ownSites`): a copy shares its tables, so the seam makes them once.
+	static func root(of view: SeamFactsView, walk: SeamSiteWalk? = nil) -> SeamFactsNode {
 		// One cycle fold per seam world gives each place's function its parameters. The nodes are built only where a test
 		// compares them with the tree's, so the tests that count a run's work count none of it.
 		let cycleParameters = GenerationWork.$observer.withValue(nil) {
 			SeamPlacesCycleParameters(world: view.world, solvesCycleFunctionParameters: true)
 		}
-		var nodes = KeyedNodes(walk: SeamSiteWalk(view: view), world: view.world, rootVariant: view.rootVariant, cycleParameters: cycleParameters)
+		var nodes = KeyedNodes(walk: walk ?? SeamSiteWalk(view: view), world: view.world, rootVariant: view.rootVariant, cycleParameters: cycleParameters)
 		return nodes.node(of: nodes.walk.rootKey, step: nil)
 	}
 

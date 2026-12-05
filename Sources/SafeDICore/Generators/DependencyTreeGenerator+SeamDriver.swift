@@ -2959,13 +2959,19 @@ extension DependencyTreeGenerator {
 		}
 		// A seam whose signature is read from its facts (`treeReadFromFacts(of:declaredTypeNames:)`) has no tree: it holds no
 		// place, or only its own sites', which the facts give.
-		var holesAndPlaces: HolesAndPlaces = if let generator {
-			Self.holes(of: seam, generator: generator, parameters: parameters, assembledPlaces: assembledPlaces, factsView: factsView, proof: proof, instantiables: instantiables)
+		var holesAndPlaces: HolesAndPlaces
+		// The walk of a seam read from its facts, made once for its own sites' holes and its builders.
+		var siteWalk: SeamSiteWalk?
+		if let generator {
+			holesAndPlaces = Self.holes(of: seam, generator: generator, parameters: parameters, assembledPlaces: assembledPlaces, factsView: factsView, proof: proof, instantiables: instantiables)
 		} else if let factsView, let assembledPlaces {
-			try Self.ownHolesFromFacts(
+			let walk = SeamSiteWalk(view: factsView, foldedBuildsInLine: assembledPlaces.drafts.buildsInLine)
+			siteWalk = walk
+			holesAndPlaces = try Self.ownHolesFromFacts(
 				of: seam,
 				assembledPlaces: assembledPlaces,
 				factsView: factsView,
+				siteWalk: walk,
 				parameters: parameters,
 				builderFunctionNames: builderFunctionNames,
 				callsSeam: ownSitesFactsCallsSeam,
@@ -2973,7 +2979,7 @@ extension DependencyTreeGenerator {
 				instantiables: instantiables,
 			)
 		} else {
-			HolesAndPlaces()
+			holesAndPlaces = HolesAndPlaces()
 		}
 		// Where a test turns the switch on, the place graph is the one the facts drafts assemble, presented as outside the
 		// observation: the laps of a place are one case, which reads what differs between them through the cycle parameter.
@@ -2998,7 +3004,7 @@ extension DependencyTreeGenerator {
 			// shape every seam's beside its tree's (`SeamComposedBuildersComparison`).
 			Self.shapedBuilders(
 				of: seam,
-				generator: SeamFactsNode.root(of: factsView),
+				generator: SeamFactsNode.root(of: factsView, walk: siteWalk),
 				holesAndPlaces: holesAndPlaces,
 				parameters: parameters,
 				treeFunctionNames: reads.builderFunctionNames(includingHoleSites: false),
