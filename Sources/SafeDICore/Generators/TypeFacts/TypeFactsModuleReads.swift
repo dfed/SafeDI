@@ -111,12 +111,16 @@ struct TypeFactsModuleReads: Sendable {
 		let receives = world.receives
 		var readRowsGiven = [[Int32]]()
 		var labelRowsGiven = [[Int32]]()
+		// A node on a read cycle of a world with a loop of builders reads, with the cycle, what every member of it reads
+		// (`MadeAgainEdges.isOnReadCycle`), which its own subtree may not: that row is the world's, not the declaration's, so
+		// the world neither hands it to the module nor compares it, as a world with a loop is served no row.
+		let isOnReadCycle = world.madeAgain?.isOnReadCycle
 		let moduleDeclarationIDs = world.moduleDeclarationIDs
 		for index in world.graph.nodes.indices where world.isCleanNode[index] {
 			let declaration = moduleDeclarationIDs[index]
 			// A served node's reads are the module's row, which the world read rather than folded: the world's oracle
 			// compares the two (`TypeFactsGraph.Fields`).
-			for row in Row.allCases where row != .reads || !world.reads.isServed(index) {
+			for row in Row.allCases where row != .reads || !(world.reads.isServed(index) || isOnReadCycle?[index] == true) {
 				let folded = switch row {
 				case .reads:
 					inValueOrder(reads: world.reads.reads(of: index))

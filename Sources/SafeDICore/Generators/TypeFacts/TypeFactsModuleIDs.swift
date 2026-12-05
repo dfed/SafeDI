@@ -105,9 +105,12 @@ public struct TypeFactsModuleIDsObservation: Sendable {
 	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (TypeFactsModuleIDsObservation) -> Void>?
 }
 
-/// A value per module declaration ID, `absent` for an ID given none: the freeze's IDs, 0 and up, in one array, and the
-/// serial builder's, -2 and down, in another (`TypeFactsModuleIDs`), each grown to the largest ID set. A freeze's IDs are
-/// dense over its map's declarations, which the module's worlds mostly reach, and the builder's over what they add.
+/// A value per module declaration ID, `absent` for an ID given none: the freeze's IDs, 0 and up, in one set of pages, and
+/// the serial builder's, -2 and down, in another (`TypeFactsModuleIDs`), each a page of `pageSize` values made where an ID
+/// in it is first set, once the column holds more than `sparseLimit` values, and by ID before that. A freeze's IDs are
+/// dense over its map's declarations, which the module's worlds mostly reach, and the builder's over what they add; a
+/// store a seam's own root makes alone (`seamRootFromFacts`) sets a few IDs anywhere among the freeze's, and holds them by
+/// ID, or makes only their pages, rather than a value for every ID below them.
 struct TypeFactsModuleDeclarationColumn<Element: Sendable>: Sendable {
 	init(absent: Element) {
 		self.absent = absent
@@ -115,22 +118,55 @@ struct TypeFactsModuleDeclarationColumn<Element: Sendable>: Sendable {
 
 	subscript(declaration: Int32) -> Element {
 		get {
-			let (column, index) = Self.position(of: declaration)
-			return index < values[column].count ? values[column][index] : absent
+			guard isPaged else { return sparseValues[declaration] ?? absent }
+			let (column, page, index) = Self.position(of: declaration)
+			return page < pages[column].count && !pages[column][page].isEmpty ? pages[column][page][index] : absent
 		}
 		set {
-			let (column, index) = Self.position(of: declaration)
-			if index >= values[column].count {
-				values[column].append(contentsOf: repeatElement(absent, count: index + 1 - values[column].count))
+			guard isPaged else {
+				sparseValues[declaration] = newValue
+				if sparseValues.count > Self.sparseLimit {
+					// Set in turn, each to its own page, so the order the dictionary gives them in decides nothing.
+					isPaged = true
+					for (sparseDeclaration, value) in sparseValues {
+						setPaged(value, of: sparseDeclaration)
+					}
+					sparseValues = [:]
+				}
+				return
 			}
-			values[column][index] = newValue
+			setPaged(newValue, of: declaration)
 		}
 	}
 
-	private static func position(of declaration: Int32) -> (column: Int, index: Int) {
-		declaration >= 0 ? (0, Int(declaration)) : (1, Int(-2 - declaration))
+	private mutating func setPaged(_ value: Element, of declaration: Int32) {
+		let (column, page, index) = Self.position(of: declaration)
+		if page >= pages[column].count {
+			pages[column].append(contentsOf: repeatElement([], count: page + 1 - pages[column].count))
+		}
+		if pages[column][page].isEmpty {
+			pages[column][page] = Array(repeating: absent, count: Self.pageSize)
+		}
+		pages[column][page][index] = value
+	}
+
+	/// How many IDs a column holds by ID before it makes pages: a seam's own root's store sets a few, and a page costs
+	/// `pageSize` values to make.
+	private static var sparseLimit: Int {
+		64
+	}
+
+	private static var pageSize: Int {
+		256
+	}
+
+	private static func position(of declaration: Int32) -> (column: Int, page: Int, index: Int) {
+		let (column, offset) = declaration >= 0 ? (0, Int(declaration)) : (1, Int(-2 - declaration))
+		return (column, offset / pageSize, offset % pageSize)
 	}
 
 	private let absent: Element
-	private var values: [[Element]] = [[], []]
+	private var isPaged = false
+	private var sparseValues = [Int32: Element]()
+	private var pages: [[[Element]]] = [[], []]
 }
