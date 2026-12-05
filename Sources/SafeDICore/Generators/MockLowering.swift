@@ -218,8 +218,10 @@ public enum MockLowering {
 
 			/// What the member holds.
 			enum Source: Sendable, Equatable {
-				/// The `SafeDIOverrides` of the public mock another module generated, which the child calls.
-				case calledMockOverrides(typeSource: String, defaultValue: String)
+				/// The `SafeDIOverrides` of the public mock another module generated, which the child calls, or the closure
+				/// that builds the called type; held as `sendableForm` where the configuration holding it is `@Sendable`-typed,
+				/// and as written where `sendableForm` is `nil`.
+				case calledMockOverrides(typeSource: String, defaultValue: String, sendableForm: ConfigurationRecord.ChildField.SendableForm?)
 				/// The child's own module-level configuration where `isConfigured` and the module names one, or else an
 				/// optional closure of `builderClosureType`, `@Sendable` where `requiresSendable` or the configuration
 				/// holding it is, as visible as `accessTypes`.

@@ -18,6 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+import Foundation
+
 extension DependencyTreeGenerator {
 	/// The layout of `instantiable`'s code from the node records of its world, the root `constructionScope` builds, what
 	/// forces its tree (`TreeForcer`): the kind node records refused, then `readersOfEveryTree`, and the labels the world's
@@ -215,8 +217,13 @@ extension DependencyTreeGenerator {
 		readersOfEveryTree: [TreeForcer],
 		drawsGraph: Bool,
 	) async throws -> (layout: NodeRecordsLayout?, treeForcers: [TreeForcer], validatesFillsOnTree: Bool, unpassableCycleLabels: [UnpassableCycleLabel], fillFindingsFromFacts: (recorded: FillFindingsFromFacts.Recorded, world: TypeFactsGraph)?, dotGraph: String?) {
+		// The dispatchers of the calls the root's records reach are made at once before the walk, which reads them as it
+		// reaches each call rather than making them one after another.
+		var recordFacts = TypeFactsRecordFacts.ByRecord()
+		// safedi-source-rule: allow outsideRead — the processor count decides only how many calls' dispatchers are made at once; each is kept by its record, in no completion order.
+		try await recordFacts.makeCallDispatchers(of: constructionScope.table.scopesOfCallsPassingFills(reachedFrom: constructionScope.identity), width: ProcessInfo.processInfo.activeProcessorCount)
 		// A world that holds a cycle is built for the labels its facts find, whatever then forces the root's tree.
-		let walk = TypeFactsWalk(root: constructionScope)
+		let walk = TypeFactsWalk(root: constructionScope, recordFacts: &recordFacts)
 		let holdsCycle = walk.cycleShape != .none
 		var builtWorld: TypeFactsGraph?
 		func world() -> TypeFactsGraph {
