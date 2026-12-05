@@ -2817,6 +2817,111 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		}
 	}
 
+	/// A module beneath the seam's module, which the filler reads only through the seam module's view, declares a type of
+	/// the name the hole's first generic argument spells bare, at an access the filler's module can name: a `public` one,
+	/// or a `package` one of the filler's package. Generated code spells the bare name in the filler's module, where it
+	/// could mean that type, so the check keeps inline's spelling, whether the view copies the module's declarations or
+	/// refers to its `.safedi`.
+	@Test(arguments: [
+		(access: "public ", packageName: "Shop", viewsReferToModules: false),
+		(access: "public ", packageName: "Shop", viewsReferToModules: true),
+		(access: "package ", packageName: "Other", viewsReferToModules: false),
+		(access: "package ", packageName: "Other", viewsReferToModules: true),
+	])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsMismatchAtHole_whenModuleBeneathSeamsModuleDeclaresTypeOfBareNameFillerCanName(access: String, packageName: String, viewsReferToModules: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["Feature"]!["Host.swift"]):7:5: error: The first generic argument of `part: ErasedInstantiator<Label, AnyGadget>` on `Host` must be the @Forwarded properties of `NamedGadget`, which it builds. Declare it as `ErasedInstantiator<Feature.Label, AnyGadget>`.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: Self.modulesBeneathSeamsModuleDeclaringLabel(access: access, packageName: packageName),
+				integration: .moduleInfo,
+				modulesBeneath: viewsReferToModules ? { $0 } : nil,
+				viewsReferToModules: viewsReferToModules,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	/// A module beneath the seam's module, which the filler reads only through the seam module's view, declares a type of
+	/// the name the hole's first generic argument spells bare, at an access the filler's module cannot name: an `internal`
+	/// one, or a `package` one of a package neither the seam's module nor the filler's is in. The bare name in the filler's module cannot mean that type, so the fill
+	/// sees through the seam's module's name, as where no module beneath declares the name.
+	@Test(arguments: [
+		(access: "", packageName: "Shop", viewsReferToModules: false),
+		(access: "", packageName: "Shop", viewsReferToModules: true),
+		(access: "package ", packageName: "Base", viewsReferToModules: false),
+		(access: "package ", packageName: "Base", viewsReferToModules: true),
+	])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsHole_whenModuleBeneathSeamsModuleDeclaresTypeOfBareNameFillerCannotName(access: String, packageName: String, viewsReferToModules: Bool) async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: Self.modulesBeneathSeamsModuleDeclaringLabel(access: access, packageName: packageName),
+			integration: .moduleInfo,
+			modulesBeneath: viewsReferToModules ? { $0 } : nil,
+			viewsReferToModules: viewsReferToModules,
+			filesToDelete: &filesToDelete,
+		)
+		expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public init() {
+		        func __safeDI_namedGadget_AnyGadgetBuilder_Host_part() -> ErasedInstantiator<Label, AnyGadget>.Builder {
+		            func __safeDI_part(label: Feature.Label) -> NamedGadget {
+		                NamedGadget(label: label)
+		            }
+		            return { forwarded in AnyGadget(__safeDI_part(label: forwarded)) }
+		        }
+		        func __safeDI_namedGadget_AnyGadgetBuilder_Host() -> Host.__safeDI_NamedGadget_AnyGadgetCarrier<AnyGadget> {
+		            .init(part: { __safeDI_namedGadget_AnyGadgetBuilder_Host_part() })
+		        }
+		        func __safeDI_host() -> Host {
+		            _ = Host.__safeDI_Host_71934DC459E48C08.self\(seamCallComment(seam: "Host"))
+		            return Host(__safeDI_namedGadget_AnyGadgetBuilder: __safeDI_namedGadget_AnyGadgetBuilder_Host())
+		        }
+		        let host: Host = __safeDI_host()
+		        self.init(host: host)
+		    }
+		}
+		"""])
+	}
+
+	/// `Deep`, in package `packageName`, which declares an `@Instantiable` `Label` at `access`, beneath `Feature`, whose seam
+	/// `Host` holds a hole `ErasedInstantiator<Label, AnyGadget>` for `Feature`'s own `Label`, beneath `App`, of package
+	/// `Other`, which fills it with `NamedGadget`, forwarding `Feature.Label`, and lists `Feature` alone.
+	private static func modulesBeneathSeamsModuleDeclaringLabel(access: String, packageName: String) -> [ModuleFixture] {
+		[
+			ModuleFixture(name: "Deep", packageName: packageName, swiftFileContent: [
+				"""
+				@Instantiable
+				\(access)struct Label: Instantiable {
+				    \(access)init() {}
+				}
+				""",
+			]),
+			ModuleFixture(
+				name: "Feature",
+				packageName: "Shop",
+				swiftFileContent: featureFiles(
+					hostDeclarations: [#"@Instantiated(fulfilledByType: "NamedGadget", erasedToConcreteExistential: true) let part: ErasedInstantiator<Label, AnyGadget>"#],
+					otherFiles: [labelDeclaration],
+				),
+				dependencies: ["Deep"],
+			),
+			ModuleFixture(
+				name: "App",
+				packageName: "Other",
+				swiftFileContent: [seamFixtureType(named: "NamedGadget", declarations: ["@Forwarded let label: Feature.Label"], conformances: ", Gadget"), root].map { "import Feature\n\n" + $0 },
+				dependencies: ["Feature"],
+			),
+		]
+	}
+
 	@Test(arguments: [false, true])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsMismatchAtHole_whenAnotherSeamPassesHoleUp(moduleDeclaresItsOwnType: Bool) async {
