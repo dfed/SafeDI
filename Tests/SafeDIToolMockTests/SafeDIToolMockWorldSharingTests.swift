@@ -2358,9 +2358,9 @@ struct SafeDIToolMockWorldSharingTests: ~Copyable {
 		#expect(report.worlds.map(\.mockedType) == ["Screen", "Sidebar"])
 		let screen = try #require(report.worlds.first)
 		#expect(screen.builtWholeReason == .rootReachesHole)
-		// The public mock keeps its tree, which its imports are read from, and `Sidebar` is clean: no world is folded for
-		// imports.
-		#expect(report.worldsWalkedForImports == 0)
+		// The public mock is laid out from its world, so its imports are read from that world, which is folded once for
+		// them; `Sidebar` is clean, so its world is not.
+		#expect(report.worldsWalkedForImports == 1)
 		#expect(screen.sharedRecordCount == 0)
 		#expect(screen.ownRecordCount == screen.recordCountBuiltWhole)
 		#expect(report.worlds.last?.printed == "Sidebar: clean, own 1, shared 0, built whole 1")
