@@ -72,6 +72,16 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 		try await expectRecordsBuildTheTreesValues(of: Self.loopOfMembersWithMates(memberCount: 2), root: "R", probes: [DifferentialValueProbe("R()")], limits: .isolatedFuzzerGraph)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRootFromRecordsBuildingTheTreesValues_whenLoopMembersOffTheCycleOfWorldBuiltTwoWaysMakeEachOtherAgain() async throws {
+		// Seed 1005's shape: the cycle through `T0`, `T3` and `T5` builds `Root`'s world two ways, and `T9` declares the
+		// builders of a loop off that cycle: `T7` receives `t8Builder`, and `T8` receives `t7Builder` only if available, so
+		// each member's function makes its mate again at its top. The mate's place in `T9`'s body is no variant of the
+		// cycle, so its function makes the mate again itself, as the tree's does, rather than calling a cycle variant's.
+		try await expectRecordsBuildTheTreesValues(of: Self.loopOffTheCycleOfWorldBuiltTwoWays, root: "Root", probes: [DifferentialValueProbe("Root()")])
+	}
+
 	@Test(arguments: 3...6)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutRootFromRecordsBuildingAlikeButForTheIdentityOfLoopMatesBuilders_whenLoopMembersAreBuiltInsideEachOthersSteps(memberCount: Int) async throws {
@@ -339,6 +349,81 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 	    }
 
 	    public let value: T3
+	}
+
+	"""
+
+	/// Seed 1005's shape: a loop of two builders declared beside each other, off the cycle that builds the world two ways.
+	private static let loopOffTheCycleOfWorldBuiltTwoWays = """
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+	    public init(t0: T0, t5Builder: Instantiator<T5>, t3Builder: Instantiator<T3>, t9: T9) {
+	        self.t0 = t0
+	        self.t5Builder = t5Builder
+	        self.t3Builder = t3Builder
+	        self.t9 = t9
+	    }
+
+	    @Instantiated let t0: T0
+	    @Instantiated let t5Builder: Instantiator<T5>
+	    @Instantiated let t3Builder: Instantiator<T3>
+	    @Instantiated let t9: T9
+	}
+
+	@Instantiable
+	public final class T0: Instantiable {
+	    public init(t3Builder: Instantiator<T3>) {
+	        self.t3Builder = t3Builder
+	    }
+
+	    @Instantiated let t3Builder: Instantiator<T3>
+	}
+
+	@Instantiable
+	public final class T3: Instantiable {
+	    public init(t5Builder: Instantiator<T5>) {
+	        self.t5Builder = t5Builder
+	    }
+
+	    @Instantiated let t5Builder: Instantiator<T5>
+	}
+
+	@Instantiable
+	public final class T5: Instantiable {
+	    public init(t0Builder: Instantiator<T0>) {
+	        self.t0Builder = t0Builder
+	    }
+
+	    @Instantiated let t0Builder: Instantiator<T0>
+	}
+
+	@Instantiable
+	public final class T9: Instantiable {
+	    public init(t7Builder: Instantiator<T7>, t8Builder: Instantiator<T8>) {
+	        self.t7Builder = t7Builder
+	        self.t8Builder = t8Builder
+	    }
+
+	    @Instantiated let t7Builder: Instantiator<T7>
+	    @Instantiated let t8Builder: Instantiator<T8>
+	}
+
+	@Instantiable
+	public final class T7: Instantiable {
+	    public init(t8Builder: Instantiator<T8>) {
+	        self.t8Builder = t8Builder
+	    }
+
+	    @Received let t8Builder: Instantiator<T8>
+	}
+
+	@Instantiable
+	public final class T8: Instantiable {
+	    public init(t7Builder: Instantiator<T7>?) {
+	        self.t7Builder = t7Builder
+	    }
+
+	    @Received(onlyIfAvailable: true) let t7Builder: Instantiator<T7>?
 	}
 
 	"""
