@@ -179,6 +179,25 @@ struct SafeDIToolSeamDeferredAliasTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRootFromNodeRecords_whenFillReadsMemoOfOptionalValueOnlyIfAvailable() async throws {
+		// The shape of `generate_bindsDeferredFieldPlainReads_whenCallerDeclaresPlainValueOfLabel`: the fill binds `x0` as a
+		// memo of a value it may hold, `LazilyInstantiated<X0?>`, whose instance the plain receiver only if available reads.
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		_ = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await executeSafeDIToolMultiModuleTest(modules: SafeDIToolSeamBuilderParameterTests.modules(feature: Self.feature, app: Self.app(holeDeclarations: [Self.plainX0], callerX0: "X0")), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+		continuation.finish()
+		var rootReports = [NodeRecordsReport]()
+		for await report in stream where report.root == "Root" {
+			rootReports.append(report)
+		}
+		#expect(rootReports.map(\.everyRefusal) == [[]])
+		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(rootReports.flatMap(\.differences) == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_bindsDeferredFieldOnceForAliasAndPlainReads_whenHoleReadsLabelBothWays() async throws {
 		// `InnerHoleImpl` reads `x0` through the alias and by itself: the fill binds the field once, and both read it.
 		try await expectApp(app: Self.app(holeDeclarations: [Self.plainX0, Self.aliasOfX0], callerX0: "X0"), expected: """

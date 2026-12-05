@@ -1447,10 +1447,10 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keepsRootsTree_whenFillCapturesLabelRootBuildsAfterSeamCallWithRecordsOfFilledCallsOn() async throws {
+	mutating func generate_laysOutRootFromNodeRecords_whenFillReceivesLabelRootBuildsAfterSeamCallWithRecordsOfFilledCallsOn() async throws {
 		// The shape of `generate_passesNilToReceiveInsideFill_whenRootBuildsLabelAfterSeamCall`, with the records of filled
-		// calls on: the fill would capture `Root`'s `filter`, which `Root` builds after the call, so the records find the
-		// receive unanswered and `Root` keeps its tree, which passes `nil`.
+		// calls on: `Root` builds `filter` after the call, which no order of its children can move before it, so the records
+		// pass the fill’s receive `nil`, as the tree does.
 		let feature = Self.canonicalFeature + ["public protocol FilterProtocol {}"]
 		let fulfillers = [
 			Self.fulfillingType(named: "DefaultUserService", fulfilling: "UserService", declarations: ["@Received let analytics: Analytics", "@Received(onlyIfAvailable: true) let filter: (any FilterProtocol)?"]),
@@ -1472,8 +1472,9 @@ struct SafeDIToolSeamBuilderParameterTests: ~Copyable {
 		for await report in stream where report.root == "Root" {
 			rootReports.append(report)
 		}
-		#expect(rootReports.map(\.refusal) == ["onlyIfAvailable"])
-		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [false])
+		#expect(rootReports.map(\.refusal) == [nil])
+		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(rootReports.flatMap(\.differences) == [])
 	}
 
 	@Test
