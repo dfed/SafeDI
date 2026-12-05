@@ -3377,9 +3377,23 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_passesNilToAliasBeneathFulfillingPropertyBeingBuilt_whenSeamsLazyPropertyAndChildBuildFulfillingType() async throws {
 		// `Screen` builds `authToken` lazily and `Left`, which builds `token`; each `Secret` builds `Detail`, whose alias reads
-		// `token`: the seam's pass-through inside `authToken`, `nil` inside `token`, which is still being built.
+		// `token`: the seam's pass-through inside `authToken`, `nil` inside `token`, which is still being built. The node records
+		// lay `Screen` out, the call inside `left` passing `nil` for `token`; their record of the alias, one per variant, reads
+		// the pass-through where the tree's reads `nil`, a difference only in text, which the code below shows is not written.
 		let fixture = Self.fixture(rootHolds: ["@Instantiated let token: Secret"], screen: ["@Instantiated let authToken: LazilyInstantiated<Secret>", "@Instantiated let left: Left"], left: ["@Instantiated let token: Secret"], secret: ["@Instantiated let detailBuilder: Instantiator<Detail>"])
-		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		var filesMade = [URL]()
+		let output = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
+		}
+		filesToDelete += filesMade
+		continuation.finish()
+		var screenReports = [NodeRecordsReport]()
+		for await report in stream where report.root == "Screen" {
+			screenReports.append(report)
+		}
+		#expect(!screenReports.isEmpty)
+		#expect(screenReports.flatMap(\.everyRefusal) == [])
 		#expect(output.dependencyTreeFiles == [
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {

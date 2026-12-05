@@ -3133,35 +3133,6 @@ struct TypeFactsGraph: Sendable {
 		return (cycleIDs, twins)
 	}
 
-	/// Whether a scope of the tree of the fill at `edge` builds a property of the path the fill is built beneath for that
-	/// path's type (`Hole.fillPropertyStack`, `Hole.fillConcreteTypeStack`), by label and type, wider than cycle validation:
-	/// such a scope closes a cycle on the path of the seam the fill fills.
-	static func closesCycleOnItsPath(fillAt edge: Int, hole: SeamSignature.Hole, in graph: OrderedGraph<TypeFactsDeclaration>) -> Bool {
-		/// A property of the path and the type built as it, as spelled.
-		struct PathEntry: Hashable {
-			let label: String
-			let concreteType: TypeDescription
-		}
-		var pathEntries = Set<PathEntry>()
-		for (property, concreteType) in zip(hole.fillPropertyStack, hole.fillConcreteTypeStack) {
-			pathEntries.insert(PathEntry(label: property.label, concreteType: concreteType))
-		}
-		guard !pathEntries.isEmpty else { return false }
-		let fill = Int(graph.edgeTargets[edge])
-		var visited: Set = [fill]
-		var pending = [fill]
-		while let node = pending.popLast() {
-			let declaration = graph.nodes[node]
-			if declaration.key.leaf == .none, let property = declaration.property, pathEntries.contains(PathEntry(label: property.label, concreteType: declaration.scope.instantiable.concreteInstantiable)) {
-				return true
-			}
-			for target in graph.edges(from: node) where visited.insert(Int(target)).inserted {
-				pending.append(Int(target))
-			}
-		}
-		return false
-	}
-
 	/// Whether a scope of the tree of the fill at `edge` builds `calledType`, the seam whose place the fill fills: that call
 	/// re-enters the seam inside its own fill, where the tree passes the fill on or fills the place again by the path.
 	static func callsItsSeamAgain(fillAt edge: Int, calledType: Int32, builtTypes: [Int32], in graph: OrderedGraph<TypeFactsDeclaration>) -> Bool {
@@ -4144,24 +4115,6 @@ struct TypeFactsWalk {
 	var cycleShape: CycleShape {
 		guard graph.nodes.indices.contains(where: graph.isOnCycle) else { return .none }
 		return graph.reentersFinishedNodeReachingCycle ? .memberMayBeBuiltTwoWays : .everyMemberBuiltOneWay
-	}
-
-	/// Whether a declaration of the world reads a value only if one is available above it. A seam's own world whose cycle
-	/// member may be built two ways keeps its tree where one does (`ownSeamRootLayout`); a root's world lays such a read out
-	/// through the parameters of its variants' functions (`NodeRecords.twoWaysParameters(of:)`).
-	var readsValueOnlyIfAvailable: Bool {
-		graph.nodes.contains { Self.readsValueOnlyIfAvailable($0.scope) }
-	}
-
-	/// Whether `scope`'s type reads a value only if one is available above it.
-	static func readsValueOnlyIfAvailable(_ scope: ConstructionScope) -> Bool {
-		scope.instantiable.dependencies.contains { dependency in
-			switch dependency.source {
-			case let .received(onlyIfAvailable), let .aliased(_, _, onlyIfAvailable): onlyIfAvailable
-			case .instantiated: dependency.isInstantiatedOnlyIfAvailable
-			case .forwarded: false
-			}
-		}
 	}
 
 	let graph: OrderedGraph<TypeFactsDeclaration>
