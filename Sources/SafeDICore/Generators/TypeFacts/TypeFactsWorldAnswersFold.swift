@@ -244,8 +244,8 @@ struct TypeFactsWorldAnswersFold {
 			summary.mayCapture = summary.mayCapture || target.mayCapture
 			summary.mayHoldCycleOrTwin = summary.mayHoldCycleOrTwin || target.mayHoldCycleOrTwin
 			summary.readsAnsweredAtRootToo.merge(target.readsAnsweredAtRootToo) { $0.union($1) }
-			// A fill's tree is built where the call is made, from what the caller's scope binds, which may or may not be what the
-			// call's own declarations offer: its reads pass above the call as well as being judged by those declarations.
+			// A fill's tree is built where the call is made, from what the caller's scope binds, beside the call's own
+			// declarations, which answer none of its reads: they pass above the call.
 			for (label, receives) in target.readsFromAbove where isFill || own.declarationsByLabel[label] == nil {
 				summary.readsFromAbove[label, default: []].formUnion(receives)
 			}
@@ -253,16 +253,13 @@ struct TypeFactsWorldAnswersFold {
 			// from above is made from inside the function.
 			let readsInsideSendableFunction = opensSendableFunction ? target.readsFromAbove.merging(target.readsInsideSendableFunction) { $0.union($1) } : target.readsInsideSendableFunction
 			for (label, receives) in readsInsideSendableFunction {
-				if let declarations = own.declarationsByLabel[label] {
+				if !isFill, let declarations = own.declarationsByLabel[label] {
 					// A receive only if available of the label this declaration builds along the edge, which its target's
 					// subtree is built inside, is passed `nil` and captures nothing (`DeclarationsAnsweringReads.isPassedNil`).
 					let judged = label == builtLabel ? receives.filter { !$0.isOnlyIfAvailable } : receives
 					summary.mayCapture = summary.mayCapture || judged.contains { Self.capturesWrapper(receiving: $0.property, among: declarations) }
 					if !judged.isEmpty {
 						summary.readsAnsweredAtRootToo[label, default: []].formUnion(judged)
-					}
-					if isFill {
-						summary.readsInsideSendableFunction[label, default: []].formUnion(receives)
 					}
 				} else {
 					summary.readsInsideSendableFunction[label, default: []].formUnion(receives)
