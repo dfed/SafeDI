@@ -450,11 +450,11 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_namesKindNodeRecordsRefuse_whenSeamsOwnWorldBuildsItsTree() async throws {
+	mutating func generate_namesSeamWorldWithNoKind_whenSeamsOwnRootKeepsItsTreeNodeRecordsNoLongerRefuse() async throws {
 		// `Screen`'s `Looping` instantiates `api`, which no type fulfills, only if available: a hole of the seam, declared
-		// beside `childBuilder`, whose node is on the cycle through `Grand`. Node records refuse the world, the seam's own
-		// root keeps its tree, and the report names, after the seam world, the kind they refuse it with
-		// (`nodeRecordRefusal(ofSeamWorldRoot:typeFacts:declaredTypeNames:)`).
+		// beside `childBuilder`, whose node is on the cycle through `Grand`. The seam's own root keeps its tree, and node
+		// records no longer refuse its world, so the report names the seam world with no kind after it
+		// (`nodeRecordRefusal(ofSeamWorldRoot:typeFacts:declaredTypeNames:)` returns none).
 		let (forcers, _) = try await treeForcers(
 			of: [
 				"public protocol Api {}",
@@ -468,7 +468,7 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 		)
 		#expect(forcers == """
 		Root\tnone
-		Screen\tseam world, kind cycle
+		Screen\tseam world
 		roots that built a tree: 1 of 2
 		mock roots listed: 0
 
