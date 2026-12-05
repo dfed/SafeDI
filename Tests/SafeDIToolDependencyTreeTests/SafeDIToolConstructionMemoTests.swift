@@ -73,14 +73,14 @@ struct SafeDIToolConstructionMemoTests: ~Copyable {
 			seamFixtureType(named: "X", isFinalClass: true, declarations: ["@Instantiated let y: Y"]),
 			seamFixtureType(named: "Y", isFinalClass: true, declarations: []),
 		]
-		// A root laid out from its node records builds no tree; the DOT graph reads every root's tree.
-		let shared = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, buildDOTFileOutput: true, filesToDelete: &filesToDelete)
+		// A root laid out from its node records builds no tree; the test keeps every root's tree.
+		let shared = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, keepsEveryTree: true)
 		var observedChanges = [Bool]()
 		for seed in UInt64(0)..<8 {
 			let (stream, continuation) = AsyncStream.makeStream(of: Bool.self)
 			let scheduled = try await ConstructionSharingSchedule.$current.withValue(ConstructionSharingSchedule(seed: seed, offersLaterPlacesCandidates: seed.isMultiple(of: 2))) { [fixture] in
 				try await ConstructionSharingSchedule.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-					try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, buildDOTFileOutput: true, filesToDelete: &filesToDelete)
+					try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, keepsEveryTree: true)
 				}
 			}
 			continuation.finish()
@@ -373,9 +373,9 @@ struct SafeDIToolConstructionMemoTests: ~Copyable {
 			}
 			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
 			// Today's tree's look-ups: a plan's bodies share a memo of their own. Every screen is built beneath several, so
-			// node records would lay the root out by variant and build no tree; the run draws trees, which keeps it.
+			// node records would lay the root out by variant and build no tree; the test keeps every tree, which keeps it.
 			_ = try await RootTreeChoiceObservation.$scopeGeneratorLimitOverride.withValue(.max) { try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [fixture] in
-				try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, buildDOTFileOutput: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+				try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true, keepsEveryTree: true)
 			} }
 			continuation.finish()
 			var candidatesAsked = [Int]()
@@ -412,7 +412,7 @@ struct SafeDIToolConstructionMemoTests: ~Copyable {
 			let (stream, continuation) = AsyncStream.makeStream(of: (type: String, isReuse: Bool).self)
 			_ = try await ConstructionMemoOracle.$reusedPlaceObserver.withValue(TaskLocalFunction { concreteType, _ in continuation.yield((concreteType, true)) }) {
 				try await ConstructionMemoOracle.$keyedPlaceObserver.withValue(TaskLocalFunction { continuation.yield(($0, false)) }) { [fixture] in
-					try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, buildDOTFileOutput: true, filesToDelete: &filesToDelete)
+					try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, keepsEveryTree: true)
 				}
 			}
 			continuation.finish()
@@ -428,7 +428,7 @@ struct SafeDIToolConstructionMemoTests: ~Copyable {
 			reusedTreeCounts.append(reusedTrees)
 			treeBuildCounts.append(treeBuilds)
 		}
-		// The run draws trees, which keeps the root off its node records, so the root takes its plan. The tests' comparison
+		// The test keeps every tree, which keeps the root off its node records, so the root takes its plan. The tests' comparison
 		// builds today's tree
 		// beside the plan, which reuses `T0` as often again: half of each count. With a memo per body the plan reuses
 		// nothing, and the counts are [2, 4].
@@ -488,8 +488,8 @@ struct SafeDIToolConstructionMemoTests: ~Copyable {
 	private mutating func typesKeyedInMemo(of fixture: [String], moduleMembershipArguments: [String] = []) async throws -> Set<String> {
 		let (stream, continuation) = AsyncStream.makeStream(of: String.self)
 		_ = try await ConstructionMemoOracle.$keyedPlaceObserver.withValue(TaskLocalFunction { continuation.yield($0) }) { [fixture] in
-			// A root laid out from its node records builds no tree; the DOT graph reads every root's tree.
-			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, buildDOTFileOutput: true, filesToDelete: &filesToDelete, moduleMembershipArguments: moduleMembershipArguments)
+			// A root laid out from its node records builds no tree; the test keeps every root's tree.
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, moduleMembershipArguments: moduleMembershipArguments, keepsEveryTree: true)
 		}
 		continuation.finish()
 		var keyedTypes = Set<String>()
@@ -505,9 +505,9 @@ struct SafeDIToolConstructionMemoTests: ~Copyable {
 	private mutating func keyedPlaceCountsInMemo(of fixture: [String]) async throws -> [String: Int] {
 		let (stream, continuation) = AsyncStream.makeStream(of: String.self)
 		// Today's tree's places: a plan's bodies share a memo of their own.
-		// A root laid out from its node records builds no tree; the DOT graph reads every root's tree.
+		// A root laid out from its node records builds no tree; the test keeps every root's tree.
 		_ = try await RootTreeChoiceObservation.$scopeGeneratorLimitOverride.withValue(.max) { try await ConstructionMemoOracle.$keyedPlaceObserver.withValue(TaskLocalFunction { continuation.yield($0) }) { [fixture] in
-			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, buildDOTFileOutput: true, filesToDelete: &filesToDelete)
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, keepsEveryTree: true)
 		} }
 		continuation.finish()
 		var keyedPlaceCounts = [String: Int]()

@@ -1461,12 +1461,12 @@ struct SafeDIToolMockGenerationConfigurationTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Top {
 		        let analytics = if let safeDIBuilder = safeDIOverrides.analytics { safeDIBuilder() } else { Analytics() }
-		        func __safeDI_mid(safeDIOverrides: Mid.SafeDIMockConfiguration) -> Mid {
+		        func __safeDI_mid() -> Mid {
 		            let analytics: EventTracker = analytics // Declared as Mid.analytics
-		            let child = if let safeDIBuilder = safeDIOverrides.child { safeDIBuilder(analytics) } else { Child(analytics: analytics) }
-		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(analytics, child) } else { Mid(analytics: analytics, child: child) }
+		            let child = if let safeDIBuilder = safeDIOverrides.mid.child { safeDIBuilder(analytics) } else { Child(analytics: analytics) }
+		            return if let safeDIBuilder = safeDIOverrides.mid.safeDIBuilder { safeDIBuilder(analytics, child) } else { Mid(analytics: analytics, child: child) }
 		        }
-		        let mid: Mid = __safeDI_mid(safeDIOverrides: safeDIOverrides.mid)
+		        let mid: Mid = __safeDI_mid()
 		        return Top(analytics: analytics, mid: mid)
 		    }
 		}

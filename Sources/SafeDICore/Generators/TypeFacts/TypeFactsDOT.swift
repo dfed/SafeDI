@@ -112,6 +112,61 @@ struct TypeFactsDOT {
 		self.declarationsDrawnPerPath = declarationsDrawnPerPath
 	}
 
+	/// Reads each declaration's column from `graph` alone, where `graph` is a world with no fill: a declaration draws an edge
+	/// to each child in the order it builds them (`TypeFactsEdge.buildPosition`), a child that builds a scope as a declaration
+	/// and an alias or a hole as a leaf that draws nothing beneath it, then an edge to each property it forwards, sorted. A
+	/// place that closes a cycle on a declaration draws what that declaration forwards. `nil` for a world that holds a fill,
+	/// whose places' drawing only its tree knows yet (`init(graph:tree:)`).
+	///
+	/// Work and memory: one column per declaration and one item per edge of the world, made only where a run draws the
+	/// graph, and dropped with the drawing.
+	init?(graph: TypeFactsGraph) {
+		let nodes = graph.graph.nodes
+		var columns = [Column?](repeating: nil, count: nodes.count)
+		var closingColumns = [ClosingColumn?](repeating: nil, count: nodes.count)
+		for index in nodes.indices where nodes[index].key.leaf == .none {
+			let edgeFacts = graph.edgeFacts(from: index)
+			guard !edgeFacts.contains(where: \.isFill) else { return nil }
+			let node = Self.dotNode(of: index, in: graph)
+			var items = [(position: Int32, item: Item)]()
+			for edge in edgeFacts.indices {
+				let fact = edgeFacts[edge]
+				let target = Int(fact.child)
+				let targetNode = Self.dotNode(of: target, in: graph)
+				switch nodes[target].key.leaf {
+				case .none:
+					items.append((fact.buildPosition, .declaration(node: targetNode, target: target, isFill: false)))
+				case .alias, .hole:
+					items.append((fact.buildPosition, .leaf(node: targetNode, lines: nil)))
+				}
+			}
+			let forwarded = index == 0 ? [] : nodes[index].scope.instantiable.dependencies
+				.filter { $0.source == .forwarded }
+				.map(\.property)
+				.sorted()
+				.map { "\"\($0.asSource)\"" }
+			columns[index] = Column(node: node, items: items.sorted { $0.position < $1.position }.map(\.item), forwarded: forwarded)
+			closingColumns[index] = ClosingColumn(node: node, forwarded: forwarded)
+		}
+		self.graph = graph
+		self.columns = columns
+		self.closingColumns = closingColumns
+		declarationsDrawnPerPath = []
+	}
+
+	/// The DOT node of the declaration at `index` of `graph`, as its place draws it (`ScopeGenerator.ScopeData.asDOTNode`):
+	/// the root's type, a declaration's or a hole's property, and an alias's property with the property it renames.
+	private static func dotNode(of index: Int, in graph: TypeFactsGraph) -> String {
+		let declaration = graph.graph.nodes[index]
+		if let alias = declaration.alias {
+			return "\"\(alias.property.asSource) <- \(alias.fulfillingProperty.asSource)\""
+		} else if let property = declaration.property {
+			return "\"\(property.asSource)\""
+		} else {
+			return declaration.scope.instantiable.concreteInstantiable.asSource
+		}
+	}
+
 	/// A fill edge on a path: the type of the call whose hole it fills, which any declaration of that type makes, and the
 	/// node of the fill.
 	private struct FillEdge: Equatable {

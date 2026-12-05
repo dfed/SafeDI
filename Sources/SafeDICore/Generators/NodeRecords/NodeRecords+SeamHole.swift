@@ -20,19 +20,19 @@
 
 extension NodeRecords {
 	/// The claim of `declaration` as a hole its scope declares, `nil` for any other node. A hole's place is its own
-	/// node's, so it discharges the refusal of a hole (`renameOrHole`). A hole beside a sibling on a cycle is refused: a
-	/// cycle-closing scope beneath that sibling can rename the hole's builder function apart
-	/// (`ScopeGenerator.builderFunctionNames(for:enclosingFunctionNames:)`), which the cycle stage decides. One the tree
+	/// node's, so it discharges the refusal of a hole (`renameOrHole`). A hole beside a sibling on a cycle is laid out:
+	/// its place is its own node's, which no cycle-closing scope beneath the sibling refers to. A hole beside a seam
+	/// call is refused (`cycle`). One the tree
 	/// reaches along more than one path has a place for each path (`NodeRecords+SeamHolePaths.swift`), each made from the
 	/// payloads bound along its own path, a wrapper's among them, and a cycle's function on each path that enters it. A
 	/// hole is never a member of a loop of builders: it receives nothing.
 	static func seamHoleClaim(of declaration: DeclarationID, in world: some NodeRecordSources) -> NodeRecordClaim? {
 		guard world.kind(of: declaration) == .hole else { return nil }
 		var refusals = [NodeRecordRefusal]()
-		let besideACycle = world.parents(of: declaration).contains { parent in
-			world.edgeFacts(from: parent.parent).contains { world.isOnCycle($0.child) || $0.isCallEdge }
+		let besideACall = world.parents(of: declaration).contains { parent in
+			world.edgeFacts(from: parent.parent).contains { $0.isCallEdge }
 		}
-		if besideACycle {
+		if besideACall {
 			refusals.append(.cycle)
 		}
 		return NodeRecordClaim(kind: .seamHole, discharges: [.renameOrHole], refusals: refusals)
@@ -144,18 +144,23 @@ extension NodeRecords {
 	/// adds what it declares lazily, as a scope's generator hands its children (`ScopeGeneratorUnderConstruction`'s
 	/// `childLazilyInstantiatedInstanceProperties`). A hole reached along several paths, and each node on its routes, is
 	/// placed once for each path (`NodeRecords+SeamHolePaths.swift`), since the names a route binds follow its path; any
-	/// other node binds nothing, so the first path the world reaches it by is read, and no other is walked.
+	/// other node binds nothing, so the first path the world reaches it by is read, and no other is walked. Where `parent`
+	/// is given, the path reaches `declaration` from it: a member of a loop of builders binds its payloads before its loop
+	/// in each parent's body (`seamLoopPayloads`).
 	private static func pathFacts(
 		of declaration: DeclarationID,
+		under parent: DeclarationID? = nil,
 		in world: some NodeRecordSources,
 		heldInstanceProperties: HeldInstanceProperties,
 	) -> (path: [Property], lazilyInstantiatedInstanceProperties: Set<Property>) {
 		var path = [Property]()
 		var scopesAbove = [DeclarationID]()
 		var node = declaration
-		while node != world.rootDeclaration, let property = world.property(of: node), let parent = world.parents(of: node).first {
+		var givenParent = parent
+		while node != world.rootDeclaration, let property = world.property(of: node), let parent = givenParent ?? world.parents(of: node).first?.parent {
+			givenParent = nil
 			path.append(property)
-			node = parent.parent
+			node = parent
 			scopesAbove.append(node)
 		}
 		var lazilyInstantiatedInstanceProperties = heldInstanceProperties.root
@@ -306,7 +311,7 @@ extension NodeRecords {
 	/// `nil`.
 	/// - Throws: `NodeRecordRefusal.builderLoopBoxed` where the tree binds them in a way these records do not: a box whose
 	///   name `claimingName` refuses (one the allocator moves in a world that holds a fill), a boxed loop whose first member is a call that closes a cycle, a member
-	///   unboxed in two bodies, or a member built in its loop under one parent and outside it under another.
+	///   two bodies unbox from boxes of two names, or a member built in its loop under one parent and outside it under another.
 	static func seamLoopPayloads(
 		in world: some NodeRecordSources & NodeRecordCycleFacts,
 		bodies: [VariantID],
@@ -317,6 +322,8 @@ extension NodeRecords {
 		claimingName: (_ body: VariantID, _ name: String) -> String?,
 	) throws(NodeRecordRefusal) -> SeamLoopPayloads {
 		var payloads = SeamLoopPayloads()
+		// The box name and bindings each member is unboxed from.
+		var unboxingKeyByMember = [VariantID: [String]]()
 		for parent in bodies {
 			var loopByMember = [DeclarationID: Int32]()
 			for edge in world.edgeFacts(from: world.declaration(of: parent)) where edge.loop >= 0 && world.kind(of: edge.child) != .alias {
@@ -340,7 +347,7 @@ extension NodeRecords {
 			for loop in loops {
 				let members = membersByLoop[loop, default: []]
 				let bindings = members.compactMap(\.member).map { member in
-					let (path, instances) = pathFacts(of: world.declaration(of: member), in: world, heldInstanceProperties: heldInstanceProperties)
+					let (path, instances) = pathFacts(of: world.declaration(of: member), under: world.declaration(of: parent), in: world, heldInstanceProperties: heldInstanceProperties)
 					return (member: member, bindings: seamHoles.valuesBindings(at: path), instances: instances)
 				}
 				guard let first = members.first, bindings.contains(where: { !$0.bindings.isEmpty }) else { continue }
@@ -355,7 +362,7 @@ extension NodeRecords {
 				// The box's class holds the bindings in the order the parent declares its members, as the tree's does
 				// (`ScopeGenerator.loopBoxes`); its arguments follow the order the body builds them in.
 				let boxedBindings = world.edgeFacts(from: world.declaration(of: parent)).filter { $0.loop == loop && world.kind(of: $0.child) != .alias }.flatMap { edge in
-					seamHoles.valuesBindings(at: pathFacts(of: edge.child, in: world, heldInstanceProperties: heldInstanceProperties).path).filter { $0.formsRunAfter == nil }
+					seamHoles.valuesBindings(at: pathFacts(of: edge.child, under: world.declaration(of: parent), in: world, heldInstanceProperties: heldInstanceProperties).path).filter { $0.formsRunAfter == nil }
 				}
 				let isBoxed = seamHoles.holdsLoopPayloadsInBoxes && boxedBindings.count > 1 && !members.contains { buildsInSendableFunction($0.declaration, in: world) }
 				guard isBoxed else {
@@ -379,7 +386,11 @@ extension NodeRecords {
 					}
 					payloads.boxedMembers.insert(member)
 					guard !boxed.isEmpty else { continue }
-					guard payloads.unboxingPlacesByMember[member] == nil else { throw .builderLoopBoxed }
+					// A member whose place the bodies of two builds of its parent share reads a box each build binds of its own, under
+					// one name and the same bindings, so one place serves both.
+					let unboxingKey = [name] + boxed.flatMap { [$0.bindingName, $0.boundType.asSource] }
+					guard unboxingKeyByMember[member, default: unboxingKey] == unboxingKey else { throw .builderLoopBoxed }
+					unboxingKeyByMember[member] = unboxingKey
 					payloads.unboxingPlacesByMember[member] = boxed.map { LoopLevelsType.unboxingPlace(of: $0.bindingName, boundType: $0.boundType, from: name) }
 				}
 				places.append(LoopLevelsType.place(named: name, ofType: type.name, arguments: arguments, reads: reads))

@@ -24,8 +24,8 @@
 ///
 /// - `validateFills` and the tier omission check (`TierOmissionsFromFacts`, read from the world of each root built as a tree) judge seam calls and fills, which a module without seams has none of. In a
 ///   module with seams, node records refuse every fill (`.fill`), a world that holds one makes no records at
-///   all (`SeamCallCheck.passesFill`), and they refuse a world whose seam call omits a value the world holds
-///   (`NodeRecordRefusal.seamCallOmitsProvidedValue`, from `DeclarationsAnsweringReads`).
+///   all (`SeamCallCheck.passesFill`). A root laid out from its records whose seam call omits a value the world holds
+///   (`NodeRecordsLayout.seamCallOmitsProvidedValue`, from `DeclarationsAnsweringReads`) is judged from its world.
 /// - `nonSendableWrapperCaptures` judges a `@Sendable` builder function, which only a `Sendable` wrapper or a cycle makes:
 ///   node records refuse a world in which one captures a wrapper (`NodeRecordRefusal.sendableFunctionCapturesWrapper`,
 ///   from `DeclarationsAnsweringReads`, which reads a seam call's `@Sendable` deferrals as one more such function), and
@@ -71,8 +71,12 @@ public enum SeamCallCheck: String, Hashable, Sendable {
 
 /// What a run can read of every root's tree beside its code, which no root's node records stand in for yet.
 public enum TreeReader: String, Hashable, Sendable {
-	/// The DOT graph, whose columns are read from the tree's places (`TypeFactsDOT`).
+	/// The DOT graph of a root whose world's facts do not draw it yet (`TypeFactsDOT.init(graph:)` declines a world that
+	/// holds a fill), or of a seam's own root, which a build draws from the tree its signature keeps. Every other root is
+	/// drawn from its world's facts, with no tree.
 	case dotGraph = "DOT graph"
+	/// A test keeps every root's tree (`NodeRecordsObservation.keepsEveryTree`).
+	case keptByTest = "kept by a test"
 	/// What each tree hands each receive (`DependencyTreeGenerator.receivedValueSupplies()`).
 	case receivedValueSupplies = "received value supplies"
 }
@@ -115,6 +119,9 @@ struct NodeRecordsLayout: Sendable {
 	let isLaidOutFromCyclePlan: Bool
 	/// Whether node records write a shared place once where today's tree builds it again (`NodeRecords.writesSharedPlaceOnce`).
 	let writesSharedPlaceOnce: Bool
+	/// Whether a seam call of the root's world omits a value the world holds (`NodeRecords.seamCallOmitsProvidedValue`),
+	/// which the tier omission check judges from the world.
+	let seamCallOmitsProvidedValue: Bool
 
 	/// The layout of `instantiable`'s code from `nodeRecords`, which throws `NodeRecordRefusal.notLaidOut` where the
 	/// engine cannot lay them out.
@@ -132,5 +139,6 @@ struct NodeRecordsLayout: Sendable {
 		recordCount = nodeRecords.recordCount
 		isLaidOutFromCyclePlan = !nodeRecords.cycleVariants.isEmpty
 		writesSharedPlaceOnce = nodeRecords.writesSharedPlaceOnce
+		seamCallOmitsProvidedValue = nodeRecords.seamCallOmitsProvidedValue
 	}
 }

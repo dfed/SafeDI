@@ -290,44 +290,15 @@ struct FillDispatchers: Sendable {
 	///   - innerScopes: `FillInnerScopes.of(call:in:seamTree:)` of the call.
 	///   - names: The call's names (`FillNames`), which its dispatchers and their cases' targets are named by; placeholders
 	///     where `nil`, which no record's identity reads.
-	static func of(call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts, fillParameters: [(fillKey: String, parameters: [SeamSignature.Hole.Field])], innerScopes: FillInnerScopes, enclosing: EnclosingFilledCalls, names callNames: FillNames? = nil) -> FillDispatchers {
+	///   - enclosing: What the calls whose fills hold the call declare (`EnclosingFilledCalls`): a level an enclosing call
+	///     declares a dispatcher of is that call's, which this call's cases call by name.
+	///   - madeDispatchers: `unnamed(of:in:innerScopes:enclosing:)` of the call, where its caller made them already; read
+	///     only where `names` is `nil`.
+	static func of(call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts, fillParameters: [(fillKey: String, parameters: [SeamSignature.Hole.Field])], innerScopes: FillInnerScopes, enclosing: EnclosingFilledCalls, names callNames: FillNames? = nil, madeDispatchers: [ScopeGenerator.FillDispatcher]? = nil) -> FillDispatchers {
 		let scope = world.scope(of: call)
 		guard let calledBuilders = scope.calledBuilders else { return FillDispatchers(dispatchers: [], builtClosures: []) }
-		GenerationWork.record(1, by: .findingDispatchersOfAFilledCall)
-		var filledSites = Set<SeamSignature.Hole.Site>()
-		var fillNames = [String: String]()
-		var fillCaseKeyByFillKey = [String: String]()
-		for case let .fill(hole, _, _) in scope.holeArguments {
-			filledSites.insert(hole.site)
-			let fillKey = ScopeGenerator.fillKey(of: hole)
-			let caseKey = ScopeGenerator.fillCaseKey(of: hole)
-			fillCaseKeyByFillKey[fillKey] = caseKey
-			fillNames[fillKey] = enclosing.functionNameByKey[fillKey] ?? callNames?.functionName(ofFill: caseKey) ?? "fill \(fillKey)"
-		}
-		var innerScopeNameByKey = [SeamSignature.ScopeEnum.Key: String]()
-		var carriedInnerScopesByKey = [SeamSignature.ScopeEnum.Key: [(name: String, type: TypeDescription)]]()
-		for scopeEnum in innerScopes.enums {
-			innerScopeNameByKey[scopeEnum.key] = scopeEnum.innerScopeName
-			carriedInnerScopesByKey[scopeEnum.key] = scopeEnum.carriedInnerScopes?.map { (name: $0.label, type: $0.type) }
-		}
-		// The call's names claim its fills' functions before its dispatchers', each dispatcher's in the order the call declares
-		// them, which `FillDispatcher.dispatchers` claims them in: an allocator holding the fills' names claims the same.
-		// Placeholder names otherwise: no name reaches a record's identity.
-		var names = GeneratedNameAllocator(reserving: callNames.map { Set($0.reservedNames).union($0.fills.map(\.functionName)) } ?? [])
-		// A level an enclosing call declares a dispatcher of is that call's, which this call's cases call by name, handing it
-		// the structs it carries (`EnclosingFilledCalls`).
-		let dispatchers = ScopeGenerator.FillDispatcher.dispatchers(
-			of: calledBuilders,
-			filledSites: filledSites,
-			enclosingDispatchers: enclosing.functionNameByKey,
-			fillNames: fillNames,
-			names: &names,
-			innerScopeNameByKey: innerScopeNameByKey,
-			carriedInnerScopesByKey: carriedInnerScopesByKey,
-			enclosingCarriedInnerScopes: enclosing.carriedInnerScopesByKey,
-			// A call of another module's public mock decides per route, as `Scope` makes its dispatchers.
-			decidesPerRoute: scope.publicMockCall != nil,
-		)
+		let (filledSites, fillCaseKeyByFillKey) = filledSitesAndCaseKeys(of: scope)
+		let dispatchers = callNames == nil ? madeDispatchers ?? dispatchers(of: scope, calledBuilders: calledBuilders, filledSites: filledSites, innerScopes: innerScopes, enclosing: enclosing, names: nil) : dispatchers(of: scope, calledBuilders: calledBuilders, filledSites: filledSites, innerScopes: innerScopes, enclosing: enclosing, names: callNames)
 		var fillReads = [String: [SeamSignature.Hole.Field]]()
 		for (fillKey, parameters) in fillParameters {
 			fillReads[fillKey] = parameters
@@ -378,6 +349,61 @@ struct FillDispatchers: Sendable {
 		)
 		found.fillCaseKeyByFillKey = fillCaseKeyByFillKey
 		return found
+	}
+
+	/// The dispatchers of `call` named with placeholders (`of(call:in:fillParameters:innerScopes:enclosing:names:madeDispatchers:)`),
+	/// which no record's identity reads: what the call's fill facts (`FillFacts.of(call:in:levelsOfCallingTree:enclosing:madeDispatchers:)`)
+	/// and its records both read, made once for both, since finding a call's dispatchers is most of making its records.
+	/// `nil` for a call that calls no seam's builders.
+	static func unnamed(of call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts, innerScopes: FillInnerScopes, enclosing: EnclosingFilledCalls) -> [ScopeGenerator.FillDispatcher]? {
+		let scope = world.scope(of: call)
+		return scope.calledBuilders.map { dispatchers(of: scope, calledBuilders: $0, filledSites: filledSitesAndCaseKeys(of: scope).filledSites, innerScopes: innerScopes, enclosing: enclosing, names: nil) }
+	}
+
+	/// The sites of `scope`'s fills, and each fill's case key by its key.
+	private static func filledSitesAndCaseKeys(of scope: ConstructionScope) -> (filledSites: Set<SeamSignature.Hole.Site>, fillCaseKeyByFillKey: [String: String]) {
+		var filledSites = Set<SeamSignature.Hole.Site>()
+		var fillCaseKeyByFillKey = [String: String]()
+		for case let .fill(hole, _, _) in scope.holeArguments {
+			filledSites.insert(hole.site)
+			fillCaseKeyByFillKey[ScopeGenerator.fillKey(of: hole)] = ScopeGenerator.fillCaseKey(of: hole)
+		}
+		return (filledSites, fillCaseKeyByFillKey)
+	}
+
+	/// The dispatchers of the call `scope` makes, named by `callNames`, or with placeholders where `nil`, beneath the calls
+	/// `enclosing` names.
+	private static func dispatchers(of scope: ConstructionScope, calledBuilders: CalledBuilders, filledSites: Set<SeamSignature.Hole.Site>, innerScopes: FillInnerScopes, enclosing: EnclosingFilledCalls, names callNames: FillNames?) -> [ScopeGenerator.FillDispatcher] {
+		GenerationWork.record(1, by: .findingDispatchersOfAFilledCall)
+		var fillNames = [String: String]()
+		for case let .fill(hole, _, _) in scope.holeArguments {
+			let fillKey = ScopeGenerator.fillKey(of: hole)
+			fillNames[fillKey] = enclosing.functionNameByKey[fillKey] ?? callNames?.functionName(ofFill: ScopeGenerator.fillCaseKey(of: hole)) ?? "fill \(fillKey)"
+		}
+		var innerScopeNameByKey = [SeamSignature.ScopeEnum.Key: String]()
+		var carriedInnerScopesByKey = [SeamSignature.ScopeEnum.Key: [(name: String, type: TypeDescription)]]()
+		for scopeEnum in innerScopes.enums {
+			innerScopeNameByKey[scopeEnum.key] = scopeEnum.innerScopeName
+			carriedInnerScopesByKey[scopeEnum.key] = scopeEnum.carriedInnerScopes?.map { (name: $0.label, type: $0.type) }
+		}
+		// The call's names claim its fills' functions before its dispatchers', each dispatcher's in the order the call declares
+		// them, which `FillDispatcher.dispatchers` claims them in: an allocator holding the fills' names claims the same.
+		// Placeholder names otherwise: no name reaches a record's identity.
+		var names = GeneratedNameAllocator(reserving: callNames.map { Set($0.reservedNames).union($0.fills.map(\.functionName)) } ?? [])
+		// A level an enclosing call declares a dispatcher of is that call's, which this call's cases call by name, handing it
+		// the structs it carries (`EnclosingFilledCalls`).
+		return ScopeGenerator.FillDispatcher.dispatchers(
+			of: calledBuilders,
+			filledSites: filledSites,
+			enclosingDispatchers: enclosing.functionNameByKey,
+			fillNames: fillNames,
+			names: &names,
+			innerScopeNameByKey: innerScopeNameByKey,
+			carriedInnerScopesByKey: carriedInnerScopesByKey,
+			enclosingCarriedInnerScopes: enclosing.carriedInnerScopesByKey,
+			// A call of another module's public mock decides per route, as `Scope` makes its dispatchers.
+			decidesPerRoute: scope.publicMockCall != nil,
+		)
 	}
 }
 
