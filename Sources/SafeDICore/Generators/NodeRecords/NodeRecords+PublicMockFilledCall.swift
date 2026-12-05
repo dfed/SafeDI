@@ -236,13 +236,13 @@ struct PublicMockEnclosingCalls: Sendable {
 
 	/// These, beneath a call that declares the fills of `fillNameByKey` and `dispatchers`, whose level functions take
 	/// `reentries`: a dispatcher of the call hides an enclosing call's of the same key, and what it takes with it.
-	func enclosing(fillNameByKey: [String: String], dispatchers: [ScopeGenerator.FillDispatcher], rootFunctionKeys: Set<String>, sendableKeys: Set<String>, reentries: [String: PublicMockLevelFunctions.Reentry]) -> PublicMockEnclosingCalls {
+	func enclosing(fillNameByKey: [String: String], dispatchers: [ScopeGenerator.FillDispatcher], rootFunctionKeys: Set<String>, reentries: [String: PublicMockLevelFunctions.Reentry]) -> PublicMockEnclosingCalls {
 		var parametersByKey = reentryParametersByKey
 		for dispatcher in dispatchers {
 			parametersByKey[dispatcher.key] = reentries[dispatcher.key]?.parameters
 		}
 		return PublicMockEnclosingCalls(
-			filledCalls: filledCalls.enclosing(fillNameByKey: fillNameByKey, dispatchers: dispatchers, rootFunctionKeys: rootFunctionKeys, sendableKeys: sendableKeys),
+			filledCalls: filledCalls.enclosing(fillNameByKey: fillNameByKey, dispatchers: dispatchers, rootFunctionKeys: rootFunctionKeys),
 			reentryParametersByKey: parametersByKey,
 			reentryArgumentsByKey: [:],
 		)
@@ -516,7 +516,6 @@ struct PublicMockCallFillRecords: Sendable {
 				fillNameByKey: Dictionary(allFacts.compactMap { facts in names.functionName(ofFill: ScopeGenerator.fillCaseKey(of: facts.hole)).map { (facts.key, $0) } }, uniquingKeysWith: { first, _ in first }),
 				dispatchers: levels.dispatchers.map(\.dispatcher),
 				rootFunctionKeys: decisions.rootFunctionFillKeys.union(decisions.rootFunctionDispatcherKeys),
-				sendableKeys: decisions.sendableKeys,
 				reentries: levelFunctions.levelReentries(amongKeys: Set(levels.dispatchers.map(\.key))),
 			),
 		)
