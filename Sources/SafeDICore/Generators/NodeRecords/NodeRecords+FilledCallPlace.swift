@@ -224,7 +224,7 @@ extension FilledCallRecords.Fill {
 	/// What the fill binds of its case and takes as a function's parameters.
 	private var takenDeclarations: [Property] {
 		let bound = signature.bound.map { $0.bindsMemo ? $0.field.bindingItsMemo.memoProperty : $0.field.property }
-		return bound + (signature.fieldsTakenUnbound + signature.parameters).map { $0.bindsMemo ? $0.memoProperty : $0.property }
+		return bound + (signature.fieldsTakenUnbound + signature.parameters).map(\.takenDeclaration)
 	}
 }
 
@@ -288,6 +288,16 @@ extension FilledCallRecords.Fill {
 }
 
 extension FilledCallRecords.Fill {
+	/// The fill's function where it calls a shared body, written where the call declares it (a call of another module's
+	/// public mock), whose body the root declares once where two or more fills call it and holds in place otherwise
+	/// (`RootFunctionHoisting.hoisting(_:indentation:)`), as the walk's `declareFillBodies(of:isInsideSendableFunction:)` does.
+	/// - Throws: `NodeRecordRefusal.notLaidOut` where the engine cannot lay the place out.
+	func sharedBodyFunctionCode(place: GeneratedCode, typesDeclaredEscaping: Set<TypeDescription>, namesInScope: Set<String>) throws(NodeRecordRefusal) -> GeneratedCode {
+		let (outerDeclarations, names) = bodyDeclarations(namesInScope: namesInScope)
+		guard let (body, rootFunctions) = TypeKeyBody.statementsAndRootFunctions(ofBodyHolding: place, outerDeclarations: outerDeclarations, namesInScope: names) else { throw .notLaidOut }
+		return signature.sharedBodyFunction(functionName: functionName, scopeParameterName: scopeParameterName, indent: ScopeGenerator.standardIndent, typesDeclaredEscaping: typesDeclaredEscaping, place: place, tree: body, rootFunctions: rootFunctions)
+	}
+
 	/// The fill's function as a root function the root declares once for every call
 	/// (`FillEmissionDecisions.rootFunctionFillKeys`), written in place after `indent` where the root does not declare it:
 	/// a call of its shared body, which takes what the fill binds and holds its place laid out
