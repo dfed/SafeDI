@@ -369,6 +369,17 @@ extension NodeRecords {
 		}
 	}
 
+	/// Refuses a mock root's world whose hole site is built in a function handed the places its cycles enter, or beneath
+	/// one: the function is shared by every level of the cycle, while the hole's carrier is bound per level, on the route
+	/// that reaches the site (`SeamHoles.valuesBindings(at:)`), so the site would read a carrier its function does not see.
+	/// The tree nests a function per level, each beneath its level's carrier.
+	/// - Throws: `publicMockForm` where such a site exists.
+	static func checkHoleSitesOutsideEnteredPlaces(kinds: [NodeRecordKind], slots: MockEnteredSlots) throws(NodeRecordRefusal) {
+		for declaration in kinds.indices where kinds[declaration] == .seamHole {
+			guard !slots.takesEnteredPlacesByDeclaration[declaration], !slots.isBuiltBeneathEnteredPlacesByDeclaration[declaration] else { throw .publicMockForm }
+		}
+	}
+
 	/// Whether `declaration`, a node of a mock root's world, is a property nothing fulfills that reads the override
 	/// `mock()` takes of it, under the property's label or a name apart
 	/// (`mockUnavailableDependencyRecord(of:in:)`).

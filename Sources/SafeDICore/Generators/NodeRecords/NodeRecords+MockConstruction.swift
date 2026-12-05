@@ -65,10 +65,10 @@ extension NodeRecords {
 		world.edges(from: declaration).contains { isChildWithOverride(kind: world.kind(of: $0), scope: world.scope(of: $0)) }
 	}
 
-	/// Whether a child of `kind`, built for `scope`, has an override of its own: neither a rename nor a property nothing
-	/// fulfills.
+	/// Whether a child of `kind`, built for `scope`, has an override of its own: neither a rename, nor a property nothing
+	/// fulfills, nor a public mock's place, which its builder builds.
 	static func isChildWithOverride(kind: TypeFactsKind, scope: ConstructionScope) -> Bool {
-		kind != .alias && !scope.isUnavailableDependency
+		kind != .alias && kind != .hole && !scope.isUnavailableDependency
 	}
 
 	/// Whether `declaration`, a node of a mock root's world, is overridden by its configuration rather than by a closure:
