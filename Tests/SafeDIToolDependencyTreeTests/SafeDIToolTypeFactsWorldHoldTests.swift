@@ -53,10 +53,10 @@ struct SafeDIToolTypeFactsWorldHoldTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_givesUpEachWorldAtItsCodesPlan_whenRootsAreLaidOutFromWorldsBesideTrees() async throws {
-		// The DOT graph forces every root's tree, and with roots laid out from node records each root's plan reads its
+		// The test keeps every root's tree, and with roots laid out from node records each root's plan reads its
 		// world: the builder holds all six, and each root's task takes its own, so the count falls by one per plan.
 		let counts = try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
-			try await heldWorldCounts(of: Self.roots(declaring: "@Instantiated let service: Service"), buildDOTFileOutput: true)
+			try await heldWorldCounts(of: Self.roots(declaring: "@Instantiated let service: Service"), keepsEveryTree: true)
 		}
 		#expect(counts == [1, 2, 3, 4, 5, 6, 5, 4, 3, 2, 1, 0])
 	}
@@ -90,7 +90,7 @@ struct SafeDIToolTypeFactsWorldHoldTests: ~Copyable {
 	}
 
 	/// The number of worlds the module's type facts hold, each time it changes, in the run that generates `files`.
-	private mutating func heldWorldCounts(of files: [String], buildDOTFileOutput: Bool = false, moduleMembershipArguments: [String] = [], namesTreeForcers: Bool = false) async throws -> [Int] {
+	private mutating func heldWorldCounts(of files: [String], keepsEveryTree: Bool = false, moduleMembershipArguments: [String] = [], namesTreeForcers: Bool = false) async throws -> [Int] {
 		let treeForcersOutput: URL?
 		if namesTreeForcers {
 			let output = TestTemporaryDirectory.uniquePath(prefix: "TreeForcers", pathExtension: "txt")
@@ -104,10 +104,10 @@ struct SafeDIToolTypeFactsWorldHoldTests: ~Copyable {
 			try await executeSafeDIToolTest(
 				swiftFileContent: files,
 				buildSwiftOutputDirectory: true,
-				buildDOTFileOutput: buildDOTFileOutput,
 				filesToDelete: &filesToDelete,
 				moduleMembershipArguments: moduleMembershipArguments,
 				treeForcersOutput: treeForcersOutput,
+				keepsEveryTree: keepsEveryTree,
 			)
 		}
 		continuation.finish()
