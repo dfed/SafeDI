@@ -86,6 +86,38 @@ struct SafeDIToolSeamPlaceLevelTests: ~Copyable {
 		#expect(placeLevels.flatMap { $0.levelDisagreements() } == [])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func holes_draftAChildsOnlyIfAvailableSiblingsInBuildOrderAsTheTreeStoresThem_whenTheChildDeclaresThemInAnotherOrder() async throws {
+		// `T` builds `first`, `second` and `third` before `reader`, which receives each only if available and declares them
+		// third, first, second: the drafts of `T`'s level list them in the order `T` builds them, as its stored places do.
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		_ = try await NodeRecordsObservation.$laysOutRoots.withValue(true) {
+			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await executeSafeDIToolTest(
+					swiftFileContent: [
+						"public protocol Api {}",
+						seamFixtureType(named: "Mark", declarations: []),
+						seamFixtureType(named: "MarkReader", declarations: ["@Received(onlyIfAvailable: true) let third: Mark?", "@Received(onlyIfAvailable: true) let first: Mark?", "@Received(onlyIfAvailable: true) let second: Mark?"]),
+						seamFixtureType(named: "T", isFinalClass: true, declarations: ["@Instantiated let first: Mark", "@Instantiated let second: Mark", "@Instantiated let third: Mark", "@Instantiated let reader: MarkReader", "@Instantiated let api: any Api"]),
+						seamFixtureType(named: "Hub", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let t: T"]),
+					],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					moduleMembershipArguments: ["--module-name", "Feature"],
+				)
+			}
+		}
+		continuation.finish()
+		var draftDifferencesBySeam = [String: [String]]()
+		for await report in stream {
+			if let placesDraftDifferences = report.placesDraftDifferences {
+				draftDifferencesBySeam[report.root] = placesDraftDifferences.filter { !$0.hasPrefix("report: ") }
+			}
+		}
+		#expect(draftDifferencesBySeam == ["Hub": []])
+	}
+
 	@Test(.comparingPlaceGraphOnEveryPass)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func holes_giveEveryBuildOfATypeTheSameLevels_whenALoopMemberIsAlsoBuiltByValue() async throws {

@@ -1596,8 +1596,8 @@ public struct SeamSignature: Sendable {
 		self.builders = builders
 		self.scopeEnums = scopeEnums
 		self.typesDeclaredEscaping = typesDeclaredEscaping
-		callShape = Self.callShape(parameters: parameters, holes: holes, builders: builders, scopeEnums: scopeEnums, tiers: tiers, places: places, caseIndexByHole: caseIndexByHole)
-		guardTypeName = Self.guardTypeName(of: seamType, callShape: callShape)
+		callShapeOfAllButHoles = Self.callShapeOfAllButHoles(parameters: parameters, holes: holes, builders: builders, scopeEnums: scopeEnums, tiers: tiers)
+		guardTypeName = Self.guardTypeName(of: seamType, callShape: callShapeOfAllButHoles)
 	}
 
 	/// How the seam's tree hands an inner seam's enum up from a call whose case is in an enum nested by type: the call's path,
@@ -1709,8 +1709,8 @@ public struct SeamSignature: Sendable {
 	/// This seam's scope enums, then every enum their cases reach, each once.
 	public internal(set) var scopeEnums: [ScopeEnum] {
 		didSet {
-			callShape = Self.callShape(parameters: parameters, holes: holes, builders: builders, scopeEnums: scopeEnums, tiers: tiers, places: places, caseIndexByHole: caseIndexByHole)
-			guardTypeName = Self.guardTypeName(of: seamType, callShape: callShape)
+			callShapeOfAllButHoles = Self.callShapeOfAllButHoles(parameters: parameters, holes: holes, builders: builders, scopeEnums: scopeEnums, tiers: tiers)
+			guardTypeName = Self.guardTypeName(of: seamType, callShape: callShapeOfAllButHoles)
 		}
 	}
 
@@ -2199,13 +2199,27 @@ public struct SeamSignature: Sendable {
 		public let tiers: [AccessLevel]
 	}
 
-	/// Computed once per signature, since every tree that reaches the seam reads it, and its guard, from each pass's signature.
-	public private(set) var callShape: CallShape
+	/// What a call depends on of the signature (`CallShape`). Its holes are found where it is read, which only a seam's own
+	/// module does, comparing its run's signature with its callers' (`computeSeamRoots`): a module that reads a signature
+	/// from another module's file to call the seam reads its guard and settled content, which the rest of the shape gives,
+	/// and finding the holes for each of the many signatures a module reads cost as much as reading their holes.
+	public var callShape: CallShape {
+		CallShape(
+			parameters: callShapeOfAllButHoles.parameters,
+			holes: Self.callShapeHoles(of: holes, places: places, caseIndexByHole: caseIndexByHole),
+			builders: callShapeOfAllButHoles.builders,
+			scopeEnums: callShapeOfAllButHoles.scopeEnums,
+			tiers: callShapeOfAllButHoles.tiers,
+		)
+	}
 
-	private static func callShape(parameters: [Parameter], holes: [Hole], builders: [Builder], scopeEnums: [ScopeEnum], tiers: [AccessLevel], places: Places, caseIndexByHole: [Int]) -> CallShape {
+	/// `callShape` with no holes, computed once per signature: its guard and settled content read it.
+	private var callShapeOfAllButHoles: CallShape
+
+	private static func callShapeOfAllButHoles(parameters: [Parameter], holes: [Hole], builders: [Builder], scopeEnums: [ScopeEnum], tiers: [AccessLevel]) -> CallShape {
 		CallShape(
 			parameters: parameters.map(CallShape.Parameter.init),
-			holes: callShapeHoles(of: holes, places: places, caseIndexByHole: caseIndexByHole),
+			holes: [],
 			builders: builders.map(CallShape.Builder.init),
 			scopeEnums: scopeEnumShapes(of: scopeEnums, holes: holes),
 			tiers: tiers,
@@ -2376,7 +2390,7 @@ public struct SeamSignature: Sendable {
 				)
 			}
 		}
-		let callShape = callShape
+		let callShape = callShapeOfAllButHoles
 		return SettledContent(
 			parameters: settledContent(of: parameters),
 			holes: holes.map { SettledContent.Hole(callShape: CallShape.Hole($0), uncarriedLabels: Set($0.uncarriedDeclarations.map(\.property.label)), cycleReentryLabels: Set($0.cycleReentryDeclarations.map(\.property.label)), reenteringCallLabels: Set($0.reenteringCallDeclarations.map(\.property.label)), reenteringPlaceFieldLabels: Set($0.reenteringPlaceFields.map(\.carried.field.property.label))) },
