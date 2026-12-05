@@ -1190,7 +1190,8 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func treeNames_refuses_whenSendableInstantiatorIsOnCycleAboveUncoveredDependency() async throws {
 		// `B`, on the cycle beneath `bBuilder`, instantiates an `Engine` nothing fulfills, whose name reads whether it is built
-		// inside a `@Sendable` function.
+		// inside a `@Sendable` function. `B` and `C` close a second cycle of the same component through no `Sendable` wrapper,
+		// so whether `B`'s builder function is `@Sendable` depends on the path.
 		let report = try await report(of: "Root", in: [
 			"""
 			public final class Engine {}
@@ -1217,12 +1218,23 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 			"""
 			@Instantiable
 			public final class B: Instantiable {
-			    public init(aBuilder: Instantiator<A>, engine: Engine) {
+			    public init(aBuilder: Instantiator<A>, cBuilder: Instantiator<C>, engine: Engine) {
 			        fatalError("SafeDI doesn't inspect the initializer body")
 			    }
 
 			    @Instantiated let aBuilder: Instantiator<A>
+			    @Instantiated let cBuilder: Instantiator<C>
 			    @Instantiated let engine: Engine
+			}
+			""",
+			"""
+			@Instantiable
+			public final class C: Instantiable {
+			    public init(bBuilder: Instantiator<B>) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let bBuilder: Instantiator<B>
 			}
 			""",
 		])
