@@ -309,34 +309,54 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 		let followedKeys = keysLeavingCycles.union(fillEdgeCountByKey.compactMap { $0.value > 1 ? $0.key : nil })
 		guard !followedKeys.isEmpty else { return }
 		let edgeIsFill = edgeFillKeys.map { $0 >= 0 }
-		let edgeFillKeys = edgeFillKeys.map { followedKeys.contains($0) ? $0 : -1 }
-		// The keys of the fills a call above every route to each node takes beneath one of its fills (`nil` before a route
-		// arrives).
-		var fillsTakenAbove = [Set<Int32>?](repeating: nil, count: nodes.count)
+		// Each followed key's bit, in key order, and each edge's (-1 for an edge whose key is not followed): the keys taken
+		// above a node are a row of words, so meeting two routes is a word-wise and, never a hashed set.
+		var bitByKey = [Int32: Int]()
+		for key in followedKeys.sorted() {
+			bitByKey[key] = bitByKey.count
+		}
+		let edgeBits = edgeFillKeys.map { bitByKey[$0] ?? -1 }
+		let wordCount = (bitByKey.count + 63) / 64
+		// The keys of the fills a call above every route to each node takes beneath one of its fills, a row of `wordCount`
+		// words per node, read only once a route has arrived (`isReached`).
+		var fillsTakenAbove = [UInt64](repeating: 0, count: nodes.count * wordCount)
+		var isReached = [Bool](repeating: false, count: nodes.count)
+		func contains(_ bit: Int, takenAbove node: Int) -> Bool {
+			fillsTakenAbove[node * wordCount + bit / 64] & (1 << UInt64(bit % 64)) != 0
+		}
 		var nodesToFold = [Int]()
 		for root in nodes.indices where isRoot(root) {
-			fillsTakenAbove[root] = []
+			isReached[root] = true
 			nodesToFold.append(root)
 		}
+		var above = [UInt64](repeating: 0, count: wordCount)
+		var beneathFills = [UInt64](repeating: 0, count: wordCount)
 		while let source = nodesToFold.popLast() {
-			let above = fillsTakenAbove[source] ?? []
-			var beneathFills = above
-			for edge in edgeIndices(from: source) where edgeFillKeys[edge] >= 0 {
-				beneathFills.insert(edgeFillKeys[edge])
+			for word in 0..<wordCount {
+				above[word] = fillsTakenAbove[source * wordCount + word]
 			}
-			for edge in edgeIndices(from: source) where edgeFillKeys[edge] < 0 || !above.contains(edgeFillKeys[edge]) {
+			beneathFills = above
+			for edge in edgeIndices(from: source) where edgeBits[edge] >= 0 {
+				beneathFills[edgeBits[edge] / 64] |= 1 << UInt64(edgeBits[edge] % 64)
+			}
+			for edge in edgeIndices(from: source) where edgeBits[edge] < 0 || above[edgeBits[edge] / 64] & (1 << UInt64(edgeBits[edge] % 64)) == 0 {
 				let target = Int(edgeTargets[edge])
 				let arriving = edgeIsFill[edge] ? beneathFills : above
-				let met = fillsTakenAbove[target].map { $0.intersection(arriving) } ?? arriving
-				guard met != fillsTakenAbove[target] else { continue }
-				fillsTakenAbove[target] = met
+				var changed = !isReached[target]
+				for word in 0..<wordCount {
+					let met = isReached[target] ? fillsTakenAbove[target * wordCount + word] & arriving[word] : arriving[word]
+					changed = changed || met != fillsTakenAbove[target * wordCount + word]
+					fillsTakenAbove[target * wordCount + word] = met
+				}
+				guard changed else { continue }
+				isReached[target] = true
 				nodesToFold.append(target)
 			}
 		}
 		var isReenteredFill = [Bool](repeating: false, count: edgeTargets.count)
-		for source in nodes.indices {
-			for edge in edgeIndices(from: source) where edgeFillKeys[edge] >= 0 {
-				isReenteredFill[edge] = fillsTakenAbove[source]?.contains(edgeFillKeys[edge]) == true
+		for source in nodes.indices where isReached[source] {
+			for edge in edgeIndices(from: source) where edgeBits[edge] >= 0 {
+				isReenteredFill[edge] = contains(edgeBits[edge], takenAbove: source)
 			}
 		}
 		guard isReenteredFill.contains(true) else { return }
