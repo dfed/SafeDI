@@ -188,6 +188,9 @@ struct FillFacts: Sendable {
 	/// answered by a field the fill binds is answered by the fill's own node, which declares no field
 	/// (`DeclarationsAnsweringReads`), so that check cannot see it.
 	func mayCaptureBoundWrapperInSendableFunction(in world: TypeFactsGraph) -> Bool {
+		// A set, since a fill of a seam whose places hold many fields binds many labels: searched as the array, the check grew
+		// with the square of them.
+		let boundLabels = Set(boundLabels)
 		let bindsWrapper = hole.fields.contains { field in
 			let unwrapped = field.property.asUnwrappedProperty
 			return boundLabels.contains(field.property.label) && !unwrapped.propertyType.isConstant && !unwrapped.propertyType.isSendable
@@ -244,7 +247,9 @@ struct FillFacts: Sendable {
 	/// - Parameter levelsOfCallingTree: The call's path from the root of the tree whose holes its fills read the levels of,
 	///   and those holes (`FillInnerScopes.levelsOfCallingTree`): a public mock's tree built with its builders. `nil` where
 	///   the fills read no level, which no fill of a root's accepted call does.
-	static func of(call: DeclarationID, in world: TypeFactsGraph, levelsOfCallingTree: (callPath: [Property], seamHoles: SeamHoles)? = nil) -> OfCall {
+	/// - Parameter madeDispatchers: The call's dispatchers its records made already (`FillDispatchers.unnamed(of:in:innerScopes:)`),
+	///   which the call's fills read rather than the tree's pass finding them again; `nil` where the pass finds them.
+	static func of(call: DeclarationID, in world: TypeFactsGraph, levelsOfCallingTree: (callPath: [Property], seamHoles: SeamHoles)? = nil, madeDispatchers: [ScopeGenerator.FillDispatcher]? = nil) -> OfCall {
 		let scope = world.scope(of: call)
 		// Made once: `ConstructionScope.holeArguments` makes each argument's scope from the table every time it is read, so
 		// reading it for each of a call's fills grew with the square of the call's places.
@@ -262,6 +267,7 @@ struct FillFacts: Sendable {
 				childNearestDeclarations: NearestDeclarations(),
 				fillLabelsReadOnlyAsPlaceField: labelsReadOnlyAsPlaceField,
 				fillSendableWrapperReads: sendableWrapperReads,
+				madeDispatchers: madeDispatchers,
 				log: &log,
 			)
 		}
@@ -632,11 +638,17 @@ struct FillCallerSources {
 	/// (`MockRootNames.outerDeclarations`), as an override of what the mock receives only if available, which it binds in its
 	/// body, is not.
 	func readsAboveRoot(facts: FillFacts, call: DeclarationID, variant: VariantID) -> Bool {
+		readsAnsweredAboveRoot(facts: facts, call: call, variant: variant).contains(true)
+	}
+
+	/// Whether each of `facts`' caller reads, in their order, where `call` is reached as `variant`, is answered by no
+	/// declaration from the call up to the root (`readsAboveRoot(facts:call:variant:)`).
+	func readsAnsweredAboveRoot(facts: FillFacts, call: DeclarationID, variant: VariantID) -> [Bool] {
 		let edges = world.edges(from: call)
 		let reads = Array(world.reads(of: facts.declaration))
-		guard let edge = edges.firstIndex(of: facts.declaration) else { return false }
+		guard let edge = edges.firstIndex(of: facts.declaration) else { return facts.callerReads.map { _ in false } }
 		let sources = Array(world.sources(ofCall: edge - edges.startIndex, of: variant))
-		return zip(facts.callerReads, facts.parametersTakenOfCallerReads).contains { callerRead, parameter in
+		return zip(facts.callerReads, facts.parametersTakenOfCallerReads).map { callerRead, parameter in
 			let readIndex = reads.indices.first { world.read(reads[$0]).channel == .value && world.text(ofLabel: world.read(reads[$0]).label) == callerRead.label }
 				?? reads.indices.first { world.read(reads[$0]).channel == .optionalValue && world.text(ofLabel: world.read(reads[$0]).label) == callerRead.label }
 			guard let readIndex, readIndex < sources.count else { return false }

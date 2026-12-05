@@ -1152,7 +1152,7 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 		// on, which takes `service`, received by the last feature, as a parameter. Each walk that orders a function's
 		// parameters counts the declarations it visits, down the chain to that receive, and takes the graph's map from
 		// labels to IDs as shared; a map of every label built again for each function counts every label at each, which
-		// grew with the square of the chain. The run draws trees, which keeps the root off its node records, so the plan
+		// grew with the square of the chain. The test keeps every tree, which keeps the root off its node records, so the plan
 		// orders the parameters.
 		var workByLength = [Int]()
 		for length in [8, 32] {
@@ -1174,7 +1174,7 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 						try? FileManager.default.removeItem(at: file)
 					}
 				}
-				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, buildDOTFileOutput: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true, keepsEveryTree: true)
 			}
 			continuation.finish()
 			var work = 0
@@ -1267,8 +1267,8 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 	/// Every column the graph holds is an array whose elements hold no array, set, dictionary or class: only the node
 	/// records, their lookup, the spellings, which text alone reads, and the names a mock root's lowering hands the node
 	/// records of its world, which no fact reads, and the module's store of filled public mock calls' parts, which the
-	/// records of each world read and no fact does, and the facts of the module's properties, which every world of its tables
-	/// shares, hold more.
+	/// records of each world read and no fact does, the facts of the module's properties, which every world of its tables
+	/// shares, and the dispatchers of the world's calls, which the record's store made and no fold reads, hold more.
 	private static func expectFlatColumns(of graph: TypeFactsGraph) throws {
 		let spellings: Set = [
 			"graph.nodes", "graph.indexByNode", "readTable", "labelTexts", "labelIDsByText", "fillKeyTexts", "propertyTable", "typeTable", "moduleNames", "declarationLocations",
@@ -1283,6 +1283,8 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 			"edgeRows.runs",
 			// The facts of the module's properties, in runs every world of the module's tables shares.
 			"propertyFacts",
+			// The dispatchers of each call that passes fills, each array the record's store's, which no fold reads.
+			"callDispatchers",
 		]
 		var columnCount = 0
 		// The graph holds its columns behind one reference, `storage`, so that a copy of it is one word: its columns are that
