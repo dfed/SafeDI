@@ -288,11 +288,28 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 	/// fills, and numbers the components again without those edges: one fold over the edges, then one pass of Tarjan's
 	/// algorithm over them, only where some edge is such a fill. The fold meets the fills taken above each node over every
 	/// route that reaches it, which is what `TypeFactsGraph.carrierEdges` reads too.
+	///
+	/// Only a key that can be taken above its own edge's source is followed: one on two fill edges or more, or one whose
+	/// edge leaves a node on a cycle, the only way a route from beneath a fill returns to the call that passes it. A key
+	/// on one fill edge whose source is on no cycle reaches only nodes beneath that edge, never its source, so the fold
+	/// leaves it out, and where every key is such a key, as in nearly every world, nothing is folded.
 	/// - Parameter edgeFillKeys: A column parallel to the edges: the ID of the key of each fill edge's fill
 	///   (`ScopeGenerator.fillKey(of:)`), which a call inside the fill passes by name, and -1 for an edge that is no fill.
 	mutating func leaveReenteredFillsOutOfComponents(edgeFillKeys: [Int32]) {
-		guard edgeFillKeys.contains(where: { $0 >= 0 }) else { return }
+		var fillEdgeCountByKey = [Int32: Int32]()
+		var keysLeavingCycles = Set<Int32>()
+		for source in nodes.indices {
+			for edge in edgeIndices(from: source) where edgeFillKeys[edge] >= 0 {
+				fillEdgeCountByKey[edgeFillKeys[edge], default: 0] += 1
+				if isOnCycle(source) {
+					keysLeavingCycles.insert(edgeFillKeys[edge])
+				}
+			}
+		}
+		let followedKeys = keysLeavingCycles.union(fillEdgeCountByKey.compactMap { $0.value > 1 ? $0.key : nil })
+		guard !followedKeys.isEmpty else { return }
 		let edgeIsFill = edgeFillKeys.map { $0 >= 0 }
+		let edgeFillKeys = edgeFillKeys.map { followedKeys.contains($0) ? $0 : -1 }
 		// The keys of the fills a call above every route to each node takes beneath one of its fills (`nil` before a route
 		// arrives).
 		var fillsTakenAbove = [Set<Int32>?](repeating: nil, count: nodes.count)
@@ -304,10 +321,10 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 		while let source = nodesToFold.popLast() {
 			let above = fillsTakenAbove[source] ?? []
 			var beneathFills = above
-			for edge in edgeIndices(from: source) where edgeIsFill[edge] {
+			for edge in edgeIndices(from: source) where edgeFillKeys[edge] >= 0 {
 				beneathFills.insert(edgeFillKeys[edge])
 			}
-			for edge in edgeIndices(from: source) where !edgeIsFill[edge] || !above.contains(edgeFillKeys[edge]) {
+			for edge in edgeIndices(from: source) where edgeFillKeys[edge] < 0 || !above.contains(edgeFillKeys[edge]) {
 				let target = Int(edgeTargets[edge])
 				let arriving = edgeIsFill[edge] ? beneathFills : above
 				let met = fillsTakenAbove[target].map { $0.intersection(arriving) } ?? arriving
@@ -318,7 +335,7 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 		}
 		var isReenteredFill = [Bool](repeating: false, count: edgeTargets.count)
 		for source in nodes.indices {
-			for edge in edgeIndices(from: source) where edgeIsFill[edge] {
+			for edge in edgeIndices(from: source) where edgeFillKeys[edge] >= 0 {
 				isReenteredFill[edge] = fillsTakenAbove[source]?.contains(edgeFillKeys[edge]) == true
 			}
 		}

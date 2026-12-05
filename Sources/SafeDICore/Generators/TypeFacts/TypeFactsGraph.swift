@@ -3850,9 +3850,6 @@ struct TypeFactsWalk {
 		// its scope's properties to generate, or among its fills, is appended in edge order.
 		var edgeEntries = [Int32]()
 		var edgeIsFill = [Bool]()
-		// The ID of each fill edge's key, -1 for an edge that is no fill (`OrderedGraph.leaveReenteredFillsOutOfComponents`).
-		var edgeFillKeys = [Int32]()
-		var reenteredFillKeys = TypeFactsInterner<String>()
 		var fillHoles = [(edge: Int32, hole: SeamSignature.Hole)]()
 		// Each call that passes fills, with what the memos it hands them read (`FillsOfCall`).
 		var fillsOfCalls = [FillsOfCall]()
@@ -3877,7 +3874,6 @@ struct TypeFactsWalk {
 				}
 				edgeEntries.append(edge.entry)
 				edgeIsFill.append(edge.filledHole != nil)
-				edgeFillKeys.append(edge.filledHole.map { reenteredFillKeys.id(of: ScopeGenerator.fillKey(of: $0)) } ?? -1)
 			}
 			if !fillEdges.isEmpty {
 				fillHoles += fillEdges
@@ -3887,8 +3883,17 @@ struct TypeFactsWalk {
 			}
 			return edges.map(\.target)
 		}
-		// In every world: the tree never builds a fill a call inside an enclosing call's fill passes by name.
-		graph.leaveReenteredFillsOutOfComponents(edgeFillKeys: edgeFillKeys)
+		// In every world: the tree never builds a fill a call inside an enclosing call's fill passes by name. Each fill edge's
+		// key is the ID the sendability facts already interned for it, so no key is spelled or hashed again here.
+		if !sendabilityCalls.isEmpty {
+			var edgeFillKeys = [Int32](repeating: -1, count: edgeEntries.count)
+			for call in sendabilityCalls {
+				for fill in call.fills {
+					edgeFillKeys[Int(fill.edge)] = fill.key
+				}
+			}
+			graph.leaveReenteredFillsOutOfComponents(edgeFillKeys: edgeFillKeys)
+		}
 		self.graph = graph
 		self.edgeEntries = edgeEntries
 		self.edgeIsFill = edgeIsFill
