@@ -513,6 +513,41 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutOneFunctionThatACallPassesNil_whenCallerDeclaringLabelWithTypeNoReadReadsIsBuiltFirst() async throws {
+		// The shape above with `B`, whose `Ledger` no read of `session` reads, built before `A`: the call that sees a declaration
+		// the read reads is merged second, and the function still takes the read.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [Self.fixtureOfLabelDeclaredWithTypeNoReadReadsBuiltFirst], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.map(\.refusal) == [nil], "\(reports.map(\.everyRefusal))")
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.dependencyTreeFiles["Root+SafeDI.swift"] == generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_viewModel(session: Session?) -> ViewModel {
+		            let avatar = Avatar(session: session)
+		            return ViewModel(avatar: avatar)
+		        }
+		        func __safeDI_b() -> B {
+		            let session = Ledger()
+		            let viewModel: ViewModel = __safeDI_viewModel(session: nil)
+		            return B(session: session, viewModel: viewModel)
+		        }
+		        let b: B = __safeDI_b()
+		        func __safeDI_a() -> A {
+		            let session = Session()
+		            let viewModel: ViewModel = __safeDI_viewModel(session: session)
+		            return A(session: session, viewModel: viewModel)
+		        }
+		        let a: A = __safeDI_a()
+		        self.init(b: b, a: a)
+		    }
+		}
+		""", "Unexpected output \(output.dependencyTreeFiles["Root+SafeDI.swift"] ?? "")")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutRootAsTheTreeWritesIt_whenFunctionPassesOnReadItsCallsAnswerApart() async throws {
 		// `Avatar` reads `session` beneath `Hop` and `Mid`, which read none of it themselves. `Hop` is built inside the root's
 		// `session`, whose being built hides the root's, and inside `B`, which reads the root's: `Hop`'s function takes the
@@ -1233,6 +1268,38 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 	    @Instantiated let a: A
 	    @Instantiated let b: B
 	    public init(a: A, b: B) { self.a = a; self.b = b }
+	}
+	@Instantiable public final class A: Instantiable {
+	    @Instantiated let session: Session
+	    @Instantiated let viewModel: ViewModel
+	    public init(session: Session, viewModel: ViewModel) { self.session = session; self.viewModel = viewModel }
+	}
+	@Instantiable public final class B: Instantiable {
+	    @Instantiated let session: Ledger
+	    @Instantiated let viewModel: ViewModel
+	    public init(session: Ledger, viewModel: ViewModel) { self.session = session; self.viewModel = viewModel }
+	}
+	@Instantiable public final class ViewModel: Instantiable {
+	    @Instantiated let avatar: Avatar
+	    public init(avatar: Avatar) { self.avatar = avatar }
+	}
+	@Instantiable public final class Avatar: Instantiable {
+	    @Received(onlyIfAvailable: true) let session: Session?
+	    public init(session: Session?) { self.session = session }
+	}
+	@Instantiable public final class Session: Instantiable {
+	    public init() {}
+	}
+	@Instantiable public final class Ledger: Instantiable {
+	    public init() {}
+	}
+	"""
+
+	private static let fixtureOfLabelDeclaredWithTypeNoReadReadsBuiltFirst = """
+	@Instantiable(isRoot: true) public final class Root: Instantiable {
+	    @Instantiated let b: B
+	    @Instantiated let a: A
+	    public init(b: B, a: A) { self.b = b; self.a = a }
 	}
 	@Instantiable public final class A: Instantiable {
 	    @Instantiated let session: Session
