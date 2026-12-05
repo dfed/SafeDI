@@ -8431,9 +8431,10 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsTheWalk_whenCallIsBuiltInsideAndOutsideSendableFunction() async throws {
-		// `Third` builds `Hub` both as a constant and inside `hubBuilder`’s `@Sendable` function: one record of `F`’s call
-		// cannot spell both families’ builders and overrides, so the root keeps the walk, which spells each apart.
+	mutating func mock_laysOutCallFromNodeRecords_whenCallIsBuiltInsideAndOutsideSendableFunction() async throws {
+		// `Third` builds `Hub` both as a constant and inside `hubBuilder`’s `@Sendable` function, so `F`’s call is reached on
+		// two routes: each has records of its own, with `mock()`’s builder of its family, and each parent’s body reads the
+		// call’s override of its own configuration, `hubBuilder`’s of the local its `@Sendable` function captures.
 		let (comparison, reports) = try await sendableCallComparison(
 			roots: ["Third"],
 			probes: [
@@ -8443,7 +8444,7 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 				DifferentialValueProbe(name: "Third’s hubBuilder.f", expression: #"Third.mock(safeDIOverrides: .init(hubBuilder: .init(f: { marked(F.mock(apiBuilder: $0), "Third.hubBuilder.f") }))).hubBuilder.instantiate().f"#),
 			],
 		)
-		#expect(reports == ["Third": [false]])
+		#expect(reports == ["Third": [true]])
 		guard let comparison else { return }
 		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 		for marker in ["Third.apiBuilder", "Third.apiSendableBuilder", "Third.hub.f", "Third.hubBuilder.f"] {
@@ -8472,9 +8473,9 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 				DifferentialValueProbe(name: "SendableRoot’s screenBuilder.middle.hub.f", expression: "SendableRoot.mock(apiSendableBuilder: { marked(Made(), \"SendableRoot.both.apiSendableBuilder\") }, safeDIOverrides: .init(screenBuilder: .init(middle: .init(hub: .init(f: \(overrideF)))))).screenBuilder.instantiate().screenBuilder.instantiate().middle.hub.f"),
 			],
 		)
-		// `Root` reaches the call on two routes, one inside a `@Sendable` function, so it keeps the walk; `SendableRoot`
-		// reaches it inside one alone, and is laid out from records.
-		#expect(reports == ["Root": [false], "SendableRoot": [true]])
+		// `Root` reaches the call on two routes, one inside a `@Sendable` function, whose records are made per route, and
+		// `SendableRoot` reaches it inside one alone: both are laid out from records.
+		#expect(reports == ["Root": [true], "SendableRoot": [true]])
 		guard let comparison else { return }
 		#expect(comparison.differences.isEmpty, "\(comparison.report)")
 		for marker in ["Root.apiBuilder", "Root.apiSendableBuilder", "f(Root.both.apiBuilder)", "f(Root.both.apiSendableBuilder)", "SendableRoot.apiSendableBuilder", "f(SendableRoot.both.apiSendableBuilder)"] {
