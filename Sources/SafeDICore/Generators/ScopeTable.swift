@@ -419,12 +419,6 @@ struct ScopeTable: Sendable {
 		box.contents.storage
 	}
 
-	/// The records of the map this table was frozen from, in `ScopeID` order: shared, as `storage` is, by every table made
-	/// from it, so a record any of them holds in place of none of the pass's is one of these.
-	var frozenRecords: [ScopeRecord] {
-		storage.records
-	}
-
 	/// The module declaration IDs the records of the map this table was frozen from declare, given at that map's freeze:
 	/// shared, as `storage` is, by every table made from it.
 	var moduleDeclarations: FrozenModuleDeclarations {
