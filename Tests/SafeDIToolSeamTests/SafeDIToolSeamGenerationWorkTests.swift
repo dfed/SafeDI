@@ -306,7 +306,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// Seams `Home0` to `Home{count - 1}` each hold a hole site beside a call of the next seam, and `App`'s `Fill{index}`
 		// fills each place. No test observes node records here, as in a build, and every seam's own root asks its records,
 		// whether its signature's pass read its facts or its tree: the facts its records are made of add the same work per
-		// seam, 11, less 2 for the root, so that work grows with the seams and no faster.
+		// seam, 7, the base map's facts being made once per run, so that work grows with the seams and no faster.
 		var work = [Int]()
 		for count in [8, 16, 32] {
 			var feature = [String]()
@@ -333,7 +333,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			}
 			work.append(total)
 		}
-		#expect(work == [86, 174, 350])
+		#expect(work == [56, 112, 224])
 	}
 
 	@Test
