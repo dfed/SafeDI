@@ -205,7 +205,7 @@ extension NodeRecords {
 	/// configurations' fields hold their members in: the build order without a child that holds a place starting after
 	/// its siblings (`TypeFactsEdge.inlinePosition`, as `ScopeGenerator.inlineOrdered(_:property:)` orders the walk's).
 	/// A call that closes a cycle keeps its slot. The entries themselves where no child of `parent` holds a place.
-	func inlineOrdered(_ entries: [BodyEntry], of parent: DeclarationID, in world: some NodeRecordVariantFacts) -> [BodyEntry] {
+	func inlineOrdered(_ entries: [BodyEntry], of parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordEdgeFacts) -> [BodyEntry] {
 		let edges = world.edgeFacts(from: parent)
 		guard edges.contains(where: \.isCarrier) else { return entries }
 		var inlinePositionByChild = [DeclarationID: Int32]()
