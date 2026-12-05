@@ -566,26 +566,7 @@ extension TypeKeyLayout {
 	/// instantiator forwards, or the value a lazy wrapper's function builds. A function that returns the property's type
 	/// erased the value already.
 	private static func returnOfInPlaceCall(of record: BuiltPlaceRecord) -> String {
-		let isErased = record.isErased && !record.returnsPropertyType
-		switch record.property.propertyType {
-		case .instantiator,
-		     .erasedInstantiator,
-		     .sendableInstantiator,
-		     .sendableErasedInstantiator:
-			let isOnly = record.forwardedProperties.count == 1
-			let arguments = record.forwardedProperties.map {
-				CallArgument(label: $0.label, source: .forwardedSpread(label: $0.label, isOnly: isOnly, spreadName: "forwarded")).spelled
-			}
-			let builtValue = Expression.call(function: record.functionName, arguments: arguments.joined(separator: ", "))
-				.erased(to: record.property.typeDescription.unwrapped.asInstantiatedType, where: isErased)
-				.spelled
-			return "return { \(arguments.isEmpty ? "_" : "forwarded") in \(builtValue) }"
-		case .lazilyInstantiated,
-		     .sendableLazilyInstantiated,
-		     // No constant fill's node returns instead of binding (`NodeRecords` flags only a wrapper's fill).
-		     .constant:
-			return "return \(Expression.call(function: record.functionName, arguments: "").erased(to: record.property.typeDescription.asInstantiatedType, where: isErased).spelled)"
-		}
+		returnInsteadOfWrapper(of: record.property, calling: record.functionName, forwarding: record.forwardedProperties, isErased: record.isErased && !record.returnsPropertyType)
 	}
 
 	/// The binding of `property` to a call of `callee`'s function, made before the statement at `index` of `owner`'s body;
@@ -636,18 +617,24 @@ extension TypeKeyLayout {
 		      !reads[membersByClass[callee][0]].contains(where: { outcomes[callee][$0] == .passed }),
 		      passedArguments(ofStatementAt: index, inBody: owner == 0 ? 0 : membersByClass[owner][0]).isEmpty
 		else { return nil }
-		let isErased = record.isErased && representative.functionReturnType == nil
-		switch record.property.propertyType {
+		return Self.returnInsteadOfWrapper(of: record.property, calling: functionNames[callee], forwarding: representative.forwardedProperties, isErased: record.isErased && representative.functionReturnType == nil)
+	}
+
+	/// A fill's return of what `property`'s wrapper would wrap, built by a call of `functionName`, which takes
+	/// `forwardedProperties`: a closure that hands the function what the instantiator forwards, or the value a lazy
+	/// wrapper's function builds, erased where `isErased`.
+	private static func returnInsteadOfWrapper(of property: Property, calling functionName: String, forwarding forwardedProperties: [Property], isErased: Bool) -> String {
+		switch property.propertyType {
 		case .instantiator,
 		     .erasedInstantiator,
 		     .sendableInstantiator,
 		     .sendableErasedInstantiator:
-			let isOnly = representative.forwardedProperties.count == 1
-			let arguments = representative.forwardedProperties.map {
+			let isOnly = forwardedProperties.count == 1
+			let arguments = forwardedProperties.map {
 				CallArgument(label: $0.label, source: .forwardedSpread(label: $0.label, isOnly: isOnly, spreadName: "forwarded")).spelled
 			}
-			let builtValue = Expression.call(function: functionNames[callee], arguments: arguments.joined(separator: ", "))
-				.erased(to: record.property.typeDescription.unwrapped.asInstantiatedType, where: isErased)
+			let builtValue = Expression.call(function: functionName, arguments: arguments.joined(separator: ", "))
+				.erased(to: property.typeDescription.unwrapped.asInstantiatedType, where: isErased)
 				.spelled
 			return "return { \(arguments.isEmpty ? "_" : "forwarded") in \(builtValue) }"
 		case .lazilyInstantiated,
@@ -655,7 +642,7 @@ extension TypeKeyLayout {
 		     // No constant's place returns instead of binding (`NodeRecords` flags only a wrapper's fill), and one would return
 		     // its function's value as a lazy wrapper's does.
 		     .constant:
-			return "return \(Expression.call(function: functionNames[callee], arguments: "").erased(to: record.property.typeDescription.asInstantiatedType, where: isErased).spelled)"
+			return "return \(Expression.call(function: functionName, arguments: "").erased(to: property.typeDescription.asInstantiatedType, where: isErased).spelled)"
 		}
 	}
 
