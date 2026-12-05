@@ -228,6 +228,11 @@ struct FilledCallRecords: Sendable {
 			}) else { throw .fill }
 			fillVariantsByCaseKey[caseKey] = callee
 		}
+		// The structs the seam's tree binds outside a fill that a call beneath it passes a member of up, which the fill captures.
+		func structsBoundOutside(_ fill: DeclarationID) -> [Property] {
+			guard let seamTree, let seamHoles = innerScopes.levelsOfCallingTree?.seamHoles else { return [] }
+			return SeamCallRoutes.structsBoundOutside(fill: fill, in: world, seamTree: seamTree, seamHoles: seamHoles)
+		}
 		var fills = [Fill]()
 		var seenCaseKeys = Set<String>()
 		for facts in allFacts {
@@ -242,7 +247,7 @@ struct FilledCallRecords: Sendable {
 				signature: signature(of: facts, isSendable: decisions.sendableKeys.contains(facts.key) || keysInsideSendableFunction.contains(facts.key), isCalledByOverrideClosure: false),
 				functionName: functionName,
 				scopeParameterName: scopeParameterName,
-				callerDeclarations: callerSources.visibleDeclarations(facts: facts, call: call, variant: variant),
+				callerDeclarations: callerSources.visibleDeclarations(facts: facts, call: call, variant: variant) + structsBoundOutside(facts.declaration),
 				variant: fillVariantsByCaseKey[caseKey],
 			))
 		}
