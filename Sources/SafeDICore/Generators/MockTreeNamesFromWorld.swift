@@ -849,7 +849,7 @@ extension MockTreeNamesFromWorld {
 	///   (`MockRootPromotionPlan.surfacedByPublicMockCalls`): an internal mock binds an override of each, named apart from its
 	///   own. `nil` for the comparison with the tree (`answerWithInputs(of:world:spelledAs:declarationVisits:)`), which has no
 	///   plan: the world's `PublicMockCallReceiveRows` at the root's row answer it then.
-	static func rootInputs(ofWorld world: TypeFactsGraph, spelledAs bound: Set<Property>, at declaration: DeclarationID = 0, declaring propertiesToDeclare: Set<Property>? = nil, surfacedByPublicMockCalls: Set<Property>? = []) -> (inputs: MockRootParameterInputs, childrenInBuildOrder: [Property]) {
+	static func rootInputs(ofWorld world: TypeFactsGraph, spelledAs bound: Set<Property>, at declaration: DeclarationID = 0, declaring propertiesToDeclare: Set<Property>? = nil, surfacedByPublicMockCalls: Set<Property>? = [], leavesOutReceivesBoundNowhere: Bool = false) -> (inputs: MockRootParameterInputs, childrenInBuildOrder: [Property]) {
 		// The world tells every two spellings apart, and a set of received properties keeps the most explicit of each.
 		// The elements of the root's rows read, which `GenerationWork` counts with the root's edges.
 		var rowElementsRead = 0
@@ -867,15 +867,21 @@ extension MockTreeNamesFromWorld {
 		var receivedProperties = Set<Property>()
 		// A declaration beneath a world's root reads no root-level pins.
 		let receives = declaration == 0 ? world.rootReceives : world.receives
+		// Where `bound` is everything the promotion binds (`MockRootPromotionPlan.allReceived`: every receive of the tree's
+		// records and what the calls of other modules' public mocks pass), a receive outside it that the mocked type does not
+		// forward is one only those calls receive and every call omits, which the tree takes no parameter or override for
+		// (`ScopeGenerator.receivedOnlyByPublicMockCallsLeftOut`), so neither does the world.
+		let forwardedProperties = leavesOutReceivesBoundNowhere ? Set(world.scope(of: declaration).instantiable.dependencies.compactMap { $0.source == .forwarded ? $0.property : nil }) : []
 		// What the fills of the root's calls read from above it that no other edge reads: the tree's root receives it, as it
 		// receives what its children read and a call's fills are among the call's children, so `mock()` takes it and binds it
 		// before its nodes, where a fill's read finds it (`FillCallerSources.readsAboveRoot`).
 		let readOnlyByFills = readFromAboveOnlyByFills(at: Int(declaration), in: world)
 		rowElementsRead += readOnlyByFills.columnsRead
-		for property in properties(receives.received).union(readOnlyByFills.required).union(readOnlyByFills.onlyIfAvailable) {
+		let readByFills = Set(readOnlyByFills.required).union(readOnlyByFills.onlyIfAvailable)
+		for property in properties(receives.received).union(readByFills) {
 			if let index = bound.firstIndex(of: property) {
 				receivedProperties.insert(bound[index])
-			} else {
+			} else if !leavesOutReceivesBoundNowhere || readByFills.contains(property) || forwardedProperties.contains(property) || forwardedProperties.contains(property.asUnwrappedProperty) {
 				receivedProperties.insert(property)
 			}
 		}
