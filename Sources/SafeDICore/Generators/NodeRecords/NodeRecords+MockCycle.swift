@@ -203,6 +203,9 @@ extension NodeRecords {
 			let label = built.property.label
 			let handed = mockArgumentsHanded(to: declaration, labeled: label, by: parent, in: world, slots: slots)
 			built.passedArguments = handed + built.passedArguments.dropFirst(handed.count)
+			if built.target.isPublicMockCall, !built.hasFunction, takesMockEnteredPlaces(parent, in: slots), slots.mayBeEnteredLeftOutByDeclaration[Int(parent)] {
+				built = callingPublicMockWithNoOverrideWhereEnteredLeftOut(built)
+			}
 			// A body that takes no places binds the configuration it hands a `@Sendable` function to a local before it.
 			guard !bindsEnteredConfigurationAhead, let binding = mockEnteredConfigurationBinding(of: declaration, labeled: label, handedBy: parent, in: world, slots: slots) else {
 				return .place(PlacePlan(code: .empty, record: .built(built)))
