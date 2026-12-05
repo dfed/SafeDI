@@ -1430,12 +1430,12 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 		        x: X? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Holder {
-		        func __safeDI_child() -> Child {
+		        func __safeDI_child(safeDIOverrides: __safeDI_Core_Child_MockConfiguration) -> Child {
 		            let ax: X? = x // Declared as Child.ax
-		            let grand = if let safeDIBuilder = safeDIOverrides.child.grand { safeDIBuilder(ax) } else { Grand(ax: ax) }
-		            return Child.__safeDI_init(ax: ax, grand: grand, safeDIBuilder: safeDIOverrides.child.safeDIBuilder)
+		            let grand = if let safeDIBuilder = safeDIOverrides.grand { safeDIBuilder(ax) } else { Grand(ax: ax) }
+		            return Child.__safeDI_init(ax: ax, grand: grand, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        let child: Child = __safeDI_child()
+		        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 		        return Holder(child: child)
 		    }
 		}
@@ -1596,12 +1596,12 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 				        x: X? = nil,
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> Holder {
-				        func __safeDI_child() -> Child {
+				        func __safeDI_child(safeDIOverrides: __safeDI_Core_Child_MockConfiguration) -> Child {
 				            let ax: X? = x // Declared as Child.ax
-				            let grand = if let safeDIBuilder = safeDIOverrides.child.grand { safeDIBuilder(ax) } else { Grand(ax: ax) }
-				            return Child.__safeDI_init(ax: ax, grand: grand, safeDIBuilder: safeDIOverrides.child.safeDIBuilder)
+				            let grand = if let safeDIBuilder = safeDIOverrides.grand { safeDIBuilder(ax) } else { Grand(ax: ax) }
+				            return Child.__safeDI_init(ax: ax, grand: grand, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 				        }
-				        let child: Child = __safeDI_child()
+				        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 				        return Holder(child: child)
 				    }
 				}
@@ -13904,10 +13904,10 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Board {
 		        let __safeDI_wrapperBuilder__overrides = safeDIOverrides.wrapperBuilder
+		        @Sendable nonisolated func __safeDI_analytics() -> Analytics {
+		            if let safeDIBuilder = __safeDI_wrapperBuilder__overrides.analytics { safeDIBuilder() } else { Analytics() }
+		        }
 		        @Sendable nonisolated func __safeDI_wrapperBuilder() -> Wrapper {
-		            func __safeDI_analytics() -> Analytics {
-		                if let safeDIBuilder = __safeDI_wrapperBuilder__overrides.analytics { safeDIBuilder() } else { Analytics() }
-		            }
 		            let analytics = LazilyInstantiated<Analytics>(__safeDI_analytics)
 		            _ = Service.__safeDI_Service_mock_8D69AB86D0326E72.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            let service = Service.__safeDI_mock(analytics: analytics, theme: nil, safeDIOverrides: __safeDI_wrapperBuilder__overrides.service?() ?? .init())
