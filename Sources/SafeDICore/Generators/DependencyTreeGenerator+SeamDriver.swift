@@ -1100,7 +1100,9 @@ extension DependencyTreeGenerator {
 				}
 				settledInputs = try await BoundedConcurrency.map(runs, width: taskCount) { run, _ in
 					let taskBaseFrozenScopeMap = FrozenScopeMap(base: levelBase)
-					return try SettledSeamComponentRun(components: run.map { try Self.settle($0, context: context, baseFrozenScopeMap: taskBaseFrozenScopeMap) })
+					let settledRun = try SettledSeamComponentRun(components: run.map { try Self.settle($0, context: context, baseFrozenScopeMap: taskBaseFrozenScopeMap) })
+					Self.probeBatchWorld(settledRun.components.flatMap(\.probeRoots))
+					return settledRun
 				}.flatMap(\.components)
 			}
 			for (input, settled) in zip(inputs, settledInputs) {
@@ -1190,6 +1192,7 @@ extension DependencyTreeGenerator {
 		let firstPassTree: SeamRootTree?
 		/// The layout of each seam's own root the settled pass made, in the component's order (`OwnSeamRootLayoutInPass`).
 		let passLayouts: [(TypeDescription, SeamOwnRootPassLayout)]
+		var probeRoots = [ConstructionScope]()
 	}
 
 	/// What one task of a level settled, in its components' order.
@@ -1468,7 +1471,7 @@ extension DependencyTreeGenerator {
 			}
 			failedSeamsOfLastPass = component
 		}
-		return SettledSeamComponent(
+		var probeSettled = SettledSeamComponent(
 			seamRoots: componentSeams.map { ($0.concreteInstantiable, seamRoots[$0.concreteInstantiable] ?? nil) },
 			errors: errorsOfLastPass,
 			failedSeams: failedSeamsOfLastPass,
@@ -1477,6 +1480,8 @@ extension DependencyTreeGenerator {
 				ownRootLayout.layouts(of: componentSeams, seamRoots: seamRoots, heldWorlds: heldWorldsOfPass, recordFacts: &passRecordFacts, generatesPlainInitializers: seams.generatesPlainDependencyTreeInitializers, declaredTypeNames: declaredTypeNames)
 			} ?? [] : [],
 		)
+		probeSettled.probeRoots = componentSeams.compactMap { heldWorldsOfPass[$0.concreteInstantiable]?.constructionScope }
+		return probeSettled
 	}
 
 	/// Hands the overlay oracle (`ScopeTableObservation.overlayOracle`), where a test sets it, what `frozenScopeMap`, overlaid
@@ -3367,4 +3372,31 @@ public struct SkippedConfirmingPass: Sendable {
 	/// What the confirming pass found: no signature when it threw (`confirmingPassThrew`).
 	public let confirmed: StoredSeamSignature
 	public let confirmingPassThrew: Bool
+}
+
+extension DependencyTreeGenerator {
+	/// PROBE ONLY: times one world over `roots` against one world per root.
+	fileprivate static func probeBatchWorld(_ roots: [ConstructionScope]) {
+		// safedi-source-rule: allow outsideRead — probe.
+		guard ProcessInfo.processInfo.environment["SAFEDI_BATCH_PROBE"] != nil, !roots.isEmpty else { return }
+		let clock = ContinuousClock()
+		var perRootNodes = 0
+		let perRoot = clock.measure {
+			for root in roots {
+				var recordFacts = TypeFactsRecordFacts.ByRecord()
+				let walk = TypeFactsWalk(root: root, recordFacts: &recordFacts)
+				let world = TypeFactsGraph(walk: walk, forMockGeneration: false, mockRootNames: MockRootNames(), seeds: nil, rootDeclarations: [], recordFacts: &recordFacts)
+				perRootNodes += world.graph.nodes.count
+			}
+		}
+		var batchNodes = 0
+		let batch = clock.measure {
+			var recordFacts = TypeFactsRecordFacts.ByRecord()
+			let declarations = roots.map { TypeFactsDeclaration(scope: $0, property: nil, propertyID: nil, erasedToConcreteExistential: false, isFill: false) }
+			let walk = TypeFactsWalk(roots: declarations, frontierRows: { _ in nil }, recordFacts: &recordFacts)
+			let world = TypeFactsGraph(walk: walk, forMockGeneration: false, mockRootNames: MockRootNames(), seeds: nil, rootDeclarations: [], recordFacts: &recordFacts)
+			batchNodes = world.graph.nodes.count
+		}
+		FileHandle.standardError.write(Data("probe roots \(roots.count) perRoot \(perRoot) nodes \(perRootNodes) batch \(batch) nodes \(batchNodes)\n".utf8))
+	}
 }
