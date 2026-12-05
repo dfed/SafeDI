@@ -550,8 +550,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 						renameCallerByVariant[Int(callee)] = (variant, fulfillingProperty.label)
 						// In production, a function a lazy cycle closes on that takes the fulfilling label as a cycle parameter
 						// takes it optionally where no read of it in the function requires it (`CycleParameter`), and the
-						// rename reads that parameter, whatever the call's declaration is.
-						let readsOptionalCycleParameter = !world.isMockWorld && world.isOnCycle(declaration) && Self.takesOptionallyAsCycleParameter(fulfillingProperty.label, variant, in: world)
+						// rename reads that parameter, whatever the call's declaration is. A lazy wrapper the call declares is the
+						// parameter itself, as it is declared, whose instance the rename reads (`TypeFactsWorld.parameterType(of:_:arrivals:)`).
+						let readsOptionalCycleParameter = !world.isMockWorld && world.isOnCycle(declaration) && binding.property.asLazilyInstantiatedInstanceProperty == nil && Self.takesOptionallyAsCycleParameter(fulfillingProperty.label, variant, in: world)
 						renameBindingByVariant[Int(callee)] = .bound(fulfillingBindingIsOptional: binding.property.typeDescription.isOptional || readsOptionalCycleParameter || !pinsOfRenameByVariant[Int(callee)].isEmpty, fulfillingBindingIsLazyWrapper: binding.property.asLazilyInstantiatedInstanceProperty != nil, readsRootWrappersInstance: try binding.readsRootWrappersInstance(fulfillingProperty))
 					} else {
 						// In production, where another call of the rename's variant binds its fulfilling label, the one statement
