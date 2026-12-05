@@ -221,7 +221,7 @@ struct MockRootTreeChecks: Sendable {
 	/// Whether the root's world is asked for its fills: every fill in the tree is one a call of another module's public
 	/// mock passes, no call passes a builder up, the tree holds no seam's call and no hole's site but a public mock's own,
 	/// and no call needs the tree otherwise. Where the world answers that its filled calls need no tree
-	/// (`leavingFilledCallsToWorld()`), no check walks the tree for them.
+	/// (`leavingFilledCallsToWorld(findsSendableCapture:)`), no check walks the tree for them.
 	let asksWorldForFills: Bool
 
 	/// Whether the scopes were read (`init(plan:rows:mockRootScope:readsScopes:isPublicMock:)`): where they are not, every check walks the tree.
@@ -275,10 +275,16 @@ struct MockRootTreeChecks: Sendable {
 	/// These checks, with the root's calls that fill builders left to its world (`asksWorldForFills`): no check walks the
 	/// tree for them, and no call needs it, where the world then answers that they need no tree
 	/// (`TypeFactsGraph.filledCallsNeedNoTree(answeredByCall:callerModule:compilesGeneratedMocks:)`), which the root left
-	/// unbuilt asks of the world it is named from (`UnbuiltMockRoot.namedFromWorld`).
-	func leavingFilledCallsToWorld() -> MockRootTreeChecks {
+	/// unbuilt asks of the world it is named from (`UnbuiltMockRoot.namedFromWorld`). Its scopes cannot see a capture in a
+	/// fill's tree, so the `Sendable` capture check needs the tree exactly where the module's fold, which reads the fills,
+	/// does not clear it for the whole world (`findsSendableCapture`, which the driver's batch, asking before the fold,
+	/// leaves `nil`, as cleared).
+	func leavingFilledCallsToWorld(findsSendableCapture: Bool?) -> MockRootTreeChecks {
 		var checks = self
-		checks.needingTree = needingTreeBesideFills
+		checks.needingTree = needingTreeBesideFills.subtracting([.sendableCaptures])
+		if findsSendableCapture == true {
+			checks.needingTree.insert(.sendableCaptures)
+		}
 		checks.callsThatNeedTree = false
 		return checks
 	}

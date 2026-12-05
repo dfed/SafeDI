@@ -1071,9 +1071,9 @@ extension TypeFactsGraph {
 	/// Whether no check of the tree of this world's root needs it for the calls of other modules' public mocks that fill
 	/// builders (`MockRootTreeChecks.asksWorldForFills`): the world answers its fills' findings and finds none
 	/// (`FillFindingsFromFacts.answer(in:beneath:callerModule:compilesGeneratedMocks:)`); no declaration of it is on a cycle, so
-	/// no cycle's function takes a label a fill's receives could make unpassable; and no declaration of it, a fill's tree's
-	/// included, is held in or receives a `Sendable` wrapper, and no call takes a `@Sendable` builder, so no function of
-	/// the tree is `@Sendable` and none captures. A world that declines its findings, or holds any of these, keeps its tree.
+	/// no cycle's function takes a label a fill's receives could make unpassable. Whether a `@Sendable` function of the tree
+	/// captures a wrapper the root's world answers beside (`MockRootTreeChecks.answering(fromWorld:)`). A world that declines
+	/// its findings, or holds a cycle, keeps its tree.
 	///
 	/// `answeredByCall` holds what the module answered once of a call's fills, by the call's key
 	/// (`filledCallFindsNothing(_:callerModule:compilesGeneratedMocks:)`, `MockWorldsGraph.filledCallsFindingNothing`).
@@ -1083,7 +1083,7 @@ extension TypeFactsGraph {
 	func filledCallsNeedNoTree(answeredByCall: [PublicMockCallKey: Bool], callParts: MockWorldsCallParts, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool) -> Bool {
 		var callsPassingFills = [DeclarationID]()
 		for declaration in 0..<Int32(declarationCount) {
-			guard !graph.isOnCycle(Int(declaration)), !MockWorldsSharedColumns.holdsSendableWrapper(declaration, in: self) else { return false }
+			guard !graph.isOnCycle(Int(declaration)) else { return false }
 			if edges(from: declaration).contains(where: { construction(of: $0) == .fill }) {
 				callsPassingFills.append(declaration)
 			}

@@ -57,8 +57,10 @@
 /// - every read a declaration answers so, carried to the root as well: a world answers none for a read only if available
 ///   on the mock channel, and for a read of a label its scope binds only after the edge the read comes through, and
 ///   the world's check judges a read nothing answers by what the mock root binds.
-/// - whether the subtree holds what the fold does not read: a fill, a hole, a call of a seam or of another module's
-///   public mock, or a call place. The world answers such a root's capture question.
+/// - whether the subtree holds what the fold does not read: a hole, a call of a seam, or a call place; and whether it holds anything `Sendable` (a declaration held in or receiving a
+///   `Sendable` wrapper, a call with a `@Sendable` builder, a seam's parameter deferred `@Sendable`). The world answers
+///   the capture question of a root whose subtree holds both; where it holds nothing `Sendable`, no function of the world
+///   is `@Sendable`, and the question is cleared.
 /// - whether the subtree holds a declaration on a cycle, or one that may be a twin (a property cycle validation sees as
 ///   another, one erased to its concrete existential, or an unavailable dependency, whose record each declaring scope
 ///   makes): the world answers whether such a root may hold an unpassable cycle label.
@@ -81,9 +83,9 @@ struct TypeFactsWorldAnswersFold {
 	mutating func clearance(ofMockRootRootedAt root: ConstructionScope, handed mockRoot: DeclarationsAnsweringReads.MockRoot) -> Clearance {
 		let rootDeclaration = TypeFactsDeclaration(scope: root, property: nil, propertyID: nil, erasedToConcreteExistential: false, isFill: false)
 		let own = Own(of: rootDeclaration)
-		var targets = [(opensSendableFunction: Bool, builtLabel: String?, summary: Summary)]()
+		var targets = [(opensSendableFunction: Bool, isFill: Bool, builtLabel: String?, summary: Summary)]()
 		for edge in rootDeclaration.edges {
-			targets.append((opensSendableFunction: Self.opensSendableFunction(edge.target), builtLabel: edge.target.property?.label, summary: summary(of: edge.target)))
+			targets.append((opensSendableFunction: Self.opensSendableFunction(edge), isFill: edge.filledHole != nil, builtLabel: edge.target.property?.label, summary: summary(of: edge.target)))
 		}
 		let summary = Self.summary(of: own, beside: targets)
 		// What the root's level leaves unanswered is read where nothing in the world binds it, and what a declaration beneath
@@ -101,7 +103,9 @@ struct TypeFactsWorldAnswersFold {
 			}
 		}
 		return Clearance(
-			clearsSendableCapture: !summary.holdsWhatTheFoldDoesNotRead && !mayCapture,
+			// What the fold does not read is cleared only where nothing of the world is `Sendable`: no function of it is then
+			// `@Sendable`, and none captures.
+			clearsSendableCapture: !(summary.holdsWhatTheFoldDoesNotRead && summary.holdsSendableWrapper) && !mayCapture,
 			// A label no one parameter can pass needs a cycle around its declaration, which the fold sees through every edge,
 			// a fill's included, so what it does not read leaves this question to it.
 			clearsCycleLabel: !summary.mayHoldCycleOrTwin,
@@ -111,6 +115,10 @@ struct TypeFactsWorldAnswersFold {
 	/// What a declaration's subtree shows of the two questions, from above it.
 	private struct Summary: Equatable {
 		var holdsWhatTheFoldDoesNotRead: Bool
+		/// Whether the subtree holds a declaration held in or receiving a `Sendable` wrapper, a call of another module's
+		/// public mock with a `@Sendable` builder, or a call of a seam that defers a parameter `@Sendable`: where it holds
+		/// none, no function of it is `@Sendable`.
+		var holdsSendableWrapper: Bool
 		var mayCapture: Bool
 		var mayHoldCycleOrTwin: Bool
 		/// Each label the subtree reads from above the declaration, with each receive of it.
@@ -159,9 +167,11 @@ struct TypeFactsWorldAnswersFold {
 					read(fulfillingProperty, onlyIfAvailable: declaration.isOnlyIfAvailableAlias)
 				}
 				holdsWhatTheFoldDoesNotRead = false
+				holdsSendableWrapper = declaration.property?.propertyType.isSendable == true
 				mayHoldTwin = false
 			case .hole:
 				holdsWhatTheFoldDoesNotRead = true
+				holdsSendableWrapper = declaration.property?.propertyType.isSendable == true
 				mayHoldTwin = false
 			case .none:
 				let dependencies = scope.instantiable.dependencies
@@ -183,12 +193,18 @@ struct TypeFactsWorldAnswersFold {
 				for dependency in scope.instantiatedDependenciesNotGenerated {
 					declare(dependency.property, instanceProperty: dependency.lazilyInstantiatedInstanceProperty)
 				}
-				for edge in declaration.edges {
+				// A fill is built where the call is made, beside the call's own declarations, so it declares nothing for them.
+				for edge in declaration.edges where edge.filledHole == nil {
 					if let property = edge.target.property {
 						declare(property, instanceProperty: edge.target.key.leaf == .alias ? property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding : property.asLazilyInstantiatedInstanceProperty)
 					}
 				}
-				holdsWhatTheFoldDoesNotRead = declaration.key.isFill || scope.seamCall != nil || scope.publicMockCall != nil || scope.isCallPlace || !scope.holeArguments.isEmpty
+				// A call of another module's public mock passes its places as the fills it reads along its edges.
+				holdsWhatTheFoldDoesNotRead = scope.seamCall != nil || scope.isCallPlace || (scope.publicMockCall == nil && !scope.holeArguments.isEmpty)
+				holdsSendableWrapper = declaration.property?.propertyType.isSendable == true
+					|| dependencies.contains(where: \.property.propertyType.isSendable)
+					|| scope.publicMockCall?.builders.contains(where: \.enumKey.isSendable) == true
+					|| scope.seamCall?.parameters.contains(where: { $0.deferral == .deferred(isSendable: true) }) == true
 				// Twins are two declarations of one cycle identity: a property cycle validation sees as another, a property
 				// built both erased and not, or an unavailable dependency, which each scope that declares it builds from a
 				// record of its own. A fill twinned with a child of its property and type needs no bit: the world counts it only
@@ -202,6 +218,7 @@ struct TypeFactsWorldAnswersFold {
 		}
 
 		let holdsWhatTheFoldDoesNotRead: Bool
+		let holdsSendableWrapper: Bool
 		let mayHoldTwin: Bool
 		/// Each label the declaration's own type reads from above, with each receive of it.
 		let readsFromAbove: [String: Set<Receive>]
@@ -211,21 +228,25 @@ struct TypeFactsWorldAnswersFold {
 	}
 
 	/// The summary of a declaration that shows `own`, given each of its edges' targets' summaries.
-	private static func summary(of own: Own, beside targets: [(opensSendableFunction: Bool, builtLabel: String?, summary: Summary)]) -> Summary {
+	private static func summary(of own: Own, beside targets: [(opensSendableFunction: Bool, isFill: Bool, builtLabel: String?, summary: Summary)]) -> Summary {
 		var summary = Summary(
 			holdsWhatTheFoldDoesNotRead: own.holdsWhatTheFoldDoesNotRead,
+			holdsSendableWrapper: own.holdsSendableWrapper,
 			mayCapture: false,
 			mayHoldCycleOrTwin: own.mayHoldTwin,
 			readsFromAbove: own.readsFromAbove,
 			readsInsideSendableFunction: [:],
 			readsAnsweredAtRootToo: [:],
 		)
-		for (opensSendableFunction, builtLabel, target) in targets {
+		for (opensSendableFunction, isFill, builtLabel, target) in targets {
 			summary.holdsWhatTheFoldDoesNotRead = summary.holdsWhatTheFoldDoesNotRead || target.holdsWhatTheFoldDoesNotRead
+			summary.holdsSendableWrapper = summary.holdsSendableWrapper || target.holdsSendableWrapper
 			summary.mayCapture = summary.mayCapture || target.mayCapture
 			summary.mayHoldCycleOrTwin = summary.mayHoldCycleOrTwin || target.mayHoldCycleOrTwin
 			summary.readsAnsweredAtRootToo.merge(target.readsAnsweredAtRootToo) { $0.union($1) }
-			for (label, receives) in target.readsFromAbove where own.declarationsByLabel[label] == nil {
+			// A fill's tree is built where the call is made, from what the caller's scope binds, which may or may not be what the
+			// call's own declarations offer: its reads pass above the call as well as being judged by those declarations.
+			for (label, receives) in target.readsFromAbove where isFill || own.declarationsByLabel[label] == nil {
 				summary.readsFromAbove[label, default: []].formUnion(receives)
 			}
 			// An edge that opens a `@Sendable` function builds its target inside it, so every read of the target's subtree
@@ -240,6 +261,9 @@ struct TypeFactsWorldAnswersFold {
 					if !judged.isEmpty {
 						summary.readsAnsweredAtRootToo[label, default: []].formUnion(judged)
 					}
+					if isFill {
+						summary.readsInsideSendableFunction[label, default: []].formUnion(receives)
+					}
 				} else {
 					summary.readsInsideSendableFunction[label, default: []].formUnion(receives)
 				}
@@ -248,9 +272,12 @@ struct TypeFactsWorldAnswersFold {
 		return summary
 	}
 
-	/// Whether the edge to `target` opens a `@Sendable` function, in which it builds `target`.
-	private static func opensSendableFunction(_ target: TypeFactsDeclaration) -> Bool {
-		switch TypeFactsGraph.opens(target) {
+	/// Whether `edge` opens a `@Sendable` function, in which it builds its target: what the target's wrapper opens, or, for
+	/// a fill whose place the called mock builds in a `@Sendable` function, that function, as a world's edge opens
+	/// (`TypeFactsGraph.edgeColumns`).
+	private static func opensSendableFunction(_ edge: TypeFactsDeclaration.Edge) -> Bool {
+		guard edge.filledHole?.isSendable != true else { return true }
+		return switch TypeFactsGraph.opens(edge.target) {
 		case .sendableInstantiatorBuilder, .sendableLazyWrapper, .otherSendableFunction:
 			true
 		case .none, .instantiatorBuilder:
@@ -307,7 +334,7 @@ struct TypeFactsWorldAnswersFold {
 				finish(members)
 			}
 		}
-		return summariesByKey[start.key] ?? Summary(holdsWhatTheFoldDoesNotRead: true, mayCapture: true, mayHoldCycleOrTwin: true, readsFromAbove: [:], readsInsideSendableFunction: [:], readsAnsweredAtRootToo: [:])
+		return summariesByKey[start.key] ?? Summary(holdsWhatTheFoldDoesNotRead: true, holdsSendableWrapper: true, mayCapture: true, mayHoldCycleOrTwin: true, readsFromAbove: [:], readsInsideSendableFunction: [:], readsAnsweredAtRootToo: [:])
 	}
 
 	/// Folds the summaries of a finished component's `members`, every declaration they reach outside it folded already.
@@ -343,8 +370,8 @@ struct TypeFactsWorldAnswersFold {
 			folds += 1
 			var summary = Self.summary(of: owns[index], beside: edgesByMember[index].map { edge in
 				// A target outside the component was folded before it.
-				let target = summaryIndexByKey[edge.target.key].map { summaries[$0] } ?? summariesByKey[edge.target.key] ?? Summary(holdsWhatTheFoldDoesNotRead: true, mayCapture: true, mayHoldCycleOrTwin: true, readsFromAbove: [:], readsInsideSendableFunction: [:], readsAnsweredAtRootToo: [:])
-				return (opensSendableFunction: Self.opensSendableFunction(edge.target), builtLabel: edge.target.property?.label, summary: target)
+				let target = summaryIndexByKey[edge.target.key].map { summaries[$0] } ?? summariesByKey[edge.target.key] ?? Summary(holdsWhatTheFoldDoesNotRead: true, holdsSendableWrapper: true, mayCapture: true, mayHoldCycleOrTwin: true, readsFromAbove: [:], readsInsideSendableFunction: [:], readsAnsweredAtRootToo: [:])
+				return (opensSendableFunction: Self.opensSendableFunction(edge), isFill: edge.filledHole != nil, builtLabel: edge.target.property?.label, summary: target)
 			})
 			summary.mayHoldCycleOrTwin = summary.mayHoldCycleOrTwin || isOnCycle
 			guard summary != summaries[index] else { continue }
