@@ -22,7 +22,7 @@
 /// yet, or a reader of the tree that has no fold over the per-type facts yet. A root that none holds builds no tree. Its
 /// code is laid out from its node records (`NodeRecordsLayout`), and each check that reads a root's tree reads them:
 ///
-/// - `validateFills` and `seamTierOmissions` judge seam calls and fills, which a module without seams has none of. In a
+/// - `validateFills` and the tier omission check (`TierOmissionsFromFacts`, read from the world of each root built as a tree) judge seam calls and fills, which a module without seams has none of. In a
 ///   module with seams, node records refuse every fill (`.fill`), a world that holds one makes no records at
 ///   all (`SeamCallCheck.passesFill`), and they refuse a world whose seam call omits a value the world holds
 ///   (`NodeRecordRefusal.seamCallOmitsProvidedValue`, from `DeclarationsAnsweringReads`).

@@ -607,6 +607,7 @@ extension DependencyTreeGenerator {
 				receivedValueSupplies: TypeFactsReceivedValueSupplies.whereRead(root: constructionScope),
 				rootScope: RootScopeInfo.kept(constructionScope),
 				treeForcers: treeForcers,
+				seamTierOmissions: comparedSeamTierOmissions(of: scope.instantiable, rootScope: constructionScope, comparisonTree: comparisonTree, typeFacts: &typeFacts),
 				unpassableCycleLabels: unpassableCycleLabels,
 			)
 			rootInfo.fillValidationTree = fillValidationTree
@@ -714,7 +715,7 @@ extension DependencyTreeGenerator {
 			let fulfillers: Set<FulfillerImports.Fulfiller>
 			let receivedValueSupplies: ReceivedValueSupplies?
 			let rootScope: ConstructionScope?
-			let seamTierOmissions: SeamTierOmissionsFromPlaces.Judgement?
+			let seamTierOmissions: [ScopeGenerator.SeamTierOmission]?
 			if let firstPassTree = firstPassTrees.removeValue(forKey: seam.concreteInstantiable) {
 				scopeGenerator = ScopeGenerator.reseating(treeRootedAt: firstPassTree.generator, of: seam.concreteInstantiable, seamRoot: seamRoot)
 				// The pass's tree holds no seam call or fill (`confirmingPassFindsNothingNew`), so every record it reaches is
@@ -723,7 +724,7 @@ extension DependencyTreeGenerator {
 				receivedValueSupplies = firstPassTree.receivedValueSupplies
 				rootScope = firstPassTree.rootScope
 				// Nor any call of a seam's tier.
-				seamTierOmissions = .omissions([])
+				seamTierOmissions = []
 				if let observer = SeamTreeReuseObservation.comparesBuiltTrees {
 					let treeBuiltAnew = try builtTree(fallback: nil).generator
 					observer(ReusedSeamTree(
@@ -738,11 +739,7 @@ extension DependencyTreeGenerator {
 				fulfillers = TypeFactsImports(root: tree.rootScope, buildingMock: false).fulfillers
 				receivedValueSupplies = TypeFactsReceivedValueSupplies.whereRead(root: tree.rootScope)
 				rootScope = RootScopeInfo.kept(tree.rootScope)
-				// Only where a test observes the place graph: a plain run builds no world of the seam's root for it, and the walk
-				// judges the tree, until the seam world reads the module's set.
-				seamTierOmissions = SeamPlaceLevels.observer == nil ? nil : emittingModule.map { emittingModule in
-					SeamTierOmissionsFromPlaces.judgement(ofSeamRootedAt: tree.rootScope, seam: seam, signature: finalSeamRoot.signature, isReadableFile: emittingModule.isReadableFile)
-				}
+				seamTierOmissions = seamTierOmissionsFromWorld(of: seam, rootScope: tree.rootScope, seamSignature: finalSeamRoot.signature, tree: tree.generator, typeFacts: &typeFacts)
 			}
 			// A test compares the records of a seam's own tree with its tree's places, and no run lays the seam's
 			// initializers out from them: they are written around its tree's body (`ScopeGenerator.generateSeamRootCode`).
@@ -2123,7 +2120,7 @@ extension DependencyTreeGenerator {
 		var callsSeam = false
 		var holdsOwnSites = false
 		var closesCycle = false
-		var receivesBuilder = Self.receivesBuilder(rootScope)
+		var receivesBuilder = Self.receivesBuilder(rootScope.instantiable)
 		// Each scope's state: on the walk's stack, or finished. A child on the stack closes a cycle.
 		var isOnStack = [ObjectIdentifier: Bool]()
 		var stack = [(scope: rootScope, nextChild: 0)]
@@ -2149,7 +2146,7 @@ extension DependencyTreeGenerator {
 				case nil:
 					guard childScope.publicMockCall == nil, childScope.seamCall?.holes.isEmpty ?? true, childScope.holeArguments.isEmpty else { return nil }
 					callsSeam = callsSeam || childScope.seamCall != nil
-					receivesBuilder = receivesBuilder || Self.receivesBuilder(childScope)
+					receivesBuilder = receivesBuilder || Self.receivesBuilder(childScope.instantiable)
 					isOnStack[ObjectIdentifier(childScope)] = true
 					stack.append((childScope, 0))
 				}
@@ -2163,12 +2160,13 @@ extension DependencyTreeGenerator {
 		return TreeReadFromFacts(callsSeam: callsSeam, holdsOwnSites: holdsOwnSites)
 	}
 
-	/// Whether `scope`'s type receives an instantiator, itself or through a rename: a loop of builders the tree rebinds
+	/// Whether `instantiable` receives an instantiator, itself or through a rename: a loop of builders the tree rebinds
 	/// (`ReceivedBuilderLoops`) is made of such receives, and the facts do not yet give a place's levels the optional form a
 	/// rebinding takes where every receiver receives it only if available (`SafeDIToolSeamReceivedBuilderCycleTests`'
-	/// `generate_givesLevelOptionalFormOfRebinding_…`), so a tree that holds a hole site beside one reads its tree.
-	private static func receivesBuilder(_ scope: Scope) -> Bool {
-		scope.instantiable.dependencies.contains { dependency in
+	/// `generate_givesLevelOptionalFormOfRebinding_…`), so a tree that holds a hole site beside one reads its tree: a seam's,
+	/// and a public mock's whose plan another module computes (`publicMockBuilders(of:unbuilt:mockDefaults:publicMockContext:recordFacts:)`).
+	static func receivesBuilder(_ instantiable: Instantiable) -> Bool {
+		instantiable.dependencies.contains { dependency in
 			switch dependency.source {
 			case .received:
 				dependency.property.propertyType.isInstantiator || dependency.property.propertyType.isErasedInstantiator
