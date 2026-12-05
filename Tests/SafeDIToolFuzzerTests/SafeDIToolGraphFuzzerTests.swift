@@ -3428,13 +3428,10 @@ struct SafeDIToolGraphFuzzerTests {
 		// name every place with a finding: all three, or, for the value bound after its place, the last parent's, whose
 		// fill the call does not build. With the capture walk not walking the places a fill stands for, seeds 384 and 1880
 		// differ; with a closer's depth read from the path of the place the fill was built for, seeds 319 and 756 do; with
-		// the places a fill stands for not judged, the build of seeds 772 and 835 that shares fills is accepted. Seeds 772
-		// and 835’s node records differ from the tree’s only in text, which the test does not judge.
+		// the places a fill stands for not judged, the build of seeds 772 and 835 that shares fills is accepted.
 		let fixture = GraphFuzzerGenerator.fixture(forSeed: seed, features: [.generateDependencyTree])
 		#expect(GraphFuzzerFeature.seamDrawFeatures(of: fixture).contains(feature))
-		let runs = try await NodeRecordsChecks.$rootsNotComparedWithTree.withValue(["S772_", "S835_"]) {
-			try await GraphFuzzerOracle.toolRuns(of: fixture, renamings: [])
-		}
+		let runs = try await GraphFuzzerOracle.toolRuns(of: fixture, renamings: [])
 		guard case let .rejected(diagnostics) = runs.firstOutcome else {
 			Issue.record("Seed \(seed)’s build that shares fills is not rejected")
 			return
@@ -4803,6 +4800,54 @@ struct SafeDIToolGraphFuzzerTests {
 		let toolRuns = try await GraphFuzzerOracle.toolRuns(of: Self.lazyCycleFixture, multiModuleRenamings: [])
 
 		#expect(Set(toolRuns.renamedGraphFailures.map(\.renamedGraphDifference)) == [.mockConfigurationFieldPresence])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func renamedGraphFailures_nameThePresenceOfAConfigurationField_whenALaidOutMockHandsTheDroppedFieldToASiblingBuilderFunction() async throws {
+		// Public mock seed 566's `ShareHolderA`: under one naming the cycle through `ShareService` and `ShareTicker` keeps
+		// `ShareService`'s `shareTickerBuilder` field, and its mock's builder function for `ShareTicker` takes that
+		// configuration, is handed it by `ShareService`'s function inside `Instantiator<…> { … }`, and builds with its
+		// `safeDIBuilder`; under the other the field is gone, the function takes nothing, the wrapper is handed the
+		// function itself, and the construction passes `nil`.
+		let toolRuns = try await Self.sharedConstructionCycleRuns.value
+		let differences = Self.sharedConstructionCycleDifferences(toolRuns)
+
+		#expect(differences.filter { $0.fileName == "FuzzOther/S566_ShareHolderA+SafeDIMock.swift" }.map(\.aspect) == [.mockConfigurationFieldPresence])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func differences_nameNeitherReason_whenALaidOutMockAlsoDropsAFieldTheOtherNamingKeeps() async throws {
+		// The same pair, with the field the dropped one's owner keeps (`shareName`) no longer passed: no reason explains it.
+		let toolRuns = try await Self.sharedConstructionCycleRuns.value
+		let read = "shareName: safeDIOverrides.shareName, "
+		guard case let .accepted(generatedFiles, warnings) = toolRuns.firstOutcome else {
+			Issue.record("Seed 566 is rejected: \(toolRuns.firstOutcome.description)")
+			return
+		}
+		var editedFiles = generatedFiles
+		let fileName = "FuzzOther/S566_ShareHolderA+SafeDIMock.swift"
+		#expect(generatedFiles[fileName, default: ""].components(separatedBy: read).count == 2)
+		editedFiles[fileName] = generatedFiles[fileName, default: ""].replacingOccurrences(of: read, with: "")
+		let differences = Self.sharedConstructionCycleDifferences(toolRuns, first: .accepted(generatedFiles: editedFiles, warnings: warnings))
+
+		// Every renaming now differs in that file, and each only by code no reason explains.
+		let aspects = differences.filter { $0.fileName == fileName }.map(\.aspect)
+		#expect(!aspects.isEmpty && aspects.allSatisfy { $0 == .mockCode })
+	}
+
+	/// Public mock seed 566's runs, whose cycle through `ShareService` and `ShareTicker` drops a field by type name.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *) private static let sharedConstructionCycleRuns = SharedTestWork {
+		try await GraphFuzzerOracle.toolRuns(of: GraphFuzzerGenerator.fixture(forSeed: 566, features: [.generateMockPublic]))
+	}
+
+	/// The differences between `first`, seed 566's own outcome by default, and each renamed outcome of `toolRuns`.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private static func sharedConstructionCycleDifferences(_ toolRuns: GraphFuzzerToolRuns, first: GraphFuzzerToolOutcome? = nil) -> [GraphFuzzerOutcomeDifference] {
+		toolRuns.renamedOutcomes.flatMap { renaming, outcome in
+			GraphFuzzerToolOutcome.differences(between: first ?? toolRuns.firstOutcome, and: outcome, comparingCode: .inAnyOrderOfExtensions, renaming: renaming, of: toolRuns.fixture)
+		}
 	}
 
 	@Test

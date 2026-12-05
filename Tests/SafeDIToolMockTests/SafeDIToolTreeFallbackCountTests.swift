@@ -70,8 +70,7 @@ struct SafeDIToolTreeFallbackCountTests: ~Copyable {
 			.seamOwnRootTree(.readersOfEveryTree([.reader(.dotGraph), .seamWorld])),
 			.seamOwnRootTree(.cycleMemberBuiltOneWay),
 			.seamOwnRootTree(.cycleReadsValueOnlyIfAvailable),
-			.seamOwnRootTree(.unpassableCycleLabel),
-			.seamOwnRootTree(.recordsRefused(.construction)),
+			.seamOwnRootTree(.recordsRefused(.notLaidOut)),
 			.seamOwnRootTree(.cycleWithoutVariants),
 			.seamOwnRootTree(.notLaidOut),
 			.cycleVariantTreeView,
@@ -79,9 +78,13 @@ struct SafeDIToolTreeFallbackCountTests: ~Copyable {
 			.mockTreeCheck(.fills),
 			.mockCallsNeedTree,
 			.mockPublicMockNeedsTree,
+			.mockPublicMockHolesDeclined(.siteBesideCycle),
 			.mockBuiltAfterRecordsRefused(.notLaidOut),
 			.mockBuiltAfterRecordsRefused(nil),
 			.drawnGraphTree,
+			.publicMockPlanTree(.callThatNeedsTree),
+			.publicMockPlanTree(.declined([.holes(.siteBesideCycle), .calls(.unread), .fills(.unread)])),
+			.publicMockPlanTree(.refused(.erasedInstantiator)),
 		]
 		#expect(fallbacks.map { "\($0.kind): \($0.reason)" } == [
 			"production root tree: DOT graph",
@@ -93,8 +96,7 @@ struct SafeDIToolTreeFallbackCountTests: ~Copyable {
 			"seam own root tree: DOT graph, seam world",
 			"seam own root tree: cycle member built one way",
 			"seam own root tree: cycle reads value only if available",
-			"seam own root tree: unpassable cycle label",
-			"seam own root tree: construction",
+			"seam own root tree: notLaidOut",
 			"seam own root tree: cycle without variants",
 			"seam own root tree: not laid out",
 			"cycle variant tree view: ",
@@ -102,9 +104,13 @@ struct SafeDIToolTreeFallbackCountTests: ~Copyable {
 			"mock tree check: fills",
 			"mock calls need tree: ",
 			"public mock needs tree: ",
+			"public mock holes declined: siteBesideCycle",
 			"mock built after records refused: notLaidOut",
 			"mock built after records refused: no refusal recorded",
 			"drawn graph tree: ",
+			"public mock plan tree: call that needs tree",
+			"public mock plan tree: holes: siteBesideCycle, calls: unread, fills: unread",
+			"public mock plan tree: erasedInstantiator",
 		])
 	}
 
@@ -113,12 +119,9 @@ struct SafeDIToolTreeFallbackCountTests: ~Copyable {
 	private var filesToDelete: [URL]
 
 	/// Each fallback's count, by shape, kind and reason.
-	private static let baseline = [
-		"callingPublicMock: mock keeps tree (treeCheck)": 1,
-		"callingPublicMock: public mock needs tree": 1,
-		"rootsSharingChainAndCallingPublicMock: mock keeps tree (treeCheck)": 1,
-		"rootsSharingChainAndCallingPublicMock: public mock needs tree": 1,
-	]
+	/// Empty: the called public mock of the shapes that call one holds only a hole site of its own, which its facts' builders
+	/// bind with no tree.
+	private static let baseline = [String: Int]()
 
 	/// The fallbacks generating `modules` makes, in no order.
 	private mutating func fallbacks(generating modules: [ModuleFixture]) async throws -> [TreeFallback] {
