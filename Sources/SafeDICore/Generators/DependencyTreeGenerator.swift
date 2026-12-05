@@ -350,13 +350,13 @@ public actor DependencyTreeGenerator {
 		let buildsDependencyTrees = request.generatesDependencyTrees || request.generatesDOTTree
 		// Only a public mock that is a mock root here reads the public mock context: a module that only sees other modules'
 		// public mocks makes none.
-		let generatesPublicMockRoot = request.mocks.map { generatesPublicMockRoot(declaredIn: $0.currentModuleSourceFilePaths, listed: $0.additionalMocksToGenerate) } ?? false
+		let runGeneratesPublicMockRoot = request.mocks.map { self.generatesPublicMockRoot(declaredIn: $0.currentModuleSourceFilePaths, listed: $0.additionalMocksToGenerate) } ?? false
 		// The proof of every type's access over the module's declarations, which the public mock context and the
 		// signatures of the module's own seams share, built once, when the first of them reads it.
 		let ownAccessProof = ownAccessProof()
 		// The context the module's public mocks share, made once when one is generated; the initializers of its seams carry
 		// only its comment, made alone where no public mock is.
-		let publicMockContext: PublicMockContext? = generatesPublicMockRoot ? makePublicMockContext(proof: ownAccessProof.proof) : nil
+		let publicMockContext: PublicMockContext? = runGeneratesPublicMockRoot ? makePublicMockContext(proof: ownAccessProof.proof) : nil
 		let seamsUnreadTypeComment: UnreadTypeComment? = if let publicMockContext {
 			publicMockContext.unreadTypeComment
 		} else if buildsDependencyTrees, !seams.isEmpty, !generatedSeamTypes.isEmpty {
