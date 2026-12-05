@@ -567,9 +567,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 						if !pinsOfRenameByVariant[Int(callee)].isEmpty {
 							// A call beneath a pin at only some calls binds what the other calls bind, the mock root's name apart,
 							// which the pinning variant binds to `nil` (`variantsPinningRename(of:)`), or `nil` where no call binds it.
-							if renameBindingByVariant[Int(callee)] == nil {
-								renameBindingByVariant[Int(callee)] = .boundToNil
-							}
+							renameBindingByVariant[Int(callee)] = renameBindingByVariant[Int(callee)] ?? .boundToNil
 							continue
 						}
 						if world.isMockWorld || renameCallerByVariant[Int(callee)] == nil {
