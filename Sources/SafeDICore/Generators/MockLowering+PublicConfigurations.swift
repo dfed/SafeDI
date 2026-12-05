@@ -225,7 +225,12 @@ extension MockLowering {
 		requiresSendable: Bool,
 	) -> PublicStructMember {
 		switch member.source {
-		case let .calledMockOverrides(typeSource, defaultValue):
+		case let .calledMockOverrides(plainTypeSource, plainDefaultValue, sendableForm):
+			let (typeSource, defaultValue) = if requiresSendable, let sendableForm {
+				(sendableForm.typeSource, sendableForm.defaultValue)
+			} else {
+				(plainTypeSource, plainDefaultValue)
+			}
 			return PublicStructMember(
 				name: member.name,
 				typeSource: typeSource,
@@ -393,7 +398,7 @@ extension MockLowering.PublicConstructionRecord.ChildMember {
 			self.init(
 				name: field.name,
 				concreteType: call.calledType,
-				source: .calledMockOverrides(typeSource: field.typeSource, defaultValue: field.defaultValue),
+				source: .calledMockOverrides(typeSource: field.typeSource, defaultValue: field.defaultValue, sendableForm: nil),
 			)
 		}
 	}
