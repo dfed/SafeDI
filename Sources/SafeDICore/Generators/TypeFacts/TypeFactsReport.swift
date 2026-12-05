@@ -160,9 +160,10 @@ public struct TypeFactsReport: Sendable {
 				drawnByTree: ScopeGenerator.drawnTree(of: tree),
 				unfolded: unfolding.unfolded,
 				declarationsDrawnPerPath: unfolding.declarationsDrawnPerPath,
+				unfoldedFromFacts: forMockGeneration ? nil : TypeFactsDOT(graph: graph)?.unfolded,
 			)
 		} else {
-			dot = DOT(drawnByTree: "", unfolded: "", declarationsDrawnPerPath: [])
+			dot = DOT(drawnByTree: "", unfolded: "", declarationsDrawnPerPath: [], unfoldedFromFacts: nil)
 		}
 		self.graph = graph
 		self.root = root.instantiable.concreteInstantiable.asSource
@@ -534,6 +535,9 @@ public struct TypeFactsReport: Sendable {
 		public let unfolded: String
 		/// The declarations two of whose places draw otherwise.
 		public let declarationsDrawnPerPath: [String]
+		/// The text unfolded from columns read from the graph alone (`TypeFactsDOT.init(graph:)`), which a run that draws a
+		/// root with no tree writes: `nil` for a world that holds a fill or for mock generation, which no run draws so.
+		public let unfoldedFromFacts: String?
 	}
 
 	/// The world's graph, which a test of what it holds reads.
