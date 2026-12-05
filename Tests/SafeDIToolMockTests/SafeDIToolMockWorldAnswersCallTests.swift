@@ -219,8 +219,10 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 				cycleLabel: Finding(foldClears: true, world: false, tree: false),
 			))
 		case .laidOut:
+			// Laid out too, the root keeps its tree for the capture its world finds, so its world answers the check of its
+			// fills as well.
 			#expect(answers == Answers(
-				questionsAskedOfWorld: 2,
+				questionsAskedOfWorld: 3,
 				sendableCapture: Finding(foldClears: false, world: true, tree: true),
 				cycleLabel: Finding(foldClears: true, world: false, tree: false),
 			))
