@@ -7,6 +7,8 @@ there. This check fails on:
 
 - a line of `ci.yml`, outside comments, that names `.claude/` in any job other than the classifier
   (`changes`) and the job that always runs the skill scripts' self-tests (`skill-self-tests`);
+- a line of `ci.yml` or of the workflow it calls, outside comments, that names another workflow's file, since the
+  classifier leaves a change to another workflow out of `source` too;
 - a line of Swift under `Sources/`, `Plugins/` or `Tests/`, or of `Package.swift`, that names `.claude/` outside
   a comment.
 
@@ -21,6 +23,10 @@ import sys
 SKIPPED_PREFIX = ".claude/"
 JOBS_THAT_MAY_NAME_IT = {"changes", "skill-self-tests"}
 JOB_HEADER = re.compile(r"^  ([A-Za-z0-9_-]+):\s*$")
+# The classifier also leaves out a change to a workflow file other than these two: `ci.yml` itself and the one
+# workflow it calls. That is sound only while neither names another workflow's file outside a comment.
+WORKFLOWS_COUNTED_AS_SOURCE = {"ci.yml", "release-acceptance.yml"}
+WORKFLOW_FILE = re.compile(r"\.github/workflows/([A-Za-z0-9._-]+\.ya?ml)")
 
 
 def workflow_problems(text: str, name: str) -> list[str]:
@@ -41,6 +47,17 @@ def workflow_problems(text: str, name: str) -> list[str]:
             continue
         if job not in JOBS_THAT_MAY_NAME_IT:
             problems.append(f"{name}:{number}: job `{job}` names {SKIPPED_PREFIX}, which it skips changes to")
+    return problems
+
+
+def other_workflow_problems(text: str, name: str) -> list[str]:
+    problems = []
+    for number, line in enumerate(text.splitlines(), start=1):
+        if line.lstrip().startswith("#"):
+            continue
+        for file in WORKFLOW_FILE.findall(line):
+            if file not in WORKFLOWS_COUNTED_AS_SOURCE:
+                problems.append(f"{name}:{number}: names .github/workflows/{file}, a change to which skips the build and test jobs")
     return problems
 
 
@@ -73,6 +90,10 @@ def self_test() -> int:
     assert workflow_problems(reading, "ci.yml") == ["ci.yml:13: job `linux` names .claude/, which it skips changes to"], workflow_problems(reading, "ci.yml")
     assert swift_problems("let a = 1 // see .claude/rules/a.md\n/// `.claude/rules/b.md`\n", "A.swift") == []
     assert len(swift_problems('let path = ".claude/settings.json"\n', "A.swift")) == 1
+    calling = "jobs:\n  a:\n    # see .github/workflows/verify.yml\n    uses: ./.github/workflows/release-acceptance.yml\n    steps:\n      - run: check .github/workflows/ci.yml\n"
+    assert other_workflow_problems(calling, "ci.yml") == [], other_workflow_problems(calling, "ci.yml")
+    assert other_workflow_problems(calling + "      - run: cat .github/workflows/verify.yml\n", "ci.yml") == [
+        "ci.yml:7: names .github/workflows/verify.yml, a change to which skips the build and test jobs"]
     print("self-test passed")
     return 0
 
@@ -81,6 +102,9 @@ def main() -> int:
     if sys.argv[1:] == ["--self-test"]:
         return self_test()
     problems = workflow_problems(open(".github/workflows/ci.yml", encoding="utf-8").read(), ".github/workflows/ci.yml")
+    for workflow in sorted(WORKFLOWS_COUNTED_AS_SOURCE):
+        path = f".github/workflows/{workflow}"
+        problems += other_workflow_problems(open(path, encoding="utf-8").read(), path)
     tracked = subprocess.run(
         ["git", "ls-files", "-z", "--", "Package.swift", "Sources", "Plugins", "Tests"],
         check=True, capture_output=True, text=True,

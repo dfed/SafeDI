@@ -59,6 +59,15 @@ jobs:
     # Scripts on Linux", which always runs. A path joins this list only
     # when no job that would skip reads it.
     #
+    # A workflow file other than this one and the one it calls
+    # (`release-acceptance.yml`) is not a source change either: this
+    # workflow runs nothing of another workflow, so a change to one
+    # cannot alter what a job here builds or tests, and that workflow's
+    # own triggers test it. The actions and scripts under `.github/`
+    # that jobs here run still count as source. "Check Agent Skill
+    # Scripts on Linux" fails when a job here names another workflow's
+    # file (`.github/scripts/check-skipped-paths.py`).
+    #
     # `integrations` is false when every changed file is Markdown or
     # under `Tests/` or `.claude/`. The two macOS jobs that build SafeDI
     # for Apple platforms and build the examples compile only products
@@ -120,11 +129,13 @@ jobs:
               esac
               case "$file" in
                 Documentation/Manual.md) source=true ;;
-                *.md | .claude/*) ;;
+                .github/workflows/ci.yml | .github/workflows/release-acceptance.yml) source=true ;;
+                *.md | .claude/* | .github/workflows/*.yml) ;;
                 *) source=true ;;
               esac
               case "$file" in
-                *.md | Tests/* | .claude/*) ;;
+                .github/workflows/ci.yml | .github/workflows/release-acceptance.yml) integrations=true ;;
+                *.md | Tests/* | .claude/* | .github/workflows/*.yml) ;;
                 *) integrations=true ;;
               esac
             done <<< "$changed"
