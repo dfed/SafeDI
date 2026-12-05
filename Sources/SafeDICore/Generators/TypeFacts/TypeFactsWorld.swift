@@ -245,7 +245,6 @@ protocol TypeFactsRecordReads {
 	func madeAgain(from declaration: DeclarationID) -> ArraySlice<Int32>
 	/// The loop members whose variants make different sets again, which a stage that writes from nodes refuses.
 	var loopMembersSharedApart: [Int32] { get }
-	func edgeFacts(from declaration: DeclarationID) -> TypeFactsNodeEdges
 	func parents(of declaration: DeclarationID) -> ArraySlice<TypeFactsParent>
 	/// What the node's subtree reads from above it, by read ID in increasing order.
 	func reads(of declaration: DeclarationID) -> ArraySlice<ReadID>
@@ -259,7 +258,7 @@ protocol TypeFactsRecordReads {
 }
 
 /// What every track reads of one world.
-protocol TypeFactsWorld: TypeFactsRecordReads, NodeRecordVariantCount {
+protocol TypeFactsWorld: TypeFactsRecordReads, NodeRecordEdgeFacts, NodeRecordVariantCount {
 	/// Whether the source of the variant's call at `edgeIndex` for the callee's read at `position` is pinned by a required
 	/// receive of the variant's type: the callee is passed `nil` where the variant's answer is the mock root's binding
 	/// (`TypeFactsOutcomes.Input.sourceIsPinned`).

@@ -2103,7 +2103,7 @@ extension DependencyTreeGenerator {
 		if let fallback {
 			TreeFallbackObservation.record(.seamOwnRootTree(fallback), root: rootScope.instantiable.concreteInstantiable.asSource)
 		}
-		let (nearestDeclarations, lazilyInstantiatedInstanceProperties, _) = seamRootDeclarations(of: rootScope.instantiable, seamRoot: seamRoot)
+		let (nearestDeclarations, lazilyInstantiatedInstanceProperties) = seamRootDeclarations(of: rootScope.instantiable, seamRoot: seamRoot)
 		// A seam's tree reads its own `SeamHoles`, constant within the tree but not across trees, so it keeps a memo of its
 		// own, for one pass: a seam without holes reuses its places within a pass, and one with holes stores none.
 		var constructionMemo = ConstructionMemo()
@@ -2380,16 +2380,12 @@ extension DependencyTreeGenerator {
 	}
 
 	/// What a seam's root is handed (`seamRootGenerator`): its parameters, as the nearest declarations of their labels, and
-	/// the instances of `LazilyInstantiated` properties among them, a deferred parameter's memo included; and, for the
-	/// seam's node records, the labels of those held in a wrapper that is not `Sendable`.
+	/// the instances of `LazilyInstantiated` properties among them, a deferred parameter's memo included.
 	static func seamRootDeclarations(
 		of seam: Instantiable,
 		seamRoot: ScopeGenerator.SeamRoot,
-	) -> (nearestDeclarations: NearestDeclarations, lazilyInstantiatedInstanceProperties: Set<Property>, nonSendableWrapperLabels: Set<String>) {
+	) -> (nearestDeclarations: NearestDeclarations, lazilyInstantiatedInstanceProperties: Set<Property>) {
 		var nearestDeclarations = NearestDeclarations()
-		var lazilyInstantiatedInstanceProperties = Set<Property>()
-		var nonSendableWrapperLabels = Set<String>()
-		let autoclosureCallByLabel = seamRoot.autoclosureCallByLabel(of: seam)
 		for parameter in seamRoot.signature.parameters {
 			let property = parameter.property
 			// Each parameter is the nearest declaration of its label in the seam's tree. An optional one also stands for the
@@ -2398,6 +2394,22 @@ extension DependencyTreeGenerator {
 			var providedForms = CycleParameter.forms(providedBy: property)
 			providedForms.insert(property.asUnwrappedProperty)
 			nearestDeclarations.replace(property, providing: providedForms)
+		}
+		return (nearestDeclarations, seamRootWrappers(of: seam, seamRoot: seamRoot).lazilyInstantiatedInstanceProperties)
+	}
+
+	/// The instances of `LazilyInstantiated` properties among what a seam's root is handed, a deferred parameter's memo
+	/// included, and the labels of those held in a wrapper that is not `Sendable`, which the seam's node records read
+	/// without the nearest declarations its tree reads (`seamRootDeclarations(of:seamRoot:)`).
+	static func seamRootWrappers(
+		of seam: Instantiable,
+		seamRoot: ScopeGenerator.SeamRoot,
+	) -> (lazilyInstantiatedInstanceProperties: Set<Property>, nonSendableWrapperLabels: Set<String>) {
+		var lazilyInstantiatedInstanceProperties = Set<Property>()
+		var nonSendableWrapperLabels = Set<String>()
+		let autoclosureCallByLabel = seamRoot.autoclosureCallByLabel(of: seam)
+		for parameter in seamRoot.signature.parameters {
+			let property = parameter.property
 			if let instanceProperty = property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding {
 				lazilyInstantiatedInstanceProperties.insert(instanceProperty)
 			}
@@ -2419,7 +2431,7 @@ extension DependencyTreeGenerator {
 				nonSendableWrapperLabels.insert(property.label)
 			}
 		}
-		return (nearestDeclarations, lazilyInstantiatedInstanceProperties, nonSendableWrapperLabels)
+		return (lazilyInstantiatedInstanceProperties, nonSendableWrapperLabels)
 	}
 
 	/// A seam's tree kept for emission, with the modules its file imports for the types it builds, read from the
