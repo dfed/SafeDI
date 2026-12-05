@@ -86,15 +86,23 @@ enum FillFindingFacts {
 	/// answers, is laid out. A call it declines, finds something beneath, or that reads a lazy wrapper beside a memo its
 	/// fill binds (`sendableWrapperReadBesidePlainMemo`, which the world does not answer yet), keeps the guess's refusal,
 	/// and so does a call inside a fill, whose findings the enclosing fills' keys change. Asked only where the guess fires,
-	/// so a world whose calls it does not fire on pays for no answer. A world that holds a cycle is answered whether or not
-	/// the guess fires, since only the answer judges a fill that closes a cycle on its seam's path.
+	/// so a world whose calls it does not fire on pays for no answer.
+	///
+	/// A world where a call inside a fill re-enters a fill of a call enclosing it (`OrderedGraph.isReenteredFill`) is
+	/// answered whether or not the guess fires, whose facts leave such a call out: the tree's findings of a fill that
+	/// re-enters its call are found beneath the outermost call on the call's route, which answers the calls inside its fills
+	/// with their enclosing keys. So is a world that holds a cycle, since only the answer judges a fill that closes a cycle
+	/// on its seam's path (`closesCycleInSeamTree`).
 	/// - Parameter routes: What the world's answers read of its routes, made by the first and kept for every one after it.
 	static func refuses(_ facts: [FillFacts], call: DeclarationID, in world: TypeFactsGraph, routes: inout FillFindingsFromFacts.Routes?) -> Bool {
-		guard mayBeReported(facts, in: world) || mayCloseCycleInSeamTree(in: world) else { return false }
-		guard !FillInnerScopes.isInsideFill(call, in: world), !mayReadWrapperBesideMemo(facts, in: world), !receivesDeferredValueOnlyIfAvailable(facts, in: world) else { return true }
+		let guessFires = mayBeReported(facts, in: world)
+		guard guessFires || world.holdsReenteredFill || mayCloseCycleInSeamTree(in: world) else { return false }
+		let isInsideFill = FillInnerScopes.isInsideFill(call, in: world)
+		guard !(guessFires && isInsideFill), !mayReadWrapperBesideMemo(facts, in: world), !receivesDeferredValueOnlyIfAvailable(facts, in: world) else { return true }
 		let root = world.scope(of: world.rootDeclaration).instantiable
 		let callerModule = ModuleIdentity(moduleName: root.moduleName, packageName: root.packageName)
-		guard case let .findings(findings, work) = FillFindingsFromFacts.answer(in: world, beneath: call, callerModule: callerModule, compilesGeneratedMocks: true, routes: &routes) else { return true }
+		let answeredCall = isInsideFill ? EnclosingFilledCalls.calls(enclosing: call, in: world).first ?? call : call
+		guard case let .findings(findings, work) = FillFindingsFromFacts.answer(in: world, beneath: answeredCall, callerModule: callerModule, compilesGeneratedMocks: true, routes: &routes) else { return true }
 		GenerationWork.record(work, by: .answeringFilledCalls)
 		return !findings.isEmpty
 	}

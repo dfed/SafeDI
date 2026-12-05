@@ -1430,12 +1430,12 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 		        x: X? = nil,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Holder {
-		        func __safeDI_child() -> Child {
+		        func __safeDI_child(safeDIOverrides: __safeDI_Core_Child_MockConfiguration) -> Child {
 		            let ax: X? = x // Declared as Child.ax
-		            let grand = if let safeDIBuilder = safeDIOverrides.child.grand { safeDIBuilder(ax) } else { Grand(ax: ax) }
-		            return Child.__safeDI_init(ax: ax, grand: grand, safeDIBuilder: safeDIOverrides.child.safeDIBuilder)
+		            let grand = if let safeDIBuilder = safeDIOverrides.grand { safeDIBuilder(ax) } else { Grand(ax: ax) }
+		            return Child.__safeDI_init(ax: ax, grand: grand, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 		        }
-		        let child: Child = __safeDI_child()
+		        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 		        return Holder(child: child)
 		    }
 		}
@@ -1596,12 +1596,12 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 				        x: X? = nil,
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> Holder {
-				        func __safeDI_child() -> Child {
+				        func __safeDI_child(safeDIOverrides: __safeDI_Core_Child_MockConfiguration) -> Child {
 				            let ax: X? = x // Declared as Child.ax
-				            let grand = if let safeDIBuilder = safeDIOverrides.child.grand { safeDIBuilder(ax) } else { Grand(ax: ax) }
-				            return Child.__safeDI_init(ax: ax, grand: grand, safeDIBuilder: safeDIOverrides.child.safeDIBuilder)
+				            let grand = if let safeDIBuilder = safeDIOverrides.grand { safeDIBuilder(ax) } else { Grand(ax: ax) }
+				            return Child.__safeDI_init(ax: ax, grand: grand, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 				        }
-				        let child: Child = __safeDI_child()
+				        let child: Child = __safeDI_child(safeDIOverrides: safeDIOverrides.child)
 				        return Holder(child: child)
 				    }
 				}
@@ -11199,6 +11199,44 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesLevelFunctionsOfReenteringCallFromRecords_whenFillBuildsTypeWhoseInstantiatorCallsSamePublicMock() async throws {
+		// The call of `Service` inside `Router`, the fill of the outer call's place, re-enters the outer call's level function
+		// and declares none of its own: node records make the outer call's level functions as the tree does, whose fill takes
+		// the value of its case's payload that the inner call reads.
+		let (stream, continuation) = AsyncStream.makeStream(of: LevelFunctionRecordsObservation.self)
+		_ = try await LevelFunctionRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: Self.lazyCycleThroughFillModules(router: """
+				@Instantiable
+				public final class Router: Instantiable, Routing {
+				    public init(serviceBuilder: Instantiator<Service>) {
+				        self.serviceBuilder = serviceBuilder
+				    }
+
+				    @Instantiated let serviceBuilder: Instantiator<Service>
+				}
+				"""),
+				integration: .moduleInfo,
+				compileVerification: .skipped,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		continuation.finish()
+		var treeProjections = Set<String>()
+		var recordsProjections = [String]()
+		for await observation in stream {
+			if observation.root == "Screen" {
+				recordsProjections.append(observation.projection)
+			} else if observation.root == nil {
+				treeProjections.insert(observation.projection)
+			}
+		}
+		#expect(recordsProjections.count == 1)
+		#expect(recordsProjections.allSatisfy(treeProjections.contains), "\(recordsProjections)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_passesBuilderUp_whenFillWouldReceiveInstantiatorOfTypeItBuildsWithin() async throws {
 		// M8.27b: `Router` receives the `Instantiator<Service>` whose tree it is built in, which no value of the scope
 		// struct gives it, so `Screen`'s mock does not fill `Service`'s builder: it takes it, as a caller that sees no
@@ -13866,10 +13904,10 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Board {
 		        let __safeDI_wrapperBuilder__overrides = safeDIOverrides.wrapperBuilder
+		        @Sendable nonisolated func __safeDI_analytics() -> Analytics {
+		            if let safeDIBuilder = __safeDI_wrapperBuilder__overrides.analytics { safeDIBuilder() } else { Analytics() }
+		        }
 		        @Sendable nonisolated func __safeDI_wrapperBuilder() -> Wrapper {
-		            func __safeDI_analytics() -> Analytics {
-		                if let safeDIBuilder = __safeDI_wrapperBuilder__overrides.analytics { safeDIBuilder() } else { Analytics() }
-		            }
 		            let analytics = LazilyInstantiated<Analytics>(__safeDI_analytics)
 		            _ = Service.__safeDI_Service_mock_8D69AB86D0326E72.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
 		            let service = Service.__safeDI_mock(analytics: analytics, theme: nil, safeDIOverrides: __safeDI_wrapperBuilder__overrides.service?() ?? .init())

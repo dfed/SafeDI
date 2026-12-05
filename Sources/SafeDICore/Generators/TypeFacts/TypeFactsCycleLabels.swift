@@ -77,6 +77,32 @@ extension TypeFactsGraph {
 		return false
 	}
 
+	/// Whether some label the world's declarations receive, gathered over every declaration, is received in forms one
+	/// parameter may not pass (`passesEveryReceive(of:)`): the receives and aliases' fulfilling properties
+	/// `cycleFunctionParameters(in:)` reads of each declaration. Every form a function's body receives of a label is one of
+	/// them, its own receives' or those a closing call hands on from another function's parameters, which are forms that
+	/// function's body receives, and the forms a receiver requires are some of those; `passesEveryReceive(of:)` judges
+	/// every such choice. So where this is `false`, no function a cycle closes on has a label no one parameter can pass,
+	/// twins or not, and the parameters need not be found to report none.
+	///
+	/// Linear in the world's declarations and their dependencies.
+	var receivesSomeLabelInFormsOneParameterMayNotPass: Bool {
+		var formsByLabel = [String: Set<Property>]()
+		for node in graph.nodes where node.key.leaf == .none {
+			for dependency in node.scope.instantiable.dependencies {
+				switch dependency.source {
+				case .received:
+					formsByLabel[dependency.property.label, default: []].insert(dependency.property)
+				case let .aliased(fulfillingProperty, _, _):
+					formsByLabel[fulfillingProperty.label, default: []].insert(fulfillingProperty)
+				case .instantiated, .forwarded:
+					break
+				}
+			}
+		}
+		return formsByLabel.values.contains { !Self.passesEveryReceive(of: $0) }
+	}
+
 	/// Whether two declarations of the world that are no fill are twins (`TypeFactsGraph.cycleIdentitiesAndTwins`): the
 	/// twins with a fill set aside. Linear in the world's declarations, and asked only of a world that holds a twin.
 	private var holdsTwinOutsideFills: Bool {
