@@ -956,6 +956,149 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 		#expect(report.worldValue(of: "flatReceivedParameters") == "")
 	}
 
+	@Test(.mocksByTheWalk)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func treeNames_equalTreesNames_whenLazyWrapperClosesCycleOnValueOfItsLabelAndTypeAboveUncoveredDependency() async throws {
+		// `B`, beneath the lazy `a` that closes the cycle, instantiates an `Engine` nothing fulfills, whose name reads the path.
+		// `Root`'s `a` is above `B`'s on every path, so the world closes `B`'s on it, as the tree does.
+		let report = try await report(of: "Root", in: [
+			"""
+			public final class Engine {}
+
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(a: A) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let a: A
+			}
+			""",
+			"""
+			@Instantiable
+			public final class A: Instantiable {
+			    public init(bBuilder: Instantiator<B>) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let bBuilder: Instantiator<B>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class B: Instantiable {
+			    public init(a: LazilyInstantiated<A>, engine: Engine) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let a: LazilyInstantiated<A>
+			    @Instantiated let engine: Engine
+			}
+			""",
+		])
+		#expect(report.refusal == nil)
+		#expect(report.differences == [])
+	}
+
+	@Test(.mocksByTheWalk)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func treeNames_equalTreesNames_whenTwinsAreSiblingsAboveUncoveredDependency() async throws {
+		// `Root` builds `A` as a value and through a lazy wrapper, side by side: no path holds both, so nothing closes, and
+		// `A` instantiates an `Engine` nothing fulfills beneath each.
+		let report = try await report(of: "Root", in: [
+			"""
+			public final class Engine {}
+
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(a: A, c: C) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let a: A
+			    @Instantiated let c: C
+			}
+			""",
+			"""
+			@Instantiable
+			public final class A: Instantiable {
+			    public init(engine: Engine) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let engine: Engine
+			}
+			""",
+			"""
+			@Instantiable
+			public final class C: Instantiable {
+			    public init(a: LazilyInstantiated<A>) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let a: LazilyInstantiated<A>
+			}
+			""",
+		])
+		#expect(report.refusal == nil)
+		#expect(report.differences == [])
+	}
+
+	@Test(.mocksByTheWalk)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func treeNames_equalTreesNames_whenThreeTwinsLieOnOneChainAboveUncoveredDependency() async throws {
+		// `A` is built as a value at the root, lazily beneath it in `B`, and through an `Instantiator` beneath that in `D`:
+		// each lower twin closes on the topmost one, as the tree closes both on the root's `a`.
+		let report = try await report(of: "Root", in: [
+			"""
+			public final class Engine {}
+
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(a: A) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let a: A
+			}
+			""",
+			"""
+			@Instantiable
+			public final class A: Instantiable {
+			    public init(bBuilder: Instantiator<B>, engine: Engine) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let bBuilder: Instantiator<B>
+			    @Instantiated let engine: Engine
+			}
+			""",
+			"""
+			@Instantiable
+			public final class B: Instantiable {
+			    public init(a: LazilyInstantiated<A>, d: D) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let a: LazilyInstantiated<A>
+			    @Instantiated let d: D
+			}
+			""",
+			"""
+			@Instantiable
+			public final class D: Instantiable {
+			    public init(aBuilder: Instantiator<A>) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let aBuilder: Instantiator<A>
+			}
+			""",
+		])
+		#expect(report.refusal == nil)
+		#expect(report.differences == [])
+	}
+
 	// MARK: Refused
 
 	@Test(.mocksByTheWalk)
@@ -1052,20 +1195,22 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func treeNames_refuses_whenLazyWrapperClosesCycleOnValueOfItsLabelAndTypeAboveUncoveredDependency() async throws {
-		// `B`, beneath the lazy `a` that closes the cycle, instantiates an `Engine` nothing fulfills, whose name the tree reads
-		// along paths the world holds no edge for.
+	mutating func treeNames_refuses_whenLazyWrapperClosesCycleOnValueOfItsLabelAndTypeOnOnlySomePathsAboveUncoveredDependency() async throws {
+		// `B` instantiates an `Engine` nothing fulfills, whose name reads the path. The tree builds `B` beneath `Root`'s `a`,
+		// where `B`'s lazy `a` closes on it, and beneath `c`, where it opens: which depends on the path, and the world holds no
+		// edge for it.
 		let report = try await report(of: "Root", in: [
 			"""
 			public final class Engine {}
 
 			@Instantiable(generateMock: true)
 			public final class Root: Instantiable {
-			    public init(a: A) {
+			    public init(a: A, c: C) {
 			        fatalError("SafeDI doesn't inspect the initializer body")
 			    }
 
 			    @Instantiated let a: A
+			    @Instantiated let c: C
 			}
 			""",
 			"""
@@ -1087,6 +1232,16 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 
 			    @Instantiated let a: LazilyInstantiated<A>
 			    @Instantiated let engine: Engine
+			}
+			""",
+			"""
+			@Instantiable
+			public final class C: Instantiable {
+			    public init(bBuilder: Instantiator<B>) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let bBuilder: Instantiator<B>
 			}
 			""",
 		])
