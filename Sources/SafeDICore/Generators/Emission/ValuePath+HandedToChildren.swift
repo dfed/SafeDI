@@ -86,12 +86,7 @@ extension ValuePath {
 
 extension PassedArgument {
 	/// The argument with `.handedToChildrenByPlacingBody` resolved to `handed`
-	/// (`ValuePath.resolvingHandedToChildrenByPlacingBody(to:)`).
-	func resolvingHandedToChildrenByPlacingBody(to handed: ValuePath) -> PassedArgument {
-		resolvingHandedToChildrenByPlacingBody(readingMember: { _ in nil }, otherwise: handed)
-	}
-
-	/// The same, reading each member `readingMember` gives a value for as that value.
+	/// (`ValuePath.resolvingHandedToChildrenByPlacingBody(readingMember:otherwise:)`).
 	func resolvingHandedToChildrenByPlacingBody(readingMember: (String) -> ValuePath?, otherwise handed: ValuePath) -> PassedArgument {
 		PassedArgument(parameterName: parameterName, type: type, value: value.resolvingHandedToChildrenByPlacingBody(readingMember: readingMember, otherwise: handed), staysOutsideSendableFunctions: staysOutsideSendableFunctions)
 	}
@@ -99,12 +94,8 @@ extension PassedArgument {
 
 extension ConstructionAlternative {
 	/// The alternative with `.handedToChildrenByPlacingBody` resolved to `handed`
-	/// (`ValuePath.resolvingHandedToChildrenByPlacingBody(to:)`) in its closure and in each value that must be absent.
-	func resolvingHandedToChildrenByPlacingBody(to handed: ValuePath) -> ConstructionAlternative {
-		resolvingHandedToChildrenByPlacingBody(readingMember: { _ in nil }, otherwise: handed)
-	}
-
-	/// The same, reading each member `readingMember` gives a value for as that value.
+	/// (`ValuePath.resolvingHandedToChildrenByPlacingBody(readingMember:otherwise:)`) in its closure and in each value that
+	/// must be absent.
 	func resolvingHandedToChildrenByPlacingBody(readingMember: (String) -> ValuePath?, otherwise handed: ValuePath) -> ConstructionAlternative {
 		var alternative = ConstructionAlternative(
 			closure: closure.resolvingHandedToChildrenByPlacingBody(readingMember: readingMember, otherwise: handed),
@@ -121,7 +112,7 @@ extension ConstructionAlternative {
 
 extension BuiltPlaceRecord {
 	/// The record with `.handedToChildrenByPlacingBody` resolved to `handed` in every value it holds
-	/// (`ValuePath.resolvingHandedToChildrenByPlacingBody(to:)`): what its calls hand its function, the closures its
+	/// (`ValuePath.resolvingHandedToChildrenByPlacingBody(readingMember:otherwise:)`): what its calls hand its function, the closures its
 	/// construction tries first, its arguments' values and its construction value. A record that holds no value is itself.
 	func resolvingHandedToChildrenByPlacingBody(to handed: ValuePath) -> BuiltPlaceRecord {
 		resolvingHandedToChildrenByPlacingBody(readingMember: { _ in nil }, otherwise: handed)
