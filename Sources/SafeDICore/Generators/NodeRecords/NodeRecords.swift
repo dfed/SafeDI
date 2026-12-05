@@ -2472,6 +2472,13 @@ extension NodeRecords {
 				built.returnsInsteadOfBindingItsWrapper = true
 				record = .built(built)
 			}
+			// So does a fill that calls a seam, written where its place is: the seam fulfills the place's type.
+			if case var .alias(alias) = record, let call = alias.call, NodeRecordsObservation.recordsFilledCalls(inMockWorld: world.isMockWorld), world.construction(of: declaration) == .fill, !call.record.property.propertyType.isConstant {
+				var callRecord = call.record
+				callRecord.returnsInsteadOfBindingItsWrapper = true
+				alias.call = InPlaceCall(record: callRecord, statementsBeforeLeadingStatement: call.statementsBeforeLeadingStatement, statementsAfterLeadingStatement: call.statementsAfterLeadingStatement)
+				record = .alias(alias)
+			}
 			return (record, escaping)
 		}
 	}
