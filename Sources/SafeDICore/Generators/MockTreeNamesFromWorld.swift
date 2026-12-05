@@ -834,8 +834,9 @@ extension MockTreeNamesFromWorld {
 		let receives = declaration == 0 ? world.rootReceives : world.receives
 		// Where `bound` is everything the promotion binds (`MockRootPromotionPlan.allReceived`: every receive of the tree's
 		// records and what the calls of other modules' public mocks pass), a receive outside it that the mocked type does not
-		// forward is one only those calls receive and every call omits, which the tree takes no parameter or override for
-		// (`ScopeGenerator.receivedOnlyByPublicMockCallsLeftOut`), so neither does the world.
+		// forward is one only those calls receive and every call omits: as in the tree, it is among `receivedOnlyByPublicMockCalls`
+		// and not among `passedByPublicMockCalls`, so the mock takes no parameter or override for it
+		// (`ScopeGenerator.receivedOnlyByPublicMockCallsLeftOut`), and a public mock takes it on no tier.
 		let forwardedProperties = leavesOutReceivesBoundNowhere ? Set(world.scope(of: declaration).instantiable.dependencies.compactMap { $0.source == .forwarded ? $0.property : nil }) : []
 		// What the fills of the root's calls read from above it that no other edge reads: the tree's root receives it, as it
 		// receives what its children read and a call's fills are among the call's children, so `mock()` takes it and binds it
@@ -843,11 +844,15 @@ extension MockTreeNamesFromWorld {
 		let readOnlyByFills = readFromAboveOnlyByFills(at: Int(declaration), in: world)
 		rowElementsRead += readOnlyByFills.columnsRead
 		let readByFills = Set(readOnlyByFills.required).union(readOnlyByFills.onlyIfAvailable)
+		var omittedByEveryPublicMockCall = Set<Property>()
 		for property in properties(receives.received).union(readByFills) {
 			if let index = bound.firstIndex(of: property) {
 				receivedProperties.insert(bound[index])
-			} else if !leavesOutReceivesBoundNowhere || readByFills.contains(property) || forwardedProperties.contains(property) || forwardedProperties.contains(property.asUnwrappedProperty) {
+			} else {
 				receivedProperties.insert(property)
+				if leavesOutReceivesBoundNowhere, !readByFills.contains(property), !forwardedProperties.contains(property), !forwardedProperties.contains(property.asUnwrappedProperty) {
+					omittedByEveryPublicMockCall.insert(property)
+				}
 			}
 		}
 		let requiredReceivedProperties = properties(receives.required).union(readOnlyByFills.required)
@@ -868,7 +873,7 @@ extension MockTreeNamesFromWorld {
 			onlyIfAvailableUnwrappedReceivedProperties: onlyIfAvailableUnwrappedReceivedProperties,
 			typesDeclaredEscaping: Set(world.typesDeclaredEscapingBeneathRoot(from: Int(declaration)).map { world.typeTable[Int($0)] }),
 			propertiesToDeclare: propertiesToDeclare ?? world.scope(of: declaration).propertiesToDeclare,
-			receivedOnlyByPublicMockCalls: surfacedByPublicMockCalls,
+			receivedOnlyByPublicMockCalls: surfacedByPublicMockCalls.union(omittedByEveryPublicMockCall),
 			passedByPublicMockCalls: surfacedByPublicMockCalls,
 			passedByPublicMockCallLabelsReadInsideSendableFunctions: [],
 			mockBuilders: nil,
