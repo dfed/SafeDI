@@ -513,6 +513,291 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsPublicMockCallNoOverridesWhereEnteredLeftOut_whenTypeBuiltBeneathEdgeConfigurationsLeaveOutReadsItsConfiguration() async throws {
+		// `Alpha`'s construction reads its configuration's `stamp`, so its function in `Bravo`'s mock tells a lap entered
+		// along `Bravo` -> `Alpha`, the edge the configurations leave out, from one entered along a kept edge. Entered left
+		// out, the lap's configuration is one no construction shares, so its call of `Screen`'s public mock hands no overrides
+		// of it, as the walk's call there does, and the configuration, never read, never evaluates its defaults.
+		let modules = [
+			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: [
+				"Screen.swift": """
+				import SafeDI
+
+				@Instantiable
+				public final class Analytics: Instantiable {
+				    public init() {}
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class Screen: Instantiable {
+				    init(analytics: Analytics) {
+				        self.analytics = analytics
+				    }
+
+				    @Instantiated let analytics: Analytics
+				}
+				""",
+			]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: [
+				"Marked.swift": Self.markedFile,
+				"Stamp.swift": Self.stampFile,
+				"Alpha.swift": """
+				import Feed
+				import SafeDI
+
+				@Instantiable(generateMock: true)
+				public final class Alpha: Instantiable, Marked {
+				    public init(screen: Screen, bravoBuilder: Instantiator<Bravo>, stamp: Stamp = Stamp()) {
+				        self.screen = screen
+				        self.bravoBuilder = bravoBuilder
+				    }
+
+				    @Instantiated let screen: Screen
+				    @Instantiated let bravoBuilder: Instantiator<Bravo>
+				    public var marker = ""
+				}
+				""",
+				"Bravo.swift": "import SafeDI\n\n" + Self.type("Bravo", building: ["Alpha"]),
+			], dependencies: ["Feed"]),
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete) }
+		let (output, _) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+		#expect(Self.publicMockCallLines(of: "Screen", in: output.modules["App"]?.generatedFiles) == [
+			"let screen = Screen.__safeDI_mock(safeDIOverrides: safeDIOverrides.screen)",
+			"let screen = Screen.__safeDI_mock()",
+			"let screen = Screen.__safeDI_mock(safeDIOverrides: __safeDI_entered.isLeftOut ? .init() : __safeDI_entered.configuration.screen)",
+		])
+		let names = ["Alpha", "Bravo"]
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(output: output, modules: modules),
+			knownRight: DifferentialValuePath(output: walkOutput, modules: modules),
+			probes: Self.probes(from: "Alpha", path: Self.path(aroundRing: names, from: 1, steps: 5))
+				+ Self.probes(from: "Bravo", path: Self.path(aroundRing: names, from: 0, steps: 5), graph: ["Bravo": ["Alpha"]]),
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsPublicMockCallNoOverrideClosureWhereEnteredLeftOut_whenTypeBuiltBeneathEdgeConfigurationsLeaveOutReadsItsConfiguration() async throws {
+		// As above, but `Screen`'s public mock takes no `SafeDIOverrides`, so the call tries an override closure first: entered
+		// left out, the lap tries none.
+		let modules = [
+			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: [
+				"Screen.swift": """
+				import SafeDI
+
+				@Instantiable(generateMock: .public)
+				public final class Screen: Instantiable {
+				    init() {}
+				}
+				""",
+			]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: [
+				"Marked.swift": Self.markedFile,
+				"Stamp.swift": Self.stampFile,
+				"Alpha.swift": """
+				import Feed
+				import SafeDI
+
+				@Instantiable(generateMock: true)
+				public final class Alpha: Instantiable, Marked {
+				    public init(screen: Screen, bravoBuilder: Instantiator<Bravo>, stamp: Stamp = Stamp()) {
+				        self.screen = screen
+				        self.bravoBuilder = bravoBuilder
+				    }
+
+				    @Instantiated let screen: Screen
+				    @Instantiated let bravoBuilder: Instantiator<Bravo>
+				    public var marker = ""
+				}
+				""",
+				"Bravo.swift": "import SafeDI\n\n" + Self.type("Bravo", building: ["Alpha"]),
+			], dependencies: ["Feed"]),
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete) }
+		let (output, _) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+		#expect(Self.publicMockCallLines(of: "Screen", in: output.modules["App"]?.generatedFiles) == [
+			"let screen = if let safeDIBuilder = safeDIOverrides.screen { safeDIBuilder() } else { Screen.__safeDI_mock() }",
+			"let screen = Screen.__safeDI_mock()",
+			"let screen = if let safeDIBuilder = __safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.screen { safeDIBuilder() } else { Screen.__safeDI_mock() }",
+		])
+		let names = ["Alpha", "Bravo"]
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(output: output, modules: modules),
+			knownRight: DifferentialValuePath(output: walkOutput, modules: modules),
+			probes: Self.probes(from: "Alpha", path: Self.path(aroundRing: names, from: 1, steps: 5))
+				+ Self.probes(from: "Bravo", path: Self.path(aroundRing: names, from: 0, steps: 5), graph: ["Bravo": ["Alpha"]]),
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsPublicMockCallNoOverridesWhereEnteredLeftOut_whenCycleMemberReadingItsConfigurationCallsAnotherModulesPublicMock() async throws {
+		// `Bravo`, on the cycle, reads its configuration's `stamp` and calls `Screen`'s public mock. In `Bravo`'s mock, the
+		// lap of `Bravo` that `Alpha` builds again is entered along `Charlie` -> `Alpha`, the edge the configurations leave
+		// out: its call hands no overrides of the lap's configuration, as the walk's call there does.
+		let modules = [
+			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: [
+				"Screen.swift": """
+				import SafeDI
+
+				@Instantiable
+				public final class Analytics: Instantiable {
+				    public init() {}
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class Screen: Instantiable {
+				    init(analytics: Analytics) {
+				        self.analytics = analytics
+				    }
+
+				    @Instantiated let analytics: Analytics
+				}
+				""",
+			]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: [
+				"Marked.swift": Self.markedFile,
+				"Stamp.swift": Self.stampFile,
+				"Alpha.swift": "import SafeDI\n\n" + Self.type("Alpha", building: ["Bravo"]),
+				"Bravo.swift": """
+				import Feed
+				import SafeDI
+
+				@Instantiable(generateMock: true)
+				public final class Bravo: Instantiable, Marked {
+				    public init(screen: Screen, charlieBuilder: Instantiator<Charlie>, stamp: Stamp = Stamp()) {
+				        self.screen = screen
+				        self.charlieBuilder = charlieBuilder
+				    }
+
+				    @Instantiated let screen: Screen
+				    @Instantiated let charlieBuilder: Instantiator<Charlie>
+				    public var marker = ""
+				}
+				""",
+				"Charlie.swift": "import SafeDI\n\n" + Self.type("Charlie", building: ["Alpha"]),
+			], dependencies: ["Feed"]),
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete) }
+		let (output, _) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+		#expect(Self.publicMockCallLines(of: "Screen", in: output.modules["App"]?.generatedFiles) == [
+			"let screen = Screen.__safeDI_mock(safeDIOverrides: __safeDI_entered.isLeftOut ? .init() : __safeDI_entered.configuration.screen)",
+			"let screen = Screen.__safeDI_mock(safeDIOverrides: safeDIOverrides.screen)",
+			"let screen = Screen.__safeDI_mock()",
+			"let screen = Screen.__safeDI_mock(safeDIOverrides: __safeDI_entered.isLeftOut ? .init() : __safeDI_entered.configuration.screen)",
+		])
+		let names = ["Alpha", "Bravo", "Charlie"]
+		let graph = ["Alpha": ["Bravo"], "Charlie": ["Alpha"]]
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(output: output, modules: modules),
+			knownRight: DifferentialValuePath(output: walkOutput, modules: modules),
+			probes: Self.probes(from: "Alpha", path: Self.path(aroundRing: names, from: 1, steps: 7))
+				+ Self.probes(from: "Bravo", path: Self.path(aroundRing: names, from: 2, steps: 7), graph: graph)
+				+ Self.probes(from: "Charlie", path: Self.path(aroundRing: names, from: 0, steps: 7), graph: graph),
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsPublicMockCallsFunctionNoOverridesWhereEnteredLeftOut_whenCallIsBuiltInFunctionOfItsOwn() async throws {
+		// `Holder` reads its configuration's `stamp` and builds itself again through `holderBuilder`, an edge the
+		// configurations leave out; its call of `Cache`'s public mock, beside the two wrapper kinds of `session` that
+		// `Screen`'s mock promotes, is built in a function of its own, which the lap entered left out hands no overrides.
+		let modules = [
+			ModuleFixture(name: "Core", packageName: "pkg", swiftFileContentByFilePath: ["Cache.swift": """
+			import SafeDI
+
+			@Instantiable
+			public final class Session: Instantiable, Sendable {
+			    public init() {}
+			}
+
+			@Instantiable(generateMock: .public)
+			public struct Cache: Instantiable {
+			    package init(session: Session) {
+			        self.session = session
+			    }
+
+			    @Received let session: Session
+			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "app", swiftFileContentByFilePath: ["Stamp.swift": Self.stampFile, "Screen.swift": """
+			import Core
+			import SafeDI
+
+			@Instantiable(generateMock: true)
+			struct Screen: Instantiable {
+			    init(feed: Feed, uploader: Uploader, holder: Holder) {
+			        self.feed = feed
+			        self.uploader = uploader
+			        self.holder = holder
+			    }
+
+			    @Instantiated let feed: Feed
+			    @Instantiated let uploader: Uploader
+			    @Instantiated let holder: Holder
+			}
+
+			@Instantiable
+			struct Holder: Instantiable {
+			    init(cache: Cache, holderBuilder: Instantiator<Holder>, stamp: Stamp = Stamp()) {
+			        self.cache = cache
+			        self.holderBuilder = holderBuilder
+			    }
+
+			    @Instantiated let cache: Cache
+			    @Instantiated let holderBuilder: Instantiator<Holder>
+			}
+
+			@Instantiable
+			struct Feed: Instantiable {
+			    init(session: LazilyInstantiated<Session>) {
+			        self.session = session
+			    }
+
+			    @Received let session: LazilyInstantiated<Session>
+			}
+
+			@Instantiable
+			struct Uploader: Instantiable {
+			    init(session: SendableLazilyInstantiated<Session>) {
+			        self.session = session
+			    }
+
+			    @Received let session: SendableLazilyInstantiated<Session>
+			}
+			"""], dependencies: ["Core"]),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+
+		#expect(Self.lines(containing: "__safeDI_cache(", in: output.modules["App"]?.generatedFiles) == [
+			"func __safeDI_cache(safeDIOverrides: Cache.SafeDIOverrides) -> Cache {",
+			"let cache: Cache = __safeDI_cache(safeDIOverrides: __safeDI_entered.isLeftOut ? .init() : __safeDI_entered.configuration.cache)",
+			"let cache: Cache = __safeDI_cache(safeDIOverrides: __safeDI_entered.configuration.cache)",
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_writesNoMoreLinesPerTypePerMockThanWalk_whenEveryTypeOfCycleIsMocked() async throws {
 		// Every mock of a cycle of n types declares a function per type, so the mocks' lines grow as a·n² + b·n + c, and
 		// three sizes ten apart give a: lines(30) − 2·lines(20) + lines(10) = 200·a. Laid out from node records, a
@@ -859,6 +1144,27 @@ struct SafeDIToolNodeRecordsMockSharedSlotTests: ~Copyable {
 			}
 		}
 	}
+
+	/// The lines of `generatedFiles`, trimmed, that call `type`'s public mock, in order.
+	private static func publicMockCallLines(of type: String, in generatedFiles: [String: String]?) -> [String] {
+		(generatedFiles ?? [:]).sorted { $0.key < $1.key }.flatMap { _, text in
+			text.split(separator: "\n").filter { $0.contains("\(type).__safeDI_mock(") }.map { $0.trimmingCharacters(in: .whitespaces) }
+		}
+	}
+
+	/// The lines of `generatedFiles`, trimmed, that hold `text`, in order.
+	private static func lines(containing text: String, in generatedFiles: [String: String]?) -> [String] {
+		(generatedFiles ?? [:]).sorted { $0.key < $1.key }.flatMap { _, file in
+			file.split(separator: "\n").filter { $0.contains(text) }.map { $0.trimmingCharacters(in: .whitespaces) }
+		}
+	}
+
+	/// A value a default argument makes, so a construction that takes it reads its configuration.
+	private static let stampFile = """
+	public struct Stamp {
+	    public init() {}
+	}
+	"""
 
 	/// Runs `body` with mock roots laid out from their worlds' node records, and returns what it returns with the report of
 	/// each root, sorted by root.
