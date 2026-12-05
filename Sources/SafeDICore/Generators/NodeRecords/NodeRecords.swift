@@ -833,9 +833,9 @@ struct NodeRecords: Sendable {
 				nil
 			}
 			if let movedLeadingLine {
-				leadingBindings[0].leadingLineBefore = movedLeadingLine
+				leadingBindings[leadingBindings.startIndex].leadingLineBefore = movedLeadingLine
 				if publicMockBindings == nil {
-					bindingRecord = leadingBindings[0]
+					bindingRecord = leadingBindings[leadingBindings.startIndex]
 				}
 			}
 			var spelledRecord = placedRecord
