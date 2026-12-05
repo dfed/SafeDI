@@ -601,9 +601,9 @@ struct NodeRecords: Sendable {
 	/// refusal, or the first error a check of a declaration throws, in declaration order.
 	static func claimEachDeclaration(of world: some NodeRecordSources, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, declaredTypeNames: DeclaredTypeNames?, kinds: inout [NodeRecordKind], filledCalls: inout FilledCallRecordsMemo) throws {
 		for declaration in 0..<Int32(world.declarationCount) {
-			try kinds.append(Self.kind(of: declaration, in: world, filledCalls: &filledCalls))
-			try Self.checkMakesNoLoopMemberAgain(inSeamTree: seamTree, declaration, in: world)
-			try Self.checkForwardsBuiltTypesProperties(declaration, in: world, declaredTypeNames: declaredTypeNames)
+			try kinds.append(kind(of: declaration, in: world, filledCalls: &filledCalls))
+			try checkMakesNoLoopMemberAgain(inSeamTree: seamTree, declaration, in: world)
+			try checkForwardsBuiltTypesProperties(declaration, in: world, declaredTypeNames: declaredTypeNames)
 		}
 	}
 
