@@ -27,7 +27,7 @@
 /// Per declaration: whether its subtree holds an erased instantiator whose first generic argument is not the forwarded
 /// properties of the type it builds (`isErasedInstantiatorForwardingOtherProperties(_:in:declaredTypeNames:)`), and
 /// whether it holds a declaration held in or receiving a `Sendable` wrapper (`holdsSendableWrapper(_:in:)`), which the
-/// answer for a root's calls that fill builders reads (`MockWorldJoin.filledCallsNeedNoTree(answeredByCall:)`). A
+/// answer for a root's calls that fill builders reads (`MockWorldJoin.filledCallsNeedNoTree(answeredByCall:callParts:capturesClearedByFold:)`). A
 /// declaration's own answer is a fact of the declaration, the same whichever world reaches it, and a subtree's is the OR of
 /// its declarations', so a world's answer is its top declarations' and its frontiers' entries ORed: the declarations its
 /// top graph holds and those beneath its frontiers are the declarations its world built whole holds.
@@ -82,7 +82,7 @@ struct MockWorldsSharedColumns: Sendable {
 	/// Whether `declaration` of `world` is held in a `Sendable` wrapper, receives or instantiates one, or calls another
 	/// module's public mock with a `@Sendable` builder (`takesSendableBuilder(_:in:)`): where no declaration of a world
 	/// does, no function of its tree is `@Sendable` and none captures
-	/// (`TypeFactsGraph.filledCallsNeedNoTree(answeredByCall:callParts:boundLabels:callerModule:compilesGeneratedMocks:)`).
+	/// (`TypeFactsGraph.filledCallsNeedNoTree(answeredByCall:callParts:boundLabels:capturesClearedByFold:callerModule:compilesGeneratedMocks:)`).
 	static func holdsSendableWrapper(_ declaration: DeclarationID, in world: TypeFactsGraph) -> Bool {
 		guard world.property(of: declaration)?.propertyType.isSendable != true else { return true }
 		return world.scope(of: declaration).instantiable.dependencies.contains(where: \.property.propertyType.isSendable)
@@ -171,10 +171,11 @@ struct MockWorldJoin: Sendable {
 	}
 
 	/// Whether the world's calls that fill builders need no tree, answered as its world built whole answers it
-	/// (`TypeFactsGraph.filledCallsNeedNoTree(answeredByCall:callParts:boundLabels:callerModule:compilesGeneratedMocks:)`) with no world built:
+	/// (`TypeFactsGraph.filledCallsNeedNoTree(answeredByCall:callParts:boundLabels:capturesClearedByFold:callerModule:compilesGeneratedMocks:)`) with no world built:
 	/// `nil` where `answeredByCall` lacks a call of the world's that passes fills, whose fills only the world built whole
 	/// judges, and where a declaration, or a frontier's subtree, holds a `Sendable`
-	/// wrapper, whose captures only the world built whole judges (`DeclarationsAnsweringReads`). A call inside a fill is asked as any other: the answer for the call
+	/// wrapper, whose captures only the world built whole judges (`DeclarationsAnsweringReads`), unless the module's fold,
+	/// which reads the fills' trees, cleared them (`capturesClearedByFold`). A call inside a fill is asked as any other: the answer for the call
 	/// that passes its fill covers it, so one answered apart agrees, and one the module did not answer leaves the world built
 	/// whole to skip it.
 	///
@@ -182,7 +183,7 @@ struct MockWorldJoin: Sendable {
 	/// (`MockWorldsTable`), so the top graph holds each call with every route to it; a frontier's entry
 	/// stands for whether its subtree holds a `Sendable` wrapper. The work is the top graph's declarations, never a
 	/// frontier's subtree nor a fill's tree.
-	func filledCallsNeedNoTree(answeredByCall: [PublicMockCallKey: Bool], callParts: MockWorldsCallParts) -> Bool? {
+	func filledCallsNeedNoTree(answeredByCall: [PublicMockCallKey: Bool], callParts: MockWorldsCallParts, capturesClearedByFold: Bool) -> Bool? {
 		var callsPassingFills = [DeclarationID]()
 		var holdsSendableWrapper = false
 		for declaration in 0..<Int32(topGraph.declarationCount) {
@@ -201,7 +202,7 @@ struct MockWorldJoin: Sendable {
 			}
 		}
 		GenerationWork.record(topGraph.declarationCount, by: .answeringFilledCalls)
-		guard !holdsSendableWrapper else { return nil }
+		guard !holdsSendableWrapper || capturesClearedByFold else { return nil }
 		let routeCounts = FillFacts.routeCounts(in: topGraph)
 		for call in callsPassingFills {
 			guard routeCounts[Int(call)] <= 1 else { return false }

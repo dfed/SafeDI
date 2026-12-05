@@ -2046,6 +2046,105 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		""")
 	}
 
+	@Test
+	mutating func mock_foldsCapturesOfFilledCallsOncePerDeclaration_whenRootsHoldingSendableWrapperCallMockWhoseFillBuildsChain() async throws {
+		// Each of `roots` mock roots calls `Screen`'s public mock, whose hole `DefaultService` fills with a chain of `links`
+		// links, and holds a `SendableInstantiator`: each root asks its `Sendable` captures, which the module's fold answers
+		// over the fill's tree once for every root, so its steps grow with the roots plus the links, never their product,
+		// and no root builds a world of its own to answer.
+		func work(roots: Int, links: Int) async throws -> (folds: Int, worldsBuilt: Int, leftUnbuilt: Int) {
+			var app = (0..<roots).map { root in
+				"""
+				@Instantiable(generateMock: true)
+				public final class Root\(root): Instantiable {
+				    public init(screen: Screen, workerBuilder: SendableInstantiator<Worker>) {
+				        self.screen = screen
+				        self.workerBuilder = workerBuilder
+				    }
+
+				    @Instantiated let screen: Screen
+				    @Instantiated let workerBuilder: SendableInstantiator<Worker>
+				}
+				"""
+			}
+			app.append("""
+			@Instantiable
+			public final class Worker: Instantiable, Sendable {
+			    public init() {}
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [Service.self])
+			public final class DefaultService: Service, Instantiable {
+			    public init(link0: Link0) {
+			        self.link0 = link0
+			    }
+
+			    @Instantiated let link0: Link0
+			}
+			""")
+			for link in 0..<links {
+				let next = link + 1 < links ? "link\(link + 1): Link\(link + 1)" : ""
+				app.append("""
+				@Instantiable
+				public final class Link\(link): Instantiable {
+				    public init(\(next)) {\(next.isEmpty ? "" : "\n        self.link\(link + 1) = link\(link + 1)")
+				    }
+				\(next.isEmpty ? "" : "\n    @Instantiated let \(next)")
+				}
+				""")
+			}
+			let modules = [
+				ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": """
+				import SafeDI
+
+				public protocol Service {}
+
+				@Instantiable(generateMock: .public)
+				public final class Screen: Instantiable {
+				    init(service: Service) {
+				        self.service = service
+				    }
+
+				    @Instantiated let service: Service
+				}
+				"""]),
+				ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": "import Feed\nimport SafeDI\n\n" + app.joined(separator: "\n\n")], dependencies: ["Feed"]),
+			]
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			let (_, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+				try await observingSkipReports(leavesTreesUnbuilt: true, sharesMockWorlds: true) { filesToDelete in
+					try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+						try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+					}
+				}
+			}
+			continuation.finish()
+			var folds = 0
+			var worldsBuilt = 0
+			for await work in stream {
+				if work.step == .foldingMockRootWorldAnswers {
+					folds += work.elementCount
+				} else if work.step == .buildingMockRootWorld {
+					worldsBuilt += work.elementCount
+				}
+			}
+			return (folds, worldsBuilt, reports.filter { $0.root.hasPrefix("Root") && $0.outcome == MockRootTreeSkipReport.leftUnbuilt }.count)
+		}
+		let base = try await work(roots: 4, links: 8)
+		let moreRoots = try await work(roots: 8, links: 8)
+		let moreLinks = try await work(roots: 4, links: 16)
+		let both = try await work(roots: 8, links: 16)
+		#expect([base.leftUnbuilt, moreRoots.leftUnbuilt, moreLinks.leftUnbuilt, both.leftUnbuilt] as [Int] == [4, 8, 4, 8])
+		// The worlds the module builds are its own, not its roots': as many for eight roots as for four.
+		#expect(moreRoots.worldsBuilt == base.worldsBuilt)
+		#expect(both.worldsBuilt == moreLinks.worldsBuilt)
+		// Folded once per declaration for the module: each link once, whichever roots reach it, so doubling the roots adds
+		// no step.
+		#expect(moreRoots.folds == base.folds)
+		#expect(both.folds == moreLinks.folds)
+		#expect(moreLinks.folds - base.folds == 8)
+	}
+
 	@Test(arguments: [false, true])
 	mutating func mock_keepsTreeToReportCapture_whenSendableFunctionOfRootWithFilledCallCapturesInstantiator(isCallShared: Bool) async {
 		// `Worker`, built in `workerBuilder`'s `@Sendable` function, receives `helperBuilder`, an `Instantiator` `Root` declares
@@ -2144,6 +2243,53 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		    }
 
 		    @Instantiated let hostBuilder: Instantiator<Host>
+		}
+
+		@Instantiable(fulfillingAdditionalTypes: [Service.self])
+		public final class DefaultService: Service, Instantiable {
+		    public init() {}
+		}
+		""")
+	}
+
+	@Test(arguments: [false, true])
+	mutating func mock_leavesTreeUnbuilt_whenRootWithFilledCallHoldsCycleBesideTwin(isCallShared: Bool) async throws {
+		// `Host`, which `Token` builds through an instantiator, builds `Token` again lazily: a value and a wrapper of one label
+		// the world holds as twins, beside `Host`'s own cycle. The world names every label no one parameter of a cycle's
+		// function can pass, twins included (`DependencyTreeGenerator.unpassableCycleLabels(of:)`), and finds none, so the
+		// cycle keeps no tree.
+		try await expectFilledCallReport(ofRoot: MockRootTreeSkipReport.leftUnbuilt, isCallShared: isCallShared, whenAppDeclares: """
+		@Instantiable(generateMock: true)
+		public final class Root: Instantiable {
+		    public init(screen: Screen, token: Token, hostBuilder: Instantiator<Host>) {
+		        self.screen = screen
+		        self.token = token
+		        self.hostBuilder = hostBuilder
+		    }
+
+		    @Instantiated let screen: Screen
+		    @Instantiated let token: Token
+		    @Instantiated let hostBuilder: Instantiator<Host>
+		}
+
+		@Instantiable
+		public final class Token: Instantiable {
+		    public init(hostBuilder: Instantiator<Host>) {
+		        self.hostBuilder = hostBuilder
+		    }
+
+		    @Instantiated let hostBuilder: Instantiator<Host>
+		}
+
+		@Instantiable
+		public final class Host: Instantiable {
+		    public init(hostBuilder: Instantiator<Host>, token: LazilyInstantiated<Token>) {
+		        self.hostBuilder = hostBuilder
+		        self.token = token
+		    }
+
+		    @Instantiated let hostBuilder: Instantiator<Host>
+		    @Instantiated let token: LazilyInstantiated<Token>
 		}
 
 		@Instantiable(fulfillingAdditionalTypes: [Service.self])
