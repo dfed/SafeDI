@@ -639,11 +639,11 @@ struct SafeDIToolPublicMockOverridesOrderTests: ~Copyable {
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Node {
 			        let __safeDI_apiBuilder_other = __safeDI_apiBuilder.other(SafeDIMockScope_Api.other_Values())
-			        func __safeDI_other() -> Other {
+			        func __safeDI_other(safeDIOverrides: ((any Api) -> Other)?) -> Other {
 			            let api: any Api = __safeDI_apiBuilder_other.api(SafeDIMockScope_Api.Other_Scope.api_Values())
-			            return if let safeDIBuilder = safeDIOverrides.other { safeDIBuilder(api) } else { Other(api: api) }
+			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(api) } else { Other(api: api) }
 			        }
-			        let other: Other = __safeDI_other()
+			        let other: Other = __safeDI_other(safeDIOverrides: safeDIOverrides.other)
 			        return Node(other: other)
 			    }
 			}
