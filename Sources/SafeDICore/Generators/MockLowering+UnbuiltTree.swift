@@ -424,7 +424,7 @@ extension UnbuiltMockRoot {
 	) -> UnbuiltMockRootNames {
 		var names = MockRootNames(
 			unavailableDependencyOverrides: signature.onlyIfAvailableOverrides.compactMap { override in signature.unavailableDependencyOverrideNames[override.receivedProperty].map { (override.receivedProperty, $0) } },
-			onlyIfAvailableOverrideNames: instantiable.generateMock == .public ? [:] : Dictionary(
+			onlyIfAvailableOverrideNames: Dictionary(
 				signature.onlyIfAvailableOverrides.filter { signature.unavailableDependencyOverrideNames[$0.receivedProperty] == nil }.map { ($0.receivedProperty.label, $0.name) },
 				uniquingKeysWith: { first, _ in first },
 			),
