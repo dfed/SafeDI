@@ -1421,23 +1421,23 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> D {
 				        let __safeDI_apiBuilder_d = __safeDI_apiBuilder.d(SafeDIMockScope_Api.d_Values())
-				        func __safeDI_d() -> D {
-				            let d = if let d { d } else { Instantiator<D>(__safeDI_d) }
+				        func __safeDI_d(safeDIOverrides: __safeDI_Feat_D_MockConfiguration) -> D {
+				            let d = if let d { d } else { Instantiator<D> {
+				                __safeDI_d(safeDIOverrides: safeDIOverrides)
+				            } }
 				            let __safeDI_apiBuilder_leaf = __safeDI_apiBuilder_d.leaf(SafeDIMockScope_Api.leaf_Values(d: d))
-				            func __safeDI_leaf() -> Leaf {
-				                let api: any Api = __safeDI_apiBuilder_leaf.api(SafeDIMockScope_Api.Leaf_Scope.api_Values())
-				                return if let safeDIBuilder = safeDIOverrides.d.leaf { safeDIBuilder(api, d) } else { Leaf(api: api, d: d) }
-				            }
-				            let leaf: Leaf = __safeDI_leaf()
-				            return D.__safeDI_init(leaf: leaf, safeDIBuilder: safeDIOverrides.d.safeDIBuilder)
+				            let leaf: Leaf = __safeDI_leaf(d: d, __safeDI_apiBuilder_leaf: __safeDI_apiBuilder_leaf, safeDIOverrides: safeDIOverrides.leaf)
+				            return D.__safeDI_init(leaf: leaf, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 				        }
-				        let d = if let d { d } else { Instantiator<D>(__safeDI_d) }
-				        let __safeDI_apiBuilder_leaf = __safeDI_apiBuilder.leaf(SafeDIMockScope_Api.leaf_Values(d: d))
-				        func __safeDI_leaf() -> Leaf {
+				        func __safeDI_leaf(d: Instantiator<D>, __safeDI_apiBuilder_leaf: SafeDIMockScope_Api.Leaf_Scope.__safeDI_Builder<any Api>, safeDIOverrides: ((any Api, Instantiator<D>) -> Leaf)?) -> Leaf {
 				            let api: any Api = __safeDI_apiBuilder_leaf.api(SafeDIMockScope_Api.Leaf_Scope.api_Values())
-				            return if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(api, d) } else { Leaf(api: api, d: d) }
+				            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(api, d) } else { Leaf(api: api, d: d) }
 				        }
-				        let leaf: Leaf = __safeDI_leaf()
+				        let d = if let d { d } else { Instantiator<D> {
+				            __safeDI_d(safeDIOverrides: safeDIOverrides.d)
+				        } }
+				        let __safeDI_apiBuilder_leaf = __safeDI_apiBuilder.leaf(SafeDIMockScope_Api.leaf_Values(d: d))
+				        let leaf: Leaf = __safeDI_leaf(d: d, __safeDI_apiBuilder_leaf: __safeDI_apiBuilder_leaf, safeDIOverrides: safeDIOverrides.leaf)
 				        return D(leaf: leaf)
 				    }
 				}
@@ -1843,11 +1843,11 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> D {
 				        let __safeDI_apiBuilder_other = __safeDI_apiBuilder.other(SafeDIMockScope_Api.other_Values())
-				        func __safeDI_other() -> Other {
+				        func __safeDI_other(safeDIOverrides: ((any Api) -> Other)?) -> Other {
 				            let api: any Api = __safeDI_apiBuilder_other.api(SafeDIMockScope_Api.Other_Scope.api_Values())
-				            return if let safeDIBuilder = safeDIOverrides.other { safeDIBuilder(api) } else { Other(api: api) }
+				            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(api) } else { Other(api: api) }
 				        }
-				        let other: Other = if let other { other } else { __safeDI_other() }
+				        let other: Other = if let other { other } else { __safeDI_other(safeDIOverrides: safeDIOverrides.other) }
 				        let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(other) } else { Leaf(other: other) }
 				        return D(leaf: leaf)
 				    }
@@ -2018,11 +2018,13 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> D {
 				        let __safeDI_apiBuilder_other = __safeDI_apiBuilder.other(SafeDIMockScope_Api.other_Values())
-				        func __safeDI_other() -> Other {
+				        func __safeDI_other(safeDIOverrides: ((any Api) -> Other)?) -> Other {
 				            let api: any Api = __safeDI_apiBuilder_other.api(SafeDIMockScope_Api.Other_Scope.api_Values())
-				            return if let safeDIBuilder = safeDIOverrides.other { safeDIBuilder(api) } else { Other(api: api) }
+				            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(api) } else { Other(api: api) }
 				        }
-				        let other = if let other { other } else { LazilyInstantiated<Other>(__safeDI_other) }
+				        let other = if let other { other } else { LazilyInstantiated<Other> {
+				            __safeDI_other(safeDIOverrides: safeDIOverrides.other)
+				        } }
 				        let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(other) } else { Leaf(other: other) }
 				        return D(leaf: leaf)
 				    }
@@ -2373,11 +2375,11 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> D {
 				        let __safeDI_liveApi_AnyApiBuilder_other = __safeDI_liveApi_AnyApiBuilder.other(SafeDIMockScope_LiveApi_AnyApi.other_Values())
-				        func __safeDI_other() -> Other {
+				        func __safeDI_other(safeDIOverrides: ((AnyApi) -> Other)?) -> Other {
 				            let api: AnyApi = __safeDI_liveApi_AnyApiBuilder_other.api(SafeDIMockScope_LiveApi_AnyApi.Other_Scope.api_Values())
-				            return if let safeDIBuilder = safeDIOverrides.other { safeDIBuilder(api) } else { Other(api: api) }
+				            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(api) } else { Other(api: api) }
 				        }
-				        let other: Other = if let other { other } else { __safeDI_other() }
+				        let other: Other = if let other { other } else { __safeDI_other(safeDIOverrides: safeDIOverrides.other) }
 				        let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(other) } else { Leaf(other: other) }
 				        return D(leaf: leaf)
 				    }
@@ -3457,11 +3459,11 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 				    ) -> D {
 				        let shared = if let safeDIBuilder = safeDIOverrides.shared { safeDIBuilder() } else { Shared() }
 				        let __safeDI_apiBuilder_other = __safeDI_apiBuilder.other(SafeDIMockScope_Api.other_Values(shared: shared))
-				        func __safeDI_other() -> Other {
+				        func __safeDI_other(safeDIOverrides: ((any Api, Shared) -> Other)?) -> Other {
 				            let api: any Api = __safeDI_apiBuilder_other.api(SafeDIMockScope_Api.Other_Scope.api_Values())
-				            return if let safeDIBuilder = safeDIOverrides.other { safeDIBuilder(api, shared) } else { Other(api: api, shared: shared) }
+				            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(api, shared) } else { Other(api: api, shared: shared) }
 				        }
-				        let other: Other = if let other { other } else { __safeDI_other() }
+				        let other: Other = if let other { other } else { __safeDI_other(safeDIOverrides: safeDIOverrides.other) }
 				        let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(other) } else { Leaf(other: other) }
 				        return D(leaf: leaf, shared: shared)
 				    }
@@ -3632,11 +3634,13 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> D {
 				        let __safeDI_apiBuilder_other = __safeDI_apiBuilder.other(SafeDIMockScope_Api.other_Values())
-				        func __safeDI_other() -> Other {
+				        func __safeDI_other(safeDIOverrides: ((any Api) -> Other)?) -> Other {
 				            let api: any Api = __safeDI_apiBuilder_other.api(SafeDIMockScope_Api.Other_Scope.api_Values())
-				            return if let safeDIBuilder = safeDIOverrides.other { safeDIBuilder(api) } else { Other(api: api) }
+				            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(api) } else { Other(api: api) }
 				        }
-				        let other = if let other { other } else { LazilyInstantiated<Other>(__safeDI_other) }
+				        let other = if let other { other } else { LazilyInstantiated<Other> {
+				            __safeDI_other(safeDIOverrides: safeDIOverrides.other)
+				        } }
 				        let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(other) } else { Leaf(other: other) }
 				        return D(other: other.instance, leaf: leaf)
 				    }
@@ -3905,32 +3909,32 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> D {
 				        let __safeDI_apiBuilder_more = __safeDI_apiBuilder.more(SafeDIMockScope_Api.more_Values())
-				        func __safeDI_more() -> More {
+				        func __safeDI_more(safeDIOverrides: ((any Api) -> More)?) -> More {
 				            let api: any Api = __safeDI_apiBuilder_more.api(SafeDIMockScope_Api.More_Scope.api_Values())
-				            return if let safeDIBuilder = safeDIOverrides.more { safeDIBuilder(api) } else { More(api: api) }
+				            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(api) } else { More(api: api) }
 				        }
-				        let more: More = if let more { more } else { __safeDI_more() }
+				        let more: More = if let more { more } else { __safeDI_more(safeDIOverrides: safeDIOverrides.more) }
 				        let __safeDI_apiBuilder_zeta = __safeDI_apiBuilder.zeta(SafeDIMockScope_Api.zeta_Values(more: more))
-				        func __safeDI_zeta() -> Zeta {
+				        func __safeDI_zeta(safeDIOverrides: ((any Api, More) -> Zeta)?) -> Zeta {
 				            let api: any Api = __safeDI_apiBuilder_zeta.api(SafeDIMockScope_Api.Zeta_Scope.api_Values())
-				            return if let safeDIBuilder = safeDIOverrides.zeta { safeDIBuilder(api, more) } else { Zeta(api: api, more: more) }
+				            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(api, more) } else { Zeta(api: api, more: more) }
 				        }
-				        let zeta: Zeta = if let zeta { zeta } else { __safeDI_zeta() }
+				        let zeta: Zeta = if let zeta { zeta } else { __safeDI_zeta(safeDIOverrides: safeDIOverrides.zeta) }
 				        let __safeDI_apiBuilder_alpha = __safeDI_apiBuilder.alpha(SafeDIMockScope_Api.alpha_Values(more: more, zeta: zeta))
-				        func __safeDI_alpha(name: String) -> Alpha {
+				        func __safeDI_alpha(name: String, safeDIOverrides: ((any Api, String) -> Alpha)?) -> Alpha {
 				            let api: any Api = __safeDI_apiBuilder_alpha.api(SafeDIMockScope_Api.Alpha_Scope.api_Values(name: name))
-				            return if let safeDIBuilder = safeDIOverrides.alpha { safeDIBuilder(api, name) } else { Alpha(api: api, name: name) }
+				            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(api, name) } else { Alpha(api: api, name: name) }
 				        }
 				        let alpha = if let alpha { alpha } else { Instantiator<Alpha> {
-				            __safeDI_alpha(name: $0)
+				            __safeDI_alpha(name: $0, safeDIOverrides: safeDIOverrides.alpha)
 				        } }
 				        let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(zeta, alpha) } else { Leaf(zeta: zeta, alpha: alpha) }
 				        let __safeDI_apiBuilder_own = __safeDI_apiBuilder.own(SafeDIMockScope_Api.own_Values(more: more, zeta: zeta, alpha: alpha, leaf: leaf))
-				        func __safeDI_own() -> Own {
+				        func __safeDI_own(safeDIOverrides: ((any Api) -> Own)?) -> Own {
 				            let api: any Api = __safeDI_apiBuilder_own.api(SafeDIMockScope_Api.Own_Scope.api_Values())
-				            return if let safeDIBuilder = safeDIOverrides.own { safeDIBuilder(api) } else { Own(api: api) }
+				            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(api) } else { Own(api: api) }
 				        }
-				        let own: Own = __safeDI_own()
+				        let own: Own = __safeDI_own(safeDIOverrides: safeDIOverrides.own)
 				        return D(leaf: leaf, own: own)
 				    }
 				}
@@ -4126,11 +4130,11 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> D {
 				        let __safeDI_apiBuilder_other = __safeDI_apiBuilder.other(SafeDIMockScope_Api.other_Values())
-				        func __safeDI_other() -> Other {
+				        func __safeDI_other(safeDIOverrides: ((any Api) -> Other)?) -> Other {
 				            let api: any Api = __safeDI_apiBuilder_other.api(SafeDIMockScope_Api.Other_Scope.api_Values())
-				            return if let safeDIBuilder = safeDIOverrides.other { safeDIBuilder(api) } else { Other(api: api) }
+				            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(api) } else { Other(api: api) }
 				        }
-				        let other: Other = if let other { other } else { __safeDI_other() }
+				        let other: Other = if let other { other } else { __safeDI_other(safeDIOverrides: safeDIOverrides.other) }
 				        let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(other) } else { Leaf(other: other) }
 				        return D(leaf: leaf)
 				    }
@@ -4470,11 +4474,13 @@ struct SafeDIToolPublicMockPromotedHoleTests: ~Copyable {
 				        safeDIOverrides: SafeDIOverrides = .init()
 				    ) -> D {
 				        let __safeDI_apiBuilder_other = __safeDI_apiBuilder.other(SafeDIMockScope_Api.other_Values())
-				        func __safeDI_other() -> Other {
+				        func __safeDI_other(safeDIOverrides: ((any Api) -> Other)?) -> Other {
 				            let api: any Api = __safeDI_apiBuilder_other.api(SafeDIMockScope_Api.Other_Scope.api_Values())
-				            return if let safeDIBuilder = safeDIOverrides.other { safeDIBuilder(api) } else { Other(api: api) }
+				            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(api) } else { Other(api: api) }
 				        }
-				        let other = if let other { other } else { Instantiator<Other>(__safeDI_other) }
+				        let other = if let other { other } else { Instantiator<Other> {
+				            __safeDI_other(safeDIOverrides: safeDIOverrides.other)
+				        } }
 				        let leaf = if let safeDIBuilder = safeDIOverrides.leaf { safeDIBuilder(other) } else { Leaf(other: other) }
 				        return D(leaf: leaf)
 				    }

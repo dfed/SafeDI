@@ -163,6 +163,11 @@ final class ScopeRecord: Sendable {
 		let hiddenFromCaller: [PropertyID]
 	}
 
+	/// Whether the scope calls a seam tier that omits a parameter, or one no tier takes.
+	var callsSeamTierOmittingParameter: Bool {
+		seamCall.map { !($0.omittedParameters.isEmpty && $0.noTierParameters.isEmpty) } ?? false
+	}
+
 	/// See `Scope.calledBuilders`.
 	var calledBuilders: CalledBuilders? {
 		seamCall?.calledBuilders ?? publicMockCall?.calledBuilders
@@ -405,6 +410,7 @@ struct ScopeTable: Sendable {
 			self.records = records
 			self.idByKey = idByKey
 			self.moduleDeclarations = moduleDeclarations
+			holdsSeamCallOmittingParameter = records.contains(where: \.callsSeamTierOmittingParameter)
 		}
 
 		/// The records, in `ScopeID` order.
@@ -413,6 +419,9 @@ struct ScopeTable: Sendable {
 		let idByKey: [TypeDescription: ScopeID]
 		/// The module declaration IDs of what `records` declare, given at the freeze.
 		let moduleDeclarations: FrozenModuleDeclarations
+		/// Whether one of `records` calls a seam tier that omits a parameter, or one no tier takes: found once per freeze of
+		/// a map, in one pass over its records.
+		let holdsSeamCallOmittingParameter: Bool
 	}
 
 	fileprivate var storage: Storage {
@@ -423,6 +432,15 @@ struct ScopeTable: Sendable {
 	/// shared, as `storage` is, by every table made from it.
 	var moduleDeclarations: FrozenModuleDeclarations {
 		storage.moduleDeclarations
+	}
+
+	/// Whether a record of this table calls a seam tier that omits a parameter, or one no tier takes: the only table whose
+	/// roots' worlds `DependencyTreeGenerator.validateNoSeamTierOmitsProvidedValue(inTreesRootedAt:)` builds to judge them.
+	/// The map's records are scanned once, at its freeze; a table made from it scans only the records it adds or puts in
+	/// place of the map's, and counts a map's record it puts another in place of, which can only build a world that finds
+	/// nothing.
+	var holdsSeamCallOmittingParameter: Bool {
+		storage.holdsSeamCallOmittingParameter || overlaidRecords.values.contains(where: \.callsSeamTierOmittingParameter)
 	}
 
 	/// The position of the record at `id` among the records of the map this table was frozen from, or -1 for a record that
@@ -995,25 +1013,23 @@ final class FrozenModuleDeclarations: Sendable {
 		}
 		for record in records {
 			slotOffsets.append(Int32(localIDBySlot.count))
-			// As `TypeFactsDeclaration.edges` lists them: a property listed again makes no declaration.
+			// As `TypeFactsDeclaration.edges` lists them: a property listed again makes no declaration, and its slot keeps -1.
+			let recordStart = localIDBySlot.count
+			localIDBySlot.append(contentsOf: repeatElement(-1, count: record.propertiesToGenerate.count))
 			var listedProperties = Set<Property>()
-			for propertyToGenerate in record.propertiesToGenerate {
-				if !listedProperties.insert(propertyToGenerate.property).inserted {
-					localIDBySlot.append(-1)
-				} else {
-					switch propertyToGenerate {
-					case let .instantiated(_, childID, erasedToConcreteExistential, propertyID):
-						let child = Child(record: childID.index, property: propertyID.raw, erasedToConcreteExistential: erasedToConcreteExistential, isFill: false)
-						if let id = localIDByChild[child] {
-							localIDBySlot.append(id)
-						} else {
-							let id = newID()
-							localIDByChild[child] = id
-							localIDBySlot.append(id)
-						}
-					case .hole, .aliased:
-						localIDBySlot.append(newID())
+			for (index, propertyToGenerate) in record.propertiesToGenerate.enumerated() where listedProperties.insert(propertyToGenerate.property).inserted {
+				switch propertyToGenerate {
+				case let .instantiated(_, childID, erasedToConcreteExistential, propertyID):
+					let child = Child(record: childID.index, property: propertyID.raw, erasedToConcreteExistential: erasedToConcreteExistential, isFill: false)
+					if let id = localIDByChild[child] {
+						localIDBySlot[recordStart + index] = id
+					} else {
+						let id = newID()
+						localIDByChild[child] = id
+						localIDBySlot[recordStart + index] = id
 					}
+				case .hole, .aliased:
+					localIDBySlot[recordStart + index] = newID()
 				}
 			}
 			for holeArgument in record.holeArguments {

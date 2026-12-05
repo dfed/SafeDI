@@ -472,8 +472,9 @@ extension DependencyTreeGenerator {
 		typeFacts: inout TypeFactsModuleSet.Builder,
 	) async throws -> (roots: [RootScopeInfo], rootsOfOtherModules: [Instantiable], storedSeamSignatures: [StoredSeamSignature]) {
 		// A seam laid out from its records in its last signature pass is laid out there, from the world that pass built
-		// (`OwnSeamRootLayoutInPass`), where nothing reads every tree and no test observes node records or the tree beside them.
-		let ownRootLayout = readersOfEveryTree.isEmpty && NodeRecordsObservation.laysOutSeamWorldRoots && NodeRecordsObservation.observer == nil && !RootScopeInfo.keepsRootScopes
+		// (`OwnSeamRootLayoutInPass`), where nothing reads every tree and no graph is drawn: a test that observes node records,
+		// or a run that keeps root scopes, reads the layout a build makes, and never one laid out again for it.
+		let ownRootLayout = readersOfEveryTree.isEmpty && !drawsTrees && NodeRecordsObservation.laysOutSeamWorldRoots
 			? OwnSeamRootLayoutInPass(unreadTypeComment: unreadTypeComment)
 			: nil
 		let computedSeamRoots = try await computeSeamRoots(validatedWorld: validatedWorld, foreignSeamRoots: foreignSeamRoots, ownAccessProof: ownAccessProof, ownRootLayout: ownRootLayout)
@@ -544,22 +545,22 @@ extension DependencyTreeGenerator {
 		var comparisonMemo = ConstructionMemo()
 		var receivedPropertiesCache = ReceivedPropertiesCache()
 		var roots = [RootScopeInfo?]()
-		var rootsBuiltAsTrees = [(index: Int, typeDescription: TypeDescription, scope: Scope, frozen: (table: ScopeTable, record: ScopeRecord), treeForcers: [TreeForcer])]()
+		var rootsBuiltAsTrees = [(index: Int, typeDescription: TypeDescription, scope: Scope, frozen: (table: ScopeTable, record: ScopeRecord), treeForcers: [TreeForcer], unpassableCycleLabels: [UnpassableCycleLabel])]()
 		for (typeDescription, scope) in rootScopesToGenerate.rootScopes {
 			let (table, record) = seamWorld.frozenScopeMap.freezing(rootScope: scope)
 			let constructionScope = ConstructionScope(table: table, record: record)
-			let (layout, treeForcers, validatesFillsOnTree) = try Self.seamWorldRootLayout(
+			let (layout, treeForcers, validatesFillsOnTree, unpassableCycleLabels, dotGraph) = try Self.seamWorldRootLayout(
 				of: scope.instantiable,
 				constructionScope: constructionScope,
 				declaredTypeNames: declaredTypeNames,
 				readersOfEveryTree: readersOfEveryTree,
-				mayHaveUnpassableCycleLabel: { Self.mayHaveUnpassableCycleLabel(inTreeOf: scope, cache: &receivedPropertiesCache) },
+				drawsGraph: drawsTrees,
 			)
 			guard let layout else {
 				for forcer in treeForcers {
 					TreeFallbackObservation.record(.seamWorldRootTree(forcer), root: scope.instantiable.concreteInstantiable.asSource)
 				}
-				rootsBuiltAsTrees.append((index: roots.count, typeDescription: typeDescription, scope: scope, frozen: (table: table, record: record), treeForcers: treeForcers))
+				rootsBuiltAsTrees.append((index: roots.count, typeDescription: typeDescription, scope: scope, frozen: (table: table, record: record), treeForcers: treeForcers, unpassableCycleLabels: unpassableCycleLabels))
 				roots.append(nil)
 				continue
 			}
@@ -586,8 +587,13 @@ extension DependencyTreeGenerator {
 				receivedValueSupplies: TypeFactsReceivedValueSupplies.whereRead(root: constructionScope),
 				rootScope: RootScopeInfo.kept(constructionScope),
 				treeForcers: treeForcers,
+				seamTierOmissions: layout.seamCallOmitsProvidedValue
+					? seamTierOmissionsFromWorld(of: scope.instantiable, rootScope: constructionScope, seamSignature: nil, typeFacts: &typeFacts)
+					: comparedSeamTierOmissions(of: scope.instantiable, rootScope: constructionScope, isCompared: comparisonTree != nil, typeFacts: &typeFacts),
+				unpassableCycleLabels: unpassableCycleLabels,
 			)
 			rootInfo.fillValidationTree = fillValidationTree
+			rootInfo.dotGraph = dotGraph
 			roots.append(rootInfo)
 		}
 		let trees = try await rootTrees(
@@ -606,6 +612,7 @@ extension DependencyTreeGenerator {
 		)
 		for (rootBuiltAsTree, var tree) in zip(rootsBuiltAsTrees, trees) {
 			tree.treeForcers = rootBuiltAsTree.treeForcers
+			tree.unpassableCycleLabels = rootBuiltAsTree.unpassableCycleLabels
 			roots[rootBuiltAsTree.index] = tree
 		}
 		var rootScopeGenerators = roots.compactMap(\.self)
@@ -636,21 +643,28 @@ extension DependencyTreeGenerator {
 			// (`treeReadFromFacts(of:declaredTypeNames:)`), whether or not its tree holds places of its own sites, so every run
 			// lays it out from its records where they accept its world, and builds its tree only where they refuse. A seam
 			// whose pass built a tree keeps it for its code (`SeamOwnRootTreeReason.recordsNotAsked`): its signature read the
-			// tree, or its facts gave no hole of a site (`SeamOwnRootTreeReason.ownSitesNotReadFromFacts`), so only a run that
-			// names what node records refuse lays it out from them: one a test observes, or that reports what forced each
-			// tree. Any other run freezes no record for it.
-			func recordsLayout() throws -> Result<SeamOwnRootLaidOut, SeamOwnRootTreeReason> {
+			// tree, or its facts gave no hole of a site (`SeamOwnRootTreeReason.ownSitesNotReadFromFacts`), in every run, so a
+			// test that observes the run, or one that reports what forced each tree, reads the code a build writes. Whatever the seam's code is made from, its world is walked, and built where it holds a cycle, for the labels
+			// its facts find no one parameter of a cycle's function can pass, which the module reports.
+			func recordsLayout() throws -> (outcome: Result<SeamOwnRootLaidOut, SeamOwnRootTreeReason>, unpassableCycleLabels: [UnpassableCycleLabel]) {
 				if let passLayout, !finalSeamRoot.signature.scopeEnums.contains(where: { cyclicEnumKeys[$0.key] != nil }) {
-					return try passLayout.outcome.get()
+					return try (passLayout.outcome.get(), passLayout.unpassableCycleLabels)
 				}
-				guard NodeRecordsObservation.laysOutSeamWorldRoots else { return .failure(.seamWorldLayoutSwitchedOff) }
-				guard NodeRecordsObservation.observer != nil || RootScopeInfo.keepsRootScopes || (!SeamSignatureObservation.readsEverySignatureFromItsTree && firstPassTrees[seam.concreteInstantiable] == nil && Self.treeReadFromFacts(of: seamRootScope, declaredTypeNames: declaredTypeNames) != nil) else { return .failure(.recordsNotAsked) }
+				let treeReason: SeamOwnRootTreeReason? = if !NodeRecordsObservation.laysOutSeamWorldRoots {
+					.seamWorldLayoutSwitchedOff
+				} else if !SeamSignatureObservation.readsEverySignatureFromItsTree, firstPassTrees[seam.concreteInstantiable] == nil, Self.treeReadFromFacts(of: seamRootScope, declaredTypeNames: declaredTypeNames) != nil {
+					nil
+				} else {
+					.recordsNotAsked
+				}
 				let (table, record) = seamWorld.frozenScopeMap.freezing(rootScope: seamRootScope)
 				let constructionScope = ConstructionScope(table: table, record: record)
-				return try Self.ownSeamRootLayout(of: seam, seamRoot: finalSeamRoot, constructionScope: constructionScope, declaredTypeNames: declaredTypeNames, readersOfEveryTree: readersOfEveryTree, mayHaveUnpassableCycleLabel: { Self.mayHaveUnpassableCycleLabel(inTreeOf: seamRootScope, cache: &receivedPropertiesCache) }).map { Self.laidOut($0, constructionScope: constructionScope) }
+				let (outcome, unpassableCycleLabels) = try Self.ownSeamRootLayout(of: seam, seamRoot: finalSeamRoot, constructionScope: constructionScope, declaredTypeNames: declaredTypeNames, readersOfEveryTree: drawsTrees ? readersOfEveryTree + [.reader(.dotGraph)] : readersOfEveryTree, treeReason: treeReason)
+				return (outcome.map { Self.laidOut($0, constructionScope: constructionScope) }, unpassableCycleLabels)
 			}
 			let treeFallback: SeamOwnRootTreeReason
-			switch try recordsLayout() {
+			let (ownRootOutcome, ownRootUnpassableCycleLabels) = try recordsLayout()
+			switch ownRootOutcome {
 			case let .failure(reason):
 				treeFallback = reason
 			case let .success(laidOut):
@@ -673,6 +687,10 @@ extension DependencyTreeGenerator {
 					rootScope: laidOut.rootScope,
 					ownSeamRoot: finalSeamRoot,
 					treeForcers: [],
+					seamTierOmissions: laidOut.tierOmissionRootScope.flatMap { rootScope in
+						seamTierOmissionsFromWorld(of: seam, rootScope: rootScope, seamSignature: finalSeamRoot.signature, typeFacts: &typeFacts)
+					},
+					unpassableCycleLabels: ownRootUnpassableCycleLabels,
 				))
 				continue
 			}
@@ -682,7 +700,7 @@ extension DependencyTreeGenerator {
 			let fulfillers: Set<FulfillerImports.Fulfiller>
 			let receivedValueSupplies: ReceivedValueSupplies?
 			let rootScope: ConstructionScope?
-			let seamTierOmissions: SeamTierOmissionsFromPlaces.Judgement?
+			let seamTierOmissions: [ScopeGenerator.SeamTierOmission]?
 			if let firstPassTree = firstPassTrees.removeValue(forKey: seam.concreteInstantiable) {
 				scopeGenerator = ScopeGenerator.reseating(treeRootedAt: firstPassTree.generator, of: seam.concreteInstantiable, seamRoot: seamRoot)
 				// The pass's tree holds no seam call or fill (`confirmingPassFindsNothingNew`), so every record it reaches is
@@ -691,7 +709,7 @@ extension DependencyTreeGenerator {
 				receivedValueSupplies = firstPassTree.receivedValueSupplies
 				rootScope = firstPassTree.rootScope
 				// Nor any call of a seam's tier.
-				seamTierOmissions = .omissions([])
+				seamTierOmissions = []
 				if let observer = SeamTreeReuseObservation.comparesBuiltTrees {
 					let treeBuiltAnew = try builtTree(fallback: nil).generator
 					observer(ReusedSeamTree(
@@ -706,11 +724,7 @@ extension DependencyTreeGenerator {
 				fulfillers = TypeFactsImports(root: tree.rootScope, buildingMock: false).fulfillers
 				receivedValueSupplies = TypeFactsReceivedValueSupplies.whereRead(root: tree.rootScope)
 				rootScope = RootScopeInfo.kept(tree.rootScope)
-				// Only where a test observes the place graph: a plain run builds no world of the seam's root for it, and the walk
-				// judges the tree, until the seam world reads the module's set.
-				seamTierOmissions = SeamPlaceLevels.observer == nil ? nil : emittingModule.map { emittingModule in
-					SeamTierOmissionsFromPlaces.judgement(ofSeamRootedAt: tree.rootScope, seam: seam, signature: finalSeamRoot.signature, isReadableFile: emittingModule.isReadableFile)
-				}
+				seamTierOmissions = seamTierOmissionsFromWorld(of: seam, rootScope: tree.rootScope, seamSignature: finalSeamRoot.signature, typeFacts: &typeFacts)
 			}
 			// A test compares the records of a seam's own tree with its tree's places, and no run lays the seam's
 			// initializers out from them: they are written around its tree's body (`ScopeGenerator.generateSeamRootCode`).
@@ -726,6 +740,7 @@ extension DependencyTreeGenerator {
 				// every seam, and holding each seam's root in it grew what a run of many seams allocates by about 1%.
 				ownSeamRoot: rootScope == nil ? nil : finalSeamRoot,
 				seamTierOmissions: seamTierOmissions,
+				unpassableCycleLabels: ownRootUnpassableCycleLabels,
 			))
 		}
 		// The signature of each seam this module generates, sorted by seam, which its module info carries for the modules
@@ -987,8 +1002,11 @@ extension DependencyTreeGenerator {
 		}
 		var plans = [SeamComponentPlan]()
 		var levelOfComponent = [Int]()
+		// Every type some component reaches, whose records the run's store of record facts holds.
+		var typesAnyComponentReaches = Set<TypeDescription>()
 		for (index, component) in seamComponents.components.enumerated() {
 			let reachableTypeDescriptions = Self.typesReachable(fromRoots: component, in: instantiables)
+			typesAnyComponentReaches.formUnion(reachableTypeDescriptions)
 			var level = 0
 			var reachedSeamTypes = [TypeDescription]()
 			for typeDescription in reachableTypeDescriptions.sorted() {
@@ -1020,6 +1038,12 @@ extension DependencyTreeGenerator {
 			keepsFirstPassTrees: keepsFirstPassTrees,
 			ownRootLayout: ownRootLayout,
 			seamsReachingThemselves: seamComponents.seamsReachingThemselves,
+			// Only the records of the types some component reaches: a module's other types no pass reads. A record of the
+			// module's own seam, or of a seam call, is one no pass reads either: each pass freezes its seams' roots and the
+			// calls they reach anew (`FrozenScopeMap.freezing(seamRoots:)` and `overlaying`).
+			recordFacts: TypeFactsRecordFacts.ByRecord.Frozen(ofRecordsOf: baseFrozenScopeMap.table, forKeys: typesAnyComponentReaches) { record in
+				record.seamCall == nil && !ownSeamTypes.contains(record.instantiable.concreteInstantiable)
+			},
 		)
 		// safedi-source-rule: allow outsideRead — the processor count decides only how many tasks run a level at once; what they produce depends on no completion order.
 		let width = SeamSignatureObservation.width ?? ProcessInfo.processInfo.activeProcessorCount
@@ -1142,6 +1166,10 @@ extension DependencyTreeGenerator {
 		let keepsFirstPassTrees: Bool
 		let ownRootLayout: OwnSeamRootLayoutInPass?
 		let seamsReachingThemselves: Set<TypeDescription>
+		/// The facts of every record of the base map, which every table of every pass shares (`FrozenScopeMap.overlaying`):
+		/// made once per run, before the components fan out, so that a pass makes only those of the records it freezes
+		/// anew, its seams' roots and the seam calls they reach, where a store per pass made every record's again.
+		let recordFacts: TypeFactsRecordFacts.ByRecord.Frozen
 
 		func initialSeamRoot(of seam: Instantiable) -> ScopeGenerator.SeamRoot {
 			let parameters = DependencyTreeGenerator.ownParameters(of: seam, proof: proof)
@@ -1232,9 +1260,15 @@ extension DependencyTreeGenerator {
 		// The facts world of each seam the pass read from its facts, held where its own root is laid out in its last pass
 		// (`OwnSeamRootLayoutInPass`): a settled pass's are laid out, and any other pass's are dropped unread.
 		var heldWorldsOfPass = [TypeDescription: HeldSeamRootWorld]()
+		// The record facts of every seam the pass reads from its facts, and of the layouts of its held worlds: those of the
+		// base map's records read from the run's (`SeamComponentContext.recordFacts`), and those of the records the pass
+		// freezes anew (`FrozenScopeMap.freezing(seamRoots:)` and `overlaying`) made in one store per pass, emptied at each
+		// pass, since no other pass holds them. Seams of one pass that reach one record make its facts once.
+		var passRecordFacts = TypeFactsRecordFacts.ByRecord(reading: context.recordFacts)
 		var passErrors = [DependencyTreeGeneratorError]()
 		for _ in 0..<Self.seamSignatureComputationLimit(forComponentOf: component.count) {
 			heldWorldsOfPass = [:]
+			passRecordFacts.removeAll()
 			let scopeMap = Self.createSeamScopeMapping(
 				in: instantiables,
 				reachableTypeDescriptions: reachableTypeDescriptions,
@@ -1278,7 +1312,7 @@ extension DependencyTreeGenerator {
 						let rootRecords = factsRootRecords ?? frozenScopeMap.freezing(seamRoots: rootScopes)
 						factsRootRecords = rootRecords
 						let constructionScope = ConstructionScope(table: rootRecords.table, record: rootRecords.records[rootIndex])
-						func fromFacts(comparedWith tree: (generator: ScopeGenerator, rootScope: ConstructionScope)? = nil, holdsWorld: Bool = false) -> (signature: Result<ScopeGenerator.SeamRoot?, any Error>, heldWorld: HeldSeamRootWorld?) {
+						func fromFacts(comparedWith tree: (generator: ScopeGenerator, rootScope: ConstructionScope)? = nil, holdsWorld: Bool = false, recordFacts: inout TypeFactsRecordFacts.ByRecord) -> (signature: Result<ScopeGenerator.SeamRoot?, any Error>, heldWorld: HeldSeamRootWorld?) {
 							Self.seamRootFromFacts(
 								of: seam,
 								rootScope: rootScope,
@@ -1293,6 +1327,7 @@ extension DependencyTreeGenerator {
 								generatesPlainInitializers: seams.generatesPlainDependencyTreeInitializers,
 								declaredTypeNames: declaredTypeNames,
 								holdsWorld: holdsWorld,
+								recordFacts: &recordFacts,
 							)
 						}
 						if factsTree.holdsOwnSites, SeamPlaceLevels.observer != nil {
@@ -1301,13 +1336,15 @@ extension DependencyTreeGenerator {
 							// reading the tree the pass builds. The comparison holds the facts' outcome, an error included, and the
 							// tree's read below throws the pass's error.
 							if SeamTreeReadsObservation.comparesFacts != nil {
-								comparesFactsWithTree = { tree in
-									_ = SeamPlaceLevels.$observer.withValue(nil) { fromFacts(comparedWith: tree).signature }
+								// A comparison only a test makes reads a copy of the pass's store as it stands.
+								comparesFactsWithTree = { [passRecordFacts] tree in
+									var recordFacts = passRecordFacts
+									_ = SeamPlaceLevels.$observer.withValue(nil) { fromFacts(comparedWith: tree, recordFacts: &recordFacts).signature }
 								}
 							}
 						} else {
 							do {
-								let (signature, heldWorld) = fromFacts(holdsWorld: context.ownRootLayout != nil)
+								let (signature, heldWorld) = fromFacts(holdsWorld: context.ownRootLayout != nil, recordFacts: &passRecordFacts)
 								let seamRoot = try signature.get()
 								heldWorldsOfPass[seam.concreteInstantiable] = seamRoot == nil ? nil : heldWorld
 								if seamRoot?.signature.settledContent != previousSeamRoot?.signature.settledContent {
@@ -1437,7 +1474,7 @@ extension DependencyTreeGenerator {
 			failedSeams: failedSeamsOfLastPass,
 			firstPassTree: firstPassTree,
 			passLayouts: passErrors.isEmpty && settled ? context.ownRootLayout.map { ownRootLayout in
-				ownRootLayout.layouts(of: componentSeams, seamRoots: seamRoots, heldWorlds: heldWorldsOfPass, generatesPlainInitializers: seams.generatesPlainDependencyTreeInitializers, declaredTypeNames: declaredTypeNames)
+				ownRootLayout.layouts(of: componentSeams, seamRoots: seamRoots, heldWorlds: heldWorldsOfPass, recordFacts: &passRecordFacts, generatesPlainInitializers: seams.generatesPlainDependencyTreeInitializers, declaredTypeNames: declaredTypeNames)
 			} ?? [] : [],
 		)
 	}
@@ -1494,21 +1531,21 @@ extension DependencyTreeGenerator {
 	/// component (`OwnSeamRootLayoutInPass`).
 	struct HeldSeamRootWorld {
 		/// The world the signature pass built, where it read its own sites' holes from it or a test compared it; otherwise
-		/// `nil`, and the layout builds its world from `walk` and `recordFacts`.
+		/// `nil`, and the layout builds its world from `walk` and the pass's store.
 		let world: TypeFactsGraph?
 		let inputs: TypeFactsGraph.SeedInputs
 		let walk: TypeFactsWalk
-		let recordFacts: TypeFactsRecordFacts.ByRecord
 		/// Whether each fill and node of `walk` builds in a `@Sendable` function, as the overlay folded it.
 		let fillSendability: TypeFactsFillSendability.Columns
 		let constructionScope: ConstructionScope
-		let rootScope: Scope
 	}
 
 	/// What a seam's own root's layout in its settled signature pass made: the layout and what emission reads beside it,
 	/// a reason its tree is built instead, or what the layout threw, which the seam's place in the module's order reports.
 	struct SeamOwnRootPassLayout: Sendable {
 		let outcome: Result<Result<SeamOwnRootLaidOut, SeamOwnRootTreeReason>, any Error>
+		/// The labels the world's facts find no one parameter of a cycle's function can pass (`unpassableCycleLabels(of:)`).
+		let unpassableCycleLabels: [UnpassableCycleLabel]
 	}
 
 	/// A seam's own root laid out from its node records, with what emission reads of the world beside its code.
@@ -1517,6 +1554,9 @@ extension DependencyTreeGenerator {
 		let fulfillers: Set<FulfillerImports.Fulfiller>
 		let receivedValueSupplies: ReceivedValueSupplies?
 		let rootScope: ConstructionScope?
+		/// The root's scope, held only where its records found a seam call omitting a value the world holds
+		/// (`NodeRecordsLayout.seamCallOmitsProvidedValue`), whose world the tier omission check reads.
+		let tierOmissionRootScope: ConstructionScope?
 	}
 
 	/// `layout`, with what emission reads of the world `constructionScope` roots.
@@ -1526,6 +1566,7 @@ extension DependencyTreeGenerator {
 			fulfillers: TypeFactsImports(root: constructionScope, buildingMock: false).fulfillers,
 			receivedValueSupplies: TypeFactsReceivedValueSupplies.whereRead(root: constructionScope),
 			rootScope: RootScopeInfo.kept(constructionScope),
+			tierOmissionRootScope: layout.seamCallOmitsProvidedValue ? constructionScope : nil,
 		)
 	}
 
@@ -1534,7 +1575,8 @@ extension DependencyTreeGenerator {
 	/// for it and no world outlives its pass. Every seam it calls is final in that pass: the pass that changed nothing, or
 	/// the first, where nothing a second would read changed (`confirmingPassFindsNothingNew`). A pass that does not settle
 	/// lays nothing out, and one with an error hands nothing out. Set only for the module's own seams, where nothing reads
-	/// every tree and no test observes node records or keeps root scopes; otherwise each seam is laid out where it is emitted.
+	/// every tree, whether or not a test observes node records or a run keeps root scopes; otherwise each seam is laid out
+	/// where it is emitted.
 	struct OwnSeamRootLayoutInPass: Sendable {
 		let unreadTypeComment: UnreadTypeComment?
 
@@ -1544,12 +1586,12 @@ extension DependencyTreeGenerator {
 			of componentSeams: [Instantiable],
 			seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?],
 			heldWorlds: [TypeDescription: HeldSeamRootWorld],
+			recordFacts: inout TypeFactsRecordFacts.ByRecord,
 			generatesPlainInitializers: Bool,
 			declaredTypeNames: DeclaredTypeNames,
 		) -> [(TypeDescription, SeamOwnRootPassLayout)] {
 			let settledRoots = componentSeams.compactMap { seamRoots[$0.concreteInstantiable] ?? nil }
 			let cyclicEnumKeys = DependencyTreeGenerator.componentByKey(of: settledRoots.flatMap { seamRoot in seamRoot.signature.scopeEnums.filter { $0.key.seamType == seamRoot.signature.seamType } })
-			var receivedPropertiesCache = ReceivedPropertiesCache()
 			return componentSeams.compactMap { seam in
 				guard let held = heldWorlds[seam.concreteInstantiable],
 				      var seamRoot = seamRoots[seam.concreteInstantiable] ?? nil,
@@ -1558,25 +1600,28 @@ extension DependencyTreeGenerator {
 				seamRoot.unreadTypeComment = unreadTypeComment
 				seamRoot.generatesPlainInitializers = generatesPlainInitializers
 				let finalSeamRoot = seamRoot
+				var unpassableCycleLabels = [UnpassableCycleLabel]()
 				let outcome = Result {
-					try DependencyTreeGenerator.ownSeamRootLayout(
+					let laidOut = try DependencyTreeGenerator.ownSeamRootLayout(
 						of: seam,
 						seamRoot: finalSeamRoot,
 						walk: held.walk,
 						declaredTypeNames: declaredTypeNames,
-						mayHaveUnpassableCycleLabel: { DependencyTreeGenerator.mayHaveUnpassableCycleLabel(inTreeOf: held.rootScope, cache: &receivedPropertiesCache) },
+						treeReason: nil,
 						world: { rootDeclarations in
 							guard let world = held.world else {
-								var recordFacts = held.recordFacts
 								return TypeFactsGraph(walk: held.walk, forMockGeneration: false, mockRootNames: MockRootNames(), seeds: nil, rootDeclarations: rootDeclarations, recordFacts: &recordFacts, fillSendability: held.fillSendability)
 							}
-							let answered = world.answering(rootDeclarations: rootDeclarations, inputs: held.inputs)
-							SeamRootAnswersObservation.compare(answered: answered, builtFrom: held.walk, rootDeclarations: rootDeclarations, ofSeam: seam.concreteInstantiable)
-							return answered
+							// No world answered here is compared with one built with the parameters (`SeamRootAnswersObservation`): a
+							// run a test observes reads a seam whose tree holds its own place from its tree, and holds no world of it. A run
+							// that observes nothing, as a build does, answers the world here, and a test of such a run compares its output.
+							return world.answering(rootDeclarations: rootDeclarations, inputs: held.inputs)
 						},
-					).map { DependencyTreeGenerator.laidOut($0, constructionScope: held.constructionScope) }
+					)
+					unpassableCycleLabels = laidOut.unpassableCycleLabels
+					return laidOut.outcome.map { DependencyTreeGenerator.laidOut($0, constructionScope: held.constructionScope) }
 				}
-				return (seam.concreteInstantiable, SeamOwnRootPassLayout(outcome: outcome))
+				return (seam.concreteInstantiable, SeamOwnRootPassLayout(outcome: outcome, unpassableCycleLabels: unpassableCycleLabels))
 			}
 		}
 	}
@@ -2087,7 +2132,7 @@ extension DependencyTreeGenerator {
 		var callsSeam = false
 		var holdsOwnSites = false
 		var closesCycle = false
-		var receivesBuilder = Self.receivesBuilder(rootScope)
+		var receivesBuilder = Self.receivesBuilder(rootScope.instantiable)
 		// Each scope's state: on the walk's stack, or finished. A child on the stack closes a cycle.
 		var isOnStack = [ObjectIdentifier: Bool]()
 		var stack = [(scope: rootScope, nextChild: 0)]
@@ -2113,7 +2158,7 @@ extension DependencyTreeGenerator {
 				case nil:
 					guard childScope.publicMockCall == nil, childScope.seamCall?.holes.isEmpty ?? true, childScope.holeArguments.isEmpty else { return nil }
 					callsSeam = callsSeam || childScope.seamCall != nil
-					receivesBuilder = receivesBuilder || Self.receivesBuilder(childScope)
+					receivesBuilder = receivesBuilder || Self.receivesBuilder(childScope.instantiable)
 					isOnStack[ObjectIdentifier(childScope)] = true
 					stack.append((childScope, 0))
 				}
@@ -2127,12 +2172,13 @@ extension DependencyTreeGenerator {
 		return TreeReadFromFacts(callsSeam: callsSeam, holdsOwnSites: holdsOwnSites)
 	}
 
-	/// Whether `scope`'s type receives an instantiator, itself or through a rename: a loop of builders the tree rebinds
+	/// Whether `instantiable` receives an instantiator, itself or through a rename: a loop of builders the tree rebinds
 	/// (`ReceivedBuilderLoops`) is made of such receives, and the facts do not yet give a place's levels the optional form a
 	/// rebinding takes where every receiver receives it only if available (`SafeDIToolSeamReceivedBuilderCycleTests`'
-	/// `generate_givesLevelOptionalFormOfRebinding_…`), so a tree that holds a hole site beside one reads its tree.
-	private static func receivesBuilder(_ scope: Scope) -> Bool {
-		scope.instantiable.dependencies.contains { dependency in
+	/// `generate_givesLevelOptionalFormOfRebinding_…`), so a tree that holds a hole site beside one reads its tree: a seam's,
+	/// and a public mock's whose plan another module computes (`publicMockBuilders(of:unbuilt:mockDefaults:publicMockContext:recordFacts:)`).
+	static func receivesBuilder(_ instantiable: Instantiable) -> Bool {
+		instantiable.dependencies.contains { dependency in
 			switch dependency.source {
 			case .received:
 				dependency.property.propertyType.isInstantiator || dependency.property.propertyType.isErasedInstantiator
@@ -2177,14 +2223,14 @@ extension DependencyTreeGenerator {
 		generatesPlainInitializers: Bool,
 		declaredTypeNames: DeclaredTypeNames,
 		holdsWorld: Bool,
+		recordFacts: inout TypeFactsRecordFacts.ByRecord,
 	) -> (signature: Result<ScopeGenerator.SeamRoot?, any Error>, heldWorld: HeldSeamRootWorld?) {
 		// The signature reads the overlay of the seam's root (`SeamSignatureOverlay`), folded from its records' facts. A world of
 		// the root, built with no root declarations, is built only where the signature reads the holes of its own sites from
 		// it (`SeamFactsView`) or a test compares it. Where it reads its own sites' holes, the world is held with what its
 		// answers are made from, so that the settled pass answers it again for the layout (`HeldSeamRootWorld`); otherwise
-		// the layout builds the one world it reads from the held walk and store, at the settled pass.
-		var recordFacts = TypeFactsRecordFacts.ByRecord()
-		var inputs = TypeFactsGraph.SeedInputs()
+		// the layout builds the one world it reads from the held walk and the pass’s store, at the settled pass.
+		var inputs = TypeFactsGraph.SeedInputs.empty
 		let walk = seamOwnRootWalk(rootedAt: constructionScope, recordFacts: &recordFacts)
 		let overlay = SeamSignatureOverlay(root: constructionScope, walk: walk, recordFacts: &recordFacts)
 		let reads = SeamTreeReads(facts: overlay, instantiables: instantiables, workObserver: GenerationWork.observer)
@@ -2193,7 +2239,7 @@ extension DependencyTreeGenerator {
 		}
 		// A world only a test compares counts no work of the run's, and folds its own sendability, which it compares.
 		let graph = readsOwnSites ? rootWorld(fillSendability: overlay.fillSendability) : SeamTreeReadsObservation.comparesFacts != nil || SeamSignatureOverlayObservation.comparesWorld != nil ? GenerationWork.$observer.withValue(nil) { rootWorld(fillSendability: nil) } : nil
-		let heldWorld = holdsWorld ? HeldSeamRootWorld(world: readsOwnSites ? graph : nil, inputs: inputs, walk: walk, recordFacts: recordFacts, fillSendability: overlay.fillSendability, constructionScope: constructionScope, rootScope: rootScope) : nil
+		let heldWorld = holdsWorld ? HeldSeamRootWorld(world: readsOwnSites ? graph : nil, inputs: inputs, walk: walk, fillSendability: overlay.fillSendability, constructionScope: constructionScope) : nil
 		let factsView = readsOwnSites ? graph.map { SeamFactsView(ofSeamWorld: $0) } : nil
 		func signature(reading reads: SeamTreeReads, generator: ScopeGenerator?, rootScope: ConstructionScope) -> Result<ScopeGenerator.SeamRoot?, any Error> {
 			Result {
@@ -2225,10 +2271,11 @@ extension DependencyTreeGenerator {
 				))
 			}
 		}
+		var comparedTreeOutcome = Result<Void, any Error>.success(())
 		if let observer = SeamTreeReadsObservation.comparesFacts, let graph {
 			// The tree, and the reads and signature of it, are made only for a test, so they count no work of the run's. Building
 			// the tree throws what the pass would have thrown building it, which is the outcome.
-			do {
+			comparedTreeOutcome = Result {
 				try GenerationWork.$observer.withValue(nil) {
 					let tree = try comparedTree ?? seamRootGenerator(rootScope: rootScope, in: world, seamRoot: treeSeamRoot, declaredTypeNames: declaredTypeNames, fallback: nil)
 					let treeReads = SeamTreeReads(tree: tree.generator, of: seam, instantiables: instantiables)
@@ -2244,11 +2291,9 @@ extension DependencyTreeGenerator {
 						),
 					))
 				}
-			} catch {
-				return (.failure(error), heldWorld)
 			}
 		}
-		return (fromFacts, heldWorld)
+		return (comparedTreeOutcome.flatMap { _ in fromFacts }, heldWorld)
 	}
 
 	/// What emission reads of `seamRoot` beside its signature, spelled for a test to compare: its own sites' paths in walk order,
@@ -2694,7 +2739,8 @@ extension DependencyTreeGenerator {
 		// it first where it holds it, so the parameter carries `requiredThroughAlias`.
 		let requiredProperties = reads.requiredReceivedProperties
 		let treeReceivers = reads.receivers
-		let parameterReads = reads.parameterReads
+		// Asked only for a by-value pass-through of a constant type, so a seam with none makes no parameter reads.
+		lazy var parameterReads = reads.parameterReads
 		func receivers(ofLabel label: String) -> [SeamReceiver] {
 			treeReceivers.filter { $0.property.label == label }
 		}

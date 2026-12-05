@@ -87,13 +87,11 @@ struct SafeDIToolNodeRecordsPublicMockLoopTests: ~Copyable {
 			reports.append(report)
 		}
 		// Node records lay out the public mock's loop of builders, each rebinding of a member the root promotes reading first
-		// the member `mock()` takes, as the root's binding does; but where the loop is at a level below the root and some
-		// member is passed, whose level shares the loop apart from the root's, which keeps the walk's body. The calling mock
-		// keeps its layout.
-		let laysOutPublicMock = !(place == .level && passed == .some)
+		// the member `mock()` takes, as the root's binding does, at every level and whichever members are passed. The calling
+		// mock keeps its layout.
 		#expect(reports.map(\.root) == ["Screen", "Root"])
-		#expect(reports.map { $0.refusal ?? "-" } == [laysOutPublicMock ? "-" : "builderLoopSharedApart", "-"])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [laysOutPublicMock, true])
+		#expect(reports.map { $0.refusal ?? "-" } == ["-", "-"])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true, true])
 		let overrides = Self.overrides(place: place, passed: passed)
 		var probes = [DifferentialValueProbe("Root.mock()")]
 		for override in overrides {

@@ -4911,10 +4911,10 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 			        let __safeDI_clockBoxBuilder__clockBoxBuilder_clock_safeDIBuilder = safeDIOverrides.clockBoxBuilder.clock.safeDIBuilder
 			        let __safeDI_clockBoxBuilder__clockBoxBuilder_clock_zone = safeDIOverrides.clockBoxBuilder.clock.zone
 			        let __safeDI_clockBoxBuilder__safeDIBuilder = safeDIOverrides.clockBoxBuilder.safeDIBuilder
+			        @Sendable nonisolated func __safeDI_clock() -> Clock {
+			            return SystemClock.__safeDI_mock(zone: __safeDI_clockBoxBuilder__clockBoxBuilder_clock_zone(), safeDIBuilder: __safeDI_clockBoxBuilder__clockBoxBuilder_clock_safeDIBuilder)
+			        }
 			        @Sendable nonisolated func __safeDI_clockBoxBuilder() -> ClockBox {
-			            func __safeDI_clock() -> Clock {
-			                return SystemClock.__safeDI_mock(zone: __safeDI_clockBoxBuilder__clockBoxBuilder_clock_zone(), safeDIBuilder: __safeDI_clockBoxBuilder__clockBoxBuilder_clock_safeDIBuilder)
-			            }
 			            let clock: Clock = __safeDI_clock()
 			            return ClockBox.__safeDI_init(clock: clock, safeDIBuilder: __safeDI_clockBoxBuilder__safeDIBuilder)
 			        }
@@ -4968,10 +4968,10 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 			        let __safeDI_systemClockBoxBuilder__systemClockBoxBuilder_systemClock_safeDIBuilder = safeDIOverrides.systemClockBoxBuilder.systemClock.safeDIBuilder
 			        let __safeDI_systemClockBoxBuilder__systemClockBoxBuilder_systemClock_zone = safeDIOverrides.systemClockBoxBuilder.systemClock.zone
 			        let __safeDI_systemClockBoxBuilder__safeDIBuilder = safeDIOverrides.systemClockBoxBuilder.safeDIBuilder
+			        @Sendable nonisolated func __safeDI_systemClock() -> SystemClock {
+			            return SystemClock.__safeDI_init(zone: __safeDI_systemClockBoxBuilder__systemClockBoxBuilder_systemClock_zone(), safeDIBuilder: __safeDI_systemClockBoxBuilder__systemClockBoxBuilder_systemClock_safeDIBuilder)
+			        }
 			        @Sendable nonisolated func __safeDI_systemClockBoxBuilder() -> SystemClockBox {
-			            func __safeDI_systemClock() -> SystemClock {
-			                return SystemClock.__safeDI_init(zone: __safeDI_systemClockBoxBuilder__systemClockBoxBuilder_systemClock_zone(), safeDIBuilder: __safeDI_systemClockBoxBuilder__systemClockBoxBuilder_systemClock_safeDIBuilder)
-			            }
 			            let systemClock: SystemClock = __safeDI_systemClock()
 			            return SystemClockBox.__safeDI_init(systemClock: systemClock, safeDIBuilder: __safeDI_systemClockBoxBuilder__safeDIBuilder)
 			        }
@@ -5182,10 +5182,10 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 				        let __safeDI_clockBoxBuilder__clockBoxBuilder_clock_safeDIBuilder = safeDIOverrides.clockBoxBuilder.clock.safeDIBuilder
 				        let __safeDI_clockBoxBuilder__clockBoxBuilder_clock_zone = safeDIOverrides.clockBoxBuilder.clock.zone
 				        let __safeDI_clockBoxBuilder__safeDIBuilder = safeDIOverrides.clockBoxBuilder.safeDIBuilder
+				        @Sendable nonisolated func __safeDI_clock() -> Clock {
+				            return SystemClock.__safeDI_mock(zone: __safeDI_clockBoxBuilder__clockBoxBuilder_clock_zone(), safeDIBuilder: __safeDI_clockBoxBuilder__clockBoxBuilder_clock_safeDIBuilder)
+				        }
 				        @Sendable nonisolated func __safeDI_clockBoxBuilder() -> ClockBox {
-				            func __safeDI_clock() -> Clock {
-				                return SystemClock.__safeDI_mock(zone: __safeDI_clockBoxBuilder__clockBoxBuilder_clock_zone(), safeDIBuilder: __safeDI_clockBoxBuilder__clockBoxBuilder_clock_safeDIBuilder)
-				            }
 				            let clock: Clock = __safeDI_clock()
 				            return ClockBox.__safeDI_init(clock: clock, safeDIBuilder: __safeDI_clockBoxBuilder__safeDIBuilder)
 				        }
@@ -5239,10 +5239,10 @@ struct SafeDIToolPublicMockSharedConstructionTests: ~Copyable {
 				        let __safeDI_systemClockBoxBuilder__systemClockBoxBuilder_systemClock_safeDIBuilder = safeDIOverrides.systemClockBoxBuilder.systemClock.safeDIBuilder
 				        let __safeDI_systemClockBoxBuilder__systemClockBoxBuilder_systemClock_zone = safeDIOverrides.systemClockBoxBuilder.systemClock.zone
 				        let __safeDI_systemClockBoxBuilder__safeDIBuilder = safeDIOverrides.systemClockBoxBuilder.safeDIBuilder
+				        @Sendable nonisolated func __safeDI_systemClock() -> SystemClock {
+				            return SystemClock.__safeDI_init(zone: __safeDI_systemClockBoxBuilder__systemClockBoxBuilder_systemClock_zone(), safeDIBuilder: __safeDI_systemClockBoxBuilder__systemClockBoxBuilder_systemClock_safeDIBuilder)
+				        }
 				        @Sendable nonisolated func __safeDI_systemClockBoxBuilder() -> SystemClockBox {
-				            func __safeDI_systemClock() -> SystemClock {
-				                return SystemClock.__safeDI_init(zone: __safeDI_systemClockBoxBuilder__systemClockBoxBuilder_systemClock_zone(), safeDIBuilder: __safeDI_systemClockBoxBuilder__systemClockBoxBuilder_systemClock_safeDIBuilder)
-				            }
 				            let systemClock: SystemClock = __safeDI_systemClock()
 				            return SystemClockBox.__safeDI_init(systemClock: systemClock, safeDIBuilder: __safeDI_systemClockBoxBuilder__safeDIBuilder)
 				        }

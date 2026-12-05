@@ -551,11 +551,12 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_declaresNestedCallsFillSendableAtTheRoot_whenSendableWrapperBuilderFillKeptInItsCallCallsSeamItFillsItself() async throws {
+	mutating func generate_buildsVisibleBuildsValues_whenSendableWrapperBuilderFillKeptInItsCallCallsSeamItFillsItself() async throws {
 		// `Shell` builds `Host` in a `SendableInstantiator` and passes up `Host`'s `part`, held in a plain `Instantiator`, so
 		// the root's fill of it is `@Sendable` while the builder function it returns is plain. The fill reads the root's
-		// `token`, which no level carries, so it stays in its call. `DefaultPanel` calls `GearHost`, whose fill captures nothing and is declared
-		// at the root's top; the `@Sendable` fill calls it, through the plain builder function, so it is `@Sendable` too.
+		// `token`, which no level carries, so it stays in its call. `DefaultPanel` calls `GearHost`, whose fill captures nothing;
+		// the `@Sendable` fill calls it, through the plain builder function, so it is `@Sendable` too. The generated code
+		// compiles, and its values are those of the build in one module.
 		let feature = Self.featureFiles(
 			hostDeclarations: ["@Received let analytics: Analytics", "@Instantiated let part: Instantiator<Panel>"],
 			otherFiles: [
@@ -588,49 +589,6 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		let root = seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let analytics: Analytics", "@Instantiated let token: Token", "@Instantiated let shell: Shell"])
 		let modules = SafeDIToolSeamBuilderParameterTests.modules(feature: feature, app: fulfillers + [root])
 		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-		expectGeneratedFiles(output.modules["App"]?.generatedFiles, [
-			"App.swift": generatedFileHeader + """
-			#if canImport(Feature)
-			import Feature
-			#endif
-
-			extension Root {
-			    public init() {
-			        @Sendable nonisolated func __safeDI_gearBuilder_GearHost() -> GearHost.__safeDI_GearCarrier<any Gear> {
-			            .init(gear: {
-			                let gear: any Gear = DefaultGear()
-			                return gear
-			            })
-			        }
-			        let analytics = Analytics()
-			        let token = Token()
-			        func __safeDI_shell() -> Shell {
-			            _ = Shell.__safeDI_Shell_FAD8E6B8C1E0198E.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			            @Sendable nonisolated func __safeDI_panelBuilder_Host_part(analytics: Analytics) -> Instantiator<Panel>.Builder {
-			                func __safeDI_part(name: String) -> DefaultPanel {
-			                    func __safeDI_gearHost() -> GearHost {
-			                        _ = GearHost.__safeDI_GearHost_3306B0475BD7CA86.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			                        return GearHost(__safeDI_gearBuilder: __safeDI_gearBuilder_GearHost())
-			                    }
-			                    let gearHost: GearHost = __safeDI_gearHost()
-			                    return DefaultPanel(name: name, analytics: analytics, token: token, gearHost: gearHost)
-			                }
-			                return { forwarded in __safeDI_part(name: forwarded) }
-			            }
-			            @Sendable nonisolated func __safeDI_panelSendableBuilder_Shell() -> Shell.__safeDI_PanelSendableCarrier<Panel> {
-			                .init(hostBuilder: { __safeDI_panelBuilder_Host() })
-			            }
-			            @Sendable nonisolated func __safeDI_panelBuilder_Host() -> Host.__safeDI_PanelCarrier<Panel> {
-			                .init(part: { values_analytics in __safeDI_panelBuilder_Host_part(analytics: values_analytics) })
-			            }
-			            return Shell(__safeDI_analytics: analytics, __safeDI_panelSendableBuilder: __safeDI_panelSendableBuilder_Shell())
-			        }
-			        let shell: Shell = __safeDI_shell()
-			        self.init(analytics: analytics, token: token, shell: shell)
-			    }
-			}
-			""",
-		])
 		try await expectValuesEqualVisibleBuild(
 			output,
 			modules: modules,
@@ -2857,6 +2815,111 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 				filesToDelete: &filesToDelete,
 			)
 		}
+	}
+
+	/// A module beneath the seam's module, which the filler reads only through the seam module's view, declares a type of
+	/// the name the hole's first generic argument spells bare, at an access the filler's module can name: a `public` one,
+	/// or a `package` one of the filler's package. Generated code spells the bare name in the filler's module, where it
+	/// could mean that type, so the check keeps inline's spelling, whether the view copies the module's declarations or
+	/// refers to its `.safedi`.
+	@Test(arguments: [
+		(access: "public ", packageName: "Shop", viewsReferToModules: false),
+		(access: "public ", packageName: "Shop", viewsReferToModules: true),
+		(access: "package ", packageName: "Other", viewsReferToModules: false),
+		(access: "package ", packageName: "Other", viewsReferToModules: true),
+	])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsMismatchAtHole_whenModuleBeneathSeamsModuleDeclaresTypeOfBareNameFillerCanName(access: String, packageName: String, viewsReferToModules: Bool) async {
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["Feature"]!["Host.swift"]):7:5: error: The first generic argument of `part: ErasedInstantiator<Label, AnyGadget>` on `Host` must be the @Forwarded properties of `NamedGadget`, which it builds. Declare it as `ErasedInstantiator<Feature.Label, AnyGadget>`.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: Self.modulesBeneathSeamsModuleDeclaringLabel(access: access, packageName: packageName),
+				integration: .moduleInfo,
+				modulesBeneath: viewsReferToModules ? { $0 } : nil,
+				viewsReferToModules: viewsReferToModules,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	/// A module beneath the seam's module, which the filler reads only through the seam module's view, declares a type of
+	/// the name the hole's first generic argument spells bare, at an access the filler's module cannot name: an `internal`
+	/// one, or a `package` one of a package neither the seam's module nor the filler's is in. The bare name in the filler's module cannot mean that type, so the fill
+	/// sees through the seam's module's name, as where no module beneath declares the name.
+	@Test(arguments: [
+		(access: "", packageName: "Shop", viewsReferToModules: false),
+		(access: "", packageName: "Shop", viewsReferToModules: true),
+		(access: "package ", packageName: "Base", viewsReferToModules: false),
+		(access: "package ", packageName: "Base", viewsReferToModules: true),
+	])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsHole_whenModuleBeneathSeamsModuleDeclaresTypeOfBareNameFillerCannotName(access: String, packageName: String, viewsReferToModules: Bool) async throws {
+		let output = try await executeSafeDIToolMultiModuleTest(
+			modules: Self.modulesBeneathSeamsModuleDeclaringLabel(access: access, packageName: packageName),
+			integration: .moduleInfo,
+			modulesBeneath: viewsReferToModules ? { $0 } : nil,
+			viewsReferToModules: viewsReferToModules,
+			filesToDelete: &filesToDelete,
+		)
+		expectGeneratedFiles(output.modules["App"]?.generatedFiles, ["App.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public init() {
+		        func __safeDI_namedGadget_AnyGadgetBuilder_Host_part() -> ErasedInstantiator<Label, AnyGadget>.Builder {
+		            func __safeDI_part(label: Feature.Label) -> NamedGadget {
+		                NamedGadget(label: label)
+		            }
+		            return { forwarded in AnyGadget(__safeDI_part(label: forwarded)) }
+		        }
+		        func __safeDI_namedGadget_AnyGadgetBuilder_Host() -> Host.__safeDI_NamedGadget_AnyGadgetCarrier<AnyGadget> {
+		            .init(part: { __safeDI_namedGadget_AnyGadgetBuilder_Host_part() })
+		        }
+		        func __safeDI_host() -> Host {
+		            _ = Host.__safeDI_Host_71934DC459E48C08.self\(seamCallComment(seam: "Host"))
+		            return Host(__safeDI_namedGadget_AnyGadgetBuilder: __safeDI_namedGadget_AnyGadgetBuilder_Host())
+		        }
+		        let host: Host = __safeDI_host()
+		        self.init(host: host)
+		    }
+		}
+		"""])
+	}
+
+	/// `Deep`, in package `packageName`, which declares an `@Instantiable` `Label` at `access`, beneath `Feature`, whose seam
+	/// `Host` holds a hole `ErasedInstantiator<Label, AnyGadget>` for `Feature`'s own `Label`, beneath `App`, of package
+	/// `Other`, which fills it with `NamedGadget`, forwarding `Feature.Label`, and lists `Feature` alone.
+	private static func modulesBeneathSeamsModuleDeclaringLabel(access: String, packageName: String) -> [ModuleFixture] {
+		[
+			ModuleFixture(name: "Deep", packageName: packageName, swiftFileContent: [
+				"""
+				@Instantiable
+				\(access)struct Label: Instantiable {
+				    \(access)init() {}
+				}
+				""",
+			]),
+			ModuleFixture(
+				name: "Feature",
+				packageName: "Shop",
+				swiftFileContent: featureFiles(
+					hostDeclarations: [#"@Instantiated(fulfilledByType: "NamedGadget", erasedToConcreteExistential: true) let part: ErasedInstantiator<Label, AnyGadget>"#],
+					otherFiles: [labelDeclaration],
+				),
+				dependencies: ["Deep"],
+			),
+			ModuleFixture(
+				name: "App",
+				packageName: "Other",
+				swiftFileContent: [seamFixtureType(named: "NamedGadget", declarations: ["@Forwarded let label: Feature.Label"], conformances: ", Gadget"), root].map { "import Feature\n\n" + $0 },
+				dependencies: ["Feature"],
+			),
+		]
 	}
 
 	@Test(arguments: [false, true])

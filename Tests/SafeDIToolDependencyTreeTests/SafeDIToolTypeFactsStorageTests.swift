@@ -533,6 +533,66 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_handsNoReadCycleRowToModule_whenWorldWithLoopOfBuildersReachesDeclarationFirst() async throws {
+		// `First` builds two builders that read each other: `Earlier` receives `laterBuilder`, and `Later` receives
+		// `earlierBuilder` only if available. In `First`'s world they make a loop of builders, so `laterBuilder`'s node reads,
+		// with its read cycle, what `Earlier` reads (`session`). `Second` builds `laterBuilder` alone, whose subtree reads only
+		// `earlierBuilder`. The first world hands the module no row of a node on its read cycle, so the second world folds
+		// `laterBuilder` itself, and every row a later world compares agrees with the module's.
+		let types = [
+			seamFixtureType(named: "First", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let session: Session", "@Instantiated let earlierBuilder: SendableInstantiator<Earlier>", "@Instantiated let laterBuilder: SendableInstantiator<Later>"]),
+			seamFixtureType(named: "Second", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let laterBuilder: SendableInstantiator<Later>"]),
+			seamFixtureType(named: "Earlier", isFinalClass: true, declarations: ["@Received let laterBuilder: SendableInstantiator<Later>", "@Received let session: Session"]),
+			seamFixtureType(named: "Later", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let earlierBuilder: SendableInstantiator<Earlier>?"]),
+			seamFixtureType(named: "Session", isFinalClass: true, declarations: []),
+		]
+		let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsModuleReadsObservation.self)
+		_ = try await TypeFactsModuleReadsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+		}
+		continuation.finish()
+		var differingRows = [String]()
+		for await observation in stream where observation.held != observation.folded {
+			differingRows.append("\(observation.declaration) \(observation.row): held \(observation.held), folded \(observation.folded)")
+		}
+		#expect(differingRows == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_foldsLoopMemberPerWorld_whenFirstWorldMakesAgainWhatItReceivesAndLaterWorldsHaveNoLoop() async throws {
+		// In `Root`'s world `T0` and `T3` form a loop of builders: `T0` receives `t3Builder` only if available, and `T3`'s
+		// `T4` receives `t0Builder`. `T0` makes `T3` again, so its fold there reads what `T3` reads (`service`), and `T0` is
+		// world-bound in that world. Each mirror root builds `T0` with no `t3Builder` above it, so `T0` reads no `service`
+		// there: the module takes `T0`'s rows from the first mirror's world and serves them to the second.
+		let types = [
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let t0Builder: Instantiator<T0>", "@Instantiated let t3Builder: Instantiator<T3>", "@Instantiated let service: Service"]),
+			seamFixtureType(named: "T0", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let t3Builder: Instantiator<T3>?"]),
+			seamFixtureType(named: "T3", isFinalClass: true, declarations: ["@Instantiated let t4Builder: Instantiator<T4>", "@Received let service: Service"]),
+			seamFixtureType(named: "T4", isFinalClass: true, declarations: ["@Received let t0Builder: Instantiator<T0>"]),
+			seamFixtureType(named: "Service", isFinalClass: true, declarations: []),
+			seamFixtureType(named: "ZMirrorA", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let t0Builder: Instantiator<T0>"]),
+			seamFixtureType(named: "ZMirrorB", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let t0Builder: Instantiator<T0>"]),
+		]
+		let (stream, continuation) = AsyncStream.makeStream(of: TypeFactsModuleReadsObservation.self)
+		_ = try await TypeFactsModuleReadsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+		}
+		continuation.finish()
+		var heldRowsOfT0 = [String: [[String]]]()
+		for await observation in stream {
+			#expect(observation.held == observation.folded, "\(observation.declaration) \(observation.row)")
+			if observation.declaration == "T0 as t0Builder: Instantiator<T0>" {
+				heldRowsOfT0[observation.row, default: []].append(observation.held)
+			}
+		}
+		// The second mirror's world is served the first mirror's rows, with no read of `service`.
+		#expect(heldRowsOfT0["reads"] == [["value(t0Builder)", "optional(t3Builder)", "optionalValue(t3Builder)"]])
+		#expect(heldRowsOfT0["labels"] == [["t0Builder", "t3Builder"]])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_holdsSharedDeclarationsRowsInOneOrder_whenRenamingRootChangesWhichWorldIsBuiltFirst() async throws {
 		// Two roots reach `Middle` and its `Leaf`, which receives six values. One root declares the values first to last,
 		// the other last to first, so each world meets them in its own order. Renaming the second root from `Alpha` to
@@ -1051,8 +1111,9 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_hashesNoValueForTypeRenameBuilds_whenRootRenamesItsValueAgain() async throws {
 		// Each rename is a leaf of the world, and the type it builds is its property's instantiated type, which the root's
-		// record holds by ID (`ScopeRecord.instantiatedTypeIDs`): the world hashes no value for it. The 18 values each rename
-		// still costs are values other facts read by value; reading the type by value made it 19.
+		// record holds by ID (`ScopeRecord.instantiatedTypeIDs`): the world hashes no value for it. The 13 values each rename
+		// still costs are values other facts read by value; reading the type by value made it 14, and looking each of a
+		// property's forms up again for every fact that names it made it 18.
 		var valuesHashedByRenames = [Int: Int]()
 		for renameCount in [4, 8] {
 			var declarations = ["@Instantiated let session: Session"]
@@ -1080,7 +1141,7 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 			}
 			valuesHashedByRenames[renameCount] = valuesHashed
 		}
-		#expect(valuesHashedByRenames[8, default: 0] - valuesHashedByRenames[4, default: 0] == 4 * 18, "\(valuesHashedByRenames)")
+		#expect(valuesHashedByRenames[8, default: 0] - valuesHashedByRenames[4, default: 0] == 4 * 13, "\(valuesHashedByRenames)")
 	}
 
 	@Test
@@ -1091,7 +1152,7 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 		// on, which takes `service`, received by the last feature, as a parameter. Each walk that orders a function's
 		// parameters counts the declarations it visits, down the chain to that receive, and takes the graph's map from
 		// labels to IDs as shared; a map of every label built again for each function counts every label at each, which
-		// grew with the square of the chain. The run draws trees, which keeps the root off its node records, so the plan
+		// grew with the square of the chain. The test keeps every tree, which keeps the root off its node records, so the plan
 		// orders the parameters.
 		var workByLength = [Int]()
 		for length in [8, 32] {
@@ -1113,7 +1174,7 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 						try? FileManager.default.removeItem(at: file)
 					}
 				}
-				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, buildDOTFileOutput: true, filesToDelete: &filesToDelete, skipCompileVerification: true)
+				return try await executeSafeDIToolTest(swiftFileContent: types, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, skipCompileVerification: true, keepsEveryTree: true)
 			}
 			continuation.finish()
 			var work = 0
@@ -1206,8 +1267,8 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 	/// Every column the graph holds is an array whose elements hold no array, set, dictionary or class: only the node
 	/// records, their lookup, the spellings, which text alone reads, and the names a mock root's lowering hands the node
 	/// records of its world, which no fact reads, and the module's store of filled public mock calls' parts, which the
-	/// records of each world read and no fact does, and the facts of the module's properties, which every world of its tables
-	/// shares, hold more.
+	/// records of each world read and no fact does, the facts of the module's properties, which every world of its tables
+	/// shares, and the dispatchers of the world's calls, which the record's store made and no fold reads, hold more.
 	private static func expectFlatColumns(of graph: TypeFactsGraph) throws {
 		let spellings: Set = [
 			"graph.nodes", "graph.indexByNode", "readTable", "labelTexts", "labelIDsByText", "fillKeyTexts", "propertyTable", "typeTable", "moduleNames", "declarationLocations",
@@ -1222,6 +1283,8 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 			"edgeRows.runs",
 			// The facts of the module's properties, in runs every world of the module's tables shares.
 			"propertyFacts",
+			// The dispatchers of each call that passes fills, each array the record's store's, which no fold reads.
+			"callDispatchers",
 		]
 		var columnCount = 0
 		// The graph holds its columns behind one reference, `storage`, so that a copy of it is one word: its columns are that
@@ -1244,6 +1307,10 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 				}
 			case .struct:
 				stack.append(contentsOf: mirror.children.map { ("\(path).\($0.label ?? "")", $0.value) })
+			case .class where path == "graph.storage":
+				// The graph holds its arrays behind one reference, which every copy of it shares: its columns are the arrays that
+				// reference holds, under the graph's own path.
+				stack.append(contentsOf: mirror.children.map { ("graph.\($0.label ?? "")", $0.value) })
 			case .class, .dictionary, .set:
 				Issue.record("\(path) is a \(String(describing: mirror.displayStyle)), not a flat column")
 			case .enum, .optional, .tuple, .foreignReference, nil:

@@ -46,6 +46,8 @@ extension TypeKeyLayout {
 		while case let .read(owner, label) = declaration, !bodies[instance(ofClass: owner, enclosing: body)].cycleParameterLabels.contains(label) {
 			let place = instance(ofClass: owner, enclosing: body)
 			let parent = bodies[place].parent
+			// A call that passes `nil` for the label (`labelsPassedNilByCall`) hands the parameter no declaration.
+			guard labelsPassedNilByCall[[parent, bodies[place].position]]?.contains(label) != true else { return PathValue.none }
 			declaration = typeLookUp(label, inClass: classByBody[parent], before: bodies[place].position)
 			body = parent
 		}
@@ -119,6 +121,9 @@ extension TypeKeyLayout {
 		// than once per member and read: the answer is the class's, and asking it for every read copied the statement's
 		// record again for each.
 		var nilReadsByStatement = [NilReadsKey: [Bool]]()
+		// Whether a rename's fulfilling label is `nil` where some member of its class binds it, asked once per class and
+		// statement.
+		var fulfillingLabelNilAtSomeMemberByStatement = [NilReadsKey: Bool]()
 		// The spelling of each declaration's type, which a text place's reads compare, asked once per declaration: asking it
 		// for every read copied the declaring statement's record again for each.
 		var spellings = TypeSpellings()
@@ -170,10 +175,18 @@ extension TypeKeyLayout {
 					guard let fulfillingProperty = record.fulfillingProperty else { continue }
 					let expected = normalized(lookUp(fulfillingProperty.label, inBody: body, before: index))
 					let declaration = typeLookUp(fulfillingProperty.label, inClass: owner, before: index)
+					// A rename only if available binds an optional, from a value or from `nil`, whichever it is handed: where the
+					// class's function takes the fulfilling label as an optional parameter, each call passing its own answer, a
+					// member whose call passes `nil` or a declaration of the unwrapped type reads what the parameter holds. That is the
+					// parameter only where some member's call passes `nil`: one that every call hands a declaration, as a function a
+					// lazy cycle closes on takes a label each entry declares, binds the rename as the path key's function does. A
+					// mock's layout, which answers a declaration a later sibling hides (`hidesDeclarationsAboveLaterOnes`), passes no
+					// call `nil` so.
+					let fulfillingLabelIsNilAtSomeMember = fulfillingLabelNilAtSomeMemberByStatement[key] ?? fulfillingLabelIsNilAtSomeMember(fulfillingProperty.label, owner: owner, before: index)
+					fulfillingLabelNilAtSomeMemberByStatement[key] = fulfillingLabelIsNilAtSomeMember
 					guard normalized(evaluate(declaration, inBody: body)) == expected,
 					      let typeModeType = type(of: declaration, label: fulfillingProperty.label),
-					      let pathType = type(of: expected, label: fulfillingProperty.label),
-					      typeModeType.asSource == pathType.asSource
+					      Self.renameReads(expected: expected, ofType: type(of: expected, label: fulfillingProperty.label), throughParameterOfType: typeModeType, declaration: declaration, bindingOptional: !hidesDeclarationsAboveLaterOnes && fulfillingLabelIsNilAtSomeMember && record.property.typeDescription.isOptional)
 					else { return false }
 				case let .function(record, _):
 					// The function takes no parameters (`callingFunctionsTakeNoParameters`), so only what its statement lists is
@@ -196,6 +209,25 @@ extension TypeKeyLayout {
 			}
 		}
 		return true
+	}
+
+	/// Whether `label`, looked up before the statement at `index`, is `nil` in some member of `owner`'s class.
+	func fulfillingLabelIsNilAtSomeMember(_ label: String, owner: Int, before index: Int) -> Bool {
+		let members = owner == 0 ? [0] : membersByClass[owner]
+		GenerationWork.record(members.count, by: .checkingReadsAtEveryMember)
+		return members.contains { normalized(lookUp(label, inBody: $0, before: index)) == .none }
+	}
+
+	/// Whether a rename reads, through the type key's declaration of its fulfilling label, the value its path key reads:
+	/// one of the same type, or, for a rename only if available (`bindingOptional`) whose class's function takes the label
+	/// as an optional parameter (`.read`), `nil` or a declaration of the parameter's unwrapped type, which the call passes.
+	static func renameReads(expected: PathValue, ofType pathType: TypeDescription?, throughParameterOfType typeModeType: TypeDescription, declaration: TypeDeclaration, bindingOptional: Bool) -> Bool {
+		if let pathType, typeModeType.asSource == pathType.asSource {
+			return true
+		}
+		guard bindingOptional, case .read = declaration, typeModeType.isOptional else { return false }
+		guard let pathType else { return expected == .none }
+		return typeModeType.unwrapped.asSource == pathType.asSource
 	}
 
 	/// A class's statement at `statement`, or -1 for the arguments of the class's own place.
@@ -302,7 +334,11 @@ extension TypeKeyLayout {
 			// declaration above that provides it, which validation rejects (`HiddenReceivedProperty`).
 			let declaration = typeLookUp(label, inClass: owner, before: index)
 			let actual = normalized(evaluate(declaration, inBody: body))
-			if let siblingEdges {
+			if closer == nil, labelsPassedNilByCall[[body, index]]?.contains(label) == true {
+				// The call passes `nil` (`spelledArguments(toCallOf:inClass:at:)`), as the records answer the call: each read of
+				// the parameter in the call's place reads `nil`, which `evaluate(_:inBody:)` checks.
+				continue
+			} else if let siblingEdges {
 				// A member of a loop of builders calls a sibling's function: at each of its own places, the sibling its body's
 				// own parent declares, which reads there what that parent holds before it. The closer passes what its function
 				// was passed for the label, which each place's call passes from that same parent, or a declaration of its own.

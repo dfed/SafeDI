@@ -150,7 +150,7 @@ extension NodeRecords {
 		      case let .success(records) = filledCalls.publicMockRecords(of: declaration, in: world),
 		      records.fills.allSatisfy({ fill in fill.facts.labelsReceived.isSubset(of: fill.outerDeclarations.map(\.label)) })
 		else { return .publicMockCallFills }
-		for fill in records.fills where !buildsTreeRecordsMake(fill.facts.declaration, in: world, filledCalls: &filledCalls) {
+		for fill in records.fills where !buildsTreeRecordsMake(fill.facts.declaration, in: world) {
 			return .publicMockCallFills
 		}
 		return nil
@@ -159,12 +159,9 @@ extension NodeRecords {
 	/// Whether the records make the tree of `fill`, a fill of a call of another module's public mock: every node beneath it
 	/// is built with the initializer or hand-written mock of a type that declares no public mock, of any wrapper and
 	/// erased or not, and built by no body outside the fill's tree, so the records make each as the walk builds it, reading
-	/// no override (`insideFillClaim(of:in:filledCalls:)`); and no other fill of the world builds its type, whose body the
-	/// walk would declare once for both (`MockLowering.Walk.declareFillBodies`), even where it builds nothing else, as where
-	/// a mock root reaches one call at two places. A place of a public mock built inline in the tree is bound from a builder
-	/// `mock()` takes, which no record reads yet. Every other fill is left to the walk.
-	private static func buildsTreeRecordsMake(_ fill: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts & NodeRecordWorldCounts, filledCalls: inout FilledCallRecordsMemo) -> Bool {
-		guard filledCalls.isOnlyFillOfItsType(fill, in: world) else { return false }
+	/// no override (`insideFillClaim(of:in:filledCalls:)`). A place of a public mock built inline in the tree is bound from a
+	/// builder `mock()` takes, which no record reads yet. Every other fill is left to the walk.
+	private static func buildsTreeRecordsMake(_ fill: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts & NodeRecordWorldCounts) -> Bool {
 		guard !world.edges(from: fill).isEmpty else { return true }
 		var tree: Set<DeclarationID> = [fill]
 		var pending = Array(world.edges(from: fill))
@@ -263,7 +260,16 @@ extension NodeRecords {
 					isCalled = true
 				}
 			}
-			guard isCalled else { throw .onlyIfAvailable }
+			// The root's body is called by nothing: an internal mock binds its override of the label before its nodes, or takes a
+			// value of the label and type as a flat parameter, which the call is passed where nothing above it declares the label
+			// (`MockRootNames.onlyIfAvailableOverrideNames`, `MockRootNames.flatReceivedParameterNames`). The flat parameter is
+			// read by its label and type: one of another type is no value of the call's. Read by label alone, the layout
+			// refuses such a call later anyway, since it spells no statement passing it (`statementNotSpelled` in
+			// TypeKeyBody.swift's `layOut`; mock_refusesCall_whenRootTakesCalledMockReceivesLabelAsParameterOfAnotherType).
+			guard isCalled || (world.declaration(of: callee) == world.rootDeclaration && (
+				world.rootLevelNames.onlyIfAvailableOverrideNames[dependency.property.label] == dependency.property.label
+					|| world.rootLevelNames.flatReceivedParameterNames[dependency.property.asUnwrappedProperty] == dependency.property.label
+			)) else { throw .onlyIfAvailable }
 		}
 		return .binding(label: dependency.property.label)
 	}

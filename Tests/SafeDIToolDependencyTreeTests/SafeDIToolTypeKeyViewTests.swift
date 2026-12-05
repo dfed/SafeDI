@@ -78,29 +78,30 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutViewsOfTheReportedGraph_whenTwelveScreensOpenEachOther() async throws {
 		// The graph issue #646 reported, at twelve screens: each opens three others through an `Instantiator`, and each
-		// declares, receives, receives if available, or ignores a `Context`. A screen's places are apart wherever the
-		// `Context` they read, or the function their builders' closers call reads, is another declaration, so the 12 screens
-		// are 232 views, of 12 classes in the type key's layout.
+		// declares, receives, receives if available, or ignores a `Context`. The per-type facts find every label of its cycles
+		// passable (`TypeFactsGraph.unpassableCycleLabelValues(of:)`), so the root is laid out from the per-type plan of its
+		// cycles, one body per screen: the 12 screens are 12 views. A tree's body, which the root kept while only its tree
+		// could tell, laid them out as 232 views, apart wherever the `Context` a place reads is another declaration.
 		let roles: [ContextRole] = [.receivesIfAvailable, .none, .declares, .none, .receivesIfAvailable, .receivesIfAvailable, .declares, .declares, .none, .receives, .receivesIfAvailable, .declares]
 		let targets = [[2, 3, 10], [2, 8, 10], [4, 7, 11], [0, 7, 8], [0, 8, 10], [1, 3, 10], [0, 10, 11], [3, 6, 11], [3, 7, 9], [3, 5, 8], [3, 7, 11], [0, 6, 8]]
 		let counts = try await viewCounts(of: Self.screensOpeningEachOther(roles: roles, targets: targets))
-		#expect(counts == [232])
+		#expect(counts == [12])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutViewsThatGrowWithTheScreens_whenScreensOpenEachOtherAtTwoSizes() async throws {
 		// The reported graph's form at eight and twelve screens, each screen `i` opening screens `i + 1`, `i + 3` and `i + 7`
-		// (modulo the count) and taking the `i`th of the four roles in turn. Here the views grow with the declarations of
-		// `Context` each screen can be reached beneath, which grow with the screens' cycles: 133 at eight screens and 1,918 at
-		// twelve.
+		// (modulo the count) and taking the `i`th of the four roles in turn. Laid out from the per-type plan of its cycles, as
+		// above, the views are one per screen: 8 and 12. A tree's body grew with the declarations of `Context` each screen can
+		// be reached beneath, which grow with the screens' cycles: 133 at eight screens and 1,918 at twelve.
 		var counts = [[Int]]()
 		for screenCount in [8, 12] {
 			let roles = (0..<screenCount).map { ContextRole.allCases[$0 % ContextRole.allCases.count] }
 			let targets = (0..<screenCount).map { screen in [1, 3, 7].map { (screen + $0) % screenCount }.sorted() }
 			try await counts.append(viewCounts(of: Self.screensOpeningEachOther(roles: roles, targets: targets)))
 		}
-		#expect(counts == [[133], [1_918]])
+		#expect(counts == [[8], [12]])
 	}
 
 	@Test
@@ -122,18 +123,19 @@ struct SafeDIToolTypeKeyViewTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_checksEachReadAtEveryMemberOncePerClass_whenScreensOpenEachOtherAtTwoSizes() async throws {
-		// The reported graph's form at eight and twelve screens, as above, whose views grow from 133 to 1,918 while their
-		// classes stay one per screen: each statement's reads are asked once per class, reading each member's statement
-		// once for all its reads, so the work grows with the views (152 and 2,127). Asking it for each read read each member
-		// once per read (766 and 11,047); asking it for every member read a class's members once per member, growing with
-		// the square of a class's members (15,076 and 2,180,277).
+		// The reported graph's form at eight and twelve screens, as above, laid out from the per-type plan of its cycles, one
+		// view and one class per screen: each statement's reads are asked once per class, reading each member's statement
+		// once for all its reads, so the work grows with the views (12 and 17). Over a tree's body, whose views grew from 133
+		// to 1,918, the same work was 152 and 2,127; asking it for each read read each member once per read (766 and
+		// 11,047); asking it for every member read a class's members once per member, growing with the square of a class's
+		// members (15,076 and 2,180,277).
 		var totals = [Int]()
 		for screenCount in [8, 12] {
 			let roles = (0..<screenCount).map { ContextRole.allCases[$0 % ContextRole.allCases.count] }
 			let targets = (0..<screenCount).map { screen in [1, 3, 7].map { (screen + $0) % screenCount }.sorted() }
 			try await totals.append(workCounts(of: Self.screensOpeningEachOther(roles: roles, targets: targets), by: .checkingReadsAtEveryMember).reduce(0, +))
 		}
-		#expect(totals == [152, 2_127])
+		#expect(totals == [12, 17])
 	}
 
 	@Test

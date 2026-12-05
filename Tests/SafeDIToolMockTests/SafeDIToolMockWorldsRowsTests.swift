@@ -888,10 +888,12 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		0: v0 gauge: Gauge, record, calls []
 		  placeBuilderBinding(service: ServiceA): nil
 		  uncoveredParameterName(service: ServiceA): service
+		  uncoveredAutoclosureBinding(service: ServiceA): nil
 		  sendableConfigurationTypeNames(): []
 		1: v0 gauge: Gauge, record, calls []
 		  placeBuilderBinding(service: ServiceA): nil
 		  uncoveredParameterName(service: ServiceA): service_ServiceA
+		  uncoveredAutoclosureBinding(service: ServiceA): nil
 		  sendableConfigurationTypeNames(): []
 		rows per variant: [2]
 		worlds:
@@ -2460,10 +2462,12 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		1: v1 gauge: Gauge, record, calls []
 		  placeBuilderBinding(service: ServiceA): nil
 		  uncoveredParameterName(service: ServiceA): service
+		  uncoveredAutoclosureBinding(service: ServiceA): nil
 		  sendableConfigurationTypeNames(): []
 		2: v1 gauge: Gauge, record, calls []
 		  placeBuilderBinding(service: ServiceA): nil
 		  uncoveredParameterName(service: ServiceA): service_ServiceA
+		  uncoveredAutoclosureBinding(service: ServiceA): nil
 		  sendableConfigurationTypeNames(): []
 		3: v0 deck: Deck, record, calls [2]
 		  firstParentCapturesOverridesLocal(d0): false
@@ -2551,19 +2555,17 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		])
 	}
 
-	/// The clean lowering's oracle reports to the test that observes node records, which the suite's check fails on.
+	/// The clean lowering's oracle reports to the test that observes node records.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_reportsCleanLoweringApart_whenOracleDropsCleanLoweringsCode() async throws {
 		let (stream, continuation) = AsyncStream.makeStream(of: [String].self)
-		try await withKnownIssue("The suite’s check of node records fails on each clean lowering the oracle finds apart") {
-			_ = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { report in
-				if !report.differences.isEmpty {
-					continuation.yield(report.differences)
-				}
-			}) {
-				try await oracleDifferences(under: .dropsCleanLoweringsCode)
+		_ = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { report in
+			if !report.differences.isEmpty {
+				continuation.yield(report.differences)
 			}
+		}) {
+			try await oracleDifferences(under: .dropsCleanLoweringsCode)
 		}
 		continuation.finish()
 		var differences = [[String]]()
