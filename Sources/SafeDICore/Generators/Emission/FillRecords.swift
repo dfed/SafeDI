@@ -218,7 +218,14 @@ struct FillSignature: Sendable {
 		let argumentLabels: [String]?
 		let outerDeclarations: [Property]
 		switch form {
-		case let .wrapperBuilder(fields, _), let .payloadFields(fields):
+		case let .wrapperBuilder(fields, _):
+			// The fill hands the body each field it takes, as it takes them: a field it binds as a deferred parameter's memo,
+			// as the memo, which a read of the field's instance reads through.
+			bodyParameters = parts.parameterList
+			arguments = fields.map(\.property.label)
+			argumentLabels = nil
+			outerDeclarations = fields.map(\.takenDeclaration)
+		case let .payloadFields(fields):
 			// The fill hands the body each field it takes, as it takes them.
 			bodyParameters = parts.parameterList
 			arguments = fields.map(\.property.label)

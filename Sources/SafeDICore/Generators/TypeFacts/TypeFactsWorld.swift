@@ -118,6 +118,8 @@ struct TypeFactsEdge: Equatable, Sendable {
 	let child: DeclarationID
 	/// The child's position in the order its parent builds its children, after the sibling-order fixed point.
 	let buildPosition: Int32
+	/// The child's position in its parent's inline order (`TypeFactsGraph.BuildOrder.inlinePositions`).
+	let inlinePosition: Int32
 	/// The loop of builders the edge is a member of, -1 for none.
 	let loop: Int32
 	let opens: TypeFactsFunctionOpened
