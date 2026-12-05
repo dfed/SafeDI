@@ -422,7 +422,10 @@ public actor DependencyTreeGenerator {
 				return (plans, warnings, drawnTree)
 			}
 		}
-		// A read, not an assignment, so the optimizer cannot keep the trees past this point.
+		// The trees are released in a child task while the plans are spelled and the mocks are made: releasing a module's
+		// trees takes long enough to show in its wall time. A read, not an assignment, so the optimizer cannot keep the
+		// trees past this point, and the child task holds the last reference.
+		async let releasedTrees: Void = Self.release(trees)
 		_ = consume trees
 		// The roots' plans are spelled in a child task while the mocks are made.
 		async let roots = Self.spelled(plans)
@@ -462,7 +465,13 @@ public actor DependencyTreeGenerator {
 				treeForcers.mockRoots = MockRootReport(roots: mocks.generatedRoots.map(\.typeDescription.asSource), fallbacks: recordedFallbacks, steps: recordedSteps)
 			}
 		}
+		await releasedTrees
 		return await GenerationResults(generatedRoots: roots, warnings: warnings, mocks: mocks, dotTree: drawnTree, storedSeamSignatures: storedSeamSignatures, treeForcers: treeForcers)
+	}
+
+	/// Releases `trees`, the last reference to them, in the task that calls it.
+	private static func release(_ trees: consuming DependencyTrees?) async {
+		_ = consume trees
 	}
 
 	/// Runs every whole-module check of `roots`, the trees this module generates, which their code needs to pass.
