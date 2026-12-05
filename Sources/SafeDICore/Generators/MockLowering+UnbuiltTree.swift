@@ -162,9 +162,8 @@ struct UnbuiltMockRoot: Sendable {
 	/// The checks of `promoted`'s tree under which its root can be left unbuilt, or `nil` where a check keeps its tree
 	/// (`Refusal.treeCheck`): its scopes' checks, answered from `worldAnswers` where its world answers them, with the calls
 	/// that fill builders left to the world it is named from where it asks its world for its fills. A public mock asks it only
-	/// for the places of its own hole sites: one that holds a call its plan reads, a seam's call, or a call that passes a
-	/// builder up keeps its tree as the seam's walk lays them out (`MockRootTreeChecks`' `publicMockNeedsTree`), which
-	/// `asksWorldForFills` is never true beside; a call that fills every builder it takes its records lay out. `worldAnswers` is `nil` for a root that asks its world for its fills, which
+	/// for the places of its own hole sites, which its world lays out with its calls, and `asksWorldForFills` is never true
+	/// beside it. `worldAnswers` is `nil` for a root that asks its world for its fills, which
 	/// reads no other answer of it.
 	static func treeChecksLeavingTreeUnbuilt(_ promoted: DependencyTreeGenerator.PromotedMockRoot, worldAnswers: MockRootWorldAnswers?) -> MockRootTreeChecks? {
 		// A root whose records refuse it keeps its tree before its world is built to name it (`MockRootTreeChecks.buildsNoWorld`).

@@ -28,8 +28,8 @@ import Testing
 /// (`ScopeGenerator.publicMockPlan(of:parameters:parameterNames:rootLevelProperties:builtInstantiables:treePropertyNodes:filledFamilies:context:)`,
 /// as `DependencyTreeGenerator.publicMockOfWorld` reads it), against the plan its tree gives
 /// (`MockTreeNamesObservation`): the world's plan takes each filled family's optional builder, under the label and the
-/// internal name the tree's plan gives it, so its guard hashes what the tree's hashes. Each such root keeps its tree today
-/// (`MockRootTreeChecks`' `publicMockNeedsTree`), so the comparison is the only reader of its world's plan. Each cell runs
+/// internal name the tree's plan gives it, so its guard hashes what the tree's hashes. Each such root is laid out from its
+/// world, which generates its mock from that plan. Each cell runs
 /// under both integrations, and asserts the world's values of the plan's fields beside their equality with the tree's.
 struct SafeDIToolPublicMockPlanWorldFilledFamiliesTests: ~Copyable {
 	// MARK: Initialization
