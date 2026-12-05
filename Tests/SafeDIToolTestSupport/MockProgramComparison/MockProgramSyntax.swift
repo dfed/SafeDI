@@ -609,7 +609,9 @@ struct MockProgramText {
 			if let structure = member.decl.as(StructDeclSyntax.self), structure.name.text == MockProgramScopeBuilderField.builderTypeName {
 				for case let variable? in structure.memberBlock.members.map({ $0.decl.as(VariableDeclSyntax.self) }) {
 					for binding in variable.bindings {
-						guard let name = binding.pattern.as(IdentifierPatternSyntax.self)?.identifier.unescapedText, let type = binding.typeAnnotation?.type.as(FunctionTypeSyntax.self) else { continue }
+						// A `@Sendable` builder of places spells each field's function type `@Sendable`.
+						let annotated = binding.typeAnnotation?.type
+						guard let name = binding.pattern.as(IdentifierPatternSyntax.self)?.identifier.unescapedText, let type = annotated?.as(FunctionTypeSyntax.self) ?? annotated?.as(AttributedTypeSyntax.self)?.baseType.as(FunctionTypeSyntax.self) else { continue }
 						let result = type.returnClause.type.trimmedDescription
 						let nestedSuffix = "." + MockProgramScopeBuilderField.builderTypeName + "<__safeDI_Built>"
 						fields[typeName, default: [:]][name] = if result.hasSuffix(nestedSuffix) {

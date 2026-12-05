@@ -281,6 +281,13 @@ extension ScopeGenerator {
 			}
 			outerDeclarations += rootPlaces.compactMap { (placeBuilderBindings[$0] ?? uncoveredAutoclosureBindings[$0])?.property }
 			outerDeclarations += overridesBoundBeforeNodes.map { Property(label: $0.name, typeDescription: $0.typeDescription) }
+			// A public mock's `__safeDI_mock` takes each builder's struct under the builder's internal name, whose members its
+			// calls of other modules' public mocks pass up (`SeamCallRoutes`), as a seam's tree passes up its builders'.
+			if publicMockRoot != nil, let mockBuilders {
+				for builder in mockBuilders.builders where !outerDeclarations.contains(where: { $0.label == builder.internalName }) {
+					outerDeclarations.append(Property(label: builder.internalName, typeDescription: builder.parameterType))
+				}
+			}
 			// The override of a property instantiated only if available that nothing fulfills is an ordinary read from above
 			// in the records, so `mock()` binds it before its nodes too, where the walk has the type that declares the
 			// property read `mock()`'s overrides. A public mock takes no override of one: it takes a builder.
