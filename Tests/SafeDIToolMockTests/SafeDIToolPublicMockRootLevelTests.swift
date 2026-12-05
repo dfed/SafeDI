@@ -2859,9 +2859,80 @@ struct SafeDIToolPublicMockRootLevelTests: ~Copyable {
 		}
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutFilledCallFromNodeRecords_whenFulfillerReceivesInstanceOfLazilyInstantiatedValueMockCannotBuild() async throws {
+		// `Root`’s mock binds the wrapper it hands `Detail`’s mock under a name apart, and the call fills `Detail`’s builder
+		// with `Live`: the call’s record reads the wrapper by that name, as the walk passes it.
+		try await expectLaidOutFromNodeRecords(
+			of: Self.modules(
+				feature: [
+					Self.featureTypes,
+					Self.publicMockType(named: "Detail", declarations: ["@Received public let session: LazilyInstantiated<Session>", "@Instantiated public let api: any Api"]),
+				],
+				app: [
+					Self.fulfillingType(named: "Live", declarations: ["@Received public let session: Session"]),
+					Self.mockedRoot(declarations: ["@Received public let session: LazilyInstantiated<Session>", "@Instantiated public let detailBuilder: Instantiator<Detail>"]),
+				],
+			),
+			roots: ["Root"],
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutCallFromNodeRecords_whenCalledMockReceivesValueSiblingsReceiveLazilyOnlyIfAvailable() async throws {
+		// `Root`’s mock promotes `session` as the `LazilyInstantiated` `Feed` reads only if available, binds it under a name apart
+		// beside the instance, and hands `Cache`’s mock the wrapper by that name: the call’s record reads it there, as the walk
+		// passes it.
+		try await expectLaidOutFromNodeRecords(
+			of: Self.modules(
+				feature: [
+					Self.featureTypes,
+					seamFixtureType(named: "Entry", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) public let session: LazilyInstantiated<Session>?"]),
+					Self.publicMockType(named: "Cache", declarations: ["@Received public let session: Session", "@Instantiated public let entry: Entry"]),
+				],
+				app: [
+					seamFixtureType(named: "Feed", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) public let session: LazilyInstantiated<Session>?"]),
+					seamFixtureType(named: "Page", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) public let session: Session?"]),
+					Self.mockedRoot(declarations: ["@Received public let token: Token", "@Instantiated public let cache: Cache", "@Instantiated public let feed: Feed", "@Instantiated public let pageBuilder: Instantiator<Page>"]),
+				],
+			),
+			roots: ["Root"],
+		)
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
+
+	/// Expects node records, making the records of filled calls, to lay out the mock of each of `roots` in `modules`, writing
+	/// for every module the text the walk writes.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func expectLaidOutFromNodeRecords(
+		of modules: [ModuleFixture],
+		roots: [String],
+		sourceLocation: SourceLocation = #_sourceLocation,
+	) async throws {
+		let walkOutput = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete, sourceLocation: sourceLocation)
+		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+			try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesMade, sourceLocation: sourceLocation)
+				}
+			}
+		}
+		continuation.finish()
+		var reports = [NodeRecordsReport]()
+		for await report in stream where report.isMockRoot && roots.contains(report.root) {
+			reports.append(report)
+		}
+		#expect(reports.sorted { $0.root < $1.root }.map { "\($0.root) \($0.isLaidOutFromNodeRecords)" } == roots.map { "\($0) true" }, sourceLocation: sourceLocation)
+		#expect(output.modules.mapValues(\.generatedFiles) == walkOutput.modules.mapValues(\.generatedFiles), sourceLocation: sourceLocation)
+	}
 
 	/// A public final class named `name` that generates a public mock and has an `internal` initializer, so another module
 	/// calls its mock.
