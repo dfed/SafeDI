@@ -160,7 +160,7 @@ public struct TypeFactsReport: Sendable {
 				drawnByTree: ScopeGenerator.drawnTree(of: tree),
 				unfolded: unfolding.unfolded,
 				declarationsDrawnPerPath: unfolding.declarationsDrawnPerPath,
-				unfoldedFromFacts: forMockGeneration ? nil : TypeFactsDOT(graph: graph)?.unfolded,
+				unfoldedFromFacts: forMockGeneration ? nil : TypeFactsDOT(graph: graph).unfolded,
 			)
 		} else {
 			dot = DOT(drawnByTree: "", unfolded: "", declarationsDrawnPerPath: [], unfoldedFromFacts: nil)

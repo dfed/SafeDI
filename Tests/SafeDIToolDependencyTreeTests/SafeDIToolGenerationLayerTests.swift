@@ -134,10 +134,10 @@ struct SafeDIToolGenerationLayerTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_computesEachLayerOnce_whenRunCallsForeignSeam() async throws {
 		// `App` generates the seam `Screen` and calls `Feature`'s seam `Service`, writes a mock and the DOT graph. Each
-		// module's run computes the signatures of its own seams once, reads `Service`'s from `Feature`'s module info
-		// rather than computing it, and builds each seam's tree it generates once; `Root` is laid out from its node records
-		// and drawn from its world's facts, with no tree. Each run proves its declarations' access once, for its seam's
-		// signature and its public mock context alike.
+		// module's run computes the signatures of its own seams once and reads `Service`'s from `Feature`'s module info
+		// rather than computing it; each root and each seam's own root is laid out from its node records and drawn from its
+		// world's facts, with no tree. Each run proves its declarations' access once, for its seam's signature and its
+		// public mock context alike.
 		var output: MultiModuleTestOutput?
 		let layers = try await Self.countLayers {
 			output = try await executeSafeDIToolMultiModuleTest(
@@ -152,10 +152,8 @@ struct SafeDIToolGenerationLayerTests: ~Copyable {
 			"App: frozen scope map": 1,
 			"Feature: seam signatures of Feature": 1,
 			"Feature: access proof of Feature": 1,
-			"Feature: tree of Service": 1,
 			"App: seam signatures of App": 1,
 			"App: access proof of App": 1,
-			"App: tree of Screen": 1,
 			"App: mock scopes of App": 1,
 		])
 		let appDOTTree = try #require(output?.modules["App"]?.dotTree)
@@ -202,7 +200,7 @@ struct SafeDIToolGenerationLayerTests: ~Copyable {
 	mutating func generate_computesOwnAndCallersViewSignaturesOnce_whenConfigurationAddsDirectory() async throws {
 		// A directory the configuration adds is one the modules that call `Service` cannot see, so the run computes the
 		// seam's signatures over its own declarations and over its callers', once each, while it also writes a mock and
-		// the DOT graph.
+		// the DOT graph, which draws the seam from its world's facts without its tree.
 		let layers = try await Self.countLayers {
 			_ = try await executeSafeDIToolTest(
 				swiftFileContent: [
@@ -230,7 +228,6 @@ struct SafeDIToolGenerationLayerTests: ~Copyable {
 			"Feature: seam signatures of Feature in its callers’ view": 1,
 			"Feature: access proof of Feature": 1,
 			"Feature: access proof of Feature in its callers’ view": 1,
-			"Feature: tree of Service": 1,
 			"Feature: mock scopes of Feature": 1,
 		])
 	}

@@ -187,9 +187,11 @@ struct SafeDIToolSeamTreeReuseTests: ~Copyable {
 		var filesToDelete = filesToDelete
 		defer { self.filesToDelete = filesToDelete }
 		// Node records lay out a seam's own world without its tree where they accept it, holes and cycles included, so the run
-		// draws the DOT graph, which reads every tree, to reuse it.
+		// keeps every tree (`NodeRecordsObservation.keepsEveryTree`), to reuse it.
 		_ = try await SeamTreeReuseObservation.$comparesBuiltTrees.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			try await executeSafeDIToolMultiModuleTest(modules: SafeDIToolSeamBuilderParameterTests.modules(feature: feature, app: app), integration: .moduleInfo, writesDOTTrees: true, filesToDelete: &filesToDelete)
+			try await NodeRecordsObservation.$keepsEveryTree.withValue(true) {
+				try await executeSafeDIToolMultiModuleTest(modules: SafeDIToolSeamBuilderParameterTests.modules(feature: feature, app: app), integration: .moduleInfo, filesToDelete: &filesToDelete)
+			}
 		}
 		continuation.finish()
 		var reusedTrees = [ReusedSeamTree]()

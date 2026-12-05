@@ -132,7 +132,7 @@ struct TypeFactsDOT {
 	///
 	/// Work and memory: one column per declaration and one item per edge of the world, made only where a run draws the
 	/// graph, and dropped with the drawing.
-	init?(graph: TypeFactsGraph) {
+	init(graph: TypeFactsGraph) {
 		let nodes = graph.graph.nodes
 		var columns = [Column?](repeating: nil, count: nodes.count)
 		var closingColumns = [ClosingColumn?](repeating: nil, count: nodes.count)

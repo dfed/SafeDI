@@ -1318,12 +1318,11 @@ public actor DependencyTreeGenerator {
 			if passedLimit, let perTypeTree {
 				built = perTypeTree
 				// The graph is drawn from the world's facts, walking its paths only then, whatever the root's code is laid
-				// out from, so the code is the same with and without a graph; a world whose places only a tree draws yet is
-				// drawn from a tree per path.
+				// out from, so the code is the same with and without a graph.
 				if drawsTrees {
-					perTypeDOTGraph = TypeFactsDOT(graph: typeFacts.build(rootedAt: constructionScope, forMockGeneration: false, holds: false).world)?.unfolded
+					perTypeDOTGraph = TypeFactsDOT(graph: typeFacts.build(rootedAt: constructionScope, forMockGeneration: false, holds: false).world).unfolded
 				}
-				if drawsTrees && perTypeDOTGraph == nil || comparesWithTodaysTree {
+				if comparesWithTodaysTree {
 					// A test that compares the plan with today's tree has the tree built too, after the plan.
 					let scopeGenerator = try record.createScopeGenerator(
 						in: table,
@@ -1333,12 +1332,7 @@ public actor DependencyTreeGenerator {
 						constructionMemo: &constructionMemo,
 					)
 					drawnTree = scopeGenerator
-					if drawsTrees {
-						TreeFallbackObservation.record(.drawnGraphTree, root: scope.instantiable.concreteInstantiable.asSource)
-					}
-					if comparesWithTodaysTree {
-						todaysTree = scopeGenerator
-					}
+					todaysTree = scopeGenerator
 				}
 			} else {
 				// Today's tree, built again whatever its size where it was abandoned and no plan lays the root out.

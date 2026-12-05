@@ -72,8 +72,7 @@ extension DependencyTreeGenerator {
 			// A run that draws the graph draws a root laid out from its records from the world's facts, walking its paths
 			// only then; a world whose places only a tree draws yet keeps its tree for the drawing.
 			guard drawsGraph else { return (layout, [], walk, unpassableCycleLabels, nil) }
-			guard let dotGraph = TypeFactsDOT(graph: world)?.unfolded else { return (nil, [.reader(.dotGraph)], walk, unpassableCycleLabels, nil) }
-			return (layout, [], walk, unpassableCycleLabels, dotGraph)
+			return (layout, [], walk, unpassableCycleLabels, TypeFactsDOT(graph: world).unfolded)
 		case let .failure(refusal):
 			return (nil, [.nodeRecordKind(refusal.rawValue)] + readersOfEveryTree, walk, unpassableCycleLabels, nil)
 		}
@@ -194,8 +193,7 @@ extension DependencyTreeGenerator {
 		let laidOut = try outcome()
 		// A run that draws the graph draws the seam from its world's facts, walking its paths only then.
 		guard drawsGraph, case .success = laidOut else { return (laidOut, unpassableCycleLabels, nil) }
-		guard let dotGraph = TypeFactsDOT(graph: world())?.unfolded else { return (.failure(.readersOfEveryTree([.reader(.dotGraph)])), unpassableCycleLabels, nil) }
-		return (laidOut, unpassableCycleLabels, dotGraph)
+		return (laidOut, unpassableCycleLabels, TypeFactsDOT(graph: world()).unfolded)
 	}
 
 	/// The layout of `instantiable`'s code from the node records of its world, the root `constructionScope` builds, where
@@ -254,8 +252,7 @@ extension DependencyTreeGenerator {
 		// A run that draws the graph draws a root laid out from its records from the world's facts, as a module without seams
 		// does (`nodeRecordsLayout`).
 		guard drawsGraph, layout != nil else { return (layout, treeForcers, passesFill, unpassableCycleLabels, nil) }
-		guard let dotGraph = TypeFactsDOT(graph: world)?.unfolded else { return (nil, [.reader(.dotGraph)], passesFill, unpassableCycleLabels, nil) }
-		return (layout, treeForcers, passesFill, unpassableCycleLabels, dotGraph)
+		return (layout, treeForcers, passesFill, unpassableCycleLabels, TypeFactsDOT(graph: world).unfolded)
 	}
 
 	/// The layout of `instantiable`'s code from the node records of `world` where `forcers` is empty, the records lay it

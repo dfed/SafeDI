@@ -45,8 +45,6 @@ enum TreeFallback: Hashable, Sendable {
 	case mockPublicMockHolesDeclined(PublicMockHolesDecline)
 	/// A mock root built from its tree after its records refused it, with their refusal (`UnbuiltMockRootLowering.refusal`).
 	case mockBuiltAfterRecordsRefused(NodeRecordRefusal?)
-	/// A production root's tree built to draw the dependency graph (`--dot-file-output`), whatever its code is laid out from.
-	case drawnGraphTree
 	/// The plan of a public mock computed from its mock root's tree, where its world cannot name the root
 	/// (`DependencyTreeGenerator.publicMockPlan(ofOwnType:mockScopes:publicMockContext:foreignPublicMockPlans:recordFacts:)`), and why.
 	case publicMockPlanTree(PublicMockPlanTreeReason)
@@ -74,8 +72,6 @@ enum TreeFallback: Hashable, Sendable {
 			"public mock holes declined"
 		case .mockBuiltAfterRecordsRefused:
 			"mock built after records refused"
-		case .drawnGraphTree:
-			"drawn graph tree"
 		case .publicMockPlanTree:
 			"public mock plan tree"
 		}
@@ -93,7 +89,7 @@ enum TreeFallback: Hashable, Sendable {
 			forcer.description
 		case let .seamOwnRootTree(reason):
 			reason.description
-		case .cycleVariantTreeView, .mockCallsNeedTree, .mockPublicMockNeedsTree, .drawnGraphTree:
+		case .cycleVariantTreeView, .mockCallsNeedTree, .mockPublicMockNeedsTree:
 			""
 		case let .mockKeepsTree(refusal):
 			refusal.rawValue
