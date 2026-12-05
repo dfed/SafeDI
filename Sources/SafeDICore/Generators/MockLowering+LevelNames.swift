@@ -161,7 +161,7 @@ extension MockLowering {
 	/// (`orderedPropertiesToGenerate`). A fill is no child of the root's level.
 	/// `declaration` is the root's declaration in `world`, its root where `nil`: in the mock worlds' rows graph, a declaration
 	/// of the root's type that builds the root's children (`MockWorldsCandidacies.rowsDeclaration(of:)`).
-	static func rootLevelNodes(ofWorld world: some NodeRecordVariantFacts, at declaration: DeclarationID? = nil) -> [LevelNode] {
+	static func rootLevelNodes(ofWorld world: some NodeRecordVariantFacts & NodeRecordEdgeFacts, at declaration: DeclarationID? = nil) -> [LevelNode] {
 		let root = declaration ?? world.rootDeclaration
 		let edges = world.edges(from: root)
 		let edgeFacts = world.edgeFacts(from: root)

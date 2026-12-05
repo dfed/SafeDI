@@ -681,7 +681,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// before any read, is nothing its calls pass.
 	private static func takesAsParameters(_ labels: Set<String>, _ variant: VariantID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordLoopFacts) -> Bool {
 		zip(world.reads(of: world.declaration(of: variant)), world.outcomes(of: variant)).allSatisfy { read, outcome in
-			!labels.contains(world.text(ofLabel: world.read(read).label)) || outcome == .parameter
+			!labels.contains(world.text(ofLabel: world.read(read).label)) || world.read(read).channel == .mock || outcome == .parameter
 		}
 	}
 
@@ -693,7 +693,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// Whether the function of `variant` reads `label` and takes it from its calls as a parameter
 	/// (`TypeFactsOutcome.parameter`) at each read of it.
 	private static func takesAsParameter(_ label: String, _ variant: VariantID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordLoopFacts) -> Bool {
-		let outcomes = zip(world.reads(of: world.declaration(of: variant)), world.outcomes(of: variant)).filter { read, _ in world.text(ofLabel: world.read(read).label) == label }.map(\.1)
+		let outcomes = zip(world.reads(of: world.declaration(of: variant)), world.outcomes(of: variant)).filter { read, _ in world.read(read).channel != .mock && world.text(ofLabel: world.read(read).label) == label }.map(\.1)
 		return !outcomes.isEmpty && outcomes.allSatisfy { $0 == .parameter }
 	}
 
