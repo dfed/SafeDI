@@ -4746,29 +4746,27 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> M2 {
 		        let x0: Instantiator<X0>? = safeDIOverrides.x0
-		        func __safeDI_r0() -> R0 {
+		        func __safeDI_r0(x0: Instantiator<X0>?, safeDIOverrides: ((Instantiator<X0>?) -> R0)?) -> R0 {
 		            let renamedX0: Instantiator<X0>? = x0 // Declared as R0.renamedX0
-		            return if let safeDIBuilder = safeDIOverrides.r0 { safeDIBuilder(renamedX0) } else { R0(renamedX0: renamedX0) }
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(renamedX0) } else { R0(renamedX0: renamedX0) }
 		        }
-		        let r0: R0 = __safeDI_r0()
-		        func __safeDI_m1() -> M1 {
-		            func __safeDI_x0() -> X0 {
-		                if let safeDIBuilder = safeDIOverrides.m1.x0 { safeDIBuilder() } else { X0() }
-		            }
-		            let x0 = Instantiator<X0>(__safeDI_x0)
-		            func __safeDI_m0() -> M0 {
-		                func __safeDI_r0() -> R0 {
-		                    let renamedX0: Instantiator<X0>? = x0 // Declared as R0.renamedX0
-		                    return if let safeDIBuilder = safeDIOverrides.m1.m0.r0 { safeDIBuilder(renamedX0) } else { R0(renamedX0: renamedX0) }
-		                }
-		                let r0: R0 = __safeDI_r0()
-		                let r1 = if let safeDIBuilder = safeDIOverrides.m1.m0.r1 { safeDIBuilder(x0) } else { R1(x0: x0) }
-		                return if let safeDIBuilder = safeDIOverrides.m1.m0.safeDIBuilder { safeDIBuilder(r0, r1) } else { M0(r0: r0, r1: r1) }
-		            }
-		            let m0: M0 = __safeDI_m0()
-		            return if let safeDIBuilder = safeDIOverrides.m1.safeDIBuilder { safeDIBuilder(m0, x0) } else { M1(m0: m0, x0: x0) }
+		        let r0: R0 = __safeDI_r0(x0: x0, safeDIOverrides: safeDIOverrides.r0)
+		        func __safeDI_x0(safeDIOverrides: (() -> X0)?) -> X0 {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { X0() }
 		        }
-		        let m1: M1 = __safeDI_m1()
+		        func __safeDI_m0(x0: Instantiator<X0>, safeDIOverrides: M0.SafeDIMockConfiguration) -> M0 {
+		            let r0: R0 = __safeDI_r0(x0: x0, safeDIOverrides: safeDIOverrides.r0)
+		            let r1 = if let safeDIBuilder = safeDIOverrides.r1 { safeDIBuilder(x0) } else { R1(x0: x0) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(r0, r1) } else { M0(r0: r0, r1: r1) }
+		        }
+		        func __safeDI_m1(safeDIOverrides: M1.SafeDIMockConfiguration) -> M1 {
+		            let x0 = Instantiator<X0> {
+		                __safeDI_x0(safeDIOverrides: safeDIOverrides.x0)
+		            }
+		            let m0: M0 = __safeDI_m0(x0: x0, safeDIOverrides: safeDIOverrides.m0)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(m0, x0) } else { M1(m0: m0, x0: x0) }
+		        }
+		        let m1: M1 = __safeDI_m1(safeDIOverrides: safeDIOverrides.m1)
 		        return M2(r0: r0, m1: m1)
 		    }
 		}
