@@ -64,9 +64,19 @@ struct PromotionRecordFacts: Sendable {
 		/// A hole's site (`holdsHole(_:)`): a place of the public mock or seam whose tree holds it, which `MockRootTreeChecks`
 		/// counts as a place of a public mock's own.
 		var holeSite = false
-		/// A seam's call, a hole argument of a scope that is no call of another module's public mock, or a call that passes
-		/// a builder up.
-		var placeOrFillBesidePublicMockCalls = false
+		/// A seam's call, a hole argument of a scope that is no call of another module's public mock, or more than one place
+		/// the tree's calls pass up. One builder a call passes up is a parameter of the mock root's `mock()`, which the check
+		/// of fills does not judge, so the root asks its world for its fills as for a call that fills every builder; places
+		/// passed up beside each other may merge into one builder, whose places the tree's build checks forward the same
+		/// values (`SeamBuilderParameters`), which the world does not.
+		var placeOrFillBesidePublicMockCalls: Bool {
+			placeOrFillBesidePublicMockCallsBesidePassUps || passedUpPlaceCount > 1
+		}
+
+		/// A seam's call, or a hole argument of a scope that is no call of another module's public mock.
+		private var placeOrFillBesidePublicMockCallsBesidePassUps = false
+		/// The places the tree's calls pass up, counted to two: a record reached twice counts twice, which only keeps a tree.
+		private var passedUpPlaceCount = 0
 		/// A call of another module's public mock whose tier omits a parameter, in the tree or inside a fill a record of it
 		/// passes, at any depth (`foldTreeOrders(of:table:into:)`): the module's check of tier omissions walks the tree for it
 		/// (`PublicMockTierOmissionsFromPlaces`). A `T? = nil` parameter the tier takes is
@@ -95,13 +105,13 @@ struct PromotionRecordFacts: Sendable {
 			call = record.holdsCall
 			sendableWrapper = record.holdsSendableWrapper
 			fillOrPlace = record.seamCall != nil || !record.holeArguments.isEmpty
-			let passesBuilderUp = record.holeArguments.contains { argument in
+			placeOrFillBesidePublicMockCallsBesidePassUps = record.seamCall != nil || (record.publicMockCall == nil && !record.holeArguments.isEmpty)
+			passedUpPlaceCount = min(2, record.holeArguments.count { argument in
 				switch argument {
 				case .fill: false
 				case .passUp: true
 				}
-			}
-			placeOrFillBesidePublicMockCalls = record.seamCall != nil || (record.publicMockCall == nil && !record.holeArguments.isEmpty) || passesBuilderUp
+			})
 			holeSite = Self.holdsHole(record.propertiesToGenerate)
 			// A public mock's plan reads, of a call of another module's public mock, only what the call passes up or fills (its
 			// hole arguments) and the `T? = nil` parameters it passes, which only its tree holds; the parameters its tier omits
@@ -134,7 +144,8 @@ struct PromotionRecordFacts: Sendable {
 			sendableWrapper = sendableWrapper || other.sendableWrapper
 			fillOrPlace = fillOrPlace || other.fillOrPlace
 			holeSite = holeSite || other.holeSite
-			placeOrFillBesidePublicMockCalls = placeOrFillBesidePublicMockCalls || other.placeOrFillBesidePublicMockCalls
+			placeOrFillBesidePublicMockCallsBesidePassUps = placeOrFillBesidePublicMockCallsBesidePassUps || other.placeOrFillBesidePublicMockCallsBesidePassUps
+			passedUpPlaceCount = min(2, passedUpPlaceCount + other.passedUpPlaceCount)
 			callThatNeedsTree = callThatNeedsTree || other.callThatNeedsTree
 			callUnderOtherMockCondition = callUnderOtherMockCondition || other.callUnderOtherMockCondition
 			publicMockTreeOnly = publicMockTreeOnly || other.publicMockTreeOnly

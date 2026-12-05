@@ -179,6 +179,15 @@ extension MockLowering {
 			passedUpBuilders.flatMap { $0.places.map(\.property) }
 		}
 
+		/// Whether `mock()` binds apart from its label a builder it takes for the places its calls fill, or for places of its
+		/// own, which the walk writes before the root's nodes and a root left unbuilt does not. A builder only calls pass up
+		/// is bound apart by both (`UnbuiltMockRoot`'s lowering binds it before its records' statements).
+		var bindsBuilderOfPlacesApart: Bool {
+			!seamMockBuilders.allSatisfy { builder in
+				builder.internalName == builder.label || builder.places.isEmpty && builder.fillPlaces.isEmpty && builder.filledCallBuilders.isEmpty
+			}
+		}
+
 		/// The name each property a call's leaf receives a passed-up builder as reads it under.
 		var passedUpBuilderNames: [Property: String] {
 			var names = [Property: String]()

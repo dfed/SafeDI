@@ -67,10 +67,11 @@ enum MockTreeNamesFromWorld {
 		/// holes' builders its facts shape (`DependencyTreeGenerator.publicMockBuilders(of:unbuilt:mockDefaults:publicMockContext:recordFacts:)`).
 		/// A hole's site is a place its tree builds nothing beneath (`Children.sites`).
 		case publicMockRoot
-		/// A call of a seam, a call of another module's public mock that passes a builder up, or a fill whose
-		/// tree holds a call, a place or a fill of its own: the places and passed-up builders the tree reads from its
-		/// generator, which the world does not hold. A call of another module's public mock that fills every builder it
-		/// takes, each fill's tree building only types, is answered (`filledFamilies`).
+		/// A call of a seam, a call of another module's public mock that fills some builders and passes others up, or a
+		/// fill whose tree holds a call, a place or a fill of its own: the places the tree reads from its generator, which the
+		/// world does not hold. A call of another module's public mock that fills every builder it takes, each fill's tree
+		/// building only types, is answered (`filledFamilies`), and so is one that passes every builder up
+		/// (`passedUpBuilderFamilies`).
 		case callOrPlace
 		/// A declaration whose cycle identity another declaration of the world shares (a value and a lazy wrapper of one
 		/// label and type): the tree closes a cycle on the other declaration, which the world holds no edge to, where a name
@@ -280,6 +281,8 @@ enum MockTreeNamesFromWorld {
 		var visitedInside = [Bool](repeating: false, count: declarationCount)
 		// The calls that fill builders, in the order the walk first meets each inside and outside a `@Sendable` function.
 		var filledCalls = [(call: PublicMockCall, record: ObjectIdentifier, isInsideSendableFunction: Bool)]()
+		// The family of each builder a call that passes builders up passes, by the property its leaf receives it as.
+		var passedUpBuilderFamilies = [Property: MockLowering.PassedUpBuilderFamily]()
 		var visits = rootChildren.built.reversed().map { (declaration: $0.declaration, isInside: $0.property.propertyType.isSendable) }
 		while let visit = visits.popLast() {
 			let index = Int(visit.declaration)
@@ -300,6 +303,9 @@ enum MockTreeNamesFromWorld {
 			}
 			if Self.isCallThatFillsEveryBuilder(visit.declaration, in: world), let call = world.scope(of: visit.declaration).publicMockCall {
 				filledCalls.append((call, ObjectIdentifier(world.scope(of: visit.declaration).identity), visit.isInside))
+			}
+			if Self.isCallThatPassesUpEveryBuilder(visit.declaration, in: world), let call = world.scope(of: visit.declaration).publicMockCall {
+				MockLowering.PassedUpBuilderFamily.add(passedUpBy: call, receivedBy: world.scope(of: visit.declaration).instantiable.dependencies, capturesSendably: visit.isInside, to: &passedUpBuilderFamilies)
 			}
 			for dependency in dependencies(of: visit.declaration) {
 				namesDeclaredInBuilderFunctions.insert(dependency.property.label)
@@ -434,6 +440,7 @@ enum MockTreeNamesFromWorld {
 		)
 		names.unavailableDependencyProperties = unavailableProperties
 		names.rootHoleSiteProperties = rootChildren.sites
+		names.passedUpBuilderFamilies = passedUpBuilderFamilies
 		if !filledCalls.isEmpty {
 			names.namesDeclaredInFills = namesDeclaredInFills
 			// A root whose one filled call the module's roots share holds the lists the driver made for the call.
@@ -504,6 +511,20 @@ enum MockTreeNamesFromWorld {
 			}
 	}
 
+	/// Whether `declaration` is a call of another module's public mock that passes up every builder it takes and fills none:
+	/// a leaf the tree names as it names any node, whose leaf receives each builder it passes up (`PassedUpBuilderFamily`).
+	private static func isCallThatPassesUpEveryBuilder(_ declaration: DeclarationID, in world: TypeFactsGraph) -> Bool {
+		let scope = world.scope(of: declaration)
+		return world.construction(of: declaration) == .publicMockCall
+			&& !scope.holeArguments.isEmpty
+			&& scope.holeArguments.allSatisfy { argument in
+				switch argument {
+				case .fill: false
+				case .passUp: true
+				}
+			}
+	}
+
 	/// A reach, or why the world cannot answer it.
 	private enum ReachOutcome {
 		case reached(Reach)
@@ -567,7 +588,7 @@ enum MockTreeNamesFromWorld {
 			} else {
 				for edge in world.edgeFacts(from: declaration) {
 					// A hole's site is a place, a child that builds nothing beneath it (`Children.sites`).
-					guard !edge.isFill, !isCall(world.construction(of: edge.child)) || isCallThatBindsNothing(edge.child) || isCallThatFillsEveryBuilder(edge.child) else { return .refused(.callOrPlace) }
+					guard !edge.isFill, !isCall(world.construction(of: edge.child)) || isCallThatBindsNothing(edge.child) || isCallThatFillsEveryBuilder(edge.child) || Self.isCallThatPassesUpEveryBuilder(edge.child, in: world) else { return .refused(.callOrPlace) }
 				}
 			}
 			let declarationChildren = children(of: declaration, declaredBy: dependencies(of: declaration), in: world)
