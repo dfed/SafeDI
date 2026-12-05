@@ -293,14 +293,13 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_buildsTreeForSeamsOwnRoot_whenCycleMemberMayBeBuiltTwoWaysAndTypeReceivesOnlyIfAvailable() async throws {
+	mutating func generate_buildsNoTreeForSeamsOwnRoot_whenCycleMemberMayBeBuiltTwoWaysAndTypeReceivesOnlyIfAvailable() async throws {
 		let (forcers, _) = try await treeForcers(of: Self.seamWithLinkBack(leafReceivesOnlyIfAvailable: true), moduleMembershipArguments: ["--module-name", "Feature"])
-		// Node records accept the world, whose variants' functions take a read only if available as a parameter, but a seam's
-		// own world where a type reads a value only if available still keeps its tree (`ownSeamRootLayout`), so the root is
-		// built from it with no refusal of the records to name.
+		// Node records accept the world, whose variants' functions take a read only if available as a parameter, so a seam's
+		// own world is laid out from them as a root's is (`ownSeamRootLayout`).
 		#expect(forcers == """
-		Home\tseam world
-		roots that built a tree: 1 of 1
+		Home\tnone
+		roots that built a tree: 0 of 1
 		mock roots listed: 0
 
 		""")

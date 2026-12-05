@@ -2758,6 +2758,72 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 	}
 
 	@Test
+	mutating func generate_laysOutSeamsOwnRootAsTheTreeDoes_whenCycleMemberMayBeBuiltTwoWaysAndTypeReceivesOnlyIfAvailable() async throws {
+		// `First` is built beneath `Home` and again by the builders beneath `Second`, so a member of the cycle may be built two
+		// ways, and each `Leaf` receives the `token` `Home` forwards only if available. Node records lay the seam's own root
+		// out, the variants' functions taking the read as a parameter, and write the text the tree writes.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete, laysOutRoots: false) { filesToDelete in
+			try await executeSafeDIToolMultiModuleTest(
+				modules: [
+					ModuleFixture(name: "Feature", packageName: "App", swiftFileContent: [
+						"public struct Token {}",
+						seamFixtureType(named: "Home", isSeam: true, isFinalClass: true, declarations: ["@Forwarded let token: Token", "@Instantiated let first: First", "@Instantiated let second: Second"]),
+						seamFixtureType(named: "First", isFinalClass: true, declarations: ["@Instantiated let left: Left", "@Instantiated let right: Right"]),
+						seamFixtureType(named: "Second", isFinalClass: true, declarations: ["@Instantiated let left: Left", "@Instantiated let right: Right"]),
+						seamFixtureType(named: "Left", isFinalClass: true, declarations: ["@Instantiated let leaf: Leaf", "@Instantiated let firstBuilder: Instantiator<First>"]),
+						seamFixtureType(named: "Right", isFinalClass: true, declarations: ["@Instantiated let leaf: Leaf", "@Instantiated let firstBuilder: Instantiator<First>"]),
+						seamFixtureType(named: "Leaf", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) let token: Token?"]),
+					]),
+				],
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		let homeReports = reports.filter { $0.root == "Home" }
+		#expect(homeReports.map(\.refusal) == [nil])
+		#expect(homeReports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(reports.flatMap(\.differences) == [])
+		let observed = try #require(output.modules["Feature"]?.generatedFiles["Feature.swift"])
+		let unobserved = try String(contentsOf: output.fixtureRoot.appendingPathComponent("OutputUnobserved").appendingPathComponent("Feature").appendingPathComponent("Feature.swift"), encoding: .utf8)
+		#expect(unobserved == observed)
+		#expect(observed == generatedFileHeader + """
+		extension Home {
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public convenience init(__safeDI_token token: Token) {
+		        @inline(never) func __safeDI_first() -> First {
+		            let left: Left = __safeDI_left()
+		            let right: Right = __safeDI_right()
+		            return First(left: left, right: right)
+		        }
+		        @inline(never) func __safeDI_left() -> Left {
+		            let leaf = Leaf(token: token)
+		            let firstBuilder = Instantiator<First>(__safeDI_first)
+		            return Left(leaf: leaf, firstBuilder: firstBuilder)
+		        }
+		        @inline(never) func __safeDI_right() -> Right {
+		            let leaf = Leaf(token: token)
+		            let firstBuilder = Instantiator<First>(__safeDI_first)
+		            return Right(leaf: leaf, firstBuilder: firstBuilder)
+		        }
+		        let first: First = __safeDI_first()
+		        @inline(never) func __safeDI_second() -> Second {
+		            let left: Left = __safeDI_left()
+		            let right: Right = __safeDI_right()
+		            return Second(left: left, right: right)
+		        }
+		        let second: Second = __safeDI_second()
+		        self.init(token: token, first: first, second: second)
+		    }
+		}
+
+		extension Home {
+		    public enum __safeDI_Home_1EB503BFA23A82BA {}
+		}
+		""")
+	}
+
+	@Test
 	mutating func generate_laysOutRenamesOfAWrappersInstanceAsTheTreeDoes_whenTheyRenameAMemoOrALazilyInstantiatedValue() async throws {
 		// `Screen` renames its deferred parameter `user`, and so does `Header` beneath it; `Profile`, beneath `Root`, renames the
 		// instance of `Root`'s own `LazilyInstantiated`. The tree binds each rename from the wrapper's instance, and so do the

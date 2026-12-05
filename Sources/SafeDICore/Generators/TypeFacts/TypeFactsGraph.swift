@@ -3943,24 +3943,6 @@ struct TypeFactsWalk {
 		return graph.reentersFinishedNodeReachingCycle ? .memberMayBeBuiltTwoWays : .everyMemberBuiltOneWay
 	}
 
-	/// Whether a declaration of the world reads a value only if one is available above it. A seam's own world whose cycle
-	/// member may be built two ways keeps its tree where one does (`ownSeamRootLayout`); a root's world lays such a read out
-	/// through the parameters of its variants' functions (`NodeRecords.twoWaysParameters(of:)`).
-	var readsValueOnlyIfAvailable: Bool {
-		graph.nodes.contains { Self.readsValueOnlyIfAvailable($0.scope) }
-	}
-
-	/// Whether `scope`'s type reads a value only if one is available above it.
-	static func readsValueOnlyIfAvailable(_ scope: ConstructionScope) -> Bool {
-		scope.instantiable.dependencies.contains { dependency in
-			switch dependency.source {
-			case let .received(onlyIfAvailable), let .aliased(_, _, onlyIfAvailable): onlyIfAvailable
-			case .instantiated: dependency.isInstantiatedOnlyIfAvailable
-			case .forwarded: false
-			}
-		}
-	}
-
 	let graph: OrderedGraph<TypeFactsDeclaration>
 	/// Each edge's entry among its scope's properties to generate, or among its fills, in edge order.
 	let edgeEntries: [Int32]
