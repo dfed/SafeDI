@@ -393,10 +393,13 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		}
 	}
 
-	@Test(arguments: [
-		// A child of two `@Sendable` nodes, in a world that holds a cycle.
-		(
-			"""
+	/// A child of two `@Sendable` nodes of one type, in a world that holds a cycle: each `@Sendable` function reads its own
+	/// field of `mock()`'s overrides, beside the cycle's places.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTheWalksValues_whenTwoSendableNodesOfOneTypeAreBuiltBesideCycle() async throws {
+		let fixture = [
+			"Root.swift": """
 			@Instantiable(generateMock: true)
 			public struct Root: Instantiable {
 			    public init(firstBuilder: SendableInstantiator<Middle>, secondBuilder: SendableInstantiator<Middle>, ping: Ping) {
@@ -422,6 +425,7 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 			@Instantiable
 			public struct Leaf: Instantiable {
 			    public init() {}
+			    public var marker = ""
 			}
 
 			@Instantiable
@@ -442,18 +446,36 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 			    @Instantiated let pingBuilder: Instantiator<Ping>
 			}
 			""",
-			"sendable",
-		),
-	])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsTheWalksStatements_whenSendableNodeIsOfShapeNoRecordMakesYet(fixture: String, refusal: String) async throws {
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		#expect(reports.filter(\.isMockRoot).map(\.refusal) == [refusal])
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [false])
-		#expect(output.generatedFiles == walkOutput.generatedFiles)
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let overridden = """
+		Root.mock(safeDIOverrides: .init(\
+		firstBuilder: .init(leaf: { var leaf = Leaf(); leaf.marker = "firstLeaf"; return leaf }), \
+		secondBuilder: .init(leaf: { var leaf = Leaf(); leaf.marker = "secondLeaf"; return leaf })\
+		))
+		"""
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Root.mock().firstBuilder.instantiate().leaf"),
+				DifferentialValueProbe(name: "overridden first", expression: "\(overridden).firstBuilder.instantiate().leaf"),
+				DifferentialValueProbe(name: "overridden second", expression: "\(overridden).secondBuilder.instantiate().leaf"),
+				DifferentialValueProbe(name: "overridden ping", expression: "\(overridden).ping.pongBuilder.instantiate().pingBuilder.instantiate()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Each override was read by its own `@Sendable` function: each marks the value its closure built.
+		for marker in ["firstLeaf", "secondLeaf"] {
+			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
+		}
 	}
 
 	@Test
