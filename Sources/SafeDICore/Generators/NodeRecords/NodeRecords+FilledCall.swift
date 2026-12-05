@@ -134,7 +134,6 @@ struct FilledCallRecords: Sendable {
 		// declares at its top, where the call's code may stand, as the tree declares such a fill beside it: a call that would
 		// name one keeps the tree.
 		let keysNamed = allFacts.map(\.key) + unnamedLevels.dispatchers.flatMap { [$0.key] + $0.dispatcher.cases.compactMap(\.target?.key) }
-		guard enclosing.keysDeclaredInPlace.isDisjoint(with: keysNamed) else { throw .fillHoldsCall }
 		let names = FillNames(
 			reserving: enclosing.names,
 			fills: allFacts.map { FillNames.Fill(caseKey: ScopeGenerator.fillCaseKey(of: $0.hole), functionNameStem: $0.functionNameStem, labelsReadOrDeclared: $0.labelsReadOrDeclared) },
@@ -237,7 +236,7 @@ struct FilledCallRecords: Sendable {
 				false
 			}
 		}
-		guard enclosing.keysDeclaredInPlace.isDisjoint(with: keysNamedOfEnclosing), keysNamedOfEnclosing.isEmpty || !callIsSendable && !passesUpAPlace && !enclosing.declaresSendableOrPassesStructs && innerScopes.fills.allSatisfy(\.innerScopeParameters.isEmpty) else { throw .fillHoldsCall }
+		guard keysNamedOfEnclosing.isEmpty || !callIsSendable && !passesUpAPlace && !enclosing.declaresSendableOrPassesStructs && innerScopes.fills.allSatisfy(\.innerScopeParameters.isEmpty) else { throw .fillHoldsCall }
 		let dispatcherByKey = Dictionary(dispatchers.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
 		var closureArguments = [ClosureArgumentEntry]()
 		var builtClosures = [BuiltClosure]()
