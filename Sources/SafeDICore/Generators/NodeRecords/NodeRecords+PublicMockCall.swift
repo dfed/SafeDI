@@ -187,19 +187,24 @@ extension NodeRecords {
 	}
 
 	/// Whether the records build `node`, a node of a fill's tree, as the walk does: by its type's initializer or hand-written
-	/// mock, or, for a type that declares a public mock, by its initializer, as production builds it, where it instantiates
-	/// no place, which the walk would bind from a builder `mock()` takes. A call of another module's public mock that takes
-	/// builders keeps the walk, which hands a call of the mock it is inside the enclosing fill.
-	private static func isBuiltInFillTreeAsRecordsMakeIt(_ node: DeclarationID, in world: some NodeRecordVariantFacts) -> Bool {
-		let scope = world.scope(of: node)
+	/// mock, or, for a type that declares a public mock and builds no child and no place, by its initializer, as production builds it. A
+	/// type that declares a public mock and builds children keeps the walk: a place it builds inline is bound from a builder
+	/// `mock()` takes, whatever fulfills it in the caller's module, and a call of the mock a fill is inside is handed the
+	/// enclosing fill.
+	private static func isBuiltInFillTreeAsRecordsMakeIt(_ node: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> Bool {
 		switch world.construction(of: node) {
 		case .initializer, .handWrittenMock:
-			return scope.instantiable.generateMock != .public || scope.instantiatedDependenciesNotGenerated.isEmpty
+			world.scope(of: node).instantiable.generateMock != .public || isLeafWithoutPlace(node, in: world)
 		case .publicMockCall:
-			return scope.instantiatedDependenciesNotGenerated.isEmpty && scope.publicMockCall?.calledBuilders.builders.isEmpty == true
+			isLeafWithoutPlace(node, in: world) && world.scope(of: node).publicMockCall?.calledBuilders.builders.isEmpty == true
 		case .seamCall, .constructionFunction, .fill:
-			return false
+			false
 		}
+	}
+
+	/// Whether `node` builds no child and instantiates no place.
+	private static func isLeafWithoutPlace(_ node: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> Bool {
+		world.edges(from: node).isEmpty && world.scope(of: node).instantiatedDependenciesNotGenerated.isEmpty
 	}
 
 	/// The type of the member of the enclosing configuration that configures `call`, of `calledType`'s public mock, called
