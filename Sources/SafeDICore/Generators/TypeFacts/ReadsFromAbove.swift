@@ -406,20 +406,20 @@ struct ReadsFromAbove: Sendable {
 	///   - served: The rows the fold takes rather than folds, of nodes off every cycle, or `nil` where it folds every
 	///     node: a served node holds no row here, and a node with an edge to it takes the served row as its target's.
 	init(graph: OrderedGraph<some Hashable & Sendable>, own: BitRows, hidden makeHidden: @autoclosure () -> BitRows, followsEdge: (_ edgeIndex: Int) -> Bool = { _ in true }, hiddenAtEdge: BitRows? = nil, madeAgain: MadeAgainEdges? = nil, served: ServedReadRows? = nil) {
-		// A test's observer checks the mask's columns whatever the fold reads, so it makes the mask for the check too.
-		if let observer = BitColumnSpaceObservation.observer, !([makeHidden()] + (hiddenAtEdge.map { [$0] } ?? []) + (madeAgain.map { [$0.answered] } ?? [])).allSatisfy({ $0.sharesColumns(with: own) }) {
+		// Every row is a union of nodes' own reads and served rows, so where no node reads anything and none is served every
+		// row is empty, and the fold reads no word, nor makes its mask: the rows the walk below would leave, with none of its
+		// setup.
+		let hidden = own.wordCount > 0 || served != nil ? makeHidden() : nil
+		if let observer = BitColumnSpaceObservation.observer, !((hidden.map { [$0] } ?? []) + (hiddenAtEdge.map { [$0] } ?? []) + (madeAgain.map { [$0.answered] } ?? [])).allSatisfy({ $0.sharesColumns(with: own) }) {
 			observer(.foldOverRowsOfOtherSpaces)
 		}
 		var rows = BitRows(sharingColumnsOf: own)
 		rows.reserveRows(graph.nodes.count)
-		// Every row is a union of nodes' own reads and served rows, so where no node reads anything and none is served every
-		// row is empty, and the fold reads no word: the rows the walk below would leave, with none of its setup.
-		guard own.wordCount > 0 || served != nil else {
+		guard let hidden else {
 			self.rows = rows
 			work = 0
 			return
 		}
-		let hidden = makeHidden()
 		var accumulator = RowAccumulator(columnCount: own.columnCount)
 		var mask = RowAccumulator(columnCount: own.columnCount)
 		// The source's mask with an edge's own hidings, for an edge that hides reads its source does not.
