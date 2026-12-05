@@ -195,22 +195,27 @@ extension SeamPlacesDrafts {
 			let list: Int
 			let declaration: Int
 		}
-		var placesByListed = [ListedDeclaration: [Int]]()
+		var placesByListed = [ListedDeclaration: UnionOfDistinct<Int>]()
+		// Each declaration's edges by the property they build, indexed once per declaration: a search of the edges for each
+		// listed declaration of each level is levels times lists times edges, cubic in a seam's holes.
+		var edgesByDeclaration = [DeclarationID: SeamPlacesEdgesByProperty]()
 		for (level, draft) in zip(assembly.levels, assembly.draftedLevels) where level.key.builtType != nil {
 			let declaration = world.declaration(of: draft.variant)
-			let targets = world.edges(from: declaration)
+			let edges: SeamPlacesEdgesByProperty
+			if let indexed = edgesByDeclaration[declaration] {
+				edges = indexed
+			} else {
+				edges = SeamPlacesEdgesByProperty(targets: world.edges(from: declaration), in: world)
+				edgesByDeclaration[declaration] = edges
+			}
 			let familyFlags = [(SeamPlacesFamilies.plain, false), (.sendable, true)].filter { families[Int(draft.variant)].contains($0.0) }.map(\.1)
+			// A public mock's root lists what it promotes as the non-optional value it builds (`mockRootBinding(ofChild:of:)`).
+			let bindsAtPublicMockRoot = access.publicMockRoot != nil && draft.variant == world.rootVariant(0)
 			for (index, listed) in assembly.declarationLists[level.declarationList].enumerated() where listed.buildability != nil {
-				// A public mock's root lists what it promotes as the non-optional value it builds (`mockRootBinding(ofChild:of:)`).
-				let bindsAtPublicMockRoot = access.publicMockRoot != nil && draft.variant == world.rootVariant(0)
-				guard let edge = targets.firstIndex(where: { target in
-					let node = world.graph.nodes[Int(target)]
-					return !node.key.isFill && (node.property == listed.field.property || bindsAtPublicMockRoot && node.property?.asUnwrappedProperty == listed.field.property)
-				}) else { continue }
-				let edgeLevel = SeamPlacesLevelID(variant: draft.variant, edge: Int32(edge - targets.startIndex))
+				guard let edge = edges.firstEdge(building: listed.field.property, orItsUnwrappedForm: bindsAtPublicMockRoot) else { continue }
+				let edgeLevel = SeamPlacesLevelID(variant: draft.variant, edge: Int32(edge))
 				let found = (familyFlags.isEmpty ? [false] : familyFlags).flatMap { fold.cases(beneath: edgeLevel, isSendable: $0) }
-				let key = ListedDeclaration(list: level.declarationList, declaration: index)
-				placesByListed[key] = ((placesByListed[key] ?? []) + found).uniqued()
+				placesByListed[ListedDeclaration(list: level.declarationList, declaration: index), default: UnionOfDistinct()].add(found)
 			}
 		}
 		let lists = assembly.declarationLists.enumerated().map { listIndex, list in
@@ -218,7 +223,7 @@ extension SeamPlacesDrafts {
 				guard let buildability = declaration.buildability else { return declaration }
 				return declaration.withBuildability(SeamSignature.Places.Buildability(
 					labelsHeldAboveSeam: buildability.labelsHeldAboveSeam,
-					placesInTree: placesByListed[ListedDeclaration(list: listIndex, declaration: index)] ?? [],
+					placesInTree: placesByListed[ListedDeclaration(list: listIndex, declaration: index)]?.elements ?? [],
 				))
 			}
 		}
@@ -233,6 +238,34 @@ extension SeamPlacesDrafts {
 			entryLevelByCall: assembly.entryLevelByCall,
 			variantCycleParameters: assembly.variantCycleParameters,
 		)
+	}
+}
+
+/// A declaration's edges that build a property, the first of each by the property and by its unwrapped form, as offsets into
+/// the declaration's edges. A fill builds no property of its own and is left out.
+struct SeamPlacesEdgesByProperty {
+	private var edgeByProperty = [Property: Int]()
+	private var edgeByUnwrappedProperty = [Property: Int]()
+
+	init(targets: ArraySlice<Int32>, in world: TypeFactsGraph) {
+		for (offset, target) in targets.enumerated() {
+			let node = world.graph.nodes[Int(target)]
+			guard !node.key.isFill, let property = node.property else { continue }
+			if edgeByProperty[property] == nil {
+				edgeByProperty[property] = offset
+			}
+			if edgeByUnwrappedProperty[property.asUnwrappedProperty] == nil {
+				edgeByUnwrappedProperty[property.asUnwrappedProperty] = offset
+			}
+		}
+	}
+
+	/// The first edge that builds `property`, or, with `orItsUnwrappedForm`, the first whose property unwrapped is `property`.
+	func firstEdge(building property: Property, orItsUnwrappedForm: Bool) -> Int? {
+		guard orItsUnwrappedForm, let unwrapped = edgeByUnwrappedProperty[property] else {
+			return edgeByProperty[property]
+		}
+		return min(edgeByProperty[property] ?? unwrapped, unwrapped)
 	}
 }
 

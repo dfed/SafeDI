@@ -58,4 +58,11 @@ enum TierOmissionsFromFacts {
 	static func publicMockTierOmissions(world: TypeFactsGraph) -> [ScopeGenerator.PublicMockTierOmission] {
 		PublicMockTierOmissionsFromPlaces.omissions(ofTreeIn: world)
 	}
+
+	/// The same, beside the calls in the tree whose tiers omit a parameter, in the tree's order
+	/// (`PublicMockTierOmissionsFromPlaces.omissionsAndOmittingCalls(ofTreeIn:)`), from which a public mock left unbuilt reads
+	/// its parameters on no tier.
+	static func publicMockTierOmissionsAndOmittingCalls(world: TypeFactsGraph) -> (omissions: [ScopeGenerator.PublicMockTierOmission], omittingCalls: [PublicMockCall]) {
+		PublicMockTierOmissionsFromPlaces.omissionsAndOmittingCalls(ofTreeIn: world)
+	}
 }

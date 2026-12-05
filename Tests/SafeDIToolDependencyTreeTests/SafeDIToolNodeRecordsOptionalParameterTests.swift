@@ -619,6 +619,85 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutOneFunctionThatACallPassesNil_whenOneCallerBuildsTheReadInstantiatorLater() async throws {
+		// `Feed` receives `detailBuilder: Instantiator<Detail>?` only if available. The root builds `feed` before
+		// `detailBuilder`, so its call passes `nil`, and the `feed` `profileBuilder` builds after it sees it available: one
+		// function takes the read.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [Self.fixtureOfInstantiatorBuiltLaterAtOneCaller], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.map(\.refusal) == [nil], "\(reports.map(\.everyRefusal))")
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.dependencyTreeFiles["Root+SafeDI.swift"] == generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        let service = Service()
+		        func __safeDI_feed(detailBuilder: Instantiator<Detail>?) -> Feed {
+		            let feedBuilder = Instantiator<Feed> {
+		                __safeDI_feed(detailBuilder: detailBuilder)
+		            }
+		            return Feed(feedBuilder: feedBuilder, detailBuilder: detailBuilder, service: service)
+		        }
+		        let feed: Feed = __safeDI_feed(detailBuilder: nil)
+		        func __safeDI_detailBuilder() -> Detail {
+		            Detail(feed: feed, service: service)
+		        }
+		        let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+		        func __safeDI_profileBuilder() -> Profile {
+		            let feed: Feed = __safeDI_feed(detailBuilder: detailBuilder)
+		            let detail = Detail(feed: feed, service: service)
+		            return Profile(feed: feed, detail: detail)
+		        }
+		        let profileBuilder = Instantiator<Profile>(__safeDI_profileBuilder)
+		        self.init(profileBuilder: profileBuilder, feed: feed, detailBuilder: detailBuilder, service: service)
+		    }
+		}
+		""", "Unexpected output \(output.dependencyTreeFiles["Root+SafeDI.swift"] ?? "")")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutOneFunction_whenItsCallersSeeLabelApartAndNothingBeneathItReadsTheLabel() async throws {
+		// `Banner` receives `profileBuilder: Instantiator<Profile>?` only if available, so the label is followed. `Detail` is
+		// built inside `profileBuilder`, which is being built there, and at the root, where it is available; `Detail` declares
+		// its own `profileBuilder`, so nothing beneath it reads the root's, and one function serves both calls.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [Self.fixtureOfLabelSeenApartAndReadOutsideTheCallee], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.map(\.refusal) == [nil], "\(reports.map(\.everyRefusal))")
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(output.dependencyTreeFiles["Root+SafeDI.swift"] == generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        let banner = Banner(profileBuilder: nil)
+		        func __safeDI_profileBuilder() -> Profile {
+		            let headerBuilder = Instantiator<Header> {
+		                __safeDI_headerBuilder(profile: $0)
+		            }
+		            let detailBuilder = Instantiator<Detail> {
+		                __safeDI_detailBuilder(header: $0)
+		            }
+		            return Profile(headerBuilder: headerBuilder, detailBuilder: detailBuilder, banner: banner)
+		        }
+		        func __safeDI_detailBuilder(header: Header) -> Detail {
+		            let profileBuilder = Instantiator<Profile>(__safeDI_profileBuilder)
+		            return Detail(header: header, profileBuilder: profileBuilder)
+		        }
+		        func __safeDI_headerBuilder(profile: Profile) -> Header {
+		            Header(profile: profile, banner: banner)
+		        }
+		        let profileBuilder = Instantiator<Profile>(__safeDI_profileBuilder)
+		        let detailBuilder = Instantiator<Detail> {
+		            __safeDI_detailBuilder(header: $0)
+		        }
+		        self.init(profileBuilder: profileBuilder, banner: banner, detailBuilder: detailBuilder)
+		    }
+		}
+		""", "Unexpected output \(output.dependencyTreeFiles["Root+SafeDI.swift"] ?? "")")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutRootAsTheTreeWritesIt_whenFunctionPassesOnReadItsCallsAnswerApart() async throws {
 		// `Avatar` reads `session` beneath `Hop` and `Mid`, which read none of it themselves. `Hop` is built inside the root's
 		// `session`, whose being built hides the root's, and inside `B`, which reads the root's: `Hop`'s function takes the
@@ -1395,6 +1474,64 @@ struct SafeDIToolNodeRecordsOptionalParameterTests: ~Copyable {
 	}
 	@Instantiable public final class Ledger: Instantiable {
 	    public init() {}
+	}
+	"""
+
+	private static let fixtureOfInstantiatorBuiltLaterAtOneCaller = """
+	@Instantiable(isRoot: true) public final class Root: Instantiable {
+	    @Instantiated let profileBuilder: Instantiator<Profile>
+	    @Instantiated let feed: Feed
+	    @Instantiated let detailBuilder: Instantiator<Detail>
+	    @Instantiated let service: Service
+	    public init(profileBuilder: Instantiator<Profile>, feed: Feed, detailBuilder: Instantiator<Detail>, service: Service) { self.profileBuilder = profileBuilder; self.feed = feed; self.detailBuilder = detailBuilder; self.service = service }
+	}
+	@Instantiable public final class Profile: Instantiable {
+	    @Instantiated let feed: Feed
+	    @Instantiated let detail: Detail
+	    public init(feed: Feed, detail: Detail) { self.feed = feed; self.detail = detail }
+	}
+	@Instantiable public final class Feed: Instantiable {
+	    @Instantiated let feedBuilder: Instantiator<Feed>
+	    @Received(onlyIfAvailable: true) let detailBuilder: Instantiator<Detail>?
+	    @Received let service: Service
+	    public init(feedBuilder: Instantiator<Feed>, detailBuilder: Instantiator<Detail>?, service: Service) { self.feedBuilder = feedBuilder; self.detailBuilder = detailBuilder; self.service = service }
+	}
+	@Instantiable public final class Detail: Instantiable {
+	    @Received let feed: Feed
+	    @Received(onlyIfAvailable: true) let service: Service?
+	    public init(feed: Feed, service: Service?) { self.feed = feed; self.service = service }
+	}
+	@Instantiable public final class Service: Instantiable {
+	    public init() {}
+	}
+	"""
+
+	private static let fixtureOfLabelSeenApartAndReadOutsideTheCallee = """
+	@Instantiable(isRoot: true) public final class Root: Instantiable {
+	    @Instantiated let profileBuilder: Instantiator<Profile>
+	    @Instantiated let banner: Banner
+	    @Instantiated let detailBuilder: Instantiator<Detail>
+	    public init(profileBuilder: Instantiator<Profile>, banner: Banner, detailBuilder: Instantiator<Detail>) { self.profileBuilder = profileBuilder; self.banner = banner; self.detailBuilder = detailBuilder }
+	}
+	@Instantiable public final class Profile: Instantiable {
+	    @Instantiated let headerBuilder: Instantiator<Header>
+	    @Instantiated let detailBuilder: Instantiator<Detail>
+	    @Received(onlyIfAvailable: true) let banner: Banner?
+	    public init(headerBuilder: Instantiator<Header>, detailBuilder: Instantiator<Detail>, banner: Banner?) { self.headerBuilder = headerBuilder; self.detailBuilder = detailBuilder; self.banner = banner }
+	}
+	@Instantiable public final class Detail: Instantiable {
+	    @Forwarded let header: Header
+	    @Instantiated let profileBuilder: Instantiator<Profile>
+	    public init(header: Header, profileBuilder: Instantiator<Profile>) { self.header = header; self.profileBuilder = profileBuilder }
+	}
+	@Instantiable public final class Header: Instantiable {
+	    @Forwarded let profile: Profile
+	    @Received(onlyIfAvailable: true) let banner: Banner?
+	    public init(profile: Profile, banner: Banner?) { self.profile = profile; self.banner = banner }
+	}
+	@Instantiable public final class Banner: Instantiable {
+	    @Received(onlyIfAvailable: true) let profileBuilder: Instantiator<Profile>?
+	    public init(profileBuilder: Instantiator<Profile>?) { self.profileBuilder = profileBuilder }
 	}
 	"""
 
