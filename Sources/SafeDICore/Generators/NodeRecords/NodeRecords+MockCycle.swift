@@ -177,15 +177,7 @@ extension NodeRecords {
 	/// holds the override closure of `declaration`, a node with another parent that `parent`, a node of the extraction,
 	/// builds again in the function; `nil` for any other node, and for a node its configuration overrides.
 	static func publicMockOverrideLocalOfNodeBuiltAgain(_ declaration: DeclarationID, builtBy parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> PlaceRead? {
-		guard world.mockRootNames.publicMock != nil, !world.hasExactlyOneParent(declaration), parent != world.rootDeclaration, publicMockActorExtractionStart(of: declaration, in: world) == nil, !isOverriddenByConfiguration(declaration, in: world), let start = publicMockActorExtractionStart(of: parent, in: world), let label = world.property(of: declaration)?.label else { return nil }
-		// The labels from the start's child down to the node, along the one path from the start to `parent`.
-		var labels = [label]
-		var node = parent
-		while node != start {
-			guard let nodeLabel = world.property(of: node)?.label, let nodeParent = world.parents(of: node).first?.parent else { return nil }
-			labels.insert(nodeLabel, at: 0)
-			node = nodeParent
-		}
+		guard world.mockRootNames.publicMock != nil, !world.hasExactlyOneParent(declaration), parent != world.rootDeclaration, publicMockActorExtractionStart(of: declaration, in: world) == nil, !isOverriddenByConfiguration(declaration, in: world), let start = publicMockActorExtractionStart(of: parent, in: world), let labels = labelsBeneathExtractionStart(start, to: declaration, builtBy: parent, in: world) else { return nil }
 		return publicMockActorLocals(of: declaration, startedBy: start, labelsBeneathStart: labels, in: world)?.builder.local
 	}
 
@@ -213,6 +205,14 @@ extension NodeRecords {
 		// function's extraction, is written again there, reading its override from a local of that extraction named along
 		// the path from the start, as the walk's copy inside the function reads it: the function cannot read the
 		// configuration its first parent's body hands it, which is not `Sendable`.
+		// A configured node each parent builds in an extraction of its own is handed, by each, that extraction's locals.
+		if let locals = publicMockExtractionLocals(handedBy: parent, to: declaration, in: world) {
+			var built = unresolved.resolvingHandedToChildrenByPlacingBody(to: overrides)
+			built.passedArguments = zip(built.passedArguments, [locals.builder] + locals.fields).map { argument, local in
+				PassedArgument(parameterName: argument.parameterName, type: argument.type, value: .read(local.local), staysOutsideSendableFunctions: false)
+			}
+			return .place(PlacePlan(code: .empty, record: .built(built)))
+		}
 		if let local = publicMockOverrideLocalOfNodeBuiltAgain(declaration, builtBy: parent, in: world) {
 			let label = world.property(of: declaration)?.label
 			let built = unresolved.resolvingHandedToChildrenByPlacingBody(readingMember: { $0 == label ? .read(local) : nil }, otherwise: overrides)
@@ -393,17 +393,6 @@ extension NodeRecords {
 			isBuiltInsideSendableFunction[Int(declaration)] = true
 			guard !readsMockUnavailableDependencyOverride(declaration, in: world) else { throw .sendable }
 			pendingInside.append(contentsOf: world.edges(from: declaration))
-		}
-	}
-
-	/// Refuses a mock root's world whose hole site is built in a function handed the places its cycles enter, or beneath
-	/// one: the function is shared by every level of the cycle, while the hole's carrier is bound per level, on the route
-	/// that reaches the site (`SeamHoles.valuesBindings(at:)`), so the site would read a carrier its function does not see.
-	/// The tree nests a function per level, each beneath its level's carrier.
-	/// - Throws: `publicMockForm` where such a site exists.
-	static func checkHoleSitesOutsideEnteredPlaces(kinds: [NodeRecordKind], slots: MockEnteredSlots) throws(NodeRecordRefusal) {
-		for declaration in kinds.indices where kinds[declaration] == .seamHole {
-			guard !slots.takesEnteredPlacesByDeclaration[declaration], !slots.isBuiltBeneathEnteredPlacesByDeclaration[declaration] else { throw .publicMockForm }
 		}
 	}
 

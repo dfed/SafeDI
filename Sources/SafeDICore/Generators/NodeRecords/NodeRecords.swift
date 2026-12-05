@@ -146,9 +146,6 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	/// (`NodeRecords.checkHoleSitesOutsideEnteredPlaces(kinds:slots:)`), or beneath a fill of a call
 	/// (`NodeRecords.publicMockRootRefusal(in:)`): the root keeps the walk's body.
 	case publicMockForm
-	/// A member of a mock world's loop of builders under two parents whose loops make different members of it again: its
-	/// loop levels are the node's (`NodeRecords+Loops.swift`). Off a mock, each parent's variant has a record of its own.
-	case builderLoopSharedApart
 	/// A loop of builders in a seam's own tree, whose levels the tree holds in a box and whose members bind its holes'
 	/// payloads, which node records do not write.
 	case builderLoopBoxed
@@ -671,7 +668,6 @@ struct NodeRecords: Sendable {
 		let enteredSlots = holdsCycle && world.isMockWorld ? MockEnteredSlots(world: world) : nil
 		if let enteredSlots {
 			try Self.checkMockCycles(in: world, slots: enteredSlots)
-			try Self.checkHoleSitesOutsideEnteredPlaces(kinds: kinds, slots: enteredSlots)
 		}
 		let sendableAutoclosureExtractionStartByDeclaration = try Self.checkSendableAutoclosureExtractions(in: world, slots: enteredSlots)
 		try Self.checkPublicMockActorExtractions(in: world)
@@ -1807,6 +1803,12 @@ struct NodeRecords: Sendable {
 						placeOnPath = Self.passingNil(toLabels: labelsPassedNil, in: placeOnPath)
 						record = Self.passingNil(toLabels: labelsPassedNil, in: record)
 					}
+					// A child a public mock's root promotes reads the value `mock()` takes only where the root builds it: another
+					// parent builds its own, as the walk does.
+					if world.declaration(of: variant) != world.rootDeclaration, case let .built(built) = record, built.wrapperValueTriedFirst != nil {
+						placeOnPath = Self.withoutPromotedValue(placeOnPath)
+						record = Self.withoutPromotedValue(record)
+					}
 					// A level that leaves out a member of a loop its home holds hands the member's function its own level argument,
 					// which the place its first parent's body holds may not (`mockLoopLevelValue(of:placedBy:in:levels:)`).
 					let levelValue = Self.mockLoopLevelValue(of: world.declaration(of: callee), placedBy: world.declaration(of: variant), in: world, levels: mockLoopLevels)
@@ -1821,12 +1823,6 @@ struct NodeRecords: Sendable {
 						built.declaresOnlyItsFunction = false
 						record = .built(built)
 						bindsMemberTheRootBindsNowhere = true
-					}
-					// A child a public mock's root promotes reads the value `mock()` takes only where the root builds it: another
-					// parent builds its own, as the walk does.
-					if world.declaration(of: variant) != world.rootDeclaration, case let .built(built) = record, built.wrapperValueTriedFirst != nil {
-						placeOnPath = Self.withoutPromotedValue(placeOnPath)
-						record = Self.withoutPromotedValue(record)
 					}
 					let builtPlace = enteredSlots != nil || world.isMockWorld ? Self.mockPlace(placeOnPath, record: record, of: world.declaration(of: callee), builtBy: world.declaration(of: variant), in: world, slots: enteredSlots, bindsEnteredConfigurationAhead: enteredConfigurationAhead != nil, differsFromFirstParentsPlace: levelValue != firstParentsLevelValue || bindsMemberTheRootBindsNowhere) : placeOnPath
 					let payloadPlaces = placesOnPath[callee]?.payloadsBefore ?? payloadPlacesBeforeVariant[Int(callee)]
@@ -1932,8 +1928,9 @@ struct NodeRecords: Sendable {
 				makePlace: { variant, placesOnPath, sitePath, instancePropertiesAbove in
 					let made = try place(of: variant, body: body(of: variant, placesOnPath: placesOnPath), path: (sitePath, instancePropertiesAbove))
 					// A mock's place of a node on the path is made of its record, so the payloads bound before it go beside it. A
-					// hole's place is its site's code, which writes the payloads bound before it itself (`seamHolePlace`).
-					let payloadsBefore: [GeneratedCode] = if bindsHolesPayloads, world.isMockWorld, kinds[Int(world.declaration(of: variant))] != .seamHole, let seamHoles {
+					// hole's place is its site's code, which writes the payloads bound before it itself (`seamHolePlace`). A member of
+					// a loop of builders binds none at its place: its loop binds every member's before the first (`seamLoopPayloads`).
+					let payloadsBefore: [GeneratedCode] = if bindsHolesPayloads, world.isMockWorld, kinds[Int(world.declaration(of: variant))] != .seamHole, !seamLoops.hoistedMembers.contains(variant), let seamHoles {
 						Self.payloadPlacesOnRouteToHole(seamHoles: seamHoles, at: sitePath, readingInstancesOf: instancePropertiesAbove)
 					} else {
 						[]

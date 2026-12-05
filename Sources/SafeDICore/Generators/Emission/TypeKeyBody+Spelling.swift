@@ -661,7 +661,7 @@ extension TypeKeyLayout {
 			// instantiators (`ScopeGenerator.loopRebindingDeclaration(ofRenameOf:)` builds `instantiatorDeclaration`). A lazy
 			// member that closed a loop would be a refusal, never a dropped rename.
 			let instantiation = ScopeGenerator.lazilyInstantiatedInstantiation(of: property, callingFunctionNamed: functionName, cycleArguments: arguments.joined(separator: ", "), erasedToConcreteExistential: isErased, onOneLine: onOneLine)
-			return "\(BindingDeclaration(property: property, rule: .lazilyInstantiated).spelled) = \(triedFirst.map { "if let \($0) { \($0) } else { \(instantiation) }" } ?? instantiation)"
+			return "\(BindingDeclaration(property: property, rule: .lazilyInstantiated).spelled) = \(triedFirst.map { ScopeGenerator.passing($0, orBuilding: instantiation) } ?? instantiation)"
 		case .constant:
 			// `rename` is always `nil` here, as for a lazy wrapper above: only a loop of builders makes a rename closer.
 			// A binding to a builder function's call is annotated unless its value is erased, whatever type the function
@@ -676,7 +676,7 @@ extension TypeKeyLayout {
 				),
 			)
 			let call = Expression.call(function: functionName, arguments: arguments.joined(separator: ", ")).erased(to: property.typeDescription.unwrapped, where: isErased).spelled
-			return "\(declaration.spelled) = \(triedFirst.map { "if let \($0) { \($0) } else { \(call) }" } ?? call)"
+			return "\(declaration.spelled) = \(triedFirst.map { ScopeGenerator.passing($0, orBuilding: call) } ?? call)"
 		}
 	}
 

@@ -9783,6 +9783,10 @@ struct SafeDIToolGraphFuzzerTests {
 		.optionalPlacePublicMockPublicConsumer: 45,
 		.sendableHolderOfPublicMockCall: 54,
 		.sendableHolderOfPublicMockCallThroughInstantiator: 32,
+		.sharedTypeOfTwoSendableFunctions: 95,
+		.sharedTypeOfTwoSendableFunctionsCalledByConsumer: 53,
+		.sharedTypeOfTwoSendableFunctionsTakesTwoDefaults: 43,
+		.sharedTypeOfTwoSendableFunctionsThroughLazyWrapper: 44,
 		.sendableHolderOfPublicMockCallBesideByValueSibling: 40,
 		.sendableHolderOfPublicMockCallFillReadsHoldersValue: 21,
 		.outerFulfillerPublicMockCall: 112,
@@ -9853,7 +9857,7 @@ struct SafeDIToolGraphFuzzerTests {
 	]
 
 	static let publicMockCorpusSeedCount = 1_000
-	static let publicMockCorpusFixtureHash: UInt64 = 0x0EC1F530FC320B24
+	static let publicMockCorpusFixtureHash: UInt64 = 0xD398191A41E4E877
 	static let publicMockCorpusAcceptedSeedCount = 854
 	static let publicMockCorpusAcceptedSeedsSum: UInt64 = 0xA0030516C7DF62F
 	/// How many of the public mock corpus's graphs the tool accepts as drawn and as their known-right path, which the
@@ -10172,6 +10176,10 @@ struct SafeDIToolGraphFuzzerTests {
 		.sendableHolderOfPublicMockCallBesideByValueSibling: 49,
 		.sendableHolderOfPublicMockCallFillReadsHoldersValue: 26,
 		.sendableHolderOfPublicMockCallThroughInstantiator: 37,
+		.sharedTypeOfTwoSendableFunctions: 95,
+		.sharedTypeOfTwoSendableFunctionsCalledByConsumer: 53,
+		.sharedTypeOfTwoSendableFunctionsTakesTwoDefaults: 43,
+		.sharedTypeOfTwoSendableFunctionsThroughLazyWrapper: 44,
 		.sharedConstructionPublicMock: 270,
 		.sharedConstructionPublicMockBeneathCycleEdge: 60,
 		.sharedConstructionPublicMockBesideDeclaringModulesOwn: 61,
