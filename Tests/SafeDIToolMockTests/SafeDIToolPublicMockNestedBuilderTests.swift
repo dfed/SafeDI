@@ -4361,11 +4361,8 @@ struct SafeDIToolPublicMockNestedBuilderTests: ~Copyable {
 		// Shape E: `Home` opens four screens, each screen opens three of the next layer's four, six layers deep, and each
 		// screen of the last layer builds a model whose `api` only `App` can build. By type the enum has a values struct per
 		// property: 4 + 20 × 3 + 4 + 4. The screens are internal, so `App` calls `Home`'s public mock rather than building its
-		// tree. `Home`’s node records differ from the tree’s only in where its builder functions are declared, which the
-		// test does not judge: it compiles the code laid out from the records, and counts its enums and level functions.
-		let output = try await NodeRecordsChecks.$rootsNotComparedWithTree.withValue(["Home"]) {
-			try await executeSafeDIToolMultiModuleTest(modules: Self.publicShapeEModules(screenCount: 24), integration: .moduleInfo, filesToDelete: &filesToDelete)
-		}
+		// tree. The test compiles the code laid out from `Home`’s records, and counts its enums and level functions.
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.publicShapeEModules(screenCount: 24), integration: .moduleInfo, filesToDelete: &filesToDelete)
 		let coreFile = try #require(output.modules["Core"]?.generatedFiles["Core.swift"])
 		let enumDeclaration = try #require(coreFile.components(separatedBy: "    /// Overrides for the mock dependency tree.").first)
 		let valuesCount = enumDeclaration.components(separatedBy: "\n").filter { $0.trimmingCharacters(in: .whitespaces).hasPrefix("nonisolated public struct ") && $0.contains("_Values") }.count
