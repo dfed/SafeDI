@@ -153,6 +153,29 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		#expect(verdict.superlinearInRoots == [:])
 	}
 
+	@Test
+	mutating func generate_judgesPublicMockTierOmissionsInWorkThatStaysFlatPerRoot_whenRootsCallingOneOmittingMockDouble() async throws {
+		// Each root's pass reads only its own levels to the call, so the callee being shared adds nothing per root.
+		var counts = [Int]()
+		for rootCount in [2, 4, 8] {
+			let (work, _) = try await work(of: Self.rootsCallingOmittingMock(rootCount: rootCount, chainLength: 1))
+			counts.append(work[.judgingPublicMockTierOmissionsFromPlaces, default: 0])
+		}
+		#expect(counts[0] > 0)
+		#expect(counts == [counts[0], 2 * counts[0], 4 * counts[0]])
+	}
+
+	@Test
+	mutating func generate_judgesPublicMockTierOmissionsInWorkThatGrowsLinearly_whenLevelsAboveTheCallDouble() async throws {
+		var counts = [Int]()
+		for chainLength in [4, 8, 16] {
+			let (work, _) = try await work(of: Self.rootsCallingOmittingMock(rootCount: 1, chainLength: chainLength))
+			counts.append(work[.judgingPublicMockTierOmissionsFromPlaces, default: 0])
+		}
+		#expect(counts[1] > counts[0])
+		#expect(counts[2] - counts[1] == 2 * (counts[1] - counts[0]))
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -271,6 +294,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingRecordsMockRootCycleWalksReach: Unit(of: .record, asserting: .flatInRoots),
 		.findingMockRootCycleErrorSites: Unit(of: .record, asserting: .flatInRoots),
 		.judgingSeamTierOmissionsFromPlaces: Unit(of: .seam, asserting: .zeroWithoutSeams),
+		.judgingPublicMockTierOmissionsFromPlaces: Unit(of: .world, asserting: .noInteraction),
 		.foldingFillSendability: Unit(of: .world, asserting: .noInteraction),
 		.drawingFills: Unit(of: .world, asserting: .noInteraction),
 		.walkingTreeForFills: Unit(of: .tree, asserting: .noInteraction),
@@ -597,6 +621,66 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		return [
 			ModuleFixture(name: "Feed", packageName: "App", swiftFileContent: [screen]),
 			ModuleFixture(name: "App", packageName: "App", swiftFileContent: app, dependencies: ["Feed"]),
+		]
+	}
+
+	/// Module `Core` declares `Service`, whose `public` mock omits the `filter` its tree's `TokenCache` receives only if
+	/// available; module `App` declares R mocked roots, each building its own chain of L types whose last builds `Service`,
+	/// so that each root's mock calls `Service`'s public mock, whose tier omits a parameter nothing provides.
+	static func rootsCallingOmittingMock(rootCount: Int, chainLength: Int) -> [ModuleFixture] {
+		let core = """
+		import SafeDI
+
+		@Instantiable
+		package struct TokenCache: Instantiable {
+		    package init(filter: [3 of Int]?) {
+		        self.filter = filter
+		    }
+
+		    @Received(onlyIfAvailable: true) let filter: [3 of Int]?
+		}
+
+		@Instantiable(generateMock: .public)
+		public struct Service: Instantiable {
+		    package init(tokenCache: TokenCache) {
+		        self.tokenCache = tokenCache
+		    }
+
+		    @Instantiated let tokenCache: TokenCache
+		}
+		"""
+		let app = (0..<rootCount).map { root in
+			let links = (0..<chainLength).map { link in
+				let next = link + 1 < chainLength ? (label: "link\(link + 1)", type: "Link\(root)x\(link + 1)") : (label: "service", type: "Service")
+				return """
+				@Instantiable
+				public struct Link\(root)x\(link): Instantiable {
+				    public init(\(next.label): \(next.type)) {
+				        self.\(next.label) = \(next.label)
+				    }
+
+				    @Instantiated let \(next.label): \(next.type)
+				}
+				"""
+			}
+			return """
+			import Core
+			import SafeDI
+
+			@Instantiable(generateMock: true)
+			public struct Root\(root): Instantiable {
+			    public init(link0: Link\(root)x0) {
+			        self.link0 = link0
+			    }
+
+			    @Instantiated let link0: Link\(root)x0
+			}
+
+			""" + links.joined(separator: "\n\n")
+		}
+		return [
+			ModuleFixture(name: "Core", packageName: "pkg", swiftFileContent: [core]),
+			ModuleFixture(name: "App", packageName: "app", swiftFileContent: app, dependencies: ["Core"]),
 		]
 	}
 }
