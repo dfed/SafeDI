@@ -30,6 +30,11 @@ public enum NodeRecordsObservation {
 	/// count twice. A run no test observes plans no tree beside the records.
 	@TaskLocal public static var laysOutRoots = false
 
+	/// Whether every root keeps its tree, as a reader of every tree's places would make it (`TreeReader.keptByTest`), so a
+	/// test that counts what a tree builds, or compares a plan with today's tree, has one to count. Off in every build: no
+	/// run reads a tree it does not need, the DOT graph included (`TypeFactsDOT.init(graph:)`).
+	@TaskLocal public static var keepsEveryTree = false
+
 	/// Whether a root of a module with seams, a seam's own root included, is laid out from its node records where they
 	/// accept its world (`DependencyTreeGenerator.seamWorldRootLayout`, `ownSeamRootLayout`), rather than from its tree. On
 	/// by default: records lay a root out only where they write its tree's bytes. Off builds every such root's tree, which
@@ -47,6 +52,19 @@ public enum NodeRecordsObservation {
 	/// production roots are laid out from records. A mock root's filled calls have a switch of their own
 	/// (`recordsMockFilledCalls`).
 	@TaskLocal public static var recordsFilledCalls = true
+
+	/// The fewest filled seam calls plus hole arguments, over every route to a production root's filled seam calls, from
+	/// which their records are made in parallel before the walk that reads them
+	/// (`FilledCallRecordsMemo.madeInParallel(in:seamTree:declaredTypeNames:)`). A call's records cost about as much for the
+	/// call itself as for each hole argument it passes: a world of 1,200 calls of one argument each and one of 16 calls of
+	/// 10,000 arguments both spend most of their root's layout making them. A world with less makes each as the walk
+	/// reaches it: making small records on several cores costs more processor time than it saves. Either way the records,
+	/// and so the code, are the same. A test moves it to compare both ways.
+	@TaskLocal public static var fewestCallsAndHoleArgumentsMadeInParallel = 1_024
+
+	/// How many runs of filled calls' records are made at once where they are made in parallel, `nil` for one per
+	/// processor. A test sets it, to compare widths with each other and with the serial walk.
+	@TaskLocal public static var filledCallRecordsWidth: Int?
 
 	/// Whether node records make the records of a mock root's calls that fill places, of another module's public mock
 	/// (`PublicMockFilledCallRecords`), and the claims of the fills and the nodes of their trees in a mock root's world,
@@ -72,14 +90,6 @@ public enum NodeRecordsObservation {
 	/// with the raw values of the refusals the claim discharges. Only a test sets it.
 	@TaskLocal public static var claimsForTesting = [String: [String]]()
 
-	/// Whether a public mock root that builds a place, as its builder's site, is laid out from its node records where they
-	/// write the place as the walk does (`NodeRecords.isPlaceLaidOutAsWalkWritesIt(_:in:)`), rather than keeping the walk's
-	/// body. Off, where a public mock that holds a place keeps the walk: laid out, each such root builds its places' sites
-	/// and its type-key layout from its own world, which costs the module that generates M80's public mock 1.11 times the
-	/// walk's instructions. It turns on with the places as per-type facts (debt row 47), which the walk's deletion waits on;
-	/// until then only a test turns it on.
-	@TaskLocal public static var laysOutPublicMockPlaces = false
-
 	/// Whether a mock root whose world node records accept has the statements that build its nodes laid out from them,
 	/// rather than written by the mock's walk, whether or not `observer` is set, which only records. Off unless a test turns
 	/// it on: the two write other text for a node beneath a function, which is handed its override where the walk's
@@ -104,7 +114,7 @@ public enum NodeRecordsObservation {
 
 	/// Handed each mocked type and its mock root's world (`MockWorldRoot`) as the mock root is built, where a test observes
 	/// node records or `laysOutMockRoots` is on
-	/// (`DependencyTreeGenerator.createMockRootScopeGenerator`). A task local rather than a parameter: an optional closure
+	/// (`DependencyTreeGenerator.promoteMockRootScope`). A task local rather than a parameter: an optional closure
 	/// threaded through the mock roots' construction raised the peak memory of a run that sets none by a fifth on Linux.
 	@TaskLocal static var recordsMockWorldRoot: TaskLocalFunction<@Sendable (TypeDescription, MockWorldRoot) -> Void>?
 

@@ -31,9 +31,10 @@ extension TypeKeyLayout {
 			.forwarded(owner: owner, label: label)
 		} else if outcomes[owner][label] == .passed {
 			.read(owner: owner, label: label)
-		} else if hidesDeclarationsAboveLaterOnes, outcomes[owner][label] == ReadOutcome.none || (bodies[membersByClass[owner][0]].positionsByLabel[label]?.last ?? index) > index {
-			// A body that declares the label after the statement answers a read of it inside the body, as the tree does
-			// (`bodyAnswers`): the declaration is not built yet, and hides every one above it, so the read finds none. A
+		} else if hidesDeclarationsAboveLaterOnes, outcomes[owner][label] == ReadOutcome.none || (bodies[membersByClass[owner][0]].positionsByLabel[label]?.last ?? (index - 1)) >= index {
+			// A body that declares the label at or after the statement answers a read of it inside the body, as the tree does
+			// (`bodyAnswers`): the declaration is being built or not built yet, and hides every one above it, so the read finds
+			// none. A
 			// function no call provides the label reads none either, though a body its calls are made in hides a
 			// declaration where the function is declared. Production keeps the look-up below
 			// (`hidesDeclarationsAboveLaterOnes`).
@@ -288,22 +289,30 @@ extension TypeKeyLayout {
 	/// takes.
 	mutating func computeParameterTypes() -> Bool {
 		parameterTypes = Array(repeating: [:], count: membersByClass.count)
-		// The labels a rename in each class reads, which the class takes as their declarations type them, so that the
-		// rename reads the type the path key binds it from. A cycle parameter is typed as the path key types it, optional
-		// where nothing requires it, whatever reads it.
+		// The labels a rename or a text place in each class reads, which the class takes as their declarations type them:
+		// a rename reads the type the path key binds it from, and a text place's code, copied as written, reads each value
+		// in the type it reads in the path key's code (`checkEveryRead`). A cycle parameter is typed as the path key types
+		// it, optional where nothing requires it, whatever reads it.
 		// The closures below read these copies, not `self`: a closure in a mutating function copies the whole layout each
 		// time it is made.
 		let bodies = bodies
 		let requiredReads = requiredReads
-		let labelsReadByRenames = membersByClass.map { members in
-			Set(members.flatMap { member in
-				bodies[member].statements.compactMap { statement -> String? in
-					guard case let .alias(record) = statement, let label = record.fulfillingProperty?.label,
-					      !bodies[member].cycleParameterLabels.contains(label)
-					else { return nil }
-					return label
+		// A rename's label is the class's own. A text place's read resolves to the parameter of its own class or of the class
+		// that declares the function capturing it (`typeLookUp`), so it is filed under the class whose parameter it reads.
+		var labelsTypedAsDeclared = Array(repeating: Set<String>(), count: membersByClass.count)
+		for owner in membersByClass.indices.dropFirst() {
+			for member in membersByClass[owner] {
+				for case let (index, .alias(record)) in bodies[member].statements.enumerated() {
+					if let label = record.fulfillingProperty?.label, !bodies[member].cycleParameterLabels.contains(label) {
+						labelsTypedAsDeclared[owner].insert(label)
+					}
+					for read in record.listedReads where read.source != .nil && !bodies[member].cycleParameterLabels.contains(read.label) {
+						if case let .read(declaringClass, _) = typeLookUp(read.label, inClass: owner, before: index) {
+							labelsTypedAsDeclared[declaringClass].insert(read.label)
+						}
+					}
 				}
-			})
+			}
 		}
 		for _ in 0..<16 {
 			var changed = false
@@ -317,6 +326,12 @@ extension TypeKeyLayout {
 						var types = [TypeDescription?]()
 						var isComplete = true
 						for site in callSitesByClass[owner].sorted(by: { ($0.owner, $0.index) < ($1.owner, $1.index) }) {
+							// A call that passes `nil` for the label (`labelsPassedNilByCall`) holds no value of it, whatever its
+							// nearest declaration is: that declaration provides no form the function reads.
+							if labelsPassedNilByCall[[site.owner == 0 ? 0 : membersByClass[site.owner][0], site.index]]?.contains(label) == true {
+								types.append(nil)
+								continue
+							}
 							let declaration = typeLookUp(label, inClass: site.owner, before: site.index)
 							if case .read = declaration, type(of: declaration, label: label) == nil {
 								// A parameter whose type is not known yet passes a value of some type, never `nil`: it is
@@ -329,8 +344,9 @@ extension TypeKeyLayout {
 						guard isComplete || parameterTypes[owner][label] == nil else { continue }
 						var combined = Self.parameterType(combining: types)
 						// A value nothing in the function requires is taken optionally, as the path key types a cycle's parameter,
-						// but for one a rename in the function reads, which takes the type its calls' declarations share.
-						if !labelsReadByRenames[owner].contains(label), let value = combined, !value.isOptional, value.lazilyInstantiatedInstanceType == nil,
+						// but for one a rename or a text place in the function reads, which takes the type its calls'
+						// declarations share.
+						if !labelsTypedAsDeclared[owner].contains(label), let value = combined, !value.isOptional, value.lazilyInstantiatedInstanceType == nil,
 						   !membersByClass[owner].contains(where: { requiredReads[$0].contains(label) })
 						{
 							combined = .optional(value)

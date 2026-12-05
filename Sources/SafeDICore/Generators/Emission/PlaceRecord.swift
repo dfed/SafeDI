@@ -133,6 +133,18 @@ struct BuiltPlaceRecord: Sendable {
 	/// that function is not beneath it (`NodeRecords.MockNamesReadApart.namesPassedNilByRootCall`). Its function takes each as
 	/// a parameter, and the call resolves each to none.
 	var labelsCallPassesNil: Set<String> = []
+	/// A line written before this place, which another place's target leads with: the guard line of a call of another
+	/// module's public mock, written before the local its parent binds the call's override closure to, as the walk writes
+	/// it (`NodeRecords`' bound place). `nil` for every other place.
+	var leadingLineBefore: String?
+	/// Whether the place leaves its target's leading line out, since the place before it writes the line
+	/// (`leadingLineBefore`).
+	var omitsTargetLeadingLine = false
+
+	/// The line written before the place's construction, or before its builder function.
+	var leadingLine: String? {
+		leadingLineBefore ?? (omitsTargetLeadingLine ? nil : target.leadingLine)
+	}
 
 	/// The statement the place's builder function begins with, before its children.
 	var leadingStatement: CallGuard? {
@@ -279,8 +291,9 @@ struct AliasPlaceRecord: Sendable {
 	/// The labels the text binds besides `property`, which code after it may read.
 	var otherBindings = [Property]()
 	/// Whether the text binds payloads of a seam's loop of builders before the loop's first member, or the box that holds
-	/// them (`ScopeGenerator`'s `valuesBindingPlacesByLoop`, `SeamLoopPayloads`), which the type key lays out only where
-	/// the path key writes the loop once (`TypeKeyLayout.holdsLoopPayloadBindings`).
+	/// them (`ScopeGenerator`'s `valuesBindingPlacesByLoop`, `SeamLoopPayloads`): a statement of the root's body that holds
+	/// one is kept as the path key's code by a layout that does not lay out every loop
+	/// (`TypeKeyLayout.rootStatementsBindingLoopPayloads`).
 	var bindsLoopPayloads = false
 	/// Whether the rename reads `fulfillingProperty` only if available where the path key binds it optionally, so the
 	/// text takes `nil` and requires nothing of the function it is in: the path key takes that cycle parameter

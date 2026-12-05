@@ -179,7 +179,7 @@ enum GraphFuzzerMirrorTypes {
 
 /// The mock root a generated `mock()` builds for a mocked type of a base corpus graph, modeled from the fixture's
 /// declarations: which dependencies the mock builds beside the mocked type, and in what order, by the rules the Manual
-/// and CLAUDE.md state for `createMockRootScopeGenerator` and `inOrderTheMockTreeFirstReceives`. It decides only which
+/// and CLAUDE.md state for `promoteMockRootScope` and `inOrderTheMockTreeFirstReceives`. It decides only which
 /// siblings exist and their base order; what each receiver is handed is decided by the production generator, which
 /// builds the mirror (`GraphFuzzerMockMirror`). A change to what a mock promotes, or to the order it promotes in,
 /// changes this model in the same pull request: the oracle cross-checks the model against every generated mock it
@@ -637,7 +637,7 @@ struct GraphFuzzerMockMirrorModel {
 
 	// MARK: The mock root
 
-	/// What a mock builds beside its mocked type, as `createMockRootScopeGenerator` builds it.
+	/// What a mock builds beside its mocked type, as `promoteMockRootScope` builds it.
 	struct MockRoot {
 		/// The mock root's children: the mocked type's own, with a property its tree receives lazily rebuilt as that
 		/// wrapper, then the promoted dependencies in the order the tree first receives them.

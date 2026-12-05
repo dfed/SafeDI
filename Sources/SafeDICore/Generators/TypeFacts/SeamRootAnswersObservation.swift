@@ -32,19 +32,9 @@ public enum SeamRootAnswersObservation {
 		guard TestObservation.bindsObservers, let observer = comparesAnsweredWorld else { return }
 		let differences = GenerationWork.$observer.withValue(nil) {
 			var recordFacts = TypeFactsRecordFacts.ByRecord()
-			var inputs = TypeFactsGraph.SeedInputs()
+			var inputs = TypeFactsGraph.SeedInputs.empty
 			let unanswered = TypeFactsGraph(walk: walk, forMockGeneration: false, mockRootNames: MockRootNames(), seeds: nil, rootDeclarations: [], recordFacts: &recordFacts, seedInputs: &inputs)
 			return world.answerColumnDifferences(from: unanswered.answering(rootDeclarations: rootDeclarations, inputs: inputs))
-		}
-		observer(SeamRootAnswersComparison(seamType: seamType.asSource, differences: differences))
-	}
-
-	/// The comparison of `answered`, built from `walk` with no root declaration and answered with `rootDeclarations`, with
-	/// the world built from `walk` with them, where a test observes it.
-	static func compare(answered: TypeFactsGraph, builtFrom walk: TypeFactsWalk, rootDeclarations: [Property], ofSeam seamType: TypeDescription) {
-		guard TestObservation.bindsObservers, let observer = comparesAnsweredWorld else { return }
-		let differences = GenerationWork.$observer.withValue(nil) {
-			TypeFactsGraph(walk: walk, forMockGeneration: false, rootDeclarations: rootDeclarations).answerColumnDifferences(from: answered)
 		}
 		observer(SeamRootAnswersComparison(seamType: seamType.asSource, differences: differences))
 	}

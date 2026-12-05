@@ -1188,10 +1188,57 @@ struct SafeDIToolMockRootPromotionRecordsTests: ~Copyable {
 		// Three reads for each screen and each link but the last (its dependency, its child, and its child's list of one
 		// property), and one for the last link's dependency: 3 × (length + 1) + 1. Then the tree holdings: one for each of
 		// the length + 3 records (two screens, the links, the service) and one for each of the length + 1 edges between
-		// them: 2 × (length + 2). Then whether a call that needs the tree is in a record's tree or its fills, and whether a
-		// call that passes a value only if available is: one for each of the length + 3 records for each, and none for an
-		// edge, since no record holds such a call. Together 7 × (length + 2).
-		#expect(foldingWorkByLength == [16: [7 * 18], 64: [7 * 66], 256: [7 * 258]])
+		// them: 2 × (length + 2). Then whether a call that needs the tree is in a record's tree or its fills, whether a call
+		// that passes a value only if available is, and whether a call under another mock condition is: one for each of the
+		// length + 3 records for each, and none for an edge, since no record holds such a call: 3 × (length + 3). Together
+		// 8 × length + 17.
+		#expect(foldingWorkByLength == [16: [8 * 16 + 17], 64: [8 * 64 + 17], 256: [8 * 256 + 17]])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mockScopes_foldsOnlyItsOwnMap_whenModuleOnlySeesAnotherModulesPublicMock() async throws {
+		// `Library` declares the public mock `Widget`, whose tree holds a hole, and `App` declares a screen that builds it.
+		// `Library` folds its map and the map with holes its public mock is built from. `App` has no public mock of its own,
+		// so it folds its own map alone: the map with holes serves only the public mocks that are mock roots of the module.
+		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+		try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			_ = try await executeSafeDIToolMultiModuleTest(
+				modules: [
+					ModuleFixture(name: "Library", packageName: "App", swiftFileContent: [
+						"public protocol Gizmo {}",
+						"""
+						@Instantiable(generateMock: .public)
+						public final class Widget: Instantiable {
+						    public init(gizmo: any Gizmo) { self.gizmo = gizmo }
+						    @Instantiated let gizmo: any Gizmo
+						}
+						""",
+					], dependencies: []),
+					ModuleFixture(name: "App", packageName: "App", swiftFileContent: [
+						"""
+						import Library
+
+						@Instantiable(generateMock: true)
+						public final class Screen: Instantiable {
+						    public init(widget: Widget) { self.widget = widget }
+						    @Instantiated let widget: Widget
+						}
+						""",
+					], dependencies: ["Library"]),
+				],
+				integration: .moduleInfo,
+				compileVerification: .skipped,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		continuation.finish()
+		var folds = [Int]()
+		for await work in stream where work.step == .foldingPromotionRecordFacts {
+			folds.append(work.elementCount)
+		}
+		// `Library`'s two maps, then `App`'s own; folding `App`'s map with holes too made a fourth of 13.
+		#expect(folds == [5, 5, 13])
 	}
 
 	// MARK: Private

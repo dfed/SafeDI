@@ -45,9 +45,10 @@ struct SafeDIToolGenerationLayerTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_buildsEachRootsTreeOnce_whenRunWritesDOTTree() async throws {
-		// The run writes code, a mock and the DOT graph. The graph is drawn from the trees the code is generated from, so
-		// each root's tree is built once; a graph drawn from trees of its own would build each twice.
+	mutating func generate_buildsNoRootsTree_whenRunWritesDOTTree() async throws {
+		// The run writes code, a mock and the DOT graph. The root's code is laid out from its node records and the graph is
+		// drawn from its world's facts (`TypeFactsDOT.init(graph:)`), so no tree of the root is built; a graph drawn from a
+		// tree would build one.
 		var output: TestOutput?
 		let layers = try await Self.countLayers {
 			output = try await executeSafeDIToolTest(
@@ -63,7 +64,6 @@ struct SafeDIToolGenerationLayerTests: ~Copyable {
 		}
 		#expect(layers == [
 			"nil: frozen scope map": 1,
-			"nil: tree of Root": 1,
 			"nil: mock scopes of nil": 1,
 		])
 		// The graph is the one the trees drew before.
@@ -135,8 +135,9 @@ struct SafeDIToolGenerationLayerTests: ~Copyable {
 	mutating func generate_computesEachLayerOnce_whenRunCallsForeignSeam() async throws {
 		// `App` generates the seam `Screen` and calls `Feature`'s seam `Service`, writes a mock and the DOT graph. Each
 		// module's run computes the signatures of its own seams once, reads `Service`'s from `Feature`'s module info
-		// rather than computing it, and builds each tree it generates once. Each run proves its declarations' access
-		// once, for its seam's signature and its public mock context alike.
+		// rather than computing it, and builds each seam's tree it generates once; `Root` is laid out from its node records
+		// and drawn from its world's facts, with no tree. Each run proves its declarations' access once, for its seam's
+		// signature and its public mock context alike.
 		var output: MultiModuleTestOutput?
 		let layers = try await Self.countLayers {
 			output = try await executeSafeDIToolMultiModuleTest(
@@ -154,7 +155,6 @@ struct SafeDIToolGenerationLayerTests: ~Copyable {
 			"Feature: tree of Service": 1,
 			"App: seam signatures of App": 1,
 			"App: access proof of App": 1,
-			"App: tree of Root": 1,
 			"App: tree of Screen": 1,
 			"App: mock scopes of App": 1,
 		])
