@@ -63,8 +63,8 @@ struct SafeDIToolSeamTreeFallbackCountTests: ~Copyable {
 	mutating func generate_buildsSeamsTreeForItsSignature_whenFillAroundItsOwnSiteReentersCallThatClosesCycle() async throws {
 		// `Host`'s own site `gadget` is inside `DefaultSecond`, a fill of its call of `Top`. `DefaultFirst`, `Top`'s other
 		// fill, calls `SubB`, which passes `DefaultSecond` on, and builds `Loop`, whose tree closes a cycle through an
-		// instantiator. The facts do not fold what that call hides from `DefaultSecond`, so a run no test observes builds
-		// `Host`'s tree for its signature, and says why.
+		// instantiator. That cycle sits beside `Host`'s own site, which its records refuse, so a run no test observes reads
+		// `Host`'s signature from the tree its code is written from, and says why.
 		let feature = [
 			"public protocol First {}",
 			"public protocol Second {}",
@@ -103,7 +103,7 @@ struct SafeDIToolSeamTreeFallbackCountTests: ~Copyable {
 		for await fallback in stream {
 			fallbacks.append(fallback)
 		}
-		#expect(fallbacks.contains("Host: seam own root tree (own sites not read from facts)"), "\(fallbacks)")
+		#expect(fallbacks.contains("Host: seam own root tree (signature reads tree)"), "\(fallbacks)")
 	}
 
 	// MARK: Private
