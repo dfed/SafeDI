@@ -159,6 +159,7 @@ struct FilledCallRecords: Sendable {
 			dispatchers: levels.dispatchers,
 			callerArguments: callerArguments,
 			callerMemoArguments: [:],
+			enclosingKeysDeclaredInPlace: enclosing.keysDeclaredInPlace,
 		)
 		// A call some route builds inside a `@Sendable` function calls its dispatchers there. Each one the root declares once
 		// at its top, outside that function (`RootFunctionHoisting`), is `@Sendable`, since a `@Sendable` function calls no
