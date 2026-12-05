@@ -3639,8 +3639,13 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		#expect(output.generatedFiles == walkOutput.generatedFiles)
 		#expect(reports.filter(\.isMockRoot).map { "\($0.root) \($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == [tokenCacheReceivesFilter ? "Cache publicMockForm false" : "Cache - true"])
+		// A root kept on the walk writes the walk's body; one the records lay out writes their body instead.
+		if tokenCacheReceivesFilter {
+			#expect(output.generatedFiles == walkOutput.generatedFiles)
+		} else {
+			#expect(output.generatedFiles != walkOutput.generatedFiles)
+		}
 	}
 
 	// MARK: Private
