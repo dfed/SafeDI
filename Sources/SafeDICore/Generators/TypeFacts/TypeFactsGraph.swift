@@ -361,7 +361,10 @@ struct TypeFactsGraph: Sendable {
 			let constructions = nodes.map { TypeFactsGraph.construction(of: $0, forMockGeneration: forMockGeneration) }
 			let mockConfigurationFieldArguments = MockConfigurationFieldArgumentColumn(of: nodes, builtBy: constructions, forMockGeneration: forMockGeneration)
 
-			let receiveColumns = TypeFactsGraph.receiveColumns(of: walk, forMockGeneration: forMockGeneration, seeds: seeds, mockRootPins: mockRootPins, nodeProperties: nodeProperties, builtTypes: builtTypes, ids: &ids, recordFacts: &recordFactsByRecord)
+			// What each edge opens and which nodes are built inside a `@Sendable` function, which the receives' folds read
+			// (what the calls of public mocks pass inside one) before the edges' facts are made.
+			let sendableFunctions = TypeFactsGraph.sendableFunctionColumns(of: graph, fillHoles: fillHoles)
+			let receiveColumns = TypeFactsGraph.receiveColumns(of: walk, forMockGeneration: forMockGeneration, seeds: seeds, mockRootPins: mockRootPins, nodeProperties: nodeProperties, builtTypes: builtTypes, buildsInsideSendableFunction: sendableFunctions.buildsInsideSendableFunction, ids: &ids, recordFacts: &recordFactsByRecord)
 			// The texts of the declarations' forms of each record whose facts the world reads, which the answers read.
 			var declaredPropertyFormsTextsByRecord = [ObjectIdentifier: [String]]()
 			for (index, node) in nodes.enumerated() where node.key.leaf == .none && walk.frontiers[index] == nil {
@@ -392,7 +395,7 @@ struct TypeFactsGraph: Sendable {
 			let bindingOffsets = worldBindings.bindingOffsets
 			let bindingsBefore = worldBindings.bindingsBefore
 
-			let edgeColumns = TypeFactsGraph.edgeColumns(of: graph, fillHoles: fillHoles, edgeIsFill: edgeIsFill, positions: buildOrder.positions, inlinePositions: buildOrder.inlinePositions, loops: buildOrder.loops, carrierEdges: buildOrder.carrierEdges, bindingOffsets: bindingOffsets, bindingsBefore: bindingsBefore)
+			let edgeColumns = TypeFactsGraph.edgeColumns(of: graph, edgeIsFill: edgeIsFill, positions: buildOrder.positions, inlinePositions: buildOrder.inlinePositions, loops: buildOrder.loops, carrierEdges: buildOrder.carrierEdges, bindingOffsets: bindingOffsets, bindingsBefore: bindingsBefore, sendableFunctions: sendableFunctions)
 			let cycleIDs = edgeColumns.cycleIDs
 			let twins = edgeColumns.twins
 			let edgeFacts = edgeColumns.edgeFacts
@@ -3130,35 +3133,6 @@ struct TypeFactsGraph: Sendable {
 		return (cycleIDs, twins)
 	}
 
-	/// Whether a scope of the tree of the fill at `edge` builds a property of the path the fill is built beneath for that
-	/// path's type (`Hole.fillPropertyStack`, `Hole.fillConcreteTypeStack`), by label and type, wider than cycle validation:
-	/// such a scope closes a cycle on the path of the seam the fill fills.
-	static func closesCycleOnItsPath(fillAt edge: Int, hole: SeamSignature.Hole, in graph: OrderedGraph<TypeFactsDeclaration>) -> Bool {
-		/// A property of the path and the type built as it, as spelled.
-		struct PathEntry: Hashable {
-			let label: String
-			let concreteType: TypeDescription
-		}
-		var pathEntries = Set<PathEntry>()
-		for (property, concreteType) in zip(hole.fillPropertyStack, hole.fillConcreteTypeStack) {
-			pathEntries.insert(PathEntry(label: property.label, concreteType: concreteType))
-		}
-		guard !pathEntries.isEmpty else { return false }
-		let fill = Int(graph.edgeTargets[edge])
-		var visited: Set = [fill]
-		var pending = [fill]
-		while let node = pending.popLast() {
-			let declaration = graph.nodes[node]
-			if declaration.key.leaf == .none, let property = declaration.property, pathEntries.contains(PathEntry(label: property.label, concreteType: declaration.scope.instantiable.concreteInstantiable)) {
-				return true
-			}
-			for target in graph.edges(from: node) where visited.insert(Int(target)).inserted {
-				pending.append(Int(target))
-			}
-		}
-		return false
-	}
-
 	/// Whether a scope of the tree of the fill at `edge` builds `calledType`, the seam whose place the fill fills: that call
 	/// re-enters the seam inside its own fill, where the tree passes the fill on or fills the place again by the path.
 	static func callsItsSeamAgain(fillAt edge: Int, calledType: Int32, builtTypes: [Int32], in graph: OrderedGraph<TypeFactsDeclaration>) -> Bool {
@@ -3218,7 +3192,7 @@ struct TypeFactsGraph: Sendable {
 		}
 		// What the fold including fills counts already holds what a fill's caller requires: only sibling order reads the
 		// rows made again.
-		return TypeFactsReceives(received: received, required: required, requiredIncludingFills: receives.requiredIncludingFills, fillRows: receives.fillRows, onlyIfAvailableUnwrapped: onlyIfAvailableUnwrapped, requiredAliasFulfilling: receives.requiredAliasFulfilling)
+		return TypeFactsReceives(received: received, required: required, requiredIncludingFills: receives.requiredIncludingFills, fillRows: receives.fillRows, onlyIfAvailableUnwrapped: onlyIfAvailableUnwrapped, requiredAliasFulfilling: receives.requiredAliasFulfilling, publicMockCallRows: receives.publicMockCallRows)
 	}
 
 	/// A run of a call's fill fields in one world: the type the call calls, which names its `PublicMockCall` in the module,
@@ -4141,24 +4115,6 @@ struct TypeFactsWalk {
 	var cycleShape: CycleShape {
 		guard graph.nodes.indices.contains(where: graph.isOnCycle) else { return .none }
 		return graph.reentersFinishedNodeReachingCycle ? .memberMayBeBuiltTwoWays : .everyMemberBuiltOneWay
-	}
-
-	/// Whether a declaration of the world reads a value only if one is available above it. A seam's own world whose cycle
-	/// member may be built two ways keeps its tree where one does (`ownSeamRootLayout`); a root's world lays such a read out
-	/// through the parameters of its variants' functions (`NodeRecords.twoWaysParameters(of:)`).
-	var readsValueOnlyIfAvailable: Bool {
-		graph.nodes.contains { Self.readsValueOnlyIfAvailable($0.scope) }
-	}
-
-	/// Whether `scope`'s type reads a value only if one is available above it.
-	static func readsValueOnlyIfAvailable(_ scope: ConstructionScope) -> Bool {
-		scope.instantiable.dependencies.contains { dependency in
-			switch dependency.source {
-			case let .received(onlyIfAvailable), let .aliased(_, _, onlyIfAvailable): onlyIfAvailable
-			case .instantiated: dependency.isInstantiatedOnlyIfAvailable
-			case .forwarded: false
-			}
-		}
 	}
 
 	let graph: OrderedGraph<TypeFactsDeclaration>

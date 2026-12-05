@@ -1216,6 +1216,10 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 			            __safeDI_widgetBuilder_aBuilder: __safeDI_widgetBuilder.aBuilder,
 			            __safeDI_widgetBuilder_bBuilder: __safeDI_widgetBuilder.bBuilder
 			        )
+			        @inline(never) func __safeDI_leaf(cBuilder: Instantiator<C>, __safeDI_widgetBuilder_leaf: __safeDI_WidgetCarrier_Leaf<any Widget>) -> Leaf {
+			            let widget: any Widget = __safeDI_widgetBuilder_leaf.widget()
+			            return Leaf(cBuilder: cBuilder, widget: widget)
+			        }
 			        @inline(never) func __safeDI_aBuilder() -> A {
 			            let __safeDI_widgetBuilder_aBuilder = __safeDI_aBuilder_loopLevels.__safeDI_widgetBuilder_aBuilder
 			            let cBuilder = Instantiator<C> {
@@ -1223,11 +1227,7 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 			            }
 			            let mark = Mark()
 			            let __safeDI_widgetBuilder_leaf = __safeDI_widgetBuilder_aBuilder.leaf(cBuilder, mark)
-			            @inline(never) func __safeDI_leaf() -> Leaf {
-			                let widget: any Widget = __safeDI_widgetBuilder_leaf.widget()
-			                return Leaf(cBuilder: cBuilder, widget: widget)
-			            }
-			            let leaf: Leaf = __safeDI_leaf()
+			            let leaf: Leaf = __safeDI_leaf(cBuilder: cBuilder, __safeDI_widgetBuilder_leaf: __safeDI_widgetBuilder_leaf)
 			            let widget: any Widget = __safeDI_widgetBuilder_aBuilder.widget(cBuilder, mark, leaf)
 			            return A(mark: mark, leaf: leaf, widget: widget)
 			        }
@@ -1239,11 +1239,7 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 			                __safeDI_cBuilder(id: $0)
 			            }
 			            let __safeDI_widgetBuilder_leaf = __safeDI_widgetBuilder_bBuilder.leaf(aBuilder, cBuilder)
-			            @inline(never) func __safeDI_leaf() -> Leaf {
-			                let widget: any Widget = __safeDI_widgetBuilder_leaf.widget()
-			                return Leaf(cBuilder: cBuilder, widget: widget)
-			            }
-			            let leaf: Leaf = __safeDI_leaf()
+			            let leaf: Leaf = __safeDI_leaf(cBuilder: cBuilder, __safeDI_widgetBuilder_leaf: __safeDI_widgetBuilder_leaf)
 			            return B(aBuilder: aBuilder, leaf: leaf)
 			        }
 			        let bBuilder = Instantiator<B>(__safeDI_bBuilder)
@@ -1255,11 +1251,7 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 			            __safeDI_cBuilder(id: $0)
 			        }
 			        let __safeDI_widgetBuilder_leaf = __safeDI_widgetBuilder.leaf(aBuilder, bBuilder, cBuilder)
-			        @inline(never) func __safeDI_leaf() -> Leaf {
-			            let widget: any Widget = __safeDI_widgetBuilder_leaf.widget()
-			            return Leaf(cBuilder: cBuilder, widget: widget)
-			        }
-			        let leaf: Leaf = __safeDI_leaf()
+			        let leaf: Leaf = __safeDI_leaf(cBuilder: cBuilder, __safeDI_widgetBuilder_leaf: __safeDI_widgetBuilder_leaf)
 			        self.init(aBuilder: aBuilder, bBuilder: bBuilder, cBuilder: cBuilder, leaf: leaf)
 			    }
 

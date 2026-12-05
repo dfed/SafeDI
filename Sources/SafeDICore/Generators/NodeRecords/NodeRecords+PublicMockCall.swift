@@ -121,7 +121,16 @@ extension NodeRecords {
 		// record reads (`passedOnlyIfAvailable(_:by:variant:in:)`).
 		// The call makes its record of the builders it passes up and of the fills `filledCallRefusal(of:in:filledCalls:)` admits
 		// (`.fill` is stage 1's refusal of any hole argument).
-		return NodeRecordClaim(kind: .publicMockCall, discharges: fillRefusal == nil ? [.construction, .onlyIfAvailable, .fill] : [.construction, .onlyIfAvailable], refusals: refusals)
+		// A call held in a `Sendable` wrapper is built in a `@Sendable` function of its own, which reads its override from a
+		// local its parent's body binds before it, as any node built so does (`NodeRecords+MockSendable.swift`). A deliberate
+		// gap, stated under "A call of another module's public mock" in `mock-node-records-layout.md`: a call that takes the
+		// called mock's own overrides keeps its `sendable` refusal there, so the walk lays its root out.
+		var discharges: Set<NodeRecordRefusal> = fillRefusal == nil ? [.construction, .onlyIfAvailable, .fill] : [.construction, .onlyIfAvailable]
+		if !call.takesOverrides {
+			discharges.formUnion(mockSendableDischarges(of: declaration, in: world))
+			refusals += mockSendableRefusals(of: declaration, in: world, filledCalls: &filledCalls)
+		}
+		return NodeRecordClaim(kind: .publicMockCall, discharges: discharges, refusals: refusals)
 	}
 
 	/// The refusal of `declaration`, a call of another module's public mock that fills a builder, where its records do not
@@ -181,12 +190,28 @@ extension NodeRecords {
 	/// through `calledFunction` for a node built as `property`: the called mock's own overrides where it takes them, else the
 	/// closure that builds the called type, handed what the call passes the called mock (`MockLowering.PublicMockCallNode`'s
 	/// `overrideClosureType`). The call's record and the member of its parent's configuration both ask here.
-	static func publicMockCallOverrideType(of call: PublicMockCall, calledType: TypeDescription, instantiable: Instantiable, calledFunction: Initializer, builtAs property: Property) -> TypeDescription {
+	///
+	/// The closure is `@Sendable` where `isSendable`, the call built in a `@Sendable` function of its own, which captures
+	/// the local its override is read into.
+	static func publicMockCallOverrideType(of call: PublicMockCall, calledType: TypeDescription, instantiable: Instantiable, calledFunction: Initializer, builtAs property: Property, isSendable: Bool = false) -> TypeDescription {
 		if call.takesOverrides {
 			.nested(name: ReservedName.mockOverridesTypeName, parentType: calledType, generics: [])
 		} else {
-			.unknown(text: "(\(publicMockCallOverrideClosureType(of: call, instantiable: instantiable, calledFunction: calledFunction, builtAs: property)))?")
+			.unknown(text: "(\(isSendable ? "@Sendable " : "")\(publicMockCallOverrideClosureType(of: call, instantiable: instantiable, calledFunction: calledFunction, builtAs: property)))?")
 		}
+	}
+
+	/// The type of the override of `declaration`, a call of another module's public mock in a mock root's world built in a
+	/// `@Sendable` function of its own, as the local its parent's body binds it to holds it
+	/// (`mockOverridesBindingPlace(of:record:in:slots:hasConfigurationByDeclaration:)`), or `nil` for any other node.
+	static func publicMockCallSendableOverrideType(of declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> TypeDescription? {
+		let scope = world.scope(of: declaration)
+		guard world.construction(of: declaration) == .publicMockCall,
+		      let call = scope.publicMockCall,
+		      let property = world.property(of: declaration),
+		      let calledFunction = calledMockFunction(of: scope.instantiable, builtAs: property)
+		else { return nil }
+		return publicMockCallOverrideType(of: call, calledType: scope.instantiable.concreteInstantiable, instantiable: scope.instantiable, calledFunction: calledFunction, builtAs: property, isSendable: true)
 	}
 
 	/// The closure that builds the type of a call of a public mock that takes no overrides, handed what the call passes
@@ -223,12 +248,18 @@ extension NodeRecords {
 	/// declaration. A variant's keys leave that answer out (rule 1), so it is read from what each call hands its callee
 	/// (`TypeFactsWorld.sources(ofCall:of:)`), followed up through each call that passes its caller's answer through. A
 	/// declaration still being built, a lazy or optional form, or no declaration at all (where a mock binds its own
-	/// override of the value, which the root's body answers) is a shape this stage does not make. Calls that disagree are
-	/// among these, since every call that does not hand a declaration refuses.
+	/// override of the value, which the root's body answers) is a shape this stage does not make, but for a label the mock
+	/// takes no override of because a call reads it inside a `@Sendable` function (`MockRootNames.labelsPassedNilByPublicMockCalls`),
+	/// which every call that no declaration above answers passes `nil`. A call that passes a builder is answered only by a
+	/// declaration (`passesBuilder`): a place built inside the builder can read the label only if available where a value of
+	/// the called scope hides it, which the records do not tell apart. Calls that disagree are among these, since every call
+	/// that does not hand a declaration refuses.
 	private static func passedOnlyIfAvailable(
 		_ dependency: Dependency,
 		by declaration: DeclarationID,
 		variant: VariantID,
+		passesBuilder: Bool,
+		isBuiltInSendableFunction: Bool,
 		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount & NodeRecordCallSources,
 	) throws(NodeRecordRefusal) -> ArgumentSource {
 		let reads = world.reads(of: declaration)
@@ -236,10 +267,11 @@ extension NodeRecords {
 			let asked = world.read(reads[$0])
 			return asked.channel == .optional && world.text(ofLabel: asked.label) == dependency.property.label
 		}) else { throw .onlyIfAvailable }
+		let isPassedNil = !passesBuilder && world.rootLevelNames.labelsPassedNilByPublicMockCalls.contains(dependency.property.label)
 		// Each variant whose callers' answers are still to read, with the position of the read in its run of keys. Variants
 		// that pass the answer through one another, around a loop or along two paths to one caller, are each read once:
 		// a pair is followed the first time it is met, and reading it again would check the same calls.
-		var pending = [VariantPosition(variant: variant, position: position - reads.startIndex)]
+		var pending = [VariantPosition(variant: variant, position: position - reads.startIndex, isInsideSendableFunction: isBuiltInSendableFunction)]
 		var followed = Set(pending)
 		while let next = pending.popLast() {
 			let callee = next.variant
@@ -250,34 +282,46 @@ extension NodeRecords {
 					let source = sources[sources.startIndex + next.position]
 					switch source.kind {
 					case .passedThrough:
-						let passingCaller = VariantPosition(variant: caller, position: Int(source.payload))
+						// The caller's call builds the callee's body inside a `@Sendable` function where the callee is held in a
+						// `Sendable` wrapper, so the call this walk started from is built inside one too.
+						let passingCaller = VariantPosition(variant: caller, position: Int(source.payload), isInsideSendableFunction: next.isInsideSendableFunction || NodeRecords.isBuiltInSendableFunction(world.declaration(of: callee), in: world))
 						if followed.insert(passingCaller).inserted {
 							pending.append(passingCaller)
 						}
-					case .bound, .none:
-						guard source.kind == .bound, world.answer(source.answer).form == .declared else { throw .onlyIfAvailable }
+					case .bound:
+						guard world.answer(source.answer).form == .declared else { throw .onlyIfAvailable }
+					case .none:
+						guard isPassedNil else { throw .onlyIfAvailable }
 					}
 					isCalled = true
 				}
 			}
-			// The root's body is called by nothing: an internal mock binds its override of the label before its nodes, or takes a
+			// The root's body is called by nothing: a mock binds its override of the label before its nodes (a public mock takes
+			// it as its `T? = nil` parameter of that name, `PublicMockGeneration`'s `onlyIfAvailableOverrides`), or an internal mock takes a
 			// value of the label and type as a flat parameter, which the call is passed where nothing above it declares the label
 			// (`MockRootNames.onlyIfAvailableOverrideNames`, `MockRootNames.flatReceivedParameterNames`). The flat parameter is
 			// read by its label and type: one of another type is no value of the call's. Read by label alone, the layout
 			// refuses such a call later anyway, since it spells no statement passing it (`statementNotSpelled` in
 			// TypeKeyBody.swift's `layOut`; mock_refusesCall_whenRootTakesCalledMockReceivesLabelAsParameterOfAnotherType).
+			// A call built in a `@Sendable` function, or beneath one, reads no override, which that function could not capture:
+			// where nothing above declares the label it passes `nil`, as the tree's does
+			// (mock_leavesRootUnbuilt_whenCalledPublicMockReceivingValueOnlyIfAvailableIsBuiltInSendableFunction).
 			guard isCalled || (world.declaration(of: callee) == world.rootDeclaration && (
-				world.rootLevelNames.onlyIfAvailableOverrideNames[dependency.property.label] == dependency.property.label
+				isPassedNil
+					|| (!passesBuilder && world.isMockWorld && next.isInsideSendableFunction)
+					|| world.rootLevelNames.onlyIfAvailableOverrideNames[dependency.property.label] == dependency.property.label
 					|| world.rootLevelNames.flatReceivedParameterNames[dependency.property.asUnwrappedProperty] == dependency.property.label
 			)) else { throw .onlyIfAvailable }
 		}
 		return .binding(label: dependency.property.label)
 	}
 
-	/// A variant, with the position of a read in its run of keys.
+	/// A variant, with the position of a read in its run of keys, and whether the call the walk started from is built
+	/// inside a `@Sendable` function on the way from the variant's body to it.
 	private struct VariantPosition: Hashable {
 		let variant: VariantID
 		let position: Int
+		let isInsideSendableFunction: Bool
 	}
 
 	/// The record of `declaration`'s place, a node of kind `publicMockCall`.
@@ -322,6 +366,7 @@ extension NodeRecords {
 		      let initializer = calledMockFunction(of: instantiable, builtAs: property)
 		else { throw NodeRecordRefusal.construction }
 		var passedUpBuilderLabels = Set<String>()
+		let passesBuilder = call.passedParameters.contains { $0.builder != nil }
 		for calledArgument in initializer.arguments where !filledLabels.contains(calledArgument.label) {
 			guard let dependency = instantiable.dependencies.first(where: { $0.property.label == calledArgument.innerLabel }) else { continue }
 			if call.passesUpBuilder(receivedAs: dependency.property), world.rootLevelNames.passedUpBuilderName(of: dependency.property) != nil {
@@ -329,19 +374,20 @@ extension NodeRecords {
 			} else if dependency.source == .received(onlyIfAvailable: true), !receivesBoundAgain.contains(where: { $0.property == dependency.property }) {
 				// A receive only if available reads what the callers hand the variant, which records refuse where they do not
 				// hand it the declaration of its label.
-				_ = try passedOnlyIfAvailable(dependency, by: declaration, variant: variant, in: world)
+				_ = try passedOnlyIfAvailable(dependency, by: declaration, variant: variant, passesBuilder: passesBuilder, isBuiltInSendableFunction: isBuiltInSendableFunction(declaration, in: world), in: world)
 			}
 		}
 		// An `Instantiator` or an `ErasedInstantiator` declares the builder function it holds, as does a call that binds a
 		// builder again; any other constant call is made where it is bound.
-		let hasFunction = isSpelledInPlace || world.kind(of: declaration) == .instantiator || world.kind(of: declaration) == .erasedInstantiator || !receivesBoundAgain.isEmpty
+		let isSendable = isBuiltInSendableFunction(declaration, in: world)
+		let hasFunction = isSpelledInPlace || isSendable || world.kind(of: declaration) == .instantiator || world.kind(of: declaration) == .erasedInstantiator || !receivesBoundAgain.isEmpty
 		// A call spelled in place is written in the body that builds it, whose function captures that body's configuration:
 		// it reads its member of it as a call with no function does, and is handed nothing.
 		let readsOverridesAsFunction = hasFunction && !isSpelledInPlace
 		// The call's override: the called mock's own overrides, or the override closure that builds the called type, which
 		// a call spelled in place that cannot hand it a function over each fill has none of.
 		let slot: (value: ValuePath, passedArguments: [PassedArgument])? = call.takesOverrides || !isSpelledInPlace || takesOverrideFills
-			? mockOverrideSlot(of: declaration, labeled: property.label, typed: publicMockCallOverrideType(of: call, calledType: instantiable.concreteInstantiable, instantiable: instantiable, calledFunction: initializer, builtAs: property), in: world, hasFunction: readsOverridesAsFunction, handsOverridesToChildren: false, isSendable: false, slots: enteredSlots)
+			? mockOverrideSlot(of: declaration, labeled: property.label, typed: publicMockCallOverrideType(of: call, calledType: instantiable.concreteInstantiable, instantiable: instantiable, calledFunction: initializer, builtAs: property, isSendable: isSendable), in: world, hasFunction: readsOverridesAsFunction, handsOverridesToChildren: false, isSendable: isSendable, slots: enteredSlots)
 			: nil
 		return PublicMockCallInputs(
 			scope: scope,
@@ -350,6 +396,7 @@ extension NodeRecords {
 			initializer: initializer,
 			passedUpBuilderLabels: passedUpBuilderLabels,
 			hasFunction: hasFunction,
+			isSendable: isSendable,
 			slot: slot,
 			callsField: call.takesOverrides && callReadsOverridesOfSendableForm(declaration, in: world) == true,
 			isErased: world.isErased(declaration),
@@ -497,7 +544,7 @@ extension NodeRecords {
 			cycleParameters: [],
 			callCycleArguments: [],
 			functionName: ScopeGenerator.functionName(toBuildPropertyNamed: property.label),
-			isSendable: false,
+			isSendable: inputs.isSendable,
 			typesDeclaredEscaping: inputs.typesDeclaredEscaping.union(call.typesDeclaredEscaping),
 			lineEnd: "",
 			hasFunction: inputs.hasFunction,
@@ -587,6 +634,8 @@ struct PublicMockCallInputs: Sendable {
 	let passedUpBuilderLabels: Set<String>
 	/// Whether the call declares a function of its own.
 	let hasFunction: Bool
+	/// Whether the call's function is `@Sendable`: the call is held in a `Sendable` wrapper (`NodeRecords.isBuiltInSendableFunction(_:in:)`).
+	let isSendable: Bool
 	/// The call's override, as its construction reads it and as each call of its function hands it, or `nil` where it has
 	/// none.
 	let slot: (value: ValuePath, passedArguments: [PassedArgument])?
@@ -614,6 +663,7 @@ struct PublicMockCallInputs: Sendable {
 			propertyType: property.typeDescription.asSource,
 			passedUpBuilderLabels: passedUpBuilderLabels,
 			hasFunction: hasFunction,
+			isSendable: isSendable,
 			slotValue: slot?.value,
 			slotPassedArguments: slot?.passedArguments,
 			callsField: callsField,
@@ -633,6 +683,7 @@ struct PublicMockCallInputs: Sendable {
 		let propertyType: String
 		let passedUpBuilderLabels: Set<String>
 		let hasFunction: Bool
+		let isSendable: Bool
 		let slotValue: ValuePath?
 		let slotPassedArguments: [PassedArgument]?
 		let callsField: Bool
@@ -648,6 +699,7 @@ struct PublicMockCallInputs: Sendable {
 				&& lhs.propertyType == rhs.propertyType
 				&& lhs.passedUpBuilderLabels == rhs.passedUpBuilderLabels
 				&& lhs.hasFunction == rhs.hasFunction
+				&& lhs.isSendable == rhs.isSendable
 				&& lhs.slotValue == rhs.slotValue
 				&& lhs.slotPassedArguments == rhs.slotPassedArguments
 				&& lhs.callsField == rhs.callsField
@@ -664,6 +716,7 @@ struct PublicMockCallInputs: Sendable {
 			hasher.combine(propertyType)
 			hasher.combine(passedUpBuilderLabels)
 			hasher.combine(hasFunction)
+			hasher.combine(isSendable)
 			hasher.combine(slotValue)
 			hasher.combine(slotPassedArguments)
 			hasher.combine(callsField)
