@@ -460,7 +460,9 @@ extension TypeFactsGraph: NodeRecordSources, NodeRecordWholeWorldFacts, NodeReco
 	func filledCallRecords(of call: DeclarationID, variant: VariantID, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, callerSources: inout FillCallerSources?) -> Result<FilledCallRecords, NodeRecordRefusal> {
 		let sources = callerSources ?? FillCallerSources(world: self, seamTree: seamTree)
 		callerSources = sources
-		return Result { () throws(NodeRecordRefusal) -> FilledCallRecords in try FilledCallRecords.of(call: call, variant: variant, in: self, seamTree: seamTree, reservedNames: [], callerSources: sources) }
+		// A call in a seam's own tree claims its names apart from the names the seam binds for its builders, as the tree's
+		// call does (`SeamHoles.namesBoundForBuilders`).
+		return Result { () throws(NodeRecordRefusal) -> FilledCallRecords in try FilledCallRecords.of(call: call, variant: variant, in: self, seamTree: seamTree, reservedNames: seamTree?.namesBoundForBuilders ?? [], callerSources: sources) }
 	}
 
 	func publicMockFilledCallRecords(of call: DeclarationID) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal> {

@@ -47,6 +47,10 @@ struct FillFacts: Sendable {
 	/// `validateFills` finds them over the routes to those places (`fieldFormsDifferBetweenPlaces`), which
 	/// `FillFindingFacts.mayBeReported(_:in:)` reads.
 	var irreconcilableLabels: Set<String> = []
+	/// Whether the places of the fill's case, nested by type, come from both of the inner seam's root enums, plain and
+	/// `@Sendable`: where the fill's tree builds a place or passes one up, one function could hand only one of the two
+	/// scope values the root enums' dispatchers hold (`placeInsideFillOfCaseOfBothRootEnums`).
+	var placesComeFromBothRootEnums = false
 	/// How a member of the seam's carrier takes the case's values, where it does.
 	let carrierUse: SeamCarrierValues.Use?
 	/// Whether the fill takes each field of its payload by itself: one that returns its wrapper's builder.
@@ -566,6 +570,7 @@ struct FillFacts: Sendable {
 			ScopeGenerator.irreconcilableFields(of: fill.caseHoles)
 		}
 		facts.irreconcilableLabels = Set(irreconcilableFields.keys)
+		facts.placesComeFromBothRootEnums = fill.hole.enumPlace != nil && Set(fill.caseHoles.map { SeamSignature.ScopeEnum.rootKey(of: $0).isSendable }).count > 1
 		var labelsDeclaredOutOfReach = Set(fill.caseHoles.flatMap { hole in
 			hole.uncarriedDeclarations.map(\.property.label) + hole.cycleReentryDeclarations.map(\.property.label) + hole.declarationsHiddenByFields.map(\.property.label)
 		})
