@@ -249,13 +249,14 @@ extension NodeRecords {
 	/// where every call into the variant binds the read of whether it is handed a value (`ReadChannel.optional`) to a
 	/// declaration. A variant's keys leave that answer out (rule 1), so it is read from what each call hands its callee
 	/// (`TypeFactsWorld.sources(ofCall:of:)`), followed up through each call that passes its caller's answer through. A
-	/// declaration still being built, a lazy or optional form, or no declaration at all (where a mock binds its own
-	/// override of the value, which the root's body answers) is a shape this stage does not make, but for a label the mock
-	/// takes no override of because a call reads it inside a `@Sendable` function (`MockRootNames.labelsPassedNilByPublicMockCalls`),
-	/// which every call that no declaration above answers passes `nil`. A call that passes a builder is answered only by a
-	/// declaration (`passesBuilder`): a place built inside the builder can read the label only if available where a value of
-	/// the called scope hides it, which the records do not tell apart. Calls that disagree are among these, since every call
-	/// that does not hand a declaration refuses.
+	/// call that hands nothing, where its caller builds the label after it, passes `nil` as the tree's does, also where
+	/// another call of the variant hands a declaration. A declaration still being built or of a lazy or optional form is a
+	/// shape this stage does not make, nor is the root's body reached with no declaration, where a mock binds its own
+	/// override of the value, but for a label the mock takes no override of because a call reads it inside a `@Sendable`
+	/// function (`MockRootNames.labelsPassedNilByPublicMockCalls`), which every call that no declaration above answers
+	/// passes `nil`. A call that passes a builder is answered only by a declaration (`passesBuilder`): a place built inside
+	/// the builder can read the label only if available where a value of the called scope hides it, which the records do
+	/// not tell apart.
 	private static func passedOnlyIfAvailable(
 		_ dependency: Dependency,
 		by declaration: DeclarationID,
@@ -293,7 +294,9 @@ extension NodeRecords {
 					case .bound:
 						guard world.answer(source.answer).form == .declared else { throw .onlyIfAvailable }
 					case .none:
-						guard isPassedNil else { throw .onlyIfAvailable }
+						// A call that hands its callee nothing, where its caller declares the label after it, passes `nil`, as the
+						// tree's does, whatever the variant's other calls hand it (`SafeDIToolNodeRecordsPublicMockCallPassedNothingTests`).
+						guard !passesBuilder else { throw .onlyIfAvailable }
 					}
 					isCalled = true
 				}
