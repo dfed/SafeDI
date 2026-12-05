@@ -86,16 +86,23 @@ enum FillFindingFacts {
 	/// answers, is laid out. A call it declines, finds something beneath, or that reads a lazy wrapper beside a memo its
 	/// fill binds (`sendableWrapperReadBesidePlainMemo`, which the world does not answer yet), keeps the guess's refusal,
 	/// and so does a call inside a fill, whose findings the enclosing fills' keys change. Asked only where the guess fires,
-	/// so a world whose calls it does not fire on pays for no answer.
+	/// so a world whose calls it does not fire on pays for no answer. A world that holds a cycle is answered whether or not
+	/// the guess fires, since only the answer judges a fill that closes a cycle on its seam's path.
 	/// - Parameter routes: What the world's answers read of its routes, made by the first and kept for every one after it.
 	static func refuses(_ facts: [FillFacts], call: DeclarationID, in world: TypeFactsGraph, routes: inout FillFindingsFromFacts.Routes?) -> Bool {
-		guard mayBeReported(facts, in: world) else { return false }
+		guard mayBeReported(facts, in: world) || mayCloseCycleInSeamTree(in: world) else { return false }
 		guard !FillInnerScopes.isInsideFill(call, in: world), !mayReadWrapperBesideMemo(facts, in: world), !receivesDeferredValueOnlyIfAvailable(facts, in: world) else { return true }
 		let root = world.scope(of: world.rootDeclaration).instantiable
 		let callerModule = ModuleIdentity(moduleName: root.moduleName, packageName: root.packageName)
 		guard case let .findings(findings, work) = FillFindingsFromFacts.answer(in: world, beneath: call, callerModule: callerModule, compilesGeneratedMocks: true, routes: &routes) else { return true }
 		GenerationWork.record(work, by: .answeringFilledCalls)
 		return !findings.isEmpty
+	}
+
+	/// Whether a fill of `facts` may close a cycle on its seam's path (`closesCycleInSeamTree`), which the guess of
+	/// `mayBeReported(_:in:)` does not judge: only a world that holds a cycle can, and there the world's answer judges it.
+	private static func mayCloseCycleInSeamTree(in world: TypeFactsGraph) -> Bool {
+		(0..<Int32(world.declarationCount)).contains(where: world.isOnCycle)
 	}
 
 	/// Whether a fill of `facts` reads, of a label the fill binds a memo of, a lazy wrapper its tree receives: the
