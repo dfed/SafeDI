@@ -8983,6 +8983,9 @@ enum GraphFuzzerGenerator {
 			let lazyWrapper = sendability == .sendable ? "SendableLazilyInstantiated" : "LazilyInstantiated"
 			let rootDeclaresLazily = nestedCycleFormRandom.percentChance(50)
 			let redeclarerDeclaresLazily = nestedCycleFormRandom.percentChance(50)
+			// C1's repro of R48: the closer builds the shared type itself, and the root builds it by value too.
+			let redeclarerBuildsOuter = nestedCycleFormRandom.percentChance(50)
+			let rootBuildsOuterByValue = nestedCycleFormRandom.percentChance(50)
 			let conformances = sendability == .mixed ? ["@unchecked Sendable"] : []
 			func append(_ name: String, isRoot: Bool = false, _ properties: [PropertyDeclaration]) {
 				declarations.append(TypeDeclaration(
@@ -9011,8 +9014,10 @@ enum GraphFuzzerGenerator {
 			if hasThirdCycle {
 				append("\(prefix)NestThird", [builder("nestRedeclarerBuilder", of: "NestRedeclarer"), builder("nestInnerBuilder", of: "NestInner")])
 			}
-			append("\(prefix)NestRedeclarer", [label(lazily: redeclarerDeclaresLazily), hasThirdCycle ? builder("nestThirdBuilder", of: "NestThird") : builder("nestInnerBuilder", of: "NestInner")])
-			append("\(prefix)NestRoot", isRoot: true, (receivesOnlyIfAvailable ? [] : [label(lazily: rootDeclaresLazily)]) + [builder("nestOuterBuilder", of: "NestOuter")])
+			append("\(prefix)NestRedeclarer", [label(lazily: redeclarerDeclaresLazily), hasThirdCycle ? builder("nestThirdBuilder", of: "NestThird") : builder("nestInnerBuilder", of: "NestInner")]
+				+ (redeclarerBuildsOuter ? [builder("nestOuterBuilder", of: "NestOuter")] : []))
+			append("\(prefix)NestRoot", isRoot: true, (receivesOnlyIfAvailable ? [] : [label(lazily: rootDeclaresLazily)]) + [builder("nestOuterBuilder", of: "NestOuter")]
+				+ (rootBuildsOuterByValue ? [PropertyDeclaration(attribute: "@Instantiated", label: "nestOuter", type: "\(prefix)NestOuter")] : []))
 			return declarations
 		}
 
