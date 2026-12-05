@@ -99,12 +99,14 @@ extension NodeRecords {
 			} else {
 				guard !isWrapperSentToActor(child, in: world) else { return [.sendable] }
 				// A child that builds children reads its own field of the local, and hands each node it builds that node's field
-				// of its own, at every depth (`mockOverridesOfChildren(of:in:slots:)`): each node beneath the child has one
-				// parent, so each is visited once, and none reads a local of its own.
+				// of its own, at every depth (`mockOverridesOfChildren(of:in:slots:)`), and none reads a local of its own. A node
+				// beneath the child with another parent is handed each parent's configuration
+				// (`isSharedChildOfSendableFunction(_:in:)`), so its children read that one.
 				var beneathChild = Array(world.edges(from: child))
+				var visited = Set<DeclarationID>()
 				while let descendant = beneathChild.popLast() {
+					guard visited.insert(descendant).inserted else { continue }
 					guard !world.isOnCycle(descendant),
-					      world.hasExactlyOneParent(descendant),
 					      !isWrapperSentToActor(descendant, in: world)
 					else { return [.sendable] }
 					beneathChild.append(contentsOf: world.edges(from: descendant))
@@ -295,7 +297,23 @@ extension NodeRecords {
 	/// elsewhere, where the walk nests a copy of the function in each parent's that reads its parent's overrides
 	/// (approved mock difference 41).
 	static func isSharedChildOfSendableFunction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
-		!world.takesRows && !world.isOnCycle(declaration) && !world.hasExactlyOneParent(declaration) && world.parents(of: declaration).contains { !world.isOnCycle($0.parent) && isBuiltInSendableFunction($0.parent, in: world) }
+		!world.takesRows && !world.isOnCycle(declaration) && !world.hasExactlyOneParent(declaration) && world.parents(of: declaration).contains { !world.isOnCycle($0.parent) && isBuiltInsideSendableFunction($0.parent, in: world) }
+	}
+
+	/// Whether the body of `declaration`, a node of a mock root's world on no cycle, runs inside a `@Sendable` function: it
+	/// is built in one of its own, or lies beneath one along parents that each have one.
+	private static func isBuiltInsideSendableFunction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
+		var current = declaration
+		while current != world.rootDeclaration, !world.isOnCycle(current) {
+			if isBuiltInSendableFunction(current, in: world) {
+				return true
+			} else if world.hasExactlyOneParent(current), let parent = world.parents(of: current).first?.parent {
+				current = parent
+			} else {
+				return false
+			}
+		}
+		return false
 	}
 
 	/// Where the children of `parent`, a node of a mock root's world, read their overrides: the configuration a function
