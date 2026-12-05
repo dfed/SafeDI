@@ -20,7 +20,8 @@
 extension NodeRecords {
 	/// The record of `declaration`'s place where its call of another module's public mock fills a builder of the mock it calls
 	/// (`PublicMockFilledCallRecords`): a call the engine spells where its place is written (`InPlaceCall`), as the walk writes
-	/// it (`MockLowering.Walk.publicMockCallNode`): its function holds each fill that declares a function, then the call's
+	/// it (`MockLowering.Walk.publicMockCallNode`): its function makes again each member of a loop of builders the call is a
+	/// member of (`loopRebindings`), then holds each fill that declares a function, then the call's
 	/// level functions, each member that holds a fill's body holding it, then the mock's guard line, then the rebindings of
 	/// what it receives named apart, and returns the call, which hands each builder it fills the call of its root level
 	/// function, or the builder `mock()` takes for the places its fills build, where it is set
@@ -43,6 +44,7 @@ extension NodeRecords {
 		records: Result<PublicMockFilledCallRecords, NodeRecordRefusal>,
 		fillsSharingTheirType: Set<String>,
 		receivesBoundAgain: [MockReceiveBoundAgain],
+		loopRebindings: [GeneratedCode],
 		enteredSlots: MockEnteredSlots?,
 		typesDeclaredEscaping: Set<TypeDescription>,
 		childPlaces: [(declaration: DeclarationID, variant: VariantID, place: GeneratedCode)],
@@ -64,6 +66,7 @@ extension NodeRecords {
 			variant: variant,
 			in: world,
 			receivesBoundAgain: receivesBoundAgain,
+			loopRebindings: [],
 			enteredSlots: enteredSlots,
 			typesDeclaredEscaping: typesDeclaredEscaping,
 			filledLabels: Set(records.rootCallsByLabel.keys),
@@ -78,8 +81,9 @@ extension NodeRecords {
 		// The fills that call a body they may share with another fill of the world: their text depends on the world, so such a
 		// call is spelled by each root and read from no store.
 		let sharedBodyFillKeys = records.sharedBodyFillKeys.intersection(fillsSharingTheirType)
-		// The key of a call whose part the module's roots share, whose fills' functions one root spells for every root.
-		let sharedCall = sharedBodyFillKeys.isEmpty ? world.publicMockCallParts.key(ofCallOf: scope).flatMap { world.publicMockCallParts.isShared($0) ? $0 : nil } : nil
+		// The key of a call whose part the module's roots share, whose fills' functions one root spells for every root. A call
+		// that makes members of its loop again holds statements of its own root's, so it is spelled by that root alone.
+		let sharedCall = sharedBodyFillKeys.isEmpty && loopRebindings.isEmpty ? world.publicMockCallParts.key(ofCallOf: scope).flatMap { world.publicMockCallParts.isShared($0) ? $0 : nil } : nil
 		// The record of the call's place, read whole where the first root of the call's key made it with equal inputs: this
 		// root then makes no record of the call, and builds neither the set of names nor the keys of the call's statements.
 		let placeKey = sharedCall.flatMap { sharedCall in
@@ -183,7 +187,7 @@ extension NodeRecords {
 		alias.declaredFunctionNames = [record.functionName]
 		// A receive the call binds again under its label is bound after the mock's guard, before the call passes it, as the
 		// walk binds it (`MockLowering.ConstantNode.receiverBindingLines(indent:)`).
-		alias.call = InPlaceCall(record: record, statementsBeforeLeadingStatement: statements, statementsAfterLeadingStatement: receivesBoundAgain.map(\.place))
+		alias.call = InPlaceCall(record: record, statementsBeforeLeadingStatement: loopRebindings + statements, statementsAfterLeadingStatement: receivesBoundAgain.map(\.place))
 		if let placeKey {
 			SpelledFillRecording.continuation?.yield(.placeRecord(placeKey, record: alias))
 		}

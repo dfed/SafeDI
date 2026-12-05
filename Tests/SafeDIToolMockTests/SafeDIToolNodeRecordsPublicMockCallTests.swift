@@ -8461,6 +8461,91 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	}
 	"""
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutCallFromNodeRecords_whenPublicMockCallIsMemberOfLoopOfBuilders() async throws {
+		// `Node`’s tree receives `nodeBuilder`, so `Root`’s mock promotes it, a loop of one builder whose function calls
+		// `Node`’s public mock, passing up the `apiBuilder` nothing in `App` fulfills: the function first makes itself again,
+		// and the call passes that builder, as the walk writes it.
+		let app = """
+		@Instantiable(generateMock: true)
+		public final class Root: Instantiable {
+		    public init(node: Node) { self.node = node }
+		    @Instantiated let node: Node
+		}
+		"""
+		let walkOutput = try await walkMockOfRoot(feed: Self.loopingNode, app: app)
+		let (output, reports) = try await mockOfRoot(feed: Self.loopingNode, app: app)
+		#expect(output == walkOutput)
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_laysOutCallFromNodeRecords_whenPublicMockCallThatFillsPlaceIsMemberOfLoopOfBuilders() async throws {
+		// As above, with `Live` in `App` fulfilling `Api`, so the call fills `Node`’s place of `Api` and is spelled in its
+		// function, after the builder it makes again.
+		let app = """
+		@Instantiable(generateMock: true)
+		public final class Root: Instantiable {
+		    public init(node: Node) { self.node = node }
+		    @Instantiated let node: Node
+		}
+
+		@Instantiable(fulfillingAdditionalTypes: [Api.self])
+		public final class Live: Instantiable, Api {
+		    public init() {}
+		}
+		"""
+		let walkOutput = try await walkMockOfRoot(feed: Self.loopingNode, app: app)
+		let (output, reports) = try await mockOfRoot(feed: Self.loopingNode, app: app)
+		#expect(output == walkOutput)
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	/// `Feed`'s `Node`, a public mock whose `Step` receives a builder of `Node` that nothing in `Node`'s tree builds.
+	private static let loopingNode = """
+	import SafeDI
+
+	public protocol Api {}
+
+	@Instantiable(generateMock: .public)
+	public final class Node: Instantiable {
+	    init(api: any Api, step: Step) {
+	        self.api = api
+	        self.step = step
+	    }
+
+	    @Instantiated let api: any Api
+	    @Instantiated let step: Step
+	}
+
+	@Instantiable
+	public final class Step: Instantiable {
+	    public init(nodeBuilder: Instantiator<Node>) {
+	        self.nodeBuilder = nodeBuilder
+	    }
+
+	    @Received let nodeBuilder: Instantiator<Node>
+	}
+	"""
+
+	/// `App`'s generated mock file as the walk writes it, from the modules `mockOfRoot(feed:app:)` generates.
+	private mutating func walkMockOfRoot(feed: String, app: String) async throws -> String? {
+		let modules = [
+			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": feed]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": "import Feed\nimport SafeDI\n\n" + app], dependencies: ["Feed"]),
+		]
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		let output = try await generatingMocksByTheWalk {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
+		}
+		return output.modules["App"]?.generatedFiles.values.first
+	}
+
 	/// `mockOfRoot(feed:app:)` under the four switches the mock gate runs with (mock layout, filled calls, shared mock worlds
 	/// and homes), with each comparison of `Root`'s whole mock text laid out from node records with the walk's: the
 	/// differences it found, which are reported only where there are some (`reportMockTextDifferences`), and how many
