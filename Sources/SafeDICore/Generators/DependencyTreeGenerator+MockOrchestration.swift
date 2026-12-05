@@ -346,10 +346,19 @@ extension DependencyTreeGenerator {
 					if let unpassableCycleLabels = worldAnswers?.unpassableCycleLabels {
 						try Self.validateCycleLabelsArePassable(unpassableCycleLabels)
 					}
+					// An internal mock's root whose calls that fill builders are left to its world asks the module's fold its
+					// `Sendable` captures, which the fold answers once per declaration for the module, its fills' trees included
+					// (`TypeFactsWorldAnswersFold`): where the fold clears them, the world it is named from is not built whole
+					// for that question (`MockWorldJoin.filledCallsNeedNoTree(answeredByCall:callParts:capturesClearedByFold:)`).
+					// A public mock's wrapper parameters, which the fold is not handed here, leave the question to its world.
+					var capturesClearedByFold = false
+					if promoted.scopeTreeChecks.asksWorldForFills, instantiable.generateMock != .public {
+						capturesClearedByFold = worldAnswersFold.clearance(ofMockRootRootedAt: promoted.worldRoot, handed: DeclarationsAnsweringReads.MockRoot(boundLabels: Set(promoted.allReceived.map(\.label)), wrapperParameters: [])).clearsSendableCapture
+					}
 					switch await UnbuiltMockRoot.leavingTreeUnbuilt(
 						promoted,
 						worldAnswers: asksWorldOnlyForCycleLabels ? nil : worldAnswers,
-						filledCalls: (answeredByCall: graphsNamingRoots?.filledCallsFindingNothing ?? [:], callParts: graphsNamingRoots?.callParts ?? MockWorldsCallParts(), callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks),
+						filledCalls: (answeredByCall: graphsNamingRoots?.filledCallsFindingNothing ?? [:], callParts: graphsNamingRoots?.callParts ?? MockWorldsCallParts(), capturesClearedByFold: capturesClearedByFold, callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks),
 						flatParameterMockDefaults: flatParameterMockDefaults,
 						declaredTypeNames: declaredTypeNames,
 						scansForErasedInstantiators: scansWorldsForErasedInstantiators,

@@ -25,7 +25,8 @@ extension TypeFactsGraph {
 	/// world names the labels no one parameter of a cycle's function can pass, a fill's receives included
 	/// (`DependencyTreeGenerator.unpassableCycleLabels(of:)`), and no tree checks them; where a declaration of it, a fill's
 	/// tree's included, is held in or receives a `Sendable` wrapper, no
-	/// `@Sendable` function captures a wrapper that is not `Sendable` (`DeclarationsAnsweringReads`, which reads a fill's
+	/// `@Sendable` function captures a wrapper that is not `Sendable` (`capturesClearedByFold`, where the module's fold,
+	/// which reads the fills' trees, cleared the question, else `DeclarationsAnsweringReads`, which reads a fill's
 	/// tree along the fill's edge and resolves a read nothing in the world declares by what `mock()` binds, `boundLabels`),
 	/// so the tree's capture check finds nothing, a call that takes a `@Sendable` builder included, whose fill's edge opens a
 	/// `@Sendable` function; and every fill built in a `@Sendable` function is one whose edge opens it. A world that declines
@@ -36,7 +37,7 @@ extension TypeFactsGraph {
 	/// Where it answers every call of this world that passes fills and is in no fill, and each call that passes fills is
 	/// reached on one route, those answers stand for the world's, which then judges no fill again: the work is the world's
 	/// declarations, never its fills' trees. Any other world answers for itself.
-	func filledCallsNeedNoTree(answeredByCall: [PublicMockCallKey: Bool], callParts: MockWorldsCallParts, boundLabels: Set<String>, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool) -> Bool {
+	func filledCallsNeedNoTree(answeredByCall: [PublicMockCallKey: Bool], callParts: MockWorldsCallParts, boundLabels: Set<String>, capturesClearedByFold: Bool, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool) -> Bool {
 		var callsPassingFills = [DeclarationID]()
 		var holdsSendableWrapper = false
 		for declaration in 0..<Int32(declarationCount) {
@@ -55,7 +56,7 @@ extension TypeFactsGraph {
 		// A world with a `Sendable` wrapper, or a call taking a `@Sendable` builder, whose fills its edges open in a
 		// `@Sendable` function, keeps its tree only where a `@Sendable` function captures a wrapper that is not `Sendable`,
 		// which the tree's check then reports.
-		guard !holdsSendableWrapper || !DeclarationsAnsweringReads(world: self, mockRoot: DeclarationsAnsweringReads.MockRoot(boundLabels: boundLabels, wrapperParameters: []), countingWorkAs: .answeringFilledCalls).sendableFunctionCapturesWrapper else { return false }
+		guard capturesClearedByFold || !holdsSendableWrapper || !DeclarationsAnsweringReads(world: self, mockRoot: DeclarationsAnsweringReads.MockRoot(boundLabels: boundLabels, wrapperParameters: []), countingWorkAs: .answeringFilledCalls).sendableFunctionCapturesWrapper else { return false }
 		return filledCallsFindNothing(callsPassingFills, answeredByCall: answeredByCall, callParts: callParts, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks)
 	}
 
@@ -63,7 +64,7 @@ extension TypeFactsGraph {
 	/// public mocks are its only fills (`MockRootTreeChecks.asksWorldForFills`), which keeps its tree for another of its
 	/// checks: the world answers its fills' findings and finds none, and every fill built in a `@Sendable` function is one
 	/// whose edge opens it, as the judge reads it. `answeredByCall` stands for the world's answer as it does in
-	/// `filledCallsNeedNoTree(answeredByCall:callParts:boundLabels:callerModule:compilesGeneratedMocks:)`.
+	/// `filledCallsNeedNoTree(answeredByCall:callParts:boundLabels:capturesClearedByFold:callerModule:compilesGeneratedMocks:)`.
 	func filledCallsFindNothing(answeredByCall: [PublicMockCallKey: Bool], callParts: MockWorldsCallParts, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool) -> Bool {
 		var callsPassingFills = [DeclarationID]()
 		for declaration in 0..<Int32(declarationCount) where edges(from: declaration).contains(where: { construction(of: $0) == .fill }) {
