@@ -625,11 +625,7 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 				work[memberCount, default: 0] += recorded.elementCount
 			}
 		}
-		// The line's known red R34: a seam's own root laid out in its signature's last pass records no work to the test's
-		// observer, so the counts read zero until it is fixed, when this known issue turns stale.
-		withKnownIssue("R34: a seam's own root laid out in its signature pass records no work") {
-			#expect(work[8, default: 0] > 0)
-		}
+		#expect(work[8, default: 0] > 0)
 		#expect(Double(work[16, default: 0]) <= 2.25 * Double(work[8, default: 0]))
 	}
 

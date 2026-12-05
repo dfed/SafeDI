@@ -274,7 +274,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 			let positionByEdgeIndex = world.edgeFacts(from: declaration).map(\.buildPosition)
 			// The records of a filled seam call, made once for the call rather than once for each fill it builds. A call of a
 			// public mock has records of another kind (`PublicMockFilledCallRecords`), which a seam call's never make.
-			let filledCallRecords: FilledCallRecords? = if NodeRecordsObservation.recordsFilledCalls, world.construction(of: declaration) == .seamCall, calls.contains(where: { world.construction(of: world.declaration(of: $0)) == .fill }), case let .success(records) = filledCalls.records(of: declaration, variant: variant, in: world) {
+			let filledCallRecords: FilledCallRecords? = if NodeRecordsObservation.recordsFilledCalls, NodeRecords.callsSeam(declaration, in: world), calls.contains(where: { world.construction(of: world.declaration(of: $0)) == .fill }), case let .success(records) = filledCalls.records(of: declaration, variant: variant, in: world) {
 				records
 			} else {
 				nil
@@ -567,9 +567,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 						if !pinsOfRenameByVariant[Int(callee)].isEmpty {
 							// A call beneath a pin at only some calls binds what the other calls bind, the mock root's name apart,
 							// which the pinning variant binds to `nil` (`variantsPinningRename(of:)`), or `nil` where no call binds it.
-							if renameBindingByVariant[Int(callee)] == nil {
-								renameBindingByVariant[Int(callee)] = .boundToNil
-							}
+							renameBindingByVariant[Int(callee)] = renameBindingByVariant[Int(callee)] ?? .boundToNil
 							continue
 						}
 						if world.isMockWorld || renameCallerByVariant[Int(callee)] == nil {
