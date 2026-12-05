@@ -20,23 +20,19 @@
 
 extension NodeRecords {
 	/// The claim of `declaration` as a hole its scope declares, `nil` for any other node. A hole's place is its own
-	/// node's, so it discharges the refusal of a hole (`renameOrHole`). Outside a mock's world, a hole beside a sibling on a
-	/// cycle is refused: a cycle-closing scope beneath that sibling can rename the hole's builder function apart
-	/// (`ScopeGenerator.builderFunctionNames(for:enclosingFunctionNames:)`), which the cycle stage decides. A mock's world
-	/// hoists its cycles' functions to the root's body, where each takes the places entered: the payloads bound on the
-	/// route to the hole are written before the place its parent's body makes of the node (`payloadPlacesBeforeVariant` in
-	/// `NodeRecords.init`), and a function that reads one bound in another function's body takes it as a parameter, as a
-	/// variant takes what its calls resolve differently (`TypeKeyBody`). One the tree
+	/// node's, so it discharges the refusal of a hole (`renameOrHole`). A hole beside a sibling on a cycle is laid out:
+	/// its place is its own node's, which no cycle-closing scope beneath the sibling refers to. A hole beside a seam
+	/// call is refused (`cycle`). One the tree
 	/// reaches along more than one path has a place for each path (`NodeRecords+SeamHolePaths.swift`), each made from the
 	/// payloads bound along its own path, a wrapper's among them, and a cycle's function on each path that enters it. A
 	/// hole is never a member of a loop of builders: it receives nothing.
 	static func seamHoleClaim(of declaration: DeclarationID, in world: some NodeRecordSources) -> NodeRecordClaim? {
 		guard world.kind(of: declaration) == .hole else { return nil }
 		var refusals = [NodeRecordRefusal]()
-		let besideACycle = world.parents(of: declaration).contains { parent in
-			world.edgeFacts(from: parent.parent).contains { world.isOnCycle($0.child) || $0.isCallEdge }
+		let besideACall = world.parents(of: declaration).contains { parent in
+			world.edgeFacts(from: parent.parent).contains { $0.isCallEdge }
 		}
-		if besideACycle, !world.isMockWorld {
+		if besideACall {
 			refusals.append(.cycle)
 		}
 		return NodeRecordClaim(kind: .seamHole, discharges: [.renameOrHole], refusals: refusals)

@@ -157,14 +157,33 @@ struct LevelArgument: Hashable, Sendable {
 /// The level functions of a call of another module's public mock, as records: the tree's (`root` `nil`) beside those node
 /// records make of a mock world's call (`root` the mock root's), which a test holds to be among the tree's.
 public struct LevelFunctionRecordsObservation: Sendable {
+	/// Why a call's level functions from node records are not held to the tree's text: the fill's level function takes a
+	/// value that the tree's fill captures from the scope its function is declared in, so the two spell the function
+	/// apart while handing the fill one value. Only the functions' and fills' names are compared there; the values are
+	/// checked by the value tests of each shape. The tree's deletion removes this with the oracle.
+	public enum TextExemption: String, Sendable {
+		/// A fill builds a type nothing the calling module sees fulfills, which the tree's fill binds from a builder of the
+		/// calling mock's it captures.
+		case fillBindsPlaceTreeCaptures
+		/// A fill calls the called type's public mock again, re-entering the call's root level function, and the tree's
+		/// fill captures a value it reads only through that call.
+		case fillReentersCallTreeCaptures
+	}
+
 	public let root: String?
 	/// The records, spelled as their values print, compared for equality alone.
 	public let projection: String
+	/// The functions' and fills' names alone, which an exempt call is compared by.
+	public let namesProjection: String
+	/// Set only on node records' side, where their text may differ from the tree's.
+	public let textExemption: TextExemption?
 
-	init(root: String?, records: LevelFunctionRecords) {
+	init(root: String?, records: LevelFunctionRecords, textExemption: TextExemption? = nil) {
 		self.root = root
 		// A dictionary prints in an order that changes between runs, so the fills' names print by key.
-		projection = "\(records.functions) \(records.functionNames) \(records.fillNames.sorted { $0.key < $1.key })"
+		namesProjection = "\(records.functionNames) \(records.fillNames.sorted { $0.key < $1.key })"
+		projection = "\(records.functions) \(namesProjection)"
+		self.textExemption = textExemption
 	}
 
 	/// Called with each call's records, when set: by the tests, never by the tool.
