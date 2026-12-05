@@ -29,7 +29,7 @@ extension MockWorldsTopGraphNaming {
 	///
 	/// The answer and the names are what the world built whole gives: a root whose calls need the tree keeps it as a check
 	/// of its tree, and one that binds a builder for the places its calls fill apart from its label keeps it for its
-	/// names, since the walk writes that binding before the root's nodes.
+	/// names, since the walk writes that binding before the root's nodes (`RootSignature.bindsBuilderOfPlacesApart`).
 	mutating func namedAnsweringFilledCalls(
 		_ promoted: DependencyTreeGenerator.PromotedMockRoot,
 		join: MockWorldJoin,
@@ -43,7 +43,7 @@ extension MockWorldsTopGraphNaming {
 		GenerationWork.record(1, by: .askingMockRootWorld)
 		guard needsNoTree else { return .keepsTree(.treeCheck) }
 		let outcome = await named(promoted, flatParameterMockDefaults: flatParameterMockDefaults, foreignPublicMockTypes: foreignPublicMockTypes, graphs: &graphs)
-		guard case let .leftUnbuilt(unbuilt)? = outcome, !unbuilt.signature.seamMockBuilders.allSatisfy({ $0.internalName == $0.label }) else { return outcome }
+		guard case let .leftUnbuilt(unbuilt)? = outcome, unbuilt.signature.bindsBuilderOfPlacesApart else { return outcome }
 		return .keepsTree(.treeNames)
 	}
 }

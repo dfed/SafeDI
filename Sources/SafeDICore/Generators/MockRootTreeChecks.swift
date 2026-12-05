@@ -219,8 +219,8 @@ struct MockRootTreeChecks: Sendable {
 	private let callsNeedTreeByRecords: Bool
 
 	/// Whether the root's world is asked for its fills: every fill in the tree is one a call of another module's public
-	/// mock passes, no call passes a builder up, the tree holds no seam's call and no hole's site but a public mock's own,
-	/// and no call needs the tree otherwise. Where the world answers that its filled calls need no tree
+	/// mock passes, the tree holds no seam's call and no hole's site but a public mock's own, and no call needs the tree
+	/// otherwise. A call that passes a builder up is asked too: what it passes up is a builder `mock()` takes. Where the world answers that its filled calls need no tree
 	/// (`leavingFilledCallsToWorld()`), no check walks the tree for them.
 	let asksWorldForFills: Bool
 

@@ -64,8 +64,9 @@ struct PromotionRecordFacts: Sendable {
 		/// A hole's site (`holdsHole(_:)`): a place of the public mock or seam whose tree holds it, which `MockRootTreeChecks`
 		/// counts as a place of a public mock's own.
 		var holeSite = false
-		/// A seam's call, a hole argument of a scope that is no call of another module's public mock, or a call that passes
-		/// a builder up.
+		/// A seam's call, or a hole argument of a scope that is no call of another module's public mock. A call that passes a
+		/// builder up is none: the builder it passes up is a parameter of the mock root's `mock()`, which the check of fills
+		/// does not judge, so the root asks its world for its fills as for a call that fills every builder.
 		var placeOrFillBesidePublicMockCalls = false
 		/// A call of another module's public mock whose module's mock condition is another, or whose tier omits a parameter
 		/// its leaf receives only if available, which the module's checks of calls walk the tree for, in the tree or inside a
@@ -92,13 +93,7 @@ struct PromotionRecordFacts: Sendable {
 			call = record.holdsCall
 			sendableWrapper = record.holdsSendableWrapper
 			fillOrPlace = record.seamCall != nil || !record.holeArguments.isEmpty
-			let passesBuilderUp = record.holeArguments.contains { argument in
-				switch argument {
-				case .fill: false
-				case .passUp: true
-				}
-			}
-			placeOrFillBesidePublicMockCalls = record.seamCall != nil || (record.publicMockCall == nil && !record.holeArguments.isEmpty) || passesBuilderUp
+			placeOrFillBesidePublicMockCalls = record.seamCall != nil || (record.publicMockCall == nil && !record.holeArguments.isEmpty)
 			holeSite = Self.holdsHole(record.propertiesToGenerate)
 			// A public mock's plan reads, of a call of another module's public mock, only what the call passes up or fills (its
 			// hole arguments), the parameters its tier omits, and the `T? = nil` parameters it passes, which only its tree

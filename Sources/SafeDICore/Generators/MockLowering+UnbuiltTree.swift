@@ -274,7 +274,7 @@ struct UnbuiltMockRoot: Sendable {
 		) else { return .keepsTree(.treeNames, worldBuiltWhole: world) }
 		// A builder `mock()` takes for the places its calls fill that it binds apart from its label is bound before its
 		// nodes, which the walk writes (`ScopeGenerator.filledCallBuilders(of:context:seamMockBuilders:optionalBuilderNames:)`).
-		guard named.signature.seamMockBuilders.allSatisfy({ $0.internalName == $0.label }) else { return .keepsTree(.treeNames, worldBuiltWhole: world) }
+		guard !named.signature.bindsBuilderOfPlacesApart else { return .keepsTree(.treeNames, worldBuiltWhole: world) }
 		// The tree's build reports an erased instantiator whose first generic argument is not the forwarded properties of the
 		// type it builds, so a root whose world holds one keeps its tree to report it. The world's places are the tree's,
 		// each checked as the tree checks a child it builds, through no other module's names
@@ -586,8 +586,9 @@ extension ScopeGenerator {
 			nil
 		}
 		let levelNames = names?.levelNames ?? MockLowering.rootLevelDeclarations(of: instantiable, signature: signature, rootLevelNodes: root.rootLevelNodes).names
-		// No call of a root left unbuilt passes a builder up, and no builder `mock()` takes for the places its calls fill
-		// is bound apart from its label (`UnbuiltMockRoot.leavingTreeUnbuilt`), so none binds one.
+		// No builder `mock()` takes for the places its calls fill is bound apart from its label
+		// (`UnbuiltMockRoot.leavingTreeUnbuilt`), so no call binds one; the builders its calls pass up, which both the walk
+		// and the records bind, are bound below.
 		let bindsOnlyNodesBesideNames = MockLowering.bindsOnlyNodesBesideNames(of: instantiable, signature: signature, callsBindNothing: true)
 		let rootBindings = { (levelNames: MockLowering.RootLevelNames) in
 			MockLowering.rootBindings(of: levelNames, instantiable: instantiable, signature: signature, nodeProperties: nodeProperties, bodyIndent: bodyIndent)
@@ -614,6 +615,17 @@ extension ScopeGenerator {
 			}
 			world.publicMockCallParts = context.publicMockCallParts
 			var outerDeclarations = MockLowering.outerDeclarations(of: signature)
+			// A builder a call passes up is in scope under its label and, bound apart, under its internal name, as the walk
+			// declares it (`lowerMockRootWithTree(of:context:worldRoot:)`).
+			for builder in signature.passedUpBuilders {
+				for property in builder.properties.prefix(1) {
+					let builderType = property.typeDescription.strippingEscaping
+					outerDeclarations.beforeReceivesBoundAgain.append(Property(label: builder.label, typeDescription: builderType))
+					if builder.internalName != builder.label {
+						outerDeclarations.beforeReceivesBoundAgain.append(Property(label: builder.internalName, typeDescription: builderType))
+					}
+				}
+			}
 			if let publicMockRoot {
 				world.mockRootNames.publicMock = publicMockRoot.names
 				// It takes each child it promotes as an optional parameter, which the child reads first
@@ -647,7 +659,19 @@ extension ScopeGenerator {
 			)
 		}
 		guard let layout = laidOut else { return nil }
-		var bindingLines = overridesBoundBeforeNodes.map { override in
+		// `mock()` first binds each builder a call passes up apart from its label, in label order, then binds the mocked
+		// type's own receive of one again under its label, as the walk does. A root whose builder passed up takes an adapter
+		// binds other than nodes, which its records refuse (`MockLowering.bindsOnlyNodesBesideNames`).
+		var bindingLines = signature.passedUpBuilders
+			.filter { $0.internalName != $0.label }
+			.enumerated()
+			.sorted { ($0.element.label, $0.offset) < ($1.element.label, $1.offset) }
+			.map { "\(bodyIndent)let \($0.element.internalName) = \($0.element.label)" }
+		for dependency in instantiable.dependencies where dependency.source.isReceived {
+			guard let name = signature.passedUpBuilderNames[dependency.property], name != dependency.property.label else { continue }
+			bindingLines.append("\(bodyIndent)let \(dependency.property.label): \(dependency.property.typeDescription.strippingEscaping.asSource) = \(name)")
+		}
+		bindingLines += overridesBoundBeforeNodes.map { override in
 			"\(bodyIndent)let \(override.name): \(override.typeDescription.asSource) = \(ReservedName.mockOverridesParameterName).\(override.name)"
 		}
 		bindingLines += unavailableDependencyOverrides.map { override in
