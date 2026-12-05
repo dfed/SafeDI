@@ -89,6 +89,11 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	/// caller's scope, which the called mock's root binds as its copy: the fill reads the caller's own declaration
 	/// (`Scope`'s `callersOwnLabels`), which the caller's nearest declarations decide and the world does not hold yet.
 	case fillReadsCallersOwnValue
+	/// A fill of a public mock root's call of another module's public mock builds a type nothing the calling module sees
+	/// fulfills (`LevelFunctionRecordsObservation.fillsHoldPlace`): the public mock binds it from a builder of its own at each
+	/// build of the call, which a shared fill body at the root does not see, so the root keeps its tree. A calling internal
+	/// mock's fill is laid out from records.
+	case fillHoldsPlace
 	/// A fill of the node's call is handed a seam's deferred parameter's memo where a `@Sendable` function is involved: the
 	/// fill's place is built by a `@Sendable` builder and the fill is handed a memo, its tree reads a `Sendable` wrapper of a
 	/// label handed as a memo other than the `@Sendable` memo it takes, or that memo's wrapper without the label's value, or
