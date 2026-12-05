@@ -141,6 +141,9 @@ struct SeamPlacesDrafts: Sendable {
 		/// The calls of seams' tiers that omit a parameter, or pass one no tier takes, which `SeamTierOmissionsFromPlaces`
 		/// judges. Their drafts hold no site and no case.
 		case callsOmittingParameters
+		/// The calls of other modules' public mocks whose tier omits a parameter, which `PublicMockTierOmissionsFromPlaces`
+		/// judges. Their drafts hold no site and no case.
+		case publicMockCallsOmittingParameters
 	}
 
 	/// - Parameter targets: What the drafts lead to; a target is drafted as a place is, its level being the one before
@@ -154,7 +157,7 @@ struct SeamPlacesDrafts: Sendable {
 			switch (targets, node.key.leaf) {
 			case (.places, .hole):
 				return true
-			case (.places, .alias), (.callsOmittingParameters, .hole), (.callsOmittingParameters, .alias):
+			case (.places, .alias), (.callsOmittingParameters, .hole), (.callsOmittingParameters, .alias), (.publicMockCallsOmittingParameters, .hole), (.publicMockCallsOmittingParameters, .alias):
 				return false
 			case (.places, .none):
 				return node.scope.holeArguments.contains { argument in
@@ -167,6 +170,8 @@ struct SeamPlacesDrafts: Sendable {
 				}
 			case (.callsOmittingParameters, .none):
 				return node.scope.seamCall.map { !($0.omittedParameters.isEmpty && $0.noTierParameters.isEmpty) } ?? false
+			case (.publicMockCallsOmittingParameters, .none):
+				return node.scope.publicMockCall.map { !$0.omittedParameters.isEmpty } ?? false
 			}
 		}
 		let rootVariant = world.rootVariant(0)
