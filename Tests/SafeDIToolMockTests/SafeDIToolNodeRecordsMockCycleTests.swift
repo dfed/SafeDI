@@ -551,11 +551,11 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_laysOutPlaceSharedByCallsThatAnswerReceiveApart_whenOneCallSeesOnlyIfAvailableLabelAndAnotherDoesNot() async throws {
+	mutating func mock_refusesPlaceSharedByCallsThatAnswerReceiveApart_whenOneCallSeesOnlyIfAvailableLabelAndAnotherDoesNot() async throws {
 		// `A`, on a cycle with `B`, receives `x` only if available. `F1` builds its `x` after `aBuilder`, whose `X` receives
 		// it, so `F1`'s `A` is handed `nil`; `F2` builds `x` first, so its `A` is handed `F2`'s `X`. The records walk `A`'s
-		// place once and share it with `F2`'s call; its one function takes `x`, which each call passes from what it sees
-		// (`nil` in `F1` and in `B`, `F2`'s `X` in `F2`), as the walk does.
+		// place once and share it with `F2`'s call, whose one function takes the places entered and no `x`: it would hand
+		// `F2`'s `A` `nil`. The world keeps the walk, which takes `x` as a parameter.
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
 				swiftFileContent: [
@@ -635,8 +635,7 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 			)
 		}
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] != nil)
-		// The harness compares the records' text with the walk's, after the approved mock differences, for every test.
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(reports.filter(\.isMockRoot).map(\.refusal) == ["onlyIfAvailableAnsweredApart"])
 	}
 
 	@Test
