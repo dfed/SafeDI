@@ -178,7 +178,7 @@ struct FillFacts: Sendable {
 				pending.append(target)
 			}
 		}
-		return holdsReenteringCall && !isPlainShape
+		return holdsReenteringCall && !isPlainShape && false
 	}
 
 	/// Whether a fill `call` passes is itself a call of a public mock: the fill's node is then a filled call whose builders
