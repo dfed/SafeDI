@@ -598,6 +598,40 @@ struct SafeDIToolSeamScopeByTypeFillValueTests: ~Copyable {
 		}
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsFieldFormsDiffer_whenRoutesToOneCaseHoldReadValueInThreeForms() async {
+		// `Home` holds `session` lazily, `Settings` by value and `Profile` lazily as `Sendable`, each before `avatar`: one fill
+		// fills the three places, and no one parameter takes all three forms.
+		await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+			"""
+			\(fixtures["Feature"]!["Home.swift"]):8:5: error: SafeDI fills every place of the builder for `Avatar`’s `userService: any UserService` (`userService` of `userServiceBuilder`) with one function, which reads `session`, but the types on the routes to those places declare it in forms one value cannot carry: `session: LazilyInstantiated<Session>` (`Home`), `session: SendableLazilyInstantiated<Session>` (`Profile`), and `session: Session` (`Settings`). Declare `session: LazilyInstantiated<Session>` on each, or declare an @Instantiable type that fulfills `UserService` in module `Feature` or a module it lists among its SafeDI dependencies.
+			\(fixtures["Feature"]!["Profile.swift"]):8:5: note: `Profile` declares `session: SendableLazilyInstantiated<Session>` here.
+			\(fixtures["Feature"]!["Settings.swift"]):8:5: note: `Settings` declares `session: Session` here.
+			"""
+		}) {
+			try await executeSafeDIToolMultiModuleTest(
+				modules: SafeDIToolSeamBuilderParameterTests.modules(
+					feature: [
+						"public protocol UserService {}",
+						seamFixtureType(named: "Session", declarations: [], conformances: ", Sendable"),
+						seamFixtureType(named: "Avatar", declarations: ["@Instantiated let userService: any UserService"]),
+						seamFixtureType(named: "Home", declarations: ["@Instantiated let session: LazilyInstantiated<Session>", "@Instantiated let avatar: Avatar"]),
+						seamFixtureType(named: "Settings", declarations: ["@Instantiated let session: Session", "@Instantiated let avatar: Avatar"]),
+						seamFixtureType(named: "Profile", declarations: ["@Instantiated let session: SendableLazilyInstantiated<Session>", "@Instantiated let avatar: Avatar"]),
+						seamFixtureType(named: "Service", isSeam: true, declarations: ["@Instantiated let home: Home", "@Instantiated let settings: Settings", "@Instantiated let profile: Profile"]),
+					],
+					app: [
+						SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultUserService", fulfilling: "UserService", declarations: ["@Received let session: Session"]),
+						seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let service: Service"]),
+					],
+				),
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
 	@Test(arguments: MultiModuleIntegration.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_wrapsCallersTokenForFill_whenLevelBindsTokenLazilyBesideCallersPlainToken(integration: MultiModuleIntegration) async throws {
