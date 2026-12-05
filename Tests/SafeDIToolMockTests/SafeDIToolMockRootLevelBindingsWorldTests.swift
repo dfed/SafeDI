@@ -128,9 +128,9 @@ struct SafeDIToolMockRootLevelBindingsWorldTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func rootLevelBindings_bindOtherThanNodes_whenMockTakesSendableAutoclosure() async throws {
+	mutating func rootLevelBindings_bindOnlyNodes_whenMockTakesSendableAutoclosure() async throws {
 		// `Car` instantiates an `Engine` nothing fulfills inside a `SendableInstantiator`'s builder function, so `mock()`
-		// takes it as a `@Sendable` autoclosure, read into a local before the nodes.
+		// takes it as a `@Sendable` autoclosure, read into a local before the nodes, which node records bind too.
 		let report = try await report(of: "Root", in: [
 			"""
 			public final class Config {}
@@ -156,23 +156,30 @@ struct SafeDIToolMockRootLevelBindingsWorldTests: ~Copyable {
 			    @Instantiated let engine: Engine
 			}
 			""",
-		])
+		], buildingTree: true)
 		#expect(report.refusal == nil)
 		#expect(report.differences == [])
-		#expect(report.worldValue(of: "bindsOnlyNodes") == "false")
+		#expect(report.worldValue(of: "bindsOnlyNodes") == "true")
 	}
 
 	// MARK: Private
 
 	private var filesToDelete: [URL]
 
-	/// The report of the mock root `root` of the module of `fixture`, which must be reported once.
-	private mutating func report(of root: String, in fixture: [String]) async throws -> MockTreeNamesReport {
+	/// The report of the mock root `root` of the module of `fixture`, which must be reported once. With `buildingTree`, the
+	/// root is lowered from its tree, which is then compared with its world, where node records would leave it unbuilt.
+	private mutating func report(of root: String, in fixture: [String], buildingTree: Bool = false) async throws -> MockTreeNamesReport {
 		let (stream, continuation) = AsyncStream.makeStream(of: MockTreeNamesReport.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
 		try await MockTreeNamesObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
+			if buildingTree {
+				try await NodeRecordsObservation.$laysOutMockRoots.withValue(false) {
+					_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
+				}
+			} else {
+				_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
+			}
 		}
 		continuation.finish()
 		var reports = [MockTreeNamesReport]()
