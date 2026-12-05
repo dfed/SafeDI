@@ -2083,8 +2083,8 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 			Self.type("Step", "@Instantiated let session: Session", "@Instantiated let screenBuilder: Instantiator<Screen>"),
 			Self.type("Root", attributes: "(isRoot: true)", "@Instantiated let session: Session", "@Instantiated let screenBuilder: Instantiator<Screen>", "@Instantiated let peerBuilder: Instantiator<Peer>"),
 		]
-		// `Root` keeps its tree’s code: the type key engine cannot place the functions of a cycle that holds a member of a loop
-		// of builders with mates (`TypeKeyRefusal.functionNotPlaced`), so the run reports it `notLaidOut`.
+		// `Root` is laid out from node records, which declare the cycle’s functions beside one another in the root’s body: the
+		// rebinding in `Peer`’s body passes the value the `_received` function beside the root’s statement passes.
 		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles == [
 			"Root+SafeDI.swift": generatedFileHeader + """
@@ -2093,29 +2093,31 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 			        let session = Session()
 			        func __safeDI_screenBuilder(session: Session) -> Screen {
 			            let peerBuilder = Instantiator<Peer>(__safeDI_peerBuilder)
-			            func __safeDI_stepBuilder() -> Step {
-			                let session = Session()
-			                let screenBuilder = Instantiator<Screen> {
-			                    __safeDI_screenBuilder(session: session)
-			                }
-			                return Step(session: session, screenBuilder: screenBuilder)
-			            }
 			            let stepBuilder = Instantiator<Step>(__safeDI_stepBuilder)
 			            let detail = Detail(peerBuilder: peerBuilder)
 			            return Screen(session: session, stepBuilder: stepBuilder, detail: detail)
 			        }
-			        func __safeDI_screenBuilder_received_() -> Screen {
-			            __safeDI_screenBuilder(session: session)
+			        func __safeDI_stepBuilder() -> Step {
+			            let session = Session()
+			            let screenBuilder = Instantiator<Screen> {
+			                __safeDI_screenBuilder(session: session)
+			            }
+			            return Step(session: session, screenBuilder: screenBuilder)
 			        }
-			        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder_received_)
 			        func __safeDI_peerBuilder() -> Peer {
-			            let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder_received_)
+			            let screenBuilder = Instantiator<Screen> {
+			                __safeDI_screenBuilder(session: session)
+			            }
 			            func __safeDI_screenBuilder_received() -> Other {
 			                Other()
 			            }
 			            let screenBuilder_received = Instantiator<Other>(__safeDI_screenBuilder_received)
 			            return Peer(screenBuilder: screenBuilder, screenBuilder_received: screenBuilder_received)
 			        }
+			        func __safeDI_screenBuilder_received_() -> Screen {
+			            __safeDI_screenBuilder(session: session)
+			        }
+			        let screenBuilder = Instantiator<Screen>(__safeDI_screenBuilder_received_)
 			        let peerBuilder = Instantiator<Peer>(__safeDI_peerBuilder)
 			        self.init(session: session, screenBuilder: screenBuilder, peerBuilder: peerBuilder)
 			    }
@@ -2135,8 +2137,8 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 			Self.type("Step", "@Instantiated let `c d`: Session", "@Instantiated let `some thing`: Instantiator<Screen>"),
 			Self.type("Root", attributes: "(isRoot: true)", "@Instantiated let `c d`: Session", "@Instantiated let `some thing`: Instantiator<Screen>", "@Instantiated let peer: Instantiator<Peer>"),
 		]
-		// `Root` keeps its tree’s code: the type key engine cannot place the functions of a cycle that holds a member of a loop
-		// of builders with mates (`TypeKeyRefusal.functionNotPlaced`), so the run reports it `notLaidOut`.
+		// `Root` is laid out from node records, which declare the cycle’s functions beside one another in the root’s body: the
+		// rebinding in `Peer`’s body passes the value the `_received` function beside the root’s statement passes.
 		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles == [
 			"Root+SafeDI.swift": generatedFileHeader + """
@@ -2148,25 +2150,27 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 			                `__safeDI_some thing`(`c d`: `c d`)
 			            }
 			            let peer = Instantiator<Peer>(__safeDI_peer)
-			            func `__safeDI_a b`() -> Step {
-			                let `c d` = Session()
-			                let `some thing` = Instantiator<Screen> {
-			                    `__safeDI_some thing`(`c d`: `c d`)
-			                }
-			                return Step(`c d`: `c d`, `some thing`: `some thing`)
-			            }
 			            let `a b` = Instantiator<Step>(`__safeDI_a b`)
 			            let detail = Detail(`some thing`: `some thing`, peer: peer)
 			            return Screen(`c d`: `c d`, `a b`: `a b`, detail: detail)
+			        }
+			        func `__safeDI_a b`() -> Step {
+			            let `c d` = Session()
+			            let `some thing` = Instantiator<Screen> {
+			                `__safeDI_some thing`(`c d`: `c d`)
+			            }
+			            return Step(`c d`: `c d`, `some thing`: `some thing`)
+			        }
+			        func __safeDI_peer() -> Peer {
+			            let `some thing` = Instantiator<Screen> {
+			                `__safeDI_some thing`(`c d`: `c d`)
+			            }
+			            return Peer(`some thing`: `some thing`)
 			        }
 			        func `__safeDI_some thing_received`() -> Screen {
 			            `__safeDI_some thing`(`c d`: `c d`)
 			        }
 			        let `some thing` = Instantiator<Screen>(`__safeDI_some thing_received`)
-			        func __safeDI_peer() -> Peer {
-			            let `some thing` = Instantiator<Screen>(`__safeDI_some thing_received`)
-			            return Peer(`some thing`: `some thing`)
-			        }
 			        let peer = Instantiator<Peer>(__safeDI_peer)
 			        self.init(`c d`: `c d`, `some thing`: `some thing`, peer: peer)
 			    }
@@ -2197,8 +2201,7 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 			Self.type("Step", "@Instantiated let session: Session", "@Instantiated let bBuilder: Instantiator<B>"),
 			Self.type("Root", attributes: "(isRoot: true)", "@Instantiated let session: Session", "@Instantiated let aBuilder: Instantiator<A>", "@Instantiated let bBuilder: Instantiator<B>"),
 		]
-		// `Root` keeps its tree’s code: the type key engine cannot place the functions of a cycle that holds a member of a loop
-		// of builders with mates (`TypeKeyRefusal.functionNotPlaced`), so the run reports it `notLaidOut`.
+		// `Root` keeps its tree’s code: the type key engine does not lay it out yet, so the run reports it `notLaidOut`.
 		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles == [
 			"Root+SafeDI.swift": generatedFileHeader + """
@@ -2394,8 +2397,7 @@ struct SafeDIToolReceivedBuilderCycleTests: ~Copyable {
 			""",
 			Self.type("Root", attributes: "(isRoot: true)", "@Instantiated let session: Session", "@Instantiated let aBuilder: SendableInstantiator<A>", "@Instantiated(fulfilledByType: \"B\") let bBuilder: SendableErasedInstantiator<(), any Screen>", conformances: ", Sendable"),
 		]
-		// `Root` keeps its tree’s code: the type key engine cannot place the functions of a cycle that holds a member of a loop
-		// of builders with mates (`TypeKeyRefusal.functionNotPlaced`), so the run reports it `notLaidOut`.
+		// `Root` keeps its tree’s code: the type key engine does not lay it out yet, so the run reports it `notLaidOut`.
 		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.generatedFiles == [
 			"Root+SafeDI.swift": generatedFileHeader + """
