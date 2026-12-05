@@ -3614,6 +3614,19 @@ struct TypeFactsGraph: Sendable {
 				}
 			}
 		}
+		// A type a mock builds with its hand-written mock passes each argument without a default that no dependency fulfills
+		// the value of its own name (`Initializer.createHandWrittenMockArgumentList`): one only an `#if` clause the build
+		// does not select declares a dependency of, in a build that compiles no generated mock. It reads the nearest
+		// declaration of that label, as a receive only if available reads it, so that a fill whose tree builds the type so
+		// captures the caller's declaration of it (`NodeRecords.fillTreeArgumentsPassedTheirOwnName(of:given:)`).
+		if forMockGeneration, let mockInitializer = record.instantiable.mockInitializer, construction(of: node, forMockGeneration: true) == .handWrittenMock || node.key.isFill {
+			for (_, argument) in mockInitializer.argumentsWithoutDefaultFulfilledByNone(of: record.instantiable.dependencies) {
+				let label = ids.id(ofLabel: argument.innerLabel)
+				reads.append(Read(.optionalValue, label: label))
+				reads.append(Read(.optional, label: label))
+				formsReadOnlyIfAvailable.append(OnlyIfAvailableForm(label: label, kind: argument.asProperty.asUnwrappedProperty.propertyType))
+			}
+		}
 		// A call that passes fills hands each the caller's declaration of what the fill's tree receives, in the form the
 		// fill takes (`Scope.callerArgument`), which it reads as a receive only if available reads it.
 		if !record.holeArguments.isEmpty {
