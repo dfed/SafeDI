@@ -316,6 +316,8 @@ struct TypeFactsGraph: Sendable {
 		let owedFactsByNode: [TypeFactsOwedFacts]
 		let isCleanNode: [Bool]
 		let moduleDeclarationIDs: [Int32]
+		/// The dispatchers of each call that passes fills, as the walk's store made them for its record.
+		let callDispatchers: TypeFactsCallDispatchers
 		/// The module's columns of the world's mode, once the world's set has frozen (`TypeFactsGraph.attaching(_:)`).
 		var moduleColumns: TypeFactsFrozenModuleColumns?
 
@@ -434,6 +436,7 @@ struct TypeFactsGraph: Sendable {
 			self.isCleanNode = isCleanNode
 			let moduleDeclarationIDs = ids.moduleDeclarationIDs(of: nodes)
 			self.moduleDeclarationIDs = moduleDeclarationIDs
+			callDispatchers = TypeFactsCallDispatchers(nodes: walk.fillsOfCallNodes, dispatchers: walk.fillsOfCalls.map(\.dispatchers))
 			// The module serves the clean nodes' rows, and the world holds the others' (`TypeFactsWorldEdgeRows`).
 			edgeRows = TypeFactsGraph.servedEdgeRows(
 				of: graph,
@@ -2230,6 +2233,13 @@ struct TypeFactsGraph: Sendable {
 
 	/// The call parts of the module's filled calls of other modules' public mocks that a mock root's world reads rather
 	/// than makes (`MockWorldsGraph.callParts`): set by the root's lowering, empty in every other world.
+	/// The dispatchers of `call`, a node that passes fills, as the tree declares them where no enclosing call declares one
+	/// of their enums, named apart from any call's names: made once for the call's record however many worlds and passes
+	/// read them (`TypeFactsRecordFacts.ByRecord.callDispatchers(of:)`). `nil` for a node that passes no fill.
+	func callDispatchers(ofCall call: DeclarationID) -> [ScopeGenerator.FillDispatcher]? {
+		storage.fields.callDispatchers.dispatchers(ofCall: call)
+	}
+
 	var publicMockCallParts: MockWorldsCallParts {
 		get { storage.fields.publicMockCallParts }
 		set { changeFields { $0.publicMockCallParts = newValue } }
@@ -3815,7 +3825,7 @@ struct FillsOfCall {
 	private let fillEdges: [(edge: Int32, hole: SeamSignature.Hole)]
 	let isPublicMockCall: Bool
 	private let calledBuilders: CalledBuilders?
-	private let dispatchers: [ScopeGenerator.FillDispatcher]
+	let dispatchers: [ScopeGenerator.FillDispatcher]
 	/// See `ScopeRecord.caseFieldsByCaseKey`.
 	private let caseFieldsByCaseKey: [String: ScopeGenerator.CaseFields]
 	/// See `ScopeRecord.labelsSomeInnerRouteLacksBySite`.
@@ -3895,6 +3905,8 @@ struct TypeFactsWalk {
 		var fillHoles = [(edge: Int32, hole: SeamSignature.Hole)]()
 		// Each call that passes fills, with what the memos it hands them read (`FillsOfCall`).
 		var fillsOfCalls = [FillsOfCall]()
+		// The node of each of `fillsOfCalls`, ascending.
+		var fillsOfCallNodes = [DeclarationID]()
 		// Each call that passes fills, with the fills and dispatchers that decide which are `@Sendable`
 		// (`TypeFactsFillSendability`), their keys by dense IDs.
 		var sendabilityCalls = [TypeFactsFillSendability.Call]()
@@ -3921,6 +3933,7 @@ struct TypeFactsWalk {
 				fillHoles += fillEdges
 				let callDispatchers = recordFacts.callDispatchers(of: declaration.scope)
 				fillsOfCalls.append(FillsOfCall(scope: declaration.scope, fillEdges: fillEdges, dispatchers: callDispatchers.dispatchers))
+				fillsOfCallNodes.append(nodeIndex)
 				sendabilityCalls.append(TypeFactsGraph.sendabilityCall(at: nodeIndex, fillEdges: fillEdges, fillKeyTexts: recordFacts.facts(of: declaration.scope).fillKeyTexts, dispatchers: callDispatchers.sendabilityDispatchers, keys: &fillKeys))
 			}
 			return edges.map(\.target)
@@ -3930,6 +3943,7 @@ struct TypeFactsWalk {
 		self.edgeIsFill = edgeIsFill
 		self.fillHoles = fillHoles
 		self.fillsOfCalls = fillsOfCalls
+		self.fillsOfCallNodes = fillsOfCallNodes
 		self.sendabilityCalls = sendabilityCalls
 		self.fillKeys = fillKeys
 		self.frontiers = frontiers
@@ -3977,6 +3991,8 @@ struct TypeFactsWalk {
 	let edgeIsFill: [Bool]
 	let fillHoles: [(edge: Int32, hole: SeamSignature.Hole)]
 	let fillsOfCalls: [FillsOfCall]
+	/// The node of each of `fillsOfCalls`, ascending.
+	let fillsOfCallNodes: [DeclarationID]
 	let sendabilityCalls: [TypeFactsFillSendability.Call]
 	let fillKeys: TypeFactsInterner<String>
 	/// Each node's rows where it is a frontier of a mock world's top graph (a leaf whose subtree is the mock worlds' shared
@@ -4027,5 +4043,30 @@ struct MockConfigurationFieldArgumentColumn: Sendable {
 	private struct Key: Hashable {
 		let record: ObjectIdentifier
 		let construction: TypeFactsConstruction
+	}
+}
+
+/// The dispatchers of each node of a world that passes fills (`TypeFactsGraph.callDispatchers(ofCall:)`): one entry per
+/// such call, which shares its array with the record's store, so a world holds one reference per call.
+struct TypeFactsCallDispatchers: Sendable {
+	/// The node of each call, ascending.
+	let nodes: [DeclarationID]
+	/// Each call's dispatchers, in the order of `nodes`.
+	let dispatchers: [[ScopeGenerator.FillDispatcher]]
+
+	/// The dispatchers of `call`, or `nil` for a node that passes no fill.
+	func dispatchers(ofCall call: DeclarationID) -> [ScopeGenerator.FillDispatcher]? {
+		var low = 0
+		var high = nodes.count
+		while low < high {
+			let middle = (low + high) / 2
+			if nodes[middle] < call {
+				low = middle + 1
+			} else {
+				high = middle
+			}
+		}
+		guard low < nodes.count, nodes[low] == call else { return nil }
+		return dispatchers[low]
 	}
 }
