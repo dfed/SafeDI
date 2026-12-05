@@ -37,7 +37,7 @@ extension LevelFunctionRecordsObservation {
 				do {
 					// What a test observes is no work of the generation's own.
 					let records = try GenerationWork.$observer.withValue(nil) { try levelFunctionRecords(of: declaration, variant: variant, in: world, mockRootHoles: mockRootHoles) }
-					observer(LevelFunctionRecordsObservation(root: root, records: records))
+					observer(LevelFunctionRecordsObservation(root: root, records: records, textExemption: textExemption(of: declaration, in: world, mockRootHoles: mockRootHoles)))
 				} catch {
 					// A call node records leave to the tree has no records to compare.
 				}
@@ -45,12 +45,22 @@ extension LevelFunctionRecordsObservation {
 		}
 	}
 
+	/// Why the tree's text of `call`'s level functions may differ from the records', where it may (`TextExemption`).
+	fileprivate static func textExemption(of call: DeclarationID, in world: TypeFactsGraph, mockRootHoles: SeamHoles?) -> TextExemption? {
+		if fillsHoldPlace(call, in: world, mockRootHoles: mockRootHoles) {
+			.fillBindsPlaceTreeCaptures
+		} else if fillsCallCalledTypeAgain(call, in: world) {
+			.fillReentersCallTreeCaptures
+		} else {
+			nil
+		}
+	}
+
 	/// Whether a fill `call` passes builds, somewhere in its tree, a type nothing the module sees fulfills that the records
 	/// do not bind: a hole, or a dependency a scope instantiates and does not build (`Scope.instantiatedDependenciesNotGenerated`)
 	/// that the calling mock binds from no builder the records hold (`MockRootNames.placeBuilderBinding(of:)`). A hole counts
 	/// only where the mock root takes no builders (`mockRootHoles` is `nil`): where it does, the hole records model the
-	/// hole's place. A dependency an internal mock binds from its builder outside every `@Sendable` function has a binding,
-	/// which the type that instantiates it writes at the top of its function (`NodeRecords.fillPlaceDischarges(of:in:)`).
+	/// hole's place.
 	fileprivate static func fillsHoldPlace(_ call: DeclarationID, in world: TypeFactsGraph, mockRootHoles: SeamHoles?) -> Bool {
 		var pending = world.edges(from: call).filter { world.construction(of: $0) == .fill }
 		var visited = Set(pending)
@@ -64,9 +74,7 @@ extension LevelFunctionRecordsObservation {
 	}
 
 	/// Whether a fill `call` passes builds, somewhere in its tree, the type `call` calls again through a call of its public
-	/// mock, which re-enters `call`'s root level function. The tree's fill then takes no value it reads only through that
-	/// call, which it captures from the scope its function is declared in, while the world's reads of the fill hold it
-	/// (`Scope.callerReads(of:child:labelsHandedToReenteredFunctions:log:)`).
+	/// mock, which re-enters `call`'s root level function.
 	fileprivate static func fillsCallCalledTypeAgain(_ call: DeclarationID, in world: TypeFactsGraph) -> Bool {
 		let calledType = world.scope(of: call).publicMockCall?.type
 		var pending = world.edges(from: call).filter { world.construction(of: $0) == .fill }
@@ -271,8 +279,6 @@ struct PublicMockCallFillRecords: Sendable {
 		let innerScopes = try FillInnerScopes.ofPublicMockCall(call, in: world, mockRootHoles: mockRootHoles)
 		let allFacts = try FillFacts.of(call: call, in: world, levelsOfCallingTree: innerScopes.levelsOfCallingTree).facts()
 		guard !LevelFunctionRecordsObservation.readsCallersOwnValue(call, places: allFacts.map(\.hole), in: world) else { throw .fillReadsCallersOwnValue }
-		guard !LevelFunctionRecordsObservation.fillsHoldPlace(call, in: world, mockRootHoles: mockRootHoles) else { throw .fillHoldsPlace }
-		guard !LevelFunctionRecordsObservation.fillsCallCalledTypeAgain(call, in: world) else { throw .fillHoldsCall }
 		// What the root level functions read of the caller's scope, by label: the form no fill reads optionally first, then
 		// in `Property` order, as `ScopeGenerator.publicMockLevelFunctions` chooses it.
 		var callerReadFormsByLabel = [String: [Property: (field: SeamSignature.Hole.Field, argument: String)]]()
