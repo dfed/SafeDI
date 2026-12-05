@@ -9919,7 +9919,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// Pinned by `publicMockSmokeAndKnownIssueFixtureHash`.
 	static let publicMockSmokeSeeds: [UInt64] = [0, 7, 10, 23, 37, 43, 46, 59, 98, 142, 151, 189, 197, 208, 215, 253, 551, 555, 836, 1_339, 1_649, 2_687, 2_840]
 
-	static let publicMockSmokeAndKnownIssueFixtureHash: UInt64 = 0x10FB3D837973309D
+	static let publicMockSmokeAndKnownIssueFixtureHash: UInt64 = 0x37EDE5AA93DF10F7
 
 	/// Seeds in `0..<publicMockCorpusSeedCount` whose graphs fail today, by shape. Every seed is the feature's own: the
 	/// draw shares no graph with the base corpus.
@@ -10450,11 +10450,11 @@ struct SafeDIToolGraphFuzzerTests {
 	/// they are kept under seed 114's debt for 2.4.7 or later, never a rule for any other seed. 836, the twin draw's too,
 	/// no longer shows it once its root is laid out in every form. The ring seeds 93, 272, 331, 371,
 	/// 402, 509, 603, 620, 757, 808, 812, 975 and 995, and those three, follow the name in 2.4.5 too, under the same
-	/// renamings, and build the values 2.4.5's mocks build in every naming (lead, 2026-12-03). 6, 12, 104, 112, 118, 171 and
-	/// 194 no longer show it once a public mock is laid out from its world, with no tree kept for it.
+	/// renamings, and build the values 2.4.5's mocks build in every naming (lead, 2026-12-03). 6, 12, 104, 112, 118, 171, 194
+	/// and 562 no longer show it once a public mock is laid out from its world, with no tree kept for it.
 	static let publicMockCycleEdgeChosenByNameSeeds: [UInt64] = [
-		93, 212, 219, 241, 265, 272, 296, 319, 331, 343, 362, 371, 372, 402, 406, 425, 440, 498, 509, 516, 562, 571, 603, 619,
-		620, 646, 674, 681, 757, 786, 808, 812, 814, 823, 887, 917, 934, 974, 975, 995,
+		93, 212, 219, 241, 265, 272, 296, 319, 331, 343, 362, 371, 372, 402, 406, 425, 440, 498, 509, 516, 571, 603, 619, 620,
+		646, 674, 681, 757, 786, 808, 812, 814, 823, 887, 917, 934, 974, 975, 995,
 	]
 
 	/// `issues` with `cycleEdgeChosenByNameReason`'s shape, combined with its seeds' other shapes, where the run lays out
