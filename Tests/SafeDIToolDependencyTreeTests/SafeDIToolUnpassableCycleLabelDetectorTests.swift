@@ -135,7 +135,87 @@ struct SafeDIToolUnpassableCycleLabelDetectorTests: ~Copyable {
 		#expect(detections == ["Root": Detection(detectorFires: false, worldReports: false)])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_walksNoCycleFunctionBody_whenLayersOfScreensOpeningScreenAboveCloseOverTwinCycleNoTypeReceivesFrom() async throws {
+		// Each screen below the first layer opens the first screen of the layer above it, so the paths through the layers
+		// grow by a factor with each layer, and each last-layer screen builds `TwinFirst`, beneath which `model` is declared
+		// lazily and by value: twins, which the linear check answers `true` for. No type receives anything, so no label can
+		// be one no parameter passes, and no function's body is walked at any depth. Walked, the bodies' work grew with the
+		// paths.
+		var workByLayerCount = [Int]()
+		for layerCount in [3, 4, 5] {
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await executeSafeDIToolTest(
+					swiftFileContent: [Self.screensOpeningScreenAboveOverTwinCycle(layerCount: layerCount)],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+				)
+			}
+			continuation.finish()
+			var work = 0
+			for await counted in stream where counted.step == .walkingCycleFunctionBodies {
+				work += counted.elementCount
+			}
+			workByLayerCount.append(work)
+		}
+		#expect(workByLayerCount == [0, 0, 0])
+	}
+
 	// MARK: Private
+
+	/// `layerCount` layers of two screens, each instantiating both screens of the next layer, each below the first holding
+	/// an `Instantiator` of the first screen of the layer above, and each last-layer screen instantiating `TwinFirst`, which
+	/// instantiates `model` as a `LazilyInstantiated<Model>`, where `Model` holds an `Instantiator<TwinSecond>` and
+	/// `TwinSecond` instantiates `model` by value.
+	private static func screensOpeningScreenAboveOverTwinCycle(layerCount: Int) -> String {
+		var source = """
+		@Instantiable public final class TwinFirst: Instantiable {
+		    @Instantiated let model: LazilyInstantiated<Model>
+		    public init(model: LazilyInstantiated<Model>) { self.model = model }
+		}
+
+		@Instantiable public final class TwinSecond: Instantiable {
+		    @Instantiated let model: Model
+		    public init(model: Model) { self.model = model }
+		}
+
+		@Instantiable public final class Model: Instantiable {
+		    @Instantiated let secondBuilder: Instantiator<TwinSecond>
+		    public init(secondBuilder: Instantiator<TwinSecond>) { self.secondBuilder = secondBuilder }
+		}
+
+		@Instantiable(isRoot: true) public final class Root: Instantiable {
+		    @Instantiated let next0: Layer0Screen0
+		    @Instantiated let next1: Layer0Screen1
+		    public init(next0: Layer0Screen0, next1: Layer0Screen1) { self.next0 = next0; self.next1 = next1 }
+		}
+
+		"""
+		for layer in 0..<layerCount {
+			for position in 0..<2 {
+				var properties = layer < layerCount - 1
+					? [("next0", "Layer\(layer + 1)Screen0"), ("next1", "Layer\(layer + 1)Screen1")]
+					: [("first", "TwinFirst")]
+				if layer > 0 {
+					properties.append(("parentFlowBuilder", "Instantiator<Layer\(layer - 1)Screen0>"))
+				}
+				let declarations = properties.map { "    @Instantiated let \($0.0): \($0.1)" }.joined(separator: "\n")
+				let parameters = properties.map { "\($0.0): \($0.1)" }.joined(separator: ", ")
+				let assignments = properties.map { "self.\($0.0) = \($0.0)" }.joined(separator: "; ")
+				source += """
+				@Instantiable public final class Layer\(layer)Screen\(position): Instantiable {
+				\(declarations)
+				    public init(\(parameters)) { \(assignments) }
+				}
+
+
+				"""
+			}
+		}
+		return source
+	}
 
 	private var filesToDelete: [URL]
 

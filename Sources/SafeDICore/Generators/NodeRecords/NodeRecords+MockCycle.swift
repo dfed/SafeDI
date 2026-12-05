@@ -200,7 +200,9 @@ extension NodeRecords {
 		// In a world with no cycle, only a child of a `@Sendable` function with another parent
 		// (`isSharedChildOfSendableFunction(_:in:)`) reads other overrides in another body than its first parent's: the
 		// local the `@Sendable` function captures. A node built in a `@Sendable` function of its own reads its override
-		// from a local each body that builds it binds just before it, of that body's overrides.
+		// from a local each body that builds it binds just before it, of that body's overrides; a deliberate gap leaves
+		// refused a node two of whose parents built in `@Sendable` functions are of one type, whose one function could not
+		// bind each its own local (`mockSendableRefusals(of:in:filledCalls:)`).
 		guard let slots else {
 			guard overrides != mockOverridesOfChildren(of: firstParent, in: world, slots: nil) || differsFromFirstParentsPlace else { return place }
 			let builtPlace = GeneratedCode.place(PlacePlan(code: .empty, record: .built(built)))
@@ -211,7 +213,14 @@ extension NodeRecords {
 				?? []
 			return bindings.isEmpty ? builtPlace : .sequence(bindings.map { .place(PlacePlan(code: .empty, record: .built($0.resolvingHandedToChildrenByPlacingBody(to: overrides)))) } + [builtPlace])
 		}
-		if takesMockEnteredPlaces(declaration, in: slots) {
+		if built.target.isPublicMockCall, !built.hasFunction, !slots.hasConfigurationByDeclaration[Int(parent)] {
+			// A call of another module's public mock built in the body of a place that has no configuration, as beneath an
+			// edge the configurations leave out alone, reads no field of the configuration that body was handed: the walk
+			// calls the mock with no override there (`MockLowering.Walk.publicMockCallNode`). That holds for a call that
+			// takes the places too: reading the field would make the body's configuration afresh, evaluating defaults no
+			// construction keeps.
+			return .place(PlacePlan(code: .empty, record: .built(built.callingPublicMockWithNoOverride)))
+		} else if takesMockEnteredPlaces(declaration, in: slots) {
 			let label = built.property.label
 			let handed = mockArgumentsHanded(to: declaration, labeled: label, by: parent, in: world, slots: slots)
 			built.passedArguments = handed + built.passedArguments.dropFirst(handed.count)
@@ -238,11 +247,6 @@ extension NodeRecords {
 				built.alternatives = []
 			}
 			return .place(PlacePlan(code: .empty, record: .built(built)))
-		} else if built.target.isPublicMockCall, !built.hasFunction, !slots.hasConfigurationByDeclaration[Int(parent)] {
-			// A call of another module's public mock built in the body of a place that has no configuration, as beneath an
-			// edge the configurations leave out alone, reads no field of the configuration that body was handed: the walk
-			// calls the mock with no override there (`MockLowering.Walk.publicMockCallNode`).
-			return .place(PlacePlan(code: .empty, record: .built(built.callingPublicMockWithNoOverride)))
 		} else if takesMockEnteredPlaces(parent, in: slots), slots.mayBeEnteredLeftOutByDeclaration[Int(parent)], !isConfigured(declaration, in: world) {
 			// A node a closure overrides, built in the body of a place that may be entered along an edge the configurations
 			// leave out, is built there as the walk builds it, with no override: reading its field would make that body's
