@@ -282,7 +282,7 @@ struct OrderedGraph<Node: Hashable & Sendable>: Sendable {
 	/// Whether the node is on a cycle: its component holds another node, or it has an edge to itself that is no re-entered
 	/// fill.
 	func isOnCycle(_ index: Int) -> Bool {
-		let components = self.components
+		let components = components
 		guard components.componentSizes[Int(components.componentByNode[index])] <= 1 else { return true }
 		let edgeTargets = storage.edgeTargets
 		let target = Int32(index)
