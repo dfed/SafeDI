@@ -58,8 +58,7 @@ import SwiftSyntax
 ///   hands the field of the overrides a function without places entered takes, and that call reads as the other's
 ///   (`leftOutEntryOfDroppedField(_:)`). A construction in a function no configuration able to set an override reaches
 ///   (`functionsEnteredOnlyWithNewConfigurations(in:)`) passes its default-valued fields, which the other outcome, with
-///   no field through which one could, leaves to their defaults, so those arguments go with the field too, as do the
-///   override of its node and the overrides of the leaf children it binds. A function
+///   no field through which one could, leaves to their defaults, so those arguments go with the field too. A function
 ///   of a mock that may leave a place out builds its node first, where its place is left out, with what its construction
 ///   passes but the default-valued fields it reads (`if __safeDI_entered.isLeftOut { <construction> } else …`), since a
 ///   place left out is handed a new configuration; that alternative goes with the dropped fields, as the entry left out
@@ -969,9 +968,7 @@ private struct Rendering {
 	}
 
 	/// The statements of the `else` of `if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { … } else { … }`
-	/// when the `if` is what a function of a mock laid out from node records returns, or of
-	/// `let <label> = if let safeDIBuilder = __safeDI_entered.configuration.<label> { … } else { … }`, a leaf child's
-	/// override, anywhere in that function (public mock corpus seeds 4 and 190), when no configuration that could set an
+	/// when the `if` is what a function of a mock laid out from node records returns, no configuration that could set an
 	/// override reaches that function once each dropped field reads as a new configuration, a dropped field does
 	/// (`functionsEnteredOnlyWithNewConfigurations(in:)`), and the `if` hands the builder what the `else` constructs with. The other outcome has no field through which any
 	/// configuration reaches that function's node, so its function builds the node with no override to read
@@ -983,26 +980,15 @@ private struct Rendering {
 		      case let .optionalBinding(condition) = expression.conditions.first?.condition,
 		      condition.pattern.as(IdentifierPatternSyntax.self)?.identifier.text == Self.overrideBuilderName,
 		      let read = condition.initializer?.value.as(MemberAccessExprSyntax.self),
+		      read.declName.baseName.text == Self.overrideBuilderName,
 		      Self.isHandedConfiguration(read.base),
 		      case let .codeBlock(elseBody) = expression.elseBody,
+		      let function = Self.functionReturning(expression),
+		      functionsEnteredOnlyWithNewConfigurations.contains(function.name.text),
 		      let call = onlyCall(in: expression.body.statements),
-		      let construction = onlyCall(in: elseBody.statements)
+		      let construction = onlyCall(in: elseBody.statements),
+		      callsBuilderAs(call, construction: construction, namedByAStructNode: true)
 		else { return nil }
-		if read.declName.baseName.text == Self.overrideBuilderName {
-			guard let function = Self.functionReturning(expression),
-			      functionsEnteredOnlyWithNewConfigurations.contains(function.name.text),
-			      callsBuilderAs(call, construction: construction, namedByAStructNode: true)
-			else { return nil }
-		} else {
-			// A leaf child's override: a builder field of the handed configuration, which a new configuration leaves `nil`,
-			// read where the function binds the child.
-			guard let binding = expression.parent?.as(InitializerClauseSyntax.self)?.parent?.as(PatternBindingSyntax.self),
-			      binding.pattern.as(IdentifierPatternSyntax.self)?.identifier.text == read.declName.baseName.text,
-			      let function = Self.nameOfFunction(around: Syntax(expression)),
-			      functionsEnteredOnlyWithNewConfigurations.contains(function),
-			      callsBuilderAs(call, construction: construction, namedByAStructNode: false)
-			else { return nil }
-		}
 		return elseBody.statements
 	}
 
