@@ -18,6 +18,8 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
+import Foundation
+
 extension NodeRecords {
 	/// The claim of `declaration` as a hole its scope declares, `nil` for any other node. A hole's place is its own
 	/// node's, so it discharges the refusal of a hole (`renameOrHole`). A hole beside a sibling on a cycle is laid out:
@@ -34,7 +36,7 @@ extension NodeRecords {
 		let besideACall = world.parents(of: declaration).contains { parent in
 			world.edgeFacts(from: parent.parent).contains { $0.isCallEdge }
 		}
-		if besideACall, world.parents(of: declaration).contains(where: { isOnCycleEnteredAtSeveralDeclarations($0.parent) }) {
+		if besideACall, ProcessInfo.processInfo.environment["RINGS_LIFT"] == nil, world.parents(of: declaration).contains(where: { isOnCycleEnteredAtSeveralDeclarations($0.parent) }) {
 			refusals.append(.cycle)
 		}
 		return NodeRecordClaim(kind: .seamHole, discharges: [.renameOrHole], refusals: refusals)

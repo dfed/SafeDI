@@ -26,6 +26,8 @@ struct SeamHolePathPlace: Hashable {
 	let site: SeamSiteID
 }
 
+import Foundation
+
 extension NodeRecords {
 	/// The holes the walk from the root places along more than one path, and the seam calls of `seamCallsPlacedPerPath` it
 	/// does: the sum of the paths to each of their variants along the bodies' places. A call that closes a cycle places
@@ -39,6 +41,18 @@ extension NodeRecords {
 	static func holesPlacedOnSeveralPaths(entries: [[BodyEntry]], postOrder: [VariantID], kinds: [NodeRecordKind], seamCallsPlacedPerPath: Set<DeclarationID>, in world: some NodeRecordSources & NodeRecordRootBody & NodeRecordVariantCount) -> Set<DeclarationID> {
 		var pathCounts = [UInt8](repeating: 0, count: world.variantCount)
 		pathCounts[Int(world.rootVariant)] = 1
+		if ProcessInfo.processInfo.environment["RINGS_DEBUG_ENTRIES"] != nil {
+			for variant in [world.rootVariant] + postOrder.reversed() {
+				let name = { (v: VariantID) in world.scope(of: world.declaration(of: v)).instantiable.concreteInstantiable.asSource + "#\(v)" }
+				let described = entries[Int(variant)].map { entry -> String in
+					switch entry {
+					case let .place(callee): "place " + name(callee)
+					case let .closer(closingOn, building): "closer on " + name(closingOn) + " building \(building)"
+					}
+				}
+				print("RINGSDEBUG", name(variant), kinds[Int(world.declaration(of: variant))], described)
+			}
+		}
 		var pathCountsByHole = [DeclarationID: UInt8]()
 		for variant in [world.rootVariant] + postOrder.reversed() {
 			let pathCount = pathCounts[Int(variant)]
