@@ -274,7 +274,11 @@ struct BitRows: Sendable {
 /// module gave them in, build order; a reader of a row gets its IDs in that order, as it did before rows were numbered so.
 struct BitColumnSpace: Sendable {
 	init(ids: some Sequence<Int32>) {
-		let ids = Array(Set(ids)).sorted()
+		var ids = Array(ids)
+		// IDs a world gives in increasing order, as it gives most, are already the slots' order, with no set or sort.
+		if zip(ids, ids.dropFirst()).contains(where: { $0 >= $1 }) {
+			ids = Array(Set(ids)).sorted()
+		}
 		var slotByID = [Int32: Int32](minimumCapacity: ids.count)
 		for (slot, id) in ids.enumerated() {
 			slotByID[id] = Int32(slot)
@@ -389,7 +393,9 @@ private struct RowAccumulator {
 struct ReadsFromAbove: Sendable {
 	/// - Parameters:
 	///   - own: The reads each node makes itself, a row per node in position order.
-	///   - hidden: The reads each node hides from the nodes above it, of the same shape.
+	///   - hidden: The reads each node hides from the nodes above it, of the same shape: made only where some node reads
+	///     something or a row is served, since a fold of no reads hides nothing, so a world's fold of what nothing in it
+	///     reads makes no mask.
 	///   - followsEdge: Whether a node takes what the target of an edge, by its position among the graph's edges, reads:
 	///     every edge, unless a fold says otherwise. A re-entered fill (`OrderedGraph.isReenteredFill`) is never followed:
 	///     the call passes the enclosing call's fill by name and reads nothing of it there, and the graph's components,
@@ -399,15 +405,17 @@ struct ReadsFromAbove: Sendable {
 	///   - madeAgain: The world's made-again calls, or `nil` for a world with no loop of builders.
 	///   - served: The rows the fold takes rather than folds, of nodes off every cycle, or `nil` where it folds every
 	///     node: a served node holds no row here, and a node with an edge to it takes the served row as its target's.
-	init(graph: OrderedGraph<some Hashable & Sendable>, own: BitRows, hidden: BitRows, followsEdge: (_ edgeIndex: Int) -> Bool = { _ in true }, hiddenAtEdge: BitRows? = nil, madeAgain: MadeAgainEdges? = nil, served: ServedReadRows? = nil) {
-		if let observer = BitColumnSpaceObservation.observer, !([hidden] + (hiddenAtEdge.map { [$0] } ?? []) + (madeAgain.map { [$0.answered] } ?? [])).allSatisfy({ $0.sharesColumns(with: own) }) {
+	init(graph: OrderedGraph<some Hashable & Sendable>, own: BitRows, hidden makeHidden: @autoclosure () -> BitRows, followsEdge: (_ edgeIndex: Int) -> Bool = { _ in true }, hiddenAtEdge: BitRows? = nil, madeAgain: MadeAgainEdges? = nil, served: ServedReadRows? = nil) {
+		// Every row is a union of nodes' own reads and served rows, so where no node reads anything and none is served every
+		// row is empty, and the fold reads no word, nor makes its mask: the rows the walk below would leave, with none of its
+		// setup.
+		let hidden = own.wordCount > 0 || served != nil ? makeHidden() : nil
+		if let observer = BitColumnSpaceObservation.observer, !((hidden.map { [$0] } ?? []) + (hiddenAtEdge.map { [$0] } ?? []) + (madeAgain.map { [$0.answered] } ?? [])).allSatisfy({ $0.sharesColumns(with: own) }) {
 			observer(.foldOverRowsOfOtherSpaces)
 		}
 		var rows = BitRows(sharingColumnsOf: own)
 		rows.reserveRows(graph.nodes.count)
-		// Every row is a union of nodes' own reads and served rows, so where no node reads anything and none is served every
-		// row is empty, and the fold reads no word: the rows the walk below would leave, with none of its setup.
-		guard own.wordCount > 0 || served != nil else {
+		guard let hidden else {
 			self.rows = rows
 			work = 0
 			return
