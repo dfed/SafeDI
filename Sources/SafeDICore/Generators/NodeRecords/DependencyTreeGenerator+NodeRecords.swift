@@ -84,7 +84,9 @@ extension DependencyTreeGenerator {
 	/// The labels `world`'s facts find no one parameter of a function a lazy cycle closes on can pass
 	/// (`TypeFactsGraph.unpassableCycleLabelValues(of:)`), as the diagnostic reports each; none for a world without a
 	/// cycle, and none, with no parameter computed, for a world the linear check finds no label in
-	/// (`TypeFactsGraph.mayHoldUnpassableCycleLabel`), as a mock root asks it first. Every root's error reads them, whatever
+	/// (`TypeFactsGraph.mayHoldUnpassableCycleLabel`), as a mock root asks it first, or none of whose labels is received in
+	/// forms one parameter may not pass (`TypeFactsGraph.receivesSomeLabelInFormsOneParameterMayNotPass`), which a world
+	/// with a twin can answer where the linear check cannot. Every root's error reads them, whatever
 	/// its code is made from; `UnpassableCycleLabelObservation.factsObserver` compares the parameters they are found from
 	/// with the tree's wherever a test still builds the tree.
 	static func unpassableCycleLabels(of world: TypeFactsGraph) -> [UnpassableCycleLabel] {
@@ -93,10 +95,11 @@ extension DependencyTreeGenerator {
 
 	/// The parameters of the functions `world`'s lazy cycles close on that `unpassableCycleLabels(of:)` reads its labels from
 	/// (`TypeFactsGraph.cycleFunctionParameters(in:)`): `nil`, with none solved, for a world without a cycle or one the
-	/// linear check finds no label in. The records of the same world read them (`NodeRecords.init(world:seamTree:seamHoles:outerDeclarations:declaredTypeNames:solvedCycleFunctionParameters:)`)
+	/// linear checks find no label in (`mayHoldUnpassableCycleLabel`, `receivesSomeLabelInFormsOneParameterMayNotPass`).
+	/// The records of the same world read them (`NodeRecords.init(world:seamTree:seamHoles:outerDeclarations:declaredTypeNames:solvedCycleFunctionParameters:)`)
 	/// rather than solve them again.
 	static func solvedCycleFunctionParameters(of world: TypeFactsGraph) -> TypeFactsCycleFunctionParameters? {
-		guard let cycleFacts = world.cycleFacts, world.mayHoldUnpassableCycleLabel else { return nil }
+		guard let cycleFacts = world.cycleFacts, world.mayHoldUnpassableCycleLabel, world.receivesSomeLabelInFormsOneParameterMayNotPass else { return nil }
 		return world.cycleFunctionParameters(in: cycleFacts)
 	}
 
@@ -167,16 +170,11 @@ extension DependencyTreeGenerator {
 		let unpassableCycleLabels = solvedCycleFunctionParameters.map { world().unpassableCycleLabelValues(of: $0) } ?? []
 		// A world that holds a cycle is laid out where a root's is (`nodeRecordsLayout(of:constructionScope:declaredTypeNames:readersOfEveryTree:typeFacts:)`):
 		// a cycle whose every member is built one way as a root's is, and one whose member may be built two ways from the
-		// per-type plan of its cycles, where no declaration reads a value only if available.
+		// per-type plan of its cycles, whose variants' functions take a read only if available as a parameter
+		// (`NodeRecords.twoWaysParameters(of:)`).
 		func outcome() throws -> Result<NodeRecordsLayout, SeamOwnRootTreeReason> {
 			if let treeReason {
 				return .failure(treeReason)
-			}
-			switch walk.cycleShape {
-			case .none, .everyMemberBuiltOneWay:
-				break
-			case .memberMayBeBuiltTwoWays:
-				guard !walk.readsValueOnlyIfAvailable else { return .failure(.cycleReadsValueOnlyIfAvailable) }
 			}
 			let nodeRecords: NodeRecords
 			switch try NodeRecords.refusingWhatRecordsThrow({ try NodeRecords(world: world(), seamTree: seamTree, seamHoles: seamHoles, declaredTypeNames: declaredTypeNames, solvedCycleFunctionParameters: solvedCycleFunctionParameters) }) {

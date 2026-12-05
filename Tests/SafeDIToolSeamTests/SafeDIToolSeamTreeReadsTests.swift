@@ -139,17 +139,45 @@ struct SafeDIToolSeamTreeReadsTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_readsSignatureOfHoleSiteFromFactsAlone_whenSeamsTreeHoldsHoleSiteAndCallsNoSeam(integration: MultiModuleIntegration) async throws {
 		// `Inner` builds a hole site and calls no seam, so its signature, holes included, is read from the facts too, and the
-		// two encode alike, with the sites and routes emission reads; `Top` calls `Inner`, which it passes a builder, so it
-		// reads its tree alone.
+		// two encode alike, with the sites and routes emission reads.
 		let comparisons = try await observedComparisons(of: Self.holeAndFillModules, under: integration)
 		#expect(Set(comparisons.map(\.seam)) == ["Inner", "Top"])
-		#expect(comparisons.filter { $0.seam == "Top" }.allSatisfy { $0.signatures == nil })
 		// A pass that builds `Inner`'s tree compares its fields too, with no signature.
 		let innerSignatures = comparisons.filter { $0.seam == "Inner" }.compactMap(\.signatures)
 		#expect(!innerSignatures.isEmpty)
 		for signatures in innerSignatures {
 			#expect(SeamTreeReadsChecks.spelling(of: signatures.tree) == SeamTreeReadsChecks.spelling(of: signatures.facts))
 			#expect(SeamTreeReadsChecks.spelling(of: signatures.facts).contains("\nsite: [\"service\"]"))
+		}
+	}
+
+	@Test(arguments: MultiModuleIntegration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsSignatureFromFactsAlone_whenSeamsTreeCallsSeamWhoseHoleItFills(integration: MultiModuleIntegration) async throws {
+		// `Top` calls `Inner` and fills its `service` hole with `ServiceImpl`, whose tree `Top` answers, so its signature is
+		// read from the facts alone, the fill's tree walked as a child of the call, and encodes as the tree's does.
+		let comparisons = try await observedComparisons(of: Self.holeAndFillModules, under: integration)
+		let topSignatures = comparisons.filter { $0.seam == "Top" }.map(\.signatures)
+		#expect(!topSignatures.isEmpty)
+		for signatures in topSignatures {
+			let signatures = try #require(signatures)
+			#expect(SeamTreeReadsChecks.spelling(of: signatures.tree) == SeamTreeReadsChecks.spelling(of: signatures.facts))
+		}
+	}
+
+	@Test(arguments: MultiModuleIntegration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsReceiveOfFillFromFactsAlone_whenFillOfSeamCallReceivesWhatCallingSeamDoesNotDeclare(integration: MultiModuleIntegration) async throws {
+		// `Top` fills `Inner`'s `service` hole with `ServiceImpl`, which receives a `Config` that `Top` does not declare, so
+		// `Top` receives it: the facts give the fill's receive, and the signature they give encodes as the tree's does.
+		let comparisons = try await observedComparisons(of: Self.fillReceivingModules, under: integration)
+		let topSignatures = comparisons.filter { $0.seam == "Top" }.map(\.signatures)
+		#expect(!topSignatures.isEmpty)
+		for signatures in topSignatures {
+			let signatures = try #require(signatures)
+			let factsSpelling = SeamTreeReadsChecks.spelling(of: signatures.facts)
+			#expect(SeamTreeReadsChecks.spelling(of: signatures.tree) == factsSpelling)
+			#expect(factsSpelling.contains(#""internalName":"__safeDI_config""#))
 		}
 	}
 
@@ -240,6 +268,31 @@ struct SafeDIToolSeamTreeReadsTests: ~Copyable {
 	mutating func generate_reportsNoDifference_whenSeamsTreeHoldsHoleSiteAndFillOfSeamCall(integration: MultiModuleIntegration) async throws {
 		let comparisons = try await observedComparisons(of: Self.holeAndFillModules, under: integration)
 		#expect(Set(comparisons.map(\.seam)) == ["Inner", "Top"])
+		#expect(comparisons.flatMap(\.differences).isEmpty)
+	}
+
+	@Test(arguments: MultiModuleIntegration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_reportsNoDifference_whenBuildersCloseCycleBackToPlacesOwner(integration: MultiModuleIntegration) async throws {
+		// `T`'s `cBuilder` builds a `C` whose `tBuilder` closes the cycle back on `T`, which holds the place `api`: the tree
+		// carries the place through that plain builder (its cycle-closing scope builds in no `@Sendable` function of its
+		// own), so the facts' walk enters `cBuilder` beneath `T` too, and `Hub`'s carriers read from the facts match.
+		let modules = SafeDIToolSeamBuilderParameterTests.modules(
+			feature: [
+				"public protocol Api {}",
+				seamFixtureType(named: "Mark", isFinalClass: true, declarations: []),
+				seamFixtureType(named: "MarkReader", declarations: ["@Received(onlyIfAvailable: true) public let mark: Mark?"]),
+				seamFixtureType(named: "T", declarations: ["@Forwarded public let mark: Mark", "@Instantiated public let reader: MarkReader", "@Instantiated public let cBuilder: Instantiator<C>", "@Instantiated public let api: any Api"]),
+				seamFixtureType(named: "C", declarations: ["@Instantiated public let mark: Mark", "@Instantiated public let tBuilder: SendableInstantiator<T>"]),
+				seamFixtureType(named: "Hub", isSeam: true, declarations: ["@Instantiated public let tBuilder: SendableInstantiator<T>", "@Instantiated public let cBuilder: Instantiator<C>"]),
+			],
+			app: [
+				SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "LiveApi", fulfilling: "Api", declarations: ["@Received(onlyIfAvailable: true) public let mark: Mark?"]),
+				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated public let hub: Hub"]),
+			],
+		)
+		let comparisons = try await observedComparisons(of: modules, under: integration)
+		#expect(Set(comparisons.map(\.seam)) == ["Hub"])
 		#expect(comparisons.flatMap(\.differences).isEmpty)
 	}
 
@@ -862,6 +915,47 @@ struct SafeDIToolSeamTreeReadsTests: ~Copyable {
 
 	/// `Inner`, a seam of `Core`, builds `leaf` and takes a builder for `service`, a hole site of its tree; `Top`, a seam of
 	/// `Feature`, calls `Inner` and fills the place with `ServiceImpl`, which instantiates `helper`.
+	private static let fillReceivingModules = [
+		ModuleFixture(name: "Core", packageName: "Hub", swiftFileContent: ["""
+		import SafeDI
+
+		public protocol Service {}
+
+		@Instantiable
+		public final class Config: Instantiable {
+		    public init() {}
+		}
+
+		@Instantiable
+		public final class Leaf: Instantiable {
+		    public init() {}
+		}
+
+		@Instantiable(generateDependencyTree: true)
+		public final class Inner: Instantiable {
+		    public init(leaf: Leaf, service: any Service) { self.leaf = leaf; self.service = service }
+		    @Instantiated public let leaf: Leaf
+		    @Instantiated public let service: any Service
+		}
+		"""]),
+		ModuleFixture(name: "Feature", packageName: "Hub", swiftFileContent: ["""
+		import Core
+		import SafeDI
+
+		@Instantiable(fulfillingAdditionalTypes: [Service.self])
+		public final class ServiceImpl: Instantiable, Service {
+		    public init(config: Config) { self.config = config }
+		    @Received public let config: Config
+		}
+
+		@Instantiable(generateDependencyTree: true)
+		public final class Top: Instantiable {
+		    public init(inner: Inner) { self.inner = inner }
+		    @Instantiated public let inner: Inner
+		}
+		"""], dependencies: ["Core"]),
+	]
+
 	private static let holeAndFillModules = [
 		ModuleFixture(name: "Core", packageName: "Hub", swiftFileContent: ["""
 		import SafeDI
