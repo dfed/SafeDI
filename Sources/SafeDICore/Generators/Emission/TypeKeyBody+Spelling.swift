@@ -477,7 +477,30 @@ extension TypeKeyLayout {
 	/// The binding of `record`'s property, a call written where its place is, to its builder function's result: by the rule
 	/// a built place of the property's form binds it with, a wrapper of the function where the property is one.
 	private static func bindingOfInPlaceCall(of record: BuiltPlaceRecord) -> GeneratedCode {
-		switch record.property.propertyType {
+		// A fill of a wrapper's place returns what the seam's builder of the wrapper takes, as a built place's does
+		// (`spelledReturnInsteadOfWrapper(calling:record:inClass:at:)`).
+		guard !record.returnsInsteadOfBindingItsWrapper else {
+			let isErased = record.isErased && !record.returnsPropertyType
+			switch record.property.propertyType {
+			case .instantiator,
+			     .erasedInstantiator,
+			     .sendableInstantiator,
+			     .sendableErasedInstantiator:
+				let isOnly = record.forwardedProperties.count == 1
+				let arguments = record.forwardedProperties.map {
+					CallArgument(label: $0.label, source: .forwardedSpread(label: $0.label, isOnly: isOnly, spreadName: "forwarded")).spelled
+				}
+				let builtValue = Expression.call(function: record.functionName, arguments: arguments.joined(separator: ", "))
+					.erased(to: record.property.typeDescription.unwrapped.asInstantiatedType, where: isErased)
+					.spelled
+				return .text("return { \(arguments.isEmpty ? "_" : "forwarded") in \(builtValue) }")
+			case .lazilyInstantiated,
+			     .sendableLazilyInstantiated,
+			     .constant:
+				return .text("return \(Expression.call(function: record.functionName, arguments: "").erased(to: record.property.typeDescription.asInstantiatedType, where: isErased).spelled)")
+			}
+		}
+		return switch record.property.propertyType {
 		case .instantiator,
 		     .erasedInstantiator,
 		     .sendableInstantiator,
