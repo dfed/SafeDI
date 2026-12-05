@@ -254,6 +254,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingReceivedValueSupplies: Unit(of: .productionRoot, asserting: .flatInRoots),
 		.collectingDeclarationsOfACycle: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.collectingCycleReentriesFromFacts: Unit(of: .seam, asserting: .zeroWithoutSeams),
+		.findingCycleEntries: Unit(of: .world, asserting: .noInteraction),
 		.placingHolesOnSeveralPaths: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.placingRoutesToHolesOnSeveralPaths: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.findingCarrierASiblingRequires: Unit(of: .seam, asserting: .zeroWithoutSeams),
@@ -378,6 +379,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// Each property's facts are made once per module, however many worlds give the property an ID.
 		.makingModulePropertyFacts: Unit(of: .record, asserting: .flatInRoots),
 		.makingRecordFactsMissingFromModule: Unit(of: .world, asserting: .noInteraction),
+		// One store per run that no module store serves: per other module whose plans a module computes, per query view.
+		.makingRecordFactsStoreOfARun: Unit(of: .module, asserting: .flatInRoots),
 		.makingFillSendabilityDispatchers: Unit(of: .record, asserting: .flatInRoots),
 		.buildingMockWorldTopGraphInTask: Unit(of: .world, asserting: .noInteraction),
 		// A world holds read columns only for what is not served from the module: listed as growing until its property facts

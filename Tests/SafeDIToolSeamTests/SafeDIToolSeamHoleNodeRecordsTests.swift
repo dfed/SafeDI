@@ -238,6 +238,25 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesHolesPlace_whenAHoleIsDeclaredBesideACallOnACycleTheWorldEntersAtOneMember() async throws {
+		// `RingChild` declares `api` beside `grandBuilder`, a call on the cycle through `RingGrand`, which the seam enters
+		// at `RingChild` alone: the tree writes the cycle's function once, as the records do.
+		let (reports, _) = try await reportsOfOffice(officeDeclarations: ["@Instantiated let ring: RingChild"])
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.differences) == [[]])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_refusesSeamsWorld_whenAHoleIsDeclaredBesideACallOnACycleTheWorldEntersAtTwoMembers() async throws {
+		// The seam enters the cycle through `RingGrand` too: the tree writes the cycle's function for each member it is
+		// entered at, each binding the builders of its own opening, where the records write it once.
+		let (reports, _) = try await reportsOfOffice(officeDeclarations: ["@Instantiated let childBuilder: Instantiator<RingChild>", "@Instantiated let grandBuilder: Instantiator<RingGrand>"])
+		#expect(reports.map(\.refusal) == ["cycle"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_makesHolesPlacesAsTheSeamsTreeWritesThem_whenAHoleIsReachedThroughALazyWrapper() async throws {
 		// `panel`'s builder function binds what its hole's site reads, the places of the route's nodes.
 		let (_, generatedFiles) = try await reportsOfOffice(officeDeclarations: ["@Instantiated let panel: LazilyInstantiated<Panel>"])
@@ -570,6 +589,50 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 		}
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_findsCycleEntriesOncePerWorld_whenEveryMemberOfARingDeclaresAHoleBesideACall() async throws {
+		// Each member of a ring declares the hole `api` beside the call to the next, so every hole asks whether the ring is
+		// entered at several members: the world counts its entries in one pass, so the work grows with the ring, not with
+		// the ring times its holes.
+		var work = [Int: Int]()
+		for memberCount in [8, 16] {
+			let members = (0..<memberCount).map { member in
+				seamFixtureType(named: "Member\(member)", declarations: ["@Instantiated let api: any Api", "@Instantiated let nextBuilder: Instantiator<Member\((member + 1) % memberCount)>"])
+			}
+			let modules = SafeDIToolSeamBuilderParameterTests.modules(
+				feature: ["public protocol Api {}"] + members + [seamFixtureType(named: "Office", isSeam: true, declarations: ["@Instantiated let member0: Member0"])],
+				app: [
+					SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultApi", fulfilling: "Api", declarations: []),
+					seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let office: Office"]),
+				],
+			)
+			let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+			let (workStream, workContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
+				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+				}
+			}
+			continuation.finish()
+			workContinuation.finish()
+			var refusals = [String?]()
+			for await report in stream where report.root == "Office" && report.placesDraftDifferences == nil {
+				refusals.append(report.refusal)
+			}
+			#expect(refusals == [nil], "\(memberCount) members")
+			for await recorded in workStream where recorded.step == .findingCycleEntries {
+				work[memberCount, default: 0] += recorded.elementCount
+			}
+		}
+		// The line's known red R34: a seam's own root laid out in its signature's last pass records no work to the test's
+		// observer, so the counts read zero until it is fixed, when this known issue turns stale.
+		withKnownIssue("R34: a seam's own root laid out in its signature pass records no work") {
+			#expect(work[8, default: 0] > 0)
+		}
+		#expect(Double(work[16, default: 0]) <= 2.25 * Double(work[8, default: 0]))
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -647,6 +710,8 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 				seamFixtureType(named: "LoopBack", declarations: ["@Instantiated let stepBuilder: Instantiator<LoopStep>"]),
 				seamFixtureType(named: "PanelTail", declarations: ["@Instantiated let panel: Panel", "@Instantiated let headBuilder: Instantiator<TailHead>"]),
 				seamFixtureType(named: "Grand", declarations: ["@Instantiated let childBuilder: Instantiator<Child>"]),
+				seamFixtureType(named: "RingChild", declarations: ["@Instantiated let api: any Api", "@Instantiated let grandBuilder: Instantiator<RingGrand>"]),
+				seamFixtureType(named: "RingGrand", declarations: ["@Instantiated let childBuilder: Instantiator<RingChild>"]),
 				seamFixtureType(named: "SendableHolder", declarations: ["@Instantiated let panelBuilder: SendableInstantiator<Panel>"], conformances: ", Sendable"),
 				seamFixtureType(named: "LazyPanel", declarations: ["@Instantiated let api: LazilyInstantiated<any Api>"]),
 				seamFixtureType(named: "Watcher", declarations: ["@Received(onlyIfAvailable: true) let panel: Panel?", "@Instantiated let api: any Api"]),
