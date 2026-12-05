@@ -284,7 +284,7 @@ extension TypeKeyLayout {
 			body: builderBody,
 			value: value,
 			lineEnd: representative.lineEnd,
-		).spelled(after: representative.target.leadingLine.map { "\($0)\n" } ?? "")
+		).spelled(after: representative.leadingLine.map { "\($0)\n" } ?? "")
 	}
 
 	/// What a row's function text depends on beyond its row and its mark, in `owner`'s layout: the labels it takes and
@@ -373,7 +373,7 @@ extension TypeKeyLayout {
 			// A closure called with an argument as the place reads it belongs to a place built in a function, which binds
 			// that argument; one of a place built in line is not spelled, so its body is not laid out.
 			guard let value = spelledConstruction(of: record, call: call, argumentValues: argumentValues, argumentValuesAsRead: { _ in nil }, erasingKeptCallTo: record.property.typeDescription.unwrapped, inClass: owner, before: index) else { return nil }
-			let leadingLine = record.target.leadingLine.map { "\($0)\n" } ?? ""
+			let leadingLine = record.leadingLine.map { "\($0)\n" } ?? ""
 			return "\(leadingLine)\(declaration.spelled) = \(value)\(record.lineEnd)"
 		case let .built(child):
 			guard let record = bodies[child].record else { return nil }
@@ -448,7 +448,10 @@ extension TypeKeyLayout {
 				statements.append(.indented(.text(rebinding), by: ScopeGenerator.standardIndent))
 				reboundTypes[closer.boundProperty.label] = closer.boundProperty.typeDescription
 			} else {
-				statements.append(code)
+				// A root function the statement holds that the root declares at its top, such as a fill's shared body two calls
+				// call, is left out where the call is spelled, as the walk leaves it out (`MockLowering.Walk.declareFillBodies`).
+				let declaredHere = rootFunctionNames.isEmpty ? [] : rootFunctionNames.intersection(RootFunctionHoisting.outermostNames(in: [code]))
+				statements.append(declaredHere.isEmpty ? code : GeneratedCode.omittingRootFunctions(code, named: declaredHere))
 			}
 		}
 		guard let argumentValues = spelledArgumentValues(record.arguments, replacedAt: record.argumentValues, inClass: owner, before: index, forwardedProperties: record.forwardedProperties, reboundTypes: reboundTypes, sourceAtMember: { member, position in

@@ -1596,8 +1596,8 @@ public struct SeamSignature: Sendable {
 		self.builders = builders
 		self.scopeEnums = scopeEnums
 		self.typesDeclaredEscaping = typesDeclaredEscaping
-		callShape = Self.callShape(parameters: parameters, holes: holes, builders: builders, scopeEnums: scopeEnums, tiers: tiers, places: places, caseIndexByHole: caseIndexByHole)
-		guardTypeName = Self.guardTypeName(of: seamType, callShape: callShape)
+		callShapeOfAllButHoles = Self.callShapeOfAllButHoles(parameters: parameters, holes: holes, builders: builders, scopeEnums: scopeEnums, tiers: tiers)
+		guardTypeName = Self.guardTypeName(of: seamType, callShape: callShapeOfAllButHoles)
 	}
 
 	/// How the seam's tree hands an inner seam's enum up from a call whose case is in an enum nested by type: the call's path,
@@ -1709,8 +1709,8 @@ public struct SeamSignature: Sendable {
 	/// This seam's scope enums, then every enum their cases reach, each once.
 	public internal(set) var scopeEnums: [ScopeEnum] {
 		didSet {
-			callShape = Self.callShape(parameters: parameters, holes: holes, builders: builders, scopeEnums: scopeEnums, tiers: tiers, places: places, caseIndexByHole: caseIndexByHole)
-			guardTypeName = Self.guardTypeName(of: seamType, callShape: callShape)
+			callShapeOfAllButHoles = Self.callShapeOfAllButHoles(parameters: parameters, holes: holes, builders: builders, scopeEnums: scopeEnums, tiers: tiers)
+			guardTypeName = Self.guardTypeName(of: seamType, callShape: callShapeOfAllButHoles)
 		}
 	}
 
@@ -2199,13 +2199,27 @@ public struct SeamSignature: Sendable {
 		public let tiers: [AccessLevel]
 	}
 
-	/// Computed once per signature, since every tree that reaches the seam reads it, and its guard, from each pass's signature.
-	public private(set) var callShape: CallShape
+	/// What a call depends on of the signature (`CallShape`). Its holes are found where it is read, which only a seam's own
+	/// module does, comparing its run's signature with its callers' (`computeSeamRoots`): a module that reads a signature
+	/// from another module's file to call the seam reads its guard and settled content, which the rest of the shape gives,
+	/// and finding the holes for each of the many signatures a module reads cost as much as reading their holes.
+	public var callShape: CallShape {
+		CallShape(
+			parameters: callShapeOfAllButHoles.parameters,
+			holes: Self.callShapeHoles(of: holes, places: places, caseIndexByHole: caseIndexByHole),
+			builders: callShapeOfAllButHoles.builders,
+			scopeEnums: callShapeOfAllButHoles.scopeEnums,
+			tiers: callShapeOfAllButHoles.tiers,
+		)
+	}
 
-	private static func callShape(parameters: [Parameter], holes: [Hole], builders: [Builder], scopeEnums: [ScopeEnum], tiers: [AccessLevel], places: Places, caseIndexByHole: [Int]) -> CallShape {
+	/// `callShape` with no holes, computed once per signature: its guard and settled content read it.
+	private var callShapeOfAllButHoles: CallShape
+
+	private static func callShapeOfAllButHoles(parameters: [Parameter], holes: [Hole], builders: [Builder], scopeEnums: [ScopeEnum], tiers: [AccessLevel]) -> CallShape {
 		CallShape(
 			parameters: parameters.map(CallShape.Parameter.init),
-			holes: callShapeHoles(of: holes, places: places, caseIndexByHole: caseIndexByHole),
+			holes: [],
 			builders: builders.map(CallShape.Builder.init),
 			scopeEnums: scopeEnumShapes(of: scopeEnums, holes: holes),
 			tiers: tiers,
@@ -2376,7 +2390,7 @@ public struct SeamSignature: Sendable {
 				)
 			}
 		}
-		let callShape = callShape
+		let callShape = callShapeOfAllButHoles
 		return SettledContent(
 			parameters: settledContent(of: parameters),
 			holes: holes.map { SettledContent.Hole(callShape: CallShape.Hole($0), uncarriedLabels: Set($0.uncarriedDeclarations.map(\.property.label)), cycleReentryLabels: Set($0.cycleReentryDeclarations.map(\.property.label)), reenteringCallLabels: Set($0.reenteringCallDeclarations.map(\.property.label)), reenteringPlaceFieldLabels: Set($0.reenteringPlaceFields.map(\.carried.field.property.label))) },
@@ -2783,13 +2797,13 @@ struct CalledBuilders: Sendable {
 	}
 
 	/// Whether the enum of `key` reaches a site of `sites`, of those on the routes of the root enum of `rootKey` where one
-	/// is given (`sites(_:onRoutesOf:holeBySite:)`).
+	/// is given (`isSite(_:onRoutesOf:holeBySite:)`).
 	func reaches(anyOf sites: SiteNumbers, from key: SeamSignature.ScopeEnum.Key, onRoutesOf rootKey: SeamSignature.ScopeEnum.Key?) -> Bool {
 		reach.reaches(anyOf: sites.bits, from: key, onRoutesOf: rootKey)
 	}
 
 	/// Whether every site the enum of `key` reaches is one of `sites`, of those on the routes of the root enum of `rootKey`
-	/// where one is given (`sites(_:onRoutesOf:holeBySite:)`).
+	/// where one is given (`isSite(_:onRoutesOf:holeBySite:)`).
 	func reachesOnly(_ sites: SiteNumbers, from key: SeamSignature.ScopeEnum.Key, onRoutesOf rootKey: SeamSignature.ScopeEnum.Key?) -> Bool {
 		reach.reachesOnly(sites.bits, from: key, onRoutesOf: rootKey)
 	}
@@ -2920,7 +2934,7 @@ struct CalledBuilders: Sendable {
 			}
 			self.reachedBitsByKey = reachedBitsByKey
 			noSites = SiteBits(count: sites.count)
-			// The sites a root enum's routes leave out (`CalledBuilders.sites(_:onRoutesOf:holeBySite:)`): each place of a seam's
+			// The sites a root enum's routes leave out (`CalledBuilders.isSite(_:onRoutesOf:holeBySite:)`): each place of a seam's
 			// own that the other family's builder builds. Keyed by the seam and the family that builds the place, so the root key
 			// of any builder finds exactly its own, and a seam with no place of a family leaves out nothing.
 			var offRoutesBitsBySeamFamily = [SeamFamily: SiteBits]()
@@ -3038,12 +3052,10 @@ struct CalledBuilders: Sendable {
 		SeamSignature.Places.Query(of: places, calledPlaces: { [placesOfSeamsBeneath] in placesOfSeamsBeneath($0)?.places })
 	}
 
-	/// The sites of `sites` that a route from the root enum of `rootKey` reaches (see `routesReachOnly(_:by:)`).
-	static func sites(_ sites: Set<SeamSignature.Hole.Site>, onRoutesOf rootKey: SeamSignature.ScopeEnum.Key, holeBySite: [SeamSignature.Hole.Site: SeamSignature.Hole]) -> Set<SeamSignature.Hole.Site> {
-		sites.filter { site in
-			guard let hole = holeBySite[site], hole.scopeSeamType == rootKey.seamType, let enumPlace = hole.enumPlace else { return true }
-			return enumPlace.isBuiltBySendableBuilder == rootKey.isSendable
-		}
+	/// Whether a route from the root enum of `rootKey` reaches `site` (see `routesReachOnly(_:by:)`).
+	static func isSite(_ site: SeamSignature.Hole.Site, onRoutesOf rootKey: SeamSignature.ScopeEnum.Key, holeBySite: [SeamSignature.Hole.Site: SeamSignature.Hole]) -> Bool {
+		guard let hole = holeBySite[site], hole.scopeSeamType == rootKey.seamType, let enumPlace = hole.enumPlace else { return true }
+		return enumPlace.isBuiltBySendableBuilder == rootKey.isSendable
 	}
 }
 

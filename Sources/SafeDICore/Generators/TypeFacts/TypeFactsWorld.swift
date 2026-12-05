@@ -118,6 +118,8 @@ struct TypeFactsEdge: Equatable, Sendable {
 	let child: DeclarationID
 	/// The child's position in the order its parent builds its children, after the sibling-order fixed point.
 	let buildPosition: Int32
+	/// The child's position in its parent's inline order (`TypeFactsGraph.BuildOrder.inlinePositions`).
+	let inlinePosition: Int32
 	/// The loop of builders the edge is a member of, -1 for none.
 	let loop: Int32
 	let opens: TypeFactsFunctionOpened
@@ -426,6 +428,15 @@ extension TypeFactsGraph: TypeFactsWorld {
 
 	func isOnCycle(_ declaration: DeclarationID) -> Bool {
 		graph.isOnCycle(Int(declaration))
+	}
+
+	/// Whether a fill edge of the world is re-entered (`OrderedGraph.holdsReenteredFill`).
+	var holdsReenteredFill: Bool {
+		graph.holdsReenteredFill
+	}
+
+	func isReenteredFill(from declaration: DeclarationID, edgeIndex: Int) -> Bool {
+		graph.isReentered(graph.edgeOffset(of: Int(declaration)) + edgeIndex)
 	}
 
 	func firstRoute(to declaration: DeclarationID) -> [DeclarationID] {

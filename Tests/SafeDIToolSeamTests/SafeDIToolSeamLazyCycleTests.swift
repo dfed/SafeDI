@@ -73,11 +73,11 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_t1Builder t1Builder: Instantiator<T1>) {
-			        @inline(never) func __safeDI_t1Builder_() -> T1 {
+			        @inline(never) func __safeDI_t1Builder() -> T1 {
 			            T1()
 			        }
 			        @inline(never) func __safeDI_t0Builder() -> T0 {
-			            let t1Builder = Instantiator<T1>(__safeDI_t1Builder_)
+			            let t1Builder = Instantiator<T1>(__safeDI_t1Builder)
 			            @inline(never) func __safeDI_t3Builder() -> T3 {
 			                _ = T3.__safeDI_T3_637A336A650792AD.self
 			                return T3(__safeDI_t1Builder: t1Builder)
@@ -572,11 +572,11 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public convenience init(__safeDI_t1Builder t1Builder: Instantiator<T1>) {
-			        @inline(never) func __safeDI_t1Builder_() -> T1 {
+			        @inline(never) func __safeDI_t1Builder() -> T1 {
 			            T1()
 			        }
 			        @inline(never) func __safeDI_t0Builder() -> T0 {
-			            let t1Builder = Instantiator<T1>(__safeDI_t1Builder_)
+			            let t1Builder = Instantiator<T1>(__safeDI_t1Builder)
 			            @inline(never) func __safeDI_t3() -> T3 {
 			                _ = T3.__safeDI_T3_637A336A650792AD.self
 			                return T3(__safeDI_t1Builder: t1Builder)

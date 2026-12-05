@@ -20,13 +20,11 @@
 
 /// The tier omission errors written from facts (item 6 of the 2.4.7 deletion plan): at each call of a seam's tier, or of
 /// another module's public mock's tier, each parameter the tier omits that the call's leaf would be handed a binding for
-/// built inline, found from a root's world instead of a walk of its tree. A finding is the walk's own type, so the
-/// existing message code prints it (`DependencyTreeGeneratorError.seamTierOmitsProvidedValue`,
-/// `.publicMockTierOmitsProvidedValue`), and the text and order of the diagnostics cannot drift.
+/// built inline, found from a root's world instead of a walk of its tree. A finding is the type the walk found, so the
+/// message code that printed the walk's prints it (`DependencyTreeGeneratorError.seamTierOmitsProvidedValue`,
+/// `.publicMockTierOmitsProvidedValue`), and the text and order of the diagnostics stayed as they were.
 ///
-/// Production: `seamTierOmissions(of:seamSignature:world:isReadableFile:isOwnFile:)`, which replaced the walk of each tree.
-/// The mock twin, a writer for `ScopeGenerator.publicMockTierOmissions(ofTreeRootedAt:)`, lands here beside its walk with
-/// an oracle on the printed diagnostics (`TierOmissionsOracleObservation`).
+/// Production: `seamTierOmissions(of:seamSignature:world:isReadableFile:isOwnFile:)`. Mocks: `publicMockTierOmissions(world:)`.
 enum TierOmissionsFromFacts {
 	/// Every value the production tree of `instantiable` holds for a parameter a seam tier it calls omits, or no tier takes,
 	/// that the call's leaf would be handed a binding for rather than `nil`, each once, with the receives that make its
@@ -53,29 +51,18 @@ enum TierOmissionsFromFacts {
 			return omission
 		}
 	}
-}
 
-/// What a test learns of the tier omission writers: for each root the walk judges where a test observes, the
-/// diagnostics the walk's findings print and those facts' findings print, or why facts declined. Nothing is emitted in a
-/// run no test observes.
-public enum TierOmissionsOracleObservation {
-	/// Handed each report, where set. Only a test sets it.
-	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (Report) -> Void>?
+	/// Every value the mock tree `world` was built from holds for a parameter a tier of another module's public mock it
+	/// calls omits, each once (`PublicMockTierOmissionsFromPlaces.omissions(ofTreeIn:)`).
+	/// - Parameter world: The mock root's world, built with `forMockGeneration: true`.
+	static func publicMockTierOmissions(world: TypeFactsGraph) -> [ScopeGenerator.PublicMockTierOmission] {
+		PublicMockTierOmissionsFromPlaces.omissions(ofTreeIn: world)
+	}
 
-	public struct Report: Sendable, Equatable {
-		public enum Kind: String, Sendable {
-			case seamTier
-			case publicMockTier
-		}
-
-		/// The root's type.
-		public let root: String
-		public let kind: Kind
-		/// The walk's findings, printed by the error's message code, one line each.
-		public let walk: [String]
-		/// Facts' findings printed the same way, or `nil` where facts declined.
-		public let facts: [String]?
-		/// Why facts declined, or `nil` where they judged.
-		public let declined: String?
+	/// The same, beside the calls in the tree whose tiers omit a parameter, in the tree's order
+	/// (`PublicMockTierOmissionsFromPlaces.omissionsAndOmittingCalls(ofTreeIn:)`), from which a public mock left unbuilt reads
+	/// its parameters on no tier.
+	static func publicMockTierOmissionsAndOmittingCalls(world: TypeFactsGraph) -> (omissions: [ScopeGenerator.PublicMockTierOmission], omittingCalls: [PublicMockCall]) {
+		PublicMockTierOmissionsFromPlaces.omissionsAndOmittingCalls(ofTreeIn: world)
 	}
 }
