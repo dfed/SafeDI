@@ -176,13 +176,25 @@ extension NodeRecords {
 		var pending = Array(world.edges(from: fill))
 		while let node = pending.popLast() {
 			guard tree.insert(node).inserted else { continue }
-			guard world.construction(of: node) == .initializer || world.construction(of: node) == .handWrittenMock,
-			      world.scope(of: node).instantiable.generateMock != .public
-			else { return false }
+			guard isBuiltInFillTreeAsRecordsMakeIt(node, in: world) else { return false }
 			pending.append(contentsOf: world.edges(from: node))
 		}
 		return tree.allSatisfy { node in
 			node == fill || world.parents(of: node).allSatisfy { tree.contains($0.parent) }
+		}
+	}
+
+	/// Whether the records build `node`, a node of a fill's tree, as the walk does: by its type's initializer or hand-written
+	/// mock, or, for a type that declares a public mock, by its initializer, as production builds it, where it instantiates
+	/// no place, which the walk would bind from a builder `mock()` takes.
+	private static func isBuiltInFillTreeAsRecordsMakeIt(_ node: DeclarationID, in world: some NodeRecordVariantFacts) -> Bool {
+		switch world.construction(of: node) {
+		case .initializer, .handWrittenMock:
+			world.scope(of: node).instantiable.generateMock != .public || world.scope(of: node).instantiatedDependenciesNotGenerated.isEmpty
+		case .publicMockCall:
+			world.scope(of: node).instantiatedDependenciesNotGenerated.isEmpty
+		case .seamCall, .constructionFunction, .fill:
+			false
 		}
 	}
 
