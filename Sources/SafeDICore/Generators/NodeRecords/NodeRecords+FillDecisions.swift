@@ -63,6 +63,9 @@ struct FillEmissionDecisions: Sendable, Equatable {
 		/// Whether the fill's tree builds a place or passes a builder up, which the code around the call hands it
 		/// (`FillCallerSources.holdsPlace(beneath:)`): such a fill is declared where its call is, never once by the root.
 		var holdsPlace = false
+		/// Whether the fill's tree holds a call that may name a function a call around it declares in its body, out of reach
+		/// of the root's top: such a fill is declared, or held by a dispatcher, where its call is, never once by the root.
+		var holdsCallNamingInPlaceFunctions = false
 		/// Whether the fill's tree receives a label it is handed in a form no field it is handed gives (a deferred parameter's
 		/// wrapper beside its value), which reads the caller's declaration (`ScopeGenerator.receivesOnlyWhatItIsHanded(handedParameterFields:)`).
 		/// The labels alone (`readLabels`) do not show it. No fill of a root's call that node records lay out does: they
@@ -97,7 +100,7 @@ struct FillEmissionDecisions: Sendable, Equatable {
 		// A fill held in place that reads a value neither its case nor its parameters hand it reads the caller's
 		// declaration, which the dispatcher holding it captures.
 		let inlinedFillKeysCapturingNothing = Set(inlinedFills.filter { fill in
-			fill.readLabels.isSubset(of: fill.boundLabels.union(fill.parameters.map(\.property.label)))
+			!fill.holdsCallNamingInPlaceFunctions && fill.readLabels.isSubset(of: fill.boundLabels.union(fill.parameters.map(\.property.label)))
 		}.map(\.key))
 		let inlinedFillKeys = Set(inlinedFills.map(\.key))
 		// A fill no case holds in place whose tree reads nothing but what its case and parameters hand it, in the forms they
@@ -106,6 +109,7 @@ struct FillEmissionDecisions: Sendable, Equatable {
 		let rootFunctionFillKeys = Set(fills.filter { fill in
 			!inlinedFillKeys.contains(fill.key)
 				&& !fill.holdsPlace
+				&& !fill.holdsCallNamingInPlaceFunctions
 				&& !fill.readsCallersFormOfHandedLabel
 				&& fill.innerScopeParameters.isEmpty
 				&& fill.readLabels.isSubset(of: fill.boundLabels.union(fill.parameters.map(\.property.label)))
