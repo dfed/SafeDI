@@ -32,8 +32,7 @@ public enum NodeRecordRefusalSite: String, Sendable, CaseIterable {
 	/// A call of another module's public mock that takes overrides, whose parents hold its overrides in both forms
 	/// (`NodeRecords.callReadsOverridesOfSendableForm(_:in:)`).
 	case callReadsOverridesOfBothForms = "A5"
-	/// A root whose walk binds a builder of a call's fills apart from its label, or builds a place of another module's
-	/// public mock inline from a builder `mock()` takes.
+	/// A root whose walk builds a place of another module's public mock inline from a builder `mock()` takes.
 	case callBindsBuilderBeforeNodes = "B3"
 	/// A root whose `mock()` binds an adapter of a builder a call passes up.
 	case passedUpBuilderAdapter = "B4"

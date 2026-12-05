@@ -466,10 +466,18 @@ extension ScopeGenerator {
 	/// The parameters on no tier of a public mock whose tree makes `calls` (see `PublicMockPlan.noTierParameters`): each
 	/// property of `leftOut` that a call of another module's public mock in the tree omits, once per label, in tree order.
 	private static func noTierParameters(of calls: PublicMockPlanCalls, leftOut: Set<Property>) -> [PublicMockParameter] {
+		noTierParameters(ofCalls: calls.calls, leftOut: leftOut)
+	}
+
+	/// The parameters on no tier of a public mock whose tree makes `publicMockCalls`, in the tree's order (see
+	/// `PublicMockPlan.noTierParameters`): each property of `leftOut` that one of them omits, once per label, in call order.
+	/// A public mock left unbuilt reads its calls from its world
+	/// (`PublicMockTierOmissionsFromPlaces.omissionsAndOmittingCalls(ofTreeIn:)`), as its tree would list them.
+	static func noTierParameters(ofCalls publicMockCalls: [PublicMockCall], leftOut: Set<Property>) -> [PublicMockParameter] {
 		guard !leftOut.isEmpty else { return [] }
 		var noTierParameters = [PublicMockParameter]()
 		var labels = Set<String>()
-		for publicMockCall in calls.calls {
+		for publicMockCall in publicMockCalls {
 			for parameter in publicMockCall.omittedParameters {
 				guard case let .received(property, _) = parameter.role,
 				      leftOut.contains(property),

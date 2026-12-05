@@ -219,10 +219,10 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 
 	@Test(arguments: MultiModuleIntegration.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func publicMockPlan_buildsTreeForPlan_whenPublicMocksTreeCallsAnotherModulesPublicMock(integration: MultiModuleIntegration) async throws {
-		// `Services` cannot call `Client`'s internal initializer, so `Service`'s public mock calls `Client`'s, a call its world
-		// does not hold: `Service`'s plan is computed from its tree, and counted, while `Client`'s, which `Services` computes in
-		// turn, is read from its world.
+	mutating func publicMockPlan_namesPlanFromWorld_whenPublicMocksTreeCallsAnotherModulesPublicMock(integration: MultiModuleIntegration) async throws {
+		// `Services` cannot call `Client`'s internal initializer, so `Service`'s public mock calls `Client`'s, a call that fills
+		// no builder and passes none up, whose plan's calls the world gives (`PublicMockPlanCalls`): `Service`'s plan is read
+		// from its world with no tree, as is `Client`'s, which `Services` computes in turn.
 		let reads = try await planReads(of: [
 			ModuleFixture(name: "Clients", packageName: "plans", swiftFileContentByFilePath: [
 				"Client.swift": """
@@ -253,8 +253,8 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 		], integration: integration)
 
 		#expect(reads.fallbacks == [])
-		// `Client`'s plan, and `Service`'s, are read from their worlds by every generator over another module's declarations
-		// that computes them: `Client`'s in `Services`' run and in `App`'s, `Service`'s in `App`'s.
+		// `Client`'s plan is read from its world by every generator over another module's declarations that computes it:
+		// one in `Services`' run and two in `App`'s, beside `Service`'s in `App`'s.
 		#expect(reads.plansNamedFromWorld == ["App", "App", "App", "Services"])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(Clients)
@@ -404,6 +404,110 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 
 	@Test(arguments: MultiModuleIntegration.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func publicMockPlan_buildsTreeForPlan_whenPublicMocksTreeCallsPublicMockThatReceivesValueOnlyIfAvailableBesideSendableWrapper(integration: MultiModuleIntegration) async throws {
+		// `Client`'s public mock takes `theme` only if available, and `Service`'s tree holds a `SendableInstantiator`, inside
+		// whose `@Sendable` function a call may read it, which only the tree tells: the call needs the tree whatever the facts
+		// would read of `Service`'s builder parameters, so the plan is computed from the tree before any piece is asked.
+		let reads = try await planReads(of: [
+			ModuleFixture(name: "Clients", packageName: "plans", swiftFileContentByFilePath: [
+				"Client.swift": """
+				import SafeDI
+
+				public final class Theme {}
+
+				@Instantiable(generateMock: .public)
+				public final class Client: Instantiable {
+				    init(theme: Theme?) {
+				        self.theme = theme
+				    }
+
+				    @Received(onlyIfAvailable: true) let theme: Theme?
+				}
+				""",
+			]),
+			ModuleFixture(name: "Services", packageName: "plans", swiftFileContentByFilePath: [
+				"Service.swift": """
+				import Clients
+				import SafeDI
+
+				@Instantiable
+				public final class Gizmo: Instantiable {
+				    public init() {}
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class Service: Instantiable {
+				    init(client: Client, gizmoBuilder: SendableInstantiator<Gizmo>) {
+				        self.client = client
+				        self.gizmoBuilder = gizmoBuilder
+				    }
+
+				    @Instantiated let client: Client
+				    @Instantiated let gizmoBuilder: SendableInstantiator<Gizmo>
+				}
+				""",
+			], dependencies: ["Clients"]),
+			Self.app(dependencies: ["Clients", "Services"]),
+		], integration: integration)
+
+		#expect(reads.fallbacks == ["Service: public mock plan tree (call that needs tree)"])
+		#expect(reads.plansNamedFromWorld == ["App", "App", "Services"])
+		#expect(reads.appMockFile(integration) == generatedFileHeader + """
+		#if canImport(Clients)
+		import Clients
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+		#if canImport(Services)
+		import Services
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            service: Service.SafeDIOverrides = .init(),
+		            theme: Theme? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                service: service
+		            )
+		            self.theme = theme
+		        }
+
+		        var service: Service.SafeDIOverrides { __safeDI_storage.service }
+		        let theme: Theme?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                service: Service.SafeDIOverrides
+		            ) {
+		                self.service = service
+		            }
+
+		            let service: Service.SafeDIOverrides
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let theme: Theme? = safeDIOverrides.theme
+		        _ = Service.__safeDI_Service_mock_733E77EBD3C0468D.self\(integration.seamCallComment(type: "Service", declaringModule: "Services"))
+		        let service = Service.__safeDI_mock(theme: theme, safeDIOverrides: safeDIOverrides.service)
+		        return Root(service: service)
+		    }
+		}
+		#endif
+		""", "Unexpected output \(reads.appMockFile(integration) ?? "")")
+	}
+
+	@Test(arguments: MultiModuleIntegration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func publicMockPlan_namesPlanFromWorld_whenSendableInstantiatorIsOnCycleNoReadOfPathReaches(integration: MultiModuleIntegration) async throws {
 		// `Service`'s tree builds `B` in a `SendableInstantiator` on the cycle through `A`. No name that reads which path
 		// reached a declaration is in the world (`MockTreeNamesFromWorld.Refusal.sendableCycle`), so the world names the
@@ -491,6 +595,41 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 		}
 		#endif
 		""", "Unexpected output \(reads.appMockFile(integration) ?? "")")
+	}
+
+	@Test(arguments: MultiModuleIntegration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func publicMockPlans_makeOneRecordFactsStorePerModuleWhosePlansAreComputed_whenMockRootsCallingThemGrow(integration: MultiModuleIntegration) async throws {
+		// One, two and four mock roots in `App`, each calling the public mocks of `Service` and `Widget`, declared in two other
+		// modules: `App`'s run computes each module's plans once, in one store of record facts, however many roots call them.
+		var storesMade = [Int]()
+		for rootCount in [1, 2, 4] {
+			let reads = try await planReads(of: [
+				Self.module(named: "Services", declaringPublicMock: "Service"),
+				Self.module(named: "Widgets", declaringPublicMock: "Widget"),
+				ModuleFixture(name: "App", packageName: "plans", swiftFileContentByFilePath: Dictionary(uniqueKeysWithValues: (0..<rootCount).map { index in
+					("Root\(index).swift", """
+					import SafeDI
+					import Services
+					import Widgets
+
+					@Instantiable(generateMock: true)
+					public final class Root\(index): Instantiable {
+					    public init(service: Service, widget: Widget) {
+					        self.service = service
+					        self.widget = widget
+					    }
+
+					    @Instantiated let service: Service
+					    @Instantiated let widget: Widget
+					}
+					""")
+				}), dependencies: ["Services", "Widgets"]),
+			], integration: integration)
+			storesMade.append(reads.recordFactsStoresMade)
+		}
+
+		#expect(storesMade == [2, 2, 2])
 	}
 
 	@Test(arguments: MultiModuleIntegration.allCases)
@@ -1273,6 +1412,30 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 		]) { first, _ in first }, dependencies: dependencies)
 	}
 
+	/// A module named `moduleName` that declares a public mock of `typeName`, whose initializer is internal, so that a mock in
+	/// another module calls the public mock, whose tree builds a `Client` of its own module alone.
+	private static func module(named moduleName: String, declaringPublicMock typeName: String) -> ModuleFixture {
+		ModuleFixture(name: moduleName, packageName: "plans", swiftFileContentByFilePath: [
+			"\(typeName).swift": """
+			import SafeDI
+
+			@Instantiable
+			public final class \(typeName)Client: Instantiable {
+			    public init() {}
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class \(typeName): Instantiable {
+			    init(client: \(typeName)Client) {
+			        self.client = client
+			    }
+
+			    @Instantiated let client: \(typeName)Client
+			}
+			""",
+		])
+	}
+
 	/// What a run of `generate` over `modules` reads of the plans of other modules' public mocks.
 	private struct PlanReads {
 		/// `App`'s generated files, by name.
@@ -1282,6 +1445,9 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 		/// The run of each module whose generator over another module's declarations named a plan's mock root from its world
 		/// (`GenerationWork.Step.namingMockRoots`), sorted.
 		let plansNamedFromWorld: [String]
+		/// The record-facts stores the run made for runs that no module store serves
+		/// (`GenerationWork.Step.makingRecordFactsStoreOfARun`).
+		let recordFactsStoresMade: Int
 
 		/// `App`'s file that holds `Root`'s mock under `integration`.
 		func appMockFile(_ integration: MultiModuleIntegration) -> String? {
@@ -1299,6 +1465,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 	private mutating func planReads(of modules: [ModuleFixture], integration: MultiModuleIntegration) async throws -> PlanReads {
 		let (fallbackStream, fallbackContinuation) = AsyncStream.makeStream(of: String.self)
 		let (namingStream, namingContinuation) = AsyncStream.makeStream(of: String.self)
+		let (storeStream, storeContinuation) = AsyncStream.makeStream(of: Int.self)
 		var output: MultiModuleTestOutput?
 		try await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in
 			if case .publicMockPlanTree = fallback {
@@ -1310,6 +1477,8 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 					for _ in 0..<work.elementCount {
 						namingContinuation.yield(run.moduleName ?? "")
 					}
+				} else if work.step == .makingRecordFactsStoreOfARun {
+					storeContinuation.yield(work.elementCount)
 				}
 			}) {
 				output = try await executeSafeDIToolMultiModuleTest(
@@ -1323,6 +1492,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 		}
 		fallbackContinuation.finish()
 		namingContinuation.finish()
+		storeContinuation.finish()
 		var fallbacks = [String]()
 		for await fallback in fallbackStream {
 			fallbacks.append(fallback)
@@ -1331,6 +1501,10 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 		for await run in namingStream {
 			plansNamedFromWorld.append(run)
 		}
-		return PlanReads(appFiles: output?.modules["App"]?.generatedFiles ?? [:], fallbacks: fallbacks, plansNamedFromWorld: plansNamedFromWorld.sorted())
+		var recordFactsStoresMade = 0
+		for await storeCount in storeStream {
+			recordFactsStoresMade += storeCount
+		}
+		return PlanReads(appFiles: output?.modules["App"]?.generatedFiles ?? [:], fallbacks: fallbacks, plansNamedFromWorld: plansNamedFromWorld.sorted(), recordFactsStoresMade: recordFactsStoresMade)
 	}
 }

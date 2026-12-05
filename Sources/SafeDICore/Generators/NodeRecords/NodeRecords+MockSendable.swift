@@ -45,12 +45,12 @@ extension NodeRecords {
 	}
 
 	/// The shapes of a node built in a `@Sendable` function this kind does not make yet, refused as `sendable`: a node
-	/// with more than one parent in a world that takes rows, or where a parent is on a cycle, is itself built in a
-	/// `@Sendable` function or is a wrapper an actor is sent (elsewhere each parent's body binds the node's configuration and hands it to the
-	/// node's one function); a node beneath a child of it that has
-	/// another parent or is on a cycle, or a child or node beneath one that reads its override into a local of its own (a
-	/// wrapper an actor is sent), whose function would be handed the local's field across the `@Sendable` function; and a
-	/// local whose name a node's label or function takes, which the walk names apart. A child wrapper that builds nothing
+	/// with more than one parent in a world that takes rows, or where a parent is on a cycle or is a wrapper an actor is
+	/// sent (elsewhere each parent's body binds the node's configuration and hands it to the node's one function); a node
+	/// beneath a child of it that has another parent or is on a cycle, or a child or node beneath one that reads its
+	/// override into a local of its own (a wrapper an actor is sent), whose function would be handed the local's field
+	/// across the `@Sendable` function; and a local whose name a node's label or function takes, which the walk names
+	/// apart. A child wrapper that builds nothing
 	/// captures the local (`readsOverridesCapturedBySendableFunction(_:in:slots:)`), unless it has another parent, when
 	/// each parent hands it its configuration (`isSharedChildOfSendableFunction(_:in:)`), in a world with no cycle
 	/// (`checkMockCycles(in:slots:)`). So does a child, or a node beneath one, built in a `@Sendable` function of its own:
@@ -75,9 +75,10 @@ extension NodeRecords {
 		// A node with several parents is handed each parent's configuration (`mockSendableOverrideSlot(of:labeled:typed:in:)`),
 		// which each parent's body binds to a local before the call. A world that takes rows answers parents from the shared
 		// graph, which no world logs, so it keeps refusing the node (a deliberate gap), and so does a world where a parent is
-		// on a cycle, is itself built in a `@Sendable` function or is a wrapper an actor is sent, whose body does not bind its
-		// children's configurations so yet: such a parent hands the node `nil`.
-		guard world.hasExactlyOneParent(declaration) || (!world.takesRows && world.parents(of: declaration).allSatisfy { $0.parent == world.rootDeclaration || (!world.isOnCycle($0.parent) && !isBuiltInSendableFunction($0.parent, in: world) && !isWrapperSentToActor($0.parent, in: world)) }) else { return [.sendable] }
+		// on a cycle or is a wrapper an actor is sent, whose body does not bind its children's configurations so yet: such a
+		// parent hands the node `nil`. A parent built in a `@Sendable` function binds the local of its own overrides
+		// (`mockPlace(_:record:of:builtBy:in:slots:bindsEnteredConfigurationAhead:differsFromFirstParentsPlace:)`).
+		guard world.hasExactlyOneParent(declaration) || (!world.takesRows && world.parents(of: declaration).allSatisfy { $0.parent == world.rootDeclaration || (!world.isOnCycle($0.parent) && !isWrapperSentToActor($0.parent, in: world)) }) else { return [.sendable] }
 		for child in world.edges(from: declaration) where !world.isOnCycle(child) {
 			if world.takesRows {
 				// A deliberate gap: rows answer parents from the shared graph, which no world logs, so a world that takes
