@@ -105,8 +105,10 @@ struct MockRootTreeChecks: Sendable {
 		// A call whose tier omits a parameter needs no tree either: the root's world judges what it omits
 		// (`holdsCallOmittingParameter`).
 		let callsThatNeedTree = holdsFillOrPlace
-		// A root whose world is asked for its fills holds no call under another mock condition either.
+		// A root whose world is asked for its fills holds no call under another mock condition either, and a public mock
+		// whose call passes a builder up keeps its tree, from which its plan takes the builder (`TreeHoldings.passesBuilderUp`).
 		let asksWorldForFills = holdsFillOrPlace && !holdings.placeOrFillBesidePublicMockCalls && !holdings.callUnderOtherMockCondition
+			&& !(isPublicMock && holdings.passesBuilderUp)
 		// A label is unpassable only where a scope of the tree declares a label its scopes receive in two forms
 		// (`DependencyTreeGenerator.canHoldUnpassableCycleLabel(inTreeRootedAt:)`), or inside a fill, whose receives the
 		// function's body makes too but which no scope reaches by an instantiated child, and which the world holds along

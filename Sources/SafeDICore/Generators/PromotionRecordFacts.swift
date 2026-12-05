@@ -73,6 +73,12 @@ struct PromotionRecordFacts: Sendable {
 			placeOrFillBesidePublicMockCallsBesidePassUps || passedUpPlaceCount > 1
 		}
 
+		/// Whether a call of another module's public mock in the tree passes a builder up. A public mock's world does not
+		/// hold what its calls pass up: its plan, which its callers read, takes each such builder from its tree alone.
+		var passesBuilderUp: Bool {
+			passedUpPlaceCount > 0
+		}
+
 		/// A seam's call, or a hole argument of a scope that is no call of another module's public mock.
 		private var placeOrFillBesidePublicMockCallsBesidePassUps = false
 		/// The places the tree's calls pass up, counted to two: a record reached twice counts twice, which only keeps a tree.
