@@ -688,29 +688,27 @@ extension ScopeGenerator {
 		// dependency this mock builds itself (M8.8b). Only an only-if-available override reads it, so a mock without one,
 		// as most are, walks no fill here.
 		var wrapperBuiltByCallsWhenNil = [Property: Property?]()
-		var publicMockCalls = [PublicMockCall]()
-		if !onlyIfAvailableOverrides.isEmpty {
-			if let callsOfWorld {
-				publicMockCalls = callsOfWorld
-			} else {
-				for node in treePropertyNodes {
-					if let publicMockCall = node.generator.publicMockCall {
-						publicMockCalls.append(publicMockCall)
-					}
-					if node.generator.fillsABuilder {
-						publicMockCalls += ScopeGenerator.publicMockCallsInFills(of: node.generator)
-					}
-				}
+		// Each node's calls, its own then those of the trees of the fills it passes, or each call of a world named with no tree.
+		let callsByNode: [[PublicMockCall]] = onlyIfAvailableOverrides.isEmpty ? [] : callsOfWorld.map { $0.map { [$0] } } ?? treePropertyNodes.map { node in
+			var publicMockCalls = [PublicMockCall]()
+			if let publicMockCall = node.generator.publicMockCall {
+				publicMockCalls.append(publicMockCall)
 			}
+			if node.generator.fillsABuilder {
+				publicMockCalls += ScopeGenerator.publicMockCallsInFills(of: node.generator)
+			}
+			return publicMockCalls
 		}
-		for publicMockCall in publicMockCalls {
-			for parameter in publicMockCall.passedParameters where parameter.isBuiltWhenNil && parameter.dependency.source == .received(onlyIfAvailable: true) {
-				// A call that builds the wrapper decides the wrapper, whichever call the tree reaches first.
-				let property = parameter.dependency.property.asUnwrappedProperty
-				if let builtWrapper = parameter.builtWrapper {
-					wrapperBuiltByCallsWhenNil[property] = .some(builtWrapper)
-				} else if wrapperBuiltByCallsWhenNil[property] == nil {
-					wrapperBuiltByCallsWhenNil[property] = .some(nil)
+		for publicMockCalls in callsByNode {
+			for publicMockCall in publicMockCalls {
+				for parameter in publicMockCall.passedParameters where parameter.isBuiltWhenNil && parameter.dependency.source == .received(onlyIfAvailable: true) {
+					// A call that builds the wrapper decides the wrapper, whichever call the tree reaches first.
+					let property = parameter.dependency.property.asUnwrappedProperty
+					if let builtWrapper = parameter.builtWrapper {
+						wrapperBuiltByCallsWhenNil[property] = .some(builtWrapper)
+					} else if wrapperBuiltByCallsWhenNil[property] == nil {
+						wrapperBuiltByCallsWhenNil[property] = .some(nil)
+					}
 				}
 			}
 		}
