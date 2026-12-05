@@ -81,7 +81,7 @@ extension NodeRecords {
 					&& (publicMockActorExtractionStart(of: declaration, in: world).map { $0 != declaration || publicMockActorExtractionRefusal(startedBy: $0, in: world) == nil } ?? true)
 					&& (!isPromoted || ((kind == .constant || isPromotedLazyWrapperBoundUnderItsLabel(declaration, in: world)) && !isOverriddenByConfiguration(declaration, in: world) && world.parents(of: declaration).allSatisfy { $0.parent == world.rootDeclaration }))
 			case .hole:
-				isPlaceLaidOutAsWalkWritesIt(declaration, in: world)
+				isPlaceLaidOutAsWalkWritesIt(declaration, in: world) && !isBuiltBeneathFill(declaration, in: world)
 			}
 			guard isLaidOut else { return .publicMockForm }
 		}
@@ -98,6 +98,23 @@ extension NodeRecords {
 		case .alias, .hole, .constant, .instantiator, .sendableInstantiator, .erasedInstantiator, .sendableErasedInstantiator:
 			false
 		}
+	}
+
+	/// Whether a fill of a call builds `declaration`, a place, or a node above it: the walk hands that fill the builder
+	/// of the place and gives the call no override of its own, which the records do not yet write.
+	private static func isBuiltBeneathFill(_ declaration: DeclarationID, in world: some NodeRecordSources) -> Bool {
+		var visited: Set<DeclarationID> = [declaration]
+		var pending = [declaration]
+		while let current = pending.popLast() {
+			for parent in world.parents(of: current) where parent.parent != world.rootDeclaration && visited.insert(parent.parent).inserted {
+				guard case .fill = world.construction(of: parent.parent) else {
+					pending.append(parent.parent)
+					continue
+				}
+				return true
+			}
+		}
+		return false
 	}
 
 	/// Whether the records write `declaration`, a place, as the walk writes it: built by value, where the site's text
