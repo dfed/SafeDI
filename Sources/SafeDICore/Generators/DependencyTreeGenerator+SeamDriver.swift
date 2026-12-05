@@ -2185,8 +2185,8 @@ extension DependencyTreeGenerator {
 				stack.append((childScope, 0))
 			}
 		}
-		// A cycle beside a place: the own root's records refuse it, so the pass reads the tree its code is written from.
-		guard !(holdsOwnSites || passesUp) || !closesCycle else { return nil }
+		// PROBE (census, not for the line): a cycle beside a place reads the facts as before d9df7a819.
+		_ = closesCycle
 		return TreeReadFromFacts(callsSeam: callsSeam, holdsOwnSites: holdsOwnSites, passesUp: passesUp, fillsSeamHoles: fillsSeamHoles)
 	}
 
