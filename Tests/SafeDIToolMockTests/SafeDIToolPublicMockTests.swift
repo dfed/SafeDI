@@ -13909,11 +13909,7 @@ struct SafeDIToolPublicMockTests: ~Copyable {
 			ModuleFixture(name: "App", packageName: "app", swiftFileContentByFilePath: ["Screen.swift": screen], dependencies: ["Core"]),
 		]
 		let (fallbackStream, fallbackContinuation) = AsyncStream.makeStream(of: String.self)
-		await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in
-			if case .mockPublicMockNeedsTree = fallback {
-				fallbackContinuation.yield(root)
-			}
-		}) {
+		await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in fallbackContinuation.yield("\(root)\t\(fallback.kind)\t\(fallback.reason)") }) {
 			await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
 				"""
 				\(fixtures["App"]!["Screen.swift"]):19:5: error: `Service.mock()` is generated under `#if TESTING` in `Core`, but this module’s mocks compile under `#if DEBUG`. Give both modules one `mockConditionalCompilation`.
