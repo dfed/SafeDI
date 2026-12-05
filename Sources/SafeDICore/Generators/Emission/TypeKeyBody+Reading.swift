@@ -815,10 +815,6 @@ extension TypeKeyLayout {
 			} ?? .none
 		} else if escapingReads[body][label] == PathValue.none {
 			.none
-		} else if hidesDeclarationsAboveLaterOnes, bodies[edge.parent].positionsByLabel[label]?.contains(edge.position) ?? false {
-			// The statement at the edge declares the label it builds the place for, which hides every declaration above it while
-			// it is being built (`lookUp(_:inBody:before:)`).
-			.none
 		} else {
 			// The walk looked up each label the view reads outside it at each of its places (`outerDeclarationsByEdge`).
 			outerDeclarationsByEdge[[edge.parent, edge.position]]?[label] ?? lookUp(label, inBody: edge.parent, before: edge.position)
