@@ -188,9 +188,9 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 			// it, the cycle check walks not even the root, and the reach inserts none of the root's own labels (before the
 			// fold, over the larger world: 2(t + 2 + S) + (t − 2) + 3).
 			.promotingMockRoot: 2 * t - 1,
-			// The tree built after the records refuse the root reads its imports from the fold over its world, which this
-			// step does not count.
-			.collectingTypesOfATree: 0,
+			// The tree built after the records refuse the root reads its imports from its tree, whose every declaration its
+			// file spells: t + 2 + S, as its text grows.
+			.collectingTypesOfATree: t + 2 + s,
 			// No receive is required, so no column holds a set and no label is pinnable: nothing to fold or walk.
 			.foldingMockRootPinColumns: 0,
 			.findingMockRootPins: 0,
@@ -205,9 +205,34 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 		])
 		#expect(reports == (0...rootCount).map { MockRootTreeSkipReport(root: "Screen\($0)", outcome: MockRootTreeSkipReport.builtAfterRecordsRefused) })
 		#expect(sharingDifferences == [])
-		// No root's imports are compared with a fold over its world built whole: a root whose records refuse it reads them
-		// from that fold.
+		// Each root, built after its records refuse it, imports what the fold over its world finds, which its tree's walk
+		// finds too.
 		#expect(importComparisons == [])
+	}
+
+	/// Each root of the featured chain is built after its records refuse it, and `Chain3`'s `thing` is fulfilled by
+	/// `DefaultThing`, which module `Impl` declares: each root's file imports `Impl`, as its tree's walk does.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_importsModuleOfTypeTheWorldBuilds_whenRecordsRefuseRootsOfSharedChainHoldingEveryFeature() async throws {
+		let fixture = Self.fixture(rootCount: 2, chainLength: 4, isFeatured: true)
+		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+				try await executeSafeDIToolMultiModuleTest(
+					modules: [
+						Self.contracts,
+						Self.impl,
+						ModuleFixture(name: "App", packageName: "App", swiftFileContent: fixture, dependencies: ["Contracts", "Impl"]),
+					],
+					integration: .moduleInfo,
+					compileVerification: .recordingIssues,
+					filesToDelete: &filesToDelete,
+				)
+			}
+		}
+
+		let imports = output.modules["App"]?.generatedFiles["App.swift"]?.split(separator: "\n").filter { $0.hasPrefix("import ") }
+		#expect(imports == ["import Contracts", "import Impl"])
 	}
 
 	@Test(arguments: [2, 4, 8], [4, 16])
@@ -708,7 +733,7 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 
 	/// The work each loop step does generating `rootCount` roots over a chain of `chainLength`, the roots' outcomes, each
 	/// way sharing changed a world (`MockWorldSharingReport.differences`), and each comparison of a mock root's imports
-	/// (`TypeFactsImportsObservation`) as a line, sorted. Observing the sharing counts no work: its report is made after
+	/// (`TypeFactsImportsObservation`) whose fold and walk differ, as a line, sorted. Observing the sharing counts no work: its report is made after
 	/// the loop, from graphs no step counts; nor does comparing the imports, whose fold over the world built whole is
 	/// uncounted.
 	private mutating func work(rootCount: Int, chainLength: Int, isFeatured: Bool, pinsReceiveTwoLevelsAbove: Bool = false, fulfillsAcrossModules: Bool = false, everyLinkReceivesTheme: Bool = false, promotesOwnWrapper: Bool = false, closesRing: Bool = false, buildsSecondChain: Bool = false, themeReceivedInTwoForms: Bool = false) async throws -> ([GenerationWork.Step: Int], [MockRootTreeSkipReport], [String], [String]) {
@@ -762,7 +787,7 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 			sharingDifferences += report.differences
 		}
 		var importComparisons = [String]()
-		for await comparison in importStream {
+		for await comparison in importStream where comparison.foldedFulfillers != comparison.walkedFulfillers {
 			let joined = comparison.foldedFulfillers.map { String(describing: $0) }.sorted().joined(separator: ", ")
 			let builtWhole = comparison.walkedFulfillers.map { String(describing: $0) }.sorted().joined(separator: ", ")
 			importComparisons.append("\(comparison.root): joined [\(joined)] built whole [\(builtWhole)]")
