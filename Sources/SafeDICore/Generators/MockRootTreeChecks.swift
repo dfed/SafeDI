@@ -315,7 +315,8 @@ struct MockRootTreeChecks: Sendable {
 	/// These checks, with the root's calls that fill builders left to its world (`asksWorldForFills`): no check walks the
 	/// tree for them, and no call needs it, where the world then answers that they need no tree
 	/// (`TypeFactsGraph.filledCallsNeedNoTree(answeredByCall:callerModule:compilesGeneratedMocks:)`), which the root left
-	/// unbuilt asks of the world it is named from (`UnbuiltMockRoot.namedFromWorld`).
+	/// unbuilt asks of the world it is named from (`UnbuiltMockRoot.namedFromWorld`). Its `Sendable` captures, a fill's
+	/// tree's included, are its world's fold's (`WorldCaptureFold`), never a check of the tree.
 	func leavingFilledCallsToWorld() -> MockRootTreeChecks {
 		var checks = self
 		checks.needingTree = needingTreeBesideFills

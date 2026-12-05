@@ -1307,9 +1307,10 @@ struct SafeDIToolTypeFactsStorageTests: ~Copyable {
 				}
 			case .struct:
 				stack.append(contentsOf: mirror.children.map { ("\(path).\($0.label ?? "")", $0.value) })
-			case .class where path == "graph.storage":
-				// The graph holds its arrays behind one reference, which every copy of it shares: its columns are the arrays that
-				// reference holds, under the graph's own path.
+			case .class where path == "graph.storage" || path == "graph.components":
+				// The graph holds its arrays behind two references, which every copy of it shares: the arrays its build makes, and
+				// its components, which it replaces whole when it numbers them again (`OrderedGraph.Components`). Its columns are
+				// the arrays those references hold, under the graph's own path.
 				stack.append(contentsOf: mirror.children.map { ("graph.\($0.label ?? "")", $0.value) })
 			case .class, .dictionary, .set:
 				Issue.record("\(path) is a \(String(describing: mirror.displayStyle)), not a flat column")
