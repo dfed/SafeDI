@@ -141,7 +141,7 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		// `SafeDIToolDeepTreeTests` counts it once per node on a chain of features under a type whose mock is generated
 		// (`run_readsEachNodesParentChainOnce_whenTypeWhoseMockIsGeneratedStartsAChainOfFeaturesEachInstantiatingTheNext`),
 		// and `SafeDIToolPerRootScalingTests` judges it on mock roots.
-		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([.holdingModuleGraphColumns, .holdingModuleReadColumns, .holdingEdgeColumns, .holdingReadColumns, .claimingNamesBeneathHomes, .layingOutTypeKeyViews, .findingRootFunctions, .checkingReadsAtEveryMember, .askingMemoCandidates, .filingMemoEntryReads, .collectingTypesOfATree, .collectingDeclarationsOfACycle, .findingCarrierASiblingRequires, .findingReceivedValueSupplies, .resolvingWhatAPublicMocksModuleSees, .findingOwedFacts, .foldingMockRootPinColumns, .findingMockRootPins, .buildingTypeFactsGraphs, .walkingMockWorldsForRows, .namingMockRoots, .namingMockRootsLeftOutOfRows, .buildingMockWorldsSharedGraph, .addingRoundToSharedGraph, .findingSharedGraphOutcomes, .foldingSharedDeclarationParents, .answeringWorldParents, .makingMockWorldTopGraphs, .standingInForWorldsNotAdded, .findingMockWorldsRowArrivals, .walkingMockWorldsRows, .matchingMockWorldsRows, .askingMockWorldsRowQuestions, .writingMockWorldsRowColumns, .foldingPlanCaptures, .foldingReceivedCycleFacts, .askingMockRootWorld, .foldingMockWorldColumns, .buildingMockRootWorld, .readingMockTreeNamesReach, .readingMockTreeNamesInGenerationOrder, .readingMockTreeNamesInDeclarationOrder, .readingMockTreeNamesHidden, .readingMockRootInputs, .scanningMockWorldForErased, .foldingMockSendableConfigurations, .findingMockSendableCapture, .readingOverridesLocalParentChain, .promotingMockRoot, .expandingPrelayRows, .expandingCleanWorldRows, .orderingCycleParameters, .walkingCycleFunctionBodies, .holdingWorldFacts, .sizingWorldFoldColumns, .hashingWorldValues, .sharingFillFieldsAsPrefixes, .givingWorldIDs, .hidingOnlyIfAvailableReceives, .carryingLabelReadsByNameUp, .findingRootEnumOfAFamily, .judgingSeamTierOmissionsFromPlaces, .findingDispatchersOfAFilledCall, .makingRecordsOfAFilledCall, .readingHandedMemosOfFilledCall, .foldingMockWorldsSendableNames, .foldingMockRootWorldAnswers, .collectingImportsOfLaidOutRoots, .collectingImportsOfHostedRows, .presentingPassedUpPlacesByTreeWalk, .collectingCycleReentriesFromFacts, .placingHolesOnSeveralPaths, .placingRoutesToHolesOnSeveralPaths, .joiningCapturesOfCalledFunctions, .foldingTwoWaysParameters, .joiningCycleLabelsNoCallAnswers, .answeringFilledCalls, .makingRecordFactsMissingFromModule, .buildingMockWorldTopGraphInTask, .makingMockWorldTopGraphBatches, .rebuildingTopGraphInputs, .spellingFillFunction, .spellingFilledCallStatements, .makingFilledCallPlaceRecord, .findingBuildersCallPassesUp, .findingMockLoopMembers, .makingPublicMockCallKey, .listingFilledFamiliesOfCalls, .makingBuildersOfFilledFamilies, .foldingRowsGraphForCandidacy, .refusingMockWorldCandidatesForWantOfFact, .readingTopGraphsBeforeNames, .askingWhetherFileIsOwn, .askingConfigurationFieldArgument, .standingInForTests, .readingParameterLabelsOfFacts, .makingMockWorldTopGraphsBeforeNames, .handingOutMockWorldTopGraphs, .readingMockWorldTopGraphsMadeBeforeNames, .rebuildingTopGraphInputsForTests, .orderingPromotedChildren, .foldingPromotionRecordFacts, .foldingMockRootCycleSubtrees, .foldingMockRootCycleLabelReach, .validatingMockRootChildrenRequiringEachOther, .foldingPromotedTreesHiddenReceives, .walkingMockRootCycleSubtrees, .foldingMockRootCycleErrorReach, .findingCallersOfVariants, .countingRoutesOfDeclarations, .findingSendableAutoclosureExtractionNodes, .findingRecordsMockRootCycleWalksReach, .findingMockRootCycleErrorSites, .checkingForwardedPropertiesOfMockTree, .readingMockRootBuiltNodes])
+		let seamSteps = Set(GenerationWork.Step.allCases).subtracting([.holdingModuleGraphColumns, .holdingModuleReadColumns, .holdingEdgeColumns, .holdingReadColumns, .claimingNamesBeneathHomes, .layingOutTypeKeyViews, .findingRootFunctions, .checkingReadsAtEveryMember, .askingMemoCandidates, .filingMemoEntryReads, .collectingTypesOfATree, .collectingDeclarationsOfACycle, .findingCarrierASiblingRequires, .findingReceivedValueSupplies, .resolvingWhatAPublicMocksModuleSees, .findingOwedFacts, .foldingMockRootPinColumns, .findingMockRootPins, .buildingTypeFactsGraphs, .walkingMockWorldsForRows, .namingMockRoots, .namingMockRootsLeftOutOfRows, .buildingMockWorldsSharedGraph, .addingRoundToSharedGraph, .findingSharedGraphOutcomes, .foldingSharedDeclarationParents, .answeringWorldParents, .makingMockWorldTopGraphs, .standingInForWorldsNotAdded, .findingMockWorldsRowArrivals, .walkingMockWorldsRows, .matchingMockWorldsRows, .askingMockWorldsRowQuestions, .writingMockWorldsRowColumns, .foldingPlanCaptures, .foldingReceivedCycleFacts, .askingMockRootWorld, .foldingMockWorldColumns, .buildingMockRootWorld, .readingMockTreeNamesReach, .readingMockTreeNamesInGenerationOrder, .readingMockTreeNamesInDeclarationOrder, .readingMockTreeNamesHidden, .readingMockRootInputs, .scanningMockWorldForErased, .foldingMockSendableConfigurations, .findingMockSendableCapture, .readingOverridesLocalParentChain, .promotingMockRoot, .expandingPrelayRows, .expandingCleanWorldRows, .orderingCycleParameters, .walkingCycleFunctionBodies, .holdingWorldFacts, .sizingWorldFoldColumns, .hashingWorldValues, .sharingFillFieldsAsPrefixes, .givingWorldIDs, .hidingOnlyIfAvailableReceives, .carryingLabelReadsByNameUp, .findingRootEnumOfAFamily, .judgingSeamTierOmissionsFromPlaces, .judgingPublicMockTierOmissionsFromPlaces, .findingDispatchersOfAFilledCall, .makingRecordsOfAFilledCall, .readingHandedMemosOfFilledCall, .foldingMockWorldsSendableNames, .foldingMockRootWorldAnswers, .collectingImportsOfLaidOutRoots, .collectingImportsOfHostedRows, .presentingPassedUpPlacesByTreeWalk, .collectingCycleReentriesFromFacts, .placingHolesOnSeveralPaths, .placingRoutesToHolesOnSeveralPaths, .joiningCapturesOfCalledFunctions, .foldingTwoWaysParameters, .joiningCycleLabelsNoCallAnswers, .answeringFilledCalls, .makingRecordFactsMissingFromModule, .buildingMockWorldTopGraphInTask, .makingMockWorldTopGraphBatches, .rebuildingTopGraphInputs, .spellingFillFunction, .spellingFilledCallStatements, .makingFilledCallPlaceRecord, .findingBuildersCallPassesUp, .findingMockLoopMembers, .makingPublicMockCallKey, .listingFilledFamiliesOfCalls, .makingBuildersOfFilledFamilies, .foldingRowsGraphForCandidacy, .refusingMockWorldCandidatesForWantOfFact, .readingTopGraphsBeforeNames, .askingWhetherFileIsOwn, .askingConfigurationFieldArgument, .standingInForTests, .readingParameterLabelsOfFacts, .makingMockWorldTopGraphsBeforeNames, .handingOutMockWorldTopGraphs, .readingMockWorldTopGraphsMadeBeforeNames, .rebuildingTopGraphInputsForTests, .orderingPromotedChildren, .foldingPromotionRecordFacts, .foldingMockRootCycleSubtrees, .foldingMockRootCycleLabelReach, .validatingMockRootChildrenRequiringEachOther, .foldingPromotedTreesHiddenReceives, .walkingMockRootCycleSubtrees, .foldingMockRootCycleErrorReach, .findingCallersOfVariants, .countingRoutesOfDeclarations, .findingSendableAutoclosureExtractionNodes, .findingRecordsMockRootCycleWalksReach, .findingMockRootCycleErrorSites, .checkingForwardedPropertiesOfMockTree, .readingMockRootBuiltNodes])
 		var countedSteps = Set<GenerationWork.Step>()
 		for shape in Shape.allCases {
 			var measures = [Measure]()
@@ -253,6 +253,42 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			lookups.append(count)
 		}
 		#expect(lookups == [12, 56])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_asksEachSeamsRecordsInWorkLinearInSeams_whenEverySeamHoldsHoleBesideCallOfNextSeam() async throws {
+		// Seams `Home0` to `Home{count - 1}` each hold a hole site beside a call of the next seam, and `App`'s `Fill{index}`
+		// fills each place. No test observes node records here, as in a build, and every seam's own root asks its records,
+		// whether its signature's pass read its facts or its tree: the facts its records are made of add the same work per
+		// seam, 11, less 2 for the root, so that work grows with the seams and no faster.
+		var work = [Int]()
+		for count in [8, 16, 32] {
+			var feature = [String]()
+			var app = [seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let home0: Home0"])]
+			for index in 0..<count {
+				feature.append("public protocol Held\(index) {}")
+				let next = index + 1 < count ? ["@Instantiated let home\(index + 1): Home\(index + 1)"] : []
+				feature.append(seamFixtureType(named: "Home\(index)", isSeam: true, declarations: ["@Instantiated let held\(index): any Held\(index)"] + next))
+				app.append(SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "Fill\(index)", fulfilling: "Held\(index)", declarations: []))
+			}
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				_ = try await executeSafeDIToolMultiModuleTest(
+					modules: SafeDIToolSeamBuilderParameterTests.modules(feature: feature, app: app),
+					integration: .moduleInfo,
+					compileVerification: count == 8 ? .recordingIssues : .skipped,
+					filesToDelete: &filesToDelete,
+				)
+			}
+			continuation.finish()
+			var total = 0
+			for await generationWork in stream where generationWork.step == .makingRecordFacts {
+				total += generationWork.elementCount
+			}
+			work.append(total)
+		}
+		#expect(work == [86, 174, 350])
 	}
 
 	@Test
