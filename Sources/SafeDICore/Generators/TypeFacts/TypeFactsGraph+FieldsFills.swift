@@ -81,6 +81,9 @@ extension TypeFactsGraph {
 		// fill key in the place's path.
 		var fillCaseKeys = TypeFactsInterner<String>()
 		var fillCaseKeyIDs = [Int32]()
+		// A production world's fills, which it refuses where they close a cycle on their paths, read the world's scopes as
+		// path entries; a mock world refuses every fill.
+		var pathEntries = forMockGeneration || fillHoles.isEmpty ? nil : FillPathEntries(of: graph)
 		for (edge, hole) in fillHoles {
 			fillCaseKeyIDs.append(fillCaseKeys.id(of: hole.enumPlace == nil ? ScopeGenerator.fillKey(of: hole) : ScopeGenerator.fillCaseKey(of: hole)))
 			let source = TypeFactsGraph.source(ofEdge: Int(edge), in: graph)
@@ -124,7 +127,7 @@ extension TypeFactsGraph {
 			}
 			let refusal: TypeFactsFillRefusal? = if forMockGeneration {
 				.mockWorld
-			} else if TypeFactsGraph.closesCycleOnItsPath(fillAt: Int(edge), hole: hole, in: graph) {
+			} else if pathEntries?.closesCycleOnItsPath(fillAt: Int(edge), hole: hole, in: graph) == true {
 				.closer
 			} else if !hole.cycleReentryDeclarations.isEmpty || !hole.reenteringCallDeclarations.isEmpty || !hole.reenteringPlaceFields.isEmpty || TypeFactsGraph.callsItsSeamAgain(fillAt: Int(edge), calledType: builtTypes[source], builtTypes: builtTypes, in: graph) {
 				.cycleReentry
@@ -162,4 +165,64 @@ extension TypeFactsGraph {
 		}
 		return FillColumns(sendability: sendability, fills: fills, fillPathEntries: fillPathEntries, fillFields: fillFields, fillSitePathLabels: fillSitePathLabels, fillHandedMemos: fillHandedMemos, fillCaseKeys: fillCaseKeys, fillCaseKeyIDs: fillCaseKeyIDs, firstFieldPositionByLabelByRunStart: firstFieldPositionByLabelByRunStart)
 	}
+}
+
+/// The scopes of a world as entries of a fill's path, a property's label with the type built as it, each numbered once by
+/// value, so that each fill's walk of its tree compares numbers (`closesCycleOnItsPath(fillAt:hole:in:)`), and a fill none of
+/// whose path's entries any scope of the world is built as walks nothing.
+private struct FillPathEntries {
+	init(of graph: OrderedGraph<TypeFactsDeclaration>) {
+		var idByEntry = [Entry: Int32]()
+		entryOfNode = graph.nodes.map { declaration in
+			guard declaration.key.leaf == .none, let property = declaration.property else { return -1 }
+			let entry = Entry(label: property.label, concreteType: declaration.scope.instantiable.concreteInstantiable)
+			if let id = idByEntry[entry] {
+				return id
+			} else {
+				let id = Int32(idByEntry.count)
+				idByEntry[entry] = id
+				return id
+			}
+		}
+		self.idByEntry = idByEntry
+		visitedByFill = [Int](repeating: -1, count: graph.nodes.count)
+	}
+
+	/// Whether a scope of the tree of the fill at `edge` builds a property of the path the fill is built beneath for that
+	/// path's type (`Hole.fillPropertyStack`, `Hole.fillConcreteTypeStack`), by label and type, wider than cycle validation:
+	/// such a scope closes a cycle on the path of the seam the fill fills.
+	mutating func closesCycleOnItsPath(fillAt edge: Int, hole: SeamSignature.Hole, in graph: OrderedGraph<TypeFactsDeclaration>) -> Bool {
+		var pathEntries = [Int32]()
+		for (property, concreteType) in zip(hole.fillPropertyStack, hole.fillConcreteTypeStack) {
+			if let id = idByEntry[Entry(label: property.label, concreteType: concreteType)] {
+				pathEntries.append(id)
+			}
+		}
+		guard !pathEntries.isEmpty else { return false }
+		let fill = Int(graph.edgeTargets[edge])
+		visitedByFill[fill] = edge
+		var pending = [fill]
+		while let node = pending.popLast() {
+			if pathEntries.contains(entryOfNode[node]) {
+				return true
+			}
+			for target in graph.edges(from: node) where visitedByFill[Int(target)] != edge {
+				visitedByFill[Int(target)] = edge
+				pending.append(Int(target))
+			}
+		}
+		return false
+	}
+
+	/// A property of a path and the type built as it, as spelled.
+	private struct Entry: Hashable {
+		let label: String
+		let concreteType: TypeDescription
+	}
+
+	/// Each node's entry, or -1 for a node no scope builds as a property: a root, an alias or a hole.
+	private let entryOfNode: [Int32]
+	private let idByEntry: [Entry: Int32]
+	/// The edge of the last fill whose walk reached each node, so that one column serves every fill's walk.
+	private var visitedByFill: [Int]
 }

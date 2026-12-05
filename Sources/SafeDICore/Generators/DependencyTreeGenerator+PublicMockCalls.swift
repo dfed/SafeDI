@@ -420,6 +420,7 @@ extension DependencyTreeGenerator {
 		// `generateMockCode` makes a module's once for all its mock roots (`moduleRecordFacts`): each is keyed by its record,
 		// which the mock scopes every plan is built from hold.
 		var recordFacts = TypeFactsRecordFacts.ByRecord()
+		GenerationWork.record(1, by: .makingRecordFactsStoreOfARun)
 		for type in types {
 			do {
 				let plan = try await publicMockPlan(ofOwnType: type, mockScopes: &mockScopes, publicMockContext: publicMockContext, foreignPublicMockPlans: &foreignPublicMockPlans, recordFacts: &recordFacts)
@@ -585,23 +586,25 @@ extension DependencyTreeGenerator {
 		for case let .property(property, isUnavailableDependency: false) in unbuilt.rootLevelNodes {
 			rootLevelProperties.append(property)
 		}
+		var plan = ScopeGenerator.publicMockPlan(
+			of: instantiable,
+			parameters: parameters,
+			parameterNames: ScopeGenerator.mockRootParameterNames(of: parameters),
+			rootLevelProperties: rootLevelProperties,
+			builtInstantiables: builtInstantiables,
+			treePropertyNodes: [],
+			calls: PublicMockPlanCalls(world: world),
+			filledFamilies: unbuilt.treeNames.names.filledFamiliesOfWorld.map { families in
+				(families: families, namesInBody: MockTreeNamesFromWorld.namesInPublicMockBody(ofWorld: world).union(unbuilt.treeNames.names.namesDeclaredInFills))
+			},
+			context: publicMockContext,
+		)
+		plan.noTierParameters = ScopeGenerator.noTierParameters(ofCalls: unbuilt.omittingPublicMockCalls, leftOut: parameters.receivedOnlyByPublicMockCallsLeftOut)
 		return (
 			findings,
 			OwnPublicMockPlan(
 				instantiable: instantiable,
-				plan: ScopeGenerator.publicMockPlan(
-					of: instantiable,
-					parameters: parameters,
-					parameterNames: ScopeGenerator.mockRootParameterNames(of: parameters),
-					rootLevelProperties: rootLevelProperties,
-					builtInstantiables: builtInstantiables,
-					treePropertyNodes: [],
-					calls: PublicMockPlanCalls(world: world),
-					filledFamilies: unbuilt.treeNames.names.filledFamiliesOfWorld.map { families in
-						(families: families, namesInBody: MockTreeNamesFromWorld.namesInPublicMockBody(ofWorld: world).union(unbuilt.treeNames.names.namesDeclaredInFills))
-					},
-					context: publicMockContext,
-				),
+				plan: plan,
 				receiversByLabel: Dictionary(grouping: ScopeGenerator.treeReceivers(ofTypesBuiltFrom: builtInstantiables, mockedType: instantiable)) { $0.dependency.property.label },
 				typesDeclaredEscaping: parameters.typesDeclaredEscaping,
 			),

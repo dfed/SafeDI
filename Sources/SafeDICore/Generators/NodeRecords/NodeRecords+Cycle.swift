@@ -190,6 +190,13 @@ extension NodeRecords {
 			countsOnPath[twin.key] = counts
 		}
 
+		/// Whether a place of `declaration`, or of its twin (another form of its label and type), is on the path.
+		func holdsPlaceOfItOrItsTwin(_ declaration: DeclarationID) -> Bool {
+			guard placesOnPath[Int(declaration), default: 0] == 0 else { return true }
+			guard let twin = twinKey(of: declaration), let counts = countsOnPath[twin.key] else { return false }
+			return counts.indices.contains { $0 != twin.form && counts[$0] > 0 }
+		}
+
 		/// Whether a place of a declaration of `declaration`'s cycle identity (`cycle(of:)`: the property as cycle
 		/// validation sees it and the concrete type built) is on the path: its own, a twin's, or another spelling's of one
 		/// property.

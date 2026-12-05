@@ -141,6 +141,9 @@ public enum MockLowering {
 			/// The field in a configuration `@Sendable`-typed (`ScopeGenerator.configurationField`'s `parentRequiresSendable`),
 			/// or `nil` for a node that has none there.
 			var sendableForm: SendableForm?
+			/// Whether the field is a `@Sendable` closure in every configuration, `Sendable` whatever its configuration's form:
+			/// the override of a node a `@Sendable` function of its own builds, which captures it.
+			var isSendable = false
 
 			/// A child's field in a configuration `@Sendable`-typed: a `@Sendable` closure, which is `Sendable`, or the
 			/// child's configuration, `Sendable` where it is `@Sendable`-typed too.

@@ -122,7 +122,7 @@ struct FillEmissionDecisions: Sendable, Equatable {
 			sendableKeys: sendableKeys,
 			inlinedFillKeys: inlinedFillKeys,
 			rootFunctionFillKeys: rootFunctionFillKeys,
-			rootFunctionDispatcherKeys: rootFunctionDispatcherKeys(of: dispatchers, inlinedFillKeys: inlinedFillKeysCapturingNothing, rootFunctionFillKeys: rootFunctionFillKeys, capturingKeys: capturingKeys),
+			rootFunctionDispatcherKeys: rootFunctionDispatcherKeys(of: dispatchers, inlinedFillKeys: inlinedFillKeysCapturingNothing, rootFunctionFillKeys: rootFunctionFillKeys, ownKeys: Set(fills.map(\.key) + dispatchers.map(\.key)), capturingKeys: capturingKeys),
 			capturingDispatcherKeys: capturingKeys,
 		)
 	}
@@ -244,8 +244,9 @@ struct FillEmissionDecisions: Sendable, Equatable {
 	/// The dispatchers that capture nothing of the call, so the root may declare them once for every call: each that takes
 	/// no `passUp`, carries no level's struct, and hands no target the caller's declaration, and whose every case leads to a
 	/// fill held in place that reads nothing of the caller, to a fill the root declares once for every call
-	/// (`rootFunctionFillKeys`), or to such a dispatcher. Found as a fixed point, since a dispatcher's cases lead to others.
-	private static func rootFunctionDispatcherKeys(of dispatchers: [DispatcherRecord], inlinedFillKeys: Set<String>, rootFunctionFillKeys: Set<String>, capturingKeys: Set<String>) -> Set<String> {
+	/// (`rootFunctionFillKeys`), to such a dispatcher, or to a function an enclosing call declares (a key not in `ownKeys`).
+	/// Found as a fixed point, since a dispatcher's cases lead to others.
+	private static func rootFunctionDispatcherKeys(of dispatchers: [DispatcherRecord], inlinedFillKeys: Set<String>, rootFunctionFillKeys: Set<String>, ownKeys: Set<String>, capturingKeys: Set<String>) -> Set<String> {
 		var keys = Set(dispatchers.filter { !$0.dispatcher.takesPassUp && $0.dispatcher.carriedInnerScopes.isEmpty && !capturingKeys.contains($0.key) }.map(\.key))
 		var changed = true
 		while changed {
@@ -253,7 +254,7 @@ struct FillEmissionDecisions: Sendable, Equatable {
 			for dispatcher in dispatchers where keys.contains(dispatcher.key) {
 				let capturesNothing = dispatcher.dispatcher.cases.allSatisfy { dispatcherCase in
 					guard let target = dispatcherCase.target else { return false }
-					return target.reusedCarriedInnerScopes.isEmpty && (inlinedFillKeys.contains(target.key) || rootFunctionFillKeys.contains(target.key) || keys.contains(target.key))
+					return target.reusedCarriedInnerScopes.isEmpty && (inlinedFillKeys.contains(target.key) || rootFunctionFillKeys.contains(target.key) || keys.contains(target.key) || !ownKeys.contains(target.key))
 				}
 				if !capturesNothing {
 					keys.remove(dispatcher.key)
