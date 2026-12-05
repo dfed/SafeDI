@@ -184,21 +184,18 @@ extension NodeRecords {
 	///   fill along its one parent takes its first edge to it; a fill shared by two holes of the call, one built in a
 	///   `@Sendable` function and one not, is two variants, each its own edge's (`NodeRecords+SeamHolePaths`).
 	static func pathBeforePropertyInItsFill(of declaration: DeclarationID, in world: some NodeRecordSources, isCallOfFill: (_ edgeOffset: Int) -> Bool) -> [Property] {
-		guard world.construction(of: declaration) == .fill, let call = world.parents(of: declaration).first?.parent else { return [] }
+		guard world.construction(of: declaration) == .fill,
+		      let call = world.parents(of: declaration).first?.parent,
+		      let fillOrdinal = world.edges(from: call).enumerated().filter({ world.construction(of: $0.element) == .fill }).firstIndex(where: { $0.element == declaration && isCallOfFill($0.offset) })
+		else { return [] }
 		let filledHoles = world.scope(of: call).holeArguments.compactMap { argument -> SeamSignature.Hole? in
 			switch argument {
 			case let .fill(hole, _, _): hole
 			case .passUp: nil
 			}
 		}
-		var fillOrdinal = 0
-		for (offset, node) in world.edges(from: call).enumerated() where world.construction(of: node) == .fill {
-			if node == declaration, isCallOfFill(offset), filledHoles.indices.contains(fillOrdinal) {
-				return filledHoles[fillOrdinal].pathBeforePropertyInItsFill
-			}
-			fillOrdinal += 1
-		}
-		return []
+		// The graph adds one fill edge per filled hole argument, in their order, so the ordinal names the edge's hole.
+		return filledHoles.dropFirst(fillOrdinal).first?.pathBeforePropertyInItsFill ?? []
 	}
 
 	/// What `scope` hands its children as the instances of `LazilyInstantiated` properties, where the scopes above it hand
