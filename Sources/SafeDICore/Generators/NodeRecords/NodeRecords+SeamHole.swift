@@ -31,8 +31,10 @@ extension NodeRecords {
 	static func seamHoleClaim(of declaration: DeclarationID, in world: some NodeRecordSources, isOnCycleEnteredAtSeveralDeclarations: (DeclarationID) -> Bool) -> NodeRecordClaim? {
 		guard world.kind(of: declaration) == .hole else { return nil }
 		var refusals = [NodeRecordRefusal]()
+		// Only a whole world holds a hole, so only its edges are read: a row of the mock worlds' shared graph holds none
+		// (`MockWorldsTable`).
 		let besideACall = world.parents(of: declaration).contains { parent in
-			world.edgeFacts(from: parent.parent).contains { $0.isCallEdge }
+			world.wholeWorld?.edgeFacts(from: parent.parent).contains { $0.isCallEdge } == true
 		}
 		if besideACall, world.parents(of: declaration).contains(where: { isOnCycleEnteredAtSeveralDeclarations($0.parent) }) {
 			refusals.append(.cycle)
@@ -64,23 +66,22 @@ extension NodeRecords {
 		readingInstancesOf lazilyInstantiatedInstanceProperties: Set<Property>,
 	) -> GeneratedCode {
 		let carrierSite = seamHoles.carrierSite(at: sitePath)
-		// A hole is a leaf its scope declares, built as its property (`TypeFactsDeclaration.init(leafOf:...)`). Only a seam's
-		// own tree holds one, whose local functions are `@inline(never)` (`LocalFunctionInlining`), as the function a wrapper
-		// that holds the hole is built around.
+		// A hole is a leaf its scope declares, built as its property (`TypeFactsDeclaration.init(leafOf:...)`), in a seam's
+		// own tree or a public mock's. The function a wrapper that holds the hole is built around is `@inline(never)` as the
+		// tree's other local functions are (`LocalFunctionInlining`): in a seam's tree, which `init(world:...)` marks so, and
+		// not in a public mock's, as the walk writes it.
 		return world.property(of: declaration).map { property in
-			LocalFunctionInlining.$isNeverInlined.withValue(true) {
-				HoleSitePlaces.place(
-					of: property,
-					at: seamHoles.site(at: sitePath),
-					routeMembers: seamHoles.routeMembers(at: sitePath),
-					functionName: nil,
-					valuesBindings: carrierSite?.formations ?? [],
-					carrierUse: carrierSite?.use,
-					readingInstancesOf: lazilyInstantiatedInstanceProperties,
-					loopBindsPayloads: false,
-					readsStructHandedToFill: true,
-				)
-			}
+			HoleSitePlaces.place(
+				of: property,
+				at: seamHoles.site(at: sitePath),
+				routeMembers: seamHoles.routeMembers(at: sitePath),
+				functionName: nil,
+				valuesBindings: carrierSite?.formations ?? [],
+				carrierUse: carrierSite?.use,
+				readingInstancesOf: lazilyInstantiatedInstanceProperties,
+				loopBindsPayloads: false,
+				readsStructHandedToFill: true,
+			)
 		} ?? .empty
 	}
 
@@ -96,6 +97,26 @@ extension NodeRecords {
 	) -> GeneratedCode {
 		let (path, lazilyInstantiatedInstanceProperties) = pathFacts(of: declaration, in: world, heldInstanceProperties: heldInstanceProperties)
 		return placeOnRouteToHole(builtPlace, seamHoles: seamHoles, at: path, readingInstancesOf: lazilyInstantiatedInstanceProperties)
+	}
+
+	/// The payloads the seam's tree binds just before building `declaration` on its route to a hole's place, each a place
+	/// of its own (`placeOnRouteToHole(_:of:in:seamHoles:heldInstanceProperties:)` without the node's own place): a mock's
+	/// body writes them before the node's place, which it may replace with the node's record alone
+	/// (`mockPlace(_:record:of:builtBy:in:slots:)`).
+	static func payloadPlacesOnRouteToHole(
+		of declaration: DeclarationID,
+		in world: some NodeRecordSources,
+		seamHoles: SeamHoles,
+		heldInstanceProperties: HeldInstanceProperties,
+	) -> [GeneratedCode] {
+		let (path, lazilyInstantiatedInstanceProperties) = pathFacts(of: declaration, in: world, heldInstanceProperties: heldInstanceProperties)
+		return payloadPlacesOnRouteToHole(seamHoles: seamHoles, at: path, readingInstancesOf: lazilyInstantiatedInstanceProperties)
+	}
+
+	/// The same at `path`, read with `lazilyInstantiatedInstanceProperties` as the instances the scopes above hold: the
+	/// payloads bound before the node's place on one of its paths (`PlaceOnPath.payloadsBefore`).
+	static func payloadPlacesOnRouteToHole(seamHoles: SeamHoles, at path: [Property], readingInstancesOf lazilyInstantiatedInstanceProperties: Set<Property>) -> [GeneratedCode] {
+		HoleSitePlaces.valuesBindingPlaces(of: seamHoles.valuesBindings(at: path), readingInstancesOf: lazilyInstantiatedInstanceProperties) ?? []
 	}
 
 	/// The place of a node built at `path`, after the payloads the seam's tree binds just before building it there, read
@@ -339,7 +360,7 @@ extension NodeRecords {
 	///   name `claimingName` refuses (one the allocator moves in a world that holds a fill), a boxed loop whose first member is a call that closes a cycle, a member
 	///   two bodies unbox from boxes of two names, or a member built in its loop under one parent and outside it under another.
 	static func seamLoopPayloads(
-		in world: some NodeRecordSources & NodeRecordCycleFacts,
+		in world: some NodeRecordSources & NodeRecordCycleFacts & NodeRecordEdgeFacts,
 		bodies: [VariantID],
 		entries: [[BodyEntry]],
 		seamHoles: SeamHoles,
