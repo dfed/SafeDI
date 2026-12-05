@@ -62,7 +62,7 @@ extension NodeRecords {
 	/// which no call passes), and a refusal of its own for each shape of a call this stage does not make yet. `nil` for any
 	/// other node. The called type always has an initializer, since a public mock is never `mockOnly`. Every other stage-1
 	/// check still runs on the node, so a call held lazily, erased, `@Sendable` or on a cycle is refused by that check.
-	static func publicMockCallClaim(of declaration: DeclarationID, in world: some NodeRecordSources & NodeRecordWholeWorldFacts, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordClaim? {
+	static func publicMockCallClaim(of declaration: DeclarationID, in world: some NodeRecordSources & NodeRecordWholeWorldFacts & NodeRecordVariantCount, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordClaim? {
 		guard world.construction(of: declaration) == .publicMockCall else { return nil }
 		let scope = world.scope(of: declaration)
 		guard let call = scope.publicMockCall else { return nil }
@@ -147,15 +147,20 @@ extension NodeRecords {
 	/// if available of the property the fill builds reads nothing above it (`FillFacts.labelsReceived`): the walk and the
 	/// records both pass it `nil`, since that property is still being built. Every other
 	/// call is left to the walk, as is a call that binds a receive again (`publicMockFilledCallRecord`).
-	private static func filledCallRefusal(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts & NodeRecordWorldCounts & NodeRecordWholeWorldFacts, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordRefusal? {
+	private static func filledCallRefusal(of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts & NodeRecordWorldCounts & NodeRecordWholeWorldFacts & NodeRecordVariantCount, filledCalls: inout FilledCallRecordsMemo) -> NodeRecordRefusal? {
 		guard NodeRecordsObservation.recordsMockFilledCalls,
 		      world.kind(of: declaration) == .constant || world.kind(of: declaration) == .instantiator,
-		      !world.isErased(declaration),
-		      case let .success(records) = filledCalls.publicMockRecords(of: declaration, in: world),
-		      records.fills.allSatisfy({ fill in fill.facts.labelsReceived.isSubset(of: fill.outerDeclarations.map(\.label)) })
+		      !world.isErased(declaration)
 		else { return .publicMockCallFills }
-		for fill in records.fills where !buildsTreeRecordsMake(fill.facts.declaration, in: world) {
-			return .publicMockCallFills
+		// Each route the call is reached on has records of its own (`publicMockRecords(of:variant:in:)`): the claim covers the
+		// call on every route, so it makes them all.
+		for variant in filledCalls.variants(of: declaration, in: world) {
+			guard case let .success(records) = filledCalls.publicMockRecords(of: declaration, variant: variant, in: world),
+			      records.fills.allSatisfy({ fill in fill.facts.labelsReceived.isSubset(of: fill.outerDeclarations.map(\.label)) })
+			else { return .publicMockCallFills }
+			for fill in records.fills where !buildsTreeRecordsMake(fill.facts.declaration, in: world) {
+				return .publicMockCallFills
+			}
 		}
 		return nil
 	}
@@ -254,6 +259,7 @@ extension NodeRecords {
 		by declaration: DeclarationID,
 		variant: VariantID,
 		passesBuilder: Bool,
+		isBuiltInSendableFunction: Bool,
 		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount & NodeRecordCallSources,
 	) throws(NodeRecordRefusal) -> ArgumentSource {
 		let reads = world.reads(of: declaration)
@@ -265,7 +271,7 @@ extension NodeRecords {
 		// Each variant whose callers' answers are still to read, with the position of the read in its run of keys. Variants
 		// that pass the answer through one another, around a loop or along two paths to one caller, are each read once:
 		// a pair is followed the first time it is met, and reading it again would check the same calls.
-		var pending = [VariantPosition(variant: variant, position: position - reads.startIndex)]
+		var pending = [VariantPosition(variant: variant, position: position - reads.startIndex, isInsideSendableFunction: isBuiltInSendableFunction)]
 		var followed = Set(pending)
 		while let next = pending.popLast() {
 			let callee = next.variant
@@ -276,7 +282,9 @@ extension NodeRecords {
 					let source = sources[sources.startIndex + next.position]
 					switch source.kind {
 					case .passedThrough:
-						let passingCaller = VariantPosition(variant: caller, position: Int(source.payload))
+						// The caller's call builds the callee's body inside a `@Sendable` function where the callee is held in a
+						// `Sendable` wrapper, so the call this walk started from is built inside one too.
+						let passingCaller = VariantPosition(variant: caller, position: Int(source.payload), isInsideSendableFunction: next.isInsideSendableFunction || NodeRecords.isBuiltInSendableFunction(world.declaration(of: callee), in: world))
 						if followed.insert(passingCaller).inserted {
 							pending.append(passingCaller)
 						}
@@ -295,8 +303,12 @@ extension NodeRecords {
 			// read by its label and type: one of another type is no value of the call's. Read by label alone, the layout
 			// refuses such a call later anyway, since it spells no statement passing it (`statementNotSpelled` in
 			// TypeKeyBody.swift's `layOut`; mock_refusesCall_whenRootTakesCalledMockReceivesLabelAsParameterOfAnotherType).
+			// A call built in a `@Sendable` function, or beneath one, reads no override, which that function could not capture:
+			// where nothing above declares the label it passes `nil`, as the tree's does
+			// (mock_leavesRootUnbuilt_whenCalledPublicMockReceivingValueOnlyIfAvailableIsBuiltInSendableFunction).
 			guard isCalled || (world.declaration(of: callee) == world.rootDeclaration && (
 				isPassedNil
+					|| (!passesBuilder && world.isMockWorld && next.isInsideSendableFunction)
 					|| world.rootLevelNames.onlyIfAvailableOverrideNames[dependency.property.label] == dependency.property.label
 					|| world.rootLevelNames.flatReceivedParameterNames[dependency.property.asUnwrappedProperty] == dependency.property.label
 			)) else { throw .onlyIfAvailable }
@@ -304,10 +316,12 @@ extension NodeRecords {
 		return .binding(label: dependency.property.label)
 	}
 
-	/// A variant, with the position of a read in its run of keys.
+	/// A variant, with the position of a read in its run of keys, and whether the call the walk started from is built
+	/// inside a `@Sendable` function on the way from the variant's body to it.
 	private struct VariantPosition: Hashable {
 		let variant: VariantID
 		let position: Int
+		let isInsideSendableFunction: Bool
 	}
 
 	/// The record of `declaration`'s place, a node of kind `publicMockCall`.
@@ -360,7 +374,7 @@ extension NodeRecords {
 			} else if dependency.source == .received(onlyIfAvailable: true), !receivesBoundAgain.contains(where: { $0.property == dependency.property }) {
 				// A receive only if available reads what the callers hand the variant, which records refuse where they do not
 				// hand it the declaration of its label.
-				_ = try passedOnlyIfAvailable(dependency, by: declaration, variant: variant, passesBuilder: passesBuilder, in: world)
+				_ = try passedOnlyIfAvailable(dependency, by: declaration, variant: variant, passesBuilder: passesBuilder, isBuiltInSendableFunction: isBuiltInSendableFunction(declaration, in: world), in: world)
 			}
 		}
 		// An `Instantiator` or an `ErasedInstantiator` declares the builder function it holds, as does a call that binds a
