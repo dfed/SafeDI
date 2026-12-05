@@ -140,11 +140,9 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 				cycleLabel: Finding(foldClears: true, world: false, tree: false),
 			))
 		case .laidOut:
-			#expect(answers == Answers(
-				questionsAskedOfWorld: 2,
-				sendableCapture: CaptureFinding(foldClears: false, world: true),
-				cycleLabel: Finding(foldClears: true, world: false, tree: false),
-			))
+			// A root whose filled calls are left to its world asks it only for its labels where it is named, so nothing
+			// compares its answers: its world's capture fold reports the capture (`DependencyTreeGenerator.sendableCaptures(of:boundProperties:instancesReadThroughWrapperParameters:worldAnswers:worldBuiltWhole:)`).
+			#expect(answers == nil)
 		}
 	}
 
@@ -168,12 +166,9 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 		    public init(xBuilder: Instantiator<X>, fBuilder: SendableInstantiator<F>) { self.xBuilder = xBuilder; self.fBuilder = fBuilder }
 		}
 		""", expectsError: true)
-		// The capture keeps no tree, so the world is also asked whether the root's filled call needs one.
-		#expect(answers == Answers(
-			questionsAskedOfWorld: 2,
-			sendableCapture: CaptureFinding(foldClears: false, world: true),
-			cycleLabel: Finding(foldClears: true, world: false, tree: false),
-		))
+		// The root's filled call is left to its world, which is asked only for its labels where the root is named, so nothing
+		// compares its answers: its world's capture fold reports the capture, the error this test expects.
+		#expect(answers == nil)
 	}
 
 	@Test(arguments: MockLayout.allCases)
@@ -211,11 +206,9 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 				cycleLabel: Finding(foldClears: true, world: false, tree: false),
 			))
 		case .laidOut:
-			#expect(answers == Answers(
-				questionsAskedOfWorld: 2,
-				sendableCapture: CaptureFinding(foldClears: false, world: true),
-				cycleLabel: Finding(foldClears: true, world: false, tree: false),
-			))
+			// A root whose filled calls are left to its world asks it only for its labels where it is named, so nothing
+			// compares its answers: its world's capture fold reports the capture (`DependencyTreeGenerator.sendableCaptures(of:boundProperties:instancesReadThroughWrapperParameters:worldAnswers:worldBuiltWhole:)`).
+			#expect(answers == nil)
 		}
 	}
 
