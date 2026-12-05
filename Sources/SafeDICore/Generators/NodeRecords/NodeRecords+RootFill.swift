@@ -148,14 +148,14 @@ struct FillFacts: Sendable {
 	/// such a call passes a place up. Such a fill's facts are the tree's, which records do not make yet.
 	static func fillsHoldReenteringCallBeyondPlainShape(_ call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordRouteFacts) -> Bool {
 		func isPlain(_ propertyType: Property.PropertyType) -> Bool {
-			!propertyType.isSendable && (propertyType.isConstant || propertyType.isAnyInstantiator)
+			propertyType.isConstant || propertyType.isAnyInstantiator
 		}
 		// Whether the call's places hand their fills only plain fields, and it passes no place up.
 		func holeArgumentsArePlain(of declaration: DeclarationID) -> Bool {
 			world.scope(of: declaration).holeArguments.allSatisfy { argument in
 				switch argument {
 				case let .fill(hole, _, _):
-					!hole.isSendable && hole.fields.allSatisfy { $0.deferral == .none && !$0.bindsMemo && isPlain($0.property.propertyType) }
+					hole.fields.allSatisfy { $0.deferral == .none && !$0.bindsMemo && isPlain($0.property.propertyType) }
 				case .passUp:
 					false
 				}
