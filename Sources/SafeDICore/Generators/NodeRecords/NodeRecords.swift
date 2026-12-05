@@ -1323,10 +1323,6 @@ struct NodeRecords: Sendable {
 		let closesOnPlacesBuiltAgainOutsideLoops = closesOnPlacesBuiltAgain && twinsClosedOn.indices.contains { variant in
 			!twinsClosedOn[variant].isEmpty && !makesMatesAgain(VariantID(variant))
 		}
-		// A seam's own tree built two ways keeps its tree where it closes on places the facts build again outside loops of
-		// builders: the function today's tree closes on reads its labels as the seam's tree declares them above it, where the
-		// variant built again reads a nearer declaration (seam corpus seed 605's tangle, where `C` declares its own `mark`).
-		guard seamTree == nil || !closesOnPlacesBuiltAgainOutsideLoops || !isBuiltTwoWays else { throw NodeRecordRefusal.cycleVariantsPartitionApart }
 		var solvedPlaceParameters: TypeFactsVariantCycleParameters?
 		var receivesNothingFromAbove: Bool?
 		func placeParameters(of variant: VariantID, in cycleFacts: TypeFactsCycleFacts) -> [TypeFactsParameter] {
@@ -1428,6 +1424,21 @@ struct NodeRecords: Sendable {
 				let declaration = world.declaration(of: variant)
 				for (member, property) in zip(world.madeAgain(of: variant), world.madeAgainProperties(of: variant)) where member != declaration && !parameters.contains(where: { $0.property.label == property.label }) {
 					parameters.append(TypeFactsParameter(property: property, readsInstanceOfWrapper: false))
+				}
+			}
+			// A variant a call closes a cycle on, from beneath a declaration between them of a label its tree reads, takes
+			// that label as a parameter, as a world built one way takes it (`cycleParameters(of:)`): each call passes its
+			// own nearest declaration, as today's tree's closer does, where a capture would read the declaration above the
+			// variant's first place (`C` declaring its own `mark` beneath `Hub`'s `T`).
+			if !labelsDeclaredBetween[Int(variant)].isEmpty {
+				for parameter in cycleParameters(of: variant) where !parameters.contains(where: { $0.property.label == parameter.property.label }) {
+					// Where a lazily instantiated declaration answers the variant's own read, the function takes the wrapper, as a
+					// parameter the facts fold takes it, and a call that holds the value wraps it.
+					if let wrapper = Self.lazilyInstantiatedWrapper(answeringReceiveOf: parameter.property.label, of: world.declaration(of: variant), variant: variant, in: world) {
+						parameters.append(TypeFactsParameter(property: wrapper, readsInstanceOfWrapper: true))
+					} else {
+						parameters.append(parameter)
+					}
 				}
 			}
 			twoWaysParametersByVariant[Int(variant)] = parameters
