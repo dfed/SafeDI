@@ -4484,6 +4484,64 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 
 	/// What `body` returns with every internal mock root node records accept laid out from them, and the report of each
 	/// root of the run.
+	@Test
+	mutating func mock_keepsWalk_whenTypeOnCycleReceivesValueMockTakesAsSendableAutoclosure() async throws {
+		// Each function on a cycle the records lay out is declared at the top of `mock()`, so `Plate`, built in its own
+		// function, could not read the `Engine` that `Wheel` binds at the top of its function from the `@Sendable`
+		// autoclosure `mock()` takes: the root keeps the walk, which nests the functions.
+		let fixture = [
+			"""
+			public final class Engine: Sendable {}
+			""",
+			"""
+			@Instantiable(generateMock: true)
+			public final class Car: Instantiable, Sendable {
+			    public init(wheelBuilder: SendableInstantiator<Wheel>, engine: Engine) {
+			        self.wheelBuilder = wheelBuilder
+			        self.engine = engine
+			    }
+
+			    @Instantiated let wheelBuilder: SendableInstantiator<Wheel>
+			    @Instantiated let engine: Engine
+			}
+			""",
+			"""
+			@Instantiable(generateMock: true)
+			public final class Wheel: Instantiable, Sendable {
+			    public init(plateBuilder: SendableInstantiator<Plate>, engine: Engine) {
+			        self.plateBuilder = plateBuilder
+			        self.engine = engine
+			    }
+
+			    @Instantiated let plateBuilder: SendableInstantiator<Plate>
+			    @Instantiated let engine: Engine
+			}
+			""",
+			"""
+			@Instantiable(generateMock: true)
+			public final class Plate: Instantiable, Sendable {
+			    public init(carBuilder: SendableInstantiator<Car>, engine: Engine) {
+			        self.carBuilder = carBuilder
+			        self.engine = engine
+			    }
+
+			    @Instantiated let carBuilder: SendableInstantiator<Car>
+			    @Received let engine: Engine
+			}
+			""",
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.mockFiles == walkOutput.mockFiles)
+		#expect(reports.filter(\.isMockRoot).map { "\($0.root) \($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" }.sorted() == [
+			"Car uncoveredDependency false",
+			"Plate uncoveredDependency false",
+			"Wheel uncoveredDependency false",
+		])
+	}
+
 	private static func layingOutMockRoots<Output>(
 		filesToDelete: inout [URL],
 		_ body: (inout [URL]) async throws -> Output,
