@@ -84,6 +84,56 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		#expect(output.mockFiles["Root+SafeDIMock.swift"] == walkOutput.mockFiles["Root+SafeDIMock.swift"])
 	}
 
+	/// The loop of `mock_makesMemberAgainWithNoOverride_whenLevelOnCycleLeavesMemberOutOfItsConfiguration`, whose member
+	/// `B` takes a default-valued parameter into its configuration. The records would make `B` beneath the edge `Holder`
+	/// leaves out with its own default on every call, where the walk reads the one default `Holder`'s configuration made,
+	/// so the root keeps the walk.
+	@Test
+	mutating func mock_keepsWalk_whenLoopMemberTakesDefaultValuedParameterIntoItsConfiguration() async throws {
+		let fixture = [
+			"""
+			@Instantiable(generateMock: true)
+			public final class A: Instantiable {
+			    public init(holderBuilder: Instantiator<Holder>, bBuilder: Instantiator<B>?) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+			    @Instantiated let holderBuilder: Instantiator<Holder>
+			    @Received(onlyIfAvailable: true) let bBuilder: Instantiator<B>?
+			}
+			""",
+			"""
+			public final class Stamp {
+			    public init() {}
+			}
+			""",
+			"""
+			@Instantiable
+			public final class B: Instantiable {
+			    public init(aBuilder: Instantiator<A>, stamp: Stamp = Stamp()) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+			    @Received let aBuilder: Instantiator<A>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Holder: Instantiable {
+			    public init(aBuilder: Instantiator<A>, bBuilder: Instantiator<B>) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+			    @Instantiated let aBuilder: Instantiator<A>
+			    @Instantiated let bBuilder: Instantiator<B>
+			}
+			""",
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [false])
+		#expect(output.mockFiles["A+SafeDIMock.swift"] == walkOutput.mockFiles["A+SafeDIMock.swift"])
+	}
+
 	/// A loop of `@Sendable` builders the mock root declares binds each member's local before the first member, as the walk does.
 	@Test
 	mutating func mock_laysOutLoopAsTheWalkWritesIt_whenRootDeclaresLoopOfSendableBuilders() async throws {
