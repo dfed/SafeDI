@@ -1042,6 +1042,222 @@ struct SafeDIToolMockCycleOverrideReadTests: ~Copyable {
 		""")
 	}
 
+	/// A cycle that builds `Card` as itself under `header` and as `CardProtocol` under `footer` closes on the node of the same
+	/// property type and concrete type around it; a `Card` built again under the other type, which no node around it
+	/// builds so, reads its own field of its parent's configuration, not the nearest `Card`'s: each call of a function on
+	/// the cycle reads its field before the nearest configuration of its type, which it reads only where its field is left
+	/// out (`enteringFieldFirst`).
+	@Test
+	mutating func mock_readsOwnFieldBeforeNearestOfType_whenCycleBuildsOneTypeAsItselfAndAsProtocolItFulfills() async throws {
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				public protocol CardProtocol {}
+				@Instantiable(generateMock: true)
+				public final class App: Instantiable {
+				    public init(feed: Feed) { self.feed = feed }
+				    @Instantiated let feed: Feed
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Feed: Instantiable {
+				    public init(header: Card, footer: any CardProtocol) {
+				        self.header = header
+				        self.footer = footer
+				    }
+				    @Instantiated let header: Card
+				    @Instantiated let footer: any CardProtocol
+				}
+				""",
+				"""
+				@Instantiable(fulfillingAdditionalTypes: [CardProtocol.self])
+				public final class Card: CardProtocol, Instantiable {
+				    public init(detail: Instantiator<Detail>, title: String = "default") {
+				        self.detail = detail
+				        self.title = title
+				    }
+				    @Instantiated let detail: Instantiator<Detail>
+				    let title: String
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Detail: Instantiable {
+				    public init(feedBuilder: Instantiator<Feed>) { self.feedBuilder = feedBuilder }
+				    @Instantiated let feedBuilder: Instantiator<Feed>
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.mockFiles["App+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension App {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            feed: Feed.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                feed: feed
+		            )
+		        }
+
+		        var feed: Feed.SafeDIMockConfiguration { __safeDI_storage.feed }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                feed: Feed.SafeDIMockConfiguration
+		            ) {
+		                self.feed = feed
+		            }
+
+		            let feed: Feed.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> App {
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_header(__safeDI_entered: __safeDI_Entered<Card.SafeDIMockConfiguration>) -> Card {
+		            let detail = Instantiator<Detail> { __safeDI_detail(__safeDI_entered: __safeDI_entered.enteringFieldFirst(1, __safeDI_entered.isLeftOut ? Detail.SafeDIMockConfiguration() : __safeDI_entered.configuration.detail)) }
+		            return if __safeDI_entered.isLeftOut { Card(detail: detail) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(detail, __safeDI_entered.configuration.title) } else { Card(detail: detail, title: __safeDI_entered.configuration.title) }
+		        }
+		        func __safeDI_detail(__safeDI_entered: __safeDI_Entered<Detail.SafeDIMockConfiguration>) -> Detail {
+		            let feedBuilder = Instantiator<Feed> { __safeDI_feedBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(2, Feed.SafeDIMockConfiguration(), ownFieldLeftOut: true)) }
+		            return if __safeDI_entered.isLeftOut { Detail(feedBuilder: feedBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(feedBuilder) } else { Detail(feedBuilder: feedBuilder) }
+		        }
+		        func __safeDI_feedBuilder(__safeDI_entered: __safeDI_Entered<Feed.SafeDIMockConfiguration>) -> Feed {
+		            let header: Card = __safeDI_header(__safeDI_entered: __safeDI_entered.enteringFieldFirst(0, __safeDI_entered.isLeftOut ? Card.SafeDIMockConfiguration() : __safeDI_entered.configuration.header))
+		            let footer: any CardProtocol = __safeDI_footer(__safeDI_entered: __safeDI_entered.enteringFieldFirst(3, __safeDI_entered.isLeftOut ? Card.SafeDIMockConfiguration() : __safeDI_entered.configuration.footer))
+		            return if __safeDI_entered.isLeftOut { Feed(header: header, footer: footer) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(header, footer) } else { Feed(header: header, footer: footer) }
+		        }
+		        func __safeDI_footer(__safeDI_entered: __safeDI_Entered<Card.SafeDIMockConfiguration>) -> any CardProtocol {
+		            let detail = Instantiator<Detail> { __safeDI_detail(__safeDI_entered: __safeDI_entered.enteringFieldFirst(1, __safeDI_entered.isLeftOut ? Detail.SafeDIMockConfiguration() : __safeDI_entered.configuration.detail)) }
+		            return if __safeDI_entered.isLeftOut { Card(detail: detail) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(detail, __safeDI_entered.configuration.title) } else { Card(detail: detail, title: __safeDI_entered.configuration.title) }
+		        }
+		        func __safeDI_feed(__safeDI_entered: __safeDI_Entered<Feed.SafeDIMockConfiguration>) -> Feed {
+		            let header: Card = __safeDI_header(__safeDI_entered: __safeDI_entered.enteringFieldFirst(0, __safeDI_entered.configuration.header))
+		            let footer: any CardProtocol = __safeDI_footer(__safeDI_entered: __safeDI_entered.enteringFieldFirst(3, __safeDI_entered.configuration.footer))
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(header, footer) } else { Feed(header: header, footer: footer) }
+		        }
+		        let feed: Feed = __safeDI_feed(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.feed))
+		        return App(feed: feed)
+		    }
+		}
+		#endif
+		""")
+	}
+
+	/// As above, where no construction on the cycle reads a default-valued field of its configuration: no place is entered
+	/// left out, and the places carry no flag that says so.
+	@Test
+	mutating func mock_readsOwnFieldBeforeNearestOfType_whenNoConstructionOnCycleReadsFieldOfItsConfiguration() async throws {
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				public protocol CardProtocol {}
+				@Instantiable(generateMock: true)
+				public final class App: Instantiable {
+				    public init(feed: Feed) { self.feed = feed }
+				    @Instantiated let feed: Feed
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Feed: Instantiable {
+				    public init(header: Card, footer: any CardProtocol) {
+				        self.header = header
+				        self.footer = footer
+				    }
+				    @Instantiated let header: Card
+				    @Instantiated let footer: any CardProtocol
+				}
+				""",
+				"""
+				@Instantiable(fulfillingAdditionalTypes: [CardProtocol.self])
+				public final class Card: CardProtocol, Instantiable {
+				    public init(detail: Instantiator<Detail>) {
+				        self.detail = detail
+				    }
+				    @Instantiated let detail: Instantiator<Detail>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Detail: Instantiable {
+				    public init(feedBuilder: Instantiator<Feed>) { self.feedBuilder = feedBuilder }
+				    @Instantiated let feedBuilder: Instantiator<Feed>
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.mockFiles["App+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension App {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            feed: Feed.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                feed: feed
+		            )
+		        }
+
+		        var feed: Feed.SafeDIMockConfiguration { __safeDI_storage.feed }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                feed: Feed.SafeDIMockConfiguration
+		            ) {
+		                self.feed = feed
+		            }
+
+		            let feed: Feed.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> App {
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_feed(__safeDI_entered: __safeDI_Entered<Feed.SafeDIMockConfiguration>) -> Feed {
+		            let header: Card = __safeDI_header(__safeDI_entered: __safeDI_entered.enteringFieldFirst(0, __safeDI_entered.configuration.header))
+		            let footer: any CardProtocol = __safeDI_footer(__safeDI_entered: __safeDI_entered.enteringFieldFirst(3, __safeDI_entered.configuration.footer))
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(header, footer) } else { Feed(header: header, footer: footer) }
+		        }
+		        func __safeDI_header(__safeDI_entered: __safeDI_Entered<Card.SafeDIMockConfiguration>) -> Card {
+		            let detail = Instantiator<Detail> { __safeDI_detail(__safeDI_entered: __safeDI_entered.enteringFieldFirst(1, __safeDI_entered.configuration.detail)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(detail) } else { Card(detail: detail) }
+		        }
+		        func __safeDI_detail(__safeDI_entered: __safeDI_Entered<Detail.SafeDIMockConfiguration>) -> Detail {
+		            let feedBuilder = Instantiator<Feed> { __safeDI_feed(__safeDI_entered: __safeDI_entered.enteringFieldFirst(2, Feed.SafeDIMockConfiguration(), ownFieldLeftOut: true)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(feedBuilder) } else { Detail(feedBuilder: feedBuilder) }
+		        }
+		        func __safeDI_footer(__safeDI_entered: __safeDI_Entered<Card.SafeDIMockConfiguration>) -> any CardProtocol {
+		            let detail = Instantiator<Detail> { __safeDI_detail(__safeDI_entered: __safeDI_entered.enteringFieldFirst(1, __safeDI_entered.configuration.detail)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(detail) } else { Card(detail: detail) }
+		        }
+		        let feed: Feed = __safeDI_feed(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.feed))
+		        return App(feed: feed)
+		    }
+		}
+		#endif
+		""")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

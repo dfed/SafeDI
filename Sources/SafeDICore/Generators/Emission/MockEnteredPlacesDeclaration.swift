@@ -65,7 +65,7 @@ extension MockEnteredSlot {
 	/// - Parameter leavesOut: Whether some place may be entered left out (`MockEnteredSlots.mayBeEnteredLeftOutByDeclaration`).
 	/// - Parameter slotCount: How many slots the root's calls enter, numbered from zero. A place holds one `UInt64` of
 	///   bits per 64 of them.
-	static func mockEnteredPlacesDeclaration(form: MockEnteredPlacesDeclarationForm, entersNearest: Bool, passes: Bool, leavesOut: Bool, slotCount: Int) -> [String] {
+	static func mockEnteredPlacesDeclaration(form: MockEnteredPlacesDeclarationForm, entersNearest: Bool, passes: Bool, leavesOut: Bool, readsFieldBeforeNearest: Bool = false, slotCount: Int) -> [String] {
 		let indent = ScopeGenerator.standardIndent
 		let isSendable = form != .plain
 		let place = form.placeTypeName
@@ -200,6 +200,9 @@ extension MockEnteredSlot {
 				"\(indent)\(indent)return .init(\(configuration): \(configuration), top: \(place)(slot: slot, isNearestOfType: \(nearestOfType), configured: \(configured)(\(configuration): \(configuration))\(carriedOn), above: top)\(carriedOn))",
 				"\(indent)}",
 			]
+			if readsFieldBeforeNearest {
+				lines += mockEnteringFieldFirstDeclaration(form: form, leavesOut: leavesOut)
+			}
 			if entersNearest {
 				lines.append("\(indent)func \(ReservedName.mockEnteringNearestFunctionName)\(handed)(_ handed: Handed) -> \(entered)<Handed> {")
 				lines.append("\(indent)\(indent).init(\(configuration): handed, top: \(place)(slot: nil, isNearestOfType: true, configured: \(configured)(\(configuration): handed)\(carriedOn), above: top)\(carriedOn))")
@@ -267,6 +270,9 @@ extension MockEnteredSlot {
 				"\(indent)\(indent)return .init(made: made, top: \(place)(slot: slot, isNearestOfType: \(nearestOfType), configured: \(configured)(made: made)\(carriedOn), above: top)\(carriedOn))",
 				"\(indent)}",
 			]
+			if readsFieldBeforeNearest {
+				lines += mockEnteringFieldFirstDeclaration(form: form, leavesOut: leavesOut)
+			}
 			if entersNearest {
 				lines.append("\(indent)func \(ReservedName.mockEnteringNearestFunctionName)\(handed)(_ handed: @autoclosure @escaping () -> Handed) -> \(entered)<Handed> {")
 				lines.append("\(indent)\(indent)let made = \(made)(handed)")
@@ -281,6 +287,57 @@ extension MockEnteredSlot {
 		}
 		lines.append("}")
 		lines.append("let \(form.noneEnteredName) = \(entered)(\(configuration): ())")
+		return lines
+	}
+
+	/// The function a call of a function a path can close on hands its value with in a world whose cycles build one concrete
+	/// type as two types (`ReservedName.mockEnteringFieldFirstFunctionName`): the place entered before under the call's slot
+	/// where there is one, as `entering` finds it; otherwise the nearest configuration of its type only where its own field
+	/// is left out, and the configuration handed where it is not. A place entered with a configuration left out is no
+	/// nearest place of its type, as the walk reads no override path from a node that has none.
+	private static func mockEnteringFieldFirstDeclaration(form: MockEnteredPlacesDeclarationForm, leavesOut: Bool) -> [String] {
+		let indent = ScopeGenerator.standardIndent
+		let isSendable = form != .plain
+		let place = form.placeTypeName
+		let configured = form.configuredTypeName
+		let entered = form.enteredTypeName
+		let made = ReservedName.mockEnteredMadeTypeName
+		let configuration = ReservedName.mockEnteredConfigurationMemberName
+		let isLeftOut = ReservedName.mockEnteredIsLeftOutMemberName
+		let ownFieldLeftOut = ReservedName.mockEnteringOwnFieldLeftOutArgumentLabel
+		let handed = isSendable ? "<Handed: Sendable>" : "<Handed>"
+		let handedType = isSendable ? "@autoclosure () -> Handed" : "@autoclosure @escaping () -> Handed"
+		let leftOut = leavesOut ? "\(ownFieldLeftOut) || self.\(isLeftOut)" : ownFieldLeftOut
+		let nearestValue = isSendable ? "\(configuration): nearest" : "made: nearest"
+		let found = switch (isSendable, leavesOut) {
+		case (true, true): ".init(\(configuration): place.\(isLeftOut) ? handed() : found.\(configuration), top: place, \(isLeftOut): place.\(isLeftOut))"
+		case (true, false): ".init(\(configuration): found.\(configuration), top: place)"
+		case (false, true): ".init(made: place.\(isLeftOut) ? \(made)(handed) : found.made, top: place, \(isLeftOut): place.\(isLeftOut))"
+		case (false, false): ".init(made: found.made, top: place)"
+		}
+		var lines = [
+			"\(indent)func \(ReservedName.mockEnteringFieldFirstFunctionName)\(handed)(_ slot: Int, _ handed: \(handedType), \(ownFieldLeftOut): Bool = false) -> \(entered)<Handed> {",
+			"\(indent)\(indent)if var place = top, place.has(slot) {",
+			"\(indent)\(indent)\(indent)while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {",
+			"\(indent)\(indent)\(indent)\(indent)place = next",
+			"\(indent)\(indent)\(indent)}",
+			"\(indent)\(indent)\(indent)if let found = place.configured as? \(configured)<Handed> {",
+			"\(indent)\(indent)\(indent)\(indent)return \(found)",
+			"\(indent)\(indent)\(indent)}",
+			"\(indent)\(indent)}",
+			"\(indent)\(indent)let leftOut = \(leftOut)",
+			"\(indent)\(indent)if leftOut, let nearest = nearest(Handed.self) {",
+			"\(indent)\(indent)\(indent)return .init(\(nearestValue), top: \(place)(slot: slot, isNearestOfType: true, configured: \(configured)(\(nearestValue))\(leavesOut ? ", \(isLeftOut): false" : ""), above: top))",
+			"\(indent)\(indent)}",
+		]
+		if isSendable {
+			lines.append("\(indent)\(indent)let \(configuration) = handed()")
+			lines.append("\(indent)\(indent)return .init(\(configuration): \(configuration), top: \(place)(slot: slot, isNearestOfType: !leftOut, configured: \(configured)(\(configuration): \(configuration))\(leavesOut ? ", \(isLeftOut): leftOut" : ""), above: top)\(leavesOut ? ", \(isLeftOut): leftOut" : ""))")
+		} else {
+			lines.append("\(indent)\(indent)let made = \(made)(handed)")
+			lines.append("\(indent)\(indent)return .init(made: made, top: \(place)(slot: slot, isNearestOfType: !leftOut, configured: \(configured)(made: made)\(leavesOut ? ", \(isLeftOut): leftOut" : ""), above: top)\(leavesOut ? ", \(isLeftOut): leftOut" : ""))")
+		}
+		lines.append("\(indent)}")
 		return lines
 	}
 }

@@ -102,6 +102,7 @@ struct MockEnteredSlots: Sendable {
 		// Every world numbers and names its own slots, from its own declarations alone, so that no other mock root of the
 		// module, nor its name, changes a mock's text.
 		let (slots, slotIndexByDeclaration, nearestName) = Self.worldSlots(of: world, declarationsBuiltAsProperties: declarationsBuiltAsProperties, configurationBuilt: configurationBuilt(by:))
+		readsFieldBeforeNearest = Self.buildsTypeOnCycleAsTwoTypes(world: world, declarationsBuiltAsProperties: declarationsBuiltAsProperties)
 		var walkStepCount = 0
 		var isAboveASlot = [Bool](repeating: false, count: world.declarationCount)
 		var pendingUp = declarations.filter { slotIndexByDeclaration[Int($0)] >= 0 }
@@ -260,6 +261,9 @@ struct MockEnteredSlots: Sendable {
 	/// override is a field of a configuration handed with the places, or of one beneath it
 	/// (`NodeRecords.mockOverridesStayOutsideSendableFunctions(of:in:)`).
 	let isBuiltBeneathEnteredPlacesByDeclaration: [Bool]
+	/// Whether every call of a function a path can close on reads its own field before the nearest of its type, as in a
+	/// world whose cycles build one concrete type as two types (`buildsTypeOnCycleAsTwoTypes(world:declarationsBuiltAsProperties:)`).
+	let readsFieldBeforeNearest: Bool
 
 	/// Whether some function on no cycle enters the nearest place of its type alone, whether some function only hands
 	/// the places on, and whether some place may be entered left out: what `mock()` declares only where a call uses it
@@ -269,6 +273,7 @@ struct MockEnteredSlots: Sendable {
 			entersNearest: nearestEnteredByDeclaration.contains { $0 != nil },
 			passes: takesEnteredPlacesByDeclaration.indices.contains { takesEnteredPlacesByDeclaration[$0] && slotIndexByDeclaration[$0] < 0 && nearestEnteredByDeclaration[$0] == nil },
 			leavesOut: mayBeEnteredLeftOutByDeclaration.contains(true),
+			readsFieldBeforeNearest: readsFieldBeforeNearest,
 			slotCount: slots.count,
 		)
 	}
@@ -303,6 +308,23 @@ struct MockEnteredSlots: Sendable {
 		}
 		guard groupSendsActorValue.contains(true), groupSendsActorValue.contains(false) else { return [] }
 		return groupByDeclaration.map { $0 >= 0 && groupSendsActorValue[Int($0)] }
+	}
+
+	/// Whether a cycle of the world builds one concrete type as two types, such as a type and a protocol it fulfills. The
+	/// walk closes a cycle on a node around it that builds the same property type and concrete type
+	/// (`MockLowering.cycleNodeKey(of:builtAs:)`), and reads its own field at any other node, the nearest override of its
+	/// concrete type only where its field is left out; `entering`'s nearest of type answers a slot built under one key as
+	/// several, so such a world calls `ReservedName.mockEnteringFieldFirstFunctionName`, whose slots each answer one key
+	/// (the world's records refuse it otherwise: `NodeRecordRefusal.cycleMemberBuiltTwoWays`).
+	static func buildsTypeOnCycleAsTwoTypes(world: some NodeRecordVariantFacts & NodeRecordCycleFacts, declarationsBuiltAsProperties: some Sequence<(DeclarationID, Property)>) -> Bool {
+		var instantiatedTypeByConcreteType = [TypeDescription: TypeDescription]()
+		for (declaration, property) in declarationsBuiltAsProperties where world.isOnCycle(declaration) {
+			let concreteType = world.scope(of: declaration).instantiable.concreteInstantiable
+			let instantiatedType = property.typeDescription.asInstantiatedType
+			guard instantiatedTypeByConcreteType[concreteType, default: instantiatedType] == instantiatedType else { return true }
+			instantiatedTypeByConcreteType[concreteType] = instantiatedType
+		}
+		return false
 	}
 
 	/// The slots of a world, numbered and named over the world alone: a slot per identity a path of the world can close on, in declaration order, its name its property's label unless an
@@ -389,6 +411,8 @@ struct MockEnteredPlacesUse: Hashable, Sendable {
 	let passes: Bool
 	/// Whether some call enters a place left out, or from one entered so.
 	let leavesOut: Bool
+	/// Whether the calls read their own field before the nearest of their type (`MockEnteredSlots.readsFieldBeforeNearest`).
+	var readsFieldBeforeNearest = false
 	/// How many slots the calls enter: a call names its slot by its position among them.
 	let slotCount: Int
 }
