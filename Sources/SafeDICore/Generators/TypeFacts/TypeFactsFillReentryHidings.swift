@@ -134,11 +134,52 @@ extension TypeFactsGraph {
 			let addedDeclarations: [Int]
 		}
 		/// A declaration with the keys of the fills of every call it is inside, the call's own included, and the key of the
-		/// innermost of those fills.
+		/// innermost of those fills, each by its number among the sets and keys the fold meets (`keySets`, `fillKeys`): a
+		/// state is looked up at every step, and the sets grow with the calls a fill nests, so hashing them there made the
+		/// fold's work grow with the nesting times the steps.
 		struct StateKey: Hashable {
 			let declaration: DeclarationID
-			let keys: Set<String>
-			let fillKey: String
+			let keySet: Int
+			let fillKey: Int
+		}
+		/// A set of keys of the fills enclosing a state, and the call whose fills a step into one of them adds to it.
+		struct NestedKeySetKey: Hashable {
+			let keySet: Int
+			let call: DeclarationID
+		}
+		var keySets = [Set<String>]()
+		var keySetByKeys = [Set<String>: Int]()
+		func internedKeySet(of keys: Set<String>) -> Int {
+			if let keySet = keySetByKeys[keys] {
+				return keySet
+			} else {
+				keySets.append(keys)
+				keySetByKeys[keys] = keySets.count - 1
+				return keySets.count - 1
+			}
+		}
+		var nestedKeySetByKey = [NestedKeySetKey: Int]()
+		/// The set of keys inside the fills of `call`, a call inside the fills of `keySet`.
+		func keySet(inside call: DeclarationID, fillEdges: [ReentryFillEdge], enclosedBy keySet: Int) -> Int {
+			let key = NestedKeySetKey(keySet: keySet, call: call)
+			if let nested = nestedKeySetByKey[key] {
+				return nested
+			} else {
+				let nested = internedKeySet(of: keySets[keySet].union(fillEdges.map(\.key)))
+				nestedKeySetByKey[key] = nested
+				return nested
+			}
+		}
+		var fillKeys = [String]()
+		var fillKeyByText = [String: Int]()
+		func fillKey(of text: String) -> Int {
+			if let fillKey = fillKeyByText[text] {
+				return fillKey
+			} else {
+				fillKeys.append(text)
+				fillKeyByText[text] = fillKeys.count - 1
+				return fillKeys.count - 1
+			}
 		}
 		/// A property of the path of the seam whose place a fill fills, with the type built as it: the stack a fill's tree
 		/// starts with (`SeamSignature.Hole.fillPropertyStack`), a declaration of which closes a cycle on that path.
@@ -151,8 +192,8 @@ extension TypeFactsGraph {
 			guard pathEntriesByFillKey[fill.key] == nil else { return }
 			pathEntriesByFillKey[fill.key] = Set(zip(fill.hole.fillPropertyStack, fill.hole.fillConcreteTypeStack).map { PathEntry(property: $0.asValidatedForDependencyCycles, concreteType: $1) })
 		}
-		func closesCycleOnFillPath(_ declaration: DeclarationID, insideFillWithKey fillKey: String) -> Bool {
-			guard let entries = pathEntriesByFillKey[fillKey], !entries.isEmpty, let property = property(of: declaration) else { return false }
+		func closesCycleOnFillPath(_ declaration: DeclarationID, insideFillWithKey fillKey: Int) -> Bool {
+			guard let entries = pathEntriesByFillKey[fillKeys[fillKey]], !entries.isEmpty, let property = property(of: declaration) else { return false }
 			return entries.contains(PathEntry(property: property.asValidatedForDependencyCycles, concreteType: scope(of: declaration).instantiable.concreteInstantiable))
 		}
 		var stateKeys = [StateKey]()
@@ -185,9 +226,10 @@ extension TypeFactsGraph {
 				var steps = [Step]()
 				// A declaration that closes a cycle on the path of the innermost fill's seam is not built (`closesCycleInSeamTree`).
 				for child in edges(from: key.declaration).dropLast(fillEdges.count) where graph.nodes[Int(child)].key.leaf == .none && !closesCycleOnFillPath(child, insideFillWithKey: key.fillKey) {
-					steps.append(Step(target: stateIndex(StateKey(declaration: child, keys: key.keys, fillKey: key.fillKey)), entersFill: false, addedDeclarations: scopeDeclarations))
+					steps.append(Step(target: stateIndex(StateKey(declaration: child, keySet: key.keySet, fillKey: key.fillKey)), entersFill: false, addedDeclarations: scopeDeclarations))
 				}
-				let nestedFills = fillEdges.filter { !key.keys.contains($0.key) }
+				let enclosingKeys = keySets[key.keySet]
+				let nestedFills = fillEdges.filter { !enclosingKeys.contains($0.key) }
 				if !nestedFills.isEmpty {
 					let fillDeclarations: [String: [Int]]
 					if let known = fillDeclarationsByCall[key.declaration] {
@@ -196,11 +238,11 @@ extension TypeFactsGraph {
 						fillDeclarations = reentryFillDeclarations(ofFillsOf: key.declaration).mapValues { indices(of: $0) }
 						fillDeclarationsByCall[key.declaration] = fillDeclarations
 					}
-					let keysInsideNestedCall = key.keys.union(fillEdges.map(\.key))
+					let keysInsideNestedCall = keySet(inside: key.declaration, fillEdges: fillEdges, enclosedBy: key.keySet)
 					for position in SeamSignature.Hole.inDeclarationOrder(nestedFills.map(\.hole)) {
 						let nestedFill = nestedFills[position]
 						recordPath(of: nestedFill)
-						steps.append(Step(target: stateIndex(StateKey(declaration: nestedFill.target, keys: keysInsideNestedCall, fillKey: nestedFill.key)), entersFill: true, addedDeclarations: scopeDeclarations + (fillDeclarations[nestedFill.key] ?? [])))
+						steps.append(Step(target: stateIndex(StateKey(declaration: nestedFill.target, keySet: keysInsideNestedCall, fillKey: fillKey(of: nestedFill.key))), entersFill: true, addedDeclarations: scopeDeclarations + (fillDeclarations[nestedFill.key] ?? [])))
 					}
 				}
 				stepsByState[state] = steps
@@ -241,11 +283,11 @@ extension TypeFactsGraph {
 			return false
 		}
 		var hiddenByFillKey = [String: DependencyTreeGenerator.FillReentryHidings]()
-		let keysInsideCall = enclosingKeys.union(callFills.map(\.key))
+		let keysInsideCall = internedKeySet(of: enclosingKeys.union(callFills.map(\.key)))
 		for position in SeamSignature.Hole.inDeclarationOrder(ownFills.map(\.hole)) {
 			let pathHole = ownFills[position].hole
 			recordPath(of: ownFills[position])
-			let root = stateIndex(StateKey(declaration: ownFills[position].target, keys: keysInsideCall, fillKey: ownFills[position].key))
+			let root = stateIndex(StateKey(declaration: ownFills[position].target, keySet: keysInsideCall, fillKey: fillKey(of: ownFills[position].key)))
 			// Every state the fill's tree can reach, every step taken.
 			var reached = [root]
 			var isReached: Set<Int> = [root]
@@ -261,7 +303,8 @@ extension TypeFactsGraph {
 			// What each state that re-enters one of the call's own fills hides from it, at the first visit of the state.
 			func reenteringEdges(of state: Int) -> [ReentryFillEdge] {
 				let key = stateKeys[state]
-				return reentryFillEdges(of: key.declaration).filter { key.keys.contains($0.key) && ownKeys.contains($0.key) }
+				let keys = keySets[key.keySet]
+				return reentryFillEdges(of: key.declaration).filter { keys.contains($0.key) && ownKeys.contains($0.key) }
 			}
 			// A fill whose tree, every step walked, re-enters none of the call's own fills hides nothing from it, whichever
 			// steps close; one that can re-enter and closes a cycle is the tree's to answer: the builder function a cycle

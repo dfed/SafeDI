@@ -316,9 +316,9 @@ extension DependencyTreeGenerator {
 	/// Both are read from the root's world, as `generateMockCode` reads a root it leaves with no tree
 	/// (`UnbuiltMockRoot.namedFromWorld`), and a public mock's findings with them (`publicMockOfWorld`). The root's tree
 	/// is built, as `generateMockCode` builds it, only where its world cannot answer: where a check the tree's build
-	/// runs needs it (a call that needs the tree, `MockRootTreeChecks.callsThatNeedTree`, or a label a cycle's function
-	/// may not pass, `MockRootTreeCheck.cycleLabels`), or where the world cannot name the root
-	/// (`UnbuiltMockRoot.Refusal`). That root is recorded as a tree fallback (`TreeFallbackObservation`). The module's
+	/// runs needs it (a call that needs the tree, `MockRootTreeChecks.callsThatNeedTree`), or where the world cannot name
+	/// the root (`UnbuiltMockRoot.Refusal`). The labels a cycle's function may not pass are the world's facts', reported
+	/// first (`MockRootWorldAnswers.unpassableCycleLabels`). That root is recorded as a tree fallback (`TreeFallbackObservation`). The module's
 	/// passes over every mock root (the checks of fills and of `@Sendable` captures) are not run here
 	/// (`requirements(of:)`), so they keep no tree. The world's record facts are read from and kept in `recordFacts`, the
 	/// run's, which its public mock's findings and its nodes read again.
@@ -334,8 +334,12 @@ extension DependencyTreeGenerator {
 		let mockDefaults = mockScopes.flatParameterMockDefaults
 		var worldAnswersFold = TypeFactsWorldAnswersFold()
 		var worldsBuiltWhole = 0
-		let checks = Self.worldAnswersCountingQuestions(of: promoted, boundProperties: promoted.allReceived, instancesReadThroughWrapperParameters: [], fold: &worldAnswersFold)
-			.map(promoted.scopeTreeChecks.answering(fromWorld:)) ?? promoted.scopeTreeChecks
+		let worldAnswers = Self.worldAnswersCountingQuestions(of: promoted, boundProperties: promoted.allReceived, instancesReadThroughWrapperParameters: [], fold: &worldAnswersFold)
+		// The labels the world's facts find no one parameter of a cycle's function can pass are reported before anything
+		// else of the root, as `generateMockCode` reports them.
+		if let unpassableCycleLabels = worldAnswers?.unpassableCycleLabels {
+			try Self.validateCycleLabelsArePassable(unpassableCycleLabels)
+		}
 		// Each reason the root keeps its tree, recorded as `generateMockCode` records it. The query builds the declarations
 		// of every module it reads as one, so another module's public mock is built inline rather than called, and
 		// unfulfilled dependencies are parameters of `mock()` rather than holes: no query root holds what
@@ -343,10 +347,7 @@ extension DependencyTreeGenerator {
 		// beyond the module's own checks of calls, which the query does not run. A world that held a call or a place the
 		// names cannot answer would refuse to name the root (`callOrPlace`), which keeps its tree.
 		var fallbacks = [TreeFallback]()
-		if checks.needsTree(.cycleLabels) {
-			fallbacks.append(.mockTreeCheck(.cycleLabels))
-		}
-		if fallbacks.isEmpty {
+		do {
 			switch UnbuiltMockRoot.namedFromWorld(
 				promoted,
 				flatParameterMockDefaults: mockDefaults,

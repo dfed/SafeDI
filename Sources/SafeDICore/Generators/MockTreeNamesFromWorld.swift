@@ -59,9 +59,10 @@
 enum MockTreeNamesFromWorld {
 	/// Why the world of a mock root cannot answer its tree's names exactly.
 	enum Refusal: String, Sendable {
-		/// A public mock's root, which keeps its tree for its plan and its body, so that no generation path reads its world's
-		/// names yet; the tree names comparison answers it (`answerWithInputs(of:world:spelledAs:declarationVisits:)`). A hole's
-		/// site is a place its tree builds nothing beneath (`Children.sites`).
+		/// A public mock's root, refused unless the caller answers it (`answersPublicMockRoot`): the tree names comparison
+		/// (`answerWithInputs(of:world:spelledAs:declarationVisits:)`), and a public mock's plan read from its world, whose
+		/// holes' builders its facts shape (`DependencyTreeGenerator.publicMockBuilders(of:unbuilt:mockDefaults:publicMockContext:recordFacts:)`).
+		/// A hole's site is a place its tree builds nothing beneath (`Children.sites`).
 		case publicMockRoot
 		/// A call of a seam, a call of another module's public mock that passes a builder up, or a fill whose
 		/// tree holds a call, a place or a fill of its own: the places and passed-up builders the tree reads from its
@@ -808,7 +809,11 @@ extension MockTreeNamesFromWorld {
 	/// builder.
 	/// `declaration` is the root's declaration in `world`: its root, or, in the mock worlds' rows graph, a declaration of the
 	/// root's type that builds the root's children, whose root declares `propertiesToDeclare` (its scope's in a world).
-	static func rootInputs(ofWorld world: TypeFactsGraph, spelledAs bound: Set<Property>, at declaration: DeclarationID = 0, declaring propertiesToDeclare: Set<Property>? = nil) -> (inputs: MockRootParameterInputs, childrenInBuildOrder: [Property]) {
+	/// - Parameter surfacedByPublicMockCalls: What only the calls of other modules' public mocks in the root's tree receive,
+	///   each a `T? = nil` parameter of the tier a call reaches that nothing in the tree declares, which they pass
+	///   (`MockRootPromotionPlan.surfacedByPublicMockCalls`): an internal mock binds an override of each, named apart from its
+	///   own.
+	static func rootInputs(ofWorld world: TypeFactsGraph, spelledAs bound: Set<Property>, at declaration: DeclarationID = 0, declaring propertiesToDeclare: Set<Property>? = nil, surfacedByPublicMockCalls: Set<Property> = []) -> (inputs: MockRootParameterInputs, childrenInBuildOrder: [Property]) {
 		// The world tells every two spellings apart, and a set of received properties keeps the most explicit of each.
 		// The elements of the root's rows read, which `GenerationWork` counts with the root's edges.
 		var rowElementsRead = 0
@@ -846,8 +851,8 @@ extension MockTreeNamesFromWorld {
 			onlyIfAvailableUnwrappedReceivedProperties: properties(receives.onlyIfAvailableUnwrapped),
 			typesDeclaredEscaping: Set(world.typesDeclaredEscapingBeneathRoot(from: Int(declaration)).map { world.typeTable[Int($0)] }),
 			propertiesToDeclare: propertiesToDeclare ?? world.scope(of: declaration).propertiesToDeclare,
-			receivedOnlyByPublicMockCalls: [],
-			passedByPublicMockCalls: [],
+			receivedOnlyByPublicMockCalls: surfacedByPublicMockCalls,
+			passedByPublicMockCalls: surfacedByPublicMockCalls,
 			passedByPublicMockCallLabelsReadInsideSendableFunctions: [],
 			mockBuilders: nil,
 		)

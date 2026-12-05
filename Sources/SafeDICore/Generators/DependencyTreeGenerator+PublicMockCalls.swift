@@ -434,11 +434,14 @@ extension DependencyTreeGenerator {
 
 	/// The plan of the public mock of `type`, declared with `generateMock: .public` among this generator's
 	/// declarations, as its module computes it: the type's mock root is promoted as `generateMockCode` promotes it, and its
-	/// plan is read from its world (`publicMockOfWorld(of:unbuilt:mockDefaults:publicMockContext:recordFacts:)`), as
-	/// `generateMockCode` reads the plan of a public mock it leaves with no tree. The root's tree is built only where its
-	/// world cannot name it: where its calls need the tree (`MockRootTreeChecks.callsThatNeedTree`: a public mock whose tree
-	/// holds a call, a hole or a fill), or where its world refuses the root (`UnbuiltMockRoot.Refusal`), whose tree's build
-	/// then reports what the world refused, such as an erased instantiator that forwards other properties. Each such root
+	/// plan is read from its world (`publicMockOfWorld(of:unbuilt:builders:mockDefaults:publicMockContext:recordFacts:)`), as
+	/// `generateMockCode` reads the plan of a public mock it leaves with no tree, with the builders its facts shape for the
+	/// holes its tree holds (`publicMockBuilders(of:unbuilt:mockDefaults:publicMockContext:recordFacts:)`). The
+	/// root's tree is built only where its world cannot name it: where a call needs the tree
+	/// (`MockRootTreeChecks.callThatNeedsTree`), where the facts do not read a piece of its builder parameters
+	/// (`PublicMockPlanTreeReason.declined`: a call or a fill in its tree, or a hole they do not read), or where its world
+	/// refuses the root (`UnbuiltMockRoot.Refusal`), whose tree's build then reports what the world refused, such as an
+	/// erased instantiator that forwards other properties. Each such root
 	/// is recorded as a tree fallback (`TreeFallback.publicMockPlanTree`). The checks of the module's mock roots together
 	/// (fills, `@Sendable` captures, cycle labels) are the declaring module's run's, which reports them, so no tree is kept
 	/// for them here. The module's own run reports what keeps its public mock from being generated.
@@ -491,8 +494,21 @@ extension DependencyTreeGenerator {
 		)
 		let mockDefaults = mockScopes.flatParameterMockDefaults
 		let reason: PublicMockPlanTreeReason
-		if promoted.scopeTreeChecks.callsThatNeedTree {
-			reason = .callsNeedTree
+		// A call that needs the tree keeps it whatever the builders read; a root that holds a call or a fill keeps it for
+		// each piece of its builder parameters the facts do not read, and one whose tree holds only holes is named from its
+		// world, with the builders its facts shape.
+		// The world built whole, where the root's tree holds a piece of its builder parameters, which its world says.
+		var builtWorld: TypeFactsGraph?
+		var declines = [PublicMockBuilderDecline]()
+		if promoted.scopeTreeChecks.callsThatNeedTree, !promoted.scopeTreeChecks.callThatNeedsTree {
+			let world = UnbuiltMockRoot.worldBuiltWhole(of: promoted.worldRoot, recordFacts: &recordFacts)
+			builtWorld = world
+			declines = Self.publicMockBuilderDeclines(of: promoted, holdings: PublicMockBuilderHoldings(ofWorld: world))
+		}
+		if promoted.scopeTreeChecks.callThatNeedsTree {
+			reason = .callThatNeedsTree
+		} else if !declines.isEmpty {
+			reason = .declined(declines)
 		} else {
 			var worldsBuiltWhole = 0
 			switch UnbuiltMockRoot.namedFromWorld(
@@ -503,11 +519,20 @@ extension DependencyTreeGenerator {
 				foreignPublicMockTypes: Set(seams.foreignPublicMocks.keys),
 				join: nil,
 				answersPublicMockRoot: true,
+				worldBuiltWhole: builtWorld,
 				worldsBuiltWhole: &worldsBuiltWhole,
 				recordFacts: &recordFacts,
 			) {
 			case let .leftUnbuilt(named):
-				return Self.publicMockOfWorld(of: instantiable, unbuilt: named, mockDefaults: mockDefaults, publicMockContext: publicMockContext, recordFacts: &recordFacts).ownPlan
+				guard promoted.scopeTreeChecks.callsThatNeedTree else {
+					return Self.publicMockOfWorld(of: instantiable, unbuilt: named, mockDefaults: mockDefaults, publicMockContext: publicMockContext, recordFacts: &recordFacts).ownPlan
+				}
+				switch try publicMockBuilders(of: instantiable, unbuilt: named, mockDefaults: mockDefaults, publicMockContext: publicMockContext, recordFacts: &recordFacts) {
+				case let .read(builders):
+					return Self.publicMockOfWorld(of: instantiable, unbuilt: named, builders: builders, mockDefaults: mockDefaults, publicMockContext: publicMockContext, recordFacts: &recordFacts).ownPlan
+				case let .declined(holesDecline):
+					reason = .declined([.holes(holesDecline)])
+				}
 			case let .keepsTree(refusal, _):
 				reason = .refused(refusal)
 			}
@@ -538,16 +563,22 @@ extension DependencyTreeGenerator {
 	/// The findings of the public mock of `instantiable`, a root left unbuilt as `unbuilt`, and the plan its module stores
 	/// for the modules that call it, both read from the root's world with no tree, as `ownPublicMockPlan(of:mockRoot:mockDefaults:publicMockContext:)`
 	/// and `ScopeGenerator.publicMockFindings(of:context:mockDefaults:)` read them from its tree: a world that answers holds
-	/// no hole and no call (`MockTreeNamesFromWorld`), so no hole's site is bound apart and the plan takes no builder.
+	/// no call (`MockTreeNamesFromWorld`), and the plan takes the builders its facts shape for its holes, `builders`
+	/// (`publicMockBuilders(of:unbuilt:mockDefaults:publicMockContext:recordFacts:)`), or none: generate's own run passes
+	/// the builders its root left unbuilt takes (`UnbuiltMockRoot.takingBuilders(_:of:flatParameterMockDefaults:)`), and a
+	/// plan another module computes those it reads.
 	static func publicMockOfWorld(
 		of instantiable: Instantiable,
 		unbuilt: UnbuiltMockRoot,
+		builders: ShapedBuilders? = nil,
 		mockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault],
 		publicMockContext: PublicMockContext,
 		recordFacts: inout TypeFactsRecordFacts.ByRecord,
 	) -> (findings: [PublicMockFinding], ownPlan: OwnPublicMockPlan) {
 		let world = unbuilt.worldBuiltWhole(recordFacts: &recordFacts)
-		let parameters = ScopeGenerator.mockRootParameters(instantiable: instantiable, mockDefaults: mockDefaults, treeNames: unbuilt.treeNames.names, inputs: unbuilt.inputs)
+		var inputs = unbuilt.inputs
+		inputs.mockBuilders = builders
+		let parameters = ScopeGenerator.mockRootParameters(instantiable: instantiable, mockDefaults: mockDefaults, treeNames: unbuilt.treeNames.names, inputs: inputs)
 		let builtInstantiables = MockTreeNamesFromWorld.builtInstantiables(ofWorld: world)
 		let findings = ScopeGenerator.publicMockEnclosingTypeFindings(of: instantiable, context: publicMockContext)
 			?? ScopeGenerator.publicMockParameterFindings(of: instantiable, parameters: parameters, builtInstantiables: builtInstantiables, context: publicMockContext)
