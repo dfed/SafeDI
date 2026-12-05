@@ -832,10 +832,13 @@ extension DependencyTreeGenerator {
 	/// compared with the fold (`MockRootTreeChecksObservation.comparesFold`), its capture clearance only where the caller
 	/// handed the fold what the world reads (`comparesWithFold` false: a root asked only for cycle labels hands it no wrapper
 	/// parameters).
-	static func worldAnswers(of promoted: PromotedMockRoot, boundProperties: Set<Property>, instancesReadThroughWrapperParameters: Set<Property>, fold: inout TypeFactsWorldAnswersFold, worldBuiltWhole: TypeFactsGraph? = nil, leavesSendableCaptureToTree: Bool = false, comparesWithFold: Bool = true) -> MockRootWorldAnswers? {
+	static func worldAnswers(of promoted: PromotedMockRoot, boundProperties: Set<Property>, instancesReadThroughWrapperParameters: Set<Property>, fold: inout TypeFactsWorldAnswersFold, worldBuiltWhole: TypeFactsGraph? = nil, leavesSendableCaptureToTree: Bool = false, answersSendableCaptureFromFoldAlone: Bool = false, comparesWithFold: Bool = true) -> MockRootWorldAnswers? {
 		let checks = promoted.scopeTreeChecks
 		let comparesTree = MockRootTreeChecksObservation.comparesTree != nil
-		let generationAsksSendableCapture = checks.asksWorldForSendableCaptures && !leavesSendableCaptureToTree
+		// A root that `answersSendableCaptureFromFoldAlone` (one whose calls that fill builders are left to its world, which
+		// its scopes cannot see into) asks the question whatever its scopes say, and the fold alone answers it: what the
+		// fold does not clear is taken as a capture, and the root keeps its tree, with no world built for the question.
+		let generationAsksSendableCapture = (checks.asksWorldForSendableCaptures && !leavesSendableCaptureToTree) || answersSendableCaptureFromFoldAlone
 		let asksSendableCapture = generationAsksSendableCapture || comparesTree
 		let asksCycleLabel = checks.asksWorldForCycleLabels || comparesTree
 		guard asksSendableCapture || asksCycleLabel else { return nil }
@@ -852,7 +855,8 @@ extension DependencyTreeGenerator {
 		let clearance = fold.clearance(ofMockRootRootedAt: promoted.worldRoot, handed: mockRoot)
 		// A world built, or a capture check run, only for a test's comparison is no work of generation's
 		// (`GenerationWork.Step.buildingTypeFactsGraphs`, `buildingMockRootWorld`, `findingMockSendableCapture`).
-		let generationAsksWorld = (generationAsksSendableCapture && !clearance.clearsSendableCapture) || (checks.asksWorldForCycleLabels && !clearance.clearsCycleLabel)
+		let generationAsksWorldSendableCapture = generationAsksSendableCapture && !answersSendableCaptureFromFoldAlone && !clearance.clearsSendableCapture
+		let generationAsksWorld = generationAsksWorldSendableCapture || (checks.asksWorldForCycleLabels && !clearance.clearsCycleLabel)
 		// The root's world, where its driver built it whole already, is the one this builds: both are built from the
 		// root's world root alone (`UnbuiltMockRoot.worldBuiltWhole(of:recordFacts:)`), so it is not built again.
 		var world = worldBuiltWhole
@@ -869,7 +873,7 @@ extension DependencyTreeGenerator {
 			world = built
 			return built
 		}
-		let worldFindsSendableCapture = asksSendableCapture && (comparesTree || !clearance.clearsSendableCapture) ? DeclarationsAnsweringReads(world: builtWorld(), mockRoot: mockRoot, countingWorkAs: generationAsksSendableCapture && !clearance.clearsSendableCapture ? .findingMockSendableCapture : nil).sendableFunctionCapturesWrapper : nil
+		let worldFindsSendableCapture = asksSendableCapture && (comparesTree || generationAsksWorldSendableCapture) ? DeclarationsAnsweringReads(world: builtWorld(), mockRoot: mockRoot, countingWorkAs: generationAsksWorldSendableCapture ? .findingMockSendableCapture : nil).sendableFunctionCapturesWrapper : nil
 		let worldMayHoldUnpassableCycleLabel = asksCycleLabel && (comparesTree || !clearance.clearsCycleLabel) ? builtWorld().mayHoldUnpassableCycleLabel : nil
 		// Where the world may hold such a label, its facts name each, as the diagnostic reports it, so no tree is built to
 		// word the error.
@@ -889,7 +893,7 @@ extension DependencyTreeGenerator {
 			))
 		}
 		return MockRootWorldAnswers(
-			findsSendableCapture: asksSendableCapture ? !clearance.clearsSendableCapture && worldFindsSendableCapture == true : nil,
+			findsSendableCapture: asksSendableCapture ? !clearance.clearsSendableCapture && (answersSendableCaptureFromFoldAlone || worldFindsSendableCapture == true) : nil,
 			unpassableCycleLabels: checks.asksWorldForCycleLabels ? unpassableCycleLabels : nil,
 			worldComparedForFillFindings: FillFindingsObservation.boundObserver == nil ? nil : builtWorld(),
 		)

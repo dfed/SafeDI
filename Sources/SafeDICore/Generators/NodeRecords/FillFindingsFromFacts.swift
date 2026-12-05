@@ -1077,10 +1077,11 @@ public enum FillFindingsObservation {
 extension TypeFactsGraph {
 	/// Whether no check of the tree of this world's root needs it for the calls of other modules' public mocks that fill
 	/// builders (`MockRootTreeChecks.asksWorldForFills`): the world answers its fills' findings and finds none
-	/// (`FillFindingsFromFacts.answer(in:beneath:callerModule:compilesGeneratedMocks:)`); no declaration of it is on a cycle, so
-	/// no cycle's function takes a label a fill's receives could make unpassable; and no declaration of it, a fill's tree's
-	/// included, is held in or receives a `Sendable` wrapper, and no call takes a `@Sendable` builder, so no function of
-	/// the tree is `@Sendable` and none captures. A world that declines its findings, or holds any of these, keeps its tree.
+	/// (`FillFindingsFromFacts.answer(in:beneath:callerModule:compilesGeneratedMocks:)`); and no function a lazy cycle of it
+	/// closes on can be handed a label in forms no one parameter passes, a fill's receives included
+	/// (`mayHoldUnpassableCycleLabel`, which reads every declaration's receives, a fill's tree's too). Whether a `@Sendable`
+	/// function of the tree captures a wrapper the root's world answers beside (`MockRootTreeChecks.answering(fromWorld:)`).
+	/// A world that declines its findings, or may hold such a label, keeps its tree.
 	///
 	/// `answeredByCall` holds what the module answered once of a call's fills, by the call's key
 	/// (`filledCallFindsNothing(_:callerModule:compilesGeneratedMocks:)`, `MockWorldsGraph.filledCallsFindingNothing`).
@@ -1088,9 +1089,11 @@ extension TypeFactsGraph {
 	/// reached on one route, those answers stand for the world's, which then judges no fill again: the work is the world's
 	/// declarations, never its fills' trees. Any other world answers for itself.
 	func filledCallsNeedNoTree(answeredByCall: [PublicMockCallKey: Bool], callParts: MockWorldsCallParts, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool) -> Bool {
+		// A cycle keeps the tree only where a function it closes on may be handed a label it cannot pass: linear in the world.
+		let holdsCycle = (0..<declarationCount).contains { graph.isOnCycle($0) }
+		guard !holdsCycle || !mayHoldUnpassableCycleLabel else { return false }
 		var callsPassingFills = [DeclarationID]()
 		for declaration in 0..<Int32(declarationCount) {
-			guard !graph.isOnCycle(Int(declaration)), !MockWorldsSharedColumns.holdsSendableWrapper(declaration, in: self) else { return false }
 			if edges(from: declaration).contains(where: { construction(of: $0) == .fill }) {
 				callsPassingFills.append(declaration)
 			}
