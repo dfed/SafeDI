@@ -141,6 +141,10 @@ struct ChunkedTable<Element: Sendable>: Sendable {
 /// the serial `Builder` that owns the generator's ID space, and read by every task that builds a tree. A later snapshot
 /// of the same builder answers every ID an earlier one gave as it did, since the builder never renumbers.
 final class ConstructionInterner: Sendable {
+	/// The snapshot of a space that holds no declaration, made once: a world with no record, and seed inputs no world has
+	/// filled yet, read their IDs over it and ask it nothing.
+	static let empty = ConstructionInternerSpace(declarationsOf: [Instantiable]()).snapshot()
+
 	fileprivate init(
 		typeClass: ChunkedTable<TypeClassID>,
 		typeAlike: ChunkedTable<TypeAlikeID>,
