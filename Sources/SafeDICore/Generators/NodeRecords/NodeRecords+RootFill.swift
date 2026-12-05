@@ -329,8 +329,9 @@ struct FillFacts: Sendable {
 			// none binds nothing of a memo: its case carries no values.
 			// A fill's tree that reads the caller's `SendableLazilyInstantiated` of a label it takes a `@Sendable` memo of reads
 			// that memo as the wrapper, as the tree's pass before finds (`ScopeGenerator.fillSendableWrapperReads`), so its
-			// dispatchers hand the caller's wrapper itself, where its tree reads the label's value too. A read of any other
-			// `Sendable` wrapper of a label handed as a memo, such as one some other fill of the call is handed, keeps the tree.
+			// dispatchers hand the caller's wrapper itself, where its tree reads the label's value too. A fill handed no memo of
+			// the label reads the caller's declaration of the wrapper. A read of any other `Sendable` wrapper of a label the fill
+			// is handed a memo of keeps the tree.
 			var sendableWrapperReads = [String: [String: Property]]()
 			// Walked only for a call that hands a memo, each fill's tree once.
 			for place in fillPlaces {
@@ -344,7 +345,11 @@ struct FillFacts: Sendable {
 				// value, binds no memo of it and reads the caller's declaration of the wrapper, as the tree's fill does
 				// (`FillFacts.readsCallersFormOfHandedLabel`).
 				let readsTakenMemo = { (read: Property) in sendableMemoLabels.contains(read.label) && read.propertyType == .sendableLazilyInstantiated && !read.typeDescription.isOptional }
-				guard wrapperReads.allSatisfy(readsTakenMemo) else {
+				// A fill handed no memo of a label that another fill of the call is handed, whose tree reads only the label's
+				// `SendableLazilyInstantiated`, reads the caller's declaration of it, as the tree's fill does. One whose tree reads
+				// the value too takes the wrapper from its dispatcher, which records do not model.
+				let labelsReadOnlyAsWrapper = Set(wrapperReads.map(\.label)).subtracting(Self.receivedForms(beneath: place.node, ofLabels: Set(wrapperReads.map(\.label)), in: world).filter { !readsTakenMemo($0) && !($0.propertyType == .sendableLazilyInstantiated && !$0.typeDescription.isOptional) }.map(\.label))
+				guard wrapperReads.allSatisfy({ readsTakenMemo($0) || (handedMemos[$0.label] == nil && labelsReadOnlyAsWrapper.contains($0.label)) }) else {
 					return .refused(.fillHandedSendableMemo)
 				}
 				let instancePropertyByLabel = ScopeGenerator.FillDispatcher.sendableWrapperReads(ofLabelsHandedAsMemo: sendableMemoLabels, labelsReadOnlyAsPlaceField: labelsReadOnlyAsPlaceField[key] ?? [], among: wrapperReads)
