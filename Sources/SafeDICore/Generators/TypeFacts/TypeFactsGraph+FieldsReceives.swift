@@ -290,6 +290,8 @@ extension TypeFactsGraph {
 			fillRows = (rows(boundIDsByEdge), hiddenFromCaller, onlyIfAvailableIncludingFillsRows)
 		}
 		let onlyIfAvailableUnwrapped = BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in
+			// Most nodes read nothing only if available, and gather no set of what they require.
+			guard onlyIfAvailableUnwrappedIncludingRequired.wordCount(ofRow: node) > 0 else { return }
 			let requiredUnwrapped = Set(requiredRows.columns(inRow: node).map { propertyFactsOfNodes.unwrapped[Int($0)] })
 			for property in onlyIfAvailableUnwrappedIncludingRequired.columns(inRow: node) where !requiredUnwrapped.contains(property) {
 				insert(property)
@@ -343,8 +345,10 @@ extension TypeFactsGraph {
 		}
 		// By edge: one alias leaf is shared by every declaration of its scope, each of which requires it on its own.
 		var aliasEdgesRequired = Set<Int>()
-		var requiredAliasFulfilling = requiredAliasFulfillingRows()
-		var aliasJoined = true
+		// A world with no alias column, as a world of no seam call and no alias received only if available is, requires
+		// nothing through an alias, and no alias joins: its rows are empty, with no fold.
+		var requiredAliasFulfilling = propertyByAliasColumn.isEmpty ? BitRows(rowCount: nodes.count, space: propertySpace) { _, _ in } : requiredAliasFulfillingRows()
+		var aliasJoined = !propertyByAliasColumn.isEmpty
 		while aliasJoined {
 			aliasJoined = false
 			for (index, node) in nodes.enumerated() where node.key.leaf == .none {
