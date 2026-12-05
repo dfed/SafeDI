@@ -107,10 +107,11 @@ struct OnlyIfAvailableAnswers: Sendable {
 		var labels = Set<String>()
 		// The labels a rename only if available is fulfilled by.
 		var renamedLabels = Set<String>()
-		// By label, the property each receive or rename of the label reads, whatever its type: a declaration that provides none
-		// of their forms gives no read anything, so a call that sees only such declarations answers the label as a call that
-		// sees none does (`context(merging:with:readersByLabel:isMockWorld:)`).
-		var readersByLabel = [String: Set<Property>]()
+		// By declaration and label, the property each receive of the label at the declaration reads, whatever its type: a
+		// declaration that provides none of the forms a variant's subtree reads gives that subtree's reads nothing, so a call
+		// that sees only such declarations answers the label as a call that sees none does
+		// (`context(merging:with:readersByLabel:isMockWorld:)`).
+		var readersByDeclaration = [[String: Set<Property>]](repeating: [:], count: world.declarationCount)
 		// Whether a mock's world holds a cycle, beneath which a scope being built around one call of a variant is refused.
 		let holdsCycle = world.isMockWorld && (0..<Int32(world.declarationCount)).contains(where: world.isOnCycle)
 		let holdsHoleOrFill = (0..<Int32(world.declarationCount)).contains { declaration in
@@ -137,7 +138,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 				switch dependency.source {
 				case .received:
 					if labels.contains(dependency.property.label) {
-						readersByLabel[dependency.property.label, default: []].insert(dependency.property)
+						readersByDeclaration[Int(declaration)][dependency.property.label, default: []].insert(dependency.property)
 					}
 				case let .aliased(fulfillingProperty, _, _):
 					labelsRenamed.insert(fulfillingProperty.label)
@@ -146,9 +147,13 @@ struct OnlyIfAvailableAnswers: Sendable {
 				}
 			}
 		}
-		for label in labelsRenamed {
-			readersByLabel[label] = nil
+		for declaration in readersByDeclaration.indices {
+			for label in labelsRenamed {
+				readersByDeclaration[declaration][label] = nil
+			}
 		}
+		// By declaration, the readers at or beneath it: those a call of one of its variants can hand a declaration to.
+		let readersBeneathDeclaration = Self.readersAtOrBeneathEachDeclaration(readersByDeclaration, in: world)
 		var unavailablePropertiesByVariant = [Set<Property>](repeating: [], count: world.variantCount)
 		var unavailablePropertiesAnsweredByNothingByVariant = [Set<Property>](repeating: [], count: world.variantCount)
 		var renameBindingByVariant = [RenameBinding?](repeating: nil, count: world.variantCount)
@@ -395,7 +400,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 						for (label, bindings) in existingContext where calleeContext[label].map({ Self.isHidden(bindings) != Self.isHidden($0) }) ?? false {
 							labelsOneCallAnswers.insert(label)
 						}
-						// A call that sees only declarations no read of the label reads answers it as a call that sees none.
+						// A call that sees only declarations no read of the label beneath the callee reads answers it as a call that
+						// sees none.
+						let readersByLabel = readersBeneathDeclaration[Int(world.declaration(of: callee))]
 						for (label, bindings) in existingContext where calleeContext[label].map({ Self.readable(bindings, by: readersByLabel[label]).isEmpty != Self.readable($0, by: readersByLabel[label]).isEmpty }) ?? false {
 							labelsOneCallAnswers.insert(label)
 						}
@@ -453,7 +460,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 					if !world.isMockWorld {
 						renamedLabelsAnsweredApartByVariant[Int(callee)].formUnion(renamedLabelsAnsweredApart)
 					}
-					let mergedContext = try Self.context(merging: existingContext, with: calleeContext, readersByLabel: readersByLabel, isMockWorld: world.isMockWorld)
+					let mergedContext = try Self.context(merging: existingContext, with: calleeContext, readersByLabel: readersBeneathDeclaration[Int(world.declaration(of: callee))], labelsRenamed: labelsRenamed, isMockWorld: world.isMockWorld)
 					// A call that answers a label another call does not: the variant, and everything it calls, is read again.
 					guard mergedContext != existingContext || calleeIsReadAgain else { continue }
 					contextByVariant[Int(callee)] = mergedContext
@@ -730,7 +737,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// declaration optional, and such a declaration provides no form another declaration of its label provides, so the
 	/// result does not depend on the order the calls are met in.
 	/// - Throws: `onlyIfAvailableAnsweredApart` where the two calls see declarations of one label that differ otherwise.
-	private static func context(merging existing: [String: [Binding]], with other: [String: [Binding]], readersByLabel: [String: Set<Property>], isMockWorld: Bool) throws(NodeRecordRefusal) -> [String: [Binding]] {
+	private static func context(merging existing: [String: [Binding]], with other: [String: [Binding]], readersByLabel: [String: Set<Property>], labelsRenamed: Set<String>, isMockWorld: Bool) throws(NodeRecordRefusal) -> [String: [Binding]] {
 		var merged = existing
 		for (label, bindings) in other {
 			if let existingBindings = existing[label] {
@@ -743,6 +750,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 					readable
 				} else if readable.isEmpty, !existingReadable.isEmpty {
 					existingReadable
+				} else if !isMockWorld, !labelsRenamed.contains(label), readersByLabel[label] == nil {
+					// No read of the label at or beneath the variant: no call hands it a declaration, whichever each sees.
+					existingBindings
 				} else {
 					try Self.bindings(merging: existingBindings, with: bindings, isMockWorld: isMockWorld)
 				}
@@ -753,12 +763,33 @@ struct OnlyIfAvailableAnswers: Sendable {
 		return merged
 	}
 
-	/// Those of `bindings` that provide a form one of `readers` reads (`ScopeGenerator.provides(_:aFormReadBy:)`): the
-	/// declarations a read of their label can be given.
+	/// Those of `bindings` that are available and provide a form one of `readers` reads
+	/// (`ScopeGenerator.provides(_:aFormReadBy:)`): the declarations a read of their label can be given. A declaration
+	/// being built around the call, or built after it, gives a read only if available `nil`, as the tree passes it.
 	private static func readable(_ bindings: [Binding], by readers: Set<Property>?) -> [Binding] {
 		bindings.filter { binding in
-			(readers ?? []).contains { ScopeGenerator.provides(binding.property, aFormReadBy: $0) }
+			binding.state == .available && (readers ?? []).contains { ScopeGenerator.provides(binding.property, aFormReadBy: $0) }
 		}
+	}
+
+	/// By declaration, `readersByDeclaration` of it and of every declaration beneath it, as
+	/// `labelsRead(atOrBeneathEachDeclarationAmong:in:)` folds labels: declarations on one cycle reach each other, so the passes
+	/// go on until no union grows.
+	private static func readersAtOrBeneathEachDeclaration(_ readersByDeclaration: [[String: Set<Property>]], in world: some NodeRecordWholeWorld) -> [[String: Set<Property>]] {
+		var readersBeneath = readersByDeclaration
+		var grew = true
+		while grew {
+			grew = false
+			for declaration in (0..<world.declarationCount).reversed() {
+				for child in world.edges(from: DeclarationID(declaration)) {
+					for (label, readers) in readersBeneath[Int(child)] where !readers.isSubset(of: readersBeneath[declaration][label] ?? []) {
+						readersBeneath[declaration][label, default: []].formUnion(readers)
+						grew = true
+					}
+				}
+			}
+		}
+		return readersBeneath
 	}
 
 	/// Those of `labels` that the subtree of `declaration` reads from above it (`TypeFactsRecordReads.reads(of:)`): the
