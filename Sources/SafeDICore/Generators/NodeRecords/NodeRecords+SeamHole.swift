@@ -31,8 +31,10 @@ extension NodeRecords {
 	static func seamHoleClaim(of declaration: DeclarationID, in world: some NodeRecordSources, isOnCycleEnteredAtSeveralDeclarations: (DeclarationID) -> Bool) -> NodeRecordClaim? {
 		guard world.kind(of: declaration) == .hole else { return nil }
 		var refusals = [NodeRecordRefusal]()
+		// Only a whole world holds a hole, so only its edges are read: a row of the mock worlds' shared graph holds none
+		// (`MockWorldsTable`).
 		let besideACall = world.parents(of: declaration).contains { parent in
-			world.edgeFacts(from: parent.parent).contains { $0.isCallEdge }
+			world.wholeWorld?.edgeFacts(from: parent.parent).contains { $0.isCallEdge } == true
 		}
 		if besideACall, world.parents(of: declaration).contains(where: { isOnCycleEnteredAtSeveralDeclarations($0.parent) }) {
 			refusals.append(.cycle)
@@ -334,7 +336,7 @@ extension NodeRecords {
 	///   name `claimingName` refuses (one the allocator moves in a world that holds a fill), a boxed loop whose first member is a call that closes a cycle, a member
 	///   two bodies unbox from boxes of two names, or a member built in its loop under one parent and outside it under another.
 	static func seamLoopPayloads(
-		in world: some NodeRecordSources & NodeRecordCycleFacts,
+		in world: some NodeRecordSources & NodeRecordCycleFacts & NodeRecordEdgeFacts,
 		bodies: [VariantID],
 		entries: [[BodyEntry]],
 		seamHoles: SeamHoles,

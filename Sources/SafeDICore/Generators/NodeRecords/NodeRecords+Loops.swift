@@ -641,7 +641,9 @@ extension NodeRecords {
 	static func receivedFunctionRebindings(of madeAgain: [(member: DeclarationID, rebound: Property)], named names: [DeclarationID: String], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts) throws(NodeRecordRefusal) -> [ClosingPlaceRecord] {
 		var rebindings = [ClosingPlaceRecord]()
 		for (member, rebound) in madeAgain {
-			guard let property = world.property(of: member), let name = names[member] else { throw .cycleMemberBuiltTwoWays }
+			guard let property = world.property(of: member) else { throw .cycleMemberBuiltTwoWays }
+			// A mate the body wraps through no `_received` function of its own is made again by its own function.
+			let name = names[member] ?? ScopeGenerator.functionName(toBuildPropertyNamed: property.label)
 			var rebinding = rebindingRecord(of: member, property: property, closedOnFunctionName: name, cycleArguments: [], in: world)
 			rebinding.rebindsRenameAs = rebound.label == property.label ? nil : rebound
 			rebindings.append(rebinding)
