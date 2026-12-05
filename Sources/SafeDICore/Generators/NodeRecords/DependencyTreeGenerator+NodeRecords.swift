@@ -197,7 +197,7 @@ extension DependencyTreeGenerator {
 		constructionScope: ConstructionScope,
 		declaredTypeNames: DeclaredTypeNames,
 		readersOfEveryTree: [TreeForcer],
-	) throws -> (layout: NodeRecordsLayout?, treeForcers: [TreeForcer], validatesFillsOnTree: Bool, unpassableCycleLabels: [UnpassableCycleLabel]) {
+	) async throws -> (layout: NodeRecordsLayout?, treeForcers: [TreeForcer], validatesFillsOnTree: Bool, unpassableCycleLabels: [UnpassableCycleLabel]) {
 		// A world that holds a cycle is built for the labels its facts find, whatever then forces the root's tree.
 		let walk = TypeFactsWalk(root: constructionScope)
 		let holdsCycle = walk.cycleShape != .none
@@ -226,7 +226,7 @@ extension DependencyTreeGenerator {
 		// With filled calls on, every world's records are made, so the checks read the scopes of the facts' own walk.
 		let checks = NodeRecordsObservation.recordsFilledCalls ? seamCallChecks(of: (0..<Int32(world.declarationCount)).lazy.map { world.scope(of: $0) }) : []
 		let passesFill = checks.contains(.seamCallCheck(.passesFill))
-		let (layout, treeForcers) = try acceptedLayout(of: instantiable, world: world, declaredTypeNames: declaredTypeNames, holdsCycleBesideFill: holdsCycle && passesFill, forcers: checks.filter { $0 != .seamCallCheck(.passesFill) } + readersOfEveryTree)
+		let (layout, treeForcers) = try await acceptedLayout(of: instantiable, world: world, declaredTypeNames: declaredTypeNames, holdsCycleBesideFill: holdsCycle && passesFill, forcers: checks.filter { $0 != .seamCallCheck(.passesFill) } + readersOfEveryTree)
 		return (layout, treeForcers, passesFill, unpassableCycleLabels)
 	}
 
@@ -239,9 +239,10 @@ extension DependencyTreeGenerator {
 		declaredTypeNames: DeclaredTypeNames,
 		holdsCycleBesideFill: Bool,
 		forcers: [TreeForcer],
-	) throws -> (layout: NodeRecordsLayout?, treeForcers: [TreeForcer]) {
-		switch try NodeRecords.refusingWhatRecordsThrow({ () throws -> NodeRecordsLayout? in
-			let nodeRecords = try NodeRecords(world: world, declaredTypeNames: declaredTypeNames)
+	) async throws -> (layout: NodeRecordsLayout?, treeForcers: [TreeForcer]) {
+		let filledCalls = await FilledCallRecordsMemo.madeInParallel(in: world, seamTree: nil, declaredTypeNames: declaredTypeNames)
+		return switch try NodeRecords.refusingWhatRecordsThrow({ () throws -> NodeRecordsLayout? in
+			let nodeRecords = try NodeRecords(world: world, declaredTypeNames: declaredTypeNames, filledCalls: filledCalls)
 			// A world that holds both a cycle and a seam call that passes a fill keeps its tree: the records of a fill
 			// there, their checks and a fill that closes a cycle included, are not yet those of the tree (debt row 80). Only
 			// records of filled calls (`NodeRecordsObservation.recordsFilledCalls`) meet one: without them such a world
