@@ -450,6 +450,8 @@ extension TypeKeyLayout {
 				statements.append(.indented(.text(rebinding), by: ScopeGenerator.standardIndent))
 				reboundTypes[closer.boundProperty.label] = closer.boundProperty.typeDescription
 			} else {
+				// A root function the statement holds that the root declares at its top, such as a fill's shared body two calls
+				// call, is left out where the call is spelled, as the walk leaves it out (`MockLowering.Walk.declareFillBodies`).
 				let declaredHere = rootFunctionNames.isEmpty ? [] : rootFunctionNames.intersection(RootFunctionHoisting.outermostNames(in: [code]))
 				statements.append(declaredHere.isEmpty ? code : GeneratedCode.omittingRootFunctions(code, named: declaredHere))
 			}

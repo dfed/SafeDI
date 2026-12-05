@@ -343,6 +343,23 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_triesMocksOptionalBuilderFirst_whenPublicMocksCallOfAnotherModulesPublicMockFillsPlace() async throws {
+		// `Root`'s public mock calls `Screen`'s, whose place of `Service` its fill builds with `DefaultService`, and takes
+		// `serviceBuilder: (() -> Service)? = nil` for that place: the records hand the call the builder a test passes before
+		// the fill, and hand the override closure of `screen` the same choice, as the walk does, or a builder a test passes
+		// would be ignored. The root keeps its tree, whose walk the records are compared with.
+		let (output, reports, comparisonCount, wholeTextDifferences) = try await MockRootTreeSkipObservation.$leavesTreesUnbuilt.withValue(false) {
+			try await mockOfRootUnderMockGateSwitches(feed: Self.screenFillingService, app: Self.rootCallingScreenFillingService)
+		}
+		#expect(output == Self.rootCallingScreenFillingServiceMock)
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(comparisonCount == 1)
+		#expect(wholeTextDifferences == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_bindsPromotedCallUnwrapped_whenCalledMocksTakeItAsOptionalParameter() async throws {
 		// `Service`’s and `Vault`’s public mocks take `analytics` as an optional parameter, which `Root` promotes and builds
 		// once by `Analytics`’s public mock: bound as the type the call returns, as the walk binds it.
@@ -8270,6 +8287,109 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 	}
 	"""
 
+	/// `Feed`'s `Screen`, whose public mock takes a builder of the places of `Service`, which `App` fills.
+	private static let screenFillingService = """
+	import SafeDI
+
+	public protocol Service {}
+
+	@Instantiable(generateMock: .public)
+	public final class Screen: Instantiable {
+	    init(service: Service) {
+	        self.service = service
+	    }
+
+	    @Instantiated let service: Service
+	}
+	"""
+
+	/// `App`'s `Root`, whose public mock calls `Screen`'s and fills its place of `Service` with `DefaultService`.
+	private static let rootCallingScreenFillingService = """
+	@Instantiable(generateMock: .public)
+	public final class Root: Instantiable {
+	    public init(screen: Screen) {
+	        self.screen = screen
+	    }
+
+	    @Instantiated let screen: Screen
+	}
+
+	@Instantiable(fulfillingAdditionalTypes: [Service.self])
+	public final class DefaultService: Service, Instantiable {
+	    public init() {}
+	}
+	"""
+
+	/// `App`'s generated mock of `Root` (`rootCallingScreenFillingService`).
+	private static let rootCallingScreenFillingServiceMock = generatedFileHeader + """
+	#if canImport(Feed)
+	import Feed
+	#endif
+	#if canImport(SafeDI)
+	import SafeDI
+	#endif
+
+	#if DEBUG
+	extension Root {
+	    /// Overrides for the mock dependency tree.
+	    nonisolated public struct SafeDIOverrides {
+	        public init(
+	            screen: ((@escaping () -> Service) -> Screen)? = nil
+	        ) {
+	            __safeDI_storage = __safeDI_Storage(
+	                screen: screen
+	            )
+	        }
+
+	        public var screen: ((@escaping () -> Service) -> Screen)? { __safeDI_storage.screen }
+
+	        private let __safeDI_storage: __safeDI_Storage
+
+	        private final class __safeDI_Storage {
+	            init(
+	                screen: ((@escaping () -> Service) -> Screen)?
+	            ) {
+	                self.screen = screen
+	            }
+
+	            let screen: ((@escaping () -> Service) -> Screen)?
+	        }
+	    }
+
+	    public static func mock(
+	        serviceBuilder: (() -> Service)? = nil,
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> Root {
+	        Root.__safeDI_mock(serviceBuilder: serviceBuilder, safeDIOverrides: safeDIOverrides)
+	    }
+
+	    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+	    public static func __safeDI_mock(
+	        serviceBuilder __safeDI_serviceBuilder: (() -> Service)? = nil,
+	        safeDIOverrides: SafeDIOverrides = .init()
+	    ) -> Root {
+	        func __safeDI_screen() -> Screen {
+	            func __safeDI_serviceBuilder_Screen_service() -> Service {
+	                let service: Service = DefaultService()
+	                return service
+	            }
+	            func __safeDI_serviceBuilder_Screen() -> Screen.SafeDIMockScope_Service.__safeDI_Builder<Service> {
+	                .init(service: { _ in __safeDI_serviceBuilder_Screen_service() })
+	            }
+	            _ = Screen.__safeDI_Screen_mock_46B0A8678544AF32.self // If this line does not compile, compile the code SafeDI generates for module Feed into Feed: under Bazel, add Feed’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+	            return if let safeDIBuilder = safeDIOverrides.screen { safeDIBuilder({ if let __safeDI_serviceBuilder { __safeDI_serviceBuilder() } else { __safeDI_serviceBuilder_Screen_service() } }) } else { Screen.__safeDI_mock(serviceBuilder: __safeDI_serviceBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_serviceBuilder_Screen()) }
+	        }
+	        let screen: Screen = __safeDI_screen()
+	        return Root(screen: screen)
+	    }
+	}
+
+	extension Root {
+	    public enum __safeDI_Root_mock_E1553F902C7FFA09 {}
+	}
+	#endif
+	"""
+
 	/// `Feed`'s `Service`, whose public mock `App` calls since `Session`, which it instantiates, is `package`, and which
 	/// `App` reaches erased to `AnyServicing`.
 	private static let erasedService = """
@@ -8344,17 +8464,6 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 		return (output, reports, comparisonCount, wholeTextDifferences)
 	}
 
-	/// The comment on a generated line that names the guard enum of `typeName`, declared in module `moduleName`, under
-	/// `integration`.
-	private static func guardComment(under integration: MultiModuleIntegration, moduleName: String, typeName: String) -> String {
-		switch integration {
-		case .moduleInfo:
-			"If this line does not compile, compile the code SafeDI generates for module \(moduleName) into \(moduleName): under Bazel, add \(moduleName)’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes."
-		case .swiftPackagePlugin:
-			"If this line does not compile, add the SafeDI plugin to the target that declares \(typeName)."
-		}
-	}
-
 	/// `mockOfRoot(feed:app:)`, with what became of `Root` where the mock worlds’ pre-pass left its tree unbuilt
 	/// (`MockRootTreeSkipReport`): laid out from its own lowering’s records, or built after they refused.
 	private mutating func mockOfRootReportingTreeSkips(feed: String, app: String) async throws -> (output: String?, reports: [NodeRecordsReport], treeSkips: [MockRootTreeSkipReport]) {
@@ -8368,6 +8477,17 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			treeSkips.append(report)
 		}
 		return (output, reports, treeSkips)
+	}
+
+	/// The comment on a generated line that names the guard enum of `typeName`, declared in module `moduleName`, under
+	/// `integration`.
+	private static func guardComment(under integration: MultiModuleIntegration, moduleName: String, typeName: String) -> String {
+		switch integration {
+		case .moduleInfo:
+			"If this line does not compile, compile the code SafeDI generates for module \(moduleName) into \(moduleName): under Bazel, add \(moduleName)’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes."
+		case .swiftPackagePlugin:
+			"If this line does not compile, add the SafeDI plugin to the target that declares \(typeName)."
+		}
 	}
 
 	/// `App`'s generated mock file under `integration`, and the report of each mock root of `App`.

@@ -616,6 +616,8 @@ extension ScopeGenerator {
 			var outerDeclarations = MockLowering.outerDeclarations(of: signature)
 			if let publicMockRoot {
 				world.mockRootNames.publicMock = publicMockRoot.names
+				// Its calls read each builder under the internal name its plan gives it.
+				world.mockRootNames.filledCallBuilders = publicMockRoot.plan.filledCallBuildersByFamily
 				// It takes each child it promotes as an optional parameter, which the child reads first
 				// (`NodeRecords.publicMockPromotedAlternative(named:of:)`).
 				outerDeclarations.beforeReceivesBoundAgain += publicMockRoot.names.promotedProperties.sorted().map { property in
