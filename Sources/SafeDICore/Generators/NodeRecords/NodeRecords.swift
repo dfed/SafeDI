@@ -96,9 +96,9 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	/// A fill of the node's call is handed a seam's deferred parameter's memo where a `@Sendable` function is involved: the
 	/// fill's place is built by a `@Sendable` builder and the fill is handed a memo, its tree reads a `Sendable` wrapper of a
 	/// label handed as a memo other than the `@Sendable` memo it takes, or that memo's wrapper without the label's value, or
-	/// its place is built by a plain builder and its tree opens a `@Sendable` function while some memo of the call is a
-	/// `LazilyInstantiated`, which the tree binds by value there (`ScopeGenerator.fillDeferredLabelsReadInsideSendableFunction`)
-	/// and the world does not hold.
+	/// it binds a `LazilyInstantiated` memo and its tree holds a seam call that fills a place, beneath which the walk of what
+	/// it reads inside a `@Sendable` function cannot tell which fills are `@Sendable`, or reads that memo's label inside one
+	/// in another form than its value under its own label, where the tree binds the value and the world the memo.
 	case fillHandedSendableMemo
 	/// The node is on a cycle, and no kind that makes a node on a cycle claims it (`cycleClaim(of:in:)`).
 	case cycle
