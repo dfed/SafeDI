@@ -10039,7 +10039,25 @@ struct SafeDIToolGraphFuzzerTests {
 	]
 
 	/// `publicMockKnownIssuesBesideBuilderSurface` with each part of the builder surface added for its seeds.
-	static let publicMockKnownIssues = addingLaidOutMockShapes(seeds: publicMockCycleEdgeChosenByNameSeeds, to: addingBuilderSurfaceShapes(seeds: publicMockBuilderSurfaceSeeds, to: publicMockKnownIssuesBesideBuilderSurface))
+	static let publicMockKnownIssues = addingLaidOutMockShapes(
+		seeds: publicMockCycleEdgeChosenByNameSeeds,
+		to: GraphFuzzerKnownIssue.adding(
+			.renamedGraphDiffers(.mockCode),
+			reason: cycleEdgeChosenByNameReason,
+			seeds: publicMockCallPassingOnlyIfAvailableCycleEdgeChosenByNameSeeds,
+			to: addingBuilderSurfaceShapes(seeds: publicMockBuilderSurfaceSeeds, to: publicMockKnownIssuesBesideBuilderSurface),
+		),
+	)
+
+	/// The public mock corpus's seeds whose mocks show `cycleEdgeChosenByNameReason` in every run, laid out from node
+	/// records or not: a mock root whose call of another module's public mock passes a value received only if available
+	/// is laid out from its records, and its tree holds a lazy cycle whose edge the records choose by name. 946 is
+	/// `T7`, which calls `T1`'s mock beside the stale-value draw's loop around `T6`'s hole (`HoleHost` and `HoleLoop`); the
+	/// others are the pass-through ring's `RingScreen` (`drawPassThroughRingPublicMock`). Each is listed under
+	/// `lazyCycleConfigurationFieldReason` too. Kept for 2.5.0, which stops choosing a cycle edge by name (lead,
+	/// 2026-12-05), on the condition that in both namings each seed's mocks compile and build release 2.4.5's values in its
+	/// order, with its `mock()` signatures and override fields.
+	static let publicMockCallPassingOnlyIfAvailableCycleEdgeChosenByNameSeeds: [UInt64] = [4, 190, 206, 582, 939, 946]
 
 	/// The public mock corpus's graphs that fail each part of the builder surface today, observed from a run of the tool over
 	/// the corpus (`GraphFuzzerBuilderSurface`), each part's seeds apart: the base check (every graph with a hole the tool

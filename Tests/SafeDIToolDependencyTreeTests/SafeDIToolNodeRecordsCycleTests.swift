@@ -2440,7 +2440,98 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		#expect(reports.map(\.differences) == [[]])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_solvesTheCycleFunctionsOfARootOnce_whenTwinsPartitionTheCycleApartBeneathLayersOfScreens() async throws {
+		// Each screen of a layer instantiates both screens of the next and holds an `Instantiator` of the first screen of the
+		// layer above, and each last-layer screen instantiates `TwinFirst`, whose `LazilyInstantiated<Model>` and
+		// `TwinSecond`'s `Model` partition the cycle's variants apart; `Model` receives the root's `tag`. The root's labels
+		// and its records read the parameters of the cycle's functions, which are solved once for both: solved again for
+		// the records, every count doubled.
+		let work = try await cycleFunctionBodyWork(layerCounts: [2, 3, 4], modelReceivesTag: true)
+		#expect(work == [2: 77, 3: 641, 4: 4_729])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_walksNoCycleFunctionBody_whenTwinsPartitionTheCycleApartBeneathLayersOfScreensAndNothingIsReceived() async throws {
+		// The growth check's `LST` row: the shape above where no type receives anything, so every cycle function's
+		// parameters are empty and none is solved. Solving them walked every place of every function, which grew with the
+		// paths through the layers' links up.
+		let work = try await cycleFunctionBodyWork(layerCounts: [2, 3, 4], modelReceivesTag: false)
+		#expect(work == [:])
+	}
+
+	/// The work of `walkingCycleFunctionBodies` in a run over `screensOverTwinCycle(layerCount:modelReceivesTag:)` for each
+	/// of `layerCounts`.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func cycleFunctionBodyWork(layerCounts: [Int], modelReceivesTag: Bool) async throws -> [Int: Int] {
+		var work = [Int: Int]()
+		for layerCount in layerCounts {
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				_ = try await executeSafeDIToolTest(
+					swiftFileContent: [Self.screensOverTwinCycle(layerCount: layerCount, modelReceivesTag: modelReceivesTag)],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					// Only the counted work is checked.
+					skipCompileVerification: true,
+				)
+			}
+			continuation.finish()
+			for await counted in stream where counted.step == .walkingCycleFunctionBodies {
+				work[layerCount, default: 0] += counted.elementCount
+			}
+		}
+		return work
+	}
+
 	// MARK: Private
+
+	/// `layerCount` layers of two screens over a cycle whose member `Model` is declared twice, lazily by `TwinFirst` and by
+	/// value by `TwinSecond`, as the growth check's `LST` row lays them out; where `modelReceivesTag`, the root declares a
+	/// `tag` that `Model` receives.
+	private static func screensOverTwinCycle(layerCount: Int, modelReceivesTag: Bool) -> String {
+		var source = """
+		@Instantiable public final class Tag: Instantiable {
+		    public init() {}
+		}
+
+		@Instantiable public final class TwinFirst: Instantiable {
+		    @Instantiated let model: LazilyInstantiated<Model>
+		    public init(model: LazilyInstantiated<Model>) { self.model = model }
+		}
+
+		@Instantiable public final class TwinSecond: Instantiable {
+		    @Instantiated let model: Model
+		    public init(model: Model) { self.model = model }
+		}
+
+		"""
+		source += screen(attribute: "@Instantiable", named: "Model", properties: [("secondBuilder", "Instantiator<TwinSecond>")], received: modelReceivesTag ? [("tag", "Tag")] : [])
+		for layer in 0..<layerCount {
+			for position in 0..<2 {
+				var properties = layer < layerCount - 1 ? (0..<2).map { ("next\($0)", "Layer\(layer + 1)Screen\($0)") } : [("first", "TwinFirst")]
+				if layer > 0 {
+					properties.append(("parentFlowBuilder", "Instantiator<Layer\(layer - 1)Screen0>"))
+				}
+				source += screen(attribute: "@Instantiable", named: "Layer\(layer)Screen\(position)", properties: properties)
+			}
+		}
+		let rootProperties = (0..<2).map { ("next\($0)", "Layer0Screen\($0)") } + (modelReceivesTag ? [("tag", "Tag")] : [])
+		return source + screen(attribute: "@Instantiable(isRoot: true)", named: "Root", properties: rootProperties)
+	}
+
+	private static func screen(attribute: String, named name: String, properties: [(label: String, type: String)], received: [(label: String, type: String)] = []) -> String {
+		let all = properties + received
+		return """
+		\(attribute) public final class \(name): Instantiable {
+		\(properties.map { "    @Instantiated let \($0.label): \($0.type)\n" }.joined())\(received.map { "    @Received let \($0.label): \($0.type)\n" }.joined())    public init(\(all.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {
+		\(all.map { "        self.\($0.label) = \($0.label)\n" }.joined())    }
+		}
+
+		"""
+	}
 
 	private var filesToDelete: [URL]
 

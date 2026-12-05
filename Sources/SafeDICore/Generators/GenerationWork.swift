@@ -54,12 +54,15 @@ public struct GenerationWork: Sendable {
 		/// Finding the dispatchers of a filled call for its node records (`FillDispatchers.of`): one element each time,
 		/// which a call's records ask once, naming what they found (`FillDispatchers.named(by:)`).
 		case findingDispatchersOfAFilledCall
-		/// Mapping each variant of a world to its first caller for the sources of its fills' caller reads
-		/// (`FillCallerSources.init(world:seamTree:)`): one element per variant each time. A world makes them once for all of
-		/// its filled calls (`FilledCallRecordsMemo`), so the step grows with the variants, never with the variants times the calls.
+		/// Mapping each variant of a world to its first caller, for the sources of its fills' caller reads
+		/// (`FillCallerSources.init(world:seamTree:)`) and for the calls whose fills enclose a filled call on its route
+		/// (`FilledCallRecordsMemo`), the first of which also lists each declaration's variants in its pass, for the records of
+		/// each route of a call of another module's public mock (`FillCallerSources.variants(of:)`): one element per variant
+		/// each time. A world makes each map once for all of its filled calls, so the step grows with the variants, never with
+		/// the variants times the calls.
 		case findingCallersOfVariants
 		/// Counting the routes to each declaration of a world (`FillFacts.routeCounts(in:)`): one element per variant each time.
-		/// A world counts them once for all of its filled calls' claims (`FilledCallRecordsMemo.routeCount(of:in:)`).
+		/// A world counts them once, for every filled call it judges.
 		case countingRoutesOfDeclarations
 		/// Making the node records of a filled call (`FilledCallRecords.of`, `PublicMockFilledCallRecords.of`): one element
 		/// each time.
@@ -171,6 +174,10 @@ public struct GenerationWork: Sendable {
 		/// each build a way down from a place a cycle closes on reads, once per place, so the places count, not the sites
 		/// or the paths through them.
 		case collectingCycleReentriesFromFacts
+		/// Counting, for each cycle of a world, the members a parent outside the cycle builds
+		/// (`FilledCallRecordsMemo.isOnCycleEnteredAtSeveralDeclarations(_:in:)`): one element per declaration and edge of the
+		/// world, once per world that holds a hole beside a call, never once per hole.
+		case findingCycleEntries
 		/// Placing each hole of a seam's world the tree reaches along several paths once for each path
 		/// (`NodeRecords.placesOfHolesOnSeveralPaths`): one place for each of the tree's sites of such a hole.
 		case placingHolesOnSeveralPaths
@@ -580,6 +587,10 @@ public struct GenerationWork: Sendable {
 		/// Making, in a lowering task, the facts of a record the module's frozen store lacks
 		/// (`TypeFactsRecordFacts.ByRecord.init(reading:)`): each record once per task that reaches it.
 		case makingRecordFactsMissingFromModule
+		/// Making the record-facts store of a run that no module store serves: one per run of another module's generator whose
+		/// public mock plans a module computes (`DependencyTreeGenerator.publicMockPlans(ofOwnTypes:)`), and one per view of
+		/// a `query needs` run (`DependencyTreeGenerator.requirements(of:)`), however many plans or types the run asks for.
+		case makingRecordFactsStoreOfARun
 		/// Making the dispatchers a call's record declares, which decide its fills' sendability
 		/// (`TypeFactsFillSendability.callDispatchers(of:)`): once per call record for each store of record facts, so once
 		/// per call for the module's mock graphs however many worlds reach it, and once per walk that keeps no store. The
