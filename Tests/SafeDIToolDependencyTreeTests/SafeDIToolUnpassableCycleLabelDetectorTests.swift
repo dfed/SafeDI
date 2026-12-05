@@ -217,7 +217,6 @@ struct SafeDIToolUnpassableCycleLabelDetectorTests: ~Copyable {
 		return source
 	}
 
-
 	private var filesToDelete: [URL]
 
 	private struct Detection: Equatable, Sendable {
