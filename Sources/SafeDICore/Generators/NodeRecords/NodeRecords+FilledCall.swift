@@ -72,6 +72,23 @@ struct FilledCallRecords: Sendable {
 	/// What the call hands each builder of `closureArguments`, in its order, as the tree spells it.
 	let spelledClosureArguments: [String]
 
+	/// Whether the tree beneath `fillNode`, a fill's node, holds a seam call that re-enters an enclosing call's levels
+	/// (`FillInnerScopes.reentersEnclosingCall(_:in:)`), which may name the functions the enclosing calls declare. Read only
+	/// for a fill the root would declare at its top beneath a call that declares a function in place.
+	static func holdsReenteringCall(beneath fillNode: DeclarationID, in world: TypeFactsGraph) -> Bool {
+		var pending = [fillNode]
+		var visited: Set = [fillNode]
+		while let declaration = pending.popLast() {
+			if world.scope(of: declaration).seamCall != nil, FillInnerScopes.reentersEnclosingCall(declaration, in: world) {
+				return true
+			}
+			for target in world.edges(from: declaration) where visited.insert(target).inserted {
+				pending.append(target)
+			}
+		}
+		return false
+	}
+
 	/// Whether the root declares at its top a fill of the call whose node is `fillNode`: a fill it declares once for every
 	/// call (`FillEmissionDecisions.rootFunctionFillKeys`), or one held in place by a dispatcher it declares there.
 	func declaresAtTheRootsTop(fillOf fillNode: DeclarationID) -> Bool {
@@ -153,27 +170,40 @@ struct FilledCallRecords: Sendable {
 			dispatchers: unnamedLevels.dispatchers.map { FillNames.Dispatcher(key: $0.key, functionNameStem: $0.dispatcher.functionNameStem) },
 		)
 		let levels = unnamedLevels.named(by: names, enclosing: enclosing) ?? FillDispatchers.of(call: call, in: world, fillParameters: fillParameters, innerScopes: innerScopes, enclosing: enclosing, names: names)
-		let decisions = FillEmissionDecisions.of(
-			fills: allFacts.map { facts in
-				FillEmissionDecisions.Fill(
-					key: facts.key,
-					hole: facts.hole,
-					carrierUse: facts.carrierUse,
-					takesPayloadFields: facts.takesPayloadFields,
-					labelsReadOrDeclared: Set(facts.labelsReadOrDeclared),
-					boundLabels: Set(facts.boundLabels),
-					parameters: facts.memberParameters,
-					innerScopeParameters: facts.innerScopeParameters,
-					declaresFunction: facts.declaresFunction,
-					readLabels: facts.labelsReceived,
-					holdsPlace: callerSources.holdsPlace(beneath: facts.declaration),
-				)
-			},
-			dispatchers: levels.dispatchers,
-			callerArguments: callerArguments,
-			callerMemoArguments: [:],
-			enclosingKeysDeclaredInPlace: enclosing.keysDeclaredInPlace,
-		)
+		func madeDecisions(keepingInPlace keptInPlace: Set<DeclarationID>) -> FillEmissionDecisions {
+			FillEmissionDecisions.of(
+				fills: allFacts.map { facts in
+					FillEmissionDecisions.Fill(
+						key: facts.key,
+						hole: facts.hole,
+						carrierUse: facts.carrierUse,
+						takesPayloadFields: facts.takesPayloadFields,
+						labelsReadOrDeclared: Set(facts.labelsReadOrDeclared),
+						boundLabels: Set(facts.boundLabels),
+						parameters: facts.memberParameters,
+						innerScopeParameters: facts.innerScopeParameters,
+						declaresFunction: facts.declaresFunction,
+						readLabels: facts.labelsReceived,
+						holdsPlace: keptInPlace.contains(facts.declaration) || callerSources.holdsPlace(beneath: facts.declaration),
+					)
+				},
+				dispatchers: levels.dispatchers,
+				callerArguments: callerArguments,
+				callerMemoArguments: [:],
+				enclosingKeysDeclaredInPlace: enclosing.keysDeclaredInPlace,
+			)
+		}
+		// A fill the root would declare at its top that holds a call re-entering this call's levels, or an enclosing call's,
+		// is declared where its call is wherever this call or one enclosing it declares a function in its body, which the
+		// call inside may name (`EnclosingFilledCalls.keysOutOfReach`), as the tree's root keeps such a fill in place
+		// (`RootFunctionHoisting`).
+		var decisions = madeDecisions(keepingInPlace: [])
+		let ownKeys = Set(allFacts.map(\.key) + levels.dispatchers.map(\.key))
+		let declaresInPlace = !enclosing.keysDeclaredInPlace.isEmpty || !ownKeys.subtracting(decisions.rootFunctionFillKeys).subtracting(decisions.rootFunctionDispatcherKeys).isEmpty
+		let hoistedFillsHoldingReenteringCalls = declaresInPlace ? Set(allFacts.filter { decisions.rootFunctionFillKeys.contains($0.key) && Self.holdsReenteringCall(beneath: $0.declaration, in: world) }.map(\.declaration)) : []
+		if !hoistedFillsHoldingReenteringCalls.isEmpty {
+			decisions = madeDecisions(keepingInPlace: hoistedFillsHoldingReenteringCalls)
+		}
 		// A call some route builds inside a `@Sendable` function calls its dispatchers there. Each one the root declares once
 		// at its top, outside that function (`RootFunctionHoisting`), is `@Sendable`, since a `@Sendable` function calls no
 		// other local function, and so is each such dispatcher their cases lead to. A fill the root declares once calls its
