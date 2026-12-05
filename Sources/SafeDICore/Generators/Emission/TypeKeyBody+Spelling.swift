@@ -532,7 +532,8 @@ extension TypeKeyLayout {
 	/// The binding of `record`'s property, a call written where its place is, to its builder function's result: by the rule
 	/// a built place of the property's form binds it with, a wrapper of the function where the property is one.
 	private static func bindingOfInPlaceCall(of record: BuiltPlaceRecord) -> GeneratedCode {
-		switch record.property.propertyType {
+		guard !record.returnsInsteadOfBindingItsWrapper else { return .text(returnOfInPlaceCall(of: record)) }
+		return switch record.property.propertyType {
 		case .instantiator,
 		     .erasedInstantiator,
 		     .sendableInstantiator,
@@ -556,6 +557,34 @@ extension TypeKeyLayout {
 				Expression.call(function: record.functionName, arguments: "").erased(to: record.property.typeDescription.unwrapped, where: record.isErased && !record.returnsPropertyType),
 				lineEnd: "",
 			).spelled
+		}
+	}
+
+	/// The return of a fill's node built as a call where its place is, whose fill returns what the node's wrapper would wrap
+	/// (`BuiltPlaceRecord.returnsInsteadOfBindingItsWrapper`), as a built place's return spells it
+	/// (`spelledReturnInsteadOfWrapper(calling:record:inClass:at:)`): a closure that hands the call's function what the
+	/// instantiator forwards, or the value a lazy wrapper's function builds. A function that returns the property's type
+	/// erased the value already.
+	private static func returnOfInPlaceCall(of record: BuiltPlaceRecord) -> String {
+		let isErased = record.isErased && !record.returnsPropertyType
+		switch record.property.propertyType {
+		case .instantiator,
+		     .erasedInstantiator,
+		     .sendableInstantiator,
+		     .sendableErasedInstantiator:
+			let isOnly = record.forwardedProperties.count == 1
+			let arguments = record.forwardedProperties.map {
+				CallArgument(label: $0.label, source: .forwardedSpread(label: $0.label, isOnly: isOnly, spreadName: "forwarded")).spelled
+			}
+			let builtValue = Expression.call(function: record.functionName, arguments: arguments.joined(separator: ", "))
+				.erased(to: record.property.typeDescription.unwrapped.asInstantiatedType, where: isErased)
+				.spelled
+			return "return { \(arguments.isEmpty ? "_" : "forwarded") in \(builtValue) }"
+		case .lazilyInstantiated,
+		     .sendableLazilyInstantiated,
+		     // No constant fill's node returns instead of binding (`NodeRecords` flags only a wrapper's fill).
+		     .constant:
+			return "return \(Expression.call(function: record.functionName, arguments: "").erased(to: record.property.typeDescription.asInstantiatedType, where: isErased).spelled)"
 		}
 	}
 
