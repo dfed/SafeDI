@@ -445,12 +445,14 @@ struct SafeDIToolCallingMockOnlyIfAvailableOverrideTests: ~Copyable {
 		    ) -> Screen {
 		        let cache: Cache? = safeDIOverrides.cache
 		        let filter: (any FilterProtocol)? = safeDIOverrides.filter
-		        func __safeDI_homeBuilder() -> Home {
+		        func __safeDI_homeBuilder(safeDIOverrides: Home.SafeDIMockConfiguration) -> Home {
 		            _ = Cache.__safeDI_Cache_mock_215B449271BCAB93.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		            let cache = Cache.__safeDI_mock(filter: filter, safeDIOverrides: safeDIOverrides.homeBuilder.cache)
-		            return if let safeDIBuilder = safeDIOverrides.homeBuilder.safeDIBuilder { safeDIBuilder(cache) } else { Home(cache: cache) }
+		            let cache = Cache.__safeDI_mock(filter: filter, safeDIOverrides: safeDIOverrides.cache)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(cache) } else { Home(cache: cache) }
 		        }
-		        let homeBuilder = Instantiator<Home>(__safeDI_homeBuilder)
+		        let homeBuilder = Instantiator<Home> {
+		            __safeDI_homeBuilder(safeDIOverrides: safeDIOverrides.homeBuilder)
+		        }
 		        return Screen(cache: cache, homeBuilder: homeBuilder)
 		    }
 		}

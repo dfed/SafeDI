@@ -254,39 +254,3 @@ enum SeamPlacesRouteStep: Hashable {
 		}
 	}
 }
-
-extension SeamSignature.Places {
-	/// Whether a level whose declarations hold a parameter of a builder function a lazy cycle closes on is reached along more
-	/// than one route: it has two parents or more, or a level above it has. The parameters a type's builder function takes
-	/// follow from where the cycles beneath it close, which can differ between those routes, while the graph holds one level,
-	/// and so one list of parameters, for all of them. Its readers fall back from it to the per-place walks only where the
-	/// one cycle fold finds a variant whose function takes different parameters at different places
-	/// (`SeamPlacesCycleParameters.takesDifferentParametersAtSomePlace`). One read of each level
-	/// `levelsReachedAlongSeveralRoutes` finds reached.
-	var holdsCycleParameterReachedAlongSeveralRoutes: Bool {
-		let isReachedAlongSeveralRoutes = levelsReachedAlongSeveralRoutes
-		return levels.indices.contains { index in
-			isReachedAlongSeveralRoutes[index] && declarationLists[levels[index].declarationList].contains(where: \.isCycleParameter)
-		}
-	}
-
-	/// Per level, whether it is reached along more than one route: it has two parents or more, or a level above it has. One
-	/// pass down from each level with several parents.
-	var levelsReachedAlongSeveralRoutes: [Bool] {
-		var children = [[Int]](repeating: [], count: levels.count)
-		for (index, level) in levels.enumerated() {
-			for parent in level.parents {
-				children[parent].append(index)
-			}
-		}
-		var isReachedAlongSeveralRoutes = levels.map { $0.parents.count > 1 }
-		var levelsToVisit = levels.indices.filter { isReachedAlongSeveralRoutes[$0] }
-		while let level = levelsToVisit.popLast() {
-			for child in children[level] where !isReachedAlongSeveralRoutes[child] {
-				isReachedAlongSeveralRoutes[child] = true
-				levelsToVisit.append(child)
-			}
-		}
-		return isReachedAlongSeveralRoutes
-	}
-}

@@ -180,7 +180,7 @@ extension MockLowering {
 		let nodeProperties = MockLowering.nodeProperties(of: root.rootLevelNodes)
 		guard MockLowering.rootUnavailableProperties(of: instantiable, signature: signature, nodeProperties: nodeProperties, receivesPassedNil: root.worldRoot.receivesPassedNil).isEmpty else { return false }
 		let bindings = MockLowering.rootBindings(of: names.levelNames, instantiable: instantiable, signature: signature, nodeProperties: nodeProperties, bodyIndent: "\(ScopeGenerator.standardIndent)\(ScopeGenerator.standardIndent)")
-		return MockLowering.bindsOnlyNodes(besideNames: MockLowering.bindsOnlyNodesBesideNames(of: instantiable, signature: signature, callsBindNothing: true), bindings: bindings) && bindings.receiverBindingLines.isEmpty
+		return MockLowering.bindsOnlyNodesBesideNames(of: instantiable, signature: signature, callsBindNothing: true) && bindings.receiverBindingLines.isEmpty
 	}
 
 	/// Whether the mock of `instantiable` may call its own type's home, which captures `capturedCount` labels and spells
