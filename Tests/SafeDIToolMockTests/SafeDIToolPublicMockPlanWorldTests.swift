@@ -495,6 +495,102 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 
 	@Test(arguments: MultiModuleIntegration.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func publicMockPlan_buildsTreeForPlan_whenSendableInstantiatorOnCycleIsAboveDependencyNoHoleCanBuild(integration: MultiModuleIntegration) async throws {
+		// `Service`'s tree builds `B` in a `SendableInstantiator` on the cycle through `A`, and `B` instantiates a closure only
+		// if available, which nothing fulfills and whose spelling no hole can build (`canBeHole`), so the tree binds it to
+		// `nil`. Whether that binding is inside a `@Sendable` function reads which path reached `B`, so the world refuses to
+		// name the plan's root (`MockTreeNamesFromWorld.Refusal.sendableCycle`) and the plan is computed from its tree. A hole
+		// there would not do: a public mock's world names a root beneath whose cycle a hole sits, and the holes piece declines
+		// it after (`PublicMockHolesDecline.siteBesideCycle`).
+		let reads = try await planReads(of: [
+			ModuleFixture(name: "Services", packageName: "plans", swiftFileContentByFilePath: [
+				"Service.swift": """
+				import SafeDI
+
+				@Instantiable
+				public final class A: Instantiable {
+				    public init(bBuilder: SendableInstantiator<B>) {
+				        self.bBuilder = bBuilder
+				    }
+
+				    @Instantiated let bBuilder: SendableInstantiator<B>
+				}
+
+				@Instantiable
+				public final class B: Instantiable {
+				    public init(aBuilder: Instantiator<A>, makeIdentifier: (() -> String)?) {
+				        self.aBuilder = aBuilder
+				        self.makeIdentifier = makeIdentifier
+				    }
+
+				    @Instantiated let aBuilder: Instantiator<A>
+				    @Instantiated(onlyIfAvailable: true) let makeIdentifier: (() -> String)?
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class Service: Instantiable {
+				    init(aBuilder: Instantiator<A>) {
+				        self.aBuilder = aBuilder
+				    }
+
+				    @Instantiated let aBuilder: Instantiator<A>
+				}
+				""",
+			]),
+			Self.app(dependencies: ["Services"]),
+		], integration: integration)
+
+		#expect(reads.fallbacks == ["Service: public mock plan tree (treeNames)"])
+		#expect(reads.plansNamedFromWorld == ["App"])
+		#expect(reads.appMockFile(integration) == generatedFileHeader + """
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+		#if canImport(Services)
+		import Services
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            service: Service.SafeDIOverrides = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                service: service
+		            )
+		        }
+
+		        var service: Service.SafeDIOverrides { __safeDI_storage.service }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                service: Service.SafeDIOverrides
+		            ) {
+		                self.service = service
+		            }
+
+		            let service: Service.SafeDIOverrides
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        _ = Service.__safeDI_Service_mock_51799E6AA5E7B634.self\(integration.seamCallComment(type: "Service", declaringModule: "Services"))
+		        let service = Service.__safeDI_mock(safeDIOverrides: safeDIOverrides.service)
+		        return Root(service: service)
+		    }
+		}
+		#endif
+		""", "Unexpected output \(reads.appMockFile(integration) ?? "")")
+	}
+
+	@Test(arguments: MultiModuleIntegration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func publicMockPlan_readsBuildersFromFacts_whenHoleIsDeepInChildsTree(integration: MultiModuleIntegration) async throws {
 		// `Child`, which `Service` builds, instantiates `Api`, which nothing `Services` sees fulfills: the site is beneath the
 		// root, on `Child`'s level, and the facts read its builder.
