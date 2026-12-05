@@ -194,8 +194,7 @@ extension NodeRecords {
 		case .initializer, .handWrittenMock:
 			return scope.instantiable.generateMock != .public || scope.instantiatedDependenciesNotGenerated.isEmpty
 		case .publicMockCall:
-			guard let call = scope.publicMockCall else { return false }
-			return scope.instantiatedDependenciesNotGenerated.isEmpty && call.calledBuilders.builders.isEmpty
+			return scope.instantiatedDependenciesNotGenerated.isEmpty && scope.publicMockCall?.calledBuilders.builders.isEmpty == true
 		case .seamCall, .constructionFunction, .fill:
 			return false
 		}
