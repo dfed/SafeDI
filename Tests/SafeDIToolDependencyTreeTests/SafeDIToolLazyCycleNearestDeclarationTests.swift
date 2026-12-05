@@ -1600,6 +1600,63 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesNearestDeclaration_whenTypeBuiltTwoWaysIsBuiltAgainBeneathScopeDeclaringLabel() async throws {
+		// `Hub` builds `T` through a builder, through a builder of `C` and by value, so `T` and `C` are built two ways; `C`
+		// declares its own `mark`, which `T`'s `reader` receives. Every `T` that `C`'s builder builds reads `C`'s `mark`, as
+		// release 2.4.5 builds it: the function `C` calls takes `mark`, and `C` passes its own.
+		let fixture = [
+			seamFixtureType(named: "Hub", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let mark: LazilyInstantiated<Mark>", "@Instantiated let tBuilder: Instantiator<T>", "@Instantiated let cBuilder: Instantiator<C>", "@Instantiated let t: T"]),
+			seamFixtureType(named: "T", isFinalClass: true, declarations: ["@Instantiated let reader: MarkReader", "@Instantiated let cBuilder: Instantiator<C>"]),
+			seamFixtureType(named: "C", isFinalClass: true, declarations: ["@Instantiated let mark: Mark", "@Instantiated let tBuilder: Instantiator<T>"]),
+			seamFixtureType(named: "MarkReader", isFinalClass: true, declarations: ["@Received let mark: Mark"]),
+			seamFixtureType(named: "Mark", isFinalClass: true, declarations: []),
+		]
+		try await expectGeneratedTree(of: fixture, root: "Hub", equals: """
+		extension Hub {
+		    public convenience init() {
+		        func __safeDI_mark() -> Mark {
+		            Mark()
+		        }
+		        let mark = LazilyInstantiated<Mark>(__safeDI_mark)
+		        func __safeDI_tBuilder(mark: LazilyInstantiated<Mark>) -> T {
+		            let reader = MarkReader(mark: mark.instance)
+		            let cBuilder = Instantiator<C>(__safeDI_cBuilder)
+		            return T(reader: reader, cBuilder: cBuilder)
+		        }
+		        func __safeDI_cBuilder() -> C {
+		            let mark = Mark()
+		            let tBuilder = Instantiator<T> {
+		                __safeDI_tBuilder(mark: LazilyInstantiated<Mark> { mark })
+		            }
+		            return C(mark: mark, tBuilder: tBuilder)
+		        }
+		        let tBuilder = Instantiator<T> {
+		            __safeDI_tBuilder(mark: mark)
+		        }
+		        let cBuilder = Instantiator<C>(__safeDI_cBuilder)
+		        let t: T = __safeDI_tBuilder(mark: mark)
+		        self.init(mark: mark, tBuilder: tBuilder, cBuilder: cBuilder, t: t)
+		    }
+		}
+		""", buildsTheSameValuesAs: """
+		extension Hub {
+		    public convenience init() {
+		        let mark = LazilyInstantiated<Mark> { Mark() }
+		        func t(mark: Mark) -> T {
+		            T(reader: MarkReader(mark: mark), cBuilder: Instantiator<C> { c() })
+		        }
+		        func c() -> C {
+		            let cMark = Mark()
+		            return C(mark: cMark, tBuilder: Instantiator<T> { t(mark: cMark) })
+		        }
+		        self.init(mark: mark, tBuilder: Instantiator<T> { t(mark: mark.instance) }, cBuilder: Instantiator<C> { c() }, t: t(mark: mark.instance))
+		    }
+		}
+		""")
+	}
+
 	// MARK: Tests – Mocks
 
 	@Test
