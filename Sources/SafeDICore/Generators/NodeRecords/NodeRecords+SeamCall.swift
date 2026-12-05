@@ -237,11 +237,11 @@ struct SeamCallRoutes: Sendable {
 	/// calls (`TypeFactsWorld.sitePathLabels(ofFill:)`), then the hole's property, which the fill's node is built as; else
 	/// an edge's property.
 	private static func walk(_ sitePath: [Property], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & TypeFactsWorld) -> (declaration: DeclarationID, fillsEntered: [(fill: DeclarationID, callPathLength: Int)])? {
-		var declaration = world.rootDeclaration
+		var declaration: DeclarationID? = world.rootDeclaration
 		var position = sitePath.startIndex
 		var fillsEntered = [(fill: DeclarationID, callPathLength: Int)]()
-		while position < sitePath.endIndex {
-			let edges = world.edges(from: declaration)
+		while let node = declaration, position < sitePath.endIndex {
+			let edges = world.edges(from: node)
 			// `edges` holds the node's edges at their positions among the world's, which a fill's edge names.
 			if let (child, length) = world.fillIndices(ofEdgesIn: edges.indices).lazy.compactMap({ index -> (DeclarationID, Int)? in
 				let fill = world.fill(index)
@@ -257,14 +257,12 @@ struct SeamCallRoutes: Sendable {
 				fillsEntered.append((child, position - sitePath.startIndex))
 				declaration = child
 				position += length
-			} else if let child = edges.first(where: { world.property(of: $0) == sitePath[position] }) {
-				declaration = child
-				position += 1
 			} else {
-				return nil
+				declaration = edges.first { world.property(of: $0) == sitePath[position] }
+				position += 1
 			}
 		}
-		return (declaration, fillsEntered)
+		return declaration.map { ($0, fillsEntered) }
 	}
 
 	/// A route of the seam's calls that passes through a fill's node: its index among the seam's call routes, and how many
