@@ -160,6 +160,9 @@ enum PublicMockHolesDecline: String, Hashable, Sendable {
 	case besideDeclinedPiece
 	/// The facts hold no contents for a site, or no declaration of its owner (`ownHolesFromFacts` returns `nil`).
 	case siteNotInFacts
+	/// A site the mock binds apart from its label, an error the tree reports with a note at the receive of the label
+	/// (`ScopeGenerator.publicMockFindings(of:context:mockDefaults:)`).
+	case siteBoundApart
 }
 
 /// Why the calls piece declines a root.
@@ -245,7 +248,8 @@ extension DependencyTreeGenerator {
 	/// (`ownHolesFromFacts`), with the mock's root level (`publicMockRootLevel`) in place of a seam's parameters, shaped over
 	/// the facts' nodes (`SeamFactsNode`) by `shapedBuilders`, as `buildMockRootTree` shapes them over the tree: first with
 	/// no other parameter, then named apart from the parameters of the plan those builders give. Throws where the places of
-	/// one builder forward other values, as the tree's build does. Declines a root whose facts do not give a site.
+	/// one builder forward other values, as the tree's build does. Declines a root whose facts do not give a site, or that binds
+	/// a site apart from its label, which the tree reports.
 	func publicMockBuilders(
 		of instantiable: Instantiable,
 		unbuilt: UnbuiltMockRoot,
@@ -256,6 +260,8 @@ extension DependencyTreeGenerator {
 		let world = unbuilt.worldBuiltWhole(recordFacts: &recordFacts)
 		let rootLevelParameters = ScopeGenerator.mockRootParameters(instantiable: instantiable, mockDefaults: mockDefaults, treeNames: unbuilt.treeNames.names, inputs: unbuilt.inputs)
 		let rootHoleSiteProperties = unbuilt.treeNames.names.rootHoleSiteProperties
+		let namesBoundApart = ScopeGenerator.mockRootTopLevelNames(of: rootLevelParameters, parameterNames: ScopeGenerator.mockRootParameterNames(of: rootLevelParameters)).namesAliasesAreBoundApartFrom
+		guard !rootHoleSiteProperties.contains(where: { namesBoundApart.contains($0.label) }) else { return .declined(.siteBoundApart) }
 		let rootLevel = Self.publicMockRootLevel(
 			of: instantiable,
 			parameters: rootLevelParameters,
