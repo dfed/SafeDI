@@ -53,7 +53,9 @@ extension SeamPlacesDrafts {
 	///   not, no level lists them. The draft report solves them only where the places from facts replace the walk's: the
 	///   fold keys a place by its path through a cycle, which a tangle of cycles makes many, until the per-variant fold of
 	///   the facts core replaces it.
-	func assembledLevels(parameters: [SeamSignature.Parameter], access: SeamPlacesFieldAccess? = nil, solvesCycleFunctionParameters: Bool) -> SeamPlacesLevelAssembly {
+	/// - Parameter declaresRootForwardedProperties: Whether the root's level declares what its type forwards, as a mock root's
+	///   scope binds it, rather than reading it from the seam's `parameters`.
+	func assembledLevels(parameters: [SeamSignature.Parameter], access: SeamPlacesFieldAccess? = nil, solvesCycleFunctionParameters: Bool, declaresRootForwardedProperties: Bool = false) -> SeamPlacesLevelAssembly {
 		let drafter = SeamPlacesDeclarationDrafter(drafts: self, parameters: parameters, access: access)
 		let rootVariant = drafter.rootVariant
 		let closesOn = Dictionary(closedOnEntries().map { ($0.level, $0.entry) }, uniquingKeysWith: { first, _ in first })
@@ -90,7 +92,7 @@ extension SeamPlacesDrafts {
 		func declarations(of variant: VariantID, isInFill: Bool) -> [SeamSignature.Places.Declaration] {
 			let parameterDeclarations = variant == rootVariant ? parameters.map(drafter.parameterDeclaration(of:)) : []
 			let labelsNoRootChildDeclares = variant == rootVariant ? drafter.publicMockRoot?.labelsNoRootChildDeclares ?? [] : []
-			let bindings = world.worldBindings(of: Int(world.declaration(of: variant))).filter { variant != rootVariant || !$0.isForwarded && !labelsNoRootChildDeclares.contains(world.propertyTable[Int($0.property)].label) }
+			let bindings = world.worldBindings(of: Int(world.declaration(of: variant))).filter { variant != rootVariant || (declaresRootForwardedProperties || !$0.isForwarded) && !labelsNoRootChildDeclares.contains(world.propertyTable[Int($0.property)].label) }
 			let forwardedCount = bindings.prefix { $0.isForwarded }.count
 			let bindingDeclarations = bindings.map { drafter.declaration(of: $0, atVariant: variant).declaration }
 			return parameterDeclarations + Array(bindingDeclarations.prefix(forwardedCount)) + cycleParameters.reboundDeclarations(atVariant: variant, drafter: drafter) + cycleParameters.declarations(atVariant: variant, drafter: drafter) + (isInFill ? [] : drafter.receivesBoundAgainDeclarations(atVariant: variant)) + Array(bindingDeclarations.dropFirst(forwardedCount))
