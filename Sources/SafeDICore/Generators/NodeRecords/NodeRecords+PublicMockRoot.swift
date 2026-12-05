@@ -73,6 +73,7 @@ extension NodeRecords {
 		}
 		return false
 	}
+
 	/// `record`, the record of a configured node of a public mock's world, built by its type's construction function
 	/// (`MockLowering.PublicConstructionRecord`), `__safeDI_mock` where `usesMockInitializer` says the node is built with
 	/// its hand-written mock, else `__safeDI_init`: the function takes the construction's arguments by their inner labels,
