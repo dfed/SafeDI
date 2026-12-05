@@ -472,8 +472,9 @@ extension DependencyTreeGenerator {
 		typeFacts: inout TypeFactsModuleSet.Builder,
 	) async throws -> (roots: [RootScopeInfo], rootsOfOtherModules: [Instantiable], storedSeamSignatures: [StoredSeamSignature]) {
 		// A seam laid out from its records in its last signature pass is laid out there, from the world that pass built
-		// (`OwnSeamRootLayoutInPass`), where nothing reads every tree and no test observes node records or the tree beside them.
-		let ownRootLayout = readersOfEveryTree.isEmpty && NodeRecordsObservation.laysOutSeamWorldRoots && NodeRecordsObservation.observer == nil && !RootScopeInfo.keepsRootScopes
+		// (`OwnSeamRootLayoutInPass`), where nothing reads every tree: a test that observes node records, or a run that keeps
+		// root scopes, reads the layout a build makes, and never one laid out again for it.
+		let ownRootLayout = readersOfEveryTree.isEmpty && NodeRecordsObservation.laysOutSeamWorldRoots
 			? OwnSeamRootLayoutInPass(unreadTypeComment: unreadTypeComment)
 			: nil
 		let computedSeamRoots = try await computeSeamRoots(validatedWorld: validatedWorld, foreignSeamRoots: foreignSeamRoots, ownAccessProof: ownAccessProof, ownRootLayout: ownRootLayout)
@@ -640,9 +641,8 @@ extension DependencyTreeGenerator {
 			// (`treeReadFromFacts(of:declaredTypeNames:)`), whether or not its tree holds places of its own sites, so every run
 			// lays it out from its records where they accept its world, and builds its tree only where they refuse. A seam
 			// whose pass built a tree keeps it for its code (`SeamOwnRootTreeReason.recordsNotAsked`): its signature read the
-			// tree, or its facts gave no hole of a site (`SeamOwnRootTreeReason.ownSitesNotReadFromFacts`), so only a run that
-			// names what node records refuse lays it out from them: one a test observes, or that reports what forced each
-			// tree. Whatever the seam's code is made from, its world is walked, and built where it holds a cycle, for the labels
+			// tree, or its facts gave no hole of a site (`SeamOwnRootTreeReason.ownSitesNotReadFromFacts`), in every run, so a
+			// test that observes the run, or one that reports what forced each tree, reads the code a build writes. Whatever the seam's code is made from, its world is walked, and built where it holds a cycle, for the labels
 			// its facts find no one parameter of a cycle's function can pass, which the module reports.
 			func recordsLayout() throws -> (outcome: Result<SeamOwnRootLaidOut, SeamOwnRootTreeReason>, unpassableCycleLabels: [UnpassableCycleLabel]) {
 				if let passLayout, !finalSeamRoot.signature.scopeEnums.contains(where: { cyclicEnumKeys[$0.key] != nil }) {
@@ -650,7 +650,7 @@ extension DependencyTreeGenerator {
 				}
 				let treeReason: SeamOwnRootTreeReason? = if !NodeRecordsObservation.laysOutSeamWorldRoots {
 					.seamWorldLayoutSwitchedOff
-				} else if NodeRecordsObservation.observer != nil || RootScopeInfo.keepsRootScopes || (!SeamSignatureObservation.readsEverySignatureFromItsTree && firstPassTrees[seam.concreteInstantiable] == nil && Self.treeReadFromFacts(of: seamRootScope, declaredTypeNames: declaredTypeNames) != nil) {
+				} else if !SeamSignatureObservation.readsEverySignatureFromItsTree, firstPassTrees[seam.concreteInstantiable] == nil, Self.treeReadFromFacts(of: seamRootScope, declaredTypeNames: declaredTypeNames) != nil {
 					nil
 				} else {
 					.recordsNotAsked
@@ -1552,7 +1552,8 @@ extension DependencyTreeGenerator {
 	/// for it and no world outlives its pass. Every seam it calls is final in that pass: the pass that changed nothing, or
 	/// the first, where nothing a second would read changed (`confirmingPassFindsNothingNew`). A pass that does not settle
 	/// lays nothing out, and one with an error hands nothing out. Set only for the module's own seams, where nothing reads
-	/// every tree and no test observes node records or keeps root scopes; otherwise each seam is laid out where it is emitted.
+	/// every tree, whether or not a test observes node records or a run keeps root scopes; otherwise each seam is laid out
+	/// where it is emitted.
 	struct OwnSeamRootLayoutInPass: Sendable {
 		let unreadTypeComment: UnreadTypeComment?
 
