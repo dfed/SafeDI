@@ -174,6 +174,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 			self.optionalWrappersInstancesReadByVariant = optionalWrappersInstancesReadByVariant
 			variantsPinningReceiveByVariant = []
 			rootCallsPinningReceiveByVariant = []
+			variantsPinningRenameByVariant = []
 			return
 		}
 		// What each variant's construction sees of each followed label: what the call that reaches it sees, with the
@@ -209,6 +210,8 @@ struct OnlyIfAvailableAnswers: Sendable {
 		var pinsByVariant = [[String: Set<Set<Pin>>]](repeating: [:], count: world.variantCount)
 		// By variant, the receives only if available that only some calls of it are beneath a pin of, each with those pins.
 		var pinsOfReceiveByVariant = [[Property: Set<Pin>]](repeating: [:], count: world.variantCount)
+		// By rename variant, the pins its fulfilling property is beneath at only some calls (`variantsPinningRename(of:)`).
+		var pinsOfRenameByVariant = [Set<Pin>](repeating: [], count: world.variantCount)
 		let pinnedLabels = world.isMockWorld ? labels.filter { world.rootLevelNames.pinsFromAbove(label: $0) } : []
 		for label in pinnedLabels {
 			pinsByVariant[Int(world.rootVariant)][label] = [[]]
@@ -516,16 +519,21 @@ struct OnlyIfAvailableAnswers: Sendable {
 					// fulfilling label to a form it cannot read, binds `nil`, as a receive only if available does (below).
 					let isPassedNilByMock = receivesPassedNil.indices.contains(Int(variant)) && receivesPassedNil[Int(variant)].contains(fulfillingProperty)
 					let pinning = try Self.pins(of: dependency, among: pinsByVariant[Int(callee)][fulfillingProperty.label] ?? [])
+					pinsOfRenameByVariant[Int(callee)] = []
 					if scope.createdBinding(of: fulfillingProperty) == nil, isPassedNilByMock || pinning.isPinnedAtEveryCall {
 						binding = nil
 					} else if let createdBinding = scope.createdBinding(of: fulfillingProperty) {
 						binding = Binding(property: createdBinding, state: .available)
 					} else {
 						// The answer of each call decides whether its calls may share one function. One statement binds the
-						// rename for every call of its scope's function, from the declaration the calls read, so where a
-						// required receive pins its fulfilling label at only some calls, which the walk answers `nil` in a
-						// function of their own, no one statement binds what each call answers, and the world is refused.
-						guard pinning.pins.isEmpty else { throw .onlyIfAvailableAnsweredApart }
+						// rename for every call of its scope's function, from the declaration the calls read. Where a required
+						// receive pins its fulfilling label at only some calls, which the walk answers `nil` in a function of
+						// their own, the statement reads the mock root's name apart of the label, which each pinning variant
+						// binds to `nil` for everything it builds, as for a receive only if available
+						// (`NodeRecords.MockNamesReadApart.bindNamesToNil(beneathPinsFoundBy:in:)`). A pin the mock root's own
+						// type makes after it binds the label has no function of its own to bind `nil` in, so it is refused.
+						guard pinning.pins.isEmpty || (world.isMockWorld && !pinning.pins.contains(where: \.isMadeAfterMockRootsBinding)) else { throw .onlyIfAvailableAnsweredApart }
+						pinsOfRenameByVariant[Int(callee)] = pinning.pins
 						// A rename that keeps its label is no declaration of it where its own value is read.
 						let childBindings = edges.indices.compactMap { siblingEdgeIndex -> Binding? in
 							guard world.kind(of: edges[siblingEdgeIndex]) != .alias, let property = world.property(of: edges[siblingEdgeIndex]), property.label == fulfillingProperty.label else { return nil }
@@ -549,11 +557,19 @@ struct OnlyIfAvailableAnswers: Sendable {
 						// takes it optionally where no read of it in the function requires it (`CycleParameter`), and the
 						// rename reads that parameter, whatever the call's declaration is.
 						let readsOptionalCycleParameter = !world.isMockWorld && world.isOnCycle(declaration) && Self.takesOptionallyAsCycleParameter(fulfillingProperty.label, variant, in: world)
-						renameBindingByVariant[Int(callee)] = .bound(fulfillingBindingIsOptional: binding.property.typeDescription.isOptional || readsOptionalCycleParameter, fulfillingBindingIsLazyWrapper: binding.property.asLazilyInstantiatedInstanceProperty != nil, readsRootWrappersInstance: try binding.readsRootWrappersInstance(fulfillingProperty))
+						renameBindingByVariant[Int(callee)] = .bound(fulfillingBindingIsOptional: binding.property.typeDescription.isOptional || readsOptionalCycleParameter || !pinsOfRenameByVariant[Int(callee)].isEmpty, fulfillingBindingIsLazyWrapper: binding.property.asLazilyInstantiatedInstanceProperty != nil, readsRootWrappersInstance: try binding.readsRootWrappersInstance(fulfillingProperty))
 					} else {
 						// In production, where another call of the rename's variant binds its fulfilling label, the one statement
 						// binds that label as an optional parameter, which this call passes `nil` (`labelsPassedNil`). No
 						// production call is pinned: only a mock root's required receives pin a label (`pinnedLabels`).
+						if !pinsOfRenameByVariant[Int(callee)].isEmpty {
+							// A call beneath a pin at only some calls binds what the other calls bind, the mock root's name apart,
+							// which the pinning variant binds to `nil` (`variantsPinningRename(of:)`), or `nil` where no call binds it.
+							if renameBindingByVariant[Int(callee)] == nil {
+								renameBindingByVariant[Int(callee)] = .boundToNil
+							}
+							continue
+						}
 						if world.isMockWorld || renameCallerByVariant[Int(callee)] == nil {
 							renameBindingByVariant[Int(callee)] = .boundToNil
 						}
@@ -619,6 +635,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 			}
 		}
 		self.variantsPinningReceiveByVariant = variantsPinningReceiveByVariant
+		variantsPinningRenameByVariant = pinsOfRenameByVariant.map { Set($0.map(\.variant)) }
 	}
 
 	/// What a required receive above a call reads of the mock root's binding of a label, which pins that binding to its
@@ -983,6 +1000,13 @@ struct OnlyIfAvailableAnswers: Sendable {
 		variantsPinningReceiveByVariant.indices.contains(Int(variant)) ? variantsPinningReceiveByVariant[Int(variant)] : [:]
 	}
 
+	/// The variants whose types declare the required receives that pin the fulfilling label of `variant`, a rename only if
+	/// available, at only some of its calls: its one statement reads the mock root's name apart of the label, which each of
+	/// those variants binds to `nil` for everything it builds (`NodeRecords.MockNamesReadApart.bindNamesToNil(beneathPinsFoundBy:in:)`).
+	func variantsPinningRename(of variant: VariantID) -> Set<VariantID> {
+		variantsPinningRenameByVariant.indices.contains(Int(variant)) ? variantsPinningRenameByVariant[Int(variant)] : []
+	}
+
 	/// The receives only if available of `variant` that a required receive of the mock root's own type pins at the mock
 	/// root's calls of some variants made after it binds the label, which other calls of those variants are not beneath,
 	/// each with those variants: the one function that serves every call reads the mock root's binding as a parameter,
@@ -1006,6 +1030,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 		followedLabels = []
 		variantsPinningReceiveByVariant = []
 		rootCallsPinningReceiveByVariant = []
+		variantsPinningRenameByVariant = []
 	}
 
 	/// A declaration of a followed label that a call sees, and whether it is built where the call reads it.
@@ -1085,4 +1110,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// By variant, the receives only if available the mock root's own pins reach at only its calls of some variants, with
 	/// those variants (`rootCallsPinningReceives(of:)`); empty where the world follows no label.
 	private let rootCallsPinningReceiveByVariant: [[Property: Set<VariantID>]]
+	/// By rename variant, the variants whose required receives pin its fulfilling label at only some of its calls
+	/// (`variantsPinningRename(of:)`); empty where the world follows no label.
+	private let variantsPinningRenameByVariant: [Set<VariantID>]
 }
