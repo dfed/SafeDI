@@ -527,7 +527,7 @@ extension NodeRecords {
 			let configuration: ValuePath = leavesOut
 				? .emptyInitialization(mockConfigurationType(of: world.scope(of: member).instantiable, in: world))
 				: .member(property.label, of: .passedArgument(level.parameterName))
-			arguments.append(mockEnteredPlacesArgument(to: member, handing: configuration, from: held, in: world, slots: slots))
+			arguments.append(mockEnteredPlacesArgument(to: member, handing: configuration, ownFieldLeftOut: leavesOut, from: held, in: world, slots: slots))
 		} else if let property = world.property(of: member), let type = mockLoopOverridesType(of: member, in: world) {
 			arguments.append(PassedArgument(
 				parameterName: ReservedName.mockOverridesParameterName,
