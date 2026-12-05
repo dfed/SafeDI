@@ -37,12 +37,32 @@ extension NodeRecords {
 		/// where the root builds it before every plain place, else the shared variant's place in the first plain place.
 		let variantNamingFunction: VariantID
 
+		/// How the records lay out the world whose bodies hold `entries`, where a variant a call closes a cycle on has its place
+		/// held both in a `@Sendable` function and outside every one.
+		enum Layout {
+			/// No such variant: the world is laid out as any other.
+			case unshared
+			/// One such variant in the shape `VariantSharedAcrossFamilies` lays out as one function.
+			case shared(VariantSharedAcrossFamilies)
+			/// Any other shape: every variant on a cycle is one function of the per-type plan, called by index, `@Sendable`
+			/// once any call builds it inside a `@Sendable` function, as in a world whose cycle members are built two ways.
+			/// Today's tree writes a function per path instead, each closing its cycle on its own: other text, the same values.
+			case variantsByIndex
+		}
+
+		/// The layout of the world whose bodies hold `entries`.
+		static func layout(entries: [[BodyEntry]], isInSeamTree: Bool, arrivals: @autoclosure () -> TypeFactsReadArrivals, in world: some NodeRecordWholeWorld) -> Layout {
+			var isOtherShape = false
+			let shared = VariantSharedAcrossFamilies(entries: entries, isInSeamTree: isInSeamTree, arrivals: arrivals(), in: world, isOtherShape: &isOtherShape)
+			return if let shared { .shared(shared) } else if isOtherShape { .variantsByIndex } else { .unshared }
+		}
+
 		/// The shared variant of the world whose bodies hold `entries`, or `nil` where no variant a call closes a cycle on
 		/// has its place held both in a `@Sendable` function and outside every one.
-		/// - Throws: `cycleSharedAcrossFamilies` where one has, in a shape other than the one this lays out: one such variant,
+		/// - Parameter isOtherShape: Set where one has, in a shape other than the one this lays out: one such variant,
 		///   outside a seam's tree, whose function takes no cycle parameter, held by places the root builds itself of its
 		///   concrete type, one of them built in a `@Sendable` function whose body is the variant's own.
-		init?(entries: [[BodyEntry]], isInSeamTree: Bool, arrivals: @autoclosure () -> TypeFactsReadArrivals, in world: some NodeRecordWholeWorld) throws(NodeRecordRefusal) {
+		private init?(entries: [[BodyEntry]], isInSeamTree: Bool, arrivals: @autoclosure () -> TypeFactsReadArrivals, in world: some NodeRecordWholeWorld, isOtherShape: inout Bool) {
 			var closedOn = Set<VariantID>()
 			for case let .closer(closingOn: callee, building: _) in entries.joined() {
 				closedOn.insert(callee)
@@ -92,7 +112,10 @@ extension NodeRecords {
 			      // function closing on its alike twin).
 			      !holders[Int(sharedVariant)].contains(where: { [.lazy, .sendableLazy].contains(world.kind(of: world.declaration(of: $0))) }),
 			      let sendableHolder
-			else { throw .cycleSharedAcrossFamilies }
+			else {
+				isOtherShape = true
+				return nil
+			}
 			self.sharedVariant = sharedVariant
 			sendablePlace = sendableHolder
 			var firstHolder: VariantID?
