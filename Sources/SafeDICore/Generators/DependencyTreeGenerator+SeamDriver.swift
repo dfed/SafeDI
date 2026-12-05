@@ -2939,13 +2939,18 @@ extension DependencyTreeGenerator {
 		// A seam whose signature is read from its facts (`treeReadFromFacts(of:declaredTypeNames:)`) has no tree: it holds no
 		// place, or only its own sites', which the facts give.
 		var holesAndPlaces: HolesAndPlaces
+		// The walk of a seam read from its facts, made once for its own sites' holes and its builders.
+		var siteWalk: SeamSiteWalk?
 		if let generator {
 			holesAndPlaces = Self.holes(of: seam, generator: generator, parameters: parameters, assembledPlaces: assembledPlaces, factsView: factsView, proof: proof, instantiables: instantiables)
 		} else if let factsView, let assembledPlaces {
+			let walk = SeamSiteWalk(view: factsView, foldedBuildsInLine: assembledPlaces.drafts.buildsInLine)
+			siteWalk = walk
 			guard let ownHoles = Self.ownHolesFromFacts(
 				of: seam,
 				assembledPlaces: assembledPlaces,
 				factsView: factsView,
+				siteWalk: walk,
 				parameters: parameters,
 				builderFunctionNames: builderFunctionNames,
 				proof: proof,
@@ -2978,7 +2983,7 @@ extension DependencyTreeGenerator {
 			// shape every seam's beside its tree's (`SeamComposedBuildersComparison`).
 			Self.shapedBuilders(
 				of: seam,
-				generator: SeamFactsNode.root(of: factsView),
+				generator: SeamFactsNode.root(of: factsView, walk: siteWalk),
 				holesAndPlaces: holesAndPlaces,
 				parameters: parameters,
 				treeFunctionNames: reads.builderFunctionNames(includingHoleSites: false),
