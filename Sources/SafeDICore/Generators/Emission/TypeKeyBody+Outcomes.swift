@@ -318,6 +318,12 @@ extension TypeKeyLayout {
 						var types = [TypeDescription?]()
 						var isComplete = true
 						for site in callSitesByClass[owner].sorted(by: { ($0.owner, $0.index) < ($1.owner, $1.index) }) {
+							// A call that passes `nil` for the label (`labelsPassedNilByCall`) holds no value of it, whatever its
+							// nearest declaration is: that declaration provides no form the function reads.
+							if labelsPassedNilByCall[[site.owner == 0 ? 0 : membersByClass[site.owner][0], site.index]]?.contains(label) == true {
+								types.append(nil)
+								continue
+							}
 							let declaration = typeLookUp(label, inClass: site.owner, before: site.index)
 							if case .read = declaration, type(of: declaration, label: label) == nil {
 								// A parameter whose type is not known yet passes a value of some type, never `nil`: it is
