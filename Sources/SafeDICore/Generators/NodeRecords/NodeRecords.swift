@@ -47,10 +47,6 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	/// The node is built in a `@Sendable` function of its own: a `SendableInstantiator`, erased or not, or a
 	/// `SendableLazilyInstantiated`, which `sendableClaim(of:in:)` discharges: its record is `NodeRecordKind.sendable`'s.
 	case sendable
-	/// A `@Sendable` function of the world reads, from outside it, a wrapper that is not `Sendable`
-	/// (`DeclarationsAnsweringReads.sendableFunctionCapturesWrapper`): an error the tree reports, which the records
-	/// cannot, so the world keeps its tree.
-	case sendableFunctionCapturesWrapper
 	/// The node is built as an `ErasedInstantiator`, or as a constant or an `Instantiator` erased to its property's type,
 	/// which `erasedClaim(of:in:)` discharges: its record is `NodeRecordKind.erased`'s.
 	case erased
@@ -596,8 +592,8 @@ extension NodeRecords {
 ///
 /// Records are made only for a world each of whose nodes is built by its type's initializer, off every cycle, a record per
 /// variant, as a constant or in any of SafeDI's wrappers, erased or not (`NodeRecordKind`); any other world is refused
-/// with the first kind it holds, and so is a world the tree reports an error of that the records cannot: a `@Sendable`
-/// function that captures a wrapper that is not `Sendable` (`NodeRecordRefusal.sendableFunctionCapturesWrapper`).
+/// with the first kind it holds. A `@Sendable` function that captures a wrapper that is not `Sendable` is reported from
+/// the world's fold (`WorldCaptureFold`), whatever the root is laid out from.
 ///
 /// A record reads only what every call into its variant gives alike: the variant's key and its declaration's own facts
 /// (`NodeRecordVariantFacts`), never one call's sources. Each `PlaceRead.source` is the label `createInitializerArguments`
@@ -745,13 +741,11 @@ struct NodeRecords: Sendable {
 		let answeringDeclarations = DeclarationsAnsweringReads(
 			world: world,
 			rootLazilyInstantiatedInstanceProperties: seamTree?.rootLazilyInstantiatedInstanceProperties ?? world.mockRootNames.publicMock?.instancesReadThroughWrapperParameters ?? [],
-			rootNonSendableWrapperLabels: seamTree?.rootNonSendableWrapperLabels ?? [],
 			rootParameterLabels: Set(seamTree?.parameters.map(\.label) ?? []),
-			mockRoot: Self.mockRootOfCaptureCheck(outerDeclarations: outerDeclarations, in: world),
 		)
-		// The tree reports the capture as an error, which the records cannot. A seam call's omission of a value the world holds
-		// is judged from the root's world (`DependencyTreeGenerator.validateNoSeamTierOmitsProvidedValue(inTreesRootedAt:)`).
-		guard !answeringDeclarations.sendableFunctionCapturesWrapper else { throw NodeRecordRefusal.sendableFunctionCapturesWrapper }
+		// The tree reports neither a capture nor a seam call's omission of a value: the root's world fold reports the capture
+		// (`WorldCaptureFold`), and the omission is judged from the root's world
+		// (`DependencyTreeGenerator.validateNoSeamTierOmitsProvidedValue(inTreesRootedAt:)`).
 		seamCallOmitsProvidedValue = answeringDeclarations.seamCallOmitsProvidedValue
 		// The call of each deferred parameter's autoclosure that the seam's own rename keeping its label is bound from.
 		let autoclosureCallByLabel = seamTree?.seamRoot.autoclosureCallByLabel(of: world.scope(of: world.rootDeclaration).instantiable) ?? [:]
@@ -2118,7 +2112,7 @@ struct NodeRecords: Sendable {
 		}
 		// A member reached from a `@Sendable` function and from one that is not is one function, `@Sendable` once any call
 		// builds it inside one, as today's tree writes one body of it and folds `@Sendable` over that body's calls
-		// (`WrittenVariantPlan.sendableFamily(of:callsByBody:)`). Today's tree writes a cycle twice only where two builders
+		// (`VariantBodies.isSendable(_:)`). Today's tree writes a cycle twice only where two builders
 		// of a member's type, neither beneath the other, are built in different families: a call beneath each closes the
 		// cycle on the nearest builder of the type above it, so each family's bodies call their own builder's function,
 		// where the plan's shared variant closes on one (`twoWaysFamiliesSplitApart()`). Such a world keeps its tree. A mock's
@@ -2163,9 +2157,6 @@ struct NodeRecords: Sendable {
 				for case let .place(placed) in entries[Int(parent)] where !variantsWrappedThroughReceivedFunctions.contains(placed) {
 					let labels = Set(world.madeAgainProperties(of: placed).map(\.label))
 					guard labels.isEmpty || !parametersOfCall(of: placed).contains(where: { labels.contains($0.property.label) }) else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
-					// A `@Sendable` function that makes a wrapper that is not `Sendable` again reads it from outside, as the tree
-					// reports: such a world keeps its tree, which reports the capture.
-					guard try !world.madeAgainProperties(of: placed).contains(where: DeclarationsAnsweringReads.isNonSendableWrapper) || !ownSendableMark(of: placed) else { throw NodeRecordRefusal.sendableFunctionCapturesWrapper }
 				}
 			}
 		}
@@ -2181,7 +2172,7 @@ struct NodeRecords: Sendable {
 				guard !parameters.contains(where: { labelsMadeAgain.contains($0.label) }) else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
 				// A member reached from a `@Sendable` function and from one that is not is one function, `@Sendable` once any call
 				// builds it inside one, as the facts fold it over every call (`TypeFactsGraph.sendableMarks(of:graph:edgeOpens:oneFunctionGroups:initiallyMarked:)`)
-				// and today's tree's plan marks its body (`WrittenVariantPlan.sendableFamily(of:callsByBody:)`).
+				// and today's tree's plan marks its body (`VariantBodies.isSendable(_:)`).
 				return CycleVariantRecord(record: built, isInSendableFamily: try ownSendableMark(of: variant), parameters: parameters)
 			}
 		}
@@ -2442,28 +2433,9 @@ struct NodeRecords: Sendable {
 		} catch {
 			refusals.insert(error)
 		}
-		let answeringDeclarations = DeclarationsAnsweringReads(
-			world: world,
-			rootNonSendableWrapperLabels: seamTree?.rootNonSendableWrapperLabels ?? [],
-			rootParameterLabels: Set(seamTree?.parameters.map(\.label) ?? []),
-			mockRoot: mockRootOfCaptureCheck(outerDeclarations: outerDeclarations, in: world),
-		)
-		if answeringDeclarations.sendableFunctionCapturesWrapper {
-			refusals.insert(.sendableFunctionCapturesWrapper)
-		}
 		// A world whose seam call omits a value it holds (`seamCallOmitsProvidedValue`) is no report's: its world's check
 		// throws before any root is reported (`DependencyTreeGenerator.validateNoSeamTierOmitsProvidedValue(inTreesRootedAt:)`).
 		return NodeRecordRefusal.allCases.filter(refusals.contains)
-	}
-
-	/// What a mock root's `mock()` binds above its tree, for the check of what its `@Sendable` functions capture, which then
-	/// resolves each read by label and type as the mock's tree does (`DeclarationsAnsweringReads.MockRoot`): the labels of
-	/// the root's bindings (`mockRootBindings(outerDeclarations:in:)`). Node records lay out no public mock's root
-	/// (`ScopeGenerator.lowerMockRoot(context:worldRoot:)`), so the root takes no wrapper whose instance a public mock reads.
-	/// `nil` for any other root's world.
-	private static func mockRootOfCaptureCheck(outerDeclarations: [Property], in world: some NodeRecordWholeWorld) -> DeclarationsAnsweringReads.MockRoot? {
-		guard world.isMockWorld else { return nil }
-		return DeclarationsAnsweringReads.MockRoot(boundLabels: Set(mockRootBindings(outerDeclarations: outerDeclarations, in: world).map(\.label)), wrapperParameters: [])
 	}
 
 	/// Whether a producer of the facts still owes `declaration`'s answers (`TypeFactsWorld.owedFacts(of:)`), which refuses
