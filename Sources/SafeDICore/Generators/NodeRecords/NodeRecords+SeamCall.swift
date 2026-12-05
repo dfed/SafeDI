@@ -44,16 +44,21 @@ extension NodeRecords {
 		)
 	}
 
-	/// Whether `declaration` is built as a call of another module's seam that fills none of its places: a node whose
-	/// construction is the call, or, once records of filled calls are on, a fill's node, which its call builds as the
-	/// fill's tree builds it, a call of a seam too, which its scope says, where the call
-	/// passes the seam no builder: one it passes up reads the levels the fill is handed, which no record reads yet.
+	/// Whether `declaration` is built as a call of another module's seam that fills none of its places (`callsSeam(_:in:)`).
 	static func callsSeamPassingEveryBuilderUp(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts) -> Bool {
+		callsSeam(declaration, in: world) && !fillsAPlace(declaration, in: world)
+	}
+
+	/// Whether `declaration` is built as a call of another module's seam: a node whose construction is the call, or, once
+	/// records of filled calls are on, a fill's node, which its call builds as the fill's tree builds it, a call of a seam
+	/// too, which its scope says, claimed as such a call is, whether it passes the seam
+	/// builders up from the levels the fill is handed or fills the seam's places (`filledSeamCallClaim(of:in:filledCalls:)`).
+	static func callsSeam(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> Bool {
 		switch world.construction(of: declaration) {
 		case .seamCall:
 			true
 		case .fill:
-			NodeRecordsObservation.recordsFilledCalls(inMockWorld: world.isMockWorld) && world.scope(of: declaration).seamCall != nil && world.scope(of: declaration).holeArguments.isEmpty
+			NodeRecordsObservation.recordsFilledCalls(inMockWorld: world.isMockWorld) && world.scope(of: declaration).seamCall != nil
 		case .initializer, .handWrittenMock, .publicMockCall:
 			false
 		}

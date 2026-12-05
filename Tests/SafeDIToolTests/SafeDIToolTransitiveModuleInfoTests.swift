@@ -1078,11 +1078,11 @@ struct SafeDIToolTransitiveModuleInfoTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> FeedScreen {
 		        let __safeDI_clockBuilder_innerScreen = __safeDI_clockBuilder.innerScreen(SafeDIMockScope_Clock.innerScreen_Values())
-		        func __safeDI_innerScreen() -> InnerScreen {
+		        func __safeDI_innerScreen(safeDIOverrides: ((Clock) -> InnerScreen)?) -> InnerScreen {
 		            let clock: Clock = __safeDI_clockBuilder_innerScreen.clock(SafeDIMockScope_Clock.InnerScreen_Scope.clock_Values())
-		            return if let safeDIBuilder = safeDIOverrides.innerScreen { safeDIBuilder(clock) } else { InnerScreen(clock: clock) }
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(clock) } else { InnerScreen(clock: clock) }
 		        }
-		        let innerScreen: InnerScreen = __safeDI_innerScreen()
+		        let innerScreen: InnerScreen = __safeDI_innerScreen(safeDIOverrides: safeDIOverrides.innerScreen)
 		        return FeedScreen(innerScreen: innerScreen)
 		    }
 		}
