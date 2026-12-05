@@ -81,11 +81,13 @@ extension DependencyTreeGenerator {
 	/// The labels `world`'s facts find no one parameter of a function a lazy cycle closes on can pass
 	/// (`TypeFactsGraph.unpassableCycleLabelValues(of:)`), as the diagnostic reports each; none for a world without a
 	/// cycle, and none, with no parameter computed, for a world the linear check finds no label in
-	/// (`TypeFactsGraph.mayHoldUnpassableCycleLabel`), as a mock root asks it first. Every root's error reads them, whatever
+	/// (`TypeFactsGraph.mayHoldUnpassableCycleLabel`), as a mock root asks it first, or none of whose labels is received in
+	/// forms one parameter may not pass (`TypeFactsGraph.receivesSomeLabelInFormsOneParameterMayNotPass`), which a world
+	/// with a twin can answer where the linear check cannot. Every root's error reads them, whatever
 	/// its code is made from; `UnpassableCycleLabelObservation.factsObserver` compares the parameters they are found from
 	/// with the tree's wherever a test still builds the tree.
 	static func unpassableCycleLabels(of world: TypeFactsGraph) -> [UnpassableCycleLabel] {
-		guard let cycleFacts = world.cycleFacts, world.mayHoldUnpassableCycleLabel else { return [] }
+		guard let cycleFacts = world.cycleFacts, world.mayHoldUnpassableCycleLabel, world.receivesSomeLabelInFormsOneParameterMayNotPass else { return [] }
 		return world.unpassableCycleLabelValues(of: world.cycleFunctionParameters(in: cycleFacts))
 	}
 
