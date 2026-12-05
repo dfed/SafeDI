@@ -102,6 +102,53 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_listsWhatMockRootsWalkFellBackFor_whenItsRecordsRefuseIt() async throws {
+		let (forcers, _) = try await treeForcersAndGeneratedFiles(of: [
+			"""
+			@Instantiable(generateMock: true)
+			public struct Root: Instantiable {
+			    public init(leaf: Leaf, panel: Panel) {
+			        self.leaf = leaf
+			        self.panel = panel
+			    }
+
+			    @Instantiated let leaf: Leaf
+			    @Instantiated let panel: Panel
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Panel: Instantiable {
+			    public init(leaf: Leaf) {
+			        self.leaf = leaf
+			    }
+
+			    @Instantiated let leaf: Leaf
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Leaf: Instantiable, Sendable {
+			    public init(tag: @autoclosure @escaping @Sendable () -> String = "tag") {
+			        self.tag = tag
+			    }
+
+			    let tag: @Sendable () -> String
+			}
+			""",
+		], generatesAsRunNoTestObserves: true)
+		// `Root` and `Panel` both build `Leaf`, whose `@Sendable` autoclosure default `Root`'s records do not lay out yet, so
+		// `Root`'s mock is walked from its tree and lists why.
+		#expect(forcers == """
+		mock root\tRoot\tmock built after records refused (mockDefaultValuedParameter)
+		roots that built a tree: 0 of 0
+		mock roots listed: 1
+
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsEveryRootsTree_whenRunDrawsDOTGraph() async throws {
 		let (forcers, heldTaskCounts) = try await treeForcers(of: Self.plainAndLoopingRoots, buildDOTFileOutput: true)
 		#expect(forcers == """
