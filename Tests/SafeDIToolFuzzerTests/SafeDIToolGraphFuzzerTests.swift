@@ -5045,6 +5045,21 @@ struct SafeDIToolGraphFuzzerTests {
 		#expect(!aspects.contains(.mockCode))
 	}
 
+	/// Base seed 508: under the reversal of type names, one naming enters `T3`'s function with a dropped field and the other
+	/// with a new configuration outright, and both bind its leaf child with the override the handed configuration may set.
+	/// Only new configurations enter that function in either naming, so the leaf override reads as `nil` in both, which
+	/// leaves the presence of a field alone.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func renamedGraphFailures_nameThePresenceOfAConfigurationField_whenOneNamingEntersWithANewConfigurationOutrightAFunctionADroppedFieldReachesInTheOther() async throws {
+		let (toolRuns, mockRootReports) = try await Self.toolRunsLayingOutMockRoots(of: GraphFuzzerGenerator.fixture(forSeed: 508, features: []))
+
+		#expect(mockRootReports.contains { $0.isLaidOutFromNodeRecords })
+		let aspects = Set(toolRuns.renamedGraphFailures.map(\.renamedGraphDifference))
+		#expect(aspects.contains(.mockConfigurationFieldPresence))
+		#expect(!aspects.contains(.mockCode))
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func differences_nameNeitherReason_whenALaidOutMocksLeafOverrideNoConfigurationReachesHandsItsBuilderOtherArguments() async throws {

@@ -104,12 +104,27 @@ struct GraphFuzzerMockDifference: Sendable {
 		// Either outcome's dropped fields decide which places its mock leaves out, so an override read only where the
 		// places entered are not left out goes with the fields dropped on either side.
 		let dropsFields = !droppedFields.isEmpty || !otherDroppedFields.isEmpty
-		func form(of file: SourceFileSyntax, in fields: Fields, dropping droppedFields: Set<ConfigurationField>, sorted: Bool, besideFileThatLeavesPlacesOut otherFileLeavesPlacesOut: Bool, recordingTo movableLists: MovableLists = MovableLists(), readingOverridesOfPlacesLeftOut: Bool = false) -> [UInt8] {
+		func rendering(of file: SourceFileSyntax, in fields: Fields, dropping droppedFields: Set<ConfigurationField>, sorted: Bool, besideFileThatLeavesPlacesOut otherFileLeavesPlacesOut: Bool, recordingTo movableLists: MovableLists = MovableLists()) -> Rendering {
 			let collector = MockMethodCollector(viewMode: .sourceAccurate)
 			collector.walk(file)
 			var rendering = Rendering(fields: fields, droppedFields: droppedFields, mockMethods: collector, sortsParametersAndFields: sorted, breaksLabelTiesByText: renaming?.changesOrderOfTypeNames == true, movableLists: movableLists, otherFileLeavesPlacesOut: otherFileLeavesPlacesOut)
-			rendering.readsOverridesOfPlacesLeftOut = readingOverridesOfPlacesLeftOut
 			rendering.functionsEnteredOnlyWithNewConfigurations = rendering.functionsEnteredOnlyWithNewConfigurations(in: file)
+			return rendering
+		}
+		// A function only new configurations enter in both outcomes, which a dropped field reaches in one, reads a leaf
+		// child's override as `nil` in each: where the other outcome hands it a new configuration outright, its own
+		// leaf overrides go with the dropped field as well, or the one outcome's read would be forgiven and the other's
+		// kept (base seed 508).
+		func functionsReachedByADroppedFieldInEither(_ file: SourceFileSyntax, in fields: Fields, dropping droppedFields: Set<ConfigurationField>, besideFileThatLeavesPlacesOut otherFileLeavesPlacesOut: Bool, _ otherFile: SourceFileSyntax, in otherFields: Fields, dropping otherDroppedFields: Set<ConfigurationField>, besideFileThatLeavesPlacesOut fileLeavesPlacesOut: Bool) -> Set<String> {
+			let own = rendering(of: file, in: fields, dropping: droppedFields, sorted: false, besideFileThatLeavesPlacesOut: otherFileLeavesPlacesOut)
+			let other = rendering(of: otherFile, in: otherFields, dropping: otherDroppedFields, sorted: false, besideFileThatLeavesPlacesOut: fileLeavesPlacesOut)
+			let enteredOnlyWithNewConfigurations = own.functionsEnteredOnlyWithNewConfigurations(in: file, reachedByADroppedField: false)
+			return own.functionsEnteredOnlyWithNewConfigurations.union(enteredOnlyWithNewConfigurations.intersection(other.functionsEnteredOnlyWithNewConfigurations))
+		}
+		func form(of file: SourceFileSyntax, in fields: Fields, dropping droppedFields: Set<ConfigurationField>, sorted: Bool, besideFileThatLeavesPlacesOut otherFileLeavesPlacesOut: Bool, recordingTo movableLists: MovableLists = MovableLists(), readingOverridesOfPlacesLeftOut: Bool = false, readingLeafOverridesAsNilIn functionsReadingLeafOverridesAsNil: Set<String>) -> [UInt8] {
+			var rendering = rendering(of: file, in: fields, dropping: droppedFields, sorted: sorted, besideFileThatLeavesPlacesOut: otherFileLeavesPlacesOut, recordingTo: movableLists)
+			rendering.readsOverridesOfPlacesLeftOut = readingOverridesOfPlacesLeftOut
+			rendering.functionsReadingLeafOverridesAsNil = functionsReadingLeafOverridesAsNil
 			rendering.functionsHandedOnlyDroppedFields = rendering.functionsHandedOnlyDroppedFields(in: file)
 			return GraphFuzzerExtensionOrder.sortingExtensionsWithinTheirPlaces(in: rendering.text(of: Syntax(file), in: Rendering.Scope()))
 		}
@@ -118,14 +133,18 @@ struct GraphFuzzerMockDifference: Sendable {
 		// leaves places out.
 		let fileLeavesPlacesOut = Rendering.leavesPlacesOut(file)
 		let otherFileLeavesPlacesOut = Rendering.leavesPlacesOut(otherFile)
-		let unchanged = form(of: file, in: fields, dropping: [], sorted: false, besideFileThatLeavesPlacesOut: otherFileLeavesPlacesOut)
-		let otherUnchanged = form(of: otherFile, in: otherFields, dropping: [], sorted: false, besideFileThatLeavesPlacesOut: fileLeavesPlacesOut)
-		let withoutFields = form(of: file, in: fields, dropping: droppedFields, sorted: false, besideFileThatLeavesPlacesOut: otherFileLeavesPlacesOut, readingOverridesOfPlacesLeftOut: dropsFields)
-		let otherWithoutFields = form(of: otherFile, in: otherFields, dropping: otherDroppedFields, sorted: false, besideFileThatLeavesPlacesOut: fileLeavesPlacesOut, readingOverridesOfPlacesLeftOut: dropsFields)
+		let leafNilUnchanged = functionsReachedByADroppedFieldInEither(file, in: fields, dropping: [], besideFileThatLeavesPlacesOut: otherFileLeavesPlacesOut, otherFile, in: otherFields, dropping: [], besideFileThatLeavesPlacesOut: fileLeavesPlacesOut)
+		let otherLeafNilUnchanged = functionsReachedByADroppedFieldInEither(otherFile, in: otherFields, dropping: [], besideFileThatLeavesPlacesOut: fileLeavesPlacesOut, file, in: fields, dropping: [], besideFileThatLeavesPlacesOut: otherFileLeavesPlacesOut)
+		let leafNil = functionsReachedByADroppedFieldInEither(file, in: fields, dropping: droppedFields, besideFileThatLeavesPlacesOut: otherFileLeavesPlacesOut, otherFile, in: otherFields, dropping: otherDroppedFields, besideFileThatLeavesPlacesOut: fileLeavesPlacesOut)
+		let otherLeafNil = functionsReachedByADroppedFieldInEither(otherFile, in: otherFields, dropping: otherDroppedFields, besideFileThatLeavesPlacesOut: fileLeavesPlacesOut, file, in: fields, dropping: droppedFields, besideFileThatLeavesPlacesOut: otherFileLeavesPlacesOut)
+		let unchanged = form(of: file, in: fields, dropping: [], sorted: false, besideFileThatLeavesPlacesOut: otherFileLeavesPlacesOut, readingLeafOverridesAsNilIn: leafNilUnchanged)
+		let otherUnchanged = form(of: otherFile, in: otherFields, dropping: [], sorted: false, besideFileThatLeavesPlacesOut: fileLeavesPlacesOut, readingLeafOverridesAsNilIn: otherLeafNilUnchanged)
+		let withoutFields = form(of: file, in: fields, dropping: droppedFields, sorted: false, besideFileThatLeavesPlacesOut: otherFileLeavesPlacesOut, readingOverridesOfPlacesLeftOut: dropsFields, readingLeafOverridesAsNilIn: leafNil)
+		let otherWithoutFields = form(of: otherFile, in: otherFields, dropping: otherDroppedFields, sorted: false, besideFileThatLeavesPlacesOut: fileLeavesPlacesOut, readingOverridesOfPlacesLeftOut: dropsFields, readingLeafOverridesAsNilIn: otherLeafNil)
 		let movableLists = MovableLists()
 		let otherMovableLists = MovableLists()
-		let withoutFieldsSorted = form(of: file, in: fields, dropping: droppedFields, sorted: sortsParametersAndFields, besideFileThatLeavesPlacesOut: otherFileLeavesPlacesOut, recordingTo: movableLists, readingOverridesOfPlacesLeftOut: dropsFields)
-		let otherWithoutFieldsSorted = form(of: otherFile, in: otherFields, dropping: otherDroppedFields, sorted: sortsParametersAndFields, besideFileThatLeavesPlacesOut: fileLeavesPlacesOut, recordingTo: otherMovableLists, readingOverridesOfPlacesLeftOut: dropsFields)
+		let withoutFieldsSorted = form(of: file, in: fields, dropping: droppedFields, sorted: sortsParametersAndFields, besideFileThatLeavesPlacesOut: otherFileLeavesPlacesOut, recordingTo: movableLists, readingOverridesOfPlacesLeftOut: dropsFields, readingLeafOverridesAsNilIn: leafNil)
+		let otherWithoutFieldsSorted = form(of: otherFile, in: otherFields, dropping: otherDroppedFields, sorted: sortsParametersAndFields, besideFileThatLeavesPlacesOut: fileLeavesPlacesOut, recordingTo: otherMovableLists, readingOverridesOfPlacesLeftOut: dropsFields, readingLeafOverridesAsNilIn: otherLeafNil)
 
 		guard withoutFieldsSorted == otherWithoutFieldsSorted, listsThatMovedAreInLabelOrder(movableLists, otherMovableLists) else { return [] }
 		var reasons = [Reason]()
@@ -495,6 +514,10 @@ private struct Rendering {
 	/// each dropped field reads as a new configuration, and that a dropped field reaches
 	/// (`functionsEnteredOnlyWithNewConfigurations(in:)`).
 	var functionsEnteredOnlyWithNewConfigurations = Set<String>()
+	/// The functions of a mock laid out from node records whose leaf children's overrides read as `nil`: the ones only new
+	/// configurations enter, once each dropped field reads as one, that a dropped field reaches in this outcome or in
+	/// the other (`GraphFuzzerMockDifference.reasons(forDifferenceBetween:and:)`).
+	var functionsReadingLeafOverridesAsNil = Set<String>()
 	/// Whether an override read only where the places entered are not left out reads as the override itself, which it is
 	/// beside a file that leaves no place out (`overrideReadWhereNotLeftOut(_:)`).
 	var readsOverridesOfPlacesLeftOut = false
@@ -982,24 +1005,28 @@ private struct Rendering {
 		guard expression.conditions.count == 1,
 		      case let .optionalBinding(condition) = expression.conditions.first?.condition,
 		      condition.pattern.as(IdentifierPatternSyntax.self)?.identifier.text == Self.overrideBuilderName,
-		      let read = condition.initializer?.value.as(MemberAccessExprSyntax.self),
+		      let value = condition.initializer?.value,
+		      // A function of a mock that may leave a place out reads a leaf child's override only where it is not
+		      // (`overrideReadWhereNotLeftOut(_:)`), which is `nil` wherever the handed configuration's read is.
+		      let read = (value.as(SequenceExprSyntax.self).flatMap(Self.overrideReadWhereNotLeftOut) ?? value).as(MemberAccessExprSyntax.self),
 		      Self.isHandedConfiguration(read.base),
 		      case let .codeBlock(elseBody) = expression.elseBody,
 		      let call = onlyCall(in: expression.body.statements),
 		      let construction = onlyCall(in: elseBody.statements)
 		else { return nil }
 		if read.declName.baseName.text == Self.overrideBuilderName {
-			guard let function = Self.functionReturning(expression),
+			guard value.is(MemberAccessExprSyntax.self),
+			      let function = Self.functionReturning(expression),
 			      functionsEnteredOnlyWithNewConfigurations.contains(function.name.text),
 			      callsBuilderAs(call, construction: construction, namedByAStructNode: true)
 			else { return nil }
 		} else {
 			// A leaf child's override: a builder field of the handed configuration, which a new configuration leaves `nil`,
-			// read where the function binds the child.
+			// read where the function binds the child (`functionsReadingLeafOverridesAsNil`).
 			guard let binding = expression.parent?.as(InitializerClauseSyntax.self)?.parent?.as(PatternBindingSyntax.self),
 			      binding.pattern.as(IdentifierPatternSyntax.self)?.identifier.text == read.declName.baseName.text,
 			      let function = Self.nameOfFunction(around: Syntax(expression)),
-			      functionsEnteredOnlyWithNewConfigurations.contains(function),
+			      functionsReadingLeafOverridesAsNil.contains(function),
 			      callsBuilderAs(call, construction: construction, namedByAStructNode: false)
 			else { return nil }
 		}
@@ -1188,7 +1215,7 @@ private struct Rendering {
 		return nil
 	}
 
-	func functionsEnteredOnlyWithNewConfigurations(in file: SourceFileSyntax) -> Set<String> {
+	func functionsEnteredOnlyWithNewConfigurations(in file: SourceFileSyntax, reachedByADroppedField: Bool = true) -> Set<String> {
 		let collector = EnteredFunctionCollector(viewMode: .sourceAccurate)
 		collector.walk(file)
 		var candidates = Set(collector.configurationsByFunction.keys)
@@ -1244,6 +1271,7 @@ private struct Rendering {
 				changed = true
 			}
 		}
+		guard reachedByADroppedField else { return candidates }
 		// Of those, the ones a dropped field reaches.
 		var reached = handsDroppedField.intersection(candidates)
 		changed = true
