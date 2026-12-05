@@ -102,16 +102,18 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_buildsEveryRootsTree_whenRunDrawsDOTGraph() async throws {
+	mutating func generate_buildsNoTreeForTheDOTGraph_whenRunDrawsDOTGraph() async throws {
+		// The graph is drawn from each root's world's facts (`TypeFactsDOT.init(graph:)`), so drawing it forces no tree:
+		// both roots, `Looping`'s cycle included, are laid out from their records, as they are without the graph.
 		let (forcers, heldTaskCounts) = try await treeForcers(of: Self.plainAndLoopingRoots, buildDOTFileOutput: true)
 		#expect(forcers == """
-		Looping\tkind cycle, DOT graph
-		Plain\tDOT graph
-		roots that built a tree: 2 of 2
+		Looping\tnone
+		Plain\tnone
+		roots that built a tree: 0 of 2
 		mock roots listed: 0
 
 		""")
-		#expect(heldTaskCounts == [0, 0])
+		#expect(heldTaskCounts == [])
 	}
 
 	@Test
@@ -359,7 +361,8 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_buildsSeamsOwnRootsTree_whenRunDrawsDOTGraph() async throws {
+	mutating func generate_buildsOnlySeamsOwnRootsTree_whenRunDrawsDOTGraph() async throws {
+		// A seam's own root is drawn from the tree its signature keeps; every other root is drawn from its world's facts.
 		let (forcers, _) = try await treeForcers(
 			of: [
 				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let screen: Screen"]),
@@ -370,9 +373,9 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 			moduleMembershipArguments: ["--module-name", "Feature"],
 		)
 		#expect(forcers == """
-		Root\tDOT graph
+		Root\tnone
 		Screen\tseam world
-		roots that built a tree: 2 of 2
+		roots that built a tree: 1 of 2
 		mock roots listed: 0
 
 		""")
