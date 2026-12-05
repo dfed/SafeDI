@@ -596,13 +596,14 @@ extension NodeRecords {
 		mockLoopLevels: MockLoopLevels,
 		ownFunctionArguments: [PassedArgument],
 		enteredSlots: MockEnteredSlots?,
-	) -> [GeneratedCode] {
+	) throws(NodeRecordRefusal) -> [GeneratedCode] {
 		let declaration = world.declaration(of: variant)
 		// In a mock, each rebinding hands the member's function what the member's level hands it.
 		let level = mockLoopLevelArgument(of: declaration, variant: variant, in: world, levels: mockLoopLevels)
 		let hiddenLabels = Set(world.scope(of: declaration).instantiable.dependencies.filter { $0.source == .forwarded }.map(\.property.label) + cycleParameters.map(\.label)).union(labelsTakenAsParameters)
-		return zip(world.madeAgain(of: variant), world.madeAgainProperties(of: variant)).compactMap { member, rebound in
-			guard let declaredProperty = world.property(of: member), !hiddenLabels.contains(rebound.label) else { return nil }
+		var places = [GeneratedCode]()
+		for (member, rebound) in zip(world.madeAgain(of: variant), world.madeAgainProperties(of: variant)) {
+			guard let declaredProperty = world.property(of: member), !hiddenLabels.contains(rebound.label) else { continue }
 			// A mock promotes a member received optionally and binds it non-optional, as its rebinding does.
 			let property = world.isMockWorld ? declaredProperty.asUnwrappedProperty : declaredProperty
 			let rebindsOwnFunction = member == declaration && !cycleParameters.isEmpty
@@ -626,9 +627,17 @@ extension NodeRecords {
 				closer.passedArguments = ownFunctionArguments.map { argument in
 					PassedArgument(parameterName: argument.parameterName, type: argument.type, value: .passedArgument(argument.parameterName), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
 				}
+			} else if rebindingCalls[member] == nil, let enteredSlots, takesMockEnteredPlaces(member, in: enteredSlots) {
+				// Another member that takes no level's overrides (`mockLoopMemberTakesNothing(_:in:)`) captures the local its
+				// override is read into where the root declares its function, but a function that takes the places a mock's
+				// cycles entered is handed that local with the places by each call, which a rebinding inside another member's
+				// function has not in scope ahead of the root's place of the member: the mock keeps the tree's layout
+				// (base corpus seed 114).
+				throw .cycleVariantsPartitionApart
 			}
-			return .indented(.place(PlacePlan(code: .empty, record: .closer(closer))), by: ScopeGenerator.standardIndent)
+			places.append(.indented(.place(PlacePlan(code: .empty, record: .closer(closer))), by: ScopeGenerator.standardIndent))
 		}
+		return places
 	}
 
 	/// The rebindings a `_received` function begins with: each member of `madeAgain`, rebound as its property, a call of

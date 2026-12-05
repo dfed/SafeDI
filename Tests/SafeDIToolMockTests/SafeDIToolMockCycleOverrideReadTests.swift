@@ -1258,6 +1258,420 @@ struct SafeDIToolMockCycleOverrideReadTests: ~Copyable {
 		""")
 	}
 
+	@Test
+	mutating func mock_readsOwnFieldBeforeNearestOfType_whenSendableInstantiatorClosesCycle() async throws {
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				public protocol CardProtocol {}
+				@Instantiable(generateMock: true)
+				public final class App: Instantiable {
+				    public init(feed: Feed) { self.feed = feed }
+				    @Instantiated let feed: Feed
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Feed: Instantiable {
+				    public init(header: Card, footer: any CardProtocol) {
+				        self.header = header
+				        self.footer = footer
+				    }
+				    @Instantiated let header: Card
+				    @Instantiated let footer: any CardProtocol
+				}
+				""",
+				"""
+				@Instantiable(fulfillingAdditionalTypes: [CardProtocol.self])
+				public final class Card: CardProtocol, Instantiable {
+				    public init(detail: Instantiator<Detail>, title: String = "default") {
+				        self.detail = detail
+				        self.title = title
+				    }
+				    @Instantiated let detail: Instantiator<Detail>
+				    let title: String
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Detail: Instantiable {
+				    public init(feedBuilder: SendableInstantiator<Feed>) { self.feedBuilder = feedBuilder }
+				    @Instantiated let feedBuilder: SendableInstantiator<Feed>
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.mockFiles["App+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension App {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            feed: Feed.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                feed: feed
+		            )
+		        }
+
+		        var feed: Feed.SafeDIMockConfiguration { __safeDI_storage.feed }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                feed: Feed.SafeDIMockConfiguration
+		            ) {
+		                self.feed = feed
+		            }
+
+		            let feed: Feed.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> App {
+		        nonisolated struct __safeDI_Configured<Configuration: Sendable>: Sendable {
+		            let configuration: Configuration
+		        }
+		        nonisolated final class __safeDI_Place: Sendable {
+		            let slot: Int?
+		            let isNearestOfType: Bool
+		            let configured: any Sendable
+		            let above: __safeDI_Place?
+		            let jump: __safeDI_Place?
+		            let nearestOfTypeAbove: __safeDI_Place?
+		            let configuredType: ObjectIdentifier
+		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+		            let depth: Int
+		            let isLeftOut: Bool
+		            let entered0: UInt64
+		            init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, isLeftOut: Bool, above: __safeDI_Place?) {
+		                self.slot = slot
+		                self.isNearestOfType = isNearestOfType
+		                self.configured = configured
+		                self.above = above
+		                self.isLeftOut = isLeftOut
+		                let depthAbove = above?.depth ?? 0
+		                let near = above?.jump
+		                let nearDepth = near?.depth ?? 0
+		                depth = depthAbove + 1
+		                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+		                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                nearestOfTypeAbove = nearestAbove
+		                configuredType = ObjectIdentifier(type(of: configured))
+		                if isNearestOfType, let nearestAbove {
+		                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+		                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+		                    nearestOfEachTypeAbove = nearestOfEachType
+		                } else {
+		                    nearestOfEachTypeAbove = [:]
+		                }
+		                let word = slot.map { $0 >> 6 } ?? -1
+		                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+		            }
+		            func has(_ slot: Int) -> Bool {
+		                let bit: UInt64 = 1 << UInt64(slot & 63)
+		                switch slot >> 6 {
+		                case 0: return entered0 & bit != 0
+		                default: return false
+		                }
+		            }
+		        }
+		        nonisolated struct __safeDI_Entered<Configuration: Sendable>: Sendable {
+		            let configuration: Configuration
+		            var top: __safeDI_Place?
+		            var isLeftOut = false
+		            var leavingOut: __safeDI_Entered<Configuration> { .init(configuration: configuration, top: top, isLeftOut: true) }
+		            func nearest<Handed: Sendable>(_: Handed.Type) -> Handed? {
+		                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                if let candidate = place, candidate.configuredType != type {
+		                    place = candidate.nearestOfEachTypeAbove[type]
+		                }
+		                guard let place, let found = place.configured as? __safeDI_Configured<Handed>, !place.isLeftOut else { return nil }
+		                return found.configuration
+		            }
+		            func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+		                if var place = top, place.has(slot) {
+		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+		                        place = next
+		                    }
+		                    if let found = place.configured as? __safeDI_Configured<Handed> {
+		                        return .init(configuration: place.isLeftOut ? handed() : found.configuration, top: place, isLeftOut: place.isLeftOut)
+		                    }
+		                }
+		                if nearestOfType, let nearest = nearest(Handed.self) {
+		                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), isLeftOut: false, above: top))
+		                }
+		                let configuration = handed()
+		                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), isLeftOut: isLeftOut, above: top), isLeftOut: isLeftOut)
+		            }
+		            func enteringFieldFirst<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, ownFieldLeftOut: Bool = false) -> __safeDI_Entered<Handed> {
+		                if var place = top, place.has(slot) {
+		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+		                        place = next
+		                    }
+		                    if let found = place.configured as? __safeDI_Configured<Handed> {
+		                        return .init(configuration: place.isLeftOut ? handed() : found.configuration, top: place, isLeftOut: place.isLeftOut)
+		                    }
+		                }
+		                let leftOut = ownFieldLeftOut || self.isLeftOut
+		                if leftOut, let nearest = nearest(Handed.self) {
+		                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), isLeftOut: false, above: top))
+		                }
+		                let configuration = handed()
+		                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: !leftOut, configured: __safeDI_Configured(configuration: configuration), isLeftOut: leftOut, above: top), isLeftOut: leftOut)
+		            }
+		            func enteringNearest<Handed: Sendable>(_ handed: Handed) -> __safeDI_Entered<Handed> {
+		                .init(configuration: handed, top: __safeDI_Place(slot: nil, isNearestOfType: true, configured: __safeDI_Configured(configuration: handed), isLeftOut: isLeftOut, above: top), isLeftOut: isLeftOut)
+		            }
+		        }
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        @Sendable nonisolated func __safeDI_header(__safeDI_entered: __safeDI_Entered<Card.SafeDIMockConfiguration>) -> Card {
+		            let detail = Instantiator<Detail> { __safeDI_detail(__safeDI_entered: __safeDI_entered.enteringFieldFirst(1, __safeDI_entered.isLeftOut ? Detail.SafeDIMockConfiguration() : __safeDI_entered.configuration.detail)) }
+		            return if __safeDI_entered.isLeftOut { Card(detail: detail) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(detail, __safeDI_entered.configuration.title()) } else { Card(detail: detail, title: __safeDI_entered.configuration.title()) }
+		        }
+		        @Sendable nonisolated func __safeDI_detail(__safeDI_entered: __safeDI_Entered<Detail.SafeDIMockConfiguration>) -> Detail {
+		            let feedBuilder = SendableInstantiator<Feed> { __safeDI_feedBuilder(__safeDI_entered: __safeDI_entered.leavingOut.enteringFieldFirst(2, Feed.SafeDIMockConfiguration(), ownFieldLeftOut: true)) }
+		            return if __safeDI_entered.isLeftOut { Detail(feedBuilder: feedBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(feedBuilder) } else { Detail(feedBuilder: feedBuilder) }
+		        }
+		        @Sendable nonisolated func __safeDI_feedBuilder(__safeDI_entered: __safeDI_Entered<Feed.SafeDIMockConfiguration>) -> Feed {
+		            let header: Card = __safeDI_header(__safeDI_entered: __safeDI_entered.enteringFieldFirst(0, __safeDI_entered.isLeftOut ? Card.SafeDIMockConfiguration() : __safeDI_entered.configuration.header))
+		            let footer: any CardProtocol = __safeDI_footer(__safeDI_entered: __safeDI_entered.enteringFieldFirst(3, __safeDI_entered.isLeftOut ? Card.SafeDIMockConfiguration() : __safeDI_entered.configuration.footer))
+		            return if __safeDI_entered.isLeftOut { Feed(header: header, footer: footer) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(header, footer) } else { Feed(header: header, footer: footer) }
+		        }
+		        @Sendable nonisolated func __safeDI_footer(__safeDI_entered: __safeDI_Entered<Card.SafeDIMockConfiguration>) -> any CardProtocol {
+		            let detail = Instantiator<Detail> { __safeDI_detail(__safeDI_entered: __safeDI_entered.enteringFieldFirst(1, __safeDI_entered.isLeftOut ? Detail.SafeDIMockConfiguration() : __safeDI_entered.configuration.detail)) }
+		            return if __safeDI_entered.isLeftOut { Card(detail: detail) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(detail, __safeDI_entered.configuration.title()) } else { Card(detail: detail, title: __safeDI_entered.configuration.title()) }
+		        }
+		        func __safeDI_footer_(__safeDI_entered: __safeDI_Entered<Card.SafeDIMockConfiguration>) -> any CardProtocol {
+		            let detail = Instantiator<Detail> { __safeDI_detail(__safeDI_entered: __safeDI_entered.enteringFieldFirst(1, __safeDI_entered.isLeftOut ? Detail.SafeDIMockConfiguration() : __safeDI_entered.configuration.detail)) }
+		            return if __safeDI_entered.isLeftOut { Card(detail: detail) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(detail, __safeDI_entered.configuration.title()) } else { Card(detail: detail, title: __safeDI_entered.configuration.title()) }
+		        }
+		        func __safeDI_feed(__safeDI_entered: __safeDI_Entered<Feed.SafeDIMockConfiguration>) -> Feed {
+		            let header: Card = __safeDI_header(__safeDI_entered: __safeDI_entered.enteringFieldFirst(0, __safeDI_entered.configuration.header))
+		            let footer: any CardProtocol = __safeDI_footer_(__safeDI_entered: __safeDI_entered.enteringFieldFirst(3, __safeDI_entered.configuration.footer))
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(header, footer) } else { Feed(header: header, footer: footer) }
+		        }
+		        let feed: Feed = __safeDI_feed(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.feed))
+		        return App(feed: feed)
+		    }
+		}
+		#endif
+		""")
+	}
+
+	/// As above, where a `SendableInstantiator` closes the cycle and no construction on it reads a default-valued field.
+
+	@Test
+	mutating func mock_readsOwnFieldBeforeNearestOfType_whenSendableInstantiatorClosesCycleAndNoConstructionReadsField() async throws {
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				public protocol CardProtocol {}
+				@Instantiable(generateMock: true)
+				public final class App: Instantiable {
+				    public init(feed: Feed) { self.feed = feed }
+				    @Instantiated let feed: Feed
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Feed: Instantiable {
+				    public init(header: Card, footer: any CardProtocol) {
+				        self.header = header
+				        self.footer = footer
+				    }
+				    @Instantiated let header: Card
+				    @Instantiated let footer: any CardProtocol
+				}
+				""",
+				"""
+				@Instantiable(fulfillingAdditionalTypes: [CardProtocol.self])
+				public final class Card: CardProtocol, Instantiable {
+				    public init(detail: Instantiator<Detail>) {
+				        self.detail = detail
+				    }
+				    @Instantiated let detail: Instantiator<Detail>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Detail: Instantiable {
+				    public init(feedBuilder: SendableInstantiator<Feed>) { self.feedBuilder = feedBuilder }
+				    @Instantiated let feedBuilder: SendableInstantiator<Feed>
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+
+		#expect(output.mockFiles["App+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension App {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            feed: Feed.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                feed: feed
+		            )
+		        }
+
+		        var feed: Feed.SafeDIMockConfiguration { __safeDI_storage.feed }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage: Sendable {
+		            init(
+		                feed: Feed.SafeDIMockConfiguration
+		            ) {
+		                self.feed = feed
+		            }
+
+		            let feed: Feed.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> App {
+		        nonisolated struct __safeDI_Configured<Configuration: Sendable>: Sendable {
+		            let configuration: Configuration
+		        }
+		        nonisolated final class __safeDI_Place: Sendable {
+		            let slot: Int?
+		            let isNearestOfType: Bool
+		            let configured: any Sendable
+		            let above: __safeDI_Place?
+		            let jump: __safeDI_Place?
+		            let nearestOfTypeAbove: __safeDI_Place?
+		            let configuredType: ObjectIdentifier
+		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+		            let depth: Int
+		            let entered0: UInt64
+		            init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, above: __safeDI_Place?) {
+		                self.slot = slot
+		                self.isNearestOfType = isNearestOfType
+		                self.configured = configured
+		                self.above = above
+		                let depthAbove = above?.depth ?? 0
+		                let near = above?.jump
+		                let nearDepth = near?.depth ?? 0
+		                depth = depthAbove + 1
+		                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+		                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                nearestOfTypeAbove = nearestAbove
+		                configuredType = ObjectIdentifier(type(of: configured))
+		                if isNearestOfType, let nearestAbove {
+		                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+		                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+		                    nearestOfEachTypeAbove = nearestOfEachType
+		                } else {
+		                    nearestOfEachTypeAbove = [:]
+		                }
+		                let word = slot.map { $0 >> 6 } ?? -1
+		                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+		            }
+		            func has(_ slot: Int) -> Bool {
+		                let bit: UInt64 = 1 << UInt64(slot & 63)
+		                switch slot >> 6 {
+		                case 0: return entered0 & bit != 0
+		                default: return false
+		                }
+		            }
+		        }
+		        nonisolated struct __safeDI_Entered<Configuration: Sendable>: Sendable {
+		            let configuration: Configuration
+		            var top: __safeDI_Place?
+		            func nearest<Handed: Sendable>(_: Handed.Type) -> Handed? {
+		                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                if let candidate = place, candidate.configuredType != type {
+		                    place = candidate.nearestOfEachTypeAbove[type]
+		                }
+		                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
+		                return found.configuration
+		            }
+		            func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+		                if var place = top, place.has(slot) {
+		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+		                        place = next
+		                    }
+		                    if let found = place.configured as? __safeDI_Configured<Handed> {
+		                        return .init(configuration: found.configuration, top: place)
+		                    }
+		                }
+		                if nearestOfType, let nearest = nearest(Handed.self) {
+		                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), above: top))
+		                }
+		                let configuration = handed()
+		                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), above: top))
+		            }
+		            func enteringFieldFirst<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, ownFieldLeftOut: Bool = false) -> __safeDI_Entered<Handed> {
+		                if var place = top, place.has(slot) {
+		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+		                        place = next
+		                    }
+		                    if let found = place.configured as? __safeDI_Configured<Handed> {
+		                        return .init(configuration: found.configuration, top: place)
+		                    }
+		                }
+		                let leftOut = ownFieldLeftOut
+		                if leftOut, let nearest = nearest(Handed.self) {
+		                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), above: top))
+		                }
+		                let configuration = handed()
+		                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: !leftOut, configured: __safeDI_Configured(configuration: configuration), above: top))
+		            }
+		            func enteringNearest<Handed: Sendable>(_ handed: Handed) -> __safeDI_Entered<Handed> {
+		                .init(configuration: handed, top: __safeDI_Place(slot: nil, isNearestOfType: true, configured: __safeDI_Configured(configuration: handed), above: top))
+		            }
+		        }
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        @Sendable nonisolated func __safeDI_header(__safeDI_entered: __safeDI_Entered<Card.SafeDIMockConfiguration>) -> Card {
+		            let detail = Instantiator<Detail> { __safeDI_detail(__safeDI_entered: __safeDI_entered.enteringFieldFirst(1, __safeDI_entered.configuration.detail)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(detail) } else { Card(detail: detail) }
+		        }
+		        @Sendable nonisolated func __safeDI_detail(__safeDI_entered: __safeDI_Entered<Detail.SafeDIMockConfiguration>) -> Detail {
+		            let feedBuilder = SendableInstantiator<Feed> { __safeDI_feedBuilder(__safeDI_entered: __safeDI_entered.enteringFieldFirst(2, Feed.SafeDIMockConfiguration(), ownFieldLeftOut: true)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(feedBuilder) } else { Detail(feedBuilder: feedBuilder) }
+		        }
+		        @Sendable nonisolated func __safeDI_feedBuilder(__safeDI_entered: __safeDI_Entered<Feed.SafeDIMockConfiguration>) -> Feed {
+		            let header: Card = __safeDI_header(__safeDI_entered: __safeDI_entered.enteringFieldFirst(0, __safeDI_entered.configuration.header))
+		            let footer: any CardProtocol = __safeDI_footer(__safeDI_entered: __safeDI_entered.enteringFieldFirst(3, __safeDI_entered.configuration.footer))
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(header, footer) } else { Feed(header: header, footer: footer) }
+		        }
+		        @Sendable nonisolated func __safeDI_footer(__safeDI_entered: __safeDI_Entered<Card.SafeDIMockConfiguration>) -> any CardProtocol {
+		            let detail = Instantiator<Detail> { __safeDI_detail(__safeDI_entered: __safeDI_entered.enteringFieldFirst(1, __safeDI_entered.configuration.detail)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(detail) } else { Card(detail: detail) }
+		        }
+		        func __safeDI_footer_(__safeDI_entered: __safeDI_Entered<Card.SafeDIMockConfiguration>) -> any CardProtocol {
+		            let detail = Instantiator<Detail> { __safeDI_detail(__safeDI_entered: __safeDI_entered.enteringFieldFirst(1, __safeDI_entered.configuration.detail)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(detail) } else { Card(detail: detail) }
+		        }
+		        func __safeDI_feed(__safeDI_entered: __safeDI_Entered<Feed.SafeDIMockConfiguration>) -> Feed {
+		            let header: Card = __safeDI_header(__safeDI_entered: __safeDI_entered.enteringFieldFirst(0, __safeDI_entered.configuration.header))
+		            let footer: any CardProtocol = __safeDI_footer_(__safeDI_entered: __safeDI_entered.enteringFieldFirst(3, __safeDI_entered.configuration.footer))
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(header, footer) } else { Feed(header: header, footer: footer) }
+		        }
+		        let feed: Feed = __safeDI_feed(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.feed))
+		        return App(feed: feed)
+		    }
+		}
+		#endif
+		""")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
