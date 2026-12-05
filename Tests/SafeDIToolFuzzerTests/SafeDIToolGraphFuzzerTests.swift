@@ -5060,6 +5060,40 @@ struct SafeDIToolGraphFuzzerTests {
 		#expect(!aspects.contains(.mockCode))
 	}
 
+	/// Base seed 735, the node twin of seed 508: under the reversal of type names, one naming enters `T3`'s function only
+	/// through `T0`'s builder, which only new configurations enter, and the other through a dropped field, and both build
+	/// `T3` with the override the handed configuration may set. Only new configurations enter that function in either
+	/// naming, so its override reads as `nil` in both, which leaves the presence of a field alone.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func renamedGraphFailures_nameThePresenceOfAConfigurationField_whenOneNamingBuildsWithAnOverrideOnlyNewConfigurationsReachATypeADroppedFieldReachesInTheOther() async throws {
+		let (toolRuns, mockRootReports) = try await Self.toolRunsLayingOutMockRoots(of: GraphFuzzerGenerator.fixture(forSeed: 735, features: []))
+
+		#expect(mockRootReports.contains { $0.isLaidOutFromNodeRecords })
+		let aspects = Set(toolRuns.renamedGraphFailures.map(\.renamedGraphDifference))
+		#expect(aspects.contains(.mockConfigurationFieldPresence))
+		#expect(!aspects.contains(.mockCode))
+	}
+
+	/// Base seed 735 with `T2`'s function, which builds `T2` with its override in one naming and without in the other, also
+	/// entered in both with a field of the mock root's overrides, which no renaming drops: that override can then be set,
+	/// so the read the other naming lacks is the file's code, though a dropped field reaches the function in each naming.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func differences_nameNeitherReason_whenALaidOutMockBuildsWithAnOverrideATypeAKeptConfigurationAlsoReaches() async throws {
+		let (toolRuns, _) = try await Self.toolRunsLayingOutMockRoots(of: GraphFuzzerGenerator.fixture(forSeed: 735, features: []))
+		let fileName = "S735_T0+SafeDIMock.swift"
+		let rootEntry = "let anyT3Builder = ErasedInstantiator<(), S735_AnyT3> { __safeDI_anyT3Builder_(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.anyT3Builder)) }"
+		let enteringAlsoWithKeptField: (String) -> String = { code in
+			#expect(code.contains(rootEntry))
+			return code.replacingOccurrences(of: rootEntry, with: "\(rootEntry)\n        let t2 = __safeDI_t2Builder(t1: t1, __safeDI_entered: __safeDI_entered.entering(1, safeDIOverrides.t2))")
+		}
+
+		let differences = try Self.differencesUnderReversalOfTypeNames(of: toolRuns, editingFileNamed: fileName, outcomeBy: enteringAlsoWithKeptField, renamedOutcomeBy: enteringAlsoWithKeptField)
+
+		#expect(differences.filter { $0.fileName == fileName }.map(\.aspect) == [.mockCode])
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func differences_nameNeitherReason_whenALaidOutMocksLeafOverrideNoConfigurationReachesHandsItsBuilderOtherArguments() async throws {
