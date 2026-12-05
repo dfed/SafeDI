@@ -689,8 +689,9 @@ extension ScopeGenerator {
 	}
 
 	/// The plan of the public mock of `instantiable`, a root left unbuilt as `root`, and the names its records read of it
-	/// (`PublicMockRootNames`), or `nil` for a root that is no public mock. Its world holds no call
-	/// (`MockTreeNamesFromWorld`), so the plan fills no family; it takes the builders its facts shape for its own hole sites,
+	/// (`PublicMockRootNames`), or `nil` for a root that is no public mock. Its world's calls fill no builder
+	/// (`MockTreeNamesFromWorld`), so the plan fills no family, and they answer the `T? = nil` parameters they pass
+	/// (`DependencyTreeGenerator.publicMockCalls(ofWorld:)`); it takes the builders its facts shape for its own hole sites,
 	/// which its inputs hold (`UnbuiltMockRoot.takingBuilders(_:of:flatParameterMockDefaults:)`); its children are its
 	/// level's nodes, bound under the names its level binds them by, as the walk binds a tree's children.
 	private static func publicMockRoot(of instantiable: Instantiable, root: UnbuiltMockRoot, publicMockContext: PublicMockContext, context: MockContext) -> (plan: PublicMockPlan, context: PublicMockContext, names: PublicMockRootNames)? {
@@ -706,6 +707,7 @@ extension ScopeGenerator {
 		}
 		let promotedProperties = Set(publicMockPromotedProperties(of: instantiable, amongRootLevelProperties: builtProperties.compactMap(\.self)))
 		let rootBindingNames = MockLowering.levelBindingNames(of: root.rootLevelNodes, besideParametersKeepingTheirLabels: MockLowering.RootLevelNamesTaken(of: signature).parametersKeepingTheirLabels)
+		let world = root.worldBuiltWhole(reading: context.moduleRecordFacts)
 		let plan = publicMockPlan(
 			of: instantiable,
 			signature: signature,
@@ -714,8 +716,9 @@ extension ScopeGenerator {
 				return (property: property, name: bindingName)
 			},
 			builders: root.inputs.mockBuilders,
-			receiverModulesByLabel: receiverModules(ofTypesBuiltFrom: MockTreeNamesFromWorld.builtInstantiables(ofWorld: root.worldBuiltWhole(reading: context.moduleRecordFacts)), context: publicMockContext),
+			receiverModulesByLabel: receiverModules(ofTypesBuiltFrom: MockTreeNamesFromWorld.builtInstantiables(ofWorld: world), context: publicMockContext),
 			filledFamilies: nil,
+			callsOfWorld: DependencyTreeGenerator.publicMockCalls(ofWorld: world),
 			hasOverrides: builtProperties.contains { $0 != nil },
 			context: context,
 			publicMockContext: publicMockContext,

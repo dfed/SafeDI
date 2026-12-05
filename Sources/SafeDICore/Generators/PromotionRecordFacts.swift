@@ -102,9 +102,10 @@ struct PromotionRecordFacts: Sendable {
 			holeSite = Self.holdsHole(record.propertiesToGenerate)
 			// A public mock's plan reads, of a call of another module's public mock, only what the call passes up or fills (its
 			// hole arguments) and the parameters its tier omits, which only its tree holds
-			// (`ScopeGenerator.publicMockPlan(of:parameters:parameterNames:rootLevelProperties:builtInstantiables:treePropertyNodes:context:)`):
-			// a call that binds none of these is a leaf the world names, as an internal mock's is. The `T? = nil` parameters a
-			// call passes are the world's too, which folds what calls of public mocks receive only if available and pass.
+			// (`ScopeGenerator.publicMockPlan(of:parameters:parameterNames:rootLevelProperties:builtInstantiables:treePropertyNodes:callsOfWorld:context:)`):
+			// a call that binds none of these is a leaf the world names, as an internal mock's is. A plan named from its world
+			// reads the `T? = nil` parameters a call passes, and whether it builds them when passed `nil`, from the world's
+			// calls (`DependencyTreeGenerator.publicMockCalls(ofWorld:)`).
 			let publicMockCallReadByPlan = record.publicMockCall.map { publicMockCall in
 				!publicMockCall.mockConditionsAgree
 					|| !publicMockCall.omittedParameters.isEmpty

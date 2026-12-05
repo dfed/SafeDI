@@ -596,12 +596,27 @@ extension DependencyTreeGenerator {
 					rootLevelProperties: rootLevelProperties,
 					builtInstantiables: builtInstantiables,
 					treePropertyNodes: [],
+					callsOfWorld: publicMockCalls(ofWorld: world),
 					context: publicMockContext,
 				),
 				receiversByLabel: Dictionary(grouping: ScopeGenerator.treeReceivers(ofTypesBuiltFrom: builtInstantiables, mockedType: instantiable)) { $0.dependency.property.label },
 				typesDeclaredEscaping: parameters.typesDeclaredEscaping,
 			),
 		)
+	}
+
+	/// The calls of other modules' public mocks in `world`, a mock root's world built whole, in declaration order: what a
+	/// public mock named from its world reads of its calls where a tree's plan reads its nodes' calls, such as the
+	/// `T? = nil` parameters a call passes and builds when passed `nil`
+	/// (`ScopeGenerator.publicMockPlan(of:parameters:parameterNames:rootLevelProperties:builtInstantiables:treePropertyNodes:callsOfWorld:context:)`).
+	static func publicMockCalls(ofWorld world: TypeFactsGraph) -> [PublicMockCall] {
+		var calls = [PublicMockCall]()
+		for declaration in 0..<Int32(world.declarationCount) where world.construction(of: declaration) == .publicMockCall {
+			if let call = world.scope(of: declaration).publicMockCall {
+				calls.append(call)
+			}
+		}
+		return calls
 	}
 
 	/// The plan of the public mock of `instantiable`, whose mock root is `mockRoot`, as its module computes it for the

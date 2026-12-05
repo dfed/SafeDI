@@ -1086,7 +1086,7 @@ public enum MockTreeNamesObservation {
 
 	/// Every field of the plan of a public mock its module stores for its callers, `tree`, computed from its tree, beside the
 	/// same field of `world`, computed from its world with no tree
-	/// (`ScopeGenerator.publicMockPlan(of:parameters:parameterNames:rootLevelProperties:builtInstantiables:treePropertyNodes:context:)`),
+	/// (`ScopeGenerator.publicMockPlan(of:parameters:parameterNames:rootLevelProperties:builtInstantiables:treePropertyNodes:callsOfWorld:context:)`),
 	/// each projected to text: its guard, which hashes its signature, its tiers, and each parameter with its access.
 	static func fields(of tree: PublicMockPlan, besideThoseOf world: PublicMockPlan) -> [MockTreeNamesReport.Field] {
 		func parameters(_ parameters: [PublicMockParameter]) -> String {
@@ -1246,6 +1246,7 @@ public enum MockTreeNamesObservation {
 						rootLevelProperties: worldRootLevelProperties,
 						builtInstantiables: worldBuiltFrom,
 						treePropertyNodes: [],
+						callsOfWorld: DependencyTreeGenerator.publicMockCalls(ofWorld: worldGraph),
 						context: publicMockContext,
 					),
 				))

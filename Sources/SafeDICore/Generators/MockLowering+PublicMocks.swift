@@ -224,8 +224,8 @@ extension ScopeGenerator {
 	}
 
 	/// The same, for a root whose builders are `builders`, whose tree's types' receivers are in `receiverModulesByLabel`'s
-	/// modules, and whose calls fill `filledFamilies`: a root left unbuilt has no builder and no call, and reads its receivers
-	/// from its world (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:cleanWorld:prelaidRows:)`).
+	/// modules, and whose calls fill `filledFamilies`: a root left unbuilt has no builder, reads its receivers from its world,
+	/// and its calls from its world too, `callsOfWorld` (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:cleanWorld:prelaidRows:)`).
 	static func publicMockPlan(
 		of instantiable: Instantiable,
 		signature: MockLowering.RootSignature,
@@ -233,6 +233,7 @@ extension ScopeGenerator {
 		builders: DependencyTreeGenerator.ShapedBuilders?,
 		receiverModulesByLabel: [String: Set<String?>],
 		filledFamilies: (families: [FilledFamily], namesInBody: Set<String>)?,
+		callsOfWorld: [PublicMockCall]? = nil,
 		hasOverrides: Bool,
 		context: MockContext,
 		publicMockContext: PublicMockContext,
@@ -286,6 +287,7 @@ extension ScopeGenerator {
 			onlyIfAvailableOverrides: signature.onlyIfAvailableOverrides,
 			wrapperParameterByInstance: wrapperParameterByInstance,
 			treePropertyNodes: [],
+			callsOfWorld: callsOfWorld,
 			builders: builders,
 			hasOverrides: hasOverrides,
 			typesDeclaredEscaping: signature.typesDeclaredEscaping,
