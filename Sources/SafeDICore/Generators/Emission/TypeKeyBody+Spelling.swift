@@ -440,6 +440,8 @@ extension TypeKeyLayout {
 	func spelledInPlace(_ call: InPlaceCall, inClass owner: Int, at index: Int) -> String? {
 		let record = call.record
 		// A call that makes a member of a loop of builders again rebinds it first, and its construction reads the rebinding.
+		// A root function the statements hold that the root declares at its top, such as a fill's shared body two calls call,
+		// is left out where the call is spelled, as the walk leaves it out (`MockLowering.Walk.declareFillBodies`).
 		var statements = [GeneratedCode]()
 		var reboundTypes = [String: TypeDescription]()
 		for code in call.statementsBeforeLeadingStatement {
