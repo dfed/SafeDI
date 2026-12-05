@@ -1314,17 +1314,17 @@ struct SafeDIToolPublicMockSelfRecursiveTests: ~Copyable {
 			        let __safeDI_featureBuilder__safeDIBuilder = safeDIOverrides.featureBuilder.safeDIBuilder
 			        @Sendable nonisolated func __safeDI_featureBuilder() -> Feature {
 			            let featureBuilder = if let featureBuilder { featureBuilder } else { SendableInstantiator<Feature>(__safeDI_featureBuilder) }
-			            let part: Part = __safeDI_part(featureBuilder: featureBuilder)
+			            func __safeDI_part() -> Part {
+			                return Part.__safeDI_init(featureBuilder: featureBuilder, stamp: __safeDI_featureBuilder__featureBuilder_part_stamp(), safeDIBuilder: __safeDI_featureBuilder__featureBuilder_part_safeDIBuilder)
+			            }
+			            let part: Part = __safeDI_part()
 			            return Feature.__safeDI_init(part: part, stamp: __safeDI_featureBuilder__featureBuilder_stamp(), safeDIBuilder: __safeDI_featureBuilder__safeDIBuilder)
 			        }
-			        @Sendable nonisolated func __safeDI_part(featureBuilder: SendableInstantiator<Feature>) -> Part {
-			            return Part.__safeDI_init(featureBuilder: featureBuilder, stamp: __safeDI_featureBuilder__featureBuilder_part_stamp(), safeDIBuilder: __safeDI_featureBuilder__featureBuilder_part_safeDIBuilder)
-			        }
 			        let featureBuilder = if let featureBuilder { featureBuilder } else { SendableInstantiator<Feature>(__safeDI_featureBuilder) }
-			        func __safeDI_part_(safeDIOverrides: __safeDI_Feature_Part_MockConfiguration) -> Part {
-			            return Part.__safeDI_init(featureBuilder: featureBuilder, stamp: safeDIOverrides.stamp(), safeDIBuilder: safeDIOverrides.safeDIBuilder)
+			        func __safeDI_part() -> Part {
+			            return Part.__safeDI_init(featureBuilder: featureBuilder, stamp: safeDIOverrides.part.stamp(), safeDIBuilder: safeDIOverrides.part.safeDIBuilder)
 			        }
-			        let part: Part = __safeDI_part_(safeDIOverrides: safeDIOverrides.part)
+			        let part: Part = __safeDI_part()
 			        return Feature(part: part, stamp: stamp)
 			    }
 			}
