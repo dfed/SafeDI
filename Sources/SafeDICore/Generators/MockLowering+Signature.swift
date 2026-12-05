@@ -86,6 +86,10 @@ extension MockLowering {
 		// The labels the builder functions of the root's tree declare, which a root alias named apart
 		// is named apart from too (`renamingAliases`' reserved names).
 		let namesDeclaredInBuilderFunctions: Set<String>
+		/// The labels of what only calls of other modules' public mocks receive that the mock takes no override or parameter
+		/// of, since a call reads it inside a `@Sendable` function, so every call passes `nil`
+		/// (`ScopeGenerator.MockRootParameters.receivedOnlyByPublicMockCallsLeftOut`).
+		var labelsPassedNilByPublicMockCalls = Set<String>()
 
 		// The builders the calls of other modules' public mocks pass up, in label order, each one
 		// parameter of `mock()` among the flat received parameters.
@@ -527,6 +531,7 @@ extension ScopeGenerator {
 		signature.seamMockBuilders = parameters.seamMockBuilders
 		signature.filledCallBuildersByFamilyOfSharedCall = parameters.filledCallBuildersByFamilyOfSharedCall
 		signature.instancesReadThroughWrapperParameters = Set(parameters.publicMockWrapperParameterByInstance.keys)
+		signature.labelsPassedNilByPublicMockCalls = Set(parameters.receivedOnlyByPublicMockCallsLeftOut.map(\.label))
 		for override in onlyIfAvailableOverrides where parameters.unavailableDependencyOverrideProperties.contains(override.receivedProperty) {
 			signature.unavailableDependencyOverrideNames[override.receivedProperty] = override.name
 		}
