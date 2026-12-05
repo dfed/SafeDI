@@ -1988,9 +1988,12 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		}
 		let boundLabels = Set(fields.filter { readsDeferredFieldsFromStruct || !$0.isDeferredParameter || handedMemoByLabel[$0.property.label] != nil }.map(\.property.label))
 		let beingBuilt = propertiesBeingBuilt(byFillOf: hole)
+		let bound = fieldForms(of: fields, boundLabels: boundLabels).union(beingBuilt)
+		// Most fills read no bound label of the caller's scope, so what hides the fill's reads is what it binds, made once.
+		let hiddenLabels = boundLabels.subtracting(labelsSomeInnerRouteLacks).subtracting(callerReadLabels)
 		return FillStructBindings(
-			bound: fieldForms(of: fields, boundLabels: boundLabels).union(beingBuilt),
-			hiddenFromCaller: fieldForms(of: fields, boundLabels: boundLabels.subtracting(labelsSomeInnerRouteLacks).subtracting(callerReadLabels)).union(beingBuilt),
+			bound: bound,
+			hiddenFromCaller: hiddenLabels.count == boundLabels.count ? bound : fieldForms(of: fields, boundLabels: hiddenLabels).union(beingBuilt),
 		)
 	}
 
