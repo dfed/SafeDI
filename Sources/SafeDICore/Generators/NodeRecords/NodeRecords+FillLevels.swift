@@ -534,7 +534,7 @@ extension FillLevelsObservation {
 					let dispatchers = FillDispatchers.of(call: call, in: world, fillParameters: [], innerScopes: innerScopes, enclosing: enclosing)
 					// The levels compared do not depend on where the call declares its functions, or on their attributes.
 					let keys = Set(fillNameByKey.keys).union(dispatchers.dispatchers.map(\.key))
-					return enclosing.enclosing(fillNameByKey: fillNameByKey, dispatchers: dispatchers.dispatchers.map(\.dispatcher), rootFunctionKeys: keys)
+					return enclosing.enclosing(fillNameByKey: fillNameByKey, dispatchers: dispatchers.dispatchers.map(\.dispatcher), rootFunctionKeys: keys, sendableKeys: keys)
 				}
 				beneathByCall[call] = beneath
 				return beneath
