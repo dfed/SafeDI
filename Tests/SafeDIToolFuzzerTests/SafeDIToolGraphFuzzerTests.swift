@@ -7681,7 +7681,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// one compile and one link.
 	static let smokeSeeds: [UInt64] = [4, 5, 12, 18, 25, 30, 40, 53, 59, 62, 70, 86, 94, 97, 98, 99, 133, 161, 212, 267, 304, 327, 378, 466, 520, 582, 691, 705, 731, 930, 2_186, 2_314, 2_420, 2_449, 2_611, 3_360, 4_002, 4_224, 4_516, 5_889, 6_388]
 
-	static let smokeAndKnownIssueFixtureHash: UInt64 = 0x018F6194ECA0415B
+	static let smokeAndKnownIssueFixtureHash: UInt64 = 0x6DC0209D4756580D
 
 	/// The remedies the remedy oracle applies in the smoke batch's rejected graphs. `SafeDIToolGraphFuzzerRemedyTests`
 	/// holds a representative of every kind.
@@ -7691,7 +7691,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// them; `corpusPartitionHash` pins the whole corpus's. The partition draws nothing from the seed, so changing it
 	/// changes neither the graphs nor the pins on them: these pins make a change to the partition deliberate. They
 	/// move with the generator and, this one, with the smoke and known-issue seeds too, as the fixture hashes do.
-	static let smokeAndKnownIssuePartitionHash: UInt64 = 0xE1E9AFAEA32A22C9
+	static let smokeAndKnownIssuePartitionHash: UInt64 = 0xDDC1888CC19C4CAF
 
 	/// The corpus, seeds `0..<corpusSeedCount`, which ci.yml fuzzes on every pull request and push to main and
 	/// `SAFEDI_GRAPH_FUZZER_ITERATIONS=corpus` selects. `knownIssues` lists every one that fails.
@@ -10327,8 +10327,8 @@ struct SafeDIToolGraphFuzzerTests {
 	/// renamings, byte for byte alike, gaining and losing the same override fields (lead, 2026-12-04). The change that stops
 	/// choosing a cycle edge by name deletes this list.
 	static let cycleEdgeChosenByNameSeeds: [UInt64] = [
-		24, 107, 121, 168, 204, 525, 869, 1_533, 1_677, 1_970, 2_394, 2_518, 2_553, 2_564, 2_616, 2_667, 2_669, 2_727,
-		2_974, 3_040, 3_049, 3_247, 3_577, 3_579, 3_894, 4_206, 4_428, 4_549, 4_640, 4_699, 4_781, 4_786, 4_795,
+		24, 107, 121, 168, 204, 525, 869, 993, 1_533, 1_677, 1_970, 2_394, 2_518, 2_553, 2_564, 2_616, 2_667, 2_669, 2_727,
+		2_974, 3_040, 3_049, 3_247, 3_577, 3_579, 3_805, 3_894, 4_206, 4_428, 4_549, 4_640, 4_699, 4_781, 4_786, 4_795,
 	]
 
 	/// Why a laid-out mock's configuration file changes under a renaming beyond its fields, in the seeds listed by seed
