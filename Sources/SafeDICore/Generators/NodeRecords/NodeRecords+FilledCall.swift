@@ -99,15 +99,23 @@ struct FilledCallRecords: Sendable {
 		// What the root dispatcher hands each parameter of the caller's scope a fill takes: the first fill that reads it bound.
 		var callerArguments = [Property: ArgumentSource]()
 		// A caller's value a fill reads that the caller builds after the call, which the tree's sibling order builds before
-		// it, or that no declaration above the call answers, keeps the tree (`FillCallerSources.readsAboveRoot`).
-		guard !allFacts.contains(where: { callerSources.readsAboveRoot(facts: $0, call: call, variant: variant) }) else { throw .fill }
-		for facts in allFacts {
+		// it, or that no declaration above the call answers (`FillCallerSources.readsAnsweredAboveRoot`), is unavailable to the
+		// fill: a label its tree receives only if available in every form is passed `nil`, as the tree passes it, and any
+		// other keeps the tree.
+		let readsAnsweredAboveRoot = allFacts.map { callerSources.readsAnsweredAboveRoot(facts: $0, call: call, variant: variant) }
+		for (facts, answeredAboveRoot) in zip(allFacts, readsAnsweredAboveRoot) {
+			for (read, isAnsweredAboveRoot) in zip(facts.callerReads, answeredAboveRoot) where isAnsweredAboveRoot {
+				let forms = receivedForms(ofLabel: read.label, beneath: facts.declaration, in: world)
+				guard !forms.isEmpty, forms.allSatisfy(\.isOnlyIfAvailable) else { throw .fill }
+			}
+		}
+		for (facts, answeredAboveRoot) in zip(allFacts, readsAnsweredAboveRoot) {
 			let declarations = callerSources.declarations(facts: facts, call: call, variant: variant)
 			let sources = callerSources.of(facts: facts, call: call, variant: variant)
-			for (read, (declared, (parameter, source))) in zip(facts.callerReads, zip(declarations, zip(facts.parametersTakenOfCallerReads, sources))) {
+			for (read, (declared, (parameter, (source, isAnsweredAboveRoot)))) in zip(facts.callerReads, zip(declarations, zip(facts.parametersTakenOfCallerReads, zip(sources, answeredAboveRoot)))) {
 				// A form of the label the fill's tree receives only if available that the caller's declaration does not provide is
 				// unavailable to it; a label every form of which is unavailable is passed `nil`, unless another fill finds it.
-				let isAvailable = source != .nil && receivedForms(ofLabel: read.label, beneath: facts.declaration, in: world).contains { form in
+				let isAvailable = !isAnsweredAboveRoot && source != .nil && receivedForms(ofLabel: read.label, beneath: facts.declaration, in: world).contains { form in
 					// An optional declaration stands for the value it may hold, as a forwarded optional does.
 					!form.isOnlyIfAvailable || declared.map { CycleParameter.forms(providedBy: $0).union(CycleParameter.forms(providedBy: $0.asUnwrappedProperty)).contains(form.property.asUnwrappedProperty) } ?? false
 				}
