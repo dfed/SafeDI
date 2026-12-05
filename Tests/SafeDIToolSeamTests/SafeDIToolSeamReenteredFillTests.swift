@@ -6162,33 +6162,33 @@ struct SafeDIToolSeamReenteredFillTests: ~Copyable {
 
 		extension Root {
 		    public convenience init() {
+		        func __safeDI_api2Builder_F_B_Scope_api2(_ scope_x: X) -> any Api2 {
+		            let x = scope_x
+		            func __safeDI_api2() -> Live2 {
+		                let c = C(x: nil)
+		                func __safeDI_mid() -> Mid {
+		                    let x = X()
+		                    func __safeDI_builder() -> F {
+		                        _ = F.__safeDI_F_CB1C9B244EF59452.self\(seamCallComment(seam: "F", module: "Feat"))
+		                        return F(__safeDI_api2Builder: __safeDI_api2Builder_F())
+		                    }
+		                    let builder = Instantiator<F>(__safeDI_builder)
+		                    return Mid(x: x, builder: builder)
+		                }
+		                let mid: Mid = __safeDI_mid()
+		                return Live2(x: x, c: c, mid: mid)
+		            }
+		            let api2: any Api2 = __safeDI_api2()
+		            return api2
+		        }
+		        func __safeDI_api2Builder_F() -> F.__safeDI_Api2Carrier<any Api2> {
+		            .init(b: __safeDI_api2Builder_F_B_Scope())
+		        }
+		        func __safeDI_api2Builder_F_B_Scope() -> F.__safeDI_Api2Carrier_B<any Api2> {
+		            .init(api2: { scope_x in __safeDI_api2Builder_F_B_Scope_api2(scope_x) })
+		        }
 		        func __safeDI_f() -> F {
 		            _ = F.__safeDI_F_CB1C9B244EF59452.self\(seamCallComment(seam: "F", module: "Feat"))
-		            func __safeDI_api2Builder_F_B_Scope_api2(_ scope_x: X) -> any Api2 {
-		                let x = scope_x
-		                func __safeDI_api2() -> Live2 {
-		                    let c = C(x: nil)
-		                    func __safeDI_mid() -> Mid {
-		                        let x = X()
-		                        func __safeDI_builder() -> F {
-		                            _ = F.__safeDI_F_CB1C9B244EF59452.self\(seamCallComment(seam: "F", module: "Feat"))
-		                            return F(__safeDI_api2Builder: __safeDI_api2Builder_F())
-		                        }
-		                        let builder = Instantiator<F>(__safeDI_builder)
-		                        return Mid(x: x, builder: builder)
-		                    }
-		                    let mid: Mid = __safeDI_mid()
-		                    return Live2(x: x, c: c, mid: mid)
-		                }
-		                let api2: any Api2 = __safeDI_api2()
-		                return api2
-		            }
-		            func __safeDI_api2Builder_F() -> F.__safeDI_Api2Carrier<any Api2> {
-		                .init(b: __safeDI_api2Builder_F_B_Scope())
-		            }
-		            func __safeDI_api2Builder_F_B_Scope() -> F.__safeDI_Api2Carrier_B<any Api2> {
-		                .init(api2: { scope_x in __safeDI_api2Builder_F_B_Scope_api2(scope_x) })
-		            }
 		            return F(__safeDI_api2Builder: __safeDI_api2Builder_F())
 		        }
 		        let f: F = __safeDI_f()

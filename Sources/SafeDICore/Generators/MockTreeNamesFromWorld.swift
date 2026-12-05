@@ -108,7 +108,7 @@ enum MockTreeNamesFromWorld {
 		var noNameListReader: MockWorldsTreeNameListReader?
 		switch treeNames(of: instantiable, world: world, declarationVisits: &declarationVisits, nameListReader: &noNameListReader, answersPublicMockRoot: true) {
 		case let .names(names):
-			let inputs = rootInputs(ofWorld: world, spelledAs: received)
+			let inputs = rootInputs(ofWorld: world, spelledAs: received, surfacedByPublicMockCalls: nil)
 			return .answered(names: names, inputs: inputs.inputs, childrenInBuildOrder: inputs.childrenInBuildOrder)
 		case let .refused(refusal):
 			return .refused(refusal)
@@ -868,8 +868,9 @@ extension MockTreeNamesFromWorld {
 	/// - Parameter surfacedByPublicMockCalls: What only the calls of other modules' public mocks in the root's tree receive,
 	///   each a `T? = nil` parameter of the tier a call reaches that nothing in the tree declares, which they pass
 	///   (`MockRootPromotionPlan.surfacedByPublicMockCalls`): an internal mock binds an override of each, named apart from its
-	///   own.
-	static func rootInputs(ofWorld world: TypeFactsGraph, spelledAs bound: Set<Property>, at declaration: DeclarationID = 0, declaring propertiesToDeclare: Set<Property>? = nil, surfacedByPublicMockCalls: Set<Property> = []) -> (inputs: MockRootParameterInputs, childrenInBuildOrder: [Property]) {
+	///   own. `nil` for the comparison with the tree (`answerWithInputs(of:world:spelledAs:declarationVisits:)`), which has no
+	///   plan: the world's `PublicMockCallReceiveRows` at the root's row answer it then.
+	static func rootInputs(ofWorld world: TypeFactsGraph, spelledAs bound: Set<Property>, at declaration: DeclarationID = 0, declaring propertiesToDeclare: Set<Property>? = nil, surfacedByPublicMockCalls: Set<Property>? = [], leavesOutReceivesBoundNowhere: Bool = false) -> (inputs: MockRootParameterInputs, childrenInBuildOrder: [Property]) {
 		// The world tells every two spellings apart, and a set of received properties keeps the most explicit of each.
 		// The elements of the root's rows read, which `GenerationWork` counts with the root's edges.
 		var rowElementsRead = 0
@@ -887,16 +888,27 @@ extension MockTreeNamesFromWorld {
 		var receivedProperties = Set<Property>()
 		// A declaration beneath a world's root reads no root-level pins.
 		let receives = declaration == 0 ? world.rootReceives : world.receives
+		// Where `bound` is everything the promotion binds (`MockRootPromotionPlan.allReceived`: every receive of the tree's
+		// records and what the calls of other modules' public mocks pass), a receive outside it that the mocked type does not
+		// forward is one only those calls receive and every call omits: as in the tree, it is among `receivedOnlyByPublicMockCalls`
+		// and not among `passedByPublicMockCalls`, so the mock takes no parameter or override for it
+		// (`ScopeGenerator.receivedOnlyByPublicMockCallsLeftOut`), and a public mock takes it on no tier.
+		let forwardedProperties = leavesOutReceivesBoundNowhere ? Set(world.scope(of: declaration).instantiable.dependencies.compactMap { $0.source == .forwarded ? $0.property : nil }) : []
 		// What the fills of the root's calls read from above it that no other edge reads: the tree's root receives it, as it
 		// receives what its children read and a call's fills are among the call's children, so `mock()` takes it and binds it
 		// before its nodes, where a fill's read finds it (`FillCallerSources.readsAboveRoot`).
 		let readOnlyByFills = readFromAboveOnlyByFills(at: Int(declaration), in: world)
 		rowElementsRead += readOnlyByFills.columnsRead
-		for property in properties(receives.received).union(readOnlyByFills.required).union(readOnlyByFills.onlyIfAvailable) {
+		let readByFills = Set(readOnlyByFills.required).union(readOnlyByFills.onlyIfAvailable)
+		var omittedByEveryPublicMockCall = Set<Property>()
+		for property in properties(receives.received).union(readByFills) {
 			if let index = bound.firstIndex(of: property) {
 				receivedProperties.insert(bound[index])
 			} else {
 				receivedProperties.insert(property)
+				if leavesOutReceivesBoundNowhere, !readByFills.contains(property), !forwardedProperties.contains(property), !forwardedProperties.contains(property.asUnwrappedProperty) {
+					omittedByEveryPublicMockCall.insert(property)
+				}
 			}
 		}
 		let requiredReceivedProperties = properties(receives.required).union(readOnlyByFills.required)
@@ -910,6 +922,13 @@ extension MockTreeNamesFromWorld {
 			.sorted { $0.buildPosition < $1.buildPosition }
 			.compactMap { world.property(of: $0.child) }
 			.filter { listed.insert($0).inserted }
+		// What only the root's calls of other modules' public mocks receive, and pass, as the generator folds them.
+		let receivedOnlyByCalls = receives.publicMockCallRows?.receivedOnlyByCalls(inRow: Int(declaration)) ?? []
+		let passedByCalls = receives.publicMockCallRows?.passedByCalls(inRow: Int(declaration), receivedOnlyByCalls: receivedOnlyByCalls) ?? []
+		// Of those, the labels a call built inside a `@Sendable` function passes: the mock binds no override of them and its
+		// calls pass `nil` (`ScopeGenerator.passedByPublicMockCallLabelsReadInsideSendableFunctions(of:)`).
+		let passedInsideSendableFunctions = receives.publicMockCallRows?.passedInsideSendableFunctions(inRow: Int(declaration), passedByCalls: passedByCalls) ?? []
+		rowElementsRead += receivedOnlyByCalls.count + passedByCalls.count + passedInsideSendableFunctions.count
 		GenerationWork.record(rowElementsRead + childrenInBuildOrder.count, by: .readingMockRootInputs)
 		let inputs = MockRootParameterInputs(
 			receivedProperties: receivedProperties,
@@ -917,9 +936,9 @@ extension MockTreeNamesFromWorld {
 			onlyIfAvailableUnwrappedReceivedProperties: onlyIfAvailableUnwrappedReceivedProperties,
 			typesDeclaredEscaping: Set(world.typesDeclaredEscapingBeneathRoot(from: Int(declaration)).map { world.typeTable[Int($0)] }),
 			propertiesToDeclare: propertiesToDeclare ?? world.scope(of: declaration).propertiesToDeclare,
-			receivedOnlyByPublicMockCalls: surfacedByPublicMockCalls,
-			passedByPublicMockCalls: surfacedByPublicMockCalls,
-			passedByPublicMockCallLabelsReadInsideSendableFunctions: [],
+			receivedOnlyByPublicMockCalls: (surfacedByPublicMockCalls ?? Set(receivedOnlyByCalls.map { world.propertyTable[Int($0)] })).union(omittedByEveryPublicMockCall),
+			passedByPublicMockCalls: surfacedByPublicMockCalls ?? Set(passedByCalls.map { world.propertyTable[Int($0)] }),
+			passedByPublicMockCallLabelsReadInsideSendableFunctions: Set(passedInsideSendableFunctions.map { world.propertyTable[Int($0)].label }),
 			mockBuilders: nil,
 		)
 		return (inputs, childrenInBuildOrder)
@@ -1326,6 +1345,7 @@ public enum MockTreeNamesObservation {
 						rootLevelProperties: worldRootLevelProperties,
 						builtInstantiables: worldBuiltFrom,
 						treePropertyNodes: [],
+						calls: PublicMockPlanCalls(world: worldGraph),
 						context: publicMockContext,
 					),
 				))

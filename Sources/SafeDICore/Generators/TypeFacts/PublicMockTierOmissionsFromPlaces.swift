@@ -28,19 +28,30 @@ enum PublicMockTierOmissionsFromPlaces {
 	/// Every omission the graph finds of the mock tree `world` was built from, each once.
 	/// - Parameter world: The mock root's world, built with `forMockGeneration: true`.
 	static func omissions(ofTreeIn world: TypeFactsGraph) -> [ScopeGenerator.PublicMockTierOmission] {
+		omissionsAndOmittingCalls(ofTreeIn: world).omissions
+	}
+
+	/// The same, beside every call of another module's public mock in the tree that omits a parameter, in the order of
+	/// their levels, which is the tree's order: a node's own call, then the calls in the trees of the fills it passes, depth
+	/// first. Both come from one pass over the levels drafted for this mock, once.
+	static func omissionsAndOmittingCalls(ofTreeIn world: TypeFactsGraph) -> (omissions: [ScopeGenerator.PublicMockTierOmission], omittingCalls: [PublicMockCall]) {
 		let drafts = SeamPlacesDrafts(world: world, targets: .publicMockCallsOmittingParameters)
-		guard !drafts.levels.isEmpty else { return [] }
+		guard !drafts.levels.isEmpty else { return ([], []) }
 		var levels = TierOmissionLevels(world: world, assembly: drafts.assembledLevels(parameters: [], solvesCycleFunctionParameters: true, declaresRootForwardedProperties: true), workStep: .judgingPublicMockTierOmissionsFromPlaces)
 		var omissions = [ScopeGenerator.PublicMockTierOmission]()
+		var omittingCalls = [PublicMockCall]()
 		for (index, call) in levels.callLevels(inFills: true) {
 			guard let publicMockCall = call.scope.publicMockCall else { continue }
+			if !publicMockCall.omittedParameters.isEmpty {
+				omittingCalls.append(publicMockCall)
+			}
 			let leaf = call.scope.instantiable
 			for parameter in publicMockCall.omittedParameters {
 				guard case let .received(property, _) = parameter.role,
 				      let leafDependency = leaf.dependencies.first(where: { $0.property.label == property.label })
 				else { continue }
 				let unwrappedProperty = leafDependency.property.asUnwrappedProperty
-				for decidingLevel in levels.decidingLevels(ofLabel: property.label)[index].sorted() {
+				for decidingLevel in levels.decidingLevels(ofLabel: property.label, at: index).sorted() {
 					let level = levels.places.levels[decidingLevel]
 					for provider in levels.providers(ofLabel: property.label, readingAs: unwrappedProperty, decidedAt: decidingLevel) {
 						let omission = if level.key.builtType == nil, let filledType = level.key.filledType {
@@ -73,7 +84,7 @@ enum PublicMockTierOmissionsFromPlaces {
 				}
 			}
 		}
-		return omissions
+		return (omissions, omittingCalls)
 	}
 
 	/// The location of the dependency in the mock's tree that leads to the outermost call whose fills enclose the fill entry

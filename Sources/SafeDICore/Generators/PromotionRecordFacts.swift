@@ -79,7 +79,7 @@ struct PromotionRecordFacts: Sendable {
 		private var passedUpPlaceCount = 0
 		/// A call of another module's public mock whose tier omits a parameter, in the tree or inside a fill a record of it
 		/// passes, at any depth (`foldTreeOrders(of:table:into:)`): the module's check of tier omissions walks the tree for it
-		/// (`ScopeGenerator.publicMockTierOmissions(ofTreeRootedAt:)`). A `T? = nil` parameter the tier takes is
+		/// (`PublicMockTierOmissionsFromPlaces`). A `T? = nil` parameter the tier takes is
 		/// `callPassingOnlyIfAvailable`.
 		var callThatNeedsTree = false
 		/// A call of another module's public mock whose module's mock condition is another, reached as `callThatNeedsTree`
@@ -114,13 +114,12 @@ struct PromotionRecordFacts: Sendable {
 			})
 			holeSite = Self.holdsHole(record.propertiesToGenerate)
 			// A public mock's plan reads, of a call of another module's public mock, only what the call passes up or fills (its
-			// hole arguments), the parameters its tier omits, and the `T? = nil` parameters it passes, which only its tree
-			// holds (`ScopeGenerator.publicMockPlan(of:parameters:parameterNames:rootLevelProperties:builtInstantiables:treePropertyNodes:context:)`):
+			// hole arguments), which only its tree holds; the parameters its tier omits and the `T? = nil` parameters it passes
+			// it reads from its world (`UnbuiltMockRoot.omittingPublicMockCalls`, `PublicMockPlanCalls`)
+			// (`ScopeGenerator.publicMockPlan(of:parameters:parameterNames:rootLevelProperties:builtInstantiables:treePropertyNodes:calls:context:)`):
 			// a call that binds none of these is a leaf the world names, as an internal mock's is.
 			let publicMockCallReadByPlan = record.publicMockCall.map { publicMockCall in
 				!publicMockCall.mockConditionsAgree
-					|| !publicMockCall.omittedParameters.isEmpty
-					|| publicMockCall.passedParameters.contains { $0.dependency.source == .received(onlyIfAvailable: true) }
 			} ?? false
 			publicMockTreeOnly = publicMockCallReadByPlan || record.seamCall != nil || !record.holeArguments.isEmpty
 			if let publicMockCall = record.publicMockCall {
