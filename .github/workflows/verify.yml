@@ -107,13 +107,16 @@ on:
 permissions: {}
 
 # A run with `pins` asks for about forty jobs, and a branch that moved has no
-# use for the result of its older commit: a newer `pins` run on a branch (with
-# the same switches) cancels the older one still in flight, so its jobs give
-# their runners back. A run without `pins`, eleven jobs, is in a group of its
+# use for the result of its older commit: a newer `pins` run on a branch with
+# the same `switches`, `clean` and `base` cancels the older one still in
+# flight, so its jobs give their runners back. A run that differs in one of
+# those asks another question (a build from nothing, another base), and both
+# end. `pins` takes only `release` and an empty filter, so no other input
+# tells two such runs apart. A run without `pins`, eleven jobs, is in a group of its
 # own and is never cancelled by another: a cut's unit tests end whatever is
 # started after them. A cancelled run is neither a pass nor a failure.
 concurrency:
-  group: ${{ inputs.pins && format('verify-pins-{0}-{1}', github.ref, inputs.switches) || format('verify-{0}', github.run_id) }}
+  group: ${{ inputs.pins && format('verify-pins-{0}-{1}-{2}-{3}', github.ref, inputs.switches, inputs.clean, inputs.base) || format('verify-{0}', github.run_id) }}
   cancel-in-progress: true
 
 env:
