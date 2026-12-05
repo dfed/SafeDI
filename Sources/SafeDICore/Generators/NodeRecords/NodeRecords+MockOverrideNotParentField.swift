@@ -129,6 +129,11 @@ struct MockRootNames: Sendable {
 	/// by label (`init`'s `onlyIfAvailableOverrideNames`).
 	let onlyIfAvailableOverrideNames: [String: String]
 
+	/// The labels an internal mock takes no override or parameter of, though only calls of other modules' public mocks
+	/// receive them, since a call reads each inside a `@Sendable` function, so every call passes `nil`
+	/// (`MockLowering.RootSignature.labelsPassedNilByPublicMockCalls`).
+	var labelsPassedNilByPublicMockCalls = Set<String>()
+
 	/// The name of each flat parameter an internal mock takes, by its property unwrapped (`init`'s
 	/// `flatReceivedParameterNames`).
 	let flatReceivedParameterNames: [Property: String]
@@ -141,7 +146,7 @@ struct MockRootNames: Sendable {
 	var publicMock: PublicMockRootNames?
 
 	/// The builder `mock()` takes for the places of a hole type and family its calls fill (`init`'s `filledCallBuilders`).
-	let filledCallBuilders: [MockFilledCallBuilder.Family: MockFilledCallBuilder]
+	var filledCallBuilders: [MockFilledCallBuilder.Family: MockFilledCallBuilder]
 
 	/// The builder `mock()` takes for the places of `family` its calls fill, `nil` where it takes none.
 	func filledCallBuilder(of family: MockFilledCallBuilder.Family) -> MockFilledCallBuilder? {

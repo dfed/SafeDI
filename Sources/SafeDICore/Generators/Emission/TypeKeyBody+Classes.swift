@@ -168,6 +168,10 @@ extension TypeKeyLayout {
 		// does is the call of an alias written where its place is (`InPlaceCall`), whose shape keys it
 		// (`inPlaceCallShape(_:)`).
 		var key = [header]
+		// A place that writes another's leading line, or leaves its own out, spells other text before it.
+		if record.leadingLineBefore != nil || record.omitsTargetLeadingLine {
+			key.append(parts.id(of: .text("leadingLine|\(record.leadingLine ?? "")")))
+		}
 		// A function that returns the property's type spells it, and erases in its body.
 		if record.returnsPropertyType {
 			key.append(parts.id(of: .text("returns|\(record.property.typeDescription.asSource)|\(record.isErased)")))

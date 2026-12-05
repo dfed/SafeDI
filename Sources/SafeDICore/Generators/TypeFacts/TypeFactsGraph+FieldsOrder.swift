@@ -87,7 +87,8 @@ extension TypeFactsGraph {
 		var madeAgainByEdge = [[LoopTarget]](repeating: [], count: graph.edgeCount)
 		var hasLoop = false
 		var rootLoopMembersReadOutsideTheirLoop = [DeclarationID]()
-		for index in nodes.indices {
+		// A node with no edge, a leaf among them, has no child to order.
+		for index in nodes.indices where !graph.edgeIndices(from: index).isEmpty {
 			let edges = graph.edgeIndices(from: index)
 			let childEdges = edges.filter(followsEdge)
 			let children = childEdges.map { edge -> SiblingOrder.Child in
@@ -106,12 +107,8 @@ extension TypeFactsGraph {
 			for (position, child) in order.orderedIndices.enumerated() {
 				positions[childEdges[child]] = Int32(position)
 			}
-			if children.contains(where: \.isCarrier) {
-				let inlineChildren = children.map { child in
-					SiblingOrder.Child(property: child.property, instance: child.instance, node: child.node, isAlias: child.isAlias, isErasedAlias: child.isErasedAlias, onlyIfAvailableAliasFulfilling: child.onlyIfAvailableAliasFulfilling, isCarrier: false)
-				}
-				let inlineOrder = SiblingOrder.order(of: inlineChildren, receives: index == 0 ? rootLevelSiblingOrderReceives ?? siblingOrderReceives : siblingOrderReceives, facts: propertyFactsOfNodes)
-				for (position, child) in inlineOrder.orderedIndices.enumerated() {
+			if let inlineOrderedIndices = order.inlineOrderedIndices {
+				for (position, child) in inlineOrderedIndices.enumerated() {
 					inlinePositions[childEdges[child]] = Int32(position)
 				}
 			}

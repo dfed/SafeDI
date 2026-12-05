@@ -1507,24 +1507,20 @@ struct SafeDIToolSeamLoopLevelsTests: ~Copyable {
 			        }
 			        let flow: Flow = __safeDI_flow()
 			        let __safeDI_apiBuilder_left = __safeDI_apiBuilder.left(flow)
+			        @inline(never) func __safeDI_shelf(__safeDI_apiBuilder_shelf: __safeDI_ApiCarrier_Shelf<any Api>) -> Shelf {
+			            let api: any Api = __safeDI_apiBuilder_shelf.api()
+			            return Shelf(api: api)
+			        }
 			        @inline(never) func __safeDI_left() -> Left {
 			            let __safeDI_apiBuilder_shelf = __safeDI_apiBuilder_left.shelf
-			            @inline(never) func __safeDI_shelf() -> Shelf {
-			                let api: any Api = __safeDI_apiBuilder_shelf.api()
-			                return Shelf(api: api)
-			            }
-			            let shelf: Shelf = __safeDI_shelf()
+			            let shelf: Shelf = __safeDI_shelf(__safeDI_apiBuilder_shelf: __safeDI_apiBuilder_shelf)
 			            return Left(shelf: shelf)
 			        }
 			        let left: Left = __safeDI_left()
 			        let __safeDI_apiBuilder_right = __safeDI_apiBuilder.right(flow, left)
 			        @inline(never) func __safeDI_right() -> Right {
 			            let __safeDI_apiBuilder_shelf = __safeDI_apiBuilder_right.shelf
-			            @inline(never) func __safeDI_shelf() -> Shelf {
-			                let api: any Api = __safeDI_apiBuilder_shelf.api()
-			                return Shelf(api: api)
-			            }
-			            let shelf: Shelf = __safeDI_shelf()
+			            let shelf: Shelf = __safeDI_shelf(__safeDI_apiBuilder_shelf: __safeDI_apiBuilder_shelf)
 			            return Right(shelf: shelf)
 			        }
 			        let right: Right = __safeDI_right()
