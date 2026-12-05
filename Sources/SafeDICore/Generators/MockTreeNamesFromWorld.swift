@@ -842,7 +842,7 @@ extension MockTreeNamesFromWorld {
 		// before its nodes, where a fill's read finds it (`FillCallerSources.readsAboveRoot`).
 		let readOnlyByFills = readFromAboveOnlyByFills(at: Int(declaration), in: world)
 		rowElementsRead += readOnlyByFills.columnsRead
-		let readByFills = readOnlyByFills.required.union(readOnlyByFills.onlyIfAvailable)
+		let readByFills = Set(readOnlyByFills.required).union(readOnlyByFills.onlyIfAvailable)
 		for property in properties(receives.received).union(readByFills) {
 			if let index = bound.firstIndex(of: property) {
 				receivedProperties.insert(bound[index])
