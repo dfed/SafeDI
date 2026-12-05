@@ -346,6 +346,181 @@ struct SafeDIToolCallingMockHoleBuilderTests: ~Copyable {
 		"""])
 	}
 
+	@Test
+	mutating func mock_handsCallTheBuilderMockTakes_whenPublicMockCallsPublicMockThatFillsHolesInsideInstantiator() async throws {
+		// `Root`’s public mock builds `F` through an `Instantiator` whose function calls `F`’s public mock, which fills `api` and
+		// `store`: `Root.mock(apiBuilder:storeBuilder:)` takes each builder optional, and the call hands `F` the builder where a
+		// test passes one, and the fill where none is passed.
+		let modules = [
+			ModuleFixture(name: "Base", packageName: "Base", swiftFileContentByFilePath: [
+				"BaseTypes.swift": """
+				import SafeDI
+
+				public protocol Api {}
+
+				public protocol Store {}
+
+				public final class Session: Sendable {
+				    public init() {}
+				}
+				""",
+			]),
+			ModuleFixture(name: "Feat", packageName: "Feat", swiftFileContentByFilePath: [
+				"FeatTypes.swift": """
+				import Base
+				import SafeDI
+
+				@Instantiable(generateMock: .public)
+				public struct F: Instantiable {
+				    init(session: Session, store: any Store, api: any Api) {
+				        self.session = session
+				        self.store = store
+				        self.api = api
+				    }
+
+				    @Received(fulfilledByDependencyNamed: "mainSession", ofType: Session.self) let session: Session
+				    @Instantiated let store: any Store
+				    @Instantiated let api: any Api
+				}
+				""",
+			], dependencies: ["Base"]),
+			ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: [
+				"AppTypes.swift": """
+				import Base
+				import Feat
+				import SafeDI
+
+				@Instantiable(fulfillingAdditionalTypes: [Api.self])
+				public struct Live: Api, Instantiable {
+				    public init(session: Session, store: any Store) {
+				        self.session = session
+				        self.store = store
+				    }
+
+				    @Received let session: Session
+				    @Received let store: any Store
+				}
+
+				@Instantiable(fulfillingAdditionalTypes: [Store.self])
+				public struct StoreLive: Store, Instantiable {
+				    public init() {}
+				}
+
+				@Instantiable
+				extension Session: @retroactive Instantiable {
+				    public static func instantiate() -> Session {
+				        Session()
+				    }
+				}
+
+				@Instantiable(generateMock: .public)
+				public struct Root: Instantiable {
+				    public init(session: Session, mainSession: Session, fBuilder: Instantiator<F>) {
+				        self.session = session
+				        self.mainSession = mainSession
+				        self.fBuilder = fBuilder
+				    }
+
+				    @Instantiated let session: Session
+				    @Instantiated let mainSession: Session
+				    @Instantiated let fBuilder: Instantiator<F>
+				}
+				""",
+			], dependencies: ["Base", "Feat"]),
+		]
+		let output = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+
+		#expect(output.modules["App"]?.generatedFiles == ["App.swift": generatedFileHeader + """
+		#if canImport(Base)
+		import Base
+		#endif
+		#if canImport(Feat)
+		import Feat
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    nonisolated public struct SafeDIOverrides {
+		        public init(
+		            session: (() -> Session)? = nil,
+		            mainSession: (() -> Session)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                session: session,
+		                mainSession: mainSession
+		            )
+		        }
+
+		        public var session: (() -> Session)? { __safeDI_storage.session }
+		        public var mainSession: (() -> Session)? { __safeDI_storage.mainSession }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                session: (() -> Session)?,
+		                mainSession: (() -> Session)?
+		            ) {
+		                self.session = session
+		                self.mainSession = mainSession
+		            }
+
+		            let session: (() -> Session)?
+		            let mainSession: (() -> Session)?
+		        }
+		    }
+
+		    // SafeDI counts `Api` and `Store` as `public`: no module it reads declares them narrower. If one is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
+		    public static func mock(
+		        apiBuilder: (() -> any Api)? = nil,
+		        storeBuilder: (() -> any Store)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        Root.__safeDI_mock(apiBuilder: apiBuilder, storeBuilder: storeBuilder, safeDIOverrides: safeDIOverrides)
+		    }
+
+		    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+		    public static func __safeDI_mock(
+		        apiBuilder __safeDI_apiBuilder: (() -> any Api)? = nil,
+		        storeBuilder __safeDI_storeBuilder: (() -> any Store)? = nil,
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let session: Session = if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Session.instantiate() }
+		        let mainSession: Session = if let safeDIBuilder = safeDIOverrides.mainSession { safeDIBuilder() } else { Session.instantiate() }
+		        func __safeDI_fBuilder() -> F {
+		            func __safeDI_apiBuilder_F() -> F.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+		                .init(api: { scope in
+		                    let session = scope.session
+		                    let store = scope.store
+		                    let api: any Api = Live(session: session, store: store)
+		                    return api
+		                })
+		            }
+		            func __safeDI_storeBuilder_F() -> F.SafeDIMockScope_Store.__safeDI_Builder<any Store> {
+		                .init(store: { _ in
+		                    let store: any Store = StoreLive()
+		                    return store
+		                })
+		            }
+		            _ = F.__safeDI_F_mock_3DD943004C03B965.self // If this line does not compile, compile the code SafeDI generates for module Feat into Feat: under Bazel, add Feat’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return F.__safeDI_mock(mainSession: mainSession, apiBuilder: __safeDI_apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_F(), storeBuilder: __safeDI_storeBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_storeBuilder_F())
+		        }
+		        let fBuilder = Instantiator<F>(__safeDI_fBuilder)
+		        return Root(session: session, mainSession: mainSession, fBuilder: fBuilder)
+		    }
+		}
+
+		extension Root {
+		    public enum __safeDI_Root_mock_B0E447943B9B0F4E {}
+		}
+		#endif
+		"""])
+	}
+
 	// MARK: Tests – work
 
 	@Test

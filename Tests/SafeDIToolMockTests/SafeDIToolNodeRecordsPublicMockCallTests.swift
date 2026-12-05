@@ -360,6 +360,17 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_leavesPublicMockUnbuilt_whenItsWorldNamesBuilderForPlacesItsCallFills() async throws {
+		// `Root` is left unbuilt, and takes its signature from its world, which names the builder of the places its call of
+		// `Screen`'s public mock fills (`ScopeGenerator.publicMockFilledFamilies(ofWorldNames:)`): the records hand the call
+		// that builder before its fill, as the tree's walk does.
+		let (output, _, treeSkips) = try await mockOfRootReportingTreeSkips(feed: Self.screenFillingService, app: Self.rootCallingScreenFillingService)
+		#expect(output == Self.rootCallingScreenFillingServiceMock)
+		#expect(treeSkips == [MockRootTreeSkipReport(root: "Root", outcome: MockRootTreeSkipReport.leftUnbuilt)])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_keepsWalksBody_whenPublicMocksCallIsFilledByTypeWhosePlaceItTakes() async throws {
 		// `Root`'s public mock calls `Screen`'s and fills its place of `Service` with `DefaultService`, which builds a place
 		// of `Gadget` that `Root`'s mock takes a builder of: the walk writes the call with no override of its own and hands
@@ -6089,8 +6100,8 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			}
 			""",
 		)
-		// Where records of a mock root's filled calls are on, they lay the call out.
-		#expect(reports.map(\.refusal) == (NodeRecordsObservation.recordsMockFilledCalls ? [nil] : ["publicMockCallFills"]))
+		// Records of a mock root's filled calls lay the call out.
+		#expect(reports.map(\.refusal) == [nil])
 	}
 
 	@Test
@@ -6118,8 +6129,8 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 			}
 			""",
 		)
-		// Where records of a mock root's filled calls are on, they lay the call's constant fill out, so nothing is refused.
-		#expect(reports.map(\.everyRefusal) == (NodeRecordsObservation.recordsMockFilledCalls ? [[]] : [["construction", "publicMockCallFills", "fill", "readAnsweredTwoWays"]]))
+		// Records of a mock root's filled calls lay the call's constant fill out, so nothing is refused.
+		#expect(reports.map(\.everyRefusal) == [[]])
 	}
 
 	@Test

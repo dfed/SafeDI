@@ -422,7 +422,10 @@ public actor DependencyTreeGenerator {
 				return (plans, warnings, drawnTree)
 			}
 		}
-		// A read, not an assignment, so the optimizer cannot keep the trees past this point.
+		// The trees are released in a child task while the plans are spelled and the mocks are made: releasing a module's
+		// trees takes long enough to show in its wall time. A read, not an assignment, so the optimizer cannot keep the
+		// trees past this point, and the child task holds the last reference.
+		async let releasedTrees: Void = Self.release(trees)
 		_ = consume trees
 		// The roots' plans are spelled in a child task while the mocks are made.
 		async let roots = Self.spelled(plans)
@@ -462,7 +465,13 @@ public actor DependencyTreeGenerator {
 				treeForcers.mockRoots = MockRootReport(roots: mocks.generatedRoots.map(\.typeDescription.asSource), fallbacks: recordedFallbacks, steps: recordedSteps)
 			}
 		}
+		await releasedTrees
 		return await GenerationResults(generatedRoots: roots, warnings: warnings, mocks: mocks, dotTree: drawnTree, storedSeamSignatures: storedSeamSignatures, treeForcers: treeForcers)
+	}
+
+	/// Releases `trees`, the last reference to them, in the task that calls it.
+	private static func release(_ trees: consuming DependencyTrees?) async {
+		_ = consume trees
 	}
 
 	/// Runs every whole-module check of `roots`, the trees this module generates, which their code needs to pass.
@@ -777,13 +786,14 @@ public actor DependencyTreeGenerator {
 			NodeRecordsObservation.observer == nil && !NodeRecordsObservation.laysOutRoots && !keepsRootScopes ? nil : rootScope
 		}
 
-		/// What node records read of a seam's own tree beside its world.
-		struct SeamTree: Sendable {
+		/// What node records read of a seam's own tree beside its world. A class, immutable, because node records hand it
+		/// to each of their passes, where a copy of its fields would cost more than the reads.
+		final class SeamTree: Sendable {
 			/// What the seam's root is handed as instances of `LazilyInstantiated` properties, which its tree reads through
-			/// their wrappers (`DependencyTreeGenerator.seamRootDeclarations(of:seamRoot:)`).
+			/// their wrappers (`DependencyTreeGenerator.seamRootWrappers(of:seamRoot:)`).
 			let rootLazilyInstantiatedInstanceProperties: Set<Property>
 			/// The labels of what the seam's root is handed in a wrapper that is not `Sendable`, which a `@Sendable` function
-			/// of its tree would capture (`DependencyTreeGenerator.seamRootDeclarations(of:seamRoot:)`).
+			/// of its tree would capture (`DependencyTreeGenerator.seamRootWrappers(of:seamRoot:)`).
 			let rootNonSendableWrapperLabels: Set<String>
 			/// The seam's parameters, the nearest declarations of their labels in its tree, in signature order.
 			let parameters: [Property]
@@ -807,7 +817,7 @@ public actor DependencyTreeGenerator {
 			let namesBoundForBuilders: [String]
 
 			init(seam: Instantiable, seamRoot: ScopeGenerator.SeamRoot, namesBoundForBuilders: [String]) {
-				let declarations = DependencyTreeGenerator.seamRootDeclarations(of: seam, seamRoot: seamRoot)
+				let declarations = DependencyTreeGenerator.seamRootWrappers(of: seam, seamRoot: seamRoot)
 				rootLazilyInstantiatedInstanceProperties = declarations.lazilyInstantiatedInstanceProperties
 				rootNonSendableWrapperLabels = declarations.nonSendableWrapperLabels
 				parameters = seamRoot.signature.parameters.map(\.property)
