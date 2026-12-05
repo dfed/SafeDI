@@ -2393,79 +2393,93 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 
 	@Test
 	mutating func mock_walksKeptTreeOfRootWithFilledCallForFills_whenItsWorldDeclinesItsFills() async {
-		// `Root`'s world declines to judge the fill that builds a scope of its place's path holding another call's fill
-		// (`FillFindingsFromFacts.Decline.fillOfRouteBuiltScopeHoldsCycleOrFill`), so the tree's check of fills judges them.
+		// `DefaultWidget`, which fills `widget` of `Inner`'s tree, builds `pane` for `PaneA` again, closing a cycle on the
+		// path to its place, and calls `Deep`, whose `gizmo` it fills: `Root`'s world declines to judge the closer
+		// (`FillFindingsFromFacts.Decline.fillOfRouteBuiltScopeHoldsCycle`), so the tree's check of fills judges them.
 		let modules = [
-			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": """
+			ModuleFixture(name: "Feature", packageName: "featurepkg", swiftFileContentByFilePath: ["Feature.swift": """
 			import SafeDI
 
-			public protocol Service {}
+			public protocol Pane {}
 
-			public protocol Helper {}
+			public protocol Widget {}
 
-			@Instantiable(generateMock: .public)
-			public final class Screen: Instantiable {
-			    init(panel: Panel) {
-			        self.panel = panel
+			public protocol Gizmo {}
+
+			@Instantiable
+			public final class RowA: Instantiable {
+			    public init(widget: any Widget) {
+			        self.widget = widget
 			    }
 
-			    @Instantiated let panel: Panel
+			    @Instantiated let widget: any Widget
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [(any Pane).self])
+			public final class PaneA: Instantiable, Pane {
+			    public init(rowMaker: Instantiator<RowA>) {
+			        self.rowMaker = rowMaker
+			    }
+
+			    @Instantiated let rowMaker: Instantiator<RowA>
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Inner: Instantiable {
+			    init(pane: any Pane) {
+			        self.pane = pane
+			    }
+
+			    @Instantiated(fulfilledByType: "PaneA") let pane: any Pane
 			}
 
 			@Instantiable
-			public final class Panel: Instantiable {
-			    public init(service: Service) {
-			        self.service = service
+			public final class RowB: Instantiable {
+			    public init(gizmo: any Gizmo) {
+			        self.gizmo = gizmo
 			    }
 
-			    @Instantiated let service: Service
+			    @Instantiated let gizmo: any Gizmo
 			}
 
 			@Instantiable(generateMock: .public)
-			public final class Card: Instantiable {
-			    init(helper: Helper) {
-			        self.helper = helper
+			public final class Deep: Instantiable {
+			    init(row: RowB) {
+			        self.row = row
 			    }
 
-			    @Instantiated let helper: Helper
+			    @Instantiated let row: RowB
 			}
 			"""]),
-			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": """
-			import Feed
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["App.swift": """
+			import Feature
 			import SafeDI
+
+			@Instantiable(fulfillingAdditionalTypes: [(any Widget).self])
+			public final class DefaultWidget: Instantiable, Widget {
+			    public init(pane: any Pane, deep: Deep) {
+			        self.pane = pane
+			        self.deep = deep
+			    }
+
+			    @Instantiated(fulfilledByType: "PaneA") let pane: any Pane
+			    @Instantiated let deep: Deep
+			}
+
+			@Instantiable(fulfillingAdditionalTypes: [(any Gizmo).self])
+			public final class DefaultGizmo: Instantiable, Gizmo {
+			    public init() {}
+			}
 
 			@Instantiable(generateMock: true)
 			public final class Root: Instantiable {
-			    public init(screen: Screen) {
-			        self.screen = screen
+			    public init(inner: Inner) {
+			        self.inner = inner
 			    }
 
-			    @Instantiated let screen: Screen
+			    @Instantiated let inner: Inner
 			}
-
-			@Instantiable(fulfillingAdditionalTypes: [Service.self])
-			public final class DefaultService: Service, Instantiable {
-			    public init(panel: Widget) {
-			        self.panel = panel
-			    }
-
-			    @Instantiated let panel: Widget
-			}
-
-			@Instantiable
-			public final class Widget: Instantiable {
-			    public init(card: Card) {
-			        self.card = card
-			    }
-
-			    @Instantiated let card: Card
-			}
-
-			@Instantiable(fulfillingAdditionalTypes: [Helper.self])
-			public final class DefaultHelper: Helper, Instantiable {
-			    public init() {}
-			}
-			"""], dependencies: ["Feed"]),
+			"""], dependencies: ["Feature"]),
 		]
 		let checks = await checksNeedingTreeOfRoot(in: modules, isCallShared: false)
 		#expect(checks?.contains(.fills) == true)
