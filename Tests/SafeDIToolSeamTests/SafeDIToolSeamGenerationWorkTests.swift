@@ -545,6 +545,46 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 		#expect(generatorsRead == [18, 132])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_readsEachNestedCycleOnce_whenCyclesNestInsideEveryCycleAroundAPlace() async throws {
+		// `Entry` builds a chain of screens, each building the next, and each screen after the first building the one before
+		// it again, which closes a cycle on that screen: every cycle nests inside the cycles of the screens above it. The last
+		// screen holds a place, so a builder of each screen on the chain is passed what the screens between declare.
+		var generatorsRead = [Int]()
+		for screenCount in [4, 8] {
+			var fixture = ["public protocol Gizmo {}"]
+			fixture.append(seamFixtureType(named: "Entry", isSeam: true, declarations: ["@Instantiated let next0Builder: Instantiator<Screen0>"]))
+			for screen in 0..<screenCount {
+				var declarations = [String]()
+				if screen > 0 {
+					declarations.append("@Instantiated let back\(screen)Builder: Instantiator<Screen\(screen - 1)>")
+				}
+				declarations.append(screen + 1 < screenCount ? "@Instantiated let next\(screen + 1)Builder: Instantiator<Screen\(screen + 1)>" : "@Instantiated let gizmo: any Gizmo")
+				fixture.append(seamFixtureType(named: "Screen\(screen)", declarations: declarations))
+			}
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) { [fixture] in
+				_ = try await executeSafeDIToolMultiModuleTest(
+					modules: [ModuleFixture(name: "Feature", packageName: "App", swiftFileContent: [fixture.joined(separator: "\n\n")], dependencies: [])],
+					integration: .moduleInfo,
+					compileVerification: screenCount == 4 ? .recordingIssues : .skipped,
+					filesToDelete: &filesToDelete,
+				)
+			}
+			continuation.finish()
+			var count = 0
+			for await work in stream where work.step == .collectingDeclarationsOfACycle {
+				count += work.elementCount
+			}
+			generatorsRead.append(count)
+		}
+		// Each nested cycle's walk is kept for every cycle around it. Walked again for each enclosing cycle, the reads were 51
+		// and 770, and 10,740 and 153,512 at 16 and 32 screens, growing with the fourth power of the screens; kept, 45 and 415,
+		// then 3,187 and 24,027, one power less.
+		#expect(generatorsRead == [45, 415])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

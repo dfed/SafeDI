@@ -118,7 +118,7 @@ extension DependencyTreeGenerator {
 		// Places are drafted into the place graph, which the signature holds beside the per-site holes, only while a test
 		// observes it: drafting per site costs a seam with a place on every screen as much as the rest of its generation, and
 		// nothing outside the tests reads the graph until the builder that walks the seam's tree once replaces this walk.
-		var declarationsBetweenByClosedOnScope = [ObjectIdentifier: [DeclarationBetween]]()
+		var declarationsBetweenByClosedOnScope = DeclarationsBetweenCache()
 		var placesByTreePath = [[Property]: [SeamSignature.Hole.Site]]()
 		var dependenciesByGenerator = [ObjectIdentifier: DependenciesByProperty]()
 		var childDeclarationsByGenerator = [ObjectIdentifier: ChildDeclarations]()
@@ -1349,7 +1349,7 @@ extension DependencyTreeGenerator {
 			framesToVisit.append(([], [], false))
 		}
 		var generatorsToVisit = [(generator: generator, typesToCall: [SeamSignature.Hole.PathType](), route: [SeamSignature.Hole.DeclaredProperty](), placesRoute: [SeamPlacesRouteStep](), pathDeclarations: [SeamSignature.Hole.UncarriedDeclaration](), isInSendableFunction: false, fillContexts: [FillContext](), closedOnScopes: [ClosedOnScopeOnPathToCall]())]
-		var declarationsBetweenByClosedOnScope = [ObjectIdentifier: [DeclarationBetween]]()
+		var declarationsBetweenByClosedOnScope = DeclarationsBetweenCache()
 		while let (visited, typesToCall, route, placesRoute, pathDeclarations, isInSendableFunction, fillContexts, closedOnScopes) = generatorsToVisit.popLast() {
 			let framesToVisited = framesToVisit.popLast()
 			// The call is made in its scope's builder function, inside every function above it.
@@ -1373,9 +1373,7 @@ extension DependencyTreeGenerator {
 					isInSendableFunction: callIsInSendableFunction,
 					fillContexts: fillContextsAtCall,
 					closedOnScopes: closedOnScopes.map { closedOnScope in
-						let declarationsBetween = declarationsBetweenByClosedOnScope[ObjectIdentifier(closedOnScope.generator)]
-							?? declarationsBetween(closedOnScope: closedOnScope.generator, closedOnDeclaration: closedOnScope.declaration)
-						declarationsBetweenByClosedOnScope[ObjectIdentifier(closedOnScope.generator)] = declarationsBetween
+						let declarationsBetween = declarationsBetweenByClosedOnScope.declarationsBetween(closedOnScope: closedOnScope.generator, closedOnDeclaration: closedOnScope.declaration)
 						return CallPassingUpPlaces.ClosedOnScope(declarationsBetween: declarationsBetween, builtType: closedOnScope.declaration.concreteType, declaringType: closedOnScope.declaringType, firstDeclarationInside: closedOnScope.firstDeclarationInside)
 					},
 				))
@@ -2069,7 +2067,7 @@ extension DependencyTreeGenerator {
 	///     form, finds no field of it: the place is passed up, and the caller's builder can capture the value, as
 	///     `receivesBoundAgainOfAnyBuild(inTreeRootedAt:rootFields:namesApartAtRoot:)` says too.
 	///   - declarationsBetweenByClosedOnScope: The `declarationsBetween(closedOnScope:)` of each scope already asked, by the
-	///     scope's identity.
+	///     scope's identity, with what those walks found of the cycles nested beneath.
 	///   - placesByTreePath: The `places(inTreeOf:…)` of each tree already asked, by the path to its place: the declaring
 	///     scope's path and the property. A generator can be shared between places, and a tree's places are read at its own path.
 	///   - seamDependencies: The seam's dependencies by property.
@@ -2087,7 +2085,7 @@ extension DependencyTreeGenerator {
 		seamTypeAccess: AccessLevel,
 		proof: TypeAccessProof,
 		instantiables: [TypeDescription: Instantiable],
-		declarationsBetweenByClosedOnScope: inout [ObjectIdentifier: [DeclarationBetween]],
+		declarationsBetweenByClosedOnScope: inout DeclarationsBetweenCache,
 		placesByTreePath: inout [[Property]: [SeamSignature.Hole.Site]],
 		seamDependencies: DependenciesByProperty,
 		dependenciesByGenerator: inout [ObjectIdentifier: DependenciesByProperty],
@@ -2642,8 +2640,7 @@ extension DependencyTreeGenerator {
 		for (level, generator, closedOnDeclaration, closedOnDeclaringType) in scopesACycleClosesOn {
 			// Keyed by the generator's identity: a closed-on scope on a site's path holds a hole, so no construction memo
 			// shares it between places.
-			let declarationsBetween = declarationsBetweenByClosedOnScope[ObjectIdentifier(generator)] ?? declarationsBetween(closedOnScope: generator, closedOnDeclaration: closedOnDeclaration)
-			declarationsBetweenByClosedOnScope[ObjectIdentifier(generator)] = declarationsBetween
+			let declarationsBetween = declarationsBetweenByClosedOnScope.declarationsBetween(closedOnScope: generator, closedOnDeclaration: closedOnDeclaration)
 			if let levelIndex = levelIndexByClosedOnFrameLevel[level], levelIndex < levels.count {
 				levels[levelIndex].reentryDeclarations = declarationsBetween.map(\.property)
 			}
@@ -2779,9 +2776,10 @@ extension DependencyTreeGenerator {
 		let reenteringTypeOfFirstPath: TypeDescription
 	}
 
-	/// What `declarationsBetween(closedOnScope:closedOnDeclaration:)` has computed for one closed-on scope's tree, kept
-	/// per scope generator: a generator a construction memo shares between places has the same subtree at each, so each
-	/// is read once, however many paths lead to it.
+	/// What `declarationsBetween(closedOnScope:closedOnDeclaration:memo:)` has computed for the closed-on scopes' trees,
+	/// kept per scope generator: a generator a construction memo shares between places has the same subtree at each, and
+	/// what a cycle nested inside a scope declares is the same whichever cycle around it is asked, so each is read once,
+	/// however many paths lead to it and however many cycles hold it.
 	private struct DeclarationsBetweenMemo {
 		/// For each scope a nested cycle closes on, what that cycle's scopes declare for the scope's builder function, with
 		/// the declarations of the cycles nested deeper.
@@ -2789,6 +2787,24 @@ extension DependencyTreeGenerator {
 		/// The same without the cycles nested deeper: what the paths themselves declare.
 		var declarationsOnPathsOfNestedCycles = [ObjectIdentifier: [DeclarationOnCyclePath]]()
 		var generators = [ObjectIdentifier: ScopeGenerator]()
+	}
+
+	/// The `declarationsBetween(closedOnScope:closedOnDeclaration:memo:)` of each closed-on scope already asked, by the
+	/// scope's identity, with one memo for every walk: a cycle nested inside several closed-on scopes is walked once, not
+	/// once per cycle around it, so the work grows with the scope generators and the cycles, never with how deep cycles nest.
+	private struct DeclarationsBetweenCache {
+		private var declarationsByClosedOnScope = [ObjectIdentifier: [DeclarationBetween]]()
+		private var memo = DeclarationsBetweenMemo()
+
+		mutating func declarationsBetween(closedOnScope: ScopeGenerator, closedOnDeclaration: ScopeGenerator.BuiltDeclaration) -> [DeclarationBetween] {
+			if let declarations = declarationsByClosedOnScope[ObjectIdentifier(closedOnScope)] {
+				return declarations
+			} else {
+				let declarations = DependencyTreeGenerator.declarationsBetween(closedOnScope: closedOnScope, closedOnDeclaration: closedOnDeclaration, memo: &memo)
+				declarationsByClosedOnScope[ObjectIdentifier(closedOnScope)] = declarations
+				return declarations
+			}
+		}
 	}
 
 	/// The declarations the scopes beneath `scope` declare on the paths to the scopes that close a cycle on
@@ -2896,8 +2912,10 @@ extension DependencyTreeGenerator {
 	/// in the tree is another seam's, whose cycle-closing scopes close on that seam's path.
 	///
 	/// The work grows with the scope generators of the tree and the cycles nested in it, never with the paths through
-	/// them: sixteen screens that each build three others hold tens of thousands of paths.
-	static func declarationsBetween(closedOnScope: ScopeGenerator, closedOnDeclaration: ScopeGenerator.BuiltDeclaration) -> [DeclarationBetween] {
+	/// them: sixteen screens that each build three others hold tens of thousands of paths. `memo` keeps what each walk
+	/// finds of a scope and of the cycles nested inside it for the walks of the other closed-on scopes, which read it
+	/// instead of walking again: a generator already in it was walked, with every nested cycle beneath it.
+	private static func declarationsBetween(closedOnScope: ScopeGenerator, closedOnDeclaration: ScopeGenerator.BuiltDeclaration, memo: inout DeclarationsBetweenMemo) -> [DeclarationBetween] {
 		let closedOnProperty = closedOnDeclaration.property
 		var ownLabels: Set<String> = [closedOnProperty.label]
 		for declaration in declarationsBound(by: closedOnScope, includingForwardedProperties: true, reason: .other) {
@@ -2909,7 +2927,6 @@ extension DependencyTreeGenerator {
 		}
 		// The scopes beneath that a nested cycle closes on, each after every such scope beneath it, whose cycles' labels its
 		// own cycle's paths then read.
-		var memo = DeclarationsBetweenMemo()
 		var nestedClosedOnScopes = [ScopeGenerator]()
 		var generatorsToVisit = closedOnScope.children.reversed().map { (generator: $0, isEntered: false) }
 		while let (generator, isEntered) = generatorsToVisit.popLast() {
