@@ -402,25 +402,30 @@ struct FillFacts: Sendable {
 	/// its tree holds a site of the calling tree's holes, or a call that passes a place up, and it builds its type in no
 	/// `@Sendable` builder function of the type's own.
 	private static func readsInnerScopes(_ node: DeclarationID, in world: TypeFactsGraph) -> Bool {
-		guard world.property(of: node)?.propertyType.isSendable != true else { return false }
+		world.property(of: node)?.propertyType.isSendable != true && holdsPlace(beneath: node, in: world)
+	}
+
+	/// Whether the tree of the fill whose node is `node` holds a place (`isPlace(_:in:)`), the node's own included.
+	private static func holdsPlace(beneath node: DeclarationID, in world: TypeFactsGraph) -> Bool {
 		var pending = [node]
 		var visited: Set = [node]
 		while let declaration = pending.popLast() {
-			if world.kind(of: declaration) == .hole {
-				return true
-			}
-			let passesUpAPlace = world.scope(of: declaration).holeArguments.contains { argument in
-				switch argument {
-				case .passUp: true
-				case .fill: false
-				}
-			}
-			guard !passesUpAPlace else { return true }
+			guard !isPlace(declaration, in: world) else { return true }
 			for child in world.edges(from: declaration) where visited.insert(child).inserted {
 				pending.append(child)
 			}
 		}
 		return false
+	}
+
+	/// Whether `declaration` is a site of the calling tree's holes, or a call that passes a place up.
+	static func isPlace(_ declaration: DeclarationID, in world: TypeFactsGraph) -> Bool {
+		world.kind(of: declaration) == .hole || world.scope(of: declaration).holeArguments.contains { argument in
+			switch argument {
+			case .passUp: true
+			case .fill: false
+			}
+		}
 	}
 
 	/// The labels of the places that fills of calls inside the tree of `node`, a fill's node, build, which no other node
@@ -600,6 +605,28 @@ struct FillCallerSources {
 		}
 		self.callerByVariant = callerByVariant
 		rootDeclarations = seamTree?.rootDeclarations ?? world.mockRootNames.outerDeclarations
+		// Found once for the world, up from each place it holds, rather than down from each fill's node: read for each fill,
+		// every node beneath a fill nested k deep was read again at each of the k fills around it.
+		var holdsPlace = [Bool](repeating: false, count: world.declarationCount)
+		var pending = [DeclarationID]()
+		for declaration in 0..<DeclarationID(world.declarationCount) where FillFacts.isPlace(declaration, in: world) {
+			holdsPlace[Int(declaration)] = true
+			pending.append(declaration)
+		}
+		while let declaration = pending.popLast() {
+			for parent in world.parents(of: declaration).map(\.parent) where !holdsPlace[Int(parent)] {
+				holdsPlace[Int(parent)] = true
+				pending.append(parent)
+			}
+		}
+		holdsPlaceByDeclaration = holdsPlace
+	}
+
+	/// Whether the tree of `node`, a fill's node, holds a site of the calling tree's holes, or a call that passes a place
+	/// up, the node's own included (`ScopeGenerator`'s `containsBuildSite || passesUpBuilder` of a fill), which the code
+	/// around the call hands it: such a fill is declared where its call is, never once by the root.
+	func holdsPlace(beneath node: DeclarationID) -> Bool {
+		holdsPlaceByDeclaration[Int(node)]
 	}
 
 	/// The source of each of `facts`' caller reads, in their order, where `call` is reached as `variant`.
@@ -719,6 +746,8 @@ struct FillCallerSources {
 	/// (`SeamTree.rootDeclarations`), empty for any other root: the nearest declaration of a label no scope of the world
 	/// declares.
 	private let rootDeclarations: [Property]
+	/// Whether the tree beneath each declaration of `world` holds a place, by declaration (`holdsPlace(beneath:)`).
+	private let holdsPlaceByDeclaration: [Bool]
 
 	/// The declaration that answers a read `source` hands `callee`, built before the read, or `nil` where none does.
 	/// A read nothing above answers (`.none`) is answered by none: no fill these records make reads a caller's value that

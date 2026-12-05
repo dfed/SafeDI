@@ -4135,9 +4135,10 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keepsTheTree_whenTheFillsNodeCallsASeamItPassesABuilder() async throws {
+	mutating func generate_laysOutRootFromNodeRecords_whenTheFillsNodeCallsASeamItPassesABuilder() async throws {
 		// `LiveApi`, `Impl`'s seam, which fills `Screen`'s hole, has a hole of its own, `Tracker`, whose builder its call is
-		// passed: that builder reads the levels the fill is handed, which no record reads yet, so the root keeps its tree.
+		// passed: the fill's node is claimed as that call, whose own fill the root declares at its top, so the root is laid
+		// out from its records, as the tree writes it.
 		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
 			try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 				try await executeSafeDIToolMultiModuleTest(modules: Self.modulesFillingWithASeam(seamDeclarations: ["@Instantiated public let tracker: any Tracker"]), integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
@@ -4180,8 +4181,8 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		}
 		"""])
 		let rootReports = reports.filter { $0.root == "Root" }
-		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [false])
-		#expect(rootReports.map(\.refusal) == ["fillHoldsCall"])
+		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(rootReports.map(\.refusal) == [nil])
 	}
 
 	@Test

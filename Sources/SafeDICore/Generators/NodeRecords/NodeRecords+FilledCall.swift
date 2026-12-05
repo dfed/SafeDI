@@ -137,6 +137,7 @@ struct FilledCallRecords: Sendable {
 					innerScopeParameters: facts.innerScopeParameters,
 					declaresFunction: facts.declaresFunction,
 					readLabels: facts.labelsReceived,
+					holdsPlace: callerSources.holdsPlace(beneath: facts.declaration),
 				)
 			},
 			dispatchers: levels.dispatchers,

@@ -60,8 +60,8 @@ struct FillEmissionDecisions: Sendable, Equatable {
 		let declaresFunction: Bool
 		/// The labels the fill's tree reads from outside the fill.
 		let readLabels: Set<String>
-		/// Whether the fill's tree builds a place or passes a builder up, which the code around the call hands it. No fill of a
-		/// root's call that node records lay out does (`FillFacts.readsInnerScopes`), so only the tree's own decisions set it.
+		/// Whether the fill's tree builds a place or passes a builder up, which the code around the call hands it
+		/// (`FillFacts.holdsPlace(beneath:in:)`): such a fill is declared where its call is, never once by the root.
 		var holdsPlace = false
 		/// Whether the fill's tree receives a label it is handed in a form no field it is handed gives (a deferred parameter's
 		/// wrapper beside its value), which reads the caller's declaration (`ScopeGenerator.receivesOnlyWhatItIsHanded(handedParameterFields:)`).
