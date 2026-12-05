@@ -85,8 +85,6 @@ struct PromotionRecordFacts: Sendable {
 		/// A call of another module's public mock whose module's mock condition is another, reached as `callThatNeedsTree`
 		/// is, whose error the mock root's records list (`MockRootTreeChecks.callsUnderOtherMockCondition`).
 		var callUnderOtherMockCondition = false
-		/// A call the plan reads or a fill, which only the tree of a public mock holds (`MockRootTreeChecks`).
-		var publicMockTreeOnly = false
 		/// A call of another module's public mock that passes a `T? = nil` parameter of its tier, which its leaf receives
 		/// only if available, in the tree or inside a fill a record of it passes, at any depth: an internal mock binds its
 		/// override, but leaves it out where a call reads it inside a `@Sendable` function, which only the tree tells
@@ -113,15 +111,6 @@ struct PromotionRecordFacts: Sendable {
 				}
 			})
 			holeSite = Self.holdsHole(record.propertiesToGenerate)
-			// A public mock's plan reads, of a call of another module's public mock, only what the call passes up or fills (its
-			// hole arguments), which only its tree holds; the parameters its tier omits and the `T? = nil` parameters it passes
-			// it reads from its world (`UnbuiltMockRoot.omittingPublicMockCalls`, `PublicMockPlanCalls`)
-			// (`ScopeGenerator.publicMockPlan(of:parameters:parameterNames:rootLevelProperties:builtInstantiables:treePropertyNodes:calls:context:)`):
-			// a call that binds none of these is a leaf the world names, as an internal mock's is.
-			let publicMockCallReadByPlan = record.publicMockCall.map { publicMockCall in
-				!publicMockCall.mockConditionsAgree
-			} ?? false
-			publicMockTreeOnly = publicMockCallReadByPlan || record.seamCall != nil || !record.holeArguments.isEmpty
 			if let publicMockCall = record.publicMockCall {
 				// Every parameter the reached tier omits stands for a received value (`omittedParameters` keeps only received ones,
 				// and a parameter on no tier is received), which the call's leaf receives only if available and the call passes
@@ -148,7 +137,6 @@ struct PromotionRecordFacts: Sendable {
 			passedUpPlaceCount = min(2, passedUpPlaceCount + other.passedUpPlaceCount)
 			callThatNeedsTree = callThatNeedsTree || other.callThatNeedsTree
 			callUnderOtherMockCondition = callUnderOtherMockCondition || other.callUnderOtherMockCondition
-			publicMockTreeOnly = publicMockTreeOnly || other.publicMockTreeOnly
 			callPassingOnlyIfAvailable = callPassingOnlyIfAvailable || other.callPassingOnlyIfAvailable
 			callReadsCallersOwnValue = callReadsCallersOwnValue || other.callReadsCallersOwnValue
 		}
