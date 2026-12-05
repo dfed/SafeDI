@@ -1345,6 +1345,100 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 		""", "Unexpected output \(reads.appMockFile(integration) ?? "")")
 	}
 
+	@Test(arguments: MultiModuleIntegration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func publicMockPlan_buildsTreeForPlan_whenWorldRefusesToNameRootOfPublicMock(integration: MultiModuleIntegration) async throws {
+		// The lazy `a` closes a cycle above `B`'s `engines`, which the mock cannot build and no hole can be, so `Service`'s world
+		// refuses to name its root (`UnbuiltMockRoot.Refusal.treeNames`), and the plan is computed from the root's tree.
+		let reads = try await planReads(of: [
+			ModuleFixture(name: "Services", packageName: "plans", swiftFileContentByFilePath: [
+				"Service.swift": """
+				import SafeDI
+
+				public final class Engine {}
+
+				@Instantiable(generateMock: .public)
+				public final class Service: Instantiable {
+				    init(a: A) {
+				        self.a = a
+				    }
+
+				    @Instantiated let a: A
+				}
+
+				@Instantiable
+				public final class A: Instantiable {
+				    public init(bBuilder: Instantiator<B>) {
+				        self.bBuilder = bBuilder
+				    }
+
+				    @Instantiated let bBuilder: Instantiator<B>
+				}
+
+				@Instantiable
+				public final class B: Instantiable {
+				    public init(a: LazilyInstantiated<A>, engines: [Engine]) {
+				        self.a = a
+				        self.engines = engines
+				    }
+
+				    @Instantiated let a: LazilyInstantiated<A>
+				    @Instantiated let engines: [Engine]
+				}
+				""",
+			]),
+			Self.app(dependencies: ["Services"]),
+		], integration: integration)
+
+		#expect(reads.fallbacks == ["Service: public mock plan tree (treeNames)"])
+		#expect(reads.appMockFile(integration) == generatedFileHeader + """
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+		#if canImport(Services)
+		import Services
+		#endif
+
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            service: Service.SafeDIOverrides = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                service: service
+		            )
+		        }
+
+		        var service: Service.SafeDIOverrides { __safeDI_storage.service }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                service: Service.SafeDIOverrides
+		            ) {
+		                self.service = service
+		            }
+
+		            let service: Service.SafeDIOverrides
+		        }
+		    }
+
+		    static func mock(
+		        engines: [Engine],
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        _ = Service.__safeDI_Service_mock_2313E7215A4DFFA4.self\(integration.seamCallComment(type: "Service", declaringModule: "Services"))
+		        let service = Service.__safeDI_mock(engines: engines, safeDIOverrides: safeDIOverrides.service)
+		        return Root(service: service)
+		    }
+		}
+		#endif
+		""", "Unexpected output \(reads.appMockFile(integration) ?? "")")
+	}
+
 	// MARK: Private
 
 	/// The module `Clients`, whose `Client` has a public mock with a place of `Api`, which `Clients` sees nothing fill.
