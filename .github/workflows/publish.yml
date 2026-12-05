@@ -38,7 +38,7 @@ jobs:
   # build uses the toolchain's default build system, and reads where it put
   # the binary from `--show-bin-path` (`SAFEDI_TOOL`). When a newer Swift
   # ships, move all of these, ci.yml's "Build Release SafeDITool on Linux",
-  # and the pre-review script's release build together.
+  # release-tool-build.yml, and the pre-review script's release build together.
   build-macos:
     name: Build macOS
     runs-on: xcode-27
@@ -178,15 +178,10 @@ jobs:
           fi
       - name: Stamp version
         run: sed -i 's|"0.0.0-development"|"${{ inputs.version }}"|' Sources/SafeDIToolLibrary/SafeDITool.swift
-      - name: Build SafeDITool
-        # A container step's default shell is `sh`, which has no arrays.
-        shell: bash
-        run: |
-          build=(swift build -c release --product SafeDITool --static-swift-stdlib)
-          "${build[@]}"
-          echo "SAFEDI_TOOL=$("${build[@]}" --show-bin-path)/SafeDITool" >> "$GITHUB_ENV"
-      - name: Strip binary
-        run: strip -s "$SAFEDI_TOOL"
+      # The build command and the strip are in the action, which release-tool-build.yml
+      # runs too, so a binary built to measure a commit is built as this one is.
+      - name: Build and Strip SafeDITool
+        uses: ./.github/actions/build-release-tool-on-linux
       - name: Smoke test
         run: '"$SAFEDI_TOOL" --version'
       # The binary as it will ship (stripped), run as a user runs it: a
@@ -227,15 +222,10 @@ jobs:
           fi
       - name: Stamp version
         run: sed -i 's|"0.0.0-development"|"${{ inputs.version }}"|' Sources/SafeDIToolLibrary/SafeDITool.swift
-      - name: Build SafeDITool
-        # A container step's default shell is `sh`, which has no arrays.
-        shell: bash
-        run: |
-          build=(swift build -c release --product SafeDITool --static-swift-stdlib)
-          "${build[@]}"
-          echo "SAFEDI_TOOL=$("${build[@]}" --show-bin-path)/SafeDITool" >> "$GITHUB_ENV"
-      - name: Strip binary
-        run: strip -s "$SAFEDI_TOOL"
+      # The build command and the strip are in the action, which release-tool-build.yml
+      # runs too, so a binary built to measure a commit is built as this one is.
+      - name: Build and Strip SafeDITool
+        uses: ./.github/actions/build-release-tool-on-linux
       - name: Smoke test
         run: '"$SAFEDI_TOOL" --version'
       # The binary as it will ship (stripped), run as a user runs it: a

@@ -23,8 +23,8 @@ extension DependencyTreeGenerator {
 	/// properties a mock root may build each of them as: its own instantiated children's, and those of the dependencies
 	/// promotion may build, each counted by label alone.
 	struct MockRootCycleReach {
-		let reachedRecords: Set<ObjectIdentifier>
-		let rootChildLabels: [ObjectIdentifier: Set<String>]
+		var reachedRecords: Set<ObjectIdentifier>
+		var rootChildLabels: [ObjectIdentifier: Set<String>]
 	}
 
 	/// The records of `reachedRecords`, in `ScopeID` order, whose subtree holds a record at which a mock root's cycle walk

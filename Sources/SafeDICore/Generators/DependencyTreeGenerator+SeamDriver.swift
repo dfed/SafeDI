@@ -472,9 +472,9 @@ extension DependencyTreeGenerator {
 		typeFacts: inout TypeFactsModuleSet.Builder,
 	) async throws -> (roots: [RootScopeInfo], rootsOfOtherModules: [Instantiable], storedSeamSignatures: [StoredSeamSignature], fillFindingsFromFacts: [FillFindingsFromFactsRoot]) {
 		// A seam laid out from its records in its last signature pass is laid out there, from the world that pass built
-		// (`OwnSeamRootLayoutInPass`), where nothing reads every tree: a test that observes node records, or a run that keeps
-		// root scopes, reads the layout a build makes, and never one laid out again for it.
-		let ownRootLayout = readersOfEveryTree.isEmpty && NodeRecordsObservation.laysOutSeamWorldRoots
+		// (`OwnSeamRootLayoutInPass`), where nothing reads every tree and no graph is drawn: a test that observes node records,
+		// or a run that keeps root scopes, reads the layout a build makes, and never one laid out again for it.
+		let ownRootLayout = readersOfEveryTree.isEmpty && !drawsTrees && NodeRecordsObservation.laysOutSeamWorldRoots
 			? OwnSeamRootLayoutInPass(unreadTypeComment: unreadTypeComment)
 			: nil
 		let computedSeamRoots = try await computeSeamRoots(validatedWorld: validatedWorld, foreignSeamRoots: foreignSeamRoots, ownAccessProof: ownAccessProof, ownRootLayout: ownRootLayout)
@@ -550,12 +550,13 @@ extension DependencyTreeGenerator {
 		for (typeDescription, scope) in rootScopesToGenerate.rootScopes {
 			let (table, record) = seamWorld.frozenScopeMap.freezing(rootScope: scope)
 			let constructionScope = ConstructionScope(table: table, record: record)
-			let (layout, treeForcers, validatesFillsOnTree, unpassableCycleLabels, recordedFillFindings) = try Self.seamWorldRootLayout(
+			let (layout, treeForcers, validatesFillsOnTree, unpassableCycleLabels, recordedFillFindings, dotGraph) = try Self.seamWorldRootLayout(
 				of: scope.instantiable,
 				constructionScope: constructionScope,
 				declaredTypeNames: declaredTypeNames,
 				callerModule: seams.currentModule,
 				readersOfEveryTree: readersOfEveryTree,
+				drawsGraph: drawsTrees,
 			)
 			// A root whose world answers its fills' findings generates nothing and builds no tree: the run reports the findings
 			// where the walk of the roots' trees would have, before the root that follows it (`validateBeforeGeneratingCode`).
@@ -614,6 +615,7 @@ extension DependencyTreeGenerator {
 				unpassableCycleLabels: unpassableCycleLabels,
 			)
 			rootInfo.fillValidationTree = fillValidationTree
+			rootInfo.dotGraph = dotGraph
 			roots.append(rootInfo)
 		}
 		let trees = try await rootTrees(
@@ -679,7 +681,7 @@ extension DependencyTreeGenerator {
 				}
 				let (table, record) = seamWorld.frozenScopeMap.freezing(rootScope: seamRootScope)
 				let constructionScope = ConstructionScope(table: table, record: record)
-				let (outcome, unpassableCycleLabels) = try Self.ownSeamRootLayout(of: seam, seamRoot: finalSeamRoot, constructionScope: constructionScope, declaredTypeNames: declaredTypeNames, readersOfEveryTree: readersOfEveryTree, treeReason: treeReason)
+				let (outcome, unpassableCycleLabels) = try Self.ownSeamRootLayout(of: seam, seamRoot: finalSeamRoot, constructionScope: constructionScope, declaredTypeNames: declaredTypeNames, readersOfEveryTree: drawsTrees ? readersOfEveryTree + [.reader(.dotGraph)] : readersOfEveryTree, treeReason: treeReason)
 				return (outcome.map { Self.laidOut($0, constructionScope: constructionScope) }, unpassableCycleLabels)
 			}
 			let treeFallback: SeamOwnRootTreeReason
@@ -2738,7 +2740,8 @@ extension DependencyTreeGenerator {
 		// it first where it holds it, so the parameter carries `requiredThroughAlias`.
 		let requiredProperties = reads.requiredReceivedProperties
 		let treeReceivers = reads.receivers
-		let parameterReads = reads.parameterReads
+		// Asked only for a by-value pass-through of a constant type, so a seam with none makes no parameter reads.
+		lazy var parameterReads = reads.parameterReads
 		func receivers(ofLabel label: String) -> [SeamReceiver] {
 			treeReceivers.filter { $0.property.label == label }
 		}
