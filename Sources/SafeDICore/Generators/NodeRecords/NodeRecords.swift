@@ -642,6 +642,13 @@ struct NodeRecords: Sendable {
 		// their routes (`placeOnRouteToHole`).
 		let bindsHolesPayloads = seamHoles.map { kinds.contains(.seamHole) || $0.bindsPayloads } ?? false
 		let holdsCycle = (0..<Int32(declarationCount)).contains(where: world.isOnCycle)
+		// A mock world with a cycle keeps refusing a dependency `mock()` takes as a `@Sendable` autoclosure, a deliberate gap:
+		// each function on the cycle is declared at the top of `mock()`, so a type built in one of them that receives the
+		// value another node binds at the top of its own function (`mockBindingsAtTopOfFunction(of:in:)`) would be passed
+		// `nil` or the parameter itself, where the walk, which nests the functions, hands it the binding.
+		if holdsCycle, world.isMockWorld, (0..<Int32(declarationCount)).contains(where: { Self.bindsUncoveredAutoclosureDependency($0, in: world) }) {
+			throw NodeRecordRefusal.uncoveredDependency
+		}
 		// A world with a cycle makes a record per variant, each read of its own calls; any other world, one per variant, each
 		// read of its key.
 		// Each declaration's first variant, which a filled call reads of its fills' nodes: a call reached on one route
