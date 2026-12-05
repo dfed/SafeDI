@@ -108,7 +108,8 @@ extension NodeRecords {
 				while let descendant = beneathChild.popLast() {
 					guard visited.insert(descendant).inserted else { continue }
 					guard !world.isOnCycle(descendant),
-					      !isWrapperSentToActor(descendant, in: world)
+					      !isWrapperSentToActor(descendant, in: world),
+					      world.hasExactlyOneParent(descendant) || !hasTwoParentsOfOneTypeInsideSendableFunctions(descendant, in: world)
 					else { return [.sendable] }
 					beneathChild.append(contentsOf: world.edges(from: descendant))
 				}
@@ -299,6 +300,19 @@ extension NodeRecords {
 	/// (approved mock difference 41).
 	static func isSharedChildOfSendableFunction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
 		!world.takesRows && !world.isOnCycle(declaration) && !world.hasExactlyOneParent(declaration) && world.parents(of: declaration).contains { !world.isOnCycle($0.parent) && isBuiltInsideSendableFunction($0.parent, in: world) }
+	}
+
+	/// Whether two parents of `declaration` of one type each build it inside a `@Sendable` function
+	/// (`isBuiltInsideSendableFunction(_:in:)`), each reading its overrides of another local: the one function the type's
+	/// parents share (`TypeKeyLayout`) cannot hand each its own, which the walk does in a copy nested in each parent's, so
+	/// the node stays refused (a deliberate gap).
+	private static func hasTwoParentsOfOneTypeInsideSendableFunctions(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
+		var typesInside = Set<TypeDescription>()
+		var parentsInside = Set<DeclarationID>()
+		for parent in world.parents(of: declaration) where !world.isOnCycle(parent.parent) && parentsInside.insert(parent.parent).inserted && isBuiltInsideSendableFunction(parent.parent, in: world) {
+			guard typesInside.insert(world.scope(of: parent.parent).instantiable.concreteInstantiable).inserted else { return true }
+		}
+		return false
 	}
 
 	/// Whether the body of `declaration`, a node of a mock root's world on no cycle, runs inside a `@Sendable` function: it
