@@ -4124,6 +4124,13 @@ struct TypeFactsWalk {
 		return graph.reentersFinishedNodeReachingCycle ? .memberMayBeBuiltTwoWays : .everyMemberBuiltOneWay
 	}
 
+	/// Whether the world built from this walk holds cycle facts (`TypeFactsGraph.cycleFacts`): some declaration is on a
+	/// cycle, or is a twin of another (`TypeFactsGraph.cycleIdentitiesAndTwins(count:declaration:)`), as the world's own
+	/// edge columns find its twins.
+	var holdsCycleOrTwin: Bool {
+		cycleShape != .none || TypeFactsGraph.cycleIdentitiesAndTwins(count: graph.nodes.count) { graph.nodes[$0] }.twins.contains { $0 >= 0 }
+	}
+
 	let graph: OrderedGraph<TypeFactsDeclaration>
 	/// Each edge's entry among its scope's properties to generate, or among its fills, in edge order.
 	let edgeEntries: [Int32]

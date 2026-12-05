@@ -222,12 +222,19 @@ extension DependencyTreeGenerator {
 		// facts are not folded (`canHoldUnpassableCycleLabel(inTreeRootedAt:)`).
 		for scope in foreignSeamTypesWithHoles(among: foreignSeamRoots).compactMap({ typeDescriptionToScopeMap[$0] }) where Self.canHoldUnpassableCycleLabel(inTreeRootedAt: scope) {
 			let (table, record) = validatedWorld.frozenScopeMap.freezing(rootScope: scope)
-			GenerationLayerObservation.record(.inlineWorldOfForeignSeam(of: scope.instantiable.concreteInstantiable), inRunOf: seams.currentModule.moduleName)
-			// One facts graph per foreign seam with holes, until the module's shared fact set exists: the work grows with the
-			// number of such seams times the size of each one's world, and each seam's world is folded once per module run.
-			let world = TypeFactsGraph(root: ConstructionScope(table: table, record: record), forMockGeneration: false)
-			if let cycleFacts = world.cycleFacts {
-				labels.append(contentsOf: world.unpassableCycleLabelValues(of: world.cycleFunctionParameters(in: cycleFacts)))
+			var recordFacts = TypeFactsRecordFacts.ByRecord()
+			let walk = TypeFactsWalk(root: ConstructionScope(table: table, record: record), recordFacts: &recordFacts)
+			// A world whose walk closes no cycle and builds no declaration twice holds no cycle facts (`cycleFacts`), and so no
+			// label to report: its facts are not folded, which on a module of many foreign seams with holes was a serial
+			// window of world builds.
+			if walk.holdsCycleOrTwin {
+				GenerationLayerObservation.record(.inlineWorldOfForeignSeam(of: scope.instantiable.concreteInstantiable), inRunOf: seams.currentModule.moduleName)
+				// One facts graph per foreign seam with holes, until the module's shared fact set exists: the work grows with the
+				// number of such seams times the size of each one's world, and each seam's world is folded once per module run.
+				let world = TypeFactsGraph(walk: walk, forMockGeneration: false, mockRootNames: MockRootNames(), seeds: nil, recordFacts: &recordFacts)
+				if let cycleFacts = world.cycleFacts {
+					labels.append(contentsOf: world.unpassableCycleLabelValues(of: world.cycleFunctionParameters(in: cycleFacts)))
+				}
 			}
 		}
 		return labels
