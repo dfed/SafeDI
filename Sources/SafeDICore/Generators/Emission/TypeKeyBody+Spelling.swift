@@ -238,7 +238,7 @@ extension TypeKeyLayout {
 	/// The function of `owner`, a class with a representative, spelled with its names as slots, or `nil` where it is not
 	/// spelled.
 	private func spelledFunction(ofClass owner: Int, functionCode: [GeneratedCode]) -> GeneratedCode? {
-		guard let representative = representative(of: owner),
+		guard var representative = representative(of: owner),
 		      let body = spelledStatements(ofClass: owner, indentation: ScopeGenerator.standardIndent, functionCode: functionCode),
 		      let argumentValues = spelledArgumentValues(representative.arguments, replacedAt: representative.argumentValues, inClass: owner, before: statements(ofClass: owner).count, sourceAtMember: { member, position in bodies[member].record?.arguments[position].source })
 		else { return nil }
@@ -264,6 +264,11 @@ extension TypeKeyLayout {
 		var value = Expression.construction(representative.target, arguments: arguments)
 		if let functionReturnType {
 			value = value.erased(to: functionReturnType, where: representative.isErased)
+		}
+		// A constant whose call reads a promoted value first (`BuiltPlaceRecord.wrapperValueTriedFirst`) leaves that alternative,
+		// its first, to the call: the function is called only where the value is absent.
+		if representative.property.propertyType.isConstant, representative.wrapperValueTriedFirst != nil {
+			representative.alternatives.removeFirst()
 		}
 		if !representative.alternatives.isEmpty || representative.constructionValue != nil {
 			let end = statements(ofClass: owner).count
@@ -382,9 +387,9 @@ extension TypeKeyLayout {
 			guard !record.returnsInsteadOfBindingItsWrapper else {
 				return spelledReturnInsteadOfWrapper(calling: classByBody[child], record: record, inClass: owner, at: index)
 			}
-			return spelledCall(of: classByBody[child], binding: record.property, readingPromotedWrapper: record.promotedWrapperParameterName, isErased: callErases(record.isErased, theFunctionOf: child), isExtension: record.isExtension, inClass: owner, at: index)
+			return spelledCall(of: classByBody[child], binding: record.property, triedFirst: record.wrapperValueTriedFirst, isErased: callErases(record.isErased, theFunctionOf: child), isExtension: record.isExtension, inClass: owner, at: index)
 		case let .closer(record, target):
-			return spelledCall(of: classByBody[target], binding: record.property, rebindingRenameAs: record.rebindsRenameAs, isErased: callErases(record.isErased, theFunctionOf: target), isExtension: record.isExtension, inClass: owner, at: index)
+			return spelledCall(of: classByBody[target], binding: record.property, rebindingRenameAs: record.rebindsRenameAs, triedFirst: record.wrapperValueTriedFirst, isErased: callErases(record.isErased, theFunctionOf: target), isExtension: record.isExtension, inClass: owner, at: index)
 		case let .alias(record):
 			guard let call = record.call else { return record.text }
 			return spelledInPlace(call, inClass: owner, at: index)
@@ -561,12 +566,12 @@ extension TypeKeyLayout {
 
 	/// The binding of `property` to a call of `callee`'s function, made before the statement at `index` of `owner`'s body;
 	/// where `rename` is set, of that rename of `property`, a member of a loop of builders, to the wrapper `property` makes.
-	func spelledCall(of callee: Int, binding property: Property, rebindingRenameAs rename: Property? = nil, readingPromotedWrapper promotedWrapperParameterName: String? = nil, isErased placeIsErased: Bool, isExtension: Bool, inClass owner: Int, at index: Int) -> String? {
+	func spelledCall(of callee: Int, binding property: Property, rebindingRenameAs rename: Property? = nil, triedFirst: String? = nil, isErased placeIsErased: Bool, isExtension: Bool, inClass owner: Int, at index: Int) -> String? {
 		if let function = callingFunction(ofClass: callee) {
 			// A member of a loop of builders made again in a `_received` function hands its wrapper its own `_received`
 			// function, which takes no parameters but what the wrapper forwards (`callingFunctionsTakeNoParameters`) and
 			// returns the member's concrete type.
-			return spelledCall(of: callee, binding: property, rebindingRenameAs: rename, readingPromotedWrapper: promotedWrapperParameterName, isErased: placeIsErased, isExtension: isExtension, handing: [], forwarding: function.parameters, onOneLine: false)
+			return spelledCall(of: callee, binding: property, rebindingRenameAs: rename, triedFirst: triedFirst, isErased: placeIsErased, isExtension: isExtension, handing: [], forwarding: function.parameters, onOneLine: false)
 		}
 		guard let representative = representative(of: callee),
 		      let arguments = spelledArguments(toCallOf: callee, inClass: owner, at: index)
@@ -574,7 +579,7 @@ extension TypeKeyLayout {
 		// A function that returns a type of its own erased the value already (`spelledRootStatements`).
 		let isErased = placeIsErased && representative.functionReturnType == nil
 		let forwardedProperties = representative.forwardedProperties
-		return spelledCall(of: callee, binding: property, rebindingRenameAs: rename, readingPromotedWrapper: promotedWrapperParameterName, isErased: isErased, isExtension: isExtension, handing: arguments, forwarding: forwardedProperties, onOneLine: representative.wrapsCallOnOneLine)
+		return spelledCall(of: callee, binding: property, rebindingRenameAs: rename, triedFirst: triedFirst, isErased: isErased, isExtension: isExtension, handing: arguments, forwarding: forwardedProperties, onOneLine: representative.wrapsCallOnOneLine)
 	}
 
 	/// The arguments a call of `callee`'s function made at `index` of `owner`'s body hands it, after what it passes for
@@ -632,7 +637,7 @@ extension TypeKeyLayout {
 
 	/// The binding of `property`, or of its rename `rename` where set, to a call of `callee`'s function that hands it
 	/// `arguments` after what it is forwarded, `forwardedProperties`.
-	private func spelledCall(of callee: Int, binding property: Property, rebindingRenameAs rename: Property?, readingPromotedWrapper promotedWrapperParameterName: String?, isErased: Bool, isExtension: Bool, handing arguments: [String], forwarding forwardedProperties: [Property], onOneLine: Bool) -> String {
+	private func spelledCall(of callee: Int, binding property: Property, rebindingRenameAs rename: Property?, triedFirst: String? = nil, isErased: Bool, isExtension: Bool, handing arguments: [String], forwarding forwardedProperties: [Property], onOneLine: Bool) -> String {
 		let functionName = functionNames[callee]
 		switch property.propertyType {
 		case .instantiator,
@@ -648,6 +653,7 @@ extension TypeKeyLayout {
 				forwardedArguments: (forwardedArguments + arguments).joined(separator: ", "),
 				onOneLine: onOneLine,
 				declaringRename: rename,
+				triedFirst: triedFirst,
 			)
 		case .lazilyInstantiated,
 		     .sendableLazilyInstantiated:
@@ -655,9 +661,7 @@ extension TypeKeyLayout {
 			// instantiators (`ScopeGenerator.loopRebindingDeclaration(ofRenameOf:)` builds `instantiatorDeclaration`). A lazy
 			// member that closed a loop would be a refusal, never a dropped rename.
 			let instantiation = ScopeGenerator.lazilyInstantiatedInstantiation(of: property, callingFunctionNamed: functionName, cycleArguments: arguments.joined(separator: ", "), erasedToConcreteExistential: isErased, onOneLine: onOneLine)
-			// A wrapper a public mock's root promotes is read from `mock()`'s parameter first.
-			let value = promotedWrapperParameterName.map { ScopeGenerator.passing($0, orBuilding: instantiation) } ?? instantiation
-			return "\(BindingDeclaration(property: property, rule: .lazilyInstantiated).spelled) = \(value)"
+			return "\(BindingDeclaration(property: property, rule: .lazilyInstantiated).spelled) = \(triedFirst.map { ScopeGenerator.passing($0, orBuilding: instantiation) } ?? instantiation)"
 		case .constant:
 			// `rename` is always `nil` here, as for a lazy wrapper above: only a loop of builders makes a rename closer.
 			// A binding to a builder function's call is annotated unless its value is erased, whatever type the function
@@ -671,7 +675,8 @@ extension TypeKeyLayout {
 					isExtension: isExtension,
 				),
 			)
-			return "\(declaration.spelled) = \(Expression.call(function: functionName, arguments: arguments.joined(separator: ", ")).erased(to: property.typeDescription.unwrapped, where: isErased).spelled)"
+			let call = Expression.call(function: functionName, arguments: arguments.joined(separator: ", ")).erased(to: property.typeDescription.unwrapped, where: isErased).spelled
+			return "\(declaration.spelled) = \(triedFirst.map { ScopeGenerator.passing($0, orBuilding: call) } ?? call)"
 		}
 	}
 
