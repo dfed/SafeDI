@@ -85,7 +85,13 @@ struct FilledCallRecords: Sendable {
 	static func of(call: DeclarationID, variant: VariantID, in world: TypeFactsGraph, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, reservedNames: [String], callerSources: FillCallerSources, seamCallRoutes: inout SeamCallRoutes?, findingRoutes: inout FillFindingsFromFacts.Routes?) throws(NodeRecordRefusal) -> FilledCallRecords {
 		GenerationWork.record(1, by: .makingRecordsOfAFilledCall)
 		let innerScopes = try FillInnerScopes.of(call: call, in: world, seamTree: seamTree)
-		let allFacts = try FillFacts.of(call: call, in: world, levelsOfCallingTree: innerScopes.levelsOfCallingTree).facts()
+		// Found once, with placeholder names, for both the fills' facts and the dispatchers' records: those the world's store
+		// made once for the call's record where the call hands no enum a level's scope or struct, which the store's leave out
+		// alike, so the fills' findings, their re-entry hidings and the records of every world that reaches the call read one set.
+		let unnamedDispatchers = innerScopes.enums.isEmpty
+			? world.callDispatchers(ofCall: call) ?? FillDispatchers.unnamed(of: call, in: world, innerScopes: innerScopes)
+			: FillDispatchers.unnamed(of: call, in: world, innerScopes: innerScopes)
+		let allFacts = try FillFacts.of(call: call, in: world, levelsOfCallingTree: innerScopes.levelsOfCallingTree, madeDispatchers: unnamedDispatchers).facts()
 		guard !FillFindingFacts.refuses(allFacts, call: call, in: world, routes: &findingRoutes) else { throw .fillFinding }
 		// In a seam's own tree, a case whose places both of the inner seam's root enums reach, and whose fill's tree builds a
 		// place or passes one up, is reported (`placeInsideFillOfCaseOfBothRootEnums`), which the world does not answer yet
@@ -117,7 +123,7 @@ struct FilledCallRecords: Sendable {
 		let fillParameters = allFacts.map { (fillKey: $0.key, parameters: $0.memberParameters) }
 		// The names are claimed from the dispatchers' stems, which do not depend on names; the dispatchers are then named,
 		// each other and their fills, as the call names them.
-		let unnamedLevels = FillDispatchers.of(call: call, in: world, fillParameters: fillParameters, innerScopes: innerScopes)
+		let unnamedLevels = FillDispatchers.of(call: call, in: world, fillParameters: fillParameters, innerScopes: innerScopes, madeDispatchers: unnamedDispatchers)
 		let names = FillNames(
 			reserving: reservedNames,
 			fills: allFacts.map { FillNames.Fill(caseKey: ScopeGenerator.fillCaseKey(of: $0.hole), functionNameStem: $0.functionNameStem, labelsReadOrDeclared: $0.labelsReadOrDeclared) },

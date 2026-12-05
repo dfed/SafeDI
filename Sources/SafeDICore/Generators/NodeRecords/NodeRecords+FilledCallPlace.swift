@@ -117,34 +117,43 @@ extension NodeRecords {
 		let fillDeclarations = Set(records.fills.map(\.facts.declaration))
 		let childLabels = childPlaces.filter { !fillDeclarations.contains($0.declaration) }.compactMap { world.property(of: $0.declaration)?.label }
 		let namesInScope = Set([construction.functionName] + childLabels + childLabels.map(ScopeGenerator.functionName(toBuildPropertyNamed:)) + records.dispatcherNames.values + records.fills.map(\.functionName))
-		// A fill node reached on several routes is the place of one fill per case that reaches it, in the call's order.
-		let fillsByDeclaration = Dictionary(grouping: records.fills, by: \.facts.declaration)
 		var statements = [GeneratedCode]()
 		var inlinedFills = [String: ScopeGenerator.FillDispatcher.InlinedFill]()
-		// A fill node the call reaches on more than one of its variants is among its children once per variant, and each of
-		// its fills is declared once, at the child its hole's edge reaches.
+		// A seam call is a leaf of its caller's tree, so its only children are its fills; a child that is none keeps the tree.
+		for child in childPlaces where !fillDeclarations.contains(child.declaration) {
+			throw NodeRecordRefusal.fill
+		}
+		// A fill node reached on several routes is the place of one fill per case that reaches it, and a node the call reaches
+		// on more than one of its variants is among its children once per variant. Each case's fill is laid out from the place
+		// of the variant its case reaches the node as, whose tree reads the label in the form the fill takes it, at the first
+		// such child.
+		var placeByVariantByDeclaration = [DeclarationID: [VariantID: GeneratedCode]]()
+		for child in childPlaces where placeByVariantByDeclaration[child.declaration]?[child.variant] == nil {
+			placeByVariantByDeclaration[child.declaration, default: [:]][child.variant] = child.place
+		}
+		// The fills are declared in the call's order of its fills, as the tree declares them, one per case: two cases whose
+		// fills share a node are declared where each case's fill falls in that order, not side by side at the node.
 		var declaredFillKeys = Set<String>()
-		for child in childPlaces {
-			// A seam call is a leaf of its caller's tree, so its only children are its fills; a child that is none keeps the tree.
-			guard let fills = fillsByDeclaration[child.declaration] else { throw NodeRecordRefusal.fill }
-			// Each case's fill is laid out from the place of the variant its case reaches the node as, whose tree reads the label
-			// in the form the fill takes it.
-			for fill in fills where fill.variant == child.variant && declaredFillKeys.insert(fill.facts.key).inserted {
+		for fill in records.fills {
+			if let variant = fill.variant,
+			   let place = placeByVariantByDeclaration[fill.facts.declaration]?[variant],
+			   declaredFillKeys.insert(fill.facts.key).inserted
+			{
 				let typesEscaping = typesDeclaredEscapingOf(fill.facts.declaration)
 				if records.decisions.inlinedFillKeys.contains(fill.facts.key),
-				   let inlinedFill = try ScopeGenerator.FillDispatcher.InlinedFill(hole: fill.facts.hole, carrierUse: fill.facts.carrierUse, builtProperty: world.property(of: fill.facts.declaration), code: fill.functionLines(place: child.place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope).map { indent + $0 }.joined(separator: "\n"), leadingMemberWhitespace: indent)
+				   let inlinedFill = try ScopeGenerator.FillDispatcher.InlinedFill(hole: fill.facts.hole, carrierUse: fill.facts.carrierUse, builtProperty: world.property(of: fill.facts.declaration), code: fill.functionLines(place: place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope).map { indent + $0 }.joined(separator: "\n"), leadingMemberWhitespace: indent)
 				{
 					inlinedFills[fill.facts.key] = inlinedFill
 				} else if records.decisions.rootFunctionFillKeys.contains(fill.facts.key) {
 					// A fill that is a function of what it is handed alone, which the root declares once for every call and the call
 					// leaves out where it is spelled, as the tree's `fillRootFunction(of:code:in:leadingMemberWhitespace:)` records it.
-					let record = try fill.rootFunctionRecord(place: child.place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope, indent: indent)
+					let record = try fill.rootFunctionRecord(place: place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope, indent: indent)
 					statements.append(.omittingRootFunctions(.rootFunction(record), named: [record.name]))
 				} else {
 					// A fill kept in its call holds the root functions of a call inside its tree after its function, left out where it is
 					// spelled, as the call's own dispatchers are: the root finds and declares them at its top, as the tree does, rather
 					// than the fill's function declaring them at its own top.
-					let (code, rootFunctions) = try fill.functionCodeAndRootFunctions(place: child.place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope)
+					let (code, rootFunctions) = try fill.functionCodeAndRootFunctions(place: place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope)
 					statements.append(.indented(code, by: indent))
 					let rootFunctionNames = Set(RootFunctionHoisting.names(in: rootFunctions))
 					if !rootFunctionNames.isEmpty {
@@ -224,7 +233,7 @@ extension FilledCallRecords.Fill {
 	/// What the fill binds of its case and takes as a function's parameters.
 	private var takenDeclarations: [Property] {
 		let bound = signature.bound.map { $0.bindsMemo ? $0.field.bindingItsMemo.memoProperty : $0.field.property }
-		return bound + (signature.fieldsTakenUnbound + signature.parameters).map { $0.bindsMemo ? $0.memoProperty : $0.property }
+		return bound + (signature.fieldsTakenUnbound + signature.parameters).map(\.takenDeclaration)
 	}
 }
 
@@ -288,6 +297,16 @@ extension FilledCallRecords.Fill {
 }
 
 extension FilledCallRecords.Fill {
+	/// The fill's function where it calls a shared body, written where the call declares it (a call of another module's
+	/// public mock), whose body the root declares once where two or more fills call it and holds in place otherwise
+	/// (`RootFunctionHoisting.hoisting(_:indentation:)`), as the walk's `declareFillBodies(of:isInsideSendableFunction:)` does.
+	/// - Throws: `NodeRecordRefusal.notLaidOut` where the engine cannot lay the place out.
+	func sharedBodyFunctionCode(place: GeneratedCode, typesDeclaredEscaping: Set<TypeDescription>, namesInScope: Set<String>) throws(NodeRecordRefusal) -> GeneratedCode {
+		let (outerDeclarations, names) = bodyDeclarations(namesInScope: namesInScope)
+		guard let (body, rootFunctions) = TypeKeyBody.statementsAndRootFunctions(ofBodyHolding: place, outerDeclarations: outerDeclarations, namesInScope: names) else { throw .notLaidOut }
+		return signature.sharedBodyFunction(functionName: functionName, scopeParameterName: scopeParameterName, indent: ScopeGenerator.standardIndent, typesDeclaredEscaping: typesDeclaredEscaping, place: place, tree: body, rootFunctions: rootFunctions)
+	}
+
 	/// The fill's function as a root function the root declares once for every call
 	/// (`FillEmissionDecisions.rootFunctionFillKeys`), written in place after `indent` where the root does not declare it:
 	/// a call of its shared body, which takes what the fill binds and holds its place laid out
