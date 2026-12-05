@@ -260,8 +260,8 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 	mutating func generate_asksEachSeamsRecordsInWorkLinearInSeams_whenEverySeamHoldsHoleBesideCallOfNextSeam() async throws {
 		// Seams `Home0` to `Home{count - 1}` each hold a hole site beside a call of the next seam, and `App`'s `Fill{index}`
 		// fills each place. No test observes node records here, as in a build, and every seam's own root asks its records,
-		// whether its signature's pass read its facts or its tree: the records and the type key's layout of each seam's root
-		// add the same work per seam, so the run's work grows with the seams and no faster.
+		// whether its signature's pass read its facts or its tree: the facts its records are made of add the same work per
+		// seam, 11, less 2 for the root, so that work grows with the seams and no faster.
 		var work = [Int]()
 		for count in [8, 16, 32] {
 			var feature = [String]()
@@ -283,12 +283,12 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 			}
 			continuation.finish()
 			var total = 0
-			for await generationWork in stream where generationWork.step == .layingOutTypeKeyViews {
+			for await generationWork in stream where generationWork.step == .makingRecordFacts {
 				total += generationWork.elementCount
 			}
 			work.append(total)
 		}
-		#expect(work == [0, 0, 0])
+		#expect(work == [86, 174, 350])
 	}
 
 	@Test
