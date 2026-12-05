@@ -2464,7 +2464,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 				work[layerCount, default: 0] += counted.elementCount
 			}
 		}
-		#expect(work == [2: 76, 3: 640, 4: 4728])
+		#expect(work == [2: 76, 3: 640, 4: 4_728])
 	}
 
 	// MARK: Private
