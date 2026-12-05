@@ -425,13 +425,15 @@ struct OnlyIfAvailableAnswers: Sendable {
 					let renamesTakeLabelsPerCall = if world.isMockWorld {
 						world.isOnCycle(declaration) || world.isOnCycle(world.declaration(of: callee)) || Self.takesAsParameters(renamedLabelsAnsweredApart, callee, in: world)
 					} else {
-						renamedLabelsAnsweredApart.allSatisfy { Self.takesAsParameter($0, callee, in: world) }
+						// A label nothing the callee builds reads from above it, as where the rename's own scope declares the label it
+						// renames, the calls hand nothing.
+						renamedLabelsAnsweredApart.allSatisfy { !Self.readsFromAbove($0, callee, in: world) || Self.takesAsParameter($0, callee, in: world) }
 					}
 					guard labelsOneCallAnswers.isEmpty || (!holdsHoleOrFill && cycleMemberTakesLabels && (renamesTakeLabelsPerCall || renamedLabelsAnsweredApart.isEmpty)) else {
 						throw .onlyIfAvailableAnsweredApart
 					}
 					if !world.isMockWorld {
-						renamedLabelsAnsweredApartByVariant[Int(callee)].formUnion(renamedLabelsAnsweredApart)
+						renamedLabelsAnsweredApartByVariant[Int(callee)].formUnion(renamedLabelsAnsweredApart.filter { Self.readsFromAbove($0, callee, in: world) })
 					}
 					let mergedContext = try Self.context(merging: existingContext, with: calleeContext, isMockWorld: world.isMockWorld)
 					// A call that answers a label another call does not: the variant, and everything it calls, is read again.
@@ -628,6 +630,11 @@ struct OnlyIfAvailableAnswers: Sendable {
 		zip(world.reads(of: world.declaration(of: variant)), world.outcomes(of: variant)).allSatisfy { read, outcome in
 			!labels.contains(world.text(ofLabel: world.read(read).label)) || outcome == .parameter
 		}
+	}
+
+	/// Whether anything the function of `variant` builds reads `label` from above the variant.
+	private static func readsFromAbove(_ label: String, _ variant: VariantID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordLoopFacts) -> Bool {
+		world.reads(of: world.declaration(of: variant)).contains { world.text(ofLabel: world.read($0).label) == label }
 	}
 
 	/// Whether the function of `variant` reads `label` and takes it from its calls as a parameter
