@@ -178,13 +178,14 @@ extension TypeKeyLayout {
 					// member whose call passes `nil` or a declaration of the unwrapped type reads what the parameter holds. That is the
 					// parameter only where some member's call passes `nil`: one that every call hands a declaration, as a function a
 					// lazy cycle closes on takes a label each entry declares, binds the rename as the path key's function does. A
-					// mock's layout, which answers a declaration a later sibling hides (`hidesDeclarationsAboveLaterOnes`), passes no
-					// call `nil` so.
+					// mock's layout (`hidesDeclarationsAboveLaterOnes`) passes no call `nil` so, but a call beneath a pin at only
+					// some calls reads the mock root's name apart, which the pinning variant binds to `nil` as an optional
+					// (`OnlyIfAvailableAnswers.variantsPinningRename(of:)`): its rename only if available reads the parameter.
 					let fulfillingLabelIsNilAtSomeMember = fulfillingLabelNilAtSomeMemberByStatement[key] ?? fulfillingLabelIsNilAtSomeMember(fulfillingProperty.label, owner: owner, before: index)
 					fulfillingLabelNilAtSomeMemberByStatement[key] = fulfillingLabelIsNilAtSomeMember
 					guard normalized(evaluate(declaration, inBody: body)) == expected,
 					      let typeModeType = type(of: declaration, label: fulfillingProperty.label),
-					      Self.renameReads(expected: expected, ofType: type(of: expected, label: fulfillingProperty.label), throughParameterOfType: typeModeType, declaration: declaration, bindingOptional: !hidesDeclarationsAboveLaterOnes && fulfillingLabelIsNilAtSomeMember && record.property.typeDescription.isOptional)
+					      Self.renameReads(expected: expected, ofType: type(of: expected, label: fulfillingProperty.label), throughParameterOfType: typeModeType, declaration: declaration, bindingOptional: (hidesDeclarationsAboveLaterOnes || fulfillingLabelIsNilAtSomeMember) && record.property.typeDescription.isOptional)
 					else { return false }
 				case let .function(record, _):
 					// The function takes no parameters (`callingFunctionsTakeNoParameters`), so only what its statement lists is
