@@ -4204,6 +4204,25 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRootFromNodeRecords_whenACallInsideAFillNamesAFunctionTheEnclosingCallDeclaresInItsBody() async throws {
+		// `LiveApi` reads the root's `token` too, so the call of `Screen` declares the fill of `api` in its body beside its
+		// other fill and their dispatchers, and the call of `Screen` inside the fill of `api` reaches them: the call's
+		// dispatcher that leads to them is declared where the call is.
+		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+			try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+				try await executeSafeDIToolMultiModuleTest(modules: Self.modulesFillingWithACallInsideTheFill(panelCallsScreen: true, screenLoggerReadsToken: true, apiReadsToken: true), integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
+			}
+		}
+		#expect(output.modules["App"]?.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		PENDING
+		"""])
+		let rootReports = reports.filter { $0.root == "Root" }
+		#expect(rootReports.map(\.refusal) == [nil])
+		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsTheValuesInlineBuilds_whenACallInsideAFillReachesALevelOfTheEnclosingCall() async throws {
 		let modules = Self.modulesFillingWithACallInsideTheFill(panelCallsScreen: true)
 		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
@@ -4549,7 +4568,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 	/// `Feature`'s seam `Screen` has the hole `api`, which `App`'s `LiveApi` fills; `LiveApi` builds `Feature`'s seam `Panel`,
 	/// whose hole `tracker` `App`'s `LiveTracker` fills. Where `panelCallsScreen`, `Panel` also builds `Screen` again through an
 	/// instantiator.
-	private static func modulesFillingWithACallInsideTheFill(panelCallsScreen: Bool, trackerProbeReadsTracker: Bool = false, screenLoggerReadsToken: Bool = false) -> [ModuleFixture] {
+	private static func modulesFillingWithACallInsideTheFill(panelCallsScreen: Bool, trackerProbeReadsTracker: Bool = false, screenLoggerReadsToken: Bool = false, apiReadsToken: Bool = false) -> [ModuleFixture] {
 		[
 			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
 				"public protocol Api {}",
@@ -4565,11 +4584,11 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 
 				@Instantiable(fulfillingAdditionalTypes: [Api.self])
 				public final class LiveApi: Api, Instantiable {
-				    public init(panel: Panel) {
-				        self.panel = panel
+				    public init(panel: Panel\(apiReadsToken ? ", token: Token" : "")) {
+				        self.panel = panel\(apiReadsToken ? "\n        self.token = token" : "")
 				    }
 
-				    @Instantiated let panel: Panel
+				    @Instantiated let panel: Panel\(apiReadsToken ? "\n    @Received let token: Token" : "")
 				}
 				""",
 				"""
