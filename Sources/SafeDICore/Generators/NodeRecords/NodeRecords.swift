@@ -1413,6 +1413,9 @@ struct NodeRecords: Sendable {
 		// (`loopRebindings(of:functionName:cycleParameters:in:mockLoopLevels:ownFunctionArguments:enteredSlots:)`).
 		var receivedFunctionNames = [VariantID: [DeclarationID: String]]()
 		var parentByVariant = [VariantID: VariantID]()
+		// Each call that closes a cycle on a member's function taking cycle parameters, outside a world built two ways, which
+		// its body wraps through a `_received` function: the body, the member's declaration and the variant it closes on.
+		var closersWrappedThroughReceivedFunctions = [(parent: VariantID, declaration: DeclarationID, callee: VariantID)]()
 		// The names the seam's initializer binds for its builders and deferred parameters, which no name the tree gives a
 		// loop may hide (`ScopeGenerator.namesReceivedFunctionsAvoid`).
 		let namesBoundBySeam = seamHoles.map { GenerationWork.taking($0.namesBoundBySeam, by: nil) } ?? []
@@ -1490,6 +1493,23 @@ struct NodeRecords: Sendable {
 				// what the function it closes on receives, less what that function binds, its own wrapper made again among them:
 				// it is wrapped through a function of its own, which makes again the mates its function takes
 				// (`receivedFunctionRebindings(of:inBodyOf:)`).
+				if case let .closer(closingOn: callee, building: closingDeclaration) = entry {
+					// A call that closes a cycle on a member's function that takes cycle parameters is wrapped through a
+					// `_received` function of the body's, as a place of the member is, which makes again first the mates whose
+					// labels the function takes (`receivedFunctionRebindings(ofCloser:closingOn:inBodyOf:)`).
+					guard !isBuiltTwoWays,
+					      loopMembers.contains(closingDeclaration),
+					      !cycleParameters(of: callee).isEmpty,
+					      receivedFunctionNames[parent]?[closingDeclaration] == nil,
+					      let property = world.property(of: closingDeclaration)
+					else { continue }
+					guard let name = claimName(ReservedName.receivedBuilderFunctionName(of: functionNames?.functionName(of: callee) ?? ScopeGenerator.functionName(toBuildPropertyNamed: property.label)), inBodyOf: parent) else {
+						throw NodeRecordRefusal.builderLoopTakesCycleParameters
+					}
+					receivedFunctionNames[parent, default: [:]][closingDeclaration] = name
+					closersWrappedThroughReceivedFunctions.append((parent: parent, declaration: closingDeclaration, callee: callee))
+					continue
+				}
 				guard case let .place(placed) = entry else { continue }
 				parentByVariant[placed] = parent
 				let declaration = world.declaration(of: placed)
@@ -1562,6 +1582,14 @@ struct NodeRecords: Sendable {
 			return try Self.receivedFunctionRebindings(
 				of: zip(world.madeAgain(of: variant), world.madeAgainProperties(of: variant)).filter { labels.contains($0.1.label) }.map { (member: $0.0, rebound: $0.1) },
 				named: receivedFunctionNames[parent] ?? [:],
+				in: world,
+			)
+		}
+		for closer in closersWrappedThroughReceivedFunctions {
+			let labels = Set(cycleParameters(of: closer.callee).map(\.property.label))
+			receivedFunctionRebindingsByBody[closer.parent, default: [:]][closer.declaration] = try Self.receivedFunctionRebindings(
+				of: zip(world.madeAgain(of: closer.callee), world.madeAgainProperties(of: closer.callee)).filter { labels.contains($0.1.label) }.map { (member: $0.0, rebound: $0.1) },
+				named: receivedFunctionNames[closer.parent] ?? [:],
 				in: world,
 			)
 		}
@@ -1824,7 +1852,7 @@ struct NodeRecords: Sendable {
 		// The calls `variant`'s function makes of the members of its loop it makes again at its top, by declaration, where a
 		// call by name would find no function: a member its parent wraps calls its `_received` function.
 		func rebindingCalls(of variant: VariantID) throws -> [DeclarationID: ClosingPlaceRecord] {
-			guard isBuiltTwoWays, !world.isMockWorld, let parent = parentByVariant[variant], makesMatesAgain(variant) else { return [:] }
+			guard !world.isMockWorld, let parent = parentByVariant[variant], makesMatesAgain(variant) else { return [:] }
 			var calls = [DeclarationID: ClosingPlaceRecord]()
 			let declaration = world.declaration(of: variant)
 			for member in world.madeAgain(of: variant) where member != declaration && calls[member] == nil {
