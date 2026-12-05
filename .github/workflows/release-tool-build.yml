@@ -9,11 +9,9 @@ name: Release Tool Build
 # little about what a release will do. The base of a comparison is a
 # published release's binary, downloaded; the head is this workflow's.
 #
-# It runs on every push to a release line (a branch a release is assembled
-# on, whose name ends in the release's three digits), by hand for any other
-# commit of this repository, and on a pull request that changes this workflow
-# or the build action, whose head it builds, so that a change to how a release
-# is built on Linux runs before it lands:
+# It runs by hand, for any commit of this repository, and on a pull request
+# that changes this workflow or the build action, whose head it builds, so
+# that a change to how a release is built on Linux runs before it lands:
 #
 #   gh workflow run release-tool-build.yml -f commit=<full sha>
 #
@@ -28,9 +26,6 @@ name: Release Tool Build
 # publish.yml's macOS jobs do, without waiting for a macOS runner.
 
 on:
-  push:
-    branches:
-      - 'claude/project-thread-*-[0-9][0-9][0-9]'
   pull_request:
     paths:
       - '.github/workflows/release-tool-build.yml'
