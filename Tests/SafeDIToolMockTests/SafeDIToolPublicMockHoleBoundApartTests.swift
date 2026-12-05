@@ -3294,11 +3294,11 @@ struct HoleBoundApartControl: CustomTestStringConvertible, Sendable {
 			        }
 			        let settingsBuilder = if let settingsBuilder { settingsBuilder } else { Instantiator<Settings>(__safeDI_settingsBuilder) }
 			        let __safeDI_gadgetBuilder_panel = __safeDI_gadgetBuilder.panel(SafeDIMockScope_Gadget.panel_Values(gizmo: gizmo, store: store, settingsBuilder: settingsBuilder))
-			        func __safeDI_panel() -> Panel {
+			        func __safeDI_panel(safeDIOverrides: ((Gadget) -> Panel)?) -> Panel {
 			            let gadget: Gadget = __safeDI_gadgetBuilder_panel.gadget(SafeDIMockScope_Gadget.Panel_Scope.gadget_Values())
-			            return if let safeDIBuilder = safeDIOverrides.panel { safeDIBuilder(gadget) } else { Panel(gadget: gadget) }
+			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(gadget) } else { Panel(gadget: gadget) }
 			        }
-			        let panel: Panel = __safeDI_panel()
+			        let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
 			        return Screen(settingsBuilder: settingsBuilder, store: store, gizmo: gizmo_Source, panel: panel)
 			    }
 			}

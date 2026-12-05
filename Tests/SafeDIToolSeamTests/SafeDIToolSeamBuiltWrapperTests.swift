@@ -1603,9 +1603,10 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_namesHolesBuilderFunctionApart_whenCycleClosingScopeBeneathWouldResolveToIt() async throws {
+	mutating func generate_namesInstantiatorsBuilderFunctionApartFromHoles_whenCycleClosingScopeBeneathCallsIt() async throws {
 		// `Middle` holds a wrapper hole labeled as the instantiator of `Middle` above it, and the type beneath `Middle` closes
-		// the cycle on that instantiator's builder function, which the hole's function would otherwise hide.
+		// the cycle on that instantiator's builder function, so the two functions take names apart: the hole's function is
+		// `__safeDI_again`, and the instantiator's, which `Beneath` calls, is `__safeDI_again_`.
 		let feature = [
 			"public protocol Gadget {}",
 			seamFixtureType(named: "Beneath", declarations: ["@Instantiated let again: Instantiator<Middle>"]),
@@ -1639,19 +1640,19 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 		    public init(__safeDI_gadgetBuilder: __safeDI_GadgetCarrier<any Gadget>) {
 		        let __safeDI_gadgetBuilder_again = __safeDI_gadgetBuilder.again
-		        @inline(never) func __safeDI_again() -> Middle {
+		        @inline(never) func __safeDI_again_() -> Middle {
 		            let beneath: Beneath = __safeDI_beneath()
-		            @inline(never) func __safeDI_again_Gadget() -> any Gadget {
+		            @inline(never) func __safeDI_again() -> any Gadget {
 		                __safeDI_gadgetBuilder_again.again(beneath)
 		            }
-		            let again = LazilyInstantiated<any Gadget>(__safeDI_again_Gadget)
+		            let again = LazilyInstantiated<any Gadget>(__safeDI_again)
 		            return Middle(again: again, beneath: beneath)
 		        }
 		        @inline(never) func __safeDI_beneath() -> Beneath {
-		            let again = Instantiator<Middle>(__safeDI_again)
+		            let again = Instantiator<Middle>(__safeDI_again_)
 		            return Beneath(again: again)
 		        }
-		        let again = Instantiator<Middle>(__safeDI_again)
+		        let again = Instantiator<Middle>(__safeDI_again_)
 		        self.init(again: again)
 		    }
 		}
@@ -1890,20 +1891,110 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 		        gadgetBuilder __safeDI_gadgetBuilder: Service.SafeDIMockScope_Gadget.__safeDI_Builder<any Gadget>,
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Service {
-		        let __safeDI_gadgetBuilder_again = __safeDI_gadgetBuilder.again(SafeDIMockScope_Gadget.again_Values())
-		        func __safeDI_again() -> Middle {
-		            func __safeDI_beneath() -> Beneath {
-		                let again = Instantiator<Middle>(__safeDI_again)
-		                return Beneath.__safeDI_init(again: again, safeDIBuilder: nil)
+		        final class __safeDI_Made<Configuration> {
+		            init(_ make: @escaping () -> Configuration) {
+		                self.make = make
 		            }
-		            let beneath: Beneath = __safeDI_beneath()
-		            func __safeDI_again_Gadget() -> any Gadget {
+		            lazy var configuration: Configuration = make()
+		            let make: () -> Configuration
+		        }
+		        struct __safeDI_Configured<Configuration> {
+		            let made: __safeDI_Made<Configuration>
+		        }
+		        final class __safeDI_Place {
+		            let slot: Int?
+		            let isNearestOfType: Bool
+		            let configured: Any
+		            let above: __safeDI_Place?
+		            let jump: __safeDI_Place?
+		            let nearestOfTypeAbove: __safeDI_Place?
+		            let configuredType: ObjectIdentifier
+		            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+		            let depth: Int
+		            let entered0: UInt64
+		            init(slot: Int?, isNearestOfType: Bool, configured: Any, above: __safeDI_Place?) {
+		                self.slot = slot
+		                self.isNearestOfType = isNearestOfType
+		                self.configured = configured
+		                self.above = above
+		                let depthAbove = above?.depth ?? 0
+		                let near = above?.jump
+		                let nearDepth = near?.depth ?? 0
+		                depth = depthAbove + 1
+		                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+		                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                nearestOfTypeAbove = nearestAbove
+		                configuredType = ObjectIdentifier(type(of: configured))
+		                if isNearestOfType, let nearestAbove {
+		                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+		                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+		                    nearestOfEachTypeAbove = nearestOfEachType
+		                } else {
+		                    nearestOfEachTypeAbove = [:]
+		                }
+		                let word = slot.map { $0 >> 6 } ?? -1
+		                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+		                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+		            }
+		            func has(_ slot: Int) -> Bool {
+		                let bit: UInt64 = 1 << UInt64(slot & 63)
+		                switch slot >> 6 {
+		                case 0: return entered0 & bit != 0
+		                default: return false
+		                }
+		            }
+		        }
+		        struct __safeDI_Entered<Configuration> {
+		            init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
+		                self.init(made: __safeDI_Made(configuration), top: top)
+		            }
+		            init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
+		                self.made = made
+		                self.top = top
+		            }
+		            let made: __safeDI_Made<Configuration>
+		            var configuration: Configuration { made.configuration }
+		            let top: __safeDI_Place?
+		            func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
+		                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+		                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+		                if let candidate = place, candidate.configuredType != type {
+		                    place = candidate.nearestOfEachTypeAbove[type]
+		                }
+		                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
+		                return found.made
+		            }
+		            func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+		                if var place = top, place.has(slot) {
+		                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+		                        place = next
+		                    }
+		                    if let found = place.configured as? __safeDI_Configured<Handed> {
+		                        return .init(made: found.made, top: place)
+		                    }
+		                }
+		                if nearestOfType, let nearest = nearest(Handed.self) {
+		                    return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), above: top))
+		                }
+		                let made = __safeDI_Made(handed)
+		                return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), above: top))
+		            }
+		        }
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        let __safeDI_gadgetBuilder_again = __safeDI_gadgetBuilder.again(SafeDIMockScope_Gadget.again_Values())
+		        func __safeDI_again_(__safeDI_entered: __safeDI_Entered<__safeDI_Middle_MockConfiguration>) -> Middle {
+		            let beneath: Beneath = __safeDI_beneath(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_Beneath_MockConfiguration()))
+		            func __safeDI_again() -> any Gadget {
 		                __safeDI_gadgetBuilder_again.again(SafeDIMockScope_Gadget.Middle_Scope.again_Values(beneath: beneath))
 		            }
-		            let again = LazilyInstantiated<any Gadget>(__safeDI_again_Gadget)
-		            return Middle.__safeDI_init(again: again, beneath: beneath, safeDIBuilder: safeDIOverrides.again.safeDIBuilder)
+		            let again = LazilyInstantiated<any Gadget>(__safeDI_again)
+		            return Middle.__safeDI_init(again: again, beneath: beneath, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 		        }
-		        let again = Instantiator<Middle>(__safeDI_again)
+		        func __safeDI_beneath(__safeDI_entered: __safeDI_Entered<__safeDI_Beneath_MockConfiguration>) -> Beneath {
+		            let again = Instantiator<Middle> { __safeDI_again_(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_Middle_MockConfiguration(), nearestOfType: true)) }
+		            return Beneath.__safeDI_init(again: again, safeDIBuilder: nil)
+		        }
+		        let again = Instantiator<Middle> { __safeDI_again_(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.again, nearestOfType: true)) }
 		        return Service(again: again)
 		    }
 		}
@@ -2947,8 +3038,9 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 
 	@Test
 	mutating func generate_closesCycleOnItsOwnBuilderFunction_whenItsLabelSpellsTheFunctionAHoleSiteBuildsItsWrapperAround() async throws {
-		// The site of `trackerBuilder` names its wrapper’s function `__safeDI_trackerBuilder_`, apart from the builder it
-		// calls, which is the name of the function `trackerBuilder_` builds `B` with, and `D` closes the cycle on that one.
+		// The site of `trackerBuilder` names its wrapper’s function `__safeDI_trackerBuilder_`, so the function
+		// `trackerBuilder_` builds `B` with takes `__safeDI_trackerBuilder__` apart from it, and `D` closes the cycle on
+		// that one.
 		let feature = [
 			"public protocol Tracker {}",
 			seamFixtureType(named: "Feature", isSeam: true, declarations: ["@Instantiated let trackerBuilder_: Instantiator<B>"]),
@@ -2995,7 +3087,7 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
 			    public init(__safeDI_trackerBuilder: __safeDI_TrackerCarrier<any Tracker>) {
 			        let __safeDI_trackerBuilder_trackerBuilder_ = __safeDI_trackerBuilder.trackerBuilder_
-			        @inline(never) func __safeDI_trackerBuilder_() -> B {
+			        @inline(never) func __safeDI_trackerBuilder__() -> B {
 			            let __safeDI_trackerBuilder_cBuilder = __safeDI_trackerBuilder_trackerBuilder_.cBuilder
 			            let cBuilder = Instantiator<C> {
 			                __safeDI_cBuilder(__safeDI_trackerBuilder_cBuilder: __safeDI_trackerBuilder_cBuilder)
@@ -3004,17 +3096,17 @@ struct SafeDIToolSeamBuiltWrapperTests: ~Copyable {
 			        }
 			        @inline(never) func __safeDI_cBuilder(__safeDI_trackerBuilder_cBuilder: __safeDI_TrackerCarrier_C<any Tracker>) -> C {
 			            let dBuilder = Instantiator<D>(__safeDI_dBuilder)
-			            @inline(never) func __safeDI_trackerBuilder__Tracker() -> any Tracker {
+			            @inline(never) func __safeDI_trackerBuilder_() -> any Tracker {
 			                __safeDI_trackerBuilder_cBuilder.trackerBuilder(dBuilder)
 			            }
-			            let trackerBuilder = LazilyInstantiated<any Tracker>(__safeDI_trackerBuilder__Tracker)
+			            let trackerBuilder = LazilyInstantiated<any Tracker>(__safeDI_trackerBuilder_)
 			            return C(trackerBuilder: trackerBuilder, dBuilder: dBuilder)
 			        }
 			        @inline(never) func __safeDI_dBuilder() -> D {
-			            let trackerBuilder_ = Instantiator<B>(__safeDI_trackerBuilder_)
+			            let trackerBuilder_ = Instantiator<B>(__safeDI_trackerBuilder__)
 			            return D(trackerBuilder_: trackerBuilder_)
 			        }
-			        let trackerBuilder_ = Instantiator<B>(__safeDI_trackerBuilder_)
+			        let trackerBuilder_ = Instantiator<B>(__safeDI_trackerBuilder__)
 			        self.init(trackerBuilder_: trackerBuilder_)
 			    }
 			}
