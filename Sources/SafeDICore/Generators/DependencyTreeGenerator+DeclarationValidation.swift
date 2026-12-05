@@ -80,7 +80,7 @@ extension DependencyTreeGenerator {
 	/// holds: a value for a parameter the tier the call reaches omits, or no tier takes, which the receivers inside
 	/// the seam would be handed were the tree built inline. Reads what each root's world found where its tree was built, or
 	/// where its records found a seam call omitting a value the world holds
-	/// (`seamTierOmissionsFromWorld(of:rootScope:seamSignature:holdsSeamCallOmittingParameter:typeFacts:)`), before any code
+	/// (`seamTierOmissionsFromWorld(of:rootScope:seamSignature:typeFacts:)`), before any code
 	/// is generated, and reports every finding of every root, in source order.
 	func validateNoSeamTierOmitsProvidedValue(inTreesRootedAt roots: [RootScopeInfo]) throws {
 		// A module that calls no seam's tier omitting a parameter has nothing to judge. A run that knows of a seam knows
@@ -102,12 +102,12 @@ extension DependencyTreeGenerator {
 	/// - Parameters:
 	///   - rootScope: The root's scope, which its world is built from.
 	///   - seamSignature: The signature of the seam whose own tree this is; `nil` for any other root.
-	///   - holdsSeamCallOmittingParameter: Whether the root's tree or records hold a seam call omitting a parameter. Only such
-	///     a root reads a world, so a module whose calls omit none reads none for this check.
 	///   - typeFacts: The module's set, whose world of the root this reads, building it unheld where no step before built it.
-	func seamTierOmissionsFromWorld(of instantiable: Instantiable, rootScope: ConstructionScope, seamSignature: SeamSignature?, holdsSeamCallOmittingParameter: Bool, typeFacts: inout TypeFactsModuleSet.Builder) -> [ScopeGenerator.SeamTierOmission]? {
+	///     Only a root whose table holds a seam call omitting a parameter (`ScopeTable.holdsSeamCallOmittingParameter`, found
+	///     once per frozen map) reads a world, so a module whose calls omit none reads none for this check.
+	func seamTierOmissionsFromWorld(of instantiable: Instantiable, rootScope: ConstructionScope, seamSignature: SeamSignature?, typeFacts: inout TypeFactsModuleSet.Builder) -> [ScopeGenerator.SeamTierOmission]? {
 		guard !seams.isEmpty, let emittingModule else { return nil }
-		guard holdsSeamCallOmittingParameter else { return [] }
+		guard rootScope.table.holdsSeamCallOmittingParameter else { return [] }
 		return TierOmissionsFromFacts.seamTierOmissions(
 			of: instantiable,
 			seamSignature: seamSignature,
@@ -117,13 +117,13 @@ extension DependencyTreeGenerator {
 		)
 	}
 
-	/// What the world of the production root `instantiable`, laid out from its node records, finds of the tier omissions
-	/// of `comparisonTree`, the tree a test builds beside the records, which the test compares with what the records see
-	/// (`NodeRecordsReport.differencesNoTextShows`); `nil` where no test builds one. Finding them is no run's work.
-	func comparedSeamTierOmissions(of instantiable: Instantiable, rootScope: ConstructionScope, comparisonTree: ScopeGenerator?, typeFacts: inout TypeFactsModuleSet.Builder) -> [ScopeGenerator.SeamTierOmission]? {
-		guard let comparisonTree else { return nil }
+	/// What the world of the production root `instantiable`, laid out from its node records, finds of its tier omissions,
+	/// where a test builds a tree beside the records (`isCompared`) and compares what the world finds with what the records
+	/// see (`NodeRecordsReport.differencesNoTextShows`); `nil` where no test builds one. Finding them is no run's work.
+	func comparedSeamTierOmissions(of instantiable: Instantiable, rootScope: ConstructionScope, isCompared: Bool, typeFacts: inout TypeFactsModuleSet.Builder) -> [ScopeGenerator.SeamTierOmission]? {
+		guard isCompared else { return nil }
 		return GenerationWork.$observer.withValue(nil) {
-			seamTierOmissionsFromWorld(of: instantiable, rootScope: rootScope, seamSignature: nil, holdsSeamCallOmittingParameter: comparisonTree.holdsSeamCallOmittingParameter, typeFacts: &typeFacts) ?? []
+			seamTierOmissionsFromWorld(of: instantiable, rootScope: rootScope, seamSignature: nil, typeFacts: &typeFacts) ?? []
 		}
 	}
 

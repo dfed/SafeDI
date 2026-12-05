@@ -1196,8 +1196,8 @@ public actor DependencyTreeGenerator {
 					rootScope: RootScopeInfo.kept(constructionScope),
 					treeForcers: treeForcers,
 					seamTierOmissions: nodeRecordsLayout.seamCallOmitsProvidedValue
-						? seamTierOmissionsFromWorld(of: scope.instantiable, rootScope: constructionScope, seamSignature: nil, holdsSeamCallOmittingParameter: true, typeFacts: &typeFacts)
-						: comparedSeamTierOmissions(of: scope.instantiable, rootScope: constructionScope, comparisonTree: comparisonTree, typeFacts: &typeFacts),
+						? seamTierOmissionsFromWorld(of: scope.instantiable, rootScope: constructionScope, seamSignature: nil, typeFacts: &typeFacts)
+						: comparedSeamTierOmissions(of: scope.instantiable, rootScope: constructionScope, isCompared: comparisonTree != nil, typeFacts: &typeFacts),
 					unpassableCycleLabels: unpassableCycleLabels,
 				))
 			}
@@ -1321,7 +1321,7 @@ public actor DependencyTreeGenerator {
 				)
 				todaysTree = scopeGenerator
 				built = .tree(scopeGenerator)
-				seamTierOmissions = seamTierOmissionsFromWorld(of: scope.instantiable, rootScope: constructionScope, seamSignature: nil, holdsSeamCallOmittingParameter: scopeGenerator.holdsSeamCallOmittingParameter, typeFacts: &typeFacts)
+				seamTierOmissions = seamTierOmissionsFromWorld(of: scope.instantiable, rootScope: constructionScope, seamSignature: nil, typeFacts: &typeFacts)
 			}
 			roots.append(RootScopeInfo(
 				typeDescription: typeDescription,

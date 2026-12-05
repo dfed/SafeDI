@@ -3735,25 +3735,6 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		var providerReceivers = [SeamSignature.Receiver]()
 	}
 
-	/// Whether the tree rooted at this scope holds a call of a seam tier that omits a parameter, or one no tier takes: the
-	/// only tree whose world `validateNoSeamTierOmitsProvidedValue` builds to judge it. Each generator is visited once.
-	nonisolated var holdsSeamCallOmittingParameter: Bool {
-		var visitedGenerators: Set = [ObjectIdentifier(self)]
-		var generatorsToVisit = [self]
-		while let visited = generatorsToVisit.popLast() {
-			let callOmitsParameter = if case let .property(_, _, _, _, _, seamCall?) = visited.scopeData {
-				!(seamCall.omittedParameters.isEmpty && seamCall.noTierParameters.isEmpty)
-			} else {
-				false
-			}
-			guard !callOmitsParameter else { return true }
-			for child in visited.children where visitedGenerators.insert(ObjectIdentifier(child)).inserted {
-				generatorsToVisit.append(child)
-			}
-		}
-		return false
-	}
-
 	/// The value each receive in the tree rooted at this scope, a root of the dependency tree, is handed in each place the
 	/// tree builds its type, as generated code resolves its label: the nearest declaration of the label where the receive's
 	/// type is constructed, in the order the tree's code is generated, or `nil` where generation passes `nil`
