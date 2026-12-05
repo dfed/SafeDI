@@ -61,7 +61,7 @@ struct FillEmissionDecisions: Sendable, Equatable {
 		/// The labels the fill's tree reads from outside the fill.
 		let readLabels: Set<String>
 		/// Whether the fill's tree builds a place or passes a builder up, which the code around the call hands it
-		/// (`FillFacts.holdsPlace(beneath:in:)`): such a fill is declared where its call is, never once by the root.
+		/// (`FillCallerSources.holdsPlace(beneath:)`): such a fill is declared where its call is, never once by the root.
 		var holdsPlace = false
 		/// Whether the fill's tree receives a label it is handed in a form no field it is handed gives (a deferred parameter's
 		/// wrapper beside its value), which reads the caller's declaration (`ScopeGenerator.receivesOnlyWhatItIsHanded(handedParameterFields:)`).
@@ -74,13 +74,16 @@ struct FillEmissionDecisions: Sendable, Equatable {
 	/// The decisions of a call whose fills are `fills`, whose dispatchers are `dispatchers` (each with what it takes,
 	/// `DispatcherRecord.parameters`; its `isSendable` is not read), whose root dispatcher hands its targets
 	/// `callerArguments` and `callerMemoArguments` of the caller's scope (`FilledCallFields`), and of whose fills and
-	/// dispatchers the calls inside its fills refer to `references`.
+	/// dispatchers the calls inside its fills refer to `references`. `enclosingKeysDeclaredInPlace` are the keys of the
+	/// functions the calls enclosing it declare in their bodies (`EnclosingFilledCalls.keysDeclaredInPlace`), out of reach of
+	/// a function the root declares at its top.
 	static func of(
 		fills: [Fill],
 		dispatchers: [DispatcherRecord],
 		callerArguments: [Property: ArgumentSource],
 		callerMemoArguments: [Property: ArgumentSource],
 		references: FillReferences = FillReferences(),
+		enclosingKeysDeclaredInPlace: Set<String> = [],
 	) -> FillEmissionDecisions {
 		let sendableKeys = sendableKeys(fills: fills, dispatchers: dispatchers, references: references)
 		var parametersByKey = [String: [SeamSignature.Hole.Field]]()
@@ -122,7 +125,7 @@ struct FillEmissionDecisions: Sendable, Equatable {
 			sendableKeys: sendableKeys,
 			inlinedFillKeys: inlinedFillKeys,
 			rootFunctionFillKeys: rootFunctionFillKeys,
-			rootFunctionDispatcherKeys: rootFunctionDispatcherKeys(of: dispatchers, inlinedFillKeys: inlinedFillKeysCapturingNothing, rootFunctionFillKeys: rootFunctionFillKeys, ownKeys: Set(fills.map(\.key) + dispatchers.map(\.key)), capturingKeys: capturingKeys),
+			rootFunctionDispatcherKeys: rootFunctionDispatcherKeys(of: dispatchers, inlinedFillKeys: inlinedFillKeysCapturingNothing, rootFunctionFillKeys: rootFunctionFillKeys, ownKeys: Set(fills.map(\.key) + dispatchers.map(\.key)), enclosingKeysDeclaredInPlace: enclosingKeysDeclaredInPlace, capturingKeys: capturingKeys),
 			capturingDispatcherKeys: capturingKeys,
 		)
 	}
@@ -244,9 +247,11 @@ struct FillEmissionDecisions: Sendable, Equatable {
 	/// The dispatchers that capture nothing of the call, so the root may declare them once for every call: each that takes
 	/// no `passUp`, carries no level's struct, and hands no target the caller's declaration, and whose every case leads to a
 	/// fill held in place that reads nothing of the caller, to a fill the root declares once for every call
-	/// (`rootFunctionFillKeys`), to such a dispatcher, or to a function an enclosing call declares (a key not in `ownKeys`).
+	/// (`rootFunctionFillKeys`), to such a dispatcher, or to a function an enclosing call declares once at the root's top
+	/// (a key not in `ownKeys` nor in `enclosingKeysDeclaredInPlace`): one that leads to a function an enclosing call
+	/// declares in its body is declared where the call is, in reach of that function.
 	/// Found as a fixed point, since a dispatcher's cases lead to others.
-	private static func rootFunctionDispatcherKeys(of dispatchers: [DispatcherRecord], inlinedFillKeys: Set<String>, rootFunctionFillKeys: Set<String>, ownKeys: Set<String>, capturingKeys: Set<String>) -> Set<String> {
+	private static func rootFunctionDispatcherKeys(of dispatchers: [DispatcherRecord], inlinedFillKeys: Set<String>, rootFunctionFillKeys: Set<String>, ownKeys: Set<String>, enclosingKeysDeclaredInPlace: Set<String>, capturingKeys: Set<String>) -> Set<String> {
 		var keys = Set(dispatchers.filter { !$0.dispatcher.takesPassUp && $0.dispatcher.carriedInnerScopes.isEmpty && !capturingKeys.contains($0.key) }.map(\.key))
 		var changed = true
 		while changed {
@@ -254,7 +259,7 @@ struct FillEmissionDecisions: Sendable, Equatable {
 			for dispatcher in dispatchers where keys.contains(dispatcher.key) {
 				let capturesNothing = dispatcher.dispatcher.cases.allSatisfy { dispatcherCase in
 					guard let target = dispatcherCase.target else { return false }
-					return target.reusedCarriedInnerScopes.isEmpty && (inlinedFillKeys.contains(target.key) || rootFunctionFillKeys.contains(target.key) || keys.contains(target.key) || !ownKeys.contains(target.key))
+					return target.reusedCarriedInnerScopes.isEmpty && (inlinedFillKeys.contains(target.key) || rootFunctionFillKeys.contains(target.key) || keys.contains(target.key) || !ownKeys.contains(target.key) && !enclosingKeysDeclaredInPlace.contains(target.key))
 				}
 				if !capturesNothing {
 					keys.remove(dispatcher.key)

@@ -130,11 +130,10 @@ struct FilledCallRecords: Sendable {
 		// The names are claimed from the dispatchers' stems, which do not depend on names; the dispatchers are then named,
 		// each other and their fills, as the call names them.
 		let unnamedLevels = FillDispatchers.of(call: call, in: world, fillParameters: fillParameters, innerScopes: innerScopes, enclosing: enclosing, madeDispatchers: unnamedDispatchers)
-		// A function an enclosing call declares in its body, rather than at the root's top, is out of reach of a fill the root
-		// declares at its top, where the call's code may stand, as the tree declares such a fill beside it: a call that would
-		// name one keeps the tree.
+		// The keys the call names, its fills' and its dispatchers' and their cases'. A dispatcher whose case leads to a function
+		// an enclosing call declares in its body, rather than at the root's top, is declared where the call is, in reach of it
+		// (`FillEmissionDecisions.of(fills:dispatchers:callerArguments:callerMemoArguments:references:enclosingKeysDeclaredInPlace:)`).
 		let keysNamed = allFacts.map(\.key) + unnamedLevels.dispatchers.flatMap { [$0.key] + $0.dispatcher.cases.compactMap(\.target?.key) }
-		guard enclosing.keysDeclaredInPlace.isDisjoint(with: keysNamed) else { throw .fillHoldsCall }
 		let names = FillNames(
 			reserving: enclosing.names,
 			fills: allFacts.map { FillNames.Fill(caseKey: ScopeGenerator.fillCaseKey(of: $0.hole), functionNameStem: $0.functionNameStem, labelsReadOrDeclared: $0.labelsReadOrDeclared) },
@@ -160,6 +159,7 @@ struct FilledCallRecords: Sendable {
 			dispatchers: levels.dispatchers,
 			callerArguments: callerArguments,
 			callerMemoArguments: [:],
+			enclosingKeysDeclaredInPlace: enclosing.keysDeclaredInPlace,
 		)
 		// A call some route builds inside a `@Sendable` function calls its dispatchers there. Each one the root declares once
 		// at its top, outside that function (`RootFunctionHoisting`), is `@Sendable`, since a `@Sendable` function calls no
@@ -237,7 +237,7 @@ struct FilledCallRecords: Sendable {
 				false
 			}
 		}
-		guard enclosing.keysDeclaredInPlace.isDisjoint(with: keysNamedOfEnclosing), keysNamedOfEnclosing.isEmpty || !callIsSendable && !passesUpAPlace && !enclosing.declaresSendableOrPassesStructs && innerScopes.fills.allSatisfy(\.innerScopeParameters.isEmpty) else { throw .fillHoldsCall }
+		guard keysNamedOfEnclosing.isEmpty || !callIsSendable && !passesUpAPlace && !enclosing.declaresSendableOrPassesStructs && innerScopes.fills.allSatisfy(\.innerScopeParameters.isEmpty) else { throw .fillHoldsCall }
 		let dispatcherByKey = Dictionary(dispatchers.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
 		var closureArguments = [ClosureArgumentEntry]()
 		var builtClosures = [BuiltClosure]()
