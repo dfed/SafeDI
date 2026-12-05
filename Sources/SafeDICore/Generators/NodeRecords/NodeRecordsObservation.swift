@@ -48,6 +48,18 @@ public enum NodeRecordsObservation {
 	/// (`recordsMockFilledCalls`).
 	@TaskLocal public static var recordsFilledCalls = true
 
+	/// The fewest hole arguments a production root's filled seam calls pass, over every route to them, from which their
+	/// records are made in parallel before the walk that reads them
+	/// (`FilledCallRecordsMemo.madeInParallel(in:seamTree:declaredTypeNames:)`). A call's records grow with the hole
+	/// arguments it passes, so a world that passes fewer makes each as the walk reaches it: making small records on several
+	/// cores costs more processor time than it saves. Either way the records, and so the code, are the same. A test moves
+	/// it to compare both ways.
+	@TaskLocal public static var fewestHoleArgumentsMadeInParallel = 4_096
+
+	/// How many runs of filled calls' records are made at once where they are made in parallel, `nil` for one per
+	/// processor. A test sets it, to compare widths with each other and with the serial walk.
+	@TaskLocal public static var filledCallRecordsWidth: Int?
+
 	/// Whether node records make the records of a mock root's calls that fill places, of another module's public mock
 	/// (`PublicMockFilledCallRecords`), and the claims of the fills and the nodes of their trees in a mock root's world,
 	/// rather than leaving the world to the walk. On by default, with mock roots laid out from node records

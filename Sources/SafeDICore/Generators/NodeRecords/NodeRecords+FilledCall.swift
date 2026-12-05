@@ -468,12 +468,22 @@ struct FilledCallRecordsMemo {
 	/// A first walk finds the calls, deferring their records, up to its first refusal or error; their records are then
 	/// made in the walk's order, and no call is started after one whose records refuse it, since the walk throws there.
 	/// The walk that then makes the node records reads them, and throws what it threw before, in the same order. A test
-	/// that observes node records makes them one at a time.
-	static func madeInParallel(in world: TypeFactsGraph, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, declaredTypeNames: DeclaredTypeNames?) async -> FilledCallRecordsMemo {
+	/// that observes node records makes them one at a time. `nil` where the world's filled calls pass fewer hole arguments
+	/// than `NodeRecordsObservation.fewestHoleArgumentsMadeInParallel`, whose walk makes their records itself.
+	static func madeInParallel(in world: TypeFactsGraph, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, declaredTypeNames: DeclaredTypeNames?) async -> FilledCallRecordsMemo? {
+		// A world whose filled calls pass few hole arguments, or none whose records are made, makes each call's records as
+		// the walk reaches it, with no first walk: counted on every route of every filled call of the world, as a route the
+		// walk never reaches only makes the count larger.
+		guard NodeRecordsObservation.recordsFilledCalls else { return nil }
+		var holeArgumentsOfFilledCalls = Int.zero
+		for declaration in (0..<Int32(world.variantCount)).map({ world.declaration(of: $0) }) where world.construction(of: declaration) == .seamCall && NodeRecords.fillsAPlace(declaration, in: world) {
+			holeArgumentsOfFilledCalls += world.scope(of: declaration).holeArguments.count
+		}
+		guard holeArgumentsOfFilledCalls >= NodeRecordsObservation.fewestHoleArgumentsMadeInParallel else { return nil }
 		var memo = FilledCallRecordsMemo(seamTree: seamTree)
 		memo.defersRecords = true
 		var kinds = [NodeRecordKind]()
-		// What the walk throws, the walk that makes the node records throws again.
+		// safedi-source-rule: allow optionalTry — the walk that makes the node records claims the same declarations in the same order, and throws this error again.
 		_ = try? NodeRecords.claimEachDeclaration(of: world, seamTree: seamTree, declaredTypeNames: declaredTypeNames, kinds: &kinds, filledCalls: &memo)
 		memo.defersRecords = false
 		let deferredCalls = memo.deferredCalls
@@ -482,26 +492,38 @@ struct FilledCallRecordsMemo {
 		let callerSources = memo.callerSources ?? FillCallerSources(world: world, seamTree: seamTree)
 		let findingRoutes = memo.findingRoutes ?? FillFindingsFromFacts.Routes(world: world)
 		(memo.callerSources, memo.findingRoutes) = (callerSources, findingRoutes)
+		// safedi-source-rule: allow outsideRead — the processor count decides only how many calls' records are made at once; each is read by its route, in no completion order.
+		let width = NodeRecordsObservation.observer == nil ? NodeRecordsObservation.filledCallRecordsWidth ?? ProcessInfo.processInfo.activeProcessorCount : 1
+		// Calls are made in runs of neighbors, about four runs per processor, so a world of many small calls starts few
+		// tasks, and a refusal leaves at most a run per other processor made past it.
+		let runLength = max(1, deferredCalls.count / (width * 4))
+		let runs = stride(from: deferredCalls.startIndex, to: deferredCalls.endIndex, by: runLength).map { deferredCalls[$0..<min($0 + runLength, deferredCalls.endIndex)] }
 		let outcomes = await BoundedConcurrency.outcomes(
-			of: deferredCalls,
-			// safedi-source-rule: allow outsideRead — the processor count decides only how many calls' records are made at once; each is read by its route, in no completion order.
-			width: NodeRecordsObservation.observer == nil ? ProcessInfo.processInfo.activeProcessorCount : 1,
+			of: runs,
+			width: width,
 			failurePolicy: .stopAdmittingAtFirstFailure,
-		) { deferredCall, _ in
+		) { run, _ in
 			var (taskCallerSources, taskFindingRoutes): (FillCallerSources?, FillFindingsFromFacts.Routes?) = (callerSources, findingRoutes)
-			let records = world.filledCallRecords(of: deferredCall.call, variant: deferredCall.variant, seamTree: seamTree, callerSources: &taskCallerSources, findingRoutes: &taskFindingRoutes)
-			// The walk throws at a call whose records refuse it, so it reaches no call after it.
-			guard NodeRecords.refusals(of: records).isEmpty else { throw RefusingFilledCallRecords(records: records) }
-			return records
+			var recordsOfRun = [Result<FilledCallRecords, NodeRecordRefusal>]()
+			for deferredCall in run {
+				let records = world.filledCallRecords(of: deferredCall.call, variant: deferredCall.variant, seamTree: seamTree, callerSources: &taskCallerSources, findingRoutes: &taskFindingRoutes)
+				recordsOfRun.append(records)
+				// The walk throws at a call whose records refuse it, so it reaches no call after it.
+				guard NodeRecords.refusals(of: records).isEmpty else { throw RefusingFilledCallRecords(records: recordsOfRun) }
+			}
+			return recordsOfRun
 		}
-		for (deferredCall, outcome) in zip(deferredCalls, outcomes) {
-			switch outcome {
+		for (run, outcome) in zip(runs, outcomes) {
+			let recordsOfRun: [Result<FilledCallRecords, NodeRecordRefusal>] = switch outcome {
 			case let .finished(records):
-				memo.recordsByVariant[deferredCall.variant] = records
+				records
 			case let .failed(error):
-				memo.recordsByVariant[deferredCall.variant] = (error as? RefusingFilledCallRecords)?.records
+				(error as? RefusingFilledCallRecords)?.records ?? []
 			case .notAdmitted:
-				break
+				[]
+			}
+			for (deferredCall, records) in zip(run, recordsOfRun) {
+				memo.recordsByVariant[deferredCall.variant] = records
 			}
 		}
 		return memo
@@ -644,5 +666,6 @@ private struct DeferredFilledCall: Sendable {
 /// The records of a filled call's route that refuse it, which stop the calls after it from starting
 /// (`FilledCallRecordsMemo.madeInParallel(in:seamTree:declaredTypeNames:)`).
 private struct RefusingFilledCallRecords: Error {
-	let records: Result<FilledCallRecords, NodeRecordRefusal>
+	/// The records of the run's calls up to and including the one that refuses.
+	let records: [Result<FilledCallRecords, NodeRecordRefusal>]
 }
