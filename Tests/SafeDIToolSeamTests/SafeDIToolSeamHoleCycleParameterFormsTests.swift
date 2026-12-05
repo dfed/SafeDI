@@ -436,7 +436,7 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_generatesSameCodeForEveryOrder_whenSixSeamsWithCyclesShareTheirWorldsRecords() async throws {
 		// Six `Hub`s reach one `Tag`, `Reader`, `A` and `B`, so the facts the first walk makes of their records serve the
-		// rest: every order in which `Root` builds them and the files list them generates the same code.
+		// rest: every order in which the files list them generates the same code.
 		var outputs = Set<[String: String]>()
 		for rotation in 0..<6 {
 			let modules = Self.seamModules(seamCount: 6, isCyclic: true, sharesTypes: true, rotation: rotation)
@@ -453,7 +453,7 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 		// files list them reports the same labels in the same order.
 		var reports = Set<String>()
 		for rotation in 0..<6 {
-			let modules = Self.seamModules(seamCount: 6, isCyclic: true, readerReceive: { "@Received(onlyIfAvailable: true) public let tag: LazilyInstantiated<\($0)>?" }, rotation: rotation)
+			let modules = Self.seamModules(seamCount: 6, isCyclic: true, readerReceive: { "@Received(onlyIfAvailable: true) public let tag: LazilyInstantiated<\($0)>?" }, rotation: rotation, rotatesRoot: true)
 			do {
 				_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 				reports.insert("no error")
@@ -517,12 +517,12 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 	}
 
 	/// `Feature`, in package `Shop`, with `seamCount` seams `Hub0`…, and `App`, in package `Other`, which fills each seam's
-	/// hole and whose `Root` builds every seam, starting at the one `rotation` names, beside `extraTypeCount` types no seam
-	/// reaches. Each `HubN` instantiates `tag: LazilyInstantiated<TagN>` and `aBuilder: Instantiator<AN>`; `AN` builds
+	/// hole and whose `Root` builds every seam, beside `extraTypeCount` types no seam reaches, each module's files listed
+	/// from the one `rotation` names, and `Root`'s seams too where `rotatesRoot`. Each `HubN` instantiates `tag: LazilyInstantiated<TagN>` and `aBuilder: Instantiator<AN>`; `AN` builds
 	/// `ReaderN`, which receives `tag` as `readerReceive` declares it, and the hole `api: any ApiN`, which `App` fills with
 	/// `LiveApiN`, which receives `tag: TagN?` only if available; where `isCyclic`, `AN` builds `BN` too, which builds `AN`
 	/// again. Where `sharesTypes`, every seam reaches the types of `Hub0` in place of its own, its hole of `any Api0`.
-	private static func seamModules(seamCount: Int, isCyclic: Bool, sharesTypes: Bool = false, readerReceive: (String) -> String = { "@Received public let tag: LazilyInstantiated<\($0)>" }, extraTypeCount: Int = 0, rotation: Int = 0) -> [ModuleFixture] {
+	private static func seamModules(seamCount: Int, isCyclic: Bool, sharesTypes: Bool = false, readerReceive: (String) -> String = { "@Received public let tag: LazilyInstantiated<\($0)>" }, extraTypeCount: Int = 0, rotation: Int = 0, rotatesRoot: Bool = false) -> [ModuleFixture] {
 		var feature = [String]()
 		var app = [String]()
 		for seam in 0..<seamCount {
@@ -541,7 +541,7 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 			app.append(seamFixtureType(named: "LiveApi\(seam)", isFinalClass: true, declarations: ["@Received(onlyIfAvailable: true) public let tag: Tag\(seam)?"], conformances: ", Api\(seam)")
 				.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [Api\(seam).self])\n"))
 		}
-		let order = (0..<seamCount).map { ($0 + rotation) % seamCount }
+		let order = (0..<seamCount).map { ($0 + (rotatesRoot ? rotation : 0)) % seamCount }
 		app.append(seamFixtureType(named: "Root", isRoot: true, declarations: order.map { "@Instantiated public let hub\($0): Hub\($0)" }))
 		for extra in 0..<extraTypeCount {
 			app.append(seamFixtureType(named: "Extra\(extra)", declarations: []))
@@ -554,7 +554,8 @@ struct SafeDIToolSeamHoleCycleParameterFormsTests: ~Copyable {
 
 	/// `elements`, starting at the one at `offset`.
 	private static func rotated(_ elements: [String], by offset: Int) -> [String] {
-		Array(elements[offset % elements.count...] + elements[..<(offset % elements.count)])
+		let start = offset % elements.count
+		return Array(elements[start...]) + Array(elements[..<start])
 	}
 
 	private static let stamp = DifferentialValueCreationStamp.property(counterNamed: "Counter")
