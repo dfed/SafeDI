@@ -2440,7 +2440,76 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		#expect(reports.map(\.differences) == [[]])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_solvesTheCycleFunctionsOfARootOnce_whenTwinsPartitionTheCycleApartBeneathLayersOfScreens() async throws {
+		// Each screen of a layer instantiates both screens of the next and holds an `Instantiator` of the first screen of the
+		// layer above, and each last-layer screen instantiates `TwinFirst`, whose `LazilyInstantiated<Model>` and
+		// `TwinSecond`'s `Model` partition the cycle's variants apart. The root's labels and its records read the parameters
+		// of the cycle's functions, which are solved once for both: solved again for the records, every count doubled.
+		var work = [Int: Int]()
+		for layerCount in [2, 3, 4] {
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				_ = try await executeSafeDIToolTest(
+					swiftFileContent: [Self.screensOverTwinCycle(layerCount: layerCount)],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					// Only the counted work is checked.
+					skipCompileVerification: true,
+				)
+			}
+			continuation.finish()
+			for await counted in stream where counted.step == .walkingCycleFunctionBodies {
+				work[layerCount, default: 0] += counted.elementCount
+			}
+		}
+		#expect(work == [2: 76, 3: 640, 4: 4728])
+	}
+
 	// MARK: Private
+
+	/// `layerCount` layers of two screens over a cycle whose member `Model` is declared twice, lazily by `TwinFirst` and by
+	/// value by `TwinSecond`, as the growth check's `LST` row lays them out.
+	private static func screensOverTwinCycle(layerCount: Int) -> String {
+		var source = """
+		@Instantiable public final class TwinFirst: Instantiable {
+		    @Instantiated let model: LazilyInstantiated<Model>
+		    public init(model: LazilyInstantiated<Model>) { self.model = model }
+		}
+
+		@Instantiable public final class TwinSecond: Instantiable {
+		    @Instantiated let model: Model
+		    public init(model: Model) { self.model = model }
+		}
+
+		@Instantiable public final class Model: Instantiable {
+		    @Instantiated let secondBuilder: Instantiator<TwinSecond>
+		    public init(secondBuilder: Instantiator<TwinSecond>) { self.secondBuilder = secondBuilder }
+		}
+
+		"""
+		for layer in 0..<layerCount {
+			for position in 0..<2 {
+				var properties = layer < layerCount - 1 ? (0..<2).map { ("next\($0)", "Layer\(layer + 1)Screen\($0)") } : [("first", "TwinFirst")]
+				if layer > 0 {
+					properties.append(("parentFlowBuilder", "Instantiator<Layer\(layer - 1)Screen0>"))
+				}
+				source += screen(attribute: "@Instantiable", named: "Layer\(layer)Screen\(position)", properties: properties)
+			}
+		}
+		return source + screen(attribute: "@Instantiable(isRoot: true)", named: "Root", properties: (0..<2).map { ("next\($0)", "Layer0Screen\($0)") })
+	}
+
+	private static func screen(attribute: String, named name: String, properties: [(label: String, type: String)]) -> String {
+		"""
+		\(attribute) public final class \(name): Instantiable {
+		\(properties.map { "    @Instantiated let \($0.label): \($0.type)\n" }.joined())    public init(\(properties.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {
+		\(properties.map { "        self.\($0.label) = \($0.label)\n" }.joined())    }
+		}
+
+		"""
+	}
 
 	private var filesToDelete: [URL]
 
