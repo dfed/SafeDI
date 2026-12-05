@@ -549,6 +549,10 @@ extension TypeFactsGraph: NodeRecordSources, NodeRecordEdgeFacts, NodeRecordWhol
 		overridesLocalParentChainAnswers = NodeRecords.overridesLocalParentChainAnswers(in: self)
 		if NodeRecords.readsOverridesIntoLocal(in: self) {
 			takenNodeNames = NodeRecords.takenNames(in: self)
+			builtInsideSendableFunctionAnswers = NodeRecords.builtInsideSendableFunctionAnswers(in: self)
+		} else {
+			// No node is built in a `@Sendable` function, so no body runs inside one.
+			builtInsideSendableFunctionAnswers = [Bool](repeating: false, count: declarationCount)
 		}
 	}
 
@@ -2650,12 +2654,6 @@ extension NodeRecords {
 					enteredSlots: enteredSlots,
 				) + builtChildren
 			}
-			// A wrapper `mock()` binds around a value it takes is passed to each receiver by a name apart from its label, which
-			// a public mock's call does not read (`mockNamesReadApart(in:)`).
-			guard kind != .publicMockCall || mockNamesReadApart.wrapperArgumentNames[Int(variant)].isEmpty else {
-				NodeRecordRefusalSiteObservation.observe(in: world, sites: [.callPassedWrapperNamedApart])
-				throw NodeRecordRefusalSite.callPassedWrapperNamedApart.refusal
-			}
 			// A fill, or a node a fill's tree builds, passes `nil` for a receive only if available that no declaration answers
 			// anywhere on its path (`fillOnlyIfAvailableDischarges`); one the world finds unavailable otherwise keeps the tree.
 			// In a mock's world every receive the world finds unavailable keeps the tree: a called mock's route can hand a fill
@@ -2740,7 +2738,7 @@ extension NodeRecords {
 				let ownStructRoute = publicMockRootHoles == nil ? nil : PublicMockCallRoute(routes: seamCallRoutes, sitePath: sitePath)
 				// A call that fills a builder declares its fills and level functions in its function (`publicMockFilledCallRecord`).
 				guard try NodeRecords.fillsAPlace(declaration, in: wholeWorld) else {
-					return try .built(NodeRecords.publicMockCallRecord(of: declaration, variant: variant, in: wholeWorld, receivesBoundAgain: mockNamesReadApart.receivesBoundAgain[Int(variant)], enteredSlots: enteredSlots, typesDeclaredEscaping: escaping, ownStructRoute: ownStructRoute, children: children))
+					return try .built(NodeRecords.publicMockCallRecord(of: declaration, variant: variant, in: wholeWorld, receivesBoundAgain: mockNamesReadApart.receivesBoundAgain[Int(variant)], wrapperArgumentNames: mockNamesReadApart.wrapperArgumentNames[Int(variant)], enteredSlots: enteredSlots, typesDeclaredEscaping: escaping, ownStructRoute: ownStructRoute, children: children))
 				}
 				let records = filledCalls.publicMockRecords(of: declaration, variant: variant, in: wholeWorld)
 				// The fills whose type another fill of the world builds, whose function calls the body they may share
@@ -2751,7 +2749,7 @@ extension NodeRecords {
 						fillsSharingTheirType.insert(fill.facts.key)
 					}
 				}
-				return try .alias(NodeRecords.publicMockFilledCallRecord(of: declaration, variant: variant, in: wholeWorld, records: records, fillsSharingTheirType: fillsSharingTheirType, receivesBoundAgain: mockNamesReadApart.receivesBoundAgain[Int(variant)], enteredSlots: enteredSlots, typesDeclaredEscaping: escaping, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf, variantIsBuiltInSendableFunction: wholeWorld.sendableMarkOfOwnCalls(variant) ?? false, ownStructRoute: ownStructRoute))
+				return try .alias(NodeRecords.publicMockFilledCallRecord(of: declaration, variant: variant, in: wholeWorld, records: records, fillsSharingTheirType: fillsSharingTheirType, receivesBoundAgain: mockNamesReadApart.receivesBoundAgain[Int(variant)], wrapperArgumentNames: mockNamesReadApart.wrapperArgumentNames[Int(variant)], enteredSlots: enteredSlots, typesDeclaredEscaping: escaping, childPlaces: childPlaces, typesDeclaredEscapingOf: typesDeclaredEscapingOf, variantIsBuiltInSendableFunction: wholeWorld.sendableMarkOfOwnCalls(variant) ?? false, ownStructRoute: ownStructRoute))
 			}
 			var madeRecord = try makeRecord(children: childrenRebindingItself(with: []))
 			// A member whose variant makes only itself again rebinds itself with what its own function takes, which the record
