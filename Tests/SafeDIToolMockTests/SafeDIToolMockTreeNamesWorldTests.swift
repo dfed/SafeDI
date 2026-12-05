@@ -19,8 +19,8 @@
 // SOFTWARE.
 
 import Foundation
-import SafeDICore
 import Testing
+@testable import SafeDICore
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
@@ -329,6 +329,54 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 		#expect(report.worldValue(of: "rootProperties") == "cache: LazilyInstantiated<Cache>, child: Child")
 		#expect(report.worldValue(of: "mockedTypeUncoveredDependencies") == "engine: Engine instantiates Engine")
 		#expect(report.worldValue(of: "uncoveredDependencies") == "engine: Engine instantiates Engine hidden: false sendable: false creatingTypes: [Root, Child]")
+	}
+
+	@Test(.mocksByTheWalk)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func treeNames_equalTreesInputs_whenOnlyCallOfAnotherModulesPublicMockReceivesOverrideOnlyIfAvailable() async throws {
+		// `Screen` calls `Cache`'s public mock, which takes `filter` because the `TokenCache` it builds receives it only if
+		// available, and `Log` receives `token` only if available beside the call: `filter` is received only by the call,
+		// which passes it.
+		let reports = try await observingReports { filesToDelete in
+			_ = try await executeSafeDIToolMultiModuleTest(modules: Self.callReceivingOnlyIfAvailableModules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+		let report = try #require(reports.first { $0.root == "Screen" })
+		#expect(reports.count { $0.root == "Screen" } == 1)
+		#expect(report.refusal == nil)
+		#expect(report.differences == [])
+		#expect(report.worldValue(of: "receivedOnlyByPublicMockCalls") == "filter: (any FilterProtocol)?")
+		#expect(report.worldValue(of: "passedByPublicMockCalls") == "filter: (any FilterProtocol)?")
+	}
+
+	@Test(.mocksByTheWalk)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func treeNames_equalTreesInputs_whenCallOfAnotherModulesPublicMockPassingValueOnlyIfAvailableIsBuiltInSendableFunction() async throws {
+		// `Screen` builds `Cache` in a `SendableInstantiator`'s `@Sendable` function, so the call there passes `filter`
+		// inside it: the mock binds no override of `filter`, which the function could not capture, and the call passes `nil`.
+		let reports = try await observingReports { filesToDelete in
+			_ = try await executeSafeDIToolMultiModuleTest(modules: Self.callReceivingOnlyIfAvailableModules(screenBuildsCacheInSendableFunction: true), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+		let report = try #require(reports.first { $0.root == "Screen" })
+		#expect(reports.count { $0.root == "Screen" } == 1)
+		#expect(report.refusal == nil)
+		#expect(report.differences == [])
+		#expect(report.worldValue(of: "passedByPublicMockCalls") == "filter: (any FilterProtocol)?")
+		#expect(report.worldValue(of: "passedByPublicMockCallLabelsReadInsideSendableFunctions") == "filter")
+	}
+
+	@Test(.mocksByTheWalk)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func treeNames_equalTreesInputs_whenAnotherReceiverAlsoReceivesWhatCallOfAnotherModulesPublicMockReceivesOnlyIfAvailable() async throws {
+		// `Log` receives `filter` only if available too, so `filter` is not the call's alone.
+		let reports = try await observingReports { filesToDelete in
+			_ = try await executeSafeDIToolMultiModuleTest(modules: Self.callReceivingOnlyIfAvailableModules(logReceives: "filter: (any FilterProtocol)?"), integration: .moduleInfo, filesToDelete: &filesToDelete)
+		}
+		let report = try #require(reports.first { $0.root == "Screen" })
+		#expect(reports.count { $0.root == "Screen" } == 1)
+		#expect(report.refusal == nil)
+		#expect(report.differences == [])
+		#expect(report.worldValue(of: "receivedOnlyByPublicMockCalls") == "")
+		#expect(report.worldValue(of: "passedByPublicMockCalls") == "")
 	}
 
 	@Test(.mocksByTheWalk)
@@ -910,9 +958,11 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 
 	// MARK: Refused
 
-	@Test
+	@Test(.mocksByTheWalk)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func treeNames_refuses_whenLazyWrapperClosesCycleOnValueOfItsLabelAndType() async throws {
+	mutating func treeNames_equalTreesNames_whenLazyWrapperClosesCycleOnValueOfItsLabelAndTypeAndNoNameReadsBeneathIt() async throws {
+		// The tree closes a cycle from `B`'s lazy `a` on the value `a` above it, which the world holds no edge to, but no name
+		// of the tree reads what lies beneath either: nothing beneath the root is uncovered, bound to `nil`, or a call.
 		let report = try await report(of: "Root", in: [
 			"""
 			@Instantiable(generateMock: true)
@@ -945,13 +995,110 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 			}
 			""",
 		])
-		#expect(report.refusal == "twin")
-		#expect(report.fields == [])
+		#expect(report.refusal == nil)
+		#expect(report.differences == [])
+		#expect(report.worldValue(of: "rootProperties") == "a: A")
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func treeNames_refuses_whenSendableInstantiatorIsOnCycle() async throws {
+	mutating func generate_keepsNoTreeForTreesNames_whenLazyWrapperClosesCycleOnValueOfItsLabelAndTypeAndNoNameReadsBeneathIt() async throws {
+		let (stream, continuation) = AsyncStream.makeStream(of: TreeFallback.self)
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		try await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { _, fallback in continuation.yield(fallback) }) {
+			_ = try await executeSafeDIToolTest(swiftFileContent: [
+				"""
+				@Instantiable(generateMock: true)
+				public final class Root: Instantiable {
+				    public init(a: A) {
+				        fatalError("SafeDI doesn't inspect the initializer body")
+				    }
+
+				    @Instantiated let a: A
+				}
+				""",
+				"""
+				@Instantiable
+				public final class A: Instantiable {
+				    public init(bBuilder: Instantiator<B>) {
+				        fatalError("SafeDI doesn't inspect the initializer body")
+				    }
+
+				    @Instantiated let bBuilder: Instantiator<B>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class B: Instantiable {
+				    public init(a: LazilyInstantiated<A>) {
+				        fatalError("SafeDI doesn't inspect the initializer body")
+				    }
+
+				    @Instantiated let a: LazilyInstantiated<A>
+				}
+				""",
+			], buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
+		}
+		continuation.finish()
+		// The cycle's variants are read from a tree view of their own (`TreeFallback.cycleVariantTreeView`), which is not the
+		// mock root's tree.
+		var mockRootFallbacks = [String]()
+		for await fallback in stream where fallback != .cycleVariantTreeView {
+			mockRootFallbacks.append("\(fallback.kind): \(fallback.reason)")
+		}
+		#expect(mockRootFallbacks == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func treeNames_refuses_whenLazyWrapperClosesCycleOnValueOfItsLabelAndTypeAboveUncoveredDependency() async throws {
+		// `B`, beneath the lazy `a` that closes the cycle, instantiates an `Engine` nothing fulfills, whose name the tree reads
+		// along paths the world holds no edge for.
+		let report = try await report(of: "Root", in: [
+			"""
+			public final class Engine {}
+
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(a: A) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let a: A
+			}
+			""",
+			"""
+			@Instantiable
+			public final class A: Instantiable {
+			    public init(bBuilder: Instantiator<B>) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let bBuilder: Instantiator<B>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class B: Instantiable {
+			    public init(a: LazilyInstantiated<A>, engine: Engine) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let a: LazilyInstantiated<A>
+			    @Instantiated let engine: Engine
+			}
+			""",
+		])
+		#expect(report.refusal == "twin")
+		#expect(report.fields == [])
+	}
+
+	@Test(.mocksByTheWalk)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func treeNames_equalTreesNames_whenSendableInstantiatorIsOnCycleAndNoNameReadsWhetherItIsBuiltInsideSendableFunction() async throws {
+		// The cycle through `bBuilder` makes `A`'s builder function `@Sendable` on some paths and not on others, but no name of
+		// the tree reads which: nothing beneath the root is uncovered, bound to `nil`, or a call.
 		let report = try await report(of: "Root", in: [
 			"""
 			@Instantiable(generateMock: true)
@@ -981,6 +1128,101 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 			    }
 
 			    @Instantiated let aBuilder: Instantiator<A>
+			}
+			""",
+		])
+		#expect(report.refusal == nil)
+		#expect(report.differences == [])
+		#expect(report.worldValue(of: "rootProperties") == "aBuilder: Instantiator<A>")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_keepsNoTreeForTreesNames_whenSendableInstantiatorIsOnCycleAndNoNameReadsWhetherItIsBuiltInsideSendableFunction() async throws {
+		let (stream, continuation) = AsyncStream.makeStream(of: TreeFallback.self)
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		try await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { _, fallback in continuation.yield(fallback) }) {
+			_ = try await executeSafeDIToolTest(swiftFileContent: [
+				"""
+				@Instantiable(generateMock: true)
+				public final class Root: Instantiable {
+				    public init(aBuilder: Instantiator<A>) {
+				        fatalError("SafeDI doesn't inspect the initializer body")
+				    }
+
+				    @Instantiated let aBuilder: Instantiator<A>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class A: Instantiable {
+				    public init(bBuilder: SendableInstantiator<B>) {
+				        fatalError("SafeDI doesn't inspect the initializer body")
+				    }
+
+				    @Instantiated let bBuilder: SendableInstantiator<B>
+				}
+				""",
+				"""
+				@Instantiable
+				public final class B: Instantiable {
+				    public init(aBuilder: Instantiator<A>) {
+				        fatalError("SafeDI doesn't inspect the initializer body")
+				    }
+
+				    @Instantiated let aBuilder: Instantiator<A>
+				}
+				""",
+			], buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
+		}
+		continuation.finish()
+		// The cycle's variants are read from a tree view of their own (`TreeFallback.cycleVariantTreeView`), which is not the
+		// mock root's tree.
+		var mockRootFallbacks = [String]()
+		for await fallback in stream where fallback != .cycleVariantTreeView {
+			mockRootFallbacks.append("\(fallback.kind): \(fallback.reason)")
+		}
+		#expect(mockRootFallbacks == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func treeNames_refuses_whenSendableInstantiatorIsOnCycleAboveUncoveredDependency() async throws {
+		// `B`, on the cycle beneath `bBuilder`, instantiates an `Engine` nothing fulfills, whose name reads whether it is built
+		// inside a `@Sendable` function.
+		let report = try await report(of: "Root", in: [
+			"""
+			public final class Engine {}
+
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(aBuilder: Instantiator<A>) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let aBuilder: Instantiator<A>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class A: Instantiable {
+			    public init(bBuilder: SendableInstantiator<B>) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let bBuilder: SendableInstantiator<B>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class B: Instantiable {
+			    public init(aBuilder: Instantiator<A>, engine: Engine) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let aBuilder: Instantiator<A>
+			    @Instantiated let engine: Engine
 			}
 			""",
 		])
@@ -1443,6 +1685,70 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 			""")
 		}
 		return fixture
+	}
+
+	/// A `Core` module declaring `Cache`, whose public mock takes `filter` because the `package` `TokenCache` it builds
+	/// receives it only if available, and an `App` module whose mocked `Screen` calls that mock beside `Log`, which receives
+	/// `logReceives` only if available; with `screenBuildsCacheInSendableFunction`, `Screen` builds `Cache` in a
+	/// `SendableInstantiator`.
+	private static func callReceivingOnlyIfAvailableModules(logReceives: String = "token: Token?", screenBuildsCacheInSendableFunction: Bool = false) -> [ModuleFixture] {
+		let logLabel = String(logReceives.prefix { $0 != ":" })
+		let cacheProperty = screenBuildsCacheInSendableFunction ? "cacheBuilder: SendableInstantiator<Cache>" : "cache: Cache"
+		let cacheLabel = String(cacheProperty.prefix { $0 != ":" })
+		return [
+			ModuleFixture(name: "Core", packageName: "Core", swiftFileContentByFilePath: ["Cache.swift": """
+			import SafeDI
+
+			public protocol FilterProtocol {}
+			public final class Token {}
+
+			@Instantiable(generateMock: .public)
+			public struct Cache: Instantiable {
+			    package init(tokenCache: TokenCache) {
+			        self.tokenCache = tokenCache
+			    }
+
+			    @Instantiated let tokenCache: TokenCache
+			}
+
+			@Instantiable
+			package struct TokenCache: Instantiable {
+			    package init(filter: (any FilterProtocol)?) {
+			        self.filter = filter
+			    }
+
+			    @Received(onlyIfAvailable: true) let filter: (any FilterProtocol)?
+			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "App", swiftFileContentByFilePath: ["Screen.swift": """
+			import Core
+			import SafeDI
+
+			@Instantiable
+			public struct Log: Instantiable {
+			    public init(\(logReceives)) {
+			        self.\(logLabel) = \(logLabel)
+			    }
+
+			    @Received(onlyIfAvailable: true) let \(logReceives)
+			}
+
+			@Instantiable(generateMock: true)
+			public struct Screen: Instantiable {
+			    public init(\(cacheProperty), log: Log) {
+			        self.\(cacheLabel) = \(cacheLabel)
+			        self.log = log
+			    }
+
+			    @Instantiated let \(cacheProperty)
+			    @Instantiated let log: Log
+			}
+			"""], dependencies: ["Core"]),
+		]
+	}
+
+	private static var callReceivingOnlyIfAvailableModules: [ModuleFixture] {
+		callReceivingOnlyIfAvailableModules()
 	}
 
 	/// The report of the mock root `root` of the module of `fixture`, which must be reported once.

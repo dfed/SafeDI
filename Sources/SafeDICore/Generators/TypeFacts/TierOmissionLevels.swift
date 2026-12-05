@@ -110,6 +110,36 @@ struct TierOmissionLevels {
 		return deciding
 	}
 
+	/// The levels that decide `label` on the routes to `level` alone, as `decidingLevels(ofLabel:)` finds them for every
+	/// level: found over `level`'s ancestors only, whose count the pass records, so that a mock whose calls each omit a
+	/// label of their own reads, for each call, the levels above it rather than every level of its tree.
+	func decidingLevels(ofLabel label: String, at level: Int) -> Set<Int> {
+		var ancestors: Set = [level]
+		var ancestorsToVisit = [level]
+		while let ancestor = ancestorsToVisit.popLast() {
+			for parent in places.levels[ancestor].parents where ancestors.insert(parent).inserted {
+				ancestorsToVisit.append(parent)
+			}
+		}
+		var deciding = [Int: Set<Int>]()
+		var declares = Set<Int>()
+		var levelsToVisit = [Int]()
+		for ancestor in ancestors.sorted() where !hidingDeclarations(ofLabel: label, at: ancestor).isEmpty {
+			declares.insert(ancestor)
+			deciding[ancestor] = [ancestor]
+			levelsToVisit.append(ancestor)
+		}
+		while let decided = levelsToVisit.popLast() {
+			let decidedBy = deciding[decided, default: []]
+			for child in children[decided] where ancestors.contains(child) && !declares.contains(child) && !deciding[child, default: []].isSuperset(of: decidedBy) {
+				deciding[child, default: []].formUnion(decidedBy)
+				levelsToVisit.append(child)
+			}
+		}
+		GenerationWork.record(ancestors.count, by: workStep)
+		return deciding[level, default: []]
+	}
+
 	/// The levels that call the builder function of `level`, which a lazy cycle closes on: each level that builds it, and
 	/// each level whose next property is a call that closes the cycle on it (`closesOn`) beneath a level of its scope, one
 	/// for each property the scope builds next, in level order.

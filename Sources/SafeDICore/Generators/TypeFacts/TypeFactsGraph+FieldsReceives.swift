@@ -47,6 +47,7 @@ extension TypeFactsGraph {
 		mockRootPins: TypeFactsMockRootPins?,
 		nodeProperties: [Int32],
 		builtTypes: [Int32],
+		buildsInsideSendableFunction: [Bool],
 		ids: inout TypeFactsWorldIDs,
 		recordFacts recordFactsByRecord: inout TypeFactsRecordFacts.ByRecord,
 	) -> ReceiveColumns {
@@ -72,6 +73,11 @@ extension TypeFactsGraph {
 		var ownEscapingTypeColumn = [Int32]()
 		var ownEscapingTypeOffsets = [Int32]()
 		var frontierTypesBeneath = [[Int32]?](repeating: nil, count: nodes.count)
+		// What each call of another module's public mock receives only if available, and what it passes of those, which
+		// `PublicMockCallReceiveRows` folds; empty in a world that calls no public mock.
+		var ownReceivedOnlyIfAvailableByCall = [[Int32]](repeating: [], count: nodes.count)
+		var ownPassedOnlyIfAvailableByCall = [[Int32]](repeating: [], count: nodes.count)
+		var holdsPublicMockCall = false
 		ownRequired.reserveCapacity(nodes.count)
 		for (index, node) in nodes.enumerated() {
 			if let frontier = frontiers[index] {
@@ -113,6 +119,13 @@ extension TypeFactsGraph {
 					declaredByNode.append(ids.id(of: property))
 				}
 				let aliasIsDeclared = isRoot ? recordIDs.aliasIsDeclaredAtRoot : recordIDs.aliasIsDeclaredBeneathRoot
+				let publicMockCall = node.scope.publicMockCall
+				if let publicMockCall {
+					holdsPublicMockCall = true
+					for parameter in publicMockCall.passedParameters where parameter.dependency.source == .received(onlyIfAvailable: true) {
+						ownPassedOnlyIfAvailableByCall[index].append(ids.id(of: parameter.dependency.property))
+					}
+				}
 				for (dependencyIndex, dependency) in node.scope.instantiable.dependencies.enumerated() {
 					switch dependency.source {
 					case .instantiated, .forwarded:
@@ -123,6 +136,9 @@ extension TypeFactsGraph {
 							onlyIfAvailable.append(ids.id(of: property))
 							onlyIfAvailableUnwrapped.append(ids.id(of: property.asUnwrappedProperty))
 							ownOnlyIfAvailableReceives[index].append(OwnOnlyIfAvailableReceive(property: ids.id(of: property), dependency: dependency))
+							if publicMockCall != nil {
+								ownReceivedOnlyIfAvailableByCall[index].append(ids.id(of: property))
+							}
 						} else {
 							required.append(ids.id(of: property))
 						}
@@ -213,13 +229,14 @@ extension TypeFactsGraph {
 			hidden: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in provided(by: node, insert) },
 			followsEdge: followsEdge,
 		).rows
+		let onlyIfAvailableHidden = BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in
+			provided(by: node, insert)
+			providesAFormRead(by: node, insert)
+		}
 		let onlyIfAvailableRows = ReadsFromAbove(
 			graph: graph,
 			own: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in ownOnlyIfAvailable[node].forEach(insert) },
-			hidden: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in
-				provided(by: node, insert)
-				providesAFormRead(by: node, insert)
-			},
+			hidden: onlyIfAvailableHidden,
 			followsEdge: followsEdge,
 		).rows
 		let onlyIfAvailableUnwrappedIncludingRequired = ReadsFromAbove(
@@ -231,6 +248,46 @@ extension TypeFactsGraph {
 		let received = BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in
 			requiredRows.columns(inRow: node).forEach(insert)
 			onlyIfAvailableRows.columns(inRow: node).forEach(insert)
+		}
+		// What only the calls of other modules' public mocks receive, and what they pass, folded as `onlyIfAvailableRows`
+		// folds every receive only if available: the receives of the calls, and those of every other receiver, apart.
+		let publicMockCallRows: PublicMockCallReceiveRows? = if holdsPublicMockCall {
+			PublicMockCallReceiveRows(
+				receivedOnlyIfAvailableByCalls: ReadsFromAbove(
+					graph: graph,
+					own: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in ownReceivedOnlyIfAvailableByCall[node].forEach(insert) },
+					hidden: onlyIfAvailableHidden,
+					followsEdge: followsEdge,
+				).rows,
+				receivedOnlyIfAvailableByOthers: ReadsFromAbove(
+					graph: graph,
+					own: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in
+						for property in ownOnlyIfAvailable[node] where !ownReceivedOnlyIfAvailableByCall[node].contains(property) {
+							insert(property)
+						}
+					},
+					hidden: onlyIfAvailableHidden,
+					followsEdge: followsEdge,
+				).rows,
+				required: requiredRows,
+				passedByCalls: ReadsFromAbove(
+					graph: graph,
+					own: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in ownPassedOnlyIfAvailableByCall[node].forEach(insert) },
+					hidden: onlyIfAvailableHidden,
+					followsEdge: followsEdge,
+				).rows,
+				passedInsideSendableFunctions: ReadsFromAbove(
+					graph: graph,
+					own: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in
+						guard buildsInsideSendableFunction[node] else { return }
+						ownPassedOnlyIfAvailableByCall[node].forEach(insert)
+					},
+					hidden: onlyIfAvailableHidden,
+					followsEdge: followsEdge,
+				).rows,
+			)
+		} else {
+			nil
 		}
 		// What a seam's caller is asked for counts the receives inside the fills its tree's seam calls pass
 		// (`ScopeGenerator.requiredReceivedProperties`), so a second fold follows every edge. A world without fills
@@ -369,11 +426,15 @@ extension TypeFactsGraph {
 				requiredAliasFulfilling = requiredAliasFulfillingRows()
 			}
 		}
-		let receives = TypeFactsReceives(received: received, required: requiredRows, requiredIncludingFills: requiredIncludingFillsRows, fillRows: fillRows, onlyIfAvailableUnwrapped: onlyIfAvailableUnwrapped, requiredAliasFulfilling: requiredAliasFulfilling)
+		let receives = TypeFactsReceives(received: received, required: requiredRows, requiredIncludingFills: requiredIncludingFillsRows, fillRows: fillRows, onlyIfAvailableUnwrapped: onlyIfAvailableUnwrapped, requiredAliasFulfilling: requiredAliasFulfilling, publicMockCallRows: publicMockCallRows)
 		// A call that fills a place requires what each fill's tree requires that no field the fill binds provides: the
 		// caller's declaration, which the caller builds before the call (`Scope.callerReads(of:child:labelsHandedToReenteredFunctions:log:)`).
 		// Only the order of siblings reads it, as the tree orders a scope's children by what the call's generator receives.
 		var fillCallerRequired = [[Int32]](repeating: [], count: nodes.count)
+		// And what each fill's tree receives only if available that no field the fill binds provides, unwrapped: the tree
+		// builds the caller's declaration before the call where no sibling waits on the call to build it, and otherwise
+		// passes the read `nil` (`SiblingOrder.siblingGraph(of:receives:facts:)`'s `receivesLeftNil`).
+		var fillCallerOnlyIfAvailableUnwrapped = [[Int32]](repeating: [], count: nodes.count)
 		// The first position of each label in each run of a call's fill fields the world meets, by the world's label ID:
 		// a fill of a call binds a label where its run's prefix holds it, so a call's fills ask one map, not a set each.
 		var firstPositionByLabelByRun = [TypeFactsGraph.FillFieldRunKey: [Int32: Int]]()
@@ -395,6 +456,9 @@ extension TypeFactsGraph {
 				for property in requiredRows.columns(inRow: Int(graph.edgeTargets[Int(edge)])) where (firstPositions[propertyFactsOfNodes.labels[Int(property)]] ?? Int.max) >= placement.count {
 					fillCallerRequired[source].append(property)
 				}
+				for property in onlyIfAvailableUnwrapped.columns(inRow: Int(graph.edgeTargets[Int(edge)])) where (firstPositions[propertyFactsOfNodes.labels[Int(property)]] ?? Int.max) >= placement.count {
+					fillCallerOnlyIfAvailableUnwrapped[source].append(property)
+				}
 			} else {
 				// A fill binds each field of its place but one bound from a parameter the seam defers, which it reads from the
 				// caller's scope, as the fill channel's fields say (`fillFields`, below).
@@ -403,12 +467,28 @@ extension TypeFactsGraph {
 				for property in requiredRows.columns(inRow: Int(graph.edgeTargets[Int(edge)])) where !boundLabels.contains(propertyFactsOfNodes.labels[Int(property)]) {
 					fillCallerRequired[source].append(property)
 				}
+				for property in onlyIfAvailableUnwrapped.columns(inRow: Int(graph.edgeTargets[Int(edge)])) where !boundLabels.contains(propertyFactsOfNodes.labels[Int(property)]) {
+					fillCallerOnlyIfAvailableUnwrapped[source].append(property)
+				}
 			}
 		}
-		let siblingOrderReceives = if fillCallerRequired.allSatisfy(\.isEmpty) {
+		let fillCallersReadNothing = fillCallerRequired.allSatisfy(\.isEmpty) && fillCallerOnlyIfAvailableUnwrapped.allSatisfy(\.isEmpty)
+		let siblingOrderReceives = if fillCallersReadNothing {
 			receives
 		} else {
-			TypeFactsGraph.receives(addingRequired: fillCallerRequired, to: receives, ownRequired: ownRequired, onlyIfAvailableRows: onlyIfAvailableRows, graph: graph, hidden: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in provided(by: node, insert) }, followsEdge: followsEdge)
+			TypeFactsGraph.receives(
+				addingRequired: fillCallerRequired,
+				addingOnlyIfAvailableUnwrapped: fillCallerOnlyIfAvailableUnwrapped,
+				to: receives,
+				ownRequired: ownRequired,
+				ownOnlyIfAvailableUnwrapped: ownOnlyIfAvailableUnwrapped,
+				onlyIfAvailableRows: onlyIfAvailableRows,
+				unwrapped: propertyFactsOfNodes.unwrapped,
+				graph: graph,
+				hidden: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in provided(by: node, insert) },
+				hiddenFromOnlyIfAvailableUnwrapped: BitRows(rowCount: nodes.count, space: propertySpace) { node, insert in providesAFormRead(by: node, insert) },
+				followsEdge: followsEdge,
+			)
 		}
 		// A mock root's world, whose root is its first node, with the mock root's pins applied at the root's level: to what
 		// the root's level receives, and to what orders its children, which adds what its calls' fills require.
@@ -432,7 +512,7 @@ extension TypeFactsGraph {
 			)
 		}
 		let rootLevelReceives = applyingRootLevelPins(to: receives)
-		let rootLevelSiblingOrderReceives = fillCallerRequired.allSatisfy(\.isEmpty) ? rootLevelReceives : applyingRootLevelPins(to: siblingOrderReceives)
+		let rootLevelSiblingOrderReceives = fillCallersReadNothing ? rootLevelReceives : applyingRootLevelPins(to: siblingOrderReceives)
 		return ReceiveColumns(ownOnlyIfAvailable: ownOnlyIfAvailable, ownEscapingTypeColumn: ownEscapingTypeColumn, ownEscapingTypeOffsets: ownEscapingTypeOffsets, frontierTypesBeneath: frontierTypesBeneath, childProperties: childProperties, comparesForms: comparesForms, propertyFactsOfNodes: propertyFactsOfNodes, onlyIfAvailableRows: onlyIfAvailableRows, onlyIfAvailableUnwrappedIncludingRequired: onlyIfAvailableUnwrappedIncludingRequired, handedMemoByLabelByEdge: handedMemoByLabelByEdge, aliasHiddenColumnCount: aliasHiddenColumnCount, receives: receives, siblingOrderReceives: siblingOrderReceives, rootLevelReceives: rootLevelReceives, rootLevelSiblingOrderReceives: rootLevelSiblingOrderReceives)
 	}
 

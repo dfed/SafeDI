@@ -59,6 +59,8 @@ extension ScopeGenerator {
 			onlyIfAvailableOverrides: [],
 			wrapperParameterByInstance: [:],
 			treePropertyNodes: [],
+			// The mock’s own lowering reads no call’s parameters: only the plan its module stores for callers does.
+			calls: PublicMockPlanCalls(),
 			builders: nil,
 			hasOverrides: false,
 			typesDeclaredEscaping: [],
@@ -286,6 +288,8 @@ extension ScopeGenerator {
 			onlyIfAvailableOverrides: signature.onlyIfAvailableOverrides,
 			wrapperParameterByInstance: wrapperParameterByInstance,
 			treePropertyNodes: [],
+			// The mock’s own lowering reads no call’s parameters: only the plan its module stores for callers does.
+			calls: PublicMockPlanCalls(),
 			builders: builders,
 			hasOverrides: hasOverrides,
 			typesDeclaredEscaping: signature.typesDeclaredEscaping,
@@ -313,6 +317,17 @@ extension ScopeGenerator {
 }
 
 extension PublicMockPlan {
+	/// The builder the mock takes optional for the places of each family its calls fill, under its internal name, which the
+	/// records of those calls try before their fills (`MockRootNames.filledCallBuilder(of:)`), as the walk's calls read it
+	/// (`optionalBuilderNames`).
+	var filledCallBuildersByFamily: [MockFilledCallBuilder.Family: MockFilledCallBuilder] {
+		var builders = [MockFilledCallBuilder.Family: MockFilledCallBuilder]()
+		for (family, internalName) in optionalBuilderNames {
+			builders[MockFilledCallBuilder.Family(holeType: family.holeType, isSendable: family.isSendable)] = MockFilledCallBuilder(name: internalName, isOptional: true)
+		}
+		return builders
+	}
+
 	/// The internal name of each builder the mock takes optional, by family.
 	var optionalBuilderNames: [ScopeGenerator.MockRootParameters.SeamMockBuilder.Family: String] {
 		var names = [ScopeGenerator.MockRootParameters.SeamMockBuilder.Family: String]()

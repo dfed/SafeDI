@@ -1636,10 +1636,12 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keepsTheTreesLayout_whenSharedPlaceBuildsAnotherVariantOfDeclarationOnThePath() async throws {
+	mutating func generate_laysOutRootFromNodeRecords_whenSharedPlaceBuildsAnotherVariantOfDeclarationOnThePath() async throws {
 		// `Root` builds `Mid` first, whose tree builds the variant of `A` that reads `Mid`'s `x`. `Root`'s `aBuilder` then
 		// reaches `Mid`'s shared place beneath its own variant of `A`, where today's tree closes the cycle on that place.
-		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+		// The records write the shared place once, building `Mid`'s own variant: other text, the same values, which the
+		// test does not judge against the tree's text.
+		let (output, reports) = try await try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
 				swiftFileContent: [
 					"""
@@ -1704,46 +1706,39 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			        func __safeDI_aBuilder(x: X) -> A {
 			            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
 			            let dBuilder = Instantiator<D> {
-			                __safeDI_dBuilder(x: LazilyInstantiated<X> { x })
-			            }
-			            return A(midBuilder: midBuilder, dBuilder: dBuilder)
-			        }
-			        func __safeDI_dBuilder(x: LazilyInstantiated<X>) -> D {
-			            D(x: x.instance)
-			        }
-			        let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
-			        func __safeDI_aBuilder_(x: LazilyInstantiated<X>) -> A {
-			            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder_)
-			            let dBuilder = Instantiator<D> {
 			                __safeDI_dBuilder(x: x)
 			            }
 			            return A(midBuilder: midBuilder, dBuilder: dBuilder)
 			        }
-			        func __safeDI_midBuilder_() -> Mid {
-			            let x = X()
-			            let aBuilder = Instantiator<A> {
-			                __safeDI_aBuilder_(x: LazilyInstantiated<X> { x })
-			            }
-			            return Mid(x: x, aBuilder: aBuilder)
+			        func __safeDI_dBuilder(x: X) -> D {
+			            D(x: x)
 			        }
-			        let aBuilder = Instantiator<A> {
-			            __safeDI_aBuilder_(x: x)
+			        let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
+			        func __safeDI_dBuilder_() -> D {
+			            D(x: x.instance)
 			        }
+			        func __safeDI_aBuilder_() -> A {
+			            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
+			            let dBuilder = Instantiator<D>(__safeDI_dBuilder_)
+			            return A(midBuilder: midBuilder, dBuilder: dBuilder)
+			        }
+			        let aBuilder = Instantiator<A>(__safeDI_aBuilder_)
 			        self.init(x: x, midBuilder: midBuilder, aBuilder: aBuilder)
 			    }
 			}
 			""",
 		])
-		#expect(reports.map(\.refusal) == ["cycleVariantsPartitionApart"])
+		#expect(reports.map(\.refusal) == [nil])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keepsTheTreesLayout_whenSharedPlaceBuildsTwinOfPlaceOnThePath() async throws {
+	mutating func generate_laysOutRootFromNodeRecords_whenSharedPlaceBuildsTwinOfPlaceOnThePath() async throws {
 		// `Root` builds `Second` first, whose `model` is on the cycle through `secondBuilder`. `First`'s lazy `model`, its
-		// twin, then reaches `secondBuilder`'s shared place, where today's tree closes the cycle on the lazy `model`, so the
-		// world keeps its tree.
-		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+		// twin, then reaches `secondBuilder`'s shared place, where today's tree closes the cycle on the lazy `model`. The
+		// records build the shared place's own variant there, whose places differ from the tree's, which the test does not
+		// judge: the text is the same.
+		let (output, reports) = try await try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
 				swiftFileContent: [
 					"""
@@ -1819,16 +1814,17 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			}
 			""",
 		])
-		#expect(reports.map(\.refusal) == ["cycleVariantsPartitionApart"])
+		#expect(reports.map(\.refusal) == [nil])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keepsTheTreesLayout_whenTwinsHoldLabelTheirSharedPlaceReadsInTwoForms() async throws {
+	mutating func generate_laysOutRootFromNodeRecords_whenTwinsHoldLabelTheirSharedPlaceReadsInTwoForms() async throws {
 		// The shape above, with `Second` holding `theme` lazily where `First` holds it by value (base corpus seeds 4148 and
-		// 4923): the tree lays out `model` again for the lazy `theme`, which one shared place would not, so the world keeps
-		// its tree and the root's text is 2.4.5's.
-		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+		// 4923): the tree lays out `model` again for the lazy `theme`, where the records' one shared place calls the
+		// function the root's `secondBuilder` calls. Each `Second` still builds its own `theme` and `model`: other text,
+		// the same values, which the test does not judge against the tree's text.
+		let (output, reports) = try await try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
 				swiftFileContent: [
 					"""
@@ -1896,20 +1892,13 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			            Theme()
 			        }
 			        let secondBuilder = Instantiator<Second>(__safeDI_secondBuilder)
-			        func __safeDI_model_(theme: LazilyInstantiated<Theme>) -> Model {
-			            let secondBuilder = Instantiator<Second>(__safeDI_secondBuilder_)
-			            return Model(theme: theme.instance, secondBuilder: secondBuilder)
-			        }
-			        func __safeDI_secondBuilder_() -> Second {
-			            let theme = LazilyInstantiated<Theme>(__safeDI_theme)
-			            let model = LazilyInstantiated<Model> {
-			                __safeDI_model_(theme: theme)
-			            }
-			            return Second(theme: theme, model: model)
+			        func __safeDI_model_(theme: Theme) -> Model {
+			            let secondBuilder = Instantiator<Second>(__safeDI_secondBuilder)
+			            return Model(theme: theme, secondBuilder: secondBuilder)
 			        }
 			        func __safeDI_firstBuilder() -> First {
 			            let theme = Theme()
-			            let model: Model = __safeDI_model_(theme: LazilyInstantiated<Theme> { theme })
+			            let model: Model = __safeDI_model_(theme: theme)
 			            return First(theme: theme, model: model)
 			        }
 			        let firstBuilder = Instantiator<First>(__safeDI_firstBuilder)
@@ -1918,16 +1907,17 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			}
 			""",
 		])
-		#expect(reports.map(\.refusal) == ["cycleVariantsPartitionApart"])
+		#expect(reports.map(\.refusal) == [nil])
 	}
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keepsTheSeamsTree_whenSharedPlaceInSeamsOwnTreeBuildsTwinOfPlaceOnThePath() async throws {
-		// The shape above inside a seam's own tree: `Seam`'s records would write the shared place once, but there the
-		// function `secondBuilder`'s closer calls takes `theme`, which the records leave out, and the place beneath the twin
-		// is another kind (seam corpus seeds 35 and 84), so the seam's own world keeps its tree.
-		let (_, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+	mutating func generate_laysOutSeamsOwnRootFromNodeRecords_whenSharedPlaceInSeamsOwnTreeBuildsTwinOfPlaceOnThePath() async throws {
+		// The shape above inside a seam's own tree (seam corpus seeds 35 and 84): the tree's function `secondBuilder`'s
+		// closer calls takes `theme`, and its place beneath the twin is a closer, where the records' `model` takes nothing
+		// and builds the shared place, passing `Second`'s own `theme`, as the tree's closer passes it: the same values,
+		// which the test does not judge against the tree's places.
+		let (_, reports) = try await try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
 				swiftFileContent: [
 					"""
@@ -1983,8 +1973,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 				filesToDelete: &filesToDelete,
 			)
 		}
-		#expect(reports.filter { $0.root == "Seam" }.map(\.refusal) == [nil, "cycleVariantsPartitionApart"])
-		#expect(reports.flatMap(\.differences) == [])
+		#expect(reports.filter { $0.root == "Seam" }.map(\.refusal) == [nil, nil])
 	}
 
 	@Test
@@ -2451,7 +2440,98 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		#expect(reports.map(\.differences) == [[]])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_solvesTheCycleFunctionsOfARootOnce_whenTwinsPartitionTheCycleApartBeneathLayersOfScreens() async throws {
+		// Each screen of a layer instantiates both screens of the next and holds an `Instantiator` of the first screen of the
+		// layer above, and each last-layer screen instantiates `TwinFirst`, whose `LazilyInstantiated<Model>` and
+		// `TwinSecond`'s `Model` partition the cycle's variants apart; `Model` receives the root's `tag`. The root's labels
+		// and its records read the parameters of the cycle's functions, which are solved once for both: solved again for
+		// the records, every count doubled.
+		let work = try await cycleFunctionBodyWork(layerCounts: [2, 3, 4], modelReceivesTag: true)
+		#expect(work == [2: 77, 3: 641, 4: 4_729])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_walksNoCycleFunctionBody_whenTwinsPartitionTheCycleApartBeneathLayersOfScreensAndNothingIsReceived() async throws {
+		// The growth check's `LST` row: the shape above where no type receives anything, so every cycle function's
+		// parameters are empty and none is solved. Solving them walked every place of every function, which grew with the
+		// paths through the layers' links up.
+		let work = try await cycleFunctionBodyWork(layerCounts: [2, 3, 4], modelReceivesTag: false)
+		#expect(work == [:])
+	}
+
+	/// The work of `walkingCycleFunctionBodies` in a run over `screensOverTwinCycle(layerCount:modelReceivesTag:)` for each
+	/// of `layerCounts`.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private mutating func cycleFunctionBodyWork(layerCounts: [Int], modelReceivesTag: Bool) async throws -> [Int: Int] {
+		var work = [Int: Int]()
+		for layerCount in layerCounts {
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				_ = try await executeSafeDIToolTest(
+					swiftFileContent: [Self.screensOverTwinCycle(layerCount: layerCount, modelReceivesTag: modelReceivesTag)],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					// Only the counted work is checked.
+					skipCompileVerification: true,
+				)
+			}
+			continuation.finish()
+			for await counted in stream where counted.step == .walkingCycleFunctionBodies {
+				work[layerCount, default: 0] += counted.elementCount
+			}
+		}
+		return work
+	}
+
 	// MARK: Private
+
+	/// `layerCount` layers of two screens over a cycle whose member `Model` is declared twice, lazily by `TwinFirst` and by
+	/// value by `TwinSecond`, as the growth check's `LST` row lays them out; where `modelReceivesTag`, the root declares a
+	/// `tag` that `Model` receives.
+	private static func screensOverTwinCycle(layerCount: Int, modelReceivesTag: Bool) -> String {
+		var source = """
+		@Instantiable public final class Tag: Instantiable {
+		    public init() {}
+		}
+
+		@Instantiable public final class TwinFirst: Instantiable {
+		    @Instantiated let model: LazilyInstantiated<Model>
+		    public init(model: LazilyInstantiated<Model>) { self.model = model }
+		}
+
+		@Instantiable public final class TwinSecond: Instantiable {
+		    @Instantiated let model: Model
+		    public init(model: Model) { self.model = model }
+		}
+
+		"""
+		source += screen(attribute: "@Instantiable", named: "Model", properties: [("secondBuilder", "Instantiator<TwinSecond>")], received: modelReceivesTag ? [("tag", "Tag")] : [])
+		for layer in 0..<layerCount {
+			for position in 0..<2 {
+				var properties = layer < layerCount - 1 ? (0..<2).map { ("next\($0)", "Layer\(layer + 1)Screen\($0)") } : [("first", "TwinFirst")]
+				if layer > 0 {
+					properties.append(("parentFlowBuilder", "Instantiator<Layer\(layer - 1)Screen0>"))
+				}
+				source += screen(attribute: "@Instantiable", named: "Layer\(layer)Screen\(position)", properties: properties)
+			}
+		}
+		let rootProperties = (0..<2).map { ("next\($0)", "Layer0Screen\($0)") } + (modelReceivesTag ? [("tag", "Tag")] : [])
+		return source + screen(attribute: "@Instantiable(isRoot: true)", named: "Root", properties: rootProperties)
+	}
+
+	private static func screen(attribute: String, named name: String, properties: [(label: String, type: String)], received: [(label: String, type: String)] = []) -> String {
+		let all = properties + received
+		return """
+		\(attribute) public final class \(name): Instantiable {
+		\(properties.map { "    @Instantiated let \($0.label): \($0.type)\n" }.joined())\(received.map { "    @Received let \($0.label): \($0.type)\n" }.joined())    public init(\(all.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {
+		\(all.map { "        self.\($0.label) = \($0.label)\n" }.joined())    }
+		}
+
+		"""
+	}
 
 	private var filesToDelete: [URL]
 
