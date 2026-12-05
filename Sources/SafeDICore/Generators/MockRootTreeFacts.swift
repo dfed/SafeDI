@@ -21,17 +21,18 @@
 /// Where a mock root's imports and the `Sendable` configuration types its tree reads are read from, one reader for both
 /// sources so they cannot diverge. A root its node records lay out (`NodeRecordsObservation.laysOutMockRoots`), or one
 /// left with no tree, folds them over its world once it is accepted (`TypeFactsImports`, `TypeFactsSendableConfigurations`),
-/// so no world's table is kept until the roots are lowered. Any other root reads them from its generator tree, as the
-/// tree path did before node records, and builds no world for them: with the switch off a mock root's world graph is
-/// never built for these facts. Where a test sets `TypeFactsImportsObservation.comparesWalk` or
+/// so no world's table is kept until the roots are lowered. Any other root folds its imports over its world when its facts
+/// are made, as a laid-out root does, which replaces the walk of its tree, and reads its `Sendable` configuration types
+/// from its generator tree, as the tree path did before node records. Where a test sets `TypeFactsImportsObservation.comparesWalk` or
 /// `TypeFactsSendableConfigurationsObservation.comparesWalk`, the other source is computed too and the two are compared,
 /// on every mock root of every test and fuzzer graph.
 enum MockRootTreeFacts: Sendable {
 	/// Folded over the root's world, which is not kept.
 	case folded(Folded)
-	/// Read from the root's generator tree. Its world root is kept only where a test compares the two sources, and is
-	/// `nil` otherwise: each holds its world's frozen table until the roots are lowered.
-	case readFromTree(worldRoot: ConstructionScope?)
+	/// The `Sendable` configuration types read from the root's generator tree, and the imports folded over its world. Its
+	/// world root is kept only where a test compares the two sources, and is `nil` otherwise: each holds its world's frozen
+	/// table until the roots are lowered.
+	case readFromTree(worldRoot: ConstructionScope?, fulfillers: Set<FulfillerImports.Fulfiller>)
 
 	/// A mock root's imports and `Sendable` configuration types, folded over its world: what a root left with no tree
 	/// reads, whatever the switch says.
@@ -60,7 +61,10 @@ enum MockRootTreeFacts: Sendable {
 		self = if foldsWorld {
 			.folded(Folded(worldRoot: worldRoot, of: instantiable))
 		} else {
-			.readFromTree(worldRoot: TypeFactsImportsObservation.comparesWalk != nil || TypeFactsSendableConfigurationsObservation.comparesWalk != nil ? worldRoot : nil)
+			.readFromTree(
+				worldRoot: TypeFactsSendableConfigurationsObservation.comparesWalk != nil ? worldRoot : nil,
+				fulfillers: TypeFactsImports(root: worldRoot, buildingMock: true).fulfillers,
+			)
 		}
 	}
 
@@ -76,7 +80,7 @@ enum MockRootTreeFacts: Sendable {
 				))
 			}
 			return folded.sendableConfigurationTypeNames
-		case let .readFromTree(worldRoot):
+		case let .readFromTree(worldRoot, _):
 			let walkedTypeNames = tree.sendableConfigurationTypeNames(ofMockRootOf: instantiable)
 			if let observer = TypeFactsSendableConfigurationsObservation.comparesWalk, let worldRoot {
 				observer(TypeFactsSendableConfigurationsComparison(
@@ -91,27 +95,24 @@ enum MockRootTreeFacts: Sendable {
 		}
 	}
 
-	/// The modules the mock of `instantiable` imports for the types its tree builds, each with the type it is needed for.
-	func fulfillersOfTree(of instantiable: Instantiable, tree: ScopeGenerator) async -> Set<FulfillerImports.Fulfiller> {
+	/// The modules the mock imports for the types its world builds, each with the type it is needed for: folded over the
+	/// root's world (`TypeFactsImports`), whichever source its `Sendable` configuration types are read from.
+	var fulfillers: Set<FulfillerImports.Fulfiller> {
 		switch self {
 		case let .folded(folded):
-			let foldedFulfillers = folded.fulfillers
-			if let observer = TypeFactsImportsObservation.comparesWalk {
-				let walkedFulfillers = await GenerationWork.$observer.withValue(nil) {
-					await tree.fulfillersOfTree(buildingMock: true)
-				}
-				observer(TypeFactsImportsComparison(root: "mock of " + instantiable.concreteInstantiable.asSource, foldedFulfillers: foldedFulfillers, walkedFulfillers: walkedFulfillers))
-			}
-			return foldedFulfillers
-		case let .readFromTree(worldRoot):
-			let walkedFulfillers = await tree.fulfillersOfTree(buildingMock: true)
-			if let observer = TypeFactsImportsObservation.comparesWalk, let worldRoot {
-				let foldedFulfillers = GenerationWork.$observer.withValue(nil) {
-					TypeFactsImports(root: worldRoot, buildingMock: true).fulfillers
-				}
-				observer(TypeFactsImportsComparison(root: "mock of " + instantiable.concreteInstantiable.asSource, foldedFulfillers: foldedFulfillers, walkedFulfillers: walkedFulfillers))
-			}
-			return walkedFulfillers
+			folded.fulfillers
+		case let .readFromTree(_, fulfillers):
+			fulfillers
 		}
+	}
+
+	/// Hands `TypeFactsImportsObservation.comparesWalk`, where a test sets it, the imports the walk of `tree`, the mock root
+	/// of `instantiable`, finds beside the fold's (`fulfillers`).
+	func compareFulfillersWithWalk(of instantiable: Instantiable, tree: ScopeGenerator) async {
+		guard let observer = TypeFactsImportsObservation.comparesWalk else { return }
+		let walkedFulfillers = await GenerationWork.$observer.withValue(nil) {
+			await tree.fulfillersOfTree(buildingMock: true)
+		}
+		observer(TypeFactsImportsComparison(root: "mock of " + instantiable.concreteInstantiable.asSource, foldedFulfillers: fulfillers, walkedFulfillers: walkedFulfillers))
 	}
 }
