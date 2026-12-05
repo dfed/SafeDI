@@ -803,7 +803,7 @@ extension DependencyTreeGenerator {
 				property: property,
 				erasedToConcreteExistential: erasedToConcreteExistential,
 				sitePath: placedSite.path,
-				declaredSitePath: contents.declaredPathToOwner + [SeamSignature.Hole.DeclaredProperty(property: property, declaringType: owner.concreteInstantiable, declarationLocation: dependency.declarationLocation)],
+				declaredSitePath: contents.declaredPathToOwner + [SeamSignature.Hole.DeclaredProperty(property: property, declaringType: owner.concreteInstantiable, declarationLocation: dependency?.declarationLocation)],
 				fillPropertyStack: contents.stack.map(\.property),
 				fillConcreteTypeStack: contents.stack.map(\.concreteType),
 				typesToOwner: contents.typesToOwner,
