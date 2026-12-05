@@ -308,6 +308,81 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 
 	@Test(arguments: MultiModuleIntegration.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func publicMockPlan_marksPassedValueBuiltWhenNil_whenPlanNamedFromWorldCallsPublicMockThatBuildsIt(integration: MultiModuleIntegration) async throws {
+		// `Service`'s public mock passes `clock` on to its calls of `Client`'s, which builds a `Meter` when passed `nil`: the
+		// plan `App` names from `Service`'s world marks `clock` built when `nil`, as the tree's plan does, so `Root`'s mock,
+		// which can build `FakeClock`, builds one clock for both calls.
+		let reads = try await planReads(of: [
+			ModuleFixture(name: "Clients", packageName: "plans", swiftFileContentByFilePath: [
+				"Client.swift": """
+				import SafeDI
+
+				public protocol Clock: Sendable {}
+
+				@Instantiable(fulfillingAdditionalTypes: [Clock.self])
+				package final class Meter: Instantiable, Clock {
+				    package init() {}
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class Client: Instantiable {
+				    init(clock: any Clock) {
+				        self.clock = clock
+				    }
+
+				    @Received let clock: any Clock
+				}
+
+				@Instantiable(generateMock: .public)
+				public final class OtherClient: Instantiable {
+				    init(clock: any Clock) {
+				        self.clock = clock
+				    }
+
+				    @Received let clock: any Clock
+				}
+				""",
+			]),
+			ModuleFixture(name: "Services", packageName: "plans", swiftFileContentByFilePath: [
+				"Service.swift": """
+				import Clients
+				import SafeDI
+
+				@Instantiable(generateMock: .public)
+				public final class Service: Instantiable {
+				    init(client: Client, otherClient: OtherClient) {
+				        self.client = client
+				        self.otherClient = otherClient
+				    }
+
+				    @Instantiated let client: Client
+				    @Instantiated let otherClient: OtherClient
+				}
+				""",
+			], dependencies: ["Clients"]),
+			Self.app(dependencies: ["Clients", "Services"], files: [
+				"FakeClock.swift": """
+				import Clients
+				import SafeDI
+
+				@Instantiable(fulfillingAdditionalTypes: [Clock.self], mockOnly: true)
+				public final class FakeClock: Clock {
+				    public init() {}
+
+				    public static func mock() -> FakeClock {
+				        FakeClock()
+				    }
+				}
+				""",
+			]),
+		], integration: integration)
+
+		#expect(reads.fallbacks == [])
+		#expect(reads.appMockFile(integration) == "")
+	}
+
+	@Test(arguments: MultiModuleIntegration.allCases)
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func publicMockPlan_namesPlanFromWorld_whenPublicMocksTreeCallsPublicMockThatReceivesValueOnlyIfAvailable(integration: MultiModuleIntegration) async throws {
 		// `Client`'s public mock takes `theme` only if available, and `Service`'s call of it passes `nil` for it: the world
 		// folds what calls of public mocks pass only if available, so `Service`'s plan needs no tree.
