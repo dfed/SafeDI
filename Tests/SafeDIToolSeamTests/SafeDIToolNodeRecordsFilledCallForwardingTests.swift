@@ -136,14 +136,14 @@ struct SafeDIToolNodeRecordsFilledCallForwardingTests: ~Copyable {
 		#expect(reports.flatMap(\.differences) == [])
 	}
 
-	/// The root declares `service` after `host`, whose fill receives it only if available: the world builds it after the
-	/// call and finds it unavailable, but the tree builds what a call's fills read before the call and passes it, so the
-	/// root keeps the tree.
+	/// The root declares `service` after `host`, whose fill receives it only if available: the world, as the tree, builds
+	/// what a call's fills read before the call, and passes it.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keepsRootOnTree_whenFillReceivesValueOnlyIfAvailableThatCallerDeclaresAfterCall() async throws {
+	mutating func generate_laysOutFilledCallFromNodeRecords_whenFillReceivesValueOnlyIfAvailableThatCallerDeclaresAfterCall() async throws {
 		let reports = try await reports(of: Self.fillReceivingServiceOnlyIfAvailableModules(rootDeclarations: ["@Instantiated let host: Host", "@Instantiated let service: Service"]))
-		#expect(reports.filter { $0.root == "Root" }.map(\.isLaidOutFromNodeRecords) == [false])
+		#expect(reports.filter { $0.root == "Root" }.map(\.everyRefusal) == [[]])
+		#expect(reports.filter { $0.root == "Root" }.map(\.isLaidOutFromNodeRecords) == [true])
 		#expect(reports.flatMap(\.differences) == [])
 	}
 

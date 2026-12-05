@@ -157,10 +157,6 @@ enum TypeKeyBody {
 		// fill's.
 		layout.declaresLoopMembersAsThePathKeyDoes = declaresLoopMembersAsThePathKeyDoes && (!laysOutLoops || nestsFunctionsWhereNoLoopIs && layout.loopRebindingBodies.isEmpty)
 		guard laysOutEveryLoop || laysOutLoops else { return .failure(.loopWrittenOnce) }
-		// A seam's loop that binds its members' payloads before it keeps the path key's body where its members' class has
-		// more than one place, which the type key would declare once with the payloads as parameters: production text stays
-		// the path key's there.
-		guard !laysOutLoops || layout.loopRebindingBodies.isEmpty || !layout.holdsLoopPayloadBindings else { return .failure(.loopPayloadsBoundBeforeLoopBuiltTwice) }
 		guard layout.computePlacement() else { return .failure(.functionNotPlaced) }
 		layout.placeLeafDescendants()
 		layout.computeOutcomes()
@@ -397,9 +393,6 @@ struct TypeKeyLayout {
 	var rootPassedArgumentNames = Set<String>()
 	/// The views whose bodies wrap a member of a loop of builders again (`ClosingPlaceRecord.rebindsLoopMember`).
 	var loopRebindingBodies = Set<Int>()
-	/// Whether a body binds payloads of a seam's loop of builders before the loop's first member
-	/// (`AliasPlaceRecord.bindsLoopPayloads`).
-	var holdsLoopPayloadBindings = false
 	/// The positions of the statements of the root's body whose trees bind payloads of a seam's loop of builders
 	/// (`AliasPlaceRecord.bindsLoopPayloads`), which a layout that does not lay out every loop keeps as the path key's code.
 	var rootStatementsBindingLoopPayloads = Set<Int>()
