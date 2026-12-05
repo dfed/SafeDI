@@ -1054,7 +1054,8 @@ private struct Rendering {
 	/// left out is handed a new configuration, whose builder is `nil` and whose default-valued fields hold the defaults the
 	/// first construction leaves the parameters, so the first alternative builds what the rest builds there.
 	/// The read of the handed configuration's override `expression` makes only where the places entered are not left out
-	/// (`__safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.<label>`), as a function of a mock that may
+	/// (`__safeDI_entered.isLeftOut ? nil : __safeDI_entered.configuration.<label>`, the `nil` typed beside an override of the
+	/// `Sendable` form), as a function of a mock that may
 	/// leave a place out reads the override of a child it builds in place.
 	fileprivate static func overrideReadWhereNotLeftOut(_ expression: SequenceExprSyntax) -> ExprSyntax? {
 		// The parser leaves a ternary unfolded: its condition, the `? then :`, and its else expression in sequence.
@@ -1064,11 +1065,26 @@ private struct Rendering {
 		      condition.base?.as(DeclReferenceExprSyntax.self)?.baseName.text == enteredPlacesParameterName,
 		      condition.declName.baseName.text == isLeftOutMemberName,
 		      let choice = elements[1].as(UnresolvedTernaryExprSyntax.self),
-		      choice.thenExpression.is(NilLiteralExprSyntax.self),
+		      isNil(choice.thenExpression),
 		      let read = elements[2].as(MemberAccessExprSyntax.self),
 		      isHandedConfiguration(read.base)
 		else { return nil }
 		return elements[2]
+	}
+
+	/// `nil`, or `nil` typed as the parameter it is handed, `(nil as T?)`, which a choice beside an override of the
+	/// `Sendable` form spells (Swift 6.2 finds a bare `nil` there ambiguous).
+	private static func isNil(_ expression: ExprSyntax) -> Bool {
+		guard !expression.is(NilLiteralExprSyntax.self) else { return true }
+		guard let tuple = expression.as(TupleExprSyntax.self), tuple.elements.count == 1, let element = tuple.elements.first, element.label == nil else { return false }
+		if let cast = element.expression.as(AsExprSyntax.self) {
+			return cast.expression.is(NilLiteralExprSyntax.self)
+		} else if let sequence = element.expression.as(SequenceExprSyntax.self) {
+			let parts = Array(sequence.elements)
+			return parts.count == 3 && parts[0].is(NilLiteralExprSyntax.self) && parts[1].is(UnresolvedAsExprSyntax.self)
+		} else {
+			return false
+		}
 	}
 
 	fileprivate static func restOfLeftOutAlternative(_ expression: IfExprSyntax) -> IfExprSyntax? {

@@ -1573,17 +1573,19 @@ struct SafeDIToolSeamBuilderStructMatrixTests: ~Copyable {
 		    ) -> Inner {
 		        let navigator = if let safeDIBuilder = safeDIOverrides.navigator { safeDIBuilder() } else { Navigator() }
 		        let __safeDI_serviceBuilder_innermost = __safeDI_serviceBuilder.innermost(SafeDIMockScope_Service.innermost_Values(navigator: navigator))
-		        func __safeDI_innermost() -> Innermost {
-		            let logger = if let safeDIBuilder = safeDIOverrides.innermost.logger { safeDIBuilder() } else { Logger() }
-		            let __safeDI_serviceBuilder_detailBuilder = __safeDI_serviceBuilder_innermost.detailBuilder(SafeDIMockScope_Service.Innermost_Scope.detailBuilder_Values(logger: logger))
-		            func __safeDI_detailBuilder() -> Detail {
-		                let service: any Service = __safeDI_serviceBuilder_detailBuilder.service(SafeDIMockScope_Service.Detail_Scope.service_Values())
-		                return if let safeDIBuilder = safeDIOverrides.innermost.detailBuilder { safeDIBuilder(service) } else { Detail(service: service) }
-		            }
-		            let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
-		            return Innermost.__safeDI_init(logger: logger, detailBuilder: detailBuilder, safeDIBuilder: safeDIOverrides.innermost.safeDIBuilder)
+		        func __safeDI_detailBuilder(__safeDI_serviceBuilder_detailBuilder: SafeDIMockScope_Service.Detail_Scope.__safeDI_Builder<any Service>, safeDIOverrides: ((any Service) -> Detail)?) -> Detail {
+		            let service: any Service = __safeDI_serviceBuilder_detailBuilder.service(SafeDIMockScope_Service.Detail_Scope.service_Values())
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(service) } else { Detail(service: service) }
 		        }
-		        let innermost: Innermost = __safeDI_innermost()
+		        func __safeDI_innermost(safeDIOverrides: __safeDI_Feature_Innermost_MockConfiguration) -> Innermost {
+		            let logger = if let safeDIBuilder = safeDIOverrides.logger { safeDIBuilder() } else { Logger() }
+		            let __safeDI_serviceBuilder_detailBuilder = __safeDI_serviceBuilder_innermost.detailBuilder(SafeDIMockScope_Service.Innermost_Scope.detailBuilder_Values(logger: logger))
+		            let detailBuilder = Instantiator<Detail> {
+		                __safeDI_detailBuilder(__safeDI_serviceBuilder_detailBuilder: __safeDI_serviceBuilder_detailBuilder, safeDIOverrides: safeDIOverrides.detailBuilder)
+		            }
+		            return Innermost.__safeDI_init(logger: logger, detailBuilder: detailBuilder, safeDIBuilder: safeDIOverrides.safeDIBuilder)
+		        }
+		        let innermost: Innermost = __safeDI_innermost(safeDIOverrides: safeDIOverrides.innermost)
 		        return Inner(navigator: navigator, innermost: innermost)
 		    }
 		}
