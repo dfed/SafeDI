@@ -137,6 +137,111 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_listsMockRootsWalk_whenLoopMemberIsMadeAgainWithoutItsLevelByAnotherMember() async throws {
+		let (forcers, _) = try await treeForcersAndGeneratedFiles(of: [
+			"""
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(t5Builder: SendableInstantiator<T5>, t1: T1, anyT3Builder: SendableErasedInstantiator<T3?, AnyT3>, service: Service) {
+			        self.t5Builder = t5Builder
+			        self.t1 = t1
+			        self.anyT3Builder = anyT3Builder
+			        self.service = service
+			    }
+
+			    @Instantiated let t5Builder: SendableInstantiator<T5>
+			    @Instantiated let t1: T1
+			    @Instantiated(fulfilledByType: "T3", erasedToConcreteExistential: true) let anyT3Builder: SendableErasedInstantiator<T3?, AnyT3>
+			    @Instantiated let service: Service
+			}
+			""",
+			"""
+			@Instantiable
+			public final class T1: Instantiable, @unchecked Sendable {
+			    public init(anyT5Builder: ErasedInstantiator<T2, AnyT5>, anyT3Builder: SendableErasedInstantiator<T3?, AnyT3>?) {
+			        self.anyT5Builder = anyT5Builder
+			        self.anyT3Builder = anyT3Builder
+			    }
+
+			    @Instantiated(fulfilledByType: "T5", erasedToConcreteExistential: true) let anyT5Builder: ErasedInstantiator<T2, AnyT5>
+			    @Received(onlyIfAvailable: true) let anyT3Builder: SendableErasedInstantiator<T3?, AnyT3>?
+			}
+			""",
+			"""
+			@Instantiable
+			public final class T2: Instantiable, @unchecked Sendable {
+			    public init(t3Builder: Instantiator<T3>, t5Builder: SendableInstantiator<T5>) {
+			        self.t3Builder = t3Builder
+			        self.t5Builder = t5Builder
+			    }
+
+			    @Instantiated let t3Builder: Instantiator<T3>
+			    @Received let t5Builder: SendableInstantiator<T5>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class T3: Instantiable, @unchecked Sendable {
+			    public init(t1: T3?, t2Builder: SendableInstantiator<T2>, t5Builder: SendableInstantiator<T5>) {
+			        self.t1 = t1
+			        self.t2Builder = t2Builder
+			        self.t5Builder = t5Builder
+			    }
+
+			    @Forwarded let t1: T3?
+			    @Instantiated let t2Builder: SendableInstantiator<T2>
+			    @Received let t5Builder: SendableInstantiator<T5>
+			}
+
+			public final class AnyT3: Sendable {
+			    public init(_ value: T3) {
+			        self.value = value
+			    }
+
+			    public let value: T3
+			}
+			""",
+			"""
+			@Instantiable
+			public final class T5: Instantiable, @unchecked Sendable {
+			    public init(t2: T2, t1Builder: SendableInstantiator<T1>, service: Service) {
+			        self.t2 = t2
+			        self.t1Builder = t1Builder
+			        self.service = service
+			    }
+
+			    @Forwarded let t2: T2
+			    @Instantiated let t1Builder: SendableInstantiator<T1>
+			    @Received let service: Service
+			}
+
+			public final class AnyT5: Sendable {
+			    public init(_ value: T5) {
+			        self.value = value
+			    }
+
+			    public let value: T5
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Service: Instantiable, Sendable {
+			    public init() {}
+			}
+			""",
+		], generatesAsRunNoTestObserves: true)
+		// `anyT3Builder` and `t5Builder` make each other again, through `T3` and `T2`, with no level of the loop to hand
+		// their functions the places entered above them, so `Root`'s mock keeps its walk, which compiles.
+		#expect(forcers == """
+		mock root\tRoot\tmock built after records refused (cycleMemberBuiltTwoWays)
+		roots that built a tree: 0 of 0
+		mock roots listed: 1
+
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsNoTreeForTheDOTGraph_whenRunDrawsDOTGraph() async throws {
 		// The graph is drawn from each root's world's facts (`TypeFactsDOT.init(graph:)`), so drawing it forces no tree:
 		// both roots, `Looping`'s cycle included, are laid out from their records, as they are without the graph.
