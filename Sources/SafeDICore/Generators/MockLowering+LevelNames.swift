@@ -295,6 +295,21 @@ extension MockLowering {
 		}
 	}
 
+	/// The mocked type's own receives of a builder its tree's calls pass up that `mock()` takes under another name, each with
+	/// the line, indented by `bodyIndent`, that binds it again under its label before the nodes, in the mocked type's
+	/// declaration order. The walk and the records of a root bind them alike, and the records read each as a declaration
+	/// of the root's level.
+	static func passedUpBuilderReceivesBoundAgain(of instantiable: Instantiable, signature: RootSignature, bodyIndent: String = "") -> [(declaration: Property, line: String)] {
+		instantiable.dependencies.compactMap { dependency in
+			guard dependency.source.isReceived,
+			      let name = signature.passedUpBuilderNames[dependency.property],
+			      name != dependency.property.label
+			else { return nil }
+			let declaration = Property(label: dependency.property.label, typeDescription: dependency.property.typeDescription.strippingEscaping)
+			return (declaration, "\(bodyIndent)let \(declaration.label): \(declaration.typeDescription.asSource) = \(name)")
+		}
+	}
+
 	/// What the mock root of `instantiable` binds before its nodes, term by term, as both questions above read it.
 	private static func bindingsBeforeNodes(of instantiable: Instantiable, signature: RootSignature, callsBindNothing: Bool) -> BindingsBeforeNodes {
 		let mockedTypeUncoveredProperties = mockedTypeUncoveredProperties(of: instantiable, signature: signature)
@@ -303,18 +318,17 @@ extension MockLowering {
 		// labels, each `@Sendable` autoclosure read into a local, and each value of one the mocked type instantiates. An
 		// internal mock binds each override before its nodes, as its records do; a public mock takes each as a `T? = nil`
 		// parameter of `mock()` under the override's name, which declares it for the walk and the records alike.
-		var bindingsBeforeNodes = signature.uncoveredRootParameters.count { $0.isSendableAutoclosure }
-		for dependency in instantiable.dependencies where dependency.source.isReceived {
-			guard let name = signature.passedUpBuilderNames[dependency.property], name != dependency.property.label else { continue }
-			bindingsBeforeNodes += 1
-		}
+		let passedUpBuilderReceivesBoundAgain = passedUpBuilderReceivesBoundAgain(of: instantiable, signature: signature)
+		var bindingsBeforeNodes = signature.uncoveredRootParameters.count { $0.isSendableAutoclosure } + passedUpBuilderReceivesBoundAgain.count
 		let sendableAutoclosureBindings = signature.sendableAutoclosureBindings
 		bindingsBeforeNodes += mockedTypeUncoveredProperties.count { sendableAutoclosureBindings[$0] != nil }
 		// What node records bind there beside those overrides: each `@Sendable` autoclosure read into its local, the mocked
 		// type's own places of a seam's own mock, each bound from its builder, and its own dependencies taken as `@Sendable`
 		// autoclosures, each bound from its local.
 		let autoclosureLocalCount = signature.uncoveredRootParameters.count { $0.isSendableAutoclosure }
-		let rootPlaceCount = autoclosureLocalCount + mockedTypeUncoveredProperties.count { property in
+		// The mocked type's own receives of a builder its calls pass up, each bound again under its label from the name `mock()`
+		// takes it by, which the records declare before their nodes too (`passedUpBuilderReceivesBoundAgain(of:signature:)`).
+		let rootPlaceCount = autoclosureLocalCount + passedUpBuilderReceivesBoundAgain.count + mockedTypeUncoveredProperties.count { property in
 			signature.passedUpBuilders.contains { $0.places.contains { $0.property == property } } || sendableAutoclosureBindings[property] != nil
 		}
 		// A parameter or override named apart is a declaration under its name, which the nodes that receive it bind again
