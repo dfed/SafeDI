@@ -391,7 +391,7 @@ protocol NodeRecordWholeWorldFacts: NodeRecordRootBody, NodeRecordCallSources, N
 	/// calls (`PublicMockFilledCallRecords`), reached as `variant`, or why node records leave the call to the walk. A call
 	/// reached on several routes has records per variant, since one route can build it inside a `@Sendable` function and
 	/// another outside one, where the builders `mock()` takes for its places are of other families.
-	func publicMockFilledCallRecords(of call: DeclarationID, variant: VariantID, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, callerSources: inout FillCallerSources?) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal>
+	func publicMockFilledCallRecords(of call: DeclarationID, variant: VariantID, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, mockRootHoles: SeamHoles?, callerSources: inout FillCallerSources?) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal>
 	/// The sources of the world's fills' caller reads, made the first time any filled call's records, or a call's variants,
 	/// are asked for, and read by each after it (`FilledCallRecordsMemo`).
 	func fillCallerSources(seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, callerSources: inout FillCallerSources?) -> FillCallerSources
@@ -492,14 +492,15 @@ extension TypeFactsGraph: NodeRecordSources, NodeRecordEdgeFacts, NodeRecordWhol
 		return Result { () throws(NodeRecordRefusal) -> FilledCallRecords in try FilledCallRecords.of(call: call, variant: variant, in: self, seamTree: seamTree, reservedNames: seamTree?.namesBoundForBuilders ?? [], enclosing: enclosing, callerSources: sources, seamCallRoutes: &seamCallRoutes, findingRoutes: &findingRoutes) }
 	}
 
-	func publicMockFilledCallRecords(of call: DeclarationID, variant: VariantID, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, callerSources: inout FillCallerSources?) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal> {
+	func publicMockFilledCallRecords(of call: DeclarationID, variant: VariantID, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, mockRootHoles: SeamHoles?, callerSources: inout FillCallerSources?) -> Result<PublicMockFilledCallRecords, NodeRecordRefusal> {
 		let sources = fillCallerSources(seamTree: seamTree, callerSources: &callerSources)
-		// Only an internal mock's root is laid out from records, which takes no builders of its own places.
-		// A call of a key the module's store holds is made of its part (`MockWorldsCallParts`), once for the module.
-		if let records = PublicMockFilledCallRecords.ofStoredCallPart(call: call, variant: variant, in: self, callerSources: sources) {
+		// A call of a key the module's store holds is made of its part (`MockWorldsCallParts`), once for the module, which
+		// takes no builders of the mock root's own places: a public mock whose tree holds places hands the call its holes, whose
+		// fills take the structs of its own levels (`FillInnerScopes.ofPublicMockCall(_:in:mockRootHoles:)`).
+		if mockRootHoles == nil, let records = PublicMockFilledCallRecords.ofStoredCallPart(call: call, variant: variant, in: self, callerSources: sources) {
 			return .success(records)
 		} else {
-			return Result { () throws(NodeRecordRefusal) -> PublicMockFilledCallRecords in try PublicMockFilledCallRecords.of(call: call, variant: variant, in: self, mockRootHoles: nil, callerSources: sources) }
+			return Result { () throws(NodeRecordRefusal) -> PublicMockFilledCallRecords in try PublicMockFilledCallRecords.of(call: call, variant: variant, in: self, mockRootHoles: mockRootHoles, callerSources: sources) }
 		}
 	}
 
@@ -689,7 +690,7 @@ struct NodeRecords: Sendable {
 		let declarationCount = world.declarationCount
 		var kinds = [NodeRecordKind]()
 		kinds.reserveCapacity(declarationCount)
-		var filledCalls = madeFilledCalls ?? FilledCallRecordsMemo(seamTree: seamTree)
+		var filledCalls = madeFilledCalls ?? FilledCallRecordsMemo(seamTree: seamTree, publicMockRootHoles: world.mockRootNames.publicMock != nil ? seamHoles : nil)
 		try Self.claimEachDeclaration(of: world, seamTree: seamTree, declaredTypeNames: declaredTypeNames, kinds: &kinds, filledCalls: &filledCalls)
 		// Which members of a mock's loops of builders take their level's overrides, and under which names.
 		let mockLoopLevels = world.wholeWorld.map { Self.mockLoopLevels(in: $0) } ?? MockLoopLevels()

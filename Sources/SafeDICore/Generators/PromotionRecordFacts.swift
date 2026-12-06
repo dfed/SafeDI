@@ -61,8 +61,8 @@ struct PromotionRecordFacts: Sendable {
 		var sendableWrapper = false
 		/// A seam's call, or a scope with a hole argument: a fill the check of fills judges, or a place.
 		var fillOrPlace = false
-		/// A hole's site (`holdsHole(_:)`): a place of the public mock or seam whose tree holds it, which `MockRootTreeChecks`
-		/// counts as a place of a public mock's own.
+		/// A hole's site (`holdsHole(_:)`), in the tree or inside a fill a record of it passes, at any depth: a place of the
+		/// public mock or seam whose tree holds it, which `MockRootTreeChecks` counts as a place of a public mock's own.
 		var holeSite = false
 		/// A seam's call, a hole argument of a scope that is no call of another module's public mock, or more than one place
 		/// the tree's calls pass up. One builder a call passes up is a parameter of the mock root's `mock()`, which the check
@@ -506,10 +506,13 @@ extension DependencyTreeGenerator {
 		let reachesCallThatNeedsTree = reaching(ownHoldings.map(\.callThatNeedsTree))
 		let reachesCallPassingOnlyIfAvailable = reaching(ownHoldings.map(\.callPassingOnlyIfAvailable))
 		let reachesCallUnderOtherMockCondition = reaching(ownHoldings.map(\.callUnderOtherMockCondition))
+		// A hole's site inside a fill is a place of the public mock whose tree holds the call, as one in its tree is.
+		let reachesHoleSite = reaching(ownHoldings.map(\.holeSite))
 		for index in records.indices {
 			holdingsByIndex[index].callThatNeedsTree = reachesCallThatNeedsTree[index]
 			holdingsByIndex[index].callPassingOnlyIfAvailable = reachesCallPassingOnlyIfAvailable[index]
 			holdingsByIndex[index].callUnderOtherMockCondition = reachesCallUnderOtherMockCondition[index]
+			holdingsByIndex[index].holeSite = holdingsByIndex[index].holeSite || reachesHoleSite[index]
 		}
 
 		for (index, record) in records.enumerated() {
