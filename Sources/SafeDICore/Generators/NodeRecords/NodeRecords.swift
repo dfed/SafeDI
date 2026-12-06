@@ -1857,14 +1857,9 @@ struct NodeRecords: Sendable {
 				      let firstArgument = cycleArguments(of: callee, holding: instancePropertiesAtCall[Int(callee)], at: .firstCall(of: callee), inBodyOf: walkParent[Int(callee)]).first(where: { $0.label == label }),
 				      let argument = cycleArguments(of: callee, holding: instancePropertiesInBody(of: variant), at: .laterPlace(inBodyOf: variant, entry: entry), inBodyOf: variant).first(where: { $0.label == label })
 				else { throw .onlyIfAvailableAnsweredApart }
-				switch (firstArgument.source == .nil, argument.source == .nil) {
-				case (false, true):
-					labels.insert(label)
-				case (true, false):
-					throw .onlyIfAvailableAnsweredApart
-				case (true, true), (false, false):
-					break
-				}
+				// A later call may pass `nil` where the first passes a value, never a value where the first passes `nil`.
+				guard firstArgument.source != .nil || argument.source == .nil else { throw .onlyIfAvailableAnsweredApart }
+				if argument.source == .nil, firstArgument.source != .nil { labels.insert(label) }
 			}
 			return labels
 		}
