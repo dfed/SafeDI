@@ -144,13 +144,19 @@ extension NodeRecords {
 	/// `<function>__safeDIBuilder`.
 	static func publicMockSendableLocals(of declaration: DeclarationID, labeled label: String, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> [(local: PlaceRead, member: String)] {
 		let functionName = ScopeGenerator.functionName(toBuildPropertyNamed: label)
+		// Each local is typed as the `Sendable` form of the configuration holds its member, which a function that reads it
+		// declares where the layout hands it the local as a parameter (`publicMockActorLocals(of:startedBy:in:)`).
 		var locals = mockConfigurationFieldArguments(of: declaration, in: world).map { _, argument in
 			let name = "\(functionName)__\(label)_\(argument.label)".spelledAsJoinedIdentifier
-			return (PlaceRead(argumentLabel: name, label: name, property: Property(label: name, typeDescription: argument.typeDescription.strippingEscaping), source: .binding(label: name)), argument.label)
+			let type = MockLowering.closureTaken(forAutoclosureReturning: publicSendableMemberValueType(of: argument.typeDescription.strippingEscaping), isSendable: true)
+			return (PlaceRead(argumentLabel: name, label: name, property: Property(label: name, typeDescription: type), source: .binding(label: name)), argument.label)
 		}
 		let builderName = ReservedName.configurationBuilderPropertyName
 		let builderLocalName = "\(functionName)__\(builderName)".spelledAsJoinedIdentifier
-		locals.append((PlaceRead(argumentLabel: builderLocalName, label: builderLocalName, property: Property(label: builderLocalName, typeDescription: .simple(name: builderName)), source: .binding(label: builderLocalName)), builderName))
+		let instantiable = world.scope(of: declaration).instantiable
+		let builderParameters = MockLowering.BuilderParameters(of: instantiable, usesMockInitializer: usesHandWrittenMock(declaration, in: world))
+		let builderType = TypeDescription.unknown(text: "(@Sendable \(builderParameters.closureType(returning: instantiable.concreteInstantiable.asSource)))?")
+		locals.append((PlaceRead(argumentLabel: builderLocalName, label: builderLocalName, property: Property(label: builderLocalName, typeDescription: builderType), source: .binding(label: builderLocalName)), builderName))
 		return locals
 	}
 
