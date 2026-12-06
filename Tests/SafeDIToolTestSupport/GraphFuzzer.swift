@@ -2634,6 +2634,11 @@ enum GraphFuzzerGenerator {
 	/// oracle's traversals; on in the draw's own rolls, which lay `DenseRoot`'s mock out and compare its values.
 	@TaskLocal static var drawsMockRootEnteringDenseCycleTwice = false
 
+	/// Whether a graph may gain `FoldRoot`'s tree (`addingRootDeclaringWhatCycleMockBinds`). Off in the corpora, whose
+	/// graphs drew no `FoldRoot` until a fold that walks a cycle entered at two identities keeps to 2.4.5's
+	/// acceptance; on in the draw's own rolls, which generate and compile `FoldRoot`'s code.
+	@TaskLocal static var drawsRootDeclaringWhatCycleMockBinds = false
+
 	/// - Parameter storingEveryParameter: Whether each type stores every parameter it takes, so that the differential
 	///   value comparator sees the values the generated code passes and the defaults it leaves in place: the
 	///   default-valued parameters of a type's initializer, and the parameters of an extension's `instantiate(…)`,
@@ -3091,6 +3096,7 @@ enum GraphFuzzerGenerator {
 			renameSplitRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.renameSplitRandomSeedMask)
 			lazyInstanceNamedApartRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.lazyInstanceNamedApartRandomSeedMask)
 			mainActorBuilderRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.mainActorBuilderRandomSeedMask)
+			cycleMockBindingsRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.cycleMockBindingsRandomSeedMask)
 			seamDependencyRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ GraphFuzzerSeamDependencyDraw.seamRandomSeedMask)
 			prefix = GraphFuzzerFixture.typeNamePrefix(forSeed: seed)
 			// One draw decides, so graphs that are not mixed draw exactly what they drew before mixed graphs existed.
@@ -3196,6 +3202,8 @@ enum GraphFuzzerGenerator {
 			finalDeclarations = addingLazyInstanceReadBesideLabelNamedApart(to: finalDeclarations)
 			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
 			finalDeclarations = addingMainActorBuilderPassedFromPreview(to: finalDeclarations)
+			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
+			finalDeclarations = addingRootDeclaringWhatCycleMockBinds(to: finalDeclarations)
 			// In a graph split across modules, every file names its module and imports the seam's, so that a type of the
 			// caller can name what the seam's module declares, such as the creation stamps' counter.
 			let isSplit = finalDeclarations.contains { $0.module == .seamModule }
@@ -3745,6 +3753,9 @@ enum GraphFuzzerGenerator {
 		/// Draws only `addingMainActorBuilderPassedFromPreview`'s choices: whether a graph gains `MainLoader`'s mocks, and
 		/// every shape of them.
 		private var mainActorBuilderRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingRootDeclaringWhatCycleMockBinds`'s choices: whether a graph gains `FoldRoot`'s tree, and the
+		/// order of each of its types' properties.
+		private var cycleMockBindingsRandom: GraphFuzzerRandomNumberGenerator
 		/// The files `markerFreeFileRandom` moved a declaration into: each named, holding the declaration alone, and in the
 		/// module of the type, `ownerName`, whose file it was drawn in.
 		private var markerFreeFiles = [(ownerName: String, fileName: String, declaration: String)]()
@@ -9473,6 +9484,73 @@ enum GraphFuzzerGenerator {
 		}
 
 		private static let mainActorBuilderRandomSeedMask: UInt64 = 0x4D61696E4163
+
+		// MARK: A root declaring what a cycle's mock binds
+
+		/// Adds, to one mixed base corpus graph in ten, `FoldRoot`'s tree: a cycle entered at two identities, beneath a
+		/// production root that declares every value the mock of one member binds, so that no module fold stands between a
+		/// world's per-path fold and the user. `FoldHead` opens `FoldOpener` through a `SendableInstantiator`, whose
+		/// `@Sendable` builder function the cycle's code declares; `FoldOpener` declares `lazyAnyFoldValue`, a
+		/// `LazilyInstantiated` (not `Sendable`) of `FoldValue` erased to `AnyFoldValue`, receives `foldValue` erased by
+		/// alias, and opens `FoldBack` through an `Instantiator`; `FoldBack` builds `FoldHead` both by value and through a
+		/// `SendableErasedInstantiator` erased to `AnyFoldHead`, the cycle's two entries, declares `foldLeaf`, and receives
+		/// `lazyAnyFoldValue` only if available. `FoldRoot` declares `foldValue`, `foldLeaf`, and both entries, as
+		/// `FoldBack` does. 2.4.5 hands `lazyAnyFoldValue` to `FoldBack`'s builder function as a parameter, so no
+		/// `@Sendable` function captures it; a fold that walks the cycle one round past the entry it closed on reports a
+		/// capture that is not there, and refuses the root. Each type's properties are in an order of their own. Every type
+		/// but `FoldRoot` and `FoldLeaf` is `@unchecked Sendable`, as in every mixed graph, so a builder function's
+		/// capture of a value is never what fails to compile. `cycleMockBindingsRandom` draws only for this pass, after
+		/// every other, and only in the base corpus.
+		private mutating func addingRootDeclaringWhatCycleMockBinds(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			guard features.isEmpty, sendability == .mixed, cycleMockBindingsRandom.percentChance(10), GraphFuzzerGenerator.drawsRootDeclaringWhatCycleMockBinds else { return declarations }
+			var declarations = declarations
+			func name(_ suffix: String) -> String {
+				"\(prefix)\(suffix)"
+			}
+			func append(_ suffix: String, isRoot: Bool = false, isSendable: Bool = true, _ properties: [PropertyDeclaration], additionalDeclarations: [String] = []) {
+				var properties = properties
+				// Each type's properties in an order of their own, so that no order the walk relies on is always drawn.
+				for index in properties.indices.reversed() {
+					properties.swapAt(index, cycleMockBindingsRandom.integer(in: 0...index))
+				}
+				declarations.append(TypeDeclaration(
+					name: name(suffix),
+					instantiableArguments: isRoot ? ["isRoot: true"] : [],
+					properties: properties,
+					declaresHelperTypes: false,
+					additionalConformances: isSendable ? ["@unchecked Sendable"] : [],
+					additionalDeclarations: additionalDeclarations,
+				))
+			}
+			func erasedWrapper(of suffix: String) -> String {
+				"public final class \(name("Any" + suffix)): Sendable {\n\tpublic init(_ value: \(name(suffix))) {\n\t\tself.value = value\n\t}\n\n\tpublic let value: \(name(suffix))\n}"
+			}
+			let value = PropertyDeclaration(attribute: "@Instantiated", label: "foldValue", type: name("FoldValue"))
+			let leaf = PropertyDeclaration(attribute: "@Instantiated", label: "foldLeaf", type: name("FoldLeaf"))
+			let headByValue = PropertyDeclaration(attribute: "@Instantiated", label: "foldHead", type: name("FoldHead"))
+			let headBuilder = PropertyDeclaration(attribute: "@Instantiated(fulfilledByType: \"\(name("FoldHead"))\", erasedToConcreteExistential: true)", label: "anyFoldHeadBuilder", type: "SendableErasedInstantiator<(), \(name("AnyFoldHead"))>")
+			append("FoldRoot", isRoot: true, isSendable: false, [value, leaf, headBuilder, headByValue])
+			append("FoldHead", [
+				PropertyDeclaration(attribute: "@Instantiated", label: "foldOpenerBuilder", type: "SendableInstantiator<\(name("FoldOpener"))>"),
+				PropertyDeclaration(attribute: "@Received(onlyIfAvailable: true)", label: "foldValue", type: name("FoldValue") + "?"),
+			], additionalDeclarations: [erasedWrapper(of: "FoldHead")])
+			append("FoldOpener", [
+				PropertyDeclaration(attribute: "@Instantiated(fulfilledByType: \"\(name("FoldValue"))\", erasedToConcreteExistential: true)", label: "lazyAnyFoldValue", type: "LazilyInstantiated<\(name("AnyFoldValue"))>"),
+				PropertyDeclaration(attribute: "@Instantiated", label: "foldBackBuilder", type: "Instantiator<\(name("FoldBack"))>"),
+				PropertyDeclaration(attribute: "@Received(fulfilledByDependencyNamed: \"foldValue\", ofType: \(name("FoldValue")).self, erasedToConcreteExistential: true)", label: "anyFoldValueAlias", type: name("AnyFoldValue")),
+			])
+			append("FoldBack", [
+				leaf,
+				headBuilder,
+				headByValue,
+				PropertyDeclaration(attribute: "@Received(onlyIfAvailable: true)", label: "lazyAnyFoldValue", type: "LazilyInstantiated<\(name("AnyFoldValue"))>?"),
+			])
+			append("FoldValue", [], additionalDeclarations: [erasedWrapper(of: "FoldValue")])
+			append("FoldLeaf", isSendable: false, [])
+			return declarations
+		}
+
+		private static let cycleMockBindingsRandomSeedMask: UInt64 = 0x466F6C6452746F
 
 		// MARK: A rename fulfilled by a value and by a wrapper
 
