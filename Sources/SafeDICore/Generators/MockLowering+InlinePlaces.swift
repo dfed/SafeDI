@@ -30,7 +30,7 @@ extension MockLowering {
 	}
 
 	/// The builder each place of `world` reads, by declaration, from `filledCallBuilders`, the builders `mock()` takes for
-	/// the places its calls fill: a declaration whose nearest public mock of another module built inline above it, among
+	/// the places of each hole type and family its calls fill or pass up: a declaration whose nearest public mock of another module built inline above it, among
 	/// `foreignPublicMocks`, is declared in a module that sees no instantiable of the type it instantiates, as
 	/// `ScopeGenerator.holeBuildersByInlinePlace(in:buildersByFamily:foreignPublicMocks:)` finds such a place on a tree.
 	/// `nil` where the world does not say which builder a place reads: a declaration reached on two routes that differ in the
@@ -40,7 +40,7 @@ extension MockLowering {
 	/// (`GenerationWork.Step.findingInlinePlaceBuildersOfMockRoot`).
 	static func inlinePlaceBuilders(
 		in world: some NodeRecordVariantFacts,
-		filledCallBuilders: [MockFilledCallBuilder.Family: MockFilledCallBuilder],
+		builders filledCallBuilders: [MockFilledCallBuilder.Family: MockFilledCallBuilder],
 		foreignPublicMocks: [TypeDescription: SeamResolution.ForeignPublicMock],
 	) throws -> [DeclarationID: MockFilledCallBuilder]? {
 		guard !filledCallBuilders.isEmpty, !foreignPublicMocks.isEmpty else { return [:] }

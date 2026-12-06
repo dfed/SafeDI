@@ -226,7 +226,7 @@ public struct GenerationWork: Sendable {
 		/// tree visits, once, on a world that holds a twin.
 		case closingTwinsInMockTreeNamesReach
 		/// Finding the places of other modules' public mocks that a mock root's world builds inline, and the builder each reads
-		/// (`MockLowering.inlinePlaceBuilders(in:filledCallBuilders:foreignPublicMocks:)`): each edge of the world its walk
+		/// (`MockLowering.inlinePlaceBuilders(in:builders:foreignPublicMocks:)`): each edge of the world its walk
 		/// follows and each declaration it then asks about, once, on a world of a root whose calls fill a builder.
 		case findingInlinePlaceBuildersOfMockRoot
 		/// Walking a mock root's world in generation order, inside and outside `@Sendable` builder functions, for its tree

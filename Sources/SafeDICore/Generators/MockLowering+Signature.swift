@@ -157,6 +157,20 @@ extension MockLowering {
 			filledCallBuildersByFamilyOfSharedCall ?? Self.filledCallBuildersByFamily(of: seamMockBuilders)
 		}
 
+		/// The builder `mock()` takes for the places of each hole type and family that a place of another module's public mock
+		/// its world builds inline reads (`MockLowering.inlinePlaceBuilders(in:builders:foreignPublicMocks:)`): the builder
+		/// its calls fill places of, else the one its calls pass up, as the walk reads `buildersByFamily`
+		/// (`ScopeGenerator.filledCallBuilders(of:context:seamMockBuilders:optionalBuilderNames:)`).
+		var inlinePlaceBuildersByFamily: [MockFilledCallBuilder.Family: MockFilledCallBuilder] {
+			var builders = filledCallBuildersByFamily
+			for builder in seamMockBuilders where !builder.passedUpProperties.isEmpty {
+				let family = MockFilledCallBuilder.Family(holeType: builder.family.holeType, isSendable: builder.family.isSendable)
+				guard builders[family] == nil else { continue }
+				builders[family] = MockFilledCallBuilder(name: builder.internalName, isOptional: false)
+			}
+			return builders
+		}
+
 		/// The same map where `seamMockBuilders` are the ones the driver made once for the root's one filled call, which
 		/// made the map with them (`SharedFilledCallBuilders`); `nil` where the root made its own.
 		var filledCallBuildersByFamilyOfSharedCall: [MockFilledCallBuilder.Family: MockFilledCallBuilder]?

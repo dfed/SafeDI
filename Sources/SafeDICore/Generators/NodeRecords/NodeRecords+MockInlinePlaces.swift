@@ -21,10 +21,10 @@
 /// A place of another module's public mock that a mock root's world builds inline reads the builder `mock()` takes for the
 /// places of its hole type and family that the root's calls fill, where no override of its own is set, as a call of the
 /// public mock hands the place the builder (`HoleBuilder.inlinePlaceValue`), whatever label the place has
-/// (`MockLowering.inlinePlaceBuilders(in:filledCallBuilders:foreignPublicMocks:)`).
+/// (`MockLowering.inlinePlaceBuilders(in:builders:foreignPublicMocks:)`).
 extension NodeRecords {
 	/// `record`, the record of a constant `mock()` builds as `declaration`, reading first the builder `mock()` takes for it
-	/// where it is a place of another module's public mock built inline (`MockLowering.inlinePlaceBuilders(in:filledCallBuilders:foreignPublicMocks:)`),
+	/// where it is a place of another module's public mock built inline (`MockLowering.inlinePlaceBuilders(in:builders:foreignPublicMocks:)`),
 	/// used where the place's own override, the closure the record tries first, is not set.
 	static func readingInlinePlaceBuilder(_ record: BuiltPlaceRecord, of declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> BuiltPlaceRecord {
 		guard let builder = world.rootLevelNames.inlinePlaceBuilders[declaration] else { return record }

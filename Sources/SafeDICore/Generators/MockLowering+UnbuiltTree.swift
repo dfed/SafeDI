@@ -659,7 +659,7 @@ extension ScopeGenerator {
 			// A type with a public mock that the world builds inline, not as a call, may build a place of it from a builder a
 			// call passes up, which `mock()` binds and no record reads (`FilledCallBuilders.holeBuildersByInlinePlace`), so a
 			// root with both binds other than nodes.
-			let callsBindNothing = signature.passedUpBuilders.isEmpty || root.foreignPublicMockTypesBuiltInline.isEmpty || !(0..<Int32(world.declarationCount)).contains { declaration in
+			var callsBindNothing = signature.passedUpBuilders.isEmpty || root.foreignPublicMockTypesBuiltInline.isEmpty || !(0..<Int32(world.declarationCount)).contains { declaration in
 				world.construction(of: declaration) != .publicMockCall && root.foreignPublicMockTypesBuiltInline.contains(world.scope(of: declaration).instantiable.concreteInstantiable)
 			}
 			var outerDeclarations = MockLowering.outerDeclarations(of: instantiable, signature: signature)
@@ -685,13 +685,15 @@ extension ScopeGenerator {
 				}
 			}
 			// An internal mock's places of other modules' public mocks its world builds inline read the builders its calls
-			// fill (`MockLowering.inlinePlaceBuilders(in:filledCallBuilders:foreignPublicMocks:)`), whatever their labels. A
-			// clean world's top graph ends at frontiers whose rows every world shares, in which no place may read one world's
-			// builder, so such a root is lowered from its world built whole; and a world that does not say which builder a place
-			// reads keeps its tree.
-			if publicMockRoot == nil, !world.mockRootNames.filledCallBuilders.isEmpty, !root.foreignPublicMockTypesBuiltInline.isSubset(of: context.foreignPublicMockTypesCalled) {
-				guard cleanWorld == nil, let inlinePlaceBuilders = try MockLowering.inlinePlaceBuilders(in: world, filledCallBuilders: world.mockRootNames.filledCallBuilders, foreignPublicMocks: context.foreignPublicMocks) else { return nil }
+			// fill or pass up (`MockLowering.inlinePlaceBuilders(in:builders:foreignPublicMocks:)`), whatever their labels, so
+			// its records bind what the walk binds and no call binds other than nodes. A clean world's top graph ends at
+			// frontiers whose rows every world shares, in which no place may read one world's builder, so such a root is
+			// lowered from its world built whole; and a world that does not say which builder a place reads keeps its tree.
+			let inlinePlaceBuildersByFamily = signature.inlinePlaceBuildersByFamily
+			if publicMockRoot == nil, !inlinePlaceBuildersByFamily.isEmpty, !root.foreignPublicMockTypesBuiltInline.isSubset(of: context.foreignPublicMockTypesCalled) {
+				guard cleanWorld == nil, let inlinePlaceBuilders = try MockLowering.inlinePlaceBuilders(in: world, builders: inlinePlaceBuildersByFamily, foreignPublicMocks: context.foreignPublicMocks) else { return nil }
 				world.mockRootNames.inlinePlaceBuilders = inlinePlaceBuilders
+				callsBindNothing = true
 			}
 			laidOut = try nodeRecordsMockStatements(
 				of: instantiable,

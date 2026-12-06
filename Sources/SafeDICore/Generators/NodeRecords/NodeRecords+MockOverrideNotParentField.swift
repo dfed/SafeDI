@@ -149,7 +149,7 @@ struct MockRootNames: Sendable {
 	var filledCallBuilders: [MockFilledCallBuilder.Family: MockFilledCallBuilder]
 
 	/// The builder `mock()` takes for each place of another module's public mock its world builds inline, by declaration
-	/// (`MockLowering.inlinePlaceBuilders(in:filledCallBuilders:foreignPublicMocks:)`); empty for every other world.
+	/// (`MockLowering.inlinePlaceBuilders(in:builders:foreignPublicMocks:)`); empty for every other world.
 	var inlinePlaceBuilders = [DeclarationID: MockFilledCallBuilder]()
 
 	/// The builder `mock()` takes for the places of `family` its calls fill, `nil` where it takes none.
