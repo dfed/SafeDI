@@ -327,7 +327,7 @@ extension DependencyTreeGenerator {
 		generatesMock: Bool,
 		publicMockContext: PublicMockContext?,
 		mockScopes: MockScopes,
-		receivedPropertiesCache: inout ReceivedPropertiesCache,
+		receivedPropertiesCache _: inout ReceivedPropertiesCache,
 		recordFacts: inout TypeFactsRecordFacts.ByRecord,
 	) async throws -> (parameters: ScopeGenerator.MockRootParameters, nodes: [MockTreeNamesFromWorld.BuiltNode]) {
 		let instantiable = promoted.instantiable
@@ -347,30 +347,30 @@ extension DependencyTreeGenerator {
 		// beyond the module's own checks of calls, which the query does not run. A world that held a call or a place the
 		// names cannot answer would refuse to name the root (`callOrPlace`), which keeps its tree.
 		switch UnbuiltMockRoot.namedFromWorld(
-				promoted,
-				flatParameterMockDefaults: mockDefaults,
-				declaredTypeNames: declaredTypeNames,
-				scansForErasedInstantiators: true,
-				foreignPublicMockTypes: Set(seams.foreignPublicMocks.keys),
-				join: nil,
-				answersPublicMockRoot: instantiable.generateMock == .public,
-				worldsBuiltWhole: &worldsBuiltWhole,
-				recordFacts: &recordFacts,
-			) {
-			case let .leftUnbuilt(named):
-				// Whether a public mock can be generated is decided for one root and needs no emitting module, as
-				// `generateMockCode` decides it, so the query reports it too.
-				if generatesMock, let publicMockContext {
-					try Self.requireNoPublicMockFindings(Self.publicMockOfWorld(of: instantiable, unbuilt: named, mockDefaults: mockDefaults, publicMockContext: publicMockContext, recordFacts: &recordFacts).findings)
-				}
-				return (
-					ScopeGenerator.mockRootParameters(instantiable: instantiable, mockDefaults: mockDefaults, treeNames: named.treeNames.names, inputs: named.inputs),
-					MockTreeNamesFromWorld.builtNodes(ofWorld: named.worldBuiltWhole(recordFacts: &recordFacts)),
-				)
-			case let .keepsTree(refusal, _):
-				// A mock root its world does not name, which the place tree named before it was deleted.
-				throw DependencyTreeGeneratorError.notLaidOut(.mockKeepsTree(refusal), root: instantiable)
+			promoted,
+			flatParameterMockDefaults: mockDefaults,
+			declaredTypeNames: declaredTypeNames,
+			scansForErasedInstantiators: true,
+			foreignPublicMockTypes: Set(seams.foreignPublicMocks.keys),
+			join: nil,
+			answersPublicMockRoot: instantiable.generateMock == .public,
+			worldsBuiltWhole: &worldsBuiltWhole,
+			recordFacts: &recordFacts,
+		) {
+		case let .leftUnbuilt(named):
+			// Whether a public mock can be generated is decided for one root and needs no emitting module, as
+			// `generateMockCode` decides it, so the query reports it too.
+			if generatesMock, let publicMockContext {
+				try Self.requireNoPublicMockFindings(Self.publicMockOfWorld(of: instantiable, unbuilt: named, mockDefaults: mockDefaults, publicMockContext: publicMockContext, recordFacts: &recordFacts).findings)
 			}
+			return (
+				ScopeGenerator.mockRootParameters(instantiable: instantiable, mockDefaults: mockDefaults, treeNames: named.treeNames.names, inputs: named.inputs),
+				MockTreeNamesFromWorld.builtNodes(ofWorld: named.worldBuiltWhole(recordFacts: &recordFacts)),
+			)
+		case let .keepsTree(refusal, _):
+			// A mock root its world does not name, which the place tree named before it was deleted.
+			throw DependencyTreeGeneratorError.notLaidOut(.mockKeepsTree(refusal), root: instantiable)
+		}
 	}
 
 	/// Throws what keeps a public mock from being generated, read from its world or its tree, where anything does.

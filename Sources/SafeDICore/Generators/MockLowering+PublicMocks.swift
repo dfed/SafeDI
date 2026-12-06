@@ -261,8 +261,7 @@ extension PublicMockPlan {
 
 extension ScopeGenerator {}
 
-extension MockLowering {
-}
+extension MockLowering {}
 
 extension MockLowering.ConstantNode {
 	/// The lines that end a public mock's configured node's builder function, which returns a call of its type's

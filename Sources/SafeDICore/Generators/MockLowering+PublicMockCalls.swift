@@ -49,7 +49,6 @@ extension MockLowering {
 				)
 			}
 		}
-
 	}
 
 	/// A node of a mock's tree that calls another module's public mock, which builds the node's whole tree.

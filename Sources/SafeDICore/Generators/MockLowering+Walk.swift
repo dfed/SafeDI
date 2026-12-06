@@ -150,7 +150,6 @@ extension ScopeGenerator {
 }
 
 extension MockLowering {
-
 	/// A node of a mock's tree that builds its type with its initializer, from the values its children, the nodes built
 	/// before it in scope and, for an `Instantiator`, the values it forwards bind: as a constant, or in an `Instantiator`.
 	struct ConstantNode {

@@ -274,5 +274,4 @@ struct SeamPlacesEdgesByProperty {
 enum SeamPlacesRouteStep: Hashable {
 	case property(Property)
 	case fill(key: String)
-
 }

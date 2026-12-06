@@ -24,7 +24,6 @@
 /// `@Instantiable` declaration the seam's module can see fulfills – a hole – and how the module that calls the seam
 /// fills it. Kept apart from the rest of the seam computation, which a seam without holes runs exactly as before.
 extension DependencyTreeGenerator {
-
 	/// What the builder of a place a call passes up is labeled, and named apart by where the label collides: the label the
 	/// seam that declares the place gives it.
 	static func builderLabelCandidate(of passedUp: PassedUpHole) -> BuilderLabelCandidate {
@@ -1160,7 +1159,6 @@ extension DependencyTreeGenerator {
 		var declarationsOnPathsOfNestedCycles = [ObjectIdentifier: [DeclarationOnCyclePath]]()
 		var generators = [ObjectIdentifier: ScopeGenerator]()
 	}
-
 }
 
 extension SeamSignature.Hole {
@@ -1347,7 +1345,6 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 // MARK: - What a fill cannot do
 
 extension DependencyTreeGenerator {
-
 	/// What a root's fills are judged from: the findings its world answers
 	/// (`FillFindingsFromFacts.reportedInPlaceOfTree(in:callerModule:)`).
 	enum FillFindingsSource {
@@ -1480,7 +1477,6 @@ extension DependencyTreeGenerator {
 			self.reads = reads
 			self.judgementReads = judgementReads
 		}
-
 	}
 
 	/// What the judge of a call's fills reads of the call: the builders it calls, and what the fill of each of its places
@@ -1496,7 +1492,6 @@ extension DependencyTreeGenerator {
 			self.calledBuilders = calledBuilders
 			self.labelsReceivedByFillJudgingPlace = labelsReceivedByFillJudgingPlace
 		}
-
 	}
 
 	/// EXPERIMENT: the places of each case of one call judged by the place graph of the seam whose tree holds them
@@ -2461,7 +2456,6 @@ extension DependencyTreeGenerator {
 		/// field. Every place's, since which a walk meets first follows the order of the files that declare them.
 		var fieldsOfReenteringPlaces = [String: [SeamSignature.Hole.FieldOfReenteringPlace]]()
 	}
-
 }
 
 extension SeamSignature.Hole {
@@ -3449,6 +3443,5 @@ extension DependencyTreeGenerator {
 		func firstReader(of instance: Property) -> DependencyTreeGeneratorError.FillFinding.InstanceReader? {
 			findsFirstReader(instance)
 		}
-
 	}
 }

@@ -400,7 +400,6 @@ struct PublicMockPlan: Sendable {
 }
 
 extension ScopeGenerator {
-
 	/// The same, from the properties of the nodes the root's level builds, `rootLevelProperties`, the declarations the
 	/// tree's nodes build their types from in the order the nodes first meet them, `builtInstantiables`, and the tree's
 	/// nodes, `treePropertyNodes`, which only the fills of its calls of other modules' public mocks are read from, and the

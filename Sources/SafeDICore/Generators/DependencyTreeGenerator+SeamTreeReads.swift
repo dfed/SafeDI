@@ -510,7 +510,6 @@ extension DependencyTreeGenerator {
 			return ReadsOfSubtrees(rows: rows, requests: requests, requestIDs: requestIDs)
 		}
 	}
-
 }
 
 /// What a test observes of a seam's `SeamTreeReads`: on every signature pass of every seam, the fields the facts produce,

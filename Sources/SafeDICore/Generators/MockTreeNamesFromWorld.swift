@@ -1444,7 +1444,6 @@ public enum MockTreeNamesObservation {
 			MockTreeNamesReport.Field(field: "publicMockRootLevelReceivers", tree: receivers(tree), world: receivers(world)),
 		]
 	}
-
 }
 
 /// One mock root's comparison (`MockTreeNamesObservation`).

@@ -326,7 +326,7 @@ extension DependencyTreeGenerator {
 	/// laid out from them where `NodeRecordsObservation.laysOutRoots` is on, whether or not a test observes them. A run no
 	/// test observes builds no tree beside the records, and lays out a seam's own root from its records where they accept
 	/// its world.
-	static func plannedRootCode(of rootInfo: RootScopeInfo, typeFacts: TypeFactsModuleSet, declaredTypeNames: DeclaredTypeNames) async throws -> GeneratedCode {
+	static func plannedRootCode(of rootInfo: RootScopeInfo, typeFacts _: TypeFactsModuleSet, declaredTypeNames _: DeclaredTypeNames) async throws -> GeneratedCode {
 		switch rootInfo.built {
 		case let .nodeRecords(layout):
 			reportPlacesDraft(of: rootInfo)
@@ -485,5 +485,4 @@ extension DependencyTreeGenerator {
 			}
 		}
 	}
-
 }

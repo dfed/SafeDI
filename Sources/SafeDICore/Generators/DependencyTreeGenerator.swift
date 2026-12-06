@@ -476,7 +476,7 @@ public actor DependencyTreeGenerator {
 
 	/// Runs every whole-module check of `roots`, the trees this module generates, which their code needs to pass, and
 	/// reports the findings of `fillFindingsFromFacts`, the roots whose worlds answer their fills' findings, among theirs.
-	private func validateBeforeGeneratingCode(of roots: [RootScopeInfo], fillFindingsFromFacts: [FillFindingsFromFactsRoot], typeFacts: TypeFactsModuleSet) async throws {
+	private func validateBeforeGeneratingCode(of roots: [RootScopeInfo], fillFindingsFromFacts: [FillFindingsFromFactsRoot], typeFacts _: TypeFactsModuleSet) async throws {
 		// Each root whose world answers its fills' findings reports them where the walk of the roots would have, before
 		// the root that follows it.
 		var fillFindingsSources = [FillFindingsSource]()
@@ -998,7 +998,7 @@ public actor DependencyTreeGenerator {
 		of rootScopes: [(typeDescription: TypeDescription, scope: Scope)],
 		frozenScopeMap: FrozenScopeMap,
 		frozenRoots: [(table: ScopeTable, record: ScopeRecord)] = [],
-		plansCyclesPerType: Bool,
+		plansCyclesPerType _: Bool,
 		drawsTrees: Bool,
 		readersOfEveryTree: [TreeForcer]?,
 		cache: inout ReceivedPropertiesCache,

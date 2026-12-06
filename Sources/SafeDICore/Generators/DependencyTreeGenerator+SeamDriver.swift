@@ -467,7 +467,7 @@ extension DependencyTreeGenerator {
 		unreadTypeComment: UnreadTypeComment?,
 		ownAccessProof: OwnAccessProof,
 		readersOfEveryTree: [TreeForcer],
-		plansCyclesPerType: Bool,
+		plansCyclesPerType _: Bool,
 		drawsTrees: Bool,
 		typeFacts: inout TypeFactsModuleSet.Builder,
 	) async throws -> (roots: [RootScopeInfo], rootsOfOtherModules: [Instantiable], storedSeamSignatures: [StoredSeamSignature], fillFindingsFromFacts: [FillFindingsFromFactsRoot]) {
@@ -2030,10 +2030,10 @@ extension DependencyTreeGenerator {
 	/// `seamRoot` reads from each.
 	private static func seamRootFromFacts(
 		of seam: Instantiable,
-		rootScope: Scope,
+		rootScope _: Scope,
 		constructionScope: ConstructionScope,
-		in world: SeamTreeWorld,
-		treeSeamRoot: ScopeGenerator.SeamRoot,
+		in _: SeamTreeWorld,
+		treeSeamRoot _: ScopeGenerator.SeamRoot,
 		readsOwnSites: Bool,
 		callsSeam: Bool,
 		proof: TypeAccessProof,

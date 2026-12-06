@@ -20,6 +20,4 @@
 
 /// Stage D1's lane B: the parameters of a builder function a lazy cycle closes on (`CycleParameter` in
 /// `cycle-generation.md`), which the function declares after its forwarded properties and every call of it passes.
-extension MockLowering {
-
-}
+extension MockLowering {}

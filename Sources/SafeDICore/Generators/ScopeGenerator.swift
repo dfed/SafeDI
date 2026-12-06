@@ -3153,7 +3153,6 @@ extension TypeDescription {
 	}
 }
 
-
 extension Instantiable {
 	/// The names this declaration's initializers declare `@escaping`, and each name an alias of one of them fulfills it with.
 	var typesDeclaredEscapingByItsDeclaration: Set<TypeDescription> {

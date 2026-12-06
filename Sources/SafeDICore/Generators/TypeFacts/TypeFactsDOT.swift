@@ -195,7 +195,6 @@ struct TypeFactsDOT {
 		column.node == full.node && column.forwarded == full.forwarded && column.items.count < full.items.count
 			&& column.items.elementsEqual(full.items.lazy.filter { !$0.isFill })
 	}
-
 }
 
 extension TypeFactsDOT.Item {
