@@ -88,7 +88,7 @@ struct SafeDIToolMockRootTreeChecksTests: ~Copyable {
 	}
 
 	@Test
-	mutating func mock_needsTreeForSendableCapturesAlone_whenWorldFindsSendableBuilderCapturingInstantiator() async throws {
+	mutating func mock_buildsNoTreeForCaptureItsWorldReports_whenWorldFindsSendableBuilderCapturingInstantiator() async throws {
 		let needingTreeByRoot = try await needingTreeByRoot(
 			of: [
 				"""
@@ -122,11 +122,12 @@ struct SafeDIToolMockRootTreeChecksTests: ~Copyable {
 			],
 			throwsError: true,
 		)
-		#expect(needingTreeByRoot == ["Screen": [.sendableCaptures]])
+		// The world reports the capture, so the root is left with no tree, and no check of a tree is compared.
+		#expect(needingTreeByRoot == [:])
 	}
 
 	@Test
-	mutating func mock_needsTreeForSendableCapturesAlone_whenOnlyPromotedChildsTreeHoldsSendableBuilderCapturingInstantiator() async throws {
+	mutating func mock_buildsNoTreeForCaptureItsWorldReports_whenOnlyPromotedChildsTreeHoldsSendableBuilderCapturingInstantiator() async throws {
 		// `Screen` declares no `Sendable` wrapper: only the tree of `Panel`, which its mock promotes, holds one, so the
 		// root's holdings come from the promoted child's record.
 		let needingTreeByRoot = try await needingTreeByRoot(
@@ -147,11 +148,12 @@ struct SafeDIToolMockRootTreeChecksTests: ~Copyable {
 			],
 			throwsError: true,
 		)
-		#expect(needingTreeByRoot == ["Screen": [.sendableCaptures]])
+		// The world reports the capture, so the root is left with no tree, and no check of a tree is compared.
+		#expect(needingTreeByRoot == [:])
 	}
 
 	@Test
-	mutating func mock_needsTreeForSendableCapturesAlone_whenPromotedChildReachesSendableBuilderCapturingInstantiatorThroughRingOfInstantiators() async throws {
+	mutating func mock_buildsNoTreeForCaptureItsWorldReports_whenPromotedChildReachesSendableBuilderCapturingInstantiatorThroughRingOfInstantiators() async throws {
 		// `Panel`, which `Screen`'s mock promotes, builds `Hub`, which builds `Panel` again: one cycle of records, whose
 		// member `Hub` holds the `Sendable` wrapper, so `Panel`'s holdings are joined over the cycle.
 		let needingTreeByRoot = try await needingTreeByRoot(
@@ -195,7 +197,8 @@ struct SafeDIToolMockRootTreeChecksTests: ~Copyable {
 			],
 			throwsError: true,
 		)
-		#expect(needingTreeByRoot == ["Screen": [.sendableCaptures]])
+		// The world reports the capture, so the root is left with no tree, and no check of a tree is compared.
+		#expect(needingTreeByRoot == [:])
 	}
 
 	@Test(arguments: MockLayout.allCases)

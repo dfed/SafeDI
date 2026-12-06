@@ -499,10 +499,14 @@ public struct GenerationWork: Sendable {
 		/// keys, of a component of keys as one, or of a component laid out per path, each at most once per context for the
 		/// module.
 		case foldingMockWorldsSendableNames
-		/// Each state the fold of a per-type plan's `@Sendable` captures walks (`PlanCaptureFold`), and each read and call of
-		/// the state's body it takes: a state is a body with a label a wrapper outside it answers, or none, so the work grows
-		/// with the plan's bodies, calls and labels, never with the paths through the root's cycles.
-		case foldingPlanCaptures
+		/// Each state the fold of a root's `@Sendable` captures visits over its world (`WorldCaptureFold`), and each capture it
+		/// reports: a state is a variant with a label a wrapper outside it answers, or none, so the work grows with the
+		/// world's variants, calls and labels, never with the paths through the root's cycles.
+		case foldingWorldCaptures
+		/// Finding, for the fold of a root's `@Sendable` captures, the wrapper fields a call's fill binds for one place and
+		/// their declarations on the place's other routes (`WorldCaptureFold`): once per call and place in a world, however
+		/// many of the fold's states reach the call.
+		case findingFillRouteWrappers
 		/// Folding what the fold of received properties reads of every scope it may meet (`FulfillmentFold`'s
 		/// `ReceivedCycleFacts`), for a mock root's promotion: each scope folded, once per mock scope map, and each scope of a
 		/// promotion's validation the map does not hold.
@@ -512,7 +516,7 @@ public struct GenerationWork: Sendable {
 		/// question and root. A test's comparison of the tree's checks with the world's asks nothing.
 		case askingMockRootWorld
 		/// Answering whether a mock root's calls that fill builders need its tree
-		/// (`TypeFactsGraph.filledCallsNeedNoTree(answeredByCall:callParts:boundLabels:capturesClearedByFold:callerModule:compilesGeneratedMocks:)`): each declaration of
+		/// (`TypeFactsGraph.filledCallsNeedNoTree(answeredByCall:callParts:callerModule:compilesGeneratedMocks:)`): each declaration of
 		/// the root's world, and, once per call's key for the module or per root whose calls the module did not answer, each
 		/// declaration the judgement of the fills visits (`FillFindingsFromFacts.Answer`).
 		case answeringFilledCalls
@@ -646,6 +650,10 @@ public struct GenerationWork: Sendable {
 		/// whether that node is handed its configuration (`NodeRecords.isBeneathSendableNodeHandedItsConfiguration(_:in:)`):
 		/// each node once, as a whole mock world answers its nodes ahead of its walk.
 		case climbingToSendableNodeHandedItsConfiguration
+		/// Finding whether a mock root's node is built in a `@Sendable` function or beneath one
+		/// (`NodeRecords.reachedInsideSendableFunctionAnswers(in:)`), folded for every declaration at once: each declaration,
+		/// each of its parent edges, and each source handed down an edge, at most two per declaration.
+		case findingAncestorsBuiltInSendableFunction
 	}
 
 	/// The step that did the work.

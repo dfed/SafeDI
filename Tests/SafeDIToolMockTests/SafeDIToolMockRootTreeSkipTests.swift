@@ -2146,13 +2146,13 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test(arguments: [false, true])
-	mutating func mock_keepsTreeToReportCapture_whenSendableFunctionOfRootWithFilledCallCapturesInstantiator(isCallShared: Bool) async {
+	mutating func mock_reportsCaptureFromWorldWithoutTree_whenSendableFunctionOfRootWithFilledCallCapturesInstantiator(isCallShared: Bool) async {
 		// `Worker`, built in `workerBuilder`'s `@Sendable` function, receives `helperBuilder`, an `Instantiator` `Root` declares
-		// outside it: the world finds the capture and keeps the tree, whose check reports it.
+		// outside it: the world's fold reports the capture (`WorldCaptureFold`), and no tree is kept for it.
 		let modules = Self.filledCallModules(isCallShared: isCallShared, appDeclarations: Self.rootWhoseWorkerCapturesHelperBuilder)
 		let withRootsUnbuilt = await filledCallError(of: modules, isCallShared: isCallShared, leavesTreesUnbuilt: true)
 		let withTrees = await filledCallError(of: modules, isCallShared: isCallShared, leavesTreesUnbuilt: false)
-		#expect(withRootsUnbuilt.outcome == "treeCheck")
+		#expect(withRootsUnbuilt.outcome != "treeCheck")
 		#expect(withRootsUnbuilt.rootFile != nil)
 		func expectedError(in root: String) -> String {
 			"""
@@ -2165,10 +2165,10 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test(arguments: [false, true])
-	mutating func mock_keepsTreeToReportCapture_whenSendableFunctionInFillCapturesInstantiatorRootDeclares(isCallShared: Bool) async {
+	mutating func mock_reportsCaptureFromWorldWithoutTree_whenSendableFunctionInFillCapturesInstantiatorRootDeclares(isCallShared: Bool) async {
 		// The fill `DefaultService` builds `Worker` in `workerBuilder`'s `@Sendable` function, and `Worker` receives
 		// `helperBuilder`, an `Instantiator` `Root` declares outside it: the world, which holds the fill's tree along the fill's
-		// edge, finds the capture and keeps the tree, whose check reports it. `Twin`, which makes the shared call, receives
+		// edge, reports the capture from its fold, and no tree is kept for it. `Twin`, which makes the shared call, receives
 		// `helperBuilder` from outside its tree, so its mock reports the capture too, in both runs.
 		let modules = Self.filledCallModules(isCallShared: isCallShared, appDeclarations: """
 		@Instantiable(generateMock: true)
@@ -2207,7 +2207,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		""")
 		let withRootsUnbuilt = await filledCallError(of: modules, isCallShared: isCallShared, leavesTreesUnbuilt: true)
 		let withTrees = await filledCallError(of: modules, isCallShared: isCallShared, leavesTreesUnbuilt: false)
-		#expect(withRootsUnbuilt.outcome == "treeCheck")
+		#expect(withRootsUnbuilt.outcome != "treeCheck")
 		#expect(withRootsUnbuilt.rootFile != nil)
 		func expectedError(in root: String) -> String {
 			"""
@@ -2518,10 +2518,10 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test(arguments: [false, true])
-	mutating func mock_keepsTreeToReportCapture_whenSendableFillOfRootsCallCapturesInstantiatorRootDeclares(isCallShared: Bool) async {
+	mutating func mock_reportsCaptureFromWorldWithoutTree_whenSendableFillOfRootsCallCapturesInstantiatorRootDeclares(isCallShared: Bool) async {
 		// `Root`'s call fills `Screen`'s `@Sendable` builder with `DefaultService`, which receives `helperBuilder`, an
-		// `Instantiator` `Root` declares outside the fill: the world finds the capture at the fill's edge and keeps the tree,
-		// whose check reports it. `Twin`, which makes the shared call, receives `helperBuilder` from outside its tree, so its
+		// `Instantiator` `Root` declares outside the fill: the world's fold reports the capture at the fill's edge, and no tree
+		// is kept for it. `Twin`, which makes the shared call, receives `helperBuilder` from outside its tree, so its
 		// mock reports the capture too, in both runs.
 		let modules = [
 			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": "import SafeDI\n\n" + Self.feedWithSendableBuilder]),
@@ -2557,7 +2557,7 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		]
 		let withRootsUnbuilt = await filledCallError(of: modules, isCallShared: isCallShared, leavesTreesUnbuilt: true)
 		let withTrees = await filledCallError(of: modules, isCallShared: isCallShared, leavesTreesUnbuilt: false)
-		#expect(withRootsUnbuilt.outcome == "treeCheck")
+		#expect(withRootsUnbuilt.outcome != "treeCheck")
 		#expect(withRootsUnbuilt.rootFile != nil)
 		func expectedError(in root: String) -> String {
 			"""
@@ -2645,14 +2645,6 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		// nothing in its fills, its captures or its cycles, so no check of its tree walks it.
 		let checks = await checksNeedingTreeOfRoot(in: Self.filledCallModules(isCallShared: isCallShared, appDeclarations: Self.rootBuildingServiceBuilderLabel), isCallShared: isCallShared)
 		#expect(checks == [])
-	}
-
-	@Test(arguments: [false, true])
-	mutating func mock_walksKeptTreeOfRootWithFilledCallForCaptureCheckAlone_whenWorldFindsCaptureAndNothingInItsFills(isCallShared: Bool) async {
-		// `Root` keeps its tree for the capture its world finds, which the tree's check reports; its fills find nothing, so the
-		// check of fills leaves its tree alone.
-		let checks = await checksNeedingTreeOfRoot(in: Self.filledCallModules(isCallShared: isCallShared, appDeclarations: Self.rootWhoseWorkerCapturesHelperBuilder), isCallShared: isCallShared)
-		#expect(checks == [.sendableCaptures])
 	}
 
 	@Test

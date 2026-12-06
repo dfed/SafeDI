@@ -397,6 +397,34 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 		#expect(steps == [100: 2 + 100, 200: 2 + 200, 400: 2 + 400])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func run_findsEachNodesAncestorsBuiltInSendableFunctionOnce_whenTypeWhoseMockIsGeneratedStartsAChainOfFeaturesEachDeclaringAPropertyNothingFulfills() async throws {
+		// Whether a property nothing fulfills, declared by each feature of the chain, is built in a `@Sendable` function or
+		// beneath one is answered once per node of the root's world, folded ahead of its walk. Asking each such node walked
+		// every ancestor up to the root, so the steps grew with the square of the depth.
+		var steps = [Int: Int]()
+		for depth in [100, 200, 400] {
+			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				_ = try await executeSafeDIToolTest(
+					swiftFileContent: Self.featureChainDeclaringPropertiesNothingFulfills(depth: depth),
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+					// The compiler's time grows exponentially with the depth of nested builder functions.
+					skipCompileVerification: true,
+				)
+			}
+			continuation.finish()
+			for await work in stream where work.step == .findingAncestorsBuiltInSendableFunction {
+				steps[depth, default: 0] += work.elementCount
+			}
+		}
+		// One step per declaration of the world (the root, `helper`, and each feature with its `missing` property) and one per
+		// parent edge; `helper` has no child to hand itself down to.
+		#expect(steps == [100: 3 + 4 * 100, 200: 3 + 4 * 200, 400: 3 + 4 * 400])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -554,6 +582,50 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 			    }
 
 			    @Received let service: Service\(nextFeatureDeclaration)
+			}
+			""")
+		}
+		return swiftFileContent
+	}
+
+	/// The source of `Root`, whose mock is generated and which instantiates a `SendableInstantiator` of `Helper`, so that
+	/// its world folds which nodes are built in a `@Sendable` function, and an `Instantiator` of the first of `depth`
+	/// features, each of which instantiates an `Instantiator` of the next but the last, and declares a `Missing?` only if
+	/// available that nothing fulfills, which the mock binds from an override.
+	private static func featureChainDeclaringPropertiesNothingFulfills(depth: Int) -> [String] {
+		var swiftFileContent = [
+			"""
+			@Instantiable(generateMock: true)
+			public struct Root: Instantiable {
+			    public init(feature0: Instantiator<Feature0>, helper: SendableInstantiator<Helper>) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let feature0: Instantiator<Feature0>
+			    @Instantiated let helper: SendableInstantiator<Helper>
+			}
+			""",
+			"""
+			@Instantiable
+			public struct Helper: Instantiable, Sendable {
+			    public init() {}
+			}
+			""",
+			"""
+			public struct Missing {}
+			""",
+		]
+		for index in 0..<depth {
+			let nextFeatureParameter = index + 1 < depth ? ", feature\(index + 1): Instantiator<Feature\(index + 1)>" : ""
+			let nextFeatureDeclaration = index + 1 < depth ? "\n    @Instantiated let feature\(index + 1): Instantiator<Feature\(index + 1)>" : ""
+			swiftFileContent.append("""
+			@Instantiable
+			public struct Feature\(index): Instantiable {
+			    public init(missing\(index): Missing?\(nextFeatureParameter)) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated(onlyIfAvailable: true) let missing\(index): Missing?\(nextFeatureDeclaration)
 			}
 			""")
 		}

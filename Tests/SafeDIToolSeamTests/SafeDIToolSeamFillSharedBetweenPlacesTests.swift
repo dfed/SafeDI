@@ -207,8 +207,8 @@ struct SafeDIToolSeamFillSharedBetweenPlacesTests: ~Copyable {
 				throw error
 			}
 		}
-		// The third place is judged against the second's fill unless every place gets its own.
-		#expect(fills.last.map { [$0.builtFillCount, $0.placeStoodForCount] } == (buildsFillOfEveryPlace ? [3, 0] : [2, 1]))
+		// The fold over the calling module's world reports each place's capture before any later pass builds a place's fill.
+		#expect(fills.last.map { [$0.builtFillCount, $0.placeStoodForCount] } == [1, 0])
 	}
 
 	@Test(arguments: [false, true])
