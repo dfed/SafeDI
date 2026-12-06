@@ -574,8 +574,8 @@ extension DependencyTreeGenerator {
 		func mockRootsNeedingTree(for check: MockRootTreeCheck) -> [(instantiable: Instantiable, scopeGenerator: ScopeGenerator)] {
 			mockRoots.filter { treeChecksByMockedType[$0.instantiable.concreteInstantiable]?.needsTree(check) ?? true }
 		}
-		if let observer = MockRootTreeChecksObservation.comparesTree {
-			await Self.compareTreeChecks(of: mockRoots, treeChecksByMockedType: treeChecksByMockedType, worldAnswersByMockedType: worldAnswersByMockedType, handingTo: observer.function)
+		if let observer = MockRootTreeChecksObservation.reportsChecks {
+			Self.reportTreeChecks(of: mockRoots, treeChecksByMockedType: treeChecksByMockedType, worldAnswersByMockedType: worldAnswersByMockedType, handingTo: observer.function)
 		}
 		// Each mock root's fill findings, from its tree and from its world, before the check below throws any.
 		if let observer = FillFindingsObservation.boundObserver {
@@ -1855,29 +1855,19 @@ extension DependencyTreeGenerator {
 		}
 	}
 
-	/// Hands `observer` each of `mockRoots` with the checks its scopes said need its tree, and those of the others that find
-	/// something in its tree, which must be none (`MockRootTreeChecksObservation`). Only a test sets the observer.
-	private static func compareTreeChecks(
+	/// Hands `observer` each of `mockRoots` with the checks its scopes said need its tree, and what its world finds of a
+	/// `Sendable` capture (`MockRootTreeChecksObservation`). Only a test sets the observer.
+	private static func reportTreeChecks(
 		of mockRoots: [(instantiable: Instantiable, scopeGenerator: ScopeGenerator)],
 		treeChecksByMockedType: [TypeDescription: MockRootTreeChecks],
 		worldAnswersByMockedType: [TypeDescription: MockRootWorldAnswers],
-		handingTo observer: @Sendable (MockRootTreeChecksComparison) -> Void,
-	) async {
-		for (instantiable, mockRoot) in mockRoots {
-			let needingTree = treeChecksByMockedType[instantiable.concreteInstantiable]?.needingTree ?? Set(MockRootTreeCheck.allCases)
-			// The capture walk runs for every root, which the world's capture check is compared with.
-			let capturesWrapper = await !mockRoot.nonSendableWrapperCaptures(ofTreeRootedAt: instantiable).isEmpty
-			let worldAnswers = worldAnswersByMockedType[instantiable.concreteInstantiable]
-			let findings: [(check: MockRootTreeCheck, findsSomething: Bool)] = [
-				(.fills, mockRoot.treeHoldsFillOrPlace),
-				(.sendableCaptures, capturesWrapper),
-			]
-			let findingInTreeWithoutNeed = Set(findings.filter { $0.findsSomething && !needingTree.contains($0.check) }.map(\.check))
-			observer(MockRootTreeChecksComparison(
+		handingTo observer: @Sendable (MockRootTreeChecksReport) -> Void,
+	) {
+		for (instantiable, _) in mockRoots {
+			observer(MockRootTreeChecksReport(
 				root: instantiable.concreteInstantiable.asSource,
-				needingTree: needingTree,
-				findingInTreeWithoutNeed: findingInTreeWithoutNeed,
-				sendableCaptureFinding: (world: worldAnswers?.findsSendableCapture, tree: capturesWrapper),
+				needingTree: treeChecksByMockedType[instantiable.concreteInstantiable]?.needingTree ?? Set(MockRootTreeCheck.allCases),
+				worldFindsSendableCapture: worldAnswersByMockedType[instantiable.concreteInstantiable]?.findsSendableCapture,
 			))
 		}
 	}
