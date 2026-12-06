@@ -2466,6 +2466,55 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		""")
 	}
 
+	@Test(arguments: [false, true])
+	mutating func mock_leavesRootUnbuilt_whenItsCallOfAnotherModulesPublicMockFillsOneBuilderAndPassesAnotherUp(isCallShared: Bool) async throws {
+		// `DefaultService` fills `Screen`'s builder of `Service`, and nothing `App` declares fulfills `Api`, so `Root`'s call
+		// passes that builder up: `Root`'s mock takes an optional builder for the fill and the builder passed up, which its
+		// world names as the tree does, and it is left unbuilt.
+		let twin = isCallShared ? """
+
+
+		@Instantiable(generateMock: true)
+		public final class Twin: Instantiable {
+		    public init(screen: Screen) {
+		        self.screen = screen
+		    }
+
+		    @Instantiated let screen: Screen
+		}
+		""" : ""
+		try await expectFilledCallReports(["Root": MockRootTreeSkipReport.leftUnbuilt], sharesMockWorlds: isCallShared, whenFeedDeclares: """
+		public protocol Service {}
+
+		public protocol Api {}
+
+		@Instantiable(generateMock: .public)
+		public final class Screen: Instantiable {
+		    init(service: Service, api: Api) {
+		        self.service = service
+		        self.api = api
+		    }
+
+		    @Instantiated let service: Service
+		    @Instantiated let api: Api
+		}
+		""", appDeclares: """
+		@Instantiable(generateMock: true)
+		public final class Root: Instantiable {
+		    public init(screen: Screen) {
+		        self.screen = screen
+		    }
+
+		    @Instantiated let screen: Screen
+		}
+
+		@Instantiable(fulfillingAdditionalTypes: [Service.self])
+		public final class DefaultService: Service, Instantiable {
+		    public init() {}
+		}
+		""" + twin)
+	}
+
 	/// Expects `Root`'s outcome where the module `App` declares `appDeclarations` and calls the public mock of `Feed`'s
 	/// `Screen`, whose builder of `Service` its `DefaultService` fills, and that the module's mocks are the ones it
 	/// generates with every tree built.
