@@ -39,11 +39,9 @@ public enum NodeRecordRefusalSiteChecks {
 		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordRefusalSiteReport.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$recordsFilledCalls.withValue(recordsFilledCalls || NodeRecordsObservation.recordsFilledCalls) {
-				try await NodeRecordRefusalSiteObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-					try await body(&filesMade)
-				}
+		let output = try await NodeRecordsObservation.$recordsFilledCalls.withValue(recordsFilledCalls || NodeRecordsObservation.recordsFilledCalls) {
+			try await NodeRecordRefusalSiteObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await body(&filesMade)
 			}
 		}
 		continuation.finish()

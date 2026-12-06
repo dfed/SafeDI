@@ -2478,7 +2478,7 @@ struct NodeRecords: Sendable {
 	/// built again by a cycle): the one call whose fills the records make reads nothing of the caller's scope in them
 	/// (`filledCallRefusal(of:in:filledCalls:)`), and every other refuses its world, a call on a cycle among them.
 	private static func owesFacts(_ declaration: DeclarationID, in world: some NodeRecordWholeWorld) -> Bool {
-		var owedOnlyOutsideTests: TypeFactsOwedFacts = NodeRecordsObservation.laysOutMockRoots ? [.mockRootRecord, .mockRootBinding] : []
+		var owedOnlyOutsideTests: TypeFactsOwedFacts = [.mockRootRecord, .mockRootBinding]
 		if NodeRecordsObservation.recordsFilledCalls(inMockWorld: world.isMockWorld) {
 			owedOnlyOutsideTests.insert(.fillBeingBuilt)
 		}

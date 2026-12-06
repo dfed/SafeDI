@@ -2853,12 +2853,10 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		let (stream, continuation) = AsyncStream.makeStream(of: MockWorldsRowsReport.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		_ = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharesMockWorlds) {
-				try await NodeRecordsChecks.$pinnedSharesMockWorlds.withValue(sharesMockWorlds) {
-					try await MockWorldsRowsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-						try await body(&filesMade)
-					}
+		_ = try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharesMockWorlds) {
+			try await NodeRecordsChecks.$pinnedSharesMockWorlds.withValue(sharesMockWorlds) {
+				try await MockWorldsRowsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await body(&filesMade)
 				}
 			}
 		}

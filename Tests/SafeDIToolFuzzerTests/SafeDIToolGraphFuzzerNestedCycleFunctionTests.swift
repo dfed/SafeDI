@@ -50,10 +50,8 @@ struct SafeDIToolGraphFuzzerNestedCycleFunctionTests {
 			try? FileManager.default.removeItem(at: file)
 		} }
 		let (reportStream, reportContinuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
-		let laidOut = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { reportContinuation.yield($0) }) {
-				try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-			}
+		let laidOut = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { reportContinuation.yield($0) }) {
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 		reportContinuation.finish()
 		var laidOutRoots = Set<String>()

@@ -1012,9 +1012,7 @@ enum UnobservedRun {
 					}
 				}
 				observers.append { generate in
-					try await NodeRecordsObservation.$laysOutMockRoots.withValue(laysOutMockRoots) {
-						try await generate()
-					}
+					try await generate()
 				}
 				observers.append { generate in
 					try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharesMockWorlds) {

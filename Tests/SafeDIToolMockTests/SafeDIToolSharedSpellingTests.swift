@@ -162,24 +162,22 @@ struct SafeDIToolSharedSpellingTests: ~Copyable {
 	private static func generate(files: [String], laysOutMockRoots: Bool, writesHomes: Bool, filesToDelete: inout [URL]) async throws -> (files: [String: String], namesDifferences: [String]) {
 		let (stream, continuation) = AsyncStream.makeStream(of: MockRootNamesFromFactsReport.self)
 		let files = try await MockBuilderHomesObservation.$writesHomes.withValue(writesHomes) {
-			try await NodeRecordsObservation.$laysOutMockRoots.withValue(laysOutMockRoots) {
-				try await NodeRecordsObservation.$recordsFilledCalls.withValue(laysOutMockRoots) {
-					try await NodeRecordsObservation.$sharesMockWorlds.withValue(laysOutMockRoots) {
-						try await MockRootNamesFromFactsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-							let output = try await executeSafeDIToolTest(
-								swiftFileContent: files,
-								buildSwiftOutputDirectory: true,
-								filesToDelete: &filesToDelete,
-							)
-							var files = [String: String]()
-							for (name, text) in output.dependencyTreeFiles {
-								files[name] = text
-							}
-							for (name, text) in output.mockFiles {
-								files[name] = text
-							}
-							return files
+			try await NodeRecordsObservation.$recordsFilledCalls.withValue(laysOutMockRoots) {
+				try await NodeRecordsObservation.$sharesMockWorlds.withValue(laysOutMockRoots) {
+					try await MockRootNamesFromFactsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+						let output = try await executeSafeDIToolTest(
+							swiftFileContent: files,
+							buildSwiftOutputDirectory: true,
+							filesToDelete: &filesToDelete,
+						)
+						var files = [String: String]()
+						for (name, text) in output.dependencyTreeFiles {
+							files[name] = text
 						}
+						for (name, text) in output.mockFiles {
+							files[name] = text
+						}
+						return files
 					}
 				}
 			}

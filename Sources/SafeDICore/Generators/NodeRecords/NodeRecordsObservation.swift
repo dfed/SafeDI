@@ -71,12 +71,6 @@ public enum NodeRecordsObservation {
 	/// with the raw values of the refusals the claim discharges. Only a test sets it.
 	@TaskLocal public static var claimsForTesting = [String: [String]]()
 
-	/// Whether a mock root whose world node records accept has the statements that build its nodes laid out from them,
-	/// rather than written by the mock's walk, whether or not `observer` is set, which only records. Off unless a test turns
-	/// it on: the two write other text for a node beneath a function, which is handed its override where the walk's
-	/// captures the root's.
-	@TaskLocal public static var laysOutMockRoots = true
-
 	/// Whether a module's mock generation runs the mock worlds' pre-pass (`MockWorldsSharing`) before it lowers any mock
 	/// root, where it has two mock roots or more: the worlds' table, their shared graph and its rows, once per module, and
 	/// the complete names of each mock root left unbuilt, which its lowering reads, and each root whose world the pre-pass

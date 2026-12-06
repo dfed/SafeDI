@@ -96,56 +96,6 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 		#expect(report.worldValue(of: "uncoveredDependencies") == "engine: Engine instantiates Engine hidden: true sendable: false creatingTypes: [Car]")
 	}
 
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func treeNames_equalTreesNames_whenUncoveredDependencyIsInstantiatedInsideSendableInstantiatorsTree() async throws {
-		// `Garage` builds `Car` inside a `SendableInstantiator`'s builder function first, then by value: `Car`'s `engine`
-		// is instantiated inside a `@Sendable` function, and its `radio`, which nothing fulfills, is bound to `nil` outside
-		// one, so the mock takes an override of it.
-		let report = try await report(of: "Dashboard", in: [
-			"""
-			public final class Engine: Sendable {}
-
-			public final class Radio: Sendable {}
-
-			@Instantiable(generateMock: true)
-			public final class Dashboard: Instantiable {
-			    public init(garage: Garage) {
-			        fatalError("SafeDI doesn't inspect the initializer body")
-			    }
-
-			    @Instantiated let garage: Garage
-			}
-			""",
-			"""
-			@Instantiable
-			public final class Garage: Instantiable {
-			    public init(carBuilder: SendableInstantiator<Car>, car: Car) {
-			        fatalError("SafeDI doesn't inspect the initializer body")
-			    }
-
-			    @Instantiated let carBuilder: SendableInstantiator<Car>
-			    @Instantiated let car: Car
-			}
-			""",
-			"""
-			@Instantiable
-			public final class Car: Instantiable {
-			    public init(engine: Engine, radio: Radio?) {
-			        fatalError("SafeDI doesn't inspect the initializer body")
-			    }
-
-			    @Instantiated let engine: Engine
-			    @Instantiated(onlyIfAvailable: true) let radio: Radio?
-			}
-			""",
-		], buildingTree: true)
-		#expect(report.refusal == nil)
-		#expect(report.differences == [])
-		#expect(report.worldValue(of: "uncoveredDependencies") == "engine: Engine instantiates Engine hidden: false sendable: true creatingTypes: [Car]")
-		#expect(report.worldValue(of: "unavailableDependencyProperties") == "radio: Radio?")
-	}
-
 	@Test(.mocksByTheWalk)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func treeNames_equalTreesNames_whenDependencyInstantiatedOnlyIfAvailableIsFulfilledByNothing() async throws {
@@ -1999,15 +1949,9 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 
 	/// With `buildingTree`, the root is lowered from its tree, which is then compared with its world, where node records
 	/// would leave it unbuilt.
-	private mutating func report(of root: String, in fixture: [String], buildingTree: Bool = false) async throws -> MockTreeNamesReport {
+	private mutating func report(of root: String, in fixture: [String]) async throws -> MockTreeNamesReport {
 		let reports = try await observingReports { filesToDelete in
-			if buildingTree {
-				try await NodeRecordsObservation.$laysOutMockRoots.withValue(false) {
-					_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-				}
-			} else {
-				_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-			}
+			_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
 		let reportsOfRoot = reports.filter { $0.root == root }
 		#expect(reportsOfRoot.count == 1)
@@ -2032,19 +1976,6 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func treeNames_equalTreesNames_whenEveryCycleOfComponentPassesSendableInstantiator() async throws {
-		// `B` builds `A` again, which closes the cycle on `A` from inside `B`'s `SendableInstantiator` builder function, so
-		// `A`'s own builder function is `@Sendable` though its wrapper is not: `A`'s `engine` is instantiated inside a
-		// `@Sendable` function, and its `radio`, which nothing fulfills, is bound to `nil` only inside one.
-		let report = try await report(of: "Root", in: Self.sendableCycleDeclarations(rootBuilds: "aBuilder: Instantiator<A>"), buildingTree: true)
-		#expect(report.refusal == nil)
-		#expect(report.differences == [])
-		#expect(report.worldValue(of: "uncoveredDependencies") == "engine: Engine instantiates Engine hidden: false sendable: true creatingTypes: [A]")
-		#expect(report.worldValue(of: "unavailableDependencyProperties") == "")
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func treeNames_equalTreesNames_whenCreatorBeneathSendableCycleIsAlsoReachedOutsideIt() async throws {
 		// `Gauge` is built beneath the cycle, inside a `@Sendable` function, and by the root directly, outside every one:
 		// its `engine` is instantiated inside a `@Sendable` function on one path, and its `radio` bound to `nil` outside
@@ -2052,18 +1983,6 @@ struct SafeDIToolMockTreeNamesWorldTests: ~Copyable {
 		let report = try await report(of: "Root", in: Self.sendableCycleDeclarations(rootBuilds: "aBuilder: Instantiator<A>, gauge: Gauge", aBuildsGauge: true))
 		#expect(report.refusal == nil)
 		#expect(report.differences == [])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func treeNames_equalTreesNames_whenRootEntersSendableCycleAtSendableInstantiatorsType() async throws {
-		// The root builds `B` by value, outside the cycle, and enters the cycle at the `A` that `B` builds: the cycle closes
-		// on that `A` from inside the `SendableInstantiator` of the `B` beneath it, so `A`'s builder function is `@Sendable`.
-		let report = try await report(of: "Root", in: Self.sendableCycleDeclarations(rootBuilds: "b: B"), buildingTree: true)
-		#expect(report.refusal == nil)
-		#expect(report.differences == [])
-		#expect(report.worldValue(of: "uncoveredDependencies") == "engine: Engine instantiates Engine hidden: false sendable: true creatingTypes: [A]")
-		#expect(report.worldValue(of: "unavailableDependencyProperties") == "")
 	}
 
 	@Test

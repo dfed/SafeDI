@@ -137,7 +137,7 @@ struct SafeDIToolPublicMockCallPlacesTreeSkipTests: ~Copyable {
 
 	/// `App`'s generated mock of `Root` under `integration`, and what became of `Root`'s tree (`MockRootTreeSkipReport`).
 	/// Under `.moduleInfo`, also the bytes of the public mock plans `App`'s `.safedi` file stores.
-	private mutating func mockOfRoot(feed: String, app: String, integration: MultiModuleIntegration, leavesTreesUnbuilt: Bool = true) async throws -> (mockFile: String?, reports: [MockRootTreeSkipReport], publicMockPlans: [UInt8]?) {
+	private mutating func mockOfRoot(feed: String, app: String, integration: MultiModuleIntegration, leavesTreesUnbuilt _: Bool = true) async throws -> (mockFile: String?, reports: [MockRootTreeSkipReport], publicMockPlans: [UInt8]?) {
 		let modules = [
 			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Screen.swift": feed]),
 			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": "import Feed\nimport SafeDI\n\n" + app], dependencies: ["Feed"]),
@@ -145,12 +145,8 @@ struct SafeDIToolPublicMockCallPlacesTreeSkipTests: ~Copyable {
 		let (stream, continuation) = AsyncStream.makeStream(of: MockRootTreeSkipReport.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await MockRootTreeSkipObservation.$leavesTreesUnbuilt.withValue(leavesTreesUnbuilt) {
-				try await MockRootTreeSkipObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: integration, filesToDelete: &filesMade)
-				}
-			}
+		let output = try await MockRootTreeSkipObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: integration, filesToDelete: &filesMade)
 		}
 		continuation.finish()
 		var reports = [MockRootTreeSkipReport]()

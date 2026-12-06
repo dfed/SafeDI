@@ -554,11 +554,9 @@ struct SafeDIToolCallingMockHoleBuilderTests: ~Copyable {
 		// and again to name them; they now name what they found.
 		let modules = Self.modulesOfCallFillingEveryHoleType(count: 3)
 		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-		_ = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) { [modules] in
-			try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-				try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-				}
+		_ = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) { [modules] in
+			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 			}
 		}
 		continuation.finish()
@@ -582,11 +580,9 @@ struct SafeDIToolCallingMockHoleBuilderTests: ~Copyable {
 		// mock, which `Root`'s world makes once.
 		let modules = Self.modulesOfCallFillingEveryHoleType(count: 3)
 		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-		_ = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) { [modules] in
-			try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-				try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-				}
+		_ = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) { [modules] in
+			try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 			}
 		}
 		continuation.finish()
@@ -699,12 +695,10 @@ struct SafeDIToolCallingMockHoleBuilderTests: ~Copyable {
 	/// Runs `body` with mock roots laid out from node records and filled calls recorded, the module sharing its mock worlds
 	/// or not, pinned so that a sweep's switch cannot move it.
 	private static func withMockSwitches<Result>(sharesMockWorlds: Bool, _ body: () async throws -> Result) async throws -> Result {
-		try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
-				try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharesMockWorlds) {
-					try await NodeRecordsChecks.$pinnedSharesMockWorlds.withValue(sharesMockWorlds) {
-						try await body()
-					}
+		try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+			try await NodeRecordsObservation.$sharesMockWorlds.withValue(sharesMockWorlds) {
+				try await NodeRecordsChecks.$pinnedSharesMockWorlds.withValue(sharesMockWorlds) {
+					try await body()
 				}
 			}
 		}
