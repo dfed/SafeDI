@@ -1265,13 +1265,23 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 		return fixtureFiles
 	}
 
-	/// The records' and the tree's texts of `lazyStateFixture(firstScreen:)`'s root.
+	/// The records' and the tree's texts of `lazyStateFixture(firstScreen:)`'s root: the first from a run that lays it out
+	/// from its node records, the second from a run that keeps every root's tree, and so lays the root out from it.
 	private mutating func lazyStateTexts(reader: LazyStateReader) async throws -> NodeRecordsComparedTexts {
 		let fixtureFiles = Self.lazyStateFixture(firstScreen: reader)
-		let (_, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+		let (recordsOutput, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		return try #require(reports.first?.comparedTexts)
+		#expect(reports.first(where: { $0.root == "Root" })?.isLaidOutFromNodeRecords == true)
+		let treeOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, keepsEveryTree: true)
+		return try NodeRecordsComparedTexts(tree: Self.rootExtension(of: treeOutput), nodeRecords: Self.rootExtension(of: recordsOutput))
+	}
+
+	/// The extension `Root+SafeDI.swift` declares in `output`, without the file's header.
+	private static func rootExtension(of output: TestOutput) throws -> String {
+		let file = try #require(output.generatedFiles?["Root+SafeDI.swift"])
+		let start = try #require(file.range(of: "extension Root"))
+		return String(file[start.lowerBound...]).trimmingCharacters(in: .newlines)
 	}
 
 	/// `text` with one argument of one call changed, for each argument of each call: left out, a value added beside it,

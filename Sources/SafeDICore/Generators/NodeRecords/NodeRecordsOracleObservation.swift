@@ -18,7 +18,7 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-/// What a test learns of the oracle that compares code laid out from node records with code that came from the tree:
+/// What a test learns of the oracle that compares code laid out from node records with code that came from the walk:
 /// every place that takes a root's code from records says so (`Event.taken`), and every comparison says it ran, also
 /// where the texts are equal (`Event.compared`). A comparison that reports only differences cannot tell "compared and
 /// equal" from "never compared", which is how a public mock laid out from records once read as no difference at all; a
@@ -30,7 +30,7 @@ public enum NodeRecordsOracleObservation {
 
 	public enum Event: Sendable, Hashable {
 		/// A root's code was taken from node records, a clean world or a per-type plan on `path`. A root taken with an
-		/// exemption owes no comparison; one taken without owes a comparison with the walk or the tree.
+		/// exemption owes no comparison; one taken without owes a comparison with the walk.
 		case taken(root: String, path: TakenPath, exemption: Exemption?)
 		/// A root's code from records was compared with code that came from `against`, whatever the comparison found.
 		case compared(root: String, against: ComparedAgainst)
@@ -50,7 +50,7 @@ public enum NodeRecordsOracleObservation {
 		case perTypePlan
 	}
 
-	/// Why a root taken from records owes no comparison with the walk or the tree. Each case is counted and printed, so
+	/// Why a root taken from records owes no comparison with the walk. Each case is counted and printed, so
 	/// an exempt class is never an absent event.
 	public enum Exemption: String, Sendable, Hashable, CaseIterable {
 		/// The layout calls homes, whose text the tree restores only with the homes' claims.
@@ -59,14 +59,15 @@ public enum NodeRecordsOracleObservation {
 		case pastTreeLimit
 		/// The text differs from the tree's by a difference the instructions state, compared by its own observers.
 		case statedDifferenceFromTree
+		/// A production root laid out from its node records, which no tree is built beside: the values its code builds,
+		/// against the last release's, and the compile checks stand in for a comparison with a tree.
+		case checkedByValuesAndCompiles
 	}
 
 	/// What code from records was compared with.
 	public enum ComparedAgainst: String, Sendable, Hashable, CaseIterable {
 		/// The mock the walk writes.
 		case walk
-		/// The production tree built beside the records.
-		case tree
 		/// The same root's world built whole, laid out from records too.
 		case worldBuiltWhole
 	}

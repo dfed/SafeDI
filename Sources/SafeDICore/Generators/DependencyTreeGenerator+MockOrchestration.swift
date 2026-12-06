@@ -582,8 +582,8 @@ extension DependencyTreeGenerator {
 		func mockRootsNeedingTree(for check: MockRootTreeCheck) -> [(instantiable: Instantiable, scopeGenerator: ScopeGenerator)] {
 			mockRoots.filter { treeChecksByMockedType[$0.instantiable.concreteInstantiable]?.needsTree(check) ?? true }
 		}
-		if let observer = MockRootTreeChecksObservation.comparesTree {
-			await Self.compareTreeChecks(of: mockRoots, treeChecksByMockedType: treeChecksByMockedType, worldAnswersByMockedType: worldAnswersByMockedType, callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks, handingTo: observer.function)
+		if let observer = MockRootTreeChecksObservation.reportsChecks {
+			Self.reportTreeChecks(of: mockRoots, treeChecksByMockedType: treeChecksByMockedType, worldAnswersByMockedType: worldAnswersByMockedType, handingTo: observer.function)
 		}
 		// Each mock root's fill findings, from its tree and from its world, before the check below throws any.
 		if let observer = FillFindingsObservation.boundObserver {
@@ -1055,7 +1055,6 @@ extension DependencyTreeGenerator {
 			try await BoundedConcurrency.map(roots, width: BoundedConcurrency.mockRootWidth) { instantiableAndMockRoot, _ in
 				let (instantiable, mockRoot) = instantiableAndMockRoot
 				let facts = treeFacts[instantiable.concreteInstantiable]
-				await facts?.compareFulfillersWithWalk(of: instantiable, tree: mockRoot)
 				let treeFulfillers = facts?.fulfillers ?? []
 				async let fulfillersOutsideTree = mockRoot.fulfillersOfMockOutsideTree(mockDefaults: flatParameterMockDefaults)
 				let lowered = try await mockRoot.lowerMockRoot(context: context, worldRoot: worldRoots[instantiable.concreteInstantiable], promotion: promotions[instantiable.concreteInstantiable])
@@ -1217,6 +1216,7 @@ extension DependencyTreeGenerator {
 			entersNearest: enteredPlacesUses.contains(where: \.entersNearest),
 			passes: enteredPlacesUses.contains(where: \.passes),
 			leavesOut: enteredPlacesUses.contains(where: \.leavesOut),
+			readsFieldBeforeNearest: enteredPlacesUses.contains(where: \.readsFieldBeforeNearest),
 			slotCount: enteredPlacesUses.map(\.slotCount).max() ?? 0,
 		).dropLast().joined(separator: "\n")
 		if let claimsObserver = MockHomeClaimsObservation.observer {
@@ -1377,16 +1377,16 @@ extension DependencyTreeGenerator {
 	/// declaration of, or `nil` when the run writes none (`SeamResolution.carriesUnreadTypeComment`). Made once by each
 	/// call that needs it.
 	func makePublicMockContext(proof: TypeAccessProof) -> PublicMockContext {
+		let moduleName = emittingModule?.identity.moduleName
 		var moduleNameByType = [TypeDescription: String]()
 		for instantiable in typeDescriptionToFulfillingInstantiableMap.values {
 			if let moduleName = instantiable.moduleName {
 				moduleNameByType[instantiable.concreteInstantiable] = moduleName
 			}
 		}
-		let moduleName = emittingModule?.identity.moduleName
 		return PublicMockContext(
 			proof: proof,
-			unreadTypeComment: seams.carriesUnreadTypeComment ? UnreadTypeComment(proof: proof, mentioningModule: .generatedCode(ofModuleNamed: moduleName, isRunsOwnModule: true)) : nil,
+			unreadTypeComment: unreadTypeComment(proof: proof),
 			moduleNameByType: moduleNameByType,
 			moduleName: moduleName,
 			configurationTypeNameByType: PublicMockContext.configurationTypeNames(
@@ -1401,6 +1401,25 @@ extension DependencyTreeGenerator {
 				}
 			},
 		)
+	}
+
+	/// The comment the `public` declarations this module generates carry, naming the types they name that it reads no
+	/// declaration of, or `nil` when the run writes none (`SeamResolution.carriesUnreadTypeComment`): the part of the public
+	/// mock context (`makePublicMockContext(proof:)`) the initializers of the module's seams read.
+	func unreadTypeComment(proof: TypeAccessProof) -> UnreadTypeComment? {
+		seams.carriesUnreadTypeComment ? UnreadTypeComment(proof: proof, mentioningModule: .generatedCode(ofModuleNamed: emittingModule?.identity.moduleName, isRunsOwnModule: true)) : nil
+	}
+
+	/// Whether a public mock is a mock root of this run (`generateMockCode`): one declared in `sourceFilePaths`, the module's
+	/// own files, or named in `listed`; where the run names no files, any public mock. A module that only sees other
+	/// modules' public mocks has none, and needs neither their scopes with holes nor their context.
+	func generatesPublicMockRoot(declaredIn sourceFilePaths: Set<String>?, listed: Set<String>) -> Bool {
+		typeDescriptionToFulfillingInstantiableMap.values.contains { instantiable in
+			guard instantiable.generateMock == .public else { return false }
+			guard let sourceFilePaths else { return true }
+			return listed.contains(instantiable.concreteInstantiable.asSource)
+				|| instantiable.sourceFilePath.map(sourceFilePaths.contains) ?? false
+		}
 	}
 
 	/// What every mock root is built from: the scope of each type a mock can build, and what completes a mock
@@ -1521,13 +1540,7 @@ extension DependencyTreeGenerator {
 		// run names the module's own files, a public mock declared in them or listed, and otherwise every public mock. A
 		// module that only sees other modules' public mocks builds no second map, which was a whole module's freeze and
 		// promotion fold for nothing.
-		let mockRootTypeNamesListed = additionalMocksToGenerate.union(laterMockRootTypeNames)
-		let generatesPublicMock = typeDescriptionToFulfillingInstantiableMap.values.contains { instantiable in
-			guard instantiable.generateMock == .public else { return false }
-			guard let publicMockRootSourceFilePaths else { return true }
-			return mockRootTypeNamesListed.contains(instantiable.concreteInstantiable.asSource)
-				|| instantiable.sourceFilePath.map(publicMockRootSourceFilePaths.contains) ?? false
-		}
+		let generatesPublicMock = generatesPublicMockRoot(declaredIn: publicMockRootSourceFilePaths, listed: additionalMocksToGenerate.union(laterMockRootTypeNames))
 		// Each kind of mock fills the same places and takes a builder for what a fill instantiates that nothing fulfills: a
 		// public mock through a hole of its own tree, an internal mock as a seam's internal mock does
 		// (`ScopeGenerator.seamMockBuilders`).
@@ -1864,38 +1877,19 @@ extension DependencyTreeGenerator {
 		}
 	}
 
-	/// Hands `observer` each of `mockRoots` with the checks its scopes said need its tree, and those of the others that find
-	/// something in its tree, which must be none (`MockRootTreeChecksObservation`). Only a test sets the observer.
-	private static func compareTreeChecks(
+	/// Hands `observer` each of `mockRoots` with the checks its scopes said need its tree, and what its world finds of a
+	/// `Sendable` capture (`MockRootTreeChecksObservation`). Only a test sets the observer.
+	private static func reportTreeChecks(
 		of mockRoots: [(instantiable: Instantiable, scopeGenerator: ScopeGenerator)],
 		treeChecksByMockedType: [TypeDescription: MockRootTreeChecks],
 		worldAnswersByMockedType: [TypeDescription: MockRootWorldAnswers],
-		callerModule: ModuleIdentity,
-		compilesGeneratedMocks: Bool,
-		handingTo observer: @Sendable (MockRootTreeChecksComparison) -> Void,
-	) async {
-		for (instantiable, mockRoot) in mockRoots {
-			let needingTree = treeChecksByMockedType[instantiable.concreteInstantiable]?.needingTree ?? Set(MockRootTreeCheck.allCases)
-			// The capture walk runs for every root, which the world's capture check is compared with.
-			let capturesWrapper = await !mockRoot.nonSendableWrapperCaptures(ofTreeRootedAt: instantiable).isEmpty
-			let worldAnswers = worldAnswersByMockedType[instantiable.concreteInstantiable]
-			// Where the world judged the root's fills (`MockRootTreeChecks.asksWorldForFillFindings`), the check of fills finds
-			// something only where the tree's fills have a finding; elsewhere wherever the tree holds a fill or a place.
-			let fillCheckFindsSomething = if worldAnswers?.findsFillFinding != nil {
-				!fillFindings(inTreesRootedAt: [mockRoot], callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks).isEmpty
-			} else {
-				mockRoot.treeHoldsFillOrPlace
-			}
-			let findings: [(check: MockRootTreeCheck, findsSomething: Bool)] = [
-				(.fills, fillCheckFindsSomething),
-				(.sendableCaptures, capturesWrapper),
-			]
-			let findingInTreeWithoutNeed = Set(findings.filter { $0.findsSomething && !needingTree.contains($0.check) }.map(\.check))
-			observer(MockRootTreeChecksComparison(
+		handingTo observer: @Sendable (MockRootTreeChecksReport) -> Void,
+	) {
+		for (instantiable, _) in mockRoots {
+			observer(MockRootTreeChecksReport(
 				root: instantiable.concreteInstantiable.asSource,
-				needingTree: needingTree,
-				findingInTreeWithoutNeed: findingInTreeWithoutNeed,
-				sendableCaptureFinding: (world: worldAnswers?.findsSendableCapture, tree: capturesWrapper),
+				needingTree: treeChecksByMockedType[instantiable.concreteInstantiable]?.needingTree ?? Set(MockRootTreeCheck.allCases),
+				worldFindsSendableCapture: worldAnswersByMockedType[instantiable.concreteInstantiable]?.findsSendableCapture,
 			))
 		}
 	}
@@ -2620,7 +2614,7 @@ extension DependencyTreeGenerator {
 		NodeRecordsOracleObservation.report(.compared(root: mockedType, against: .walk))
 		let differences = textDifferences(tree: walked, nodeRecords: laidOut)
 		guard !differences.isEmpty || homesToRestore != nil else { return }
-		var report = NodeRecordsReport(root: mockedType, refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: differences, recordCount: 0, treePlaceCount: 0, treeForcers: [])
+		var report = NodeRecordsReport(root: mockedType, refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: differences, recordCount: 0, treeForcers: [])
 		report.isMockRoot = true
 		report.comparesWholeMockText = true
 		report.comparedTexts = NodeRecordsComparedTexts(tree: walked, nodeRecords: laidOut)

@@ -42,8 +42,14 @@
 ///   path of the world reaches. Where no `Sendable` wrapper is on a cycle, a path that reaches a state reaches it
 ///   without repeating a declaration (cutting a repeated stretch removes no `Sendable` edge, which would be on a cycle),
 ///   and a builder function is `@Sendable` exactly where its wrapper is (a closer can make one `@Sendable` only from
-///   inside a `@Sendable` function on its cycle). A `Sendable` wrapper on a cycle is refused (`sendableCycle`) where a
-///   name reads whether it is inside a `@Sendable` function.
+///   inside a `@Sendable` function on its cycle). A component every cycle of which passes a `Sendable` wrapper is
+///   `@Sendable` from the first of its declarations a path builds on: the path holds no other declaration of the
+///   component, so the tree builds a cycle from that declaration back to it, which passes a `Sendable` wrapper, and the
+///   closer that ends it makes that declaration's builder function `@Sendable` (`ScopeGenerator.buildsInSendableFunction`).
+///   So every declaration of such a component is reached inside a `@Sendable` function, on every path. A component that
+///   holds a `Sendable` wrapper and also a cycle that passes none is refused (`sendableCycle`) where a name reads whether
+///   it is inside a `@Sendable` function: whether the first of its declarations a path builds is `@Sendable` depends on
+///   that path.
 /// - Hidden by a builder function around its creator: whether a path from the root through a declaration of the label
 ///   to the creator repeats nothing. Through a declaration on no cycle every path does, so a fold over the components
 ///   in topological order hands each such declaration's labels to every declaration it reaches. Through one on a
@@ -77,10 +83,10 @@ enum MockTreeNamesFromWorld {
 		/// reads beneath it: an uncovered dependency beneath the root, a property bound to `nil` inside a `@Sendable`
 		/// function, or a call that fills builders.
 		case twin
-		/// A `Sendable` wrapper on a cycle: a cycle-closing node beneath it makes the builder functions it refers to
-		/// `@Sendable` on some paths and not on others (`ScopeGenerator.buildsInSendableFunction`), where a name reads which:
-		/// an uncovered dependency beneath the root, a property bound to `nil` inside a `@Sendable` function, or a call that
-		/// fills builders.
+		/// A `Sendable` wrapper on a cycle whose component also holds a cycle that passes no `Sendable` wrapper: a
+		/// cycle-closing node beneath the wrapper makes the builder functions it refers to `@Sendable` on some paths and not
+		/// on others (`ScopeGenerator.buildsInSendableFunction`), where a name reads which: an uncovered dependency beneath
+		/// the root, a property bound to `nil` inside a `@Sendable` function, or a call that fills builders.
 		case sendableCycle
 		/// An uncovered dependency that a declaration on a cycle may hide: whether a path of the tree runs from the root
 		/// through that declaration to the dependency's creator without repeating a declaration, which the world bounds
@@ -360,7 +366,7 @@ enum MockTreeNamesFromWorld {
 		var fillPlaces = [ScopeGenerator.FillPlace]()
 		// The family of each builder a call that passes builders up passes, by the property its leaf receives it as.
 		var passedUpBuilderFamilies = [Property: MockLowering.PassedUpBuilderFamily]()
-		var visits = rootChildren.built.reversed().map { (declaration: $0.declaration, isInside: $0.property.propertyType.isSendable) }
+		var visits = rootChildren.built.reversed().map { (declaration: $0.declaration, isInside: $0.property.propertyType.isSendable || reach.isInSendableCycle[Int($0.declaration)]) }
 		while let visit = visits.popLast() {
 			let index = Int(visit.declaration)
 			if visit.isInside {
@@ -417,7 +423,7 @@ enum MockTreeNamesFromWorld {
 				}
 			}
 			visits.append(contentsOf: childrenOf(visit.declaration).built.reversed().map { child in
-				(declaration: child.declaration, isInside: visit.isInside || child.property.propertyType.isSendable)
+				(declaration: child.declaration, isInside: visit.isInside || child.property.propertyType.isSendable || reach.isInSendableCycle[Int(child.declaration)])
 			})
 		}
 
@@ -568,13 +574,16 @@ enum MockTreeNamesFromWorld {
 		let namesDeclaredInFills: Set<String>
 		/// What the trees of the fills of each such call declare, by the call (`FillTreeNames`).
 		let fillTreeNamesByCall: [DeclarationID: FillTreeNames]
-		/// Whether a `Sendable` wrapper is on a cycle of `built`: a cycle-closing node beneath it makes the builder functions it
+		/// Whether a component of `built` holds a `Sendable` wrapper on a cycle and also a cycle that passes none: a cycle-closing node beneath it makes the builder functions it
 		/// refers to `@Sendable` on some paths and not on others (`ScopeGenerator.buildsInSendableFunction`), so that the
 		/// names read inside or outside a `@Sendable` function are not the world's to answer (`Refusal.sendableCycle`).
 		let holdsSendableWrapperOnCycle: Bool
 		/// Whether a declaration reached has a twin (`TypeFactsGraph.twins`): the tree closes a cycle on the other twin, which
 		/// the world holds no edge to, so that the names read beneath it are not the world's to answer (`Refusal.twin`).
 		let holdsTwin: Bool
+		/// Whether each declaration, by its index, is on a component every cycle of which passes a `Sendable` wrapper, so that
+		/// every path builds it inside a `@Sendable` function.
+		let isInSendableCycle: [Bool]
 
 		func children(of declaration: DeclarationID) -> Children {
 			childrenByDeclaration[Int(declaration)] ?? Children()
@@ -633,7 +642,9 @@ enum MockTreeNamesFromWorld {
 	}
 
 	/// The reach of the root of `instantiable`'s mock's tree in `world`, each reached declaration's children read once, or
-	/// what the world cannot answer that the reach meets: a call or a place, a twin, or a `Sendable` wrapper on a cycle.
+	/// what the world cannot answer that the reach meets: a call or a place, a twin, or a `Sendable` wrapper on a cycle of a
+	/// component that also holds a cycle that passes none. Each declaration of a component every cycle of which passes a
+	/// `Sendable` wrapper is marked as built inside a `@Sendable` function (`Reach.isInSendableCycle`).
 	/// `visits` counts the declarations reached. The reach starts at `start`, the declaration the root's dependencies are
 	/// read of: the world's root, or a declaration of the root's type that builds the root's children.
 	private static func reach(of instantiable: Instantiable, world: TypeFactsGraph, from start: DeclarationID, visits: inout Int, fillVisits: inout Int, fillTreeNamesByCall answered: [PublicMockCallKey: FillTreeNames] = [:], callParts: MockWorldsCallParts = MockWorldsCallParts()) -> ReachOutcome {
@@ -731,13 +742,59 @@ enum MockTreeNamesFromWorld {
 				break
 			}
 		}
-		var holdsSendableWrapperOnCycle = false
-		for node in built.nodes.indices where !holdsSendableWrapperOnCycle {
-			for (target, child) in zip(built.edges(from: node), (childrenByDeclaration[Int(built.nodes[node])] ?? Children()).built) where child.property.propertyType.isSendable && built.componentByNode[Int(target)] == built.componentByNode[node] {
-				holdsSendableWrapperOnCycle = true
+		/// The edges from `node` to a node of its own component, each with whether a `Sendable` wrapper builds its target.
+		func edgesInsideComponent(of node: Int) -> [(target: Int, isSendable: Bool)] {
+			zip(built.edges(from: node), (childrenByDeclaration[Int(built.nodes[node])] ?? Children()).built).compactMap { target, child in
+				built.componentByNode[Int(target)] == built.componentByNode[node] ? (Int(target), child.property.propertyType.isSendable) : nil
 			}
 		}
-		return .reached(Reach(reached: reached, childrenByDeclaration: childrenByDeclaration, built: built, namesDeclaredInFills: namesDeclaredInFills, fillTreeNamesByCall: fillTreeNamesByCall, holdsSendableWrapperOnCycle: holdsSendableWrapperOnCycle, holdsTwin: holdsTwin))
+		// The components that hold a `Sendable` wrapper on one of their cycles.
+		var holdsSendableCycle = [Bool](repeating: false, count: built.componentCount)
+		for node in built.nodes.indices {
+			for (target, child) in zip(built.edges(from: node), (childrenByDeclaration[Int(built.nodes[node])] ?? Children()).built) where child.property.propertyType.isSendable && built.componentByNode[Int(target)] == built.componentByNode[node] {
+				holdsSendableCycle[Int(built.componentByNode[node])] = true
+			}
+		}
+		var isInSendableCycle = [Bool](repeating: false, count: declarationCount)
+		var holdsSendableWrapperOnCycle = false
+		if holdsSendableCycle.contains(true) {
+			// Each such component's edges without its `Sendable` wrappers must leave no cycle, which removing its nodes with
+			// no such edge into them, as long as one is left, shows: a node is removed once, after its last such edge.
+			var remainingEdgesInto = [Int](repeating: 0, count: built.nodes.count)
+			var nodesOfSendableCycles = [Int]()
+			for node in built.nodes.indices where holdsSendableCycle[Int(built.componentByNode[node])] {
+				nodesOfSendableCycles.append(node)
+				for edge in edgesInsideComponent(of: node) where !edge.isSendable {
+					remainingEdgesInto[edge.target] += 1
+				}
+			}
+			var removable = nodesOfSendableCycles.filter { remainingEdgesInto[$0] == 0 }
+			var removedCount = 0
+			while let node = removable.popLast() {
+				removedCount += 1
+				for edge in edgesInsideComponent(of: node) where !edge.isSendable {
+					remainingEdgesInto[edge.target] -= 1
+					if remainingEdgesInto[edge.target] == 0 {
+						removable.append(edge.target)
+					}
+				}
+			}
+			// A component a node of which is left holds a cycle that passes no `Sendable` wrapper.
+			var holdsCycleWithoutSendableWrapper = [Bool](repeating: false, count: built.componentCount)
+			if removedCount != nodesOfSendableCycles.count {
+				for node in nodesOfSendableCycles where remainingEdgesInto[node] > 0 {
+					holdsCycleWithoutSendableWrapper[Int(built.componentByNode[node])] = true
+				}
+			}
+			for node in nodesOfSendableCycles {
+				if holdsCycleWithoutSendableWrapper[Int(built.componentByNode[node])] {
+					holdsSendableWrapperOnCycle = true
+				} else {
+					isInSendableCycle[Int(built.nodes[node])] = true
+				}
+			}
+		}
+		return .reached(Reach(reached: reached, childrenByDeclaration: childrenByDeclaration, built: built, namesDeclaredInFills: namesDeclaredInFills, fillTreeNamesByCall: fillTreeNamesByCall, holdsSendableWrapperOnCycle: holdsSendableWrapperOnCycle, holdsTwin: holdsTwin, isInSendableCycle: isInSendableCycle))
 	}
 
 	/// Each twin (`TypeFactsGraph.twins`) of `built`, the world's built edges, that the tree closes on another declaration of

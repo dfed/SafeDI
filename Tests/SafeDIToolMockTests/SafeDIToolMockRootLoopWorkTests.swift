@@ -50,7 +50,7 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 
 	@Test(arguments: [2, 4, 8], [4, 16])
 	mutating func generate_countsLoopWorkPerAddedMockRoot_whenMockRootsShareChain(rootCount: Int, chainLength: Int) async throws {
-		let (work, reports, sharingDifferences, _) = try await workOfAddedRoot(rootCount: rootCount, chainLength: chainLength, isFeatured: false)
+		let (work, reports, sharingDifferences) = try await workOfAddedRoot(rootCount: rootCount, chainLength: chainLength, isFeatured: false)
 		let t = Self.ownLeafCount + 3
 		let s = chainLength
 		// The world of an added root holds the root, its own leaves, `Shared` and the chain: t − 1 + S declarations. Its top
@@ -115,8 +115,8 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 	/// its own validation the map does not hold.
 	@Test(arguments: [2, 4, 8], [4, 16])
 	mutating func generate_foldsReceivedCycleFactsOncePerModule_whenMockRootsShareChain(rootCount: Int, chainLength: Int) async throws {
-		let (workBefore, _, _, _) = try await work(rootCount: rootCount, chainLength: chainLength, isFeatured: false)
-		let (workAfter, _, _, _) = try await work(rootCount: rootCount + 1, chainLength: chainLength, isFeatured: false)
+		let (workBefore, _, _) = try await work(rootCount: rootCount, chainLength: chainLength, isFeatured: false)
+		let (workAfter, _, _) = try await work(rootCount: rootCount + 1, chainLength: chainLength, isFeatured: false)
 		let t = Self.ownLeafCount + 3
 		// The added root and its own leaves join the map: t − 2 (before, every promotion folded the whole map, which grows
 		// with the roots).
@@ -127,8 +127,8 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 	/// with the plain chain beneath it.
 	@Test(arguments: [16, 64, 256])
 	mutating func generate_foldsReceivedCycleFactsInWorkNotGrowingWithChain_whenMockRootIsAdded(chainLength: Int) async throws {
-		let (workBefore, _, _, _) = try await work(rootCount: 2, chainLength: chainLength, isFeatured: false)
-		let (workAfter, _, _, _) = try await work(rootCount: 3, chainLength: chainLength, isFeatured: false)
+		let (workBefore, _, _) = try await work(rootCount: 2, chainLength: chainLength, isFeatured: false)
+		let (workAfter, _, _) = try await work(rootCount: 3, chainLength: chainLength, isFeatured: false)
 		let t = Self.ownLeafCount + 3
 		let s = chainLength
 		var added = [GenerationWork.Step: Int]()
@@ -151,7 +151,7 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 	@Test(arguments: [2, 4, 8], [4, 16])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_countsLoopWorkPerAddedMockRoot_whenSharedChainHoldsEveryFeature(rootCount: Int, chainLength: Int) async throws {
-		let (work, reports, sharingDifferences, importComparisons) = try await workOfAddedRoot(rootCount: rootCount, chainLength: chainLength, isFeatured: true)
+		let (work, reports, sharingDifferences) = try await workOfAddedRoot(rootCount: rootCount, chainLength: chainLength, isFeatured: true)
 		let t = Self.ownLeafCount + 3
 		let s = chainLength
 		// The world of an added root holds the root, its own leaves, `Shared`, the chain, `EngineHost`, `LiveService` and
@@ -205,12 +205,11 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 		#expect(sharingDifferences == [])
 		// No root's imports are compared with a fold over its world built whole: a root whose records refuse it reads them
 		// from that fold.
-		#expect(importComparisons == [])
 	}
 
 	@Test(arguments: [2, 4, 8], [4, 16])
 	mutating func generate_findsPinThroughColumnsPerAddedMockRoot_whenRequiredReceiveTwoLevelsIntoSharedChainPinsReceiveAbove(rootCount: Int, chainLength: Int) async throws {
-		let (work, _, sharingDifferences, _) = try await workOfAddedRoot(rootCount: rootCount, chainLength: chainLength, isFeatured: false, pinsReceiveTwoLevelsAbove: true)
+		let (work, _, sharingDifferences) = try await workOfAddedRoot(rootCount: rootCount, chainLength: chainLength, isFeatured: false, pinsReceiveTwoLevelsAbove: true)
 		let t = Self.ownLeafCount + 3
 		// The pin of `Shared`'s `log` is found in every world, from its top graph and `Chain0`'s column, as in the world
 		// built whole; without the columns no world finds it.
@@ -225,7 +224,7 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 
 	@Test(arguments: [2, 4], [16, 64])
 	mutating func generate_skipsSharedChainsCycleWalkPerAddedMockRoot_whenEveryLinkReceivesLabelItsRootBuilds(rootCount: Int, chainLength: Int) async throws {
-		let (work, _, sharingDifferences, _) = try await workOfAddedRoot(rootCount: rootCount, chainLength: chainLength, isFeatured: false, everyLinkReceivesTheme: true)
+		let (work, _, sharingDifferences) = try await workOfAddedRoot(rootCount: rootCount, chainLength: chainLength, isFeatured: false, everyLinkReceivesTheme: true)
 		let t = Self.ownLeafCount + 3
 		#expect(sharingDifferences == [])
 		// Every link of the chain holds two dependencies that might close a cycle, the constant instantiation of the next
@@ -245,7 +244,7 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 	/// whose tree the first root's validation passed, reading what that tree reads from above once for the module.
 	@Test(arguments: [16, 64, 256])
 	mutating func generate_foldsPromotedTreesInWorkNotGrowingWithChain_whenEachMockRootPromotesItsOwnWrapperOverSharedChain(chainLength: Int) async throws {
-		let (work, _, _, _) = try await workOfAddedRoot(rootCount: 2, chainLength: chainLength, isFeatured: false, everyLinkReceivesTheme: true, promotesOwnWrapper: true)
+		let (work, _, _) = try await workOfAddedRoot(rootCount: 2, chainLength: chainLength, isFeatured: false, everyLinkReceivesTheme: true, promotesOwnWrapper: true)
 		// The fold reaches the added root's own wrapper and stops at `Shared`, whose reads from above (`theme`) were folded
 		// once, for the second root: 2. Without the stop it reaches the whole chain: S + 2.
 		#expect(work[.foldingPromotedTreesHiddenReceives] == 2)
@@ -259,7 +258,7 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 	/// stops at reaches a ring, whose reads from above are folded for the ring as a whole.
 	@Test(arguments: [16, 64, 256])
 	mutating func generate_foldsPromotedTreesInWorkNotGrowingWithChain_whenSharedChainClosesRing(chainLength: Int) async throws {
-		let (work, _, _, _) = try await workOfAddedRoot(rootCount: 2, chainLength: chainLength, isFeatured: false, everyLinkReceivesTheme: true, promotesOwnWrapper: true, closesRing: true)
+		let (work, _, _) = try await workOfAddedRoot(rootCount: 2, chainLength: chainLength, isFeatured: false, everyLinkReceivesTheme: true, promotesOwnWrapper: true, closesRing: true)
 		// As without the ring: the ring's reads from above are folded once, for the ring as a whole, beneath `Shared`.
 		#expect(work[.foldingPromotedTreesHiddenReceives] == 2)
 		#expect(work[.validatingMockRootChildrenRequiringEachOther] == Self.ownLeafCount + 1)
@@ -272,7 +271,7 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 
 	@Test(arguments: [2, 4], [16, 64])
 	mutating func generate_skipsSharedRingsCycleWalkPerAddedMockRoot_whenSharedChainClosesRing(rootCount: Int, chainLength: Int) async throws {
-		let (work, _, sharingDifferences, _) = try await workOfAddedRoot(rootCount: rootCount, chainLength: chainLength, isFeatured: false, everyLinkReceivesTheme: true, closesRing: true)
+		let (work, _, sharingDifferences) = try await workOfAddedRoot(rootCount: rootCount, chainLength: chainLength, isFeatured: false, everyLinkReceivesTheme: true, closesRing: true)
 		let t = Self.ownLeafCount + 3
 		#expect(sharingDifferences == [])
 		// The chain beneath `Shared` closes a lazy cycle, so the walks cannot skip `Shared`'s subtree for closing no cycle
@@ -285,7 +284,7 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 
 	@Test(arguments: [16, 64, 256])
 	mutating func generate_foldsCycleSubtreesInWorkLinearInChain_whenEveryLinkReceivesLabelItsRootBuilds(chainLength: Int) async throws {
-		let (work, _, _, _) = try await work(rootCount: 2, chainLength: chainLength, isFeatured: false, everyLinkReceivesTheme: true)
+		let (work, _, _) = try await work(rootCount: 2, chainLength: chainLength, isFeatured: false, everyLinkReceivesTheme: true)
 		let s = chainLength
 		// Each link inserts the labels of its dependencies that might close a cycle, the receive of `theme` and, but for the
 		// last, the instantiation of the next link (2S − 1), and of its entries, the next link but for the last (S − 1);
@@ -297,7 +296,7 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 
 	@Test(arguments: [16, 64, 256])
 	mutating func generate_walksCycleSubtreesOncePerMapInWorkLinearInChain_whenEveryLinkReceivesLabelItsRootBuilds(chainLength: Int) async throws {
-		let (work, _, _, _) = try await work(rootCount: 2, chainLength: chainLength, isFeatured: false, everyLinkReceivesTheme: true)
+		let (work, _, _) = try await work(rootCount: 2, chainLength: chainLength, isFeatured: false, everyLinkReceivesTheme: true)
 		// The module decides what the walk finds in each record's subtree once (`MockRootCycleSubtrees.firstErrorInside`),
 		// each record after the records it builds, whose subtrees it reads, for the records a mock root's walk can reach, and
 		// walks none whose children's subtrees hold no record at which it can find an error: here none, so 0 at every chain
@@ -308,7 +307,7 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 
 	@Test(arguments: [16, 64, 256])
 	mutating func generate_walksCycleSubtreesOncePerMapInWorkLinearInChain_whenSharedChainClosesRing(chainLength: Int) async throws {
-		let (work, _, _, _) = try await work(rootCount: 2, chainLength: chainLength, isFeatured: false, everyLinkReceivesTheme: true, closesRing: true)
+		let (work, _, _) = try await work(rootCount: 2, chainLength: chainLength, isFeatured: false, everyLinkReceivesTheme: true, closesRing: true)
 		let s = chainLength
 		// The links make one strongly connected component, which shares one subtree, but no record of it is one at which the
 		// walk can find an error: no link is on a cycle of constant instantiations, the ring closing through an instantiator,
@@ -324,7 +323,7 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 
 	@Test(arguments: [16, 64, 256])
 	mutating func generate_foldsCycleLabelReachInWorkLinearInChain_whenEveryLinkReceivesLabelItsRootBuilds(chainLength: Int) async throws {
-		let (work, _, _, _) = try await work(rootCount: 2, chainLength: chainLength, isFeatured: false, everyLinkReceivesTheme: true, themeReceivedInTwoForms: true)
+		let (work, _, _) = try await work(rootCount: 2, chainLength: chainLength, isFeatured: false, everyLinkReceivesTheme: true, themeReceivedInTwoForms: true)
 		let s = chainLength
 		// What the reach of unpassable cycle labels reads of each record's subtree (`MockRootCycleSubtrees.CycleLabelReach`),
 		// which keeps only `theme`, the one label received in two forms (`ThemeReader`'s `Theme?` beside the links' `Theme`):
@@ -336,7 +335,7 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 
 	@Test(arguments: [2, 4], [16, 64])
 	mutating func generate_foldsCycleLabelReachPerAddedMockRoot_whenEveryLinkReceivesLabelInTwoForms(rootCount: Int, chainLength: Int) async throws {
-		let (work, _, sharingDifferences, _) = try await workOfAddedRoot(rootCount: rootCount, chainLength: chainLength, isFeatured: false, everyLinkReceivesTheme: true, themeReceivedInTwoForms: true)
+		let (work, _, sharingDifferences) = try await workOfAddedRoot(rootCount: rootCount, chainLength: chainLength, isFeatured: false, everyLinkReceivesTheme: true, themeReceivedInTwoForms: true)
 		#expect(sharingDifferences == [])
 		// The reach of unpassable cycle labels is folded once per module (`MockRootCycleSubtrees.CycleLabelReach`), over the
 		// records of the map: the added root's record keeps its largest child's sets, `Shared`'s, and inserts only the
@@ -347,7 +346,7 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 
 	@Test(arguments: [2, 4], [4, 16, 64])
 	mutating func generate_promotesMockRootInWorkNotGrowingWithChains_whenEachMockRootBuildsTwoChainsReceivingNoLabelInTwoForms(rootCount: Int, chainLength: Int) async throws {
-		let (work, reports, sharingDifferences, _) = try await workOfAddedRoot(rootCount: rootCount, chainLength: chainLength, isFeatured: false, buildsSecondChain: true)
+		let (work, reports, sharingDifferences) = try await workOfAddedRoot(rootCount: rootCount, chainLength: chainLength, isFeatured: false, buildsSecondChain: true)
 		let m = Self.ownLeafCount
 		// The added root's own children are `Shared`, `Other` and its m own leaves. The reach of unpassable cycle labels
 		// reads each child's folded subtree (m + 2) and inserts nothing: no label of the module is received in two forms, so
@@ -364,13 +363,12 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 	@Test(arguments: [2, 4, 8], [4, 16])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_countsNoImportFoldPerAddedMockRoot_whenSharedChainBuildsTypeAnotherModuleFulfills(rootCount: Int, chainLength: Int) async throws {
-		let (work, reports, sharingDifferences, importComparisons) = try await workOfAddedRoot(rootCount: rootCount, chainLength: chainLength, isFeatured: false, fulfillsAcrossModules: true)
+		let (work, reports, sharingDifferences) = try await workOfAddedRoot(rootCount: rootCount, chainLength: chainLength, isFeatured: false, fulfillsAcrossModules: true)
 		#expect(reports == (0...rootCount).map { MockRootTreeSkipReport(root: "Screen\($0)", outcome: MockRootTreeSkipReport.leftUnbuilt) })
 		#expect(sharingDifferences == [])
 		// Every world is clean, so its imports, `Impl` for the `DefaultThing` `Chain1` builds among them, are read beneath
 		// its frontiers from the shared graph (`MockWorldsSharing.imports(ofCleanMockedType:sharedDeclarationsVisited:)`),
 		// with no fold over a world built whole to compare them with, and no work this step counts.
-		#expect(importComparisons == [])
 		#expect(work[.collectingTypesOfATree] == 0)
 	}
 
@@ -691,27 +689,23 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 	]
 
 	/// The work each loop step does for the mock root added to `rootCount` roots over a chain of `chainLength`, the
-	/// outcomes of the larger module's roots, each way sharing changed a world in either module
-	/// (`MockWorldSharingReport.differences`), and the larger module's comparisons of its mock roots' imports
-	/// (`TypeFactsImportsObservation`), sorted.
-	private mutating func workOfAddedRoot(rootCount: Int, chainLength: Int, isFeatured: Bool, pinsReceiveTwoLevelsAbove: Bool = false, fulfillsAcrossModules: Bool = false, everyLinkReceivesTheme: Bool = false, promotesOwnWrapper: Bool = false, closesRing: Bool = false, buildsSecondChain: Bool = false, themeReceivedInTwoForms: Bool = false) async throws -> ([GenerationWork.Step: Int], [MockRootTreeSkipReport], [String], [String]) {
-		let (workBefore, _, differencesBefore, _) = try await work(rootCount: rootCount, chainLength: chainLength, isFeatured: isFeatured, pinsReceiveTwoLevelsAbove: pinsReceiveTwoLevelsAbove, fulfillsAcrossModules: fulfillsAcrossModules, everyLinkReceivesTheme: everyLinkReceivesTheme, promotesOwnWrapper: promotesOwnWrapper, closesRing: closesRing, buildsSecondChain: buildsSecondChain, themeReceivedInTwoForms: themeReceivedInTwoForms)
-		let (workAfter, reports, differencesAfter, importComparisons) = try await work(rootCount: rootCount + 1, chainLength: chainLength, isFeatured: isFeatured, pinsReceiveTwoLevelsAbove: pinsReceiveTwoLevelsAbove, fulfillsAcrossModules: fulfillsAcrossModules, everyLinkReceivesTheme: everyLinkReceivesTheme, promotesOwnWrapper: promotesOwnWrapper, closesRing: closesRing, buildsSecondChain: buildsSecondChain, themeReceivedInTwoForms: themeReceivedInTwoForms)
+	/// outcomes of the larger module's roots, and each way sharing changed a world in either module
+	/// (`MockWorldSharingReport.differences`).
+	private mutating func workOfAddedRoot(rootCount: Int, chainLength: Int, isFeatured: Bool, pinsReceiveTwoLevelsAbove: Bool = false, fulfillsAcrossModules: Bool = false, everyLinkReceivesTheme: Bool = false, promotesOwnWrapper: Bool = false, closesRing: Bool = false, buildsSecondChain: Bool = false, themeReceivedInTwoForms: Bool = false) async throws -> ([GenerationWork.Step: Int], [MockRootTreeSkipReport], [String]) {
+		let (workBefore, _, differencesBefore) = try await work(rootCount: rootCount, chainLength: chainLength, isFeatured: isFeatured, pinsReceiveTwoLevelsAbove: pinsReceiveTwoLevelsAbove, fulfillsAcrossModules: fulfillsAcrossModules, everyLinkReceivesTheme: everyLinkReceivesTheme, promotesOwnWrapper: promotesOwnWrapper, closesRing: closesRing, buildsSecondChain: buildsSecondChain, themeReceivedInTwoForms: themeReceivedInTwoForms)
+		let (workAfter, reports, differencesAfter) = try await work(rootCount: rootCount + 1, chainLength: chainLength, isFeatured: isFeatured, pinsReceiveTwoLevelsAbove: pinsReceiveTwoLevelsAbove, fulfillsAcrossModules: fulfillsAcrossModules, everyLinkReceivesTheme: everyLinkReceivesTheme, promotesOwnWrapper: promotesOwnWrapper, closesRing: closesRing, buildsSecondChain: buildsSecondChain, themeReceivedInTwoForms: themeReceivedInTwoForms)
 		var added = [GenerationWork.Step: Int]()
 		for step in Self.loopSteps {
 			added[step] = workAfter[step, default: 0] - workBefore[step, default: 0]
 		}
-		return (added, reports, differencesBefore + differencesAfter, importComparisons)
+		return (added, reports, differencesBefore + differencesAfter)
 	}
 
-	/// The work each loop step does generating `rootCount` roots over a chain of `chainLength`, the roots' outcomes, each
-	/// way sharing changed a world (`MockWorldSharingReport.differences`), and each comparison of a mock root's imports
-	/// (`TypeFactsImportsObservation`) as a line, sorted. Observing the sharing counts no work: its report is made after
-	/// the loop, from graphs no step counts; nor does comparing the imports, whose fold over the world built whole is
-	/// uncounted.
-	private mutating func work(rootCount: Int, chainLength: Int, isFeatured: Bool, pinsReceiveTwoLevelsAbove: Bool = false, fulfillsAcrossModules: Bool = false, everyLinkReceivesTheme: Bool = false, promotesOwnWrapper: Bool = false, closesRing: Bool = false, buildsSecondChain: Bool = false, themeReceivedInTwoForms: Bool = false) async throws -> ([GenerationWork.Step: Int], [MockRootTreeSkipReport], [String], [String]) {
+	/// The work each loop step does generating `rootCount` roots over a chain of `chainLength`, the roots' outcomes, and
+	/// each way sharing changed a world (`MockWorldSharingReport.differences`). Observing the sharing counts no work: its
+	/// report is made after the loop, from graphs no step counts.
+	private mutating func work(rootCount: Int, chainLength: Int, isFeatured: Bool, pinsReceiveTwoLevelsAbove: Bool = false, fulfillsAcrossModules: Bool = false, everyLinkReceivesTheme: Bool = false, promotesOwnWrapper: Bool = false, closesRing: Bool = false, buildsSecondChain: Bool = false, themeReceivedInTwoForms: Bool = false) async throws -> ([GenerationWork.Step: Int], [MockRootTreeSkipReport], [String]) {
 		let fixture = Self.fixture(rootCount: rootCount, chainLength: chainLength, isFeatured: isFeatured, pinsReceiveTwoLevelsAbove: pinsReceiveTwoLevelsAbove, fulfillsAcrossModules: fulfillsAcrossModules, everyLinkReceivesTheme: everyLinkReceivesTheme, promotesOwnWrapper: promotesOwnWrapper, closesRing: closesRing, buildsSecondChain: buildsSecondChain, themeReceivedInTwoForms: themeReceivedInTwoForms)
-		let (importStream, importContinuation) = AsyncStream.makeStream(of: TypeFactsImportsComparison.self)
 		let (workStream, workContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
 		let (reportStream, reportContinuation) = AsyncStream.makeStream(of: MockRootTreeSkipReport.self)
 		let (sharingStream, sharingContinuation) = AsyncStream.makeStream(of: MockWorldSharingReport.self)
@@ -721,29 +715,26 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
 				try await MockRootTreeSkipObservation.$observer.withValue(TaskLocalFunction { reportContinuation.yield($0) }) {
 					try await MockWorldSharingObservation.$observer.withValue(TaskLocalFunction { sharingContinuation.yield($0) }) {
-						try await TypeFactsImportsObservation.$comparesWalk.withValue(TaskLocalFunction { importContinuation.yield($0) }) {
-							try await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
-								if isFeatured || fulfillsAcrossModules {
-									_ = try await executeSafeDIToolMultiModuleTest(
-										modules: [
-											Self.contracts,
-											Self.impl,
-											ModuleFixture(name: "App", packageName: "App", swiftFileContent: fixture, dependencies: ["Contracts", "Impl"]),
-										],
-										integration: .moduleInfo,
-										compileVerification: .skipped,
-										filesToDelete: &filesMade,
-									)
-								} else {
-									_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
-								}
+						try await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
+							if isFeatured || fulfillsAcrossModules {
+								_ = try await executeSafeDIToolMultiModuleTest(
+									modules: [
+										Self.contracts,
+										Self.impl,
+										ModuleFixture(name: "App", packageName: "App", swiftFileContent: fixture, dependencies: ["Contracts", "Impl"]),
+									],
+									integration: .moduleInfo,
+									compileVerification: .skipped,
+									filesToDelete: &filesMade,
+								)
+							} else {
+								_ = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesMade, skipCompileVerification: true)
 							}
 						}
 					}
 				}
 			}
 		}
-		importContinuation.finish()
 		workContinuation.finish()
 		reportContinuation.finish()
 		sharingContinuation.finish()
@@ -759,13 +750,7 @@ struct SafeDIToolMockRootLoopWorkTests: ~Copyable {
 		for await report in sharingStream {
 			sharingDifferences += report.differences
 		}
-		var importComparisons = [String]()
-		for await comparison in importStream {
-			let joined = comparison.foldedFulfillers.map { String(describing: $0) }.sorted().joined(separator: ", ")
-			let builtWhole = comparison.walkedFulfillers.map { String(describing: $0) }.sorted().joined(separator: ", ")
-			importComparisons.append("\(comparison.root): joined [\(joined)] built whole [\(builtWhole)]")
-		}
-		return (workByStep, reports.sorted { $0.root < $1.root }, sharingDifferences, importComparisons.sorted())
+		return (workByStep, reports.sorted { $0.root < $1.root }, sharingDifferences)
 	}
 
 	/// `rootCount` mock roots over a chain of `chainLength`. The featured chain adds, on `Chain1`, a declaration of

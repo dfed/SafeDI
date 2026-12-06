@@ -391,6 +391,10 @@ extension TypeKeyLayout {
 		case let .closer(record, target):
 			return spelledCall(of: classByBody[target], binding: record.property, rebindingRenameAs: record.rebindsRenameAs, triedFirst: record.wrapperValueTriedFirst, isErased: callErases(record.isErased, theFunctionOf: target), isExtension: record.isExtension, inClass: owner, at: index)
 		case let .alias(record):
+			// A rename only if available whose fulfilling label the class's look-up finds no declaration of is bound to `nil`.
+			if let textBoundToNil = record.textBoundToNil, let fulfillingProperty = record.fulfillingProperty, typeLookUp(fulfillingProperty.label, inClass: owner, before: index) == .none {
+				return textBoundToNil
+			}
 			guard let call = record.call else { return record.text }
 			return spelledInPlace(call, inClass: owner, at: index)
 		case let .function(record, _):
@@ -457,7 +461,7 @@ extension TypeKeyLayout {
 			} else {
 				// A root function the statement holds that the root declares at its top, such as a fill's shared body two calls
 				// call, is left out where the call is spelled, as the walk leaves it out (`MockLowering.Walk.declareFillBodies`).
-				let declaredHere = rootFunctionNames.isEmpty ? [] : rootFunctionNames.intersection(RootFunctionHoisting.outermostNames(in: [code]))
+				let declaredHere = rootFunctionNames.isEmpty ? [] : rootFunctionNames.intersection(RootFunctionHoisting.names(in: [code]))
 				statements.append(declaredHere.isEmpty ? code : GeneratedCode.omittingRootFunctions(code, named: declaredHere))
 			}
 		}
@@ -469,7 +473,13 @@ extension TypeKeyLayout {
 		if let leadingStatement = record.leadingStatement {
 			statements.append(.text("\(ScopeGenerator.standardIndent)\(leadingStatement.spelled)"))
 		}
-		statements += call.statementsAfterLeadingStatement
+		// The root functions the statements after the call's guard hold, its fills' and dispatchers', are left out where the
+		// root declares them at its top, and written here where it keeps them where their call is (`RootFunctionHoisting`), as
+		// the tree writes them.
+		for code in call.statementsAfterLeadingStatement {
+			let declaredHere = rootFunctionNames.isEmpty ? [] : rootFunctionNames.intersection(RootFunctionHoisting.names(in: [code]))
+			statements.append(declaredHere.isEmpty ? code : GeneratedCode.omittingRootFunctions(code, named: declaredHere))
+		}
 		// A function that returns the property's type erases an erased place's value itself, so its binding does not
 		// (`bindingOfInPlaceCall(of:)`), as a built place's function does (`spelledFunction(ofClass:functionCode:)`).
 		let returnType = record.returnsPropertyType ? record.property.typeDescription.asInstantiatedTypeSpelledAsDeclared : record.concreteType
@@ -724,6 +734,11 @@ extension TypeKeyLayout {
 			// The call is one of the function's call sites, whose declarations' types `computeParameterTypes` combined into
 			// `parameterType` (`parameterType(combining:)`), so a declaration that is not the parameter's type, or its
 			// unwrapped type, is the instance of the lazy wrapper the parameter takes.
+			if !declaredType.isOptional, let instanceType = declaredType.lazilyInstantiatedInstanceType, instanceType == parameterType || instanceType == parameterType.unwrapped {
+				// A cycle parameter the path key takes by value (`pathKeyCycleParameterType(labeled:inClass:)`), where the call
+				// holds the value's lazy wrapper, is passed its instance, as the path key's call passes it.
+				return "\(label).instance"
+			}
 			guard parameterType.unwrapped.lazilyInstantiatedInstanceType == declaredType, !declaredType.isOptional else { return nil }
 			return "\(parameterType.unwrapped.asSource) { \(label) }"
 		}

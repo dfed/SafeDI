@@ -2800,15 +2800,15 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 
 	/// The checks of `Root`'s tree that walk it, as its scopes and its world answer them, where node records lay out the
 	/// module's mock roots and leave each unbuilt that they can, or `nil` where `Root` keeps no tree. Where `isCallShared`,
-	/// the module shares its mock worlds. A run that throws is compared too.
+	/// the module shares its mock worlds. A run that throws reports too.
 	private mutating func checksNeedingTreeOfRoot(in modules: [ModuleFixture], isCallShared: Bool) async -> Set<MockRootTreeCheck>? {
-		let (comparisons, continuation) = AsyncStream.makeStream(of: MockRootTreeChecksComparison.self)
+		let (reports, continuation) = AsyncStream.makeStream(of: MockRootTreeChecksReport.self)
 		var filesMade = [URL]()
 		_ = try? await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
 			try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
 				try await NodeRecordsObservation.$sharesMockWorlds.withValue(isCallShared) {
 					try await MockRootTreeSkipObservation.$leavesTreesUnbuilt.withValue(true) {
-						try await MockRootTreeChecksObservation.$comparesTree.withValue(TaskLocalFunction { continuation.yield($0) }) {
+						try await MockRootTreeChecksObservation.$reportsChecks.withValue(TaskLocalFunction { continuation.yield($0) }) {
 							try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
 						}
 					}
@@ -2818,8 +2818,8 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		filesToDelete += filesMade
 		continuation.finish()
 		var checks: Set<MockRootTreeCheck>?
-		for await comparison in comparisons where comparison.root == "Root" {
-			checks = comparison.needingTree
+		for await report in reports where report.root == "Root" {
+			checks = report.needingTree
 		}
 		return checks
 	}
