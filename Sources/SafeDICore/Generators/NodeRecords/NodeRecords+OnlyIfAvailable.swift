@@ -405,6 +405,17 @@ struct OnlyIfAvailableAnswers: Sendable {
 					// after it, is passed `nil` by its own call (`NodeRecords.labelsPassedNil(byCallOf:from:in:)`), the other call
 					// the declaration: a label each call answers apart, judged as one call answers and another does not.
 					if !world.isMockWorld {
+						// A call that sees a label only hidden by its caller's children answers it `nil`, as a call that sees no
+						// declaration of it does: neither call answers the label, so the calls do not answer it apart. The merged
+						// context holds the hidden declaration, which gives every read of the variant nothing, so the variant's
+						// record writes `nil` for each such read rather than look the label up, and no call hands it a parameter;
+						// a seam's own root, whose parameters are in scope beneath its holes, is laid out from its records so. A
+						// rename only if available names its fulfilling label, which Swift's look-up resolves to the hidden
+						// declaration, so a renamed label stays answered apart.
+						labelsOneCallAnswers = labelsOneCallAnswers.filter { label in
+							guard !labelsRenamed.contains(label), let seen = existingContext[label] ?? calleeContext[label] else { return true }
+							return !Self.isHidden(seen)
+						}
 						for (label, bindings) in existingContext where calleeContext[label].map({ Self.isHidden(bindings) != Self.isHidden($0) }) ?? false {
 							labelsOneCallAnswers.insert(label)
 						}
@@ -430,8 +441,10 @@ struct OnlyIfAvailableAnswers: Sendable {
 						// world with a cycle the variant's one function can be hoisted where the call that sees the label is made,
 						// so a read beneath it would find the declaration the walk's copy passes `nil` for at the other call
 						// (corpus seed 21). There, unless the function, or the caller's function it is called in, takes each such
-						// label from its calls as a parameter, the world is refused.
-						guard !holdsCycle || labelsSeenHiddenAtOneCall.allSatisfy({ Self.takesAsParameter($0, callee, in: world) || Self.takesAsParameter($0, variant, in: world) }) else {
+						// label from its calls as a parameter, the world is refused. A callee whose tree reads no such label from
+						// above, which a place of its tree declares before any read, is passed none, so where its function is
+						// written does not matter (`takesAsParameters(_:_:in:)`).
+						guard !holdsCycle || labelsSeenHiddenAtOneCall.allSatisfy({ Self.takesAsParameters([$0], callee, in: world) || Self.takesAsParameter($0, variant, in: world) }) else {
 							throw .onlyIfAvailableAnsweredApart
 						}
 					}
@@ -444,7 +457,10 @@ struct OnlyIfAvailableAnswers: Sendable {
 					//   bound from an optional
 					//   (`renamedLabelsAnsweredApartByVariant`, below);
 					// - a mock's world, where the call is made in a cycle member's function or calls one, or where the callee's
-					//   function takes the label as a parameter.
+					//   function takes the label as a parameter;
+					// - a mock's world with no cycle, whose type key lays each place out where the walk writes it: the statement is
+					//   bound from the label where a call sees its declaration, and to `nil` at a place whose look-up finds none
+					//   (`AliasPlaceRecord.textBoundToNil`), each checked against the walk's look-up there.
 					// Anywhere else the statement would bind `nil` where a call sees the declaration, so the world is refused.
 					// A world with a hole or a fill writes the places beneath them from its sites' code, which passes `nil` where
 					// one call sees no declaration, so it takes no such parameter either.
@@ -454,7 +470,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 					let cycleMemberTakesLabels = world.isMockWorld || !world.isOnCycle(world.declaration(of: callee)) || Self.takesAsParameters(labelsOneCallAnswers, callee, in: world)
 					let renamedLabelsAnsweredApart = labelsOneCallAnswers.intersection(renamedLabels)
 					let renamesTakeLabelsPerCall = if world.isMockWorld {
-						world.isOnCycle(declaration) || world.isOnCycle(world.declaration(of: callee)) || Self.takesAsParameters(renamedLabelsAnsweredApart, callee, in: world)
+						world.isOnCycle(declaration) || world.isOnCycle(world.declaration(of: callee)) || Self.takesAsParameters(renamedLabelsAnsweredApart, callee, in: world) || !holdsCycle
 					} else {
 						// A label nothing the callee builds reads from above it, as where the rename's own scope declares the label it
 						// renames, the calls hand nothing. A seam's parameter is captured wherever the tree reads it, never taken from the
@@ -469,7 +485,13 @@ struct OnlyIfAvailableAnswers: Sendable {
 					if !world.isMockWorld {
 						renamedLabelsAnsweredApartByVariant[Int(callee)].formUnion(renamedLabelsAnsweredApart.filter { Self.readsFromAbove($0, callee, in: world) })
 					}
-					let mergedContext = try Self.context(merging: existingContext, with: calleeContext, readersByLabel: readersBeneathDeclaration[Int(world.declaration(of: callee))], labelsRenamed: labelsRenamed, isMockWorld: world.isMockWorld)
+					// In a production world, a variant whose function takes a label as a parameter is passed, by each call, the
+					// declaration that call sees, and one whose function reads nothing of the label from above it is handed none, so
+					// two calls that see other declarations of such a label answer it each for itself.
+					let labelsEachCallPasses = world.isMockWorld
+						? Set<String>()
+						: Set(calleeContext.keys.filter { existingContext[$0] != nil && (!Self.readsFromAbove($0, callee, in: world) || Self.takesAsParameter($0, callee, in: world)) })
+					let mergedContext = try Self.context(merging: existingContext, with: calleeContext, readersByLabel: readersBeneathDeclaration[Int(world.declaration(of: callee))], labelsRenamed: labelsRenamed, labelsEachCallPasses: labelsEachCallPasses, isMockWorld: world.isMockWorld)
 					// A call that answers a label another call does not: the variant, and everything it calls, is read again.
 					guard mergedContext != existingContext || calleeIsReadAgain else { continue }
 					contextByVariant[Int(callee)] = mergedContext
@@ -561,15 +583,17 @@ struct OnlyIfAvailableAnswers: Sendable {
 						renameBindingByVariant[Int(callee)] = .bound(fulfillingBindingIsOptional: binding.property.typeDescription.isOptional || readsOptionalCycleParameter || !pinsOfRenameByVariant[Int(callee)].isEmpty, fulfillingBindingIsLazyWrapper: binding.property.asLazilyInstantiatedInstanceProperty != nil, readsRootWrappersInstance: try binding.readsRootWrappersInstance(fulfillingProperty))
 					} else {
 						// In production, where another call of the rename's variant binds its fulfilling label, the one statement
-						// binds that label as an optional parameter, which this call passes `nil` (`labelsPassedNil`). No
-						// production call is pinned: only a mock root's required receives pin a label (`pinnedLabels`).
+						// binds that label as an optional parameter, which this call passes `nil` (`labelsPassedNil`); in a mock's
+						// world it binds the label, and the place where this call finds none binds `nil`
+						// (`AliasPlaceRecord.textBoundToNil`). No production call is pinned: only a mock root's required receives
+						// pin a label (`pinnedLabels`).
 						if !pinsOfRenameByVariant[Int(callee)].isEmpty {
 							// A call beneath a pin at only some calls binds what the other calls bind, the mock root's name apart,
 							// which the pinning variant binds to `nil` (`variantsPinningRename(of:)`), or `nil` where no call binds it.
 							renameBindingByVariant[Int(callee)] = renameBindingByVariant[Int(callee)] ?? .boundToNil
 							continue
 						}
-						if world.isMockWorld || renameCallerByVariant[Int(callee)] == nil {
+						if renameCallerByVariant[Int(callee)] == nil {
 							renameBindingByVariant[Int(callee)] = .boundToNil
 						}
 						unavailablePropertiesByVariant[Int(variant)].insert(fulfillingProperty)
@@ -763,7 +787,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// declaration optional, and such a declaration provides no form another declaration of its label provides, so the
 	/// result does not depend on the order the calls are met in.
 	/// - Throws: `onlyIfAvailableAnsweredApart` where the two calls see declarations of one label that differ otherwise.
-	private static func context(merging existing: [String: [Binding]], with other: [String: [Binding]], readersByLabel: [String: Set<Property>], labelsRenamed: Set<String>, isMockWorld: Bool) throws(NodeRecordRefusal) -> [String: [Binding]] {
+	private static func context(merging existing: [String: [Binding]], with other: [String: [Binding]], readersByLabel: [String: Set<Property>], labelsRenamed: Set<String>, labelsEachCallPasses: Set<String>, isMockWorld: Bool) throws(NodeRecordRefusal) -> [String: [Binding]] {
 		var merged = existing
 		for (label, bindings) in other {
 			if let existingBindings = existing[label] {
@@ -779,6 +803,11 @@ struct OnlyIfAvailableAnswers: Sendable {
 				} else if !isMockWorld, !labelsRenamed.contains(label), readersByLabel[label] == nil {
 					// No read of the label at or beneath the variant: no call hands it a declaration, whichever each sees.
 					existingBindings
+				} else if labelsEachCallPasses.contains(label), !existingReadable.isEmpty, !readable.isEmpty {
+					// Each call passes the cycle member's function its own declaration, and the variant reads the parameter, so the
+					// variant sees a declaration of the label whichever each call sees: the one whose properties come first, so the
+					// result does not depend on the order the calls are met in.
+					Self.bindingsPassedByEachCall(merging: existingBindings, with: bindings, existingReadable: existingReadable, readable: readable)
 				} else {
 					try Self.bindings(merging: existingBindings, with: bindings, isMockWorld: isMockWorld)
 				}
@@ -787,6 +816,17 @@ struct OnlyIfAvailableAnswers: Sendable {
 			}
 		}
 		return merged
+	}
+
+	/// What a variant sees of a label its cycle member's function takes as a parameter, where one call sees `existing` and
+	/// another `other`, each with a declaration a read of it finds (`existingReadable`, `readable`): the merge of the two
+	/// where they merge, and otherwise the readable declarations whose properties come first.
+	private static func bindingsPassedByEachCall(merging existing: [Binding], with other: [Binding], existingReadable: [Binding], readable: [Binding]) -> [Binding] {
+		do {
+			return try bindings(merging: existing, with: other, isMockWorld: false)
+		} catch {
+			return readable.map(\.property).lexicographicallyPrecedes(existingReadable.map(\.property)) ? readable : existingReadable
+		}
 	}
 
 	/// Those of `bindings` that are available and provide a form one of `readers` reads

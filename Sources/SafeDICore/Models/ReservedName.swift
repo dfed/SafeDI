@@ -216,6 +216,14 @@ public enum ReservedName: Hashable, Sendable {
 	static let mockEnteringFunctionName = "entering"
 	/// The label under which that function is told to enter a new place with the nearest configuration of its type.
 	static let mockEnteringNearestOfTypeArgumentLabel = "nearestOfType"
+	/// The function of that struct a call of a function a path can close on hands the function its value with, in a world
+	/// whose cycles build one concrete type as two types: the place entered before under the call's slot where there is
+	/// one, as `entering` finds it; otherwise, as the walk reads a node no node around it builds as its property and type,
+	/// its own field, and the nearest configuration of its type only where that field is left out
+	/// (`MockEnteredSlots.readsFieldBeforeNearest`).
+	static let mockEnteringFieldFirstFunctionName = "enteringFieldFirst"
+	/// The label under which that function is told that the configuration it is handed is not its node's own field.
+	static let mockEnteringOwnFieldLeftOutArgumentLabel = "ownFieldLeftOut"
 	/// The function a call of a function on no cycle hands the function its value with, where its configuration is the
 	/// nearest of its type for a place entered beneath it.
 	static let mockEnteringNearestFunctionName = "enteringNearest"

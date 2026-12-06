@@ -240,7 +240,8 @@ struct SeamCallRoutes: Sendable {
 		var fillsEntered = [(fill: DeclarationID, callPathLength: Int)]()
 		while let node = declaration, position < sitePath.endIndex {
 			let edges = world.edges(from: node)
-			// `edges` holds the node's edges at their positions among the world's, which a fill's edge names.
+			// `edges` holds the node's edges at their positions among the world's, which a fill's edge names. Where two fills'
+			// whole ways both match, the fill with the lower index is taken, an order the world fixes.
 			if let (child, length) = world.fillIndices(ofEdgesIn: edges.indices).lazy.compactMap({ index -> (DeclarationID, Int)? in
 				let fill = world.fill(index)
 				let child = edges[Int(fill.edge)]

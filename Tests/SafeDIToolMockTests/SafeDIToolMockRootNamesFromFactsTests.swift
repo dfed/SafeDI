@@ -19,8 +19,8 @@
 // SOFTWARE.
 
 import Foundation
-import SafeDICore
 import Testing
+@testable import SafeDICore
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
@@ -285,61 +285,159 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_reportsPublicMockHolesAsReason_whenPublicMocksWorldHoldsTypeReceivingInstantiatorBesideHoleSite() async throws {
+	mutating func generate_namesPublicMockFromItsWorld_whenPublicMocksWorldHoldsTypeReceivingInstantiatorBesideHoleSite() async throws {
+		let (fallbackStream, fallbackContinuation) = AsyncStream.makeStream(of: String.self)
 		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(
-				swiftFileContent: [
-					"""
-					public protocol Api {}
-					""",
-					"""
-					@Instantiable
-					public struct Clock: Instantiable {
-					    public init() {}
-					}
-					""",
-					"""
-					@Instantiable
-					public struct Panel: Instantiable {
-					    public init(clockBuilder: Instantiator<Clock>) {
-					        self.clockBuilder = clockBuilder
-					    }
+			try await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in
+				fallbackContinuation.yield("\(root): \(fallback.description)")
+			}) {
+				try await executeSafeDIToolTest(
+					swiftFileContent: [
+						"""
+						public protocol Api {}
+						""",
+						"""
+						@Instantiable
+						public struct Clock: Instantiable {
+						    public init() {}
+						}
+						""",
+						"""
+						@Instantiable
+						public struct Panel: Instantiable {
+						    public init(clockBuilder: Instantiator<Clock>) {
+						        self.clockBuilder = clockBuilder
+						    }
 
-					    @Received let clockBuilder: Instantiator<Clock>
-					}
-					""",
-					"""
-					@Instantiable(generateMock: .public)
-					public struct Service: Instantiable {
-					    public init(clockBuilder: Instantiator<Clock>, panel: Panel, api: any Api) {
-					        self.clockBuilder = clockBuilder
-					        self.panel = panel
-					        self.api = api
-					    }
+						    @Received let clockBuilder: Instantiator<Clock>
+						}
+						""",
+						"""
+						@Instantiable(generateMock: .public)
+						public struct Service: Instantiable {
+						    public init(clockBuilder: Instantiator<Clock>, panel: Panel, api: any Api) {
+						        self.clockBuilder = clockBuilder
+						        self.panel = panel
+						        self.api = api
+						    }
 
-					    @Instantiated let clockBuilder: Instantiator<Clock>
-					    @Instantiated let panel: Panel
-					    @Instantiated let api: any Api
-					}
-					""",
-					"""
-					@Instantiable(generateMock: true)
-					public struct Screen: Instantiable {
-					    public init(clock: Clock) {
-					        self.clock = clock
-					    }
+						    @Instantiated let clockBuilder: Instantiator<Clock>
+						    @Instantiated let panel: Panel
+						    @Instantiated let api: any Api
+						}
+						""",
+						"""
+						@Instantiable(generateMock: true)
+						public struct Screen: Instantiable {
+						    public init(clock: Clock) {
+						        self.clock = clock
+						    }
 
-					    @Instantiated let clock: Clock
-					}
-					""",
-				],
-				buildSwiftOutputDirectory: true,
-				filesToDelete: &filesToDelete,
-			)
+						    @Instantiated let clock: Clock
+						}
+						""",
+					],
+					buildSwiftOutputDirectory: true,
+					filesToDelete: &filesToDelete,
+				)
+			}
 		}
-		// `Panel`, beside `Service`'s hole, receives an instantiator, so `Service`'s facts decline the hole's builders and the
-		// root keeps its tree, which the report of the pre-pass `Screen` is in names as the reason.
-		#expect(report.printed.split(separator: "\n").filter { $0.hasPrefix("Service") } == ["Service: keeps tree (publicMockHoles)"])
+		fallbackContinuation.finish()
+		var fallbacks = [String]()
+		for await fallback in fallbackStream {
+			fallbacks.append(fallback)
+		}
+		// `Panel`, beside `Service`'s hole, receives an instantiator, and `Service`'s facts read the hole's builders: the
+		// root keeps no tree, and is named from its world built whole, as every public mock is, so the report of the pre-pass
+		// `Screen` is in lists it with no reason.
+		#expect(fallbacks.filter { $0.hasPrefix("Service") } == [])
+		#expect(report.printed.split(separator: "\n").filter { $0.hasPrefix("Service") } == ["Service: keeps tree (no reason)"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_throwsHoleBoundApartErrorAndHandsNoNamesReport_whenPublicMocksFactsDeclineHoleSiteBoundApart() async {
+		let (fallbackStream, fallbackContinuation) = AsyncStream.makeStream(of: String.self)
+		let (reportStream, reportContinuation) = AsyncStream.makeStream(of: MockRootNamesFromFactsReport.self)
+		await assertThrowsError(
+			diagnostics: { fixtures in
+				"""
+				\(fixtures["Screen.swift"]):8:5: error: SafeDI cannot generate the public mock of `Screen`: the mock builds `gizmo: Gizmo`, which `Screen` instantiates, with a builder `mock()` is passed, and `Settings` receives `gizmo: Widget` with the same label, so the mock holds two values labeled `gizmo` and cannot hand `gizmo` to the builder `mock()` is passed. Declare `gizmo: Gizmo` on `Screen` under another label to fix.
+				\(fixtures["Settings.swift"]):7:5: note: `gizmo: Widget` is received here
+				"""
+			},
+		) {
+			try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+				try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+					try await MockRootNamesFromFactsObservation.$observer.withValue(TaskLocalFunction { reportContinuation.yield($0) }) {
+						try await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in
+							fallbackContinuation.yield("\(root): \(fallback.description)")
+						}) {
+							try await executeSafeDIToolTest(
+								swiftFileContent: [
+									"""
+									@Instantiable(generateMock: .public)
+									public final class Screen: Instantiable {
+									    public init(settingsBuilder: Instantiator<Settings>, gizmo: Gizmo, gadget: Gadget) {
+									        fatalError("SafeDI doesn't inspect the initializer body")
+									    }
+
+									    @Received let settingsBuilder: Instantiator<Settings>
+									    @Instantiated let gizmo: Gizmo
+									    @Instantiated let gadget: Gadget
+									}
+
+									public final class Gizmo: Instantiable {}
+
+									public final class Gadget: Instantiable {}
+
+									public final class Widget: Instantiable {}
+									""",
+									"""
+									@Instantiable
+									public final class Settings: Instantiable {
+									    public init(widget: Widget) {
+									        fatalError("SafeDI doesn't inspect the initializer body")
+									    }
+
+									    @Received(fulfilledByDependencyNamed: "gizmo", ofType: Widget.self) let widget: Widget
+									}
+									""",
+									"""
+									@Instantiable(generateMock: true)
+									public struct Panel: Instantiable {
+									    public init(gadget: Gadget) {
+									        self.gadget = gadget
+									    }
+
+									    @Instantiated let gadget: Gadget
+									}
+									""",
+								],
+								buildSwiftOutputDirectory: true,
+								filesToDelete: &filesToDelete,
+								activeCompilationConditions: ["DEBUG"],
+							)
+						}
+					}
+				}
+			}
+		}
+		fallbackContinuation.finish()
+		reportContinuation.finish()
+		var fallbacks = [String]()
+		for await fallback in fallbackStream {
+			fallbacks.append(fallback)
+		}
+		var reports = [MockRootNamesFromFactsReport]()
+		for await report in reportStream {
+			reports.append(report)
+		}
+		// `Screen`'s facts decline its hole's builders, since the mock binds the hole's site apart from its label, and the
+		// root keeps its tree, whose build reports the site as an error before the mock worlds' pre-pass hands the names
+		// report: no report reads why `Screen` keeps its tree.
+		#expect(fallbacks.filter { $0.hasPrefix("Screen") } == ["Screen: public mock holes declined (siteBoundApart)"])
+		#expect(reports.isEmpty)
 	}
 
 	@Test
