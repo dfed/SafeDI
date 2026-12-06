@@ -1344,6 +1344,15 @@ private struct Rendering {
 				reached.insert(name)
 				changed = true
 			}
+			// A call that enters the nearest place of its type with a new configuration takes the configuration of the
+			// nearest place of that type, which a dropped field reaches where every other function taking a configuration
+			// of that type is reached.
+			for (name, configuration) in configurationsEnteredAtNearestPlace where candidates.contains(name) && !reached.contains(name) && (handedFieldsOfFunctions[name] ?? []).isEmpty {
+				let othersTakingConfiguration = collector.configurationsByFunction.filter { $0.key != name && $0.value.contains(configuration) }.keys
+				guard !othersTakingConfiguration.isEmpty, othersTakingConfiguration.allSatisfy(reached.contains) else { continue }
+				reached.insert(name)
+				changed = true
+			}
 		}
 		return (reached, candidates)
 	}

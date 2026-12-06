@@ -5016,8 +5016,11 @@ struct SafeDIToolGraphFuzzerTests {
 	/// takes. Seed 114 hands a dropped field to a call that enters the nearest place of its type, whose function reads the
 	/// override that place may set in both namings. Seed 413's screens enter a function of the dropped field's type only
 	/// through calls that enter the nearest place of that type, each handed the dropped field or a new configuration, so
-	/// the nearest place's configuration is one of those too, and the override goes with the field.
-	@Test(arguments: [3, 16, 77, 114, 279, 413, 2_529] as [UInt64])
+	/// the nearest place's configuration is one of those too, and the override goes with the field. Seeds 2394 and 2564,
+	/// under the move across wrapper names: a second function of `CycleWalkScreen4` is entered with a new configuration at
+	/// the nearest place of its type, and every other function of that type is entered only with new configurations once
+	/// the dropped fields go, so its override goes with them too.
+	@Test(arguments: [3, 16, 77, 114, 279, 413, 2_394, 2_529, 2_564] as [UInt64])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func renamedGraphFailures_nameThePresenceOfAConfigurationField_whenALaidOutMockBuildsWithNoOverrideATypeOnlyADroppedFieldConfigures(seed: UInt64) async throws {
 		let (toolRuns, mockRootReports) = try await Self.toolRunsLayingOutMockRoots(of: GraphFuzzerGenerator.fixture(forSeed: seed))
