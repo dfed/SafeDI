@@ -755,6 +755,19 @@ struct FillCallerSources {
 		self.callerByVariant = callerByVariant
 		self.variantsByDeclaration = variantsByDeclaration
 		rootDeclarations = seamTree?.rootDeclarations ?? world.mockRootNames.outerDeclarations
+		// What each declaration on a cycle of a production world builds, by its component, read once for the world: the
+		// declarations between a function a lazy cycle closes on and its closers (`cycleParameter(of:takenBy:)`).
+		var declarationsOnCyclesByComponent = [ComponentID: [String: [(declaration: DeclarationID, property: Property)]]]()
+		if !world.isMockWorld {
+			for declaration in 0..<DeclarationID(world.declarationCount) where world.isOnCycle(declaration) {
+				for child in world.edges(from: declaration) {
+					if let property = world.property(of: child) {
+						declarationsOnCyclesByComponent[world.component(of: declaration), default: [:]][property.label, default: []].append((declaration, property))
+					}
+				}
+			}
+		}
+		self.declarationsOnCyclesByComponent = declarationsOnCyclesByComponent
 		// Found once for the world, up from each place it holds, rather than down from each fill's node: read for each fill,
 		// every node beneath a fill nested k deep was read again at each of the k fills around it.
 		var holdsPlace = [Bool](repeating: false, count: world.declarationCount)
@@ -828,7 +841,7 @@ struct FillCallerSources {
 				guard !world.edges(from: binder).contains(where: { world.construction(of: $0) != .fill && world.property(of: $0)?.label == label }),
 				      !world.scope(of: binder).instantiable.dependencies.contains(where: { $0.property.label == label })
 				else { return false }
-				guard !world.isOnCycle(binder) else { return true }
+				guard !world.isOnCycle(binder) else { return cycleParameter(of: label, takenBy: binder) == nil }
 				variant = caller
 			}
 			return false
@@ -939,6 +952,23 @@ struct FillCallerSources {
 	private let rootDeclarations: [Property]
 	/// Whether the tree beneath each declaration of `world` holds a place, by declaration (`holdsPlace(beneath:)`).
 	private let holdsPlaceByDeclaration: [Bool]
+	/// The properties each declaration on a cycle of a production world builds, by label, by the declarations' component;
+	/// empty for a mock world (`cycleParameter(of:takenBy:)`).
+	private let declarationsOnCyclesByComponent: [ComponentID: [String: [(declaration: DeclarationID, property: Property)]]]
+
+	/// The parameter of `label` that the function of `binder`, a declaration on a cycle that declares no `label` of its own,
+	/// takes where a lazy cycle closes on it, which is the nearest declaration of the label inside that function: as today's
+	/// tree has it (`CycleParameter`), the function takes a label its tree reads that a declaration between it and a call
+	/// that closes on it builds. Found only where every such declaration builds one constant of one type, which the
+	/// function takes by value; `nil` where some other form is built between, or none is.
+	private func cycleParameter(of label: String, takenBy binder: DeclarationID) -> Property? {
+		guard let declaredBetween = declarationsOnCyclesByComponent[world.component(of: binder)]?[label]?.filter({ $0.declaration != binder }).map(\.property),
+		      let first = declaredBetween.first,
+		      first.propertyType.isConstant,
+		      declaredBetween.allSatisfy({ $0 == first })
+		else { return nil }
+		return first
+	}
 
 	/// The declaration that answers a read `source` hands `callee`, built before the read, or `nil` where none does.
 	/// A read nothing above answers (`.none`) is answered by none: no fill these records make reads a caller's value that
@@ -956,6 +986,10 @@ struct FillCallerSources {
 		// is declared inside.
 		while source.kind == .passedThrough {
 			guard let (caller, edge) = callerByVariant[Int(callee)] else { return rootDeclarations.first { $0.label == label } }
+			// A read passed through a function a lazy cycle closes on that takes its label reads the function's parameter.
+			if world.isOnCycle(world.declaration(of: caller)), let parameter = cycleParameter(of: label, takenBy: world.declaration(of: caller)) {
+				return parameter
+			}
 			source = world.sources(ofCall: edge, of: caller)[world.sources(ofCall: edge, of: caller).startIndex + Int(source.payload)]
 			callee = caller
 		}
@@ -979,7 +1013,9 @@ struct FillCallerSources {
 				if world.edges(from: binder).contains(where: { world.construction(of: $0) != .fill && world.property(of: $0)?.label == label }) {
 					return buildsDeclaration(of: label, after: world.declaration(of: variant), in: binder)
 				}
-				guard !world.scope(of: binder).instantiable.dependencies.contains(where: { $0.property.label == label }) else { return false }
+				guard !world.scope(of: binder).instantiable.dependencies.contains(where: { $0.property.label == label }),
+				      !world.isOnCycle(binder) || cycleParameter(of: label, takenBy: binder) == nil
+				else { return false }
 				variant = caller
 			}
 			return !isDeclaredAroundMockBody(providing: parameter)
@@ -989,6 +1025,7 @@ struct FillCallerSources {
 		var route: DeclarationID?
 		while source.kind == .passedThrough {
 			guard let (caller, edge) = callerByVariant[Int(callee)] else { return !isDeclaredAroundMockBody(providing: parameter) }
+			guard !world.isOnCycle(world.declaration(of: caller)) || cycleParameter(of: label, takenBy: world.declaration(of: caller)) == nil else { return false }
 			source = world.sources(ofCall: edge, of: caller)[world.sources(ofCall: edge, of: caller).startIndex + Int(source.payload)]
 			route = world.declaration(of: callee)
 			callee = caller
@@ -1056,6 +1093,8 @@ struct FillCallerSources {
 				return fillParameter(ofLabel: label, fill: caller)
 					?? NodeRecords.lazilyInstantiatedWrapper(answeringReceiveOf: label, of: binder, variant: caller, in: world)
 					?? declared
+			} else if world.isOnCycle(binder), let parameter = cycleParameter(of: label, takenBy: binder) {
+				return parameter
 			} else {
 				variant = caller
 			}
