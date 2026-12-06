@@ -4116,7 +4116,7 @@ struct SafeDIToolQueryTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func query_buildsMockRootsTree_whenSendableInstantiatorOnCycleIsAboveUnfulfilledDependency() async throws {
+	mutating func query_readsMockRootFromItsWorld_whenSendableInstantiatorOnCycleIsAboveUnfulfilledDependency() async throws {
 		var output: QueryTestOutput?
 		let reads = try await Self.treeReads {
 			output = try await executeSafeDIToolQuery(
@@ -4162,10 +4162,10 @@ struct SafeDIToolQueryTests: ~Copyable {
 		}
 
 		// `B`, on the cycle beneath `Root`'s `@Sendable` builder, instantiates an `Engine` nothing fulfills, whose name reads
-		// whether it is built inside a `@Sendable` function: the world refuses to name the root
-		// (`MockTreeNamesFromWorld.Refusal.sendableCycle`), so each view of `Root` builds its tree.
-		#expect(reads.fallbacks == ["Root: mock keeps tree (treeNames)", "Root: mock keeps tree (treeNames)"])
-		#expect(reads.builtNodeCounts == [])
+		// whether it is built inside a `@Sendable` function: each view of `Root` still reads the root from its world, building
+		// no tree.
+		#expect(reads.fallbacks == [])
+		#expect(reads.builtNodeCounts == [3, 3])
 		#expect(output?.formatted == """
 		`Root` is built from declarations in 1 module:
 

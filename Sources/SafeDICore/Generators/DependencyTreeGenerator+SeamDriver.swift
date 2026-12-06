@@ -625,12 +625,21 @@ extension DependencyTreeGenerator {
 			// world is walked, and built where it holds a cycle, for the labels its facts find no one parameter of a cycle's
 			// function can pass, which the module reports.
 			func recordsLayout() throws -> (outcome: Result<SeamOwnRootLaidOut, SeamOwnRootTreeReason>, unpassableCycleLabels: [UnpassableCycleLabel]) {
+				func observedConstructionScope() -> ConstructionScope {
+					let (table, record) = seamWorld().frozenScopeMap.freezing(rootScope: seamRootScope)
+					let constructionScope = ConstructionScope(table: table, record: record)
+					TypeFactsReportObservation.observe(root: constructionScope, forMockGeneration: false)
+					return constructionScope
+				}
 				if let passLayout, !finalSeamRoot.signature.scopeEnums.contains(where: { cyclicEnumKeys[$0.key] != nil }) {
+					// The pass laid the root out already; a test that observes the worlds the tool lays out is handed its report
+					// all the same, made beside the run.
+					if TypeFactsReportObservation.observer != nil {
+						_ = observedConstructionScope()
+					}
 					return try (passLayout.outcome.get(), passLayout.unpassableCycleLabels)
 				}
-				let (table, record) = seamWorld().frozenScopeMap.freezing(rootScope: seamRootScope)
-				let constructionScope = ConstructionScope(table: table, record: record)
-				TypeFactsReportObservation.observe(root: constructionScope, forMockGeneration: false)
+				let constructionScope = observedConstructionScope()
 				let (outcome, unpassableCycleLabels) = try Self.ownSeamRootLayout(of: seam, seamRoot: finalSeamRoot, constructionScope: constructionScope, declaredTypeNames: declaredTypeNames, readersOfEveryTree: drawsTrees ? readersOfEveryTree + [.reader(.dotGraph)] : readersOfEveryTree, treeReason: nil)
 				return (outcome.map { Self.laidOut($0, constructionScope: constructionScope) }, unpassableCycleLabels)
 			}
@@ -2035,7 +2044,10 @@ extension DependencyTreeGenerator {
 			TypeFactsGraph(walk: walk, forMockGeneration: false, mockRootNames: MockRootNames(), seeds: nil, rootDeclarations: [], recordFacts: &recordFacts, seedInputs: &inputs, fillSendability: fillSendability)
 		}
 		// A world only a test compares counts no work of the run's, and folds its own sendability, which it compares.
-		let graph = readsOwnSites ? rootWorld(fillSendability: overlay.fillSendability) : SeamTreeReadsObservation.comparesFacts != nil || SeamSignatureOverlayObservation.comparesWorld != nil ? GenerationWork.$observer.withValue(nil) { rootWorld(fillSendability: nil) } : nil
+		let graph = readsOwnSites ? rootWorld(fillSendability: overlay.fillSendability) : SeamTreeReadsObservation.comparesFacts != nil || SeamSignatureOverlayObservation.comparesWorld != nil || SeamDrawnFillsObservation.observer != nil ? GenerationWork.$observer.withValue(nil) { rootWorld(fillSendability: nil) } : nil
+		if let observer = SeamDrawnFillsObservation.observer, let graph {
+			observer(seam.concreteInstantiable.asSource, GenerationWork.$observer.withValue(nil) { SeamDrawnFillsObservation.drawnFillKeys(of: graph) })
+		}
 		let heldWorld = holdsWorld ? HeldSeamRootWorld(world: readsOwnSites ? graph : nil, inputs: inputs, walk: walk, fillSendability: overlay.fillSendability, constructionScope: constructionScope) : nil
 		let factsView = readsOwnSites ? graph.map { SeamFactsView(ofSeamWorld: $0) } : nil
 		func signature(reading reads: SeamTreeReads) -> Result<ScopeGenerator.SeamRoot?, any Error> {

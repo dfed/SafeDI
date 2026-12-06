@@ -553,6 +553,18 @@ public enum SeamTreeReadsObservation {
 	@TaskLocal public static var perturbsFactsField: FactsField?
 }
 
+/// What a test observes of the fills the facts of a seam's own root draw (`TypeFactsGraph.drawnFills`): on every signature
+/// pass of every seam, the keys of the fills drawn. Only a test sets it; the world it reads is built for it alone and counts
+/// no work of the run's.
+public enum SeamDrawnFillsObservation {
+	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (_ seam: String, _ drawnFillKeys: [String]) -> Void>?
+
+	/// The keys of the fills `world` draws, each once, sorted.
+	static func drawnFillKeys(of world: TypeFactsGraph) -> [String] {
+		Set(world.drawnFills.fills.map { world.fillKeyTexts[Int(world.fills[Int($0)].key)] }).sorted()
+	}
+}
+
 /// One signature pass's `SeamTreeReads` of one seam, from its tree and from its facts.
 public struct SeamTreeReadsComparison: Sendable {
 	/// A field whose two values differ, each spelled as `SeamTreeReads.spelling(of:)` spells it.
