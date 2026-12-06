@@ -878,6 +878,28 @@ def shape_public_mock_layers(layers, hole, width=4):
     return [("Feature", [], feature), ("App", ["Feature"], "import Feature\nimport SafeDI\n\n" + app)]
 
 
+def shape_nested_cycles(depth, receives_tag=False, mocks=False):
+    """One module: a root that builds `X0` and `Tag` through `Instantiator`s above `depth` nested cycles. Level l's cycle
+    is `Xl` and `Yl`, each building the other through an `Instantiator`; `Xl` also builds `X(l+1)` and `X(l-1)`, and `Yl`
+    builds `Y(l+1)` through a `SendableInstantiator`, so each level's cycle is entered at two types from the level above.
+    Where `receives_tag` is true, the deepest `X` receives the root's `Tag` builder, which a `@Sendable` function above
+    it cannot capture: the graph is refused."""
+    properties = {}
+    for level in range(depth):
+        inner = {"X": ("@Instantiated", f"x{level + 1}Builder", f"Instantiator<X{level + 1}>"), "Y": ("@Instantiated", f"y{level + 1}Builder", f"SendableInstantiator<Y{level + 1}>")} if level + 1 < depth else {}
+        partner = {"X": ("@Instantiated", f"y{level}Builder", f"Instantiator<Y{level}>"), "Y": ("@Instantiated", f"x{level}Builder", f"Instantiator<X{level}>")}
+        outer = ("@Instantiated", f"x{level - 1}Builder", f"Instantiator<X{level - 1}>") if level > 0 else None
+        for name in "XY":
+            declared = [partner[name]] + ([inner[name]] if name in inner else []) + ([outer] if name == "X" and outer else [])
+            declared += [("@Received", "tagBuilder", "Instantiator<Tag>")] if receives_tag and name == "X" and level + 1 == depth else []
+            properties[f"{name}{level}"] = declared
+    source = "import SafeDI\n\n" + declaration("@Instantiable(isRoot: true)", "Root", [("@Instantiated", "x0Builder", "Instantiator<X0>"), ("@Instantiated", "tagBuilder", "Instantiator<Tag>")])
+    source += declaration("@Instantiable", "Tag", [])
+    for name, declared in properties.items():
+        source += declaration("@Instantiable(generateMock: true)" if mocks else "@Instantiable", name, declared)
+    return [("App", [], source)]
+
+
 def shape_public_mock_seam_chain(depth, fan=3):
     """Modules `M{depth-1}` up to `M0`, then `App`, each depending on every module beneath it. Each module declares
     `fan` seams with public mocks, `F{k}_{j}`, each receiving `service`, instantiating `any Api` (which only `LiveApi`
@@ -1878,6 +1900,22 @@ GROWTH_ROWS = {
     # `.safedi` (2.01); 736,030 and 1,478,990 bytes of code (2.01). Its time is 2.4.6's growth, which grows with each
     # seam's chain beneath it, with room for noise: listed debt of the release, and no more.
     "PF-package-seam-fill-chain": (lambda seams: shape_package_seam_fill_chain(seams), (20, 40), {"time": 2.9, "size": 2.3, "code": 2.3}),
+    # NC: nested cycles 5 and 10 levels deep, each level's cycle entered at two types from the level above. Every walk
+    # that folds a path's state through the cycles keeps only what a later call can still close on, so the work grows
+    # with the levels; one that kept every member it passed grew by a factor at each level (25.8 s at 10 levels against
+    # 0.03 s without that walk), so its limits are a doubling's, as CH's are.
+    "NC-nested-cycles-entered-twice": (lambda levels: shape_nested_cycles(levels), (5, 10), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
+    # NCM: NC with a mock of every type. Every release so far grows by a factor per level here: 2.4.5 took 2.19 s and
+    # 103 MB at 8 levels and 11.4 s and 484 MB at 10, 2.4.6 2.08 s and 9.80 s, and the line 0.50 s at 8, 1.28 s at 10,
+    # 5.40 s at 12 and 38.3 s and 2.96 GB at 14. At 10 levels, 56% of its instructions were the mock roots' configuration
+    # items (`NodeRecords.mockConfigurationItems(in:frontier:handWrittenMockDefaultParameters:)`), 21% the mock worlds'
+    # top graphs (`MockWorldsSharedGraph.makeTopGraphs(ofWorlds:)`) and 18% the `@Sendable` configurations' fold of the
+    # worlds' paths (`TypeFactsSendableConfigurations.typeNames(ofWorldsRootedAt:folds:)`). The row is red until that
+    # growth is removed; its limits are a doubling's, as NC's are. NC's refused form, where the deepest type receives
+    # what a `@Sendable` function above it cannot capture, grows the same way in the refusal's search for its chain
+    # (29 to 30 s at 10 levels on 2.4.5, 2.4.6 and the line); a refused `generate` fails a row here, so a counted test
+    # holds that form instead.
+    "NCM-nested-cycles-entered-twice-with-mocks": (lambda levels: shape_nested_cycles(levels, mocks=True), (5, 10), {"time": 2.3, "memory": 2.3, "size": 2.3, "code": 2.3}),
     # MT: mt200f16's app (`shape_stacked_features`) at 100 screens in 8 features and 200 in 16, its `App` module
     # generated as the SwiftPM plugin generates it, three runs each, release builds, four-core Linux. The 2.4.6
     # release took 2.007 s and 7.746 s (3.86), 106.1 MB and 266.8 MB (2.51), 129,013 and 259,615 bytes of code (2.01);
