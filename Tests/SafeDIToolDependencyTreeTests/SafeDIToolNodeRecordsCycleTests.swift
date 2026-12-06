@@ -2056,7 +2056,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 
 	@Test
 	func outcome_failsNoDifference_whenTextsAreEqualAndAnotherBodyNamesVariantsFunctionApart() {
-		var report = NodeRecordsReport(root: "Root", refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: ["root.other.aBuilder: \(NodeRecordsReport.functionNamedApartByAnotherBodyDifferenceName) is __safeDI_aBuilder in the tree, __safeDI_aBuilder_Leaf by node records"], recordCount: 5, treePlaceCount: 6, treeForcers: [])
+		var report = NodeRecordsReport(root: "Root", refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: ["root.other.aBuilder: \(NodeRecordsReport.functionNamedApartByAnotherBodyDifferenceName) is __safeDI_aBuilder in the tree, __safeDI_aBuilder_Leaf by node records"], recordCount: 5, treeForcers: [])
 		report.comparedTexts = NodeRecordsComparedTexts(tree: "text", nodeRecords: "text")
 		let outcome = NodeRecordsChecks.outcome(of: report)
 		#expect(outcome.differences == [])
@@ -2069,7 +2069,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 	])
 	func outcome_failsRootsDifferences_whenTextsDifferOrTreesPlaceNamesFunctionApart(difference: String, nodeRecordsText: String) {
 		// A name apart is approved only where the two texts are equal, and only where the tree's place keeps the label.
-		var report = NodeRecordsReport(root: "Root", refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: [difference], recordCount: 5, treePlaceCount: 6, treeForcers: [])
+		var report = NodeRecordsReport(root: "Root", refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: [difference], recordCount: 5, treeForcers: [])
 		report.comparedTexts = NodeRecordsComparedTexts(tree: "text", nodeRecords: nodeRecordsText)
 		let outcome = NodeRecordsChecks.outcome(of: report)
 		#expect(outcome.differences == report.differences)
@@ -2495,6 +2495,123 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 			}
 		}
 		return work
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_keepsTheTree_whenCycleClosesOnPlaceOutsideItBeneathDeclarationOfLabelItsTreeReads() async throws {
+		// `Root` builds `b` by value and `X` builds it lazily, so `B` is built two ways. `C`, which `B` builds, declares its
+		// own `zMark` and closes the cycle on the root's place of `B`, whose `ZMarkReader` reads `zMark`. That place is
+		// outside the cycle and takes its type's one function's parameters, those of `X`'s lazy `b`, on which no call closes,
+		// so it would take no `zMark` and the `B` that `C` builds again would read the root's: the world keeps its tree,
+		// which passes `C`'s.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [
+					"""
+					@Instantiable(isRoot: true)
+					public final class Root: Instantiable {
+					    public init(zMarkRootReader: ZMarkReader, zMark: SendableLazilyInstantiated<ZMark>, b: B, x: X) {
+					        self.zMarkRootReader = zMarkRootReader
+					        self.zMark = zMark
+					        self.b = b
+					        self.x = x
+					    }
+
+					    @Instantiated let zMarkRootReader: ZMarkReader
+					    @Instantiated let zMark: SendableLazilyInstantiated<ZMark>
+					    @Instantiated let b: B
+					    @Instantiated let x: X
+					}
+					""",
+					"""
+					@Instantiable
+					public final class B: Instantiable, Sendable {
+					    public init(zMarkReader: ZMarkReader, cBuilder: SendableInstantiator<C>) {
+					        self.zMarkReader = zMarkReader
+					        self.cBuilder = cBuilder
+					    }
+
+					    @Instantiated let zMarkReader: ZMarkReader
+					    @Instantiated let cBuilder: SendableInstantiator<C>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class C: Instantiable, Sendable {
+					    public init(zMark: ZMark, b: SendableLazilyInstantiated<B>) {
+					        self.zMark = zMark
+					        self.b = b
+					    }
+
+					    @Instantiated let zMark: ZMark
+					    @Instantiated let b: SendableLazilyInstantiated<B>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class X: Instantiable {
+					    public init(b: SendableLazilyInstantiated<B>) {
+					        self.b = b
+					    }
+
+					    @Instantiated let b: SendableLazilyInstantiated<B>
+					}
+					""",
+					"""
+					@Instantiable
+					public final class ZMark: Instantiable, Sendable {
+					    public init() {}
+					}
+					""",
+					"""
+					@Instantiable
+					public final class ZMarkReader: Instantiable, Sendable {
+					    public init(zMark: ZMark) {
+					        self.zMark = zMark
+					    }
+
+					    @Received let zMark: ZMark
+					}
+					""",
+				],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		#expect(output.generatedFiles?["Root+SafeDI.swift"] == generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        @Sendable nonisolated func __safeDI_zMark() -> ZMark {
+		            ZMark()
+		        }
+		        let zMark = SendableLazilyInstantiated<ZMark>(__safeDI_zMark)
+		        let zMarkRootReader = ZMarkReader(zMark: zMark.instance)
+		        @Sendable nonisolated func __safeDI_b(zMark: SendableLazilyInstantiated<ZMark>) -> B {
+		            let zMarkReader = ZMarkReader(zMark: zMark.instance)
+		            let cBuilder = SendableInstantiator<C>(__safeDI_cBuilder)
+		            return B(zMarkReader: zMarkReader, cBuilder: cBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_cBuilder() -> C {
+		            let zMark = ZMark()
+		            let b = SendableLazilyInstantiated<B> {
+		                __safeDI_b(zMark: SendableLazilyInstantiated<ZMark> { zMark })
+		            }
+		            return C(zMark: zMark, b: b)
+		        }
+		        let b: B = __safeDI_b(zMark: zMark)
+		        func __safeDI_x() -> X {
+		            let b = SendableLazilyInstantiated<B> {
+		                __safeDI_b(zMark: zMark)
+		            }
+		            return X(b: b)
+		        }
+		        let x: X = __safeDI_x()
+		        self.init(zMarkRootReader: zMarkRootReader, zMark: zMark, b: b, x: x)
+		    }
+		}
+		""")
+		#expect(reports.map(\.refusal) == ["cycleVariantsPartitionApart"])
 	}
 
 	// MARK: Private

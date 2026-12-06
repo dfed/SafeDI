@@ -25,9 +25,8 @@
 public enum NodeRecordsObservation {
 	/// Whether a root whose world node records accept is laid out from them, rather than from its tree's places, whether or
 	/// not `observer` is set, which only records. Off unless a test turns it on; the tree's places are laid out where the
-	/// engine cannot lay the records out. Where `observer` is set the tree is still planned and laid out beside the records,
-	/// for the comparison, so the engine lays each such root out twice: a test that counts the engine's views sees each
-	/// count twice. A run no test observes plans no tree beside the records.
+	/// engine cannot lay the records out. No tree is planned beside the records: a test holds the code to its expected text
+	/// and values.
 	@TaskLocal public static var laysOutRoots = false
 
 	/// Whether node records make the record of a production root's seam call that fills places of the seam it calls
@@ -128,73 +127,6 @@ public enum NodeRecordsObservation {
 	/// tree that the plan would lay out. Only a test sets it.
 	@TaskLocal public static var cycleVariantsWalkObserver: TaskLocalFunction<@Sendable (_ root: String, _ walkFindsMemberBuiltTwoWays: Bool, _ planHoldsCycleVariant: Bool) -> Void>?
 
-	/// Handed the body of the root a tree's places build, beside the node records made for the same root, where a root's
-	/// plan is observed: set by the generator around one root's plan.
-	@TaskLocal static var rootBodyObserver: TaskLocalFunction<@Sendable (_ rootBody: [GeneratedCode]) -> Void>?
-
-	/// The ways `nodeRecordsBody`, the root's body node records make, differs from `treeBody`, the body the tree's places
-	/// make: a line per difference, each naming the place by the labels on its path, and how many places the tree's body
-	/// holds, each place a shared plan reaches counted once per path.
-	static func differences(between treeBody: [GeneratedCode], and nodeRecordsBody: [GeneratedCode]) -> (differences: [String], treePlaceCount: Int) {
-		var differences = [String]()
-		var treePlaceCount = 0
-		// The tree writes a loop member wrapped through a `_received` function as text with no record (`ScopeGenerator`'s
-		// loop rebindings), where node records hold the places the engine lays out: the member's, which declares only its
-		// function, then the `_received` function's (`NodeRecords.receivedFunctionPlace`). Those places are left to the layout's bytes, which the tests
-		// that lay out records compare with the tree's.
-		var pending = [(tree: treeBody, nodeRecords: nodeRecordsBody, path: "root")]
-		while let (treeCodes, nodeRecordsCodes, path) = pending.popLast() {
-			// A hole's place, and a place on the route to one, is a sequence of places: the payloads bound before it, each
-			// a place written as text, then the place itself. Each is compared as a statement of its own.
-			let tree = treeCodes.flatMap(statements(of:))
-			let nodeRecords = Self.foldingReceivedFunctionMembers(nodeRecordsCodes.flatMap(statements(of:)))
-			guard tree.count == nodeRecords.count else {
-				differences.append("\(path): the tree builds \(tree.count) statements, node records \(nodeRecords.count)")
-				continue
-			}
-			for (treeCode, nodeRecordsCode) in zip(tree, nodeRecords) {
-				let (treeIndentation, treeInner) = unindented(treeCode)
-				let (nodeRecordsIndentation, nodeRecordsInner) = unindented(nodeRecordsCode)
-				guard case let .place(nodeRecordsPlan) = nodeRecordsInner.node, let nodeRecordsRecord = nodeRecordsPlan.record else {
-					differences.append("\(path): node records made a statement that is no place")
-					continue
-				}
-				let label = switch nodeRecordsRecord {
-				case let .built(record): record.property.label
-				case let .closer(record): "\(record.property.label) made again"
-				case let .alias(record): record.property.label
-				}
-				let placePath = "\(path).\(label)"
-				// The tree keeps a call that fills a place as its text (`ScopeGenerator.seamCallRecord`), where node records
-				// hold the call the engine spells: the root's text, which the engine lays out from it, is compared instead.
-				guard !fillsAPlace(nodeRecordsRecord) else { continue }
-				if case let .place(treePlan) = treeInner.node, treePlan.record == nil, Self.isReceivedFunctionPlace(nodeRecordsRecord) {
-					continue
-				}
-				guard case let .place(treePlan) = treeInner.node, let treeRecord = treePlan.record else {
-					differences.append("\(placePath): the tree writes no place’s record")
-					continue
-				}
-				treePlaceCount += 1
-				if treeIndentation != nodeRecordsIndentation {
-					differences.append("\(placePath): indented \(treeIndentation.count) in the tree, \(nodeRecordsIndentation.count) by node records")
-				}
-				switch (treeRecord, nodeRecordsRecord) {
-				case let (.built(treeBuilt), .built(nodeRecordsBuilt)):
-					differences += fieldDifferences(between: treeBuilt, and: nodeRecordsBuilt).map { "\(placePath): \($0)" }
-					pending.append((tree: treeBuilt.children, nodeRecords: nodeRecordsBuilt.children, path: placePath))
-				case let (.alias(treeAlias), .alias(nodeRecordsAlias)):
-					differences += fieldDifferences(between: treeAlias, and: nodeRecordsAlias).map { "\(placePath): \($0)" }
-				case let (.closer(treeCloser), .closer(nodeRecordsCloser)):
-					differences += fieldDifferences(between: treeCloser, and: nodeRecordsCloser).map { "\(placePath): \($0)" }
-				case (.built, _), (.alias, _), (.closer, _):
-					differences.append("\(placePath): the tree writes another kind of place than node records")
-				}
-			}
-		}
-		return (differences, treePlaceCount)
-	}
-
 	/// Each function a root's two texts declare in different bodies: the type key's layout of node records declares each
 	/// function by its own placement (`TypeKeyLayout.computePlacement()`), which no place's record carries, so records that
 	/// match the tree's place for place can still declare a function in another body than the tree's. A line per function
@@ -239,80 +171,6 @@ public enum NodeRecordsObservation {
 			enclosing.append((indentation, name))
 		}
 		return functions
-	}
-
-	/// `statements`, with each member's place that declares only its function and is followed by the place of its
-	/// `_received` function left out: the tree writes the two as one statement.
-	private static func foldingReceivedFunctionMembers(_ statements: [GeneratedCode]) -> [GeneratedCode] {
-		var folded = [GeneratedCode]()
-		for (index, statement) in statements.enumerated() {
-			if index + 1 < statements.count,
-			   case let .built(built)? = record(of: statement),
-			   built.declaresOnlyItsFunction,
-			   case let .alias(alias)? = record(of: statements[index + 1]),
-			   alias.function != nil
-			{
-				continue
-			} else {
-				folded.append(statement)
-			}
-		}
-		return folded
-	}
-
-	/// The record of the place `code` is, under its indentation.
-	private static func record(of code: GeneratedCode) -> PlaceRecord? {
-		guard case let .place(plan) = unindented(code).code.node else { return nil }
-		return plan.record
-	}
-
-	/// Whether `record` is a `_received` function's place. No call that closes a cycle calls such a function, and no place
-	/// the tree writes as text holds one.
-	private static func isReceivedFunctionPlace(_ record: PlaceRecord) -> Bool {
-		guard case let .alias(alias) = record else { return false }
-		return alias.function != nil
-	}
-
-	/// Whether `record` is a call that fills a place, whose record only node records make (`ScopeGenerator.seamCallRecord`).
-	private static func fillsAPlace(_ record: PlaceRecord) -> Bool {
-		guard case let .alias(alias) = record, let call = alias.call else { return false }
-		return !(call.record.callFields?.builtClosures.isEmpty ?? true)
-	}
-
-	private static func unindented(_ code: GeneratedCode) -> (indentation: String, code: GeneratedCode) {
-		var indentation = ""
-		var inner = code
-		while case let .indented(wrapped, by) = inner.node {
-			indentation += by
-			inner = wrapped
-		}
-		return (indentation, inner)
-	}
-
-	/// The fields of `nodeRecords`, a closing place, that differ from `tree`'s: every field the engine reads of a closer.
-	private static func fieldDifferences(between tree: ClosingPlaceRecord, and nodeRecords: ClosingPlaceRecord) -> [String] {
-		var differences = [String]()
-		func compare<Value: Equatable>(_ name: String, _ treeValue: Value, _ nodeRecordsValue: Value) {
-			guard treeValue != nodeRecordsValue else { return }
-			differences.append("\(name) is \(treeValue) in the tree, \(nodeRecordsValue) by node records")
-		}
-		compare("property", tree.property, nodeRecords.property)
-		compare("isErased", tree.isErased, nodeRecords.isErased)
-		compare("isExtension", tree.isExtension, nodeRecords.isExtension)
-		compare("closedOnFunctionName", tree.closedOnFunctionName, nodeRecords.closedOnFunctionName)
-		compare("forwardedProperties", tree.forwardedProperties, nodeRecords.forwardedProperties)
-		compare(differOnlyWhereTreeReadsNilOfLabel(tree.cycleArguments, nodeRecords.cycleArguments) ? NodeRecordsReport.argumentsOfOptionalParameterDifferenceName : "cycleArguments", tree.cycleArguments, nodeRecords.cycleArguments)
-		compare("passedArguments", tree.passedArguments, nodeRecords.passedArguments)
-		compare("rebindsLoopMember", tree.rebindsLoopMember, nodeRecords.rebindsLoopMember)
-		compare("rebindsRenameAs", tree.rebindsRenameAs, nodeRecords.rebindsRenameAs)
-		return differences
-	}
-
-	/// `code`'s statements: each piece of a sequence, indented as the sequence is, or `code` where it is no sequence.
-	private static func statements(of code: GeneratedCode) -> [GeneratedCode] {
-		let (indentation, inner) = unindented(code)
-		guard case let .sequence(pieces) = inner.node else { return [code] }
-		return pieces.flatMap { statements(of: .indented($0, by: indentation)) }
 	}
 
 	/// The fields of `nodeRecords`, a rename or a hole's place, that differ from `tree`'s.
@@ -416,7 +274,7 @@ public enum NodeRecordsObservation {
 	}
 }
 
-/// One production root's node records, beside its tree's places (`NodeRecordsObservation`).
+/// What a test observes of one root's node records (`NodeRecordsObservation`).
 public struct NodeRecordsReport: Sendable {
 	/// The name, in a line of `differences`, of a place's arguments, or of a rename or a seam's call's reads, where they differ only as one function with an
 	/// optional parameter makes them differ: the tree's place reads `nil` where the records read the nearest declaration
@@ -440,14 +298,12 @@ public struct NodeRecordsReport: Sendable {
 	public let everyRefusal: [String]
 	/// Whether the root's code was laid out from node records.
 	public let isLaidOutFromNodeRecords: Bool
-	/// Each way the records differ from the records the tree's places made, where both were made.
+	/// Each way the records differ from what they stand for: on a mock root, its text from the walk's; on a production
+	/// root, a hole more than one route reaches, or a filled call's levels from those its tree plans.
 	public let differences: [String]
 	/// How many records node records made: one per variant but the root's.
 	public let recordCount: Int
-	/// How many places the tree's body holds, counted per path, where node records made the root's records.
-	public let treePlaceCount: Int
-	/// What made the run build the root's tree (`TreeForcer`); empty where its code was laid out from node records alone,
-	/// and the tree was built only for the test to compare.
+	/// What made the run build the root's tree (`TreeForcer`); empty where its code was laid out from node records alone.
 	public let treeForcers: [TreeForcer]
 	/// Whether the root is a mock's: its records are compared with no tree's, so `differences` is empty, and a test
 	/// compares the code laid out from them, or the values that code builds, with the mock's walk's.
@@ -465,9 +321,6 @@ public struct NodeRecordsReport: Sendable {
 	/// Where the root's text laid out from node records calls homes: what puts them back as the local functions the walk
 	/// declares, which a test does before it compares the two texts.
 	public var homesToRestore: NodeRecordsHomesToRestore?
-	/// The differences among `differences` that no text shows, a capture or a label only the tree's checks see: no
-	/// approved difference of the texts accounts for one.
-	public var differencesNoTextShows = [String]()
 	/// Whether node records write a shared place once where today's tree builds it again beneath a twin's place above
 	/// (`NodeRecords.writesSharedPlaceOnce`): the records' places there differ from the tree's, while one function lays out
 	/// both twins, so a test compares the two through their texts, and the place differences fail nothing where those are

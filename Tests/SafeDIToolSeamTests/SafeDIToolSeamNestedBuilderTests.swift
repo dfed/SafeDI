@@ -3779,54 +3779,6 @@ struct SafeDIToolSeamNestedBuilderTests: ~Copyable {
 		}
 	}
 
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func executeSafeDIToolMultiModuleTest_comparesEachSeamsLastSettlingPassOnce_whenTestDoesNotCompareEveryPass() async throws {
-		// Each seam of the ring settles over several passes, and a test compares the place graph of the last of each, once.
-		let (observationCountBySeam, comparisonCount) = try await placesOracleCountsOfThreeSeamRing()
-		#expect(observationCountBySeam.count == 3)
-		#expect(observationCountBySeam.values.allSatisfy { $0 >= 2 })
-		#expect(comparisonCount == observationCountBySeam.count)
-	}
-
-	@Test(.comparingPlaceGraphOnEveryPass)
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func executeSafeDIToolMultiModuleTest_comparesEverySettlingPass_whenTestComparesPlaceGraphOnEveryPass() async throws {
-		let (observationCountBySeam, comparisonCount) = try await placesOracleCountsOfThreeSeamRing()
-		#expect(observationCountBySeam.count == 3)
-		#expect(observationCountBySeam.values.allSatisfy { $0 >= 2 })
-		#expect(comparisonCount == observationCountBySeam.values.reduce(0, +))
-	}
-
-	/// How many times each seam's places were observed while the test helper ran the tool on the ring of three seams, and
-	/// how many times the places oracle compared a place graph (`SeamPlacesOracle.cappedGraphObserver`).
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private mutating func placesOracleCountsOfThreeSeamRing() async throws -> (observationCountBySeam: [String: Int], comparisonCount: Int) {
-		let modules = Self.modules(feature: Self.threeSeamRing, app: [Self.fulfilling("DefaultService", "Service"), Self.root(["@Instantiated public let token: Token", "@Instantiated public let s0: S0"])])
-		let (observedSeams, observedSeamsContinuation) = AsyncStream.makeStream(of: String.self)
-		let (comparisons, comparisonsContinuation) = AsyncStream.makeStream(of: Void.self)
-		_ = try await SeamPlacesOracle.$cappedGraphObserver.withValue(TaskLocalFunction { _ in comparisonsContinuation.yield() }) {
-			try await SeamPlaceLevels.$observer.withValue(TaskLocalFunction { placeLevels in
-				if placeLevels.placesObservation != nil {
-					observedSeamsContinuation.yield(placeLevels.seamType.asSource)
-				}
-			}) {
-				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-			}
-		}
-		observedSeamsContinuation.finish()
-		comparisonsContinuation.finish()
-		var observationCountBySeam = [String: Int]()
-		for await seam in observedSeams {
-			observationCountBySeam[seam, default: 0] += 1
-		}
-		var comparisonCount = 0
-		for await _ in comparisons {
-			comparisonCount += 1
-		}
-		return (observationCountBySeam, comparisonCount)
-	}
-
 	/// Three seams that each build every panel, each panel holding a place of `Service` and building the next seam, so each
 	/// seam passes up the places of the other two.
 	private static var threeSeamRing: [String] {

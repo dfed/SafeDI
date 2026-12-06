@@ -269,16 +269,12 @@ struct TypeFactsReceivedValueSupplies: Sendable {
 	@TaskLocal static var unfulfilledReceives: ScopeGenerator.UnfulfilledReceives?
 
 	/// The supplies of the tree `root` roots, read where the tree is built, so that the table its scope is frozen into is
-	/// freed with the build rather than kept for every root at once; `nil` where nothing reads them, and where a tree built
-	/// around received dependencies nothing provides is not judged (`isJudged`), which only the first reader builds. Two
-	/// readers do:
-	/// `DependencyTreeGenerator.receivedValueSupplies()` (`readsWhereTreesAreBuilt`), and the tests' comparison with the
-	/// walk (`TypeFactsReceivedValueSuppliesObservation.comparesWalk`), which `GenerationWork` does not count.
+	/// freed with the build rather than kept for every root at once; `nil` where nothing reads them
+	/// (`DependencyTreeGenerator.receivedValueSupplies()` sets `readsWhereTreesAreBuilt`), and where a tree built around
+	/// received dependencies nothing provides is not judged (`isJudged`).
 	static func whereRead(root: ConstructionScope) -> ReceivedValueSupplies? {
-		guard readsWhereTreesAreBuilt || TypeFactsReceivedValueSuppliesObservation.comparesWalk != nil else { return nil }
-		let tree = GenerationWork.$observer.withValue(readsWhereTreesAreBuilt ? GenerationWork.observer : nil) {
-			TypeFactsReceivedValueSupplies(root: root, unfulfilledReceives: unfulfilledReceives)
-		}
+		guard readsWhereTreesAreBuilt else { return nil }
+		let tree = TypeFactsReceivedValueSupplies(root: root, unfulfilledReceives: unfulfilledReceives)
 		guard tree.isJudged else { return nil }
 		return ReceivedValueSupplies(supplies: tree.supplies, constructedTypes: tree.constructedTypes)
 	}
@@ -360,23 +356,4 @@ extension TypeFactsReceivedValueSupplies {
 			return .declaration(ReceivedValueSupply.Supplier(declaringType: facts.typeTable[Int(facts.builtTypes[source])], label: binding.property.label))
 		}
 	}
-}
-
-/// The supplies of each root the fold finds beside those the walk of its generator tree finds
-/// (`ScopeGenerator.receivedValueSupplies(ofTreeRootedAt:)`), handed to `comparesWalk`, which the tests set, never the
-/// tool: the two must be equal, as sets, on every test and fuzzer graph, and judge the same trees. The fold and the walk
-/// run only where it is set, uncounted by `GenerationWork`, while `generate` plans each root's code, and the walk runs
-/// beside the fold of each tree `query` builds around received dependencies nothing provides.
-public enum TypeFactsReceivedValueSuppliesObservation {
-	@TaskLocal public static var comparesWalk: TaskLocalFunction<@Sendable (TypeFactsReceivedValueSuppliesComparison) -> Void>?
-}
-
-/// One root's supplies and constructed types, from the fold and from the walk.
-public struct TypeFactsReceivedValueSuppliesComparison: Sendable {
-	/// The root's type.
-	public let root: String
-	/// What the fold finds, or `nil` where it judges none of the tree (`TypeFactsReceivedValueSupplies.isJudged`).
-	public let folded: ReceivedValueSupplies?
-	/// What the walk of the root's generator tree finds, or `nil` where it judges none of the tree.
-	public let walked: ReceivedValueSupplies?
 }

@@ -1319,6 +1319,7 @@ struct SeamHoles: Sendable {
 		routeMembersByPath = [:]
 		passedUpHolesBySite = [:]
 		valuesBindingsByPath = [:]
+		valuesBindingsByEdge = [:]
 		memberCallsInsideFunctionByPath = [:]
 		innerScopesByCall = [:]
 		carriedStructsByCall = [:]
@@ -1544,6 +1545,15 @@ struct SeamHoles: Sendable {
 		self.routeMembersByPath = routeMembersByPath
 		self.passedUpHolesBySite = passedUpHolesBySite
 		self.valuesBindingsByPath = valuesBindingsByPath
+		// Each edge's payloads, from the first path that ends in it, shortest first, then in property order.
+		var valuesBindingsByEdge = [[Property]: [ValuesBinding]]()
+		for (path, bindings) in valuesBindingsByPath.sorted(by: { $0.key.count != $1.key.count ? $0.key.count < $1.key.count : $0.key.lexicographicallyPrecedes($1.key) }) where !bindings.isEmpty {
+			let edge = Array(path.suffix(2))
+			if valuesBindingsByEdge[edge] == nil {
+				valuesBindingsByEdge[edge] = bindings
+			}
+		}
+		self.valuesBindingsByEdge = valuesBindingsByEdge
 		self.namesBoundForBuilders = namesBoundForBuilders
 		namesBoundForDeferredParameters = Set(parameters.filter(\.isDeferred).map(\.internalName))
 		namesBoundBySeam = GenerationWork.Shared(namesBoundForBuilders.union(namesBoundForDeferredParameters))
@@ -1800,6 +1810,13 @@ struct SeamHoles: Sendable {
 		valuesBindingsByPath.isEmpty ? [] : valuesBindingsByPath[sitePath, default: []]
 	}
 
+	/// The payloads bound just before the builder function of `property` where `parent`'s scope builds it (the root's
+	/// where `parent` is `nil`), on whichever path reaches that edge: a binding's name is its node's and its expression
+	/// reads its parent's binding and level, so every path through the edge binds the same text.
+	func valuesBindings(onEdgeFrom parent: Property?, to property: Property) -> [ValuesBinding] {
+		valuesBindingsByEdge.isEmpty ? [] : valuesBindingsByEdge[parent.map { [$0, property] } ?? [property], default: []]
+	}
+
 	/// Whether any builder function of the seam's tree makes a member call at its top (`memberCallsInsideFunction(at:)`).
 	var makesMemberCallsInsideFunctions: Bool {
 		!memberCallsInsideFunctionByPath.isEmpty
@@ -1883,6 +1900,7 @@ struct SeamHoles: Sendable {
 	private let routeMembersByPath: [[Property]: [SeamSignature.Hole.RouteStep.Member?]]
 	private let passedUpHolesBySite: [SeamSignature.Hole.Site: SeamSignature.Hole]
 	private let valuesBindingsByPath: [[Property]: [ValuesBinding]]
+	private let valuesBindingsByEdge: [[Property]: [ValuesBinding]]
 	private let memberCallsInsideFunctionByPath: [[Property]: [ValuesBinding]]
 	private let innerScopesByCall: [RouteCall: [SeamSignature.Hole.RouteStep.InnerScope]]
 	private let carriedStructsByCall: [RouteCall: [String: String]]

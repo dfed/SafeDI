@@ -42,21 +42,21 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 	// MARK: Tests
 
 	@Test
-	func oracleTally_listsRootTakenWithoutExemption_whenNoComparisonWithWalkOrTreeMetIt() {
-		// `Compared` met only `Compared`; `Exempt` owes nothing; `Whole` was compared only with its world built whole, which
-		// compares records with records; `Silent` was never compared, as a public mock laid out from records once was.
+	func oracleTally_listsRootTakenWithoutExemption_whenNoComparisonWithWalkMetIt() {
+		// `Compared` met only `Compared`; `Exempt` and `Production` owe nothing; `Whole` was compared only with its world
+		// built whole, which compares records with records; `Silent` was never compared, as a public mock laid out from
+		// records once was.
 		let tally = NodeRecordsOracleTally(events: [
 			.taken(root: "Compared", path: .mockWalk, exemption: nil),
 			.compared(root: "Compared", against: .walk),
 			.taken(root: "Exempt", path: .mockUnbuilt, exemption: .callsHomes),
 			.taken(root: "Whole", path: .mockCleanWorld, exemption: nil),
 			.compared(root: "Whole", against: .worldBuiltWhole),
-			.taken(root: "Tree", path: .productionNodeRecords, exemption: nil),
-			.compared(root: "Tree", against: .tree),
+			.taken(root: "Production", path: .productionNodeRecords, exemption: .checkedByValuesAndCompiles),
 			.taken(root: "Silent", path: .productionNodeRecords, exemption: nil),
 		])
 		#expect(tally.rootsTakenAndNeverCompared == ["Silent", "Whole"])
-		#expect(tally.pinLine == "taken mockWalk=1 mockUnbuilt=1 mockCleanWorld=1 productionNodeRecords=2 perTypePlan=0; compared walk=1 tree=1 worldBuiltWhole=1; exempt callsHomes=1 pastTreeLimit=0 statedDifferenceFromTree=0")
+		#expect(tally.pinLine == "taken mockWalk=1 mockUnbuilt=1 mockCleanWorld=1 productionNodeRecords=2 perTypePlan=0; compared walk=1 worldBuiltWhole=1; exempt callsHomes=1 pastTreeLimit=0 statedDifferenceFromTree=0 checkedByValuesAndCompiles=1")
 	}
 
 	@Test
@@ -2602,7 +2602,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		// Soundness rule 2: a record is made from per-type facts, never from a tree's generator or text it spelled. Only
 		// the static helpers of `ScopeGenerator` listed here are called, until they move: a new one is a decision. The
 		// generator's hook (`DependencyTreeGenerator+NodeRecords.swift`) also calls `rootInitializer(of:)`, and plans the
-		// tree beside the records for the comparison. A mock world's records (`NodeRecords+MockConstruction.swift`) read two
+		// tree where the records do not lay the root out. A mock world's records (`NodeRecords+MockConstruction.swift`) read two
 		// more, both facts of one type: its default-valued parameters, and the name of the configuration it declares. A seam
 		// call's fills (`NodeRecords+FillLevels.swift`) are keyed as the tree keys them (`fillKey(of:)`, `fillCaseKey(of:)`)
 		// and its dispatchers made by `FillDispatcher`'s statics, as step 3's interface allows. A world with a cycle names a
@@ -4422,10 +4422,10 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keepsTheTree_whenTwoRootFunctionsOfOneNameStayWithTheirCalls() async throws {
+	mutating func generate_laysOutRootFromNodeRecords_whenTwoRootFunctionsOfOneNameStayWithTheirCalls() async throws {
 		// `Home`'s dispatcher of its `Detail` level and the fill builder of the seam `Home_Detail_Scope`, which `Holder` calls,
-		// share a name and differ, so the root declares neither once and each stays with its call, in the path key's code,
-		// whose text no record holds: the root keeps its tree.
+		// share a name and differ, so the root declares neither once and each stays with its call: the records write each
+		// where its call is, as the tree does, and the root is laid out from them.
 		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
 			try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 				try await executeSafeDIToolMultiModuleTest(modules: Self.modulesWithDispatchersOfTwoSeamsSharingAName, integration: .moduleInfo, filesToDelete: &filesToDelete)
@@ -4497,8 +4497,8 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		}
 		""")
 		let rootReports = reports.filter { $0.root == "Root" }
-		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [false])
-		#expect(rootReports.map(\.refusal) == ["notLaidOut"])
+		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(rootReports.map(\.refusal) == [nil])
 	}
 
 	/// `Seam`'s seam `Home` fills `Api` beneath the levels of its `Screen` and its `Sendable` `Work`, each of which builds
