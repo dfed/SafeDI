@@ -5015,127 +5015,121 @@ struct SafeDIToolMockKindsCycleValueTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_compilesAndBuildsWalksValues_whenActorNamedApartSitsOnLazyCycle() async throws {
-		// D1: `Node`, an actor, is on the cycle through `Loop` and is named apart from `Peer`’s `node: Other`. Neither path compiles today (2.4.1 fails the same way): the cycle kind’s cell.
-		try await withKnownIssue("D1: the function that closes the lazy cycle captures the actor’s builder, which reads overrides that are not Sendable") {
-			try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: [
-				"Types.swift": #"""
-				@Instantiable(generateMock: true)
-				public final class Host: Instantiable {
-				    public init(node: Node, peer: Peer) { self.node = node; self.peer = peer }
-				    @Instantiated let node: Node
-				    @Received let peer: Peer
-				}
-				@Instantiable
-				public actor Node: Instantiable {
-				    public init(loopBuilder: Instantiator<Loop>) { self.loopBuilder = loopBuilder }
-				    @Instantiated let loopBuilder: Instantiator<Loop>
-				}
-				@Instantiable
-				public final class Loop: Instantiable {
-				    public init(node: Node) { self.node = node }
-				    @Instantiated let node: Node
-				}
-				@Instantiable
-				public final class Peer: Instantiable {
-				    public init(node: Other) { self.node = node }
-				    @Received let node: Other
-				}
-				@Instantiable
-				public final class Other: Instantiable { public init() {} }
-				"""#,
-				"Walks.swift": #"""
-				/// What a mock’s overrides recorded, in order: each step of a walk, then each override the step read.
-				public final class Recorder: @unchecked Sendable {
-				    public init() {}
-				    public private(set) var log = [String]()
-				    public func record(_ entry: String) { log.append(entry) }
-				}
+		// D1: `Node`, an actor, is on the cycle through `Loop` and is named apart from `Peer`’s `node: Other`: the cycle kind’s cell. 2.4.1 fails to compile it; the mock laid out from its records compiles and builds the walks’ values.
+		try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(fixtureFiles: [
+			"Types.swift": #"""
+			@Instantiable(generateMock: true)
+			public final class Host: Instantiable {
+			    public init(node: Node, peer: Peer) { self.node = node; self.peer = peer }
+			    @Instantiated let node: Node
+			    @Received let peer: Peer
+			}
+			@Instantiable
+			public actor Node: Instantiable {
+			    public init(loopBuilder: Instantiator<Loop>) { self.loopBuilder = loopBuilder }
+			    @Instantiated let loopBuilder: Instantiator<Loop>
+			}
+			@Instantiable
+			public final class Loop: Instantiable {
+			    public init(node: Node) { self.node = node }
+			    @Instantiated let node: Node
+			}
+			@Instantiable
+			public final class Peer: Instantiable {
+			    public init(node: Other) { self.node = node }
+			    @Received let node: Other
+			}
+			@Instantiable
+			public final class Other: Instantiable { public init() {} }
+			"""#,
+			"Walks.swift": #"""
+			/// What a mock’s overrides recorded, in order: each step of a walk, then each override the step read.
+			public final class Recorder: @unchecked Sendable {
+			    public init() {}
+			    public private(set) var log = [String]()
+			    public func record(_ entry: String) { log.append(entry) }
+			}
 
-				struct WalkGenerator {
-				    var state: UInt64
-				    mutating func next(_ bound: Int) -> Int {
-				        state = state &* 6364136223846793005 &+ 1442695040888963407
-				        return Int((state >> 33) % UInt64(bound))
-				    }
-				}
+			struct WalkGenerator {
+			    var state: UInt64
+			    mutating func next(_ bound: Int) -> Int {
+			        state = state &* 6364136223846793005 &+ 1442695040888963407
+			        return Int((state >> 33) % UInt64(bound))
+			    }
+			}
 
-				func walk(_ value: Host, _ depth: Int, _ generator: inout WalkGenerator, _ recorder: Recorder) {
-				    guard depth > 0 else { return }
-				    switch generator.next(1) {
-				    default: recorder.record("-> peer"); walk(value.peer, depth - 1, &generator, recorder)
-				    }
-				}
+			func walk(_ value: Host, _ depth: Int, _ generator: inout WalkGenerator, _ recorder: Recorder) {
+			    guard depth > 0 else { return }
+			    switch generator.next(1) {
+			    default: recorder.record("-> peer"); walk(value.peer, depth - 1, &generator, recorder)
+			    }
+			}
 
-				func walk(_ value: Loop, _ depth: Int, _ generator: inout WalkGenerator, _ recorder: Recorder) {
-				    _ = (value, depth, generator, recorder)
-				}
+			func walk(_ value: Loop, _ depth: Int, _ generator: inout WalkGenerator, _ recorder: Recorder) {
+			    _ = (value, depth, generator, recorder)
+			}
 
-				func walk(_ value: Other, _ depth: Int, _ generator: inout WalkGenerator, _ recorder: Recorder) {
-				    _ = (value, depth, generator, recorder)
-				}
+			func walk(_ value: Other, _ depth: Int, _ generator: inout WalkGenerator, _ recorder: Recorder) {
+			    _ = (value, depth, generator, recorder)
+			}
 
-				func walk(_ value: Peer, _ depth: Int, _ generator: inout WalkGenerator, _ recorder: Recorder) {
-				    guard depth > 0 else { return }
-				    switch generator.next(1) {
-				    default: recorder.record("-> node"); walk(value.node, depth - 1, &generator, recorder)
-				    }
-				}
+			func walk(_ value: Peer, _ depth: Int, _ generator: inout WalkGenerator, _ recorder: Recorder) {
+			    guard depth > 0 else { return }
+			    switch generator.next(1) {
+			    default: recorder.record("-> node"); walk(value.node, depth - 1, &generator, recorder)
+			    }
+			}
 
-				#if DEBUG
-				func overridesAtEveryPlace(_ recorder: Recorder) -> Host.SafeDIOverrides {
-				    .init(node_Node: .init(loopBuilder: .init({ a0 in recorder.record("node_Node.loopBuilder"); return Loop(node: a0) }), { a0 in recorder.record("node_Node"); return Node(loopBuilder: a0) }), node_Other: { recorder.record("node_Other"); return Other() }, peer: { a0 in recorder.record("peer"); return Peer(node: a0) })
-				}
+			#if DEBUG
+			func overridesAtEveryPlace(_ recorder: Recorder) -> Host.SafeDIOverrides {
+			    .init(node_Node: .init(loopBuilder: .init({ a0 in recorder.record("node_Node.loopBuilder"); return Loop(node: a0) }), { a0 in recorder.record("node_Node"); return Node(loopBuilder: a0) }), node_Other: { recorder.record("node_Other"); return Other() }, peer: { a0 in recorder.record("peer"); return Peer(node: a0) })
+			}
 
-				/// The entered places of each walk of `seeds`, `depth` steps deep, each from a new mock.
-				func walks(seeds: Range<Int>, depth: Int) -> [String] {
-				    let recorder = Recorder()
-				    for seed in seeds {
-				        recorder.record("walk \(seed)")
-				        var generator = WalkGenerator(state: UInt64(seed) &* 0x9E37_79B9_7F4A_7C15 &+ 1)
-				        walk(Host.mock(safeDIOverrides: overridesAtEveryPlace(recorder)), depth, &generator, recorder)
-				    }
-				    return recorder.log
-				}
+			/// The entered places of each walk of `seeds`, `depth` steps deep, each from a new mock.
+			func walks(seeds: Range<Int>, depth: Int) -> [String] {
+			    let recorder = Recorder()
+			    for seed in seeds {
+			        recorder.record("walk \(seed)")
+			        var generator = WalkGenerator(state: UInt64(seed) &* 0x9E37_79B9_7F4A_7C15 &+ 1)
+			        walk(Host.mock(safeDIOverrides: overridesAtEveryPlace(recorder)), depth, &generator, recorder)
+			    }
+			    return recorder.log
+			}
 
-				/// How many overrides the walks of `seeds` read, and a digest of every entry they recorded, in order.
-				func walkDigest(seeds: Range<Int>, depth: Int) -> [UInt64] {
-				    var digest: UInt64 = 0xCBF2_9CE4_8422_2325
-				    var reads: UInt64 = 0
-				    for entry in walks(seeds: seeds, depth: depth) {
-				        if !entry.hasPrefix("-> "), !entry.hasPrefix("walk ") { reads += 1 }
-				        for byte in entry.utf8 { digest = (digest ^ UInt64(byte)) &* 0x0000_0100_0000_01B3 }
-				        digest = (digest ^ 10) &* 0x0000_0100_0000_01B3
-				    }
-				    return [reads, digest]
-				}
-				#endif
-				"""#,
-			], probes: [
-				DifferentialValueProbe("walks(seeds: 0 ..< 1, depth: 6)"),
-				DifferentialValueProbe("walks(seeds: 1 ..< 2, depth: 6)"),
-				DifferentialValueProbe("walks(seeds: 2 ..< 3, depth: 6)"),
-				DifferentialValueProbe("walks(seeds: 3 ..< 4, depth: 6)"),
-				DifferentialValueProbe("walks(seeds: 4 ..< 5, depth: 6)"),
-				DifferentialValueProbe("walks(seeds: 5 ..< 6, depth: 6)"),
-				DifferentialValueProbe("walks(seeds: 6 ..< 7, depth: 6)"),
-				DifferentialValueProbe("walks(seeds: 7 ..< 8, depth: 6)"),
-				DifferentialValueProbe("walkDigest(seeds: 0 ..< 400, depth: 6)"),
-				DifferentialValueProbe("walks(seeds: 0 ..< 1, depth: 8)"),
-				DifferentialValueProbe("walks(seeds: 1 ..< 2, depth: 8)"),
-				DifferentialValueProbe("walks(seeds: 2 ..< 3, depth: 8)"),
-				DifferentialValueProbe("walks(seeds: 3 ..< 4, depth: 8)"),
-				DifferentialValueProbe("walks(seeds: 4 ..< 5, depth: 8)"),
-				DifferentialValueProbe("walks(seeds: 5 ..< 6, depth: 8)"),
-				DifferentialValueProbe("walks(seeds: 6 ..< 7, depth: 8)"),
-				DifferentialValueProbe("walks(seeds: 7 ..< 8, depth: 8)"),
-				DifferentialValueProbe("walkDigest(seeds: 0 ..< 400, depth: 8)"),
-				DifferentialValueProbe("{ let host = Host.mock(); return host.peer.node === host.peer.node }()"),
-			], filesToDelete: &filesToDelete)
-		} when: {
-			// Both paths fail only where generated code is compiled: with `SAFEDI_SKIP_COMPILE_CHECK` set, as
-			// `Scripts/changed-line-coverage.sh` sets it, nothing compiles, so nothing is recorded.
-			compileVerificationIsEnabled
-		}
+			/// How many overrides the walks of `seeds` read, and a digest of every entry they recorded, in order.
+			func walkDigest(seeds: Range<Int>, depth: Int) -> [UInt64] {
+			    var digest: UInt64 = 0xCBF2_9CE4_8422_2325
+			    var reads: UInt64 = 0
+			    for entry in walks(seeds: seeds, depth: depth) {
+			        if !entry.hasPrefix("-> "), !entry.hasPrefix("walk ") { reads += 1 }
+			        for byte in entry.utf8 { digest = (digest ^ UInt64(byte)) &* 0x0000_0100_0000_01B3 }
+			        digest = (digest ^ 10) &* 0x0000_0100_0000_01B3
+			    }
+			    return [reads, digest]
+			}
+			#endif
+			"""#,
+		], probes: [
+			DifferentialValueProbe("walks(seeds: 0 ..< 1, depth: 6)"),
+			DifferentialValueProbe("walks(seeds: 1 ..< 2, depth: 6)"),
+			DifferentialValueProbe("walks(seeds: 2 ..< 3, depth: 6)"),
+			DifferentialValueProbe("walks(seeds: 3 ..< 4, depth: 6)"),
+			DifferentialValueProbe("walks(seeds: 4 ..< 5, depth: 6)"),
+			DifferentialValueProbe("walks(seeds: 5 ..< 6, depth: 6)"),
+			DifferentialValueProbe("walks(seeds: 6 ..< 7, depth: 6)"),
+			DifferentialValueProbe("walks(seeds: 7 ..< 8, depth: 6)"),
+			DifferentialValueProbe("walkDigest(seeds: 0 ..< 400, depth: 6)"),
+			DifferentialValueProbe("walks(seeds: 0 ..< 1, depth: 8)"),
+			DifferentialValueProbe("walks(seeds: 1 ..< 2, depth: 8)"),
+			DifferentialValueProbe("walks(seeds: 2 ..< 3, depth: 8)"),
+			DifferentialValueProbe("walks(seeds: 3 ..< 4, depth: 8)"),
+			DifferentialValueProbe("walks(seeds: 4 ..< 5, depth: 8)"),
+			DifferentialValueProbe("walks(seeds: 5 ..< 6, depth: 8)"),
+			DifferentialValueProbe("walks(seeds: 6 ..< 7, depth: 8)"),
+			DifferentialValueProbe("walks(seeds: 7 ..< 8, depth: 8)"),
+			DifferentialValueProbe("walkDigest(seeds: 0 ..< 400, depth: 8)"),
+			DifferentialValueProbe("{ let host = Host.mock(); return host.peer.node === host.peer.node }()"),
+		], filesToDelete: &filesToDelete)
 	}
 
 	@Test

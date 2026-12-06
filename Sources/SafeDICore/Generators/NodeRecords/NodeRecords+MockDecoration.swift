@@ -95,11 +95,14 @@ extension NodeRecords {
 		// The root's own default-valued parameters are parameters of `mock()`, which the root's lowering judges
 		// (`ScopeGenerator.nodeRecordsMockStatements(of:world:levelNames:bindsOnlyNodesBesideNames:sitesOfBindingsBeforeNodes:rootBindings:sendableConfigurationTypeNames:outerDeclarations:handWrittenMockDefaultParameters:reportsRefusal:cleanWorld:prelaidRows:ownHome:declaresEnteredPlacesInModule:mockRootHoles:)`).
 		// A `@Sendable` `@autoclosure` argument is the records' where the node starts an extraction of its own
-		// (`startsSendableAutoclosureExtraction(_:in:)`), or where a public mock builds the node with its type's construction
-		// function, which is handed the field and calls it where it builds the type (`isBuiltByPublicConstructionFunction(_:in:)`).
+		// (`startsSendableAutoclosureExtraction(_:in:)`) or is handed those fields by each of its parents
+		// (`handsSendableAutoclosureFieldsToItsFunction(_:in:)`), or where a public mock builds the node with its type's construction
+		// function, which is handed the field and calls it where it builds the type (`isBuiltByPublicConstructionFunction(_:in:)`),
+		// or where the node is built in a `@Sendable` function of its own, which captures the local its configuration, of the
+		// `Sendable` form, is read into before it (`isBuiltInSendableFunction(_:in:)`), as the walk writes it.
 		if declaration != world.rootDeclaration, let construction = mockConstructionFunction(of: declaration, in: world) {
 			let sites = sitesOfValuesNoRecordMakes(construction, given: instantiable.dependencies).filter { site in
-				site != .sendableAutoclosureArgument || !(startsSendableAutoclosureExtraction(declaration, in: world) || isBuiltByPublicConstructionFunction(declaration, in: world))
+				site != .sendableAutoclosureArgument || !(startsSendableAutoclosureExtraction(declaration, in: world) || handsSendableAutoclosureFieldsToItsFunction(declaration, in: world) || isBuiltByPublicConstructionFunction(declaration, in: world) || isBuiltInSendableFunction(declaration, in: world))
 			}
 			if !sites.isEmpty {
 				NodeRecordRefusalSiteObservation.observe(in: world, sites: sites)

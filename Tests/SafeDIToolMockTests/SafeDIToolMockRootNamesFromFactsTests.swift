@@ -1727,6 +1727,28 @@ struct SafeDIToolMockRootNamesFromFactsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_foldsRingBeneathSendableWrapperByKey_whenRingOutsideSendableScopeBuildsSendableWrapperAndLeafLeavesIt() async throws {
+		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(
+				swiftFileContent: [],
+				swiftFileContentByFilePath: ["Screens.swift": Self.screensBuildingRing(rootProperty: "ring0Builder: Instantiator<Ring0>", ringWrappers: ["SendableInstantiator", "Instantiator", "Instantiator"], leafAt: 2)],
+				buildSwiftOutputDirectory: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		// Entered outside a `Sendable` scope at `Ring0`, the ring is laid out per path, but `ring1Builder` is built for a
+		// `SendableInstantiator`, so every place beneath it is inside one and is folded by key: `Ring1`, `Ring2`, and the
+		// closer of `ring0Builder` beneath them, which makes `Ring0`'s builder function `@Sendable` too. `leaf`, which
+		// `Ring2` builds, leaves the ring beneath it, inside a `Sendable` scope, and is folded once from there, as each
+		// world's fold whole lays it out; `Leaf` is configured by nothing, so it adds no name.
+		#expect(report.sendableConfigurationTypeNamesFromFacts == ["Ring0", "Ring1", "Ring2"])
+		#expect(report.sendableConfigurationsDifference == nil)
+		#expect(report.componentsLaidOutPerPathForSendableConfigurations == 1)
+		#expect(report.declarationsFoldedForSendableConfigurations == 1)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_foldsDeclarationLeavingRing_whenRingLaidOutPerPathHoldsActorBuildingIt() async throws {
 		let report = try await Self.namesReport(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(

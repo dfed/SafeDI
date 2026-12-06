@@ -4905,8 +4905,11 @@ struct SafeDIToolGraphFuzzerTests {
 	/// takes. Seed 114 hands a dropped field to a call that enters the nearest place of its type, whose function reads the
 	/// override that place may set in both namings. Seed 413's screens enter a function of the dropped field's type only
 	/// through calls that enter the nearest place of that type, each handed the dropped field or a new configuration, so
-	/// the nearest place's configuration is one of those too, and the override goes with the field.
-	@Test(arguments: [3, 16, 77, 114, 279, 413, 2_529] as [UInt64])
+	/// the nearest place's configuration is one of those too, and the override goes with the field. Seeds 2394 and 2564,
+	/// under the move across wrapper names: a second function of `CycleWalkScreen4` is entered with a new configuration at
+	/// the nearest place of its type, and every other function of that type is entered only with new configurations once
+	/// the dropped fields go, so its override goes with them too.
+	@Test(arguments: [3, 16, 77, 114, 279, 413, 2_394, 2_529, 2_564] as [UInt64])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func renamedGraphFailures_nameThePresenceOfAConfigurationField_whenALaidOutMockBuildsWithNoOverrideATypeOnlyADroppedFieldConfigures(seed: UInt64) async throws {
 		let (toolRuns, mockRootReports) = try await Self.toolRunsLayingOutMockRoots(of: GraphFuzzerGenerator.fixture(forSeed: seed))
@@ -7685,7 +7688,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// them; `corpusPartitionHash` pins the whole corpus's. The partition draws nothing from the seed, so changing it
 	/// changes neither the graphs nor the pins on them: these pins make a change to the partition deliberate. They
 	/// move with the generator and, this one, with the smoke and known-issue seeds too, as the fixture hashes do.
-	static let smokeAndKnownIssuePartitionHash: UInt64 = 0xAEA70496FFAE2568
+	static let smokeAndKnownIssuePartitionHash: UInt64 = 0x4A6D5AF68BBD588E
 
 	/// The corpus, seeds `0..<corpusSeedCount`, which ci.yml fuzzes on every pull request and push to main and
 	/// `SAFEDI_GRAPH_FUZZER_ITERATIONS=corpus` selects. `knownIssues` lists every one that fails.
@@ -7693,7 +7696,7 @@ struct SafeDIToolGraphFuzzerTests {
 
 	static let corpusFixtureHash: UInt64 = 0x9F1A905F5EF82963
 
-	static let corpusPartitionHash: UInt64 = 0x53F8B51D3F6B4BAF
+	static let corpusPartitionHash: UInt64 = 0xD180073595472003
 
 	/// How many of the corpus's graphs the tool accepts, and which ones, as a `GraphFuzzerSeedSetSum`, which
 	/// shards of the corpus can add up.

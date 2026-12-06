@@ -429,45 +429,58 @@ public actor DependencyTreeGenerator {
 		}
 		// A read, not an assignment, so the optimizer cannot keep the trees past this point.
 		_ = consume trees
-		// The roots' plans are spelled in a child task while the mocks are made.
+		// The roots' plans are spelled in a child task while the mocks are made. No `TaskLocal.withValue` scope opens in
+		// this frame while it runs: Swift 6.2 (Xcode 26) miscompiles that, and the task allocator aborts with "freed pointer
+		// was not the last allocation" (`generateMocks(of:publicMockContext:listsMockRoots:)`).
 		async let roots = Self.spelled(plans)
 		var mocks: MockGenerationResult?
 		if let mockRequest = request.mocks {
-			// The report of what forced each tree lists each mock root, with where its body comes from and the fallbacks its
-			// lowering reached, which the mocks' generation reports as it reaches them, beside any test's observer.
-			let fallbacks = AsyncStream.makeStream(of: (root: String, fallback: TreeFallback).self)
-			let steps = AsyncStream.makeStream(of: (root: String, body: MockRootBody).self)
-			let testObserver = TreeFallbackObservation.observer
-			let listsMockRoots = request.namesNodeRecordRefusals
-			mocks = try await TreeFallbackObservation.$observer.withValue(listsMockRoots ? TaskLocalFunction { root, fallback in
-				testObserver?(root, fallback)
-				fallbacks.continuation.yield((root, fallback))
-			} : testObserver) {
-				try await TreeFallbackObservation.$mockRootBodyObserver.withValue(listsMockRoots ? TaskLocalFunction { steps.continuation.yield(($0, $1)) } : nil) {
-					try await generateMockCode(
-						mockConditionalCompilation: mockRequest.mockConditionalCompilation,
-						currentModuleSourceFilePaths: mockRequest.currentModuleSourceFilePaths,
-						additionalMocksToGenerate: mockRequest.additionalMocksToGenerate,
-						storesPublicMockPlans: mockRequest.storesPublicMockPlans,
-						publicMockContext: publicMockContext,
-					)
-				}
-			}
-			fallbacks.continuation.finish()
-			steps.continuation.finish()
-			if listsMockRoots, let mocks {
-				var recordedFallbacks = [(root: String, fallback: TreeFallback)]()
-				for await fallback in fallbacks.stream {
-					recordedFallbacks.append(fallback)
-				}
-				var recordedSteps = [(root: String, body: MockRootBody)]()
-				for await step in steps.stream {
-					recordedSteps.append(step)
-				}
-				treeForcers.mockRoots = MockRootReport(roots: mocks.generatedRoots.map(\.typeDescription.asSource), fallbacks: recordedFallbacks, steps: recordedSteps)
+			let listed = try await generateMocks(of: mockRequest, publicMockContext: publicMockContext, listsMockRoots: request.namesNodeRecordRefusals)
+			mocks = listed.mocks
+			if let mockRoots = listed.mockRoots {
+				treeForcers.mockRoots = mockRoots
 			}
 		}
 		return await GenerationResults(generatedRoots: roots, warnings: warnings, mocks: mocks, dotTree: drawnTree, storedSeamSignatures: storedSeamSignatures, treeForcers: treeForcers)
+	}
+
+	/// The mocks `mockRequest` asks for and, where `listsMockRoots`, the report of each mock root, with where its body comes
+	/// from and the fallbacks its lowering reached, which the mocks' generation reports as it reaches them, beside any
+	/// test's observer.
+	///
+	/// A function of its own, so the task-local values it binds live in a frame without the `async let` of
+	/// `generate(_:)`: Swift 6.2 (Xcode 26) miscompiles an async frame that binds `TaskLocal.withValue` with an
+	/// `async let` live across it, and the task allocator aborts with "freed pointer was not the last allocation".
+	private func generateMocks(of mockRequest: MockRequest, publicMockContext: PublicMockContext?, listsMockRoots: Bool) async throws -> (mocks: MockGenerationResult, mockRoots: MockRootReport?) {
+		let fallbacks = AsyncStream.makeStream(of: (root: String, fallback: TreeFallback).self)
+		let steps = AsyncStream.makeStream(of: (root: String, body: MockRootBody).self)
+		let testObserver = TreeFallbackObservation.observer
+		let mocks = try await TreeFallbackObservation.$observer.withValue(listsMockRoots ? TaskLocalFunction { root, fallback in
+			testObserver?(root, fallback)
+			fallbacks.continuation.yield((root, fallback))
+		} : testObserver) {
+			try await TreeFallbackObservation.$mockRootBodyObserver.withValue(listsMockRoots ? TaskLocalFunction { steps.continuation.yield(($0, $1)) } : nil) {
+				try await generateMockCode(
+					mockConditionalCompilation: mockRequest.mockConditionalCompilation,
+					currentModuleSourceFilePaths: mockRequest.currentModuleSourceFilePaths,
+					additionalMocksToGenerate: mockRequest.additionalMocksToGenerate,
+					storesPublicMockPlans: mockRequest.storesPublicMockPlans,
+					publicMockContext: publicMockContext,
+				)
+			}
+		}
+		fallbacks.continuation.finish()
+		steps.continuation.finish()
+		guard listsMockRoots else { return (mocks, nil) }
+		var recordedFallbacks = [(root: String, fallback: TreeFallback)]()
+		for await fallback in fallbacks.stream {
+			recordedFallbacks.append(fallback)
+		}
+		var recordedSteps = [(root: String, body: MockRootBody)]()
+		for await step in steps.stream {
+			recordedSteps.append(step)
+		}
+		return (mocks, MockRootReport(roots: mocks.generatedRoots.map(\.typeDescription.asSource), fallbacks: recordedFallbacks, steps: recordedSteps))
 	}
 
 	/// Runs every whole-module check of `roots`, the trees this module generates, which their code needs to pass, and
@@ -856,6 +869,27 @@ public actor DependencyTreeGenerator {
 		let recorded: FillFindingsFromFacts.Recorded
 	}
 
+	/// The roots whose node records do not lay them out, which no run can generate yet. The tree each was built from
+	/// before it was deleted reported what the module's checks of the roots find (labels no one parameter can pass
+	/// around a cycle, fills' findings, a `@Sendable` builder's captures) first, so each root's labels and captures are
+	/// kept here and checked with the other roots' before the first root's error is thrown (`throwingAfterChecks`).
+	struct RootsNotLaidOut {
+		/// The error of the first root whose node records do not lay it out, in the roots' order.
+		private(set) var firstError: DependencyTreeGeneratorError?
+		/// The labels each such root's world finds no one parameter can pass around a cycle.
+		private(set) var unpassableCycleLabels = [UnpassableCycleLabel]()
+		/// The captures each such root's world folds, where the module folds them.
+		private(set) var sendableCaptures = [ScopeGenerator.NonSendableWrapperCapture]()
+
+		mutating func record(_ error: DependencyTreeGeneratorError, unpassableCycleLabels: [UnpassableCycleLabel], sendableCaptures: [ScopeGenerator.NonSendableWrapperCapture]?) {
+			if firstError == nil {
+				firstError = error
+			}
+			self.unpassableCycleLabels += unpassableCycleLabels
+			self.sendableCaptures += sendableCaptures ?? []
+		}
+	}
+
 	/// The number of places a production root's tree per path may hold before it is abandoned and the root is laid out
 	/// from its plan by type, where it has one. A root within the limit is built, checked and generated as before any
 	/// root was planned by type, at the same cost; only a tree that grows with its paths passes it.
@@ -889,6 +923,7 @@ public actor DependencyTreeGenerator {
 		var storedSeamSignatures = [StoredSeamSignature]()
 		var fillFindingsFromFacts = [FillFindingsFromFactsRoot]()
 		var suppliesOfRootsNotLaidOut = [(position: Int, supplies: ReceivedValueSupplies?)]()
+		var rootsNotLaidOut = RootsNotLaidOut()
 		let rootScopeGenerators: [RootScopeInfo]
 		// The module's type facts, built in this serial phase and frozen before any root's code is planned.
 		var typeFacts = TypeFactsModuleSet.Builder()
@@ -953,7 +988,7 @@ public actor DependencyTreeGenerator {
 					},
 				)
 				rootsOfOtherModules = rootScopesToGenerate.rootsOfOtherModules
-				(rootScopeGenerators, suppliesOfRootsNotLaidOut) = try await rootTrees(
+				(rootScopeGenerators, suppliesOfRootsNotLaidOut, rootsNotLaidOut) = try await rootTrees(
 					of: rootScopesToGenerate.rootScopes,
 					frozenScopeMap: validatedWorld.frozenScopeMap,
 					plansCyclesPerType: plansCyclesPerType,
@@ -969,13 +1004,23 @@ public actor DependencyTreeGenerator {
 				rootScopeGenerators = seamWorldRoots.roots
 				fillFindingsFromFacts = seamWorldRoots.fillFindingsFromFacts
 				suppliesOfRootsNotLaidOut = seamWorldRoots.suppliesOfRootsNotLaidOut
+				rootsNotLaidOut = seamWorldRoots.rootsNotLaidOut
 			}
 		}
 		// Each root's labels are its world's, whatever its code is made from.
 		try Self.validateCycleLabelsArePassable(
 			rootScopeGenerators.flatMap(\.unpassableCycleLabels)
+				+ rootsNotLaidOut.unpassableCycleLabels
 				+ inlineForeignSeamUnpassableCycleLabels,
 		)
+		// A root whose node records do not lay it out is reported once the checks its tree's findings came before have
+		// found nothing: the fills' findings and the `@Sendable` builders' captures, which are checked again before any
+		// code is planned (`validateBeforeGeneratingCode`).
+		if let firstError = rootsNotLaidOut.firstError {
+			try Self.validateFills(of: fillFindingsFromFacts.map { .facts($0.recorded) }, callerModule: seams.currentModule)
+			try validateSendableBuildersCaptureNoNonSendableWrapper(capturing: rootScopeGenerators.flatMap { $0.sendableCaptures ?? [] } + rootsNotLaidOut.sendableCaptures)
+			throw firstError
+		}
 		Self.buildWorldsReadAfterTrees(of: rootScopeGenerators, into: &typeFacts)
 		var dependencyTrees = DependencyTrees(roots: rootScopeGenerators, warnings: generateWarnings(validatedScopes: validatedScopes), rootsOfOtherModules: rootsOfOtherModules, storedSeamSignatures: storedSeamSignatures, typeFacts: typeFacts.frozen())
 		dependencyTrees.fillFindingsFromFacts = fillFindingsFromFacts
@@ -1004,12 +1049,13 @@ public actor DependencyTreeGenerator {
 		readersOfEveryTree: [TreeForcer]?,
 		cache: inout ReceivedPropertiesCache,
 		typeFacts: inout TypeFactsModuleSet.Builder,
-	) async throws -> (roots: [RootScopeInfo], suppliesOfRootsNotLaidOut: [(position: Int, supplies: ReceivedValueSupplies?)]) {
+	) async throws -> (roots: [RootScopeInfo], suppliesOfRootsNotLaidOut: [(position: Int, supplies: ReceivedValueSupplies?)], rootsNotLaidOut: RootsNotLaidOut) {
 		// The limit's question reads the cache when a tree asks it, so the cache is held here and handed back.
 		var receivedPropertiesCache = cache
 		defer { cache = receivedPropertiesCache }
 		var roots = [RootScopeInfo]()
 		var suppliesOfRootsNotLaidOut = [(position: Int, supplies: ReceivedValueSupplies?)]()
+		var rootsNotLaidOut = RootsNotLaidOut()
 		// Only a module that names a wrapper that is not `Sendable` and a `Sendable` builder folds each root's world for a
 		// capture (`validateSendableBuildersCaptureNoNonSendableWrapper(capturesOf:)`).
 		let foldsCaptures = namesNonSendableWrapperAndSendableBuilder
@@ -1046,11 +1092,21 @@ public actor DependencyTreeGenerator {
 			}
 			let rootFulfillers = (worldWalk.map(TypeFactsImports.init(walk:)) ?? TypeFactsImports(root: constructionScope, buildingMock: false)).fulfillers
 			// The root's captures, folded from its world whatever its code is laid out from.
+			// A root its records do not lay out reports an erased instantiator that does not forward the properties of the
+			// type it builds, which they refuse, as its tree did where it built the place.
+			if nodeRecordsLayout == nil, !TypeFactsReceivedValueSupplies.readsWhereTreesAreBuilt {
+				let world = layoutWorld ?? typeFacts.build(rootedAt: constructionScope, forMockGeneration: false, walk: worldWalk, holds: RootScopeInfo.kept(constructionScope) != nil).world
+				layoutWorld = world
+				if let error = Self.erasedInstantiatorForwardedPropertiesMismatch(in: world, declaredTypeNames: declaredTypeNames) {
+					throw error
+				}
+			}
 			let sendableCaptures: [ScopeGenerator.NonSendableWrapperCapture]? = if foldsCaptures {
 				WorldCaptureFold.captures(
 					in: layoutWorld ?? typeFacts.build(rootedAt: constructionScope, forMockGeneration: false, walk: worldWalk, holds: RootScopeInfo.kept(constructionScope) != nil).world,
 					rootDeclarations: [:],
 					mockBoundProperties: nil,
+					functionParameters: nodeRecordsLayout?.functionParametersByVariant,
 					callPlaces: &callPlaces,
 				)
 			} else {
@@ -1092,10 +1148,15 @@ public actor DependencyTreeGenerator {
 				suppliesOfRootsNotLaidOut.append((position: roots.count, supplies: TypeFactsReceivedValueSupplies.whereRead(root: constructionScope)))
 				continue
 			}
-			// A root whose node records do not lay it out, which the place tree laid out before it was deleted.
-			throw DependencyTreeGeneratorError.notLaidOut(.productionRootTree(treeForcers.first ?? .nodeRecordKind("notLaidOut")), root: scope.instantiable)
+			// A root whose node records do not lay it out, which the place tree laid out before it was deleted, is reported
+			// once the module's checks of every root find nothing (`RootsNotLaidOut`).
+			rootsNotLaidOut.record(
+				DependencyTreeGeneratorError.notLaidOut(.productionRootTree(treeForcers.first ?? .nodeRecordKind("notLaidOut")), root: scope.instantiable),
+				unpassableCycleLabels: unpassableCycleLabels,
+				sendableCaptures: sendableCaptures,
+			)
 		}
-		return (roots, suppliesOfRootsNotLaidOut)
+		return (roots, suppliesOfRootsNotLaidOut, rootsNotLaidOut)
 	}
 
 	/// Rejects each of `unpassableCycleLabels` (see `UnpassableCycleLabel`) once, in source order, however many worlds

@@ -122,6 +122,9 @@ struct NodeRecordsLayout: Sendable {
 	/// Whether a seam call of the root's world omits a value the world holds (`NodeRecords.seamCallOmitsProvidedValue`),
 	/// which the tier omission check judges from the world.
 	let seamCallOmitsProvidedValue: Bool
+	/// The parameters each variant's function takes (`NodeRecords.functionParametersByVariant`), which the fold of the root's
+	/// captures reads.
+	let functionParametersByVariant: [[Property]]
 
 	/// The layout of `instantiable`'s code from `nodeRecords`, which throws `NodeRecordRefusal.notLaidOut` where the
 	/// engine cannot lay them out.
@@ -140,5 +143,6 @@ struct NodeRecordsLayout: Sendable {
 		isLaidOutFromCyclePlan = !nodeRecords.cycleVariants.isEmpty
 		writesSharedPlaceOnce = nodeRecords.writesSharedPlaceOnce
 		seamCallOmitsProvidedValue = nodeRecords.seamCallOmitsProvidedValue
+		functionParametersByVariant = nodeRecords.functionParametersByVariant
 	}
 }
