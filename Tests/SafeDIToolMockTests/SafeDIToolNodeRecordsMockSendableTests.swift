@@ -393,10 +393,13 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		}
 	}
 
-	@Test(arguments: [
-		// A child of two `@Sendable` nodes, in a world that holds a cycle.
-		(
-			"""
+	/// A child of two `@Sendable` nodes of one type, in a world that holds a cycle: each `@Sendable` function reads its own
+	/// field of `mock()`'s overrides, beside the cycle's places.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTheWalksValues_whenTwoSendableNodesOfOneTypeAreBuiltBesideCycle() async throws {
+		let fixture = [
+			"Root.swift": """
 			@Instantiable(generateMock: true)
 			public struct Root: Instantiable {
 			    public init(firstBuilder: SendableInstantiator<Middle>, secondBuilder: SendableInstantiator<Middle>, ping: Ping) {
@@ -422,6 +425,7 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 			@Instantiable
 			public struct Leaf: Instantiable {
 			    public init() {}
+			    public var marker = ""
 			}
 
 			@Instantiable
@@ -442,18 +446,36 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 			    @Instantiated let pingBuilder: Instantiator<Ping>
 			}
 			""",
-			"sendable",
-		),
-	])
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsTheWalksStatements_whenSendableNodeIsOfShapeNoRecordMakesYet(fixture: String, refusal: String) async throws {
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
 		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [fixture], buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		#expect(reports.filter(\.isMockRoot).map(\.refusal) == [refusal])
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [false])
-		#expect(output.generatedFiles == walkOutput.generatedFiles)
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let overridden = """
+		Root.mock(safeDIOverrides: .init(\
+		firstBuilder: .init(leaf: { var leaf = Leaf(); leaf.marker = "firstLeaf"; return leaf }), \
+		secondBuilder: .init(leaf: { var leaf = Leaf(); leaf.marker = "secondLeaf"; return leaf })\
+		))
+		"""
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Root.mock().firstBuilder.instantiate().leaf"),
+				DifferentialValueProbe(name: "overridden first", expression: "\(overridden).firstBuilder.instantiate().leaf"),
+				DifferentialValueProbe(name: "overridden second", expression: "\(overridden).secondBuilder.instantiate().leaf"),
+				DifferentialValueProbe(name: "overridden ping", expression: "\(overridden).ping.pongBuilder.instantiate().pingBuilder.instantiate()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Each override was read by its own `@Sendable` function: each marks the value its closure built.
+		for marker in ["firstLeaf", "secondLeaf"] {
+			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
+		}
 	}
 
 	@Test
@@ -1227,6 +1249,131 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		}
 	}
 
+	/// A node built in a `@Sendable` function has two parents, the root and the root's type built again on a cycle by a
+	/// builder of its own: each parent hands the node its own configuration, the cycle's from the places entered.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTheWalksValues_whenSendableNodesParentIsOnCycle() async throws {
+		let fixture = [
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable, @unchecked Sendable {
+			    public init(rootBuilder: Instantiator<Root>, childBuilder: SendableInstantiator<Child>) {
+			        self.rootBuilder = rootBuilder
+			        self.childBuilder = childBuilder
+			    }
+
+			    @Instantiated let rootBuilder: Instantiator<Root>
+			    @Instantiated let childBuilder: SendableInstantiator<Child>
+			}
+
+			@Instantiable
+			public final class Child: Instantiable, @unchecked Sendable {
+			    public init() {}
+			    public var marker = ""
+			}
+			""",
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let overridden = """
+		Root.mock(safeDIOverrides: .init(\
+		rootBuilder: .init(childBuilder: { let child = Child(); child.marker = "cycleChild"; return child }), \
+		childBuilder: { let child = Child(); child.marker = "rootChild"; return child }\
+		))
+		"""
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Root.mock().rootBuilder.instantiate().childBuilder.instantiate()"),
+				DifferentialValueProbe(name: "overridden at the root", expression: "\(overridden).childBuilder.instantiate()"),
+				DifferentialValueProbe(name: "overridden on the cycle", expression: "\(overridden).rootBuilder.instantiate().childBuilder.instantiate()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Every override was read, each by its own parent's body: each marks the value its closure built.
+		for marker in ["cycleChild", "rootChild"] {
+			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
+		}
+	}
+
+	/// A node built in a `@Sendable` function builds a child that builds itself again on a cycle: the cycle's function is
+	/// handed the child's configuration of the local the `@Sendable` function captures, with the places entered.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTheWalksValues_whenChildOfSendableNodeIsOnCycle() async throws {
+		let fixture = [
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable, @unchecked Sendable {
+			    public init(outerBuilder: SendableInstantiator<Outer>) {
+			        self.outerBuilder = outerBuilder
+			    }
+
+			    @Instantiated let outerBuilder: SendableInstantiator<Outer>
+			}
+
+			@Instantiable
+			public final class Outer: Instantiable, @unchecked Sendable {
+			    public init(repeatingBuilder: Instantiator<Repeating>) {
+			        self.repeatingBuilder = repeatingBuilder
+			    }
+
+			    @Instantiated let repeatingBuilder: Instantiator<Repeating>
+			}
+
+			@Instantiable
+			public final class Repeating: Instantiable, @unchecked Sendable {
+			    public init(repeatingBuilder: Instantiator<Repeating>, leafBuilder: Instantiator<Leaf>) {
+			        self.repeatingBuilder = repeatingBuilder
+			        self.leafBuilder = leafBuilder
+			    }
+
+			    @Instantiated let repeatingBuilder: Instantiator<Repeating>
+			    @Instantiated let leafBuilder: Instantiator<Leaf>
+			}
+
+			@Instantiable
+			public final class Leaf: Instantiable, @unchecked Sendable {
+			    public init() {}
+			    public var marker = ""
+			}
+			""",
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let overridden = """
+		Root.mock(safeDIOverrides: .init(\
+		outerBuilder: .init(repeatingBuilder: .init(leafBuilder: { let leaf = Leaf(); leaf.marker = "cycleLeaf"; return leaf }))\
+		))
+		"""
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Root.mock().outerBuilder.instantiate().repeatingBuilder.instantiate().repeatingBuilder.instantiate().leafBuilder.instantiate()"),
+				DifferentialValueProbe(name: "overridden on the cycle", expression: "\(overridden).outerBuilder.instantiate().repeatingBuilder.instantiate().leafBuilder.instantiate()"),
+				DifferentialValueProbe(name: "overridden on the cycle entered again", expression: "\(overridden).outerBuilder.instantiate().repeatingBuilder.instantiate().repeatingBuilder.instantiate().leafBuilder.instantiate()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// The override was read by the cycle's function inside the `@Sendable` one.
+		#expect(comparison.featureDescription.contains("\"cycleLeaf\""), "No value is marked cycleLeaf:\n\(comparison.featureDescription)")
+	}
+
 	/// A node beneath a child of a `@Sendable` node has another parent outside the `@Sendable` function: each parent hands
 	/// the node its own configuration, the one inside of the local the `@Sendable` function captures.
 	@Test
@@ -1243,6 +1390,116 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 
 			    @Instantiated let firstBuilder: SendableInstantiator<First>
 			    @Instantiated let second: Second
+			}
+
+			@Instantiable
+			public struct First: Instantiable, Sendable {
+			    public init(middle: Middle) {
+			        self.middle = middle
+			    }
+
+			    @Instantiated let middle: Middle
+			    public var marker = ""
+			}
+
+			@Instantiable
+			public struct Middle: Instantiable, Sendable {
+			    public init(shared: Shared) {
+			        self.shared = shared
+			    }
+
+			    @Instantiated let shared: Shared
+			    public var marker = ""
+			}
+
+			@Instantiable
+			public struct Second: Instantiable {
+			    public init(shared: Shared) {
+			        self.shared = shared
+			    }
+
+			    @Instantiated let shared: Shared
+			    public var marker = ""
+			}
+
+			@Instantiable
+			public struct Shared: Instantiable, Sendable {
+			    public init(helper: Helper) {
+			        self.helper = helper
+			    }
+
+			    @Instantiated let helper: Helper
+			    public var marker = ""
+			}
+
+			@Instantiable
+			public struct Helper: Instantiable, Sendable {
+			    public init() {}
+			    public var marker = ""
+			}
+			""",
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let overridden = """
+		Root.mock(safeDIOverrides: .init(\
+		firstBuilder: .init(middle: .init(shared: .init(\
+		helper: { var helper = Helper(); helper.marker = "firstHelper"; return helper }, \
+		{ helper in var shared = Shared(helper: helper); shared.marker = "firstShared"; return shared }\
+		))), \
+		second: .init(shared: .init(\
+		helper: { var helper = Helper(); helper.marker = "secondHelper"; return helper }\
+		))\
+		))
+		"""
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Root.mock().firstBuilder.instantiate().middle.shared"),
+				DifferentialValueProbe(name: "overridden first", expression: "\(overridden).firstBuilder.instantiate().middle.shared"),
+				DifferentialValueProbe(name: "overridden second", expression: "\(overridden).second.shared"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Every override was read, each by its own parent's path: each marks the value its closure built.
+		for marker in ["firstHelper", "firstShared", "secondHelper"] {
+			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
+		}
+	}
+
+	/// The same, in a world with a cycle beside it: the cycle's places leave the node's configurations as they are.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTheWalksValues_whenNodeBeneathChildOfSendableNodeHasAnotherParentBesideCycle() async throws {
+		let fixture = [
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public struct Root: Instantiable {
+			    public init(firstBuilder: SendableInstantiator<First>, second: Second, loopBuilder: Instantiator<Loop>) {
+			        self.firstBuilder = firstBuilder
+			        self.second = second
+			        self.loopBuilder = loopBuilder
+			    }
+
+			    @Instantiated let firstBuilder: SendableInstantiator<First>
+			    @Instantiated let second: Second
+			    @Instantiated let loopBuilder: Instantiator<Loop>
+			}
+
+			@Instantiable
+			public final class Loop: Instantiable {
+			    public init(loopBuilder: Instantiator<Loop>) {
+			        self.loopBuilder = loopBuilder
+			    }
+
+			    @Instantiated let loopBuilder: Instantiator<Loop>
 			}
 
 			@Instantiable
