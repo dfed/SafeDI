@@ -1842,20 +1842,19 @@ struct SafeDIToolMockActorArgumentTests: ~Copyable {
 			    public static func __safeDI_mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Screen {
-			        func __safeDI_store() -> Store {
-			            let __safeDI_client__safeDIBuilder = safeDIOverrides.store.client.safeDIBuilder
-			            let __safeDI_client__store_client_timeout = safeDIOverrides.store.client.timeout
-			            func __safeDI_client() -> Client {
-			                return Client.__safeDI_init(timeout: __safeDI_client__store_client_timeout(), safeDIBuilder: __safeDI_client__safeDIBuilder)
-			            }
-			            let client: Client = __safeDI_client()
-			            return Store.__safeDI_init(client: client, safeDIBuilder: safeDIOverrides.store.safeDIBuilder)
+			        func __safeDI_client(__safeDI_client__client_timeout: @escaping @Sendable () -> Int?, __safeDI_client__safeDIBuilder: (@Sendable (Int) -> Client)?) -> Client {
+			            return Client.__safeDI_init(timeout: __safeDI_client__client_timeout(), safeDIBuilder: __safeDI_client__safeDIBuilder)
 			        }
-			        let store: Store = __safeDI_store()
-			        func __safeDI_client() -> Client {
-			            return Client.__safeDI_init(timeout: safeDIOverrides.client.timeout(), safeDIBuilder: safeDIOverrides.client.safeDIBuilder)
+			        func __safeDI_store(safeDIOverrides: __safeDI_Store_MockConfiguration) -> Store {
+			            let __safeDI_client__safeDIBuilder = safeDIOverrides.client.safeDIBuilder
+			            let __safeDI_client__client_timeout = safeDIOverrides.client.timeout
+			            let client: Client = __safeDI_client(__safeDI_client__client_timeout: __safeDI_client__client_timeout, __safeDI_client__safeDIBuilder: __safeDI_client__safeDIBuilder)
+			            return Store.__safeDI_init(client: client, safeDIBuilder: safeDIOverrides.safeDIBuilder)
 			        }
-			        let client: Client = __safeDI_client()
+			        let store: Store = __safeDI_store(safeDIOverrides: safeDIOverrides.store)
+			        let __safeDI_client__safeDIBuilder = safeDIOverrides.client.safeDIBuilder
+			        let __safeDI_client__client_timeout = safeDIOverrides.client.timeout
+			        let client: Client = __safeDI_client(__safeDI_client__client_timeout: __safeDI_client__client_timeout, __safeDI_client__safeDIBuilder: __safeDI_client__safeDIBuilder)
 			        return Screen(store: store, client: client)
 			    }
 			}

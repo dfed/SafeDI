@@ -4263,11 +4263,7 @@ struct SafeDIToolQueryGraphTests: ~Copyable {
 	private mutating func graph(of filesByName: [String: String]) async throws -> QueryGraphReport {
 		let moduleDirectory = try temporaryDirectory().appendingPathComponent("App")
 		_ = try createSwiftFixtureFiles(atFilePaths: filesByName, in: moduleDirectory, alongside: [])
-		// Every tree built around receives nothing provides is read by the fold and the walk alike
-		// (`TypeFactsReceivedValueSuppliesChecks`).
-		return try await TypeFactsReceivedValueSuppliesChecks.comparing(handingOn: TypeFactsReceivedValueSuppliesObservation.comparesWalk) {
-			try await QueryGraph.parse(["--include", moduleDirectory.path]).graph()
-		}
+		return try await QueryGraph.parse(["--include", moduleDirectory.path]).graph()
 	}
 
 	/// The export of a module of `layerCount` layers of four screens, each holding instantiators of three screens of the

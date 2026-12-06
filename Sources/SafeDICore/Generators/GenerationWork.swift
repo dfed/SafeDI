@@ -54,12 +54,15 @@ public struct GenerationWork: Sendable {
 		/// Finding the dispatchers of a filled call for its node records (`FillDispatchers.of`): one element each time,
 		/// which a call's records ask once, naming what they found (`FillDispatchers.named(by:)`).
 		case findingDispatchersOfAFilledCall
-		/// Mapping each variant of a world to its first caller for the sources of its fills' caller reads
-		/// (`FillCallerSources.init(world:seamTree:)`): one element per variant each time. A world makes them once for all of
-		/// its filled calls (`FilledCallRecordsMemo`), so the step grows with the variants, never with the variants times the calls.
+		/// Mapping each variant of a world to its first caller, for the sources of its fills' caller reads
+		/// (`FillCallerSources.init(world:seamTree:)`) and for the calls whose fills enclose a filled call on its route
+		/// (`FilledCallRecordsMemo`), the first of which also lists each declaration's variants in its pass, for the records of
+		/// each route of a call of another module's public mock (`FillCallerSources.variants(of:)`): one element per variant
+		/// each time. A world makes each map once for all of its filled calls, so the step grows with the variants, never with
+		/// the variants times the calls.
 		case findingCallersOfVariants
 		/// Counting the routes to each declaration of a world (`FillFacts.routeCounts(in:)`): one element per variant each time.
-		/// A world counts them once for all of its filled calls' claims (`FilledCallRecordsMemo.routeCount(of:in:)`).
+		/// A world counts them once, for every filled call it judges.
 		case countingRoutesOfDeclarations
 		/// Making the node records of a filled call (`FilledCallRecords.of`, `PublicMockFilledCallRecords.of`): one element
 		/// each time.
@@ -140,11 +143,10 @@ public struct GenerationWork: Sendable {
 		/// chain of n classes above one read n² calls.
 		case joiningCapturesOfCalledFunctions
 		/// Collecting the types a tree builds: for the imports of a root's file, each declaration its world reaches
-		/// (`TypeFactsImports`); for the imports of a mock's file (`ScopeGenerator.fulfillersOfTree(buildingMock:)`) and the
-		/// public mocks a mock tree reaches (`concreteTypesOfTree()`), each generator the walk visits. A declaration stands
-		/// for every place of it, and a walk visits a generator once, so neither counts the places that share them; entered
-		/// at every place, a tree of n layers of screens that each build every screen of the next layer was visited once per
-		/// path.
+		/// (`TypeFactsImports`); for the public mocks a mock tree reaches (`concreteTypesOfTree()`), each generator the walk
+		/// visits. A declaration stands for every place of it, and a walk visits a generator once, so neither counts the
+		/// places that share them; entered at every place, a tree of n layers of screens that each build every screen of the
+		/// next layer was visited once per path.
 		case collectingTypesOfATree
 		/// Asking whether a declaration's file is one of the module's own files (`ProjectFileSet.answeringOnceEach(of:)`):
 		/// one ask for each distinct file the run's declarations record, made once for the run. Asked for each
@@ -171,10 +173,6 @@ public struct GenerationWork: Sendable {
 		/// each build a way down from a place a cycle closes on reads, once per place, so the places count, not the sites
 		/// or the paths through them.
 		case collectingCycleReentriesFromFacts
-		/// Counting, for each cycle of a world, the members a parent outside the cycle builds
-		/// (`FilledCallRecordsMemo.isOnCycleEnteredAtSeveralDeclarations(_:in:)`): one element per declaration and edge of the
-		/// world, once per world that holds a hole beside a call, never once per hole.
-		case findingCycleEntries
 		/// Placing each hole of a seam's world the tree reaches along several paths once for each path
 		/// (`NodeRecords.placesOfHolesOnSeveralPaths`): one place for each of the tree's sites of such a hole.
 		case placingHolesOnSeveralPaths
@@ -218,6 +216,14 @@ public struct GenerationWork: Sendable {
 		/// Reaching the declarations of a mock root's world that its tree names read
 		/// (`MockTreeNamesFromWorld.treeNames(of:world:declarationVisits:nameListReader:answersPublicMockRoot:)`): each declaration the reach visits.
 		case readingMockTreeNamesReach
+		/// Finding the twins of a mock root's world that its tree closes on another twin of their cycle identity
+		/// (`MockTreeNamesFromWorld.closingTwins(in:world:)`): each node of the reach's built graph its walk of the dominator
+		/// tree visits, once, on a world that holds a twin.
+		case closingTwinsInMockTreeNamesReach
+		/// Finding the places of other modules' public mocks that a mock root's world builds inline, and the builder each reads
+		/// (`MockLowering.inlinePlaceBuilders(in:filledCallBuilders:foreignPublicMocks:)`): each edge of the world its walk
+		/// follows and each declaration it then asks about, once, on a world of a root whose calls fill a builder.
+		case findingInlinePlaceBuildersOfMockRoot
 		/// Walking a mock root's world in generation order, inside and outside `@Sendable` builder functions, for its tree
 		/// names: each (declaration, inside-`@Sendable`) state the walk visits.
 		case readingMockTreeNamesInGenerationOrder
@@ -248,6 +254,11 @@ public struct GenerationWork: Sendable {
 		/// (`NodeRecords.checkSendableAutoclosureExtractions(in:slots:)`): each node beneath a starting node that the pass
 		/// visits, once per world.
 		case findingSendableAutoclosureExtractionNodes
+		/// Listing the locals an extraction binds before its starting node's function, for an actor's argument in a public
+		/// mock's world or a `@Sendable` `@autoclosure` in an internal mock's
+		/// (`NodeRecords.publicMockActorExtractionLocals(startedBy:in:)`): each node beneath the starting node the walk
+		/// visits, once per extraction it is asked for.
+		case findingPublicMockActorExtractionLocals
 		/// Promoting a mock root's received dependencies and checking its promoted scope
 		/// (`DependencyTreeGenerator.promoteMockRootScope`): each scope each walk of the mock root's tree visits there (the
 		/// order of the promoted children, the forwarded-property check, the hand-written mocks' parameters and
@@ -488,10 +499,14 @@ public struct GenerationWork: Sendable {
 		/// keys, of a component of keys as one, or of a component laid out per path, each at most once per context for the
 		/// module.
 		case foldingMockWorldsSendableNames
-		/// Each state the fold of a per-type plan's `@Sendable` captures walks (`PlanCaptureFold`), and each read and call of
-		/// the state's body it takes: a state is a body with a label a wrapper outside it answers, or none, so the work grows
-		/// with the plan's bodies, calls and labels, never with the paths through the root's cycles.
-		case foldingPlanCaptures
+		/// Each state the fold of a root's `@Sendable` captures visits over its world (`WorldCaptureFold`), and each capture it
+		/// reports: a state is a variant with a label a wrapper outside it answers, or none, so the work grows with the
+		/// world's variants, calls and labels, never with the paths through the root's cycles.
+		case foldingWorldCaptures
+		/// Finding, for the fold of a root's `@Sendable` captures, the wrapper fields a call's fill binds for one place and
+		/// their declarations on the place's other routes (`WorldCaptureFold`): once per call and place in a world, however
+		/// many of the fold's states reach the call.
+		case findingFillRouteWrappers
 		/// Folding what the fold of received properties reads of every scope it may meet (`FulfillmentFold`'s
 		/// `ReceivedCycleFacts`), for a mock root's promotion: each scope folded, once per mock scope map, and each scope of a
 		/// promotion's validation the map does not hold.
@@ -501,7 +516,7 @@ public struct GenerationWork: Sendable {
 		/// question and root. A test's comparison of the tree's checks with the world's asks nothing.
 		case askingMockRootWorld
 		/// Answering whether a mock root's calls that fill builders need its tree
-		/// (`TypeFactsGraph.filledCallsNeedNoTree(answeredByCall:callerModule:compilesGeneratedMocks:)`): each declaration of
+		/// (`TypeFactsGraph.filledCallsNeedNoTree(answeredByCall:callParts:callerModule:compilesGeneratedMocks:)`): each declaration of
 		/// the root's world, and, once per call's key for the module or per root whose calls the module did not answer, each
 		/// declaration the judgement of the fills visits (`FillFindingsFromFacts.Answer`).
 		case answeringFilledCalls
@@ -530,6 +545,10 @@ public struct GenerationWork: Sendable {
 		/// asked, each read of its declaration the fold passes over. Each variant is folded once, however many places and
 		/// calls ask for it.
 		case foldingTwoWaysParameters
+		/// Finding, for each variant a two-ways cycle function builds, the builder-struct or carrier members each call's edge
+		/// binds (`NodeRecords.edgeBindings(of:inBodyOf:)`): one element per body entry of each variant, plus, per call, its
+		/// edge's bindings times the callee's edge parameters found so far, once per world that binds holes' payloads.
+		case foldingEdgeBindingParameters
 		/// Joining to the facts' parameters of each variant's function a cycle closes on the labels today's tree takes that no
 		/// call answers (`NodeRecords`' `joiningLabelsNoCallAnswers(to:of:in:)`): once per variant, through the per-variant
 		/// cache of `cycleParameters(of:)`, each label received only if available that the variant's tree reads from above it.
@@ -627,6 +646,14 @@ public struct GenerationWork: Sendable {
 		/// node of a world that answers its nodes ahead of its walk, and once for each ancestor a question walks through on
 		/// any other world.
 		case readingOverridesLocalParentChain
+		/// Climbing a mock root's node's one-parent chain to the node built in a `@Sendable` function above it, to learn
+		/// whether that node is handed its configuration (`NodeRecords.isBeneathSendableNodeHandedItsConfiguration(_:in:)`):
+		/// each node once, as a whole mock world answers its nodes ahead of its walk.
+		case climbingToSendableNodeHandedItsConfiguration
+		/// Finding whether a mock root's node is built in a `@Sendable` function or beneath one
+		/// (`NodeRecords.reachedInsideSendableFunctionAnswers(in:)`), folded for every declaration at once: each declaration,
+		/// each of its parent edges, and each source handed down an edge, at most two per declaration.
+		case findingAncestorsBuiltInSendableFunction
 	}
 
 	/// The step that did the work.

@@ -289,17 +289,96 @@ struct SafeDIToolMockDefaultMainActorIsolationTests: ~Copyable {
 			    @MainActor static func mock(
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Root {
-			        func __safeDI_client() -> Client {
-			            return if let safeDIBuilder = safeDIOverrides.client.safeDIBuilder { safeDIBuilder(safeDIOverrides.client.timeout()) } else { Client(timeout: safeDIOverrides.client.timeout()) }
+			        nonisolated struct __safeDI_Configured<Configuration: Sendable>: Sendable {
+			            let configuration: Configuration
 			        }
-			        let client: Client = __safeDI_client()
+			        nonisolated final class __safeDI_Place: Sendable {
+			            let slot: Int?
+			            let isNearestOfType: Bool
+			            let configured: any Sendable
+			            let above: __safeDI_Place?
+			            let jump: __safeDI_Place?
+			            let nearestOfTypeAbove: __safeDI_Place?
+			            let configuredType: ObjectIdentifier
+			            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+			            let depth: Int
+			            let isLeftOut: Bool
+			            let entered0: UInt64
+			            init(slot: Int?, isNearestOfType: Bool, configured: any Sendable, isLeftOut: Bool, above: __safeDI_Place?) {
+			                self.slot = slot
+			                self.isNearestOfType = isNearestOfType
+			                self.configured = configured
+			                self.above = above
+			                self.isLeftOut = isLeftOut
+			                let depthAbove = above?.depth ?? 0
+			                let near = above?.jump
+			                let nearDepth = near?.depth ?? 0
+			                depth = depthAbove + 1
+			                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+			                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+			                nearestOfTypeAbove = nearestAbove
+			                configuredType = ObjectIdentifier(type(of: configured))
+			                if isNearestOfType, let nearestAbove {
+			                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+			                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+			                    nearestOfEachTypeAbove = nearestOfEachType
+			                } else {
+			                    nearestOfEachTypeAbove = [:]
+			                }
+			                let word = slot.map { $0 >> 6 } ?? -1
+			                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+			                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+			            }
+			            func has(_ slot: Int) -> Bool {
+			                let bit: UInt64 = 1 << UInt64(slot & 63)
+			                switch slot >> 6 {
+			                case 0: return entered0 & bit != 0
+			                default: return false
+			                }
+			            }
+			        }
+			        nonisolated struct __safeDI_Entered<Configuration: Sendable>: Sendable {
+			            let configuration: Configuration
+			            var top: __safeDI_Place?
+			            var isLeftOut = false
+			            var leavingOut: __safeDI_Entered<Configuration> { .init(configuration: configuration, top: top, isLeftOut: true) }
+			            func nearest<Handed: Sendable>(_: Handed.Type) -> Handed? {
+			                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+			                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+			                if let candidate = place, candidate.configuredType != type {
+			                    place = candidate.nearestOfEachTypeAbove[type]
+			                }
+			                guard let place, let found = place.configured as? __safeDI_Configured<Handed>, !place.isLeftOut else { return nil }
+			                return found.configuration
+			            }
+			            func entering<Handed: Sendable>(_ slot: Int, _ handed: @autoclosure () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+			                if var place = top, place.has(slot) {
+			                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+			                        place = next
+			                    }
+			                    if let found = place.configured as? __safeDI_Configured<Handed> {
+			                        return .init(configuration: place.isLeftOut ? handed() : found.configuration, top: place, isLeftOut: place.isLeftOut)
+			                    }
+			                }
+			                if nearestOfType, let nearest = nearest(Handed.self) {
+			                    return .init(configuration: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(configuration: nearest), isLeftOut: false, above: top))
+			                }
+			                let configuration = handed()
+			                return .init(configuration: configuration, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(configuration: configuration), isLeftOut: isLeftOut, above: top), isLeftOut: isLeftOut)
+			            }
+			        }
+			        let __safeDI_entered = __safeDI_Entered(configuration: ())
+			        func __safeDI_client(safeDIOverrides: Client.SafeDIMockConfiguration) -> Client {
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.timeout()) } else { Client(timeout: safeDIOverrides.timeout()) }
+			        }
+			        let client: Client = __safeDI_client(safeDIOverrides: safeDIOverrides.client)
 			        let __safeDI_workerBuilder__overrides = safeDIOverrides.workerBuilder
+			        @Sendable nonisolated func __safeDI_client_(safeDIOverrides: Client.SafeDIMockConfiguration) -> Client {
+			            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.timeout()) } else { Client(timeout: safeDIOverrides.timeout()) }
+			        }
 			        @Sendable nonisolated func __safeDI_workerBuilder(jobID: String) -> Worker {
 			            let logger: any Logging = if let safeDIBuilder = __safeDI_workerBuilder__overrides.logger { safeDIBuilder() } else { ConsoleLogger() }
-			            func __safeDI_client() -> Client {
-			                return if let safeDIBuilder = __safeDI_workerBuilder__overrides.client.safeDIBuilder { safeDIBuilder(__safeDI_workerBuilder__overrides.client.timeout()) } else { Client(timeout: __safeDI_workerBuilder__overrides.client.timeout()) }
-			            }
-			            let client: Client = __safeDI_client()
+			            let client: Client = __safeDI_client_(safeDIOverrides: __safeDI_workerBuilder__overrides.client)
 			            return if let safeDIBuilder = __safeDI_workerBuilder__overrides.safeDIBuilder { safeDIBuilder(jobID, __safeDI_workerBuilder__overrides.retries(), logger, client) } else { Worker(jobID: jobID, retries: __safeDI_workerBuilder__overrides.retries(), logger: logger, client: client) }
 			        }
 			        let workerBuilder = SendableInstantiator<Worker> {
@@ -311,15 +390,15 @@ struct SafeDIToolMockDefaultMainActorIsolationTests: ~Copyable {
 			        }
 			        let cache = SendableLazilyInstantiated<Cache>(__safeDI_cache)
 			        let __safeDI_pingBuilder__overrides = safeDIOverrides.pingBuilder
-			        @Sendable nonisolated func __safeDI_pingBuilder() -> Ping {
-			            @Sendable nonisolated func __safeDI_pongBuilder() -> Pong {
-			                let pingBuilder = SendableInstantiator<Ping>(__safeDI_pingBuilder)
-			                return if let safeDIBuilder = __safeDI_pingBuilder__overrides.pongBuilder.safeDIBuilder { safeDIBuilder(__safeDI_pingBuilder__overrides.pongBuilder.label(), pingBuilder) } else { Pong(label: __safeDI_pingBuilder__overrides.pongBuilder.label(), pingBuilder: pingBuilder) }
-			            }
-			            let pongBuilder = SendableInstantiator<Pong>(__safeDI_pongBuilder)
-			            return if let safeDIBuilder = __safeDI_pingBuilder__overrides.safeDIBuilder { safeDIBuilder(__safeDI_pingBuilder__overrides.label(), pongBuilder) } else { Ping(label: __safeDI_pingBuilder__overrides.label(), pongBuilder: pongBuilder) }
+			        @Sendable nonisolated func __safeDI_pingBuilder(__safeDI_entered: __safeDI_Entered<Ping.SafeDIMockConfiguration>) -> Ping {
+			            let pongBuilder = SendableInstantiator<Pong> { __safeDI_pongBuilder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.isLeftOut ? Pong.SafeDIMockConfiguration() : __safeDI_entered.configuration.pongBuilder)) }
+			            return if __safeDI_entered.isLeftOut { Ping(pongBuilder: pongBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_entered.configuration.label(), pongBuilder) } else { Ping(label: __safeDI_entered.configuration.label(), pongBuilder: pongBuilder) }
 			        }
-			        let pingBuilder = SendableInstantiator<Ping>(__safeDI_pingBuilder)
+			        @Sendable nonisolated func __safeDI_pongBuilder(__safeDI_entered: __safeDI_Entered<Pong.SafeDIMockConfiguration>) -> Pong {
+			            let pingBuilder = SendableInstantiator<Ping> { __safeDI_pingBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, Ping.SafeDIMockConfiguration())) }
+			            return if __safeDI_entered.isLeftOut { Pong(pingBuilder: pingBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_entered.configuration.label(), pingBuilder) } else { Pong(label: __safeDI_entered.configuration.label(), pingBuilder: pingBuilder) }
+			        }
+			        let pingBuilder = SendableInstantiator<Ping> { __safeDI_pingBuilder(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_pingBuilder__overrides)) }
 			        return Root(client: client, workerBuilder: workerBuilder, cache: cache, pingBuilder: pingBuilder)
 			    }
 			}

@@ -20,7 +20,7 @@
 
 // A public mock's builder parameters read from its mock root's world and records, never from its tree: the world fact whose
 // absence keeps a public mock's tree wherever it holds a hole, a call of another module's public mock, or a fill
-// (`MockRootTreeChecks.callsThatNeedTree`, through `TreeHoldings.publicMockTreeOnly`, `fillOrPlace` and
+// (`MockRootTreeChecks.callsThatNeedTree`, through `TreeHoldings.fillOrPlace` and
 // `callThatNeedsTree`). Where the tree is built, `shapedBuilders(of:generator:holesAndPlaces:…)` shapes them from the holes the
 // tree's walk gives (`holes(of:generator:…)`), in `buildMockRootTree`.
 //
@@ -160,9 +160,9 @@ enum PublicMockHolesDecline: String, Hashable, Sendable {
 	case besideDeclinedPiece
 	/// The facts hold no contents for a site, or no declaration of its owner (`ownHolesFromFacts` returns `nil`).
 	case siteNotInFacts
-	/// A declaration of the world on a cycle, or a type of it that receives an instantiator, beside a site, which the seam's
-	/// reader of its own sites leaves to the tree too (`treeReadFromFacts(of:declaredTypeNames:)`).
-	case siteBesideCycle
+	/// A site the mock binds apart from its label, an error the tree reports with a note at the receive of the label
+	/// (`ScopeGenerator.publicMockFindings(of:context:mockDefaults:)`).
+	case siteBoundApart
 }
 
 /// Why the calls piece declines a root.
@@ -248,9 +248,8 @@ extension DependencyTreeGenerator {
 	/// (`ownHolesFromFacts`), with the mock's root level (`publicMockRootLevel`) in place of a seam's parameters, shaped over
 	/// the facts' nodes (`SeamFactsNode`) by `shapedBuilders`, as `buildMockRootTree` shapes them over the tree: first with
 	/// no other parameter, then named apart from the parameters of the plan those builders give. Throws where the places of
-	/// one builder forward other values, as the tree's build does. Declines a root whose world holds a declaration on a cycle
-	/// or a type that receives an instantiator, which the seam's reader leaves to the tree, or whose facts do not give a
-	/// site.
+	/// one builder forward other values, as the tree's build does. Declines a root whose facts do not give a site, or that binds
+	/// a site apart from its label, which the tree reports.
 	func publicMockBuilders(
 		of instantiable: Instantiable,
 		unbuilt: UnbuiltMockRoot,
@@ -259,9 +258,10 @@ extension DependencyTreeGenerator {
 		recordFacts: inout TypeFactsRecordFacts.ByRecord,
 	) throws -> PublicMockBuilderReading<ShapedBuilders, PublicMockHolesDecline> {
 		let world = unbuilt.worldBuiltWhole(recordFacts: &recordFacts)
-		guard !(0..<Int32(world.declarationCount)).contains(where: { world.isOnCycle($0) || Self.receivesBuilder(world.scope(of: $0).instantiable) }) else { return .declined(.siteBesideCycle) }
 		let rootLevelParameters = ScopeGenerator.mockRootParameters(instantiable: instantiable, mockDefaults: mockDefaults, treeNames: unbuilt.treeNames.names, inputs: unbuilt.inputs)
 		let rootHoleSiteProperties = unbuilt.treeNames.names.rootHoleSiteProperties
+		let namesBoundApart = ScopeGenerator.mockRootTopLevelNames(of: rootLevelParameters, parameterNames: ScopeGenerator.mockRootParameterNames(of: rootLevelParameters)).namesAliasesAreBoundApartFrom
+		guard !rootHoleSiteProperties.contains(where: { namesBoundApart.contains($0.label) }) else { return .declined(.siteBoundApart) }
 		let rootLevel = Self.publicMockRootLevel(
 			of: instantiable,
 			parameters: rootLevelParameters,
@@ -291,7 +291,10 @@ extension DependencyTreeGenerator {
 		let builderFunctionNames = world.builderFunctionNamesOfRoot
 		// Where a test observes the place graph, the builders carry the graph the facts assemble, as the tree's carry its
 		// walk's, which a calling module's observed places read.
-		guard let holes = Self.ownHolesFromFacts(of: instantiable, assembledPlaces: assembledPlaces, factsView: factsView, siteWalk: siteWalk, parameters: rootLevel.parameters, builderFunctionNames: builderFunctionNames.includingHoleSites, proof: publicMockContext.proof, instantiables: typeDescriptionToFulfillingInstantiableMap, presentsPlaces: SeamPlaceLevels.observer != nil) else { return .declined(.siteNotInFacts) }
+		// The facts read the places its calls pass up where a call passes one (`holdsCallPassingUpPlaces(_:)`), so every
+		// reason they give is a site or a passed-up place they do not read.
+		let readHoles = Result { () throws(PlacesNotReadFromFacts) in try Self.ownHolesFromFacts(of: instantiable, assembledPlaces: assembledPlaces, factsView: factsView, siteWalk: siteWalk, parameters: rootLevel.parameters, builderFunctionNames: builderFunctionNames.includingHoleSites, callsSeam: Self.holdsCallPassingUpPlaces(world), proof: publicMockContext.proof, instantiables: typeDescriptionToFulfillingInstantiableMap, presentsPlaces: SeamPlaceLevels.observer != nil) }
+		guard case let .success(holes) = readHoles else { return .declined(.siteNotInFacts) }
 		let rootLevelLabels = Set(rootFields.map(\.label))
 		func shapedBuilders(namedApartFrom otherParameters: [(label: String, access: AccessLevel)]) -> ShapedBuilders {
 			var builders = Self.shapedBuilders(
@@ -321,6 +324,12 @@ extension DependencyTreeGenerator {
 		let buildersNamedApart = shapedBuilders(namedApartFrom: otherParameters)
 		try throwIfPublicMockBuildersPlacesForwardOtherValues(of: instantiable, places: holes.holes, builders: buildersNamedApart)
 		return buildersNamedApart.builders.map(SeamSignature.CallShape.Builder.init) == builders.builders.map(SeamSignature.CallShape.Builder.init) ? .read(builders) : .read(buildersNamedApart)
+	}
+
+	/// Whether a call of another module's public mock in `world` passes a place up, whose builder the public mock takes
+	/// among its own places' (`SeamSiteWalk.callsPassingUpPlaces`).
+	private static func holdsCallPassingUpPlaces(_ world: TypeFactsGraph) -> Bool {
+		(0..<Int32(world.declarationCount)).contains { world.construction(of: $0) == .publicMockCall && world.scope(of: $0).holeArguments.contains(where: \.passesUp) }
 	}
 
 	/// The calls piece: each call in the public mock's tree, in the world's order, with what it presents up.

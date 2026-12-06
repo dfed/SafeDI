@@ -57,7 +57,14 @@ struct TypeFactsDrawnFills: Sendable {
 	///   - caseKeyCount: How many IDs `caseKeys` names.
 	///   - keyCount: How many fill keys the world interns.
 	///   - nodeLeadsToPlace: Whether each node is itself a place or a call that passes one up.
-	init(graph: OrderedGraph<TypeFactsDeclaration>, fills: [TypeFactsFill], caseKeys: [Int32], caseKeyCount: Int, keyCount: Int, nodeLeadsToPlace: [Bool]) {
+	init(graph: OrderedGraph<TypeFactsDeclaration>, fills: [TypeFactsFill], caseKeys: [Int32], caseKeyCount: Int, keyCount: Int, nodeLeadsToPlace: @autoclosure () -> [Bool]) {
+		// A world of no fills, as most are, draws none, and walks nothing to find so.
+		guard !fills.isEmpty else {
+			self.fills = []
+			fillByKey = [Int32](repeating: -1, count: keyCount)
+			isDrawn = []
+			return
+		}
 		let nodeCount = graph.nodes.count
 		let edgeCount = graph.edgeCount
 		var fillByEdge = [Int32](repeating: -1, count: edgeCount)
@@ -72,7 +79,7 @@ struct TypeFactsDrawnFills: Sendable {
 		// Whether the tree builds each edge: none that closes a cycle on a declaration above, re-enters a fill, or leaves a
 		// node the walk never reaches.
 		var isBuilt = [Bool](repeating: false, count: edgeCount)
-		var leads = nodeLeadsToPlace
+		var leads = nodeLeadsToPlace()
 		// How many calls on the walk's stack build a fill of each key, and the last call that claimed each case.
 		var openCountByKey = [Int32](repeating: 0, count: keyCount)
 		var callClaimingCase = [Int32](repeating: -1, count: caseKeyCount)

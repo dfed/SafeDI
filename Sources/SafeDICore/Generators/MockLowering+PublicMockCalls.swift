@@ -139,13 +139,6 @@ extension ScopeGenerator {
 		return filledCallBuilders
 	}
 
-	/// Whether the leaf of `generator`, a call of another module's public mock, receives `property`: an internal caller's leaf
-	/// receives each builder the call passes up, while a `.public` caller's receives none and passes its own struct's member.
-	private func callsLeafReceivesBuilder(of generator: ScopeGenerator, _ property: Property) -> Bool {
-		guard case let .property(instantiable, _, _, _, _, _) = generator.scopeData else { return false }
-		return instantiable.dependencies.contains { $0.property == property }
-	}
-
 	/// The family of each builder a call of another module's public mock in the tree of `generators` passes up, by the
 	/// property the call's leaf receives it as, with whether a `@Sendable` builder function captures it, from
 	/// `PublicMockCall.passedUpBuilders`. Walked with a stack,
@@ -157,24 +150,8 @@ extension ScopeGenerator {
 		var generatorsToVisit = generators.map { ($0, false) }
 		while let (generator, isInsideSendableFunction) = generatorsToVisit.popLast() {
 			let capturesSendably = isInsideSendableFunction || generator.buildsInSendableFunction
-			if let publicMockCall = generator.publicMockCall {
-				let passedUpLabels = Set(publicMockCall.passedUpBuilders.map(\.label))
-				for parameter in publicMockCall.passedParameters {
-					// A `.public` caller's leaf receives no builder: the call passes its own struct's member.
-					guard let builder = parameter.builder, passedUpLabels.contains(builder.label), callsLeafReceivesBuilder(of: generator, parameter.dependency.property) else { continue }
-					// A builder of the `@Sendable` family, or one a `@Sendable` builder function captures, is of the `@Sendable`
-					// family.
-					let property = parameter.dependency.property
-					let family = MockRootParameters.SeamMockBuilder.Family(holeType: builder.enumKey.holeType, isSendable: builder.enumKey.isSendable || capturesSendably)
-					let isCaptured = capturesSendably || familyByProperty[property]?.isCapturedBySendableFunction == true
-					let isSendable = family.isSendable || familyByProperty[property]?.family.isSendable == true
-					let placeProperties = (familyByProperty[property]?.placeProperties ?? []) + MockRootParameters.SeamMockBuilder.PassedUpBuilder(family: family, calledBuilders: [(builder, publicMockCall.calledBuilders)]).placeProperties
-					familyByProperty[property] = MockLowering.PassedUpBuilderFamily(
-						family: MockRootParameters.SeamMockBuilder.Family(holeType: family.holeType, isSendable: isSendable),
-						isCapturedBySendableFunction: isCaptured,
-						placeProperties: placeProperties,
-					)
-				}
+			if let publicMockCall = generator.publicMockCall, case let .property(instantiable, _, _, _, _, _) = generator.scopeData {
+				MockLowering.PassedUpBuilderFamily.add(passedUpBy: publicMockCall, receivedBy: instantiable.dependencies, capturesSendably: capturesSendably, to: &familyByProperty)
 			}
 			generatorsToVisit.append(contentsOf: generator.orderedChildGenerators.map { ($0, capturesSendably) })
 		}
@@ -607,6 +584,29 @@ extension MockLowering {
 		let family: ScopeGenerator.MockRootParameters.SeamMockBuilder.Family
 		let isCapturedBySendableFunction: Bool
 		let placeProperties: [Property]
+
+		/// Adds to `familyByProperty` the family of each builder `call` passes up that its leaf receives, by the property it
+		/// receives it as: an internal caller's leaf receives each builder the call passes up, while a `.public` caller's
+		/// receives none and passes its own struct's member. A builder of the `@Sendable` family, or one a `@Sendable`
+		/// builder function captures (`capturesSendably`), is of the `@Sendable` family. The tree's walk and the world's
+		/// (`MockTreeNamesFromWorld`) both add through it.
+		static func add(passedUpBy call: PublicMockCall, receivedBy leafDependencies: [Dependency], capturesSendably: Bool, to familyByProperty: inout [Property: PassedUpBuilderFamily]) {
+			let passedUpLabels = Set(call.passedUpBuilders.map(\.label))
+			let receivedProperties = Set(leafDependencies.map(\.property))
+			for parameter in call.passedParameters {
+				guard let builder = parameter.builder, passedUpLabels.contains(builder.label), receivedProperties.contains(parameter.dependency.property) else { continue }
+				let property = parameter.dependency.property
+				let family = ScopeGenerator.MockRootParameters.SeamMockBuilder.Family(holeType: builder.enumKey.holeType, isSendable: builder.enumKey.isSendable || capturesSendably)
+				let isCaptured = capturesSendably || familyByProperty[property]?.isCapturedBySendableFunction == true
+				let isSendable = family.isSendable || familyByProperty[property]?.family.isSendable == true
+				let placeProperties = (familyByProperty[property]?.placeProperties ?? []) + ScopeGenerator.MockRootParameters.SeamMockBuilder.PassedUpBuilder(family: family, calledBuilders: [(builder, call.calledBuilders)]).placeProperties
+				familyByProperty[property] = PassedUpBuilderFamily(
+					family: ScopeGenerator.MockRootParameters.SeamMockBuilder.Family(holeType: family.holeType, isSendable: isSendable),
+					isCapturedBySendableFunction: isCaptured,
+					placeProperties: placeProperties,
+				)
+			}
+		}
 	}
 
 	/// A node of a mock's tree that calls another module's public mock, which builds the node's whole tree.

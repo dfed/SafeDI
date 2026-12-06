@@ -238,7 +238,8 @@ extension NodeRecords {
 					declarations += instantiable.dependencies.filter { $0.source == .forwarded }.map(\.property)
 				}
 				// A dependency the node's type instantiates that the mock cannot build is declared by the node too, and the
-				// receives beneath read the parameter `mock()` takes for it, under its name apart, as the walk routes them
+				// receives beneath read the parameter `mock()` takes for it, or the local the node binds of a `@Sendable`
+				// autoclosure parameter (`mockBindingsAtTopOfFunction(of:in:)`), under its name apart, as the walk routes them
 				// (`MockLowering.routeReceives(of:toParametersNamed:in:)`).
 				let uncoveredProperties = world.scope(of: declaration).instantiatedDependenciesNotGenerated.map(\.property)
 				declarations += uncoveredProperties
@@ -246,7 +247,7 @@ extension NodeRecords {
 				let visible = visibleNames[Int(variant)] ?? ([:], [:])
 				var namesApart = MockLowering.removingRenames(hiddenBy: declarations, from: visible.namesApart)
 				for property in uncoveredProperties {
-					guard let name = world.mockRootNames.uncoveredParameterName(of: property), name != property.label else { continue }
+					guard let name = world.mockRootNames.uncoveredParameterName(of: property) ?? world.mockRootNames.uncoveredAutoclosureBinding(of: property)?.property.label, name != property.label else { continue }
 					namesApart[property.label, default: [:]][property.typeDescription] = name
 				}
 				let wrapperNames = MockLowering.removingRenames(hiddenBy: declarations, from: visible.wrapperNames)
@@ -301,7 +302,9 @@ extension NodeRecords {
 							// A rename on the node, or a receive or rename beneath it, reads the label's own binding, which a
 							// binding again under the label would hide, so the construction is passed the name apart, as the
 							// walk passes it (`MockLowering.receiveReadsLabelByName`); a receive passed `nil` reads nothing, so it
-							// is passed no name.
+							// is passed no name. A public mock's hole values read the label's bare name beneath it, where the walk
+							// passes them the name apart, so a public mock with a hole keeps the walk's body.
+							guard world.mockRootNames.publicMock == nil || !(0..<DeclarationID(world.declarationCount)).contains(where: { world.kind(of: $0) == .hole }) else { throw .publicMockForm }
 							namesRead.wrapperArgumentNames[Int(variant)][dependency.property] = nameApart.label
 						} else {
 							namesRead.receivesBoundAgain[Int(variant)].append(MockReceiveBoundAgain(property: dependency.property, nameApart: nameApart))

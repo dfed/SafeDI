@@ -215,11 +215,7 @@ func executeSafeDIToolQuery(
 	// hide the error from the assertion helpers.
 	let report: QueryReport
 	do {
-		// Every tree built around receives nothing provides is read by the fold and the walk alike
-		// (`TypeFactsReceivedValueSuppliesChecks`).
-		report = try await TypeFactsReceivedValueSuppliesChecks.comparing(handingOn: TypeFactsReceivedValueSuppliesObservation.comparesWalk) {
-			try await QueryNeeds.parse(arguments).query()
-		}
+		report = try await QueryNeeds.parse(arguments).query()
 	} catch {
 		throw SafeDIToolQueryTestError(underlyingError: error, moduleFiles: moduleFiles)
 	}

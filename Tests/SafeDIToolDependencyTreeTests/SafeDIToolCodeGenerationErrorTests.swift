@@ -4255,38 +4255,34 @@ struct SafeDIToolCodeGenerationErrorTests: ~Copyable {
 			"Root+SafeDI.swift": generatedFileHeader + """
 			extension Root {
 			    public init() {
-			        func __safeDI_bBuilder() -> B {
-			            let qBuilder = Instantiator<Q>(__safeDI_qBuilder)
-			            func __safeDI_innerABuilder() -> A {
-			                func __safeDI_innerBBuilder() -> B {
-			                    let innerABuilder = Instantiator<A>(__safeDI_innerABuilder)
-			                    return B(innerABuilder: innerABuilder)
-			                }
-			                let innerBBuilder = Instantiator<B>(__safeDI_innerBBuilder)
-			                return A(innerBBuilder: innerBBuilder, qBuilder: qBuilder)
+			        func __safeDI_bBuilder(qBuilder: Instantiator<Q>) -> B {
+			            let innerABuilder = Instantiator<A> {
+			                __safeDI_innerABuilder(qBuilder: qBuilder)
 			            }
-			            let innerABuilder = Instantiator<A>(__safeDI_innerABuilder)
 			            return B(innerABuilder: innerABuilder)
 			        }
-			        let bBuilder = Instantiator<B>(__safeDI_bBuilder)
-			        func __safeDI_qBuilder() -> Q {
-			            let bBuilder = Instantiator<B>(__safeDI_bBuilder)
-			            return Q(bBuilder: bBuilder)
-			        }
-			        let qBuilder = Instantiator<Q>(__safeDI_qBuilder)
-			        func __safeDI_aBuilder() -> A {
-			            func __safeDI_innerBBuilder() -> B {
-			                func __safeDI_innerABuilder() -> A {
-			                    let innerBBuilder = Instantiator<B>(__safeDI_innerBBuilder)
-			                    return A(innerBBuilder: innerBBuilder, qBuilder: qBuilder)
-			                }
-			                let innerABuilder = Instantiator<A>(__safeDI_innerABuilder)
-			                return B(innerABuilder: innerABuilder)
+			        func __safeDI_innerABuilder(qBuilder: Instantiator<Q>) -> A {
+			            let innerBBuilder = Instantiator<B> {
+			                __safeDI_bBuilder(qBuilder: qBuilder)
 			            }
-			            let innerBBuilder = Instantiator<B>(__safeDI_innerBBuilder)
 			            return A(innerBBuilder: innerBBuilder, qBuilder: qBuilder)
 			        }
-			        let aBuilder = Instantiator<A>(__safeDI_aBuilder)
+			        func __safeDI_bBuilder_received() -> B {
+			            let qBuilder = Instantiator<Q>(__safeDI_qBuilder_received)
+			            return __safeDI_bBuilder(qBuilder: qBuilder)
+			        }
+			        let bBuilder = Instantiator<B>(__safeDI_bBuilder_received)
+			        func __safeDI_qBuilder() -> Q {
+			            let bBuilder = Instantiator<B>(__safeDI_bBuilder_received)
+			            return Q(bBuilder: bBuilder)
+			        }
+			        func __safeDI_qBuilder_received() -> Q {
+			            __safeDI_qBuilder()
+			        }
+			        let qBuilder = Instantiator<Q>(__safeDI_qBuilder_received)
+			        let aBuilder = Instantiator<A> {
+			            __safeDI_innerABuilder(qBuilder: qBuilder)
+			        }
 			        self.init(aBuilder: aBuilder, bBuilder: bBuilder, qBuilder: qBuilder)
 			    }
 			}

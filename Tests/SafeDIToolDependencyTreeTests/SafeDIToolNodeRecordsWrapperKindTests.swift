@@ -811,9 +811,8 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsTheTreesCaptureError_whenRootsAreLaidOutFromNodeRecordsAndASendableFunctionCapturesAnInstantiator() async {
-		// The records cannot report the capture, so the world is refused (`NodeRecordRefusal.sendableFunctionCapturesWrapper`)
-		// and its root keeps the tree whose check reports it, also where every root node records accept is laid out from
-		// them.
+		// The capture is folded from the root's world (`WorldCaptureFold`), whatever the root is laid out from, so the error
+		// is reported also where every root node records accept is laid out from them.
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
@@ -933,10 +932,10 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_refusesWorldForCapture_whenTypeInsideSendableBuilderReceivesLoopMemberBuildingItOnlyIfAvailable() async {
+	mutating func generate_reportsCaptureWithNoTree_whenTypeInsideSendableBuilderReceivesLoopMemberBuildingItOnlyIfAvailable() async {
 		// `Inner`, built in `T4`'s tree by a `Sendable` builder, receives `t4Builder` only if available. `t4Builder`'s builder
 		// function makes `t4Builder` again (`TypeFactsWorld.madeAgain(from:)`), so the receive is given, not passed `nil`,
-		// and captures a wrapper that is not `Sendable`: node records refuse the world for the capture, whatever its layout.
+		// and captures a wrapper that is not `Sendable`: the world's fold reports it, and no tree is built for it.
 		let treeForcers = await Self.treeForcers(ofRootNamed: "Root") {
 			await assertThrowsError(
 				diagnostics: { fixtures in
@@ -949,7 +948,7 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 				try await executeSafeDIToolTest(swiftFileContent: Self.loopMemberReceivedInsideItsTree(builderKind: "SendableInstantiator"), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 			}
 		}
-		#expect(Set(treeForcers) == [[.nodeRecordKind("sendableFunctionCapturesWrapper")]])
+		#expect(Set(treeForcers) == [[]])
 	}
 
 	@Test
@@ -1265,13 +1264,23 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 		return fixtureFiles
 	}
 
-	/// The records' and the tree's texts of `lazyStateFixture(firstScreen:)`'s root.
+	/// The records' and the tree's texts of `lazyStateFixture(firstScreen:)`'s root: the first from a run that lays it out
+	/// from its node records, the second from a run that keeps every root's tree, and so lays the root out from it.
 	private mutating func lazyStateTexts(reader: LazyStateReader) async throws -> NodeRecordsComparedTexts {
 		let fixtureFiles = Self.lazyStateFixture(firstScreen: reader)
-		let (_, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+		let (recordsOutput, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		return try #require(reports.first?.comparedTexts)
+		#expect(reports.first(where: { $0.root == "Root" })?.isLaidOutFromNodeRecords == true)
+		let treeOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, keepsEveryTree: true)
+		return try NodeRecordsComparedTexts(tree: Self.rootExtension(of: treeOutput), nodeRecords: Self.rootExtension(of: recordsOutput))
+	}
+
+	/// The extension `Root+SafeDI.swift` declares in `output`, without the file's header.
+	private static func rootExtension(of output: TestOutput) throws -> String {
+		let file = try #require(output.generatedFiles?["Root+SafeDI.swift"])
+		let start = try #require(file.range(of: "extension Root"))
+		return String(file[start.lowerBound...]).trimmingCharacters(in: .newlines)
 	}
 
 	/// `text` with one argument of one call changed, for each argument of each call: left out, a value added beside it,

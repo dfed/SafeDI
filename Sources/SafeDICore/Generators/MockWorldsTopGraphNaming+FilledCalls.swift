@@ -22,28 +22,29 @@ extension MockWorldsTopGraphNaming {
 	/// The mock root `promoted` holds, whose calls of other modules' public mocks that fill builders were left to its world
 	/// (`MockRootTreeChecks.leavingFilledCallsToWorld()`), named from its world's top graph with no world built whole, or
 	/// why it keeps its tree. `nil` where its world's join does not answer for its calls
-	/// (`MockWorldJoin.filledCallsNeedNoTree(answeredByCall:)`), or its world is not one the pre-pass can decide clean
+	/// (`MockWorldJoin.filledCallsNeedNoTree(answeredByCall:callParts:capturesClearedByFold:)`), or its world is not one the pre-pass can decide clean
 	/// before it is named (`named(_:flatParameterMockDefaults:foreignPublicMockTypes:graphs:)`): its world built whole then
 	/// answers and names it (`UnbuiltMockRoot.namedFromWorld`), and nothing is read twice but the join's one pass over the
 	/// top graph's declarations.
 	///
 	/// The answer and the names are what the world built whole gives: a root whose calls need the tree keeps it as a check
 	/// of its tree, and one that binds a builder for the places its calls fill apart from its label keeps it for its
-	/// names, since the walk writes that binding before the root's nodes.
+	/// names, since the walk writes that binding before the root's nodes (`RootSignature.bindsBuilderOfPlacesApart`).
 	mutating func namedAnsweringFilledCalls(
 		_ promoted: DependencyTreeGenerator.PromotedMockRoot,
 		join: MockWorldJoin,
 		answeredByCall: [PublicMockCallKey: Bool],
+		capturesClearedByFold: Bool,
 		flatParameterMockDefaults: [TypeDescription: ScopeGenerator.FlatParameterMockDefault],
 		foreignPublicMockTypes: Set<TypeDescription>,
 		graphs: inout MockWorldsGraph?,
 		isolation _: isolated (any Actor)? = #isolation,
 	) async -> UnbuiltMockRoot.Outcome? {
-		guard let needsNoTree = join.filledCallsNeedNoTree(answeredByCall: answeredByCall, callParts: graphs?.callParts ?? MockWorldsCallParts()) else { return nil }
+		guard let needsNoTree = join.filledCallsNeedNoTree(answeredByCall: answeredByCall, callParts: graphs?.callParts ?? MockWorldsCallParts(), capturesClearedByFold: capturesClearedByFold) else { return nil }
 		GenerationWork.record(1, by: .askingMockRootWorld)
 		guard needsNoTree else { return .keepsTree(.treeCheck) }
 		let outcome = await named(promoted, flatParameterMockDefaults: flatParameterMockDefaults, foreignPublicMockTypes: foreignPublicMockTypes, graphs: &graphs)
-		guard case let .leftUnbuilt(unbuilt)? = outcome, !unbuilt.signature.seamMockBuilders.allSatisfy({ $0.internalName == $0.label }) else { return outcome }
+		guard case let .leftUnbuilt(unbuilt)? = outcome, unbuilt.signature.bindsBuilderOfPlacesApart else { return outcome }
 		return .keepsTree(.treeNames)
 	}
 }

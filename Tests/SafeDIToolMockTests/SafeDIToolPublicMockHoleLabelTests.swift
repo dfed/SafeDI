@@ -567,12 +567,12 @@ struct SafeDIToolPublicMockHoleLabelTests: ~Copyable {
 		        let other: Other = __safeDI_other()
 		        let gizmoBuilder_Settings = if let gizmoBuilder_Settings { gizmoBuilder_Settings } else if let safeDIBuilder = safeDIOverrides.gizmoBuilder_Settings { safeDIBuilder() } else { Settings() }
 		        let __safeDI_gizmoBuilder_panel = __safeDI_gizmoBuilder_.panel(SafeDIMockScope_Gizmo.panel_Values(other: other))
-		        func __safeDI_panel() -> Panel {
+		        func __safeDI_panel(safeDIOverrides: ((Settings, Gizmo) -> Panel)?) -> Panel {
 		            let gizmoBuilder: Settings = gizmoBuilder_Settings
 		            let service: Gizmo = __safeDI_gizmoBuilder_panel.service(SafeDIMockScope_Gizmo.Panel_Scope.service_Values(gizmoBuilder: gizmoBuilder))
-		            return if let safeDIBuilder = safeDIOverrides.panel { safeDIBuilder(gizmoBuilder, service) } else { Panel(gizmoBuilder: gizmoBuilder, service: service) }
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(gizmoBuilder, service) } else { Panel(gizmoBuilder: gizmoBuilder, service: service) }
 		        }
-		        let panel: Panel = __safeDI_panel()
+		        let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
 		        return Screen(panel: panel, other: other)
 		    }
 		}

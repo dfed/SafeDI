@@ -378,6 +378,7 @@ func executeSafeDIToolMultiModuleTest(
 	writesModuleProjections: Bool = false,
 	fixtureDirectoryName: String? = nil,
 	filesToDelete: inout [URL],
+	generatesAsRunNoTestObserves: Bool = false,
 	recordDirectory: URL? = ExpectationRecording.directoryFromEnvironment,
 	placeGraphComparison: PlaceGraphComparison = .lastSettlingPass,
 	sourceLocation: SourceLocation = #_sourceLocation,
@@ -400,6 +401,7 @@ func executeSafeDIToolMultiModuleTest(
 			writesModuleProjections: writesModuleProjections,
 			fixtureDirectoryName: fixtureDirectoryName,
 			filesToDelete: &filesToDelete,
+			generatesAsRunNoTestObserves: generatesAsRunNoTestObserves,
 			recordDirectory: recordDirectory,
 			placeGraphComparison: placeGraphComparison,
 			sourceLocation: sourceLocation,
@@ -424,6 +426,7 @@ private func executeSafeDIToolMultiModuleTestHoldingReports(
 	writesModuleProjections: Bool,
 	fixtureDirectoryName: String?,
 	filesToDelete: inout [URL],
+	generatesAsRunNoTestObserves: Bool,
 	recordDirectory: URL?,
 	placeGraphComparison: PlaceGraphComparison,
 	sourceLocation: SourceLocation,
@@ -680,7 +683,7 @@ private func executeSafeDIToolMultiModuleTestHoldingReports(
 			let lastSettlingPassPlaces = LastSettlingPassPlaces()
 			let (homeClaimsStream, homeClaimsContinuation) = AsyncStream.makeStream(of: [TypeDescription: MockHomeClaims].self)
 			do {
-				generateOutput = try await generateUnderTestObservers(tool: tool, placeGraphComparison: placeGraphComparison, lastSettlingPassPlaces: lastSettlingPassPlaces, sweepsMockTreeNames: false, homeClaimsObserver: recordDirectory == nil ? MockHomeClaimsObservation.observer : TaskLocalFunction { homeClaimsContinuation.yield($0) })
+				generateOutput = try await generateUnderTestObservers(tool: tool, placeGraphComparison: placeGraphComparison, lastSettlingPassPlaces: lastSettlingPassPlaces, sweepsMockTreeNames: false, generatesAsRunNoTestObserves: generatesAsRunNoTestObserves, homeClaimsObserver: recordDirectory == nil ? MockHomeClaimsObservation.observer : TaskLocalFunction { homeClaimsContinuation.yield($0) })
 				await lastSettlingPassPlaces.recordMismatches()
 				homeClaimsContinuation.finish()
 				for await claimsByType in homeClaimsStream {
@@ -996,7 +999,6 @@ enum UnobservedRun {
 		let writesHomes = NodeRecordsChecks.writesHomes
 		let recordsFilledCalls = NodeRecordsChecks.recordsFilledCalls
 		let recordsFilledCallsInSeamTrees = NodeRecordsChecks.recordsFilledCallsInSeamTrees
-		let recordsMockFilledCalls = NodeRecordsObservation.recordsMockFilledCalls
 		let unobservedRun: Result<Generate.Output, any Error> = await Task.detached {
 			do {
 				// One observer at a time, so Swift 6.2.4 cannot inline the stack (`generateUnderTestObservers`).
@@ -1028,11 +1030,6 @@ enum UnobservedRun {
 				}
 				observers.append { generate in
 					try await NodeRecordsObservation.$recordsFilledCallsInSeamTrees.withValue(recordsFilledCallsInSeamTrees) {
-						try await generate()
-					}
-				}
-				observers.append { generate in
-					try await NodeRecordsObservation.$recordsMockFilledCalls.withValue(recordsMockFilledCalls) {
 						try await generate()
 					}
 				}

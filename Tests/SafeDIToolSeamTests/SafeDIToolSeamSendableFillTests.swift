@@ -1995,7 +1995,7 @@ struct SafeDIToolSeamSendableFillTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsTreesValuesFromNodeRecords_whenPlaceIsBeneathSendableBuilderFunctionInsidePlainFill() async throws {
-		try await FilledCallRecordsValueChecks.expectRecordsBuildTreesValues(modules: Self.fixtureOfPlaceBeneathSendableBuilderFunctionInsidePlainFill.modules, root: "Host", approvedEntries: [24], probes: [DifferentialValueProbe("Root()")], filesToDelete: &filesToDelete)
+		try await FilledCallRecordsValueChecks.expectRecordsBuildTreesValues(modules: Self.fixtureOfPlaceBeneathSendableBuilderFunctionInsidePlainFill.modules, root: "Host", approvedEntries: [], probes: [DifferentialValueProbe("Root()")], filesToDelete: &filesToDelete)
 	}
 
 	/// `DefaultWidget`, the fill of `Host`'s place, holds a place of `Gadget` beneath `Holder`, which a

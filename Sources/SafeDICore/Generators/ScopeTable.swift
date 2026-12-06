@@ -388,6 +388,31 @@ struct ScopeTable: Sendable {
 		}
 	}
 
+	/// The scopes of the calls that pass a fill among the records `root` builds, its fills' included, each once, in the
+	/// order a walk down from `root` first meets them: the records whose dispatchers the walk of `root`'s world makes as it
+	/// reaches each (`TypeFactsRecordFacts.ByRecord.callDispatchers(of:)`), which `seamWorldRootLayout` makes at once
+	/// before that walk (`TypeFactsRecordFacts.ByRecord.makeCallDispatchers(of:width:)`).
+	func scopesOfCallsPassingFills(reachedFrom root: ScopeRecord) -> [ConstructionScope] {
+		var scopes = [ConstructionScope]()
+		var visited = Set<ObjectIdentifier>()
+		var pending = [root]
+		while let record = pending.popLast() {
+			guard visited.insert(ObjectIdentifier(record)).inserted else { continue }
+			var passesFill = false
+			for case let .fill(_, id, _) in record.holeArguments.reversed() {
+				passesFill = true
+				pending.append(self[id])
+			}
+			if passesFill, record.calledBuilders != nil {
+				scopes.append(ConstructionScope(table: self, record: record))
+			}
+			for case let .instantiated(_, id, _, _) in record.propertiesToGenerate.reversed() {
+				pending.append(self[id])
+			}
+		}
+		return scopes
+	}
+
 	/// How many records the table holds: `storage`'s, then those `overlaidRecords` holds after them.
 	fileprivate var count: Int {
 		box.contents.count

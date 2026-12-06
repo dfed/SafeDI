@@ -455,8 +455,8 @@ struct StructuralKeyParts {
 		case variantParameter(String)
 		/// A call of a built place's function or a closer's, and the rename a closer rebinds of a loop member, if any; for a
 		/// built place that declares only its function (`BuiltPlaceRecord.declaresOnlyItsFunction`), its declaration, which
-		/// binds nothing.
-		case call(property: String, isErased: Bool, isExtension: Bool, rebindsRenameAs: String?, declaresOnlyItsFunction: Bool)
+		/// binds nothing; and the value its binding reads first, if any (`BuiltPlaceRecord.wrapperValueTriedFirst`).
+		case call(property: String, isErased: Bool, isExtension: Bool, rebindsRenameAs: String?, declaresOnlyItsFunction: Bool, triedFirst: String?)
 		/// A function a place written as text declares before its binding (`AliasPlaceRecord.function`): what its
 		/// declaration spells besides its statements and its call, which the body's own parts hold.
 		case callingFunction(name: String, isSendable: Bool, parameters: [String], typesDeclaredEscaping: [String], returnType: String)

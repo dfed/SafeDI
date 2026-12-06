@@ -94,8 +94,28 @@ extension NodeRecords {
 	/// the call cannot hand a builder it fills as a function a person could write
 	/// (`PublicMockFilledCallRecords.overrideFillsByLabel`).
 	func isCallNothingConfigures(_ variant: VariantID, in world: some NodeRecordVariantFacts) -> Bool {
-		guard case let .alias(alias) = records[Int(variant)], let record = alias.call?.record, let call = world.scope(of: declarationByVariant[Int(variant)]).publicMockCall else { return false }
+		let declaration = declarationByVariant[Int(variant)]
+		guard let call = world.scope(of: declaration).publicMockCall else { return false }
+		if Self.publicMockRootPassesPlaceUp(through: declaration, in: world) {
+			return true
+		}
+		guard case let .alias(alias) = records[Int(variant)], let record = alias.call?.record else { return false }
 		return !call.takesOverrides && record.alternatives.isEmpty
+	}
+
+	/// Whether `declaration` is a call, made in a public mock root's world, of another module's public mock that takes no
+	/// overrides and through which the root passes a place up: the root's body holds only the struct its caller built, from
+	/// which no builder a person writes can be made, so the call has no override closure, as the walk generates none
+	/// (`ScopeGenerator.publicMockOverrideBuilders`).
+	static func publicMockRootPassesPlaceUp(through declaration: DeclarationID, in world: some NodeRecordVariantFacts) -> Bool {
+		let scope = world.scope(of: declaration)
+		guard world.mockRootNames.publicMock != nil, let call = scope.publicMockCall, !call.takesOverrides else { return false }
+		return scope.holeArguments.contains { argument in
+			switch argument {
+			case .passUp: true
+			case .fill: false
+			}
+		}
 	}
 
 	/// The member of the configuration of a node of a mock root's world, or of `mock()`'s overrides, for each of

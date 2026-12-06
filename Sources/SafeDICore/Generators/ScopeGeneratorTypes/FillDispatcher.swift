@@ -523,17 +523,29 @@ struct FillDispatcher: Sendable {
 			guard builderStructKeys.insert(key).inserted else { continue }
 			builderStructKeysToVisit += enumsByKey[key]?.cases.compactMap(SeamSignature.ScopeEnum.heldKey(of:)) ?? []
 		}
+		// The hole types of the builders whose enums an enclosing call declares dispatchers over, found once for the call.
+		var holeTypesEnclosingDispatchersServe = Set<SeamSignature.HoleType>()
+		for builder in calledBuilders.builders where !enclosingDispatchers.isEmpty && enclosingDispatchers[Self.key(of: builder.enumKey)] != nil {
+			holeTypesEnclosingDispatchersServe.insert(builder.enumKey.holeType)
+		}
+		// Whether each enum's dispatcher returns its builder struct, found once for each enum the call asks about, which each
+		// instance and each case that holds the enum asks again.
+		var returnsBuilderStructByKey = [SeamSignature.ScopeEnum.Key: Bool]()
 		/// Whether the dispatcher of the enum of `key` returns its builder struct (`FillDispatcher.returnsBuilderStruct`).
 		/// An enclosing call that declares its dispatchers over the enum, which this call reuses, keeps it from declaring
 		/// any of its own of the hole type. A public mock's caller's dispatchers are the struct's levels by other means
 		/// (`PublicMockLevelFunctions`).
 		func returnsBuilderStruct(_ key: SeamSignature.ScopeEnum.Key) -> Bool {
-			!decidesPerRoute
-				&& builderStructKeys.contains(key)
-				&& !innerScopeNameByKey.keys.contains { $0.seamType == key.seamType && $0.holeType == key.holeType && carriedInnerScopesByKey[$0] == nil }
-				&& !calledBuilders.builders.contains { builder in
-					builder.enumKey.holeType == key.holeType && enclosingDispatchers[Self.key(of: builder.enumKey)] != nil
-				}
+			if let found = returnsBuilderStructByKey[key] {
+				return found
+			} else {
+				let returns = !decidesPerRoute
+					&& builderStructKeys.contains(key)
+					&& !innerScopeNameByKey.keys.contains { $0.seamType == key.seamType && $0.holeType == key.holeType && carriedInnerScopesByKey[$0] == nil }
+					&& !holeTypesEnclosingDispatchersServe.contains(key.holeType)
+				returnsBuilderStructByKey[key] = returns
+				return returns
+			}
 		}
 		// The enums each family's routes reach that lead to a filled place, in the order the builders first reach them.
 		var reachedKeys = [SeamSignature.ScopeEnum.Key]()
@@ -545,7 +557,7 @@ struct FillDispatcher: Sendable {
 			while let key = keysToVisit.popLast() {
 				guard reachesFilledSite(from: key, onRoutesOf: family),
 				      visited.insert(key).inserted,
-				      enclosingDispatchers[Self.key(of: key, returnsBuilderStruct: returnsBuilderStruct(key))] == nil,
+				      enclosingDispatchers.isEmpty || enclosingDispatchers[Self.key(of: key, returnsBuilderStruct: returnsBuilderStruct(key))] == nil,
 				      let scopeEnum = enumsByKey[key]
 				else { continue }
 				if familiesByKey[key] == nil {
@@ -564,7 +576,19 @@ struct FillDispatcher: Sendable {
 		/// The instance that dispatches the enum of `key`: one serves every family that reaches the enum, which a caller
 		/// fills on every family's routes alike.
 		func dispatcherInstance(of key: SeamSignature.ScopeEnum.Key) -> Instance {
-			Instance(enumKey: key, family: familiesByKey[key]?.count == 1 ? familiesByKey[key]?.first : nil, returnsBuilderStruct: returnsBuilderStruct(key))
+			keyedInstance(of: key).instance
+		}
+		// Each enum's instance with its dispatcher's key, made once for the call, though every case that holds the enum asks.
+		var keyedInstanceByKey = [SeamSignature.ScopeEnum.Key: (instance: Instance, dispatcherKey: String)]()
+		func keyedInstance(of key: SeamSignature.ScopeEnum.Key) -> (instance: Instance, dispatcherKey: String) {
+			if let found = keyedInstanceByKey[key] {
+				return found
+			} else {
+				let instance = Instance(enumKey: key, family: familiesByKey[key]?.count == 1 ? familiesByKey[key]?.first : nil, returnsBuilderStruct: returnsBuilderStruct(key))
+				let keyed = (instance: instance, dispatcherKey: instance.dispatcherKey)
+				keyedInstanceByKey[key] = keyed
+				return keyed
+			}
 		}
 		let instancesToDeclare = reachedKeys.map(dispatcherInstance(of:))
 		var dispatcherNames = enclosingDispatchers
@@ -591,17 +615,22 @@ struct FillDispatcher: Sendable {
 				switch enumCase.kind {
 				case let .place(sites):
 					let rootKey = decidesPerRoute ? family.flatMap { rootKey(ofFamily: $0, holeType: key.holeType) } : nil
-					let sitesOnRoutes = rootKey.map { CalledBuilders.sites(Set(sites), onRoutesOf: $0, holeBySite: holesBySite) } ?? Set(sites)
 					// A dispatcher is declared for an enum only where its routes reach a filled place, and a caller fills every
-					// place of a hole type of a call or none, so some site of every place case is filled on the routes it serves.
-					guard let site = sites.filter({ filledSites.contains($0) && sitesOnRoutes.contains($0) }).min(by: { holeIndexBySite[$0, default: .max] < holeIndexBySite[$1, default: .max] }), let hole = holesBySite[site] else { return nil }
+					// place of a hole type of a call or none, so some site of every place case is filled on the routes it serves:
+					// the first in hole order, of the case's sites in their order.
+					var filledSite: (site: SeamSignature.Hole.Site, holeIndex: Int)?
+					for site in sites where filledSites.contains(site) && rootKey.map({ CalledBuilders.isSite(site, onRoutesOf: $0, holeBySite: holesBySite) }) ?? true {
+						let holeIndex = holeIndexBySite[site, default: .max]
+						guard filledSite.map({ holeIndex < $0.holeIndex }) ?? true else { continue }
+						filledSite = (site, holeIndex)
+					}
+					guard let site = filledSite?.site, let hole = holesBySite[site] else { return nil }
 					let targetKey = ScopeGenerator.fillKey(of: hole)
 					return Case(name: enumCase.name, carriesPayload: enumCase.values != nil, hasForwardedValue: hole.forwardedType != nil, target: Case.Target(name: fillNames[targetKey] ?? "", key: targetKey, takesPassUp: false), values: enumCase.values?.fields, labelsBoundLater: enumCase.values?.labelsBoundLater ?? [])
 				case let .nested(innerKey, _, _),
 				     let .inner(innerKey, _, _),
 				     let .fill(_, _, innerKey, _, _):
 					// The routes this dispatcher serves reach the places of the enum the case holds that are on them.
-					let target = dispatcherInstance(of: innerKey)
 					var dispatcherCase = Case(name: enumCase.name, hasForwardedValue: false, target: nil, values: enumCase.values?.fields, labelsBoundLater: enumCase.values?.labelsBoundLater ?? [])
 					dispatcherCase.isLetChild = enumCase.isLetChildOfCarrier(inSendableEnum: scopeEnum.key.isSendable) && ReservedName.seamCarrier(ofEnum: scopeEnum.type) != nil
 					if case .fill = enumCase.kind {
@@ -609,7 +638,7 @@ struct FillDispatcher: Sendable {
 						dispatcherCase.carriedInnerKey = SeamSignature.ScopeEnum.carriedInnerKey(of: enumCase)
 					}
 					guard reachesFilledSite(from: innerKey, onRoutesOf: family) else { return dispatcherCase }
-					let targetKey = target.dispatcherKey
+					let (target, targetKey) = keyedInstance(of: innerKey)
 					return Case(
 						name: dispatcherCase.name,
 						hasForwardedValue: false,
@@ -625,6 +654,9 @@ struct FillDispatcher: Sendable {
 			let dispatcherKey = instance.dispatcherKey
 			// A seam's enum of a seam the called seam calls carries the deferred parameters that call passed.
 			let carriesDeferredFields = !decidesPerRoute && !calledSeamTypes.contains(key.seamType)
+			// The enum's level among its seam's carriers' levels, found once for the enum, the first time a case carries values.
+			let carrierValues = calledBuilders.carrierValuesBySeam[key.seamType]
+			var carrierLevel: String??
 			var dispatcher = FillDispatcher(
 				key: dispatcherKey,
 				functionName: dispatcherNames[dispatcherKey] ?? "",
@@ -637,7 +669,13 @@ struct FillDispatcher: Sendable {
 				cases: cases.map { dispatcherCase in
 					var dispatcherCase = dispatcherCase
 					dispatcherCase.carriesDeferredFields = carriesDeferredFields
-					dispatcherCase.carrierUse = calledBuilders.carrierUse(ofEnum: scopeEnum, count: dispatcherCase.values?.count ?? 0)
+					// As `calledBuilders.carrierUse(ofEnum:count:)` finds it.
+					let count = dispatcherCase.values?.count ?? 0
+					if count > 0, let carrierValues {
+						let level = carrierLevel ?? SeamCarrierValues.level(ofEnum: scopeEnum.type)
+						carrierLevel = level
+						dispatcherCase.carrierUse = level.map { carrierValues.use(ofLevel: $0, count: count) }
+					}
 					return dispatcherCase
 				},
 			)
