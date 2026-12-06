@@ -167,9 +167,13 @@ enum WorldCaptureFold {
 		var wrapperLabels = Set(rootDeclarations.filter { $0.value.contains { $0.property.propertyType.isNonSendableWrapper } }.keys)
 		for declaration in 0..<Int32(world.declarationCount) {
 			let scope = world.scope(of: declaration)
-			for dependency in scope.instantiable.dependencies where dependency.property.propertyType.isNonSendableWrapper {
-				if !dependency.source.isReceived || isMockWorld {
+			for dependency in scope.instantiable.dependencies {
+				if dependency.property.propertyType.isNonSendableWrapper, !dependency.source.isReceived || isMockWorld {
 					wrapperLabels.insert(dependency.property.label)
+				}
+				// An alias receives its fulfilling property's label, which `mock()` may bind too.
+				if isMockWorld, case let .aliased(fulfillingProperty, _, _) = dependency.source, fulfillingProperty.propertyType.isNonSendableWrapper {
+					wrapperLabels.insert(fulfillingProperty.label)
 				}
 			}
 			for edge in world.edgeFacts(from: declaration) {
