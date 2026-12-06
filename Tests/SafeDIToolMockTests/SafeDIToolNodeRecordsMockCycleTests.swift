@@ -644,13 +644,12 @@ struct SafeDIToolNodeRecordsMockCycleTests: ~Copyable {
 		// `Screen0`, the mock root, declares `mark`, and `Screen6` beneath `Screen5` reads it by value. `Screen7` builds
 		// `Screen0` again through a `SendableInstantiator`, which declares its own `mark` and enters `Screen5` again. The
 		// records walk `Screen5`'s place once, from the root's call, and its one function takes no `mark`: it would hand
-		// the `Screen6` of the `Screen0` built again the root's `mark`. The world keeps the walk, which passes each
-		// `Screen5` the `mark` of the `Screen0` that builds it.
+		// the `Screen6` of the `Screen0` built again the root's `mark`. Whatever lays the mock out, each `Screen5` must
+		// read the `mark` of the `Screen0` that builds it, as the walk passes it.
 		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.screenBuiltAgainDeclaresValueFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+		let (output, _) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: Self.screenBuiltAgainDeclaresValueFixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
-		#expect(reports.filter(\.isMockRoot).map(\.refusal) == ["onlyIfAvailableAnsweredApart"])
 		let comparison = try await DifferentialValueOracle.compare(
 			feature: DifferentialValuePath(fixtureFiles: Self.screenBuiltAgainDeclaresValueFixture, generatedFiles: #require(output.generatedFiles)),
 			knownRight: DifferentialValuePath(fixtureFiles: Self.screenBuiltAgainDeclaresValueFixture, generatedFiles: #require(walkOutput.generatedFiles)),

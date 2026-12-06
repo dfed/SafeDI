@@ -148,6 +148,10 @@ struct MockRootNames: Sendable {
 	/// The builder `mock()` takes for the places of a hole type and family its calls fill (`init`'s `filledCallBuilders`).
 	var filledCallBuilders: [MockFilledCallBuilder.Family: MockFilledCallBuilder]
 
+	/// The builder `mock()` takes for each place of another module's public mock its world builds inline, by declaration
+	/// (`MockLowering.inlinePlaceBuilders(in:filledCallBuilders:foreignPublicMocks:)`); empty for every other world.
+	var inlinePlaceBuilders = [DeclarationID: MockFilledCallBuilder]()
+
 	/// The builder `mock()` takes for the places of `family` its calls fill, `nil` where it takes none.
 	func filledCallBuilder(of family: MockFilledCallBuilder.Family) -> MockFilledCallBuilder? {
 		filledCallBuilders[family]
@@ -195,9 +199,10 @@ struct MockRootNames: Sendable {
 	let edgesConfigurationsLeaveOut: Set<ScopeGenerator.CycleEdge>
 
 	/// The name `mock()` binds the builder under that a call's leaf receives as `property`, and `nil` where `mock()` takes no
-	/// builder the leaf receives so.
+	/// builder the leaf receives so. A call inside a fill passes its builder up as a flat received parameter of `mock()`,
+	/// which `mock()` takes under the leaf's label (`flatReceivedParameterNames`).
 	func passedUpBuilderName(of property: Property) -> String? {
-		passedUpBuilderNames[property]
+		passedUpBuilderNames[property] ?? flatReceivedParameterNames[property.asUnwrappedProperty].flatMap { $0 == property.label ? $0 : nil }
 	}
 
 	/// The name of each value of the root's level a node binds again under its label where it receives it, by label and
