@@ -24,11 +24,11 @@ import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
-/// A mock root's world finds a capture of a wrapper that is not `Sendable` by a `@Sendable` function
-/// (`DeclarationsAnsweringReads`), resolving each receive by label and type in the order the generated mock looks
-/// declarations up. These tests pin what the world finds for the shapes where a lookup by spelling, by label alone, or
-/// before promotion is final would answer otherwise; the compile checks of every test's generated mocks hold the world to
-/// each capture the mock makes.
+/// A mock root's world finds a capture of a wrapper that is not `Sendable` by a `@Sendable` function (`WorldCaptureFold`),
+/// resolving each receive by label and type in the order generated code looks declarations up, and reports it as the
+/// error. These tests pin what the world finds for the shapes where a lookup by spelling, by label alone, or before
+/// promotion is final would answer otherwise; the executors' oracle (`MockRootTreeChecksOracle`) holds every other test
+/// to the module's fold clearing no capture the world finds.
 struct SafeDIToolMockSendableCaptureCheckTests: ~Copyable {
 	// MARK: Initialization
 
@@ -375,15 +375,12 @@ struct SafeDIToolMockSendableCaptureCheckTests: ~Copyable {
 			}
 			"""], dependencies: ["Core"]),
 		]
-		let (reports, continuation) = AsyncStream.makeStream(of: MockRootTreeChecksReport.self)
-		_ = try await MockRootTreeChecksObservation.$reportsChecks.withValue(TaskLocalFunction { continuation.yield($0) }) {
+		let (comparisons, continuation) = AsyncStream.makeStream(of: MockRootWorldAnswersFoldComparison.self)
+		_ = try await Self.comparingFold(handingTo: continuation) {
 			try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 		}
 		continuation.finish()
-		var findings = [String: SendableCaptureFinding]()
-		for await report in reports {
-			findings[report.root] = SendableCaptureFinding(world: report.worldFindsSendableCapture)
-		}
+		let findings = await Self.lastFindingByRoot(of: comparisons)
 		#expect(findings == ["Screen": SendableCaptureFinding(world: false), "Cache": SendableCaptureFinding(world: false)])
 	}
 
@@ -395,29 +392,44 @@ struct SafeDIToolMockSendableCaptureCheckTests: ~Copyable {
 
 	private var filesToDelete: [URL]
 
-	/// What each mock root's world finds of a `Sendable` capture, by mocked type, of a run over `swiftFileContent`,
-	/// which reports an error exactly where `expectsError`.
+	/// Runs `body` with every mock root's world answers handed to `continuation` (`MockRootTreeChecksObservation`).
+	private static func comparingFold<Result>(handingTo continuation: AsyncStream<MockRootWorldAnswersFoldComparison>.Continuation, _ body: () async throws -> Result) async rethrows -> Result {
+		try await MockRootTreeChecksObservation.$reportsChecks.withValue(TaskLocalFunction { _ in }) {
+			try await MockRootTreeChecksObservation.$comparesFold.withValue(TaskLocalFunction { continuation.yield($0) }) {
+				try await body()
+			}
+		}
+	}
+
+	/// What each mock root's world last found of a `Sendable` capture, by mocked type: a root asked again decides by its
+	/// last answer.
+	private static func lastFindingByRoot(of comparisons: AsyncStream<MockRootWorldAnswersFoldComparison>) async -> [String: SendableCaptureFinding] {
+		var findings = [String: SendableCaptureFinding]()
+		for await comparison in comparisons {
+			findings[comparison.root] = SendableCaptureFinding(world: comparison.sendableCapture.worldFinds)
+		}
+		return findings
+	}
+
+	/// What each mock root's world finds of a `Sendable` capture, by mocked type, of a run over `swiftFileContent`, which
+	/// reports an error exactly where `expectsError`.
 	private mutating func sendableCaptureFindingByRoot(of swiftFileContent: [String], expectsError: Bool = false) async -> [String: SendableCaptureFinding] {
-		let (reports, continuation) = AsyncStream.makeStream(of: MockRootTreeChecksReport.self)
-		await MockRootTreeChecksObservation.$reportsChecks.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			do {
-				_ = try await executeSafeDIToolTest(
+		let (comparisons, continuation) = AsyncStream.makeStream(of: MockRootWorldAnswersFoldComparison.self)
+		do {
+			_ = try await Self.comparingFold(handingTo: continuation) {
+				try await executeSafeDIToolTest(
 					swiftFileContent: swiftFileContent,
 					buildSwiftOutputDirectory: true,
 					filesToDelete: &filesToDelete,
 				)
-				#expect(!expectsError)
-			} catch {
-				// The tree reports the capture it finds as the error.
-				#expect(expectsError, "\(error)")
 			}
+			#expect(!expectsError)
+		} catch {
+			// The world reports the capture it finds as the error.
+			#expect(expectsError, "\(error)")
 		}
 		continuation.finish()
-		var findings = [String: SendableCaptureFinding]()
-		for await report in reports {
-			findings[report.root] = SendableCaptureFinding(world: report.worldFindsSendableCapture)
-		}
-		return findings
+		return await Self.lastFindingByRoot(of: comparisons)
 	}
 
 	/// A mock root named for `type` that forwards a value of it and receives a panel, which production builds above it and
