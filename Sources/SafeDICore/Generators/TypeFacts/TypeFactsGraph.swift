@@ -818,7 +818,7 @@ struct TypeFactsGraph: Sendable {
 	}
 
 	/// Whether some body that builds each declaration is built in a `@Sendable` function or beneath one
-	/// (`NodeRecords.isReachedInsideSendableFunction(_:in:)`), folded once ahead of a walk of the whole world
+	/// (`NodeRecords.reachedInsideSendableFunctionAnswers(in:)`), folded once ahead of a walk of the whole world
 	/// (`NodeRecordWholeWorldFacts.answerOverridesLocalParentChains()`); empty until then.
 	var reachedInsideSendableFunctionAnswers: [Bool] {
 		get { storage.fields.reachedInsideSendableFunctionAnswers }

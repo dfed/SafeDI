@@ -649,8 +649,8 @@ public struct GenerationWork: Sendable {
 		/// any other world.
 		case climbingToSendableNodeHandedItsConfiguration
 		/// Finding whether a mock root's node is built in a `@Sendable` function or beneath one
-		/// (`NodeRecords.isReachedInsideSendableFunction(_:in:)`): each declaration once on a world that answers its nodes
-		/// ahead of its walk, and each ancestor a question walks through on any other world.
+		/// (`NodeRecords.reachedInsideSendableFunctionAnswers(in:)`), folded for every declaration at once: each declaration,
+		/// each of its parent edges, and each source handed down an edge, at most two per declaration.
 		case findingAncestorsBuiltInSendableFunction
 	}
 

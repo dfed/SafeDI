@@ -420,8 +420,9 @@ struct SafeDIToolDeepTreeTests: ~Copyable {
 				steps[depth, default: 0] += work.elementCount
 			}
 		}
-		// One step per declaration of the world: the root, `helper`, and each feature with its `missing` property.
-		#expect(steps == [100: 2 + 2 * 100, 200: 2 + 2 * 200, 400: 2 + 2 * 400])
+		// One step per declaration of the world (the root, `helper`, and each feature with its `missing` property) and one per
+		// parent edge; `helper` has no child to hand itself down to.
+		#expect(steps == [100: 3 + 4 * 100, 200: 3 + 4 * 200, 400: 3 + 4 * 400])
 	}
 
 	// MARK: Private

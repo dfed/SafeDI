@@ -264,9 +264,9 @@ protocol NodeRecordParentFacts {
 	/// was not, which climbs each question's chain itself.
 	var sendableNodeHandedConfigurationAnswers: [Bool] { get }
 	/// Whether some body that builds each declaration is built in a `@Sendable` function or beneath one
-	/// (`NodeRecords.isReachedInsideSendableFunction(_:in:)`), folded once for every declaration of a whole world ahead of
-	/// its walk (`NodeRecordWholeWorldFacts.answerOverridesLocalParentChains()`); empty for any world that was not, which
-	/// walks each question's ancestors itself.
+	/// (`NodeRecords.reachedInsideSendableFunctionAnswers(in:)`), folded once for every declaration of a whole world ahead of
+	/// its walk (`NodeRecordWholeWorldFacts.answerOverridesLocalParentChains()`), or of the shared graph a row's world reads
+	/// (`MockWorldsRowWorld`); empty for any other world, whose nodes nothing fulfills keep the walk.
 	var reachedInsideSendableFunctionAnswers: [Bool] { get }
 }
 
