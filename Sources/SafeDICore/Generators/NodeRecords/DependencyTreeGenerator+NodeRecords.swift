@@ -171,7 +171,8 @@ extension DependencyTreeGenerator {
 		// A world that holds a cycle is laid out where a root's is (`nodeRecordsLayout(of:constructionScope:declaredTypeNames:readersOfEveryTree:typeFacts:)`):
 		// a cycle whose every member is built one way as a root's is, and one whose member may be built two ways from the
 		// per-type plan of its cycles, whose variants' functions take a read only if available as a parameter
-		// (`NodeRecords.twoWaysParameters(of:)`).
+		// (`NodeRecords.twoWaysParameters(of:)`). Where the walk finds a member that may be built two ways and the records
+		// make no variant, the member is built one way, which the records lay out as a root's do.
 		func outcome() throws -> Result<NodeRecordsLayout, SeamOwnRootTreeReason> {
 			if let treeReason {
 				return .failure(treeReason)
@@ -183,7 +184,6 @@ extension DependencyTreeGenerator {
 			case let .failure(refusal):
 				return .failure(.recordsRefused(refusal))
 			}
-			guard walk.cycleShape != .memberMayBeBuiltTwoWays || !nodeRecords.cycleVariants.isEmpty else { return .failure(.cycleWithoutVariants) }
 			guard let code = try laidOutSeamRootCode(of: seam, seamRoot: seamRoot, nodeRecords: nodeRecords) else { return .failure(.notLaidOut) }
 			return .success(NodeRecordsLayout(code: code, nodeRecords: nodeRecords))
 		}
