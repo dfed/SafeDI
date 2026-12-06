@@ -148,7 +148,8 @@ enum WorldCaptureFold {
 	///   - functionParameters: Where the root's code is laid out from its node records, the parameters each variant's
 	///     function takes (`NodeRecords.functionParametersByVariant`), which a call that closes a cycle passes: each variant
 	///     is then one function, whichever path reaches it, so the fold goes path by path nowhere and solves no cycle
-	///     function. `nil` where the world's cycle fold answers them, for a root that keeps its tree.
+	///     function. `nil` for a root that keeps its tree, where the world's cycle fold answers them, and for a mock root,
+	///     whose fold takes the facts' parameters of each variant a call closes on instead.
 	///   - callPlaces: The fields of the places of the calls the module's worlds hold, which every root's fold shares.
 	static func captures(
 		in world: some NodeRecordWholeWorld,
@@ -245,6 +246,20 @@ enum WorldCaptureFold {
 				}
 			}
 		}
+		// The parameters each function a cycle closes on takes: the records' where the root's code is laid out from them, and
+		// in a mock's world, whose captures are asked before its records are made, the facts' parameters of each variant a
+		// call closes on (`TypeFactsWorld.parameters(of:arrivals:in:)`), each found once.
+		let functionParameters: [[Property]]? = functionParameters ?? {
+			guard isMockWorld, let cycleFacts = world.cycleFacts else { return nil }
+			var parameters = [[Property]](repeating: [], count: world.variantCount)
+			let closedOnVariants = Set(closedOnVariantByCall.values)
+			guard !closedOnVariants.isEmpty else { return parameters }
+			let arrivals = TypeFactsReadArrivals(world: world)
+			for variant in closedOnVariants {
+				parameters[Int(variant)] = world.parameters(of: variant, arrivals: arrivals, in: cycleFacts).map(\.property)
+			}
+			return parameters
+		}()
 		// Where the world shares a variant between paths whose cycles close apart, its marks and the walk above hold for the
 		// first path alone, so the fold carries each state's cycle heads and closes cycles on them, as the tree does per path
 		// (`PathClosings`).
