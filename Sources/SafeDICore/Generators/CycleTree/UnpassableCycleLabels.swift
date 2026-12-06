@@ -19,35 +19,11 @@
 // SOFTWARE.
 
 /// Lets a test check, for each production root, that a root whose world finds a label no one parameter can pass is one
-/// `DependencyTreeGenerator.mayHaveUnpassableCycleLabel(inTreeOf:cache:)` keeps per path, and compare, for each root
-/// whose tree is built, the parameters the per-type facts find for each function a lazy cycle closes on with those the
-/// tree declares. Test only.
+/// `DependencyTreeGenerator.mayHaveUnpassableCycleLabel(inTreeOf:cache:)` keeps per path. Test only.
 public enum UnpassableCycleLabelObservation {
 	/// Called for each production root with the root's type, whether the detector keeps it per path, and whether its
 	/// world finds a label no one parameter can pass (`DependencyTreeGenerator.unpassableCycleLabels(of:)`).
 	@TaskLocal public static var detectorObserver: TaskLocalFunction<@Sendable (_ root: String, _ detectorFires: Bool, _ worldReports: Bool) -> Void>?
-	/// Called for each production root and mock root whose tree is built, with the root's name, the labels the per-type
-	/// facts find no one parameter can pass (`TypeFactsGraph.cycleFunctionParameters(in:)`), each as its diagnostic reads
-	/// it (`UnpassableCycleLabel.observedDescription`), sorted; then the parameters of each function a lazy cycle closes
-	/// on as the facts find them and as the tree declares them, one line per place that takes one, sorted.
-	@TaskLocal public static var factsObserver: TaskLocalFunction<@Sendable (_ root: String, _ factsLabels: [String], _ factsParameterLines: [String], _ todaysTreeParameterLines: [String]) -> Void>?
-}
-
-extension UnpassableCycleLabel {
-	/// Everything the label's diagnostic reads, for a test that compares the two producers of it. Test only.
-	var observedDescription: String {
-		let receiverDescription = "\(receiver.property.asSource) at \(String(describing: receiver.declarationLocation)) in \(receiver.chain.map(\.asSource).joined(separator: " -> "))"
-		let redeclarationDescription = "\(redeclaration.property.asSource) by \(redeclaration.declaringType.asSource) at \(String(describing: redeclaration.declarationLocation))"
-		return "\(builtType.asSource): \(forms.map(\.asSource).joined(separator: ", ")), first received as \(receiverDescription), declared again as \(redeclarationDescription)"
-	}
-}
-
-extension TypeFactsGraph {
-	/// The line of one function's parameters with their receivers, prefixed `variant`.
-	private func variantLine(name: String, parameters: [(property: Property, receiverType: TypeDescription?, receiverLocation: Dependency.DeclarationLocation?)]) -> String {
-		let takes = parameters.map { "\($0.property.asSource) received by \($0.receiverType?.asSource ?? "none") at \(String(describing: $0.receiverLocation))" }
-		return "variant \(name) takes \(takes.joined(separator: "; "))"
-	}
 }
 
 extension DependencyTreeGenerator {

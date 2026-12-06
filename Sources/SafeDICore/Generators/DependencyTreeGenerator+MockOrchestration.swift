@@ -337,6 +337,12 @@ extension DependencyTreeGenerator {
 					recordFacts: &moduleRecordFacts,
 				) {
 				case var .leftUnbuilt(unbuilt):
+					// An internal mock whose calls of two types pass up places of one hole type takes one builder for them, so its
+					// records compare their forwarded values, as a tree's build does.
+					if let error = DependencyTreeGeneratorError.reportingAll(of: Self.passedUpPlacesForwardingOtherValuesErrors(of: instantiable, places: promoted.scopeTreeChecks.passedUpPlacesToCompare, instantiables: typeDescriptionToFulfillingInstantiableMap, declaredTypeNames: declaredTypeNames)) {
+						mockRootErrors.append(error)
+						continue
+					}
 					// A root whose scopes hold a call omitting a parameter has its world asked what the call omits, and which
 					// calls omit what, in one pass, as a root that keeps its tree has below.
 					if promoted.scopeTreeChecks.holdsCallOmittingParameter {
@@ -1003,7 +1009,6 @@ extension DependencyTreeGenerator {
 			entersNearest: enteredPlacesUses.contains(where: \.entersNearest),
 			passes: enteredPlacesUses.contains(where: \.passes),
 			leavesOut: enteredPlacesUses.contains(where: \.leavesOut),
-			readsFieldBeforeNearest: enteredPlacesUses.contains(where: \.readsFieldBeforeNearest),
 			slotCount: enteredPlacesUses.map(\.slotCount).max() ?? 0,
 		).dropLast().joined(separator: "\n")
 		if let claimsObserver = MockHomeClaimsObservation.observer {

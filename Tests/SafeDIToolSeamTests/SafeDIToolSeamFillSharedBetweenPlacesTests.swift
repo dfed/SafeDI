@@ -46,6 +46,24 @@ struct SafeDIToolSeamFillSharedBetweenPlacesTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsOneFillPerCase_whenSeamReachesItsPlacesAlongManyPaths() async throws {
+		// Shape E (`SafeDIToolSeamScopeByTypeTests.shapeEModules`) triples the paths to its places, those of the last layer's
+		// four screens, with each layer of screens: 36, 108 and 324 paths to four cases. The caller holds one place per case
+		// and builds one fill for each, whatever the paths: its code builds `LiveApi` once in each of the four.
+		for screenCount in [12, 16, 20] {
+			let output = try await executeSafeDIToolMultiModuleTest(
+				modules: SafeDIToolSeamScopeByTypeTests.shapeEModules(screenCount: screenCount),
+				integration: .moduleInfo,
+				compileVerification: .skipped,
+				filesToDelete: &filesToDelete,
+			)
+			let appCode = try #require(output.modules["App"]?.generatedFiles["App.swift"])
+			#expect(appCode.components(separatedBy: "let api: any Api = LiveApi(").count - 1 == 4, "\(screenCount)")
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func casePlaces_holdEveryPlaceAsACaseOfItsOwn_whenNoTestObservesTheRun() async throws {
 		// A run no test observes, as a production run is, drafts no place graph (`SeamBuilderParameters.holes`), so its
 		// signature names no case: each of shape E's 36 places is a case of its own, in builder order.

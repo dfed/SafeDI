@@ -625,7 +625,11 @@ extension ScopeGenerator {
 		}
 		let laidOut: MockLowering.RootStatements?
 		var fulfillersOfWorldBuiltWhole: Set<FulfillerImports.Fulfiller>?
-		if names == nil {
+		if let names {
+			guard let named = try namedRootStatements(of: instantiable, root: root, names: names, signature: signature, levelNames: levelNames, bindsOnlyNodesBesideNames: bindsOnlyNodesBesideNames, rootBindings: rootBindings, publicMockRoot: publicMockRoot, ownHome: ownHome, context: context, cleanWorld: cleanWorld, prelaidRows: prelaidRows, refused: refused) else { return nil }
+			laidOut = named.layout
+			fulfillersOfWorldBuiltWhole = named.fulfillersOfWorldBuiltWhole
+		} else {
 			// A root with no names is laid out only as one call of its own type's home, read with no world, or not at all. No
 			// test reaches the "not at all": a root has no names only where its world is left out of the rows, which needs its
 			// own home, and a world left out whose home the pass of rows does not spell is the layout oracle's difference
@@ -637,95 +641,17 @@ extension ScopeGenerator {
 			laidOut = ownHome.flatMap { ownHome in
 				homeWorld.flatMap { MockLowering.ownHomeCallStatements(ownHome: ownHome, bindings: bindings, bindsOnlyNodes: bindsOnlyNodesBesideNames, homeWorld: $0) }
 			}
-		} else {
-			// A clean world's records are its top graph's with its rows, so no world is built whole for it; any other root's
-			// are its world's built whole, the one it was named from where it was.
-			var world = cleanWorld?.topGraph ?? root.worldBuiltWhole(reading: context.moduleRecordFacts)
-			// A public mock's file reads its imports from the declarations of the world it is laid out from where that world is
-			// built whole, as a tree's walk reads them from its nodes: no clean world's shared graph answers them.
-			if publicMockRoot != nil, cleanWorld == nil {
-				var fulfillers = Set<FulfillerImports.Fulfiller>()
-				for declaration in world.graph.nodes {
-					fulfillers.formUnion(MockWorldsOwnImports.fulfillers(of: declaration))
-				}
-				GenerationWork.record(world.graph.nodes.count, by: .collectingTypesOfATree)
-				fulfillersOfWorldBuiltWhole = fulfillers
-			}
-			if let names {
-				world.mockRootNames = names.names
-			}
-			world.publicMockCallParts = context.publicMockCallParts
-			// A type with a public mock that the world builds inline, not as a call, may build a place of it from a builder a
-			// call passes up, which `mock()` binds and no record reads (`FilledCallBuilders.holeBuildersByInlinePlace`), so a
-			// root with both binds other than nodes.
-			let callsBindNothing = signature.passedUpBuilders.isEmpty || root.foreignPublicMockTypesBuiltInline.isEmpty || !(0..<Int32(world.declarationCount)).contains { declaration in
-				world.construction(of: declaration) != .publicMockCall && root.foreignPublicMockTypesBuiltInline.contains(world.scope(of: declaration).instantiable.concreteInstantiable)
-			}
-			var outerDeclarations = MockLowering.outerDeclarations(of: instantiable, signature: signature)
-			// A builder a call passes up is in scope under its label and, bound apart, under its internal name, as the walk
-			// declares it (`lowerMockRootWithTree(of:context:worldRoot:)`). A call that fills other builders too binds it again
-			// under the label its leaf receives it as where that differs, before the call (`MockLowering.Walk.publicMockCallNode`),
-			// which its places read.
-			for builder in signature.passedUpBuilders {
-				for property in builder.properties.prefix(1) {
-					let builderType = property.typeDescription.strippingEscaping
-					outerDeclarations.beforeReceivesBoundAgain.append(Property(label: builder.label, typeDescription: builderType))
-					if builder.internalName != builder.label {
-						outerDeclarations.beforeReceivesBoundAgain.append(Property(label: builder.internalName, typeDescription: builderType))
-					}
-				}
-				for property in builder.properties where property.label != builder.label && property.label != builder.internalName {
-					outerDeclarations.beforeReceivesBoundAgain.append(Property(label: property.label, typeDescription: property.typeDescription.strippingEscaping))
-				}
-			}
-			if let publicMockRoot {
-				world.mockRootNames.publicMock = publicMockRoot.names
-				// Its calls read each builder under the internal name its plan gives it.
-				world.mockRootNames.filledCallBuilders = publicMockRoot.plan.filledCallBuildersByFamily
-				// It takes each child it promotes as an optional parameter, which the child reads first
-				// (`NodeRecords.publicMockPromotedAlternative(named:of:)`).
-				outerDeclarations.beforeReceivesBoundAgain += publicMockRoot.names.promotedProperties.sorted().map { property in
-					Property(label: publicMockRoot.names.promotedParameterNames[property] ?? property.label, typeDescription: .optional(property.typeDescription))
-				}
-				// It takes each builder its facts shape under the builder's internal name, whose member for their case its calls that
-				// pass a place up read (`NodeRecords.publicMockCallInputs`), as a seam's root declares them
-				// (`ScopeGenerator.seamRootBodyDeclarations(of:seamRoot:)`).
-				outerDeclarations.beforeReceivesBoundAgain += (root.inputs.mockBuilders?.builders ?? []).map { Property(label: $0.internalName, typeDescription: $0.parameterType) }
-			}
-			// An internal mock's places of other modules' public mocks its world builds inline read the builders its calls
-			// fill (`MockLowering.inlinePlaceBuilders(in:filledCallBuilders:foreignPublicMocks:)`), whatever their labels. A
-			// clean world's top graph ends at frontiers whose rows every world shares, in which no place may read one world's
-			// builder, so such a root is lowered from its world built whole; and a world that does not say which builder a place
-			// reads keeps its tree.
-			if publicMockRoot == nil, !world.mockRootNames.filledCallBuilders.isEmpty, !root.foreignPublicMockTypesBuiltInline.isSubset(of: context.foreignPublicMockTypesCalled) {
-				guard cleanWorld == nil, let inlinePlaceBuilders = try MockLowering.inlinePlaceBuilders(in: world, filledCallBuilders: world.mockRootNames.filledCallBuilders, foreignPublicMocks: context.foreignPublicMocks) else { return nil }
-				world.mockRootNames.inlinePlaceBuilders = inlinePlaceBuilders
-			}
-			laidOut = try nodeRecordsMockStatements(
-				of: instantiable,
-				world: world,
-				levelNames: levelNames,
-				bindsOnlyNodesBesideNames: callsBindNothing ? bindsOnlyNodesBesideNames : MockLowering.bindsOnlyNodesBesideNames(of: instantiable, signature: signature, callsBindNothing: false),
-				sitesOfBindingsBeforeNodes: { MockLowering.sitesOfBindingsBeforeNodes(of: instantiable, signature: signature, callsBindNothing: callsBindNothing) },
-				rootBindings: rootBindings,
-				sendableConfigurationTypeNames: context.sendableConfigurationTypeNames,
-				outerDeclarations: outerDeclarations,
-				handWrittenMockDefaultParameters: context.handWrittenMockDefaultParameters,
-				reportsRefusal: false,
-				cleanWorld: cleanWorld,
-				prelaidRows: cleanWorld == nil ? nil : prelaidRows,
-				ownHome: ownHome,
-				// A public mock declares its entered places itself: its body is emitted per tier.
-				declaresEnteredPlacesInModule: publicMockRoot == nil,
-				// A public mock's own hole sites are bound from the builders `mock()` takes, as the walk's records bind them
-				// (`lowerMockRootWithTree(of:context:worldRoot:)`).
-				mockRootHoles: root.inputs.mockBuilders.flatMap { builders in
-					builders.holes.isEmpty ? nil : SeamHoles(seamType: instantiable.concreteInstantiable, holes: builders.holes, builders: builders.builders, callRoutes: builders.callRoutes, routeMembersBySite: builders.routeMembersBySite)
-				},
-				refused: refused,
-			)
 		}
 		guard let layout = laidOut else { return nil }
+		return loweredUnbuiltMockRoot(of: instantiable, root: root, signature: signature, layout: layout, publicMockRoot: publicMockRoot, overridesBoundBeforeNodes: overridesBoundBeforeNodes, unavailableDependencyOverrides: unavailableDependencyOverrides, unavailableProperties: unavailableProperties, builders: builders, bodyIndent: bodyIndent, fulfillersOfWorldBuiltWhole: fulfillersOfWorldBuiltWhole, context: context)
+	}
+
+	/// The lowering of `root`, a root of `instantiable` its records laid out as `layout`: `mock()`'s bindings before its
+	/// nodes, then a public mock's tiers or an internal mock's body. Kept out of `lowerUnbuiltMockRoot`'s frame
+	/// (`@inline(never)`), which its ceiling in `Scripts/async-frame-ceilings.txt` holds: it runs after the layout returns,
+	/// so its frame is never on the stack beneath the layout's.
+	@inline(never)
+	private static func loweredUnbuiltMockRoot(of instantiable: Instantiable, root: UnbuiltMockRoot, signature: MockLowering.RootSignature, layout: MockLowering.RootStatements, publicMockRoot: (plan: PublicMockPlan, context: PublicMockContext, names: PublicMockRootNames)?, overridesBoundBeforeNodes: [OnlyIfAvailableOverride], unavailableDependencyOverrides: [OnlyIfAvailableOverride], unavailableProperties: Set<Property>, builders: [(label: String, declaration: String)], bodyIndent: String, fulfillersOfWorldBuiltWhole: Set<FulfillerImports.Fulfiller>?, context: MockContext) -> (result: MockLowering.Result, cleanConfigurationWalk: MockConfigurationWalk?) {
 		// `mock()` first binds each builder a call passes up apart from its label, in label order, then binds the mocked
 		// type's own receive of one again under its label, as the walk does. A root whose builder passed up takes an adapter
 		// binds other than nodes, which its records refuse (`MockLowering.bindsOnlyNodesBesideNames`). Each `@Sendable`
@@ -778,6 +704,102 @@ extension ScopeGenerator {
 			),
 			layout.surface.cleanConfigurationWalk,
 		)
+	}
+
+	/// The statements of `root`, a named root of `instantiable`, laid out from its clean world's top graph with its rows or
+	/// from its world built whole, and the fulfillers of that world built whole where a public mock reads its imports from
+	/// it; `nil` where its records do not lay it out. Kept out of `lowerUnbuiltMockRoot`'s frame (`@inline(never)`), which
+	/// otherwise holds the world through the whole lowering and outgrows its ceiling in `Scripts/async-frame-ceilings.txt`.
+	@inline(never)
+	private static func namedRootStatements(of instantiable: Instantiable, root: UnbuiltMockRoot, names: UnbuiltMockRootNames, signature: MockLowering.RootSignature, levelNames: MockLowering.RootLevelNames, bindsOnlyNodesBesideNames: Bool, rootBindings: (MockLowering.RootLevelNames) -> MockLowering.RootBindings, publicMockRoot: (plan: PublicMockPlan, context: PublicMockContext, names: PublicMockRootNames)?, ownHome: MockHomes.OneCall?, context: MockContext, cleanWorld: MockWorldsSharing.CleanWorld?, prelaidRows: PrelaidRows?, refused: (NodeRecordRefusal) -> Void) throws -> (layout: MockLowering.RootStatements, fulfillersOfWorldBuiltWhole: Set<FulfillerImports.Fulfiller>?)? {
+		var fulfillersOfWorldBuiltWhole: Set<FulfillerImports.Fulfiller>?
+		// A clean world's records are its top graph's with its rows, so no world is built whole for it; any other root's
+		// are its world's built whole, the one it was named from where it was.
+		var world = cleanWorld?.topGraph ?? root.worldBuiltWhole(reading: context.moduleRecordFacts)
+		// A public mock's file reads its imports from the declarations of the world it is laid out from where that world is
+		// built whole, as a tree's walk reads them from its nodes: no clean world's shared graph answers them.
+		if publicMockRoot != nil, cleanWorld == nil {
+			var fulfillers = Set<FulfillerImports.Fulfiller>()
+			for declaration in world.graph.nodes {
+				fulfillers.formUnion(MockWorldsOwnImports.fulfillers(of: declaration))
+			}
+			GenerationWork.record(world.graph.nodes.count, by: .collectingTypesOfATree)
+			fulfillersOfWorldBuiltWhole = fulfillers
+		}
+		world.mockRootNames = names.names
+		world.publicMockCallParts = context.publicMockCallParts
+		// A type with a public mock that the world builds inline, not as a call, may build a place of it from a builder a
+		// call passes up, which `mock()` binds and no record reads (`FilledCallBuilders.holeBuildersByInlinePlace`), so a
+		// root with both binds other than nodes.
+		var callsBindNothing = signature.passedUpBuilders.isEmpty || root.foreignPublicMockTypesBuiltInline.isEmpty || !(0..<Int32(world.declarationCount)).contains { declaration in
+			world.construction(of: declaration) != .publicMockCall && root.foreignPublicMockTypesBuiltInline.contains(world.scope(of: declaration).instantiable.concreteInstantiable)
+		}
+		var outerDeclarations = MockLowering.outerDeclarations(of: instantiable, signature: signature)
+		// A builder a call passes up is in scope under its label and, bound apart, under its internal name, as the walk
+		// declares it (`lowerMockRootWithTree(of:context:worldRoot:)`). A call that fills other builders too binds it again
+		// under the label its leaf receives it as where that differs, before the call (`MockLowering.Walk.publicMockCallNode`),
+		// which its places read.
+		for builder in signature.passedUpBuilders {
+			for property in builder.properties.prefix(1) {
+				let builderType = property.typeDescription.strippingEscaping
+				outerDeclarations.beforeReceivesBoundAgain.append(Property(label: builder.label, typeDescription: builderType))
+				if builder.internalName != builder.label {
+					outerDeclarations.beforeReceivesBoundAgain.append(Property(label: builder.internalName, typeDescription: builderType))
+				}
+			}
+			for property in builder.properties where property.label != builder.label && property.label != builder.internalName {
+				outerDeclarations.beforeReceivesBoundAgain.append(Property(label: property.label, typeDescription: property.typeDescription.strippingEscaping))
+			}
+		}
+		if let publicMockRoot {
+			world.mockRootNames.publicMock = publicMockRoot.names
+			// Its calls read each builder under the internal name its plan gives it.
+			world.mockRootNames.filledCallBuilders = publicMockRoot.plan.filledCallBuildersByFamily
+			// It takes each child it promotes as an optional parameter, which the child reads first
+			// (`NodeRecords.publicMockPromotedAlternative(named:of:)`).
+			outerDeclarations.beforeReceivesBoundAgain += publicMockRoot.names.promotedProperties.sorted().map { property in
+				Property(label: publicMockRoot.names.promotedParameterNames[property] ?? property.label, typeDescription: .optional(property.typeDescription))
+			}
+			// It takes each builder its facts shape under the builder's internal name, whose member for their case its calls that
+			// pass a place up read (`NodeRecords.publicMockCallInputs`), as a seam's root declares them
+			// (`ScopeGenerator.seamRootBodyDeclarations(of:seamRoot:)`).
+			outerDeclarations.beforeReceivesBoundAgain += (root.inputs.mockBuilders?.builders ?? []).map { Property(label: $0.internalName, typeDescription: $0.parameterType) }
+		}
+		// An internal mock's places of other modules' public mocks its world builds inline read the builders its calls
+		// fill or pass up (`MockLowering.inlinePlaceBuilders(in:builders:foreignPublicMocks:)`), whatever their labels, so
+		// its records bind what the walk binds and no call binds other than nodes. A clean world's top graph ends at
+		// frontiers whose rows every world shares, in which no place may read one world's builder, so such a root is
+		// lowered from its world built whole; and a world that does not say which builder a place reads keeps its tree.
+		let inlinePlaceBuildersByFamily = signature.inlinePlaceBuildersByFamily
+		if publicMockRoot == nil, !inlinePlaceBuildersByFamily.isEmpty, !root.foreignPublicMockTypesBuiltInline.isSubset(of: context.foreignPublicMockTypesCalled) {
+			guard cleanWorld == nil, let inlinePlaceBuilders = try MockLowering.inlinePlaceBuilders(in: world, builders: inlinePlaceBuildersByFamily, foreignPublicMocks: context.foreignPublicMocks) else { return nil }
+			world.mockRootNames.inlinePlaceBuilders = inlinePlaceBuilders
+			callsBindNothing = true
+		}
+		let laidOut = try nodeRecordsMockStatements(
+			of: instantiable,
+			world: world,
+			levelNames: levelNames,
+			bindsOnlyNodesBesideNames: callsBindNothing ? bindsOnlyNodesBesideNames : MockLowering.bindsOnlyNodesBesideNames(of: instantiable, signature: signature, callsBindNothing: false),
+			sitesOfBindingsBeforeNodes: { MockLowering.sitesOfBindingsBeforeNodes(of: instantiable, signature: signature, callsBindNothing: callsBindNothing) },
+			rootBindings: rootBindings,
+			sendableConfigurationTypeNames: context.sendableConfigurationTypeNames,
+			outerDeclarations: outerDeclarations,
+			handWrittenMockDefaultParameters: context.handWrittenMockDefaultParameters,
+			reportsRefusal: false,
+			cleanWorld: cleanWorld,
+			prelaidRows: cleanWorld == nil ? nil : prelaidRows,
+			ownHome: ownHome,
+			// A public mock declares its entered places itself: its body is emitted per tier.
+			declaresEnteredPlacesInModule: publicMockRoot == nil,
+			// A public mock's own hole sites are bound from the builders `mock()` takes, as the walk's records bind them
+			// (`lowerMockRootWithTree(of:context:worldRoot:)`).
+			mockRootHoles: root.inputs.mockBuilders.flatMap { builders in
+				builders.holes.isEmpty ? nil : SeamHoles(seamType: instantiable.concreteInstantiable, holes: builders.holes, builders: builders.builders, callRoutes: builders.callRoutes, routeMembersBySite: builders.routeMembersBySite)
+			},
+			refused: refused,
+		)
+		return laidOut.map { (layout: $0, fulfillersOfWorldBuiltWhole: fulfillersOfWorldBuiltWhole) }
 	}
 
 	/// The plan of the public mock of `instantiable`, a root left unbuilt as `root`, and the names its records read of it

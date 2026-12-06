@@ -418,23 +418,25 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		        let session = Session()
 		        func __safeDI_t3Builder(session: Session?, logger: Logger?) -> T3 {
 		            let aliasedSession: Session? = session // Declared as T3.aliasedSession
-		            func __safeDI_t0Builder() -> T0 {
-		                let session = Session()
-		                let t3Builder = Instantiator<T3> {
-		                    __safeDI_t3Builder(session: session, logger: nil)
-		                }
-		                let logger = Logger(t3Builder: t3Builder)
-		                return T0(session: session, logger: logger, t3Builder: t3Builder)
-		            }
 		            let t0Builder = Instantiator<T0>(__safeDI_t0Builder)
-		            func __safeDI_t4Builder() -> T4 {
-		                let t3Builder = Instantiator<T3> {
-		                    __safeDI_t3Builder(session: session, logger: logger)
-		                }
-		                return T4(t3Builder: t3Builder)
+		            let t4Builder = Instantiator<T4> {
+		                __safeDI_t4Builder(session: session, logger: logger)
 		            }
-		            let t4Builder = Instantiator<T4>(__safeDI_t4Builder)
 		            return T3(session: session, aliasedSession: aliasedSession, logger: logger, t0Builder: t0Builder, t4Builder: t4Builder)
+		        }
+		        func __safeDI_t0Builder() -> T0 {
+		            let session = Session()
+		            let t3Builder = Instantiator<T3> {
+		                __safeDI_t3Builder(session: session, logger: nil)
+		            }
+		            let logger = Logger(t3Builder: t3Builder)
+		            return T0(session: session, logger: logger, t3Builder: t3Builder)
+		        }
+		        func __safeDI_t4Builder(session: Session?, logger: Logger?) -> T4 {
+		            let t3Builder = Instantiator<T3> {
+		                __safeDI_t3Builder(session: session, logger: logger)
+		            }
+		            return T4(t3Builder: t3Builder)
 		        }
 		        let t3Builder = Instantiator<T3> {
 		            __safeDI_t3Builder(session: session, logger: nil)
@@ -486,29 +488,30 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		    static func mock(
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> Root {
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
 		        let session = if let safeDIBuilder = safeDIOverrides.session { safeDIBuilder() } else { Session() }
-		        func __safeDI_t3Builder(session: Session?, logger: Logger?) -> T3 {
+		        func __safeDI_t3Builder(session: Session?, __safeDI_entered: __safeDI_Entered<T3.SafeDIMockConfiguration>) -> T3 {
 		            let aliasedSession: Session? = session // Declared as T3.aliasedSession
-		            func __safeDI_t0Builder() -> T0 {
-		                let session = if let safeDIBuilder = safeDIOverrides.t3Builder.t0Builder.session { safeDIBuilder() } else { Session() }
-		                let t3Builder = Instantiator<T3> {
-		                    __safeDI_t3Builder(session: session, logger: nil)
-		                }
-		                let logger = if let safeDIBuilder = safeDIOverrides.t3Builder.t0Builder.logger { safeDIBuilder(t3Builder) } else { Logger(t3Builder: t3Builder) }
-		                return if let safeDIBuilder = safeDIOverrides.t3Builder.t0Builder.safeDIBuilder { safeDIBuilder(session, logger, t3Builder) } else { T0(session: session, logger: logger, t3Builder: t3Builder) }
+		            let t0Builder = Instantiator<T0> { __safeDI_t0Builder(__safeDI_entered: __safeDI_entered.entering(1, __safeDI_entered.configuration.t0Builder)) }
+		            let t4Builder = Instantiator<T4> { __safeDI_t4Builder(session: session, __safeDI_entered: __safeDI_entered.entering(2, __safeDI_entered.configuration.t4Builder)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(session, aliasedSession, nil, t0Builder, t4Builder) } else { T3(session: session, aliasedSession: aliasedSession, logger: nil, t0Builder: t0Builder, t4Builder: t4Builder) }
+		        }
+		        func __safeDI_t0Builder(__safeDI_entered: __safeDI_Entered<T0.SafeDIMockConfiguration>) -> T0 {
+		            let session = if let safeDIBuilder = __safeDI_entered.configuration.session { safeDIBuilder() } else { Session() }
+		            let t3Builder = Instantiator<T3> {
+		                __safeDI_t3Builder(session: session, __safeDI_entered: __safeDI_entered.entering(0, T3.SafeDIMockConfiguration(), nearestOfType: true))
 		            }
-		            let t0Builder = Instantiator<T0>(__safeDI_t0Builder)
-		            func __safeDI_t4Builder() -> T4 {
-		                let t3Builder = Instantiator<T3> {
-		                    __safeDI_t3Builder(session: session, logger: logger)
-		                }
-		                return if let safeDIBuilder = safeDIOverrides.t3Builder.t4Builder.safeDIBuilder { safeDIBuilder(t3Builder) } else { T4(t3Builder: t3Builder) }
+		            let logger = if let safeDIBuilder = __safeDI_entered.configuration.logger { safeDIBuilder(t3Builder) } else { Logger(t3Builder: t3Builder) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(session, logger, t3Builder) } else { T0(session: session, logger: logger, t3Builder: t3Builder) }
+		        }
+		        func __safeDI_t4Builder(session: Session?, __safeDI_entered: __safeDI_Entered<T4.SafeDIMockConfiguration>) -> T4 {
+		            let t3Builder = Instantiator<T3> {
+		                __safeDI_t3Builder(session: session, __safeDI_entered: __safeDI_entered.entering(0, T3.SafeDIMockConfiguration(), nearestOfType: true))
 		            }
-		            let t4Builder = Instantiator<T4>(__safeDI_t4Builder)
-		            return if let safeDIBuilder = safeDIOverrides.t3Builder.safeDIBuilder { safeDIBuilder(session, aliasedSession, logger, t0Builder, t4Builder) } else { T3(session: session, aliasedSession: aliasedSession, logger: logger, t0Builder: t0Builder, t4Builder: t4Builder) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(t3Builder) } else { T4(t3Builder: t3Builder) }
 		        }
 		        let t3Builder = Instantiator<T3> {
-		            __safeDI_t3Builder(session: session, logger: nil)
+		            __safeDI_t3Builder(session: session, __safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.t3Builder, nearestOfType: true))
 		        }
 		        let logger = if let safeDIBuilder = safeDIOverrides.logger { safeDIBuilder(t3Builder) } else { Logger(t3Builder: t3Builder) }
 		        return Root(session: session, logger: logger, t3Builder: t3Builder)
@@ -2227,16 +2230,16 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		        }
 		        let renamed = LazilyInstantiated<X>(__safeDI_renamed)
 		        func __safeDI_aBuilder(renamed: X?) -> A {
-		            func __safeDI_midBuilder() -> Mid {
-		                let x = X(renamed: nil)
-		                let renamed: X? = x // Declared as Mid.renamed
-		                let aBuilder = Instantiator<A> {
-		                    __safeDI_aBuilder(renamed: renamed)
-		                }
-		                return Mid(x: x, renamed: renamed, aBuilder: aBuilder)
-		            }
 		            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
 		            return A(renamed: renamed, midBuilder: midBuilder)
+		        }
+		        func __safeDI_midBuilder() -> Mid {
+		            let x = X(renamed: nil)
+		            let renamed: X? = x // Declared as Mid.renamed
+		            let aBuilder = Instantiator<A> {
+		                __safeDI_aBuilder(renamed: renamed)
+		            }
+		            return Mid(x: x, renamed: renamed, aBuilder: aBuilder)
 		        }
 		        let aBuilder = Instantiator<A> {
 		            __safeDI_aBuilder(renamed: renamed.instance)
@@ -4702,7 +4705,7 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		]
 		await assertThrowsError(diagnostics: { fixtures in
 			"""
-			\(fixtures["T3.swift"]):8:5: error: @Received property `yBuilder: Instantiator<Y>` cannot be received inside a `@Sendable` function in chain: Root -> T3 -> T0 -> Z -> T3. SafeDI builds `zBuilder: SendableInstantiator<Z>` on `T0` in a `@Sendable` function, which cannot capture `yBuilder: Instantiator<Y>` on `T0`, because `Instantiator<Y>` is not `Sendable`. Declare `yBuilder` on `T0`, and this property, as `SendableInstantiator<Y>` to fix. `SendableInstantiator<Y>` builds `Y` in a `@Sendable` function, so what the tree of `Y` receives from outside that function must be `Sendable` too.
+			\(fixtures["T3.swift"]):8:5: error: @Received property `yBuilder: Instantiator<Y>` cannot be received inside a `@Sendable` function in chain: Root -> T3 -> T0 -> Z -> T3. SafeDI builds `zBuilder: SendableInstantiator<Z>` on `T0` in a `@Sendable` function, which cannot capture `yBuilder: Instantiator<Y>` on `T0`, because `Instantiator<Y>` is not `Sendable`. Declare `yBuilder` on `Root` and `T0`, and this property, as `SendableInstantiator<Y>` to fix. `SendableInstantiator<Y>` builds `Y` in a `@Sendable` function, so what the tree of `Y` receives from outside that function must be `Sendable` too.
 			\(fixtures["T0.swift"]):8:5: note: `yBuilder: Instantiator<Y>` is declared here
 			"""
 		}) {
@@ -4724,7 +4727,7 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		]
 		await assertThrowsError(diagnostics: { fixtures in
 			"""
-			\(fixtures["S.swift"]):7:5: error: @Received property `yBuilder: Instantiator<Y>?` cannot be received inside a `@Sendable` function in chain: Root -> T3 -> S. SafeDI builds `sBuilder: SendableInstantiator<S>` on `T3` in a `@Sendable` function, which cannot capture `yBuilder: Instantiator<Y>` on `Root`, because `Instantiator<Y>` is not `Sendable`. Declare `yBuilder` on `Root`, and this property, as `SendableInstantiator<Y>` to fix. `SendableInstantiator<Y>` builds `Y` in a `@Sendable` function, so what the tree of `Y` receives from outside that function must be `Sendable` too.
+			\(fixtures["S.swift"]):7:5: error: @Received property `yBuilder: Instantiator<Y>?` cannot be received inside a `@Sendable` function in chain: Root -> T3 -> S. SafeDI builds `sBuilder: SendableInstantiator<S>` on `T3` in a `@Sendable` function, which cannot capture `yBuilder: Instantiator<Y>` on `Root`, because `Instantiator<Y>` is not `Sendable`. Declare `yBuilder` on `Root` and `T0`, and this property, as `SendableInstantiator<Y>` to fix. `SendableInstantiator<Y>` builds `Y` in a `@Sendable` function, so what the tree of `Y` receives from outside that function must be `Sendable` too.
 			\(fixtures["Root.swift"]):8:5: note: `yBuilder: Instantiator<Y>` is declared here
 			"""
 		}) {
@@ -4892,7 +4895,7 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		]
 		await assertThrowsError(diagnostics: { fixtures in
 			"""
-			\(fixtures["Toolbar.swift"]):7:5: error: @Received property `themeBuilder: Instantiator<Theme>` cannot be received inside a `@Sendable` function in chain: App -> Editor -> Preview -> Editor -> Toolbar. SafeDI builds `editor: SendableLazilyInstantiated<Editor>` on `Preview` in a `@Sendable` function, which cannot capture `themeBuilder: Instantiator<Theme>` on `Preview`, because `Instantiator<Theme>` is not `Sendable`. Declare `themeBuilder` on `Preview`, and this property, as `SendableInstantiator<Theme>` to fix. `SendableInstantiator<Theme>` builds `Theme` in a `@Sendable` function, so what the tree of `Theme` receives from outside that function must be `Sendable` too.
+			\(fixtures["Toolbar.swift"]):7:5: error: @Received property `themeBuilder: Instantiator<Theme>` cannot be received inside a `@Sendable` function in chain: App -> Editor -> Preview -> Editor -> Toolbar. SafeDI builds `editor: SendableLazilyInstantiated<Editor>` on `Preview` in a `@Sendable` function, which cannot capture `themeBuilder: Instantiator<Theme>` on `Preview`, because `Instantiator<Theme>` is not `Sendable`. Declare `themeBuilder` on `App` and `Preview`, and this property, as `SendableInstantiator<Theme>` to fix. `SendableInstantiator<Theme>` builds `Theme` in a `@Sendable` function, so what the tree of `Theme` receives from outside that function must be `Sendable` too.
 			\(fixtures["Preview.swift"]):8:5: note: `themeBuilder: Instantiator<Theme>` is declared here
 			"""
 		}) {

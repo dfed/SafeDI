@@ -150,7 +150,8 @@ extension NodeRecords {
 	/// Whether a node of a mock world reads its override into a local its records name: one built in a `@Sendable`
 	/// function of its own or a wrapper an actor is sent (`mockOverridesLocal(of:labeled:typed:isConfigured:in:)`), or one
 	/// an actor is built with or that starts an extraction of a `@Sendable` `@autoclosure`'s fields
-	/// (`publicMockActorLocals(of:startedBy:in:)`). Such a world finds its nodes' names once
+	/// (`publicMockActorLocals(of:startedBy:in:)`), or is handed such fields as arguments of its function
+	/// (`handsSendableAutoclosureFieldsToItsFunction(_:in:)`). Such a world finds its nodes' names once
 	/// (`TypeFactsGraph.takenNodeNames`).
 	static func readsOverridesIntoLocal(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
 		(1..<Int32(world.declarationCount)).contains {
@@ -158,6 +159,7 @@ extension NodeRecords {
 				|| isWrapperSentToActor($0, in: world)
 				|| isActorBuiltWithInitializer($0, in: world)
 				|| startsSendableAutoclosureExtraction($0, in: world)
+				|| handsSendableAutoclosureFieldsToItsFunction($0, in: world)
 		}
 	}
 

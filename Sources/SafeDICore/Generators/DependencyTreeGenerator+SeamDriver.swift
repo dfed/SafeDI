@@ -467,7 +467,7 @@ extension DependencyTreeGenerator {
 		plansCyclesPerType _: Bool,
 		drawsTrees: Bool,
 		typeFacts: inout TypeFactsModuleSet.Builder,
-	) async throws -> (roots: [RootScopeInfo], rootsOfOtherModules: [Instantiable], storedSeamSignatures: [StoredSeamSignature], fillFindingsFromFacts: [FillFindingsFromFactsRoot], suppliesOfRootsNotLaidOut: [(position: Int, supplies: ReceivedValueSupplies?)]) {
+	) async throws -> (roots: [RootScopeInfo], rootsOfOtherModules: [Instantiable], storedSeamSignatures: [StoredSeamSignature], fillFindingsFromFacts: [FillFindingsFromFactsRoot], suppliesOfRootsNotLaidOut: [(position: Int, supplies: ReceivedValueSupplies?)], rootsNotLaidOut: RootsNotLaidOut) {
 		// A seam laid out from its records in its last signature pass is laid out there, from the world that pass built
 		// (`OwnSeamRootLayoutInPass`), where nothing reads every tree and no graph is drawn: a test that observes node records,
 		// or a run that keeps root scopes, reads the layout a build makes, and never one laid out again for it.
@@ -555,6 +555,7 @@ extension DependencyTreeGenerator {
 		var roots = [RootScopeInfo?]()
 		var fillFindingsFromFacts = [FillFindingsFromFactsRoot]()
 		var suppliesOfRootsNotLaidOut = [(position: Int, supplies: ReceivedValueSupplies?)]()
+		var rootsNotLaidOut = RootsNotLaidOut()
 		// The fields of the places of the calls the roots' worlds hold, which each root's capture fold reads: found once for
 		// the module's roots, which are made one after another here.
 		var callPlaces = WorldCaptureFold.CallPlaces()
@@ -588,8 +589,29 @@ extension DependencyTreeGenerator {
 				continue
 			}
 			guard let layout else {
-				// A root whose node records do not lay it out, which the place tree laid out before it was deleted.
-				throw DependencyTreeGeneratorError.notLaidOut(.seamWorldRootTree(treeForcers.first ?? .nodeRecordKind("notLaidOut")), root: scope.instantiable)
+				// A root whose node records do not lay it out, which the place tree laid out before it was deleted, reports
+				// what its tree reported before their refusal: an erased instantiator that does not forward the properties of
+				// the type it builds, where the tree built the place, and its fills' findings, where its world answers them,
+				// among the other roots' (`validateBeforeGeneratingCode`). Otherwise it is reported once the module's checks of
+				// every root find nothing (`RootsNotLaidOut`).
+				let world = layoutWorld ?? TypeFactsGraph(walk: TypeFactsWalk(root: constructionScope), forMockGeneration: false)
+				if let error = Self.erasedInstantiatorForwardedPropertiesMismatch(in: world, declaredTypeNames: declaredTypeNames) {
+					throw error
+				}
+				if let recorded = FillFindingsFromFacts.reportedInPlaceOfTree(in: world, callerModule: seams.currentModule, declaredTypeNames: declaredTypeNames) {
+					fillFindingsFromFacts.append(FillFindingsFromFactsRoot(
+						position: roots.count,
+						typeDescription: typeDescription,
+						recorded: recorded,
+					))
+					continue
+				}
+				rootsNotLaidOut.record(
+					DependencyTreeGeneratorError.notLaidOut(.seamWorldRootTree(treeForcers.first ?? .nodeRecordKind("notLaidOut")), root: scope.instantiable),
+					unpassableCycleLabels: unpassableCycleLabels,
+					sendableCaptures: foldsCaptures ? WorldCaptureFold.captures(in: world, rootDeclarations: [:], mockBoundProperties: nil, callPlaces: &callPlaces) : nil,
+				)
+				continue
 			}
 			var rootInfo = RootScopeInfo(
 				typeDescription: typeDescription,
@@ -601,7 +623,7 @@ extension DependencyTreeGenerator {
 				rootScope: RootScopeInfo.kept(constructionScope),
 				treeForcers: treeForcers,
 				// The root's captures, folded from the world its records were made of, where the module checks captures.
-				sendableCaptures: foldsCaptures ? layoutWorld.map { WorldCaptureFold.captures(in: $0, rootDeclarations: [:], mockBoundProperties: nil, callPlaces: &callPlaces) } ?? [] : nil,
+				sendableCaptures: foldsCaptures ? layoutWorld.map { WorldCaptureFold.captures(in: $0, rootDeclarations: [:], mockBoundProperties: nil, functionParameters: layout.functionParametersByVariant, callPlaces: &callPlaces) } ?? [] : nil,
 				seamTierOmissions: layout.seamCallOmitsProvidedValue
 					? seamTierOmissionsFromWorld(of: scope.instantiable, rootScope: constructionScope, seamSignature: nil, typeFacts: &typeFacts)
 					: nil,
@@ -627,9 +649,10 @@ extension DependencyTreeGenerator {
 				let (table, record) = seamWorld().frozenScopeMap.freezing(rootScope: seamRootScope)
 				return ConstructionScope(table: table, record: record)
 			}
-			func sendableCaptures(rootScope: ConstructionScope?) -> [ScopeGenerator.NonSendableWrapperCapture]? {
+			// A root laid out from its records hands the fold their functions' parameters (`functionParameters`).
+			func sendableCaptures(rootScope: ConstructionScope?, functionParameters: [[Property]]? = nil) -> [ScopeGenerator.NonSendableWrapperCapture]? {
 				guard foldsCaptures else { return nil }
-				return Self.ownSeamRootCaptures(of: seam, seamRoot: finalSeamRoot, rootScope: rootScope ?? frozenSeamRootScope(), callPlaces: &callPlaces)
+				return Self.ownSeamRootCaptures(of: seam, seamRoot: finalSeamRoot, rootScope: rootScope ?? frozenSeamRootScope(), functionParameters: functionParameters, callPlaces: &callPlaces)
 			}
 			// A layout its last signature pass made is read in the seams' order, whichever pass finished first. An enum
 			// that holds itself is marked once every seam is settled, so a seam with one is laid out here.
@@ -642,6 +665,10 @@ extension DependencyTreeGenerator {
 			// function can pass, which the module reports.
 			func recordsLayout() throws -> (outcome: Result<SeamOwnRootLaidOut, SeamOwnRootTreeReason>, unpassableCycleLabels: [UnpassableCycleLabel]) {
 				if let passLayout, !finalSeamRoot.signature.scopeEnums.contains(where: { cyclicEnumKeys[$0.key] != nil }) {
+					// A layout a pass made reports the seam's own root's facts as one made here would, where a test observes them.
+					if TypeFactsReportObservation.observer != nil {
+						TypeFactsReportObservation.observe(root: frozenSeamRootScope(), forMockGeneration: false)
+					}
 					return try (passLayout.outcome.get(), passLayout.unpassableCycleLabels)
 				}
 				let constructionScope = frozenSeamRootScope()
@@ -652,8 +679,20 @@ extension DependencyTreeGenerator {
 			let (ownRootOutcome, ownRootUnpassableCycleLabels) = try recordsLayout()
 			switch ownRootOutcome {
 			case let .failure(reason):
-				// A seam whose own root's node records do not lay it out, which the place tree laid out before it was deleted.
-				throw DependencyTreeGeneratorError.notLaidOut(.seamOwnRootTree(reason), root: seam)
+				// A seam whose own root's records refuse its world only for a fill `validateFills` may report, whose world holds
+				// no cycle and answers every finding its tree would report and finds one, builds no tree: the run reports the
+				// world's findings where the tree's would be, as a seam world's root does (`seamWorldRootLayout`).
+				if reason == .recordsRefused(.fillFinding), let recorded = Self.ownSeamRootFillFindingsFromFacts(of: seam, seamRoot: finalSeamRoot, rootScope: frozenSeamRootScope(), callerModule: seams.currentModule, declaredTypeNames: declaredTypeNames) {
+					fillFindingsFromFacts.append(FillFindingsFromFactsRoot(position: rootScopeGenerators.count, typeDescription: seam.concreteInstantiable, recorded: recorded))
+					continue
+				}
+				// A seam whose own root's node records do not lay it out, which the place tree laid out before it was deleted,
+				// reported once the module's checks of every root find nothing (`RootsNotLaidOut`).
+				rootsNotLaidOut.record(
+					DependencyTreeGeneratorError.notLaidOut(.seamOwnRootTree(reason), root: seam),
+					unpassableCycleLabels: ownRootUnpassableCycleLabels,
+					sendableCaptures: sendableCaptures(rootScope: nil),
+				)
 			case let .success(laidOut):
 				rootScopeGenerators.append(RootScopeInfo(
 					typeDescription: seam.concreteInstantiable,
@@ -665,7 +704,7 @@ extension DependencyTreeGenerator {
 					rootScope: laidOut.rootScope,
 					ownSeamRoot: finalSeamRoot,
 					treeForcers: [],
-					sendableCaptures: sendableCaptures(rootScope: laidOut.constructionScope),
+					sendableCaptures: sendableCaptures(rootScope: laidOut.constructionScope, functionParameters: laidOut.layout.functionParametersByVariant),
 					seamTierOmissions: laidOut.tierOmissionRootScope.flatMap { rootScope in
 						seamTierOmissionsFromWorld(of: seam, rootScope: rootScope, seamSignature: finalSeamRoot.signature, typeFacts: &typeFacts)
 					},
@@ -678,7 +717,7 @@ extension DependencyTreeGenerator {
 		let storedSeamSignatures = generatedSeamTypes.sorted().compactMap { seamType in
 			seamRoots[seamType].map { StoredSeamSignature(seamType: seamType, signature: $0?.signature) }
 		}
-		return (rootScopeGenerators, rootScopesToGenerate.rootsOfOtherModules, storedSeamSignatures, fillFindingsFromFacts, suppliesOfRootsNotLaidOut)
+		return (rootScopeGenerators, rootScopesToGenerate.rootsOfOtherModules, storedSeamSignatures, fillFindingsFromFacts, suppliesOfRootsNotLaidOut, rootsNotLaidOut)
 	}
 
 	/// The seam world's scopes, frozen, in which every reach of a seam with a signature calls its generated initializer.
@@ -1477,6 +1516,9 @@ extension DependencyTreeGenerator {
 							// No world answered here is compared with one built with the parameters (`SeamRootAnswersObservation`): a
 							// run a test observes reads a seam whose tree holds its own place from its tree, and holds no world of it. A run
 							// that observes nothing, as a build does, answers the world here, and a test of such a run compares its output.
+							// A seam that takes no parameters hands its root nothing: the world its signature pass built with no root
+							// declaration is the one answered with none, so it is laid out as built, not answered again.
+							guard !rootDeclarations.isEmpty else { return world }
 							return world.answering(rootDeclarations: rootDeclarations, inputs: held.inputs)
 						},
 					)
@@ -2011,9 +2053,16 @@ extension DependencyTreeGenerator {
 		let walk = seamOwnRootWalk(rootedAt: constructionScope, recordFacts: &recordFacts)
 		let overlay = SeamSignatureOverlay(root: constructionScope, walk: walk, recordFacts: &recordFacts)
 		let reads = SeamTreeReads(facts: overlay, instantiables: instantiables, workObserver: GenerationWork.observer)
-		let graph = readsOwnSites ? TypeFactsGraph(walk: walk, forMockGeneration: false, mockRootNames: MockRootNames(), seeds: nil, rootDeclarations: [], recordFacts: &recordFacts, seedInputs: &inputs, fillSendability: overlay.fillSendability) : nil
-		let heldWorld = holdsWorld ? HeldSeamRootWorld(world: graph, inputs: inputs, walk: walk, fillSendability: overlay.fillSendability, constructionScope: constructionScope) : nil
-		let factsView = graph.map { SeamFactsView(ofSeamWorld: $0) }
+		func rootWorld(fillSendability: TypeFactsFillSendability.Columns?) -> TypeFactsGraph {
+			TypeFactsGraph(walk: walk, forMockGeneration: false, mockRootNames: MockRootNames(), seeds: nil, rootDeclarations: [], recordFacts: &recordFacts, seedInputs: &inputs, fillSendability: fillSendability)
+		}
+		// A world only a test observes counts no work of the run's, and folds its own sendability.
+		let graph = readsOwnSites ? rootWorld(fillSendability: overlay.fillSendability) : SeamDrawnFillsObservation.observer != nil ? GenerationWork.$observer.withValue(nil) { rootWorld(fillSendability: nil) } : nil
+		if let observer = SeamDrawnFillsObservation.observer, let graph {
+			observer(seam.concreteInstantiable.asSource, GenerationWork.$observer.withValue(nil) { SeamDrawnFillsObservation.drawnFillKeys(of: graph) })
+		}
+		let heldWorld = holdsWorld ? HeldSeamRootWorld(world: readsOwnSites ? graph : nil, inputs: inputs, walk: walk, fillSendability: overlay.fillSendability, constructionScope: constructionScope) : nil
+		let factsView = readsOwnSites ? graph.map { SeamFactsView(ofSeamWorld: $0) } : nil
 		let signature = Result {
 			try seamRoot(of: seam, reads: reads, ownSitesFacts: factsView, ownSitesFactsCallsSeam: callsSeam, proof: proof, instantiables: instantiables, ownScopeEnums: ownScopeEnums, generatesPlainInitializers: generatesPlainInitializers, declaredTypeNames: declaredTypeNames)
 		}

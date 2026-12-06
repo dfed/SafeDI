@@ -88,10 +88,35 @@ extension DependencyTreeGenerator {
 	/// (`TypeFactsGraph.mayHoldUnpassableCycleLabel`), as a mock root asks it first, or none of whose labels is received in
 	/// forms one parameter may not pass (`TypeFactsGraph.receivesSomeLabelInFormsOneParameterMayNotPass`), which a world
 	/// with a twin can answer where the linear check cannot. Every root's error reads them, whatever
-	/// its code is made from; `UnpassableCycleLabelObservation.factsObserver` compares the parameters they are found from
-	/// with the tree's wherever a test still builds the tree.
+	/// its code is made from.
 	static func unpassableCycleLabels(of world: TypeFactsGraph) -> [UnpassableCycleLabel] {
 		solvedCycleFunctionParameters(of: world).map { world.unpassableCycleLabelValues(of: $0) } ?? []
+	}
+
+	/// The error of the first place of `world`, in declaration order, built as an erased instantiator whose first generic
+	/// argument is not the `@Forwarded` properties of the type it builds, which node records refuse
+	/// (`NodeRecordRefusal.erased`) and the tree reported where it built the place. Read only for a root its records do
+	/// not lay out, so that the error is reported in place of their refusal. A fill's place, which the tree checked seeing
+	/// through its hole's modules, is not read: its world is refused as a fill's.
+	static func erasedInstantiatorForwardedPropertiesMismatch(in world: TypeFactsGraph, declaredTypeNames: DeclaredTypeNames) -> ErasedInstantiatorForwardedPropertiesMismatchError? {
+		for parent in 0..<DeclarationID(world.declarationCount) {
+			let parentInstantiable = world.scope(of: parent).instantiable
+			for child in world.edges(from: parent) {
+				let node = world.graph.nodes[Int(child)]
+				guard node.key.leaf == .none, !node.key.isFill, let property = node.property,
+				      let error = ErasedInstantiatorForwardedPropertiesMismatchError(
+				      	property: property,
+				      	declarationLocation: parentInstantiable.dependencies.first(where: { $0.property == property })?.declarationLocation,
+				      	parent: parentInstantiable.concreteInstantiable,
+				      	builtInstantiable: node.scope.instantiable,
+				      	declaringModuleNames: [],
+				      	declaredTypeNames: declaredTypeNames,
+				      )
+				else { continue }
+				return error
+			}
+		}
+		return nil
 	}
 
 	/// The parameters of the functions `world`'s lazy cycles close on that `unpassableCycleLabels(of:)` reads its labels from
@@ -417,14 +442,27 @@ extension DependencyTreeGenerator {
 		TypeFactsGraph(root: rootScope, forMockGeneration: false, rootDeclarations: rootDeclarations)
 	}
 
+	/// The findings of the fills of `seam`'s own root, `rootScope`, whose tree's root is `seamRoot`, that its world answers in
+	/// place of the root's tree (`FillFindingsFromFacts.reportedInPlaceOfTree(in:callerModule:declaredTypeNames:)`), or
+	/// `nil` where the world holds a cycle, whose tree reports them, or does not answer them.
+	static func ownSeamRootFillFindingsFromFacts(of seam: Instantiable, seamRoot: ScopeGenerator.SeamRoot, rootScope: ConstructionScope, callerModule: ModuleIdentity, declaredTypeNames: DeclaredTypeNames) -> FillFindingsFromFacts.Recorded? {
+		let seamTree = RootScopeInfo.SeamTree(seam: seam, seamRoot: seamRoot, namesBoundForBuilders: [])
+		let world = ownSeamRootWorld(rootScope: rootScope, rootDeclarations: seamTree.rootDeclarations)
+		guard world.cycleFacts == nil else { return nil }
+		return FillFindingsFromFacts.reportedInPlaceOfTree(in: world, callerModule: callerModule, declaredTypeNames: declaredTypeNames)
+	}
+
 	/// The `@Sendable` captures of `seam`'s own root, `rootScope`, whose tree's root is `seamRoot`, folded from its world
-	/// (`WorldCaptureFold`): what its generated initializer hands its body is declared above the root.
-	static func ownSeamRootCaptures(of seam: Instantiable, seamRoot: ScopeGenerator.SeamRoot, rootScope: ConstructionScope, callPlaces: inout WorldCaptureFold.CallPlaces) -> [ScopeGenerator.NonSendableWrapperCapture] {
+	/// (`WorldCaptureFold`): what its generated initializer hands its body is declared above the root. Where its code is laid
+	/// out from its records, its functions take `functionParameters` (`NodeRecords.functionParametersByVariant`), whose
+	/// world is built from the same scope and so numbers its variants alike.
+	static func ownSeamRootCaptures(of seam: Instantiable, seamRoot: ScopeGenerator.SeamRoot, rootScope: ConstructionScope, functionParameters: [[Property]]?, callPlaces: inout WorldCaptureFold.CallPlaces) -> [ScopeGenerator.NonSendableWrapperCapture] {
 		let seamTree = RootScopeInfo.SeamTree(seam: seam, seamRoot: seamRoot, namesBoundForBuilders: [])
 		return WorldCaptureFold.captures(
 			in: ownSeamRootWorld(rootScope: rootScope, rootDeclarations: seamTree.rootDeclarations),
 			rootDeclarations: seamRoot.captureDeclarations(of: seam),
 			mockBoundProperties: nil,
+			functionParameters: functionParameters,
 			callPlaces: &callPlaces,
 		)
 	}

@@ -24,14 +24,12 @@ import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
-/// The seam-world switch's attack on fills `validateFills` reports (`NodeRecordsObservation.recordsFilledCalls`): for each
+/// An attack on the fills whose findings a run reports from node records: for each
 /// kind of `FillFinding`, at least twenty graphs whose run reports it, made from the suite's own graphs of that kind
 /// (`templates`) by calling their root from another: by value, through an `Instantiator`, a `LazilyInstantiated` or a lazy
 /// cycle, or as the fill of another seam's hole (fills nested in a fill), once or twice (two fills of each place), beside
-/// a sibling or not. Each graph runs with the records of filled
-/// calls off and on: the two report the same diagnostics, or both generate, and node records never lay out a root whose
-/// fills `validateFills` reports (`checkingNodeRecords`' `judgesRootFillsOnTree`), nor one whose records differ
-/// from its tree's.
+/// a sibling or not. Each graph's run either generates or reports diagnostics, and no root is left without code for want of
+/// a tree.
 struct SafeDIToolSeamFillFindingAttackTests: ~Copyable {
 	// MARK: Initialization
 
@@ -53,9 +51,9 @@ struct SafeDIToolSeamFillFindingAttackTests: ~Copyable {
 		var graphsReportingKind = 0
 		var holdingsReportingKind = Set<Holding>()
 		for graph in Self.graphs(ofKind: kind) {
-			let off = try await outcome(of: graph.modules, recordsFilledCalls: false)
-			let on = try await outcome(of: graph.modules, recordsFilledCalls: true)
-			#expect(on.diagnostics == off.diagnostics, "\(graph.name)")
+			let on = try await outcome(of: graph.modules)
+			// Every graph is laid out from its records or reports what its fills' findings are: none is left to a tree.
+			#expect(on.diagnostics?.contains("cannot yet generate") != true, "\(graph.name)")
 			// Each template as written reports its kind, as the test it is taken from expects.
 			#expect(graph.isTemplate ? on.kinds.contains(kind) : true, "\(graph.name)")
 			if on.kinds.contains(kind) {
@@ -186,11 +184,9 @@ struct SafeDIToolSeamFillFindingAttackTests: ~Copyable {
 
 	/// What a run of `modules` reports: its diagnostics with the run's own directories taken out, `nil` where every module
 	/// generates, and the kinds of the fill findings among them.
-	private mutating func outcome(of modules: [ModuleFixture], recordsFilledCalls: Bool) async throws -> (diagnostics: String?, kinds: Set<String>) {
+	private mutating func outcome(of modules: [ModuleFixture]) async throws -> (diagnostics: String?, kinds: Set<String>) {
 		do {
-			_ = try await NodeRecordsObservation.$recordsFilledCalls.withValue(recordsFilledCalls) {
-				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-			}
+			_ = try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 			return (nil, [])
 		} catch let error as SafeDIToolMultiModuleTestError {
 			var kinds = Set<String>()
