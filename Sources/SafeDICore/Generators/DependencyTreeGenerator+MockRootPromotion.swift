@@ -688,14 +688,6 @@ extension DependencyTreeGenerator {
 			worldBuiltWhole: worldBuiltWhole,
 			callPlaces: &worldAnswersFold.callPlaces,
 		) : []
-		// The parameters the facts of the mock root's world find for each function a lazy cycle closes on, beside those its
-		// tree declares, where a test compares the two (`UnpassableCycleLabelObservation.factsObserver`).
-		// The world built for the comparison alone is no work of generation's (`GenerationWork.Step.buildingTypeFactsGraphs`).
-		if let observer = UnpassableCycleLabelObservation.factsObserver {
-			GenerationWork.$observer.withValue(nil) {
-				Self.world(of: promoted)
-			}.compareCycleFunctionParameters(of: "mock of \(instantiable.concreteInstantiable.asSource)", with: generator, observer: observer.function)
-		}
 		// A tree whose scopes declare no label they receive in two forms, or whose world holds none a cycle closes around,
 		// holds no unpassable label (`MockRootTreeChecks.asksWorldForCycleLabels`); elsewhere its world's facts name each.
 		if let unpassableCycleLabels = worldAnswers?.unpassableCycleLabels {
@@ -717,22 +709,8 @@ extension DependencyTreeGenerator {
 		// An internal mock takes one builder for the places of one hole type and family its calls of other modules' public
 		// mocks pass up, as its production tree's initializer does (`ScopeGenerator.seamMockBuilders`), so those places must
 		// forward one value, as that initializer's places must.
-		if instantiable.generateMock != .public, generator.passesUpBuilder {
-			var placesByFamily = [ScopeGenerator.MockRootParameters.SeamMockBuilder.Family: [SeamSignature.Hole]]()
-			var familiesInOrder = [ScopeGenerator.MockRootParameters.SeamMockBuilder.Family]()
-			for place in Self.placesPassedUp(inMockTreeOf: instantiable, generator: generator) {
-				let family = ScopeGenerator.MockRootParameters.SeamMockBuilder.Family(holeType: place.holeType, isSendable: place.isSendable)
-				if placesByFamily[family] == nil {
-					familiesInOrder.append(family)
-				}
-				placesByFamily[family, default: []].append(place)
-			}
-			let errors = familiesInOrder.flatMap { family in
-				Self.placesForwardingOtherValuesErrors(of: instantiable, places: placesByFamily[family, default: []], holeType: family.holeType, isSendable: family.isSendable, instantiables: typeDescriptionToFulfillingInstantiableMap, declaredTypeNames: declaredTypeNames)
-			}
-			if let error = DependencyTreeGeneratorError.reportingAll(of: errors) {
-				throw error
-			}
+		if instantiable.generateMock != .public, generator.passesUpBuilder, let error = DependencyTreeGeneratorError.reportingAll(of: Self.passedUpPlacesForwardingOtherValuesErrors(of: instantiable, places: Self.placesPassedUp(inMockTreeOf: instantiable, generator: generator), instantiables: typeDescriptionToFulfillingInstantiableMap, declaredTypeNames: declaredTypeNames)) {
+			throw error
 		}
 		// A public mock's tree holds a site for each hole (see `createMockTypeDescriptionToScopeMapping`), and a call of
 		// another module's public mock passes up the places it cannot fill: `mock()` takes builders for them, shaped as a

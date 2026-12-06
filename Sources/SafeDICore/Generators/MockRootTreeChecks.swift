@@ -103,8 +103,10 @@ struct MockRootTreeChecks: Sendable {
 		// A call whose tier omits a parameter needs no tree either: the root's world judges what it omits
 		// (`holdsCallOmittingParameter`).
 		let callsThatNeedTree = holdsFillOrPlace
-		// A root whose world is asked for its fills holds no call under another mock condition either.
-		let asksWorldForFills = holdsFillOrPlace && !holdings.placeOrFillBesidePublicMockCalls && !holdings.callUnderOtherMockCondition
+		// A root whose world is asked for its fills holds no call under another mock condition either. Places of one hole type
+		// that the calls of two types pass up are compared by an internal mock's records (`passedUpPlacesToCompare`), and keep
+		// a public mock's tree, whose build compares them.
+		let asksWorldForFills = holdsFillOrPlace && !holdings.placeOrFillBesidePublicMockCalls && !(isPublicMock && holdings.passesUpHoleTypeOfTwoCalledTypes) && !holdings.callUnderOtherMockCondition
 		// A label is unpassable only where a scope of the tree declares a label its scopes receive in two forms
 		// (`DependencyTreeGenerator.canHoldUnpassableCycleLabel(inTreeRootedAt:)`), or inside a fill, whose receives the
 		// function's body makes too but which no scope reaches by an instantiated child, and which the world holds along
@@ -135,6 +137,43 @@ struct MockRootTreeChecks: Sendable {
 		recordsRefuseCallersOwnValue = holdings.callReadsCallersOwnValue
 		self.isPublicMock = isPublicMock
 		callsUnderOtherMockCondition = holdings.callUnderOtherMockCondition ? Self.callsUnderOtherMockCondition(inMockTreeOf: plan, rows: rows) : []
+		passedUpPlacesToCompare = !isPublicMock && holdings.passesUpHoleTypeOfTwoCalledTypes ? Self.placesPassedUp(inMockTreeOf: plan, rows: rows) : []
+	}
+
+	/// The places the calls of other modules' public mocks in an internal mock's tree pass up, where the calls of two types
+	/// pass up places of one hole type, which the mock takes one builder for, so they must forward the same values
+	/// (`DependencyTreeGenerator.placesForwardingOtherValuesErrors`), as `SeamBuilderParameters.placesPassedUp(inMockTreeOf:generator:)`
+	/// gives them from the tree: each with the root's property that reaches its call first on its route. Empty elsewhere: a
+	/// called type's own places of one hole type are one builder of its own, which its module compared.
+	private(set) var passedUpPlacesToCompare = [SeamSignature.Hole]()
+
+	/// The places the calls in the mock tree of `plan` pass up, read from its records: each record once, beneath the first
+	/// of the root's properties, in build order, that reaches it, and each fill a record passes.
+	private static func placesPassedUp(inMockTreeOf plan: MockRootPromotionPlan, rows: some PromotionRows) -> [SeamSignature.Hole] {
+		var rootChildren = rows.instantiatedChildren(of: plan.rootRecord)
+		rootChildren.append(contentsOf: plan.promoted.map { (property: $0.property, record: $0.record) })
+		var places = [SeamSignature.Hole]()
+		var visited = Set<ObjectIdentifier>()
+		for (property, record) in rootChildren {
+			let declaredProperty = SeamSignature.Hole.DeclaredProperty(
+				property: property,
+				declaringType: plan.instantiable.concreteInstantiable,
+				declarationLocation: plan.instantiable.dependencies.first { $0.property == property }?.declarationLocation,
+			)
+			var recordsToVisit = [record]
+			while let visiting = recordsToVisit.popLast() {
+				guard visited.insert(ObjectIdentifier(visiting)).inserted else { continue }
+				for case let .passUp(hole) in visiting.holeArguments {
+					var place = hole
+					place.passedUpRoute = [declaredProperty] + place.passedUpRoute
+					places.append(place)
+				}
+				recordsToVisit.append(contentsOf: rows.holeFills(of: visiting).map(\.record).reversed())
+				recordsToVisit.append(contentsOf: rows.instantiatedChildren(of: visiting).map(\.record).reversed())
+			}
+		}
+		GenerationWork.record(visited.count, by: .promotingMockRoot)
+		return places
 	}
 
 	/// Whether the tree of `plan` can hold an unpassable cycle label, read from the subtrees folded once per map
