@@ -116,8 +116,8 @@ struct SafeDIToolNodeRecordsFillBeingBuiltTests: ~Copyable {
 	mutating func generate_answersEachFillByItsOwnEdge_whenFillsOfOneNodeBindDifferentFieldsTheirTreeReadsOnlyIfAvailable() async throws {
 		// `Desk` builds `token` before its hole `part` and `Owner` builds none, so the call fills `part` twice with
 		// `DefaultGadget`, one node of the world, whose `Kid` receives `token` only if available: the fill beneath `Desk`
-		// sees it and the fill beneath `Owner` sees none, each answering the read by its own edge. Production refuses two
-		// calls that answer a label apart in a world holding a fill, so the root keeps its tree, which builds inline's values.
+		// sees it and the fill beneath `Owner` sees none, each answering the read by its own edge. Each fill's call passes
+		// `token` as its caller sees it, `nil` beneath `Owner`, so the root is laid out from its records as its tree writes it.
 		let reports = try await reports(of: SafeDIToolSeamBuilderParameterTests.modules(
 			feature: [
 				"public protocol Gadget: Sendable {}",
@@ -132,8 +132,8 @@ struct SafeDIToolNodeRecordsFillBeingBuiltTests: ~Copyable {
 				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let host: Host"]),
 			],
 		))
-		#expect(reports.filter { $0.root == "Root" }.map(\.everyRefusal) == [["onlyIfAvailableAnsweredApart"]])
-		#expect(reports.filter { $0.root == "Root" }.map(\.isLaidOutFromNodeRecords) == [false])
+		#expect(reports.filter { $0.root == "Root" }.map(\.everyRefusal) == [[]])
+		#expect(reports.filter { $0.root == "Root" }.map(\.isLaidOutFromNodeRecords) == [true])
 		#expect(reports.flatMap(\.differences) == [])
 	}
 

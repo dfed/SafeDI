@@ -114,9 +114,6 @@ struct OnlyIfAvailableAnswers: Sendable {
 		var readersByDeclaration = [[String: Set<Property>]](repeating: [:], count: world.declarationCount)
 		// Whether a mock's world holds a cycle, beneath which a scope being built around one call of a variant is refused.
 		let holdsCycle = world.isMockWorld && (0..<Int32(world.declarationCount)).contains(where: world.isOnCycle)
-		let holdsHoleOrFill = (0..<Int32(world.declarationCount)).contains { declaration in
-			world.kind(of: declaration) == .hole || world.edgeFacts(from: declaration).contains(where: \.isFill)
-		}
 		for declaration in 0..<Int32(world.declarationCount) where world.kind(of: declaration) != .alias && world.kind(of: declaration) != .hole {
 			for dependency in world.scope(of: declaration).instantiable.dependencies {
 				switch dependency.source {
@@ -364,8 +361,12 @@ struct OnlyIfAvailableAnswers: Sendable {
 					let caseKey = ScopeGenerator.fillCaseKey(of: world.scope(of: declaration).hole(ofArgumentAt: Int(world.fill(fillIndex).holeIndex)))
 					return fillsOfCallee.first { ScopeGenerator.fillCaseKey(of: $0.facts.hole) == caseKey }
 				}
+				// What the fill takes around it and does not capture is a parameter of its function, which each fill's call passes
+				// from what its caller sees, so two fills of one node that see other declarations of it answer it each for itself.
+				var labelsTheFillTakes = Set<String>()
 				if world.construction(of: world.declaration(of: callee)) == .fill, let fill = edgeFill ?? fillsOfCallee.first {
 					let capturedLabels = Set(fill.capturedCallerDeclarations.map(\.label))
+					labelsTheFillTakes = Set(fill.outerDeclarations.map(\.label)).subtracting(capturedLabels)
 					for property in fill.outerDeclarations where labels.contains(property.label) && !capturedLabels.contains(property.label) {
 						// A wrapper the fill takes optionally offers a receive only if available its instance through the optional.
 						// So does a memo it binds of a value it may hold, a wrapper of an optional: its instance (`x0.instance`).
@@ -463,8 +464,8 @@ struct OnlyIfAvailableAnswers: Sendable {
 					//   bound from the label where a call sees its declaration, and to `nil` at a place whose look-up finds none
 					//   (`AliasPlaceRecord.textBoundToNil`), each checked against the walk's look-up there.
 					// Anywhere else the statement would bind `nil` where a call sees the declaration, so the world is refused.
-					// A world with a hole or a fill writes the places beneath them from its sites' code, which passes `nil` where
-					// one call sees no declaration, so it takes no such parameter either.
+					// A world with a hole or a fill is no different: each fill of a node is a call of its own, by its edge, which
+					// passes the label as its caller sees it, `nil` where it sees no declaration.
 					// A member of a production cycle takes what its calls answer as its cycle parameters, whose rows are made per
 					// call: each call passes what it sees, so a label one call answers is merged where the member's function takes
 					// it as a parameter, and refused where the function captures it.
@@ -482,7 +483,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 							!Self.readsFromAbove(label, callee, in: world) || (Self.takesAsParameter(label, callee, in: world) && !(existingContext[label] ?? []).contains { !Self.isHidden([$0]) && rootParameterSet.contains($0.property) } && !(calleeContext[label] ?? []).contains { !Self.isHidden([$0]) && rootParameterSet.contains($0.property) })
 						}
 					}
-					guard labelsOneCallAnswers.isEmpty || (!holdsHoleOrFill && cycleMemberTakesLabels && (renamesTakeLabelsPerCall || renamedLabelsAnsweredApart.isEmpty)) else {
+					guard labelsOneCallAnswers.isEmpty || (cycleMemberTakesLabels && (renamesTakeLabelsPerCall || renamedLabelsAnsweredApart.isEmpty)) else {
 						throw .onlyIfAvailableAnsweredApart
 					}
 					if !world.isMockWorld {
@@ -490,10 +491,11 @@ struct OnlyIfAvailableAnswers: Sendable {
 					}
 					// In a production world, a variant whose function takes a label as a parameter is passed, by each call, the
 					// declaration that call sees, and one whose function reads nothing of the label from above it is handed none, so
-					// two calls that see other declarations of such a label answer it each for itself.
+					// two calls that see other declarations of such a label answer it each for itself. So does a fill's call of a label
+					// the fill takes around it (`labelsTheFillTakes`).
 					let labelsEachCallPasses = world.isMockWorld
 						? Set<String>()
-						: Set(calleeContext.keys.filter { existingContext[$0] != nil && (!Self.readsFromAbove($0, callee, in: world) || Self.takesAsParameter($0, callee, in: world)) })
+						: Set(calleeContext.keys.filter { existingContext[$0] != nil && (!Self.readsFromAbove($0, callee, in: world) || Self.takesAsParameter($0, callee, in: world) || labelsTheFillTakes.contains($0)) })
 					let mergedContext = try Self.context(merging: existingContext, with: calleeContext, readersByLabel: readersBeneathDeclaration[Int(world.declaration(of: callee))], labelsRenamed: labelsRenamed, labelsEachCallPasses: labelsEachCallPasses, isMockWorld: world.isMockWorld)
 					// A call that answers a label another call does not: the variant, and everything it calls, is read again.
 					guard mergedContext != existingContext || calleeIsReadAgain else { continue }
