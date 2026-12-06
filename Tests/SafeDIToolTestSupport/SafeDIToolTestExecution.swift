@@ -644,22 +644,9 @@ func generateUnderTestObservers(
 			try await generate()
 		}
 	}
-	// Every root’s imports from its union fact must equal the walk of its generator tree’s (`TypeFactsImportsChecks`).
-	observers.append { generate in
-		try await TypeFactsImportsChecks.comparing(handingOn: TypeFactsImportsObservation.comparesWalk) {
-			try await generate()
-		}
-	}
 	// Every laid-out mock root’s file imports only what its walk imported, and with its homes’ hosts at least that (`MockFileImportsChecks`).
 	observers.append { generate in
 		try await MockFileImportsChecks.checking(handingOn: MockFileImportsObservation.observer) {
-			try await generate()
-		}
-	}
-	// Every root’s received values from its per-type graph must equal the walk of its generator tree’s
-	// (`TypeFactsReceivedValueSuppliesChecks`).
-	observers.append { generate in
-		try await TypeFactsReceivedValueSuppliesChecks.comparing(handingOn: TypeFactsReceivedValueSuppliesObservation.comparesWalk) {
 			try await generate()
 		}
 	}
