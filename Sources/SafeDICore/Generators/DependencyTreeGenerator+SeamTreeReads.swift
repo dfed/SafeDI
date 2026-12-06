@@ -19,14 +19,9 @@
 // SOFTWARE.
 
 extension DependencyTreeGenerator {
-	/// What `seamRoot(of:reads:generator:…)` reads of a seam's tree for the seam's parameters, the builder function names
-	/// it names them apart from, and the escaping types of its signature. Two producers make it: the seam's root generator
-	/// (`init(tree:of:instantiables:)`), and the per-type facts of the pass's root (`init(facts:instantiables:workObserver:)`),
-	/// which every run reads for a seam whose tree they can read (`treeReadFromFacts(of:declaredTypeNames:)`), building no tree,
-	/// and a test observing or selecting it makes beside the tree's for every other seam (`SeamTreeReadsObservation`), so
-	/// that the two are compared on every seam of every test and fuzzer graph, with the signatures `seamRoot` reads from
-	/// each where the run reads the facts'. Every field of the facts' value is a `SeamTreeReadsObservation.FactsField`.
-	/// Holds what it reads for as long as `seamRoot` runs.
+	/// What `seamRoot(of:reads:…)` reads of a seam's tree for the seam's parameters, the builder function names it names
+	/// them apart from, and the escaping types of its signature, read from the per-type facts of the seam's root
+	/// (`init(facts:instantiables:workObserver:)`), building no tree. Holds what it reads for as long as `seamRoot` runs.
 	struct SeamTreeReads {
 		/// The properties the tree requires of the seam's caller (`ScopeGenerator.requiredReceivedProperties`), the
 		/// receives inside the fills of its seam calls among them.
@@ -55,21 +50,8 @@ extension DependencyTreeGenerator {
 
 		/// Where `builderFunctionNames(includingHoleSites:)` reads its names.
 		private enum BuilderFunctionNameSource {
-			/// The tree the names are read from (`builderFunctionNamesOfProperties(in:includingHoleSites:)`).
-			case tree(ScopeGenerator)
 			/// The names the facts give, with and without the hole sites' wrappers.
 			case facts(includingHoleSites: Set<String>, excludingHoleSites: Set<String>)
-		}
-
-		/// What `generator`, the root generator of `seam`'s tree, holds.
-		init(tree generator: ScopeGenerator, of seam: Instantiable, instantiables: [TypeDescription: Instantiable]) {
-			requiredReceivedProperties = generator.requiredReceivedProperties
-			requiredAliasFulfillingProperties = generator.requiredAliasFulfillingProperties
-			let (receivers, parameterReads) = DependencyTreeGenerator.receivers(in: generator, of: seam, instantiables: instantiables)
-			self.receivers = receivers
-			makeParameterReads = { parameterReads }
-			typesDeclaredEscaping = generator.typesDeclaredEscaping
-			builderFunctionNameSource = .tree(generator)
 		}
 
 		/// What the facts of the seam's tree, `facts`, hold at its root, for each `FactsField`.
@@ -94,91 +76,8 @@ extension DependencyTreeGenerator {
 		/// them where `includingHoleSites` holds (`builderFunctionNamesOfProperties(in:includingHoleSites:)`).
 		func builderFunctionNames(includingHoleSites: Bool) -> Set<String> {
 			switch builderFunctionNameSource {
-			case let .tree(generator):
-				DependencyTreeGenerator.builderFunctionNamesOfProperties(in: generator, includingHoleSites: includingHoleSites)
 			case let .facts(namesIncludingHoleSites, namesExcludingHoleSites):
 				includingHoleSites ? namesIncludingHoleSites : namesExcludingHoleSites
-			}
-		}
-
-		/// The field as the comparison reads it, sorted. The required sets are spelled as `==` reads them, `any P` as `P`:
-		/// `seamRoot` asks them only whether they hold a property, and spells each parameter from its receivers. The escaping
-		/// types are spelled as declared, since the signature keeps the ones it holds. The parameter reads are spelled as
-		/// `seamRoot` asks them, by the two questions, for each of `parameterLabels`, in label order: the labels of the
-		/// receives that leave the seam in the tree's value, which are the parameters' candidates, so that emptying the facts'
-		/// receivers changes no other field.
-		func spelling(of field: SeamTreeReadsObservation.FactsField, parameterLabels: Set<String>) -> [String] {
-			switch field {
-			case .requiredReceivedProperties:
-				requiredReceivedProperties.map(\.spelledAsEqualityReadsIt).sorted()
-			case .requiredAliasFulfillingProperties:
-				requiredAliasFulfillingProperties.map(\.spelledAsEqualityReadsIt).sorted()
-			case .typesDeclaredEscaping:
-				typesDeclaredEscaping.map(\.asSource).sorted()
-			case .builderFunctionNames:
-				builderFunctionNamesSpelled()
-			case .receivers:
-				// In the order the walk first reaches each declaration, which reaches the signature: a parameter's receivers keep
-				// it, and its errors note them in it. Both walks reach declarations depth first, each scope's children in the
-				// order its scope lists them, which is its type's declaration order and never a set's, so the order is the same
-				// on every run.
-				receivers.map(\.spelledForComparison)
-			case .parameterReads:
-				parameterReadsSpelled(parameterLabels: parameterLabels)
-			}
-		}
-
-		/// The two questions `seamRoot` asks of the parameter reads, answered for each of `parameterLabels`, in label order.
-		/// The reads are made once for every label: the facts' are folded each time they are asked.
-		private func parameterReadsSpelled(parameterLabels: Set<String>) -> [String] {
-			let parameterReads = parameterReads
-			return parameterLabels.sorted().map { label in
-				"\(label): read \(parameterReads.reads(label)), inside a @Sendable function \(parameterReads.readsInsideSendableFunction(label))"
-			}
-		}
-
-		/// Both sets of builder function names, each sorted: with the hole sites' wrappers, then without them.
-		private func builderFunctionNamesSpelled() -> [String] {
-			var spelling = builderFunctionNames(includingHoleSites: true).sorted().map { "with hole sites: \($0)" }
-			spelling.append(contentsOf: builderFunctionNames(includingHoleSites: false).sorted().map { "without hole sites: \($0)" })
-			return spelling
-		}
-
-		/// `field` emptied, so a test can see the comparison report a difference
-		/// (`SeamSignatureOverlayObservation.perturbsOverlayField`).
-		func emptying(_ field: SeamTreeReadsObservation.FactsField) -> SeamTreeReads {
-			var reads = self
-			switch field {
-			case .requiredReceivedProperties:
-				reads.requiredReceivedProperties = []
-			case .requiredAliasFulfillingProperties:
-				reads.requiredAliasFulfillingProperties = []
-			case .typesDeclaredEscaping:
-				reads.typesDeclaredEscaping = []
-			case .builderFunctionNames:
-				reads.builderFunctionNameSource = .facts(includingHoleSites: [], excludingHoleSites: [])
-			case .receivers:
-				reads.receivers = []
-			case .parameterReads:
-				reads.makeParameterReads = { ParameterReads() }
-			}
-			return reads
-		}
-	}
-
-	/// The reads a signature pass proceeds with for `seam`, whose tree it built rooted at `rootScope`, with `generator`
-	/// at its root: the tree's, or, where a test selects `SeamTreeReadsObservation.Producer.facts`, the facts'. The facts'
-	/// value is made only where a test selects it.
-	static func seamTreeReads(of seam: Instantiable, generator: ScopeGenerator, rootScope: ConstructionScope, instantiables: [TypeDescription: Instantiable]) -> SeamTreeReads {
-		switch SeamTreeReadsObservation.producer {
-		case .tree:
-			return SeamTreeReads(tree: generator, of: seam, instantiables: instantiables)
-		case .facts:
-			// The facts are made only for a test, so they count no work of the run's, but for the reads of the parameters'
-			// labels the pass proceeds with.
-			let workObserver = GenerationWork.observer
-			return GenerationWork.$observer.withValue(nil) {
-				SeamTreeReads(facts: TypeFactsGraph(root: rootScope, forMockGeneration: false), instantiables: instantiables, workObserver: workObserver)
 			}
 		}
 	}
@@ -543,91 +442,17 @@ extension DependencyTreeGenerator {
 			return ReadsOfSubtrees(rows: rows, requests: requests, requestIDs: requestIDs)
 		}
 	}
-
-	/// Each field of `factsReads` that spells otherwise than `treeReads`'s, in `FactsField` order.
-	static func fieldDifferences(treeReads: SeamTreeReads, factsReads: SeamTreeReads) -> [SeamTreeReadsComparison.Difference] {
-		var differences = [SeamTreeReadsComparison.Difference]()
-		let parameterLabels = Set(treeReads.receivers.map(\.property.label))
-		for field in SeamTreeReadsObservation.FactsField.allCases {
-			let tree = treeReads.spelling(of: field, parameterLabels: parameterLabels)
-			let facts = factsReads.spelling(of: field, parameterLabels: parameterLabels)
-			if tree != facts {
-				differences.append(SeamTreeReadsComparison.Difference(field: field.rawValue, tree: tree, facts: facts))
-			}
-		}
-		return differences
-	}
 }
 
-/// What a test selects of a seam's `SeamTreeReads`: which value every signature pass proceeds with, and the fields the
-/// facts produce.
-public enum SeamTreeReadsObservation {
-	/// The fields the facts of a seam's tree produce at its root, which the overlay's comparison with the world compares
-	/// (`SeamSignatureOverlayObservation`).
-	public enum FactsField: String, CaseIterable, Sendable {
-		/// What the tree requires of the caller, the receives inside the fills of the seam calls it makes among them
-		/// (`TypeFactsReceives.requiredIncludingFills`).
-		case requiredReceivedProperties
-		case requiredAliasFulfillingProperties
-		case typesDeclaredEscaping
-		/// The builder function names, with and without the hole sites' wrappers.
-		case builderFunctionNames
-		/// Every receive that leaves the seam, each with every stored property, in the order the walk reaches them.
-		case receivers
-		/// For each label, whether the tree reads it where a parameter is its nearest declaration, and whether inside a
-		/// `@Sendable` function.
-		case parameterReads
-	}
+/// What a test observes of the fills the facts of a seam's own root draw (`TypeFactsGraph.drawnFills`): on every signature
+/// pass of every seam, the keys of the fills drawn. Only a test sets it; the world it reads is built for it alone and counts
+/// no work of the run's.
+public enum SeamDrawnFillsObservation {
+	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (_ seam: String, _ drawnFillKeys: [String]) -> Void>?
 
-	/// The fields still read from the tree in both values, which the comparison cannot tell apart yet: none remain. What
-	/// the facts lacked for each is said in the pull request that moved it to `FactsField`.
-	public enum TreeField: CaseIterable, Sendable {}
-
-	/// Which value a signature pass proceeds with.
-	public enum Producer: Sendable {
-		/// The tree's, as every run reads it.
-		case tree
-		/// The facts' for each `FactsField`, the tree's for each `TreeField`.
-		case facts
-	}
-
-	/// The value every signature pass proceeds with. Only a test sets it to anything but `.tree`.
-	@TaskLocal public static var producer: Producer = .tree
-}
-
-/// One signature pass's `SeamTreeReads` of one seam, from the world of its root and from its overlay
-/// (`SeamSignatureOverlayObservation`).
-public struct SeamTreeReadsComparison: Sendable {
-	/// A field whose two values differ, each spelled as `SeamTreeReads.spelling(of:)` spells it.
-	public struct Difference: Sendable, Equatable {
-		public let field: String
-		public let tree: [String]
-		public let facts: [String]
-	}
-
-	/// The seam's concrete type.
-	public let seam: String
-	/// The fields that differ, in `FactsField` order.
-	public let differences: [Difference]
-	/// The signature `seamRoot` reads from the world's reads and the one the pass read from the overlay's, which must encode
-	/// alike (`SeamSignatureOverlayChecks`).
-	public let signatures: Signatures
-
-	/// The signatures `seamRoot` reads from a seam's world and from its overlay.
-	public struct Signatures: Sendable {
-		/// What `seamRoot` read: a signature, `nil` for a seam equal to its own initializer, with what emission reads of the
-		/// root beside it (its own sites' paths in walk order and each site's route members, spelled), or the diagnostics it
-		/// threw.
-		public enum Outcome: Sendable {
-			case signature(StoredSeamSignature, emission: [String])
-			case threw([SourceDiagnostic])
-		}
-
-		/// Read from the world's reads.
-		public let tree: Outcome
-		/// Read from the overlay's reads, with `SeamSignatureOverlayObservation.perturbsOverlayField` emptied where a test
-		/// sets it, so a test sees the comparison fail.
-		public let facts: Outcome
+	/// The keys of the fills `world` draws, each once, sorted.
+	static func drawnFillKeys(of world: TypeFactsGraph) -> [String] {
+		Set(world.drawnFills.fills.map { world.fillKeyTexts[Int(world.fills[Int($0)].key)] }).sorted()
 	}
 }
 
@@ -943,42 +768,8 @@ extension TypeFactsFunctionOpened {
 	}
 }
 
-extension DependencyTreeGenerator.SeamReceiver {
-	/// Every stored property of the receive, as the comparison reads it, a `key=value` part each, joined by `; `. Types are
-	/// spelled as declared, since a parameter is spelled from its receivers.
-	fileprivate var spelledForComparison: String {
-		var parts = [String]()
-		parts.append("property=\(property.asSource)")
-		parts.append("declaringType=\(declaringType.asSource)")
-		parts.append("location=\(declarationLocation.map { "\($0.filePath) \($0.order) \($0.position.map { "here(line: \($0.line), column: \($0.column))" } ?? "elsewhere")" } ?? "none")")
-		parts.append("access=\(access)")
-		parts.append("module=\(moduleName ?? "none")")
-		parts.append("instantiateMethodParameter=\(isInstantiateMethodParameter)")
-		parts.append("noTier=\(isNoTier)")
-		parts.append("noTierCallTier=\(noTierCallTier.map { "\($0)" } ?? "none")")
-		parts.append("nestedSeamCall=\(nestedSeamCall.map(\.spelledForComparison) ?? "none")")
-		parts.append("alias=\(aliasProperty?.asSource ?? "none")")
-		parts.append("fromReportedSeamCall=\(isFromReportedSeamCall)")
-		return parts.joined(separator: "; ")
-	}
-}
-
-extension SeamSignature.NestedSeamCall {
-	/// Every stored property of the call, as the comparison of receivers reads it.
-	fileprivate var spelledForComparison: String {
-		"\(seamType.asSource) of \(seamModuleName ?? "none") at \(tier) for \(requirement) from \(callerModuleName ?? "none"), parameter tier \(parameterTierAccess.map { "\($0)" } ?? "none"), receiving \(receivingTypes.map(\.asSource))"
-	}
-}
-
-extension Property {
-	/// The property as `TypeDescription`'s `==` reads it: `any P` as `P`.
-	fileprivate var spelledAsEqualityReadsIt: String {
-		Property(label: label, typeDescription: typeDescription.withoutAny).asSource
-	}
-}
-
-/// What a seam's signature reads of the facts of its tree, at its root, one requirement for each
-/// `SeamTreeReadsObservation.FactsField` (`DependencyTreeGenerator.SeamTreeReads.init(facts:instantiables:workObserver:)`).
+/// What a seam's signature reads of the facts of its tree, at its root, read by
+/// `DependencyTreeGenerator.SeamTreeReads.init(facts:instantiables:workObserver:)`.
 protocol SeamSignatureFacts {
 	/// The properties the tree requires of the seam's caller, the receives inside the fills of its seam calls among them.
 	var requiredReceivedPropertiesOfRoot: Set<Property> { get }
@@ -1002,32 +793,7 @@ extension SeamTreeFoldInputs {
 	}
 }
 
-extension TypeFactsGraph: SeamSignatureFacts {
-	/// The properties of the root's row of `rows`; the root is the graph's first node.
-	private func propertiesOfRoot(in rows: BitRows) -> Set<Property> {
-		Set(rows.columns(inRow: 0).map { propertyTable[Int($0)] })
-	}
-
-	var requiredReceivedPropertiesOfRoot: Set<Property> {
-		propertiesOfRoot(in: receives.requiredIncludingFills)
-	}
-
-	var requiredAliasFulfillingPropertiesOfRoot: Set<Property> {
-		propertiesOfRoot(in: receives.requiredAliasFulfilling)
-	}
-
-	var typesDeclaredEscapingOfRoot: Set<TypeDescription> {
-		Set(typesDeclaredEscapingBeneathRoot(followsFills: true).map { typeTable[Int($0)] })
-	}
-
-	func receiversOfRoot(instantiables: [TypeDescription: Instantiable]) -> [DependencyTreeGenerator.SeamReceiver] {
-		receiversFolded(instantiables: instantiables)
-	}
-
-	var parameterReadsOfRoot: DependencyTreeGenerator.ParameterReads {
-		DependencyTreeGenerator.ParameterReads(facts: self)
-	}
-
+extension TypeFactsGraph {
 	/// The builder function names of the declarations the root reaches, as the tree's walk names them: every
 	/// declaration built as a property, a fill's among them, since a call's fills are its generator's children, and its
 	/// hole sites only where they are counted. The set of declarations visited dies with the walk.

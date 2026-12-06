@@ -26,15 +26,24 @@ import SwiftSyntax
 /// `signature`, the narrowest of which builds the tree and calls the seam's own initializer.
 struct SeamRoot: Sendable {
 	/// The signature of the generated initializer.
-	let signature: SeamSignature
+	var signature: SeamSignature {
+		fixed.signature
+	}
+
 	/// How the seam's tree hands each inner seam's enum up from a call whose case is in an enum nested by type. Only
 	/// the generation of the seam's own tree reads them, so no signature holds them and no module info file stores
 	/// them: a root read from a file, and a root a seam is called through before its signature is computed, have none.
-	let callRoutes: [SeamSignature.CallRoute]
+	var callRoutes: [SeamSignature.CallRoute] {
+		fixed.callRoutes
+	}
+
 	/// The member call each step of the route to each of the seam's own sites makes, in the route's order
 	/// (`SeamSignature.Hole.RouteStep.Member`). As `callRoutes`, only the generation of the seam's own tree reads them, so
 	/// no signature holds them and no module info file stores them.
-	let routeMembersBySite: [SeamSignature.Hole.Site: [SeamSignature.Hole.RouteStep.Member?]]
+	var routeMembersBySite: [SeamSignature.Hole.Site: [SeamSignature.Hole.RouteStep.Member?]] {
+		fixed.routeMembersBySite
+	}
+
 	/// The comment the generated `public` declarations' file carries, naming the types they name that SafeDI reads
 	/// no declaration of, or `nil` when the run writes none.
 	var unreadTypeComment: UnreadTypeComment?
@@ -46,6 +55,37 @@ struct SeamRoot: Sendable {
 	/// being its position (`SeamBuilderParameters.HolesAndPlaces.sitePathsInWalkOrder`). As `callRoutes`, only the
 	/// generation of the seam's own tree reads it, so no signature holds it and no module info file stores it.
 	var sitePathsInWalkOrder = [[Property]]()
+
+	/// What no step after a seam's signature is settled changes, held once: a seam root is copied wherever a pass hands it
+	/// on, and copying the signature's and the routes' storage retained each of them on every copy.
+	private let fixed: Fixed
+
+	init(
+		signature: SeamSignature,
+		callRoutes: [SeamSignature.CallRoute],
+		routeMembersBySite: [SeamSignature.Hole.Site: [SeamSignature.Hole.RouteStep.Member?]],
+		unreadTypeComment: UnreadTypeComment? = nil,
+		generatesPlainInitializers: Bool = false,
+		sitePathsInWalkOrder: [[Property]] = [],
+	) {
+		fixed = Fixed(signature: signature, callRoutes: callRoutes, routeMembersBySite: routeMembersBySite)
+		self.unreadTypeComment = unreadTypeComment
+		self.generatesPlainInitializers = generatesPlainInitializers
+		self.sitePathsInWalkOrder = sitePathsInWalkOrder
+	}
+
+	/// The parts of a seam root fixed once it is made (`signature`, `callRoutes`, `routeMembersBySite`).
+	private final class Fixed: Sendable {
+		let signature: SeamSignature
+		let callRoutes: [SeamSignature.CallRoute]
+		let routeMembersBySite: [SeamSignature.Hole.Site: [SeamSignature.Hole.RouteStep.Member?]]
+
+		init(signature: SeamSignature, callRoutes: [SeamSignature.CallRoute], routeMembersBySite: [SeamSignature.Hole.Site: [SeamSignature.Hole.RouteStep.Member?]]) {
+			self.signature = signature
+			self.callRoutes = callRoutes
+			self.routeMembersBySite = routeMembersBySite
+		}
+	}
 
 	/// The call of each deferred parameter's autoclosure that an alias the seam declares, keeping the parameter's
 	/// label, is bound from, by label. Such an alias is the parameter's only reader – every declaration beneath it

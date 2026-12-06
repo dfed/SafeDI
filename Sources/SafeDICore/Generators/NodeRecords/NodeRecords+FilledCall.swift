@@ -91,6 +91,19 @@ struct FilledCallRecords: Sendable {
 		return false
 	}
 
+	/// Whether the tree beneath `fillNode`, a fill's node, holds a seam call.
+	static func holdsSeamCall(beneath fillNode: DeclarationID, in world: TypeFactsGraph) -> Bool {
+		var pending = Array(world.edges(from: fillNode))
+		var visited = Set(pending)
+		while let declaration = pending.popLast() {
+			guard world.scope(of: declaration).seamCall == nil else { return true }
+			for target in world.edges(from: declaration) where visited.insert(target).inserted {
+				pending.append(target)
+			}
+		}
+		return false
+	}
+
 	/// The records of `call`, a node of `world` that calls a seam and fills a place of it, whose variant is `variant`.
 	/// - Parameters:
 	///   - seamTree: What `world`'s root, where it is a seam, is handed, whose holes the places of the call's fills are: the
@@ -155,6 +168,15 @@ struct FilledCallRecords: Sendable {
 				}
 			}
 		}
+		// What the root dispatcher hands a fill's parameter that takes a `@Sendable` memo: the caller's declaration of the
+		// `SendableLazilyInstantiated` itself, or one made of the caller's value, as the tree hands it
+		// (`ScopeGenerator.FillCallerReads.memoArgumentByMemo`).
+		var callerMemoArguments = [Property: ArgumentSource]()
+		for facts in allFacts {
+			for parameter in facts.memberParameters where parameter.bindsMemo && parameter.deferral == .deferred(isSendable: true) && callerMemoArguments[parameter.memoProperty] == nil {
+				callerMemoArguments[parameter.memoProperty] = callerSources.argument(reading: parameter.memoProperty, call: call, variant: variant)
+			}
+		}
 		let fillParameters = allFacts.map { (fillKey: $0.key, parameters: $0.memberParameters) }
 		// The names are claimed from the dispatchers' stems, which do not depend on names; the dispatchers are then named,
 		// each other and their fills, as the call names them.
@@ -173,7 +195,7 @@ struct FilledCallRecords: Sendable {
 		func madeDecisions(keepingInPlace keptInPlace: Set<DeclarationID>) -> FillEmissionDecisions {
 			FillEmissionDecisions.of(
 				fills: allFacts.map { facts in
-					FillEmissionDecisions.Fill(
+					var fill = FillEmissionDecisions.Fill(
 						key: facts.key,
 						hole: facts.hole,
 						carrierUse: facts.carrierUse,
@@ -187,10 +209,12 @@ struct FilledCallRecords: Sendable {
 						holdsPlace: callerSources.holdsPlace(beneath: facts.declaration),
 						holdsCallNamingInPlaceFunctions: keptInPlace.contains(facts.declaration),
 					)
+					fill.readsCallersFormOfHandedLabel = facts.readsCallersFormOfHandedLabel
+					return fill
 				},
 				dispatchers: levels.dispatchers,
 				callerArguments: callerArguments,
-				callerMemoArguments: [:],
+				callerMemoArguments: callerMemoArguments,
 				enclosingKeysDeclaredInPlace: enclosing.keysDeclaredInPlace,
 			)
 		}
@@ -219,14 +243,15 @@ struct FilledCallRecords: Sendable {
 		// The variant each case's fill is laid out as. A fill node is one declaration for every case of the call that fills
 		// it, and its variants are told apart by what answers its reads, not by the case: two cases can reach one variant
 		// while their functions take a label of the caller's in other forms (one a wrapper a route's level binds, the other
-		// the value). Each case is laid out as the first variant, in edge order, that it reaches, where every case reaching
-		// the fill node of a variant it reaches takes each label of the caller's reads it takes in the form it does; a case may
-		// take a label another leaves to the fill's own receive (one inside a scope that forwards it, one outside), since each
-		// case's fill takes the parameters of its own facts. Where one does not, no one place serves the case, and the call
-		// keeps the tree. The cases are compared by the fill node they reach, never by the variant: which variants a call's
-		// edges reach follows how many of its places get a fill of their own (`SeamFillSharing`), which a run can decide
-		// otherwise for the same graph, so two cases that share a variant in one run reach a variant each in another, and a
-		// decision that read the cases of a variant would lay a root out in one run and keep its tree in another.
+		// the value). Each case is laid out as the first variant, in edge order, that it reaches where every case reaching
+		// that variant's fill node takes each label of the caller's reads it takes in the form it does; a case may take a label
+		// another leaves to the fill's own receive (one inside a scope that forwards it, one outside), since each case's fill
+		// takes the parameters of its own facts. A variant whose declaration answers the label inside the call reads it in that
+		// declaration's form, so a case is laid out from such a variant where one serves it. Where every variant the case
+		// reaches is reached by a case that takes the label in another form, the label is the caller's, which each case's
+		// fill reads in the form its own function takes, and the case is laid out as the first variant it reaches. The cases
+		// are compared by the fill node they reach, never by the variant: which variants a call's edges reach follows how many
+		// of its places get a fill of their own, which a run can decide otherwise for the same graph.
 		let edges = world.edges(from: call)
 		var calleesByCaseKey = [String: [VariantID]]()
 		var caseKeysByFillNode = [DeclarationID: Set<String>]()
@@ -239,12 +264,18 @@ struct FilledCallRecords: Sendable {
 		var fillVariantsByCaseKey = [String: VariantID]()
 		for (caseKey, callees) in calleesByCaseKey {
 			let typeByLabel = Dictionary((callerReadParametersByCaseKey[caseKey] ?? []).map { ($0.label, $0.typeDescription) }, uniquingKeysWith: { first, _ in first })
-			guard let callee = callees.first, callees.allSatisfy({ callee in
+			let servingVariant = callees.first { callee in
 				caseKeysByFillNode[world.declaration(of: callee), default: []].allSatisfy { otherCaseKey in
 					(callerReadParametersByCaseKey[otherCaseKey] ?? []).allSatisfy { parameter in typeByLabel[parameter.label].map { $0 == parameter.typeDescription } ?? true }
 				}
-			}) else { throw .fill }
-			fillVariantsByCaseKey[caseKey] = callee
+			}
+			// A fill the root declares once calls a shared body laid out as its variant, where a seam call inside the fill's tree
+			// reads the caller's label as the variant answers it: a case laid out as a variant another case reaches with the
+			// label in another form would hand that call a form its own function does not take (graph fuzzer seed 1209), so
+			// node records leave the call to the tree.
+			let isDeclaredOnce = allFacts.contains { ScopeGenerator.fillCaseKey(of: $0.hole) == caseKey && decisions.rootFunctionFillKeys.contains($0.key) }
+			guard servingVariant != nil || !isDeclaredOnce || !callees.contains(where: { Self.holdsSeamCall(beneath: world.declaration(of: $0), in: world) }) else { throw .fillHoldsCall }
+			fillVariantsByCaseKey[caseKey] = servingVariant ?? callees.first
 		}
 		// The structs the seam's tree binds outside a fill that a call beneath it passes a member of up, which the fill captures.
 		func structsBoundOutside(_ fill: DeclarationID) -> [Property] {
@@ -337,7 +368,7 @@ struct FilledCallRecords: Sendable {
 			dispatcherNames: dispatcherNames,
 			fillNameByKey: fillNameByKey,
 			decisions: decisions,
-			fields: FilledCallFields(callerArguments: callerArguments, callerMemoArguments: [:], labelsHiddenByReenteringCalls: []),
+			fields: FilledCallFields(callerArguments: callerArguments, callerMemoArguments: callerMemoArguments, labelsHiddenByReenteringCalls: []),
 			closureArguments: closureArguments,
 			builtClosures: builtClosures,
 			carriedStructNames: carriedStructNames,

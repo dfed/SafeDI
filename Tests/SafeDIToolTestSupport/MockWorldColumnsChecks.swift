@@ -35,15 +35,13 @@ enum MockWorldColumnsChecks {
 		}
 		let testName = Test.current?.name ?? "unknown test"
 		let enclosingObserver = MockWorldColumnsObservation.comparesWorldBuiltWhole
-		return try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-				try await MockWorldColumnsObservation.$comparesWorldBuiltWhole.withValue(TaskLocalFunction { report in
-					let line = "\(testName)\tworlds \(report.worldsCompared)\tdifferences [\(report.differences.joined(separator: " | "))]\n"
-					TreeForcerSweep.append(line, toFileAt: reportPath)
-					enclosingObserver?(report)
-				}) {
-					try await body()
-				}
+		return try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+			try await MockWorldColumnsObservation.$comparesWorldBuiltWhole.withValue(TaskLocalFunction { report in
+				let line = "\(testName)\tworlds \(report.worldsCompared)\tdifferences [\(report.differences.joined(separator: " | "))]\n"
+				TreeForcerSweep.append(line, toFileAt: reportPath)
+				enclosingObserver?(report)
+			}) {
+				try await body()
 			}
 		}
 	}
