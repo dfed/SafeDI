@@ -78,7 +78,7 @@ extension ErrorReportingSite {
 		// the tree's reason (`SeamOwnRootTreeReason.ownSitesNotReadFromFacts`, `.passedUpPlacesNotReadFromFacts`).
 		"DependencyTreeGenerator.PlacesNotReadFromFacts": ErrorReportingSite(
 			path: "Sources/SafeDICore/Generators/DependencyTreeGenerator+SeamDriver.swift",
-			code: "} catch let notRead as PlacesNotReadFromFacts {",
+			code: "treeFallback = notRead?.reason ?? treeFallback",
 		),
 		// Never reported: why a seam's own root is built as a tree, which only a test that lists the trees observes.
 		"SeamOwnRootTreeReason": ErrorReportingSite(
