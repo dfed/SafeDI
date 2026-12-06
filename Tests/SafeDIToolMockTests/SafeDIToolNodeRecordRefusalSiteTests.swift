@@ -448,9 +448,9 @@ struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_namesSendableAutoclosureArgumentSite_whenChildTakingSendableAutoclosureDefaultHasTwoParentsAndOneIsOnCycle() async throws {
-		// `Root` and `Panel` both build `Leaf`, and `Panel` builds itself again: `Leaf`'s function takes the places the cycle
-		// enters, whose configuration no record reads `Leaf`'s `@Sendable` `@autoclosure` field of yet.
+	mutating func mock_namesSendableAutoclosureArgumentSite_whenChildTakingSendableAutoclosureDefaultHasTwoParentsAndIsOnCycle() async throws {
+		// `Root` and `Panel` both build `Leaf`, which builds itself again: `Leaf`'s function looks its configuration up among
+		// the places the cycle enters, whose `@Sendable` `@autoclosure` field no call hands apart yet.
 		let (_, sites) = try await NodeRecordRefusalSiteChecks.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
 				swiftFileContent: [
@@ -469,22 +469,22 @@ struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 					"""
 					@Instantiable
 					public final class Panel: Instantiable {
-					    public init(leaf: Leaf, panelBuilder: Instantiator<Panel>) {
+					    public init(leaf: Leaf) {
 					        self.leaf = leaf
-					        self.panelBuilder = panelBuilder
 					    }
 
 					    @Instantiated let leaf: Leaf
-					    @Instantiated let panelBuilder: Instantiator<Panel>
 					}
 					""",
 					"""
 					@Instantiable
-					public final class Leaf: Instantiable, Sendable {
-					    public init(tag: @autoclosure @escaping @Sendable () -> String = "tag") {
+					public final class Leaf: Instantiable {
+					    public init(leafBuilder: Instantiator<Leaf>, tag: @autoclosure @escaping @Sendable () -> String = "tag") {
+					        self.leafBuilder = leafBuilder
 					        self.tag = tag
 					    }
 
+					    @Instantiated let leafBuilder: Instantiator<Leaf>
 					    let tag: @Sendable () -> String
 					}
 					""",

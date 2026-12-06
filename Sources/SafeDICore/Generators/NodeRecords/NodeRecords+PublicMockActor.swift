@@ -146,6 +146,31 @@ extension NodeRecords {
 		return mockConfigurationFieldArguments(of: declaration, in: world).contains(where: { MockLowering.isSendableAutoclosure($0.argument.typeDescription) })
 	}
 
+	/// The parameters of the function of `declaration`, a node `handsSendableAutoclosureFieldsToItsFunction(_:in:)` holds:
+	/// one for each field its construction passes to a `@Sendable` `@autoclosure`, at that argument's position, each named
+	/// as the walk names its local of the field, apart from every node's label and function, and each call's argument,
+	/// read of `configuration`, the overrides that call hands. Empty for any other node.
+	static func sendableAutoclosureFieldArguments(of declaration: DeclarationID, readOf configuration: ValuePath, staysOutsideSendableFunctions: Bool, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> [(position: Int, argument: PassedArgument)] {
+		guard handsSendableAutoclosureFieldsToItsFunction(declaration, in: world), let label = world.property(of: declaration)?.label else { return [] }
+		let takenNames = (world as? TypeFactsGraph)?.takenNodeNames ?? takenNames(in: world)
+		// A configuration chosen by whether the place is entered left out is spelled whole before its member is read.
+		let configuration: ValuePath = if case .spliced = configuration {
+			.spliced([.text("("), .value(configuration), .text(")")])
+		} else {
+			configuration
+		}
+		return mockConfigurationFieldArguments(of: declaration, in: world).compactMap { position, argument in
+			guard MockLowering.isSendableAutoclosure(argument.typeDescription) else { return nil }
+			let declared = argument.typeDescription.strippingEscaping
+			return (position, PassedArgument(
+				parameterName: freshName("\(ScopeGenerator.functionName(toBuildPropertyNamed: label))__\(argument.label)".spelledAsJoinedIdentifier, apartFrom: takenNames),
+				type: MockLowering.closureTaken(forAutoclosureReturning: declared.autoclosureValueType ?? declared, isSendable: true),
+				value: .member(argument.label, of: configuration),
+				staysOutsideSendableFunctions: staysOutsideSendableFunctions,
+			))
+		}
+	}
+
 	/// Whether a public mock builds `declaration`'s node with its type's construction function, which takes each field of
 	/// the type's configuration and evaluates a `@Sendable` `@autoclosure` one where it builds the type, as the walk passes it
 	/// (`constructionPassesConfigurationReadToSendableAutoclosure` in `MockLowering+Defaults.swift`): every configured node of
