@@ -107,43 +107,28 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 			"""
 			@Instantiable(generateMock: true)
 			public struct Root: Instantiable {
-			    public init(leaf: Leaf, panel: Panel) {
-			        self.leaf = leaf
-			        self.panel = panel
-			    }
-
-			    @Instantiated let leaf: Leaf
-			    @Instantiated let panel: Panel
-			}
-			""",
-			"""
-			@Instantiable
-			public final class Panel: Instantiable {
-			    public init(leaf: Leaf) {
-			        self.leaf = leaf
-			    }
-
-			    @Instantiated let leaf: Leaf
-			}
-			""",
-			"""
-			@Instantiable
-			public final class Leaf: Instantiable {
-			    public init(leafBuilder: Instantiator<Leaf>, tag: @autoclosure @escaping @Sendable () -> String = "tag") {
+			    public init(leafBuilder: SendableInstantiator<Leaf>) {
 			        self.leafBuilder = leafBuilder
+			    }
+
+			    @Instantiated let leafBuilder: SendableInstantiator<Leaf>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Leaf: Instantiable, Sendable {
+			    public init(tag: @autoclosure @escaping @Sendable () -> String = "tag") {
 			        self.tag = tag
 			    }
 
-			    @Instantiated let leafBuilder: Instantiator<Leaf>
 			    let tag: @Sendable () -> String
 			}
 			""",
 		], generatesAsRunNoTestObserves: true)
-		// `Root` and `Panel` both build `Leaf`, which builds itself again, so `Leaf`'s function looks its configuration up among
-		// the places the cycle enters, whose `@Sendable` autoclosure default `Root`'s records do not lay out yet: `Root`'s mock
-		// is walked from its tree and lists why: the cycle's variants are read from its tree too.
+		// `Root` builds `Leaf` in a `@Sendable` builder, whose `@Sendable` autoclosure default `Root`'s records do not lay out
+		// yet, so `Root`'s mock is walked from its tree and lists why.
 		#expect(forcers == """
-		mock root\tRoot\tcycle variant tree view, mock built after records refused (mockDefaultValuedParameter)
+		mock root\tRoot\tmock built after records refused (mockDefaultValuedParameter)
 		roots that built a tree: 0 of 0
 		mock roots listed: 1
 
