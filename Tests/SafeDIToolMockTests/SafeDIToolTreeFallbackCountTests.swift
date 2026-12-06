@@ -80,7 +80,7 @@ struct SafeDIToolTreeFallbackCountTests: ~Copyable {
 			.drawnGraphTree,
 			.publicMockPlanTree(.callThatNeedsTree),
 			.publicMockPlanTree(.declined([.holes(.siteNotInFacts), .calls(.unread), .fills(.unread)])),
-			.publicMockPlanTree(.refused(.erasedInstantiator)),
+			.publicMockPlanTree(.refused(.publicMockHoles)),
 		]
 		#expect(fallbacks.map { "\($0.kind): \($0.reason)" } == [
 			"production root tree: DOT graph",
@@ -102,7 +102,7 @@ struct SafeDIToolTreeFallbackCountTests: ~Copyable {
 			"drawn graph tree: ",
 			"public mock plan tree: call that needs tree",
 			"public mock plan tree: holes: siteNotInFacts, calls: unread, fills: unread",
-			"public mock plan tree: erasedInstantiator",
+			"public mock plan tree: publicMockHoles",
 		])
 	}
 

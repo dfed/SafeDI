@@ -306,7 +306,7 @@ protocol NodeRecordCycleFacts {
 }
 
 /// What the parameters of a production world's cycle functions read beyond the frozen interface: only a world node records
-/// are made of whole (`NodeRecords.init(world:seamTree:seamHoles:outerDeclarations:declaredTypeNames:)`) holds a cycle, so
+/// are made of whole (`NodeRecords.init(world:seamTree:seamHoles:outerDeclarations:)`) holds a cycle, so
 /// only `TypeFactsGraph` answers it, and a mock world's rows, whose shared graph holds none, need not.
 protocol NodeRecordCycleParameterSources {
 	/// The parameters each variant's function takes at the first place a walk from the root builds it, as today's tree
@@ -630,11 +630,10 @@ struct NodeRecords: Sendable {
 
 	/// The walk that claims each declaration of `world` in turn, appending its kind to `kinds`, and stops at the first
 	/// refusal, or the first error a check of a declaration throws, in declaration order.
-	static func claimEachDeclaration(of world: some NodeRecordSources, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, declaredTypeNames: DeclaredTypeNames?, kinds: inout [NodeRecordKind], filledCalls: inout FilledCallRecordsMemo) throws {
+	static func claimEachDeclaration(of world: some NodeRecordSources, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, kinds: inout [NodeRecordKind], filledCalls: inout FilledCallRecordsMemo) throws {
 		for declaration in 0..<Int32(world.declarationCount) {
 			try kinds.append(kind(of: declaration, in: world, filledCalls: &filledCalls))
 			try checkMakesNoLoopMemberAgain(inSeamTree: seamTree, declaration, in: world)
-			try checkForwardsBuiltTypesProperties(declaration, in: world, declaredTypeNames: declaredTypeNames)
 		}
 	}
 
@@ -660,25 +659,25 @@ struct NodeRecords: Sendable {
 	///   - declaredTypeNames: The names the modules SafeDI read declare types by at file scope, which the check of an erased
 	///     instantiator's first generic argument reads (`checkForwardsBuiltTypesProperties(_:in:declaredTypeNames:)`).
 	///     `nil` for a mock root's world, where no kind claims an erased instantiator and the mock's own tree reports it.
-	///   - filledCalls: The world's filled calls' records made before the walk (`FilledCallRecordsMemo.madeInParallel(in:seamTree:declaredTypeNames:)`),
+	///   - filledCalls: The world's filled calls' records made before the walk (`FilledCallRecordsMemo.madeInParallel(in:seamTree:)`),
 	///     which the walk reads where it reaches each; `nil` where the walk makes each as it reaches it.
 	///   - solvedCycleFunctionParameters: The parameters of the world's cycle functions where the caller solved them for the
 	///     world's labels (`DependencyTreeGenerator.solvedCycleFunctionParameters(of:)`), which the records read rather
 	///     than solve again; `nil` where the caller solved none.
 	/// - Throws: A `NodeRecordRefusal` where the world holds a kind node records do not make, or what an initializer's
 	///   arguments throw.
-	init(world: some NodeRecordWholeWorld, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree? = nil, seamHoles: SeamHoles? = nil, outerDeclarations: [Property] = [], declaredTypeNames: DeclaredTypeNames?, filledCalls: FilledCallRecordsMemo? = nil, solvedCycleFunctionParameters: TypeFactsCycleFunctionParameters? = nil) throws {
+	init(world: some NodeRecordWholeWorld, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree? = nil, seamHoles: SeamHoles? = nil, outerDeclarations: [Property] = [], filledCalls: FilledCallRecordsMemo? = nil, solvedCycleFunctionParameters: TypeFactsCycleFunctionParameters? = nil) throws {
 		// The code a seam's own tree declares inside a filled call is spelled as the tree spells it, every local function
 		// `@inline(never)` (`LocalFunctionInlining`), where the records make it: a fill's function and its body.
 		self = try LocalFunctionInlining.$isNeverInlined.withValue(seamTree != nil || LocalFunctionInlining.isNeverInlined) {
-			try NodeRecords(world: world, seamTree: seamTree, seamHoles: seamHoles, outerDeclarations: outerDeclarations, declaredTypeNames: declaredTypeNames, frontierRows: nil, filledCalls: filledCalls, solvedCycleFunctionParameters: solvedCycleFunctionParameters)
+			try NodeRecords(world: world, seamTree: seamTree, seamHoles: seamHoles, outerDeclarations: outerDeclarations, frontierRows: nil, filledCalls: filledCalls, solvedCycleFunctionParameters: solvedCycleFunctionParameters)
 		}
 	}
 
-	/// The walk every entry point shares: `init(world:seamTree:seamHoles:outerDeclarations:declaredTypeNames:)`, and
+	/// The walk every entry point shares: `init(world:seamTree:seamHoles:outerDeclarations:)`, and
 	/// `init(cleanWorld:frontierCalls:rows:rowOfVariant:expandedRows:outerDeclarations:)`, whose world is a mock world's top graph and
 	/// whose frontier's variants take the rows' records (`FrontierRowRecords`) where any other walk makes one.
-	init(world: some NodeRecordWholeWorld, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, seamHoles: SeamHoles?, outerDeclarations: [Property], declaredTypeNames: DeclaredTypeNames?, frontierRows: FrontierRowRecords?, filledCalls madeFilledCalls: FilledCallRecordsMemo? = nil, solvedCycleFunctionParameters: TypeFactsCycleFunctionParameters? = nil) throws {
+	init(world: some NodeRecordWholeWorld, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, seamHoles: SeamHoles?, outerDeclarations: [Property], frontierRows: FrontierRowRecords?, filledCalls madeFilledCalls: FilledCallRecordsMemo? = nil, solvedCycleFunctionParameters: TypeFactsCycleFunctionParameters? = nil) throws {
 		// A mock root's walk asks each node whether it reads its overrides beneath a child of a `@Sendable` function that
 		// captures the local, whose answer is its chain of parents up to the root: folded once here, the chain is read once
 		// for the world rather than once for each node beneath it.
@@ -690,7 +689,7 @@ struct NodeRecords: Sendable {
 		var kinds = [NodeRecordKind]()
 		kinds.reserveCapacity(declarationCount)
 		var filledCalls = madeFilledCalls ?? FilledCallRecordsMemo(seamTree: seamTree)
-		try Self.claimEachDeclaration(of: world, seamTree: seamTree, declaredTypeNames: declaredTypeNames, kinds: &kinds, filledCalls: &filledCalls)
+		try Self.claimEachDeclaration(of: world, seamTree: seamTree, kinds: &kinds, filledCalls: &filledCalls)
 		// Which members of a mock's loops of builders take their level's overrides, and under which names.
 		let mockLoopLevels = world.wholeWorld.map { Self.mockLoopLevels(in: $0) } ?? MockLoopLevels()
 		let rootLazilyInstantiatedInstanceProperties = seamTree?.rootLazilyInstantiatedInstanceProperties ?? world.mockRootNames.publicMock?.instancesReadThroughWrapperParameters ?? []
@@ -2448,7 +2447,7 @@ struct NodeRecords: Sendable {
 		case laterPlace(inBodyOf: VariantID, entry: Int)
 	}
 
-	/// A place `init(world:seamTree:seamHoles:declaredTypeNames:)`'s walk is making: its variant, its node's edges in build
+	/// A place `init(world:seamTree:seamHoles:outerDeclarations:)`'s walk is making: its variant, its node's edges in build
 	/// order and the next to walk, what its body holds so far, and what the places walked beneath it hand it.
 	private struct PlaceFrame {
 		let variant: VariantID
@@ -2468,7 +2467,7 @@ struct NodeRecords: Sendable {
 
 	/// Every refusal `world` holds, each once, in the order of `NodeRecordRefusal`'s cases: what a test reports of a world, so
 	/// that each stage counts the worlds it frees.
-	static func refusals(in world: some NodeRecordWholeWorld, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree? = nil, outerDeclarations: [Property] = [], declaredTypeNames: DeclaredTypeNames?) -> [NodeRecordRefusal] {
+	static func refusals(in world: some NodeRecordWholeWorld, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree? = nil, outerDeclarations: [Property] = []) -> [NodeRecordRefusal] {
 		var refusals = Set<NodeRecordRefusal>()
 		var filledCalls = FilledCallRecordsMemo(seamTree: seamTree)
 		for declaration in 0..<Int32(world.declarationCount) {
@@ -2481,11 +2480,6 @@ struct NodeRecords: Sendable {
 			} catch {
 				refusals.insert(error)
 			}
-			do {
-				try checkForwardsBuiltTypesProperties(declaration, in: world, declaredTypeNames: declaredTypeNames)
-			} catch {
-				refusals.insert(error)
-			}
 		}
 		// A world with a cycle is built in step 0's order, and its walk refuses what its places' closing needs. Any other
 		// world's build order (`NodeBuildOrder`) refuses only a fill whose tree receives the place the fill builds, which
@@ -2493,7 +2487,7 @@ struct NodeRecords: Sendable {
 		// this runs: a builder as a fill finding (`receivesInstantiatorBuildingSite`), a value as a dependency cycle
 		// (`dependencyReceivedInSameChainItIsInstantiated`).
 		if (0..<Int32(world.declarationCount)).contains(where: world.isOnCycle), refusals.isEmpty,
-		   case let .failure(refusal as NodeRecordRefusal) = Result(catching: { try NodeRecords(world: world, seamTree: seamTree, declaredTypeNames: declaredTypeNames) })
+		   case let .failure(refusal as NodeRecordRefusal) = Result(catching: { try NodeRecords(world: world, seamTree: seamTree) })
 		{
 			refusals.insert(refusal)
 		}
@@ -2529,22 +2523,6 @@ struct NodeRecords: Sendable {
 	/// its payloads as the tree does (`seamLoopPayloads`).
 	private static func checkMakesNoLoopMemberAgain(inSeamTree seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, _ declaration: DeclarationID, in world: some NodeRecordSources) throws(NodeRecordRefusal) {
 		guard seamTree == nil || !world.loopMembersSharedApart.contains(declaration) else { throw .builderLoopBoxed }
-	}
-
-	/// Refuses `declaration`'s world where it is an `ErasedInstantiator` or a `SendableErasedInstantiator` whose first
-	/// generic argument is not the `@Forwarded` properties of the type it builds: an error the tree reports where it builds
-	/// the place (`ErasedInstantiatorForwardedPropertiesMismatchError`), which the records cannot, so the world keeps its
-	/// tree, in a run no test observes too, which builds no tree beside a root's records. A fill's place, which the tree
-	/// checks seeing through its hole's modules, is checked here without them: its world is refused as a fill's already.
-	private static func checkForwardsBuiltTypesProperties(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts, declaredTypeNames: DeclaredTypeNames?) throws(NodeRecordRefusal) {
-		switch world.kind(of: declaration) {
-		case .erasedInstantiator, .sendableErasedInstantiator:
-			guard let declaredTypeNames, let property = world.property(of: declaration) else { return }
-			let forwardsBuiltTypesProperties = property.firstGenericMatchesForwardedProperties(of: world.scope(of: declaration).instantiable, declaringModuleNames: [], declaredTypeNames: declaredTypeNames)
-			guard forwardsBuiltTypesProperties else { throw .erased }
-		case .constant, .instantiator, .sendableInstantiator, .lazy, .sendableLazy, .alias, .hole:
-			break
-		}
 	}
 
 	/// The kind of record `declaration` is made as, or the first refusal it holds (`kindAndRefusals(of:in:filledCalls:)`).
@@ -2697,7 +2675,7 @@ extension NodeRecords {
 	}
 
 	/// What makes one variant's record, from its children's places and what the whole-world passes found
-	/// (`init(world:seamTree:seamHoles:outerDeclarations:declaredTypeNames:)`): the per-variant function a world's walk and
+	/// (`init(world:seamTree:seamHoles:outerDeclarations:)`): the per-variant function a world's walk and
 	/// the rows of the mock worlds' shared graph (`MockWorldsRows`) share. It holds what the passes found for as long as the
 	/// walk that made it.
 	struct VariantRecordMaker<World: NodeRecordSources> {

@@ -1115,7 +1115,7 @@ extension NodeRecords {
 			// Each route the call is reached on is spelled from its own records.
 			(0..<Int32(world.variantCount)).filter { world.declaration(of: $0) == declaration }.flatMap { variant -> [NodeRecordRefusal] in
 				// A walk that only finds which calls it reaches makes no records: they are made after it, in parallel
-				// (`FilledCallRecordsMemo.madeInParallel(in:seamTree:declaredTypeNames:)`).
+				// (`FilledCallRecordsMemo.madeInParallel(in:seamTree:)`).
 				filledCalls.defersRecords ? filledCalls.deferRecords(of: declaration, variant: variant) : refusals(of: filledCalls.records(of: declaration, variant: variant, in: world))
 			}
 		} else {

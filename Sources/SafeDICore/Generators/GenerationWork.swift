@@ -207,7 +207,7 @@ public struct GenerationWork: Sendable {
 		/// answer is a row of the fallbacks the signature switch waits on, and no run counts it yet.
 		case presentingPassedUpPlacesByTreeWalk
 		/// Building the world of a mock root in `generateMockCode`'s loop over its mock roots
-		/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:recordFacts:)`,
+		/// (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:foreignPublicMockTypes:worldsBuiltWhole:recordFacts:)`,
 		/// `DependencyTreeGenerator.worldAnswers(of:boundProperties:instancesReadThroughWrapperParameters:)`): each
 		/// declaration of each `TypeFactsGraph` built there. The steps that count this loop's work per mock root
 		/// (`SafeDIToolMockRootLoopWorkTests`) show what each root added to a module costs, which grows with the trees the
@@ -239,10 +239,6 @@ public struct GenerationWork: Sendable {
 		/// Reading the nodes a mock root's tree builds from its world, for `query needs`
 		/// (`MockTreeNamesFromWorld.builtNodes(ofWorld:)`): each node listed.
 		case readingMockRootBuiltNodes
-		/// Scanning a mock root's world for an erased instantiator (`UnbuiltMockRoot.namedFromWorld(_:flatParameterMockDefaults:declaredTypeNames:scansForErasedInstantiators:foreignPublicMockTypes:join:worldsBuiltWhole:recordFacts:)`):
-		/// each declaration scanned, of its world built whole, or of its top graph, where a frontier stands for its shared
-		/// subtree with its column's bit (`MockWorldJoin`).
-		case scanningMockWorldForErased
 		/// Folding the types whose configuration takes the `Sendable` form over a mock root's world
 		/// (`TypeFactsSendableConfigurations`): each declaration of the world, and each (declaration, context) state folded.
 		case foldingMockSendableConfigurations

@@ -124,7 +124,6 @@ struct ConstructionMemo {
 		let property: PropertyID
 		let erasedToConcreteExistential: Bool
 		let forMockGeneration: Bool
-		let validatesForwardedProperties: Bool
 		let buildsWithHandWrittenMocks: Bool
 		/// Whether a declaration enclosing the tree holds a receive a mock passes `nil`
 		/// (`NearestDeclarations.mayPassNil`): where none does, no place logs whether it passes one `nil`.
@@ -150,7 +149,6 @@ struct ConstructionMemo {
 				property: property,
 				erasedToConcreteExistential: erasedToConcreteExistential,
 				forMockGeneration: forMockGeneration,
-				validatesForwardedProperties: validatesForwardedProperties,
 				buildsWithHandWrittenMocks: buildsWithHandWrittenMocks,
 				mayPassNil: mayPassNil,
 				lazilyInstantiatedInstanceProperties: lazilyInstantiatedInstanceProperties,

@@ -212,7 +212,7 @@ struct SourceRuleTests {
 	@Test(arguments: [
 		"let world = TypeFactsGraph(root: scope, forMockGeneration: true)",
 		"let walk = TypeFactsWalk(root: scope)",
-		"let records = try NodeRecords(world: world, declaredTypeNames: nil)",
+		"let records = try NodeRecords(world: world)",
 		"let (table, record) = map.freezing(rootScope: scope)",
 		"let facts = MockRootTreeFacts(worldRoot: root, of: instantiable, foldsWorld: true)",
 		"_ = scopesOfWorld",

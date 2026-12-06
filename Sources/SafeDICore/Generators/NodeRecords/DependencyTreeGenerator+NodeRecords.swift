@@ -32,7 +32,7 @@ extension DependencyTreeGenerator {
 	static func nodeRecordsLayout(
 		of instantiable: Instantiable,
 		constructionScope: ConstructionScope,
-		declaredTypeNames: DeclaredTypeNames,
+		declaredTypeNames _: DeclaredTypeNames,
 		readersOfEveryTree: [TreeForcer],
 		drawsGraph: Bool,
 		typeFacts: inout TypeFactsModuleSet.Builder,
@@ -62,7 +62,7 @@ extension DependencyTreeGenerator {
 		let unpassableCycleLabels = solvedCycleFunctionParameters.map { world.unpassableCycleLabelValues(of: $0) } ?? []
 		guard makesRecords else { return (nil, readersOfEveryTree, walk, unpassableCycleLabels, world, nil) }
 		switch try NodeRecords.refusingWhatRecordsThrow({ () throws -> NodeRecordsLayout? in
-			let nodeRecords = try NodeRecords(world: world, declaredTypeNames: declaredTypeNames, solvedCycleFunctionParameters: solvedCycleFunctionParameters)
+			let nodeRecords = try NodeRecords(world: world, solvedCycleFunctionParameters: solvedCycleFunctionParameters)
 			NodeRecordsObservation.cycleVariantsWalkObserver?(instantiable.concreteInstantiable.asSource, walkFindsMemberMayBeBuiltTwoWays, !nodeRecords.cycleVariants.isEmpty)
 			// A world that holds a cycle is laid out from its records, whose code a test compares with the tree's byte for
 			// byte, but only where no reader forces its tree anyway.
@@ -149,7 +149,7 @@ extension DependencyTreeGenerator {
 		of seam: Instantiable,
 		seamRoot: ScopeGenerator.SeamRoot,
 		walk: TypeFactsWalk,
-		declaredTypeNames: DeclaredTypeNames,
+		declaredTypeNames _: DeclaredTypeNames,
 		treeReason: SeamOwnRootTreeReason?,
 		world makeWorld: (_ rootDeclarations: [Property]) -> TypeFactsGraph,
 	) throws -> (outcome: Result<NodeRecordsLayout, SeamOwnRootTreeReason>, unpassableCycleLabels: [UnpassableCycleLabel]) {
@@ -179,7 +179,7 @@ extension DependencyTreeGenerator {
 				return .failure(treeReason)
 			}
 			let nodeRecords: NodeRecords
-			switch try NodeRecords.refusingWhatRecordsThrow({ try NodeRecords(world: world(), seamTree: seamTree, seamHoles: seamHoles, declaredTypeNames: declaredTypeNames, solvedCycleFunctionParameters: solvedCycleFunctionParameters) }) {
+			switch try NodeRecords.refusingWhatRecordsThrow({ try NodeRecords(world: world(), seamTree: seamTree, seamHoles: seamHoles, solvedCycleFunctionParameters: solvedCycleFunctionParameters) }) {
 			case let .success(records):
 				nodeRecords = records
 			case let .failure(refusal):
@@ -280,9 +280,9 @@ extension DependencyTreeGenerator {
 		declaredTypeNames: DeclaredTypeNames,
 		forcers: [TreeForcer],
 	) async throws -> (layout: NodeRecordsLayout?, treeForcers: [TreeForcer]) {
-		let filledCalls = await FilledCallRecordsMemo.madeInParallel(in: world, seamTree: nil, declaredTypeNames: declaredTypeNames)
+		let filledCalls = await FilledCallRecordsMemo.madeInParallel(in: world, seamTree: nil)
 		return switch try NodeRecords.refusingWhatRecordsThrow({ () throws -> NodeRecordsLayout? in
-			let nodeRecords = try NodeRecords(world: world, declaredTypeNames: declaredTypeNames, filledCalls: filledCalls, solvedCycleFunctionParameters: solvedCycleFunctionParameters)
+			let nodeRecords = try NodeRecords(world: world, filledCalls: filledCalls, solvedCycleFunctionParameters: solvedCycleFunctionParameters)
 			return try NodeRecordsLayout(of: instantiable, nodeRecords: nodeRecords)
 		}) {
 		case let .success(layout):
@@ -310,8 +310,8 @@ extension DependencyTreeGenerator {
 
 	/// The kind node records refuse the world of `rootInfo`, a root of a module with seams, with; empty where they make its
 	/// records, or the root is of a module without seams, whose forcers name the kind already.
-	static func nodeRecordRefusal(ofSeamWorldRoot rootInfo: RootScopeInfo, typeFacts: TypeFactsModuleSet?, declaredTypeNames: DeclaredTypeNames) async throws -> [TreeForcer] {
-		guard rootInfo.treeForcers.contains(.seamWorld), let rootScope = rootInfo.rootScope, let world = await typeFacts?.facts(of: rootScope, forMockGeneration: false, readBy: .refusalReport)?.world, case let .failure(refusal) = try NodeRecords.refusingWhatRecordsThrow({ try NodeRecords(world: world, seamTree: rootInfo.seamTree, declaredTypeNames: declaredTypeNames) }) else { return [] }
+	static func nodeRecordRefusal(ofSeamWorldRoot rootInfo: RootScopeInfo, typeFacts: TypeFactsModuleSet?, declaredTypeNames _: DeclaredTypeNames) async throws -> [TreeForcer] {
+		guard rootInfo.treeForcers.contains(.seamWorld), let rootScope = rootInfo.rootScope, let world = await typeFacts?.facts(of: rootScope, forMockGeneration: false, readBy: .refusalReport)?.world, case let .failure(refusal) = try NodeRecords.refusingWhatRecordsThrow({ try NodeRecords(world: world, seamTree: rootInfo.seamTree) }) else { return [] }
 		return [.nodeRecordKind(refusal.rawValue)]
 	}
 
@@ -400,11 +400,11 @@ extension DependencyTreeGenerator {
 	/// (`NodeRecordsObservation.laysOutRoots`) and no test observes them. Never inlined, for the reason
 	/// `observedTreeCode(of:scopeGenerator:world:observer:declaredTypeNames:)` gives.
 	@inline(never)
-	private static func unobservedTreeCode(of rootInfo: RootScopeInfo, scopeGenerator: ScopeGenerator, world: TypeFactsGraph, declaredTypeNames: DeclaredTypeNames) async throws -> GeneratedCode {
+	private static func unobservedTreeCode(of rootInfo: RootScopeInfo, scopeGenerator: ScopeGenerator, world: TypeFactsGraph, declaredTypeNames _: DeclaredTypeNames) async throws -> GeneratedCode {
 		let seamTree = rootInfo.seamTree
 		// A run with `laysOutRoots` on and no observer lays the root out as an observed run does, and plans its tree only
 		// where the records refuse its world or the engine cannot lay it out: the observer records, and chooses nothing.
-		let records = try NodeRecords.refusingWhatRecordsThrow { try NodeRecords(world: world, seamTree: seamTree, seamHoles: seamTree.map { $0.makeSeamHoles() }, declaredTypeNames: declaredTypeNames) }
+		let records = try NodeRecords.refusingWhatRecordsThrow { try NodeRecords(world: world, seamTree: seamTree, seamHoles: seamTree.map { $0.makeSeamHoles() }) }
 		guard case let .success(nodeRecords) = records, let code = try laidOutCode(of: rootInfo, nodeRecords: nodeRecords) else {
 			return try await scopeGenerator.generatePlan()
 		}
@@ -422,21 +422,21 @@ extension DependencyTreeGenerator {
 		scopeGenerator: ScopeGenerator,
 		world: TypeFactsGraph,
 		observer: TaskLocalFunction<@Sendable (NodeRecordsReport) -> Void>,
-		declaredTypeNames: DeclaredTypeNames,
+		declaredTypeNames _: DeclaredTypeNames,
 	) async throws -> GeneratedCode {
 		let root = rootInfo.instantiable.concreteInstantiable.asSource
 		let seamTree = rootInfo.seamTree
 		// The work of making the records is no run's, so the tests that count a run's work count none of it.
 		let records = try GenerationWork.$observer.withValue(nil) {
 			let seamHoles = seamTree.map { $0.makeSeamHoles() }
-			return try NodeRecords.refusingWhatRecordsThrow { try NodeRecords(world: world, seamTree: seamTree, seamHoles: seamHoles, declaredTypeNames: declaredTypeNames) }
+			return try NodeRecords.refusingWhatRecordsThrow { try NodeRecords(world: world, seamTree: seamTree, seamHoles: seamHoles) }
 		}
 		let nodeRecords: NodeRecords
 		switch records {
 		case let .success(made):
 			nodeRecords = made
 		case let .failure(refusal):
-			let everyRefusal = GenerationWork.$observer.withValue(nil) { NodeRecords.refusals(in: world, seamTree: seamTree, declaredTypeNames: declaredTypeNames) }
+			let everyRefusal = GenerationWork.$observer.withValue(nil) { NodeRecords.refusals(in: world, seamTree: seamTree) }
 			let (code, fillLevelDifferences) = try await planComparingFillLevels(in: world, seamTree: seamTree) { try await scopeGenerator.generatePlan() }
 			observer(NodeRecordsReport(root: root, refusal: refusal.rawValue, everyRefusal: everyRefusal.map(\.rawValue), isLaidOutFromNodeRecords: false, differences: fillLevelDifferences, recordCount: 0, treeForcers: rootInfo.treeForcers))
 			return code
@@ -589,13 +589,13 @@ extension DependencyTreeGenerator {
 
 	/// The code of `rootInfo`, a seam's own root whose tree's root is `ownSeamRoot`, laid out from its world's node records,
 	/// or `nil` where they refuse its world or the engine cannot lay every statement out.
-	private static func laidOutOwnSeamRootCode(of rootInfo: RootScopeInfo, ownSeamRoot: ScopeGenerator.SeamRoot, declaredTypeNames: DeclaredTypeNames) throws -> GeneratedCode? {
+	private static func laidOutOwnSeamRootCode(of rootInfo: RootScopeInfo, ownSeamRoot: ScopeGenerator.SeamRoot, declaredTypeNames _: DeclaredTypeNames) throws -> GeneratedCode? {
 		guard let rootScope = rootInfo.rootScope else { return nil }
 		let seamTree = rootInfo.seamTree
 		let world = ownSeamRootWorld(of: rootInfo, rootScope: rootScope)
 		// Anything the records throw keeps the root's tree, which reports the world's errors (`NodeRecords.refusingWhatRecordsThrow(_:)`).
 		guard case let .success(code) = try NodeRecords.refusingWhatRecordsThrow({ () throws -> GeneratedCode? in
-			try laidOutSeamRootCode(of: rootInfo.instantiable, seamRoot: ownSeamRoot, nodeRecords: NodeRecords(world: world, seamTree: seamTree, seamHoles: seamTree.map { $0.makeSeamHoles() }, declaredTypeNames: declaredTypeNames))
+			try laidOutSeamRootCode(of: rootInfo.instantiable, seamRoot: ownSeamRoot, nodeRecords: NodeRecords(world: world, seamTree: seamTree, seamHoles: seamTree.map { $0.makeSeamHoles() }))
 		}) else { return nil }
 		return code
 	}

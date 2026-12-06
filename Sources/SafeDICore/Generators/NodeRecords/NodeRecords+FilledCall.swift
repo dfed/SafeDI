@@ -503,7 +503,7 @@ public struct FilledCallRecordsObservation: Sendable {
 			}
 			return escaping
 		}
-		let holdsBuilderLoop = NodeRecords.refusals(in: world, declaredTypeNames: nil).contains(.builderLoop)
+		let holdsBuilderLoop = NodeRecords.refusals(in: world).contains(.builderLoop)
 		var filledCalls = FilledCallRecordsMemo()
 		let callerSources = FillCallerSources(world: world)
 		// A root's tree passes nothing up, so its calls make no routes.
@@ -709,7 +709,7 @@ struct FilledCallRecordsMemo {
 	}
 
 	/// Whether the walk using the memo only finds which filled calls it reaches, deferring their records
-	/// (`madeInParallel(in:seamTree:declaredTypeNames:)`).
+	/// (`madeInParallel(in:seamTree:)`).
 	private(set) var defersRecords = false
 	/// The routes of filled calls whose records the walk deferred, in the order it reached them.
 	private var deferredCalls = [DeferredFilledCall]()
@@ -721,7 +721,7 @@ struct FilledCallRecordsMemo {
 	}
 
 	/// A memo holding the records of every filled call the claim walk of `world` reaches
-	/// (`NodeRecords.claimEachDeclaration(of:seamTree:declaredTypeNames:kinds:filledCalls:)`), made in parallel, one task per
+	/// (`NodeRecords.claimEachDeclaration(of:seamTree:kinds:filledCalls:)`), made in parallel, one task per
 	/// processor, rather than one after another as the walk reaches each: a filled call's records read only the world and
 	/// what the world's calls share (`FillCallerSources`, `FillFindingsFromFacts.Routes`), made once before the tasks start.
 	/// A first walk finds the calls, deferring their records, up to its first refusal or error; their records are then
@@ -730,7 +730,7 @@ struct FilledCallRecordsMemo {
 	/// that observes node records makes them one at a time. `nil` where the world's filled calls and the hole arguments they
 	/// pass are fewer than `NodeRecordsObservation.fewestCallsAndHoleArgumentsMadeInParallel`, whose walk makes their records
 	/// itself.
-	static func madeInParallel(in world: TypeFactsGraph, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, declaredTypeNames: DeclaredTypeNames?) async -> FilledCallRecordsMemo? {
+	static func madeInParallel(in world: TypeFactsGraph, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?) async -> FilledCallRecordsMemo? {
 		// A world of few filled calls and hole arguments, or none whose records are made, makes each call's records as the
 		// walk reaches it, with no first walk: counted on every route of every filled call of the world, as a route the walk
 		// never reaches only makes the count larger.
@@ -744,7 +744,7 @@ struct FilledCallRecordsMemo {
 		memo.defersRecords = true
 		var kinds = [NodeRecordKind]()
 		// safedi-source-rule: allow optionalTry — the walk that makes the node records claims the same declarations in the same order, and throws this error again.
-		_ = try? NodeRecords.claimEachDeclaration(of: world, seamTree: seamTree, declaredTypeNames: declaredTypeNames, kinds: &kinds, filledCalls: &memo)
+		_ = try? NodeRecords.claimEachDeclaration(of: world, seamTree: seamTree, kinds: &kinds, filledCalls: &memo)
 		memo.defersRecords = false
 		// A call inside another's fill names what its enclosing calls' records declare, so the walk makes its records after
 		// theirs; only calls no fill encloses are made here.
@@ -898,7 +898,7 @@ private struct DeferredFilledCall: Sendable {
 }
 
 /// The records of a filled call's route that refuse it, which stop the calls after it from starting
-/// (`FilledCallRecordsMemo.madeInParallel(in:seamTree:declaredTypeNames:)`).
+/// (`FilledCallRecordsMemo.madeInParallel(in:seamTree:)`).
 private struct RefusingFilledCallRecords: Error {
 	/// The records of the run's calls up to and including the one that refuses.
 	let records: [Result<FilledCallRecords, NodeRecordRefusal>]

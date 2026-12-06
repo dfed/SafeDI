@@ -1130,9 +1130,15 @@ public actor DependencyTreeGenerator {
 		// The fields of the places of the calls the roots' worlds hold, which each root's capture fold reads: found once for
 		// the module's roots, which are made one after another here.
 		var callPlaces = WorldCaptureFold.CallPlaces()
+		// Whether some root's world may hold an erased instantiator that forwards other properties, whose error each such
+		// root's world finds before anything of the root is built (`TypeFactsErasedInstantiatorMismatch`).
+		let mayHoldErasedInstantiatorMismatch = TypeFactsErasedInstantiatorMismatch.mayHoldMismatch(inScopes: rootScopes.map(\.scope), declaredTypeNames: declaredTypeNames)
 		for (index, (typeDescription, scope)) in rootScopes.enumerated() {
 			let (table, record) = frozenRoots.isEmpty ? frozenScopeMap.freezing(rootScope: scope) : frozenRoots[index]
 			let constructionScope = ConstructionScope(table: table, record: record)
+			if mayHoldErasedInstantiatorMismatch, let error = TypeFactsErasedInstantiatorMismatch.firstError(fromRoot: constructionScope, declaredTypeNames: declaredTypeNames) {
+				throw error
+			}
 			// A root whose world node records accept, and whose tree nothing forces, is laid out from them and builds no
 			// tree. Node records refuse a world with a cycle (`cycle`), so no such root has a plan by type.
 			var treeForcers: [TreeForcer] = [.seamWorld]

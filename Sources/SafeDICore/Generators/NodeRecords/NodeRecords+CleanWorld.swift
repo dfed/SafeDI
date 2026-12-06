@@ -74,7 +74,7 @@ extension NodeRecords {
 		for call in frontierCalls {
 			rowByVariant[Int(call.frontierVariant)] = rowOfVariant.row(of: call.sharedVariant)
 		}
-		try self.init(world: topGraph, seamTree: nil, seamHoles: nil, outerDeclarations: outerDeclarations, declaredTypeNames: nil, frontierRows: FrontierRowRecords(rowByVariant: rowByVariant, rows: rows, expandedRows: expandedRows, mockRootNames: topGraph.mockRootNames))
+		try self.init(world: topGraph, seamTree: nil, seamHoles: nil, outerDeclarations: outerDeclarations, frontierRows: FrontierRowRecords(rowByVariant: rowByVariant, rows: rows, expandedRows: expandedRows, mockRootNames: topGraph.mockRootNames))
 	}
 }
 

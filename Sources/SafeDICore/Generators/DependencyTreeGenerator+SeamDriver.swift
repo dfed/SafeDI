@@ -553,6 +553,10 @@ extension DependencyTreeGenerator {
 		// The fields of the places of the calls the roots' worlds hold, which each root's capture fold reads: found once for
 		// the module's roots, which are made one after another here.
 		var callPlaces = WorldCaptureFold.CallPlaces()
+		// Whether some root's world may hold an erased instantiator that forwards other properties: a root whose world holds
+		// one is built as the roots its records refuse are, below, where its world reports it before anything of it is built
+		// (`TypeFactsErasedInstantiatorMismatch`), so the module's first error is the one it was when records refused it.
+		let mayHoldErasedInstantiatorMismatch = TypeFactsErasedInstantiatorMismatch.mayHoldMismatch(inScopes: rootScopesToGenerate.rootScopes.map(\.scope), declaredTypeNames: declaredTypeNames)
 		for (typeDescription, scope) in rootScopesToGenerate.rootScopes {
 			let (table, record) = seamWorld.frozenScopeMap.freezing(rootScope: scope)
 			let constructionScope = ConstructionScope(table: table, record: record)
@@ -584,7 +588,7 @@ extension DependencyTreeGenerator {
 				))
 				continue
 			}
-			guard let layout else {
+			guard let layout, !mayHoldErasedInstantiatorMismatch || TypeFactsErasedInstantiatorMismatch.firstError(fromRoot: constructionScope, declaredTypeNames: declaredTypeNames) == nil else {
 				for forcer in treeForcers {
 					TreeFallbackObservation.record(.seamWorldRootTree(forcer), root: scope.instantiable.concreteInstantiable.asSource)
 				}
@@ -2143,6 +2147,9 @@ extension DependencyTreeGenerator {
 		// own, for one pass: a seam without holes reuses its places within a pass, and one with holes stores none.
 		var constructionMemo = ConstructionMemo()
 		let (table, rootRecord) = world.frozenScopeMap.freezing(rootScope: rootScope)
+		if TypeFactsErasedInstantiatorMismatch.mayHoldMismatch(inScopes: [rootScope], declaredTypeNames: declaredTypeNames), let error = TypeFactsErasedInstantiatorMismatch.firstError(fromRoot: ConstructionScope(table: table, record: rootRecord), declaredTypeNames: declaredTypeNames) {
+			throw error
+		}
 		return try (
 			generator: rootRecord.createScopeGenerator(
 				in: table,

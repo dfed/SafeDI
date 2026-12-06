@@ -346,15 +346,18 @@ extension DependencyTreeGenerator {
 		// `MockTreeNamesFromWorld.Refusal.callOrPlace` names, and `MockRootTreeChecks.callsThatNeedTree` keeps a tree for
 		// beyond the module's own checks of calls, which the query does not run. A world that held a call or a place the
 		// names cannot answer would refuse to name the root (`callOrPlace`), which keeps its tree.
+		// The query and a call of another module's public mock build the root here, not in the mock pass, which asks the same
+		// before it builds a root (`generateMockCode`): the first erased instantiator of the root's world that forwards other
+		// properties is reported before anything of the root is built (`TypeFactsErasedInstantiatorMismatch`).
+		if TypeFactsErasedInstantiatorMismatch.mayHoldMismatch(inScopes: [promoted.mockRootScope], declaredTypeNames: declaredTypeNames), let error = TypeFactsErasedInstantiatorMismatch.firstError(fromRoot: promoted.worldRoot, declaredTypeNames: declaredTypeNames) {
+			throw error
+		}
 		var fallbacks = [TreeFallback]()
 		do {
 			switch UnbuiltMockRoot.namedFromWorld(
 				promoted,
 				flatParameterMockDefaults: mockDefaults,
-				declaredTypeNames: declaredTypeNames,
-				scansForErasedInstantiators: true,
 				foreignPublicMockTypes: Set(seams.foreignPublicMocks.keys),
-				join: nil,
 				answersPublicMockRoot: instantiable.generateMock == .public,
 				worldsBuiltWhole: &worldsBuiltWhole,
 				recordFacts: &recordFacts,

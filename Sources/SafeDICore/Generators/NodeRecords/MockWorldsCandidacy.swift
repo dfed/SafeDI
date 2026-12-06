@@ -96,10 +96,8 @@ enum MockWorldsCandidacy: Equatable, Sendable {
 	/// type's declaration in the rows graph (`MockWorldsCandidacies.rowsDeclaration(of:)`).
 	///
 	/// No world of a module whose candidacies are read holds an erased instantiator whose first generic argument is not the
-	/// forwarded properties of the type it builds: where one does (`MockWorldsGraph.holdsErasedInstantiatorForwardingOtherProperties`),
-	/// its root keeps its tree (`UnbuiltMockRoot.namedFromWorld`), whose build throws the mismatch by the same check
-	/// (`ErasedInstantiatorForwardedPropertiesMismatchError`, seeing through no other module) before the layout reads any
-	/// candidacy, and no root is named from its top graph (`MockWorldsTopGraphNaming`).
+	/// forwarded properties of the type it builds: where one does, its world reports the mismatch
+	/// (`TypeFactsErasedInstantiatorMismatch`) before the layout reads any candidacy.
 	static func beforeNames(of promoted: DependencyTreeGenerator.PromotedMockRoot, rows: MockWorldsCandidacies.RowsDeclaration) -> Self {
 		// What the root's tree receives from above is in `allReceived` (`collectReceivedProperties` of the mocked type's scope,
 		// then of each promoted scope's), so this also answers whether the rows declaration found below receives anything:

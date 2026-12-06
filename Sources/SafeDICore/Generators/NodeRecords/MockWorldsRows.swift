@@ -38,7 +38,7 @@
 /// is made from a placeholder per call (its function is declared where it calls anything), never from a child's place.
 ///
 /// The whole-world passes of a world's walk
-/// (`NodeRecords.init(world:seamTree:seamHoles:outerDeclarations:declaredTypeNames:)`) are decided here, each where it
+/// (`NodeRecords.init(world:seamTree:seamHoles:outerDeclarations:)`) are decided here, each where it
 /// is used: `mockLoopLevels` is none (the table shares no member of a loop of builders, and only a whole world finds
 /// them, `NodeRecordMockLoopFacts`), and
 /// `NodeBuildOrder`'s order is the edges' build positions, read as they are; `MockEnteredSlots` is none, since the table

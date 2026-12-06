@@ -1751,6 +1751,90 @@ struct SafeDIToolQueryTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func query_throwsErasedInstantiatorMismatch_whenQueriedTypeErasesTypeWithOtherForwardedProperties() async {
+		await assertThrowsQueryError(
+			diagnostics: { moduleFiles in
+				"""
+				\(moduleFiles["FeatureModule"]![1].path):4:5: error: The first generic argument of `childBuilder: ErasedInstantiator<String, AnyObject>` on `Parent` must be the @Forwarded properties of `Child`, which it builds. Declare it as `ErasedInstantiator<User, AnyObject>`.
+				"""
+			},
+		) {
+			try await executeSafeDIToolQuery(
+				typeName: "Parent",
+				modules: [
+					QueryTestModule("FeatureModule", [
+						"""
+						public struct User {}
+
+						@Instantiable
+						public final class Child: Instantiable {
+						    public init(user: User) { self.user = user }
+						    @Forwarded let user: User
+						}
+						""",
+						"""
+						@Instantiable
+						public final class Parent: Instantiable {
+						    public init(childBuilder: ErasedInstantiator<String, AnyObject>) { self.childBuilder = childBuilder }
+						    @Instantiated(fulfilledByType: "Child") let childBuilder: ErasedInstantiator<String, AnyObject>
+						}
+						""",
+					]),
+				],
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func query_throwsErasedInstantiatorMismatch_whenQueriedTypeCallsPublicMockOfAnotherModuleWhoseTreeHoldsOne() async {
+		// `Root`'s mock calls `Feature`'s public mock, whose tree the query builds from `LibraryModule`'s plan, not from `Root`'s.
+		await assertThrowsQueryError(
+			diagnostics: { moduleFiles in
+				"""
+				\(moduleFiles["LibraryModule"]![1].path):4:5: error: The first generic argument of `childBuilder: ErasedInstantiator<String, AnyObject>` on `Feature` must be the @Forwarded properties of `Child`, which it builds. Declare it as `ErasedInstantiator<User, AnyObject>`.
+				"""
+			},
+		) {
+			try await executeSafeDIToolQuery(
+				typeName: "Root",
+				modules: [
+					QueryTestModule("AppModule", [
+						"""
+						@Instantiable(generateMock: true)
+						public final class Root: Instantiable {
+						    public init(feature: Feature) { self.feature = feature }
+						    @Instantiated let feature: Feature
+						}
+						""",
+					]),
+					QueryTestModule("LibraryModule", [
+						"""
+						public struct User {}
+
+						@Instantiable
+						public final class Child: Instantiable {
+						    public init(user: User) { self.user = user }
+						    @Forwarded let user: User
+						}
+						""",
+						"""
+						@Instantiable(generateMock: .public)
+						public final class Feature: Instantiable {
+						    public init(childBuilder: ErasedInstantiator<String, AnyObject>) { self.childBuilder = childBuilder }
+						    @Instantiated(fulfilledByType: "Child") let childBuilder: ErasedInstantiator<String, AnyObject>
+						}
+						""",
+					]),
+				],
+				filesToDelete: &filesToDelete,
+			)
+		}
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func query_throwsCycleOfLastTypeNamed_whenEarlierTypesNamedHaveNoCycle() async {
 		// Neither type on the cycle is a root or generates a mock, so only the query of `Feature` walks its tree.
 		await assertThrowsQueryError(

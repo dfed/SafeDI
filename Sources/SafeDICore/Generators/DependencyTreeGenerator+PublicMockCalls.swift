@@ -492,6 +492,12 @@ extension DependencyTreeGenerator {
 			promotedTreesValidation: &promotedTreesValidation,
 			recordsWithValidatedDeclarations: &recordsWithValidatedDeclarations,
 		)
+		// The query and a call of another module's public mock build the root here, not in the mock pass, which asks the same
+		// before it builds a root (`generateMockCode`): the first erased instantiator of the root's world that forwards other
+		// properties is reported before anything of the root is built (`TypeFactsErasedInstantiatorMismatch`).
+		if TypeFactsErasedInstantiatorMismatch.mayHoldMismatch(inScopes: [promoted.mockRootScope], declaredTypeNames: declaredTypeNames), let error = TypeFactsErasedInstantiatorMismatch.firstError(fromRoot: promoted.worldRoot, declaredTypeNames: declaredTypeNames) {
+			throw error
+		}
 		let mockDefaults = mockScopes.flatParameterMockDefaults
 		let reason: PublicMockPlanTreeReason
 		// A call that needs the tree keeps it whatever the builders read; a root that holds a call or a fill keeps it for
@@ -514,10 +520,7 @@ extension DependencyTreeGenerator {
 			switch UnbuiltMockRoot.namedFromWorld(
 				promoted,
 				flatParameterMockDefaults: mockDefaults,
-				declaredTypeNames: declaredTypeNames,
-				scansForErasedInstantiators: true,
 				foreignPublicMockTypes: Set(seams.foreignPublicMocks.keys),
-				join: nil,
 				answersPublicMockRoot: true,
 				worldBuiltWhole: builtWorld,
 				worldsBuiltWhole: &worldsBuiltWhole,
