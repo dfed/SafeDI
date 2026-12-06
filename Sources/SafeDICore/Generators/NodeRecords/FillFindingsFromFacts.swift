@@ -1115,10 +1115,14 @@ extension TypeFactsGraph {
 		}
 		// A world that declines its findings keeps its tree.
 		let censusAnswer = FillFindingsFromFacts.answer(in: self, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks)
-		if case let .declined(decline) = censusAnswer { TreeFallbackObservation.record(.treeBuilt(site: "filled: declined \(decline.rawValue)"), root: "world") }
+		if case let .declined(decline) = censusAnswer {
+			TreeFallbackObservation.record(.treeBuilt(site: "filled: declined \(decline.rawValue)"), root: "world")
+		}
 		guard case let .findings(findings, work) = censusAnswer else { return false }
 		GenerationWork.record(work, by: .answeringFilledCalls)
-		for finding in findings { TreeFallbackObservation.record(.treeBuilt(site: "filled: finding \(finding)"), root: "world") }
+		for finding in findings {
+			TreeFallbackObservation.record(.treeBuilt(site: "filled: finding \(finding)"), root: "world")
+		}
 		return findings.isEmpty
 	}
 
