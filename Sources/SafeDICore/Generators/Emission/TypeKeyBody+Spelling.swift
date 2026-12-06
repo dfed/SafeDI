@@ -725,13 +725,13 @@ extension TypeKeyLayout {
 			// The call is one of the function's call sites, whose declarations' types `computeParameterTypes` combined into
 			// `parameterType` (`parameterType(combining:)`), so a declaration that is not the parameter's type, or its
 			// unwrapped type, is the instance of the lazy wrapper the parameter takes.
-			if !declaredType.isOptional, declaredType.lazilyInstantiatedInstanceType == parameterType {
-				// The declaration is a wrapper of the parameter's optional type, whose instance the call passes.
+			if !declaredType.isOptional, let instanceType = declaredType.lazilyInstantiatedInstanceType, instanceType == parameterType || instanceType == parameterType.unwrapped {
+				// A cycle parameter the path key takes by value (`pathKeyCycleParameterType(labeled:inClass:)`), where the call
+				// holds the value's lazy wrapper, is passed its instance, as the path key's call passes it.
 				return "\(label).instance"
-			} else {
-				guard parameterType.unwrapped.lazilyInstantiatedInstanceType == declaredType, !declaredType.isOptional else { return nil }
-				return "\(parameterType.unwrapped.asSource) { \(label) }"
 			}
+			guard parameterType.unwrapped.lazilyInstantiatedInstanceType == declaredType, !declaredType.isOptional else { return nil }
+			return "\(parameterType.unwrapped.asSource) { \(label) }"
 		}
 	}
 
