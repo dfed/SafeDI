@@ -626,10 +626,9 @@ struct NodeRecords: Sendable {
 
 	/// The walk that claims each declaration of `world` in turn, appending its kind to `kinds`, and stops at the first
 	/// refusal, or the first error a check of a declaration throws, in declaration order.
-	static func claimEachDeclaration(of world: some NodeRecordSources, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, declaredTypeNames: DeclaredTypeNames?, kinds: inout [NodeRecordKind], filledCalls: inout FilledCallRecordsMemo) throws {
+	static func claimEachDeclaration(of world: some NodeRecordSources, declaredTypeNames: DeclaredTypeNames?, kinds: inout [NodeRecordKind], filledCalls: inout FilledCallRecordsMemo) throws {
 		for declaration in 0..<Int32(world.declarationCount) {
 			try kinds.append(kind(of: declaration, in: world, filledCalls: &filledCalls))
-			try checkMakesNoLoopMemberAgain(inSeamTree: seamTree, declaration, in: world)
 			try checkForwardsBuiltTypesProperties(declaration, in: world, declaredTypeNames: declaredTypeNames)
 		}
 	}
@@ -686,7 +685,7 @@ struct NodeRecords: Sendable {
 		var kinds = [NodeRecordKind]()
 		kinds.reserveCapacity(declarationCount)
 		var filledCalls = madeFilledCalls ?? FilledCallRecordsMemo(seamTree: seamTree)
-		try Self.claimEachDeclaration(of: world, seamTree: seamTree, declaredTypeNames: declaredTypeNames, kinds: &kinds, filledCalls: &filledCalls)
+		try Self.claimEachDeclaration(of: world, declaredTypeNames: declaredTypeNames, kinds: &kinds, filledCalls: &filledCalls)
 		// Which members of a mock's loops of builders take their level's overrides, and under which names.
 		let mockLoopLevels = world.wholeWorld.map { Self.mockLoopLevels(in: $0) } ?? MockLoopLevels()
 		let rootLazilyInstantiatedInstanceProperties = seamTree?.rootLazilyInstantiatedInstanceProperties ?? world.mockRootNames.publicMock?.instancesReadThroughWrapperParameters ?? []
@@ -2423,11 +2422,6 @@ struct NodeRecords: Sendable {
 				refusals.insert(.readAnsweredTwoWays)
 			}
 			do {
-				try checkMakesNoLoopMemberAgain(inSeamTree: seamTree, declaration, in: world)
-			} catch {
-				refusals.insert(error)
-			}
-			do {
 				try checkForwardsBuiltTypesProperties(declaration, in: world, declaredTypeNames: declaredTypeNames)
 			} catch {
 				refusals.insert(error)
@@ -2486,14 +2480,6 @@ struct NodeRecords: Sendable {
 			owedOnlyOutsideTests.insert(.fillBeingBuilt)
 		}
 		return !world.owedFacts(of: declaration).subtracting(owedOnlyOutsideTests).isEmpty
-	}
-
-	/// Refuses `declaration`'s world as `builderLoopBoxed` where it is a seam's own and `declaration` is a member of a loop
-	/// of builders whose place two parents share apart (`loopMembersSharedApart`): each parent's body binds the member's
-	/// payloads before its own loop, which one shared place cannot follow. Every other loop of a seam's own world binds
-	/// its payloads as the tree does (`seamLoopPayloads`).
-	private static func checkMakesNoLoopMemberAgain(inSeamTree seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, _ declaration: DeclarationID, in world: some NodeRecordSources) throws(NodeRecordRefusal) {
-		guard seamTree == nil || !world.loopMembersSharedApart.contains(declaration) else { throw .builderLoopBoxed }
 	}
 
 	/// Refuses `declaration`'s world where it is an `ErasedInstantiator` or a `SendableErasedInstantiator` whose first

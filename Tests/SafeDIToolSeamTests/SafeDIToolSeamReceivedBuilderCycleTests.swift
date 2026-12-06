@@ -2415,10 +2415,10 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keepsSeamsOwnRootOnTree_whenLoopMemberIsAlsoBuiltOutsideItsLoop() async throws {
-		// `Other` builds `aBuilder` outside any loop, while `Flow` builds it in its loop with `bBuilder`. A record of a member is
-		// shared by every parent that builds it, so it cannot leave its payloads to the loop under one parent only: `Flow`'s
-		// own root keeps the tree's layout, refused as a boxed loop, until a member's record is made per parent.
+	mutating func generate_laysOutSeamsOwnRootFromNodeRecords_whenLoopMemberIsAlsoBuiltOutsideItsLoop() async throws {
+		// `Other` builds `aBuilder` outside any loop, while `Flow` builds it in its loop with `bBuilder`. The two levels make
+		// different members of it again, so each builds a variant of its own: `Flow`'s leaves its payloads to the loop, which
+		// binds them before its first member, and `Other`'s binds them at its place, as the tree does.
 		let feature = [
 			"public protocol Widget {}",
 			"public protocol Gadget {}",
@@ -2434,8 +2434,9 @@ struct SafeDIToolSeamReceivedBuilderCycleTests: ~Copyable {
 		]
 		let modules = Self.modules(feature: feature, app: fulfillers + [Self.flowRoot])
 		let reports = try await Self.flowReports(laidOutFrom: modules, filesToDelete: &filesToDelete)
-		#expect(reports.map(\.refusal) == ["builderLoopBoxed"])
-		#expect(reports.map(\.isLaidOutFromNodeRecords) == [false])
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(reports.flatMap(\.differences) == [])
 	}
 
 	// MARK: Fixtures

@@ -769,7 +769,7 @@ struct FilledCallRecordsMemo {
 	}
 
 	/// A memo holding the records of every filled call the claim walk of `world` reaches
-	/// (`NodeRecords.claimEachDeclaration(of:seamTree:declaredTypeNames:kinds:filledCalls:)`), made in parallel, one task per
+	/// (`NodeRecords.claimEachDeclaration(of:declaredTypeNames:kinds:filledCalls:)`), made in parallel, one task per
 	/// processor, rather than one after another as the walk reaches each: a filled call's records read only the world and
 	/// what the world's calls share (`FillCallerSources`, `FillFindingsFromFacts.Routes`), made once before the tasks start.
 	/// A first walk finds the calls, deferring their records, up to its first refusal or error; their records are then
@@ -792,7 +792,7 @@ struct FilledCallRecordsMemo {
 		memo.defersRecords = true
 		var kinds = [NodeRecordKind]()
 		// safedi-source-rule: allow optionalTry — the walk that makes the node records claims the same declarations in the same order, and throws this error again.
-		_ = try? NodeRecords.claimEachDeclaration(of: world, seamTree: seamTree, declaredTypeNames: declaredTypeNames, kinds: &kinds, filledCalls: &memo)
+		_ = try? NodeRecords.claimEachDeclaration(of: world, declaredTypeNames: declaredTypeNames, kinds: &kinds, filledCalls: &memo)
 		memo.defersRecords = false
 		// A call inside another's fill names what its enclosing calls' records declare, so the walk makes its records after
 		// theirs; only calls no fill encloses are made here.

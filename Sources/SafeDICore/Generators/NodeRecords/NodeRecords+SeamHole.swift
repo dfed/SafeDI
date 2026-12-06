@@ -361,6 +361,17 @@ extension NodeRecords {
 		var payloads = SeamLoopPayloads()
 		// The box name and bindings each member is unboxed from.
 		var unboxingKeyByMember = [VariantID: [String]]()
+		// The variants some body places outside a loop of builders. A member two levels' loops make different members of
+		// again (`loopMembersSharedApart`) is a variant of its own at a level that builds it alone, which binds its payloads
+		// at its place as any place does.
+		var variantsPlacedOutsideLoops = Set<VariantID>()
+		for parent in bodies {
+			let loopMembers = Set(world.edgeFacts(from: world.declaration(of: parent)).filter { $0.loop >= 0 }.map(\.child))
+			for entry in entries[Int(parent)] {
+				guard case let .place(callee) = entry, !loopMembers.contains(world.declaration(of: callee)) else { continue }
+				variantsPlacedOutsideLoops.insert(callee)
+			}
+		}
 		for parent in bodies {
 			var loopByMember = [DeclarationID: Int32]()
 			for edge in world.edgeFacts(from: world.declaration(of: parent)) where edge.loop >= 0 && world.kind(of: edge.child) != .alias {
@@ -389,11 +400,9 @@ extension NodeRecords {
 				}
 				guard let first = members.first, bindings.contains(where: { !$0.bindings.isEmpty }) else { continue }
 				for member in members.compactMap(\.member) {
-					// A member's place is shared by every parent that builds it, so it leaves its payloads to its loop only where
-					// every parent builds it in a loop. A member another parent builds outside a loop is shared apart, which
-					// `checkMakesNoLoopMemberAgain` refuses first, so no test reaches this refusal.
-					let declaration = world.declaration(of: member)
-					guard world.parents(of: declaration).allSatisfy({ parent in world.edgeFacts(from: parent.parent).contains { $0.child == declaration && $0.loop >= 0 } }) else { throw .builderLoopBoxed }
+					// A member's place is shared by every body that places its variant, so it leaves its payloads to its loop only
+					// where every body places it in a loop.
+					guard !variantsPlacedOutsideLoops.contains(member) else { throw .builderLoopBoxed }
 					payloads.hoistedMembers.insert(member)
 				}
 				// The box's class holds the bindings in the order the parent declares its members, as the tree's does
