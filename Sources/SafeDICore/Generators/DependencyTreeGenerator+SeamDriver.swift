@@ -515,18 +515,29 @@ extension DependencyTreeGenerator {
 		// that is no seam is the base's, so a declaration the passes and the seam world both reach is one record with one
 		// module declaration ID (`FrozenModuleDeclarations`), and its facts are made once. Every seam call the map holds is
 		// overlaid, whatever reaches it, so a tree frozen from the map reads no base record of a seam it calls.
-		let seamWorldFrozenScopeMap: FrozenScopeMap
-		if let ownBaseFrozenScopeMap = computedSeamRoots.baseFrozenScopeMap {
-			let fulfillingKey = { [typeDescriptionToFulfillingInstantiableMap] (hole: SeamSignature.Hole) in
-				Self.fulfillingInstantiable(of: hole, in: typeDescriptionToFulfillingInstantiableMap)?.concreteInstantiable
+		// Made only where a tree reads it: a module whose seams were each laid out in their last signature pass, and that has
+		// no other root, reads none, and makes, keeps and frees no table for it.
+		var madeSeamWorld: SeamWorld?
+		func seamWorld() -> SeamWorld {
+			if let madeSeamWorld {
+				return madeSeamWorld
+			} else {
+				let seamWorldFrozenScopeMap: FrozenScopeMap
+				if let ownBaseFrozenScopeMap = computedSeamRoots.baseFrozenScopeMap {
+					let fulfillingKey = { [typeDescriptionToFulfillingInstantiableMap] (hole: SeamSignature.Hole) in
+						Self.fulfillingInstantiable(of: hole, in: typeDescriptionToFulfillingInstantiableMap)?.concreteInstantiable
+					}
+					let rootScopes = seamScopeMap.keys.sorted().compactMap { seamScopeMap[$0] } + generatedSeams.map(\.rootScope)
+					seamWorldFrozenScopeMap = ownBaseFrozenScopeMap.overlaying(passScopeMap: seamScopeMap, rootScopes: rootScopes, fulfillingKey: fulfillingKey)
+					Self.observeOverlay(seamWorldFrozenScopeMap, of: seamScopeMap, rootScopes: rootScopes, fulfillingKey: fulfillingKey, instantiables: typeDescriptionToFulfillingInstantiableMap, internerSpace: internerSpace)
+				} else {
+					seamWorldFrozenScopeMap = FrozenScopeMap(freezing: seamScopeMap.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace)
+				}
+				let made = SeamWorld(validatedWorld: validatedWorld, frozenScopeMap: seamWorldFrozenScopeMap)
+				madeSeamWorld = made
+				return made
 			}
-			let rootScopes = seamScopeMap.keys.sorted().compactMap { seamScopeMap[$0] } + generatedSeams.map(\.rootScope)
-			seamWorldFrozenScopeMap = ownBaseFrozenScopeMap.overlaying(passScopeMap: seamScopeMap, rootScopes: rootScopes, fulfillingKey: fulfillingKey)
-			Self.observeOverlay(seamWorldFrozenScopeMap, of: seamScopeMap, rootScopes: rootScopes, fulfillingKey: fulfillingKey, instantiables: typeDescriptionToFulfillingInstantiableMap, internerSpace: internerSpace)
-		} else {
-			seamWorldFrozenScopeMap = FrozenScopeMap(freezing: seamScopeMap.lazy.map { (key: $0.key, scope: $0.value) }, interningIn: internerSpace)
 		}
-		let seamWorld = SeamWorld(validatedWorld: validatedWorld, frozenScopeMap: seamWorldFrozenScopeMap)
 		// Creating a generator starts generating its code, so every construction must be known to compile first: a
 		// root's tree constructs a seam with the tier of its generated initializer the root's module can reach, and a
 		// seam's tree compiles in this module, which declares the seam.
@@ -545,7 +556,7 @@ extension DependencyTreeGenerator {
 		var roots = [RootScopeInfo?]()
 		var fillFindingsFromFacts = [FillFindingsFromFactsRoot]()
 		for (typeDescription, scope) in rootScopesToGenerate.rootScopes {
-			let (table, record) = seamWorld.frozenScopeMap.freezing(rootScope: scope)
+			let (table, record) = seamWorld().frozenScopeMap.freezing(rootScope: scope)
 			let constructionScope = ConstructionScope(table: table, record: record)
 			TypeFactsReportObservation.observe(root: constructionScope, forMockGeneration: false)
 			let (layout, treeForcers, validatesFillsOnTree, unpassableCycleLabels, recordedFillFindings, dotGraph) = try await Self.seamWorldRootLayout(
@@ -620,7 +631,7 @@ extension DependencyTreeGenerator {
 				} else {
 					nil
 				}
-				let (table, record) = seamWorld.frozenScopeMap.freezing(rootScope: seamRootScope)
+				let (table, record) = seamWorld().frozenScopeMap.freezing(rootScope: seamRootScope)
 				let constructionScope = ConstructionScope(table: table, record: record)
 				TypeFactsReportObservation.observe(root: constructionScope, forMockGeneration: false)
 				let (outcome, unpassableCycleLabels) = try Self.ownSeamRootLayout(of: seam, seamRoot: finalSeamRoot, constructionScope: constructionScope, declaredTypeNames: declaredTypeNames, readersOfEveryTree: drawsTrees ? readersOfEveryTree + [.reader(.dotGraph)] : readersOfEveryTree, treeReason: treeReason)
