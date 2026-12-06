@@ -83,7 +83,7 @@ struct FillInnerScopes: Sendable {
 	///   - enclosing: What the calls whose fills hold the call declare: a fill of a place one of them fills is theirs, which
 	///     the call passes by name, so the call makes no levels of it.
 	/// - Throws: `NodeRecordRefusal.fill` where the call re-enters the levels of an enclosing call no fill on its first route
-	///   holds it beneath, or is inside any fill of a seam's own tree, or is of a public mock.
+	///   holds it beneath, or is of a public mock.
 	static func of(call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts & NodeRecordParentFacts, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, enclosing: EnclosingFilledCalls) throws(NodeRecordRefusal) -> FillInnerScopes {
 		let scope = world.scope(of: call)
 		// A call inside a fill that re-enters an enclosing call's levels is handed that call's fills and dispatchers, which
@@ -94,9 +94,9 @@ struct FillInnerScopes: Sendable {
 		guard let seamTree, !seamTree.signature.holes.isEmpty else {
 			return Self.levelsTakingNoStruct(of: scope, enclosing: enclosing)
 		}
-		// A call inside a fill of a seam's own tree, whose fills may read the levels of the place the enclosing fill builds, is
-		// the own seam roots' step.
-		guard !Self.isInsideFill(call, in: world) else { throw .fill }
+		// A call inside a fill of a seam's own tree reads its levels at its site path through the fill
+		// (`SeamSignature.Hole.pathBeforePropertyInItsFill`), where a call that re-enters an enclosing call's level function
+		// takes the struct its own case's member returns (`SeamHoles.carriedStruct(at:innerKey:carrying:)`).
 		return Self.levels(of: scope, callPath: Self.shortestPath(to: call, in: world), seamHoles: SeamHoles(of: seamTree.seamRoot, seamType: seamTree.seamType))
 	}
 
@@ -213,7 +213,11 @@ struct FillInnerScopes: Sendable {
 		var path = [Property]()
 		var current = world.rootDeclaration
 		while let child = childOnPathByNode[current] {
-			path += world.property(of: child).map { [$0] } ?? []
+			// A node a fill builds adds what a site inside the fill holds before the hole's property, as the tree's paths do
+			// (`SeamSignature.Hole.pathBeforePropertyInItsFill`), so a call inside a fill finds the structs its case returns.
+			if let property = world.property(of: child) {
+				path += NodeRecords.sitePathSegment(to: child, building: property, from: current, in: world, isEdge: { _ in true })
+			}
 			current = child
 		}
 		return path
@@ -311,6 +315,7 @@ struct FillDispatchers: Sendable {
 		for (fillKey, parameters) in fillParameters {
 			fillReads[fillKey] = parameters
 		}
+		fillReads.merge(ScopeGenerator.FillDispatcher.reusedTargetReads(of: dispatchers), uniquingKeysWith: { fill, _ in fill })
 		let parametersByKey = ScopeGenerator.FillDispatcher.dispatcherParameters(of: dispatchers, fillReads: fillReads)
 		let dispatcherByKey = Dictionary(dispatchers.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
 		var builtClosures = [Closure]()
@@ -321,7 +326,8 @@ struct FillDispatchers: Sendable {
 			// A call of another module's public mock keeps its dispatchers in enum form, from which its level functions are made.
 			let returnsBuilderStruct = scope.publicMockCall == nil && builder.takesBuilderStruct && !calledBuilders.builders.contains { calledBuilder in
 				calledBuilder.enumKey.holeType == builder.enumKey.holeType
-					&& innerScopes.enums.contains { $0.key == calledBuilder.enumKey && $0.innerScopeName != nil && $0.carriedInnerScopes == nil }
+					&& (innerScopes.enums.contains { $0.key == calledBuilder.enumKey && $0.innerScopeName != nil && $0.carriedInnerScopes == nil }
+						|| enclosing.functionNameByKey[ScopeGenerator.FillDispatcher.key(of: calledBuilder.enumKey)] != nil)
 			}
 			let rootDispatcherKey = ScopeGenerator.FillDispatcher.key(of: builder.enumKey, returnsBuilderStruct: returnsBuilderStruct)
 			var dispatcherKeys = [String]()
@@ -341,6 +347,18 @@ struct FillDispatchers: Sendable {
 			var carriedStructs = [BuiltClosure.CarriedStructRead]()
 			var carriedStructNames = [String: String]()
 			var carriedStructBindings = [String]()
+			// A call that re-enters an enclosing call's root level function hands it, for each struct it takes, what the member
+			// of the call's own case of that struct's level returns (`SeamHoles.carriedStruct(at:innerKey:carrying:)`).
+			if dispatcherByKey[rootDispatcherKey] == nil, let reusedInnerScopes = enclosing.carriedInnerScopesByKey[rootDispatcherKey] {
+				for carriedInnerScope in reusedInnerScopes {
+					guard let callingSeam = innerScopes.callingSeam,
+					      let carriedStruct = callingSeam.seamHoles.carriedStruct(at: callingSeam.callPath, innerKey: builder.enumKey, carrying: carriedInnerScope.type)
+					else { continue }
+					carriedStructs.append(BuiltClosure.CarriedStructRead(upName: carriedInnerScope.upName, structType: carriedInnerScope.type))
+					carriedStructNames[carriedInnerScope.name] = carriedStruct
+					carriedStructBindings.append(carriedStruct)
+				}
+			}
 			for carriedInnerScope in dispatcherByKey[rootDispatcherKey]?.carriedInnerScopes ?? [] {
 				guard let callingSeam = innerScopes.callingSeam,
 				      let carriedStruct = callingSeam.seamHoles.carriedStruct(at: callingSeam.callPath, innerKey: builder.enumKey, innerScopeName: carriedInnerScope.name)
@@ -542,7 +560,7 @@ extension FillLevelsObservation {
 					let dispatchers = FillDispatchers.of(call: call, in: world, fillParameters: [], innerScopes: innerScopes, enclosing: enclosing)
 					// The levels compared do not depend on where the call declares its functions, or on their attributes.
 					let keys = Set(fillNameByKey.keys).union(dispatchers.dispatchers.map(\.key))
-					return enclosing.enclosing(fillNameByKey: fillNameByKey, dispatchers: dispatchers.dispatchers.map(\.dispatcher), rootFunctionKeys: keys, sendableKeys: keys)
+					return enclosing.enclosing(fillNameByKey: fillNameByKey, dispatchers: dispatchers.dispatchers.map(\.dispatcher), rootFunctionKeys: keys)
 				}
 				beneathByCall[call] = beneath
 				return beneath
