@@ -683,7 +683,7 @@ extension DependencyTreeGenerator {
 				// no cycle and answers every finding its tree would report and finds one, builds no tree: the run reports the
 				// world's findings where the tree's would be, as a seam world's root does (`seamWorldRootLayout`).
 				if reason == .recordsRefused(.fillFinding), let recorded = Self.ownSeamRootFillFindingsFromFacts(of: seam, seamRoot: finalSeamRoot, rootScope: frozenSeamRootScope(), callerModule: seams.currentModule, declaredTypeNames: declaredTypeNames) {
-					fillFindingsFromFacts.append(FillFindingsFromFactsRoot(position: rootScopeGenerators.count, typeDescription: seam.concreteInstantiable, recorded: recorded, comparison: nil))
+					fillFindingsFromFacts.append(FillFindingsFromFactsRoot(position: rootScopeGenerators.count, typeDescription: seam.concreteInstantiable, recorded: recorded))
 					continue
 				}
 				// A seam whose own root's node records do not lay it out, which the place tree laid out before it was deleted,
