@@ -427,7 +427,7 @@ extension DependencyTreeGenerator {
 		let root = rootInfo.instantiable.concreteInstantiable.asSource
 		let seamTree = rootInfo.seamTree
 		// The work of making the records is no run's, so the tests that count a run's work count none of it.
-		let records = try GenerationWork.$observer.withValue(nil) {
+		let records = try GenerationWork.unobserved {
 			let seamHoles = seamTree.map { $0.makeSeamHoles() }
 			return try NodeRecords.refusingWhatRecordsThrow { try NodeRecords(world: world, seamTree: seamTree, seamHoles: seamHoles, declaredTypeNames: declaredTypeNames) }
 		}
@@ -436,7 +436,7 @@ extension DependencyTreeGenerator {
 		case let .success(made):
 			nodeRecords = made
 		case let .failure(refusal):
-			let everyRefusal = GenerationWork.$observer.withValue(nil) { NodeRecords.refusals(in: world, seamTree: seamTree, declaredTypeNames: declaredTypeNames) }
+			let everyRefusal = GenerationWork.unobserved { NodeRecords.refusals(in: world, seamTree: seamTree, declaredTypeNames: declaredTypeNames) }
 			let (code, fillLevelDifferences) = try await planComparingFillLevels(in: world, seamTree: seamTree) { try await scopeGenerator.generatePlan() }
 			observer(NodeRecordsReport(root: root, refusal: refusal.rawValue, everyRefusal: everyRefusal.map(\.rawValue), isLaidOutFromNodeRecords: false, differences: fillLevelDifferences, recordCount: 0, treeForcers: rootInfo.treeForcers))
 			return code
@@ -488,7 +488,7 @@ extension DependencyTreeGenerator {
 		for await observation in stream {
 			observations.append(observation)
 		}
-		let differences = GenerationWork.$observer.withValue(nil) { FillLevelsObservation.differences(of: observations, in: world, seamTree: seamTree) }
+		let differences = GenerationWork.unobserved { FillLevelsObservation.differences(of: observations, in: world, seamTree: seamTree) }
 		return (planned, differences)
 	}
 

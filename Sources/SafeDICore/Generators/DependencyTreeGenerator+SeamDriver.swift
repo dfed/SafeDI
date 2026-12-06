@@ -572,7 +572,7 @@ extension DependencyTreeGenerator {
 					position: roots.count,
 					typeDescription: typeDescription,
 					recorded: recordedFillFindings.recorded,
-					comparison: try FillFindingsObservation.boundObserver == nil ? nil : GenerationWork.$observer.withValue(nil) {
+					comparison: try FillFindingsObservation.boundObserver == nil ? nil : GenerationWork.unobserved {
 						try (tree: record.createScopeGenerator(
 							in: table,
 							lazilyInstantiatedInstanceProperties: [],
@@ -605,7 +605,7 @@ extension DependencyTreeGenerator {
 			// may report (`NodeRecordRefusal.fillFinding`). A test that judges a root's fills on its tree builds one beside the
 			// records; the work of building it is no run's, so the tests that count a run's work count none of it.
 			let fillValidationTree = validatesFillsOnTree && NodeRecordsObservation.judgesRootFillsOnTree != nil
-				? try GenerationWork.$observer.withValue(nil) { try tree(memo: &comparisonMemo) }
+				? try GenerationWork.unobserved { try tree(memo: &comparisonMemo) }
 				: nil
 			var rootInfo = RootScopeInfo(
 				typeDescription: typeDescription,

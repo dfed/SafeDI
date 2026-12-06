@@ -77,6 +77,12 @@ enum SourceRule: String, CaseIterable {
 	/// tests, built in debug, passed. A task-local function is held in a `TaskLocalFunction`, a struct, which every build
 	/// binds.
 	case taskLocalFunction
+	/// A synchronous scope of a task-local value (`withValue` called with no `await`) in an `async` function, a closure
+	/// it holds included. A file-by-file release build of SafeDI's tests with Swift 6.2 on Linux aborted in such a scope
+	/// inlined into an async function ("freed pointer was not the last allocation"): the scope's task-local push was
+	/// freed out of order with the async frame's allocations. The scope goes in a synchronous function that is never
+	/// inlined (`GenerationWork.unobserved(_:)`, `MockWorldsSharedGraph.standingInForTests(_:)`).
+	case syncTaskLocalScopeInAsync
 	/// A mock, an override, a configuration, a seam, a hole or a fill named in a type key file (`TypeKeyBody*.swift`) or
 	/// in `PlaceRecord.swift`, in an identifier or a literal: the type key lays out any body from its places' records
 	/// and knows no feature, so a feature that needs something of it records a fact in general terms on the place, and
@@ -151,7 +157,7 @@ enum SourceRule: String, CaseIterable {
 			path.hasPrefix("Sources/") || path.hasPrefix("Plugins/") || path.hasPrefix("TuistPlugins/")
 		case .testableImport:
 			path.hasPrefix("Tests/SafeDIToolTestSupport/")
-		case .uncheckedConcurrency, .taskGroupTupleElement:
+		case .uncheckedConcurrency, .taskGroupTupleElement, .syncTaskLocalScopeInAsync:
 			path.hasPrefix("Sources/") || path.hasPrefix("Plugins/")
 		case .taskLocalFunction:
 			path.hasPrefix("Sources/") || path.hasPrefix("Plugins/") || path.hasPrefix("Tests/SafeDIToolTestSupport/")
@@ -454,6 +460,13 @@ private final class SourceRuleVisitor: SyntaxVisitor {
 		if node.calledExpression.as(DeclReferenceExprSyntax.self)?.baseName.text == "getenv" {
 			record(.environmentRead, at: node.calledExpression, "shipped code reads no environment variable: what it does depends on its inputs alone, so a switch is a `@TaskLocal` a test binds")
 		}
+		if let memberAccess = node.calledExpression.as(MemberAccessExprSyntax.self),
+		   memberAccess.declName.baseName.text == "withValue",
+		   !Self.isAwaited(node),
+		   Self.enclosingFunctionIsAsync(node)
+		{
+			record(.syncTaskLocalScopeInAsync, at: memberAccess.declName.baseName, "a synchronous `withValue` inlined into an async function aborts Swift 6.2’s release builds on Linux (“freed pointer was not the last allocation”): call it from a synchronous function marked `@inline(never)`")
+		}
 		if let calledName = node.calledExpression.as(DeclReferenceExprSyntax.self)?.baseName.text,
 		   Self.taskGroupFunctionNames.contains(calledName),
 		   let elementType = node.arguments.first(where: { $0.label?.text == "of" })?.expression,
@@ -462,6 +475,40 @@ private final class SourceRuleVisitor: SyntaxVisitor {
 			record(.taskGroupTupleElement, at: elementType, "a task group whose element is a tuple miscompiles in release builds of Swift 6.3 and 6.4: return a struct")
 		}
 		return .visitChildren
+	}
+
+	/// Whether `call` is awaited: an `await` holds it within its statement, or begins the unfolded sequence that holds it
+	/// (`try await isOn ? scope.withValue(…) { … } : nil`, which the parser leaves unfolded).
+	private static func isAwaited(_ call: FunctionCallExprSyntax) -> Bool {
+		var node = call.parent
+		while let current = node, !current.is(CodeBlockItemSyntax.self), !current.is(ClosureExprSyntax.self) {
+			guard !current.is(AwaitExprSyntax.self), !beginsWithAwait(current.as(SequenceExprSyntax.self)) else { return true }
+			node = current.parent
+		}
+		return false
+	}
+
+	/// Whether `sequence`'s first element is awaited, under its `try` or not.
+	private static func beginsWithAwait(_ sequence: SequenceExprSyntax?) -> Bool {
+		guard let first = sequence?.elements.first else { return false }
+		return first.is(AwaitExprSyntax.self) || first.as(TryExprSyntax.self)?.expression.is(AwaitExprSyntax.self) == true
+	}
+
+	/// Whether the function, initializer or accessor whose body holds `call`, through any closures, is `async`.
+	private static func enclosingFunctionIsAsync(_ call: FunctionCallExprSyntax) -> Bool {
+		var node = call.parent
+		while let current = node {
+			if let function = current.as(FunctionDeclSyntax.self) {
+				return function.signature.effectSpecifiers?.asyncSpecifier != nil
+			} else if let initializer = current.as(InitializerDeclSyntax.self) {
+				return initializer.signature.effectSpecifiers?.asyncSpecifier != nil
+			} else if let accessor = current.as(AccessorDeclSyntax.self) {
+				return accessor.effectSpecifiers?.asyncSpecifier != nil
+			} else {
+				node = current.parent
+			}
+		}
+		return false
 	}
 
 	/// Whether `memberAccess` is called on a string's UTF-8 view (`code.utf8.split(separator: UInt8(ascii: "\n"))`), which

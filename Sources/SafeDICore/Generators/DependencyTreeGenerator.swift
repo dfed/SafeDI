@@ -497,7 +497,7 @@ public actor DependencyTreeGenerator {
 					FillFindingsObservation.observe(root: root.instantiable.concreteInstantiable.asSource, tree: tree, world: world, callerModule: seams.currentModule, compilesGeneratedMocks: true, comparesFindings: true, handingTo: observer.function)
 				} else {
 					// The work of making this world is no run's, so the tests that count a run's work count none of it.
-					GenerationWork.$observer.withValue(nil) {
+					GenerationWork.unobserved {
 						let world = Self.ownSeamRootWorld(of: root, rootScope: rootScope)
 						FillFindingsObservation.observe(root: root.instantiable.concreteInstantiable.asSource, tree: tree, world: world, callerModule: seams.currentModule, compilesGeneratedMocks: true, comparesFindings: false, handingTo: observer.function)
 					}
@@ -1199,7 +1199,7 @@ public actor DependencyTreeGenerator {
 				// root keeps its tree. The work of making them is no run's, so the tests that count a run's work
 				// count none of it.
 				if let observer = ConstructionMemoOracle.boundObserver {
-					observer((), (), GenerationWork.$observer.withValue(nil) { TypeFactsReport(root: constructionScope, places: TypeFactsPlaces(), forMockGeneration: false, tree: nil) })
+					observer((), (), GenerationWork.unobserved { TypeFactsReport(root: constructionScope, places: TypeFactsPlaces(), forMockGeneration: false, tree: nil) })
 				}
 				roots.append(RootScopeInfo(
 					typeDescription: typeDescription,

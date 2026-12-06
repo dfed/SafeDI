@@ -227,7 +227,7 @@ extension DependencyTreeGenerator {
 				do {
 					// Walked whole, as the scopes are, and uncounted, where a test compares the two.
 					recordValidation.validatedRecords = []
-					try GenerationWork.$observer.withValue(nil) {
+					try GenerationWork.unobserved {
 						try Self.validateChildrenDoNotRequireEachOther(inTreesRootedAt: mockRootChildren.map(\.record), rows: rows, validation: &recordValidation)
 					}
 					records = MockRootPromotionCheckOutcomes.passes
@@ -692,7 +692,7 @@ extension DependencyTreeGenerator {
 		// tree declares, where a test compares the two (`UnpassableCycleLabelObservation.factsObserver`).
 		// The world built for the comparison alone is no work of generation's (`GenerationWork.Step.buildingTypeFactsGraphs`).
 		if let observer = UnpassableCycleLabelObservation.factsObserver {
-			GenerationWork.$observer.withValue(nil) {
+			GenerationWork.unobserved {
 				Self.world(of: promoted)
 			}.compareCycleFunctionParameters(of: "mock of \(instantiable.concreteInstantiable.asSource)", with: generator, observer: observer.function)
 		}
@@ -756,14 +756,14 @@ extension DependencyTreeGenerator {
 		// are (`seamRoot`), so that the builders shaped from them are compared with the tree's (`composedFromFacts`). The work
 		// of building them is no run's. The world is the root's own until public mock roots read the module's set.
 		let factsView: SeamFactsView? = if SeamPlaceLevels.observer != nil {
-			GenerationWork.$observer.withValue(nil) {
+			GenerationWork.unobserved {
 				SeamFactsView(ofSeamWorld: Self.world(of: promoted))
 			}
 		} else {
 			nil
 		}
 		let assembledPlaces = factsView.map { factsView in
-			GenerationWork.$observer.withValue(nil) {
+			GenerationWork.unobserved {
 				SeamPlacesDrafts(world: factsView.world).assembledPlaces(parameters: rootLevel.parameters, access: SeamPlacesFieldAccess(proof: publicMockContext.proof, seam: instantiable, instantiables: typeDescriptionToFulfillingInstantiableMap, publicMockRoot: SeamPlacesPublicMockRoot(receiversByField: rootLevel.receiversByField, labelsNoRootChildDeclares: rootLevel.namesApart.labels.union(rootLevel.parameters.map(\.property.label)), receivesBoundAgainByType: Self.receivesBoundAgainOfAnyBuild(inTreeRootedAt: generator, rootFields: rootLevel.parameters.map(\.property), namesApartAtRoot: rootLevel.namesApart))))
 			}
 		}

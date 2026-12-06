@@ -664,6 +664,16 @@ public struct GenerationWork: Sendable {
 	/// Called with the work of a counted step each time the step runs, when set: by the tests, never by the tool.
 	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (GenerationWork) -> Void>?
 
+	/// What `work` returns, run with no `observer`: work a test's check does, which no run does, so the tests that count a
+	/// run's work count none of it. A synchronous scope of a task-local value inlined into an async function aborts a
+	/// release build of SafeDI's tests compiled one file at a time with Swift 6.2 on Linux ("freed pointer was not the last
+	/// allocation": the scope's task-local push is freed out of order with the async frame's allocations), so an async
+	/// function sets no such scope itself; this one is never inlined, and its scope lives in its own synchronous frame.
+	@inline(never)
+	static func unobserved<Result>(_ work: () throws -> Result) rethrows -> Result {
+		try $observer.withValue(nil, operation: work)
+	}
+
 	/// Hands `observer`, when set, the work `step` did, when `step` is not `nil`.
 	static func record(_ elementCount: Int, by step: Step?) {
 		if let observer, let step {
