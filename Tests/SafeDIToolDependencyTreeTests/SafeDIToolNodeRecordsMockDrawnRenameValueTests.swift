@@ -43,10 +43,9 @@ struct SafeDIToolNodeRecordsMockDrawnRenameValueTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_keepsPathKeysBody_whenDrawnScreensCyclePlaceIsEnteredByCallsThatMayAnswerTheRenameApart() async throws {
+	mutating func mock_laysOutRootFromNodeRecords_whenDrawnScreensCyclePlaceIsEnteredByCallsThatMayAnswerTheRenameApart() async throws {
 		// Seed 94 draws `Screen0`, whose mock builds `Screen3` beneath `Screen2`, which binds `renamedService`. Its records
-		// answer each call of the cycle place as the walk does; the root keeps the path key's body only because a rename
-		// there reads a cycle parameter (`TypeKeyLayout`'s rename rule), never `onlyIfAvailableAnsweredApart`.
+		// answer each call of the cycle place as the walk does.
 		var files = [String: String]()
 		for (index, content) in SafeDIToolReceivedPropertiesByComponentTests.screensWithOnlyIfAvailableAliases(seed: 94).enumerated() {
 			files["F\(index).swift"] = content
@@ -67,7 +66,7 @@ struct SafeDIToolNodeRecordsMockDrawnRenameValueTests: ~Copyable {
 		for await report in stream where report.root == "Screen0" {
 			screenReports.append(report)
 		}
-		#expect(screenReports.map(\.refusal) == ["notLaidOut"])
+		#expect(screenReports.map(\.refusal) == [nil])
 		let generatedFiles = try #require(output.generatedFiles)
 		let walkGeneratedFiles = try #require(walkOutput.generatedFiles)
 		let comparison = try await DifferentialValueOracle.compare(
