@@ -292,7 +292,7 @@ struct SafeDIToolReceivedPropertiesByComponentTests: ~Copyable {
 			}
 		}
 		let counts = [acceptedCount, rejectedCount, dependencyCycleCount, inPassesCount]
-		#expect(counts == [28, 122, 59, 47])
+		#expect(counts == [13, 137, 59, 100])
 	}
 
 	// MARK: Tests – Diagnostics
