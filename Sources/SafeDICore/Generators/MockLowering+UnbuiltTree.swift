@@ -511,6 +511,7 @@ extension MockLowering {
 		let unavailableDependencyOverrides = signature.onlyIfAvailableOverrides.filter { signature.unavailableDependencyOverrideNames[$0.receivedProperty] != nil }
 		var before = signature.parameters.map(\.declaration)
 		before += signature.builderDeclarationsAndPlaceBindings.declarations
+		before += passedUpBuilderReceivesBoundAgain(of: instantiable, signature: signature).map(\.declaration)
 		before += rootAutoclosureBindings(of: instantiable, signature: signature).map(\.declaration)
 		before += overridesBoundBeforeNodes.map { Property(label: $0.name, typeDescription: $0.typeDescription) }
 		before += unavailableDependencyOverrides.map { Property(label: $0.name, typeDescription: $0.typeDescription) }
@@ -662,7 +663,9 @@ extension ScopeGenerator {
 			}
 			var outerDeclarations = MockLowering.outerDeclarations(of: instantiable, signature: signature)
 			// A builder a call passes up is in scope under its label and, bound apart, under its internal name, as the walk
-			// declares it (`lowerMockRootWithTree(of:context:worldRoot:)`).
+			// declares it (`lowerMockRootWithTree(of:context:worldRoot:)`). A call that fills other builders too binds it again
+			// under the label its leaf receives it as where that differs, before the call (`MockLowering.Walk.publicMockCallNode`),
+			// which its places read.
 			for builder in signature.passedUpBuilders {
 				for property in builder.properties.prefix(1) {
 					let builderType = property.typeDescription.strippingEscaping
@@ -670,6 +673,9 @@ extension ScopeGenerator {
 					if builder.internalName != builder.label {
 						outerDeclarations.beforeReceivesBoundAgain.append(Property(label: builder.internalName, typeDescription: builderType))
 					}
+				}
+				for property in builder.properties where property.label != builder.label && property.label != builder.internalName {
+					outerDeclarations.beforeReceivesBoundAgain.append(Property(label: property.label, typeDescription: property.typeDescription.strippingEscaping))
 				}
 			}
 			if let publicMockRoot {
@@ -732,10 +738,7 @@ extension ScopeGenerator {
 			.enumerated()
 			.sorted { ($0.element.label, $0.offset) < ($1.element.label, $1.offset) }
 			.map { "\(bodyIndent)let \($0.element.internalName) = \($0.element.label)" }
-		for dependency in instantiable.dependencies where dependency.source.isReceived {
-			guard let name = signature.passedUpBuilderNames[dependency.property], name != dependency.property.label else { continue }
-			bindingLines.append("\(bodyIndent)let \(dependency.property.label): \(dependency.property.typeDescription.strippingEscaping.asSource) = \(name)")
-		}
+		bindingLines += MockLowering.passedUpBuilderReceivesBoundAgain(of: instantiable, signature: signature, bodyIndent: bodyIndent).map(\.line)
 		bindingLines += MockLowering.rootAutoclosureBindings(of: instantiable, signature: signature).map { "\(bodyIndent)\($0.line)" }
 		bindingLines += (publicMockRoot == nil ? overridesBoundBeforeNodes : []).map { override in
 			"\(bodyIndent)let \(override.name): \(override.typeDescription.asSource) = \(ReservedName.mockOverridesParameterName).\(override.name)"

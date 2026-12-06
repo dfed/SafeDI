@@ -320,7 +320,8 @@ struct TypeKeyLayout {
 
 	/// What tells two places of one plan node apart (`Body`).
 	struct ViewKey: Hashable {
-		let node: PlanNode
+		/// The shape number of the place's plan node (`shapeNumber(of:)`).
+		let node: Int
 		let isInSendableFamily: Bool
 		let outerView: [String: KeyedDeclaration]
 		let cycleArguments: [KeyedDeclaration]
@@ -358,7 +359,8 @@ struct TypeKeyLayout {
 	/// What tells apart two statements of enclosing bodies whose functions a view's closers call: the view key of the place
 	/// the statement is, its outer view over every label the functions called read, keyed as the view's own.
 	struct ClosedOnStatementKey: Hashable {
-		let node: PlanNode
+		/// The shape number of the statement's plan node (`shapeNumber(of:)`).
+		let node: Int
 		let isInSendableFamily: Bool
 		let outerView: [String: KeyedDeclaration]
 		let cycleArguments: [KeyedDeclaration]
@@ -406,6 +408,10 @@ struct TypeKeyLayout {
 	var postOrder = [Int]()
 	/// The domain of each plan node the walk reached.
 	var domainsByNode = [PlanNode: Domain]()
+	/// The shape number of each plan node a view's key has read (`shapeNumber(of:)`).
+	var shapeNumbersByNode = [PlanNode: Int]()
+	/// The number each shape of a plan node was given, in the order the walk first met them.
+	var numbersByShape = [NodeShape: Int]()
 	/// The functions the statements of each body the walk has reached declare, by name, the first of each name: where a
 	/// closer's function is resolved (`resolvedFunction(named:from:)`), in one look-up per enclosing body rather than a scan
 	/// of its statements, which a wide body of a cycle would repeat for each of its statements.

@@ -690,16 +690,7 @@ extension DependencyTreeGenerator {
 				if let passLayout, !finalSeamRoot.signature.scopeEnums.contains(where: { cyclicEnumKeys[$0.key] != nil }) {
 					return try (passLayout.outcome.get(), passLayout.unpassableCycleLabels)
 				}
-				// The records of a seam's own tree refuse each call that fills a seam's holes as `fill`, until
-				// `NodeRecordsObservation.recordsFilledCallsInSeamTrees` holds, so a tree that fills one is built at that
-				// refusal without building records that would make it.
-				let treeReason: SeamOwnRootTreeReason? = if !NodeRecordsObservation.laysOutSeamWorldRoots {
-					.seamWorldLayoutSwitchedOff
-				} else if !NodeRecordsObservation.recordsFilledCallsInSeamTrees, Self.fillsSeamHoles(inTreeRootedAt: seamRootScope) {
-					.recordsRefused(.fill)
-				} else {
-					nil
-				}
+				let treeReason: SeamOwnRootTreeReason? = NodeRecordsObservation.laysOutSeamWorldRoots ? nil : .seamWorldLayoutSwitchedOff
 				let constructionScope = frozenSeamRootScope()
 				let (outcome, unpassableCycleLabels) = try Self.ownSeamRootLayout(of: seam, seamRoot: finalSeamRoot, constructionScope: constructionScope, declaredTypeNames: declaredTypeNames, readersOfEveryTree: drawsTrees ? readersOfEveryTree + [.reader(.dotGraph)] : readersOfEveryTree, treeReason: treeReason)
 				return (outcome.map { Self.laidOut($0, constructionScope: constructionScope) }, unpassableCycleLabels)
@@ -1384,7 +1375,7 @@ extension DependencyTreeGenerator {
 								}
 							}
 						} else {
-							let (signature, heldWorld) = fromFacts(holdsWorld: context.ownRootLayout != nil && factsTree.recordsMayLayOut, recordFacts: &passRecordFacts)
+							let (signature, heldWorld) = fromFacts(holdsWorld: context.ownRootLayout != nil, recordFacts: &passRecordFacts)
 							// Where the facts decline a place (`PlacesNotReadFromFacts`), the tree is built and read below, for the
 							// decline's reason, as every test reports (`SeamTreeReadsChecks`). No test and no seam of the graph
 							// fuzzer's corpora is declined here: a seam the facts can read (`treeReadFromFacts`) gives every place.
@@ -2169,32 +2160,26 @@ extension DependencyTreeGenerator {
 	/// Whether a seam's signature can be read from the facts of its tree, read from the scopes `rootScope` reaches, a seam
 	/// call's fills among them, each a child of the call: a fill's tree, whose receives the facts fold through the fill's
 	/// edge (`SeamTreeReads`), is read as any other; it holds no erased instantiator whose first generic argument building
-	/// the tree would reject, so that the tree's error is the one reported; and where it holds a hole site or makes a seam
-	/// call that passes a place up (`fillsAndPassUps(of:)`), it closes no cycle: the records of such a seam's own root
-	/// refuse the cycle, so its code is written from its tree, which its pass builds and keeps for emission
-	/// (`firstPassTrees`) instead of reading the facts beside a tree emission would build again. Then the seam's signature
-	/// reads no tree (`seamRootFromFacts`): `seamRoot` reads of a generator only the holes and builders of its places, its
-	/// own sites' and those its calls pass up, which the facts give such a tree (`ownHolesFromFacts`). `nil` where they do
-	/// not. Each scope is visited once, depth first, in a map that dies with the walk. No scope of a seam's tree calls another module's public mock: the seam pass's
+	/// the tree would reject, so that the tree's error is the one reported. Then the seam's signature reads no tree
+	/// (`seamRootFromFacts`): `seamRoot` reads of a generator only the holes and builders of its places, its own sites' and
+	/// those its calls pass up, which the facts give such a tree (`ownHolesFromFacts`), the builders that close a cycle back
+	/// to a place's owner included (`SeamSiteWalk`). `nil` where they do not. Each scope is visited once, depth first, in a
+	/// set that dies with the walk. No scope of a seam's tree calls another module's public mock: the seam pass's
 	/// scopes (`createSeamScopeMapping`, `seamRootScope`) are plain or seam calls, and only a mock's scope map makes a scope
 	/// of such a call (`createMockTypeDescriptionToScopeMapping(publicMockCalls:buildsHoles:)`).
 	private static func treeReadFromFacts(of rootScope: Scope, declaredTypeNames: DeclaredTypeNames) -> TreeReadFromFacts? {
 		var callsSeam = false
 		var holdsOwnSites = false
-		var closesCycle = false
-		// Each scope's state: on the walk's stack, or finished. A child on the stack closes a cycle.
-		var isOnStack = [ObjectIdentifier(rootScope): true]
+		var visited: Set<ObjectIdentifier> = [ObjectIdentifier(rootScope)]
 		var stack = [(scope: rootScope, nextChild: 0)]
 		let (rootFills, rootPassesUp) = Self.fillsAndPassUps(of: rootScope)
 		var passesUp = rootPassesUp
 		callsSeam = rootScope.seamCall != nil
-		var fillsSeamHoles = !rootFills.isEmpty
 		// Each scope's children: what it generates, then the fills of its seam call, each walked as a child of the call.
 		var fillsOfScope = [ObjectIdentifier(rootScope): rootFills]
 		while let (scope, nextChild) = stack.last {
 			let fills = fillsOfScope[ObjectIdentifier(scope)] ?? []
 			guard nextChild < scope.propertiesToGenerate.count + fills.count else {
-				isOnStack[ObjectIdentifier(scope)] = false
 				stack.removeLast()
 				continue
 			}
@@ -2214,39 +2199,14 @@ extension DependencyTreeGenerator {
 			} else {
 				childScope = fills[nextChild - scope.propertiesToGenerate.count]
 			}
-			switch isOnStack[ObjectIdentifier(childScope)] {
-			case true?:
-				closesCycle = true
-			case false?:
-				continue
-			case nil:
-				let (childFills, childPassesUp) = Self.fillsAndPassUps(of: childScope)
-				passesUp = passesUp || childPassesUp
-				fillsOfScope[ObjectIdentifier(childScope)] = childFills
-				fillsSeamHoles = fillsSeamHoles || !childFills.isEmpty
-				callsSeam = callsSeam || childScope.seamCall != nil
-				isOnStack[ObjectIdentifier(childScope)] = true
-				stack.append((childScope, 0))
-			}
+			guard visited.insert(ObjectIdentifier(childScope)).inserted else { continue }
+			let (childFills, childPassesUp) = Self.fillsAndPassUps(of: childScope)
+			passesUp = passesUp || childPassesUp
+			fillsOfScope[ObjectIdentifier(childScope)] = childFills
+			callsSeam = callsSeam || childScope.seamCall != nil
+			stack.append((childScope, 0))
 		}
-		// A cycle beside a place: the own root's records refuse it, so the pass reads the tree its code is written from.
-		guard !(holdsOwnSites || passesUp) || !closesCycle else { return nil }
-		return TreeReadFromFacts(callsSeam: callsSeam, holdsOwnSites: holdsOwnSites, passesUp: passesUp, fillsSeamHoles: fillsSeamHoles)
-	}
-
-	/// Whether a seam call of the tree rooted at `rootScope` fills a seam's holes, walking each scope the tree generates
-	/// once, until the first call that fills one.
-	private static func fillsSeamHoles(inTreeRootedAt rootScope: Scope) -> Bool {
-		var visited: Set<ObjectIdentifier> = [ObjectIdentifier(rootScope)]
-		var pending = [rootScope]
-		while let scope = pending.popLast() {
-			let (fills, _) = fillsAndPassUps(of: scope)
-			guard fills.isEmpty else { return true }
-			for case let .instantiated(_, childScope, _) in scope.propertiesToGenerate where visited.insert(ObjectIdentifier(childScope)).inserted {
-				pending.append(childScope)
-			}
-		}
-		return false
+		return TreeReadFromFacts(callsSeam: callsSeam, holdsOwnSites: holdsOwnSites, passesUp: passesUp)
 	}
 
 	/// The scopes of the fills `scope`'s seam call passes, each a child of the call, and whether it passes a hole up, whose
@@ -2273,16 +2233,6 @@ extension DependencyTreeGenerator {
 		let holdsOwnSites: Bool
 		/// Whether a seam call of the tree passes a place up, whose hole the facts give (`ownHolesFromFacts`).
 		let passesUp: Bool
-		/// Whether the tree fills a seam call's holes, whose records a seam's tree makes only where
-		/// `NodeRecordsObservation.recordsFilledCallsInSeamTrees` is set (`NodeRecords`' `refusesFilledCalls`).
-		let fillsSeamHoles: Bool
-
-		/// Whether the seam's root may be laid out from its records, which would otherwise refuse the tree's filled calls: the
-		/// settled pass holds no world for the layout, and emission asks no records but builds the tree.
-		var recordsMayLayOut: Bool {
-			!fillsSeamHoles || NodeRecordsObservation.recordsFilledCallsInSeamTrees
-		}
-
 		/// Whether the signature reads places from the facts: its own sites' or those its calls pass up.
 		var readsPlaces: Bool {
 			holdsOwnSites || passesUp
@@ -3033,7 +2983,7 @@ extension DependencyTreeGenerator {
 		}
 		// A seam whose signature is read from its facts (`treeReadFromFacts(of:declaredTypeNames:)`) has no tree: it holds no
 		// place, or only its own sites', which the facts give.
-		var holesAndPlaces = HolesAndPlaces()
+		var holesAndPlaces: HolesAndPlaces
 		// The walk of a seam read from its facts, made once for its own sites' holes and its builders.
 		var siteWalk: SeamSiteWalk?
 		if let generator {
@@ -3052,6 +3002,8 @@ extension DependencyTreeGenerator {
 				proof: proof,
 				instantiables: instantiables,
 			)
+		} else {
+			holesAndPlaces = HolesAndPlaces()
 		}
 		// Where a test turns the switch on, the place graph is the one the facts drafts assemble, presented as outside the
 		// observation: the laps of a place are one case, which reads what differs between them through the cycle parameter.
