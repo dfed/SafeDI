@@ -171,6 +171,12 @@ enum WorldCaptureFold {
 					wrapperLabels.insert(dependency.property.label)
 				}
 			}
+			// A rename reads its fulfilling label, which `mock()` may bind where no scope declares it.
+			for dependency in scope.instantiable.dependencies where isMockWorld {
+				if case let .aliased(fulfillingProperty, _, _) = dependency.source, fulfillingProperty.propertyType.isNonSendableWrapper {
+					wrapperLabels.insert(fulfillingProperty.label)
+				}
+			}
 			for edge in world.edgeFacts(from: declaration) {
 				if let property = world.property(of: edge.child), property.propertyType.isNonSendableWrapper {
 					wrapperLabels.insert(property.label)
