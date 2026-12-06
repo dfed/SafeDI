@@ -195,6 +195,15 @@ struct FilledCallRecords: Sendable {
 				}
 			}
 		}
+		// What the root dispatcher hands a fill's parameter that takes a `@Sendable` memo: the caller's declaration of the
+		// `SendableLazilyInstantiated` itself, or one made of the caller's value, as the tree hands it
+		// (`ScopeGenerator.FillCallerReads.memoArgumentByMemo`).
+		var callerMemoArguments = [Property: ArgumentSource]()
+		for facts in allFacts {
+			for parameter in facts.memberParameters where parameter.bindsMemo && parameter.deferral == .deferred(isSendable: true) && callerMemoArguments[parameter.memoProperty] == nil {
+				callerMemoArguments[parameter.memoProperty] = callerSources.argument(reading: parameter.memoProperty, call: call, variant: variant)
+			}
+		}
 		let fillParameters = allFacts.map { (fillKey: $0.key, parameters: $0.memberParameters) }
 		// The names are claimed from the dispatchers' stems, which do not depend on names; the dispatchers are then named,
 		// each other and their fills, as the call names them.
@@ -246,7 +255,7 @@ struct FilledCallRecords: Sendable {
 				},
 				dispatchers: levels.dispatchers,
 				callerArguments: callerArguments,
-				callerMemoArguments: [:],
+				callerMemoArguments: callerMemoArguments,
 				references: references,
 				enclosingKeysDeclaredInPlace: enclosing.keysDeclaredInPlace,
 			)
@@ -394,7 +403,7 @@ struct FilledCallRecords: Sendable {
 			dispatcherNames: dispatcherNames,
 			fillNameByKey: fillNameByKey,
 			decisions: decisions,
-			fields: FilledCallFields(callerArguments: callerArguments, callerMemoArguments: [:], labelsHiddenByReenteringCalls: []),
+			fields: FilledCallFields(callerArguments: callerArguments, callerMemoArguments: callerMemoArguments, labelsHiddenByReenteringCalls: []),
 			closureArguments: closureArguments,
 			builtClosures: builtClosures,
 			carriedStructNames: carriedStructNames,
