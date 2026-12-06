@@ -79,7 +79,7 @@ extension NodeRecords {
 		// a wrapper an actor is sent, whose body does not bind its children's configurations so yet: such a parent hands the
 		// node `nil`. A parent on a cycle binds the local of the configuration it is handed with the places entered, and a
 		// parent built in a `@Sendable` function the local of its own overrides
-		// (`mockPlace(_:record:of:builtBy:in:slots:bindsEnteredConfigurationAhead:differsFromFirstParentsPlace:)`), a
+		// (`mockPlace(_:record:of:builtBy:in:slots:bindsEnteredConfigurationAhead:bindsLoopOverridesLocalAhead:differsFromFirstParentsPlace:)`), a
 		// parent of a type another parent built in a `@Sendable` function shares included: the one function the type's
 		// parents share (`TypeKeyLayout`) binds the local inside its body, of the overrides that function is handed.
 		let parents = world.parents(of: declaration)
