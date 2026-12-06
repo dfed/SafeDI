@@ -530,11 +530,9 @@ struct SafeDIToolMockFileImportsTests: ~Copyable {
 	private var filesToDelete: [URL]
 
 	private static func withHomes<Result>(_ body: () async throws -> Result) async throws -> Result {
-		try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
-				try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
-					try await body()
-				}
+		try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+			try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
+				try await body()
 			}
 		}
 	}

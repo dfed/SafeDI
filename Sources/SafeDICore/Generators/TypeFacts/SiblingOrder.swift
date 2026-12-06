@@ -355,10 +355,15 @@ enum SiblingOrder {
 		for sibling in graph.siblings where sibling.instance >= 0 && siblingIndexByProperty[sibling.instance] == nil {
 			lazySiblingsByInstance[sibling.instance, default: []].append(sibling.index)
 		}
-		var siblingsByLabel = [Int32: [(property: Int32, index: Int)]]()
-		for sibling in graph.siblings {
-			siblingsByLabel[facts.labels[Int(sibling.property)], default: []].append((sibling.property, sibling.index))
-		}
+		// Made on the first lookup, as is `siblingPositionsByReadProperty` below: a scope whose children read no alias or
+		// receive only if available, as most small worlds' scopes are, makes neither.
+		lazy var siblingsByLabel: [Int32: [(property: Int32, index: Int)]] = {
+			var siblingsByLabel = [Int32: [(property: Int32, index: Int)]]()
+			for sibling in graph.siblings {
+				siblingsByLabel[facts.labels[Int(sibling.property)], default: []].append((sibling.property, sibling.index))
+			}
+			return siblingsByLabel
+		}()
 		graph.dependencies = children.enumerated().map { childIndex, child in
 			var dependencies = Set<Int>()
 			let node = Int(child.node)
@@ -402,13 +407,16 @@ enum SiblingOrder {
 		// The siblings each property a receive only if available reads names, by the sibling's unwrapped property and by the
 		// instance it wraps, each list in the siblings' order: a child looks up the few its row reads rather than testing every
 		// sibling, which made the order quadratic in a scope's children.
-		var siblingPositionsByReadProperty = [Int32: [Int]]()
-		for (position, sibling) in graph.siblings.enumerated() {
-			siblingPositionsByReadProperty[facts.unwrapped[Int(sibling.property)], default: []].append(position)
-			if sibling.instance >= 0, sibling.instance != facts.unwrapped[Int(sibling.property)] {
-				siblingPositionsByReadProperty[sibling.instance, default: []].append(position)
+		lazy var siblingPositionsByReadProperty: [Int32: [Int]] = {
+			var siblingPositionsByReadProperty = [Int32: [Int]]()
+			for (position, sibling) in graph.siblings.enumerated() {
+				siblingPositionsByReadProperty[facts.unwrapped[Int(sibling.property)], default: []].append(position)
+				if sibling.instance >= 0, sibling.instance != facts.unwrapped[Int(sibling.property)] {
+					siblingPositionsByReadProperty[sibling.instance, default: []].append(position)
+				}
 			}
-		}
+			return siblingPositionsByReadProperty
+		}()
 		for considersAliases in [true, false] {
 			for (index, child) in children.enumerated() where (child.onlyIfAvailableAliasFulfilling >= 0) == considersAliases {
 				let node = Int(child.node)

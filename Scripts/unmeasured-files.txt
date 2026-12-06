@@ -36,7 +36,6 @@ Sources/SafeDICore/Generators/ScopeGeneratorTypes/MockRootTopLevelNames.swift: a
 Sources/SafeDICore/Generators/ScopeGeneratorTypes/OnlyIfAvailableOverride.swift: a struct of stored properties only, moved out of ScopeGenerator, which compiles to no executable lines a coverage report records
 Sources/SafeDICore/Generators/ScopeGeneratorTypes/PublicMockTierOmission.swift: a struct of stored properties only, moved out of ScopeGenerator, which compiles to no executable lines a coverage report records
 Sources/SafeDICore/Generators/ScopeGeneratorTypes/Receives.swift: a struct of stored properties only, moved out of ScopeGenerator, which compiles to no executable lines a coverage report records
-Sources/SafeDICore/Generators/ScopeGeneratorTypes/ReseatedField.swift: an enum of cases only, moved out of ScopeGenerator, which compiles to no executable lines a coverage report records
 Sources/SafeDICore/Generators/ScopeGeneratorTypes/ScopeGenerator+MovedTypes.swift: type aliases only, which keep the moved types' ScopeGenerator-qualified names and compile to no executable code
 Sources/SafeDICore/Generators/SeamFillSharing.swift: an enum of @TaskLocal declarations and a struct of stored properties only, which compile to no executable lines a coverage report records
 Sources/SafeDICore/Generators/ValidationWalkObservation.swift: an enum of cases and @TaskLocal declarations only, which compile to no executable lines a coverage report records
