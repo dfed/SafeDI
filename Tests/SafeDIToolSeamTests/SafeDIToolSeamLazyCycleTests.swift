@@ -193,15 +193,15 @@ struct SafeDIToolSeamLazyCycleTests: ~Copyable {
 			    public convenience init(__safeDI_x __safeDI_x_: @autoclosure @escaping () -> X?) {
 			        let x = LazilyInstantiated<X?>(__safeDI_x_)
 			        @inline(never) func __safeDI_aBuilder(x: X?) -> A {
+			            @inline(never) func __safeDI_midBuilder() -> Mid {
+			                let x = X()
+			                let aBuilder = Instantiator<A> {
+			                    __safeDI_aBuilder(x: x)
+			                }
+			                return Mid(x: x, aBuilder: aBuilder)
+			            }
 			            let midBuilder = Instantiator<Mid>(__safeDI_midBuilder)
 			            return A(x: x, midBuilder: midBuilder)
-			        }
-			        @inline(never) func __safeDI_midBuilder() -> Mid {
-			            let x = X()
-			            let aBuilder = Instantiator<A> {
-			                __safeDI_aBuilder(x: x)
-			            }
-			            return Mid(x: x, aBuilder: aBuilder)
 			        }
 			        let aBuilder = Instantiator<A> {
 			            __safeDI_aBuilder(x: x.instance)
