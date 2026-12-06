@@ -41,7 +41,7 @@ extension MockWorldsTopGraphNaming {
 	) async -> UnbuiltMockRoot.Outcome? {
 		guard let needsNoTree = join.filledCallsNeedNoTree(answeredByCall: answeredByCall, callParts: graphs?.callParts ?? MockWorldsCallParts()) else { return nil }
 		GenerationWork.record(1, by: .askingMockRootWorld)
-		guard needsNoTree else { return .keepsTree(.treeCheck) }
+		guard needsNoTree else { TreeFallbackObservation.record(.treeBuilt(site: "filled: top graph naming"), root: "world"); return .keepsTree(.treeCheck) }
 		let outcome = await named(promoted, flatParameterMockDefaults: flatParameterMockDefaults, foreignPublicMockTypes: foreignPublicMockTypes, graphs: &graphs)
 		guard case let .leftUnbuilt(unbuilt)? = outcome, unbuilt.signature.bindsBuilderOfPlacesApart else { return outcome }
 		return .keepsTree(.treeNames)

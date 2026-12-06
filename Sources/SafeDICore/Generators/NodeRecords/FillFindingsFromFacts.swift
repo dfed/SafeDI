@@ -1091,7 +1091,7 @@ extension TypeFactsGraph {
 	func filledCallsNeedNoTree(answeredByCall: [PublicMockCallKey: Bool], callParts: MockWorldsCallParts, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool) -> Bool {
 		// A cycle keeps the tree only where a function it closes on may be handed a label it cannot pass: linear in the world.
 		let holdsCycle = (0..<declarationCount).contains { graph.isOnCycle($0) }
-		guard !holdsCycle || !mayHoldUnpassableCycleLabel else { return false }
+		guard !holdsCycle || !mayHoldUnpassableCycleLabel else { TreeFallbackObservation.record(.treeBuilt(site: "filled: unpassable cycle label"), root: "world"); return false }
 		var callsPassingFills = [DeclarationID]()
 		for declaration in 0..<Int32(declarationCount) {
 			if edges(from: declaration).contains(where: { construction(of: $0) == .fill }) {
@@ -1103,19 +1103,22 @@ extension TypeFactsGraph {
 			let routeCounts = FillFacts.routeCounts(in: self)
 			var everyCallIsAnswered = true
 			for call in callsPassingFills {
-				guard routeCounts[Int(call)] <= 1 else { return false }
+				guard routeCounts[Int(call)] <= 1 else { TreeFallbackObservation.record(.treeBuilt(site: "filled: call on several routes"), root: "world"); return false }
 				guard !FillInnerScopes.isInsideFill(call, in: self) else { continue }
 				guard let key = callParts.key(ofCallOf: scope(of: call)), let findsNothing = answeredByCall[key] else {
 					everyCallIsAnswered = false
 					break
 				}
-				guard findsNothing else { return false }
+				guard findsNothing else { TreeFallbackObservation.record(.treeBuilt(site: "filled: module answer finds"), root: "world"); return false }
 			}
 			guard !everyCallIsAnswered else { return true }
 		}
 		// A world that declines its findings keeps its tree.
-		guard case let .findings(findings, work) = FillFindingsFromFacts.answer(in: self, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks) else { return false }
+		let censusAnswer = FillFindingsFromFacts.answer(in: self, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks)
+		if case let .declined(decline) = censusAnswer { TreeFallbackObservation.record(.treeBuilt(site: "filled: declined \(decline.rawValue)"), root: "world") }
+		guard case let .findings(findings, work) = censusAnswer else { return false }
 		GenerationWork.record(work, by: .answeringFilledCalls)
+		for finding in findings { TreeFallbackObservation.record(.treeBuilt(site: "filled: finding \(finding)"), root: "world") }
 		return findings.isEmpty
 	}
 
