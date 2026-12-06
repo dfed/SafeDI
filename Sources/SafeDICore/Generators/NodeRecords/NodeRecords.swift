@@ -2786,6 +2786,13 @@ extension NodeRecords {
 			// from its local, before the node's children, which read it, and the member
 			// calls a `@Sendable` builder function makes on a route to a hole's place (`memberCallPlaces`) come first of all.
 			let builtChildren = children
+			// A member of a loop of builders that takes no level's overrides makes another member again with nothing handed
+			// (`loopRebindings(of:functionName:cycleParameters:in:mockLoopLevels:ownFunctionArguments:enteredSlots:)`), but a
+			// member whose function takes the places a mock's cycles entered must be handed them by every call, which such a
+			// rebinding has none of to hand: the world keeps the walk.
+			if let enteredSlots, NodeRecords.mockLoopLevelArgument(of: declaration, variant: variant, in: world, levels: mockLoopLevels) == nil, world.madeAgain(of: variant).contains(where: { $0 != declaration && NodeRecords.takesMockEnteredPlaces($0, in: enteredSlots) }) {
+				throw NodeRecordRefusal.builderLoop
+			}
 			func childrenRebindingItself(with ownFunctionArguments: [PassedArgument]) -> [GeneratedCode] {
 				memberCallPlaces + NodeRecords.mockBindingsAtTopOfFunction(of: declaration, in: world).map(\.place) + NodeRecords.loopRebindings(
 					of: variant,
