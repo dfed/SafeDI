@@ -1678,6 +1678,17 @@ struct NodeRecords: Sendable {
 			else { return [] }
 			return twoWaysParameters(of: firstMember)
 		}
+		// A place outside the cycle that a call closes a cycle on takes the parameters of its type's one function, the first
+		// member's, while today's function for it takes each label a place between declares that its tree reads
+		// (`cycleParameters(of:)`). Where that member's function takes no such label, as where every call closes on the place
+		// outside the cycle and none on the member, the one function would capture the declaration above it, where the tree
+		// passes each call's nearest: a type the cycle builds again would read another value. The world keeps its tree.
+		if isBuiltTwoWays, !world.isMockWorld {
+			for variant in 0..<Int32(world.variantCount) where variant != world.rootVariant && cycleVariantIndex[Int(variant)] == nil && !labelsDeclaredBetween[Int(variant)].isEmpty {
+				let labelsTaken = Set(entryParameters(of: variant).map(\.property.label))
+				guard cycleParameters(of: variant).allSatisfy({ labelsTaken.contains($0.property.label) }) else { throw NodeRecordRefusal.cycleVariantsPartitionApart }
+			}
+		}
 		// A place outside the cycle of a world built two ways calls its type's one function, passing what the body around
 		// it holds (`entryParameters(of:)`), and a variant on the cycle, or a call that closes a cycle on a place above, its
 		// own. Where it is a member of a loop of builders whose function takes a label the loop makes again, today's tree
