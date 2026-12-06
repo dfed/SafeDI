@@ -48,7 +48,7 @@ struct SafeDIToolScopeTableTests: ~Copyable {
 		// the hand-written mock of the `mockOnly` extension merged into it, which leaves out the dependency the mock is not
 		// passed, under the protocol that mock returns. A third scope of one type would need a second hand-written mock of it,
 		// which `generate` rejects ("Found multiple hand-written mocks"). Each run builds every scope afresh, at new
-		// addresses, and takes the map's entries in another order; every run freezes the same tables. The first table is the
+		// addresses, and takes the map's entries in another order; every run freezes the same tables. The empty table is the
 		// production map's, which holds no root.
 		var projectionsBySeed = [UInt64: [String]]()
 		for seed in UInt64(1)...20 {
@@ -71,7 +71,9 @@ struct SafeDIToolScopeTableTests: ~Copyable {
 			for await projection in stream {
 				projections.append(projection)
 			}
-			projectionsBySeed[seed] = projections
+			// The production map and the mock map are frozen at once, since a module's mocks are generated beside its trees, so
+			// their tables arrive in either order.
+			projectionsBySeed[seed] = projections.sorted()
 		}
 		let firstProjections = try #require(projectionsBySeed[1])
 		for seed in UInt64(2)...20 {
@@ -95,8 +97,7 @@ struct SafeDIToolScopeTableTests: ~Copyable {
 	mutating func generate_overlaysOnlyTheCallsEachPassesSeamsReach_whenSeamsCallEachOtherInAChain() async throws {
 		// Each seam calls the next through a type of its own tree. The pass map of the first seam's component holds the call
 		// scopes of every seam after it, which the first seam's tree does not reach: only its own call of the second seam is
-		// recorded again from the pass. The seam world, overlaid on the same base once the signatures are final, records
-		// every call the module's trees make: the root's of the first seam, and each seam's of the next.
+		// recorded again from the pass. No tree reads the seam world's table, so none is overlaid for it.
 		let (stream, continuation) = AsyncStream.makeStream(of: [String].self)
 		try await ScopeTableObservation.$overlaidCallRecords.withValue(TaskLocalFunction { calledTypes in
 			continuation.yield(calledTypes)
@@ -114,7 +115,6 @@ struct SafeDIToolScopeTableTests: ~Copyable {
 		}
 		#expect(overlaidCallRecords.sorted { $0.joined(separator: ",") < $1.joined(separator: ",") } == [
 			[],
-			["FirstSeam", "SecondSeam", "ThirdSeam"],
 			["SecondSeam"],
 			["ThirdSeam"],
 		])

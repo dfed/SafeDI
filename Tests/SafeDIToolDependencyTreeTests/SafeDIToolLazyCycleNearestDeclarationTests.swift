@@ -1633,15 +1633,15 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		extension Hub {
 		    public convenience init() {
 		        let mark = Mark()
-		        func __safeDI_tBuilder(mark: LazilyInstantiated<Mark>) -> T {
-		            let reader = MarkReader(mark: mark.instance)
+		        func __safeDI_tBuilder(mark: Mark) -> T {
+		            let reader = MarkReader(mark: mark)
 		            let cBuilder = Instantiator<C>(__safeDI_cBuilder)
 		            return T(reader: reader, cBuilder: cBuilder)
 		        }
 		        func __safeDI_cBuilder() -> C {
 		            let mark = LazilyInstantiated<Mark>(__safeDI_mark)
 		            let tBuilder = Instantiator<T> {
-		                __safeDI_tBuilder(mark: mark)
+		                __safeDI_tBuilder(mark: mark.instance)
 		            }
 		            return C(mark: mark, tBuilder: tBuilder)
 		        }
@@ -1649,27 +1649,10 @@ struct SafeDIToolLazyCycleNearestDeclarationTests: ~Copyable {
 		            Mark()
 		        }
 		        let tBuilder = Instantiator<T> {
-		            __safeDI_tBuilder(mark: LazilyInstantiated<Mark> { mark })
+		            __safeDI_tBuilder(mark: mark)
 		        }
-		        func __safeDI_cBuilder_() -> C {
-		            let mark = LazilyInstantiated<Mark>(__safeDI_mark)
-		            let tBuilder = Instantiator<T> {
-		                __safeDI_tBuilder_(mark: mark)
-		            }
-		            return C(mark: mark, tBuilder: tBuilder)
-		        }
-		        func __safeDI_tBuilder_(mark: LazilyInstantiated<Mark>) -> T {
-		            let reader = MarkReader(mark: mark.instance)
-		            let cBuilder = Instantiator<C>(__safeDI_cBuilder_)
-		            return T(reader: reader, cBuilder: cBuilder)
-		        }
-		        let cBuilder = Instantiator<C>(__safeDI_cBuilder_)
-		        func __safeDI_t() -> T {
-		            let reader = MarkReader(mark: mark)
-		            let cBuilder = Instantiator<C>(__safeDI_cBuilder_)
-		            return T(reader: reader, cBuilder: cBuilder)
-		        }
-		        let t: T = __safeDI_t()
+		        let cBuilder = Instantiator<C>(__safeDI_cBuilder)
+		        let t: T = __safeDI_tBuilder(mark: mark)
 		        self.init(mark: mark, tBuilder: tBuilder, cBuilder: cBuilder, t: t)
 		    }
 		}

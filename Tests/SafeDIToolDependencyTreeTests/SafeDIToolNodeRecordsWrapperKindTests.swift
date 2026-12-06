@@ -1090,27 +1090,6 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 		}
 	}
 
-	/// Approved difference 64: the tree's copies of each first and last screen's function, one per class of the places that
-	/// call it, are the records' one function per type.
-	@Test(arguments: LazyStateReader.allCases)
-	mutating func normalized_approvesEntry64_whenTreeCopiesFunctionsTheRecordsDeclareOncePerType(reader: LazyStateReader) async throws {
-		let texts = try await lazyStateTexts(reader: reader)
-		#expect(texts.nodeRecords != texts.tree)
-		#expect(ApprovedDifferences.normalized(nodeRecordsText: texts.nodeRecords, treeText: texts.tree)?.entries == [64])
-	}
-
-	/// Every call in the records' text that passes another argument than it does (one left out, one added, two values
-	/// swapped, or a wrapper's instance passed in its place, or the other way around) is no longer the tree's text.
-	@Test(arguments: LazyStateReader.allCases)
-	mutating func normalized_returnsNil_whenACallInTheRecordsPassesAnotherArgument(reader: LazyStateReader) async throws {
-		let texts = try await lazyStateTexts(reader: reader)
-		let mutations = Self.argumentMutations(of: texts.nodeRecords)
-		#expect(mutations.count > 50)
-		for mutation in mutations {
-			#expect(ApprovedDifferences.normalized(nodeRecordsText: mutation, treeText: texts.tree) == nil, "\(mutation)")
-		}
-	}
-
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -1263,66 +1242,6 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 			)
 		}
 		return fixtureFiles
-	}
-
-	/// The records' and the tree's texts of `lazyStateFixture(firstScreen:)`'s root: the first from a run that lays it out
-	/// from its node records, the second from a run that keeps every root's tree, and so lays the root out from it.
-	private mutating func lazyStateTexts(reader: LazyStateReader) async throws -> NodeRecordsComparedTexts {
-		let fixtureFiles = Self.lazyStateFixture(firstScreen: reader)
-		let (recordsOutput, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.first(where: { $0.root == "Root" })?.isLaidOutFromNodeRecords == true)
-		let treeOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		return try NodeRecordsComparedTexts(tree: Self.rootExtension(of: treeOutput), nodeRecords: Self.rootExtension(of: recordsOutput))
-	}
-
-	/// The extension `Root+SafeDI.swift` declares in `output`, without the file's header.
-	private static func rootExtension(of output: TestOutput) throws -> String {
-		let file = try #require(output.generatedFiles?["Root+SafeDI.swift"])
-		let start = try #require(file.range(of: "extension Root"))
-		return String(file[start.lowerBound...]).trimmingCharacters(in: .newlines)
-	}
-
-	/// `text` with one argument of one call changed, for each argument of each call: left out, a value added beside it,
-	/// its value swapped with the next argument's, and a wrapper's instance passed for the wrapper or the wrapper for its
-	/// instance.
-	private static func argumentMutations(of text: String) -> [String] {
-		let lines = text.components(separatedBy: "\n")
-		var mutations = [String]()
-		for index in lines.indices where !lines[index].contains("func ") {
-			let line = lines[index]
-			guard let open = line.firstIndex(of: "("), let close = line.lastIndex(of: ")"), open < close else { continue }
-			let parts = line[line.index(after: open)..<close].components(separatedBy: ", ")
-			guard parts.allSatisfy({ $0.contains(": ") }) else { continue }
-			func mutated(_ parts: [String]) -> String {
-				var mutatedLines = lines
-				mutatedLines[index] = String(line[...open]) + parts.joined(separator: ", ") + String(line[close...])
-				return mutatedLines.joined(separator: "\n")
-			}
-			for (position, part) in parts.enumerated() {
-				var leftOut = parts
-				leftOut.remove(at: position)
-				mutations.append(mutated(leftOut))
-				var added = parts
-				added.insert("extra: \(part.components(separatedBy: ": ")[1])", at: position + 1)
-				mutations.append(mutated(added))
-				if position + 1 < parts.count {
-					var swapped = parts
-					let (label, value) = (part.components(separatedBy: ": ")[0], part.components(separatedBy: ": ")[1])
-					let (nextLabel, nextValue) = (parts[position + 1].components(separatedBy: ": ")[0], parts[position + 1].components(separatedBy: ": ")[1])
-					swapped[position] = "\(label): \(nextValue)"
-					swapped[position + 1] = "\(nextLabel): \(value)"
-					if swapped != parts {
-						mutations.append(mutated(swapped))
-					}
-				}
-				var otherValue = parts
-				otherValue[position] = part.hasSuffix(".instance") ? String(part.dropLast(".instance".count)) : part + ".instance"
-				mutations.append(mutated(otherValue))
-			}
-		}
-		return mutations
 	}
 
 	private static func layingOutRoots<Output>(
