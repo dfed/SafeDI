@@ -1860,7 +1860,9 @@ struct NodeRecords: Sendable {
 				else { throw .onlyIfAvailableAnsweredApart }
 				// A later call may pass `nil` where the first passes a value, never a value where the first passes `nil`.
 				guard firstArgument.source != .nil || argument.source == .nil else { throw .onlyIfAvailableAnsweredApart }
-				if argument.source == .nil, firstArgument.source != .nil { labels.insert(label) }
+				if argument.source == .nil, firstArgument.source != .nil {
+					labels.insert(label)
+				}
 			}
 			return labels
 		}
