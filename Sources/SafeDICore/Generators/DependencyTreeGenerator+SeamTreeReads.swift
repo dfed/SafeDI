@@ -55,21 +55,8 @@ extension DependencyTreeGenerator {
 
 		/// Where `builderFunctionNames(includingHoleSites:)` reads its names.
 		private enum BuilderFunctionNameSource {
-			/// The tree the names are read from (`builderFunctionNamesOfProperties(in:includingHoleSites:)`).
-			case tree(ScopeGenerator)
 			/// The names the facts give, with and without the hole sites' wrappers.
 			case facts(includingHoleSites: Set<String>, excludingHoleSites: Set<String>)
-		}
-
-		/// What `generator`, the root generator of `seam`'s tree, holds.
-		init(tree generator: ScopeGenerator, of seam: Instantiable, instantiables: [TypeDescription: Instantiable]) {
-			requiredReceivedProperties = generator.requiredReceivedProperties
-			requiredAliasFulfillingProperties = generator.requiredAliasFulfillingProperties
-			let (receivers, parameterReads) = DependencyTreeGenerator.receivers(in: generator, of: seam, instantiables: instantiables)
-			self.receivers = receivers
-			makeParameterReads = { parameterReads }
-			typesDeclaredEscaping = generator.typesDeclaredEscaping
-			builderFunctionNameSource = .tree(generator)
 		}
 
 		/// What the facts of the seam's tree, `facts`, hold at its root, for each `FactsField`.
@@ -94,8 +81,6 @@ extension DependencyTreeGenerator {
 		/// them where `includingHoleSites` holds (`builderFunctionNamesOfProperties(in:includingHoleSites:)`).
 		func builderFunctionNames(includingHoleSites: Bool) -> Set<String> {
 			switch builderFunctionNameSource {
-			case let .tree(generator):
-				DependencyTreeGenerator.builderFunctionNamesOfProperties(in: generator, includingHoleSites: includingHoleSites)
 			case let .facts(namesIncludingHoleSites, namesExcludingHoleSites):
 				includingHoleSites ? namesIncludingHoleSites : namesExcludingHoleSites
 			}

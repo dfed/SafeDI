@@ -500,61 +500,6 @@ extension DependencyTreeGenerator {
 		var fillIsSendable = false
 	}
 
-	/// A build site of a hole: the generator that builds the hole's property, reached through `frames`.
-	private struct BuildSite {
-		/// The scopes from the seam's root to the hole's owner, each with the position of the next on the path.
-		let frames: [PathFrame]
-		let property: Property
-		let erasedToConcreteExistential: Bool
-		/// The properties from the root of the seam whose tree holds the site to the owner's property, innermost first,
-		/// each lazily instantiated one preceded by its instance, as `Scope.createScopeGenerator` stacks them: the stack
-		/// the owner's scope was built with, which inside a fill this seam generates is the filled seam's.
-		let fillPropertyStack: [Property]
-		/// The concrete type each entry of `fillPropertyStack` is built for, beside it.
-		let fillConcreteTypeStack: [TypeDescription]
-
-		/// The properties from the root to the hole's property: the site's identity in the tree.
-		var sitePath: [Property] {
-			frames.dropFirst().flatMap { frame in
-				frame.generator.fillHole?.pathBeforePropertyInItsFill ?? frame.generator.property.map { [$0] } ?? []
-			} + [property]
-		}
-
-		/// The steps from the root to the hole's property, as the facts world's edges take them (`SeamPlacesRouteStep.step(to:from:)`).
-		var placesRoute: [SeamPlacesRouteStep] {
-			zip(frames, frames.dropFirst()).compactMap { parent, frame in
-				SeamPlacesRouteStep.step(to: frame.generator, from: parent.generator)
-			} + [.property(property)]
-		}
-
-		/// The site in the tree of `seamType`.
-		func site(of seamType: TypeDescription) -> SeamSignature.Hole.Site {
-			SeamSignature.Hole.Site(seamType: seamType, path: sitePath)
-		}
-
-		/// The properties the code declares from the root to the hole's property, which a diagnostic prints.
-		var declaredSitePath: [SeamSignature.Hole.DeclaredProperty] {
-			var path = [SeamSignature.Hole.DeclaredProperty]()
-			var declaringGenerator = frames.first?.generator
-			for frame in frames.dropFirst() {
-				path += declaredProperties(reaching: frame.generator, from: declaringGenerator)
-				declaringGenerator = frame.generator
-			}
-			path.append(declaredProperty(property, declaredBy: declaringGenerator))
-			return path
-		}
-
-		/// The types from the seam, itself excluded, to the hole's owner.
-		var typesToOwner: [SeamSignature.Hole.PathType] {
-			frames.dropFirst().flatMap { SeamSignature.Hole.PathType.pathTypes(through: $0.generator) }
-		}
-
-		/// The labels of the properties from the root to the owner's property, joined with `_`.
-		var pathLabels: String {
-			SeamSignature.Hole.pathLabels(of: sitePath)
-		}
-	}
-
 	/// The `@Sendable` function a scope built as `property`, of the type `builtType`, opens: a level of a seam's own tree,
 	/// or a call that presents the places of the seam it builds.
 	static func sendableFunction(openedBy property: Property, building builtType: TypeDescription) -> SeamSignature.Hole.UncarriedDeclaration.SendableFunction {
@@ -591,64 +536,6 @@ extension DependencyTreeGenerator {
 			}
 		}
 		return (candidates, candidateByHole)
-	}
-
-	/// The holes of the seams the tree `generator` roots calls whose builders it passes up, one per site whatever route
-	/// presents it, each with the seam whose call presented it first, in the order the tree first presents the site, and
-	/// what the calls that present each site of the seam's own tree add to its builder. A site is never passed up twice,
-	/// nor is a site of the seam's own tree, which a call of the seam itself or of a seam that passes the site back
-	/// presents: the seam hands that call the builder it takes. A builder the seam takes for a site holds, beside its own
-	/// uncarried declarations, the declarations the tree binds on every path to a call that presents the site and the
-	/// uncarried declarations each presented copy holds, the first of each label: inline, a fill's receive of one of
-	/// their labels would read it, and the caller that fills the builder does not hold it. It is `@Sendable` when a call
-	/// that presents its site is made in a `@Sendable` function, a fill's included, which captures it, or takes it
-	/// `@Sendable`, since the seam passes it to that call. Each passed-up hole comes with the properties from the seam's
-	/// root to the call that presented it first. Every presented copy's re-entering call declarations and re-entering place
-	/// fields are kept, and those of
-	/// each fill of the tree a call that presents the site is made inside of (`unreadableInsideFills(_:placeFields:fillingModule:)`), with what the copies of those fills' holes leave uncarried.
-	/// - Parameter hiddenByCall: What the calls inside the fills of each seam call hide from those fills, by the call's
-	///   identity, filled as the walk asks.
-	private static func holesPassedUp(
-		in generator: ScopeGenerator,
-		seamType: TypeDescription,
-		seamModule: ModuleIdentity,
-		ownSitePaths: [[Property]],
-		hiddenByCall: inout [ObjectIdentifier: [String: FillReentryHidings]],
-		draftsPlaceLevels: Bool = false,
-		factsWalked: Bool = false,
-		factsCalls: [CallPassingUpPlaces]? = nil,
-	) -> (passedUpHoles: [PassedUpHole], ownSiteAdditions: [[Property]: SiteAdditions], callPresentations: [CallPresentation], presentedPlaces: [PresentedPlace], placesByCall: [[CallPresentation.Place]], treePresented: Presentations?) {
-		// Where the seam's facts are walked (`factsWalked`, only while a test observes the place graph), the calls they walk
-		// present what the seam passes up, and the tree's walk is made only where the facts walked no route to the calls, and
-		// for the calls' frames, which only the tree holds, and the comparison of the tree's presentation with the facts'.
-		// A plain run presents the tree's walk.
-		// The facts are walked only under the place graph's observer (`factsView`), which drafts the place levels too, so the
-		// tree's walk always runs beside the facts' for the calls' frames.
-		let factsPresented = factsCalls.map { presentations(of: $0, seamType: seamType, seamModule: seamModule, ownSitePaths: ownSitePaths, draftsPlaceLevels: draftsPlaceLevels) }
-		let (calls, treeCalls) = callsPassingUpPlaces(inTreeRootedAt: generator, seamType: seamType, hiddenByCall: &hiddenByCall, draftsPlaceLevels: draftsPlaceLevels)
-		// Counted where the tree's walk presents what the seam passes up because the facts, walked, walk no route to a call,
-		// which the tests' comparison of the two presentations reports too.
-		GenerationWork.record(factsWalked && factsCalls == nil && !calls.isEmpty ? 1 : 0, by: .presentingPassedUpPlacesByTreeWalk)
-		let presented = presentations(of: calls, seamType: seamType, seamModule: seamModule, ownSitePaths: ownSitePaths, draftsPlaceLevels: draftsPlaceLevels)
-		var callPresentations = [CallPresentation]()
-		for (call, (treeCall, places)) in zip(calls, zip(treeCalls, presented.placesByCall)) {
-			guard let treeCall, !places.isEmpty else { continue }
-			callPresentations.append(CallPresentation(
-				frames: treeCall.frames,
-				callProperty: treeCall.callProperty,
-				pathTypes: treeCall.pathTypes,
-				declaredSegment: treeCall.declaredSegment,
-				innerSeamType: call.innerSeamType,
-				innerIsPublicMock: call.isPublicMockCall,
-				innerCalled: call.calledBuilders?.called ?? SeamSignature.Places.Called(places: SeamSignature.Places(levels: [], cases: []), holes: [], caseIndexByHole: []),
-				placesOfSeamsBeneath: treeCall.placesOfSeamsBeneath,
-				isInSendableFunction: call.isInSendableFunction,
-				opensSendableFunction: treeCall.opensSendableFunction,
-				places: places,
-			))
-		}
-		let given = factsPresented ?? presented
-		return (given.passedUpHoles, given.ownSiteAdditions, callPresentations, given.presentedPlaces, given.placesByCall, draftsPlaceLevels ? presented : nil)
 	}
 
 	/// What `presentations(of:…)` gives.
@@ -909,21 +796,6 @@ extension DependencyTreeGenerator {
 		let firstDeclarationInside: Int
 	}
 
-	/// A fill of a seam call on a place's path: what the calls inside the fills of that call hide from it, its hole, and the
-	/// labels the scopes beneath its root declare on the way down to the place.
-	struct FillContext {
-		let hidden: FillReentryHidings
-		let fillHole: SeamSignature.Hole
-		var declaredLabels = Set<String>()
-
-		/// This context with what `generator`, a scope beneath the fill's root, declares for the scopes beneath it.
-		func declaring(by generator: ScopeGenerator) -> FillContext {
-			var context = self
-			context.declaredLabels.formUnion(generator.providedProperties.map(\.label))
-			return context
-		}
-	}
-
 	/// The declarations a fill of a place inside the fills `contexts` stand for cannot read, which `fillingModule`, the
 	/// module of the seam whose calls the fills are, fills, of each label a read of which in a fill's tree the visible build
 	/// rejects at its last two checks: a label the fill's hole holds no field, cycle re-entry or uncarried declaration of,
@@ -1005,20 +877,6 @@ extension DependencyTreeGenerator {
 			} else {
 				first.identity.lexicographicallyPrecedes(second.identity)
 			}
-		}
-	}
-
-	/// The places the calls of other modules' public mocks in the tree of the internal mock of `mockedType`, which
-	/// `generator` roots, pass up, each once, in the order the tree presents them first, each with the properties from the
-	/// mock's root to the call that presents it prepended to its route, so that a message about the value it forwards is
-	/// reported in the mock's module (`SeamSignature.Hole.forwardingLocation`), as its production tree reports it.
-	static func placesPassedUp(inMockTreeOf mockedType: Instantiable, generator: ScopeGenerator) -> [SeamSignature.Hole] {
-		let mockedModule = ModuleIdentity(moduleName: mockedType.moduleName, packageName: mockedType.packageName)
-		var hiddenByCall = [ObjectIdentifier: [String: FillReentryHidings]]()
-		return holesPassedUp(in: generator, seamType: mockedType.concreteInstantiable, seamModule: mockedModule, ownSitePaths: [], hiddenByCall: &hiddenByCall).passedUpHoles.map { passedUp in
-			var place = passedUp.hole
-			place.passedUpRoute = passedUp.route + place.passedUpRoute
-			return place
 		}
 	}
 
@@ -1303,38 +1161,12 @@ extension DependencyTreeGenerator {
 		var generators = [ObjectIdentifier: ScopeGenerator]()
 	}
 
-	/// The `declarationsBetween(closedOnScope:closedOnDeclaration:memo:)` of each closed-on scope already asked, by the
-	/// scope's identity, with one memo for every walk: a cycle nested inside several closed-on scopes is walked once, not
-	/// once per cycle around it, so the work grows with the scope generators and the cycles, never with how deep cycles nest.
-	private struct DeclarationsBetweenCache {
-		private var declarationsByClosedOnScope = [ObjectIdentifier: [DeclarationBetween]]()
-		private var memo = DeclarationsBetweenMemo()
-
-		mutating func declarationsBetween(closedOnScope: ScopeGenerator, closedOnDeclaration: ScopeGenerator.BuiltDeclaration) -> [DeclarationBetween] {
-			if let declarations = declarationsByClosedOnScope[ObjectIdentifier(closedOnScope)] {
-				return declarations
-			} else {
-				let declarations = DependencyTreeGenerator.declarationsBetween(closedOnScope: closedOnScope, closedOnDeclaration: closedOnDeclaration, memo: &memo)
-				declarationsByClosedOnScope[ObjectIdentifier(closedOnScope)] = declarations
-				return declarations
-			}
-		}
-	}
-
 }
 
 extension SeamSignature.Hole {
 	/// The labels of the properties of `sitePath` but the last, the hole's own, without backticks, joined with `_`.
 	static func pathLabels(of sitePath: [Property]) -> String {
 		sitePath.dropLast().map(\.label.spelledWithoutBackticks).joined(separator: "_")
-	}
-}
-
-extension SeamSignature.Hole.PathType {
-	/// What `generator`, a generator on the way to a hole's owner, adds to the path: the type it builds, or, for a fill,
-	/// the way from the seam it fills to the hole it fills.
-	static func pathTypes(through generator: ScopeGenerator) -> [SeamSignature.Hole.PathType] {
-		generator.fillHole?.typesToOwner ?? generator.builtInstantiable.map { [SeamSignature.Hole.PathType(type: $0.concreteInstantiable, moduleName: $0.moduleName)] } ?? []
 	}
 }
 
@@ -1515,29 +1347,10 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 // MARK: - What a fill cannot do
 
 extension DependencyTreeGenerator {
-	/// Throws `fillFindings` for every receive in a fill of the trees `generators` root that no value the fill holds gives
-	/// inline's value for – a cycle in the seam's tree hands the site's owner another declaration of its label when it
-	/// builds it again, the nearest declaration of its label on the site's path is bound after the site, the scope struct
-	/// carries it at an access the caller cannot read, or carries it only as an optional value while the receive requires
-	/// it – and for every scope in a fill that closes a cycle on a property of the seam's path, which code
-	/// generated outside the seam's module cannot refer to. Each finding once, by kind and location: the findings of several
-	/// fills that differ only in the places they name are one that names every such place (`FillFinding.adding(_:to:)`),
-	/// since the place declared first is a fact of file names; findings that differ otherwise are each reported, none picked,
-	/// in the order `FillFinding.precedesInSourceOrder` gives, which includes the file of each place. A finding about a
-	/// mock's code alone is reported only where the build compiles the generated mocks (`compilesGeneratedMocks`): a build
-	/// that leaves the mock condition inactive never compiles it.
-	static func validateFills(
-		inTreesRootedAt generators: [ScopeGenerator],
-		callerModule: ModuleIdentity,
-		compilesGeneratedMocks: Bool = true,
-	) throws {
-		try validateFills(of: generators.map { .tree($0) }, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks)
-	}
 
-	/// What a root's fills are judged from: its tree, or the findings its world answers in the tree's place
+	/// What a root's fills are judged from: the findings its world answers
 	/// (`FillFindingsFromFacts.reportedInPlaceOfTree(in:callerModule:)`).
 	enum FillFindingsSource {
-		case tree(ScopeGenerator)
 		case facts(FillFindingsFromFacts.Recorded)
 	}
 
@@ -1554,14 +1367,24 @@ extension DependencyTreeGenerator {
 		}
 	}
 
-	/// The findings of the fills in the trees rooted at `generators`, each call's judged one representative place per case
-	/// and per distinct answer (`caseJudgement(of:call:callerModule:compilesGeneratedMocks:seamTreeReceives:)`).
-	static func fillFindings(
-		inTreesRootedAt generators: [ScopeGenerator],
-		callerModule: ModuleIdentity,
-		compilesGeneratedMocks: Bool,
+	/// The findings of the fills of `sources`, in their order, each root's as its world answers them (`FillFindingsMerge`
+	/// merges a finding recorded again as it merged it the first time).
+	private static func fillFindings(
+		of sources: [FillFindingsSource],
+		callerModule _: ModuleIdentity,
+		compilesGeneratedMocks _: Bool,
 	) -> [DependencyTreeGeneratorError.FillFinding] {
-		fillFindings(of: generators.map { .tree($0) }, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks)
+		var merge = FillFindingsMerge()
+		// A seam's two forms of a label are one finding however many of its fills read the label (`SeamTreeReceives`): each fill
+		// records it with no receivers, which the merge joins into one, completed once every root is read.
+		var seamTreeReceives = SeamTreeReceives()
+		for case let .facts(recorded) in sources {
+			for finding in recorded.findings {
+				merge.record(finding)
+			}
+			seamTreeReceives.add(recorded.seamTreeReceives)
+		}
+		return merge.findings(completedBy: seamTreeReceives)
 	}
 
 	/// The findings of every fill judged, each once, by kind and location, as `validateFills` reports them: what the tree's
@@ -1658,16 +1481,6 @@ extension DependencyTreeGenerator {
 			self.judgementReads = judgementReads
 		}
 
-		init(_ fill: ScopeGenerator) {
-			emitsCode = fill.fillEmitsCode
-			fields = fill.fillFields
-			boundFields = fill.fillBoundFields
-			memoOriginsByLabel = fill.fillMemoOriginsByLabel
-			plainMemoRoutesOfSendableWrapperReads = fill.fillPlainMemoRoutesOfSendableWrapperReads
-			bindsMemoServingWrapperRead = { fill.fillBoundMemo(servingWrapperRead: $0) != nil }
-			reads = { fill.children.first.map { FillTreeReads(walking: $0) } }
-			judgementReads = { recordsOpenScopes in (fill.fillJudgementTree ?? fill).children.first.map { FillTreeReads(walking: $0, recordsOpenScopes: recordsOpenScopes) } }
-		}
 	}
 
 	/// What the judge of a call's fills reads of the call: the builders it calls, and what the fill of each of its places
@@ -1684,12 +1497,6 @@ extension DependencyTreeGenerator {
 			self.labelsReceivedByFillJudgingPlace = labelsReceivedByFillJudgingPlace
 		}
 
-		init(_ call: ScopeGenerator) {
-			calledBuilders = call.calledBuilders
-			labelsReceivedByFillJudgingPlace = { site in
-				call.fill(judgingPlaceAt: site)?.children.first.map { Set($0.receivedProperties.map(\.label)) }
-			}
-		}
 	}
 
 	/// EXPERIMENT: the places of each case of one call judged by the place graph of the seam whose tree holds them
@@ -2184,178 +1991,6 @@ extension DependencyTreeGenerator {
 		return findings
 	}
 
-	/// What one fill's tree reads, in the order its walk meets them: each receive it resolves outside the fill and each scope
-	/// that closes a cycle on a declaration of the filled seam's path. A fact of the tree alone, never of the place it fills,
-	/// so places that share a fill's tree are judged from one walk (`findingsOfFill`), each against its own hole.
-	struct FillTreeReads {
-		/// A receive the tree resolves outside the fill: no scope above it in the fill provides it.
-		struct Receive {
-			let property: Property
-			let readerType: TypeDescription
-			let declarationLocation: Dependency.DeclarationLocation?
-			let onlyIfAvailable: Bool
-			/// The seam call the receive is made by, where a call in the fill passes it on to the seam's tree.
-			let passingCall: DependencyTreeGeneratorError.FillFinding.PassingCall?
-			/// EXPERIMENT: the scopes of the fill the receive is made beneath, its reader's own last: a route whose path builds
-			/// one of them closes a cycle there and never reads it.
-			let fillAncestors: [DependencyTreeGeneratorError.FillFinding.FillAncestor]
-		}
-
-		/// EXPERIMENT: a scope of a tree built with none of its scopes closing a cycle on the seam's path
-		/// (`ScopeGenerator.fillJudgementTree`), which closes one on a route whose path builds its property for its type.
-		struct OpenScope {
-			let property: Property
-			let builtType: TypeDescription
-			let closingType: TypeDescription
-			let declarationLocation: Dependency.DeclarationLocation?
-			let fillAncestors: [DependencyTreeGeneratorError.FillFinding.FillAncestor]
-		}
-
-		/// A scope of the tree that closes a cycle on a declaration of the filled seam's path. A closer beneath a fill nested in
-		/// this one is that fill's, which `validateFills` reaches itself, and is not listed.
-		struct Closer {
-			let property: Property
-			let closingType: TypeDescription
-			let declarationLocation: Dependency.DeclarationLocation?
-			let fillAncestors: [DependencyTreeGeneratorError.FillFinding.FillAncestor]
-			let closedOnDeclaration: ScopeGenerator.BuiltDeclaration
-		}
-
-		enum Read {
-			case receive(Receive)
-			case closer(Closer)
-		}
-
-		/// The reads, in walk order: each type before the types beneath it, siblings in declaration order.
-		let reads: [Read]
-		/// The open scopes, in walk order, where the walk records them (`init(walking:recordsOpenScopes:)`): no judge of a
-		/// fill's reads asks for them, so they are no read.
-		let openScopes: [OpenScope]
-		/// Finds `firstReader(of:)`, asked only where a finding names a reader: a tree walks its generators again, and a
-		/// world its declarations beneath the fill.
-		private let findsFirstReader: (Property) -> DependencyTreeGeneratorError.FillFinding.InstanceReader?
-
-		/// EXPERIMENT: the reads of this tree that `isKept` keeps, in walk order.
-		func keeping(_ isKept: (Read) -> Bool) -> FillTreeReads {
-			FillTreeReads(reads: reads.filter(isKept), openScopes: openScopes, findsFirstReader: findsFirstReader)
-		}
-
-		/// EXPERIMENT: this tree with `reads`, some of its reads in walk order, as its reads.
-		func with(_ reads: [Read]) -> FillTreeReads {
-			FillTreeReads(reads: reads, openScopes: openScopes, findsFirstReader: findsFirstReader)
-		}
-
-		/// Reads found without a generator tree (`FillFindingsFromFacts`), or some of another value's.
-		init(reads: [Read], openScopes: [OpenScope], findsFirstReader: @escaping (Property) -> DependencyTreeGeneratorError.FillFinding.InstanceReader?) {
-			self.reads = reads
-			self.openScopes = openScopes
-			self.findsFirstReader = findsFirstReader
-		}
-
-		init(walking root: ScopeGenerator, recordsOpenScopes: Bool = false) {
-			findsFirstReader = { Self.firstReader(of: $0, inTreeRootedAt: root) }
-			var reads = [Read]()
-			var openScopes = [OpenScope]()
-			typealias Frame = (generator: ScopeGenerator, parent: Instantiable, providedProperties: Set<Property>, fillAncestors: [DependencyTreeGeneratorError.FillFinding.FillAncestor], judgesClosers: Bool)
-			var framesToVisit = [Frame]()
-			var work = 0
-			defer { GenerationWork.record(work, by: .readingFillTrees) }
-			func isProvided(_ property: Property, by providedProperties: Set<Property>) -> Bool {
-				providedProperties.contains(property)
-					|| (property.typeDescription.isOptional && providedProperties.contains(property.asUnwrappedProperty))
-			}
-			/// Records the receives of `generator`'s scope and queues the scopes beneath it. A fill nested in this one is no scope
-			/// of its own: what it builds is judged for receives as this tree's, and its closers by `validateFills`.
-			func visit(_ generator: ScopeGenerator, parent: Instantiable?, providedProperties: Set<Property>, fillAncestors: [DependencyTreeGeneratorError.FillFinding.FillAncestor], judgesClosers: Bool) {
-				let childProvidedProperties = providedProperties.union(generator.providedProperties)
-				work += 1 + generator.children.count + childProvidedProperties.count
-				if let instantiable = generator.builtInstantiable {
-					// A seam's call receives what it passes on to the seam's tree.
-					let passingCall: DependencyTreeGeneratorError.FillFinding.PassingCall? = if generator.seamCall != nil, let parent, let property = generator.property {
-						.init(callingType: parent.concreteInstantiable, property: property, declarationLocation: parent.dependencies.first { $0.property == property }?.declarationLocation)
-					} else {
-						nil
-					}
-					let childFillAncestors = fillAncestors + (generator.property.map { [DependencyTreeGeneratorError.FillFinding.FillAncestor(property: $0, builtType: instantiable.concreteInstantiable)] } ?? [])
-					work += instantiable.dependencies.count + childFillAncestors.count
-					for dependency in instantiable.dependencies {
-						switch dependency.source {
-						case let .received(onlyIfAvailable):
-							guard !isProvided(dependency.property, by: providedProperties) else { continue }
-							reads.append(.receive(.init(property: dependency.property, readerType: instantiable.concreteInstantiable, declarationLocation: dependency.declarationLocation, onlyIfAvailable: onlyIfAvailable, passingCall: passingCall, fillAncestors: childFillAncestors)))
-						case let .aliased(fulfillingProperty, _, onlyIfAvailable):
-							guard !isProvided(fulfillingProperty, by: childProvidedProperties) else { continue }
-							reads.append(.receive(.init(property: fulfillingProperty, readerType: instantiable.concreteInstantiable, declarationLocation: dependency.declarationLocation, onlyIfAvailable: onlyIfAvailable, passingCall: nil, fillAncestors: childFillAncestors)))
-						case .instantiated, .forwarded:
-							continue
-						}
-					}
-					framesToVisit.append(contentsOf: generator.children.reversed().map { ($0, instantiable, childProvidedProperties, childFillAncestors, judgesClosers) })
-				} else if let parent {
-					framesToVisit.append(contentsOf: generator.children.reversed().map { ($0, parent, childProvidedProperties, fillAncestors, judgesClosers && generator.fillHole == nil) })
-				}
-			}
-			visit(root, parent: nil, providedProperties: [], fillAncestors: [], judgesClosers: true)
-			while let (generator, parent, providedProperties, fillAncestors, judgesClosers) = framesToVisit.popLast() {
-				if generator.closesPropertyCycle {
-					// A scope in the fill that closes a cycle on a property of the seam's path refers to a builder function
-					// the seam's initializer declares, which code generated outside the seam's module cannot refer to.
-					if judgesClosers, generator.closesCycleOnFillPath, let property = generator.property, let closedOnDeclaration = generator.closedOnDeclaration {
-						reads.append(.closer(.init(
-							property: property,
-							closingType: parent.concreteInstantiable,
-							declarationLocation: parent.dependencies.first { $0.property == property }?.declarationLocation,
-							fillAncestors: fillAncestors,
-							closedOnDeclaration: closedOnDeclaration,
-						)))
-					}
-				} else {
-					if recordsOpenScopes, judgesClosers, let property = generator.property, let instantiable = generator.builtInstantiable {
-						openScopes.append(.init(
-							property: property,
-							builtType: instantiable.concreteInstantiable,
-							closingType: parent.concreteInstantiable,
-							declarationLocation: parent.dependencies.first { $0.property == property }?.declarationLocation,
-							fillAncestors: fillAncestors,
-						))
-					}
-					visit(generator, parent: parent, providedProperties: providedProperties, fillAncestors: fillAncestors, judgesClosers: judgesClosers)
-				}
-			}
-			self.reads = reads
-			self.openScopes = openScopes
-		}
-
-		/// The receive of `instance`, or of its optional form, in the tree declared first in source order, by the type
-		/// that receives it: a receive of the label, or an alias whose fulfilling property is the instance, which the finding
-		/// names by that property, as it names a reader through an alias.
-		func firstReader(of instance: Property) -> DependencyTreeGeneratorError.FillFinding.InstanceReader? {
-			findsFirstReader(instance)
-		}
-
-		private static func firstReader(of instance: Property, inTreeRootedAt root: ScopeGenerator) -> DependencyTreeGeneratorError.FillFinding.InstanceReader? {
-			var readers = [DependencyTreeGeneratorError.FillFinding.InstanceReader]()
-			var generatorsToVisit = [root]
-			while let generator = generatorsToVisit.popLast() {
-				for dependency in generator.builtInstantiable?.dependencies ?? [] {
-					let receivedProperty: Property? = switch dependency.source {
-					case .received:
-						dependency.property
-					case let .aliased(fulfillingProperty, _, _):
-						fulfillingProperty
-					case .instantiated, .forwarded:
-						nil
-					}
-					if let receivedProperty, receivedProperty.asUnwrappedProperty == instance, let type = generator.builtInstantiable?.concreteInstantiable {
-						readers.append(.init(property: receivedProperty, type: type, declarationLocation: dependency.declarationLocation))
-					}
-				}
-				generatorsToVisit.append(contentsOf: generator.children)
-			}
-			return readers.min { [$0.declarationLocation].lexicographicallyPrecedes([$1.declarationLocation], by: Dependency.DeclarationLocation.precedesInSourceOrder) }
-		}
-	}
-
 	/// The findings of the fill of `hole` whose tree `reads` walked, in the order the tree declares them. A closer is judged
 	/// by what generation found (`ScopeGenerator.closesCycleOnFillPath`), so only against the stack it was built
 	/// with: the walk goes on into a fill nested in this one, whose receives fall through to this fill's fields, but a closer
@@ -2827,22 +2462,6 @@ extension DependencyTreeGenerator {
 		var fieldsOfReenteringPlaces = [String: [SeamSignature.Hole.FieldOfReenteringPlace]]()
 	}
 
-}
-
-extension [ScopeGenerator] {
-	/// These generators with the fills among them, the generators of a seam call that fill its places, sorted by their
-	/// places' `declarationLocations` into the positions fills hold, and every other generator where it is. Two places
-	/// passed up through one property share their `forwardingLocation`, so the places' own declarations, and their
-	/// routes', order them, never their builders' labels.
-	fileprivate var withFillsSortedByDeclarationLocations: [ScopeGenerator] {
-		let fills = indices.compactMap { index in self[index].fillHole.map { (index: index, hole: $0) } }
-		let sortedFills = SeamSignature.Hole.inDeclarationOrder(fills.map(\.hole))
-		var ordered = self
-		for (fill, sortedFill) in zip(fills, sortedFills) {
-			ordered[fill.index] = self[fills[sortedFill].index]
-		}
-		return ordered
-	}
 }
 
 extension SeamSignature.Hole {
@@ -3744,5 +3363,92 @@ extension DependencyTreeGenerator.DependencyTreeGeneratorError {
 				message: "\(seamName) generates its dependency tree, and `\(owner.asSource)`’s @\(Dependency.Source.instantiatedRawValue) property `\(dependency.property.asSource)` in it instantiates \(typeName), which no @\(InstantiableVisitor.macroName) declaration this module reads fulfills. SafeDI does not know which module declares \(seamName), so it cannot know what that module’s callers see, and the initializer it generates cannot take a builder for \(label). Declare an @\(InstantiableVisitor.macroName) type that fulfills \(typeName) in this module or in a module it depends on, or declare \(seamName) without `generateDependencyTree: true`. For the initializer to take a builder instead, SafeDI must know \(seamName)’s module. \(DependencyTreeGenerator.DependencyTreeGeneratorError.xcodeProjectPluginCannotNameModules) A SafeDITool run by hand names this module with `--module-name`.",
 			)
 		}
+	}
+}
+
+extension DependencyTreeGenerator {
+	/// A fill of a seam call on a place's path: what the calls inside the fills of that call hide from it, its hole, and the
+	/// labels the scopes beneath its root declare on the way down to the place.
+	struct FillContext {
+		let hidden: FillReentryHidings
+		let fillHole: SeamSignature.Hole
+		var declaredLabels = Set<String>()
+	}
+
+	/// What one fill's tree reads, in the order its walk meets them: each receive it resolves outside the fill and each scope
+	/// that closes a cycle on a declaration of the filled seam's path. A fact of the tree alone, never of the place it fills,
+	/// so places that share a fill's tree are judged from one walk (`findingsOfFill`), each against its own hole.
+	struct FillTreeReads {
+		/// A receive the tree resolves outside the fill: no scope above it in the fill provides it.
+		struct Receive {
+			let property: Property
+			let readerType: TypeDescription
+			let declarationLocation: Dependency.DeclarationLocation?
+			let onlyIfAvailable: Bool
+			/// The seam call the receive is made by, where a call in the fill passes it on to the seam's tree.
+			let passingCall: DependencyTreeGeneratorError.FillFinding.PassingCall?
+			/// EXPERIMENT: the scopes of the fill the receive is made beneath, its reader's own last: a route whose path builds
+			/// one of them closes a cycle there and never reads it.
+			let fillAncestors: [DependencyTreeGeneratorError.FillFinding.FillAncestor]
+		}
+
+		/// EXPERIMENT: a scope of a tree built with none of its scopes closing a cycle on the seam's path
+		/// (`ScopeGenerator.fillJudgementTree`), which closes one on a route whose path builds its property for its type.
+		struct OpenScope {
+			let property: Property
+			let builtType: TypeDescription
+			let closingType: TypeDescription
+			let declarationLocation: Dependency.DeclarationLocation?
+			let fillAncestors: [DependencyTreeGeneratorError.FillFinding.FillAncestor]
+		}
+
+		/// A scope of the tree that closes a cycle on a declaration of the filled seam's path. A closer beneath a fill nested in
+		/// this one is that fill's, which `validateFills` reaches itself, and is not listed.
+		struct Closer {
+			let property: Property
+			let closingType: TypeDescription
+			let declarationLocation: Dependency.DeclarationLocation?
+			let fillAncestors: [DependencyTreeGeneratorError.FillFinding.FillAncestor]
+			let closedOnDeclaration: ScopeGenerator.BuiltDeclaration
+		}
+
+		enum Read {
+			case receive(Receive)
+			case closer(Closer)
+		}
+
+		/// The reads, in walk order: each type before the types beneath it, siblings in declaration order.
+		let reads: [Read]
+		/// The open scopes, in walk order, where the walk records them (`init(walking:recordsOpenScopes:)`): no judge of a
+		/// fill's reads asks for them, so they are no read.
+		let openScopes: [OpenScope]
+		/// Finds `firstReader(of:)`, asked only where a finding names a reader: a tree walks its generators again, and a
+		/// world its declarations beneath the fill.
+		private let findsFirstReader: (Property) -> DependencyTreeGeneratorError.FillFinding.InstanceReader?
+
+		/// EXPERIMENT: the reads of this tree that `isKept` keeps, in walk order.
+		func keeping(_ isKept: (Read) -> Bool) -> FillTreeReads {
+			FillTreeReads(reads: reads.filter(isKept), openScopes: openScopes, findsFirstReader: findsFirstReader)
+		}
+
+		/// EXPERIMENT: this tree with `reads`, some of its reads in walk order, as its reads.
+		func with(_ reads: [Read]) -> FillTreeReads {
+			FillTreeReads(reads: reads, openScopes: openScopes, findsFirstReader: findsFirstReader)
+		}
+
+		/// Reads found without a generator tree (`FillFindingsFromFacts`), or some of another value's.
+		init(reads: [Read], openScopes: [OpenScope], findsFirstReader: @escaping (Property) -> DependencyTreeGeneratorError.FillFinding.InstanceReader?) {
+			self.reads = reads
+			self.openScopes = openScopes
+			self.findsFirstReader = findsFirstReader
+		}
+
+		/// The receive of `instance`, or of its optional form, in the tree declared first in source order, by the type
+		/// that receives it: a receive of the label, or an alias whose fulfilling property is the instance, which the finding
+		/// names by that property, as it names a reader through an alias.
+		func firstReader(of instance: Property) -> DependencyTreeGeneratorError.FillFinding.InstanceReader? {
+			findsFirstReader(instance)
+		}
+
 	}
 }

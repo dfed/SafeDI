@@ -2836,7 +2836,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 				passedUpBuilders: treeNames.passedUpBuilderFamilies,
 				otherParameterLabels: seamMockBuilderLabelsOfOtherParameters,
 				flatReceivedProperties: flatReceivedProperties,
-				filledFamilies: treeNames.filledFamiliesOfWorld ?? Self.filledFamilies(of: treeNames.filledCalls),
+				filledFamilies: treeNames.filledFamiliesOfWorld ?? [],
 				typesDeclaredEscaping: typesDeclaredEscaping,
 				builderFunctionNames: treeNames.builderFunctionNames,
 				// The fills' labels name the builders apart only where a fill calls one; a builder `mock()` takes optional is
