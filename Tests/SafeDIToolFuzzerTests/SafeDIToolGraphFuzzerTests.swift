@@ -7433,6 +7433,7 @@ struct SafeDIToolGraphFuzzerTests {
 							}
 							retentionCounts.add(result.retentionCounts)
 							levelFunctionCaptureCounts.add(result.levelFunctionCaptureCounts)
+							print("R82DEBUG seed=\(seed) \(result.levelFunctionCaptureCounts.reportField)")
 							for draw in corpus.gatingDrawsJudged(by: result, knownIssue: knownIssuesBySeed[seed]) {
 								gatingDrawJudgedCounts[draw, default: 0] += 1
 							}
