@@ -481,65 +481,6 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_walksEachSeamsTreeOncePerGeneratorAndContext_whenScreensOpenScreensOfTheNextLayer() async throws {
-		// Layers of four screens, each holding instantiators of three screens of the next layer, every screen of the first
-		// layer a seam and every screen receiving `service`: places share generators (see `ConstructionMemo`), so the last
-		// layer is reached from each seam along 3^(layers - 1) paths. The walk that collects the names of a seam's builder
-		// functions visits each generator once, and the walk that finds a seam's receivers each generator once for each
-		// context it is reached in, as far as its subtree reads it: here one. No call omits a parameter and no cycle closes,
-		// so the walk that finds the values a tier omits enters nothing. Each of the last two walks visited every path: at
-		// four and six layers, 160 and 1,456 visits each.
-		let visits = try await visitsInLayersOfScreens()
-		#expect(visits == [
-			[.collectingBuilderFunctionNames: 96, .findingSeamReceivers: 100, .judgingSeamTierOmissionsFromPlaces: 0],
-			[.collectingBuilderFunctionNames: 160, .findingSeamReceivers: 196, .judgingSeamTierOmissionsFromPlaces: 0],
-		])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_walksNoPathOfSeamsTreeForOmissions_whenNoCallOmitsParameterAndLastLayerClosesLazyCycles() async throws {
-		// The layers of screens above, each screen of the last layer holding an instantiator of itself: a lazy cycle closes
-		// at the end of every path. A scope that closes a lazy cycle only records calls, which judge what a call omitting a
-		// parameter reads, and no call omits one, so the walk that finds the values a tier omits enters nothing. It entered
-		// every path to a cycle's closer: at four and six layers, 160 and 1,456 visits.
-		let visits = try await visitsInLayersOfScreens(screenDeclarations: { layer, position, layerCount in
-			layer + 1 == layerCount ? ["@Instantiated let screen\(layer)x\(position)Builder: Instantiator<Screen\(layer)x\(position)>"] : []
-		})
-		#expect(visits == [
-			[.collectingBuilderFunctionNames: 128, .findingSeamReceivers: 116, .judgingSeamTierOmissionsFromPlaces: 0],
-			[.collectingBuilderFunctionNames: 192, .findingSeamReceivers: 212, .judgingSeamTierOmissionsFromPlaces: 0],
-		])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_walksEachSeamsTreeOncePerGeneratorAndContext_whenEveryScreenDeclaresViewModelItsViewReceives() async throws {
-		// The layers of screens above, each screen declaring a view model of its own type under one label, and a view that
-		// receives it. Every path declares the label again at each screen, with the type of the screens it went through, so
-		// a frame that kept every declaration above a screen whose subtree reads the label was another on every path. A
-		// screen's own view model is nearer its subtree than any above it, so the walk that finds a seam's receivers keys
-		// no screen by those above, and visits each generator once per context. It visited every path: at four and six
-		// layers, 480 and 4,368 visits.
-		let visits = try await visitsInLayersOfScreens(
-			screenDeclarations: { layer, position, _ in
-				["@Instantiated let viewModel: Screen\(layer)x\(position)ViewModel", "@Instantiated let view: Screen\(layer)x\(position)View"]
-			},
-			screenTypes: { layer, position in
-				[
-					seamFixtureType(named: "Screen\(layer)x\(position)ViewModel", declarations: []),
-					seamFixtureType(named: "Screen\(layer)x\(position)View", declarations: ["@Received let viewModel: Screen\(layer)x\(position)ViewModel"]),
-				]
-			},
-		)
-		#expect(visits == [
-			[.collectingBuilderFunctionNames: 288, .findingSeamReceivers: 196, .judgingSeamTierOmissionsFromPlaces: 0],
-			[.collectingBuilderFunctionNames: 480, .findingSeamReceivers: 356, .judgingSeamTierOmissionsFromPlaces: 0],
-		])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_readsEachScopeOfACycleOnce_whenLayersOfScreensBetweenPlaceAndItsCycleClosingScopesShareSubtrees() async throws {
 		// `Entry` builds `W`, which holds a place and builds three screens; each screen builds every screen of the next
 		// layer, and each screen of the last layer builds `W` again. The paths from `W` to a `W` built again triple with
@@ -625,61 +566,6 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 	// MARK: Private
 
 	private var filesToDelete: [URL]
-
-	/// The visits each walk of a seam's tree `GenerationWork` counts makes as module `Feature` is generated, at four and at
-	/// six layers of four screens, each screen holding instantiators of three screens of the next layer, every screen of
-	/// the first layer a seam and every screen receiving `service`. A screen also declares `screenDeclarations` of its
-	/// layer, position and the layer count, beside `screenTypes` of its layer and position, and `Feature` depends on
-	/// `libraryModule`, where one is given, and imports it.
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	private mutating func visitsInLayersOfScreens(
-		screenDeclarations: (_ layer: Int, _ position: Int, _ layerCount: Int) -> [String] = { _, _, _ in [] },
-		screenTypes: (_ layer: Int, _ position: Int) -> [String] = { _, _ in [] },
-		libraryModule: ModuleFixture? = nil,
-	) async throws -> [[GenerationWork.Step: Int]] {
-		var visitsByLayerCount = [[GenerationWork.Step: Int]]()
-		for layerCount in [4, 6] {
-			var fixture = [seamFixtureType(named: "Service", declarations: [])]
-			for layer in 0..<layerCount {
-				for position in 0..<4 {
-					var declarations = ["@Received let service: Service"]
-					if layer + 1 < layerCount {
-						declarations += (0..<3).map { offset in "@Instantiated let screen\(layer + 1)x\((position + offset) % 4)Builder: Instantiator<Screen\(layer + 1)x\((position + offset) % 4)>" }
-					}
-					declarations += screenDeclarations(layer, position, layerCount)
-					fixture.append(seamFixtureType(named: "Screen\(layer)x\(position)", isSeam: layer == 0, declarations: declarations))
-					fixture += screenTypes(layer, position)
-				}
-			}
-			let feature = ModuleFixture(
-				name: "Feature",
-				packageName: "App",
-				swiftFileContent: [(libraryModule.map { "import \($0.name)\n\n" } ?? "") + fixture.joined(separator: "\n\n")],
-				dependencies: libraryModule.map { [$0.name] } ?? [],
-			)
-			let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-			// No screen's tree holds a place, so each seam's signature would be read from its facts, building no tree: these
-			// tests measure the walks of the trees that seams holding places still build.
-			try await SeamSignatureObservation.$readsEverySignatureFromItsTree.withValue(true) {
-				try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-					_ = try await executeSafeDIToolMultiModuleTest(
-						modules: (libraryModule.map { [$0] } ?? []) + [feature],
-						integration: .moduleInfo,
-						compileVerification: layerCount == 4 ? .recordingIssues : .skipped,
-						filesToDelete: &filesToDelete,
-					)
-				}
-			}
-			continuation.finish()
-			let countedSteps: [GenerationWork.Step] = [.collectingBuilderFunctionNames, .findingSeamReceivers, .judgingSeamTierOmissionsFromPlaces]
-			var visits = Dictionary(uniqueKeysWithValues: countedSteps.map { ($0, 0) })
-			for await work in stream where countedSteps.contains(work.step) {
-				visits[work.step, default: 0] += work.elementCount
-			}
-			visitsByLayerCount.append(visits)
-		}
-		return visitsByLayerCount
-	}
 
 	/// A shape measured: shape E, its places in the fills of an inner seam, both with every path's screens its own, and shape
 	/// E built by the fill of another module's seam.

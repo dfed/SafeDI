@@ -1227,7 +1227,7 @@ extension DependencyTreeGenerator {
 					// A seam whose tree holds no place, or only places of its own sites while it makes no seam call and closes no
 					// cycle, is read from its facts alone, and builds no tree: its signature reads of a tree only what the facts
 					// give (`SeamTreeReads`), and the holes of its own sites (`ownHolesFromFacts`).
-					if !SeamSignatureObservation.readsEverySignatureFromItsTree, let factsTree = Self.treeReadFromFacts(of: rootScope, declaredTypeNames: declaredTypeNames) {
+					if let factsTree = Self.treeReadFromFacts(of: rootScope, declaredTypeNames: declaredTypeNames) {
 						let rootRecords = factsRootRecords ?? frozenScopeMap.freezing(seamRoots: rootScopes)
 						factsRootRecords = rootRecords
 						let constructionScope = ConstructionScope(table: rootRecords.table, record: rootRecords.records[rootIndex])
@@ -1249,29 +1249,25 @@ extension DependencyTreeGenerator {
 								recordFacts: &recordFacts,
 							)
 						}
-						if factsTree.readsPlaces, SeamPlaceLevels.observer != nil {
-							// A test that observes the place graph drafted from the tree's walk, which was deleted with the tree.
-						} else {
-							do {
-								let (signature, heldWorld) = fromFacts(holdsWorld: context.ownRootLayout != nil && factsTree.recordsMayLayOut, recordFacts: &passRecordFacts)
-								let seamRoot = try signature.get()
-								heldWorldsOfPass[seam.concreteInstantiable] = seamRoot == nil ? nil : heldWorld
-								if seamRoot?.signature.settledContent != previousSeamRoot?.signature.settledContent {
-									changed = true
-								}
-								// The facts read nothing of the seam's own root, which the tree reads its parameters from, so a second
-								// pass finds the same signature wherever it calls no seam (the guard `confirmingPassFindsNothingNew`
-								// keeps). No tree is kept for emission, which builds the seam's tree from its final signature.
-								if isFirstPass, maySkipConfirmingPass {
-									skipsConfirmingPass = !factsTree.callsSeam
-								}
-								seamRoots[seam.concreteInstantiable] = seamRoot
-								continue
-							} catch let notRead as PlacesNotReadFromFacts {
-								treeFallback = notRead.reason
-								// The facts declined a place, so the tree is built and read, as every test reports
-								// (`SeamTreeReadsChecks`).
+						do {
+							let (signature, heldWorld) = fromFacts(holdsWorld: context.ownRootLayout != nil && factsTree.recordsMayLayOut, recordFacts: &passRecordFacts)
+							let seamRoot = try signature.get()
+							heldWorldsOfPass[seam.concreteInstantiable] = seamRoot == nil ? nil : heldWorld
+							if seamRoot?.signature.settledContent != previousSeamRoot?.signature.settledContent {
+								changed = true
 							}
+							// The facts read nothing of the seam's own root, which the tree reads its parameters from, so a second
+							// pass finds the same signature wherever it calls no seam (the guard `confirmingPassFindsNothingNew`
+							// keeps). No tree is kept for emission, which builds the seam's tree from its final signature.
+							if isFirstPass, maySkipConfirmingPass {
+								skipsConfirmingPass = !factsTree.callsSeam
+							}
+							seamRoots[seam.concreteInstantiable] = seamRoot
+							continue
+						} catch let notRead as PlacesNotReadFromFacts {
+							treeFallback = notRead.reason
+							// The facts declined a place, so the tree is built and read, as every test reports
+							// (`SeamTreeReadsChecks`).
 						}
 					}
 					// A seam whose signature its facts do not read, which the place tree read before it was deleted.
@@ -2789,10 +2785,6 @@ public enum SeamSignatureObservation {
 	@TaskLocal public static var width: Int?
 	/// Called, when set, for each level of a module's seam components, in level order, with how many tasks settle it.
 	@TaskLocal public static var observesLevels: TaskLocalFunction<@Sendable (SeamSignatureLevel) -> Void>?
-
-	/// When set, every seam's signature is read from its tree, as a seam's whose tree holds a place is, so that a test
-	/// measures the walks of a seam's tree (`GenerationWork`) on trees that hold none.
-	@TaskLocal public static var readsEverySignatureFromItsTree = false
 }
 
 /// One level of a module's seam components, as `seamSignatures` settles it.
