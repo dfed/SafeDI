@@ -111,12 +111,6 @@ enum WorldCaptureFold {
 		let stack: [VariantID]
 	}
 
-	/// A field a fill binds, and its label's declarations on the place's other routes.
-	private struct FillField: Hashable {
-		let field: CaptureFold.Declaration
-		let routeWrappers: [CaptureFold.Declaration]
-	}
-
 	/// The answer of a read that what the root is handed answers.
 	private static let aboveRoot: DeclarationID = -2
 
@@ -594,12 +588,8 @@ enum WorldCaptureFold {
 							}
 						}
 						// The fields a fill binds, declared inside its own function, outside the one it builds its property in.
-						// A fill that stands for many places binds the same field for most of them: each field and its route
-						// declarations once.
-						var fillFieldsMet = Set<FillField>()
-						for hole in functions.holes {
-							for (field, routeWrappers) in callPlaces.fillFields(ofHole: hole, filledBy: world.scope(of: declaration)) where functions.fieldLabels.contains(field.property.label) {
-								guard fillFieldsMet.insert(FillField(field: field, routeWrappers: routeWrappers)).inserted else { continue }
+						if !functions.holes.isEmpty {
+							for (field, routeWrappers) in callPlaces.fillFields(ofHoles: functions.holes, filledBy: world.scope(of: declaration)) where functions.fieldLabels.contains(field.property.label) {
 								items.append(.state(State(variant: callee, context: Context(
 									label: field.property.label,
 									declaring: aboveRoot,
@@ -814,9 +804,29 @@ extension WorldCaptureFold {
 	struct CallPlaces {
 		init() {}
 
+		/// The fields of `holes`, the places one fill of the call of `caller` fills, that are wrappers not `Sendable`, each
+		/// with the declarations of its label on every other route to its place's case: each field and its route
+		/// declarations once, in the order of the places, since a fill that stands for many places binds the same field for
+		/// most of them.
+		mutating func fillFields(ofHoles holes: [SeamSignature.Hole], filledBy caller: ConstructionScope) -> [(field: CaptureFold.Declaration, routeWrappers: [CaptureFold.Declaration])] {
+			let key = FillKey(call: ObjectIdentifier(caller.identity), site: holes[0].site, placeCount: holes.count)
+			if let fields = fieldsByFill[key] {
+				return fields
+			}
+			var fields = [(field: CaptureFold.Declaration, routeWrappers: [CaptureFold.Declaration])]()
+			var fieldsMet = Set<FillField>()
+			for hole in holes {
+				for (field, routeWrappers) in fillFields(ofHole: hole, filledBy: caller) where fieldsMet.insert(FillField(field: field, routeWrappers: routeWrappers)).inserted {
+					fields.append((field, routeWrappers))
+				}
+			}
+			fieldsByFill[key] = fields
+			return fields
+		}
+
 		/// The fields of `hole` that are wrappers not `Sendable`, each with the declarations of its label on every other
 		/// route to the place's case, which the call of `caller` fills.
-		mutating func fillFields(ofHole hole: SeamSignature.Hole, filledBy caller: ConstructionScope) -> [(field: CaptureFold.Declaration, routeWrappers: [CaptureFold.Declaration])] {
+		private mutating func fillFields(ofHole hole: SeamSignature.Hole, filledBy caller: ConstructionScope) -> [(field: CaptureFold.Declaration, routeWrappers: [CaptureFold.Declaration])] {
 			let key = PlaceKey(call: ObjectIdentifier(caller.identity), site: hole.site)
 			if let fields = fieldsByPlace[key] {
 				return fields
@@ -850,6 +860,20 @@ extension WorldCaptureFold {
 			return fields
 		}
 
+		/// A call, by its scope record, and one of its fills, by the place it is the fill of, which comes first among the
+		/// places it fills, and how many those are.
+		private struct FillKey: Hashable {
+			let call: ObjectIdentifier
+			let site: SeamSignature.Hole.Site
+			let placeCount: Int
+		}
+
+		/// A field a fill binds, and its label's declarations on the place's other routes.
+		private struct FillField: Hashable {
+			let field: CaptureFold.Declaration
+			let routeWrappers: [CaptureFold.Declaration]
+		}
+
 		/// A call, by its scope record, and a place it fills.
 		private struct PlaceKey: Hashable {
 			let call: ObjectIdentifier
@@ -863,6 +887,7 @@ extension WorldCaptureFold {
 			let placesQuery: (calledBuilders: CalledBuilders, query: SeamSignature.Places.Query)?
 		}
 
+		private var fieldsByFill = [FillKey: [(field: CaptureFold.Declaration, routeWrappers: [CaptureFold.Declaration])]]()
 		private var fieldsByPlace = [PlaceKey: [(field: CaptureFold.Declaration, routeWrappers: [CaptureFold.Declaration])]]()
 		private var queryByCall = [ObjectIdentifier: CallQuery]()
 

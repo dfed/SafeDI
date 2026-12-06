@@ -683,6 +683,7 @@ extension DependencyTreeGenerator {
 			instancesReadThroughWrapperParameters: instancesReadThroughWrapperParameters,
 			worldAnswers: scopeTreeChecks.buildsNoWorld ? nil : worldAnswers,
 			worldBuiltWhole: worldBuiltWhole,
+			callPlaces: &worldAnswersFold.callPlaces,
 		) : []
 		// The parameters the facts of the mock root's world find for each function a lazy cycle closes on, beside those its
 		// tree declares, where a test compares the two (`UnpassableCycleLabelObservation.factsObserver`).

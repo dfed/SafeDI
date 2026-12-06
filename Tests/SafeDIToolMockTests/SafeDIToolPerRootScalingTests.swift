@@ -385,6 +385,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.hashingWorldValues: Unit(of: .world, asserting: .noInteraction),
 		.foldingMockWorldsSendableNames: Unit(of: .module, asserting: .flatInRoots),
 		.foldingWorldCaptures: Unit(of: .productionRoot, asserting: .flatInRoots),
+		.findingFillRouteWrappers: Unit(of: .module, asserting: .flatInRoots),
 		.foldingReceivedCycleFacts: Unit(of: .module, asserting: .noInteraction),
 		.askingMockRootWorld: Unit(of: .world, asserting: .noInteraction),
 		.answeringFilledCalls: Unit(of: .world, asserting: .noInteraction),

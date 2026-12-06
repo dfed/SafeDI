@@ -1288,8 +1288,11 @@ extension DependencyTreeGenerator {
 		// it: each is a whole world per root, which the root laid out with no tree never builds.
 		let homeDeclarations = comparedLaidOutRoots.contains { !$0.laidOut.calledHomeRows.isEmpty } ? homeTextsByHost.sorted { $0.key < $1.key }.flatMap { homeExtensions($0.value) } : []
 		try await GenerationWork.$observer.withValue(nil) {
+			// The comparison's trees fold no captures, so they read no call's places, and a fold of their own keeps the
+			// module's, which holds the place queries, out of this closure.
+			var comparisonAnswersFold = TypeFactsWorldAnswersFold()
 			for (instantiable, promoted, laidOut) in comparedLaidOutRoots {
-				let scopeGenerator = try await buildMockRootTree(of: promoted, receivedPropertiesCache: &receivedPropertiesCache, constructionMemo: &constructionMemo, worldAnswersFold: &worldAnswersFold, foldsCaptures: false).generator
+				let scopeGenerator = try await buildMockRootTree(of: promoted, receivedPropertiesCache: &receivedPropertiesCache, constructionMemo: &constructionMemo, worldAnswersFold: &comparisonAnswersFold, foldsCaptures: false).generator
 				let walked = try await NodeRecordsObservation.$laysOutMockRoots.withValue(false) {
 					try await NodeRecordsObservation.$observer.withValue(nil) {
 						try await scopeGenerator.lowerMockRoot(context: mockContext, promotion: promotions[instantiable.concreteInstantiable])

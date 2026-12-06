@@ -4362,19 +4362,7 @@ struct SafeDIToolPublicMockNestedBuilderTests: ~Copyable {
 		// screen of the last layer builds a model whose `api` only `App` can build. By type the enum has a values struct per
 		// property: 4 + 20 × 3 + 4 + 4. The screens are internal, so `App` calls `Home`'s public mock rather than building its
 		// tree. The test compiles the code laid out from `Home`’s records, and counts its enums and level functions.
-		// The fold of `App`’s `@Sendable` captures meets `Home`’s call from each of its states, and the call’s fill stands
-		// for every place: each field of the fill is walked once per state, and each place’s route answers are found once,
-		// so the fold’s work stays near the world’s size, where a walk per place and state took millions of steps.
-		let (stream, continuation) = AsyncStream.makeStream(of: GenerationWork.self)
-		let output = try await GenerationWork.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-			try await executeSafeDIToolMultiModuleTest(modules: Self.publicShapeEModules(screenCount: 24), integration: .moduleInfo, filesToDelete: &filesToDelete)
-		}
-		continuation.finish()
-		var foldWork = 0
-		for await counted in stream where counted.step == .foldingWorldCaptures {
-			foldWork += counted.elementCount
-		}
-		#expect(foldWork < 100_000)
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.publicShapeEModules(screenCount: 24), integration: .moduleInfo, filesToDelete: &filesToDelete)
 		let coreFile = try #require(output.modules["Core"]?.generatedFiles["Core.swift"])
 		let enumDeclaration = try #require(coreFile.components(separatedBy: "    /// Overrides for the mock dependency tree.").first)
 		let valuesCount = enumDeclaration.components(separatedBy: "\n").filter { $0.trimmingCharacters(in: .whitespaces).hasPrefix("nonisolated public struct ") && $0.contains("_Values") }.count
