@@ -196,7 +196,11 @@ struct SafeDIToolCallingMockInnerPublicMockValueTests: ~Copyable {
 			_ = try await executeSafeDIToolMultiModuleTest(modules: Self.modules(rootAttribute: caller.attribute, calledTypeAttribute: Self.twinCalledTypes, innerInstantiatesValue: true), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
 			Issue.record("Did not throw error!")
 		} catch let error as SafeDIToolMultiModuleTestError {
-			#expect(error.moduleName == "App")
+			// The expected diagnostics name `App`'s fixtures, which a module that threw before it never wrote.
+			guard error.moduleName == "App" else {
+				Issue.record("Threw in module \(error.moduleName), not App: \(error.underlyingError)")
+				return
+			}
 			// Each side is bound apart: Xcode 26.0’s Swift 6.2 (swiftlang-6.2.0) gives up type-checking the comparison written
 			// as one expression inside `#expect` ("unable to type-check this expression in reasonable time"); Linux’s Swift 6.2.4
 			// accepts it.
