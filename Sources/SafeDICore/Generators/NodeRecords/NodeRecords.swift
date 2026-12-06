@@ -1812,11 +1812,19 @@ struct NodeRecords: Sendable {
 				guard let property = world.property(of: member), labels.contains(property.label) else { continue }
 				madeAgain.append((member: member, rebound: property))
 			}
-			receivedFunctionRebindingsByBody[closer.parent, default: [:]][closer.declaration] = try Self.receivedFunctionRebindings(
+			var rebindings = try Self.receivedFunctionRebindings(
 				of: madeAgain,
 				named: receivedFunctionNames[closer.parent] ?? [:],
 				in: world,
 			)
+			// In a mock, each rebinding hands its mate's function what a call closing a cycle on it in the body hands it, which
+			// the body reads (`receivedFunctionPlace(of:property:named:returning:rebindings:isSendable:typesDeclaredEscaping:in:)`).
+			if let enteredSlots {
+				for (index, (member, _)) in madeAgain.enumerated() {
+					rebindings[index].passedArguments = Self.mockArgumentsOfCallClosingOn(member, labeled: rebindings[index].property.label, from: world.declaration(of: closer.parent), in: world, levels: mockLoopLevels, slots: enteredSlots)
+				}
+			}
+			receivedFunctionRebindingsByBody[closer.parent, default: [:]][closer.declaration] = rebindings
 		}
 		for parent in [world.rootVariant] + postOrder where isBuiltTwoWays && !world.isMockWorld {
 			let parentDeclaration = world.declaration(of: parent)
@@ -2011,11 +2019,8 @@ struct NodeRecords: Sendable {
 					// A mock's call that closes a cycle on a member of a loop of builders hands the member's function the level
 					// that function was handed, which the bodies around the call take under the same name: a closer is no level
 					// of the member (`mockLoopLevelsByMember(ofComponent:in:)`).
-					if enteredSlots != nil, case var .closer(record) = closer, let level = Self.mockLoopLevelArgument(of: closedOnDeclaration, variant: nil, in: world, levels: mockLoopLevels) {
-						// A call in the body of a level of the member's loop hands that level's overrides, as a place there does.
-						let value = Self.mockLoopCloserLevelValue(of: closedOnDeclaration, closedFrom: world.declaration(of: variant), in: world, levels: mockLoopLevels)
-							.map { $0.resolvingHandedToChildrenByPlacingBody(to: Self.mockOverridesOfChildren(of: world.declaration(of: variant), in: world, slots: enteredSlots)) }
-						record.passedArguments.append(PassedArgument(parameterName: level.parameterName, type: level.type, value: value ?? .passedArgument(level.parameterName), staysOutsideSendableFunctions: level.staysOutsideSendableFunctions))
+					if enteredSlots != nil, case var .closer(record) = closer, let level = Self.mockCloserLevelArgument(closingOn: closedOnDeclaration, from: world.declaration(of: variant), in: world, levels: mockLoopLevels, slots: enteredSlots) {
+						record.passedArguments.append(level)
 						closer = .closer(record)
 					}
 					// A call wrapped through a `_received` function of the body's, which a mate placed in the body makes again by
@@ -2162,7 +2167,18 @@ struct NodeRecords: Sendable {
 				// A member its parent builds as a variant of the per-type plan is never one a loop's mate makes again here: across
 				// every graph of the base corpus, no such member is a variant of the plan's cycle, so it is rebound by name.
 				guard let name = receivedFunctionNames[parent]?[member] else { continue }
-				calls[member] = Self.rebindingRecord(of: member, property: property, closedOnFunctionName: name, cycleArguments: [], in: world)
+				var call = Self.rebindingRecord(of: member, property: property, closedOnFunctionName: name, cycleArguments: [], in: world)
+				// In a mock, the `_received` function takes as parameters what its rebinding of each mate hands that mate's
+				// function (`receivedFunctionPlace(of:property:named:returning:rebindings:isSendable:typesDeclaredEscaping:in:)`):
+				// the variant's own function hands its rebinding of the variant what it was itself handed, after what its loop
+				// rebinding hands the member (`loopRebindings`).
+				for rebinding in receivedFunctionRebindingsByBody[parent]?[member] ?? [] where !rebinding.passedArguments.isEmpty {
+					guard rebinding.property.label == world.property(of: declaration)?.label else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
+					call.passedArguments += rebinding.passedArguments.map { argument in
+						PassedArgument(parameterName: Self.receivedFunctionParameterName(of: argument, rebinding: rebinding.property.label), type: argument.type, value: .passedArgument(argument.parameterName), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
+					}
+				}
+				calls[member] = call
 			}
 			return calls
 		}

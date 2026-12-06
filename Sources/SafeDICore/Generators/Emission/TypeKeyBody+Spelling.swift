@@ -343,7 +343,7 @@ extension TypeKeyLayout {
 			if let function = attachedFunction[site] {
 				code.append(.indented(functionCode[function], by: indentation))
 			}
-			if case let .function(_, function) = statement {
+			if case let .function(_, function) = statement, !isHoistedCallingFunctionClass(classByBody[function]) {
 				// The function is spelled at each statement that declares it, before the text's binding of its wrapper.
 				code.append(.indented(functionCode[classByBody[function]], by: indentation))
 			}
@@ -398,8 +398,15 @@ extension TypeKeyLayout {
 			guard let call = record.call else { return record.text }
 			return spelledInPlace(call, inClass: owner, at: index)
 		case let .function(record, _):
-			// `spelledStatements` writes the function before its binding.
-			return Self.spelledBinding(ofFunctionOf: record)
+			// `spelledStatements` writes the function before its binding, which hands it the values its binding arguments
+			// read here.
+			guard let function = record.function, !function.bindingArguments.isEmpty else { return Self.spelledBinding(ofFunctionOf: record) }
+			var arguments = Self.spreadForwardedArguments(of: function.parameters)
+			for argument in function.bindingArguments {
+				guard let value = spelledValuePath(argument.value, inClass: owner, before: index) else { return nil }
+				arguments.append("\(argument.parameterName.spelledAsArgumentLabel): \(value)")
+			}
+			return ScopeGenerator.instantiatorDeclaration(of: record.property, isExtension: function.returnedCall.isExtension, isErased: function.bindingIsErased, handing: function.name, forwardedArguments: arguments.joined(separator: ", "))
 		}
 	}
 
@@ -434,7 +441,7 @@ extension TypeKeyLayout {
 		return BuilderNode(
 			name: function.name,
 			isSendable: isDecorated[owner],
-			parameters: function.parameters,
+			parameters: function.parameters + function.passedParameters,
 			typesDeclaredEscaping: function.typesDeclaredEscaping,
 			returnType: function.returnType,
 			body: BuilderBody(statements: body),
@@ -596,9 +603,15 @@ extension TypeKeyLayout {
 	func spelledCall(of callee: Int, binding property: Property, rebindingRenameAs rename: Property? = nil, triedFirst: String? = nil, isErased placeIsErased: Bool, isExtension: Bool, inClass owner: Int, at index: Int) -> String? {
 		if let function = callingFunction(ofClass: callee) {
 			// A member of a loop of builders made again in a `_received` function hands its wrapper its own `_received`
-			// function, which takes no parameters but what the wrapper forwards (`callingFunctionsTakeNoParameters`) and
-			// returns the member's concrete type.
-			return spelledCall(of: callee, binding: property, rebindingRenameAs: rename, triedFirst: triedFirst, isErased: placeIsErased, isExtension: isExtension, handing: [], forwarding: function.parameters, onOneLine: false)
+			// function, which takes no parameters but what the wrapper forwards (`callingFunctionsTakeNoParameters`), and in a
+			// mock what the call hands it beside them (`CallingFunction.bindingArguments`), and returns the member's
+			// concrete type.
+			var arguments = [String]()
+			for argument in passedArguments(ofStatementAt: index, inBody: owner == 0 ? 0 : membersByClass[owner][0]) {
+				guard let value = spelledValuePath(argument.value, inClass: owner, before: index) else { return nil }
+				arguments.append("\(argument.parameterName.spelledAsArgumentLabel): \(value)")
+			}
+			return spelledCall(of: callee, binding: property, rebindingRenameAs: rename, triedFirst: triedFirst, isErased: placeIsErased, isExtension: isExtension, handing: arguments, forwarding: function.parameters, onOneLine: false)
 		}
 		guard let representative = representative(of: callee),
 		      let arguments = spelledArguments(toCallOf: callee, inClass: owner, at: index)

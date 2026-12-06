@@ -41,7 +41,15 @@ extension TypeKeyLayout {
 	/// Whether `owner` is the class of functions places written as text declare (`AliasPlaceRecord.function`), each
 	/// declared where its statement is, under its own name.
 	func isCallingFunctionClass(_ owner: Int) -> Bool {
-		owner != 0 && bodies[membersByClass[owner][0]].callingFunction != nil
+		owner != 0 && bodies[membersByClass[owner][0]].callingFunction?.bindingArguments.isEmpty == true
+	}
+
+	/// Whether `owner` is the class of a function a mock's place written as text declares that takes what its binding
+	/// hands it as parameters (`CallingFunction.bindingArguments`): it reads nothing of the body its statement is in, so it
+	/// is placed as every other function is, where each function that calls it finds it, and its statement binds only
+	/// its wrapper.
+	func isHoistedCallingFunctionClass(_ owner: Int) -> Bool {
+		owner != 0 && bodies[membersByClass[owner][0]].callingFunction?.bindingArguments.isEmpty == false
 	}
 
 	/// `site`, or, for a call made in a function a place written as text declares, the statements declaring the function,

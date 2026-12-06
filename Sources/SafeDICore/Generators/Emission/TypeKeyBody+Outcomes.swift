@@ -109,7 +109,7 @@ extension TypeKeyLayout {
 	/// wrapper the function by name, with only what the wrapper forwards.
 	func callingFunctionsTakeNoParameters() -> Bool {
 		membersByClass.indices.allSatisfy { owner in
-			!isCallingFunctionClass(owner) || !outcomes[owner].values.contains(.passed)
+			callingFunction(ofClass: owner) == nil || !outcomes[owner].values.contains(.passed)
 		}
 	}
 

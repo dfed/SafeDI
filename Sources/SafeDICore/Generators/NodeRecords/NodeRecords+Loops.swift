@@ -610,7 +610,9 @@ extension NodeRecords {
 				closer.wrapperValueTriedFirst = publicMock.promotedParameterNames[declaredProperty] ?? property.label
 			}
 			if let level {
-				closer.passedArguments = mockCallArguments(to: member, labeled: property.label, from: .loopRebinding(reboundIn: declaration, level: level, levels: mockLoopLevels, slots: enteredSlots), bodyValues: closer.cycleArguments, in: world).passed
+				// A call of a `_received` function hands it, after these, what it hands its rebinding of the variant
+				// (`rebindingCalls(of:)`).
+				closer.passedArguments = mockCallArguments(to: member, labeled: property.label, from: .loopRebinding(reboundIn: declaration, level: level, levels: mockLoopLevels, slots: enteredSlots), bodyValues: closer.cycleArguments, in: world).passed + closer.passedArguments
 			} else if member == declaration {
 				// A member that makes only itself again hands the rebinding what its own function was handed, under the names
 				// the function takes it by, which the walk's copy of the function reads at whichever level built it. A
@@ -678,7 +680,8 @@ extension NodeRecords {
 			forwardedProperties: instantiable.dependencies.filter { $0.source == .forwarded }.map(\.property).sorted(),
 			cycleArguments: arguments,
 		)
-		// A mock's member function takes what its place hands it (a level's configuration), which the call hands it too.
+		// A mock's member function takes what its place hands it (the places entered, a level's overrides), which the call
+		// hands it too.
 		call.passedArguments = passedArguments
 		return receivedFunctionPlace(
 			of: declaration,
@@ -705,6 +708,26 @@ extension NodeRecords {
 		typesDeclaredEscaping: Set<TypeDescription>,
 		in world: some NodeRecordSources,
 	) -> GeneratedCode {
+		// What a mock's call hands its function beside the forwarded values (the places entered, a level's overrides), the
+		// function takes as parameters of its own and hands the call, and its binding hands it what the call would read
+		// (`CallingFunction.bindingArguments`).
+		var call = call
+		var bindingArguments = call.passedArguments
+		call.passedArguments = bindingArguments.map { argument in
+			PassedArgument(parameterName: argument.parameterName, type: argument.type, value: .passedArgument(argument.parameterName), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
+		}
+		// So does what a mock's rebinding of a mate hands the mate's function, which the function takes named apart
+		// (`receivedFunctionParameterName(of:rebinding:)`).
+		var rebindings = rebindings
+		for index in rebindings.indices {
+			let label = rebindings[index].property.label
+			bindingArguments += rebindings[index].passedArguments.map { argument in
+				PassedArgument(parameterName: receivedFunctionParameterName(of: argument, rebinding: label), type: argument.type, value: argument.value, staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
+			}
+			rebindings[index].passedArguments = rebindings[index].passedArguments.map { argument in
+				PassedArgument(parameterName: argument.parameterName, type: argument.type, value: .passedArgument(receivedFunctionParameterName(of: argument, rebinding: label)), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
+			}
+		}
 		let reboundLabels = Set(rebindings.map(\.property.label))
 		// The engine spells the binding after the function (`AliasPlaceRecord.function`), so the text is empty.
 		var record = AliasPlaceRecord(property: property, fulfillingProperty: nil, text: "", reads: call.cycleArguments.filter { !reboundLabels.contains($0.label) })
@@ -718,8 +741,33 @@ extension NodeRecords {
 			rebindings: rebindings,
 			returnedCall: call,
 			bindingIsErased: world.isErased(declaration),
+			bindingArguments: bindingArguments,
 		)
 		return .place(PlacePlan(code: .text(""), record: .alias(record)))
+	}
+
+	/// The name a mock's `_received` function takes `argument` by, which its rebinding of the mate labeled `label` hands the
+	/// mate's function: apart from what its returned call is handed, and from every other mate's.
+	static func receivedFunctionParameterName(of argument: PassedArgument, rebinding label: String) -> String {
+		"\(argument.parameterName)_\(label)"
+	}
+
+	/// The level's overrides a mock's call in `caller`'s body that closes a cycle on `member`, a member of a loop of builders,
+	/// hands the member's function: that level's, as a place there hands it, or what the body was itself handed. A closer is
+	/// no level of the member (`mockLoopLevelsByMember(ofComponent:in:)`).
+	static func mockCloserLevelArgument(closingOn member: DeclarationID, from caller: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, levels: MockLoopLevels, slots: MockEnteredSlots?) -> PassedArgument? {
+		guard let level = mockLoopLevelArgument(of: member, variant: nil, in: world, levels: levels) else { return nil }
+		let value = mockLoopCloserLevelValue(of: member, closedFrom: caller, in: world, levels: levels)
+			.map { $0.resolvingHandedToChildrenByPlacingBody(to: mockOverridesOfChildren(of: caller, in: world, slots: slots)) }
+		return PassedArgument(parameterName: level.parameterName, type: level.type, value: value ?? .passedArgument(level.parameterName), staysOutsideSendableFunctions: level.staysOutsideSendableFunctions)
+	}
+
+	/// What a mock's call in `caller`'s body that closes a cycle on `member`, built as the property labeled `label`, hands the
+	/// member's function before its cycle parameters: what the body hands it (`mockCallArguments(to:labeled:from:bodyValues:in:)`),
+	/// then its level's overrides (`mockCloserLevelArgument(closingOn:from:in:levels:slots:)`).
+	static func mockArgumentsOfCallClosingOn(_ member: DeclarationID, labeled label: String, from caller: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, levels: MockLoopLevels, slots: MockEnteredSlots) -> [PassedArgument] {
+		mockCallArguments(to: member, labeled: label, from: .body(of: caller, slots: slots), bodyValues: [], in: world).passed
+			+ (mockCloserLevelArgument(closingOn: member, from: caller, in: world, levels: levels, slots: slots).map { [$0] } ?? [])
 	}
 
 	/// Whether `entry` places a mate whose function makes `declaration` again by its `_received` function's name

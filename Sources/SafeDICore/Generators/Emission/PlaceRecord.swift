@@ -358,8 +358,19 @@ final class CallingFunction: Sendable {
 	/// Whether the wrapper the place binds around the function erases what it returns, which the engine spells after
 	/// the function (`TypeKeyBody.spelledBinding(ofFunctionOf:)`): the place's text is empty.
 	let bindingIsErased: Bool
+	/// What a mock's place hands the member's function beside what the wrapper forwards (the places entered, a level's
+	/// overrides), and what it hands each mate its rebindings make again, named apart
+	/// (`NodeRecords.receivedFunctionParameterName(of:rebinding:)`): the function takes them as parameters of its own,
+	/// after `parameters`, and is declared where every other function is (`TypeKeyLayout.isHoistedCallingFunctionClass`).
+	/// The binding passes each its value, read where the place is, and a mate's rebinding what its own function holds.
+	let bindingArguments: [PassedArgument]
 
-	init(name: String, isSendable: Bool, parameters: [Property], typesDeclaredEscaping: Set<TypeDescription>, returnType: TypeDescription, rebindings: [ClosingPlaceRecord], returnedCall: ClosingPlaceRecord, bindingIsErased: Bool) {
+	/// The parameters the function takes of `bindingArguments`.
+	var passedParameters: [Property] {
+		bindingArguments.map { Property(label: $0.parameterName, typeDescription: $0.type) }
+	}
+
+	init(name: String, isSendable: Bool, parameters: [Property], typesDeclaredEscaping: Set<TypeDescription>, returnType: TypeDescription, rebindings: [ClosingPlaceRecord], returnedCall: ClosingPlaceRecord, bindingIsErased: Bool, bindingArguments: [PassedArgument] = []) {
 		self.name = name
 		self.isSendable = isSendable
 		self.parameters = parameters
@@ -368,6 +379,7 @@ final class CallingFunction: Sendable {
 		self.rebindings = rebindings
 		self.returnedCall = returnedCall
 		self.bindingIsErased = bindingIsErased
+		self.bindingArguments = bindingArguments
 	}
 }
 
