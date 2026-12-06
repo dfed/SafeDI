@@ -4621,9 +4621,7 @@ struct SafeDIToolSeamSendableFillTests: ~Copyable {
 			let modules = SafeDIToolSeamBuilderParameterTests.modules(feature: feature, app: fulfillers + [root])
 			let (workStream, workContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
 			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
-				try await NodeRecordsObservation.$recordsFilledCallsInSeamTrees.withValue(true) {
-					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
-				}
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
 			}
 			workContinuation.finish()
 			for await recorded in workStream where recorded.step == .gatheringFillReferences {
