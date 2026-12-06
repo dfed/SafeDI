@@ -1299,8 +1299,13 @@ public struct SeamSignature: Sendable {
 
 		/// When this seam passes the hole up, the properties from its root to the call of the seam whose tree holds the
 		/// site, through the calls of every seam between, outermost first; empty for a site of this seam's own tree.
-		public var passedUpRoute: [DeclaredProperty] {
-			storage.fields.passedUpRoute
+		public internal(set) var passedUpRoute: [DeclaredProperty] {
+			get { storage.fields.passedUpRoute }
+			set {
+				var fields = storage.fields
+				fields.passedUpRoute = newValue
+				storage = Storage(fields, keysOf: storage)
+			}
 		}
 
 		/// Whether the builder is `@Sendable`: the seam's tree passes it on from inside a `@Sendable` function, which
