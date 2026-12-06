@@ -982,9 +982,9 @@ public struct Generate: AsyncParsableCommand {
 				// The module info file is made in a child task while the code is joined and written, which runs on one core
 				// and holds everything the file holds: on a module of eight hundred seams the file took a tenth of the run.
 				// It is still written last, below.
-				async let moduleInfo = moduleInfoDestination.map { [storedSeamSignatures, storedPublicMockPlans, storesOwnEntryChecksum = moduleInfoViewsReferToModules] moduleInfoDestination in
-					try Self.moduleInfo(of: module, named: moduleInfoDestination.moduleName, seamSignatures: storedSeamSignatures, publicMockPlans: storedPublicMockPlans, walkedUnder: evaluator, view: moduleInfoViewToWrite, storesOwnEntryChecksum: storesOwnEntryChecksum)
-				}
+				let moduleInfoName = moduleInfoDestination?.moduleName
+				let (seamSignaturesToStore, publicMockPlansToStore, storesOwnEntryChecksum) = (storedSeamSignatures, storedPublicMockPlans, moduleInfoViewsReferToModules)
+				async let moduleInfo = Self.moduleInfo(of: module, named: moduleInfoName, seamSignatures: seamSignaturesToStore, publicMockPlans: publicMockPlansToStore, walkedUnder: evaluator, view: moduleInfoViewToWrite, storesOwnEntryChecksum: storesOwnEntryChecksum)
 
 				// Build a map from source file path → the roots whose extension code it holds.
 				var sourceFileToExtensions = [String: [DependencyTreeGenerator.GeneratedRoot]]()
@@ -1270,6 +1270,21 @@ public struct Generate: AsyncParsableCommand {
 			builtValues: [generator, moduleInfoViewToWrite],
 			writtenOutputs: writtenOutputs,
 		)
+	}
+
+	/// The module info file of `module`, named `moduleName`, and its bytes, or `nil` where the run writes no module info
+	/// file (`moduleName` is `nil`).
+	private static func moduleInfo(
+		of module: ModuleInfo,
+		named moduleName: String?,
+		seamSignatures: [StoredSeamSignature],
+		publicMockPlans: [StoredPublicMockPlan],
+		walkedUnder evaluator: ConditionalCompilationEvaluator,
+		view: ModuleInfoView,
+		storesOwnEntryChecksum: Bool,
+	) throws(BinaryFileWriteError) -> (file: ModuleInfoFile, data: Data)? {
+		guard let moduleName else { return nil }
+		return try moduleInfo(of: module, named: moduleName, seamSignatures: seamSignatures, publicMockPlans: publicMockPlans, walkedUnder: evaluator, view: view, storesOwnEntryChecksum: storesOwnEntryChecksum)
 	}
 
 	/// The module info file of `module`, named `moduleName`, and its bytes.
