@@ -981,10 +981,6 @@ public actor DependencyTreeGenerator {
 			rootScopeGenerators.flatMap(\.unpassableCycleLabels)
 				+ inlineForeignSeamUnpassableCycleLabels,
 		)
-		// A root laid out from its node records builds no tree.
-		for root in rootScopeGenerators where root.scopeGenerator != nil {
-			GenerationLayerObservation.record(.dependencyTree(of: root.typeDescription), inRunOf: seams.currentModule.moduleName)
-		}
 		Self.buildWorldsReadAfterTrees(of: rootScopeGenerators, into: &typeFacts)
 		var dependencyTrees = DependencyTrees(roots: rootScopeGenerators, warnings: generateWarnings(validatedScopes: validatedScopes), rootsOfOtherModules: rootsOfOtherModules, storedSeamSignatures: storedSeamSignatures, typeFacts: typeFacts.frozen())
 		dependencyTrees.fillFindingsFromFacts = fillFindingsFromFacts
@@ -1018,23 +1014,6 @@ public actor DependencyTreeGenerator {
 		var receivedPropertiesCache = cache
 		defer { cache = receivedPropertiesCache }
 		var roots = [RootScopeInfo]()
-		// The trees a test builds beside the node records of roots that need none, which keep a memo of their own,
-		// so that the trees a plain run builds share what they share without them.
-		var comparisonMemo = ConstructionMemo()
-		// A test that compares a root's plan with today's tree has both built for every root that reaches a cycle,
-		// but a test that sets a limit no tree passes, which counts the work of today's trees alone.
-		let comparesWithTodaysTree = Self.observesPerTypePlan
-		// How many places today's tree of a root may hold before it is abandoned for the root's plan by type, or
-		// `nil` where every root keeps today's tree: the caller generates no code from the trees.
-		let scopeGeneratorLimit: Int? = plansCyclesPerType
-			? RootTreeChoiceObservation.scopeGeneratorLimitOverride ?? Self.scopeGeneratorLimitOfTodaysTree
-			: nil
-		// A limit a test sets is the whole criterion, so a small tree can be planned.
-		let placesPerScopeOfTodaysTree: Int? = RootTreeChoiceObservation.scopeGeneratorLimitOverride == nil ? Self.placesPerScopeOfTodaysTree : nil
-		let rootTreeChoiceObserver = RootTreeChoiceObservation.observer
-		// Only a module that names a wrapper that is not `Sendable` and a `Sendable` builder walks a plan's bodies for a
-		// capture, as only such a module walks today's trees (`validateSendableBuildersCaptureNoNonSendableWrapper`).
-		let walksPlansForCaptures = namesNonSendableWrapperAndSendableBuilder
 		for (index, (typeDescription, scope)) in rootScopes.enumerated() {
 			let (table, record) = frozenRoots.isEmpty ? frozenScopeMap.freezing(rootScope: scope) : frozenRoots[index]
 			let constructionScope = ConstructionScope(table: table, record: record)
@@ -1072,35 +1051,18 @@ public actor DependencyTreeGenerator {
 				)
 			}
 			if let nodeRecordsLayout {
-				// A test that reads the world's facts of a root laid out from its records is handed them here, whether or not a
-				// tree is built beside the records. The work of making them is no run's, so the tests that count a run's work
-				// count none of it.
-				if let observer = ConstructionMemoOracle.boundObserver {
-					observer((), (), GenerationWork.$observer.withValue(nil) { TypeFactsReport(root: constructionScope, places: TypeFactsPlaces(), forMockGeneration: false, tree: nil) })
-				}
-				// The work of building the tree a test compares is no run's, so the tests that count a run's work count
-				// none of it.
-				let comparisonTree = try NodeRecordsObservation.observer == nil ? nil : GenerationWork.$observer.withValue(nil) {
-					try record.createScopeGenerator(
-						in: table,
-						lazilyInstantiatedInstanceProperties: [],
-						erasedToConcreteExistential: false,
-						declaredTypeNames: declaredTypeNames,
-						constructionMemo: &comparisonMemo,
-					)
-				}
 				roots.append(RootScopeInfo(
 					typeDescription: typeDescription,
 					instantiable: scope.instantiable,
 					sourceFilePath: typeDescriptionToFulfillingInstantiableMap[typeDescription]?.sourceFilePath,
-					built: .nodeRecords(nodeRecordsLayout, comparisonTree: comparisonTree),
+					built: .nodeRecords(nodeRecordsLayout),
 					fulfillers: rootFulfillers,
 					receivedValueSupplies: TypeFactsReceivedValueSupplies.whereRead(root: constructionScope),
 					rootScope: RootScopeInfo.kept(constructionScope),
 					treeForcers: treeForcers,
 					seamTierOmissions: nodeRecordsLayout.seamCallOmitsProvidedValue
 						? seamTierOmissionsFromWorld(of: scope.instantiable, rootScope: constructionScope, seamSignature: nil, typeFacts: &typeFacts)
-						: comparedSeamTierOmissions(of: scope.instantiable, rootScope: constructionScope, isCompared: comparisonTree != nil, typeFacts: &typeFacts),
+						: comparedSeamTierOmissions(of: scope.instantiable, rootScope: constructionScope, isCompared: false, typeFacts: &typeFacts),
 					unpassableCycleLabels: unpassableCycleLabels,
 					dotGraph: dotGraph,
 				))

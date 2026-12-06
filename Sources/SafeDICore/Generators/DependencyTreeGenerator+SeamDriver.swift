@@ -565,15 +565,6 @@ extension DependencyTreeGenerator {
 					position: roots.count,
 					typeDescription: typeDescription,
 					recorded: recordedFillFindings.recorded,
-					comparison: try FillFindingsObservation.boundObserver == nil ? nil : GenerationWork.$observer.withValue(nil) {
-						try (tree: record.createScopeGenerator(
-							in: table,
-							lazilyInstantiatedInstanceProperties: [],
-							erasedToConcreteExistential: false,
-							declaredTypeNames: declaredTypeNames,
-							constructionMemo: &comparisonMemo,
-						), world: recordedFillFindings.world)
-					},
 				))
 				continue
 			}
@@ -581,35 +572,20 @@ extension DependencyTreeGenerator {
 				// A root whose node records do not lay it out, which the place tree laid out before it was deleted.
 				throw DependencyTreeGeneratorError.notLaidOut(.seamWorldRootTree(treeForcers.first ?? .nodeRecordKind("notLaidOut")), root: scope.instantiable)
 			}
-			func tree(memo: inout ConstructionMemo) throws -> ScopeGenerator {
-				try record.createScopeGenerator(
-					in: table,
-					lazilyInstantiatedInstanceProperties: [],
-					erasedToConcreteExistential: false,
-					declaredTypeNames: declaredTypeNames,
-					constructionMemo: &memo,
-				)
-			}
-			// The work of building it is no run's, so the tests that count a run's work count none of it.
-			let comparisonTree = try NodeRecordsObservation.observer == nil ? nil : GenerationWork.$observer.withValue(nil) { try tree(memo: &comparisonMemo) }
-			// A root whose seam call passes a fill, laid out from records, builds no tree: records refuse every fill `validateFills`
-			// may report (`NodeRecordRefusal.fillFinding`). A test still judges the tree it builds beside the records.
-			let fillValidationTree = validatesFillsOnTree && NodeRecordsObservation.judgesRootFillsOnTree != nil ? comparisonTree : nil
 			var rootInfo = RootScopeInfo(
 				typeDescription: typeDescription,
 				instantiable: scope.instantiable,
 				sourceFilePath: typeDescriptionToFulfillingInstantiableMap[typeDescription]?.sourceFilePath,
-				built: .nodeRecords(layout, comparisonTree: comparisonTree),
+				built: .nodeRecords(layout),
 				fulfillers: TypeFactsImports(root: constructionScope, buildingMock: false).fulfillers,
 				receivedValueSupplies: TypeFactsReceivedValueSupplies.whereRead(root: constructionScope),
 				rootScope: RootScopeInfo.kept(constructionScope),
 				treeForcers: treeForcers,
 				seamTierOmissions: layout.seamCallOmitsProvidedValue
 					? seamTierOmissionsFromWorld(of: scope.instantiable, rootScope: constructionScope, seamSignature: nil, typeFacts: &typeFacts)
-					: comparedSeamTierOmissions(of: scope.instantiable, rootScope: constructionScope, isCompared: comparisonTree != nil, typeFacts: &typeFacts),
+					: comparedSeamTierOmissions(of: scope.instantiable, rootScope: constructionScope, isCompared: false, typeFacts: &typeFacts),
 				unpassableCycleLabels: unpassableCycleLabels,
 			)
-			rootInfo.fillValidationTree = fillValidationTree
 			rootInfo.dotGraph = dotGraph
 			roots.append(rootInfo)
 		}
@@ -625,16 +601,6 @@ extension DependencyTreeGenerator {
 			// A layout its last signature pass made is read in the seams' order, whichever pass finished first. An enum
 			// that holds itself is marked once every seam is settled, so a seam with one is laid out here.
 			let passLayout = passLayouts.removeValue(forKey: seam.concreteInstantiable)
-			// `fallback` is why the tree is built for the seam's code, or `nil` for a tree a test compares, which is no fallback.
-			func builtTree(fallback: SeamOwnRootTreeReason?) throws -> (generator: ScopeGenerator, rootScope: ConstructionScope) {
-				try Self.seamRootGenerator(
-					rootScope: seamRootScope,
-					in: .seamWorld(seamWorld),
-					seamRoot: finalSeamRoot,
-					declaredTypeNames: declaredTypeNames,
-					fallback: fallback,
-				)
-			}
 			// A seam whose own root's node records accept its world is laid out from them, and builds no tree for its code;
 			// a test that observes node records builds the tree beside them, to compare the two.
 			// Every run asks the records of a seam's own root, whether its signature's pass read its facts or its tree, and
@@ -666,20 +632,11 @@ extension DependencyTreeGenerator {
 				// A seam whose own root's node records do not lay it out, which the place tree laid out before it was deleted.
 				throw DependencyTreeGeneratorError.notLaidOut(.seamOwnRootTree(reason), root: seam)
 			case let .success(laidOut):
-				let firstPassTree = firstPassTrees.removeValue(forKey: seam.concreteInstantiable)
-				// The work of building it is no run's, so the tests that count a run's work count none of it.
-				let comparisonTree: ScopeGenerator? = if NodeRecordsObservation.observer == nil {
-					nil
-				} else {
-					try GenerationWork.$observer.withValue(nil) {
-						try firstPassTree.map { ScopeGenerator.reseating(treeRootedAt: $0.generator, of: seam.concreteInstantiable, seamRoot: finalSeamRoot) } ?? builtTree(fallback: nil).generator
-					}
-				}
 				rootScopeGenerators.append(RootScopeInfo(
 					typeDescription: seam.concreteInstantiable,
 					instantiable: seam,
 					sourceFilePath: seam.sourceFilePath,
-					built: .nodeRecords(laidOut.layout, comparisonTree: comparisonTree),
+					built: .nodeRecords(laidOut.layout),
 					fulfillers: laidOut.fulfillers,
 					receivedValueSupplies: laidOut.receivedValueSupplies,
 					rootScope: laidOut.rootScope,
