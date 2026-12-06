@@ -53,7 +53,7 @@ extension NodeRecords {
 	/// across the `@Sendable` function; and a local whose name a node's label or function takes, which the walk names
 	/// apart. A child wrapper that builds nothing
 	/// captures the local (`readsOverridesCapturedBySendableFunction(_:in:slots:)`), unless it has another parent, when
-	/// each parent hands it its configuration (`isSharedChildOfSendableFunction(_:in:)`), beside a cycle's places too
+	/// each parent hands it its configuration (`isSharedChildOfSendableFunction(_:in:)`), in a world with no cycle
 	/// (`checkMockCycles(in:slots:)`). So does a child, or a node beneath one, built in a `@Sendable` function of its own:
 	/// it reads its field of the captured local and binds no local of its own (`mockOverridesBindingPlace(of:record:in:slots:hasConfigurationByDeclaration:)`),
 	/// where the walk nests its function in its parent's, which reads that local.

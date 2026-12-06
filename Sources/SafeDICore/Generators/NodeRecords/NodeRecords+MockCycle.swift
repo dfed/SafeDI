@@ -407,15 +407,18 @@ extension NodeRecords {
 	/// (`mockConfigurationTypeNamesHandedWithPlacesThatMustBeSendable(in:slots:)`).
 	/// A node built along an edge the configurations leave out, or beneath one, that reads a field of its configuration
 	/// for a default-valued parameter needs none either: its place is entered left out, and each call hands it a new
-	/// configuration (`mockArgumentsHanded(to:labeled:by:in:slots:)`). Nor does a child of a `@Sendable` function with
-	/// another parent (`isSharedChildOfSendableFunction(_:in:)`): each parent hands it the `Sendable` form of its
-	/// configuration, as in a world with no cycle, beside the places.
+	/// configuration (`mockArgumentsHanded(to:labeled:by:in:slots:)`).
 	/// - Throws: `sendable` where a `@Sendable` function is handed the
 	///   places and a node built in a `@Sendable` function, or beneath one, is a property nothing fulfills that `mock()`
 	///   takes an override of: its function is `@Sendable`, as every function a `@Sendable` one calls is, and would
 	///   capture the override, which is not `Sendable`. The walk binds the property to `nil` there and to the override
-	///   outside every `@Sendable` function, which one function called from both does not do yet.
+	///   outside every `@Sendable` function, which one function called from both does not do yet. And `sendable` where
+	///   a child of a `@Sendable` function has another parent.
 	static func checkMockCycles(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots) throws(NodeRecordRefusal) {
+		// A child of a `@Sendable` function with another parent (`isSharedChildOfSendableFunction(_:in:)`) is laid out only
+		// in a world with no cycle: beside the cycle's places, the mock written from records is not yet made as short as
+		// the walk's.
+		guard !(1..<Int32(world.declarationCount)).contains(where: { isSharedChildOfSendableFunction($0, in: world) }) else { throw .sendable }
 		guard slots.handsPlacesToSendableFunction else { return }
 		var isBuiltInsideSendableFunction = [Bool](repeating: false, count: world.declarationCount)
 		var pendingInside = (1..<Int32(world.declarationCount)).filter { isBuiltInSendableFunction($0, in: world) }
