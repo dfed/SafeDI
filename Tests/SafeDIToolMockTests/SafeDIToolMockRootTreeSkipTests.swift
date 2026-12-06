@@ -870,6 +870,62 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
+	mutating func mock_leavesRootUnbuilt_whenItsCallOfAnotherModulesPublicMockPassesUpTwoPlacesOfItsOneBuilder() async throws {
+		let modules = [
+			ModuleFixture(name: "Feed", packageName: "feedpkg", swiftFileContentByFilePath: ["Node.swift": """
+			import SafeDI
+
+			public protocol Service {}
+
+			@Instantiable
+			public final class Part: Instantiable {
+			    public init(service: Service) {
+			        self.service = service
+			    }
+
+			    @Instantiated let service: Service
+			}
+
+			@Instantiable(generateMock: .public)
+			public final class Node: Instantiable {
+			    init(part: Part, nodeBuilder: Instantiator<Node>) {
+			        self.part = part
+			        self.nodeBuilder = nodeBuilder
+			    }
+
+			    @Instantiated let part: Part
+			    @Instantiated let nodeBuilder: Instantiator<Node>
+			}
+			"""]),
+			ModuleFixture(name: "App", packageName: "apppkg", swiftFileContentByFilePath: ["Root.swift": """
+			import Feed
+			import SafeDI
+
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(node: Node) {
+			        self.node = node
+			    }
+
+			    @Instantiated let node: Node
+			}
+			"""], dependencies: ["Feed"]),
+		]
+		func generate(leavesTreesUnbuilt: Bool) async throws -> ([String: String], [MockRootTreeSkipReport]) {
+			try await observingSkipReports(leavesTreesUnbuilt: leavesTreesUnbuilt) { filesToDelete in
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete).modules["App"]?.generatedFiles ?? [:]
+			}
+		}
+		let (mockFiles, reports) = try await generate(leavesTreesUnbuilt: true)
+		// `Node`'s mock takes one builder for the two places of `Service` its tree holds, `part`'s and the one inside the node
+		// `nodeBuilder` builds, which `Node`'s module checks forward the same values. `Root`'s call passes both up, so `Root`
+		// takes that one builder and its world answers for its fills: nothing reads its tree.
+		#expect(reports.filter { $0.root == "Root" } == [MockRootTreeSkipReport(root: "Root", outcome: MockRootTreeSkipReport.leftUnbuilt)])
+		let (mockFilesWithTrees, _) = try await generate(leavesTreesUnbuilt: false)
+		#expect(mockFiles == mockFilesWithTrees)
+	}
+
+	@Test
 	mutating func mock_spellsFillOnceForTwentyRootsLeftUnbuilt_whenEachRootsCallFillsBuilderWithConstant() async throws {
 		// Twenty roots, each left unbuilt, call `Screen`'s public mock and fill its builder of `Service` with `DefaultService`:
 		// the first root's lowering spells the fill's function, and every other root reads it from the module's call part.
