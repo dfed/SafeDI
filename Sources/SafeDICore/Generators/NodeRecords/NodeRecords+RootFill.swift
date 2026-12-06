@@ -383,32 +383,7 @@ struct FillFacts: Sendable {
 			}
 			allFacts.append(facts(of: fill, node: fillNode, call: call, readingForms: formsRead, in: world, readsInnerScopes: readsInnerScopes(fillNode, in: world, readsCallingTreesLevels: levelsOfCallingTree != nil, keysDeclaredAbove: keysDeclaredAbove), labelsBoundByValue: labelsBoundByValue))
 		}
-		guard !fillsTakeOneLabelInTwoFormsAboveCall(allFacts, in: world) else { return .refused(.fillHoldsCall) }
 		return .facts(allFacts)
-	}
-
-	/// Whether two fills of one node take one label of their caller in two forms (a memo and the value) and the node's tree
-	/// holds a seam call: the call inside reads the label as the fill's node is reached first
-	/// (`FillCallerSources.nearestDeclaration(of:above:)`), one variant for every route, so the function of the other fill
-	/// would read it in a form it does not take. Node records leave such a call to the tree.
-	private static func fillsTakeOneLabelInTwoFormsAboveCall(_ allFacts: [FillFacts], in world: TypeFactsGraph) -> Bool {
-		var formsByNode = [DeclarationID: [String: Set<String>]]()
-		for facts in allFacts {
-			for parameter in facts.parametersTakenOfCallerReads {
-				formsByNode[facts.declaration, default: [:]][parameter.label, default: []].insert(parameter.typeDescription.asSource)
-			}
-		}
-		for (node, formsByLabel) in formsByNode where formsByLabel.values.contains(where: { $0.count > 1 }) {
-			var pending = Array(world.edges(from: node))
-			var visited = Set(pending)
-			while let declaration = pending.popLast() {
-				guard world.scope(of: declaration).seamCall == nil else { return true }
-				for target in world.edges(from: declaration) where visited.insert(target).inserted {
-					pending.append(target)
-				}
-			}
-		}
-		return false
 	}
 
 	/// Why node records leave the fills of `call`, handed a memo they do not model, to the tree: for a finding, where the
