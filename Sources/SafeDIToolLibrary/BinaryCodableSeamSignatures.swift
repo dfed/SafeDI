@@ -48,6 +48,17 @@ extension StoredSeamSignature: BinarySchemaMember {
 	}
 }
 
+extension StoredSeamSignature {
+	/// The bytes a module info file writes of the signature, each string written where it is written
+	/// (`BinaryWriter.writingStringsInline()`): two signatures written as the same bytes are the same signature. Public for
+	/// a test's oracle, which compares two signatures of one seam whose JSON can take gigabytes.
+	public var writtenForComparison: [UInt8] {
+		var writer = BinaryWriter.writingStringsInline()
+		writer.write(self)
+		return writer.bytes
+	}
+}
+
 extension SeamSignature: BinarySchemaMember {
 	static var binaryLayout: BinaryLayout<Self> {
 		.structure(

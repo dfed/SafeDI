@@ -384,6 +384,7 @@ func executeSafeDIToolMultiModuleTest(
 	writesModuleProjections: Bool = false,
 	fixtureDirectoryName: String? = nil,
 	filesToDelete: inout [URL],
+	generatesAsRunNoTestObserves: Bool = false,
 	recordDirectory: URL? = ExpectationRecording.directoryFromEnvironment,
 	sourceLocation: SourceLocation = #_sourceLocation,
 ) async throws -> MultiModuleTestOutput {
@@ -405,6 +406,7 @@ func executeSafeDIToolMultiModuleTest(
 			writesModuleProjections: writesModuleProjections,
 			fixtureDirectoryName: fixtureDirectoryName,
 			filesToDelete: &filesToDelete,
+			generatesAsRunNoTestObserves: generatesAsRunNoTestObserves,
 			recordDirectory: recordDirectory,
 			sourceLocation: sourceLocation,
 		)
@@ -428,6 +430,7 @@ private func executeSafeDIToolMultiModuleTestHoldingReports(
 	writesModuleProjections: Bool,
 	fixtureDirectoryName: String?,
 	filesToDelete: inout [URL],
+	generatesAsRunNoTestObserves _: Bool,
 	recordDirectory: URL?,
 	sourceLocation: SourceLocation,
 ) async throws -> MultiModuleTestOutput {
@@ -994,7 +997,6 @@ enum UnobservedRun {
 		let sharesMockWorlds = NodeRecordsChecks.sharesMockWorlds
 		let writesHomes = NodeRecordsChecks.writesHomes
 		let recordsFilledCalls = NodeRecordsChecks.recordsFilledCalls
-		let recordsFilledCallsInSeamTrees = NodeRecordsChecks.recordsFilledCallsInSeamTrees
 		let unobservedRun: Result<Generate.Output, any Error> = await Task.detached {
 			do {
 				// One observer at a time, so Swift 6.2.4 cannot inline the stack (`generateUnderTestObservers`).
@@ -1019,11 +1021,6 @@ enum UnobservedRun {
 				}
 				observers.append { generate in
 					try await NodeRecordsObservation.$recordsFilledCalls.withValue(recordsFilledCalls) {
-						try await generate()
-					}
-				}
-				observers.append { generate in
-					try await NodeRecordsObservation.$recordsFilledCallsInSeamTrees.withValue(recordsFilledCallsInSeamTrees) {
 						try await generate()
 					}
 				}

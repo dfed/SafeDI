@@ -151,19 +151,24 @@ extension NodeRecords {
 		// A receive the call binds again under its label is read from that binding, which its function declares after the
 		// mock's guard, where no declaration of the body the call is placed in answers it; the function captures the name
 		// apart the binding reads in its place.
-		// A builder the call passes up whose place's receive is bound again holds a value spelled before that binding was
-		// named; the walk lays such a call out.
+		// A builder the call passes up whose place's receive is bound again is handed the builder's struct made of that
+		// binding, as the walk hands it (`MockLowering.Walk.publicMockCallNode`).
 		var callerReads = [PlaceRead]()
 		for (position, read) in record.arguments.enumerated() {
-			let receive = receivesBoundAgain.first(where: { $0.property.label == read.label })
-			guard record.argumentValues[position] == nil || receive == nil else { throw NodeRecordRefusal.publicMockCallFills }
-			guard let receive else {
+			guard let receive = receivesBoundAgain.first(where: { $0.property.label == read.label }) else {
 				callerReads.append(read)
 				continue
 			}
 			guard let spelled = TypeKeyLayout.spelledRead(read, declaredAs: receive.property.typeDescription.strippingEscaping) else { throw NodeRecordRefusal.publicMockCallFills }
 			var argumentValues = record.argumentValues
-			argumentValues[position] = .spliced([.text(spelled)])
+			switch argumentValues[position] {
+			case nil:
+				argumentValues[position] = .spliced([.text(spelled)])
+			case let .implicitMemberCall(name, arguments: builders)? where builders.map(\.label) == [receive.property.label] && builders.map(\.argumentLabel) == [ReservedName.noScopeArgumentLabel]:
+				argumentValues[position] = .spliced([.text(".\(name)(\(ReservedName.noScopeArgumentLabel): \(spelled))")])
+			case .rootDeclaration?, .read?, .passedArgument?, .memberRead?, .call?, .implicitMemberCall?, .emptyInitialization?, .spliced?:
+				throw NodeRecordRefusal.publicMockCallFills
+			}
 			record.argumentValues = argumentValues
 			if let nameApart = receive.nameApart {
 				callerReads.append(PlaceRead(argumentLabel: nameApart.label, label: nameApart.label, property: nameApart, source: .binding(label: nameApart.label)))
