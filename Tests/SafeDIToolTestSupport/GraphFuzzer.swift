@@ -18766,16 +18766,19 @@ enum GraphFuzzerOracle {
 		return try await GraphFuzzerToolRuns(
 			fixture: fixture,
 			firstOutcome: firstOutcome,
-			// The second run interns in another order, reversed or permuted by its seed
-			// (`ConstructionInternerOrder.secondRun(forGraphSeed:)`), which gives every ID another value; it must still give the
-			// first run's outcome. A hand mutation that appends a root's interned type ID to its generated code fails seed 0
+			// The second run promotes and lays out the mock roots in reverse order (`MockRootOrder`), so that state the
+			// module's mock roots share reaches each from other roots, and interns in another order, reversed or permuted by
+			// its seed (`ConstructionInternerOrder.secondRun(forGraphSeed:)`), which gives every ID another value; it must
+			// still give the first run's outcome. A hand mutation that appends a root's interned type ID to its generated code fails seed 0
 			// (reversed) and seed 1 (permuted) of the base corpus with "two runs of the tool differ".
 			// It also builds a fill for every place of every seam call, where the first run builds one for the places of a
 			// case whose fills would be built alike (`SeamFillSharing`), so a place judged against another place's fill must
 			// be judged as against its own.
-			secondOutcome: ConstructionInternerOrder.secondRun(forGraphSeed: fixture.seed).applying {
-				try await SeamFillSharing.$buildsFillOfEveryPlace.withValue(true) {
-					try await toolOutcome(of: fixture)
+			secondOutcome: MockRootOrder.$promotesInReverse.withValue(true) {
+				try await ConstructionInternerOrder.secondRun(forGraphSeed: fixture.seed).applying {
+					try await SeamFillSharing.$buildsFillOfEveryPlace.withValue(true) {
+						try await toolOutcome(of: fixture)
+					}
 				}
 			},
 			cleanSubtreeSkipOffOutcome: cleanSubtreeSkipOffOutcome,

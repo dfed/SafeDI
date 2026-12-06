@@ -208,6 +208,11 @@ extension DependencyTreeGenerator {
 				(instantiable.generatesMock || additionalMocksToGenerate.contains(instantiable.concreteInstantiable.asSource))
 					&& seen.insert(instantiable.concreteInstantiable).inserted
 			}
+		// A test's second run promotes, names and lays out the mock roots in reverse order (`MockRootOrder`); the lowered roots
+		// are put back in type order below, so the files must not change.
+		if MockRootOrder.promotesInReverse {
+			mockRootCandidates.reverse()
+		}
 		// The types whose `mock()` this run writes, where a test observes the homes their mocks would call (`MockHome`).
 		let typesMockedByThisRun: Set<TypeDescription>? = MockHomeObservation.observer.map { _ in
 			Set(mockRootCandidates.compactMap { instantiable in
@@ -2383,4 +2388,10 @@ extension DependencyTreeGenerator {
 		report.homesToRestore = homesToRestore
 		NodeRecordsObservation.observer?(report)
 	}
+}
+
+/// The order a run promotes, names and lays out its mock roots in: type order, or the reverse where a test sets
+/// `promotesInReverse` to check that no root's text depends on the roots before it.
+public enum MockRootOrder {
+	@TaskLocal public static var promotesInReverse = false
 }
