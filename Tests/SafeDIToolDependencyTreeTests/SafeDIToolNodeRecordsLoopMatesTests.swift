@@ -82,6 +82,19 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 		try await expectRecordsBuildTheTreesValues(of: Self.loopOffTheCycleOfWorldBuiltTwoWays, root: "Root", probes: [DifferentialValueProbe("Root()")])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutRootFromRecordsBuildingTheTreesValues_whenLoopMemberReceivesRenameOfItsMate() async throws {
+		// `A` receives `renamedBBuilder`, the root's rename of `bBuilder`, and `B` receives `aBuilder`: `A`'s function binds
+		// the rename, under its own label and type, to a wrapper of `bBuilder`'s function, which the tree's place of the
+		// rename closes on.
+		try await expectRecordsBuildTheTreesValues(of: Self.loopMemberReceivingRenameOfItsMate, root: "Root", probes: [
+			DifferentialValueProbe("Root().aBuilder.instantiate().renamedBBuilder.instantiate()"),
+			DifferentialValueProbe("Root().aBuilder.instantiate().renamedBBuilder.instantiate().aBuilder.instantiate().renamedBBuilder.instantiate()"),
+			DifferentialValueProbe("Root().renamedBBuilder.instantiate().aBuilder.instantiate()"),
+		])
+	}
+
 	@Test(arguments: 2...6)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_writesFiveFunctionsForEachLoopMember_whenLoopMembersTakeTheirMatesAsCycleParameters(memberCount: Int) async throws {
@@ -111,6 +124,40 @@ struct SafeDIToolNodeRecordsLoopMatesTests: ~Copyable {
 	) async throws {
 		try await NodeRecordsTreeValueChecks.expectRecordsBuildTheTreesValues(of: ["\(root).swift": NodeRecordsTreeValueChecks.stamped(fixture)], root: root, probes: probes, limits: limits, filesToDelete: &filesToDelete, sourceLocation: sourceLocation)
 	}
+
+	/// `Root` builds `aBuilder` and `bBuilder` and renames `bBuilder`; `A` receives the rename, and `B` receives `aBuilder`.
+	private static let loopMemberReceivingRenameOfItsMate = """
+	@Instantiable(isRoot: true)
+	public final class Root: Instantiable {
+	    public init(renamedBBuilder: Instantiator<B>, aBuilder: Instantiator<A>, bBuilder: Instantiator<B>) {
+	        self.renamedBBuilder = renamedBBuilder
+	        self.aBuilder = aBuilder
+	        self.bBuilder = bBuilder
+	    }
+
+	    @Received(fulfilledByDependencyNamed: "bBuilder", ofType: Instantiator<B>.self) public let renamedBBuilder: Instantiator<B>
+	    @Instantiated public let aBuilder: Instantiator<A>
+	    @Instantiated public let bBuilder: Instantiator<B>
+	}
+
+	@Instantiable
+	public final class A: Instantiable {
+	    public init(renamedBBuilder: Instantiator<B>) {
+	        self.renamedBBuilder = renamedBBuilder
+	    }
+
+	    @Received public let renamedBBuilder: Instantiator<B>
+	}
+
+	@Instantiable
+	public final class B: Instantiable {
+	    public init(aBuilder: Instantiator<A>) {
+	        self.aBuilder = aBuilder
+	    }
+
+	    @Received public let aBuilder: Instantiator<A>
+	}
+	"""
 
 	/// Seed 114's shape: `Root` builds `t5Builder` before `anyT3Builder`, and `T5`'s function makes `anyT3Builder` again.
 	private static let memberMakingAgainLabelBuiltAfterIt = """
