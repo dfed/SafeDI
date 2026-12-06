@@ -1666,8 +1666,8 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 	@Test(arguments: MultiModuleIntegration.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func publicMockPlan_buildsTreeForPlan_whenPublicMocksTreeFillsPlaceOfAnotherModulesPublicMock(integration: MultiModuleIntegration) async throws {
-		// `Service`'s tree calls `Client`'s public mock and fills its place with `Services`' `LiveApi`: the calls and fills
-		// pieces both decline, and the plan is computed from the root's tree.
+		// `Service`'s tree calls `Client`'s public mock and fills its place with `Services`' `LiveApi`: the calls piece
+		// declines, and the plan is computed from the root's tree.
 		let reads = try await planReads(of: [
 			Self.clientsWithHole,
 			ModuleFixture(name: "Services", packageName: "plans", swiftFileContentByFilePath: [
@@ -1685,7 +1685,7 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			Self.app(dependencies: ["Clients", "Services"]),
 		], integration: integration)
 
-		#expect(reads.fallbacks == ["Service: public mock plan tree (calls: unread, fills: unread)"])
+		#expect(reads.fallbacks == ["Service: public mock plan tree (calls: unread)"])
 		#expect(reads.plansNamedFromWorld == ["App", "App", "Services"])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(Clients)
@@ -1911,7 +1911,94 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 		#expect(fallbacks == ["Screen: public mock plan tree (holes: siteBoundApart)"])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func publicMockPlan_readsFills_whenFillOfPublicMocksCallHoldsPlace() async throws {
+		// `Service`'s tree fills `Client`'s place with `LiveApi`, whose `gadget` is a place of `Service`'s own, which the holes
+		// piece reads: only the calls piece declines.
+		let reads = try await planReads(of: Self.modulesWhoseServiceFillsClient(liveApiBody: """
+		    init(gadget: any Gadget) {
+		        self.gadget = gadget
+		    }
+
+		    @Instantiated let gadget: any Gadget
+		""", besideLiveApi: "public protocol Gadget {}"), integration: .moduleInfo)
+
+		#expect(reads.fallbacks == ["Service: public mock plan tree (calls: unread)"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func publicMockPlan_declinesFills_whenFillOfPublicMocksCallHoldsCall() async throws {
+		// `LiveApi`, the fill of `Client`'s place, builds `Widget`, which `Services` builds by calling its public mock.
+		let reads = try await planReads(of: Self.modulesWhoseServiceFillsClient(liveApiBody: """
+		    init(widget: Widget) {
+		        self.widget = widget
+		    }
+
+		    @Instantiated let widget: Widget
+		""", besideLiveApi: "import Widgets", otherModules: [Self.module(named: "Widgets", declaringPublicMock: "Widget")]), integration: .moduleInfo)
+
+		#expect(reads.fallbacks == ["Service: public mock plan tree (calls: unread, fills: fillHoldsCall)"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func publicMockPlan_declinesFills_whenFillOfPublicMocksCallHoldsCycle() async throws {
+		// `LiveApi`, the fill of `Client`'s place, builds `LoopA`, which builds `LoopB` through a builder, which builds
+		// `LoopA` again.
+		let reads = try await planReads(of: Self.modulesWhoseServiceFillsClient(liveApiBody: """
+		    init(loopA: LoopA) {
+		        self.loopA = loopA
+		    }
+
+		    @Instantiated let loopA: LoopA
+		""", besideLiveApi: """
+		@Instantiable
+		public final class LoopA: Instantiable {
+		    public init(loopBBuilder: Instantiator<LoopB>) {
+		        self.loopBBuilder = loopBBuilder
+		    }
+
+		    @Instantiated let loopBBuilder: Instantiator<LoopB>
+		}
+
+		@Instantiable
+		public final class LoopB: Instantiable {
+		    public init(loopA: LoopA) {
+		        self.loopA = loopA
+		    }
+
+		    @Instantiated let loopA: LoopA
+		}
+		"""), integration: .moduleInfo)
+
+		#expect(reads.fallbacks == ["Service: public mock plan tree (calls: unread, fills: fillHoldsCycle)"])
+	}
+
 	// MARK: Private
+
+	/// `Clients`, `Services`, whose `Service` calls `Client`'s public mock and fills its place with `LiveApi`, whose body is
+	/// `liveApiBody`, with `besideLiveApi` in its file, and `App`; `otherModules` come first, and `Services` depends on them.
+	private static func modulesWhoseServiceFillsClient(liveApiBody: String, besideLiveApi: String, otherModules: [ModuleFixture] = []) -> [ModuleFixture] {
+		otherModules + [
+			clientsWithHole,
+			ModuleFixture(name: "Services", packageName: "plans", swiftFileContentByFilePath: [
+				"Service.swift": serviceCallingClient,
+				"LiveApi.swift": """
+				import Clients
+				import SafeDI
+				\(besideLiveApi)
+
+				@Instantiable(fulfillingAdditionalTypes: [(any Api).self])
+				public final class LiveApi: Api, Instantiable {
+				\(liveApiBody)
+				}
+				""",
+			], dependencies: otherModules.map(\.name) + ["Clients"]),
+			app(dependencies: otherModules.map(\.name) + ["Clients", "Services"]),
+		]
+	}
 
 	/// The module `Clients`, whose `Client` has a public mock with a place of `Api`, which `Clients` sees nothing fill.
 	private static let clientsWithHole = ModuleFixture(name: "Clients", packageName: "plans", swiftFileContentByFilePath: [
