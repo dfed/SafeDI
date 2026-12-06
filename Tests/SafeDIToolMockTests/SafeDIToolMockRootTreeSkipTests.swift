@@ -2786,10 +2786,11 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
-	mutating func mock_keepsTree_whenWorldRefusesTreeNames() async throws {
+	mutating func mock_leavesTreeUnbuilt_whenTwinBesideUncoveredDependencyIsBeneathTheOtherTwinOnEveryPath() async throws {
 		// `B`'s lazy `a` is a twin of `Root`'s `a`, and `B` instantiates an `Engine` nothing fulfills, whose name reads which
-		// path reached it: the world refuses its names (`MockTreeNamesFromWorld.Refusal.twin`), so the root keeps its tree.
-		try await expectTreeKept(of: "Root", outcome: "treeNames", in: [
+		// path reached it. `Root`'s `a` is above `B`'s on every path, so the tree closes `B`'s on it wherever it builds `B`:
+		// the world closes it there too, answers the names, and the root builds no tree.
+		try await expectTreeLeftUnbuilt(of: "Root", in: [
 			"""
 			public final class Engine {}
 			""",
@@ -2822,6 +2823,61 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 
 			    @Instantiated let a: LazilyInstantiated<A>
 			    @Instantiated let engine: Engine
+			}
+			""",
+		])
+	}
+
+	@Test
+	mutating func mock_keepsTree_whenWorldRefusesTreeNames() async throws {
+		// `B`'s lazy `a` is a twin of `Root`'s `a`, and `B` instantiates an `Engine` nothing fulfills, whose name reads which
+		// path reached it. The tree builds `B` beneath `Root`'s `a`, where `B`'s closes on it, and beneath `c`, where it opens:
+		// which one depends on the path, so the world refuses the names (`MockTreeNamesFromWorld.Refusal.twin`) and the root
+		// keeps its tree.
+		try await expectTreeKept(of: "Root", outcome: "treeNames", in: [
+			"""
+			public final class Engine {}
+			""",
+			"""
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(a: A, c: C) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let a: A
+			    @Instantiated let c: C
+			}
+			""",
+			"""
+			@Instantiable
+			public final class A: Instantiable {
+			    public init(bBuilder: Instantiator<B>) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let bBuilder: Instantiator<B>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class B: Instantiable {
+			    public init(a: LazilyInstantiated<A>, engine: Engine) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let a: LazilyInstantiated<A>
+			    @Instantiated let engine: Engine
+			}
+			""",
+			"""
+			@Instantiable
+			public final class C: Instantiable {
+			    public init(bBuilder: Instantiator<B>) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let bBuilder: Instantiator<B>
 			}
 			""",
 		])
