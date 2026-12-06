@@ -77,12 +77,13 @@ extension NodeRecords {
 
 	/// Whether `dependency` is one the mocked type itself instantiates that `mock()` binds before its nodes, as a
 	/// declaration the nodes read: a place of a seam's own mock, from its builder, or a dependency `mock()` takes as a
-	/// `@Sendable` autoclosure, from the local it reads it into. One held in a wrapper is served only where the mock builds
-	/// no node, since a node's read of the wrapper's instance is no read of a declaration the records hold.
+	/// `@Sendable` autoclosure, from the local it reads it into. One held in a `LazilyInstantiated` or its `Sendable` twin
+	/// is served only where the mock builds no node, since a node's read of the wrapper's instance is no read of a
+	/// declaration the records hold; an instantiator has no instance, so its receivers read the declaration itself.
 	private static func isBoundByMockBeforeItsNodes(_ dependency: Dependency, of declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts) -> Bool {
 		declaration == world.rootDeclaration
 			&& (world.mockRootNames.placeBuilderBinding(of: dependency.property) ?? world.mockRootNames.uncoveredAutoclosureBinding(of: dependency.property)) != nil
-			&& (dependency.property.propertyType.isConstant || world.declarationCount == 1)
+			&& (!dependency.property.propertyType.isLazilyInstantiated || world.declarationCount == 1)
 	}
 
 	/// Whether `declaration`, a node of a mock root's world, or a node on any path above it, is built in a `@Sendable`
