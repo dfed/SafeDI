@@ -228,6 +228,9 @@ struct SafeDIToolCodeTaskTests: ~Copyable {
 				buildSwiftOutputDirectory: true,
 				filesToDelete: &filesToDelete,
 				moduleMembershipArguments: ["--module-name", "App"],
+				// A seam laid out from its node records plans no code task; the test keeps every root's tree, which then
+				// writes the code.
+				keepsEveryTree: true,
 			)
 		}
 		continuation.finish()
