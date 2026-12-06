@@ -1665,9 +1665,9 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 
 	@Test(arguments: MultiModuleIntegration.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func publicMockPlan_buildsTreeForPlan_whenPublicMocksTreeFillsPlaceOfAnotherModulesPublicMock(integration: MultiModuleIntegration) async throws {
+	mutating func publicMockPlan_namesPlanFromWorld_whenPublicMocksTreeFillsPlaceOfAnotherModulesPublicMock(integration: MultiModuleIntegration) async throws {
 		// `Service`'s tree calls `Client`'s public mock and fills its place with `Services`' `LiveApi`: the calls piece reads
-		// the call, the fills piece declines, and the plan is computed from the root's tree.
+		// the call, the fills piece reads the fill, and the plan is named from the root's world.
 		let reads = try await planReads(of: [
 			Self.clientsWithHole,
 			ModuleFixture(name: "Services", packageName: "plans", swiftFileContentByFilePath: [
@@ -1685,8 +1685,8 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 			Self.app(dependencies: ["Clients", "Services"]),
 		], integration: integration)
 
-		#expect(reads.fallbacks == ["Service: public mock plan tree (fills: unread)"])
-		#expect(reads.plansNamedFromWorld == ["App", "App", "Services"])
+		#expect(reads.fallbacks == [])
+		#expect(reads.plansNamedFromWorld == ["App", "App", "App", "Services"])
 		#expect(reads.appMockFile(integration) == generatedFileHeader + """
 		#if canImport(Clients)
 		import Clients
@@ -1974,7 +1974,75 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 		#expect(reads.plansNamedFromWorld == ["App", "App", "App", "Services"])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func publicMockPlan_readsFills_whenFillOfPublicMocksCallBuildsType() async {
+		// `Service`'s tree fills `Client`'s place with `LiveApi`, which builds `Gadget`: the fills piece reads the fill's tree,
+		// which holds no call and no cycle, the calls piece reads the call, and neither declines.
+		let fallbacks = await planFallbacks(of: Self.modulesWhoseServiceFillsClient(liveApiBody: """
+		    init(gadget: Gadget) {
+		        self.gadget = gadget
+		    }
+
+		    @Instantiated let gadget: Gadget
+		""", besideLiveApi: """
+		@Instantiable
+		public final class Gadget: Instantiable {
+		    public init() {}
+		}
+		"""))
+
+		#expect(fallbacks == [])
+	}
+
 	// MARK: Private
+
+	/// Each plan of `modules`' public mocks computed from its mock root's tree (`TreeFallback.publicMockPlanTree`), as
+	/// `<mocked type>: <fallback>`, under module info. Such a plan ends the run with an error
+	/// (`DependencyTreeGeneratorError.notLaidOut`), which this reads past, so a fallback is read wherever it is reached.
+	private mutating func planFallbacks(of modules: [ModuleFixture]) async -> [String] {
+		let (fallbackStream, fallbackContinuation) = AsyncStream.makeStream(of: String.self)
+		await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in
+			if case .publicMockPlanTree = fallback {
+				fallbackContinuation.yield("\(root): \(fallback.description)")
+			}
+		}) {
+			_ = try? await executeSafeDIToolMultiModuleTest(
+				modules: modules,
+				integration: .moduleInfo,
+				discardsStoredSeamSignatures: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		fallbackContinuation.finish()
+		var fallbacks = [String]()
+		for await fallback in fallbackStream {
+			fallbacks.append(fallback)
+		}
+		return fallbacks
+	}
+
+	/// `Clients`, `Services`, whose `Service` calls `Client`'s public mock and fills its place with `LiveApi`, whose body is
+	/// `liveApiBody`, with `besideLiveApi` in its file, and `App`; `otherModules` come first, and `Services` depends on them.
+	private static func modulesWhoseServiceFillsClient(liveApiBody: String, besideLiveApi: String, otherModules: [ModuleFixture] = []) -> [ModuleFixture] {
+		otherModules + [
+			clientsWithHole,
+			ModuleFixture(name: "Services", packageName: "plans", swiftFileContentByFilePath: [
+				"Service.swift": serviceCallingClient,
+				"LiveApi.swift": """
+				import Clients
+				import SafeDI
+				\(besideLiveApi)
+
+				@Instantiable(fulfillingAdditionalTypes: [(any Api).self])
+				public final class LiveApi: Api, Instantiable {
+				\(liveApiBody)
+				}
+				""",
+			], dependencies: otherModules.map(\.name) + ["Clients"]),
+			app(dependencies: otherModules.map(\.name) + ["Clients", "Services"]),
+		]
+	}
 
 	/// The module `Clients`, whose `Client` has a public mock with a place of `Api`, which `Clients` sees nothing fill.
 	private static let clientsWithHole = ModuleFixture(name: "Clients", packageName: "plans", swiftFileContentByFilePath: [
