@@ -235,14 +235,18 @@ struct MockRootNames: Sendable {
 		uncoveredParameterNames[property]
 	}
 
-	/// Whether `mock()` names a parameter it takes for an uncovered dependency apart from the dependency's label.
+	/// Whether a node's construction reads a dependency `mock()` takes under a name apart from its label
+	/// (`labelsOfUncoveredParametersNamedApart`).
 	var namesUncoveredParameterApart: Bool {
-		uncoveredParameterNames.contains { $0.key.label != $0.value }
+		!labelsOfUncoveredParametersNamedApart.isEmpty
 	}
 
-	/// The labels of the dependencies `mock()` takes as plain values under names apart from their labels.
+	/// The labels of the dependencies `mock()` takes that a node's construction reads under names apart from their labels:
+	/// a parameter taken as a plain value, or the local a node binds of a `@Sendable` autoclosure parameter
+	/// (`NodeRecords.uncoveredArgumentNames(of:in:)`).
 	var labelsOfUncoveredParametersNamedApart: Set<String> {
 		Set(uncoveredParameterNames.filter { $0.key.label != $0.value }.map(\.key.label))
+			.union(uncoveredAutoclosureBindings.filter { $0.key.label != $0.value.property.label }.map(\.key.label))
 	}
 
 	private let uncoveredParameterNames: [Property: String]

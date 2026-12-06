@@ -1058,6 +1058,79 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		}
 	}
 
+	/// A `@Sendable` node builds a dependency nothing fulfills, which `mock()` takes as a `@Sendable` autoclosure under a
+	/// name apart from its label, since the root declares the label too; a child built in a `@Sendable` function of its own
+	/// receives it. The child's function is handed the local its parent binds of the autoclosure, not the root's
+	/// declaration of the label.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTheWalksValues_whenChildOfSendableNodeReceivesUncoveredDependencyTakenUnderNameApart() async throws {
+		let fixture = [
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable, Sendable {
+			    public init(middleBuilder: SendableInstantiator<Middle>, token: Token) {
+			        self.middleBuilder = middleBuilder
+			        self.token = token
+			    }
+
+			    @Instantiated let middleBuilder: SendableInstantiator<Middle>
+			    @Instantiated let token: Token
+			}
+
+			@Instantiable
+			public final class Token: Instantiable, Sendable {
+			    public init() {}
+			}
+
+			public final class Unbuildable: Sendable {
+			    public init(marker: String) {
+			        self.marker = marker
+			    }
+
+			    public let marker: String
+			}
+
+			@Instantiable
+			public final class Middle: Instantiable, Sendable {
+			    public init(token: Unbuildable, leafBuilder: SendableInstantiator<Leaf>) {
+			        self.token = token
+			        self.leafBuilder = leafBuilder
+			    }
+
+			    @Instantiated let token: Unbuildable
+			    @Instantiated let leafBuilder: SendableInstantiator<Leaf>
+			}
+
+			@Instantiable
+			public final class Leaf: Instantiable, Sendable {
+			    public init(token: Unbuildable) {
+			        self.token = token
+			    }
+
+			    @Received let token: Unbuildable
+			}
+			""",
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Root.mock(token_Unbuildable: Unbuildable(marker: \"passed\")).middleBuilder.instantiate().leafBuilder.instantiate().token.marker"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		#expect(comparison.featureDescription.contains("\"passed\""), "No value is marked passed:\n\(comparison.featureDescription)")
+	}
+
 	/// A `@Sendable` node whose type another node builds outside any `@Sendable` function, with builders beneath both: the
 	/// builder inside is a `@Sendable` copy of the one outside, and each reads its own node's overrides, the configuration
 	/// the `@Sendable` function's child is handed inside it and `mock()`'s own outside it.
