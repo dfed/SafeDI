@@ -135,9 +135,7 @@ struct FillFacts: Sendable {
 		// A production world's call is no public mock's: only mock orchestration makes a scope of a public mock call
 		// (`DependencyTreeGenerator.publicMockLeafInstantiable(of:calling:takesBuildersFromOwnEnums:)`'s scope, built for mock
 		// roots alone), and both callers judge production worlds (`filledSeamCallClaim(of:in:filledCalls:)` refuses a mock world).
-		if world.isOnCycle(call) {
-			.fillCycleMember
-		} else if fillNodeCallsPublicMock(call, in: world) || fillsHoldReenteringCallBeyondPlainShape(call, in: world) {
+		if fillNodeCallsPublicMock(call, in: world) || fillsHoldReenteringCallBeyondPlainShape(call, in: world) {
 			.fillHoldsCall
 		} else {
 			nil
@@ -497,6 +495,16 @@ struct FillFacts: Sendable {
 			// The fills and the nodes between them and `node` read the label through the fills; the walk up from the fills
 			// stops once every other reader of the label is among them.
 			var readersElsewhere = readersByLabel[label, default: []].subtracting(fills)
+			// A node beneath a fill of the label reads the label only where a cycle leads back through `node` to a call that
+			// builds the place again, which the tree closes by reusing that call's fill by name: such a read is the fill's.
+			var downward = fills
+			var beneathFills = Set(fills)
+			while !readersElsewhere.isEmpty, let declaration = downward.popLast() {
+				for child in world.edges(from: declaration) where child != node && visited.contains(child) && beneathFills.insert(child).inserted {
+					readersElsewhere.remove(child)
+					downward.append(child)
+				}
+			}
 			var throughFills = Set(fills)
 			var upward = fills
 			while !readersElsewhere.isEmpty, let declaration = upward.popLast() {
@@ -509,6 +517,56 @@ struct FillFacts: Sendable {
 			labelsBuilt.insert(label)
 		}
 		return labelsBuilt
+	}
+
+	/// The labels `node`, the node of a fill of `call` on a cycle, reads from above only through another fill of `call`: a
+	/// call inside the fill's tree that builds `call`'s seam again (an edge back to `call`, or to one of its fills) passes
+	/// it `call`'s fills by name, and each reads what it reads where it is declared, so `node` reads none of another fill's
+	/// reads. A world's reads from above join every read of the cycle, so a declaration beneath `node` counts as reading a
+	/// label itself where no edge from it leads to a reader of the label, and its parents beneath `node` that read the
+	/// label read it through it.
+	private static func labelsReadOnlyThroughOtherFills(of call: DeclarationID, by node: DeclarationID, in world: TypeFactsGraph) -> Set<String> {
+		let otherFills = world.edges(from: call).filter { $0 != node && world.construction(of: $0) == .fill }
+		guard !otherFills.isEmpty else { return [] }
+		var backTargets = Set(otherFills)
+		backTargets.insert(call)
+		var beneath = [DeclarationID]()
+		var visited: Set = [node]
+		var pending = [node]
+		while let declaration = pending.popLast() {
+			beneath.append(declaration)
+			for child in world.edges(from: declaration) where !backTargets.contains(child) && visited.insert(child).inserted {
+				pending.append(child)
+			}
+		}
+		var labels = Set<String>()
+		for readID in world.reads(of: node) {
+			let label = world.read(readID).label
+			func readsLabel(_ declaration: DeclarationID) -> Bool {
+				world.reads(of: declaration).contains { world.read($0).label == label }
+			}
+			// An edge back to `call` leads to every fill of it, `node` among them, whose own reads are counted where it is.
+			let otherFillsRead = otherFills.contains(where: readsLabel)
+			var reaching = Set<DeclarationID>()
+			for declaration in beneath where readsLabel(declaration) {
+				let edges = world.edges(from: declaration)
+				let readThroughEdgeBack = edges.contains { $0 == call ? otherFillsRead : backTargets.contains($0) && readsLabel($0) }
+				let readThroughEdgeForward = edges.contains { !backTargets.contains($0) && readsLabel($0) }
+				if !readThroughEdgeBack, !readThroughEdgeForward {
+					reaching.insert(declaration)
+				}
+			}
+			var upward = Array(reaching)
+			while !reaching.contains(node), let declaration = upward.popLast() {
+				for parent in world.parents(of: declaration).map(\.parent) where visited.contains(parent) && readsLabel(parent) && reaching.insert(parent).inserted {
+					upward.append(parent)
+				}
+			}
+			if !reaching.contains(node) {
+				labels.insert(world.text(ofLabel: label))
+			}
+		}
+		return labels
 	}
 
 	/// The facts of `fill`, a fill `call` passes, whose node is `node`, which is handed the structs of its own level where `readsInnerScopes`, and
@@ -568,7 +626,8 @@ struct FillFacts: Sendable {
 		// The fill's node is the declaration of the property it fills, built as the fill builds it.
 		let filledProperty = world.property(of: node)
 		let labelsBuiltBeneath = labelsBuiltByFills(beneath: node, in: world)
-		for readID in world.reads(of: node) {
+		let labelsReadOnlyByOtherFills = world.isOnCycle(call) ? labelsReadOnlyThroughOtherFills(of: call, by: node, in: world) : []
+		for readID in world.reads(of: node) where !labelsReadOnlyByOtherFills.contains(world.text(ofLabel: world.read(readID).label)) {
 			let read = world.read(readID)
 			// A fill of a call inside the fill's tree builds its place's property as the node does, so its read of that label
 			// is no read of the caller's, even where a child of that fill receives the label only if available.
