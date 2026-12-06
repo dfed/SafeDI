@@ -76,11 +76,6 @@ public enum NodeRecordsObservation {
 		isMockWorld ? recordsMockFilledCalls : recordsFilledCalls
 	}
 
-	/// Whether, where `recordsFilledCalls` holds, node records make the record of a filled call in a seam's own tree too,
-	/// rather than refusing it as `fill`. Off until the records of every such call write code that compiles and builds the
-	/// tree's values: only a test turns it on.
-	@TaskLocal public static var recordsFilledCallsInSeamTrees = false
-
 	/// Whether a seam's place graph is the one its facts drafts assemble (`SeamPlacesDrafts.assembledPlaces`), rather than
 	/// the walk's, where the walk drafts one. Off unless a test turns it on: the oracle of the places from facts.
 	@TaskLocal public static var assemblesPlacesFromFacts = false

@@ -86,21 +86,21 @@ extension NodeRecords {
 	/// (`RootFunctionHoisting`), and whose construction passes each builder it fills the call of its root dispatcher. A fill's
 	/// body is its place laid out by the engine with what the fill binds and takes declared around it.
 	/// - Parameters:
-	///   - isInSeamTree: Whether the world is a seam's own tree, whose fills a seam's own tree would reach otherwise: the claim
-	///     accepts a filled call only where its records assemble (`filledSeamCallClaim(of:in:filledCalls:)`), as a root's call.
 	///   - answers: Which of the parameters the call's leaf receives only if available the call is passed `nil` for, as
 	///     `seamCallRecord` reads them.
 	///   - childPlaces: The declaration and place of each of the node's children, in the order its body builds them.
 	///   - typesDeclaredEscapingOf: The types a node's tree declares `@escaping`, as the tree's generator of the node unions
 	///     them over its children.
-	/// - Throws: `NodeRecordRefusal.fill` in a seam's own tree, and `NodeRecordRefusal.notLaidOut` where the engine cannot
+	///   - loopRebindings: What the call's function binds before its guard, as `seamCallRecord`'s: the member calls a seam's
+	///     own tree makes at the top of the function on a route to a place inside a fill (`memberCallPlaces`), and the
+	///     members of a loop of builders it makes again.
+	/// - Throws: `NodeRecordRefusal.fill` where the call's records are not made, and `NodeRecordRefusal.notLaidOut` where the engine cannot
 	///   lay a fill's body out.
 	static func filledSeamCallRecord(
 		of declaration: DeclarationID,
 		variant: VariantID,
 		in world: some NodeRecordVariantFacts,
 		records filledCallRecords: Result<FilledCallRecords, NodeRecordRefusal>,
-		isInSeamTree: Bool,
 		answers: OnlyIfAvailableAnswers,
 		lazilyInstantiatedInstanceProperties: Set<Property>,
 		typesDeclaredEscaping: Set<TypeDescription>,
@@ -108,7 +108,7 @@ extension NodeRecords {
 		typesDeclaredEscapingOf: (DeclarationID) -> Set<TypeDescription>,
 		loopRebindings: [GeneratedCode],
 	) throws(NodeRecordRefusal) -> AliasPlaceRecord {
-		guard !isInSeamTree, case let .success(records) = filledCallRecords else { throw NodeRecordRefusal.fill }
+		guard case let .success(records) = filledCallRecords else { throw NodeRecordRefusal.fill }
 		let scope = world.scope(of: declaration)
 		let construction = try builtByInitializerRecord(of: declaration, variant: variant, in: world, unavailableProperties: answers.unavailableProperties(of: variant), lazilyInstantiatedInstanceProperties: lazilyInstantiatedInstanceProperties.union(answers.rootWrappersInstancesRead(by: variant)), alwaysDeclaresFunction: true, typesDeclaredEscaping: typesDeclaredEscaping, children: [])
 		let indent = ScopeGenerator.standardIndent

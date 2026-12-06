@@ -69,14 +69,11 @@ struct FillInnerScopes: Sendable {
 	///   built with (`ScopeGenerator.mockBuilders`); `nil` where it has none.
 	/// A call inside a fill of an enclosing call that reaches one of its levels is answered before
 	/// (`PublicMockEnclosingCalls.of(call:in:mockRootHoles:)`).
-	/// - Throws: `NodeRecordRefusal.fill` where the call is reached along several paths from the mock root, each of which may
-	///   hand its fills other levels.
 	static func ofPublicMockCall(_ call: DeclarationID, in world: some NodeRecordSources & NodeRecordFillFacts, mockRootHoles: SeamHoles?) throws(NodeRecordRefusal) -> FillInnerScopes {
 		guard let mockRootHoles else {
 			return levelsTakingNoStruct(of: world.scope(of: call))
 		}
-		guard let callPath = Self.onlyPath(to: call, in: world) else { throw .fill }
-		return Self.levels(of: world.scope(of: call), callPath: callPath, seamHoles: mockRootHoles)
+		return Self.levels(of: world.scope(of: call), callPath: Self.shortestPath(to: call, in: world), seamHoles: mockRootHoles)
 	}
 
 	/// The inner scope levels of `call`, a node of `world` whose construction fills a builder of the seam it calls.
@@ -86,8 +83,7 @@ struct FillInnerScopes: Sendable {
 	///   - enclosing: What the calls whose fills hold the call declare: a fill of a place one of them fills is theirs, which
 	///     the call passes by name, so the call makes no levels of it.
 	/// - Throws: `NodeRecordRefusal.fill` where the call re-enters the levels of an enclosing call no fill on its first route
-	///   holds it beneath, or is inside any fill of a seam's own tree, or is of a public mock, or is reached along several
-	///   paths from the root of a seam's tree, each of which may hand its fills other levels.
+	///   holds it beneath, or is inside any fill of a seam's own tree, or is of a public mock.
 	static func of(call: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts & NodeRecordParentFacts, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, enclosing: EnclosingFilledCalls) throws(NodeRecordRefusal) -> FillInnerScopes {
 		let scope = world.scope(of: call)
 		// A call inside a fill that re-enters an enclosing call's levels is handed that call's fills and dispatchers, which
@@ -100,10 +96,8 @@ struct FillInnerScopes: Sendable {
 		}
 		// A call inside a fill of a seam's own tree, whose fills may read the levels of the place the enclosing fill builds, is
 		// the own seam roots' step.
-		guard !Self.isInsideFill(call, in: world),
-		      let callPath = Self.onlyPath(to: call, in: world)
-		else { throw .fill }
-		return Self.levels(of: scope, callPath: callPath, seamHoles: SeamHoles(of: seamTree.seamRoot, seamType: seamTree.seamType))
+		guard !Self.isInsideFill(call, in: world) else { throw .fill }
+		return Self.levels(of: scope, callPath: Self.shortestPath(to: call, in: world), seamHoles: SeamHoles(of: seamTree.seamRoot, seamType: seamTree.seamType))
 	}
 
 	/// The levels of the call `scope`, made where the tree of its world's root holds no hole: each fill takes no struct of
@@ -198,17 +192,31 @@ struct FillInnerScopes: Sendable {
 		let describedType: TypeDescription?
 	}
 
-	/// The properties on the one path from `world`'s root to `declaration`, or `nil` where several paths reach it.
-	private static func onlyPath(to declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts & NodeRecordParentFacts) -> [Property]? {
-		var path = [Property]()
-		var current = declaration
-		while current != world.rootDeclaration {
-			let parents = world.parents(of: current)
-			guard parents.count == 1, let parent = parents.first, let property = world.property(of: current) else { return nil }
-			path.append(property)
-			current = parent.parent
+	/// The properties on a shortest path from `world`'s root to `declaration`, the first in the order of the world's parents.
+	/// Every path to a call reads its levels alike, so one path serves them all: the scope values a call hands its fills are
+	/// named by the call's node of the seam's graph, never by the path to it (`SeamBuilderFamilies.innerScopeNames`), and the
+	/// structs the tree binds before the call are named once for every path that binds them (`memberBindingNames`), so a
+	/// call reached on several paths takes one record. Read from the world's parents, from `declaration` up, each node once.
+	private static func shortestPath(to declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordFillFacts & NodeRecordParentFacts) -> [Property] {
+		var childOnPathByNode = [DeclarationID: DeclarationID]()
+		var visited: Set<DeclarationID> = [declaration]
+		var queue = [declaration]
+		var next = 0
+		while next < queue.count, !visited.contains(world.rootDeclaration) {
+			let node = queue[next]
+			next += 1
+			for parent in world.parents(of: node) where visited.insert(parent.parent).inserted {
+				childOnPathByNode[parent.parent] = node
+				queue.append(parent.parent)
+			}
 		}
-		return path.reversed()
+		var path = [Property]()
+		var current = world.rootDeclaration
+		while let child = childOnPathByNode[current] {
+			path += world.property(of: child).map { [$0] } ?? []
+			current = child
+		}
+		return path
 	}
 }
 

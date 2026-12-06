@@ -104,7 +104,7 @@ extension NodeRecords {
 		kinds: [NodeRecordKind],
 		seamHoles: SeamHoles,
 		heldInstanceProperties: HeldInstanceProperties,
-		in world: some NodeRecordSources & NodeRecordRootBody & NodeRecordVariantCount,
+		in world: some NodeRecordSources & NodeRecordRootBody & NodeRecordVariantCount & NodeRecordCallSources,
 		makePlace: (_ variant: VariantID, _ childPlaces: [VariantID: PlaceOnPath], _ sitePath: [Property], _ instancePropertiesAbove: Set<Property>) throws -> (place: PlaceOnPath, record: PlaceRecord?, escaping: Set<TypeDescription>),
 		placed: (_ variant: VariantID, _ record: PlaceRecord?, _ escaping: Set<TypeDescription>) -> Void,
 		rootBody: (_ childPlaces: [VariantID: PlaceOnPath]) throws -> RootBody,
@@ -141,6 +141,8 @@ extension NodeRecords {
 			let sitePathCount = sitePath.count
 			// Every node a call reaches is built as a property: the root is called by none.
 			if let property = world.property(of: world.declaration(of: callee)) {
+				let calls = world.calls(of: frame.variant)
+				sitePath.append(contentsOf: pathBeforePropertyInItsFill(of: world.declaration(of: callee), in: world, isCallOfFill: { calls[calls.startIndex + $0] == callee }))
 				sitePath.append(property)
 			}
 			stack.append(SeamHolePathFrame(

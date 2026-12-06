@@ -47,6 +47,10 @@ struct FillFacts: Sendable {
 	/// `validateFills` finds them over the routes to those places (`fieldFormsDifferBetweenPlaces`), which
 	/// `FillFindingFacts.mayBeReported(_:in:)` reads.
 	var irreconcilableLabels: Set<String> = []
+	/// Whether the places of the fill's case, nested by type, come from both of the inner seam's root enums, plain and
+	/// `@Sendable`: where the fill's tree builds a place or passes one up, one function could hand only one of the two
+	/// scope values the root enums' dispatchers hold (`placeInsideFillOfCaseOfBothRootEnums`).
+	var placesComeFromBothRootEnums = false
 	/// The labels the fill's tree reads that a field it declares holds in none of the forms it reads, which hides the
 	/// caller's declaration of the label from the tree, as the fill's generator declares every field it binds.
 	var labelsHiddenByFieldsOfOtherForms: Set<String> = []
@@ -665,6 +669,7 @@ struct FillFacts: Sendable {
 			ScopeGenerator.irreconcilableFields(of: fill.caseHoles)
 		}
 		facts.irreconcilableLabels = Set(irreconcilableFields.keys)
+		facts.placesComeFromBothRootEnums = fill.hole.enumPlace != nil && Set(fill.caseHoles.map { SeamSignature.ScopeEnum.rootKey(of: $0).isSendable }).count > 1
 		facts.labelsHiddenByFieldsOfOtherForms = labelsHiddenByFieldsOfOtherForms
 		var labelsDeclaredOutOfReach = Set(fill.caseHoles.flatMap { hole in
 			hole.uncarriedDeclarations.map(\.property.label) + hole.cycleReentryDeclarations.map(\.property.label) + hole.declarationsHiddenByFields.map(\.property.label)

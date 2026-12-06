@@ -459,8 +459,6 @@ struct MockWorldsRows: Sendable {
 				onlyIfAvailableAnswers: onlyIfAvailableAnswers,
 				mockLoopLevels: mockLoopLevels,
 				enteredSlots: nil,
-				// The table shares no fill (`MockWorldsTable`), so no row holds a call that fills a place: a constant of every row.
-				refusesFilledCalls: true,
 				// Only a seam's own root binds a rename from a deferred parameter's autoclosure, and no mock world is one.
 				autoclosureCallByLabel: [:],
 				hasConfigurationByDeclaration: nil,
