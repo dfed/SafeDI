@@ -19,24 +19,57 @@
 // SOFTWARE.
 
 extension DependencyTreeGenerator {
-	/// Validates that no `@Sendable` builder function would capture an `Instantiator`, `ErasedInstantiator`, or
-	/// `LazilyInstantiated` declared outside it, none of which is `Sendable`: reports `captures`, each root's folded from its
-	/// world (`WorldCaptureFold`), as one error.
+	/// Validates that no `@Sendable` builder function in the trees rooted at `roots` would capture an
+	/// `Instantiator`, `ErasedInstantiator`, or `LazilyInstantiated` declared outside it, none of which is
+	/// `Sendable`. See `ScopeGenerator.nonSendableWrapperCaptures(ofTreeRootedAt:)`.
 	///
-	/// Each root reports a capture once per receive, wrapper and capturing function, with the first chain in declaration
-	/// order, since its paths grow with every cycle. A receiver that several roots reach is reported once for each root,
-	/// as an unfulfillable dependency is, rather than once with the chain of whichever root sorts first: which root a
-	/// diagnostic names must not depend on the order of names.
-	func validateSendableBuildersCaptureNoNonSendableWrapper(capturing captures: [ScopeGenerator.NonSendableWrapperCapture]) throws(DependencyTreeGeneratorError) {
-		// Two roots can reach one receiver through the same chain of types, so identical captures are reported once. The
-		// error sorts them into source order.
-		guard captures.isEmpty else {
-			throw DependencyTreeGeneratorError.nonSendableWrapperCapturedBySendableBuilder(Array(Set(captures)))
+	/// A receiver that several roots, or several paths through one tree, reach is reported once for each chain, as
+	/// an unfulfillable dependency is, rather than once with the chain of whichever root sorts first: which root a
+	/// diagnostic names must not depend on the order of names. A root laid out from its per-type plan has no tree: its
+	/// captures, `planCaptures`, are folded from the plan's bodies, one per receive, wrapper and capturing function, each
+	/// with the first chain in declaration order (`PlanCaptureFold`), since its paths grow with every cycle.
+	func validateSendableBuildersCaptureNoNonSendableWrapper(
+		inTreesRootedAt roots: [(instantiable: Instantiable, scopeGenerator: ScopeGenerator)],
+		planCaptures: [ScopeGenerator.NonSendableWrapperCapture] = [],
+	) async throws {
+		guard namesNonSendableWrapperAndSendableBuilder else { return }
+		// Two paths can reach one receiver through the same chain of types, so identical captures are reported once.
+		// The trees are walked in parallel: the captures are a set, which the error sorts into source order.
+		let captures = await withTaskGroup(
+			of: [ScopeGenerator.NonSendableWrapperCapture].self,
+			returning: Set<ScopeGenerator.NonSendableWrapperCapture>.self,
+		) { taskGroup in
+			for root in roots {
+				taskGroup.addTask {
+					await root.scopeGenerator.nonSendableWrapperCaptures(ofTreeRootedAt: root.instantiable)
+				}
+			}
+			var captures = Set(planCaptures)
+			for await rootCaptures in taskGroup {
+				captures.formUnion(rootCaptures)
+			}
+			return captures
+		}
+		if !captures.isEmpty {
+			throw DependencyTreeGeneratorError.nonSendableWrapperCapturedBySendableBuilder(Array(captures))
 		}
 	}
 
-	/// Whether the module's types name both a wrapper that is not `Sendable` and a `Sendable` builder. Folding a root's
-	/// world for a `@Sendable` builder function's captures costs a pass over the world, so only such a module pays for it.
+	/// Hands `PlanCaptureObservation` each root of `roots` whose captures were folded from its per-type plan and whose tree
+	/// per path was built too, with what today's `@Sendable` capture walk finds in that tree and what the fold finds, each
+	/// projected to one line per receive, wrapper and capturing function (`PlanCaptureFold.Projection`): today's walk
+	/// reports a capture once per chain, the fold once per projection. Does nothing where no test observes it.
+	func observePlanCaptures(of roots: [RootScopeInfo]) async {
+		guard let observer = PlanCaptureObservation.observer else { return }
+		for root in roots {
+			guard let planCaptures = root.planCaptures, let todaysTree = root.drawnTree ?? root.scopeGenerator else { continue }
+			let todaysCaptures = await todaysTree.nonSendableWrapperCaptures(ofTreeRootedAt: root.instantiable)
+			observer(root.instantiable.concreteInstantiable.asSource, PlanCaptureFold.projectionLines(of: todaysCaptures), PlanCaptureFold.projectionLines(of: planCaptures))
+		}
+	}
+
+	/// Whether the module's types name both a wrapper that is not `Sendable` and a `Sendable` builder. Walking the trees
+	/// for a `@Sendable` builder function's captures costs a pass over every scope, so only such a module pays for it.
 	var namesNonSendableWrapperAndSendableBuilder: Bool {
 		let dependencies = typeDescriptionToFulfillingInstantiableMap.values.lazy.flatMap(\.dependencies)
 		return dependencies.contains(where: { !$0.property.propertyType.isConstant && !$0.property.propertyType.isSendable })

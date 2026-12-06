@@ -811,8 +811,9 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_throwsTheTreesCaptureError_whenRootsAreLaidOutFromNodeRecordsAndASendableFunctionCapturesAnInstantiator() async {
-		// The capture is folded from the root's world (`WorldCaptureFold`), whatever the root is laid out from, so the error
-		// is reported also where every root node records accept is laid out from them.
+		// The records cannot report the capture, so the world is refused (`NodeRecordRefusal.sendableFunctionCapturesWrapper`)
+		// and its root keeps the tree whose check reports it, also where every root node records accept is laid out from
+		// them.
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
@@ -932,10 +933,10 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_reportsCaptureWithNoTree_whenTypeInsideSendableBuilderReceivesLoopMemberBuildingItOnlyIfAvailable() async {
+	mutating func generate_refusesWorldForCapture_whenTypeInsideSendableBuilderReceivesLoopMemberBuildingItOnlyIfAvailable() async {
 		// `Inner`, built in `T4`'s tree by a `Sendable` builder, receives `t4Builder` only if available. `t4Builder`'s builder
 		// function makes `t4Builder` again (`TypeFactsWorld.madeAgain(from:)`), so the receive is given, not passed `nil`,
-		// and captures a wrapper that is not `Sendable`: the world's fold reports it, and no tree is built for it.
+		// and captures a wrapper that is not `Sendable`: node records refuse the world for the capture, whatever its layout.
 		let treeForcers = await Self.treeForcers(ofRootNamed: "Root") {
 			await assertThrowsError(
 				diagnostics: { fixtures in
@@ -948,7 +949,7 @@ struct SafeDIToolNodeRecordsWrapperKindTests: ~Copyable {
 				try await executeSafeDIToolTest(swiftFileContent: Self.loopMemberReceivedInsideItsTree(builderKind: "SendableInstantiator"), buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 			}
 		}
-		#expect(Set(treeForcers) == [[]])
+		#expect(Set(treeForcers) == [[.nodeRecordKind("sendableFunctionCapturesWrapper")]])
 	}
 
 	@Test

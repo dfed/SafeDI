@@ -377,7 +377,7 @@ extension DependencyTreeGenerator {
 			TreeFallbackObservation.record(fallback, root: instantiable.concreteInstantiable.asSource)
 		}
 		var constructionMemo = ConstructionMemo()
-		let mockRoot = try await buildMockRootTree(of: promoted, receivedPropertiesCache: &receivedPropertiesCache, constructionMemo: &constructionMemo, worldAnswersFold: &worldAnswersFold, foldsCaptures: false).generator
+		let mockRoot = try await buildMockRootTree(of: promoted, receivedPropertiesCache: &receivedPropertiesCache, constructionMemo: &constructionMemo, worldAnswersFold: &worldAnswersFold).generator
 		if generatesMock, let publicMockContext {
 			try await Self.requireNoPublicMockFindings(mockRoot.publicMockFindings(of: instantiable, context: publicMockContext, mockDefaults: mockDefaults))
 		}
