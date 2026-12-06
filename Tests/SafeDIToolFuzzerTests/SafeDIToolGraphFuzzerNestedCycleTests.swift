@@ -18,7 +18,6 @@
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-import Foundation
 import Testing
 @testable import SafeDIToolTestSupport
 
@@ -147,62 +146,62 @@ struct SafeDIToolGraphFuzzerNestedCycleTests {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	func valueOraclePlan_comparesNestRootsBuildWithTreeBuiltByHand_forSeed576() {
-		// Seed 576 draws the shape plainly: two cycles, a required receive, and `NestInner` opening the second cycle before
+	func valueOraclePlan_comparesNestRootsBuildWithTreeBuiltByHand_forSeed2016() {
+		// Seed 2016 draws the shape plainly: two cycles, a required receive, and `NestInner` opening the second cycle before
 		// it closes the first. A generator that passed `nestLabel` only between a function and the scopes that close a
 		// cycle on it handed the `NestReader` beneath `NestRedeclarer` the root's `nestLabel`, which this pair reports.
-		let fixture = GraphFuzzerGenerator.fixture(forSeed: 576)
+		let fixture = GraphFuzzerGenerator.fixture(forSeed: 2016)
 
-		#expect(Self.propertyDeclarations(of: "S576_NestRoot", in: fixture) == [
-			"@Instantiated let nestLabel: S576_NestLabel",
-			"@Instantiated let nestOuterBuilder: Instantiator<S576_NestOuter>",
+		#expect(Self.propertyDeclarations(of: "S2016_NestRoot", in: fixture) == [
+			"@Instantiated let nestLabel: S2016_NestLabel",
+			"@Instantiated let nestOuterBuilder: Instantiator<S2016_NestOuter>",
 		])
-		#expect(Self.propertyDeclarations(of: "S576_NestOuter", in: fixture) == [
-			"@Instantiated let nestInnerBuilder: Instantiator<S576_NestInner>",
-			"@Instantiated let nestReaderBuilder: Instantiator<S576_NestReader>",
+		#expect(Self.propertyDeclarations(of: "S2016_NestOuter", in: fixture) == [
+			"@Instantiated let nestInnerBuilder: Instantiator<S2016_NestInner>",
+			"@Instantiated let nestReaderBuilder: Instantiator<S2016_NestReader>",
 		])
-		#expect(Self.propertyDeclarations(of: "S576_NestInner", in: fixture) == [
-			"@Instantiated let nestRedeclarerBuilder: Instantiator<S576_NestRedeclarer>",
-			"@Instantiated let nestOuterBuilder: Instantiator<S576_NestOuter>",
+		#expect(Self.propertyDeclarations(of: "S2016_NestInner", in: fixture) == [
+			"@Instantiated let nestRedeclarerBuilder: Instantiator<S2016_NestRedeclarer>",
+			"@Instantiated let nestOuterBuilder: Instantiator<S2016_NestOuter>",
 		])
-		#expect(Self.propertyDeclarations(of: "S576_NestRedeclarer", in: fixture) == [
-			"@Instantiated let nestLabel: S576_NestLabel",
-			"@Instantiated let nestInnerBuilder: Instantiator<S576_NestInner>",
+		#expect(Self.propertyDeclarations(of: "S2016_NestRedeclarer", in: fixture) == [
+			"@Instantiated let nestLabel: S2016_NestLabel",
+			"@Instantiated let nestInnerBuilder: Instantiator<S2016_NestInner>",
 		])
-		#expect(Self.propertyDeclarations(of: "S576_NestReader", in: fixture) == [
-			"@Received let nestLabel: S576_NestLabel",
+		#expect(Self.propertyDeclarations(of: "S2016_NestReader", in: fixture) == [
+			"@Received let nestLabel: S2016_NestLabel",
 		])
 		let plan = GraphFuzzerValueOraclePlan(fixture: fixture, generatedFiles: [:])
 		#expect(plan.nestedCyclePair == DifferentialValueProbePair(
-			name: "S576_NestRoot() against a tree built by hand",
-			featureExpression: "S576_NestRoot()",
-			knownRightExpression: "S576_ZNestMirror.build()",
+			name: "S2016_NestRoot() against a tree built by hand",
+			featureExpression: "S2016_NestRoot()",
+			knownRightExpression: "S2016_ZNestMirror.build()",
 		))
 		#expect(plan.valueOracleFixture(storingEveryParameter: false).swiftFileContent.last == """
-		// file: S576_ZNestMirror.swift
-		enum S576_ZNestMirror {
-			static func build() -> S576_NestRoot {
-				func outer(nestLabel: S576_NestLabel) -> S576_NestOuter {
-					S576_NestOuter(
-						nestInnerBuilder: Instantiator<S576_NestInner> { inner(nestLabel: nestLabel) },
-						nestReaderBuilder: Instantiator<S576_NestReader> { S576_NestReader(nestLabel: nestLabel) }
+		// file: S2016_ZNestMirror.swift
+		enum S2016_ZNestMirror {
+			static func build() -> S2016_NestRoot {
+				func outer(nestLabel: S2016_NestLabel) -> S2016_NestOuter {
+					S2016_NestOuter(
+						nestInnerBuilder: Instantiator<S2016_NestInner> { inner(nestLabel: nestLabel) },
+						nestReaderBuilder: Instantiator<S2016_NestReader> { S2016_NestReader(nestLabel: nestLabel) }
 					)
 				}
-				func inner(nestLabel: S576_NestLabel) -> S576_NestInner {
-					S576_NestInner(
-						nestRedeclarerBuilder: Instantiator<S576_NestRedeclarer> { redeclarer() },
-						nestOuterBuilder: Instantiator<S576_NestOuter> { outer(nestLabel: nestLabel) }
+				func inner(nestLabel: S2016_NestLabel) -> S2016_NestInner {
+					S2016_NestInner(
+						nestRedeclarerBuilder: Instantiator<S2016_NestRedeclarer> { redeclarer() },
+						nestOuterBuilder: Instantiator<S2016_NestOuter> { outer(nestLabel: nestLabel) }
 					)
 				}
-				func redeclarer() -> S576_NestRedeclarer {
-					let nestLabel = S576_NestLabel()
-					return S576_NestRedeclarer(
+				func redeclarer() -> S2016_NestRedeclarer {
+					let nestLabel = S2016_NestLabel()
+					return S2016_NestRedeclarer(
 						nestLabel: nestLabel,
-						nestInnerBuilder: Instantiator<S576_NestInner> { inner(nestLabel: nestLabel) }
+						nestInnerBuilder: Instantiator<S2016_NestInner> { inner(nestLabel: nestLabel) }
 					)
 				}
-				let nestLabel = S576_NestLabel()
-				return S576_NestRoot(nestLabel: nestLabel, nestOuterBuilder: Instantiator<S576_NestOuter> { outer(nestLabel: nestLabel) })
+				let nestLabel = S2016_NestLabel()
+				return S2016_NestRoot(nestLabel: nestLabel, nestOuterBuilder: Instantiator<S2016_NestOuter> { outer(nestLabel: nestLabel) })
 			}
 		}
 
@@ -245,6 +244,9 @@ struct SafeDIToolGraphFuzzerNestedCycleTests {
 		.thirdCycle: 60,
 		.receivedOnlyIfAvailable: 50,
 		.sendable: 35,
+		.rootDeclaresLabelLazily: 59,
+		.redeclarerDeclaresLabelLazily: 81,
+		.rootLazilyRedeclarerByValue: 28,
 	]
 
 	/// The properties the type named `typeName` declares in `fixture`, each as `<attribute> let <label>: <type>`.
@@ -286,9 +288,6 @@ struct SafeDIToolGraphFuzzerNestedCycleTests {
 		}
 		if shape.rootLabelWrapper != nil, shape.redeclarerLabelWrapper == nil {
 			shapes.insert(.rootLazilyRedeclarerByValue)
-		}
-		if ProcessInfo.processInfo.environment["ZZNESTSEEDS"] != nil {
-			print("ZZNEST", fixture.typeNamePrefix, shapes.map(\.rawValue).sorted())
 		}
 		return shapes
 	}
