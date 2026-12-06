@@ -248,7 +248,33 @@ extension NodeRecords {
 			// An internal mock's node that passes a field to a `@Sendable` `@autoclosure` reads the locals its parent's body
 			// binds before its function, which captures them, and is handed nothing (`startsSendableAutoclosureExtraction(_:in:)`), as does
 			// each node beneath it, reading its own locals of that extraction.
-			guard let start = sendableAutoclosureExtractionStartByDeclaration?[Int(declaration)] ?? nil, let locals = publicMockActorLocals(of: declaration, startedBy: start, in: world) else { return readingInlinePlaceBuilder(record, of: declaration, in: world) }
+			guard let start = sendableAutoclosureExtractionStartByDeclaration?[Int(declaration)] ?? nil, let locals = publicMockActorLocals(of: declaration, startedBy: start, in: world) else {
+				if handsSendableAutoclosureFieldsToItsFunction(declaration, in: world) {
+					// Each call hands the function the fields it passes to a `@Sendable` `@autoclosure`, read of the overrides it
+					// hands, so the autoclosure captures the parameter, never the overrides
+					// (`handsSendableAutoclosureFieldsToItsFunction(_:in:)`). Only a function that is handed its overrides is: one
+					// that takes the places its world's cycles enter reads them of the configuration among those places, which no
+					// call hands apart yet.
+					let takenNames = (world as? TypeFactsGraph)?.takenNodeNames ?? takenNames(in: world)
+					guard case .passedArgument(ReservedName.mockOverridesParameterName) = slot.value, let handedOverrides = record.passedArguments.first(where: { $0.parameterName == ReservedName.mockOverridesParameterName }) else {
+						NodeRecordRefusalSiteObservation.observe(in: world, sites: [.sendableAutoclosureArgument])
+						throw .mockDefaultValuedParameter
+					}
+					for (position, argument) in fieldArguments where MockLowering.isSendableAutoclosure(argument.typeDescription) {
+						let declared = argument.typeDescription.strippingEscaping
+						// Named as the walk names its local of the field, apart from every node's label and function.
+						let parameterName = freshName("\(ScopeGenerator.functionName(toBuildPropertyNamed: record.property.label))__\(argument.label)".spelledAsJoinedIdentifier, apartFrom: takenNames)
+						record.passedArguments.append(PassedArgument(
+							parameterName: parameterName,
+							type: MockLowering.closureTaken(forAutoclosureReturning: declared.autoclosureValueType ?? declared, isSendable: true),
+							value: .member(argument.label, of: handedOverrides.value),
+							staysOutsideSendableFunctions: handedOverrides.staysOutsideSendableFunctions,
+						))
+						record.argumentValues[position] = .spliced([.value(.passedArgument(parameterName)), .text("()")])
+					}
+				}
+				return readingInlinePlaceBuilder(record, of: declaration, in: world)
+			}
 			record.passedArguments = []
 			for ((position, argument), field) in zip(fieldArguments, locals.fields) {
 				record.argumentValues[position] = publicMockSendableFieldValue(of: argument, readFrom: field.local, storesFieldsAsClosures: storesFieldsAsClosures)

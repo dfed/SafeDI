@@ -119,11 +119,13 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 			"""
 			@Instantiable
 			public final class Panel: Instantiable {
-			    public init(leaf: Leaf) {
+			    public init(leaf: Leaf, panelBuilder: Instantiator<Panel>) {
 			        self.leaf = leaf
+			        self.panelBuilder = panelBuilder
 			    }
 
 			    @Instantiated let leaf: Leaf
+			    @Instantiated let panelBuilder: Instantiator<Panel>
 			}
 			""",
 			"""
@@ -137,10 +139,11 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 			}
 			""",
 		], generatesAsRunNoTestObserves: true)
-		// `Root` and `Panel` both build `Leaf`, whose `@Sendable` autoclosure default `Root`'s records do not lay out yet, so
-		// `Root`'s mock is walked from its tree and lists why.
+		// `Root` and `Panel` both build `Leaf`, and `Panel` builds itself again, so `Leaf`'s function takes the places the cycle
+		// enters, whose `@Sendable` autoclosure default `Root`'s records do not lay out yet: `Root`'s mock is walked from its
+		// tree and lists why: the cycle's variants are read from its tree too.
 		#expect(forcers == """
-		mock root\tRoot\tmock built after records refused (mockDefaultValuedParameter)
+		mock root\tRoot\tcycle variant tree view, mock built after records refused (mockDefaultValuedParameter)
 		roots that built a tree: 0 of 0
 		mock roots listed: 1
 
