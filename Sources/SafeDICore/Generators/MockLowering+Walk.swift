@@ -221,55 +221,9 @@ extension ScopeGenerator {
 			let callsBindNothing = walk.filledCallBuilders.holeBuildersByInlinePlace.isEmpty
 			let bindsOnlyNodesBesideNames = MockLowering.bindsOnlyNodesBesideNames(of: instantiable, signature: signature, callsBindNothing: callsBindNothing)
 			var outerDeclarations = signature.parameters.map(\.declaration)
-			for builder in signature.passedUpBuilders {
-				for property in builder.properties.prefix(1) {
-					let builderType = property.typeDescription.strippingEscaping
-					outerDeclarations.append(Property(label: builder.label, typeDescription: builderType))
-					if builder.internalName != builder.label {
-						outerDeclarations.append(Property(label: builder.internalName, typeDescription: builderType))
-					}
-				}
-			}
-			// A builder of a seam's own places is a parameter of `mock()` too, which the type that instantiates a place calls
-			// (`NodeRecords.mockPlaceBuilderBindings(of:in:)`).
-			var placeBuilderBindings = [Property: MockPlaceBuilderBinding]()
-			for builder in signature.passedUpBuilders where !builder.places.isEmpty {
-				let builderType = builder.parameterType.strippingEscaping
-				if builder.properties.isEmpty {
-					outerDeclarations.append(Property(label: builder.label, typeDescription: builderType))
-					if builder.internalName != builder.label {
-						outerDeclarations.append(Property(label: builder.internalName, typeDescription: builderType))
-					}
-				}
-				for place in builder.places {
-					placeBuilderBindings[place.property] = MockPlaceBuilderBinding(
-						dependency: place.property,
-						property: Property(label: place.label, typeDescription: place.property.typeDescription),
-						builder: Property(label: builder.internalName, typeDescription: builderType),
-						text: SendableAutoclosureParameter(name: place.label, localName: builder.internalName, valueType: place.property.typeDescription).binding,
-					)
-				}
-			}
-			// A place inside a fill of a call of another module's public mock is bound from its builder by the type in the fill
-			// that instantiates it, outside every `@Sendable` function, as the walk binds it (`FillPlaceBindings`). Where the mock
-			// also takes a flat parameter for the property, which its own tree reads outside its fills, the place has no binding,
-			// so that no node outside a fill binds it from the builder.
-			let flatParameterProperties = Set(signature.uncoveredRootParameters.map(\.property))
-			for builder in signature.seamMockBuilders {
-				let builderProperty = Property(label: builder.internalName, typeDescription: builder.parameterType.strippingEscaping)
-				for place in builder.fillPlaces where !place.isInsideSendableFunction && placeBuilderBindings[place.dependency.property] == nil && !flatParameterProperties.contains(place.dependency.property) {
-					placeBuilderBindings[place.dependency.property] = MockPlaceBuilderBinding(
-						dependency: place.dependency.property,
-						property: place.dependency.property,
-						builder: builderProperty,
-						text: SendableAutoclosureParameter(name: place.dependency.property.label, localName: builder.internalName, valueType: place.dependency.property.typeDescription).binding,
-					)
-					// The builder is a parameter of `mock()`, which the fill that binds the place captures.
-					if !outerDeclarations.contains(builderProperty) {
-						outerDeclarations.append(builderProperty)
-					}
-				}
-			}
+			let builderDeclarations = signature.builderDeclarationsAndPlaceBindings
+			outerDeclarations += builderDeclarations.declarations
+			let placeBuilderBindings = builderDeclarations.placeBuilderBindings
 			outerDeclarations += signature.autoclosureLocals.map(\.declaration)
 			// A builder `mock()` takes for its calls' places is bound apart from its label before the nodes, under the name
 			// the calls read (`FilledCallBuilders.builderBindingLines`).
@@ -281,6 +235,13 @@ extension ScopeGenerator {
 			}
 			outerDeclarations += rootPlaces.compactMap { (placeBuilderBindings[$0] ?? uncoveredAutoclosureBindings[$0])?.property }
 			outerDeclarations += overridesBoundBeforeNodes.map { Property(label: $0.name, typeDescription: $0.typeDescription) }
+			// A public mock's `__safeDI_mock` takes each builder's struct under the builder's internal name, whose members its
+			// calls of other modules' public mocks pass up (`SeamCallRoutes`), as a seam's tree passes up its builders'.
+			if publicMockRoot != nil, let mockBuilders {
+				for builder in mockBuilders.builders where !outerDeclarations.contains(where: { $0.label == builder.internalName }) {
+					outerDeclarations.append(Property(label: builder.internalName, typeDescription: builder.parameterType))
+				}
+			}
 			// The override of a property instantiated only if available that nothing fulfills is an ordinary read from above
 			// in the records, so `mock()` binds it before its nodes too, where the walk has the type that declares the
 			// property read `mock()`'s overrides. A public mock takes no override of one: it takes a builder.

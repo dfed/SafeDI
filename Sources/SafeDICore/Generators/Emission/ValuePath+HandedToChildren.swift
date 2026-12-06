@@ -25,6 +25,13 @@ extension ValuePath {
 	/// that holds the term anywhere else keeps it. A body that hands a node no configuration is known before the node's record is made
 	/// (`MockEnteredSlots.hasConfigurationByDeclaration`), and the record then reads none.
 	func resolvingHandedToChildrenByPlacingBody(to handed: ValuePath) -> ValuePath {
+		resolvingHandedToChildrenByPlacingBody(readingMember: { _ in nil }, otherwise: handed)
+	}
+
+	/// The path with `.handedToChildrenByPlacingBody` resolved as `resolvingHandedToChildrenByPlacingBody(to:)` resolves it
+	/// to `handed`, except that a member read of the term that `readingMember` gives a value for is that value: a body
+	/// that reads each member of its overrides from a local of its own.
+	func resolvingHandedToChildrenByPlacingBody(readingMember: (String) -> ValuePath?, otherwise handed: ValuePath) -> ValuePath {
 		var members = [String]()
 		var current = self
 		while case let .memberRead(name, base) = current {
@@ -34,12 +41,17 @@ extension ValuePath {
 		let resolved: ValuePath
 		switch current {
 		case .rootDeclaration(ReservedName.handedToChildrenByPlacingBody):
-			resolved = handed
+			if let first = members.last, let read = readingMember(first) {
+				members.removeLast()
+				resolved = read
+			} else {
+				resolved = handed
+			}
 		// A field of the configuration stored as a closure is called where the node is built
 		// (`NodeRecords.mockConfigurationFieldValue(of:readFrom:storesFieldsAsClosures:)`), so the term is beneath the call,
 		// itself beneath no more than the member reads above it.
 		case let .call(name, base, arguments, argumentsWrapper):
-			resolved = .call(name, of: base.resolvingHandedToChildrenByPlacingBody(to: handed), arguments: arguments, argumentsWrapper: argumentsWrapper)
+			resolved = .call(name, of: base.resolvingHandedToChildrenByPlacingBody(readingMember: readingMember, otherwise: handed), arguments: arguments, argumentsWrapper: argumentsWrapper)
 		// A splice that is the whole value resolves each value it holds: a call of another module's public mock, built in
 		// place, calls the field of its configuration that makes the called mock's overrides
 		// (`NodeRecords.callReadsOverridesOfSendableForm(_:in:)`).
@@ -47,7 +59,7 @@ extension ValuePath {
 			return .spliced(segments.map { segment in
 				switch segment {
 				case let .value(value):
-					.value(value.resolvingHandedToChildrenByPlacingBody(to: handed))
+					.value(value.resolvingHandedToChildrenByPlacingBody(readingMember: readingMember, otherwise: handed))
 				case .text,
 				     .declaredFunction:
 					segment
@@ -74,20 +86,21 @@ extension ValuePath {
 
 extension PassedArgument {
 	/// The argument with `.handedToChildrenByPlacingBody` resolved to `handed`
-	/// (`ValuePath.resolvingHandedToChildrenByPlacingBody(to:)`).
-	func resolvingHandedToChildrenByPlacingBody(to handed: ValuePath) -> PassedArgument {
-		PassedArgument(parameterName: parameterName, type: type, value: value.resolvingHandedToChildrenByPlacingBody(to: handed), staysOutsideSendableFunctions: staysOutsideSendableFunctions)
+	/// (`ValuePath.resolvingHandedToChildrenByPlacingBody(readingMember:otherwise:)`).
+	func resolvingHandedToChildrenByPlacingBody(readingMember: (String) -> ValuePath?, otherwise handed: ValuePath) -> PassedArgument {
+		PassedArgument(parameterName: parameterName, type: type, value: value.resolvingHandedToChildrenByPlacingBody(readingMember: readingMember, otherwise: handed), staysOutsideSendableFunctions: staysOutsideSendableFunctions)
 	}
 }
 
 extension ConstructionAlternative {
 	/// The alternative with `.handedToChildrenByPlacingBody` resolved to `handed`
-	/// (`ValuePath.resolvingHandedToChildrenByPlacingBody(to:)`) in its closure and in each value that must be absent.
-	func resolvingHandedToChildrenByPlacingBody(to handed: ValuePath) -> ConstructionAlternative {
+	/// (`ValuePath.resolvingHandedToChildrenByPlacingBody(readingMember:otherwise:)`) in its closure and in each value that
+	/// must be absent.
+	func resolvingHandedToChildrenByPlacingBody(readingMember: (String) -> ValuePath?, otherwise handed: ValuePath) -> ConstructionAlternative {
 		var alternative = ConstructionAlternative(
-			closure: closure.resolvingHandedToChildrenByPlacingBody(to: handed),
+			closure: closure.resolvingHandedToChildrenByPlacingBody(readingMember: readingMember, otherwise: handed),
 			bindingName: bindingName,
-			requiresAbsent: requiresAbsent.map { $0.resolvingHandedToChildrenByPlacingBody(to: handed) },
+			requiresAbsent: requiresAbsent.map { $0.resolvingHandedToChildrenByPlacingBody(readingMember: readingMember, otherwise: handed) },
 			use: use,
 			resultWrapper: resultWrapper,
 		)
@@ -99,16 +112,21 @@ extension ConstructionAlternative {
 
 extension BuiltPlaceRecord {
 	/// The record with `.handedToChildrenByPlacingBody` resolved to `handed` in every value it holds
-	/// (`ValuePath.resolvingHandedToChildrenByPlacingBody(to:)`): what its calls hand its function, the closures its
+	/// (`ValuePath.resolvingHandedToChildrenByPlacingBody(readingMember:otherwise:)`): what its calls hand its function, the closures its
 	/// construction tries first, its arguments' values and its construction value. A record that holds no value is itself.
 	func resolvingHandedToChildrenByPlacingBody(to handed: ValuePath) -> BuiltPlaceRecord {
+		resolvingHandedToChildrenByPlacingBody(readingMember: { _ in nil }, otherwise: handed)
+	}
+
+	/// The same, reading each member `readingMember` gives a value for as that value.
+	func resolvingHandedToChildrenByPlacingBody(readingMember: (String) -> ValuePath?, otherwise handed: ValuePath) -> BuiltPlaceRecord {
 		guard let sharingFields else { return self }
 		var record = self
 		record.sharingFields = PlaceSharingFields(
-			passedArguments: sharingFields.passedArguments.map { $0.resolvingHandedToChildrenByPlacingBody(to: handed) },
-			constructionValue: sharingFields.constructionValue.map { ConstructionValue(value: $0.value.resolvingHandedToChildrenByPlacingBody(to: handed), resultWrapper: $0.resultWrapper) },
-			alternatives: sharingFields.alternatives.map { $0.resolvingHandedToChildrenByPlacingBody(to: handed) },
-			argumentValues: sharingFields.argumentValues.mapValues { $0.resolvingHandedToChildrenByPlacingBody(to: handed) },
+			passedArguments: sharingFields.passedArguments.map { $0.resolvingHandedToChildrenByPlacingBody(readingMember: readingMember, otherwise: handed) },
+			constructionValue: sharingFields.constructionValue.map { ConstructionValue(value: $0.value.resolvingHandedToChildrenByPlacingBody(readingMember: readingMember, otherwise: handed), resultWrapper: $0.resultWrapper) },
+			alternatives: sharingFields.alternatives.map { $0.resolvingHandedToChildrenByPlacingBody(readingMember: readingMember, otherwise: handed) },
+			argumentValues: sharingFields.argumentValues.mapValues { $0.resolvingHandedToChildrenByPlacingBody(readingMember: readingMember, otherwise: handed) },
 			functionReturnType: sharingFields.functionReturnType,
 		)
 		return record

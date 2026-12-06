@@ -2048,6 +2048,45 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
+	@Test(arguments: [
+		(attribute: "@Instantiated", wrapper: "Instantiator<Leaf>"),
+		(attribute: #"@Instantiated(fulfilledByType: "Leaf")"#, wrapper: "ErasedInstantiator<(), Leaf>"),
+		(attribute: "@Instantiated", wrapper: "LazilyInstantiated<Leaf>"),
+	])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_readsSendableAutoclosureArgumentFromLocalsBeforeWrappersFunction_whenWrappedChildTakesSendableAutoclosureDefault(attribute: String, wrapper: String) async throws {
+		let fixture = [
+			"""
+			@Instantiable(generateMock: true)
+			public struct Root: Instantiable {
+			    public init(leaf: \(wrapper)) {
+			        self.leaf = leaf
+			    }
+
+			    \(attribute) let leaf: \(wrapper)
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Leaf: Instantiable, Sendable {
+			    public init(tag: @autoclosure @escaping @Sendable () -> String = "tag") {
+			        self.tag = tag
+			    }
+
+			    let tag: @Sendable () -> String
+			}
+			""",
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		// The parent's body reads the wrapped node's builder and field into locals before the wrapper's function, as the walk
+		// writes it.
+		#expect(output.generatedFiles == walkOutput.generatedFiles)
+		#expect(reports.filter(\.isMockRoot).map { "\($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" } == ["- true"])
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_findsNodesReadingExtractionsLocalsInWorkLinearInChain_whenSendableAutoclosureNodeBuildsChain() async throws {
@@ -4600,6 +4639,69 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		}
 		""",
 	]
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTheWalksValues_whenTypesOnCycleInstantiateValueMockTakesAsSendableAutoclosureThatNoTypeReceives() async throws {
+		// `Car`, `Wheel` and `Plate` each instantiate an `Engine` the mock takes as a `@Sendable` autoclosure, and none
+		// receives one: each node binds it at the top of its own function, which only its construction reads, so the
+		// records lay out the cycle.
+		let fixtureFiles = [
+			"Car.swift": """
+			@Instantiable(generateMock: true)
+			public final class Car: Instantiable, Sendable {
+			    public init(wheelBuilder: SendableInstantiator<Wheel>, engine: Engine) {
+			        self.wheelBuilder = wheelBuilder
+			        self.engine = engine
+			    }
+
+			    @Instantiated let wheelBuilder: SendableInstantiator<Wheel>
+			    @Instantiated let engine: Engine
+			}
+			""",
+			"Engine.swift": """
+			public final class Engine: Sendable {}
+			""",
+			"Plate.swift": """
+			@Instantiable(generateMock: true)
+			public final class Plate: Instantiable, Sendable {
+			    public init(carBuilder: SendableInstantiator<Car>, engine: Engine) {
+			        self.carBuilder = carBuilder
+			        self.engine = engine
+			    }
+
+			    @Instantiated let carBuilder: SendableInstantiator<Car>
+			    @Instantiated let engine: Engine
+			}
+			""",
+			"Wheel.swift": """
+			@Instantiable(generateMock: true)
+			public final class Wheel: Instantiable, Sendable {
+			    public init(plateBuilder: SendableInstantiator<Plate>, engine: Engine) {
+			        self.plateBuilder = plateBuilder
+			        self.engine = engine
+			    }
+
+			    @Instantiated let plateBuilder: SendableInstantiator<Plate>
+			    @Instantiated let engine: Engine
+			}
+			""",
+		]
+		let reports = try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(
+			fixtureFiles: fixtureFiles,
+			probes: [
+				DifferentialValueProbe("Car.mock(engine: Engine())"),
+				DifferentialValueProbe("Wheel.mock(engine: Engine())"),
+				DifferentialValueProbe("Plate.mock(engine: Engine())"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		#expect(reports.map { "\($0.root) \($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" }.sorted() == [
+			"Car - true",
+			"Plate - true",
+			"Wheel - true",
+		])
+	}
 
 	/// What `body` returns with every internal mock root node records accept laid out from them, and the report of each
 	/// root of the run.

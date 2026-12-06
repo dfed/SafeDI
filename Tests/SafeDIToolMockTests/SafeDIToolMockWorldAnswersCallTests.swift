@@ -49,8 +49,8 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 	@Test(arguments: MockLayout.allCases)
 	mutating func mock_worldAnswersNoToBothQuestions_whenRootCallsPublicMockWhoseFillHoldsNoWrapper(layout: MockLayout) async throws {
 		// `Root` calls `F`'s public mock, filling its hole with `Live`: no `@Sendable` function and no cycle anywhere. The
-		// fold leaves the call's capture question to the world, which answers no, and clears the cycle label question, since
-		// no cycle is reached through any edge. The count holds `F`’s own
+		// fold clears the capture question, since nothing of the world is `Sendable`, though it does not read the call, and
+		// the cycle label question, since no cycle is reached through any edge. The count holds `F`’s own
 		// two questions too (`answersOfRoot`).
 		let answers = try await answersOfRoot(layout: layout, feat: Self.featHoldingHole, app: """
 		@Instantiable(fulfillingAdditionalTypes: [Api.self])
@@ -62,9 +62,11 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 		""")
 		switch layout {
 		case .byTheWalk:
+			// The root keeps its tree, laid out by the walk, so its world also answers the check of its fills
+			// (`MockRootTreeChecks.asksWorldForFillFindings`).
 			#expect(answers == Answers(
-				questionsAskedOfWorld: 4,
-				sendableCapture: Finding(foldClears: false, world: false, tree: false),
+				questionsAskedOfWorld: 5,
+				sendableCapture: Finding(foldClears: true, world: false, tree: false),
 				cycleLabel: Finding(foldClears: true, world: false, tree: false),
 			))
 		case .laidOut:
@@ -105,17 +107,17 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 		// The count holds `F`’s own two questions too (`answersOfRoot`).
 		switch layout {
 		case .byTheWalk:
+			// The root keeps its tree, laid out by the walk, so its world also answers the check of its fills
+			// (`MockRootTreeChecks.asksWorldForFillFindings`).
 			#expect(answers == Answers(
-				questionsAskedOfWorld: 4,
-				sendableCapture: Finding(foldClears: false, world: false, tree: false),
+				questionsAskedOfWorld: 5,
+				sendableCapture: Finding(foldClears: true, world: false, tree: false),
 				cycleLabel: Finding(foldClears: false, world: false, tree: false),
 			))
 		case .laidOut:
-			#expect(answers == Answers(
-				questionsAskedOfWorld: 3,
-				sendableCapture: Finding(foldClears: false, world: false, tree: false),
-				cycleLabel: Finding(foldClears: false, world: false, tree: false),
-			))
+			// Laid out, the root's world answers that no label is unpassable, so the root leaves its tree unbuilt and no tree
+			// answers beside the world.
+			#expect(answers == nil)
 		}
 	}
 
@@ -135,8 +137,10 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 		""", expectsError: true)
 		switch layout {
 		case .byTheWalk:
+			// The root keeps its tree, laid out by the walk, so its world also answers the check of its fills
+			// (`MockRootTreeChecks.asksWorldForFillFindings`).
 			#expect(answers == Answers(
-				questionsAskedOfWorld: 2,
+				questionsAskedOfWorld: 3,
 				sendableCapture: Finding(foldClears: false, world: true, tree: true),
 				cycleLabel: Finding(foldClears: true, world: false, tree: false),
 			))
@@ -169,8 +173,10 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 		    public init(xBuilder: Instantiator<X>, fBuilder: SendableInstantiator<F>) { self.xBuilder = xBuilder; self.fBuilder = fBuilder }
 		}
 		""", expectsError: true)
+		// Laid out, the root leaves its filled call to the world it is named from, which asks once more whether the call
+		// needs the tree, finds the capture and keeps it.
 		#expect(answers == Answers(
-			questionsAskedOfWorld: 1,
+			questionsAskedOfWorld: 2,
 			sendableCapture: Finding(foldClears: false, world: true, tree: true),
 			cycleLabel: Finding(foldClears: true, world: false, tree: false),
 		))
@@ -205,12 +211,17 @@ struct SafeDIToolMockWorldAnswersCallTests: ~Copyable {
 		""", expectsError: true)
 		switch layout {
 		case .byTheWalk:
+			// The root keeps its tree, laid out by the walk, so its world also answers the check of its fills
+			// (`MockRootTreeChecks.asksWorldForFillFindings`).
 			#expect(answers == Answers(
-				questionsAskedOfWorld: 2,
+				questionsAskedOfWorld: 3,
 				sendableCapture: Finding(foldClears: false, world: true, tree: true),
 				cycleLabel: Finding(foldClears: true, world: false, tree: false),
 			))
 		case .laidOut:
+			// Laid out, each run asks the root's world twice. First only for its cycle labels, its fills left to the world it
+			// is named from, which asks once more whether they need the tree and finds the capture. Then, the root keeping its
+			// tree, for its capture, its labels and its fills. Five questions over two asks round down to two.
 			#expect(answers == Answers(
 				questionsAskedOfWorld: 2,
 				sendableCapture: Finding(foldClears: false, world: true, tree: true),

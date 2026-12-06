@@ -614,6 +614,11 @@ extension NodeRecords {
 				in: world,
 			)
 			closer.rebindsRenameAs = rebound.label == property.label ? nil : rebound
+			// A member a public mock's root promotes reads first the wrapper `mock()` takes, wherever it is made again, as the
+			// root's own binding of it does (`BuiltPlaceRecord.wrapperValueTriedFirst`).
+			if let publicMock = world.mockRootNames.publicMock, publicMock.promotedProperties.contains(declaredProperty), world.edges(from: world.rootDeclaration).contains(member) {
+				closer.wrapperValueTriedFirst = publicMock.promotedParameterNames[declaredProperty] ?? property.label
+			}
 			if let level {
 				closer.passedArguments = mockLoopRebindingArguments(of: member, level: level, reboundIn: declaration, in: world, levels: mockLoopLevels, slots: enteredSlots)
 			} else if member == declaration {
@@ -633,7 +638,9 @@ extension NodeRecords {
 	static func receivedFunctionRebindings(of madeAgain: [(member: DeclarationID, rebound: Property)], named names: [DeclarationID: String], in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts) throws(NodeRecordRefusal) -> [ClosingPlaceRecord] {
 		var rebindings = [ClosingPlaceRecord]()
 		for (member, rebound) in madeAgain {
-			guard let property = world.property(of: member), let name = names[member] else { throw .cycleMemberBuiltTwoWays }
+			guard let property = world.property(of: member) else { throw .cycleMemberBuiltTwoWays }
+			// A mate the body wraps through no `_received` function of its own is made again by its own function.
+			let name = names[member] ?? ScopeGenerator.functionName(toBuildPropertyNamed: property.label)
 			var rebinding = rebindingRecord(of: member, property: property, closedOnFunctionName: name, cycleArguments: [], in: world)
 			rebinding.rebindsRenameAs = rebound.label == property.label ? nil : rebound
 			rebindings.append(rebinding)
