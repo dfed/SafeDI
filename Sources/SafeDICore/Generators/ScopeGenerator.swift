@@ -6893,8 +6893,6 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 					fillPlaceBindings: fillPlaceBindings,
 				).statements
 			}
-			// A test that observes node records compares this body with theirs.
-			NodeRecordsObservation.rootBodyObserver?(childCode)
 			return Self.rootCode(of: rootInitializer, writing: consume childCode)
 		}
 	}
@@ -7974,7 +7972,7 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		let indent = Self.standardIndent
 		// Where a test observes fills, the function's lines up to its tree are spelled again from the fill's record alone. A
 		// deliberate gap: a fill that calls a shared body is not observed, since it writes no binding lines; its record spells
-		// it through the same rule (`FillSignature.sharedBodyFunction`), and a root laid out from records is compared whole.
+		// it through the same rule (`FillSignature.sharedBodyFunction`), and a root laid out from records is held to its expected text and values.
 		func observe(_ written: [String], form: FillSignature.Form, bound: [FillSignature.BoundValue] = [], parameters: [SeamSignature.Hole.Field] = []) {
 			guard let observer = FillSignatureObservation.observer else { return }
 			let record = FillSignature(
@@ -8317,8 +8315,6 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		unavailableProperties: Set<Property>,
 		writing generatedProperties: [GeneratedCode],
 	) throws -> String {
-		// A test that observes node records compares this body with theirs.
-		NodeRecordsObservation.rootBodyObserver?(generatedProperties)
 		// A seam lays its body out by the type key, as a root does, reading its parameters and builders as the
 		// declarations before the body.
 		let declarations = Self.seamRootBodyDeclarations(of: instantiable, seamRoot: seamRoot)

@@ -362,7 +362,7 @@ struct SafeDIToolNodeRecordsPublicMockRootTests: ~Copyable {
 		for await tally in stream {
 			tallies.append(tally)
 		}
-		#expect(tallies.map(\.pinLine) == ["taken mockWalk=0 mockUnbuilt=1 mockCleanWorld=0 productionNodeRecords=0 perTypePlan=0; compared walk=1 tree=0 worldBuiltWhole=0; exempt callsHomes=0 pastTreeLimit=0 statedDifferenceFromTree=0"])
+		#expect(tallies.map(\.pinLine) == ["taken mockWalk=0 mockUnbuilt=1 mockCleanWorld=0 productionNodeRecords=0 perTypePlan=0; compared walk=1 worldBuiltWhole=0; exempt callsHomes=0 pastTreeLimit=0 statedDifferenceFromTree=0 checkedByValuesAndCompiles=0"])
 		#expect(tallies.map(\.rootsTakenAndNeverCompared) == [[]])
 	}
 

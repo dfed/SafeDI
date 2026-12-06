@@ -2619,7 +2619,7 @@ extension DependencyTreeGenerator {
 		NodeRecordsOracleObservation.report(.compared(root: mockedType, against: .walk))
 		let differences = textDifferences(tree: walked, nodeRecords: laidOut)
 		guard !differences.isEmpty || homesToRestore != nil else { return }
-		var report = NodeRecordsReport(root: mockedType, refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: differences, recordCount: 0, treePlaceCount: 0, treeForcers: [])
+		var report = NodeRecordsReport(root: mockedType, refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: differences, recordCount: 0, treeForcers: [])
 		report.isMockRoot = true
 		report.comparesWholeMockText = true
 		report.comparedTexts = NodeRecordsComparedTexts(tree: walked, nodeRecords: laidOut)

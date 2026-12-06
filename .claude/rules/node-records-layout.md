@@ -45,6 +45,6 @@ A seam’s signature is still computed from its tree, so a build keeps the tree 
 
 ## Tests
 
-`NodeRecordsObservation.laysOutRoots` is a test’s mode, off in every build: it lays a forced root out too, so that the test compares it with its tree. A test that sets it does not show what a build writes for that root; its expected text does.
+`NodeRecordsObservation.laysOutRoots` is a test’s mode, off in every build: it lays a forced root out too. A test that sets it does not show what a build writes for that root; its expected text does.
 
-While the tree exists, an observed run builds each laid out root’s tree beside its records and compares code, imports and checks (`NodeRecordsChecks`). The work of the comparison tree is no run’s, so tests that count a run’s work count none of it. A test whose only assertion is that comparison has no oracle once the tree is deleted: give it the expected text. No test and no fuzzer seed fails on that comparison, since text no longer gates a release: a run reports its differences only to `SAFEDI_NODE_RECORDS_REPORT` and to a test that observes them, and a test fails on its own expected text, compiled code, values and diagnostics.
+No run builds a tree beside a root laid out from its records to compare the two. A root’s records are held to the test’s expected text, its compiled code, its values and its diagnostics, and, across the corpora, to the values the last release’s code builds and the compile checks (`NodeRecordsOracleObservation.Exemption.checkedByValuesAndCompiles`). An observed run hands the test what the records refuse or lay out (`NodeRecordsReport`).

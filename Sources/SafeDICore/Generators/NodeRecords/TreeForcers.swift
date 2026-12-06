@@ -31,9 +31,6 @@
 ///   from `DeclarationsAnsweringReads`, which reads a seam call's `@Sendable` deferrals as one more such function), and
 ///   every cycle (`.cycle`), whose labels no one parameter can pass the world's facts find (`unpassableCycleLabels(of:)`).
 /// - The imports are folded over the root's declarations (`TypeFactsImports`).
-///
-/// Where a test observes node records, the tree is built beside the records all the same, and each of these is checked
-/// against it (`DependencyTreeGenerator.plannedRootCode(of:declaredTypeNames:)`).
 public enum TreeForcer: Hashable, Sendable, CustomStringConvertible {
 	/// The root is a seam's own, which node records do not lay out yet. Where the run names refusals
 	/// (`GenerationRequest.namesNodeRecordRefusals`), the kind node records refuse the root's world with follows it.
