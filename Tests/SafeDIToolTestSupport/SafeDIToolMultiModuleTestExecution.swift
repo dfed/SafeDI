@@ -362,6 +362,9 @@ struct MultiModuleFixtureError: Error, CustomStringConvertible {
 ///   - writesModuleProjections: Under `.moduleInfo` with `viewsReferToModules`, whether every module that writes a
 ///     `.safedi` writes its projection beside it (`--module-projection-output`), and every module told of the modules
 ///     beneath it reads those projections (`--module-projections-beside-module-info`), as the Bazel rule does.
+///   - generatesAsRunNoTestObserves: Whether each module generates as a run no test observes, as a build does
+///     (`generateUnderTestObservers`): it observes no place graph, so a seam whose tree holds its own place reads its
+///     signature from the facts.
 @available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 func executeSafeDIToolMultiModuleTest(
 	modules: [ModuleFixture],
@@ -380,6 +383,7 @@ func executeSafeDIToolMultiModuleTest(
 	filesToDelete: inout [URL],
 	recordDirectory: URL? = ExpectationRecording.directoryFromEnvironment,
 	placeGraphComparison: PlaceGraphComparison = .lastSettlingPass,
+	generatesAsRunNoTestObserves: Bool = false,
 	sourceLocation: SourceLocation = #_sourceLocation,
 ) async throws -> MultiModuleTestOutput {
 	// A module's `generate` that returns hands on its node records reports only once every module's has: where a later
@@ -402,6 +406,7 @@ func executeSafeDIToolMultiModuleTest(
 			filesToDelete: &filesToDelete,
 			recordDirectory: recordDirectory,
 			placeGraphComparison: placeGraphComparison,
+			generatesAsRunNoTestObserves: generatesAsRunNoTestObserves,
 			sourceLocation: sourceLocation,
 		)
 	}
@@ -426,6 +431,7 @@ private func executeSafeDIToolMultiModuleTestHoldingReports(
 	filesToDelete: inout [URL],
 	recordDirectory: URL?,
 	placeGraphComparison: PlaceGraphComparison,
+	generatesAsRunNoTestObserves: Bool,
 	sourceLocation: SourceLocation,
 ) async throws -> MultiModuleTestOutput {
 	await ProcessSlots.shared.takePlaceInLine(for: Test.current?.id)
@@ -680,7 +686,7 @@ private func executeSafeDIToolMultiModuleTestHoldingReports(
 			let lastSettlingPassPlaces = LastSettlingPassPlaces()
 			let (homeClaimsStream, homeClaimsContinuation) = AsyncStream.makeStream(of: [TypeDescription: MockHomeClaims].self)
 			do {
-				generateOutput = try await generateUnderTestObservers(tool: tool, placeGraphComparison: placeGraphComparison, lastSettlingPassPlaces: lastSettlingPassPlaces, sweepsMockTreeNames: false, homeClaimsObserver: recordDirectory == nil ? MockHomeClaimsObservation.observer : TaskLocalFunction { homeClaimsContinuation.yield($0) })
+				generateOutput = try await generateUnderTestObservers(tool: tool, placeGraphComparison: placeGraphComparison, lastSettlingPassPlaces: lastSettlingPassPlaces, sweepsMockTreeNames: false, generatesAsRunNoTestObserves: generatesAsRunNoTestObserves, homeClaimsObserver: recordDirectory == nil ? MockHomeClaimsObservation.observer : TaskLocalFunction { homeClaimsContinuation.yield($0) })
 				await lastSettlingPassPlaces.recordMismatches()
 				homeClaimsContinuation.finish()
 				for await claimsByType in homeClaimsStream {
