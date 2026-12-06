@@ -175,8 +175,6 @@ enum PublicMockCallsDecline: String, Hashable, Sendable {
 
 /// Why the fills piece declines a root.
 enum PublicMockFillsDecline: String, Hashable, Sendable {
-	/// A fill whose tree holds a cycle, whose places the cycle's functions build: the fills of a cycle are not read yet.
-	case fillHoldsCycle
 	/// A fill whose tree holds a call, whose fills, and what it presents up, are read with the calls inside the fill
 	/// (`PublicMockFillRow.Inside.calls`), not yet. A fill inside another fill is passed by such a call.
 	case fillHoldsCall
@@ -351,7 +349,9 @@ extension DependencyTreeGenerator {
 	/// The fills piece: each fill a call in the public mock's tree passes, in the world's order, with what its tree holds,
 	/// read from the root's world built whole. A fill's own places are own sites of the public mock, which the holes piece
 	/// reads (the site walk enters fills), so a fill that holds places reads as one that holds none. Declines where a fill's
-	/// tree holds a call (`fillHoldsCall`) or a cycle (`fillHoldsCycle`), the first the world's order meets.
+	/// tree holds a call (`fillHoldsCall`), the first the world's order meets. A fill whose tree holds a cycle, such as a loop
+	/// of builders, reads as any other: its walk meets each declaration once, and the holes piece reads the places the
+	/// cycle's functions build, as it reads any own site.
 	static func publicMockFills(in world: TypeFactsGraph) -> PublicMockBuilderReading<[PublicMockFillRow], PublicMockFillsDecline> {
 		var rows = [PublicMockFillRow]()
 		var visited = 0
@@ -371,7 +371,6 @@ extension DependencyTreeGenerator {
 				var met: Set<DeclarationID> = [edges[Int(worldFill.edge)]]
 				while let declaration = declarationsToVisit.popLast() {
 					visited += 1
-					guard !world.isOnCycle(declaration) else { return .declined(.fillHoldsCycle) }
 					switch world.construction(of: declaration) {
 					case .seamCall, .publicMockCall:
 						return .declined(.fillHoldsCall)
