@@ -268,7 +268,7 @@ extension NodeRecords {
 
 	/// The value a public configuration's member holds of a field declared `declared`, as its `Sendable` form wraps it:
 	/// an `@autoclosure` parameter's as the closure a public mock takes, made optional where it is not.
-	private static func publicSendableMemberValueType(of declared: TypeDescription) -> TypeDescription {
+	static func publicSendableMemberValueType(of declared: TypeDescription) -> TypeDescription {
 		let valueType = declared.autoclosureValueType.map { MockLowering.closureTaken(forAutoclosureReturning: $0, isSendable: MockLowering.isSendableAutoclosure(declared)) } ?? declared
 		return valueType.isOptional ? valueType : .optional(valueType)
 	}
@@ -340,18 +340,13 @@ extension NodeRecords {
 		return publicMockActorLocals(of: declaration, startedBy: start, labelsBeneathStart: labels, in: world)
 	}
 
-	/// The labels from the child of `start` down to `declaration`, along the one path from `start` to `parent`, which
-	/// builds `declaration`.
+	/// The labels from the child of `start` down to `declaration`, which `parent` builds: `declaration`'s own label, since
+	/// `parent` is `start`. A parent beneath the start of its extraction never builds a node of several parents: a
+	/// `@Sendable` function's descendant keeps one parent (`mockSendableRefusals(of:in:filledCalls:)` refuses `sendable`), and a node
+	/// beneath an actor's argument starts no extraction of each parent (`isBuiltInExtractionOfEachParent(_:in:)`).
 	static func labelsBeneathExtractionStart(_ start: DeclarationID, to declaration: DeclarationID, builtBy parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> [String]? {
-		guard let label = world.property(of: declaration)?.label else { return nil }
-		var labels = [label]
-		var node = parent
-		while node != start {
-			guard let nodeLabel = world.property(of: node)?.label, let nodeParent = world.parents(of: node).first?.parent else { return nil }
-			labels.insert(nodeLabel, at: 0)
-			node = nodeParent
-		}
-		return labels
+		guard parent == start, let label = world.property(of: declaration)?.label else { return nil }
+		return [label]
 	}
 
 	/// The locals the extraction `start` starts binds before its function, in the order the walk reads them: each node

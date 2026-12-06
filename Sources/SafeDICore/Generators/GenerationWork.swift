@@ -174,10 +174,6 @@ public struct GenerationWork: Sendable {
 		/// each build a way down from a place a cycle closes on reads, once per place, so the places count, not the sites
 		/// or the paths through them.
 		case collectingCycleReentriesFromFacts
-		/// Counting, for each cycle of a world, the members a parent outside the cycle builds
-		/// (`FilledCallRecordsMemo.isOnCycleEnteredAtSeveralDeclarations(_:in:)`): one element per declaration and edge of the
-		/// world, once per world that holds a hole beside a call, never once per hole.
-		case findingCycleEntries
 		/// Placing each hole of a seam's world the tree reaches along several paths once for each path
 		/// (`NodeRecords.placesOfHolesOnSeveralPaths`): one place for each of the tree's sites of such a hole.
 		case placingHolesOnSeveralPaths
@@ -221,6 +217,14 @@ public struct GenerationWork: Sendable {
 		/// Reaching the declarations of a mock root's world that its tree names read
 		/// (`MockTreeNamesFromWorld.treeNames(of:world:declarationVisits:nameListReader:answersPublicMockRoot:)`): each declaration the reach visits.
 		case readingMockTreeNamesReach
+		/// Finding the twins of a mock root's world that its tree closes on another twin of their cycle identity
+		/// (`MockTreeNamesFromWorld.closingTwins(in:world:)`): each node of the reach's built graph its walk of the dominator
+		/// tree visits, once, on a world that holds a twin.
+		case closingTwinsInMockTreeNamesReach
+		/// Finding the places of other modules' public mocks that a mock root's world builds inline, and the builder each reads
+		/// (`MockLowering.inlinePlaceBuilders(in:filledCallBuilders:foreignPublicMocks:)`): each edge of the world its walk
+		/// follows and each declaration it then asks about, once, on a world of a root whose calls fill a builder.
+		case findingInlinePlaceBuildersOfMockRoot
 		/// Walking a mock root's world in generation order, inside and outside `@Sendable` builder functions, for its tree
 		/// names: each (declaration, inside-`@Sendable`) state the walk visits.
 		case readingMockTreeNamesInGenerationOrder
@@ -509,7 +513,7 @@ public struct GenerationWork: Sendable {
 		/// question and root. A test's comparison of the tree's checks with the world's asks nothing.
 		case askingMockRootWorld
 		/// Answering whether a mock root's calls that fill builders need its tree
-		/// (`TypeFactsGraph.filledCallsNeedNoTree(answeredByCall:callerModule:compilesGeneratedMocks:)`): each declaration of
+		/// (`TypeFactsGraph.filledCallsNeedNoTree(answeredByCall:callParts:boundLabels:capturesClearedByFold:callerModule:compilesGeneratedMocks:)`): each declaration of
 		/// the root's world, and, once per call's key for the module or per root whose calls the module did not answer, each
 		/// declaration the judgement of the fills visits (`FillFindingsFromFacts.Answer`).
 		case answeringFilledCalls
@@ -538,6 +542,10 @@ public struct GenerationWork: Sendable {
 		/// asked, each read of its declaration the fold passes over. Each variant is folded once, however many places and
 		/// calls ask for it.
 		case foldingTwoWaysParameters
+		/// Finding, for each variant a two-ways cycle function builds, the builder-struct or carrier members each call's edge
+		/// binds (`NodeRecords.edgeBindings(of:inBodyOf:)`): one element per body entry of each variant, plus, per call, its
+		/// edge's bindings times the callee's edge parameters found so far, once per world that binds holes' payloads.
+		case foldingEdgeBindingParameters
 		/// Joining to the facts' parameters of each variant's function a cycle closes on the labels today's tree takes that no
 		/// call answers (`NodeRecords`' `joiningLabelsNoCallAnswers(to:of:in:)`): once per variant, through the per-variant
 		/// cache of `cycleParameters(of:)`, each label received only if available that the variant's tree reads from above it.
@@ -635,6 +643,11 @@ public struct GenerationWork: Sendable {
 		/// node of a world that answers its nodes ahead of its walk, and once for each ancestor a question walks through on
 		/// any other world.
 		case readingOverridesLocalParentChain
+		/// Climbing a mock root's node's one-parent chain to the node built in a `@Sendable` function above it, to learn
+		/// whether that node is handed its configuration (`NodeRecords.isBeneathSendableNodeHandedItsConfiguration(_:in:)`):
+		/// each node once on a world that answers its nodes ahead of its walk, and each parent a question climbs through on
+		/// any other world.
+		case climbingToSendableNodeHandedItsConfiguration
 	}
 
 	/// The step that did the work.

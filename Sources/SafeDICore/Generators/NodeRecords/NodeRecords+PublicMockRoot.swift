@@ -49,16 +49,15 @@ struct PublicMockRootNames: Sendable {
 extension NodeRecords {
 	/// Why the records of `world`, a public mock root's, leave its body to the walk, or `nil` where they lay out every node:
 	/// a place a fill of a call builds, or builds a node above, keeps the walk's body (`isBuiltBeneathFill(_:in:)`).
-	///
-	/// A root that takes an override of what its tree receives only if available (`takesOnlyIfAvailableOverrides`) in a
-	/// module whose configurations leave an edge of a cycle out keeps the walk's body too: which edges they leave out
-	/// follows the order of type names (`DependencyTreeGenerator.computeCycleEdges(in:)`), and which nodes beneath such an edge the records hand a
-	/// configuration with members follows those edges, where the walk's body does not, so the records' layout would change
-	/// with names.
-	static func publicMockRootRefusal(in world: some NodeRecordSources, takesOnlyIfAvailableOverrides: Bool) -> NodeRecordRefusal? {
+	static func publicMockRootRefusal(in world: some NodeRecordSources) -> NodeRecordRefusal? {
 		guard world.mockRootNames.publicMock != nil else { return nil }
-		guard !takesOnlyIfAvailableOverrides || world.mockRootNames.edgesConfigurationsLeaveOut.isEmpty else { return .publicMockOverrideBesideLeftOutCycleEdge }
 		for declaration in 0..<DeclarationID(world.declarationCount) where world.kind(of: declaration) == .hole && isBuiltBeneathFill(declaration, in: world) {
+			return .publicMockForm
+		}
+		// A call that fills places of the mock it calls is written where its place is (`isCallSpelledInPlace(_:)`); beneath
+		// a node other than the root, the records hand that node its configuration through a struct the root's body does
+		// not declare, so the root keeps the walk's body.
+		for declaration in 0..<DeclarationID(world.declarationCount) where world.construction(of: declaration) == .fill && isFillOfCallBeneathNode(declaration, in: world) {
 			return .publicMockForm
 		}
 		// A node built in a `@Sendable` function of its own that captures the local its override is read into
@@ -74,6 +73,13 @@ extension NodeRecords {
 			}
 		}
 		return nil
+	}
+
+	/// Whether `fill` fills a place of a call built beneath a node other than the root.
+	private static func isFillOfCallBeneathNode(_ fill: DeclarationID, in world: some NodeRecordSources) -> Bool {
+		world.parents(of: fill).contains { call in
+			call.parent != world.rootDeclaration && world.parents(of: call.parent).contains { $0.parent != world.rootDeclaration }
+		}
 	}
 
 	/// Whether a fill of a call builds `declaration`, a place, or a node above it: the walk hands that fill the builder
@@ -131,13 +137,19 @@ extension NodeRecords {
 	/// `<function>__safeDIBuilder`.
 	static func publicMockSendableLocals(of declaration: DeclarationID, labeled label: String, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> [(local: PlaceRead, member: String)] {
 		let functionName = ScopeGenerator.functionName(toBuildPropertyNamed: label)
+		// Each local is typed as the `Sendable` form of the configuration holds its member, which a function that reads it
+		// declares where the layout hands it the local as a parameter (`publicMockActorLocals(of:startedBy:in:)`).
 		var locals = mockConfigurationFieldArguments(of: declaration, in: world).map { _, argument in
 			let name = "\(functionName)__\(label)_\(argument.label)".spelledAsJoinedIdentifier
-			return (PlaceRead(argumentLabel: name, label: name, property: Property(label: name, typeDescription: argument.typeDescription.strippingEscaping), source: .binding(label: name)), argument.label)
+			let type = MockLowering.closureTaken(forAutoclosureReturning: publicSendableMemberValueType(of: argument.typeDescription.strippingEscaping), isSendable: true)
+			return (PlaceRead(argumentLabel: name, label: name, property: Property(label: name, typeDescription: type), source: .binding(label: name)), argument.label)
 		}
 		let builderName = ReservedName.configurationBuilderPropertyName
 		let builderLocalName = "\(functionName)__\(builderName)".spelledAsJoinedIdentifier
-		locals.append((PlaceRead(argumentLabel: builderLocalName, label: builderLocalName, property: Property(label: builderLocalName, typeDescription: .simple(name: builderName)), source: .binding(label: builderLocalName)), builderName))
+		let instantiable = world.scope(of: declaration).instantiable
+		let builderParameters = MockLowering.BuilderParameters(of: instantiable, usesMockInitializer: usesHandWrittenMock(declaration, in: world))
+		let builderType = TypeDescription.unknown(text: "(@Sendable \(builderParameters.closureType(returning: instantiable.concreteInstantiable.asSource)))?")
+		locals.append((PlaceRead(argumentLabel: builderLocalName, label: builderLocalName, property: Property(label: builderLocalName, typeDescription: builderType), source: .binding(label: builderLocalName)), builderName))
 		return locals
 	}
 
