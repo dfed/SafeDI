@@ -98,7 +98,11 @@ extension NodeRecords {
 			.member(label, of: mockOverridesOfChildren(of: parent, in: world, slots: slots))
 		}
 		let entered: ValuePath = leavesOut && mayBeEnteredLeftOut ? .member(ReservedName.mockEnteredLeavingOutMemberName, of: held) : held
-		return [mockEnteredPlacesArgument(to: declaration, handing: configuration, ownFieldLeftOut: leavesOut || parentHoldsNoMembers, from: entered, in: world, slots: slots)]
+		// A node that holds no slot of its own among the places is handed, after them, each field its construction passes to a
+		// `@Sendable` `@autoclosure`, read of the configuration it hands
+		// (`handsSendableAutoclosureFieldsToItsFunction(_:in:)`).
+		let fieldArguments = mockEnteredSlot(of: declaration, in: slots) == nil ? sendableAutoclosureFieldArguments(of: declaration, readOf: configuration, staysOutsideSendableFunctions: false, in: world).map(\.argument) : []
+		return [mockEnteredPlacesArgument(to: declaration, handing: configuration, ownFieldLeftOut: leavesOut || parentHoldsNoMembers, from: entered, in: world, slots: slots)] + fieldArguments
 	}
 
 	/// The argument a call of the function of `declaration`, which takes the places entered, hands it: `configuration`

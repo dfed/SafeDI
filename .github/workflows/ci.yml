@@ -1885,6 +1885,40 @@ jobs:
         if: ${{ always() && steps.tests.outcome != 'skipped' }}
         continue-on-error: true
         run: .github/scripts/stop-test-processes.sh .compile-check-cache
+      # A test process that aborts ("Exited with unexpected signal code 6")
+      # leaves no stack in the log: the log holds only the tests that had
+      # started, which run side by side, so none of them is named as the one
+      # that crashed. macOS writes each crashed process's stacks to a report
+      # of its own a few seconds later, which this keeps with the run. The
+      # wait is for that report: half a minute at most, and only after a
+      # failed test step.
+      - name: Collect Crash Reports
+        id: crash-reports
+        if: ${{ always() && steps.tests.outcome == 'failure' }}
+        continue-on-error: true
+        run: |
+          reports="$HOME/Library/Logs/DiagnosticReports"
+          for _ in 1 2 3 4 5 6; do
+            if find "$reports" -type f \( -name '*.ips' -o -name '*.crash' \) 2>/dev/null | grep -q .; then
+              break
+            fi
+            sleep 5
+          done
+          mkdir crash-reports
+          find "$reports" -type f \( -name '*.ips' -o -name '*.crash' \) -exec cp {} crash-reports/ \; 2>/dev/null || true
+          ls -l crash-reports
+          echo "count=$(find crash-reports -type f | wc -l | tr -d ' ')" >> "$GITHUB_OUTPUT"
+      - name: Upload Crash Reports
+        if: ${{ always() && steps.crash-reports.outputs.count != '' && steps.crash-reports.outputs.count != '0' }}
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: actions/upload-artifact@v7
+        with:
+          name: xcode-crash-reports-${{ matrix.part }}
+          path: crash-reports/
+          retention-days: 7
+          # A re-run of the job replaces what an earlier attempt uploaded.
+          overwrite: true
       # A run keeps in its branch's cache only the value comparison outputs it
       # read or printed and those the newest artifacts of its identity hold,
       # since the restore adds other runs' outputs to the directory, and keeps

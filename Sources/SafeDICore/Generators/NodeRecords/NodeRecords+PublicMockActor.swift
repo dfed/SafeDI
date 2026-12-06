@@ -122,6 +122,55 @@ extension NodeRecords {
 		return true
 	}
 
+	/// Whether `declaration`, a configured constant of an internal mock's world with more than one parent, is handed each
+	/// field of its configuration that its construction passes to a `@Sendable` `@autoclosure` as an argument of its own
+	/// function, which each call reads of the overrides it hands: the autoclosure then captures the function's parameter, a
+	/// `@Sendable` closure, never the overrides, which are not `Sendable`. The walk reads those fields into locals named by
+	/// each path instead, before a function of its own in each parent; the value is the same, read once where the node is
+	/// built. A node with one parent starts an extraction (`startsSendableAutoclosureExtraction(_:in:)`); one built in a
+	/// `@Sendable` function, for an actor's argument, or at a call of another module's public mock keeps the walk. Never in
+	/// a row of the mock worlds' shared graph, which has no root, so that each parameter is named apart from the names of
+	/// a world built whole, found once per world (`TypeFactsGraph.takenNodeNames`, which `readsOverridesIntoLocal(in:)` asks for).
+	static func handsSendableAutoclosureFieldsToItsFunction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
+		guard world.isMockWorld,
+		      world.rootDeclaration != TypeFactsGraph.noRoot,
+		      world.mockRootNames.publicMock == nil,
+		      declaration != world.rootDeclaration,
+		      world.kind(of: declaration) == .constant,
+		      world.construction(of: declaration) != .publicMockCall,
+		      !world.hasExactlyOneParent(declaration),
+		      isOverriddenByConfiguration(declaration, in: world),
+		      !isBuiltInSendableFunction(declaration, in: world),
+		      !isBuiltForPublicMockActorArgument(declaration, in: world)
+		else { return false }
+		return mockConfigurationFieldArguments(of: declaration, in: world).contains(where: { MockLowering.isSendableAutoclosure($0.argument.typeDescription) })
+	}
+
+	/// The parameters of the function of `declaration`, a node `handsSendableAutoclosureFieldsToItsFunction(_:in:)` holds:
+	/// one for each field its construction passes to a `@Sendable` `@autoclosure`, at that argument's position, each named
+	/// as the walk names its local of the field, apart from every node's label and function, and each call's argument,
+	/// read of `configuration`, the overrides that call hands. Empty for any other node.
+	static func sendableAutoclosureFieldArguments(of declaration: DeclarationID, readOf configuration: ValuePath, staysOutsideSendableFunctions: Bool, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> [(position: Int, argument: PassedArgument)] {
+		guard handsSendableAutoclosureFieldsToItsFunction(declaration, in: world), let label = world.property(of: declaration)?.label else { return [] }
+		let takenNames = (world as? TypeFactsGraph)?.takenNodeNames ?? takenNames(in: world)
+		// A configuration chosen by whether the place is entered left out is spelled whole before its member is read.
+		let configuration: ValuePath = if case .spliced = configuration {
+			.spliced([.text("("), .value(configuration), .text(")")])
+		} else {
+			configuration
+		}
+		return mockConfigurationFieldArguments(of: declaration, in: world).compactMap { position, argument in
+			guard MockLowering.isSendableAutoclosure(argument.typeDescription) else { return nil }
+			let declared = argument.typeDescription.strippingEscaping
+			return (position, PassedArgument(
+				parameterName: freshName("\(ScopeGenerator.functionName(toBuildPropertyNamed: label))__\(argument.label)".spelledAsJoinedIdentifier, apartFrom: takenNames),
+				type: MockLowering.closureTaken(forAutoclosureReturning: declared.autoclosureValueType ?? declared, isSendable: true),
+				value: .member(argument.label, of: configuration),
+				staysOutsideSendableFunctions: staysOutsideSendableFunctions,
+			))
+		}
+	}
+
 	/// Whether a public mock builds `declaration`'s node with its type's construction function, which takes each field of
 	/// the type's configuration and evaluates a `@Sendable` `@autoclosure` one where it builds the type, as the walk passes it
 	/// (`constructionPassesConfigurationReadToSendableAutoclosure` in `MockLowering+Defaults.swift`): every configured node of
