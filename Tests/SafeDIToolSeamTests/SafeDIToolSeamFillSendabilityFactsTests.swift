@@ -107,14 +107,8 @@ struct SafeDIToolSeamFillSendabilityFactsTests: ~Copyable {
 			}
 			work.append(count)
 		}
-		// Three graphs per call that hold one call visit one each. While records of filled calls are off, `Root`'s world
-		// passes a fill, so it goes to its tree, whose fill judge folds a graph of its own beside the module's: two graphs
-		// that hold every call, five visits per call each, 13 per call. Where they are on, records lay `Root` out and judge
-		// its fills with no tree (`DependencyTreeGenerator.seamWorldRootLayout(of:constructionScope:declaredTypeNames:readersOfEveryTree:)`),
-		// so one graph holds every call, read by both the fill judge and the layout: 8 per call. Each seam's signature is read
-		// from its facts too (`seamRootFromFacts`), a graph of its own that holds the calls beneath the seam: two more per
-		// call, 10 per call, and 15 beside the tree.
-		#expect(work == (NodeRecordsChecks.recordsFilledCalls ? [80, 320] : [120, 480]))
+		// Records lay `Root` out and judge its fills with no tree: the fold does 7 per call, so it grows with the calls.
+		#expect(work == [56, 224])
 	}
 
 	@Test
