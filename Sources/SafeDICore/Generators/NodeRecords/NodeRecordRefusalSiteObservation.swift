@@ -29,8 +29,8 @@
 public enum NodeRecordRefusalSite: String, Sendable, CaseIterable {
 	/// A child of the mock root, named apart there, that another parent builds too, other than by a call.
 	case childNamedApartBuiltByAnotherParent = "A2"
-	/// A call of another module's public mock that takes overrides, whose parents hold its overrides in both forms
-	/// (`NodeRecords.callReadsOverridesOfSendableForm(_:in:)`).
+	/// A public mock's call of another module's public mock that takes overrides, whose parents hold its overrides in both
+	/// forms (`NodeRecords.callReadsOverridesOfSendableForm(_:in:)`).
 	case callReadsOverridesOfBothForms = "A5"
 	/// A root whose walk builds a place of another module's public mock inline from a builder `mock()` takes.
 	case callBindsBuilderBeforeNodes = "B3"

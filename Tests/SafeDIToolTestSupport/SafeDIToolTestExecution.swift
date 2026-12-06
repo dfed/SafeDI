@@ -728,9 +728,9 @@ func generateUnderTestObservers(
 			try await generate()
 		}
 	}
-	// A mock root's tree check its scopes left out must find nothing in its tree (`MockRootTreeChecksOracle`).
+	// Every mock root's world is checked, and a cycle label the fold clears is one its world answers no to (`MockRootTreeChecksOracle`).
 	observers.append { generate in
-		try await MockRootTreeChecksOracle.comparing(handingOn: MockRootTreeChecksObservation.comparesTree) {
+		try await MockRootTreeChecksOracle.comparing(handingOn: MockRootTreeChecksObservation.reportsChecks) {
 			try await generate()
 		}
 	}

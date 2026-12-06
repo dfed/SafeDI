@@ -170,9 +170,6 @@ extension DependencyTreeGenerator {
 	/// value is made only where a test selects it or observes the comparison, which is then made with it.
 	static func seamTreeReads(of seam: Instantiable, generator: ScopeGenerator, rootScope: ConstructionScope, instantiables: [TypeDescription: Instantiable]) -> SeamTreeReads {
 		let treeReads = SeamTreeReads(tree: generator, of: seam, instantiables: instantiables)
-		if let overlayObserver = SeamSignatureOverlayObservation.comparesWorld {
-			compareOverlay(of: seam, rootScope: rootScope, instantiables: instantiables, with: overlayObserver)
-		}
 		let observer = SeamTreeReadsObservation.comparesFacts
 		let producer = SeamTreeReadsObservation.producer
 		guard observer != nil || producer == .facts else {
@@ -194,29 +191,6 @@ extension DependencyTreeGenerator {
 			return treeReads
 		case .facts:
 			return factsReads
-		}
-	}
-
-	/// Hands `observer` the comparison of the overlay (`SeamSignatureOverlay`) of a seam whose signature pass builds its
-	/// tree, a seam call that passes builders, a fill or a public mock call among what it holds, with the world of its root:
-	/// the fields alone, since the pass reads its signature from the tree. The overlay, its world and their store are made
-	/// only for a test, count no work of the run's, and die with the comparison.
-	private static func compareOverlay(of seam: Instantiable, rootScope: ConstructionScope, instantiables: [TypeDescription: Instantiable], with observer: TaskLocalFunction<@Sendable (SeamTreeReadsComparison) -> Void>) {
-		GenerationWork.$observer.withValue(nil) {
-			var recordFacts = TypeFactsRecordFacts.ByRecord()
-			let walk = seamOwnRootWalk(rootedAt: rootScope, recordFacts: &recordFacts)
-			let world = TypeFactsGraph(walk: walk, forMockGeneration: false, mockRootNames: MockRootNames(), seeds: nil, recordFacts: &recordFacts)
-			let worldReads = SeamTreeReads(facts: world, instantiables: instantiables, workObserver: nil)
-			var overlayReads = SeamTreeReads(facts: SeamSignatureOverlay(root: rootScope, walk: walk, recordFacts: &recordFacts), instantiables: instantiables, workObserver: nil)
-			if let field = SeamSignatureOverlayObservation.perturbsOverlayField {
-				overlayReads = overlayReads.emptying(field)
-			}
-			observer(SeamTreeReadsComparison(
-				seam: seam.concreteInstantiable.asSource,
-				differences: fieldDifferences(treeReads: worldReads, factsReads: overlayReads),
-				drawnFillKeys: [],
-				signatures: nil,
-			))
 		}
 	}
 
