@@ -384,7 +384,6 @@ func executeSafeDIToolMultiModuleTest(
 	generatesAsRunNoTestObserves: Bool = false,
 	recordDirectory: URL? = ExpectationRecording.directoryFromEnvironment,
 	placeGraphComparison: PlaceGraphComparison = .lastSettlingPass,
-	generatesAsRunNoTestObserves: Bool = false,
 	sourceLocation: SourceLocation = #_sourceLocation,
 ) async throws -> MultiModuleTestOutput {
 	// A module's `generate` that returns hands on its node records reports only once every module's has: where a later
@@ -408,7 +407,6 @@ func executeSafeDIToolMultiModuleTest(
 			generatesAsRunNoTestObserves: generatesAsRunNoTestObserves,
 			recordDirectory: recordDirectory,
 			placeGraphComparison: placeGraphComparison,
-			generatesAsRunNoTestObserves: generatesAsRunNoTestObserves,
 			sourceLocation: sourceLocation,
 		)
 	}
@@ -434,7 +432,6 @@ private func executeSafeDIToolMultiModuleTestHoldingReports(
 	generatesAsRunNoTestObserves: Bool,
 	recordDirectory: URL?,
 	placeGraphComparison: PlaceGraphComparison,
-	generatesAsRunNoTestObserves: Bool,
 	sourceLocation: SourceLocation,
 ) async throws -> MultiModuleTestOutput {
 	await ProcessSlots.shared.takePlaceInLine(for: Test.current?.id)
