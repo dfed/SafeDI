@@ -3061,10 +3061,11 @@ extension DependencyTreeGenerator {
 			)
 		} else if let factsView, !holesAndPlaces.holes.isEmpty {
 			// The builders of a seam whose own sites' holes are read from its facts are shaped from the facts too, as the tests
-			// shape every seam's beside its tree's (`SeamComposedBuildersComparison`).
+			// shape every seam's beside its tree's (`SeamComposedBuildersComparison`), from the cycle parameters its places were
+			// assembled with, which fold its world once.
 			Self.shapedBuilders(
 				of: seam,
-				generator: SeamFactsNode.root(of: factsView, walk: siteWalk),
+				generator: SeamFactsNode.root(of: factsView, walk: siteWalk, cycleParameters: assembledPlaces.map { SeamPlacesCycleParameters(solved: $0.variantCycleParameters) }),
 				holesAndPlaces: holesAndPlaces,
 				parameters: parameters,
 				treeFunctionNames: reads.builderFunctionNames(includingHoleSites: false),
