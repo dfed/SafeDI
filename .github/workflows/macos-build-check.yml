@@ -55,9 +55,6 @@ jobs:
     steps:
       - name: Checkout Repo
         uses: actions/checkout@v7
-      # Only in this workflow.
-      - name: Check That the Copied Steps Equal ci.yml's
-        run: python3 -I .github/scripts/check-macos-build-check.py --self-test && python3 -I .github/scripts/check-macos-build-check.py
       - name: Select Xcode Version
         run: sudo xcode-select --switch /Applications/Xcode_26.0.app/Contents/Developer
       - name: Stamp Source Times
@@ -117,136 +114,37 @@ jobs:
           xcrun swift build --build-tests $SWIFT_TEST_ARGUMENTS || status=$?
           kill "$sampler" 2>/dev/null || true
           exit "$status"
-
-  # On macOS because it builds the example package with Xcode 26's SwiftPM and its Swift Build backend, which is where
-  # the plugin is handed build settings as an adopter's Xcode hands them.
-  example-package:
-    name: Build Package Integration on Xcode 26
-    runs-on: macos-26
-    permissions:
-      contents: read
-    steps:
-      - name: Checkout Repo
-        uses: actions/checkout@v7
-      - name: Select Xcode Version
-        run: sudo xcode-select --switch /Applications/Xcode_26.0.app/Contents/Developer
-      - name: Stamp Source Times
-        run: .github/scripts/stamp-source-times.sh
-      - name: Read Runner Image Version
-        id: runner-image
-        run: echo "version=${ImageVersion:-$(sw_vers -buildVersion)}" >> "$GITHUB_OUTPUT"
-      - name: Resolve Package Dependencies
-        timeout-minutes: 15
-        uses: ./.github/actions/retry
+      # DIAGNOSTIC BRANCH ONLY, never landed: runs the mock tests that abort on Xcode 26 and keeps the crash reports,
+      # so one build gives the stack.
+      # Only in this workflow.
+      - name: Run the Mock Tests
+        id: tests
+        continue-on-error: true
+        run: |
+          set -f
+          # shellcheck disable=SC2086 # The arguments are words to split.
+          xcrun swift test --skip-build $SWIFT_TEST_ARGUMENTS --filter ^SafeDIToolMockTests\.
+      # Only in this workflow.
+      - name: Collect Crash Reports
+        if: ${{ always() }}
+        run: |
+          reports="$HOME/Library/Logs/DiagnosticReports"
+          for _ in 1 2 3 4 5 6 7 8 9 10 11 12; do
+            if find "$reports" -type f \( -name '*.ips' -o -name '*.crash' \) 2>/dev/null | grep -q .; then
+              break
+            fi
+            sleep 5
+          done
+          mkdir crash-reports
+          find "$reports" -type f \( -name '*.ips' -o -name '*.crash' \) -exec cp {} crash-reports/ \; 2>/dev/null || true
+          ls -l "$reports" crash-reports || true
+          echo "tests: ${{ steps.tests.outcome }}" > crash-reports/test-outcome.txt
+      # Only in this workflow.
+      - name: Upload Crash Reports
+        if: ${{ always() }}
+        timeout-minutes: 2
+        uses: actions/upload-artifact@v7
         with:
-          command: xcrun swift package resolve --package-path "Examples/Example Package Integration"
-      - name: Restore the Native Builds' Scratch Directories
-        id: native-scratch
-        uses: actions/cache/restore@v6
-        with:
-          path: |
-            ${{ runner.temp }}/native-debug
-            ${{ runner.temp }}/native-release
-            ${{ runner.temp }}/native-without-define
-          key: example-native-scratch-v1-macOS-xcode-26.0-${{ steps.runner-image.outputs.version }}-${{ hashFiles('Package.resolved', 'Examples/Example Package Integration/Package.resolved', 'Examples/Example Package Integration/Package.swift') }}
-      - name: Report swift build Backends
-        id: backends
-        run: |
-          xcrun swift build --help | grep -A 3 -- '--build-system'
-          if xcrun swift build --help | grep -q 'swiftbuild'; then
-            echo "swiftbuild=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "swiftbuild=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::This toolchain's swift build offers no swiftbuild backend; only the native backend is built."
-          fi
-          if xcrun swift build --help | grep -Eq 'default: swiftbuild|swiftbuild .*\(default\)'; then
-            echo "swiftbuild_is_default=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "swiftbuild_is_default=false" >> "$GITHUB_OUTPUT"
-          fi
-      - name: Build Package Integration (swift build, native backend)
-        id: native-debug
-        if: ${{ !cancelled() }}
-        run: |
-          rm -rf "$RUNNER_TEMP/native-debug/plugins/outputs"
-          xcrun swift build --build-system native --scratch-path "$RUNNER_TEMP/native-debug" --package-path "Examples/Example Package Integration"
-          grep -q "ConsoleEventLogger()" "$(find "$RUNNER_TEMP/native-debug/plugins/outputs" -path "*/RootModule/*/SafeDIOutput/Root+SafeDI.swift")"
-      - name: Build Package Integration in release configuration (swift build, native backend)
-        id: native-release
-        if: ${{ !cancelled() }}
-        run: |
-          rm -rf "$RUNNER_TEMP/native-release/plugins/outputs"
-          xcrun swift build --build-system native -c release -Xswiftc -Onone --scratch-path "$RUNNER_TEMP/native-release" --package-path "Examples/Example Package Integration"
-          grep -q "DisabledEventLogger()" "$(find "$RUNNER_TEMP/native-release/plugins/outputs" -path "*/RootModule/*/SafeDIOutput/Root+SafeDI.swift")"
-      - name: Prepare Package Integration without the DEBUG define
-        id: prepare
-        if: ${{ !cancelled() }}
-        run: |
-          copy="$RUNNER_TEMP/PackageIntegrationWithoutDebugDefine"
-          rm -rf "$copy"
-          cp -Rp "Examples/Example Package Integration" "$copy"
-          rm -rf "$copy/.build"
-          sed -i '' \
-            -e "s|\.package(path: \"\.\./\.\./\"|.package(path: \"$GITHUB_WORKSPACE\"|" \
-            -e '/\.define("DEBUG", \.when(configuration: \.debug)),/d' \
-            "$copy/Package.swift"
-          TZ=UTC touch -t 200001010000.00 "$copy/Package.swift"
-          grep -q "package(path: \"$GITHUB_WORKSPACE\"" "$copy/Package.swift"
-          if grep -q '\.define("DEBUG"' "$copy/Package.swift"; then
-            echo "The DEBUG define is still in $copy/Package.swift." >&2
-            exit 1
-          fi
-      - name: Build Package Integration without the DEBUG define (swift build, native backend, expects the assertion)
-        id: native-without-define
-        if: ${{ !cancelled() && steps.prepare.outcome == 'success' }}
-        run: |
-          log="$RUNNER_TEMP/native-without-define.log"
-          rm -rf "$RUNNER_TEMP/native-without-define/plugins/outputs"
-          if xcrun swift build --build-system native -v --scratch-path "$RUNNER_TEMP/native-without-define" --package-path "$RUNNER_TEMP/PackageIntegrationWithoutDebugDefine" > "$log" 2>&1; then
-            echo "Expected the native backend to stop at SafeDI's compile-time assertion without the DEBUG define, but the build succeeded." >&2
-            exit 1
-          fi
-          arguments=$(.github/scripts/report-build-setting-arguments.sh "$log")
-          echo "Build-setting arguments: $arguments"
-          [ "$arguments" = unexpanded ] || { echo "::error::Expected the native backend to pass the build-setting arguments through unexpanded." >&2; exit 1; }
-          grep -q 'SafeDI scanned this module assuming `#if DEBUG` was inactive, but it is active in this compilation' "$log" || { tail -n 100 "$log"; exit 1; }
-      - name: Build Package Integration without the DEBUG define (swift build, Swift Build backend)
-        if: ${{ !cancelled() && steps.prepare.outcome == 'success' && steps.backends.outputs.swiftbuild == 'true' }}
-        env:
-          SWIFTBUILD_IS_DEFAULT: ${{ steps.backends.outputs.swiftbuild_is_default }}
-        run: |
-          log="$RUNNER_TEMP/swiftbuild-debug.log"
-          status=0
-          xcrun swift build --build-system swiftbuild -v --scratch-path "$RUNNER_TEMP/swiftbuild-debug" --package-path "$RUNNER_TEMP/PackageIntegrationWithoutDebugDefine" > "$log" 2>&1 || status=$?
-          arguments=$(.github/scripts/report-build-setting-arguments.sh "$log")
-          echo "Build-setting arguments: $arguments; build exit status: $status"
-          case "$arguments" in
-            expanded)
-              [ "$status" -eq 0 ] || { tail -n 100 "$log"; exit 1; }
-              grep -q "ConsoleEventLogger()" "$(find "$RUNNER_TEMP/swiftbuild-debug/plugins/outputs" -path "*/RootModule/*/SafeDIOutput/Root+SafeDI.swift")"
-              ;;
-            unexpanded)
-              if [ "$SWIFTBUILD_IS_DEFAULT" = true ]; then
-                echo "::error::This toolchain's default swiftbuild backend passed the build-setting arguments through unexpanded." >&2
-                exit 1
-              else
-                echo "::notice::This toolchain's opt-in swiftbuild backend passes build tool plugin arguments through unexpanded, so SafeDITool falls back as on the native backend."
-              fi
-              [ "$status" -ne 0 ] || { echo "Expected the fallback to stop at SafeDI's compile-time assertion, but the build succeeded." >&2; exit 1; }
-              grep -q 'SafeDI scanned this module assuming `#if DEBUG` was inactive, but it is active in this compilation' "$log" || { tail -n 100 "$log"; exit 1; }
-              ;;
-          esac
-      - name: Build Package Integration without the DEBUG define in release configuration (swift build, Swift Build backend)
-        if: ${{ !cancelled() && steps.prepare.outcome == 'success' && steps.backends.outputs.swiftbuild == 'true' }}
-        env:
-          SWIFTBUILD_IS_DEFAULT: ${{ steps.backends.outputs.swiftbuild_is_default }}
-        run: |
-          log="$RUNNER_TEMP/swiftbuild-release.log"
-          xcrun swift build --build-system swiftbuild -v -c release -Xswiftc -Onone --scratch-path "$RUNNER_TEMP/swiftbuild-release" --package-path "$RUNNER_TEMP/PackageIntegrationWithoutDebugDefine" > "$log" 2>&1 || { tail -n 100 "$log"; exit 1; }
-          arguments=$(.github/scripts/report-build-setting-arguments.sh "$log")
-          echo "Build-setting arguments: $arguments"
-          if [ "$SWIFTBUILD_IS_DEFAULT" = true ] && [ "$arguments" != expanded ]; then
-            echo "::error::This toolchain's default swiftbuild backend passed the build-setting arguments through unexpanded." >&2
-            exit 1
-          fi
-          grep -q "DisabledEventLogger()" "$(find "$RUNNER_TEMP/swiftbuild-release/plugins/outputs" -path "*/RootModule/*/SafeDIOutput/Root+SafeDI.swift")"
+          name: xcode-crash-reports-mocks
+          path: crash-reports/
+          retention-days: 7
