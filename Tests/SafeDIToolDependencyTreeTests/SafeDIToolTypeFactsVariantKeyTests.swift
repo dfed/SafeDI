@@ -304,12 +304,67 @@ struct SafeDIToolTypeFactsVariantKeyTests: ~Copyable {
 	mutating func generate_laysOutRootFromRecordsBuildingTheTreesValues_whenNearestDeclarationOfLabelIsAnotherType() async throws {
 		// As above: `Entry0`'s call of `Ring0` passes `nil` for `mark`, and `Ring0`'s call of `Ring1`, whose call closing the
 		// cycle passes `mark` on, finds no declaration of it, so no call provides `Ring1`'s function a `mark`. The function
-		// takes none and its call reads `nil`, as the tree's does, and `Root` is laid out from its records.
-		try await NodeRecordsTreeValueChecks.expectRecordsBuildTheTreesValues(of: Self.ringBeneathDeclarationOfAnotherType, root: "Root", probes: [
-			DifferentialValueProbe("Root().entry0.ring0Builder.instantiate().mark"),
-			DifferentialValueProbe("Root().entry0.ring0Builder.instantiate().ring1Builder.instantiate().ring0Builder.instantiate().mark"),
-			DifferentialValueProbe("Root().entry0.ring0Builder.instantiate().ring1Builder.instantiate().ring0Builder.instantiate().ring1Builder.instantiate()"),
-		], filesToDelete: &filesToDelete)
+		// takes none and its call reads `nil`, as 2.4.5's does, and `Root` is laid out from its records.
+		let fixtureFiles = ["Root.swift": Self.ringBeneathDeclarationOfAnotherType.joined(separator: "\n") + "\n"]
+		let output = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let generatedFiles = try #require(output.generatedFiles)
+		#expect(generatedFiles["Root+SafeDI.swift"] == generatedFileHeader + """
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_ring0Builder() -> Ring0 {
+		            let ring1Builder = Instantiator<Ring1>(__safeDI_ring1Builder)
+		            return Ring0(ring1Builder: ring1Builder, mark: nil)
+		        }
+		        func __safeDI_ring1Builder() -> Ring1 {
+		            let ring0Builder = Instantiator<Ring0>(__safeDI_ring0Builder)
+		            return Ring1(ring0Builder: ring0Builder)
+		        }
+		        func __safeDI_entry0() -> Entry0 {
+		            let mark = OtherMark()
+		            let ring0Builder = Instantiator<Ring0>(__safeDI_ring0Builder)
+		            return Entry0(mark: mark, ring0Builder: ring0Builder)
+		        }
+		        let entry0: Entry0 = __safeDI_entry0()
+		        self.init(entry0: entry0)
+		    }
+		}
+		""")
+		// 2.4.5 writes the cycle's functions inside `Entry0`'s, `Ring1`'s inside `Ring0`'s.
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles),
+			knownRight: DifferentialValuePath(fixtureFiles: fixtureFiles, generatedFiles: generatedFiles.merging(["Root+SafeDI.swift": generatedFileHeader + """
+			extension Root {
+			    public convenience init() {
+			        func __safeDI_entry0() -> Entry0 {
+			            let mark = OtherMark()
+			            func __safeDI_ring0Builder() -> Ring0 {
+			                func __safeDI_ring1Builder() -> Ring1 {
+			                    let ring0Builder = Instantiator<Ring0>(__safeDI_ring0Builder)
+			                    return Ring1(ring0Builder: ring0Builder)
+			                }
+			                let ring1Builder = Instantiator<Ring1>(__safeDI_ring1Builder)
+			                return Ring0(ring1Builder: ring1Builder, mark: nil)
+			            }
+			            let ring0Builder = Instantiator<Ring0>(__safeDI_ring0Builder)
+			            return Entry0(mark: mark, ring0Builder: ring0Builder)
+			        }
+			        let entry0: Entry0 = __safeDI_entry0()
+			        self.init(entry0: entry0)
+			    }
+			}
+			"""]) { $1 }),
+			probes: [
+				DifferentialValueProbe("Root().entry0.ring0Builder.instantiate().mark"),
+				DifferentialValueProbe("Root().entry0.ring0Builder.instantiate().ring1Builder.instantiate().ring0Builder.instantiate().mark"),
+				DifferentialValueProbe("Root().entry0.ring0Builder.instantiate().ring1Builder.instantiate().ring0Builder.instantiate().ring1Builder.instantiate()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		for difference in comparison.differences {
+			Issue.record("The records' code builds other values than 2.4.5's for \(difference)\n\(comparison.report)")
+		}
 	}
 
 	/// `Entry0` binds `mark: OtherMark` and builds `Ring0`, which receives `mark: Mark?` only if available, on a cycle with
