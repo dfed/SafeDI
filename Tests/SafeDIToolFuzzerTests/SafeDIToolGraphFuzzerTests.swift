@@ -7797,13 +7797,13 @@ struct SafeDIToolGraphFuzzerTests {
 		.multipleRoots: 2_134,
 		.generateMock: 2_552,
 		.lazyCycle: 1_524,
-		.constantCycleCloser: 364,
+		.constantCycleCloser: 365,
 		.builderReceivedInsideItsTree: 179,
 		.sendableBuilderReceivedInsideItsTree: 68,
 		.builderReceivedInsideItsTreeBesideBuilderLeftNil: 40,
 		.buildersReceivingEachOther: 246,
 		.sendableBuildersReceivingEachOther: 80,
-		.receivedLoopMemberWithCycleParameters: 19,
+		.receivedLoopMemberWithCycleParameters: 20,
 		.sendableReceivedLoopMemberWithCycleParameters: 9,
 		.sameLabelWithDifferentTypes: 1_405,
 		.labelSpelledAsGeneratedName: 699,
@@ -8125,7 +8125,7 @@ struct SafeDIToolGraphFuzzerTests {
 	static let publicMockCorpusLevelFunctionCaptureCounts = GraphFuzzerLevelFunctionCaptureCounts(judged: 650, judgedWithNamed: 399, named: 1_075, conversions: 0, fills: 504)
 
 	/// What the retention oracle judges over the public mock corpus (`Corpus.retentionCounts`). Pins: derived on CI.
-	static let publicMockCorpusRetentionCounts = GraphFuzzerRetentionCounts(judged: 729, judgedDrawingRetentionShape: 131, judgedThroughHandWrittenBuilder: 92, unpairedExperiments: 0)
+	static let publicMockCorpusRetentionCounts = GraphFuzzerRetentionCounts(judged: 730, judgedDrawingRetentionShape: 131, judgedThroughHandWrittenBuilder: 92, unpairedExperiments: 0)
 
 	static let seamCorpusSeedCount = 2_000
 	static let seamCorpusFixtureHash: UInt64 = 0xA2DFC61CD88A5D0C
@@ -9783,10 +9783,10 @@ struct SafeDIToolGraphFuzzerTests {
 		.optionalPlacePublicMockPublicConsumer: 45,
 		.sendableHolderOfPublicMockCall: 54,
 		.sendableHolderOfPublicMockCallThroughInstantiator: 32,
-		.sharedTypeOfTwoSendableFunctions: 95,
-		.sharedTypeOfTwoSendableFunctionsCalledByConsumer: 53,
-		.sharedTypeOfTwoSendableFunctionsTakesTwoDefaults: 43,
-		.sharedTypeOfTwoSendableFunctionsThroughLazyWrapper: 44,
+		.sharedTypeOfTwoSendableFunctions: 83,
+		.sharedTypeOfTwoSendableFunctionsCalledByConsumer: 47,
+		.sharedTypeOfTwoSendableFunctionsTakesTwoDefaults: 37,
+		.sharedTypeOfTwoSendableFunctionsThroughLazyWrapper: 37,
 		.sendableHolderOfPublicMockCallBesideByValueSibling: 40,
 		.sendableHolderOfPublicMockCallFillReadsHoldersValue: 21,
 		.outerFulfillerPublicMockCall: 112,
