@@ -284,8 +284,47 @@ enum WorldCaptureFold {
 			let closedOnVariants = Set(closedOnVariantByCall.values)
 			guard !closedOnVariants.isEmpty else { return parameters }
 			let arrivals = TypeFactsReadArrivals(world: world)
+			// The declarations of each label on each cycle, which the records read as declared between a function and a call
+			// that closes on it (`labelsDeclaredBetween`): the closing call passes its own declaration of such a label, so the
+			// function takes it as a parameter, though the call that builds the variant hands it from above, where the facts'
+			// outcomes, which join only the calls into the variant, see a capture.
+			var declarationsByLabelByComponent = [ComponentID: [String: Set<DeclarationID>]]()
+			func declarations(ofLabel label: String, onCycleOf declaration: DeclarationID) -> Set<DeclarationID> {
+				let component = world.component(of: declaration)
+				if declarationsByLabelByComponent[component] == nil {
+					var declarationsByLabel = [String: Set<DeclarationID>]()
+					for member in 0..<Int32(world.declarationCount) where world.isOnCycle(member) && world.component(of: member) == component {
+						for child in world.edges(from: member) {
+							if let childLabel = world.property(of: child)?.label {
+								declarationsByLabel[childLabel, default: []].insert(member)
+							}
+						}
+					}
+					declarationsByLabelByComponent[component] = declarationsByLabel
+				}
+				return declarationsByLabelByComponent[component]?[label] ?? []
+			}
 			for variant in closedOnVariants {
-				parameters[Int(variant)] = world.parameters(of: variant, arrivals: arrivals, in: cycleFacts).map(\.property)
+				var variantParameters = world.parameters(of: variant, arrivals: arrivals, in: cycleFacts).map(\.property)
+				let declaration = world.declaration(of: variant)
+				let reads = world.reads(of: declaration)
+				let outcomes = world.outcomes(of: variant)
+				for offset in 0..<reads.count {
+					let read = reads[reads.startIndex + offset]
+					let label = world.text(ofLabel: world.read(read).label)
+					switch outcomes[outcomes.startIndex + offset] {
+					case .captured, .readBeforeSendableFunction:
+						guard world.read(read).channel.readsValueOfLabel,
+						      !variantParameters.contains(where: { $0.label == label }),
+						      declarations(ofLabel: label, onCycleOf: declaration).contains(where: { $0 != declaration }),
+						      let parameter = world.parameterType(of: variant, read, arrivals: arrivals)
+						else { continue }
+						variantParameters.append(parameter.property)
+					case .none, .parameter, .keysVariant:
+						continue
+					}
+				}
+				parameters[Int(variant)] = variantParameters
 			}
 			return parameters
 		}()
