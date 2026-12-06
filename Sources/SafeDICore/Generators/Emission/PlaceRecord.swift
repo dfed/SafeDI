@@ -80,7 +80,7 @@ struct BuiltPlaceRecord: Sendable {
 	/// The parameters the path key's function takes for a lazy cycle that closes on it.
 	let cycleParameters: [Property]
 	/// What the place's binding passes those parameters.
-	let callCycleArguments: [PlaceRead]
+	var callCycleArguments: [PlaceRead]
 	/// The path key's name of the place's function.
 	let functionName: String
 	let isSendable: Bool
