@@ -81,6 +81,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"countingRoutesOfDeclarations": 9, // routes to a world’s declarations counted once per world over its variants, until the content split
 			"drawingFills": 18, // fills drawn per world, until the content split
 			"findingCallersOfVariants": 9, // a world’s variants mapped to their callers once per world, until the content split
+			"indexingOwnDeclarationsByLabel": 9, // a world’s own declarations numbered by label once per world, with its callers, until the content split
 			"findingOwedFacts": 18, // owed facts found per world, until the content split
 			"foldingFillSendability": 36, // fill sendability folded per world, until the content split
 			"givingWorldIDs": 36, // IDs given per world, until module-wide IDs
@@ -133,6 +134,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"countingRoutesOfDeclarations": 9, // routes to a world’s declarations counted once per world over its variants, until the content split
 			"drawingFills": 18, // fills drawn per world, until the content split
 			"findingCallersOfVariants": 18, // a world’s variants mapped to their callers once per world, until the content split
+			"indexingOwnDeclarationsByLabel": 18, // a world’s own declarations numbered by label once per world, with its callers, until the content split
 			"findingOwedFacts": 18, // owed facts found per world, until the content split
 			"foldingFillSendability": 36, // fill sendability folded per world, until the content split
 			"givingWorldIDs": 45, // IDs given per world, until module-wide IDs
