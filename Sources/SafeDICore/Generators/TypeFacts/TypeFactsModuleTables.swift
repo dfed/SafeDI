@@ -86,15 +86,27 @@ struct TypeFactsModuleTables: Sendable {
 	/// the same for every world.
 	mutating func publishedPropertyFacts(hashed: inout Int) -> TypeFactsPropertyFacts {
 		let firstProperty = propertyFacts.count
+		// The forms a property adds are interned as it is read, so each column holds room for the properties given before
+		// this call, with two forms read and up to four provided by each, and grows past it only for those forms.
+		let given = properties.values.count - firstProperty
 		var labelIDs = [Int32]()
+		labelIDs.reserveCapacity(given)
 		var unwrapped = [Int32]()
+		unwrapped.reserveCapacity(given)
 		var isOptional = [Bool]()
+		isOptional.reserveCapacity(given)
 		var instances = [Int32]()
+		instances.reserveCapacity(given)
 		var isBuilder = [Bool]()
+		isBuilder.reserveCapacity(given)
 		var formsRead = [Int32]()
+		formsRead.reserveCapacity(2 * given)
 		var formsReadCounts = [Int32]()
+		formsReadCounts.reserveCapacity(given)
 		var formsProvided = [Int32]()
+		formsProvided.reserveCapacity(4 * given)
 		var formsProvidedCounts = [Int32]()
+		formsProvidedCounts.reserveCapacity(given)
 		var index = firstProperty
 		while index < properties.values.count {
 			let property = properties.values[index]
@@ -160,14 +172,16 @@ struct TypeFactsModuleTables: Sendable {
 	private var publishedTypeTable = TypeFactsSharedValues<TypeDescription>()
 }
 
-/// Values appended in runs and read by position, each run held once in a chunk no later run copies: a world holds every
-/// label given before it was built, by one reference per run, however many runs are appended after it. Lookup by position
-/// finds the run by binary search over the runs' starts.
+/// Values appended in runs and read by position, each run held once in a buffer no later run copies: a world holds every
+/// label given before it was built, by one reference per run, however many runs are appended after it. The first run, which
+/// the tables of a small world often hold alone, is read without a search and costs no list of runs; a later one is found
+/// by binary search over the later runs' starts.
 struct TypeFactsSharedValues<Value: Sendable>: RandomAccessCollection, Sendable {
 	init() {}
 
 	init(_ values: [Value]) {
-		append(contentsOf: values[...])
+		firstRun = values
+		endIndex = values.count
 	}
 
 	var startIndex: Int {
@@ -177,25 +191,30 @@ struct TypeFactsSharedValues<Value: Sendable>: RandomAccessCollection, Sendable 
 	private(set) var endIndex = 0
 
 	subscript(position: Int) -> Value {
-		// The last run that starts at or before `position`.
+		guard position >= firstRun.count else { return firstRun[position] }
+		// The last later run that starts at or before `position`.
 		var low = 0
-		var high = runStarts.count - 1
+		var high = laterRunStarts.count - 1
 		while low < high {
 			let middle = (low + high + 1) / 2
-			if runStarts[middle] <= position {
+			if laterRunStarts[middle] <= position {
 				low = middle
 			} else {
 				high = middle - 1
 			}
 		}
-		return runs[low].values[position - runStarts[low]]
+		return laterRuns[low][position - laterRunStarts[low]]
 	}
 
 	/// Appends `values` as one run, unless there are none.
 	mutating func append(contentsOf values: ArraySlice<Value>) {
 		guard !values.isEmpty else { return }
-		runs.append(Run(values: Array(values)))
-		runStarts.append(endIndex)
+		if endIndex == 0 {
+			firstRun = Array(values)
+		} else {
+			laterRuns.append(Array(values))
+			laterRunStarts.append(endIndex)
+		}
 		endIndex += values.count
 	}
 
@@ -206,24 +225,18 @@ struct TypeFactsSharedValues<Value: Sendable>: RandomAccessCollection, Sendable 
 	func compacted() -> Self {
 		var values = [Value]()
 		values.reserveCapacity(endIndex)
-		for run in runs {
-			values.append(contentsOf: run.values)
+		values.append(contentsOf: firstRun)
+		for run in laterRuns {
+			values.append(contentsOf: run)
 		}
 		var compacted = Self()
 		compacted.append(contentsOf: values[...])
 		return compacted
 	}
 
-	private final class Run: Sendable {
-		init(values: [Value]) {
-			self.values = values
-		}
-
-		let values: [Value]
-	}
-
-	private var runs = [Run]()
-	private var runStarts = [Int]()
+	private var firstRun = [Value]()
+	private var laterRuns = [[Value]]()
+	private var laterRunStarts = [Int]()
 }
 
 /// The ID of each label a world gave one, by its text: the lookup the cycle parameters' order asks, which finds no label
