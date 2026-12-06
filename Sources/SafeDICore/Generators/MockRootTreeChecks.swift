@@ -123,7 +123,7 @@ struct MockRootTreeChecks: Sendable {
 	/// (`DependencyTreeGenerator.placesForwardingOtherValuesErrors`), as `SeamBuilderParameters.placesPassedUp(inMockTreeOf:generator:)`
 	/// gives them from the tree: each with the root's property that reaches its call first on its route. Empty elsewhere: a
 	/// called type's own places of one hole type are one builder of its own, which its module compared.
-	let passedUpPlacesToCompare: [SeamSignature.Hole]
+	private(set) var passedUpPlacesToCompare = [SeamSignature.Hole]()
 
 	/// The places the calls in the mock tree of `plan` pass up, read from its records: each record once, beneath the first
 	/// of the root's properties, in build order, that reaches it, and each fill a record passes.
@@ -141,15 +141,10 @@ struct MockRootTreeChecks: Sendable {
 			var recordsToVisit = [record]
 			while let visiting = recordsToVisit.popLast() {
 				guard visited.insert(ObjectIdentifier(visiting)).inserted else { continue }
-				for argument in visiting.holeArguments {
-					switch argument {
-					case .fill:
-						break
-					case let .passUp(hole):
-						var place = hole
-						place.passedUpRoute = [declaredProperty] + place.passedUpRoute
-						places.append(place)
-					}
+				for case let .passUp(hole) in visiting.holeArguments {
+					var place = hole
+					place.passedUpRoute = [declaredProperty] + place.passedUpRoute
+					places.append(place)
 				}
 				recordsToVisit.append(contentsOf: rows.holeFills(of: visiting).map(\.record).reversed())
 				recordsToVisit.append(contentsOf: rows.instantiatedChildren(of: visiting).map(\.record).reversed())
