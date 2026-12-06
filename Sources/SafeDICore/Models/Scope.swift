@@ -3304,6 +3304,7 @@ struct SeamHoles: Sendable {
 			routeCases.append(RouteCase(
 				memberCall: memberCall,
 				passedUpStruct: member.flatMap { member in memberParent.map { .init(name: $0.name, type: $0.type, caseName: callRoute.caseName, member: member) } },
+				fillLevelStruct: member.flatMap { member in parentStep?.innerScope.map { .init(name: $0.name, type: $0.enumType, caseName: callRoute.caseName, member: member) } },
 			))
 		}
 		self.routeCases = routeCases
@@ -3594,6 +3595,10 @@ struct SeamHoles: Sendable {
 		var memberCall: String?
 		/// The struct `memberCall` is called on, where the seam's tree binds it with a type: the type key's read of the call.
 		var passedUpStruct: ScopeGenerator.BuilderCallArgument.PassedUpStruct?
+		/// The struct of the fill's own level `memberCall` is called on, where the call is inside a fill handed it as a
+		/// parameter (`FillCallerReads.innerScopeParameters`), typed by the parameter: the node records' read of the call,
+		/// which the tree spells from `memberCall` alone.
+		var fillLevelStruct: ScopeGenerator.BuilderCallArgument.PassedUpStruct?
 	}
 
 	/// The name of every builder the seam's generated initializer takes, inside the initializer, which a call its tree
