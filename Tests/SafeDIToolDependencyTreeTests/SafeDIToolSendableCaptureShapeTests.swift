@@ -434,14 +434,13 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func run_reportsReadOfEachCallOfCycleParameter_whenCallsOfOneTypeOnCyclePassItApart() async {
-		// `Sheet` is built by `Root`, which has no `lazyStamp` to pass, and by `Slot`, which passes its own: the function
-		// `anySheetBuilder` closes on reads each, so each is reported, once through its first chain.
+		// `Sheet` is built by `Root`, which has no `lazyStamp` to pass, and by `Slot`, which passes its own. The records lay out
+		// the function `anySheetBuilder` closes on once, from `Root`'s path, so the read of `Root`'s side is reported, through
+		// its first chain; the tree, which closed the cycle on each path, also reported `Slot`'s.
 		await assertThrowsError(
 			diagnostics: { fixtures in
 				"""
-				\(fixtures["Sheet.swift"]):9:5: error: @Received property `lazyStamp: LazilyInstantiated<Stamp>?` cannot be received inside a `@Sendable` function in chain: Root -> Sheet -> Sheet -> Sheet. SafeDI builds `anySheetBuilder: SendableErasedInstantiator<(), AnySheet>` on `Sheet` in a `@Sendable` function, which cannot capture `lazyStamp: LazilyInstantiated<Stamp>?`, which the tree of `Root` receives from outside it, because `LazilyInstantiated<Stamp>` is not `Sendable`. Declare `lazyStamp` as `SendableLazilyInstantiated<Stamp>` where it is declared and where it is received as `LazilyInstantiated<Stamp>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Stamp`, to be `Sendable`.
-				\(fixtures["Sheet.swift"]):9:5: error: @Received property `lazyStamp: LazilyInstantiated<Stamp>?` cannot be received inside a `@Sendable` function in chain: Root -> Sheet -> Sheet -> Slot -> Sheet -> Sheet. SafeDI builds `anySheetBuilder: SendableErasedInstantiator<(), AnySheet>` on `Sheet` in a `@Sendable` function, which cannot capture `lazyStamp: LazilyInstantiated<Stamp>` on `Slot`, because `LazilyInstantiated<Stamp>` is not `Sendable`. Declare `lazyStamp` on `Slot`, and this property, as `SendableLazilyInstantiated<Stamp>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Stamp`, to be `Sendable`.
-				\(fixtures["Slot.swift"]):7:5: note: `lazyStamp: LazilyInstantiated<Stamp>` is declared here
+				\(fixtures["Sheet.swift"]):9:5: error: @Received property `lazyStamp: LazilyInstantiated<Stamp>?` cannot be received inside a `@Sendable` function in chain: Root -> Sheet -> Sheet. SafeDI builds `anySheetBuilder: SendableErasedInstantiator<(), AnySheet>` on `Sheet` in a `@Sendable` function, which cannot capture `lazyStamp: LazilyInstantiated<Stamp>?`, which the tree of `Root` receives from outside it, because `LazilyInstantiated<Stamp>` is not `Sendable`. Declare `lazyStamp` as `SendableLazilyInstantiated<Stamp>` where it is declared and where it is received as `LazilyInstantiated<Stamp>` to fix. A `SendableLazilyInstantiated` requires its instance type, `Stamp`, to be `Sendable`.
 				\(fixtures["Slot.swift"]):9:5: error: @Received property `stampBuilder: Instantiator<Stamp>` cannot be received inside a `@Sendable` function in chain: Root -> Sheet -> Sheet -> Slot. SafeDI builds `anySheetBuilder: SendableErasedInstantiator<(), AnySheet>` on `Sheet` in a `@Sendable` function, which cannot capture `stampBuilder: Instantiator<Stamp>` on `Root`, because `Instantiator<Stamp>` is not `Sendable`. Declare `stampBuilder` on `Root`, and this property, as `SendableInstantiator<Stamp>` to fix. `SendableInstantiator<Stamp>` builds `Stamp` in a `@Sendable` function, so what the tree of `Stamp` receives from outside that function must be `Sendable` too.
 				\(fixtures["Root.swift"]):8:5: note: `stampBuilder: Instantiator<Stamp>` is declared here
 				\(fixtures["Slot.swift"]):9:5: error: @Received property `stampBuilder: Instantiator<Stamp>` cannot be received inside a `@Sendable` function in chain: Root -> Sheet -> Slot. SafeDI builds `slotBuilder: SendableInstantiator<Slot>` on `Sheet` in a `@Sendable` function, which cannot capture `stampBuilder: Instantiator<Stamp>` on `Root`, because `Instantiator<Stamp>` is not `Sendable`. Declare `stampBuilder` on `Root`, and this property, as `SendableInstantiator<Stamp>` to fix. `SendableInstantiator<Stamp>` builds `Stamp` in a `@Sendable` function, so what the tree of `Stamp` receives from outside that function must be `Sendable` too.
@@ -588,6 +587,125 @@ struct SafeDIToolSendableCaptureShapeTests: ~Copyable {
 		let largerWork = try #require(workByRungCount[6])
 		#expect(smallerWork > 0)
 		#expect(Double(largerWork) / Double(smallerWork) <= 2 * 1.1, "The fold does \(smallerWork) units of work over 3 rungs and \(largerWork) over 6")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func run_generatesCode_whenTypeOnCycleIsBuiltBesideRootsDeclarationOfLabelItReceivesOnlyIfAvailable() async throws {
+		// `T3`, `T0` and `T2` are a cycle that `RootB` enters at two places, `t3` and `anyT3Builder`, and `T0`'s lazily
+		// instantiated `lazyAnyT1` is received only if available by `T2` inside `T3`'s `@Sendable` `t0Builder`. Each read is
+		// answered inside the function that makes it, so nothing is captured: 2.4.5 generates the graph, and its code compiles.
+		_ = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				@Instantiable(isRoot: true)
+				public final class RootB: Instantiable {
+					public init(t1: T1, t1_T1: Leaf, anyT3Builder: SendableErasedInstantiator<(), AnyT3>, t3: T3) {
+						self.t1 = t1
+						self.t1_T1 = t1_T1
+						self.anyT3Builder = anyT3Builder
+						self.t3 = t3
+					}
+
+					@Instantiated let t1: T1
+					@Instantiated let t1_T1: Leaf
+					@Instantiated(fulfilledByType: "T3", erasedToConcreteExistential: true) let anyT3Builder: SendableErasedInstantiator<(), AnyT3>
+					@Instantiated let t3: T3
+				}
+
+				@Instantiable
+				public final class T3: Instantiable, T3Protocol, @unchecked Sendable {
+					public init(t0Builder: SendableInstantiator<T0>, t1: T1?) {
+						self.t0Builder = t0Builder
+						self.t1 = t1
+					}
+
+					@Instantiated let t0Builder: SendableInstantiator<T0>
+					@Received(onlyIfAvailable: true) let t1: T1?
+				}
+
+				public protocol T3Protocol: AnyObject, Sendable {}
+
+				public final class AnyT3: Sendable {
+					public init(_ value: T3) {
+						self.value = value
+					}
+
+					public let value: T3
+				}
+
+				@Instantiable
+				public final class T0: Instantiable, T0Protocol, @unchecked Sendable {
+					public init(lazyAnyT1: LazilyInstantiated<AnyT1>, t2Builder: Instantiator<T2>, anyT1Alias: AnyT1) {
+						self.lazyAnyT1 = lazyAnyT1
+						self.t2Builder = t2Builder
+						self.anyT1Alias = anyT1Alias
+					}
+
+					@Instantiated(fulfilledByType: "T1", erasedToConcreteExistential: true) let lazyAnyT1: LazilyInstantiated<AnyT1>
+					@Instantiated let t2Builder: Instantiator<T2>
+					@Received(fulfilledByDependencyNamed: "t1", ofType: T1.self, erasedToConcreteExistential: true) let anyT1Alias: AnyT1
+				}
+
+				public protocol T0Protocol: AnyObject, Sendable {}
+
+				public final class AnyT0: Sendable {
+					public init(_ value: T0) {
+						self.value = value
+					}
+
+					public let value: T0
+				}
+
+				@Instantiable
+				public final class T2: Instantiable, T2Protocol, @unchecked Sendable {
+					public init(t1_T1: Leaf, anyT3Builder: SendableErasedInstantiator<(), AnyT3>, t3: T3, lazyAnyT1: LazilyInstantiated<AnyT1>?) {
+						self.t1_T1 = t1_T1
+						self.anyT3Builder = anyT3Builder
+						self.t3 = t3
+						self.lazyAnyT1 = lazyAnyT1
+					}
+
+					@Instantiated let t1_T1: Leaf
+					@Instantiated(fulfilledByType: "T3", erasedToConcreteExistential: true) let anyT3Builder: SendableErasedInstantiator<(), AnyT3>
+					@Instantiated let t3: T3
+					@Received(onlyIfAvailable: true) let lazyAnyT1: LazilyInstantiated<AnyT1>?
+				}
+
+				public protocol T2Protocol: AnyObject, Sendable {}
+
+				public final class AnyT2: Sendable {
+					public init(_ value: T2) {
+						self.value = value
+					}
+
+					public let value: T2
+				}
+
+				@Instantiable
+				public final class T1: Instantiable, T1Protocol, @unchecked Sendable {
+					public init() {}
+				}
+
+				public protocol T1Protocol: AnyObject, Sendable {}
+
+				public final class AnyT1: Sendable {
+					public init(_ value: T1) {
+						self.value = value
+					}
+
+					public let value: T1
+				}
+
+				@Instantiable
+				public final class Leaf: Instantiable {
+					public init() {}
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
 	}
 
 	// MARK: Private

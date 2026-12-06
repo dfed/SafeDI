@@ -427,56 +427,60 @@ public actor DependencyTreeGenerator {
 				return (plans, warnings, drawnTree)
 			}
 		}
-		// The trees are released in a child task while the plans are spelled and the mocks are made: releasing a module's
-		// trees takes long enough to show in its wall time. A read, not an assignment, so the optimizer cannot keep the
-		// trees past this point, and the child task holds the last reference.
-		async let releasedTrees: Void = Self.release(trees)
+		// A read, not an assignment, so the optimizer cannot keep the trees past this point.
 		_ = consume trees
-		// The roots' plans are spelled in a child task while the mocks are made.
+		// The roots' plans are spelled in a child task while the mocks are made. No `TaskLocal.withValue` scope opens in
+		// this frame while it runs: Swift 6.2 (Xcode 26) miscompiles that, and the task allocator aborts with "freed pointer
+		// was not the last allocation" (`generateMocks(of:publicMockContext:listsMockRoots:)`).
 		async let roots = Self.spelled(plans)
 		var mocks: MockGenerationResult?
 		if let mockRequest = request.mocks {
-			// The report of what forced each tree lists each mock root, with where its body comes from and the fallbacks its
-			// lowering reached, which the mocks' generation reports as it reaches them, beside any test's observer.
-			let fallbacks = AsyncStream.makeStream(of: (root: String, fallback: TreeFallback).self)
-			let steps = AsyncStream.makeStream(of: (root: String, body: MockRootBody).self)
-			let testObserver = TreeFallbackObservation.observer
-			let listsMockRoots = request.namesNodeRecordRefusals
-			mocks = try await TreeFallbackObservation.$observer.withValue(listsMockRoots ? TaskLocalFunction { root, fallback in
-				testObserver?(root, fallback)
-				fallbacks.continuation.yield((root, fallback))
-			} : testObserver) {
-				try await TreeFallbackObservation.$mockRootBodyObserver.withValue(listsMockRoots ? TaskLocalFunction { steps.continuation.yield(($0, $1)) } : nil) {
-					try await generateMockCode(
-						mockConditionalCompilation: mockRequest.mockConditionalCompilation,
-						currentModuleSourceFilePaths: mockRequest.currentModuleSourceFilePaths,
-						additionalMocksToGenerate: mockRequest.additionalMocksToGenerate,
-						storesPublicMockPlans: mockRequest.storesPublicMockPlans,
-						publicMockContext: publicMockContext,
-					)
-				}
-			}
-			fallbacks.continuation.finish()
-			steps.continuation.finish()
-			if listsMockRoots, let mocks {
-				var recordedFallbacks = [(root: String, fallback: TreeFallback)]()
-				for await fallback in fallbacks.stream {
-					recordedFallbacks.append(fallback)
-				}
-				var recordedSteps = [(root: String, body: MockRootBody)]()
-				for await step in steps.stream {
-					recordedSteps.append(step)
-				}
-				treeForcers.mockRoots = MockRootReport(roots: mocks.generatedRoots.map(\.typeDescription.asSource), fallbacks: recordedFallbacks, steps: recordedSteps)
+			let listed = try await generateMocks(of: mockRequest, publicMockContext: publicMockContext, listsMockRoots: request.namesNodeRecordRefusals)
+			mocks = listed.mocks
+			if let mockRoots = listed.mockRoots {
+				treeForcers.mockRoots = mockRoots
 			}
 		}
-		await releasedTrees
 		return await GenerationResults(generatedRoots: roots, warnings: warnings, mocks: mocks, dotTree: drawnTree, storedSeamSignatures: storedSeamSignatures, treeForcers: treeForcers)
 	}
 
-	/// Releases `trees`, the last reference to them, in the task that calls it.
-	private static func release(_ trees: consuming DependencyTrees?) async {
-		_ = consume trees
+	/// The mocks `mockRequest` asks for and, where `listsMockRoots`, the report of each mock root, with where its body comes
+	/// from and the fallbacks its lowering reached, which the mocks' generation reports as it reaches them, beside any
+	/// test's observer.
+	///
+	/// A function of its own, so the task-local values it binds live in a frame without the `async let` of
+	/// `generate(_:)`: Swift 6.2 (Xcode 26) miscompiles an async frame that binds `TaskLocal.withValue` with an
+	/// `async let` live across it, and the task allocator aborts with "freed pointer was not the last allocation".
+	private func generateMocks(of mockRequest: MockRequest, publicMockContext: PublicMockContext?, listsMockRoots: Bool) async throws -> (mocks: MockGenerationResult, mockRoots: MockRootReport?) {
+		let fallbacks = AsyncStream.makeStream(of: (root: String, fallback: TreeFallback).self)
+		let steps = AsyncStream.makeStream(of: (root: String, body: MockRootBody).self)
+		let testObserver = TreeFallbackObservation.observer
+		let mocks = try await TreeFallbackObservation.$observer.withValue(listsMockRoots ? TaskLocalFunction { root, fallback in
+			testObserver?(root, fallback)
+			fallbacks.continuation.yield((root, fallback))
+		} : testObserver) {
+			try await TreeFallbackObservation.$mockRootBodyObserver.withValue(listsMockRoots ? TaskLocalFunction { steps.continuation.yield(($0, $1)) } : nil) {
+				try await generateMockCode(
+					mockConditionalCompilation: mockRequest.mockConditionalCompilation,
+					currentModuleSourceFilePaths: mockRequest.currentModuleSourceFilePaths,
+					additionalMocksToGenerate: mockRequest.additionalMocksToGenerate,
+					storesPublicMockPlans: mockRequest.storesPublicMockPlans,
+					publicMockContext: publicMockContext,
+				)
+			}
+		}
+		fallbacks.continuation.finish()
+		steps.continuation.finish()
+		guard listsMockRoots else { return (mocks, nil) }
+		var recordedFallbacks = [(root: String, fallback: TreeFallback)]()
+		for await fallback in fallbacks.stream {
+			recordedFallbacks.append(fallback)
+		}
+		var recordedSteps = [(root: String, body: MockRootBody)]()
+		for await step in steps.stream {
+			recordedSteps.append(step)
+		}
+		return (mocks, MockRootReport(roots: mocks.generatedRoots.map(\.typeDescription.asSource), fallbacks: recordedFallbacks, steps: recordedSteps))
 	}
 
 	/// Runs every whole-module check of `roots`, the trees this module generates, which their code needs to pass, and
@@ -1173,6 +1177,7 @@ public actor DependencyTreeGenerator {
 					in: layoutWorld ?? typeFacts.build(rootedAt: constructionScope, forMockGeneration: false, walk: worldWalk, holds: RootScopeInfo.kept(constructionScope) != nil).world,
 					rootDeclarations: [:],
 					mockBoundProperties: nil,
+					functionParameters: nodeRecordsLayout?.functionParametersByVariant,
 					callPlaces: &callPlaces,
 				)
 			} else {
