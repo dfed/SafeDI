@@ -2019,15 +2019,17 @@ struct GraphFuzzerValueOraclePlan {
 		/// is handed it.
 		func mirrorSource(typeNamePrefix prefix: String) -> String {
 			let instantiator = isSendable ? "SendableInstantiator" : "Instantiator"
-			// A label declared lazily is passed on as its instance, read where the instantiator that passes it is called.
+			// Each function takes a closure that reads the label, so a label declared lazily is read only where a
+			// `NestReader` is built, as SafeDI passes the wrapper through the functions lazy cycles close on and reads its
+			// instance at the receive.
 			func declaration(in wrapper: String?) -> (binding: String, read: String) {
-				guard let wrapper else { return ("let nestLabel = \(prefix)NestLabel()", "nestLabel") }
-				return ("let nestLabel = \(wrapper)<\(prefix)NestLabel> { \(prefix)NestLabel() }", "nestLabel.instance")
+				guard let wrapper else { return ("let nestLabel = \(prefix)NestLabel()", "{ nestLabel }") }
+				return ("let nestLabel = \(wrapper)<\(prefix)NestLabel> { \(prefix)NestLabel() }", "{ nestLabel.instance }")
 			}
 			let redeclarerLabel = declaration(in: redeclarerLabelWrapper)
 			let rootLabel = declaration(in: rootLabelWrapper)
 			let function = isSendable ? "@Sendable func" : "func"
-			let labelType = "\(prefix)NestLabel" + (receivesOnlyIfAvailable ? "?" : "")
+			let labelType = (isSendable ? "@escaping @Sendable () -> " : "@escaping () -> ") + "\(prefix)NestLabel" + (receivesOnlyIfAvailable ? "?" : "")
 			let outerBuilder = "nestOuterBuilder: \(instantiator)<\(prefix)NestOuter> { outer(nestLabel: nestLabel) }"
 			let secondCycleBuilder = hasThirdCycle
 				? "nestThirdBuilder: \(instantiator)<\(prefix)NestThird> { third(nestLabel: nestLabel) }"
@@ -2039,7 +2041,7 @@ struct GraphFuzzerValueOraclePlan {
 				"\t\t\(function) outer(nestLabel: \(labelType)) -> \(prefix)NestOuter {",
 				"\t\t\t\(prefix)NestOuter(",
 				"\t\t\t\tnestInnerBuilder: \(instantiator)<\(prefix)NestInner> { inner(nestLabel: nestLabel) },",
-				"\t\t\t\tnestReaderBuilder: \(instantiator)<\(prefix)NestReader> { \(prefix)NestReader(nestLabel: nestLabel) }",
+				"\t\t\t\tnestReaderBuilder: \(instantiator)<\(prefix)NestReader> { \(prefix)NestReader(nestLabel: nestLabel()) }",
 				"\t\t\t)",
 				"\t\t}",
 				"\t\t\(function) inner(nestLabel: \(labelType)) -> \(prefix)NestInner {",
@@ -2072,7 +2074,7 @@ struct GraphFuzzerValueOraclePlan {
 				"\t\t}",
 			]
 			if receivesOnlyIfAvailable {
-				lines.append("\t\treturn \(prefix)NestRoot(nestOuterBuilder: \(instantiator)<\(prefix)NestOuter> { outer(nestLabel: nil) }\(rootBuildsOuterByValue ? ", nestOuter: outer(nestLabel: nil)" : ""))")
+				lines.append("\t\treturn \(prefix)NestRoot(nestOuterBuilder: \(instantiator)<\(prefix)NestOuter> { outer(nestLabel: { nil }) }\(rootBuildsOuterByValue ? ", nestOuter: outer(nestLabel: { nil })" : ""))")
 			} else {
 				lines += [
 					"\t\t\(rootLabel.binding)",
