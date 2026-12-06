@@ -146,6 +146,7 @@ struct MockWorldsRows: Sendable {
 			self.namesByWorld = namesByWorld
 			self.rootBindingsByWorld = rootBindingsByWorld
 			mockLoopLevels = NodeRecords.mockLoopLevels(in: shared.graph)
+			reachedInsideSendableFunction = []
 			noNamesReadApart = NodeRecords.MockNamesReadApart(receivesBoundAgain: [], wrapperArgumentNames: [], namesReadByRenames: [:], receivesPassedNil: [])
 			arrivals = TypeFactsReadArrivals(world: shared.graph)
 			isBuiltBeneathFill = FilledCallRecordsMemo.declarationsBuiltBeneathFill(in: shared.graph)
@@ -173,6 +174,7 @@ struct MockWorldsRows: Sendable {
 			rowsByVariant += [[Int32]](repeating: [], count: added)
 			GenerationWork.record(3 * added, by: .writingMockWorldsRowColumns)
 			mockLoopLevels = NodeRecords.mockLoopLevels(in: shared.graph)
+			reachedInsideSendableFunction = NodeRecords.reachedInsideSendableFunctionAnswers(in: shared.graph)
 			arrivals = TypeFactsReadArrivals(world: shared.graph)
 			GenerationWork.record(variantCount, by: .findingMockWorldsRowArrivals)
 		}
@@ -295,7 +297,7 @@ struct MockWorldsRows: Sendable {
 						walkVisits += 1
 						let calleeRows = top.callees.compactMap { rowOfVariant.row(of: $0) }
 						let log = MockRootNamesLog()
-						let rowWorld = MockWorldsRowWorld(graph: graph, names: LoggedMockRootNames(names: names, log: log), publicMockCallParts: graph.publicMockCallParts, parents: parents)
+						let rowWorld = MockWorldsRowWorld(graph: graph, names: LoggedMockRootNames(names: names, log: log), publicMockCallParts: graph.publicMockCallParts, parents: parents, reachedInsideSendableFunctionAnswers: reachedInsideSendableFunction)
 						let childrensEscaping = Set(calleeRows.flatMap { rows[Int($0)].escaping })
 						let escaping = NodeRecords.typesDeclaredEscaping(by: graph.declaration(of: top.variant), in: graph, besideChildrens: childrensEscaping)
 						let (content, reads) = MockWorldsRows.content(of: top.variant, in: rowWorld, calleeCount: calleeRows.count, childrensEscaping: childrensEscaping, mockLoopLevels: mockLoopLevels, noNamesReadApart: noNamesReadApart, arrivals: arrivals, isBuiltBeneathFill: isBuiltBeneathFill)
@@ -363,6 +365,10 @@ struct MockWorldsRows: Sendable {
 		private var namesByWorld: [MockRootNames?]
 		private var rootBindingsByWorld: [[Property]]
 		private var mockLoopLevels: NodeRecords.MockLoopLevels
+		/// Whether some body that builds each declaration of the shared graph is built in a `@Sendable` function or beneath
+		/// one (`NodeRecords.reachedInsideSendableFunctionAnswers(in:)`), which a row's world answers from the shared graph's
+		/// own parents: folded once a round, beside the loop levels, rather than walked for each row that asks.
+		private var reachedInsideSendableFunction: [Bool]
 		private var noNamesReadApart: NodeRecords.MockNamesReadApart
 		private var arrivals: TypeFactsReadArrivals
 		/// Whether a fill's tree builds each declaration of the shared graph, found once for every row
@@ -659,6 +665,9 @@ struct MockWorldsRowWorld: NodeRecordSources {
 	let publicMockCallParts: MockWorldsCallParts
 	/// The parents of the world the row is made for, `nil` where the shared graph's own parents answer.
 	var parents: MockWorldParents?
+	/// The shared graph's answers of `NodeRecords.reachedInsideSendableFunctionAnswers(in:)`, which read only its parents,
+	/// folded once a round (`MockWorldsRows.Builder`); empty where the world makes no record.
+	var reachedInsideSendableFunctionAnswers = [Bool]()
 
 	var takesRows: Bool {
 		true

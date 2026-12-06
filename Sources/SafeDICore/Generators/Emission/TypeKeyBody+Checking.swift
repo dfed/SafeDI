@@ -175,6 +175,11 @@ extension TypeKeyLayout {
 					guard let fulfillingProperty = record.fulfillingProperty else { continue }
 					let expected = normalized(lookUp(fulfillingProperty.label, inBody: body, before: index))
 					let declaration = typeLookUp(fulfillingProperty.label, inClass: owner, before: index)
+					// A rename only if available whose look-up finds no declaration, where the path key finds none either, is bound
+					// to `nil` (`spelledStatement(_:inClass:at:)`).
+					if record.textBoundToNil != nil, declaration == .none, expected == .none {
+						continue
+					}
 					// A rename only if available binds an optional, from a value or from `nil`, whichever it is handed: where the
 					// class's function takes the fulfilling label as an optional parameter, each call passing its own answer, a
 					// member whose call passes `nil` or a declaration of the unwrapped type reads what the parameter holds. That is the
