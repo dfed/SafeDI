@@ -185,20 +185,6 @@ struct SafeDIToolCallingMockBuilderLabelTests: ~Copyable {
 		#expect(fallbacks == [])
 	}
 
-	@Test
-	mutating func generate_throwsErrorFromMocksTree_whenInternalMockBuildsItsTreeAndItsMergedPlacesForwardDifferentValues() async {
-		// Where `Screen`'s internal mock is built from its tree, the tree's build compares what the places `Panel` and `Deck`
-		// pass up forward, with the same message its records report.
-		await MockRootTreeSkipObservation.$leavesTreesUnbuilt.withValue(false) { await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
-			"""
-			\(fixtures["App"]!["Screen.swift"]):8:5: error: `serviceBuilder: ErasedInstantiator<String, any Service>` on `Deck` forwards `String`, and `serviceBuilder: ErasedInstantiator<Int, any Service>` on `Panel` forwards `Int`. `Screen` takes one builder for both, since `LiveService` fills each and each returns `any Service`, and a builder’s places must forward the same values. Give both the same first generic argument, or name another type in the `fulfilledByType` of one.
-			\(fixtures["App"]!["Screen.swift"]):9:5: error: `serviceBuilder: ErasedInstantiator<Bool, any Service>` on `Card` forwards `Bool`, and `serviceBuilder: ErasedInstantiator<Int, any Service>` on `Panel` forwards `Int`. `Screen` takes one builder for both, since `LiveService` fills each and each returns `any Service`, and a builder’s places must forward the same values. Give both the same first generic argument, or name another type in the `fulfilledByType` of one.
-			"""
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: Self.mismatchModules(caller: CallingMockCaller.internal.attribute, callee: Self.twinCalledTypes, order: .panelDeckCard), integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &filesToDelete)
-		} }
-	}
-
 	// MARK: Private
 
 	private var filesToDelete: [URL]

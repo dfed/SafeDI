@@ -86,6 +86,25 @@ struct CycleParameter: Hashable, Sendable {
 		return providedForms
 	}
 
+	/// `forms(providedBy: property).spelledInOrder`, spelled without hashing a form: the forms share `property`'s label, so
+	/// their order is that of their types' source texts.
+	static func spelledForms(providedBy property: Property) -> String {
+		var forms = [property]
+		if !property.typeDescription.isOptional {
+			forms.append(property.asOptionalProperty)
+		}
+		if let instanceProperty = property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding {
+			for form in [instanceProperty, instanceProperty.asOptionalProperty] where !forms.contains(form) {
+				forms.append(form)
+			}
+		}
+		guard forms.count > 1 else { return property.asSource }
+		return forms.map(\.typeDescription.asSource)
+			.sorted()
+			.map { "\(property.label): \($0)" }
+			.joined(separator: ", ")
+	}
+
 	/// The forms a declaration of `property` provides to the scopes beneath it.
 	static func forms(providedBy property: Property) -> Set<Property> {
 		var forms: Set<Property> = [property]
