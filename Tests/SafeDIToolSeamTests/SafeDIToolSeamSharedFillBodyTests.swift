@@ -245,15 +245,15 @@ struct SafeDIToolSeamSharedFillBodyTests: ~Copyable {
 		            return __safeDI_fillBody_1CDF274DEAADB187(service: scope_service)
 		        }
 		        func __safeDI_fillBody_1CDF274DEAADB187(service: Service) -> any Api {
-		            func __safeDI_c() -> C {
-		                func __safeDI_f0Builder() -> F0 {
-		                    _ = F0.__safeDI_F0_D025DDBE59384E69.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-		                    return F0(__safeDI_service: service, __safeDI_apiBuilder: __safeDI_apiBuilder_F0())
-		                }
-		                let f0Builder = Instantiator<F0>(__safeDI_f0Builder)
-		                return C(service: service, f0Builder: f0Builder)
-		            }
 		            func __safeDI_api() -> LiveApi {
+		                func __safeDI_c() -> C {
+		                    func __safeDI_f0Builder() -> F0 {
+		                        _ = F0.__safeDI_F0_D025DDBE59384E69.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                        return F0(__safeDI_service: service, __safeDI_apiBuilder: __safeDI_apiBuilder_F0())
+		                    }
+		                    let f0Builder = Instantiator<F0>(__safeDI_f0Builder)
+		                    return C(service: service, f0Builder: f0Builder)
+		                }
 		                let c: C = __safeDI_c()
 		                return LiveApi(service: service, c: c)
 		            }
@@ -441,16 +441,16 @@ struct SafeDIToolSeamSharedFillBodyTests: ~Copyable {
 			            return __safeDI_fillBody_35C33C343A7037E4(service: scope_service)
 			        }
 			        func __safeDI_fillBody_35C33C343A7037E4(service: Service) -> any Api {
-			            func __safeDI_c() -> C {
-			                let renamedService: Service = service // Declared as C.renamedService
-			                func __safeDI_f0Builder() -> F0 {
-			                    _ = F0.__safeDI_F0_D025DDBE59384E69.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
-			                    return F0(__safeDI_service: service, __safeDI_apiBuilder: __safeDI_apiBuilder_F0())
-			                }
-			                let f0Builder = Instantiator<F0>(__safeDI_f0Builder)
-			                return C(renamedService: renamedService, f0Builder: f0Builder)
-			            }
 			            func __safeDI_api() -> LiveApi {
+			                func __safeDI_c() -> C {
+			                    let renamedService: Service = service // Declared as C.renamedService
+			                    func __safeDI_f0Builder() -> F0 {
+			                        _ = F0.__safeDI_F0_D025DDBE59384E69.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			                        return F0(__safeDI_service: service, __safeDI_apiBuilder: __safeDI_apiBuilder_F0())
+			                    }
+			                    let f0Builder = Instantiator<F0>(__safeDI_f0Builder)
+			                    return C(renamedService: renamedService, f0Builder: f0Builder)
+			                }
 			                let c: C = __safeDI_c()
 			                return LiveApi(service: service, c: c)
 			            }
@@ -493,16 +493,16 @@ struct SafeDIToolSeamSharedFillBodyTests: ~Copyable {
 			            return __safeDI_fillBody_35C33C343A7037E4(service: scope_service)
 			        }
 			        func __safeDI_fillBody_35C33C343A7037E4(service: Service) -> any Api {
-			            func __safeDI_c() -> C {
-			                let renamedService: Service = service // Declared as C.renamedService
-			                func __safeDI_f0Builder() -> F0 {
-			                    _ = F0.__safeDI_F0_D025DDBE59384E69.self // If this line does not compile, add the SafeDI plugin to the target that declares F0.
-			                    return F0(__safeDI_service: service, __safeDI_apiBuilder: __safeDI_apiBuilder_F0())
-			                }
-			                let f0Builder = Instantiator<F0>(__safeDI_f0Builder)
-			                return C(renamedService: renamedService, f0Builder: f0Builder)
-			            }
 			            func __safeDI_api() -> LiveApi {
+			                func __safeDI_c() -> C {
+			                    let renamedService: Service = service // Declared as C.renamedService
+			                    func __safeDI_f0Builder() -> F0 {
+			                        _ = F0.__safeDI_F0_D025DDBE59384E69.self // If this line does not compile, add the SafeDI plugin to the target that declares F0.
+			                        return F0(__safeDI_service: service, __safeDI_apiBuilder: __safeDI_apiBuilder_F0())
+			                    }
+			                    let f0Builder = Instantiator<F0>(__safeDI_f0Builder)
+			                    return C(renamedService: renamedService, f0Builder: f0Builder)
+			                }
 			                let c: C = __safeDI_c()
 			                return LiveApi(service: service, c: c)
 			            }
