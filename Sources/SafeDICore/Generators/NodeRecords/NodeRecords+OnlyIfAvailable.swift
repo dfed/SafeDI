@@ -114,8 +114,11 @@ struct OnlyIfAvailableAnswers: Sendable {
 		var readersByDeclaration = [[String: Set<Property>]](repeating: [:], count: world.declarationCount)
 		// Whether a mock's world holds a cycle, beneath which a scope being built around one call of a variant is refused.
 		let holdsCycle = world.isMockWorld && (0..<Int32(world.declarationCount)).contains(where: world.isOnCycle)
-		let holdsHoleOrFill = (0..<Int32(world.declarationCount)).contains { declaration in
-			world.kind(of: declaration) == .hole || world.edgeFacts(from: declaration).contains(where: \.isFill)
+		// Whether the world holds a place whose code its site writes: a hole, or, in a mock's world, a fill
+		// (`writesPlacesFromSitesCode`, below). A production fill's body is laid out by the engine from records of its call
+		// (`FilledCallRecords`), as any other place is.
+		let writesPlacesFromSitesCode = (0..<Int32(world.declarationCount)).contains { declaration in
+			world.kind(of: declaration) == .hole || world.isMockWorld && world.edgeFacts(from: declaration).contains(where: \.isFill)
 		}
 		for declaration in 0..<Int32(world.declarationCount) where world.kind(of: declaration) != .alias && world.kind(of: declaration) != .hole {
 			for dependency in world.scope(of: declaration).instantiable.dependencies {
@@ -451,8 +454,9 @@ struct OnlyIfAvailableAnswers: Sendable {
 					//   bound from the label where a call sees its declaration, and to `nil` at a place whose look-up finds none
 					//   (`AliasPlaceRecord.textBoundToNil`), each checked against the walk's look-up there.
 					// Anywhere else the statement would bind `nil` where a call sees the declaration, so the world is refused.
-					// A world with a hole or a fill writes the places beneath them from its sites' code, which passes `nil` where
-					// one call sees no declaration, so it takes no such parameter either.
+					// A world with a hole, or a mock's world with a fill, writes the places beneath them from its sites' code, which
+					// passes `nil` where one call sees no declaration, so it takes no such parameter either. A production fill's body
+					// is a place the engine lays out, which reads what its calls hand it as any other place does.
 					// A member of a production cycle takes what its calls answer as its cycle parameters, whose rows are made per
 					// call: each call passes what it sees, so a label one call answers is merged where the member's function takes
 					// it as a parameter, and refused where the function captures it.
@@ -468,7 +472,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 							!Self.readsFromAbove(label, callee, in: world) || (Self.takesAsParameter(label, callee, in: world) && !(existingContext[label] ?? []).contains { rootParameterSet.contains($0.property) } && !(calleeContext[label] ?? []).contains { rootParameterSet.contains($0.property) })
 						}
 					}
-					guard labelsOneCallAnswers.isEmpty || (!holdsHoleOrFill && cycleMemberTakesLabels && (renamesTakeLabelsPerCall || renamedLabelsAnsweredApart.isEmpty)) else {
+					guard labelsOneCallAnswers.isEmpty || (!writesPlacesFromSitesCode && cycleMemberTakesLabels && (renamesTakeLabelsPerCall || renamedLabelsAnsweredApart.isEmpty)) else {
 						throw .onlyIfAvailableAnsweredApart
 					}
 					if !world.isMockWorld {
