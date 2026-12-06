@@ -2447,9 +2447,9 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		// layer above, and each last-layer screen instantiates `TwinFirst`, whose `LazilyInstantiated<Model>` and
 		// `TwinSecond`'s `Model` partition the cycle's variants apart; `Model` receives the root's `tag`. The root's labels
 		// and its records read the parameters of the cycle's functions, which are solved once for both: solved again for
-		// the records, every count doubled.
+		// the records, every count doubled. Each function's body is walked once, not once per pass of the solve.
 		let work = try await cycleFunctionBodyWork(layerCounts: [2, 3, 4], modelReceivesTag: true)
-		#expect(work == [2: 77, 3: 641, 4: 4_729])
+		#expect(work == [2: 45, 3: 345, 4: 2_489])
 	}
 
 	@Test
@@ -2468,9 +2468,9 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 		// The shape above where the root also builds `Bystander`, outside the cycle, which receives `tag` only if available
 		// as a `LazilyInstantiated<Tag>?`: beside `Model`'s `Tag`, a form one parameter may not pass, so the root solves the
 		// cycle's functions for its labels and the records read what it solved. Solved again for the records, every count
-		// doubled.
+		// doubled. Each function's body is walked once, not once per pass of the solve.
 		let work = try await cycleFunctionBodyWork(layerCounts: [2, 3, 4], modelReceivesTag: true, rootBuildsBystander: true)
-		#expect(work == [2: 78, 3: 642, 4: 4_730])
+		#expect(work == [2: 46, 3: 346, 4: 2_490])
 	}
 
 	/// The work of `walkingCycleFunctionBodies` in a run over `screensOverTwinCycle(layerCount:modelReceivesTag:)` for each

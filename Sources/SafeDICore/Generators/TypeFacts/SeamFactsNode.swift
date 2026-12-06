@@ -30,10 +30,12 @@ final class SeamFactsNode: SeamShapingNode {
 	/// The node of the seam's root, its children found once per route key.
 	/// - Parameter walk: The seam's walk, not yet stepped, where the caller made it for the seam's own sites too
 	///   (`SeamSiteWalk.ownSites`): a copy shares its tables, so the seam makes them once.
-	static func root(of view: SeamFactsView, walk: SeamSiteWalk? = nil) -> SeamFactsNode {
+	/// - Parameter cycleParameters: The cycle parameters of the seam's world, where the caller solved them already
+	///   (`SeamAssembledPlaces.variantCycleParameters`).
+	static func root(of view: SeamFactsView, walk: SeamSiteWalk? = nil, cycleParameters solvedCycleParameters: SeamPlacesCycleParameters? = nil) -> SeamFactsNode {
 		// One cycle fold per seam world gives each place's function its parameters. The nodes are built only where a test
 		// compares them with the tree's, so the tests that count a run's work count none of it.
-		let cycleParameters = GenerationWork.$observer.withValue(nil) {
+		let cycleParameters = solvedCycleParameters ?? GenerationWork.$observer.withValue(nil) {
 			SeamPlacesCycleParameters(world: view.world, solvesCycleFunctionParameters: true)
 		}
 		var nodes = KeyedNodes(walk: walk ?? SeamSiteWalk(view: view), world: view.world, rootVariant: view.rootVariant, cycleParameters: cycleParameters)
