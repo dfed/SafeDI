@@ -33,8 +33,8 @@ extension MockLowering {
 	/// the places its calls fill: a declaration whose nearest public mock of another module built inline above it, among
 	/// `foreignPublicMocks`, is declared in a module that sees no instantiable of the type it instantiates, as
 	/// `ScopeGenerator.holeBuildersByInlinePlace(in:buildersByFamily:foreignPublicMocks:)` finds such a place on a tree.
-	/// `nil` where the world does not say which builder a place reads: a declaration reached beneath two public mocks, or
-	/// inside and outside a `@Sendable` function, or a place on a cycle or held in a wrapper, where the root keeps its tree
+	/// `nil` where the world does not say which builder a place reads: a declaration reached on two routes that differ in the
+	/// public mock above it or in whether a `@Sendable` function builds it, or a place on a cycle or held in a wrapper, where the root keeps its tree
 	/// (`ScopeGenerator.lowerUnbuiltMockRoot(_:of:names:context:cleanWorld:ownHomeCallWorld:prelaidRows:refused:)`). One walk
 	/// of the world's edges, each declaration visited once, then one pass over the declarations it reached
 	/// (`GenerationWork.Step.findingInlinePlaceBuildersOfMockRoot`).
@@ -67,19 +67,12 @@ extension MockLowering {
 			for child in world.edges(from: declaration) {
 				visits += 1
 				guard let property = world.property(of: child) else { continue }
-				let instantiatedType = instantiable.dependencies.first { $0.property == property }?.asInstantiatedType ?? property.typeDescription.asInstantiatedType
-				if let known = instantiatedTypeByDeclaration[child] {
-					guard known == instantiatedType else { return nil }
-				} else {
-					instantiatedTypeByDeclaration[child] = instantiatedType
-				}
 				if let known = aboveByDeclaration[child] {
-					guard known == childAbove else {
-						// Two routes answer apart: only a declaration no public mock is above on either route is laid out.
-						guard known.publicMockType == nil, childAbove.publicMockType == nil else { return nil }
-						continue
-					}
+					// Two routes answer apart: the world does not say which builder, if any, the place reads.
+					guard known == childAbove else { return nil }
 				} else {
+					// A declaration is a property of one type, so every route reads one instantiated type of it.
+					instantiatedTypeByDeclaration[child] = instantiable.dependencies.first { $0.property == property }?.asInstantiatedType ?? property.typeDescription.asInstantiatedType
 					aboveByDeclaration[child] = childAbove
 					pending.append(child)
 				}
