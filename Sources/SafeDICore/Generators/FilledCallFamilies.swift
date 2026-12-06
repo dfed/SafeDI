@@ -44,15 +44,17 @@ struct FilledFamily: Sendable {
 	}
 
 	/// The families the calls of a mock root's world fill (`MockTreeNamesFromWorld`): `calls` are its calls of other
-	/// modules' public mocks that fill every builder they take and pass none up, none inside a fill, each with whether it
-	/// is made inside a `@Sendable` function, in the order the tree generates them. Such a call fills each builder the
-	/// called mock takes, so each is of a family, and no call re-enters another.
+	/// modules' public mocks that fill builders, none inside a fill, each with whether it is made inside a `@Sendable`
+	/// function, in the order the tree generates them. Each builder such a call does not pass up is of a family, and no call
+	/// re-enters another; a builder a call passes up is the caller's leaf's (`MockLowering.PassedUpBuilderFamily`).
 	static func families(ofCallsFillingEveryBuilder calls: [(call: PublicMockCall, record: ObjectIdentifier, isInsideSendableFunction: Bool)]) -> [FilledFamily] {
 		GenerationWork.record(calls.count, by: .listingFilledFamiliesOfCalls)
 		var filledFamilies = [FilledFamily]()
 		var indexByFamily = [ScopeGenerator.MockRootParameters.SeamMockBuilder.Family: Int]()
 		for (call, record, isInsideSendableFunction) in calls {
-			for builder in call.builders {
+			// A builder the call passes up is no family it fills: the caller's leaf receives it (`PassedUpBuilderFamily`).
+			let passedUpLabels = Set(call.passedUpBuilders.map(\.label))
+			for builder in call.builders where !passedUpLabels.contains(builder.label) {
 				guard let receivedProperty = call.passedParameters.first(where: { $0.builder?.label == builder.label })?.dependency.property else { continue }
 				let family = ScopeGenerator.MockRootParameters.SeamMockBuilder.Family(holeType: builder.enumKey.holeType, isSendable: builder.enumKey.isSendable || isInsideSendableFunction)
 				let callBuilder = ScopeGenerator.MockRootParameters.SeamMockBuilder.FilledCallBuilder(call: record, label: builder.label)

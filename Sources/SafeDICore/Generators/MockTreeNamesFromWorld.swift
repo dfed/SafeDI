@@ -67,11 +67,10 @@ enum MockTreeNamesFromWorld {
 		/// holes' builders its facts shape (`DependencyTreeGenerator.publicMockBuilders(of:unbuilt:mockDefaults:publicMockContext:recordFacts:)`).
 		/// A hole's site is a place its tree builds nothing beneath (`Children.sites`).
 		case publicMockRoot
-		/// A call of a seam, a call of another module's public mock that fills some builders and passes others up, or a
-		/// fill whose tree holds a call or a fill of its own: the places the tree reads from its generator, which the world
-		/// does not hold. A call of another module's public mock that fills every builder it takes is answered
-		/// (`filledFamilies`), with the places inside its fills (`FillTreeNames`), and so is one that passes every builder
-		/// up (`passedUpBuilderFamilies`), but in a public mock, whose builders for those places only its tree shapes.
+		/// A call of a seam, or a fill whose tree holds a call or a fill of its own: the places the tree reads from its
+		/// generator, which the world does not hold. A call of another module's public mock that fills builders is answered
+		/// (`filledFamilies`), with the places inside its fills (`FillTreeNames`), and so is one that passes builders up
+		/// (`passedUpBuilderFamilies`), and one that does both, but in a public mock, whose builders for those places only its tree shapes.
 		case callOrPlace
 		/// A declaration whose cycle identity another declaration of the world shares (a value and a lazy wrapper of one
 		/// label and type): the tree closes a cycle on the other declaration, which the world holds no edge to, where a name
@@ -379,11 +378,11 @@ enum MockTreeNamesFromWorld {
 			if let property = world.property(of: visit.declaration) {
 				builderFunctionNames.insert(ScopeGenerator.functionName(toBuildPropertyNamed: property.label))
 			}
-			if Self.isCallThatFillsEveryBuilder(visit.declaration, in: world), let call = world.scope(of: visit.declaration).publicMockCall {
+			if Self.isCallThatFillsEveryBuilder(visit.declaration, in: world) || Self.isCallThatFillsAndPassesUpBuilders(visit.declaration, in: world), let call = world.scope(of: visit.declaration).publicMockCall {
 				filledCalls.append((call, ObjectIdentifier(world.scope(of: visit.declaration).identity), visit.isInside))
 				fillPlaces += reach.fillTreeNamesByCall[visit.declaration]?.fillPlaces(isCallInsideSendableFunction: visit.isInside, numberedFrom: fillPlaces.count) ?? []
 			}
-			if Self.isCallThatPassesUpEveryBuilder(visit.declaration, in: world), let call = world.scope(of: visit.declaration).publicMockCall {
+			if Self.isCallThatPassesUpEveryBuilder(visit.declaration, in: world) || Self.isCallThatFillsAndPassesUpBuilders(visit.declaration, in: world), let call = world.scope(of: visit.declaration).publicMockCall {
 				MockLowering.PassedUpBuilderFamily.add(passedUpBy: call, receivedBy: world.scope(of: visit.declaration).instantiable.dependencies, capturesSendably: visit.isInside, to: &passedUpBuilderFamilies)
 			}
 			for dependency in dependencies(of: visit.declaration) {
@@ -611,6 +610,22 @@ enum MockTreeNamesFromWorld {
 			}
 	}
 
+	/// Whether `declaration` is a call of another module's public mock that fills some of its builders and passes the others
+	/// up: its fills are read as a call's that fills every builder (`filledFamilies`, which skip the builders it passes up),
+	/// and its leaf receives each builder it passes up as a call's that passes every builder up (`PassedUpBuilderFamily`).
+	private static func isCallThatFillsAndPassesUpBuilders(_ declaration: DeclarationID, in world: TypeFactsGraph) -> Bool {
+		guard world.construction(of: declaration) == .publicMockCall else { return false }
+		var fills = false
+		var passesUp = false
+		for argument in world.scope(of: declaration).holeArguments {
+			switch argument {
+			case .fill: fills = true
+			case .passUp: passesUp = true
+			}
+		}
+		return fills && passesUp
+	}
+
 	/// A reach, or why the world cannot answer it.
 	private enum ReachOutcome {
 		case reached(Reach)
@@ -673,12 +688,12 @@ enum MockTreeNamesFromWorld {
 		while let declaration = pending.popLast() {
 			visits += 1
 			reached.append(declaration)
-			if declaration != start, isCallThatFillsEveryBuilder(declaration) {
+			if declaration != start, isCallThatFillsEveryBuilder(declaration) || Self.isCallThatFillsAndPassesUpBuilders(declaration, in: world) {
 				guard readsFillTreeNames(of: declaration) else { return .refused(.callOrPlace) }
 			} else {
 				for edge in world.edgeFacts(from: declaration) {
 					// A hole's site is a place, a child that builds nothing beneath it (`Children.sites`).
-					guard !edge.isFill, !isCall(world.construction(of: edge.child)) || isCallThatBindsNothing(edge.child) || isCallThatFillsEveryBuilder(edge.child) || Self.isCallThatPassesUpEveryBuilder(edge.child, in: world) else { return .refused(.callOrPlace) }
+					guard !edge.isFill, !isCall(world.construction(of: edge.child)) || isCallThatBindsNothing(edge.child) || isCallThatFillsEveryBuilder(edge.child) || Self.isCallThatPassesUpEveryBuilder(edge.child, in: world) || Self.isCallThatFillsAndPassesUpBuilders(edge.child, in: world) else { return .refused(.callOrPlace) }
 				}
 			}
 			let declarationChildren = children(of: declaration, declaredBy: dependencies(of: declaration), in: world)
