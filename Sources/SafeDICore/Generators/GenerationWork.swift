@@ -648,6 +648,10 @@ public struct GenerationWork: Sendable {
 		/// each node once on a world that answers its nodes ahead of its walk, and each parent a question climbs through on
 		/// any other world.
 		case climbingToSendableNodeHandedItsConfiguration
+		/// Finding whether a mock root's node is built in a `@Sendable` function or beneath one
+		/// (`NodeRecords.isReachedInsideSendableFunction(_:in:)`): each declaration once on a world that answers its nodes
+		/// ahead of its walk, and each ancestor a question walks through on any other world.
+		case findingAncestorsBuiltInSendableFunction
 	}
 
 	/// The step that did the work.

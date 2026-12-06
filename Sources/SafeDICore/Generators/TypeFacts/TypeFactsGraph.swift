@@ -250,6 +250,7 @@ struct TypeFactsGraph: Sendable {
 		var overridesLocalParentChainAnswers = [Bool]()
 		var sendableNodeHandedConfigurationAnswers = [Bool]()
 		var builtInsideSendableFunctionAnswers = [Bool]()
+		var reachedInsideSendableFunctionAnswers = [Bool]()
 		var takenNodeNames: Set<String>?
 		var variants: TypeFactsVariants
 		var oneFunctionGroups: [[Int]]
@@ -814,6 +815,14 @@ struct TypeFactsGraph: Sendable {
 	var builtInsideSendableFunctionAnswers: [Bool] {
 		get { storage.fields.builtInsideSendableFunctionAnswers }
 		set { changeFields { $0.builtInsideSendableFunctionAnswers = newValue } }
+	}
+
+	/// Whether some body that builds each declaration is built in a `@Sendable` function or beneath one
+	/// (`NodeRecords.isReachedInsideSendableFunction(_:in:)`), folded once ahead of a walk of the whole world
+	/// (`NodeRecordWholeWorldFacts.answerOverridesLocalParentChains()`); empty until then.
+	var reachedInsideSendableFunctionAnswers: [Bool] {
+		get { storage.fields.reachedInsideSendableFunctionAnswers }
+		set { changeFields { $0.reachedInsideSendableFunctionAnswers = newValue } }
 	}
 
 	/// The labels and builder functions of every node but the root (`NodeRecords.takenNames(in:)`), which a local the

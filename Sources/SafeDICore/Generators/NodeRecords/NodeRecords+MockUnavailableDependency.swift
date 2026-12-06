@@ -59,13 +59,18 @@ extension NodeRecords {
 	}
 
 	/// Whether some body that builds `declaration`, a node of a mock root's world, is built in a `@Sendable` function or
-	/// beneath one: a parent, or a parent's parent up to the root, is a `Sendable` wrapper's node
-	/// (`isBuiltInSendableFunction(_:in:)`). Each node is asked once, so the walk ends on a cycle.
+	/// beneath one: a parent, or a parent's parent up to the root, other than `declaration` itself, is a `Sendable` wrapper's
+	/// node (`isBuiltInSendableFunction(_:in:)`). A whole world folds every declaration's answer once ahead of its walk
+	/// (`NodeRecordParentFacts.reachedInsideSendableFunctionAnswers`); any other world walks the declaration's ancestors,
+	/// each once, so the walk ends on a cycle.
 	static func isReachedInsideSendableFunction(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
+		let answers = world.reachedInsideSendableFunctionAnswers
+		guard answers.isEmpty else { return answers[Int(declaration)] }
 		var visited: Set<DeclarationID> = [declaration]
 		var pending = [declaration]
 		while let next = pending.popLast() {
 			for parent in world.parents(of: next) where visited.insert(parent.parent).inserted {
+				GenerationWork.record(1, by: .findingAncestorsBuiltInSendableFunction)
 				if isBuiltInSendableFunction(parent.parent, in: world) {
 					return true
 				}
@@ -73,6 +78,40 @@ extension NodeRecords {
 			}
 		}
 		return false
+	}
+
+	/// The answers of `isReachedInsideSendableFunction(_:in:)` for every declaration of `world`, linear in its declarations
+	/// and parent edges: each node built in a `@Sendable` function hands itself, as a source, down its child edges, and a
+	/// declaration keeps at most two distinct sources, so it is handed on at most twice. A declaration is reached inside a
+	/// `@Sendable` function when a source other than itself reaches it; a node that reaches itself only around a cycle is
+	/// not, as the walk, which never asks a declaration of itself, answers.
+	static func reachedInsideSendableFunctionAnswers(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> [Bool] {
+		let declarationCount = world.declarationCount
+		GenerationWork.record(declarationCount, by: .findingAncestorsBuiltInSendableFunction)
+		var children = [[DeclarationID]](repeating: [], count: declarationCount)
+		for declaration in 0..<Int32(declarationCount) {
+			for parent in world.parents(of: declaration) {
+				children[Int(parent.parent)].append(declaration)
+			}
+		}
+		// The first two distinct sources that reach each declaration.
+		var sources = [[DeclarationID]](repeating: [], count: declarationCount)
+		var pending = [(declaration: DeclarationID, source: DeclarationID)]()
+		for source in 0..<Int32(declarationCount) where isBuiltInSendableFunction(source, in: world) {
+			for child in children[Int(source)] {
+				pending.append((child, source))
+			}
+		}
+		while let (declaration, source) = pending.popLast() {
+			guard sources[Int(declaration)].count < 2, !sources[Int(declaration)].contains(source) else { continue }
+			sources[Int(declaration)].append(source)
+			for child in children[Int(declaration)] {
+				pending.append((child, source))
+			}
+		}
+		return (0..<Int32(declarationCount)).map { declaration in
+			sources[Int(declaration)].contains { $0 != declaration }
+		}
 	}
 
 	/// Whether `declaration`, a node of a mock root's world, is a property nothing fulfills whose override `mock()` binds
