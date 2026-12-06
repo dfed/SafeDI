@@ -368,7 +368,7 @@ extension DependencyTreeGenerator {
 					}
 				}
 				rows.append(PublicMockFillRow(
-					key: PublicMockFillRowKey(callingRecord: ObjectIdentifier(scope.record), site: hole.site),
+					key: PublicMockFillRowKey(callingRecord: ObjectIdentifier(scope.identity), site: hole.site),
 					hole: hole,
 					boundFromScopeStruct: world.receives.boundFromScopeStruct(atEdge: Int(worldFill.edge)).map { world.propertyTable[Int($0)] },
 					inside: .noCall,

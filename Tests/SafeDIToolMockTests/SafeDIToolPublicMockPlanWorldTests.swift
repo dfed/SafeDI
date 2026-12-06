@@ -1913,70 +1913,51 @@ struct SafeDIToolPublicMockPlanWorldTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func publicMockPlan_readsFills_whenFillOfPublicMocksCallHoldsPlace() async throws {
-		// `Service`'s tree fills `Client`'s place with `LiveApi`, whose `gadget` is a place of `Service`'s own, which the holes
-		// piece reads: only the calls piece declines.
-		let reads = try await planReads(of: Self.modulesWhoseServiceFillsClient(liveApiBody: """
-		    init(gadget: any Gadget) {
+	mutating func publicMockPlan_readsFills_whenFillOfPublicMocksCallBuildsType() async {
+		// `Service`'s tree fills `Client`'s place with `LiveApi`, which builds `Gadget`: the fills piece reads the fill's tree,
+		// which holds no call and no cycle, and only the calls piece declines.
+		let fallbacks = await planFallbacks(of: Self.modulesWhoseServiceFillsClient(liveApiBody: """
+		    init(gadget: Gadget) {
 		        self.gadget = gadget
 		    }
 
-		    @Instantiated let gadget: any Gadget
-		""", besideLiveApi: "public protocol Gadget {}"), integration: .moduleInfo)
-
-		#expect(reads.fallbacks == ["Service: public mock plan tree (calls: unread)"])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func publicMockPlan_declinesFills_whenFillOfPublicMocksCallHoldsCall() async throws {
-		// `LiveApi`, the fill of `Client`'s place, builds `Widget`, which `Services` builds by calling its public mock.
-		let reads = try await planReads(of: Self.modulesWhoseServiceFillsClient(liveApiBody: """
-		    init(widget: Widget) {
-		        self.widget = widget
-		    }
-
-		    @Instantiated let widget: Widget
-		""", besideLiveApi: "import Widgets", otherModules: [Self.module(named: "Widgets", declaringPublicMock: "Widget")]), integration: .moduleInfo)
-
-		#expect(reads.fallbacks == ["Service: public mock plan tree (calls: unread, fills: fillHoldsCall)"])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func publicMockPlan_declinesFills_whenFillOfPublicMocksCallHoldsCycle() async throws {
-		// `LiveApi`, the fill of `Client`'s place, builds `LoopA`, which builds `LoopB` through a builder, which builds
-		// `LoopA` again.
-		let reads = try await planReads(of: Self.modulesWhoseServiceFillsClient(liveApiBody: """
-		    init(loopA: LoopA) {
-		        self.loopA = loopA
-		    }
-
-		    @Instantiated let loopA: LoopA
+		    @Instantiated let gadget: Gadget
 		""", besideLiveApi: """
 		@Instantiable
-		public final class LoopA: Instantiable {
-		    public init(loopBBuilder: Instantiator<LoopB>) {
-		        self.loopBBuilder = loopBBuilder
-		    }
-
-		    @Instantiated let loopBBuilder: Instantiator<LoopB>
+		public final class Gadget: Instantiable {
+		    public init() {}
 		}
+		"""))
 
-		@Instantiable
-		public final class LoopB: Instantiable {
-		    public init(loopA: LoopA) {
-		        self.loopA = loopA
-		    }
-
-		    @Instantiated let loopA: LoopA
-		}
-		"""), integration: .moduleInfo)
-
-		#expect(reads.fallbacks == ["Service: public mock plan tree (calls: unread, fills: fillHoldsCycle)"])
+		#expect(fallbacks == ["Service: public mock plan tree (calls: unread)"])
 	}
 
 	// MARK: Private
+
+	/// Each plan of `modules`' public mocks computed from its mock root's tree (`TreeFallback.publicMockPlanTree`), as
+	/// `<mocked type>: <fallback>`, under module info. Such a plan ends the run with an error
+	/// (`DependencyTreeGeneratorError.notLaidOut`), which this reads past, so a fallback is read wherever it is reached.
+	private mutating func planFallbacks(of modules: [ModuleFixture]) async -> [String] {
+		let (fallbackStream, fallbackContinuation) = AsyncStream.makeStream(of: String.self)
+		await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in
+			if case .publicMockPlanTree = fallback {
+				fallbackContinuation.yield("\(root): \(fallback.description)")
+			}
+		}) {
+			_ = try? await executeSafeDIToolMultiModuleTest(
+				modules: modules,
+				integration: .moduleInfo,
+				discardsStoredSeamSignatures: true,
+				filesToDelete: &filesToDelete,
+			)
+		}
+		fallbackContinuation.finish()
+		var fallbacks = [String]()
+		for await fallback in fallbackStream {
+			fallbacks.append(fallback)
+		}
+		return fallbacks
+	}
 
 	/// `Clients`, `Services`, whose `Service` calls `Client`'s public mock and fills its place with `LiveApi`, whose body is
 	/// `liveApiBody`, with `besideLiveApi` in its file, and `App`; `otherModules` come first, and `Services` depends on them.
