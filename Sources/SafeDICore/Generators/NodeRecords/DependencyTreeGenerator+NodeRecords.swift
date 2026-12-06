@@ -97,7 +97,7 @@ extension DependencyTreeGenerator {
 	/// The parameters of the functions `world`'s lazy cycles close on that `unpassableCycleLabels(of:)` reads its labels from
 	/// (`TypeFactsGraph.cycleFunctionParameters(in:)`): `nil`, with none solved, for a world without a cycle or one the
 	/// linear checks find no label in (`mayHoldUnpassableCycleLabel`, `receivesSomeLabelInFormsOneParameterMayNotPass`).
-	/// The records of the same world read them (`NodeRecords.init(world:seamTree:seamHoles:outerDeclarations:declaredTypeNames:solvedCycleFunctionParameters:)`)
+	/// The records of the same world read them (`NodeRecords.init(world:seamTree:seamHoles:outerDeclarations:filledCalls:solvedCycleFunctionParameters:)`)
 	/// rather than solve them again.
 	static func solvedCycleFunctionParameters(of world: TypeFactsGraph) -> TypeFactsCycleFunctionParameters? {
 		guard let cycleFacts = world.cycleFacts, world.mayHoldUnpassableCycleLabel, world.receivesSomeLabelInFormsOneParameterMayNotPass else { return nil }
@@ -253,7 +253,7 @@ extension DependencyTreeGenerator {
 		// With filled calls on, every world's records are made, so the checks read the scopes of the facts' own walk.
 		let checks = NodeRecordsObservation.recordsFilledCalls ? seamCallChecks(of: (0..<Int32(world.declarationCount)).lazy.map { world.scope(of: $0) }) : []
 		let passesFill = checks.contains(.seamCallCheck(.passesFill))
-		let (layout, treeForcers) = try await acceptedLayout(of: instantiable, world: world, solvedCycleFunctionParameters: solvedCycleFunctionParameters, declaredTypeNames: declaredTypeNames, forcers: checks.filter { $0 != .seamCallCheck(.passesFill) } + readersOfEveryTree)
+		let (layout, treeForcers) = try await acceptedLayout(of: instantiable, world: world, solvedCycleFunctionParameters: solvedCycleFunctionParameters, forcers: checks.filter { $0 != .seamCallCheck(.passesFill) } + readersOfEveryTree)
 		// A tree only a fill finding forces is built only to report what the world answers, where it answers it. A world
 		// that holds a cycle keeps its tree.
 		if treeForcers == [.nodeRecordKind(NodeRecordRefusal.fillFinding.rawValue)], !holdsCycle,
@@ -277,7 +277,6 @@ extension DependencyTreeGenerator {
 		of instantiable: Instantiable,
 		world: TypeFactsGraph,
 		solvedCycleFunctionParameters: TypeFactsCycleFunctionParameters?,
-		declaredTypeNames: DeclaredTypeNames,
 		forcers: [TreeForcer],
 	) async throws -> (layout: NodeRecordsLayout?, treeForcers: [TreeForcer]) {
 		let filledCalls = await FilledCallRecordsMemo.madeInParallel(in: world, seamTree: nil)

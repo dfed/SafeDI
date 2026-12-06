@@ -26,7 +26,7 @@ import Testing
 
 /// A production root whose filled seam calls and the hole arguments they pass number at least
 /// `NodeRecordsObservation.fewestCallsAndHoleArgumentsMadeInParallel` makes their records in parallel before the walk that reads them
-/// (`FilledCallRecordsMemo.madeInParallel(in:seamTree:declaredTypeNames:)`); one with fewer makes each as the
+/// (`FilledCallRecordsMemo.madeInParallel(in:seamTree:)`); one with fewer makes each as the
 /// walk reaches it. Both write the code the walk writes when it makes every call's records itself, one after another. The
 /// tests move the number to `fewestCallsAndHoleArguments`, so that a graph of a few calls sits on either side of it; each
 /// call passes one hole argument, so counts two.

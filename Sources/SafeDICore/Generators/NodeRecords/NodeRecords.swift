@@ -656,9 +656,6 @@ struct NodeRecords: Sendable {
 	///   - outerDeclarations: What a mock root's body is declared inside, the nearest declarations of their labels: the
 	///     parameters of `mock()` and the overrides it binds before its nodes, which a node's receive only if available
 	///     reads as a seam's tree reads the seam's parameters. Empty for any other root.
-	///   - declaredTypeNames: The names the modules SafeDI read declare types by at file scope, which the check of an erased
-	///     instantiator's first generic argument reads (`checkForwardsBuiltTypesProperties(_:in:declaredTypeNames:)`).
-	///     `nil` for a mock root's world, where no kind claims an erased instantiator and the mock's own tree reports it.
 	///   - filledCalls: The world's filled calls' records made before the walk (`FilledCallRecordsMemo.madeInParallel(in:seamTree:)`),
 	///     which the walk reads where it reaches each; `nil` where the walk makes each as it reaches it.
 	///   - solvedCycleFunctionParameters: The parameters of the world's cycle functions where the caller solved them for the
