@@ -7750,7 +7750,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// them; `corpusPartitionHash` pins the whole corpus's. The partition draws nothing from the seed, so changing it
 	/// changes neither the graphs nor the pins on them: these pins make a change to the partition deliberate. They
 	/// move with the generator and, this one, with the smoke and known-issue seeds too, as the fixture hashes do.
-	static let smokeAndKnownIssuePartitionHash: UInt64 = 0xDDC1888CC19C4CAF
+	static let smokeAndKnownIssuePartitionHash: UInt64 = 0xFC832008928F5390
 
 	/// The corpus, seeds `0..<corpusSeedCount`, which ci.yml fuzzes on every pull request and push to main and
 	/// `SAFEDI_GRAPH_FUZZER_ITERATIONS=corpus` selects. `knownIssues` lists every one that fails.
@@ -7758,7 +7758,7 @@ struct SafeDIToolGraphFuzzerTests {
 
 	static let corpusFixtureHash: UInt64 = 0xE8DF03690D98B8F4
 
-	static let corpusPartitionHash: UInt64 = 0x4B766D647366084A
+	static let corpusPartitionHash: UInt64 = 0x16CDC9315501F1E0
 
 	/// How many of the corpus's graphs the tool accepts, and which ones, as a `GraphFuzzerSeedSetSum`, which
 	/// shards of the corpus can add up.
