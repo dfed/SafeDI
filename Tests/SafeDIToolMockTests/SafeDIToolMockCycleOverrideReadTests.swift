@@ -1672,8 +1672,6 @@ struct SafeDIToolMockCycleOverrideReadTests: ~Copyable {
 		""")
 	}
 
-
-
 	// MARK: Private
 
 	private var filesToDelete: [URL]
