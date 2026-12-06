@@ -670,9 +670,12 @@ struct FillFacts: Sendable {
 		// A call of a public mock inside the fill's tree hands the called mock the value of each label it reads in the form the
 		// field gives it, which the forms the fill's own tree receives (`formsRead`) leave out.
 		let labelsReadByPublicMockCalls = labelsReadByPublicMockCalls(beneath: node, in: world)
+		// The tree reads such a label in the caller's form, which the fill takes from the caller where a route to its case holds
+		// no level of the label (`ScopeGeneratorUnderConstruction.callerReads(of:child:labelsHandedToReenteredFunctions:log:)`).
+		let labelsReadInCallersForm = Set(sendableMemoFieldsNotRead.map(\.label))
 		let received = Set(boundFill.fields.map(\.property).filter { field in
 			readLabels.contains(field.label) && (labelsReadByPublicMockCalls.contains(field.label) || formsRead.map { FillTreeReadFacts.reads(field, among: $0) } != false) && !sendableMemoFieldsNotRead.contains(field)
-		})
+		}).union(formsReceived.filter { labelsReadInCallersForm.contains($0.label) })
 		// A field the fill declares of a label its tree reads in none of the field's forms hides the caller's declaration
 		// there, as the fill's generator declares every field it binds, so the read sees the field, in no form it reads: a level
 		// of the called mock, not its root, binds the label again in another form (`mockBindsAgain`), which inline's read
