@@ -113,7 +113,12 @@ struct FillReferences: Sendable {
 		// value of the fill's case a seam's call reads, which the fill then takes by itself, its facts do not hold yet; a public
 		// mock's call's reads they hold (`FillFacts.labelsReadByPublicMockCalls(beneath:in:)`).
 		let readsPayloadValue = world.reads(of: call).contains { payloadLabels.contains(world.text(ofLabel: world.read($0).label)) }
-		guard isPublicMockCall || !callingTreeHoldsHoles else { throw .fillSeamCallReadsCallingTreesLevels }
+		// Only a builder whose enclosing dispatcher the call can reuse, in either form, reads the calling tree's levels: a call
+		// none of whose builders has one declares its own dispatchers whatever those levels say.
+		let reusesEnclosingDispatcherOfEitherForm = scope.calledBuilders?.builders.contains { builder in
+			enclosingKeys.contains(ScopeGenerator.FillDispatcher.key(of: builder.enumKey)) || enclosingKeys.contains(ScopeGenerator.FillDispatcher.key(of: builder.enumKey, returnsBuilderStruct: true))
+		} ?? false
+		guard isPublicMockCall || !callingTreeHoldsHoles || !reusesEnclosingDispatcherOfEitherForm else { throw .fillSeamCallReadsCallingTreesLevels }
 		guard !readsPayloadValue || isPublicMockCall else { throw .fillCallReadsCasePayload }
 		var referenced = Set<String>()
 		var referencedFromSendableFunctions = Set<String>()
