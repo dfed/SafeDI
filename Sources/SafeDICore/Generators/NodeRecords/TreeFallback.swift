@@ -151,8 +151,6 @@ enum SeamOwnRootTreeReason: Error, Hashable, Sendable, CustomStringConvertible {
 	case readersOfEveryTree([TreeForcer])
 	/// Built for its code where its node records refuse its world.
 	case recordsRefused(NodeRecordRefusal)
-	/// Built for its code where its world holds a cycle its node records made no variant of.
-	case cycleWithoutVariants
 	/// Built for its code where its node records accept its world but leave a statement of its body out.
 	case notLaidOut
 
@@ -170,8 +168,6 @@ enum SeamOwnRootTreeReason: Error, Hashable, Sendable, CustomStringConvertible {
 			forcers.map(\.description).joined(separator: ", ")
 		case let .recordsRefused(refusal):
 			refusal.rawValue
-		case .cycleWithoutVariants:
-			"cycle without variants"
 		case .notLaidOut:
 			"not laid out"
 		}
