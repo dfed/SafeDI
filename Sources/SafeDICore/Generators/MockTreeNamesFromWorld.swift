@@ -691,7 +691,31 @@ enum MockTreeNamesFromWorld {
 				pending.append(child.declaration)
 			}
 		}
-		let built = OrderedGraph<DeclarationID>(root: start) { (childrenByDeclaration[Int($0)] ?? Children()).built.map(\.declaration) }
+		var built = OrderedGraph<DeclarationID>(root: start) { (childrenByDeclaration[Int($0)] ?? Children()).built.map(\.declaration) }
+		if holdsTwin {
+			switch closingTwins(in: built, world: world) {
+			case let .some(closedOnByTwin):
+				// Each twin every path reaches beneath another of its identity is a closer in the tree, which builds nothing and
+				// refers to that twin's builder function: the edges into it go to the twin above it, which the walks' visited
+				// sets close as the tree closes the twin, and what only the closer's own edges reached is reached no more.
+				if !closedOnByTwin.isEmpty {
+					for declaration in reached {
+						guard var declarationChildren = childrenByDeclaration[Int(declaration)] else { continue }
+						for index in declarationChildren.built.indices {
+							if let twinAbove = closedOnByTwin[declarationChildren.built[index].declaration] {
+								declarationChildren.built[index].declaration = twinAbove
+							}
+						}
+						childrenByDeclaration[Int(declaration)] = declarationChildren
+					}
+					built = OrderedGraph<DeclarationID>(root: start) { (childrenByDeclaration[Int($0)] ?? Children()).built.map(\.declaration) }
+					reached = reached.filter { built.index(of: $0) != nil }
+				}
+				holdsTwin = false
+			case .none:
+				break
+			}
+		}
 		var holdsSendableWrapperOnCycle = false
 		for node in built.nodes.indices where !holdsSendableWrapperOnCycle {
 			for (target, child) in zip(built.edges(from: node), (childrenByDeclaration[Int(built.nodes[node])] ?? Children()).built) where child.property.propertyType.isSendable && built.componentByNode[Int(target)] == built.componentByNode[node] {
@@ -699,6 +723,58 @@ enum MockTreeNamesFromWorld {
 			}
 		}
 		return .reached(Reach(reached: reached, childrenByDeclaration: childrenByDeclaration, built: built, namesDeclaredInFills: namesDeclaredInFills, fillTreeNamesByCall: fillTreeNamesByCall, holdsSendableWrapperOnCycle: holdsSendableWrapperOnCycle, holdsTwin: holdsTwin))
+	}
+
+	/// Each twin (`TypeFactsGraph.twins`) of `built`, the world's built edges, that the tree closes on another declaration of
+	/// its cycle identity, with the twin it closes on, or `nil` where that may depend on the path. The tree closes a
+	/// declaration where a declaration of its identity is above it on the path, so a twin that a twin of its identity
+	/// dominates is closed on every path, on the topmost such twin, which no twin of its identity is above. Where one twin
+	/// of an identity dominates no other of it, none is above the others on every path: whether one is above another on
+	/// some path, closing it there and building it elsewhere, only a walk of paths tells, so the answer is `nil`
+	/// (`Refusal.twin`), also where neither reaches the other. One walk of the dominator tree, holding the topmost twin of
+	/// each identity on the way down, visits each node once (`GenerationWork.Step.closingTwinsInMockTreeNamesReach`).
+	private static func closingTwins(in built: OrderedGraph<DeclarationID>, world: TypeFactsGraph) -> [DeclarationID: DeclarationID]? {
+		let nodeCount = built.nodes.count
+		let cycleIDs = world.cycleIDs
+		let twins = world.twins
+		let dominators = TypeFactsGraph.immediateDominators(of: built, followsEdge: { _ in true })
+		var dominated = [[Int]](repeating: [], count: nodeCount)
+		for node in 0..<nodeCount where node != 0 && dominators[node] >= 0 {
+			dominated[dominators[node]].append(node)
+		}
+		var visits = 0
+		defer {
+			GenerationWork.record(visits, by: .closingTwinsInMockTreeNamesReach)
+		}
+		var topmostByIdentity = [CycleID: Int]()
+		var identitiesWithTopmost = Set<CycleID>()
+		var closedOnByTwin = [DeclarationID: DeclarationID]()
+		var frames = [(node: 0, isLeaving: false)]
+		while let frame = frames.popLast() {
+			let declaration = built.nodes[frame.node]
+			let identity: CycleID? = twins[Int(declaration)] >= 0 ? cycleIDs[Int(declaration)] : nil
+			guard !frame.isLeaving else {
+				if let identity, topmostByIdentity[identity] == frame.node {
+					topmostByIdentity[identity] = nil
+				}
+				continue
+			}
+			visits += 1
+			if let identity {
+				if let topmost = topmostByIdentity[identity] {
+					closedOnByTwin[declaration] = built.nodes[topmost]
+				} else {
+					// A second twin of the identity that no twin of it dominates.
+					guard identitiesWithTopmost.insert(identity).inserted else { return nil }
+					topmostByIdentity[identity] = frame.node
+				}
+			}
+			frames.append((frame.node, true))
+			for child in dominated[frame.node].reversed() {
+				frames.append((child, false))
+			}
+		}
+		return closedOnByTwin
 	}
 
 	/// The uncovered dependencies a builder function around their creators hides, over `built`, the world's built edges:
