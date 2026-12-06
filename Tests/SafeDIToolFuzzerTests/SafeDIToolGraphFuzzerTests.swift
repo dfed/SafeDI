@@ -7735,9 +7735,9 @@ struct SafeDIToolGraphFuzzerTests {
 	/// `SAFEDI_GRAPH_FUZZER_ITERATIONS=corpus` selects. `knownIssues` lists every one that fails.
 	static let corpusSeedCount = 5_000
 
-	static let corpusFixtureHash: UInt64 = 0xE8DF03690D98B8F4
+	static let corpusFixtureHash: UInt64 = 0x5DB9EC0D63581D0F
 
-	static let corpusPartitionHash: UInt64 = 0x4B766D647366084A
+	static let corpusPartitionHash: UInt64 = 0x7F25AC1860F90046
 
 	/// How many of the corpus's graphs the tool accepts, and which ones, as a `GraphFuzzerSeedSetSum`, which
 	/// shards of the corpus can add up.
@@ -7755,11 +7755,11 @@ struct SafeDIToolGraphFuzzerTests {
 		.sendableInstantiatorProperty: 933,
 		.erasedInstantiatorProperty: 1_487,
 		.sendableErasedInstantiatorProperty: 524,
-		.lazilyInstantiatedProperty: 968,
-		.sendableLazilyInstantiatedProperty: 218,
+		.lazilyInstantiatedProperty: 993,
+		.sendableLazilyInstantiatedProperty: 222,
 		.erasedLazilyInstantiatedProperty: 216,
 		.forwardedLazilyInstantiatedProperty: 328,
-		.receivedLazilyInstantiatedInstance: 363,
+		.receivedLazilyInstantiatedInstance: 405,
 		.forwardedProperty: 1_714,
 		.optionalForwardedProperty: 889,
 		.requiredReceive: 2_554,
@@ -7797,13 +7797,13 @@ struct SafeDIToolGraphFuzzerTests {
 		.multipleRoots: 2_134,
 		.generateMock: 2_552,
 		.lazyCycle: 1_524,
-		.constantCycleCloser: 364,
+		.constantCycleCloser: 365,
 		.builderReceivedInsideItsTree: 179,
 		.sendableBuilderReceivedInsideItsTree: 68,
 		.builderReceivedInsideItsTreeBesideBuilderLeftNil: 40,
 		.buildersReceivingEachOther: 246,
 		.sendableBuildersReceivingEachOther: 80,
-		.receivedLoopMemberWithCycleParameters: 19,
+		.receivedLoopMemberWithCycleParameters: 20,
 		.sendableReceivedLoopMemberWithCycleParameters: 9,
 		.sameLabelWithDifferentTypes: 1_405,
 		.labelSpelledAsGeneratedName: 699,
@@ -7981,10 +7981,10 @@ struct SafeDIToolGraphFuzzerTests {
 
 	/// What the base corpus's value oracle compares and skips over the whole corpus (`GraphFuzzerValueOracleCounts`).
 	static let corpusValueOracleCounts = GraphFuzzerValueOracleCounts(
-		rootPairCount: 6_441,
-		rootPairsSum: GraphFuzzerSeedSetSum(value: 0xA1002BC9DE105045),
-		mirroredPairCount: 7_025,
-		mirroredPairsSum: GraphFuzzerSeedSetSum(value: 0xB28CB7EE1F9F1FF9),
+		rootPairCount: 6_435,
+		rootPairsSum: GraphFuzzerSeedSetSum(value: 0x280DF41A76617593),
+		mirroredPairCount: 7_012,
+		mirroredPairsSum: GraphFuzzerSeedSetSum(value: 0x92051B48B98BE205),
 		skipCounts: [
 			.requiredParameter: 1_666,
 			.twoFormsOfOneLabel: 360,
@@ -7995,7 +7995,7 @@ struct SafeDIToolGraphFuzzerTests {
 		shapeCounts: [
 			.rootTreePropertyReceivedByTwoOrMoreTypes: 1_915,
 			.rootTreeLabelDeclaredAtTwoDepthsAboveReceiver: 285,
-			.promotedDependencyReceivedByTwoOrMoreTypes: 565,
+			.promotedDependencyReceivedByTwoOrMoreTypes: 564,
 			.onlyIfAvailableAliasOfPromotedDependency: 122,
 			.requiredAliasOfPromotedDependency: 402,
 			.promotedWrapperReceivedInAnotherForm: 66,
@@ -8004,24 +8004,24 @@ struct SafeDIToolGraphFuzzerTests {
 		],
 		drawnMocksMatchingOnlyAfterNormalizationCount: 953,
 		drawnMocksMatchingOnlyAfterMergingHomesCount: 4,
-		mirroredPairsTakingSamplesCount: 972,
-		forwardedPropertiesSampleCount: 2_818,
-		overridePairCount: 9_135,
-		overridePairsSum: GraphFuzzerSeedSetSum(value: 0x42D3CDE295E43F91),
+		mirroredPairsTakingSamplesCount: 970,
+		forwardedPropertiesSampleCount: 2_815,
+		overridePairCount: 9_129,
+		overridePairsSum: GraphFuzzerSeedSetSum(value: 0x18888A088451629A),
 		overrideFieldKindCounts: [
-			.builder: 5_728,
-			.configuration: 3_407,
+			.builder: 5_683,
+			.configuration: 3_446,
 		],
 		// Not pinned yet: the corpus run that first judges the every-depth override oracle writes these seven.
-		everyDepthOverridePairCount: 7_837,
-		everyDepthOverridePairsSum: GraphFuzzerSeedSetSum(value: 0x5C9C576AD378CF5F),
-		everyDepthOverrideFieldCount: 28_067,
-		everyDepthOverrideNestedFieldCount: 9_174,
-		everyDepthOverrideInstantiatedFieldCount: 13_424,
-		everyDepthOverrideEveryLapFieldCount: 5_987,
-		everyDepthOverrideLeafPairCount: 4_398,
+		everyDepthOverridePairCount: 7_826,
+		everyDepthOverridePairsSum: GraphFuzzerSeedSetSum(value: 0x777909548953F5EF),
+		everyDepthOverrideFieldCount: 28_087,
+		everyDepthOverrideNestedFieldCount: 9_201,
+		everyDepthOverrideInstantiatedFieldCount: 13_442,
+		everyDepthOverrideEveryLapFieldCount: 6_064,
+		everyDepthOverrideLeafPairCount: 4_389,
 		pinnedPlacePairCount: 105,
-		nestedCyclePairCount: 92,
+		nestedCyclePairCount: 90,
 	)
 
 	/// The seeds of `knownIssues` whose value-oracle fixture is known not to compile.
@@ -8118,14 +8118,14 @@ struct SafeDIToolGraphFuzzerTests {
 
 	/// What the level function capture check judges over the seam corpus (`Corpus.levelFunctionCaptureCounts`). Pins:
 	/// derived on CI.
-	static let seamCorpusLevelFunctionCaptureCounts = GraphFuzzerLevelFunctionCaptureCounts(judged: 246, judgedWithNamed: 211, named: 2_432, conversions: 0, fills: 422)
+	static let seamCorpusLevelFunctionCaptureCounts = GraphFuzzerLevelFunctionCaptureCounts(judged: 246, judgedWithNamed: 211, named: 2_424, conversions: 0, fills: 422)
 
 	/// What the level function capture check judges over the public mock corpus (`Corpus.levelFunctionCaptureCounts`).
 	/// Pins: derived on CI.
 	static let publicMockCorpusLevelFunctionCaptureCounts = GraphFuzzerLevelFunctionCaptureCounts(judged: 650, judgedWithNamed: 399, named: 1_075, conversions: 0, fills: 504)
 
 	/// What the retention oracle judges over the public mock corpus (`Corpus.retentionCounts`). Pins: derived on CI.
-	static let publicMockCorpusRetentionCounts = GraphFuzzerRetentionCounts(judged: 729, judgedDrawingRetentionShape: 131, judgedThroughHandWrittenBuilder: 92, unpairedExperiments: 0)
+	static let publicMockCorpusRetentionCounts = GraphFuzzerRetentionCounts(judged: 731, judgedDrawingRetentionShape: 131, judgedThroughHandWrittenBuilder: 92, unpairedExperiments: 0)
 
 	static let seamCorpusSeedCount = 2_000
 	static let seamCorpusFixtureHash: UInt64 = 0xA2DFC61CD88A5D0C
@@ -9783,10 +9783,10 @@ struct SafeDIToolGraphFuzzerTests {
 		.optionalPlacePublicMockPublicConsumer: 45,
 		.sendableHolderOfPublicMockCall: 54,
 		.sendableHolderOfPublicMockCallThroughInstantiator: 32,
-		.sharedTypeOfTwoSendableFunctions: 95,
-		.sharedTypeOfTwoSendableFunctionsCalledByConsumer: 53,
-		.sharedTypeOfTwoSendableFunctionsTakesTwoDefaults: 43,
-		.sharedTypeOfTwoSendableFunctionsThroughLazyWrapper: 44,
+		.sharedTypeOfTwoSendableFunctions: 83,
+		.sharedTypeOfTwoSendableFunctionsCalledByConsumer: 47,
+		.sharedTypeOfTwoSendableFunctionsTakesTwoDefaults: 37,
+		.sharedTypeOfTwoSendableFunctionsThroughLazyWrapper: 37,
 		.sendableHolderOfPublicMockCallBesideByValueSibling: 40,
 		.sendableHolderOfPublicMockCallFillReadsHoldersValue: 21,
 		.outerFulfillerPublicMockCall: 112,
