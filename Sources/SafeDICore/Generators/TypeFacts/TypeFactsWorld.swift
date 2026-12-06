@@ -245,7 +245,6 @@ protocol TypeFactsRecordReads {
 	func madeAgain(from declaration: DeclarationID) -> ArraySlice<Int32>
 	/// The loop members whose variants make different sets again, which a stage that writes from nodes refuses.
 	var loopMembersSharedApart: [Int32] { get }
-	func edgeFacts(from declaration: DeclarationID) -> TypeFactsNodeEdges
 	func parents(of declaration: DeclarationID) -> ArraySlice<TypeFactsParent>
 	/// What the node's subtree reads from above it, by read ID in increasing order.
 	func reads(of declaration: DeclarationID) -> ArraySlice<ReadID>
@@ -259,7 +258,7 @@ protocol TypeFactsRecordReads {
 }
 
 /// What every track reads of one world.
-protocol TypeFactsWorld: TypeFactsRecordReads, NodeRecordVariantCount {
+protocol TypeFactsWorld: TypeFactsRecordReads, NodeRecordEdgeFacts, NodeRecordVariantCount {
 	/// Whether the source of the variant's call at `edgeIndex` for the callee's read at `position` is pinned by a required
 	/// receive of the variant's type: the callee is passed `nil` where the variant's answer is the mock root's binding
 	/// (`TypeFactsOutcomes.Input.sourceIsPinned`).
@@ -359,6 +358,11 @@ protocol TypeFactsWorld: TypeFactsRecordReads, NodeRecordVariantCount {
 	/// of one, and every other read of the fill's tree but its place's own label, which the fill builds, goes on to the
 	/// call's caller.
 	func fields(ofFill index: Int) -> ArraySlice<TypeFactsFillField>
+	/// The indices of the fills whose edges are among `edges`, one node's.
+	func fillIndices(ofEdgesIn edges: Range<Int>) -> Range<Int>
+	/// The labels a site's path inside the fill at `index` holds before the hole's property
+	/// (`SeamSignature.Hole.pathBeforePropertyInItsFill`), root first.
+	func sitePathLabels(ofFill index: Int) -> [String]
 	/// The parameter the variant's function takes for a read its subtree makes from above, were the read a parameter,
 	/// or `nil` where it takes none: the read has no answer, its answer is still being built where the function is
 	/// called (a call that closes a cycle on it, a twin being built), it asks about no value of a label, or no one
@@ -428,6 +432,15 @@ extension TypeFactsGraph: TypeFactsWorld {
 
 	func isOnCycle(_ declaration: DeclarationID) -> Bool {
 		graph.isOnCycle(Int(declaration))
+	}
+
+	/// Whether a fill edge of the world is re-entered (`OrderedGraph.holdsReenteredFill`).
+	var holdsReenteredFill: Bool {
+		graph.holdsReenteredFill
+	}
+
+	func isReenteredFill(from declaration: DeclarationID, edgeIndex: Int) -> Bool {
+		graph.isReentered(graph.edgeOffset(of: Int(declaration)) + edgeIndex)
 	}
 
 	func firstRoute(to declaration: DeclarationID) -> [DeclarationID] {
@@ -894,5 +907,10 @@ extension TypeFactsGraph: TypeFactsWorld {
 	func fields(ofFill index: Int) -> ArraySlice<TypeFactsFillField> {
 		let fill = fills[index]
 		return fillFields[Int(fill.fieldStart)..<Int(fill.fieldStart + fill.fieldCount)]
+	}
+
+	func sitePathLabels(ofFill index: Int) -> [String] {
+		let fill = fills[index]
+		return fillSitePathLabels[Int(fill.sitePathStart)..<Int(fill.sitePathStart + fill.sitePathCount)].map { labelTexts[Int($0)] }
 	}
 }

@@ -152,6 +152,9 @@ extension NodeRecords {
 			named.sharingFields = built.sharingFields
 			named.callFields = built.callFields
 			named.returnsPropertyType = built.returnsPropertyType
+			// A child a public mock's root promotes keeps reading the value `mock()` takes before its function's call, as its
+			// binding does where no cycle closes on it.
+			named.wrapperValueTriedFirst = built.wrapperValueTriedFirst
 			return .built(named)
 		case .alias, .closer:
 			return record
@@ -185,6 +188,13 @@ extension NodeRecords {
 			guard counts.indices.allSatisfy({ $0 == twin.form || counts[$0] == 0 }) || !world.isMockWorld else { throw .cycleVariantsPartitionApart }
 			counts[twin.form] += 1
 			countsOnPath[twin.key] = counts
+		}
+
+		/// Whether a place of `declaration`, or of its twin (another form of its label and type), is on the path.
+		func holdsPlaceOfItOrItsTwin(_ declaration: DeclarationID) -> Bool {
+			guard placesOnPath[Int(declaration), default: 0] == 0 else { return true }
+			guard let twin = twinKey(of: declaration), let counts = countsOnPath[twin.key] else { return false }
+			return counts.indices.contains { $0 != twin.form && counts[$0] > 0 }
 		}
 
 		/// Whether a place of a declaration of `declaration`'s cycle identity (`cycle(of:)`: the property as cycle

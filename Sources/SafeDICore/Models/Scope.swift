@@ -3171,6 +3171,7 @@ struct SeamHoles: Sendable {
 		routeMembersByPath = [:]
 		passedUpHolesBySite = [:]
 		valuesBindingsByPath = [:]
+		valuesBindingsByEdge = [:]
 		memberCallsInsideFunctionByPath = [:]
 		innerScopesByCall = [:]
 		carriedStructsByCall = [:]
@@ -3180,7 +3181,12 @@ struct SeamHoles: Sendable {
 		namesBoundBySeam = GenerationWork.Shared([])
 		carrierValues = SeamCarrierValues()
 		carrierSitesByPath = [:]
+		callRoutes = []
 	}
+
+	/// How the tree hands each inner seam's or called public mock's enum up from a call, which the node records of a public
+	/// mock root read as a seam's records read its signature's (`SeamCallRoutes`).
+	let callRoutes: [SeamSignature.CallRoute]
 
 	/// How each carrier level's members take its values, and the runs the tree forms.
 	let carrierValues: SeamCarrierValues
@@ -3201,6 +3207,7 @@ struct SeamHoles: Sendable {
 
 	init(seamType: TypeDescription, holes: [SeamSignature.Hole], builders: [SeamSignature.Builder], parameters: [SeamSignature.Parameter] = [], callRoutes: [SeamSignature.CallRoute] = [], routeMembersBySite: [SeamSignature.Hole.Site: [SeamSignature.Hole.RouteStep.Member?]] = [:], scopeEnums: [SeamSignature.ScopeEnum] = [], holdsLoopPayloadsInBoxes: Bool = false) {
 		self.holdsLoopPayloadsInBoxes = holdsLoopPayloadsInBoxes
+		self.callRoutes = callRoutes
 		var routeCases = [RouteCase]()
 		var routeCaseIndexByCall = [RouteCall: Int]()
 		var routeCaseIndexByCallCase = [CallCase: Int]()
@@ -3297,6 +3304,7 @@ struct SeamHoles: Sendable {
 			routeCases.append(RouteCase(
 				memberCall: memberCall,
 				passedUpStruct: member.flatMap { member in memberParent.map { .init(name: $0.name, type: $0.type, caseName: callRoute.caseName, member: member) } },
+				fillLevelStruct: member.flatMap { member in parentStep?.innerScope.map { .init(name: $0.name, type: $0.enumType, caseName: callRoute.caseName, member: member) } },
 			))
 		}
 		self.routeCases = routeCases
@@ -3389,6 +3397,15 @@ struct SeamHoles: Sendable {
 		self.routeMembersByPath = routeMembersByPath
 		self.passedUpHolesBySite = passedUpHolesBySite
 		self.valuesBindingsByPath = valuesBindingsByPath
+		// Each edge's payloads, from the first path that ends in it, shortest first, then in property order.
+		var valuesBindingsByEdge = [[Property]: [ValuesBinding]]()
+		for (path, bindings) in valuesBindingsByPath.sorted(by: { $0.key.count != $1.key.count ? $0.key.count < $1.key.count : $0.key.lexicographicallyPrecedes($1.key) }) where !bindings.isEmpty {
+			let edge = Array(path.suffix(2))
+			if valuesBindingsByEdge[edge] == nil {
+				valuesBindingsByEdge[edge] = bindings
+			}
+		}
+		self.valuesBindingsByEdge = valuesBindingsByEdge
 		self.namesBoundForBuilders = namesBoundForBuilders
 		namesBoundForDeferredParameters = Set(parameters.filter(\.isDeferred).map(\.internalName))
 		namesBoundBySeam = GenerationWork.Shared(namesBoundForBuilders.union(namesBoundForDeferredParameters))
@@ -3578,6 +3595,10 @@ struct SeamHoles: Sendable {
 		var memberCall: String?
 		/// The struct `memberCall` is called on, where the seam's tree binds it with a type: the type key's read of the call.
 		var passedUpStruct: ScopeGenerator.BuilderCallArgument.PassedUpStruct?
+		/// The struct of the fill's own level `memberCall` is called on, where the call is inside a fill handed it as a
+		/// parameter (`FillCallerReads.innerScopeParameters`), typed by the parameter: the node records' read of the call,
+		/// which the tree spells from `memberCall` alone.
+		var fillLevelStruct: ScopeGenerator.BuilderCallArgument.PassedUpStruct?
 	}
 
 	/// The name of every builder the seam's generated initializer takes, inside the initializer, which a call its tree
@@ -3639,6 +3660,13 @@ struct SeamHoles: Sendable {
 
 	func valuesBindings(at sitePath: [Property]) -> [ValuesBinding] {
 		valuesBindingsByPath.isEmpty ? [] : valuesBindingsByPath[sitePath, default: []]
+	}
+
+	/// The payloads bound just before the builder function of `property` where `parent`'s scope builds it (the root's
+	/// where `parent` is `nil`), on whichever path reaches that edge: a binding's name is its node's and its expression
+	/// reads its parent's binding and level, so every path through the edge binds the same text.
+	func valuesBindings(onEdgeFrom parent: Property?, to property: Property) -> [ValuesBinding] {
+		valuesBindingsByEdge.isEmpty ? [] : valuesBindingsByEdge[parent.map { [$0, property] } ?? [property], default: []]
 	}
 
 	/// Whether any builder function of the seam's tree makes a member call at its top (`memberCallsInsideFunction(at:)`).
@@ -3724,6 +3752,7 @@ struct SeamHoles: Sendable {
 	private let routeMembersByPath: [[Property]: [SeamSignature.Hole.RouteStep.Member?]]
 	private let passedUpHolesBySite: [SeamSignature.Hole.Site: SeamSignature.Hole]
 	private let valuesBindingsByPath: [[Property]: [ValuesBinding]]
+	private let valuesBindingsByEdge: [[Property]: [ValuesBinding]]
 	private let memberCallsInsideFunctionByPath: [[Property]: [ValuesBinding]]
 	private let innerScopesByCall: [RouteCall: [SeamSignature.Hole.RouteStep.InnerScope]]
 	private let carriedStructsByCall: [RouteCall: [String: String]]

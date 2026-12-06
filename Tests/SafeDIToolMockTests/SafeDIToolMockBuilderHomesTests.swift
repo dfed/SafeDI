@@ -188,6 +188,272 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_homeTakesLabelOnce_whenModulesPassTakesValueRowCapturesAsParameter() async throws {
+		// `HoleImpl`'s row captures `token`, but the module's pass places its function beside `FeaturePanel`'s, whose calls
+		// hand it `token`, so the pass's text takes `token` as a parameter: the home takes it once, as that parameter.
+		let output = try await executeSafeDIToolTest(
+			swiftFileContent: [
+				"""
+				@Instantiable(generateMock: true)
+				public final class AppHub: Instantiable, Sendable {
+				    public init(appScreen: AppScreen) {
+				        self.appScreen = appScreen
+				    }
+
+				    @Instantiated let appScreen: AppScreen
+				}
+				""",
+				"""
+				@Instantiable(generateMock: true)
+				public final class AppScreen: Instantiable, Sendable {
+				    public init(widget: Widget, featureSeam: FeatureSeam) {
+				        self.widget = widget
+				        self.featureSeam = featureSeam
+				    }
+
+				    @Instantiated let widget: Widget
+				    @Instantiated let featureSeam: FeatureSeam
+				}
+				""",
+				"""
+				@Instantiable
+				public final class FeaturePanel: Instantiable, Sendable {
+				    public init(holeApi: any HoleApi, token: Token?) {
+				        self.holeApi = holeApi
+				        self.token = token
+				    }
+
+				    @Instantiated let holeApi: any HoleApi
+				    @Received(onlyIfAvailable: true) let token: Token?
+				}
+				""",
+				"""
+				@Instantiable
+				public final class FeatureSeam: Instantiable, Sendable {
+				    public init(featurePanel: FeaturePanel) {
+				        self.featurePanel = featurePanel
+				    }
+
+				    @Instantiated let featurePanel: FeaturePanel
+				}
+				""",
+				"""
+				public protocol HoleApi: Sendable {}
+
+				@Instantiable(fulfillingAdditionalTypes: [HoleApi.self])
+				public final class HoleImpl: Instantiable, HoleApi, Sendable {
+				    public init(token: Token?, name: String = "") {
+				        self.token = token
+				    }
+
+				    @Received(onlyIfAvailable: true) let token: Token?
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Token: Instantiable, Sendable {
+				    public init(name: String = "") {}
+				}
+				""",
+				"""
+				@Instantiable
+				public final class Widget: Instantiable, Sendable {
+				    public init(token: Token) {
+				        self.token = token
+				    }
+
+				    @Instantiated let token: Token
+				}
+				""",
+			],
+			buildSwiftOutputDirectory: true,
+			filesToDelete: &filesToDelete,
+		)
+		#expect(output.mockFiles["AppScreen+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension AppScreen {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            widget: Widget.SafeDIMockConfiguration = .init(),
+		            featureSeam: FeatureSeam.SafeDIMockConfiguration = .init(),
+		            token: Token? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                widget: widget,
+		                featureSeam: featureSeam
+		            )
+		            self.token = token
+		        }
+
+		        var widget: Widget.SafeDIMockConfiguration { __safeDI_storage.widget }
+		        var featureSeam: FeatureSeam.SafeDIMockConfiguration { __safeDI_storage.featureSeam }
+		        let token: Token?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                widget: Widget.SafeDIMockConfiguration,
+		                featureSeam: FeatureSeam.SafeDIMockConfiguration
+		            ) {
+		                self.widget = widget
+		                self.featureSeam = featureSeam
+		            }
+
+		            let widget: Widget.SafeDIMockConfiguration
+		            let featureSeam: FeatureSeam.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> AppScreen {
+		        let token: Token? = safeDIOverrides.token
+		        func __safeDI_widget(safeDIOverrides: Widget.SafeDIMockConfiguration) -> Widget {
+		            let token: Token = Token.__safeDI_mockBuilder(safeDIOverrides: safeDIOverrides.token)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token) } else { Widget(token: token) }
+		        }
+		        let widget: Widget = __safeDI_widget(safeDIOverrides: safeDIOverrides.widget)
+		        func __safeDI_featureSeam(safeDIOverrides: FeatureSeam.SafeDIMockConfiguration) -> FeatureSeam {
+		            let featurePanel: FeaturePanel = FeaturePanel.__safeDI_mockBuilder(token: token, safeDIOverrides: safeDIOverrides.featurePanel)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(featurePanel) } else { FeatureSeam(featurePanel: featurePanel) }
+		        }
+		        let featureSeam: FeatureSeam = __safeDI_featureSeam(safeDIOverrides: safeDIOverrides.featureSeam)
+		        return AppScreen(widget: widget, featureSeam: featureSeam)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension AppScreen {
+		    /// Configuration for how this type is constructed within a mock tree.
+		    struct SafeDIMockConfiguration {
+		        init(
+		            widget: Widget.SafeDIMockConfiguration = .init(),
+		            featureSeam: FeatureSeam.SafeDIMockConfiguration = .init(),
+		            _ safeDIBuilder: ((Widget, FeatureSeam) -> AppScreen)? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                widget: widget,
+		                featureSeam: featureSeam,
+		                safeDIBuilder: safeDIBuilder
+		            )
+		        }
+
+		        var widget: Widget.SafeDIMockConfiguration { __safeDI_storage.widget }
+		        var featureSeam: FeatureSeam.SafeDIMockConfiguration { __safeDI_storage.featureSeam }
+		        /// Overrides how this type is constructed. Parameters match the type’s initializer or custom mock method. When `nil`, the default generated construction function is used.
+		        var safeDIBuilder: ((Widget, FeatureSeam) -> AppScreen)? { __safeDI_storage.safeDIBuilder }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                widget: Widget.SafeDIMockConfiguration,
+		                featureSeam: FeatureSeam.SafeDIMockConfiguration,
+		                safeDIBuilder: ((Widget, FeatureSeam) -> AppScreen)?
+		            ) {
+		                self.widget = widget
+		                self.featureSeam = featureSeam
+		                self.safeDIBuilder = safeDIBuilder
+		            }
+
+		            let widget: Widget.SafeDIMockConfiguration
+		            let featureSeam: FeatureSeam.SafeDIMockConfiguration
+		            let safeDIBuilder: ((Widget, FeatureSeam) -> AppScreen)?
+		        }
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension FeaturePanel {
+		    static func __safeDI_mockBuilder(token: Token?, safeDIOverrides: FeaturePanel.SafeDIMockConfiguration) -> FeaturePanel {
+		        let holeApi: any HoleApi = HoleImpl.__safeDI_mockBuilder(token: token, safeDIOverrides: safeDIOverrides.holeApi)
+		        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(holeApi, token) } else { FeaturePanel(holeApi: holeApi, token: token) }
+		    }
+		}
+
+		extension HoleImpl {
+		    static func __safeDI_mockBuilder(token: Token?, safeDIOverrides: HoleImpl.SafeDIMockConfiguration) -> HoleImpl {
+		        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token, safeDIOverrides.name) } else { HoleImpl(token: token, name: safeDIOverrides.name) }
+		    }
+		}
+
+		extension Token {
+		    static func __safeDI_mockBuilder(safeDIOverrides: Token.SafeDIMockConfiguration) -> Token {
+		        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(safeDIOverrides.name) } else { Token(name: safeDIOverrides.name) }
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["AppScreen+SafeDIMock.swift"] ?? "")")
+		#expect(output.mockFiles["AppHub+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension AppHub {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            appScreen: AppScreen.SafeDIMockConfiguration = .init(),
+		            token: Token? = nil
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                appScreen: appScreen
+		            )
+		            self.token = token
+		        }
+
+		        var appScreen: AppScreen.SafeDIMockConfiguration { __safeDI_storage.appScreen }
+		        let token: Token?
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                appScreen: AppScreen.SafeDIMockConfiguration
+		            ) {
+		                self.appScreen = appScreen
+		            }
+
+		            let appScreen: AppScreen.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> AppHub {
+		        let token: Token? = safeDIOverrides.token
+		        func __safeDI_appScreen(safeDIOverrides: AppScreen.SafeDIMockConfiguration) -> AppScreen {
+		            let widget: Widget = Widget.__safeDI_mockBuilder(safeDIOverrides: safeDIOverrides.widget)
+		            let featureSeam: FeatureSeam = FeatureSeam.__safeDI_mockBuilder(token: token, safeDIOverrides: safeDIOverrides.featureSeam)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(widget, featureSeam) } else { AppScreen(widget: widget, featureSeam: featureSeam) }
+		        }
+		        let appScreen: AppScreen = __safeDI_appScreen(safeDIOverrides: safeDIOverrides.appScreen)
+		        return AppHub(appScreen: appScreen)
+		    }
+		}
+		#endif
+
+		#if DEBUG
+		extension FeatureSeam {
+		    static func __safeDI_mockBuilder(token: Token?, safeDIOverrides: FeatureSeam.SafeDIMockConfiguration) -> FeatureSeam {
+		        let featurePanel: FeaturePanel = FeaturePanel.__safeDI_mockBuilder(token: token, safeDIOverrides: safeDIOverrides.featurePanel)
+		        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(featurePanel) } else { FeatureSeam(featurePanel: featurePanel) }
+		    }
+		}
+
+		extension Widget {
+		    static func __safeDI_mockBuilder(safeDIOverrides: Widget.SafeDIMockConfiguration) -> Widget {
+		        let token: Token = Token.__safeDI_mockBuilder(safeDIOverrides: safeDIOverrides.token)
+		        return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(token) } else { Widget(token: token) }
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["AppHub+SafeDIMock.swift"] ?? "")")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_hostsHomeOfTypeWithNoMockInFirstCallerInSourceOrder_whenCallersSortOtherwiseByName() async throws {
 		// `ZetaRoot`'s file comes first by path and `AlphaRoot` first by name: the home of `Panel`, which has no mock,
 		// sits in `ZetaRoot`'s file, and both mocks call it.
@@ -4746,29 +5012,27 @@ struct SafeDIToolMockBuilderHomesTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> M2 {
 		        let x0: Instantiator<X0>? = safeDIOverrides.x0
-		        func __safeDI_r0() -> R0 {
+		        func __safeDI_r0(x0: Instantiator<X0>?, safeDIOverrides: ((Instantiator<X0>?) -> R0)?) -> R0 {
 		            let renamedX0: Instantiator<X0>? = x0 // Declared as R0.renamedX0
-		            return if let safeDIBuilder = safeDIOverrides.r0 { safeDIBuilder(renamedX0) } else { R0(renamedX0: renamedX0) }
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(renamedX0) } else { R0(renamedX0: renamedX0) }
 		        }
-		        let r0: R0 = __safeDI_r0()
-		        func __safeDI_m1() -> M1 {
-		            func __safeDI_x0() -> X0 {
-		                if let safeDIBuilder = safeDIOverrides.m1.x0 { safeDIBuilder() } else { X0() }
-		            }
-		            let x0 = Instantiator<X0>(__safeDI_x0)
-		            func __safeDI_m0() -> M0 {
-		                func __safeDI_r0() -> R0 {
-		                    let renamedX0: Instantiator<X0>? = x0 // Declared as R0.renamedX0
-		                    return if let safeDIBuilder = safeDIOverrides.m1.m0.r0 { safeDIBuilder(renamedX0) } else { R0(renamedX0: renamedX0) }
-		                }
-		                let r0: R0 = __safeDI_r0()
-		                let r1 = if let safeDIBuilder = safeDIOverrides.m1.m0.r1 { safeDIBuilder(x0) } else { R1(x0: x0) }
-		                return if let safeDIBuilder = safeDIOverrides.m1.m0.safeDIBuilder { safeDIBuilder(r0, r1) } else { M0(r0: r0, r1: r1) }
-		            }
-		            let m0: M0 = __safeDI_m0()
-		            return if let safeDIBuilder = safeDIOverrides.m1.safeDIBuilder { safeDIBuilder(m0, x0) } else { M1(m0: m0, x0: x0) }
+		        let r0: R0 = __safeDI_r0(x0: x0, safeDIOverrides: safeDIOverrides.r0)
+		        func __safeDI_x0(safeDIOverrides: (() -> X0)?) -> X0 {
+		            if let safeDIBuilder = safeDIOverrides { safeDIBuilder() } else { X0() }
 		        }
-		        let m1: M1 = __safeDI_m1()
+		        func __safeDI_m0(x0: Instantiator<X0>, safeDIOverrides: M0.SafeDIMockConfiguration) -> M0 {
+		            let r0: R0 = __safeDI_r0(x0: x0, safeDIOverrides: safeDIOverrides.r0)
+		            let r1 = if let safeDIBuilder = safeDIOverrides.r1 { safeDIBuilder(x0) } else { R1(x0: x0) }
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(r0, r1) } else { M0(r0: r0, r1: r1) }
+		        }
+		        func __safeDI_m1(safeDIOverrides: M1.SafeDIMockConfiguration) -> M1 {
+		            let x0 = Instantiator<X0> {
+		                __safeDI_x0(safeDIOverrides: safeDIOverrides.x0)
+		            }
+		            let m0: M0 = __safeDI_m0(x0: x0, safeDIOverrides: safeDIOverrides.m0)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(m0, x0) } else { M1(m0: m0, x0: x0) }
+		        }
+		        let m1: M1 = __safeDI_m1(safeDIOverrides: safeDIOverrides.m1)
 		        return M2(r0: r0, m1: m1)
 		    }
 		}

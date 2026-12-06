@@ -5029,6 +5029,44 @@ struct SafeDIToolGraphFuzzerTests {
 		#expect(!aspects.contains(.mockCode))
 	}
 
+	/// A public mock laid out from node records builds a node with a construction function, which takes the node's override
+	/// (`safeDIBuilder:`), and builds a leaf child with its override read beside it, or hands a leaf's function its override
+	/// (`safeDIOverrides:`). Where no configuration that could set one reaches the node's function, one naming passes `nil`
+	/// and builds the leaf plainly, while the other reads the fields of the new configuration a dropped field reads as, which
+	/// hold nothing: seed 3's `HoleLoop`, beneath a field one naming drops. Seeds 99 and 213 enter the function by the field
+	/// in one naming and with a new configuration in the other, where the node records read the configuration in both
+	/// namings (99) or in the one only (213), so the reads go with the field in either outcome.
+	@Test(arguments: [3, 99, 213] as [UInt64])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func renamedGraphFailures_nameThePresenceOfAConfigurationField_whenALaidOutPublicMockBuildsWithNoOverrideATypeOnlyADroppedFieldConfigures(seed: UInt64) async throws {
+		let (toolRuns, mockRootReports) = try await Self.toolRunsLayingOutMockRoots(of: GraphFuzzerGenerator.fixture(forSeed: seed, features: [.generateMockPublic]))
+
+		#expect(mockRootReports.contains { $0.isLaidOutFromNodeRecords })
+		let aspects = Set(toolRuns.renamedGraphFailures.map(\.renamedGraphDifference))
+		#expect(aspects.contains(.mockConfigurationFieldPresence))
+		#expect(!aspects.contains(.mockCode))
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func differences_nameNeitherReason_whenALaidOutPublicMockReadsAKeptConfigurationsOverrideOfALeafAsNil() async throws {
+		let (toolRuns, _) = try await Self.toolRunsLayingOutMockRoots(of: GraphFuzzerGenerator.fixture(forSeed: 3, features: [.generateMockPublic]))
+		guard case let .accepted(files, _) = toolRuns.firstOutcome, let fileName = files.keys.first(where: { $0.hasSuffix("S3_T6+SafeDIMock.swift") }) else {
+			Issue.record("The fixture's graph is rejected.")
+			return
+		}
+		// `T6`'s `holeHost` function is entered with the root's `holeHost` field, which every naming keeps, so its node's
+		// override is read from the entered configuration in each; reading it as `nil` in one is the file's code.
+		let read = "return S3_HoleHost.__safeDI_init(hole: hole, holeLoopBuilder: holeLoopBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)"
+
+		let differences = try Self.differencesUnderReversalOfTypeNames(of: toolRuns, editingFileNamed: fileName, outcomeBy: { code in
+			#expect(code.contains(read))
+			return code.replacingOccurrences(of: read, with: "return S3_HoleHost.__safeDI_init(hole: hole, holeLoopBuilder: holeLoopBuilder, safeDIBuilder: nil)")
+		}, renamedOutcomeBy: { $0 })
+
+		#expect(differences.filter { $0.fileName == fileName }.map(\.aspect) == [.mockCode])
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	func differences_nameNeitherReason_whenALaidOutMockBuildsWithNoOverrideATypeAKeptConfigurationReaches() async throws {
@@ -9745,6 +9783,10 @@ struct SafeDIToolGraphFuzzerTests {
 		.optionalPlacePublicMockPublicConsumer: 45,
 		.sendableHolderOfPublicMockCall: 54,
 		.sendableHolderOfPublicMockCallThroughInstantiator: 32,
+		.sharedTypeOfTwoSendableFunctions: 95,
+		.sharedTypeOfTwoSendableFunctionsCalledByConsumer: 53,
+		.sharedTypeOfTwoSendableFunctionsTakesTwoDefaults: 43,
+		.sharedTypeOfTwoSendableFunctionsThroughLazyWrapper: 44,
 		.sendableHolderOfPublicMockCallBesideByValueSibling: 40,
 		.sendableHolderOfPublicMockCallFillReadsHoldersValue: 21,
 		.outerFulfillerPublicMockCall: 112,
@@ -9815,7 +9857,7 @@ struct SafeDIToolGraphFuzzerTests {
 	]
 
 	static let publicMockCorpusSeedCount = 1_000
-	static let publicMockCorpusFixtureHash: UInt64 = 0x0EC1F530FC320B24
+	static let publicMockCorpusFixtureHash: UInt64 = 0xD398191A41E4E877
 	static let publicMockCorpusAcceptedSeedCount = 854
 	static let publicMockCorpusAcceptedSeedsSum: UInt64 = 0xA0030516C7DF62F
 	/// How many of the public mock corpus's graphs the tool accepts as drawn and as their known-right path, which the
@@ -9877,7 +9919,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// Pinned by `publicMockSmokeAndKnownIssueFixtureHash`.
 	static let publicMockSmokeSeeds: [UInt64] = [0, 7, 10, 23, 37, 43, 46, 59, 98, 142, 151, 189, 197, 208, 215, 253, 551, 555, 836, 1_339, 1_649, 2_687, 2_840]
 
-	static let publicMockSmokeAndKnownIssueFixtureHash: UInt64 = 0xBA85F14186D123AA
+	static let publicMockSmokeAndKnownIssueFixtureHash: UInt64 = 0x37EDE5AA93DF10F7
 
 	/// Seeds in `0..<publicMockCorpusSeedCount` whose graphs fail today, by shape. Every seed is the feature's own: the
 	/// draw shares no graph with the base corpus.
@@ -9997,7 +10039,26 @@ struct SafeDIToolGraphFuzzerTests {
 	]
 
 	/// `publicMockKnownIssuesBesideBuilderSurface` with each part of the builder surface added for its seeds.
-	static let publicMockKnownIssues = addingLaidOutMockShapes(seeds: publicMockCycleEdgeChosenByNameSeeds, to: addingBuilderSurfaceShapes(seeds: publicMockBuilderSurfaceSeeds, to: publicMockKnownIssuesBesideBuilderSurface))
+	static let publicMockKnownIssues = addingLaidOutMockShapes(
+		seeds: publicMockCycleEdgeChosenByNameSeeds,
+		to: GraphFuzzerKnownIssue.adding(
+			.renamedGraphDiffers(.mockCode),
+			reason: cycleEdgeChosenByNameReason,
+			seeds: publicMockCallPassingOnlyIfAvailableCycleEdgeChosenByNameSeeds,
+			to: addingBuilderSurfaceShapes(seeds: publicMockBuilderSurfaceSeeds, to: publicMockKnownIssuesBesideBuilderSurface),
+		),
+	)
+
+	/// The public mock corpus's seeds whose mocks show `cycleEdgeChosenByNameReason` in every run, laid out from node
+	/// records or not: a mock root whose call of another module's public mock passes a value received only if available
+	/// is laid out from its records, and its tree holds a lazy cycle whose edge the records choose by name. 946 is
+	/// `T7`, which calls `T1`'s mock beside the stale-value draw's loop around `T6`'s hole (`HoleHost` and `HoleLoop`); the
+	/// others are the pass-through ring's `RingScreen` (`drawPassThroughRingPublicMock`). Each is listed under
+	/// `lazyCycleConfigurationFieldReason` too. Kept for 2.5.0, which stops choosing a cycle edge by name (lead,
+	/// 2026-12-05), on the condition that in both namings each seed's mocks compile and build release 2.4.5's values in its
+	/// order, with its `mock()` signatures and override fields. 4 and 190 no longer show it once a public mock is laid out
+	/// from its world, with no tree kept for it.
+	static let publicMockCallPassingOnlyIfAvailableCycleEdgeChosenByNameSeeds: [UInt64] = [206, 582, 939, 946]
 
 	/// The public mock corpus's graphs that fail each part of the builder surface today, observed from a run of the tool over
 	/// the corpus (`GraphFuzzerBuilderSurface`), each part's seeds apart: the base check (every graph with a hole the tool
@@ -10134,6 +10195,10 @@ struct SafeDIToolGraphFuzzerTests {
 		.sendableHolderOfPublicMockCallBesideByValueSibling: 49,
 		.sendableHolderOfPublicMockCallFillReadsHoldersValue: 26,
 		.sendableHolderOfPublicMockCallThroughInstantiator: 37,
+		.sharedTypeOfTwoSendableFunctions: 95,
+		.sharedTypeOfTwoSendableFunctionsCalledByConsumer: 53,
+		.sharedTypeOfTwoSendableFunctionsTakesTwoDefaults: 43,
+		.sharedTypeOfTwoSendableFunctionsThroughLazyWrapper: 44,
 		.sharedConstructionPublicMock: 270,
 		.sharedConstructionPublicMockBeneathCycleEdge: 60,
 		.sharedConstructionPublicMockBesideDeclaringModulesOwn: 61,
@@ -10379,16 +10444,17 @@ struct SafeDIToolGraphFuzzerTests {
 
 	/// The public mock corpus's seeds whose laid-out mocks show `cycleEdgeChosenByNameReason`, each in the pass-through
 	/// ring's `RingScreen` (`drawPassThroughRingPublicMock`), observed with every mock root laid out. Each is listed under
-	/// `lazyCycleConfigurationFieldReason` too, which the run without layout shows alone. 836's is the twin draw's
-	/// `TwinHome` (`drawTwinsPublicMock`), listed by seed alone (lead, 2026-12-02): in every naming its mocks build the
-	/// values, sharing and default evaluations release 2.4.5's do, whose namings differ from one another the same way, so
-	/// it is kept under seed 114's debt for 2.4.7 or later, never a rule for any other seed. 619, 934 and 974,
-	/// the twin draw's `TwinHome` too, are listed by seed alone under the same debt. The ring seeds 93, 118, 272, 331, 371,
+	/// `lazyCycleConfigurationFieldReason` too, which the run without layout shows alone. 619, 934 and 974 are the twin
+	/// draw's `TwinHome` (`drawTwinsPublicMock`), listed by seed alone (lead, 2026-12-02): in every naming their mocks build
+	/// the values, sharing and default evaluations release 2.4.5's do, whose namings differ from one another the same way, so
+	/// they are kept under seed 114's debt for 2.4.7 or later, never a rule for any other seed. 836, the twin draw's too,
+	/// no longer shows it once its root is laid out in every form. The ring seeds 93, 272, 331, 371,
 	/// 402, 509, 603, 620, 757, 808, 812, 975 and 995, and those three, follow the name in 2.4.5 too, under the same
-	/// renamings, and build the values 2.4.5's mocks build in every naming (lead, 2026-12-03).
+	/// renamings, and build the values 2.4.5's mocks build in every naming (lead, 2026-12-03). 6, 12, 104, 112, 118, 171, 194
+	/// and 562 no longer show it once a public mock is laid out from its world, with no tree kept for it.
 	static let publicMockCycleEdgeChosenByNameSeeds: [UInt64] = [
-		6, 93, 118, 171, 212, 219, 241, 265, 272, 296, 319, 331, 343, 362, 371, 372, 402, 406, 425, 440, 498, 509, 516, 562,
-		571, 603, 619, 620, 646, 674, 681, 757, 786, 808, 812, 814, 823, 836, 887, 917, 934, 974, 975, 995,
+		93, 212, 219, 241, 265, 272, 296, 319, 331, 343, 362, 371, 372, 402, 406, 425, 440, 498, 509, 516, 571, 603, 619, 620,
+		646, 674, 681, 757, 786, 808, 812, 814, 823, 887, 917, 934, 974, 975, 995,
 	]
 
 	/// `issues` with `cycleEdgeChosenByNameReason`'s shape, combined with its seeds' other shapes, where the run lays out

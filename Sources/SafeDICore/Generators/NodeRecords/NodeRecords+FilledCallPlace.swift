@@ -145,28 +145,26 @@ extension NodeRecords {
 				{
 					inlinedFills[fill.facts.key] = inlinedFill
 				} else if records.decisions.rootFunctionFillKeys.contains(fill.facts.key) {
-					// A fill that is a function of what it is handed alone, which the root declares once for every call and the call
-					// leaves out where it is spelled, as the tree's `fillRootFunction(of:code:in:leadingMemberWhitespace:)` records it.
+					// A fill that is a function of what it is handed alone, which the root declares once for every call, as the tree's
+					// `fillRootFunction(of:code:in:leadingMemberWhitespace:)` records it: the call leaves it out where it is spelled
+					// where the root declares it (`TypeKeyLayout.spelledInPlace(_:inClass:at:)`), and writes it there otherwise.
 					let record = try fill.rootFunctionRecord(place: place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope, indent: indent)
-					statements.append(.omittingRootFunctions(.rootFunction(record), named: [record.name]))
+					statements.append(.rootFunction(record))
 				} else {
-					// A fill kept in its call holds the root functions of a call inside its tree after its function, left out where it is
-					// spelled, as the call's own dispatchers are: the root finds and declares them at its top, as the tree does, rather
-					// than the fill's function declaring them at its own top.
+					// A fill kept in its call holds the root functions of a call inside its tree after its function, as the call's own
+					// dispatchers are: the root finds and declares them at its top, as the tree does, rather than the fill's function
+					// declaring them at its own top.
 					let (code, rootFunctions) = try fill.functionCodeAndRootFunctions(place: place, typesDeclaredEscaping: typesEscaping, namesInScope: namesInScope)
 					statements.append(.indented(code, by: indent))
-					let rootFunctionNames = Set(RootFunctionHoisting.names(in: rootFunctions))
-					if !rootFunctionNames.isEmpty {
-						statements.append(.omittingRootFunctions(.lines(rootFunctions), named: rootFunctionNames))
+					if !rootFunctions.isEmpty {
+						statements.append(.lines(rootFunctions))
 					}
 				}
 			}
 		}
 		// A dispatcher the root declares once is left out where the call is spelled, and found there by the root
-		// (`RootFunctionHoisting`), which keeps the path key's body where it cannot declare one once.
-		let dispatcherDeclarations = records.dispatcherDeclarations(inlinedFills: inlinedFills, indent: indent, typesDeclaredEscaping: typesDeclaredEscaping)
-		let rootFunctionNames = Set(RootFunctionHoisting.names(in: dispatcherDeclarations))
-		statements.append(rootFunctionNames.isEmpty ? .lines(dispatcherDeclarations) : .omittingRootFunctions(.lines(dispatcherDeclarations), named: rootFunctionNames))
+		// (`RootFunctionHoisting`); one the root cannot declare once is written where the call is, as the tree writes it.
+		statements.append(.lines(records.dispatcherDeclarations(inlinedFills: inlinedFills, indent: indent, typesDeclaredEscaping: typesDeclaredEscaping)))
 		// The construction hands each builder it fills the call of its root dispatcher, which reads nothing but what the
 		// dispatcher's declaration reads.
 		var arguments = construction.arguments
@@ -228,6 +226,15 @@ extension FilledCallRecords.Fill {
 	var capturedCallerDeclarations: [Property] {
 		let takenLabels = Set(takenDeclarations.map(\.label))
 		return callerDeclarations.filter { !takenLabels.contains($0.label) }
+	}
+
+	/// The fields among `outerDeclarations` the fill declares as a deferred parameter's memo, each as its own property: the
+	/// body reads the memo's instance where its tree reads the field, so a receive the field gives reads the memo, its
+	/// instance optional too where the field is (`TypeKeyBody.spelledRead(_:declaredAs:)`), as the tree reads it.
+	var fieldsDeclaredAsMemos: [Property] {
+		let captured = Set(capturedCallerDeclarations.map(\.label))
+		let bound = signature.bound.filter(\.bindsMemo).map(\.field.property)
+		return (bound + (signature.fieldsTakenUnbound + signature.parameters).filter(\.bindsMemo).map(\.property)).filter { !captured.contains($0.label) }
 	}
 
 	/// What the fill binds of its case and takes as a function's parameters.
@@ -352,6 +359,8 @@ extension FilledCallRecords {
 			let calledFunctionNames = dispatcher.dispatcher.cases.compactMap { dispatcherCase in
 				dispatcherCase.target.flatMap { inlinedFills[$0.key] == nil ? $0.name : nil }
 			}
+			// A dispatcher the root keeps where its call is is written with the attributes of its own level, as the tree writes
+			// it, where the root declares it `@Sendable` wherever a call reaches it inside a `@Sendable` function.
 			return .rootFunction(RootFunctionRecord(
 				key: RootFunctionKey(
 					calledSeam: dispatcher.dispatcher.seamType,
@@ -369,7 +378,7 @@ extension FilledCallRecords {
 				declaration: .text(String(text.dropFirst(indent.count + LocalFunctionInlining.attribute.count))),
 				isSendable: dispatcher.isSendable,
 				calls: calledFunctionNames,
-			))
+			), writtenInPlaceAsSendable: decisions.sendableKeys.contains(dispatcher.key))
 		}
 	}
 

@@ -238,6 +238,26 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesHolesPlace_whenAHoleIsDeclaredBesideACallOnACycleTheWorldEntersAtOneMember() async throws {
+		// `RingChild` declares `api` beside `grandBuilder`, a call on the cycle through `RingGrand`, which the seam enters
+		// at `RingChild` alone: the tree writes the cycle's function once, as the records do.
+		let (reports, _) = try await reportsOfOffice(officeDeclarations: ["@Instantiated let ring: RingChild"])
+		#expect(reports.map(\.refusal) == [nil])
+		#expect(reports.map(\.differences) == [[]])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_makesHolesPlaces_whenAHoleIsDeclaredBesideACallOnACycleTheWorldEntersAtTwoMembers() async throws {
+		// The seam enters the cycle through `RingGrand` too: the records write the cycle's function once, and each call of
+		// it binds the members its edge reaches and passes them, where the tree writes the function for each member it is
+		// entered at, each binding the builders of its own opening. The test's compile of the records' layout checks it.
+		let (reports, _) = try await reportsOfOffice(officeDeclarations: ["@Instantiated let childBuilder: Instantiator<RingChild>", "@Instantiated let grandBuilder: Instantiator<RingGrand>"])
+		#expect(reports.map(\.refusal) == [nil])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_makesHolesPlacesAsTheSeamsTreeWritesThem_whenAHoleIsReachedThroughALazyWrapper() async throws {
 		// `panel`'s builder function binds what its hole's site reads, the places of the route's nodes.
 		let (_, generatedFiles) = try await reportsOfOffice(officeDeclarations: ["@Instantiated let panel: LazilyInstantiated<Panel>"])
@@ -570,6 +590,49 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 		}
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_findsEachCallsEdgeBindingsOncePerVariant_whenSeamEntersTanglesOfTwoAtBothMembersBesideAHole() async throws {
+		// The seam builds both members of each tangle of two, and each member declares the hole `api` beside its call of the
+		// other, so every member is built two ways and each call binds its own edge's members. Doubling the tangles doubles
+		// the work of finding those bindings, never more.
+		var work = [Int: Int]()
+		for tangleCount in [8, 16] {
+			var files = ["public protocol Api {}"]
+			var hubDeclarations = [String]()
+			for tangle in 0..<tangleCount {
+				files.append(seamFixtureType(named: "T\(tangle)", isFinalClass: true, declarations: ["@Instantiated let api: any Api", "@Instantiated let c\(tangle)Builder: Instantiator<C\(tangle)>"]))
+				files.append(seamFixtureType(named: "C\(tangle)", isFinalClass: true, declarations: ["@Instantiated let api: any Api", "@Instantiated let t\(tangle)Builder: Instantiator<T\(tangle)>"]))
+				hubDeclarations += ["@Instantiated let t\(tangle)Builder: Instantiator<T\(tangle)>", "@Instantiated let c\(tangle)Builder: Instantiator<C\(tangle)>"]
+			}
+			files.append(seamFixtureType(named: "Hub", isSeam: true, isFinalClass: true, declarations: hubDeclarations))
+			let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
+			let (workStream, workContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
+				try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+					try await executeSafeDIToolTest(
+						swiftFileContent: files,
+						buildSwiftOutputDirectory: true,
+						filesToDelete: &filesToDelete,
+						moduleMembershipArguments: ["--module-name", "Feature"],
+					)
+				}
+			}
+			continuation.finish()
+			workContinuation.finish()
+			var refusals = [String?]()
+			for await report in stream where report.root == "Hub" && report.placesDraftDifferences == nil {
+				refusals.append(report.refusal)
+			}
+			#expect(refusals == [nil], "\(tangleCount) tangles")
+			for await recorded in workStream where recorded.step == .foldingEdgeBindingParameters {
+				work[tangleCount, default: 0] += recorded.elementCount
+			}
+		}
+		#expect(work[8, default: 0] > 0)
+		#expect(Double(work[16, default: 0]) <= 2.25 * Double(work[8, default: 0]), "\(work)")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -647,6 +710,8 @@ struct SafeDIToolSeamHoleNodeRecordsTests: ~Copyable {
 				seamFixtureType(named: "LoopBack", declarations: ["@Instantiated let stepBuilder: Instantiator<LoopStep>"]),
 				seamFixtureType(named: "PanelTail", declarations: ["@Instantiated let panel: Panel", "@Instantiated let headBuilder: Instantiator<TailHead>"]),
 				seamFixtureType(named: "Grand", declarations: ["@Instantiated let childBuilder: Instantiator<Child>"]),
+				seamFixtureType(named: "RingChild", declarations: ["@Instantiated let api: any Api", "@Instantiated let grandBuilder: Instantiator<RingGrand>"]),
+				seamFixtureType(named: "RingGrand", declarations: ["@Instantiated let childBuilder: Instantiator<RingChild>"]),
 				seamFixtureType(named: "SendableHolder", declarations: ["@Instantiated let panelBuilder: SendableInstantiator<Panel>"], conformances: ", Sendable"),
 				seamFixtureType(named: "LazyPanel", declarations: ["@Instantiated let api: LazilyInstantiated<any Api>"]),
 				seamFixtureType(named: "Watcher", declarations: ["@Received(onlyIfAvailable: true) let panel: Panel?", "@Instantiated let api: any Api"]),

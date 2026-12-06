@@ -47,9 +47,11 @@ extension TypeFactsGraph {
 	///   what they receive from its own scope, which no edge leads to, so a member counts the forms its mates' subtrees
 	///   receive with its own.
 	/// - A fill's subtree is reached along the fill's edge (`TypeFactsDeclaration.edges`), so a cycle through it is the
-	///   world's too. A second form of a label that only a fill's receive makes, on a cycle that declares the label, is
-	///   one a mock reports hidden before any tree is checked (`ReceivedPropertyHiddenInMockTree`), as it reports a plain
-	///   receive's.
+	///   world's too, and what a fill's tree receives is counted with what its call's subtree receives
+	///   (`TypeFactsReceives.receivedIncludingFills(inRow:)`): the received rows alone leave fills out, so a fill's
+	///   receive of a second form, on a cycle around its call, went unreported and the mock did not compile. A second
+	///   form of a label that only a fill's receive makes, on a cycle that declares the label, is one a mock reports hidden
+	///   before any tree is checked (`ReceivedPropertyHiddenInMockTree`), as it reports a plain receive's.
 	///
 	/// Linear in the world's declarations, their received rows and the members their loops make again.
 	var mayHoldUnpassableCycleLabel: Bool {
@@ -62,9 +64,10 @@ extension TypeFactsGraph {
 		}
 		for index in nodes.indices where nodes[index].key.leaf == .none && graph.isOnCycle(index) {
 			let declaredLabels = declaredLabelsByComponent[graph.component(of: index), default: []]
-			var receivedForms = Set(receives.received.columns(inRow: index))
+			// What the subtree receives with the receives inside fills counted: a fill's receive is the function's body's too.
+			var receivedForms = Set(receives.receivedIncludingFills(inRow: index))
 			for mate in madeAgain?.targets(of: index) ?? [] {
-				receivedForms.formUnion(receives.received.columns(inRow: Int(mate)))
+				receivedForms.formUnion(receives.receivedIncludingFills(inRow: Int(mate)))
 			}
 			var formsByLabel = [String: Set<Property>]()
 			for property in receivedForms where declaredLabels.contains(propertyTable[Int(property)].label) {
@@ -75,6 +78,32 @@ extension TypeFactsGraph {
 			}
 		}
 		return false
+	}
+
+	/// Whether some label the world's declarations receive, gathered over every declaration, is received in forms one
+	/// parameter may not pass (`passesEveryReceive(of:)`): the receives and aliases' fulfilling properties
+	/// `cycleFunctionParameters(in:)` reads of each declaration. Every form a function's body receives of a label is one of
+	/// them, its own receives' or those a closing call hands on from another function's parameters, which are forms that
+	/// function's body receives, and the forms a receiver requires are some of those; `passesEveryReceive(of:)` judges
+	/// every such choice. So where this is `false`, no function a cycle closes on has a label no one parameter can pass,
+	/// twins or not, and the parameters need not be found to report none.
+	///
+	/// Linear in the world's declarations and their dependencies.
+	var receivesSomeLabelInFormsOneParameterMayNotPass: Bool {
+		var formsByLabel = [String: Set<Property>]()
+		for node in graph.nodes where node.key.leaf == .none {
+			for dependency in node.scope.instantiable.dependencies {
+				switch dependency.source {
+				case .received:
+					formsByLabel[dependency.property.label, default: []].insert(dependency.property)
+				case let .aliased(fulfillingProperty, _, _):
+					formsByLabel[fulfillingProperty.label, default: []].insert(fulfillingProperty)
+				case .instantiated, .forwarded:
+					break
+				}
+			}
+		}
+		return formsByLabel.values.contains { !Self.passesEveryReceive(of: $0) }
 	}
 
 	/// Whether two declarations of the world that are no fill are twins (`TypeFactsGraph.cycleIdentitiesAndTwins`): the

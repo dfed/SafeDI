@@ -180,13 +180,14 @@ extension TypeKeyLayout {
 					// member whose call passes `nil` or a declaration of the unwrapped type reads what the parameter holds. That is the
 					// parameter only where some member's call passes `nil`: one that every call hands a declaration, as a function a
 					// lazy cycle closes on takes a label each entry declares, binds the rename as the path key's function does. A
-					// mock's layout, which answers a declaration a later sibling hides (`hidesDeclarationsAboveLaterOnes`), passes no
-					// call `nil` so.
+					// mock's layout (`hidesDeclarationsAboveLaterOnes`) passes no call `nil` so, but a call beneath a pin at only
+					// some calls reads the mock root's name apart, which the pinning variant binds to `nil` as an optional
+					// (`OnlyIfAvailableAnswers.variantsPinningRename(of:)`): its rename only if available reads the parameter.
 					let fulfillingLabelIsNilAtSomeMember = fulfillingLabelNilAtSomeMemberByStatement[key] ?? fulfillingLabelIsNilAtSomeMember(fulfillingProperty.label, owner: owner, before: index)
 					fulfillingLabelNilAtSomeMemberByStatement[key] = fulfillingLabelIsNilAtSomeMember
 					guard normalized(evaluate(declaration, inBody: body)) == expected,
 					      let typeModeType = type(of: declaration, label: fulfillingProperty.label),
-					      Self.renameReads(expected: expected, ofType: type(of: expected, label: fulfillingProperty.label), throughParameterOfType: typeModeType, declaration: declaration, bindingOptional: !hidesDeclarationsAboveLaterOnes && fulfillingLabelIsNilAtSomeMember && record.property.typeDescription.isOptional)
+					      Self.renameReads(expected: expected, ofType: type(of: expected, label: fulfillingProperty.label), throughParameterOfType: typeModeType, declaration: declaration, bindingOptional: (hidesDeclarationsAboveLaterOnes || fulfillingLabelIsNilAtSomeMember) && record.property.typeDescription.isOptional)
 					else { return false }
 				case let .function(record, _):
 					// The function takes no parameters (`callingFunctionsTakeNoParameters`), so only what its statement lists is
@@ -342,11 +343,21 @@ extension TypeKeyLayout {
 				// A member of a loop of builders calls a sibling's function: at each of its own places, the sibling its body's
 				// own parent declares, which reads there what that parent holds before it. The closer passes what its function
 				// was passed for the label, which each place's call passes from that same parent, or a declaration of its own.
-				guard !bodies[place].cycleParameterLabels.contains(label) else { return false }
-				let readsOwnParameter = declaration == .read(owner: owner, label: label) && !bodies[body].cycleParameterLabels.contains(label)
-				for pair in siblingEdges {
-					let passed = readsOwnParameter ? normalized(resolution(of: label, atPlace: body, edge: pair.edge)) : actual
-					guard passed == normalized(resolution(of: label, atPlace: place, edge: pair.sibling)) else { return false }
+				if bodies[place].cycleParameterLabels.contains(label) {
+					// A closer that makes a loop member again, passing no cycle argument of the label, calls the `_received`
+					// function declared beside its sibling's statement (`CallingFunction.rebindings`), which passes the label as
+					// that statement's body reads it there: the call is checked where what it would read is that value, at every
+					// place.
+					guard closer?.rebindsLoopMember == true, closer?.cycleArguments.contains(where: { $0.label == label }) == false else { return false }
+					for pair in siblingEdges where actual != normalized(lookUp(label, inBody: pair.sibling.parent, before: pair.sibling.position)) {
+						return false
+					}
+				} else {
+					let readsOwnParameter = declaration == .read(owner: owner, label: label) && !bodies[body].cycleParameterLabels.contains(label)
+					for pair in siblingEdges {
+						let passed = readsOwnParameter ? normalized(resolution(of: label, atPlace: body, edge: pair.edge)) : actual
+						guard passed == normalized(resolution(of: label, atPlace: place, edge: pair.sibling)) else { return false }
+					}
 				}
 			} else if closer == nil {
 				// The call is an edge of the place: it passes what the place resolves the label to there.

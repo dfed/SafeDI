@@ -48,6 +48,12 @@ extension ErrorReportingSite {
 			path: "Sources/SafeDICore/Generators/DependencyTreeGenerator.swift",
 			code: "catch is ScopeGeneratorLimitExceeded",
 		),
+		// Never reported: a run of filled calls' records made in parallel stops at a call whose records refuse it, which
+		// the walk that reads them refuses too.
+		"RefusingFilledCallRecords": ErrorReportingSite(
+			path: "Sources/SafeDICore/Generators/NodeRecords/NodeRecords+FilledCall.swift",
+			code: "(error as? RefusingFilledCallRecords)?.records ?? []",
+		),
 		// The macros attach them to the declaration as diagnostics; neither is thrown.
 		"FixableInjectableError": .macroDiagnostic,
 		"FixableInstantiableError": .macroDiagnostic,
@@ -68,11 +74,11 @@ extension ErrorReportingSite {
 			path: "Sources/SafeDICore/Generators/NodeRecords/DependencyTreeGenerator+NodeRecords.swift",
 			code: "refusal: refusal.rawValue",
 		),
-		// Never reported: a seam whose own sites the facts give no hole of is read from its tree instead, which a test
-		// observes as the tree's reason (`SeamOwnRootTreeReason.ownSitesNotReadFromFacts`).
-		"DependencyTreeGenerator.OwnSitesNotReadFromFacts": ErrorReportingSite(
+		// Never reported: a seam whose places the facts do not read is read from its tree instead, which a test observes as
+		// the tree's reason (`SeamOwnRootTreeReason.ownSitesNotReadFromFacts`, `.passedUpPlacesNotReadFromFacts`).
+		"DependencyTreeGenerator.PlacesNotReadFromFacts": ErrorReportingSite(
 			path: "Sources/SafeDICore/Generators/DependencyTreeGenerator+SeamDriver.swift",
-			code: "} catch is OwnSitesNotReadFromFacts {",
+			code: "treeFallback = notRead?.reason ?? treeFallback",
 		),
 		// Never reported: why a seam's own root is built as a tree, which only a test that lists the trees observes.
 		"SeamOwnRootTreeReason": ErrorReportingSite(

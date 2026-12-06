@@ -375,14 +375,14 @@ public actor DependencyTreeGenerator {
 		// The checks run in this task, not the one that plans the code: their walks are as deep as the trees, and a task
 		// frees the memory its frames took when it ends, which on a deep module took as long as releasing the trees.
 		if request.generatesDependencyTrees, let trees {
-			try await validateBeforeGeneratingCode(of: trees.roots, typeFacts: trees.typeFacts)
+			try await validateBeforeGeneratingCode(of: trees.roots, fillFindingsFromFacts: trees.fillFindingsFromFacts, typeFacts: trees.typeFacts)
 		}
 		// The roots' plans generate in a child task while the warnings and the DOT graph are made from the same trees.
 		// The mocks are made only once the trees are released, so a module's root trees and its mock trees are never held
 		// at once: making them beside the plans raised a mock-heavy module's peak memory by a fifth.
 		var forcersByRoot = [(root: String, forcers: [TreeForcer])]()
 		for root in trees?.roots ?? [] {
-			let refusal = request.namesNodeRecordRefusals ? await try Self.nodeRecordRefusal(ofSeamWorldRoot: root, typeFacts: trees?.typeFacts, declaredTypeNames: declaredTypeNames) : []
+			let refusal = request.namesNodeRecordRefusals ? try await Self.nodeRecordRefusal(ofSeamWorldRoot: root, typeFacts: trees?.typeFacts, declaredTypeNames: declaredTypeNames) : []
 			forcersByRoot.append((root: root.instantiable.concreteInstantiable.asSource, forcers: root.treeForcers + refusal))
 		}
 		var treeForcers = TreeForcerReport(forcersByRoot: forcersByRoot)
@@ -422,7 +422,10 @@ public actor DependencyTreeGenerator {
 				return (plans, warnings, drawnTree)
 			}
 		}
-		// A read, not an assignment, so the optimizer cannot keep the trees past this point.
+		// The trees are released in a child task while the plans are spelled and the mocks are made: releasing a module's
+		// trees takes long enough to show in its wall time. A read, not an assignment, so the optimizer cannot keep the
+		// trees past this point, and the child task holds the last reference.
+		async let releasedTrees: Void = Self.release(trees)
 		_ = consume trees
 		// The roots' plans are spelled in a child task while the mocks are made.
 		async let roots = Self.spelled(plans)
@@ -462,11 +465,18 @@ public actor DependencyTreeGenerator {
 				treeForcers.mockRoots = MockRootReport(roots: mocks.generatedRoots.map(\.typeDescription.asSource), fallbacks: recordedFallbacks, steps: recordedSteps)
 			}
 		}
+		await releasedTrees
 		return await GenerationResults(generatedRoots: roots, warnings: warnings, mocks: mocks, dotTree: drawnTree, storedSeamSignatures: storedSeamSignatures, treeForcers: treeForcers)
 	}
 
-	/// Runs every whole-module check of `roots`, the trees this module generates, which their code needs to pass.
-	private func validateBeforeGeneratingCode(of roots: [RootScopeInfo], typeFacts: TypeFactsModuleSet) async throws {
+	/// Releases `trees`, the last reference to them, in the task that calls it.
+	private static func release(_ trees: consuming DependencyTrees?) async {
+		_ = consume trees
+	}
+
+	/// Runs every whole-module check of `roots`, the trees this module generates, which their code needs to pass, and
+	/// reports the findings of `fillFindingsFromFacts`, the roots whose worlds answer their fills' findings, among theirs.
+	private func validateBeforeGeneratingCode(of roots: [RootScopeInfo], fillFindingsFromFacts: [FillFindingsFromFactsRoot], typeFacts: TypeFactsModuleSet) async throws {
 		// Each root's fill findings, from its tree and from its world, before the check below throws any. A seam's own
 		// root reads no world of the module's set (`plannedRootCode(of:typeFacts:declaredTypeNames:)`), so its world is
 		// built here as node records build it, and only its hidings of re-entering calls are compared.
@@ -484,6 +494,10 @@ public actor DependencyTreeGenerator {
 					}
 				}
 			}
+			for root in fillFindingsFromFacts {
+				guard let (tree, world) = root.comparison else { continue }
+				FillFindingsObservation.observe(root: root.typeDescription.asSource, tree: tree, world: world, callerModule: seams.currentModule, compilesGeneratedMocks: true, comparesFindings: true, handingTo: observer.function)
+			}
 		}
 		// A root laid out from its node records has no tree, and needs none of these checks: node records refuse a world
 		// with a fill (`fill`) and one whose `@Sendable` function captures a wrapper that is not `Sendable`
@@ -493,7 +507,19 @@ public actor DependencyTreeGenerator {
 		// `validateFills` may report (`NodeRecordRefusal.fillFinding`), and every `@Sendable` function of a fill that captures
 		// a wrapper (`sendableFunctionCapturesWrapper`). A test judges the tree it builds beside such a root's records
 		// (`RootScopeInfo.fillValidationTree`), handed both checks.
-		try Self.validateFills(inTreesRootedAt: roots.compactMap(\.scopeGenerator), callerModule: seams.currentModule)
+		var fillFindingsSources = [FillFindingsSource]()
+		var factsRoots = fillFindingsFromFacts[...]
+		for (index, root) in roots.enumerated() {
+			while let factsRoot = factsRoots.first, factsRoot.position == index {
+				fillFindingsSources.append(.facts(factsRoot.recorded))
+				factsRoots = factsRoots.dropFirst()
+			}
+			if let tree = root.scopeGenerator {
+				fillFindingsSources.append(.tree(tree))
+			}
+		}
+		fillFindingsSources.append(contentsOf: factsRoots.map { .facts($0.recorded) })
+		try Self.validateFills(of: fillFindingsSources, callerModule: seams.currentModule)
 		if let observer = NodeRecordsObservation.judgesRootFillsOnTree {
 			let callerModule = seams.currentModule
 			for (root, fillValidationTree) in roots.compactMap({ root in root.fillValidationTree.map { (root, $0) } }) {
@@ -777,13 +803,14 @@ public actor DependencyTreeGenerator {
 			NodeRecordsObservation.observer == nil && !NodeRecordsObservation.laysOutRoots && !keepsRootScopes ? nil : rootScope
 		}
 
-		/// What node records read of a seam's own tree beside its world.
-		struct SeamTree: Sendable {
+		/// What node records read of a seam's own tree beside its world. A class, immutable, because node records hand it
+		/// to each of their passes, where a copy of its fields would cost more than the reads.
+		final class SeamTree: Sendable {
 			/// What the seam's root is handed as instances of `LazilyInstantiated` properties, which its tree reads through
-			/// their wrappers (`DependencyTreeGenerator.seamRootDeclarations(of:seamRoot:)`).
+			/// their wrappers (`DependencyTreeGenerator.seamRootWrappers(of:seamRoot:)`).
 			let rootLazilyInstantiatedInstanceProperties: Set<Property>
 			/// The labels of what the seam's root is handed in a wrapper that is not `Sendable`, which a `@Sendable` function
-			/// of its tree would capture (`DependencyTreeGenerator.seamRootDeclarations(of:seamRoot:)`).
+			/// of its tree would capture (`DependencyTreeGenerator.seamRootWrappers(of:seamRoot:)`).
 			let rootNonSendableWrapperLabels: Set<String>
 			/// The seam's parameters, the nearest declarations of their labels in its tree, in signature order.
 			let parameters: [Property]
@@ -807,7 +834,7 @@ public actor DependencyTreeGenerator {
 			let namesBoundForBuilders: [String]
 
 			init(seam: Instantiable, seamRoot: ScopeGenerator.SeamRoot, namesBoundForBuilders: [String]) {
-				let declarations = DependencyTreeGenerator.seamRootDeclarations(of: seam, seamRoot: seamRoot)
+				let declarations = DependencyTreeGenerator.seamRootWrappers(of: seam, seamRoot: seamRoot)
 				rootLazilyInstantiatedInstanceProperties = declarations.lazilyInstantiatedInstanceProperties
 				rootNonSendableWrapperLabels = declarations.nonSendableWrapperLabels
 				parameters = seamRoot.signature.parameters.map(\.property)
@@ -984,6 +1011,23 @@ public actor DependencyTreeGenerator {
 		/// The module's type facts, frozen before any root's code is planned: every world a step after the trees reads,
 		/// each given up at its last reader (`TypeFactsModuleSet.Reader`).
 		let typeFacts: TypeFactsModuleSet
+		/// The roots whose worlds answer their fills' findings, which are in none of `roots` and generate nothing
+		/// (`seamWorldRootLayout`), in the order of `roots`.
+		var fillFindingsFromFacts = [FillFindingsFromFactsRoot]()
+	}
+
+	/// A root of a module with seams whose world answers the findings of its fills in place of its tree
+	/// (`FillFindingsFromFacts.reportedInPlaceOfTree(in:callerModule:)`). It holds the findings and, where a test compares
+	/// them with the tree's, that tree, until the run reports them, which it always does before any code is planned.
+	struct FillFindingsFromFactsRoot {
+		/// The number of the module's roots (`DependencyTrees.roots`) before this one, where its findings are reported among
+		/// theirs.
+		let position: Int
+		let typeDescription: TypeDescription
+		let recorded: FillFindingsFromFacts.Recorded
+		/// The tree built beside the findings where a test compares the two (`FillFindingsObservation`), with the world the
+		/// findings were judged on; `nil` in a plain run, which holds no world past the judgement.
+		let comparison: (tree: ScopeGenerator, world: TypeFactsGraph)?
 	}
 
 	/// The number of places a production root's tree per path may hold before it is abandoned and the root is laid out
@@ -1017,6 +1061,7 @@ public actor DependencyTreeGenerator {
 		var validatedScopes = Set<Scope>()
 		var rootsOfOtherModules = [Instantiable]()
 		var storedSeamSignatures = [StoredSeamSignature]()
+		var fillFindingsFromFacts = [FillFindingsFromFactsRoot]()
 		let rootScopeGenerators: [RootScopeInfo]
 		// The module's type facts, built in this serial phase and frozen before any root's code is planned.
 		var typeFacts = TypeFactsModuleSet.Builder()
@@ -1097,6 +1142,7 @@ public actor DependencyTreeGenerator {
 				rootsOfOtherModules = seamWorldRoots.rootsOfOtherModules
 				storedSeamSignatures = seamWorldRoots.storedSeamSignatures
 				rootScopeGenerators = seamWorldRoots.roots
+				fillFindingsFromFacts = seamWorldRoots.fillFindingsFromFacts
 			}
 		}
 		// Each root's labels are its world's, whatever its code is made from.
@@ -1109,7 +1155,9 @@ public actor DependencyTreeGenerator {
 			GenerationLayerObservation.record(.dependencyTree(of: root.typeDescription), inRunOf: seams.currentModule.moduleName)
 		}
 		Self.buildWorldsReadAfterTrees(of: rootScopeGenerators, into: &typeFacts)
-		return DependencyTrees(roots: rootScopeGenerators, warnings: generateWarnings(validatedScopes: validatedScopes), rootsOfOtherModules: rootsOfOtherModules, storedSeamSignatures: storedSeamSignatures, typeFacts: typeFacts.frozen())
+		var dependencyTrees = DependencyTrees(roots: rootScopeGenerators, warnings: generateWarnings(validatedScopes: validatedScopes), rootsOfOtherModules: rootsOfOtherModules, storedSeamSignatures: storedSeamSignatures, typeFacts: typeFacts.frozen())
+		dependencyTrees.fillFindingsFromFacts = fillFindingsFromFacts
+		return dependencyTrees
 	}
 
 	/// The tree of each of `rootScopes`: today's tree per path, or, where that tree passes the limit and the root's

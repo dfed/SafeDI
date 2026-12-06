@@ -43,11 +43,13 @@ extension NodeRecords {
 		records: Result<PublicMockFilledCallRecords, NodeRecordRefusal>,
 		fillsSharingTheirType: Set<String>,
 		receivesBoundAgain: [MockReceiveBoundAgain],
+		wrapperArgumentNames: [Property: String],
 		enteredSlots: MockEnteredSlots?,
 		typesDeclaredEscaping: Set<TypeDescription>,
 		childPlaces: [(declaration: DeclarationID, variant: VariantID, place: GeneratedCode)],
 		typesDeclaredEscapingOf: (DeclarationID) -> Set<TypeDescription>,
 		variantIsBuiltInSendableFunction: Bool,
+		ownStructRoute: PublicMockCallRoute?,
 	) throws(NodeRecordRefusal) -> AliasPlaceRecord {
 		let scope = world.scope(of: declaration)
 		guard let call = scope.publicMockCall, case let .success(records) = records else { throw NodeRecordRefusal.publicMockCallFills }
@@ -59,16 +61,23 @@ extension NodeRecords {
 			let family = call.builders.first { $0.label == label }.map { MockFilledCallBuilder.Family(holeType: $0.enumKey.holeType, isSendable: $0.enumKey.isSendable || records.isBuiltInsideSendableFunction || variantIsBuiltInSendableFunction) }
 			builders[label] = family.flatMap { world.rootLevelNames.filledCallBuilder(of: $0) }
 		}
+		// A public mock takes a builder for the places of each family its calls fill, which the call tries before its fills
+		// (`PublicMockPlan.filledCallBuildersByFamily`), whether its plan is read from its tree or from its world
+		// (`ScopeGenerator.publicMockFilledFamilies(ofWorldNames:)`). Where its names hold none, the walk writes the call,
+		// rather than the records writing it without the builder `mock()` takes.
+		guard world.mockRootNames.publicMock == nil || records.rootCallsByLabel.keys.allSatisfy({ builders[$0] != nil }) else { throw NodeRecordRefusal.publicMockCallFills }
 		let inputs = try publicMockCallInputs(
 			of: declaration,
 			variant: variant,
 			in: world,
 			receivesBoundAgain: receivesBoundAgain,
+			wrapperArgumentNames: wrapperArgumentNames,
 			enteredSlots: enteredSlots,
 			typesDeclaredEscaping: typesDeclaredEscaping,
 			filledLabels: Set(records.rootCallsByLabel.keys),
 			takesOverrideFills: records.rootCallsByLabel.keys.contains { builders[$0] != nil && records.overrideFillsByLabel[$0] != nil },
 			isSpelledInPlace: true,
+			ownStructRoute: ownStructRoute,
 		)
 		// The names a fill's body sees where the call declares it, which a function laid out inside it is named apart from:
 		// the call's function, its level functions and its fills.
@@ -138,9 +147,13 @@ extension NodeRecords {
 		// A receive the call binds again under its label is read from that binding, which its function declares after the
 		// mock's guard, where no declaration of the body the call is placed in answers it; the function captures the name
 		// apart the binding reads in its place.
+		// A builder the call passes up whose place's receive is bound again holds a value spelled before that binding was
+		// named; the walk lays such a call out.
 		var callerReads = [PlaceRead]()
 		for (position, read) in record.arguments.enumerated() {
-			guard record.argumentValues[position] == nil, let receive = receivesBoundAgain.first(where: { $0.property.label == read.label }) else {
+			let receive = receivesBoundAgain.first(where: { $0.property.label == read.label })
+			guard record.argumentValues[position] == nil || receive == nil else { throw NodeRecordRefusal.publicMockCallFills }
+			guard let receive else {
 				callerReads.append(read)
 				continue
 			}

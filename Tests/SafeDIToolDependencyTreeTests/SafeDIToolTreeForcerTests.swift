@@ -102,6 +102,53 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_listsWhatMockRootsWalkFellBackFor_whenItsRecordsRefuseIt() async throws {
+		let (forcers, _) = try await treeForcersAndGeneratedFiles(of: [
+			"""
+			@Instantiable(generateMock: true)
+			public struct Root: Instantiable {
+			    public init(leaf: Leaf, panel: Panel) {
+			        self.leaf = leaf
+			        self.panel = panel
+			    }
+
+			    @Instantiated let leaf: Leaf
+			    @Instantiated let panel: Panel
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Panel: Instantiable {
+			    public init(leaf: Leaf) {
+			        self.leaf = leaf
+			    }
+
+			    @Instantiated let leaf: Leaf
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Leaf: Instantiable, Sendable {
+			    public init(tag: @autoclosure @escaping @Sendable () -> String = "tag") {
+			        self.tag = tag
+			    }
+
+			    let tag: @Sendable () -> String
+			}
+			""",
+		], generatesAsRunNoTestObserves: true)
+		// `Root` and `Panel` both build `Leaf`, whose `@Sendable` autoclosure default `Root`'s records do not lay out yet, so
+		// `Root`'s mock is walked from its tree and lists why.
+		#expect(forcers == """
+		mock root\tRoot\tmock built after records refused (mockDefaultValuedParameter)
+		roots that built a tree: 0 of 0
+		mock roots listed: 1
+
+		""")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_buildsNoTreeForTheDOTGraph_whenRunDrawsDOTGraph() async throws {
 		// The graph is drawn from each root's world's facts (`TypeFactsDOT.init(graph:)`), so drawing it forces no tree:
 		// both roots, `Looping`'s cycle included, are laid out from their records, as they are without the graph.
@@ -295,14 +342,13 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_buildsTreeForSeamsOwnRoot_whenCycleMemberMayBeBuiltTwoWaysAndTypeReceivesOnlyIfAvailable() async throws {
+	mutating func generate_buildsNoTreeForSeamsOwnRoot_whenCycleMemberMayBeBuiltTwoWaysAndTypeReceivesOnlyIfAvailable() async throws {
 		let (forcers, _) = try await treeForcers(of: Self.seamWithLinkBack(leafReceivesOnlyIfAvailable: true), moduleMembershipArguments: ["--module-name", "Feature"])
-		// Node records accept the world, whose variants' functions take a read only if available as a parameter, but a seam's
-		// own world where a type reads a value only if available still keeps its tree (`ownSeamRootLayout`), so the root is
-		// built from it with no refusal of the records to name.
+		// Node records accept the world, whose variants' functions take a read only if available as a parameter, so a seam's
+		// own world is laid out from them as a root's is (`ownSeamRootLayout`).
 		#expect(forcers == """
-		Home\tseam world
-		roots that built a tree: 1 of 1
+		Home\tnone
+		roots that built a tree: 0 of 1
 		mock roots listed: 0
 
 		""")
@@ -451,24 +497,26 @@ struct SafeDIToolTreeForcerTests: ~Copyable {
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_namesKindNodeRecordsRefuse_whenSeamsOwnWorldBuildsItsTree() async throws {
-		// `Child` instantiates `api`, which no type fulfills, only if available: a hole of the seam, declared beside
-		// `grandBuilder` on the cycle through `Grand`, which `Screen` enters at both `Child` (through `Looping`) and `Grand`.
-		// Node records refuse the world, the seam's own root keeps its tree, and the report names, after the seam world, the
-		// kind they refuse it with (`nodeRecordRefusal(ofSeamWorldRoot:typeFacts:declaredTypeNames:)`).
+		// `Other` builds `aBuilder` outside any loop, while `Screen` builds it in its loop with `bBuilder`, whose members
+		// each declare a hole, `widget` or `gadget`, instantiated only if available. Node records refuse the world as a
+		// boxed loop, the seam's own root keeps its tree, and the report names, after the seam world, the kind they refuse
+		// it with (`nodeRecordRefusal(ofSeamWorldRoot:typeFacts:declaredTypeNames:)`).
 		let (forcers, _) = try await treeForcers(
 			of: [
-				"public protocol Api {}",
+				"public protocol Widget {}",
+				"public protocol Gadget {}",
 				seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let screen: Screen"]),
-				seamFixtureType(named: "Screen", isSeam: true, declarations: ["@Instantiated let looping: Looping", "@Instantiated let grandBuilder: Instantiator<Grand>"]),
-				seamFixtureType(named: "Looping", declarations: ["@Instantiated let childBuilder: Instantiator<Child>"]),
-				seamFixtureType(named: "Child", declarations: ["@Instantiated(onlyIfAvailable: true) let api: (any Api)?", "@Instantiated let grandBuilder: Instantiator<Grand>"]),
-				seamFixtureType(named: "Grand", declarations: ["@Instantiated let childBuilder: Instantiator<Child>"]),
+				seamFixtureType(named: "Mark", isFinalClass: true, declarations: []),
+				seamFixtureType(named: "A", declarations: ["@Instantiated let mark: Mark", "@Received let bBuilder: Instantiator<B>", "@Instantiated(onlyIfAvailable: true) let widget: (any Widget)?"]),
+				seamFixtureType(named: "B", declarations: ["@Instantiated let mark: Mark", "@Received let aBuilder: Instantiator<A>", "@Instantiated(onlyIfAvailable: true) let gadget: (any Gadget)?"]),
+				seamFixtureType(named: "Other", declarations: ["@Instantiated let aBuilder: Instantiator<A>"]),
+				seamFixtureType(named: "Screen", isSeam: true, declarations: ["@Instantiated let aBuilder: Instantiator<A>", "@Instantiated let bBuilder: Instantiator<B>", "@Instantiated let other: Other"]),
 			],
 			moduleMembershipArguments: ["--module-name", "Feature"],
 		)
 		#expect(forcers == """
 		Root\tnone
-		Screen\tseam world, kind cycle
+		Screen\tseam world, kind builderLoopBoxed
 		roots that built a tree: 1 of 2
 		mock roots listed: 0
 
