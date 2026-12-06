@@ -1780,7 +1780,7 @@ struct TypeFactsGraph: Sendable {
 			var rootDeclarationByLabel = [Int32: (property: Property, id: Int32, forms: String)]()
 			for declaration in rootDeclarations {
 				if let label = ids.existingID(ofLabel: declaration.property.label), rootDeclarationByLabel[label] == nil {
-					rootDeclarationByLabel[label] = (declaration.property, declaration.id, CycleParameter.forms(providedBy: declaration.property).spelledInOrder)
+					rootDeclarationByLabel[label] = (declaration.property, declaration.id, CycleParameter.spelledForms(providedBy: declaration.property))
 				}
 			}
 			// Rule A's second stage: `nil` passes through an optional wrapper parameter as well as through the declared form's,
@@ -1966,7 +1966,7 @@ struct TypeFactsGraph: Sendable {
 
 		/// The forms `property` provides, as an answer's text spells them.
 		private func formsText(of property: Property) -> String {
-			CycleParameter.forms(providedBy: property).spelledInOrder
+			CycleParameter.spelledForms(providedBy: property)
 		}
 
 		/// The answer the target of `edge` binds at its top for a read of a label it rebinds there, or `nil` for any other
