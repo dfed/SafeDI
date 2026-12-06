@@ -61,8 +61,8 @@ struct SafeDIToolSeamOwnRootOnlyIfAvailableTests: ~Copyable {
 		for await fallback in stream {
 			fallbacks.append(fallback)
 		}
-		// The seam's signature reads its tree, which holds a place (`signatureReadsTree`); its node records refuse nothing.
-		#expect(!fallbacks.isEmpty && fallbacks.allSatisfy { $0 == .seamOwnRootTree(.signatureReadsTree) }, "The seam's own root fell back otherwise: \(fallbacks)")
+		// The seam's own root is laid out from its node records, which refuse nothing, and builds no tree.
+		#expect(fallbacks.isEmpty, "The seam's own root built a tree: \(fallbacks)")
 		#expect(output.modules["Feature"]?.generatedFiles == treeOutput.modules["Feature"]?.generatedFiles)
 	}
 
