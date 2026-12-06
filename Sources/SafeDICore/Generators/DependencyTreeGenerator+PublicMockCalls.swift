@@ -537,6 +537,7 @@ extension DependencyTreeGenerator {
 				reason = .refused(refusal)
 			}
 		}
+		TreeFallbackObservation.record(.publicMockPlanTree(reason), root: instantiable.concreteInstantiable.asSource)
 		// A public mock whose plan its world does not give, which the place tree gave before it was deleted.
 		throw DependencyTreeGeneratorError.notLaidOut(.publicMockPlanTree(reason), root: instantiable)
 	}

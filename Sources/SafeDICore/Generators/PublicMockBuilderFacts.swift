@@ -175,14 +175,11 @@ enum PublicMockCallsDecline: String, Hashable, Sendable {
 
 /// Why the fills piece declines a root.
 enum PublicMockFillsDecline: String, Hashable, Sendable {
-	/// Not written yet.
-	case unread
-	/// A fill whose tree holds a place.
-	case fillHoldsPlace
-	/// A fill whose tree holds a call.
+	/// A fill whose tree holds a cycle, whose places the cycle's functions build: the fills of a cycle are not read yet.
+	case fillHoldsCycle
+	/// A fill whose tree holds a call, whose fills, and what it presents up, are read with the calls inside the fill
+	/// (`PublicMockFillRow.Inside.calls`), not yet. A fill inside another fill is passed by such a call.
 	case fillHoldsCall
-	/// A fill inside another fill.
-	case fillInsideFill
 }
 
 /// Why the reader declines a root, by piece: the piece, then its reason (`holes: unread`), which the count of tree
@@ -227,7 +224,7 @@ extension DependencyTreeGenerator {
 		if holdings.holdsPublicMockCall || holdings.holdsSeamCall, case let .declined(reason) = publicMockCalls(in: world) {
 			declines.append(.calls(reason))
 		}
-		if holdings.holdsFill, case let .declined(reason) = publicMockFills(in: promoted) {
+		if holdings.holdsFill, case let .declined(reason) = publicMockFills(in: world) {
 			declines.append(.fills(reason))
 		}
 		if holdings.holdsOwnSite, !declines.isEmpty {
@@ -351,8 +348,49 @@ extension DependencyTreeGenerator {
 		return .read(rows)
 	}
 
-	/// The fills piece: each fill a call in the public mock's tree passes, in the world's order, with what its tree holds.
-	static func publicMockFills(in _: PromotedMockRoot) -> PublicMockBuilderReading<[PublicMockFillRow], PublicMockFillsDecline> {
-		.declined(.unread)
+	/// The fills piece: each fill a call in the public mock's tree passes, in the world's order, with what its tree holds,
+	/// read from the root's world built whole. A fill's own places are own sites of the public mock, which the holes piece
+	/// reads (the site walk enters fills), so a fill that holds places reads as one that holds none. Declines where a fill's
+	/// tree holds a call (`fillHoldsCall`) or a cycle (`fillHoldsCycle`), the first the world's order meets.
+	static func publicMockFills(in world: TypeFactsGraph) -> PublicMockBuilderReading<[PublicMockFillRow], PublicMockFillsDecline> {
+		var rows = [PublicMockFillRow]()
+		var visited = 0
+		defer { GenerationWork.record(visited, by: .promotingMockRoot) }
+		for call in 0..<Int32(world.declarationCount) {
+			let edges = world.edges(from: call)
+			let fillIndices = world.fillIndices(ofEdgesIn: edges.indices)
+			guard !fillIndices.isEmpty else { continue }
+			let scope = world.scope(of: call)
+			for fillIndex in fillIndices {
+				let worldFill = world.fill(fillIndex)
+				// Neither subscript can trap: the world makes a fill of each `.fill` among the call's `holeArguments`, recording
+				// its index there as `holeIndex`, and `fillIndices(ofEdgesIn:)` returns only fills whose edge is among `edges`.
+				let hole = scope.hole(ofArgumentAt: Int(worldFill.holeIndex))
+				// The fill's tree, each declaration once: the declarations it builds along edges that are no fills.
+				var declarationsToVisit = [edges[Int(worldFill.edge)]]
+				var met: Set<DeclarationID> = [edges[Int(worldFill.edge)]]
+				while let declaration = declarationsToVisit.popLast() {
+					visited += 1
+					guard !world.isOnCycle(declaration) else { return .declined(.fillHoldsCycle) }
+					switch world.construction(of: declaration) {
+					case .seamCall, .publicMockCall:
+						return .declined(.fillHoldsCall)
+					case .initializer, .handWrittenMock, .constructionFunction, .fill:
+						break
+					}
+					// A declaration that is no call passes no fill, so these edges are the fill's tree.
+					for target in world.edges(from: declaration) where met.insert(target).inserted {
+						declarationsToVisit.append(target)
+					}
+				}
+				rows.append(PublicMockFillRow(
+					key: PublicMockFillRowKey(callingRecord: ObjectIdentifier(scope.identity), site: hole.site),
+					hole: hole,
+					boundFromScopeStruct: world.receives.boundFromScopeStruct(atEdge: Int(worldFill.edge)).map { world.propertyTable[Int($0)] },
+					inside: .noCall,
+				))
+			}
+		}
+		return .read(rows)
 	}
 }
