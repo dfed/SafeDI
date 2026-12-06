@@ -4904,15 +4904,14 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 	/// What `body` returns with every internal mock root node records accept laid out from them, and the report of each
 	/// root of the run.
 	@Test
-	mutating func mock_keepsWalk_whenTypeOnCycleReceivesValueMockTakesAsSendableAutoclosure() async throws {
-		// Each function on a cycle the records lay out is declared at the top of `mock()`, so `Plate`, built in its own
-		// function, could not read the `Engine` that `Wheel` binds at the top of its function from the `@Sendable`
-		// autoclosure `mock()` takes: the root keeps the walk, which nests the functions.
-		let fixture = [
-			"""
-			public final class Engine: Sendable {}
-			""",
-			"""
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTheWalksValues_whenTypeOnCycleReceivesValueMockTakesAsSendableAutoclosure() async throws {
+		// `Car`, `Wheel` and `Plate` each instantiate an `Engine` the mock takes as a `@Sendable` autoclosure, and `Plate`
+		// receives the one the type that builds it binds. Each function on the cycle is declared at the top of `mock()`, so
+		// `Plate`'s function takes that binding as a parameter, and each call passes its own body's binding, the value the
+		// walk's nested functions read, evaluating the autoclosure as often as the walk does: the probes count the engines made.
+		let fixtureFiles = [
+			"Car.swift": """
 			@Instantiable(generateMock: true)
 			public final class Car: Instantiable, Sendable {
 			    public init(wheelBuilder: SendableInstantiator<Wheel>, engine: Engine) {
@@ -4924,19 +4923,16 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 			    @Instantiated let engine: Engine
 			}
 			""",
-			"""
-			@Instantiable(generateMock: true)
-			public final class Wheel: Instantiable, Sendable {
-			    public init(plateBuilder: SendableInstantiator<Plate>, engine: Engine) {
-			        self.plateBuilder = plateBuilder
-			        self.engine = engine
-			    }
+			"Engine.swift": """
+			public final class Engine: Sendable {
+			    nonisolated(unsafe) static var made = 0
 
-			    @Instantiated let plateBuilder: SendableInstantiator<Plate>
-			    @Instantiated let engine: Engine
+			    public init() {
+			        Self.made += 1
+			    }
 			}
 			""",
-			"""
+			"Plate.swift": """
 			@Instantiable(generateMock: true)
 			public final class Plate: Instantiable, Sendable {
 			    public init(carBuilder: SendableInstantiator<Car>, engine: Engine) {
@@ -4948,16 +4944,35 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 			    @Received let engine: Engine
 			}
 			""",
+			"Wheel.swift": """
+			@Instantiable(generateMock: true)
+			public final class Wheel: Instantiable, Sendable {
+			    public init(plateBuilder: SendableInstantiator<Plate>, engine: Engine) {
+			        self.plateBuilder = plateBuilder
+			        self.engine = engine
+			    }
+
+			    @Instantiated let plateBuilder: SendableInstantiator<Plate>
+			    @Instantiated let engine: Engine
+			}
+			""",
 		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(output.mockFiles == walkOutput.mockFiles)
-		#expect(reports.filter(\.isMockRoot).map { "\($0.root) \($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" }.sorted() == [
-			"Car uncoveredDependency false",
-			"Plate uncoveredDependency false",
-			"Wheel uncoveredDependency false",
+		let reports = try await MockKindsAcceptance.expectLaidOutValuesEqualWalks(
+			fixtureFiles: fixtureFiles,
+			probes: [
+				DifferentialValueProbe("Car.mock(engine_Engine: Engine())"),
+				DifferentialValueProbe("Wheel.mock(engine_Engine: Engine())"),
+				DifferentialValueProbe("Plate.mock(engine: Engine(), engine_Engine: Engine())"),
+				DifferentialValueProbe("{ let before = Engine.made; let wheel = Wheel.mock(engine_Engine: Engine()); let plate = wheel.plateBuilder.instantiate(); let car = plate.carBuilder.instantiate(); let inner = car.wheelBuilder.instantiate(); let innerPlate = inner.plateBuilder.instantiate(); return \"\\(Engine.made - before) \\(plate.engine === wheel.engine) \\(innerPlate.engine === inner.engine) \\(innerPlate.engine === wheel.engine)\" }()"),
+				DifferentialValueProbe("{ let before = Engine.made; let car = Car.mock(engine_Engine: Engine()); let wheel = car.wheelBuilder.instantiate(); let plate = wheel.plateBuilder.instantiate(); let innerCar = plate.carBuilder.instantiate(); let innerPlate = innerCar.wheelBuilder.instantiate().plateBuilder.instantiate(); return \"\\(Engine.made - before) \\(plate.engine === wheel.engine) \\(innerPlate.engine === plate.engine)\" }()"),
+				DifferentialValueProbe("{ let before = Engine.made; let plate = Plate.mock(engine: Engine(), engine_Engine: Engine()); let wheel = plate.carBuilder.instantiate().wheelBuilder.instantiate(); let innerPlate = wheel.plateBuilder.instantiate(); return \"\\(Engine.made - before) \\(innerPlate.engine === wheel.engine) \\(innerPlate.engine === plate.engine)\" }()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		#expect(reports.map { "\($0.root) \($0.refusal ?? "-") \($0.isLaidOutFromNodeRecords)" }.sorted() == [
+			"Car - true",
+			"Plate - true",
+			"Wheel - true",
 		])
 	}
 
