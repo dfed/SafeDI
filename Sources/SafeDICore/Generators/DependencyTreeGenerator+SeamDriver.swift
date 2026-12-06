@@ -1359,6 +1359,11 @@ extension DependencyTreeGenerator {
 						// path keeps.
 						if !factsTree.readsPlaces || SeamPlaceLevels.observer == nil {
 							let (signature, heldWorld) = fromFacts(holdsWorld: context.ownRootLayout != nil, recordFacts: &passRecordFacts)
+							// A test that reads the world's facts of a seam's root read from its facts is handed them here, as it is a
+							// production root's laid out from its records. The work of making them is no run's.
+							if let observer = ConstructionMemoOracle.boundObserver {
+								observer((), (), GenerationWork.$observer.withValue(nil) { TypeFactsReport(root: constructionScope, places: TypeFactsPlaces(), forMockGeneration: false, tree: nil) })
+							}
 							// Where the facts decline a place (`PlacesNotReadFromFacts`), the tree is built and read below, for the
 							// decline's reason. No test and no seam of the graph fuzzer's corpora is declined here: a seam the facts
 							// can read (`treeReadFromFacts`) gives every place.
