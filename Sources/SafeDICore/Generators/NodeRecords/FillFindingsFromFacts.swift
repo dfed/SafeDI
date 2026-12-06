@@ -337,7 +337,7 @@ enum FillFindingsFromFacts {
 		}
 		let madeDispatchers = world.callDispatchers(ofCall: call)
 		func callFills(leavingOut labelsReadOnlyAsPlaceField: [String: Set<String>], readingSendableWrapper sendableWrapperReads: [String: [String: Property]]) -> ScopeGeneratorUnderConstruction.CallFills {
-			return ScopeGeneratorUnderConstruction.callFills(
+			ScopeGeneratorUnderConstruction.callFills(
 				of: scope,
 				holeArguments: holeArguments,
 				callPath: [],
