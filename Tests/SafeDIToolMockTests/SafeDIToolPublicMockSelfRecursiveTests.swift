@@ -119,14 +119,104 @@ struct SafeDIToolPublicMockSelfRecursiveTests: ~Copyable {
 			        apiBuilder __safeDI_apiBuilder: Feature.SafeDIMockScope_Api.__safeDI_Builder<any Api>,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Feature {
+			        final class __safeDI_Made<Configuration> {
+			            init(_ make: @escaping () -> Configuration) {
+			                self.make = make
+			            }
+			            lazy var configuration: Configuration = make()
+			            let make: () -> Configuration
+			        }
+			        struct __safeDI_Configured<Configuration> {
+			            let made: __safeDI_Made<Configuration>
+			        }
+			        final class __safeDI_Place {
+			            let slot: Int?
+			            let isNearestOfType: Bool
+			            let configured: Any
+			            let above: __safeDI_Place?
+			            let jump: __safeDI_Place?
+			            let nearestOfTypeAbove: __safeDI_Place?
+			            let configuredType: ObjectIdentifier
+			            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+			            let depth: Int
+			            let entered0: UInt64
+			            init(slot: Int?, isNearestOfType: Bool, configured: Any, above: __safeDI_Place?) {
+			                self.slot = slot
+			                self.isNearestOfType = isNearestOfType
+			                self.configured = configured
+			                self.above = above
+			                let depthAbove = above?.depth ?? 0
+			                let near = above?.jump
+			                let nearDepth = near?.depth ?? 0
+			                depth = depthAbove + 1
+			                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+			                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+			                nearestOfTypeAbove = nearestAbove
+			                configuredType = ObjectIdentifier(type(of: configured))
+			                if isNearestOfType, let nearestAbove {
+			                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+			                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+			                    nearestOfEachTypeAbove = nearestOfEachType
+			                } else {
+			                    nearestOfEachTypeAbove = [:]
+			                }
+			                let word = slot.map { $0 >> 6 } ?? -1
+			                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+			                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+			            }
+			            func has(_ slot: Int) -> Bool {
+			                let bit: UInt64 = 1 << UInt64(slot & 63)
+			                switch slot >> 6 {
+			                case 0: return entered0 & bit != 0
+			                default: return false
+			                }
+			            }
+			        }
+			        struct __safeDI_Entered<Configuration> {
+			            init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
+			                self.init(made: __safeDI_Made(configuration), top: top)
+			            }
+			            init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
+			                self.made = made
+			                self.top = top
+			            }
+			            let made: __safeDI_Made<Configuration>
+			            var configuration: Configuration { made.configuration }
+			            let top: __safeDI_Place?
+			            func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
+			                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+			                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+			                if let candidate = place, candidate.configuredType != type {
+			                    place = candidate.nearestOfEachTypeAbove[type]
+			                }
+			                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
+			                return found.made
+			            }
+			            func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+			                if var place = top, place.has(slot) {
+			                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+			                        place = next
+			                    }
+			                    if let found = place.configured as? __safeDI_Configured<Handed> {
+			                        return .init(made: found.made, top: place)
+			                    }
+			                }
+			                if nearestOfType, let nearest = nearest(Handed.self) {
+			                    return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), above: top))
+			                }
+			                let made = __safeDI_Made(handed)
+			                return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), above: top))
+			            }
+			        }
+			        let __safeDI_entered = __safeDI_Entered(configuration: ())
 			        let service: any Api = __safeDI_apiBuilder.service(SafeDIMockScope_Api.service_Values())
 			        let __safeDI_apiBuilder_next = __safeDI_apiBuilder.next(SafeDIMockScope_Api.next_Values(service: service))
-			        func __safeDI_next() -> Feature {
+			        func __safeDI_next(__safeDI_entered: __safeDI_Entered<__safeDI_Feature_Feature_MockConfiguration>) -> Feature {
 			            let service: any Api = __safeDI_apiBuilder_next.service(SafeDIMockScope_Api.service_Values())
-			            let next = Instantiator<Feature>(__safeDI_next)
-			            return Feature.__safeDI_init(service: service, next: next, safeDIBuilder: safeDIOverrides.next.safeDIBuilder)
+			            let next = Instantiator<Feature> { __safeDI_next(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_Feature_Feature_MockConfiguration(), nearestOfType: true)) }
+			            return Feature.__safeDI_init(service: service, next: next, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 			        }
-			        let next = Instantiator<Feature>(__safeDI_next)
+			        let next = Instantiator<Feature> { __safeDI_next(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.next, nearestOfType: true)) }
 			        return Feature(service: service, next: next)
 			    }
 			}
@@ -329,19 +419,109 @@ struct SafeDIToolPublicMockSelfRecursiveTests: ~Copyable {
 			        apiBuilder __safeDI_apiBuilder: Feature.SafeDIMockScope_Api.__safeDI_Builder<any Api>,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Feature {
+			        final class __safeDI_Made<Configuration> {
+			            init(_ make: @escaping () -> Configuration) {
+			                self.make = make
+			            }
+			            lazy var configuration: Configuration = make()
+			            let make: () -> Configuration
+			        }
+			        struct __safeDI_Configured<Configuration> {
+			            let made: __safeDI_Made<Configuration>
+			        }
+			        final class __safeDI_Place {
+			            let slot: Int?
+			            let isNearestOfType: Bool
+			            let configured: Any
+			            let above: __safeDI_Place?
+			            let jump: __safeDI_Place?
+			            let nearestOfTypeAbove: __safeDI_Place?
+			            let configuredType: ObjectIdentifier
+			            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+			            let depth: Int
+			            let entered0: UInt64
+			            init(slot: Int?, isNearestOfType: Bool, configured: Any, above: __safeDI_Place?) {
+			                self.slot = slot
+			                self.isNearestOfType = isNearestOfType
+			                self.configured = configured
+			                self.above = above
+			                let depthAbove = above?.depth ?? 0
+			                let near = above?.jump
+			                let nearDepth = near?.depth ?? 0
+			                depth = depthAbove + 1
+			                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+			                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+			                nearestOfTypeAbove = nearestAbove
+			                configuredType = ObjectIdentifier(type(of: configured))
+			                if isNearestOfType, let nearestAbove {
+			                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+			                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+			                    nearestOfEachTypeAbove = nearestOfEachType
+			                } else {
+			                    nearestOfEachTypeAbove = [:]
+			                }
+			                let word = slot.map { $0 >> 6 } ?? -1
+			                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+			                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+			            }
+			            func has(_ slot: Int) -> Bool {
+			                let bit: UInt64 = 1 << UInt64(slot & 63)
+			                switch slot >> 6 {
+			                case 0: return entered0 & bit != 0
+			                default: return false
+			                }
+			            }
+			        }
+			        struct __safeDI_Entered<Configuration> {
+			            init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
+			                self.init(made: __safeDI_Made(configuration), top: top)
+			            }
+			            init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
+			                self.made = made
+			                self.top = top
+			            }
+			            let made: __safeDI_Made<Configuration>
+			            var configuration: Configuration { made.configuration }
+			            let top: __safeDI_Place?
+			            func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
+			                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+			                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+			                if let candidate = place, candidate.configuredType != type {
+			                    place = candidate.nearestOfEachTypeAbove[type]
+			                }
+			                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
+			                return found.made
+			            }
+			            func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+			                if var place = top, place.has(slot) {
+			                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+			                        place = next
+			                    }
+			                    if let found = place.configured as? __safeDI_Configured<Handed> {
+			                        return .init(made: found.made, top: place)
+			                    }
+			                }
+			                if nearestOfType, let nearest = nearest(Handed.self) {
+			                    return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), above: top))
+			                }
+			                let made = __safeDI_Made(handed)
+			                return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), above: top))
+			            }
+			        }
+			        let __safeDI_entered = __safeDI_Entered(configuration: ())
 			        let service: any Api = __safeDI_apiBuilder.service(SafeDIMockScope_Api.service_Values())
 			        let __safeDI_apiBuilder_step = __safeDI_apiBuilder.step(SafeDIMockScope_Api.step_Values(service: service))
-			        func __safeDI_step() -> Step {
+			        func __safeDI_step(__safeDI_entered: __safeDI_Entered<__safeDI_Feature_Step_MockConfiguration>) -> Step {
 			            let __safeDI_apiBuilder_featureBuilder = __safeDI_apiBuilder_step.featureBuilder(SafeDIMockScope_Api.Step_Scope.featureBuilder_Values())
-			            func __safeDI_featureBuilder() -> Feature {
-			                let service: any Api = __safeDI_apiBuilder_featureBuilder.service(SafeDIMockScope_Api.service_Values())
-			                let step: Step = __safeDI_step()
-			                return Feature.__safeDI_init(service: service, step: step, safeDIBuilder: nil)
-			            }
-			            let featureBuilder = Instantiator<Feature>(__safeDI_featureBuilder)
-			            return Step.__safeDI_init(featureBuilder: featureBuilder, safeDIBuilder: safeDIOverrides.step.safeDIBuilder)
+			            let featureBuilder = Instantiator<Feature> { __safeDI_featureBuilder(__safeDI_apiBuilder_featureBuilder: __safeDI_apiBuilder_featureBuilder, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_Feature_Feature_MockConfiguration(), nearestOfType: true)) }
+			            return Step.__safeDI_init(featureBuilder: featureBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 			        }
-			        let step: Step = __safeDI_step()
+			        func __safeDI_featureBuilder(__safeDI_apiBuilder_featureBuilder: SafeDIMockScope_Api.__safeDI_Builder<any Api>, __safeDI_entered: __safeDI_Entered<__safeDI_Feature_Feature_MockConfiguration>) -> Feature {
+			            let service: any Api = __safeDI_apiBuilder_featureBuilder.service(SafeDIMockScope_Api.service_Values())
+			            let step: Step = __safeDI_step(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_entered.configuration.step))
+			            return Feature.__safeDI_init(service: service, step: step, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+			        }
+			        let step: Step = __safeDI_step(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.step))
 			        return Feature(service: service, step: step)
 			    }
 			}
@@ -785,16 +965,106 @@ struct SafeDIToolPublicMockSelfRecursiveTests: ~Copyable {
 			        apiBuilder __safeDI_apiBuilder: Feature.SafeDIMockScope_Api.__safeDI_Builder<any Api>,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Feature {
+			        final class __safeDI_Made<Configuration> {
+			            init(_ make: @escaping () -> Configuration) {
+			                self.make = make
+			            }
+			            lazy var configuration: Configuration = make()
+			            let make: () -> Configuration
+			        }
+			        struct __safeDI_Configured<Configuration> {
+			            let made: __safeDI_Made<Configuration>
+			        }
+			        final class __safeDI_Place {
+			            let slot: Int?
+			            let isNearestOfType: Bool
+			            let configured: Any
+			            let above: __safeDI_Place?
+			            let jump: __safeDI_Place?
+			            let nearestOfTypeAbove: __safeDI_Place?
+			            let configuredType: ObjectIdentifier
+			            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+			            let depth: Int
+			            let entered0: UInt64
+			            init(slot: Int?, isNearestOfType: Bool, configured: Any, above: __safeDI_Place?) {
+			                self.slot = slot
+			                self.isNearestOfType = isNearestOfType
+			                self.configured = configured
+			                self.above = above
+			                let depthAbove = above?.depth ?? 0
+			                let near = above?.jump
+			                let nearDepth = near?.depth ?? 0
+			                depth = depthAbove + 1
+			                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+			                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+			                nearestOfTypeAbove = nearestAbove
+			                configuredType = ObjectIdentifier(type(of: configured))
+			                if isNearestOfType, let nearestAbove {
+			                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+			                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+			                    nearestOfEachTypeAbove = nearestOfEachType
+			                } else {
+			                    nearestOfEachTypeAbove = [:]
+			                }
+			                let word = slot.map { $0 >> 6 } ?? -1
+			                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+			                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+			            }
+			            func has(_ slot: Int) -> Bool {
+			                let bit: UInt64 = 1 << UInt64(slot & 63)
+			                switch slot >> 6 {
+			                case 0: return entered0 & bit != 0
+			                default: return false
+			                }
+			            }
+			        }
+			        struct __safeDI_Entered<Configuration> {
+			            init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
+			                self.init(made: __safeDI_Made(configuration), top: top)
+			            }
+			            init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
+			                self.made = made
+			                self.top = top
+			            }
+			            let made: __safeDI_Made<Configuration>
+			            var configuration: Configuration { made.configuration }
+			            let top: __safeDI_Place?
+			            func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
+			                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+			                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+			                if let candidate = place, candidate.configuredType != type {
+			                    place = candidate.nearestOfEachTypeAbove[type]
+			                }
+			                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
+			                return found.made
+			            }
+			            func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+			                if var place = top, place.has(slot) {
+			                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+			                        place = next
+			                    }
+			                    if let found = place.configured as? __safeDI_Configured<Handed> {
+			                        return .init(made: found.made, top: place)
+			                    }
+			                }
+			                if nearestOfType, let nearest = nearest(Handed.self) {
+			                    return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), above: top))
+			                }
+			                let made = __safeDI_Made(handed)
+			                return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), above: top))
+			            }
+			        }
+			        let __safeDI_entered = __safeDI_Entered(configuration: ())
 			        let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
 			        let service: any Api = __safeDI_apiBuilder.service(SafeDIMockScope_Api.service_Values(token: token))
 			        let __safeDI_apiBuilder_next = __safeDI_apiBuilder.next(SafeDIMockScope_Api.next_Values(token: token, service: service))
-			        func __safeDI_next() -> Feature {
-			            let token = if let safeDIBuilder = safeDIOverrides.next.token { safeDIBuilder() } else { Token() }
+			        func __safeDI_next(__safeDI_entered: __safeDI_Entered<__safeDI_Feature_Feature_MockConfiguration>) -> Feature {
+			            let token = if let safeDIBuilder = __safeDI_entered.configuration.token { safeDIBuilder() } else { Token() }
 			            let service: any Api = __safeDI_apiBuilder_next.service(SafeDIMockScope_Api.service_Values(token: token))
-			            let next = Instantiator<Feature>(__safeDI_next)
-			            return Feature.__safeDI_init(token: token, service: service, next: next, safeDIBuilder: safeDIOverrides.next.safeDIBuilder)
+			            let next = Instantiator<Feature> { __safeDI_next(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_Feature_Feature_MockConfiguration(), nearestOfType: true)) }
+			            return Feature.__safeDI_init(token: token, service: service, next: next, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
 			        }
-			        let next = Instantiator<Feature>(__safeDI_next)
+			        let next = Instantiator<Feature> { __safeDI_next(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.next, nearestOfType: true)) }
 			        return Feature(token: token, service: service, next: next)
 			    }
 			}
@@ -1027,29 +1297,123 @@ struct SafeDIToolPublicMockSelfRecursiveTests: ~Copyable {
 			        apiBuilder __safeDI_apiBuilder: Feature.SafeDIMockScope_Api.__safeDI_Builder<any Api>,
 			        safeDIOverrides: SafeDIOverrides = .init()
 			    ) -> Feature {
-			        let __safeDI_apiBuilder_part = __safeDI_apiBuilder.part(SafeDIMockScope_Api.part_Values())
-			        func __safeDI_part() -> Part {
-			            let service: any Api = __safeDI_apiBuilder_part.service(SafeDIMockScope_Api.Part_Scope.service_Values())
-			            return Part.__safeDI_init(service: service, label: safeDIOverrides.part.label, safeDIBuilder: safeDIOverrides.part.safeDIBuilder)
-			        }
-			        let part: Part = __safeDI_part()
-			        let __safeDI_apiBuilder_step = __safeDI_apiBuilder.step(SafeDIMockScope_Api.step_Values(part: part))
-			        func __safeDI_step() -> Step {
-			            let __safeDI_apiBuilder_featureBuilder = __safeDI_apiBuilder_step.featureBuilder(SafeDIMockScope_Api.Step_Scope.featureBuilder_Values())
-			            func __safeDI_featureBuilder() -> Feature {
-			                let __safeDI_apiBuilder_part = __safeDI_apiBuilder_featureBuilder.part(SafeDIMockScope_Api.part_Values())
-			                func __safeDI_part() -> Part {
-			                    let service: any Api = __safeDI_apiBuilder_part.service(SafeDIMockScope_Api.Part_Scope.service_Values())
-			                    return Part.__safeDI_init(service: service, label: nil, safeDIBuilder: nil)
-			                }
-			                let part: Part = __safeDI_part()
-			                let step: Step = __safeDI_step()
-			                return Feature.__safeDI_init(part: part, step: step, safeDIBuilder: nil)
+			        final class __safeDI_Made<Configuration> {
+			            init(_ make: @escaping () -> Configuration) {
+			                self.make = make
 			            }
-			            let featureBuilder = Instantiator<Feature>(__safeDI_featureBuilder)
-			            return Step.__safeDI_init(featureBuilder: featureBuilder, safeDIBuilder: safeDIOverrides.step.safeDIBuilder)
+			            lazy var configuration: Configuration = make()
+			            let make: () -> Configuration
 			        }
-			        let step: Step = __safeDI_step()
+			        struct __safeDI_Configured<Configuration> {
+			            let made: __safeDI_Made<Configuration>
+			        }
+			        final class __safeDI_Place {
+			            let slot: Int?
+			            let isNearestOfType: Bool
+			            let configured: Any
+			            let above: __safeDI_Place?
+			            let jump: __safeDI_Place?
+			            let nearestOfTypeAbove: __safeDI_Place?
+			            let configuredType: ObjectIdentifier
+			            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+			            let depth: Int
+			            let isLeftOut: Bool
+			            let entered0: UInt64
+			            init(slot: Int?, isNearestOfType: Bool, configured: Any, isLeftOut: Bool, above: __safeDI_Place?) {
+			                self.slot = slot
+			                self.isNearestOfType = isNearestOfType
+			                self.configured = configured
+			                self.above = above
+			                self.isLeftOut = isLeftOut
+			                let depthAbove = above?.depth ?? 0
+			                let near = above?.jump
+			                let nearDepth = near?.depth ?? 0
+			                depth = depthAbove + 1
+			                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+			                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+			                nearestOfTypeAbove = nearestAbove
+			                configuredType = ObjectIdentifier(type(of: configured))
+			                if isNearestOfType, let nearestAbove {
+			                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+			                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+			                    nearestOfEachTypeAbove = nearestOfEachType
+			                } else {
+			                    nearestOfEachTypeAbove = [:]
+			                }
+			                let word = slot.map { $0 >> 6 } ?? -1
+			                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+			                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+			            }
+			            func has(_ slot: Int) -> Bool {
+			                let bit: UInt64 = 1 << UInt64(slot & 63)
+			                switch slot >> 6 {
+			                case 0: return entered0 & bit != 0
+			                default: return false
+			                }
+			            }
+			        }
+			        struct __safeDI_Entered<Configuration> {
+			            init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil, isLeftOut: Bool = false) {
+			                self.init(made: __safeDI_Made(configuration), top: top, isLeftOut: isLeftOut)
+			            }
+			            init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?, isLeftOut: Bool = false) {
+			                self.made = made
+			                self.top = top
+			                self.isLeftOut = isLeftOut
+			            }
+			            let made: __safeDI_Made<Configuration>
+			            var configuration: Configuration { made.configuration }
+			            let top: __safeDI_Place?
+			            let isLeftOut: Bool
+			            var leavingOut: __safeDI_Entered<Configuration> { .init(made: made, top: top, isLeftOut: true) }
+			            func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
+			                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+			                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+			                if let candidate = place, candidate.configuredType != type {
+			                    place = candidate.nearestOfEachTypeAbove[type]
+			                }
+			                guard let place, let found = place.configured as? __safeDI_Configured<Handed>, !place.isLeftOut else { return nil }
+			                return found.made
+			            }
+			            func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+			                if var place = top, place.has(slot) {
+			                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+			                        place = next
+			                    }
+			                    if let found = place.configured as? __safeDI_Configured<Handed> {
+			                        return .init(made: place.isLeftOut ? __safeDI_Made(handed) : found.made, top: place, isLeftOut: place.isLeftOut)
+			                    }
+			                }
+			                if nearestOfType, let nearest = nearest(Handed.self) {
+			                    return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), isLeftOut: false, above: top))
+			                }
+			                let made = __safeDI_Made(handed)
+			                return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), isLeftOut: isLeftOut, above: top), isLeftOut: isLeftOut)
+			            }
+			            func passing<Handed>(_ handed: @autoclosure @escaping () -> Handed) -> __safeDI_Entered<Handed> {
+			                .init(made: __safeDI_Made(handed), top: top, isLeftOut: isLeftOut)
+			            }
+			        }
+			        let __safeDI_entered = __safeDI_Entered(configuration: ())
+			        let __safeDI_apiBuilder_part = __safeDI_apiBuilder.part(SafeDIMockScope_Api.part_Values())
+			        func __safeDI_part(__safeDI_apiBuilder_part: SafeDIMockScope_Api.Part_Scope.__safeDI_Builder<any Api>, __safeDI_entered: __safeDI_Entered<__safeDI_Feature_Part_MockConfiguration>) -> Part {
+			            let service: any Api = __safeDI_apiBuilder_part.service(SafeDIMockScope_Api.Part_Scope.service_Values())
+			            return Part.__safeDI_init(service: service, label: __safeDI_entered.configuration.label, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+			        }
+			        let part: Part = __safeDI_part(__safeDI_apiBuilder_part: __safeDI_apiBuilder_part, __safeDI_entered: __safeDI_entered.passing(safeDIOverrides.part))
+			        let __safeDI_apiBuilder_step = __safeDI_apiBuilder.step(SafeDIMockScope_Api.step_Values(part: part))
+			        func __safeDI_step(__safeDI_entered: __safeDI_Entered<__safeDI_Feature_Step_MockConfiguration>) -> Step {
+			            let __safeDI_apiBuilder_featureBuilder = __safeDI_apiBuilder_step.featureBuilder(SafeDIMockScope_Api.Step_Scope.featureBuilder_Values())
+			            let featureBuilder = Instantiator<Feature> { __safeDI_featureBuilder(__safeDI_apiBuilder_featureBuilder: __safeDI_apiBuilder_featureBuilder, __safeDI_entered: __safeDI_entered.leavingOut.entering(1, __safeDI_Feature_Feature_MockConfiguration())) }
+			            return Step.__safeDI_init(featureBuilder: featureBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+			        }
+			        func __safeDI_featureBuilder(__safeDI_apiBuilder_featureBuilder: SafeDIMockScope_Api.__safeDI_Builder<any Api>, __safeDI_entered: __safeDI_Entered<__safeDI_Feature_Feature_MockConfiguration>) -> Feature {
+			            let __safeDI_apiBuilder_part = __safeDI_apiBuilder_featureBuilder.part(SafeDIMockScope_Api.part_Values())
+			            let part: Part = __safeDI_part(__safeDI_apiBuilder_part: __safeDI_apiBuilder_part, __safeDI_entered: __safeDI_entered.passing(__safeDI_Feature_Part_MockConfiguration()))
+			            let step: Step = __safeDI_step(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_Feature_Step_MockConfiguration()))
+			            return Feature.__safeDI_init(part: part, step: step, safeDIBuilder: nil)
+			        }
+			        let step: Step = __safeDI_step(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.step))
 			        return Feature(part: part, step: step)
 			    }
 			}
@@ -1494,6 +1858,1211 @@ struct SafeDIToolPublicMockSelfRecursiveTests: ~Copyable {
 	/// The comment a generated call of `Feature`'s public mock carries.
 	private static let featureCallComment = MultiModuleIntegration.moduleInfo.seamCallComment(type: "Feature", declaringModule: "Feature")
 
+	/// A public mock's configurations are never `Sendable`, so a mock that builds itself again in a `@Sendable` function keeps
+	/// the walk's body, which reads each override into a local, rather than handing its configuration with the places entered.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_compiles_whenPublicMockWithNoPlaceInstantiatesItselfInSendableFunction() async throws {
+		let feature = Self.featureOpeningItselfInSendableFunction.replacingOccurrences(of: "any Api", with: "FeatureService") + """
+
+		@Instantiable
+		public final class FeatureService: Instantiable, Sendable {
+		    public init() {}
+		}
+		"""
+		try await expectOutput(
+			of: Self.modules(feature: feature, api: Self.sendableApi),
+			probes: [DifferentialValueProbe("FeatureScreen.mock().feature.next.instantiate().next.instantiate()")],
+			expectedFeature: """
+			#if canImport(Core)
+			import Core
+			#endif
+			#if canImport(SafeDI)
+			import SafeDI
+			#endif
+
+			#if DEBUG
+			extension Feature {
+			    /// Overrides for the mock dependency tree.
+			    nonisolated public struct SafeDIOverrides {
+			        public init(
+			            service: (() -> FeatureService)? = nil,
+			            next: __safeDI_Feature_Feature_MockConfiguration = .init()
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                service: service,
+			                next: next
+			            )
+			        }
+
+			        public var service: (() -> FeatureService)? { __safeDI_storage.service }
+			        public var next: __safeDI_Feature_Feature_MockConfiguration { __safeDI_storage.next }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                service: (() -> FeatureService)?,
+			                next: __safeDI_Feature_Feature_MockConfiguration
+			            ) {
+			                self.service = service
+			                self.next = next
+			            }
+
+			            let service: (() -> FeatureService)?
+			            let next: __safeDI_Feature_Feature_MockConfiguration
+			        }
+			    }
+
+			    public static func mock(
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Feature {
+			        Feature.__safeDI_mock(safeDIOverrides: safeDIOverrides)
+			    }
+
+			    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+			    public static func __safeDI_mock(
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Feature {
+			        let service = if let safeDIBuilder = safeDIOverrides.service { safeDIBuilder() } else { FeatureService() }
+			        let __safeDI_next__next_service_safeDIBuilder = safeDIOverrides.next.service
+			        let __safeDI_next__safeDIBuilder = safeDIOverrides.next.safeDIBuilder
+			        @Sendable nonisolated func __safeDI_next() -> Feature {
+			            let service = if let safeDIBuilder = __safeDI_next__next_service_safeDIBuilder { safeDIBuilder() } else { FeatureService() }
+			            let next = SendableInstantiator<Feature>(__safeDI_next)
+			            return Feature.__safeDI_init(service: service, next: next, safeDIBuilder: __safeDI_next__safeDIBuilder)
+			        }
+			        let next = SendableInstantiator<Feature>(__safeDI_next)
+			        return Feature(service: service, next: next)
+			    }
+			}
+
+			extension Feature {
+			    public enum __safeDI_Feature_mock_51799E6AA5E7B634 {}
+			}
+			#endif
+
+			#if DEBUG
+			/// Configuration for how `Feature` is constructed within the public mock trees of module `Feature`.
+			nonisolated public struct __safeDI_Feature_Feature_MockConfiguration {
+			    public init(
+			        service: (@Sendable () -> FeatureService)? = nil,
+			        _ safeDIBuilder: (@Sendable (FeatureService, SendableInstantiator<Feature>) -> Feature)? = nil
+			    ) {
+			        __safeDI_storage = __safeDI_Storage(
+			            service: service,
+			            safeDIBuilder: safeDIBuilder
+			        )
+			    }
+
+			    public var service: (@Sendable () -> FeatureService)? { __safeDI_storage.service }
+			    /// Overrides how `Feature` is constructed. Parameters match the type’s initializer or custom mock method.
+			    public var safeDIBuilder: (@Sendable (FeatureService, SendableInstantiator<Feature>) -> Feature)? { __safeDI_storage.safeDIBuilder }
+
+			    private let __safeDI_storage: __safeDI_Storage
+
+			    private final class __safeDI_Storage {
+			        init(
+			            service: (@Sendable () -> FeatureService)?,
+			            safeDIBuilder: (@Sendable (FeatureService, SendableInstantiator<Feature>) -> Feature)?
+			        ) {
+			            self.service = service
+			            self.safeDIBuilder = safeDIBuilder
+			        }
+
+			        let service: (@Sendable () -> FeatureService)?
+			        let safeDIBuilder: (@Sendable (FeatureService, SendableInstantiator<Feature>) -> Feature)?
+			    }
+			}
+
+			extension Feature {
+			    static func __safeDI_init(service: FeatureService, next: SendableInstantiator<Feature>, safeDIBuilder: (@Sendable (FeatureService, SendableInstantiator<Feature>) -> Feature)?) -> Feature {
+			        if let safeDIBuilder { safeDIBuilder(service, next) } else { Feature(service: service, next: next) }
+			    }
+			}
+			#endif
+
+			""",
+			expectedApp: """
+			#if canImport(Core)
+			import Core
+			#endif
+			#if canImport(Feature)
+			import Feature
+			#endif
+			#if canImport(SafeDI)
+			import SafeDI
+			#endif
+
+			#if DEBUG
+			extension FeatureScreen {
+			    /// Overrides for the mock dependency tree.
+			    struct SafeDIOverrides {
+			        init(
+			            feature: Feature.SafeDIOverrides = .init()
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                feature: feature
+			            )
+			        }
+
+			        var feature: Feature.SafeDIOverrides { __safeDI_storage.feature }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                feature: Feature.SafeDIOverrides
+			            ) {
+			                self.feature = feature
+			            }
+
+			            let feature: Feature.SafeDIOverrides
+			        }
+			    }
+
+			    static func mock(
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> FeatureScreen {
+			        _ = Feature.__safeDI_Feature_mock_51799E6AA5E7B634.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			        let feature = Feature.__safeDI_mock(safeDIOverrides: safeDIOverrides.feature)
+			        return FeatureScreen(feature: feature)
+			    }
+			}
+			#endif
+			""",
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsThePlaceBeneathEachBuildOfTheMockedTypeWithThatBuildsValues_whenPublicMockInstantiatesItself() async throws {
+		try await expectOutput(
+			of: Self.modules(feature: Self.featureBindingATokenAndAPartAndOpeningItself, api: Self.apiAndToken, liveApi: Self.liveApiReceivingAToken),
+			probes: [DifferentialValueProbe("FeatureScreen.mock().feature.next.instantiate().next.instantiate()")],
+			expectedFeature: """
+			#if canImport(Core)
+			import Core
+			#endif
+			#if canImport(SafeDI)
+			import SafeDI
+			#endif
+
+			#if DEBUG
+			extension Feature {
+			    nonisolated public enum SafeDIMockScope_Api {
+			        nonisolated public struct part_Values {
+			            public let token: Token
+			        }
+
+			        nonisolated public struct next_Values {
+			            public let token: Token
+			            public let part: Part
+			        }
+
+			        nonisolated public enum Part_Scope {
+			            nonisolated public struct service_Values {}
+
+			            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+			                public let service: (service_Values) -> __safeDI_Built
+
+			                public init(service: @escaping (service_Values) -> __safeDI_Built) {
+			                    self.service = service
+			                }
+
+			                public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+			                    self.init(service: { _ in __safeDI_builder() })
+			                }
+			            }
+			        }
+
+			        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+			            public let part: (part_Values) -> SafeDIMockScope_Api.Part_Scope.__safeDI_Builder<__safeDI_Built>
+			            public let next: (next_Values) -> SafeDIMockScope_Api.__safeDI_Builder<__safeDI_Built>
+
+			            public init(part: @escaping (part_Values) -> SafeDIMockScope_Api.Part_Scope.__safeDI_Builder<__safeDI_Built>, next: @escaping (next_Values) -> SafeDIMockScope_Api.__safeDI_Builder<__safeDI_Built>) {
+			                self.part = part
+			                self.next = next
+			            }
+
+			            public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+			                self.init(part: { _ in .init(__safeDI_noScope: __safeDI_builder) }, next: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+			            }
+			        }
+			    }
+
+			    /// Overrides for the mock dependency tree.
+			    nonisolated public struct SafeDIOverrides {
+			        public init(
+			            token: (() -> Token)? = nil,
+			            part: ((any Api) -> Part)? = nil,
+			            next: __safeDI_Feature_Feature_MockConfiguration = .init()
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                token: token,
+			                part: part,
+			                next: next
+			            )
+			        }
+
+			        public var token: (() -> Token)? { __safeDI_storage.token }
+			        public var part: ((any Api) -> Part)? { __safeDI_storage.part }
+			        public var next: __safeDI_Feature_Feature_MockConfiguration { __safeDI_storage.next }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                token: (() -> Token)?,
+			                part: ((any Api) -> Part)?,
+			                next: __safeDI_Feature_Feature_MockConfiguration
+			            ) {
+			                self.token = token
+			                self.part = part
+			                self.next = next
+			            }
+
+			            let token: (() -> Token)?
+			            let part: ((any Api) -> Part)?
+			            let next: __safeDI_Feature_Feature_MockConfiguration
+			        }
+			    }
+
+			    // SafeDI counts `Api` as `public`: no module it reads declares it narrower. If `Api` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
+			    public static func mock(
+			        apiBuilder: @escaping () -> any Api,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Feature {
+			        Feature.__safeDI_mock(apiBuilder: .init(__safeDI_noScope: apiBuilder), safeDIOverrides: safeDIOverrides)
+			    }
+
+			    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+			    public static func __safeDI_mock(
+			        apiBuilder __safeDI_apiBuilder: Feature.SafeDIMockScope_Api.__safeDI_Builder<any Api>,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Feature {
+			        final class __safeDI_Made<Configuration> {
+			            init(_ make: @escaping () -> Configuration) {
+			                self.make = make
+			            }
+			            lazy var configuration: Configuration = make()
+			            let make: () -> Configuration
+			        }
+			        struct __safeDI_Configured<Configuration> {
+			            let made: __safeDI_Made<Configuration>
+			        }
+			        final class __safeDI_Place {
+			            let slot: Int?
+			            let isNearestOfType: Bool
+			            let configured: Any
+			            let above: __safeDI_Place?
+			            let jump: __safeDI_Place?
+			            let nearestOfTypeAbove: __safeDI_Place?
+			            let configuredType: ObjectIdentifier
+			            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+			            let depth: Int
+			            let entered0: UInt64
+			            init(slot: Int?, isNearestOfType: Bool, configured: Any, above: __safeDI_Place?) {
+			                self.slot = slot
+			                self.isNearestOfType = isNearestOfType
+			                self.configured = configured
+			                self.above = above
+			                let depthAbove = above?.depth ?? 0
+			                let near = above?.jump
+			                let nearDepth = near?.depth ?? 0
+			                depth = depthAbove + 1
+			                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+			                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+			                nearestOfTypeAbove = nearestAbove
+			                configuredType = ObjectIdentifier(type(of: configured))
+			                if isNearestOfType, let nearestAbove {
+			                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+			                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+			                    nearestOfEachTypeAbove = nearestOfEachType
+			                } else {
+			                    nearestOfEachTypeAbove = [:]
+			                }
+			                let word = slot.map { $0 >> 6 } ?? -1
+			                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+			                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+			            }
+			            func has(_ slot: Int) -> Bool {
+			                let bit: UInt64 = 1 << UInt64(slot & 63)
+			                switch slot >> 6 {
+			                case 0: return entered0 & bit != 0
+			                default: return false
+			                }
+			            }
+			        }
+			        struct __safeDI_Entered<Configuration> {
+			            init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
+			                self.init(made: __safeDI_Made(configuration), top: top)
+			            }
+			            init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
+			                self.made = made
+			                self.top = top
+			            }
+			            let made: __safeDI_Made<Configuration>
+			            var configuration: Configuration { made.configuration }
+			            let top: __safeDI_Place?
+			            func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
+			                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+			                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+			                if let candidate = place, candidate.configuredType != type {
+			                    place = candidate.nearestOfEachTypeAbove[type]
+			                }
+			                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
+			                return found.made
+			            }
+			            func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+			                if var place = top, place.has(slot) {
+			                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+			                        place = next
+			                    }
+			                    if let found = place.configured as? __safeDI_Configured<Handed> {
+			                        return .init(made: found.made, top: place)
+			                    }
+			                }
+			                if nearestOfType, let nearest = nearest(Handed.self) {
+			                    return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), above: top))
+			                }
+			                let made = __safeDI_Made(handed)
+			                return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), above: top))
+			            }
+			        }
+			        let __safeDI_entered = __safeDI_Entered(configuration: ())
+			        let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
+			        let __safeDI_apiBuilder_part = __safeDI_apiBuilder.part(SafeDIMockScope_Api.part_Values(token: token))
+			        func __safeDI_part(__safeDI_apiBuilder_part: SafeDIMockScope_Api.Part_Scope.__safeDI_Builder<any Api>, safeDIOverrides: ((any Api) -> Part)?) -> Part {
+			            let service: any Api = __safeDI_apiBuilder_part.service(SafeDIMockScope_Api.Part_Scope.service_Values())
+			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(service) } else { Part(service: service) }
+			        }
+			        let part: Part = __safeDI_part(__safeDI_apiBuilder_part: __safeDI_apiBuilder_part, safeDIOverrides: safeDIOverrides.part)
+			        let __safeDI_apiBuilder_next = __safeDI_apiBuilder.next(SafeDIMockScope_Api.next_Values(token: token, part: part))
+			        func __safeDI_next(__safeDI_entered: __safeDI_Entered<__safeDI_Feature_Feature_MockConfiguration>) -> Feature {
+			            let token = if let safeDIBuilder = __safeDI_entered.configuration.token { safeDIBuilder() } else { Token() }
+			            let __safeDI_apiBuilder_part = __safeDI_apiBuilder_next.part(SafeDIMockScope_Api.part_Values(token: token))
+			            let part: Part = __safeDI_part(__safeDI_apiBuilder_part: __safeDI_apiBuilder_part, safeDIOverrides: __safeDI_entered.configuration.part)
+			            let next = Instantiator<Feature> { __safeDI_next(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_Feature_Feature_MockConfiguration())) }
+			            return Feature.__safeDI_init(token: token, part: part, next: next, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+			        }
+			        let next = Instantiator<Feature> { __safeDI_next(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.next)) }
+			        return Feature(token: token, part: part, next: next)
+			    }
+			}
+
+			extension Feature {
+			    public enum __safeDI_Feature_mock_50A5E46DF3F806E3 {}
+			}
+			#endif
+
+			#if DEBUG
+			/// Configuration for how `Feature` is constructed within the public mock trees of module `Feature`.
+			nonisolated public struct __safeDI_Feature_Feature_MockConfiguration {
+			    public init(
+			        token: (() -> Token)? = nil,
+			        part: ((any Api) -> Part)? = nil,
+			        _ safeDIBuilder: ((Token, Part, Instantiator<Feature>) -> Feature)? = nil
+			    ) {
+			        __safeDI_storage = __safeDI_Storage(
+			            token: token,
+			            part: part,
+			            safeDIBuilder: safeDIBuilder
+			        )
+			    }
+
+			    public var token: (() -> Token)? { __safeDI_storage.token }
+			    public var part: ((any Api) -> Part)? { __safeDI_storage.part }
+			    /// Overrides how `Feature` is constructed. Parameters match the type’s initializer or custom mock method.
+			    public var safeDIBuilder: ((Token, Part, Instantiator<Feature>) -> Feature)? { __safeDI_storage.safeDIBuilder }
+
+			    private let __safeDI_storage: __safeDI_Storage
+
+			    private final class __safeDI_Storage {
+			        init(
+			            token: (() -> Token)?,
+			            part: ((any Api) -> Part)?,
+			            safeDIBuilder: ((Token, Part, Instantiator<Feature>) -> Feature)?
+			        ) {
+			            self.token = token
+			            self.part = part
+			            self.safeDIBuilder = safeDIBuilder
+			        }
+
+			        let token: (() -> Token)?
+			        let part: ((any Api) -> Part)?
+			        let safeDIBuilder: ((Token, Part, Instantiator<Feature>) -> Feature)?
+			    }
+			}
+
+			extension Feature {
+			    static func __safeDI_init(token: Token, part: Part, next: Instantiator<Feature>, safeDIBuilder: ((Token, Part, Instantiator<Feature>) -> Feature)?) -> Feature {
+			        if let safeDIBuilder { safeDIBuilder(token, part, next) } else { Feature(token: token, part: part, next: next) }
+			    }
+			}
+			#endif
+
+			""",
+			expectedApp: """
+			#if canImport(Core)
+			import Core
+			#endif
+			#if canImport(Feature)
+			import Feature
+			#endif
+			#if canImport(SafeDI)
+			import SafeDI
+			#endif
+
+			#if DEBUG
+			extension FeatureScreen {
+			    /// Overrides for the mock dependency tree.
+			    struct SafeDIOverrides {
+			        init(
+			            feature: Feature.SafeDIOverrides = .init()
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                feature: feature
+			            )
+			        }
+
+			        var feature: Feature.SafeDIOverrides { __safeDI_storage.feature }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                feature: Feature.SafeDIOverrides
+			            ) {
+			                self.feature = feature
+			            }
+
+			            let feature: Feature.SafeDIOverrides
+			        }
+			    }
+
+			    static func mock(
+			        apiBuilder: (() -> any Api)? = nil,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> FeatureScreen {
+			        func __safeDI_feature() -> Feature {
+			            func __safeDI_apiBuilder_Feature() -> Feature.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+			                .init(part: { values in __safeDI_apiBuilder_Feature_Part_Scope(token: values.token) }, next: { _ in __safeDI_apiBuilder_Feature() })
+			            }
+			            func __safeDI_apiBuilder_Feature_Part_Scope(token: Token) -> Feature.SafeDIMockScope_Api.Part_Scope.__safeDI_Builder<any Api> {
+			                .init(service: { _ in
+			                    let service: any Api = LiveApi(token: token)
+			                    return service
+			                })
+			            }
+			            _ = Feature.__safeDI_Feature_mock_50A5E46DF3F806E3.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Feature.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Feature(), safeDIOverrides: safeDIOverrides.feature)
+			        }
+			        let feature: Feature = __safeDI_feature()
+			        return FeatureScreen(feature: feature)
+			    }
+			}
+			#endif
+			""",
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsThePlaceBeneathEachBuildOfTheMockedTypeWithThatBuildsValues_whenATypeThePublicMockBuildsInstantiatesTheMockedType() async throws {
+		try await expectOutput(
+			of: Self.modules(feature: Self.featureBindingATokenAndAPartAndOpeningAStepThatOpensIt, api: Self.apiAndToken, liveApi: Self.liveApiReceivingAToken),
+			probes: [DifferentialValueProbe("FeatureScreen.mock().feature.step.featureBuilder.instantiate().step.featureBuilder.instantiate()")],
+			expectedFeature: """
+			#if canImport(Core)
+			import Core
+			#endif
+			#if canImport(SafeDI)
+			import SafeDI
+			#endif
+
+			#if DEBUG
+			extension Feature {
+			    nonisolated public enum SafeDIMockScope_Api {
+			        nonisolated public struct part_Values {
+			            public let token: Token
+			        }
+
+			        nonisolated public struct step_Values {
+			            public let token: Token
+			            public let part: Part
+			        }
+
+			        nonisolated public enum Part_Scope {
+			            nonisolated public struct service_Values {}
+
+			            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+			                public let service: (service_Values) -> __safeDI_Built
+
+			                public init(service: @escaping (service_Values) -> __safeDI_Built) {
+			                    self.service = service
+			                }
+
+			                public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+			                    self.init(service: { _ in __safeDI_builder() })
+			                }
+			            }
+			        }
+
+			        nonisolated public enum Step_Scope {
+			            nonisolated public struct featureBuilder_Values {}
+
+			            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+			                public let featureBuilder: (featureBuilder_Values) -> SafeDIMockScope_Api.__safeDI_Builder<__safeDI_Built>
+
+			                public init(featureBuilder: @escaping (featureBuilder_Values) -> SafeDIMockScope_Api.__safeDI_Builder<__safeDI_Built>) {
+			                    self.featureBuilder = featureBuilder
+			                }
+
+			                public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+			                    self.init(featureBuilder: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+			                }
+			            }
+			        }
+
+			        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+			            public let part: (part_Values) -> SafeDIMockScope_Api.Part_Scope.__safeDI_Builder<__safeDI_Built>
+			            public let step: (step_Values) -> SafeDIMockScope_Api.Step_Scope.__safeDI_Builder<__safeDI_Built>
+
+			            public init(part: @escaping (part_Values) -> SafeDIMockScope_Api.Part_Scope.__safeDI_Builder<__safeDI_Built>, step: @escaping (step_Values) -> SafeDIMockScope_Api.Step_Scope.__safeDI_Builder<__safeDI_Built>) {
+			                self.part = part
+			                self.step = step
+			            }
+
+			            public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+			                self.init(part: { _ in .init(__safeDI_noScope: __safeDI_builder) }, step: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+			            }
+			        }
+			    }
+
+			    /// Overrides for the mock dependency tree.
+			    nonisolated public struct SafeDIOverrides {
+			        public init(
+			            token: (() -> Token)? = nil,
+			            part: ((any Api) -> Part)? = nil,
+			            step: __safeDI_Feature_Step_MockConfiguration = .init()
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                token: token,
+			                part: part,
+			                step: step
+			            )
+			        }
+
+			        public var token: (() -> Token)? { __safeDI_storage.token }
+			        public var part: ((any Api) -> Part)? { __safeDI_storage.part }
+			        public var step: __safeDI_Feature_Step_MockConfiguration { __safeDI_storage.step }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                token: (() -> Token)?,
+			                part: ((any Api) -> Part)?,
+			                step: __safeDI_Feature_Step_MockConfiguration
+			            ) {
+			                self.token = token
+			                self.part = part
+			                self.step = step
+			            }
+
+			            let token: (() -> Token)?
+			            let part: ((any Api) -> Part)?
+			            let step: __safeDI_Feature_Step_MockConfiguration
+			        }
+			    }
+
+			    // SafeDI counts `Api` as `public`: no module it reads declares it narrower. If `Api` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
+			    public static func mock(
+			        apiBuilder: @escaping () -> any Api,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Feature {
+			        Feature.__safeDI_mock(apiBuilder: .init(__safeDI_noScope: apiBuilder), safeDIOverrides: safeDIOverrides)
+			    }
+
+			    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+			    public static func __safeDI_mock(
+			        apiBuilder __safeDI_apiBuilder: Feature.SafeDIMockScope_Api.__safeDI_Builder<any Api>,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Feature {
+			        final class __safeDI_Made<Configuration> {
+			            init(_ make: @escaping () -> Configuration) {
+			                self.make = make
+			            }
+			            lazy var configuration: Configuration = make()
+			            let make: () -> Configuration
+			        }
+			        struct __safeDI_Configured<Configuration> {
+			            let made: __safeDI_Made<Configuration>
+			        }
+			        final class __safeDI_Place {
+			            let slot: Int?
+			            let isNearestOfType: Bool
+			            let configured: Any
+			            let above: __safeDI_Place?
+			            let jump: __safeDI_Place?
+			            let nearestOfTypeAbove: __safeDI_Place?
+			            let configuredType: ObjectIdentifier
+			            let nearestOfEachTypeAbove: [ObjectIdentifier: __safeDI_Place]
+			            let depth: Int
+			            let entered0: UInt64
+			            init(slot: Int?, isNearestOfType: Bool, configured: Any, above: __safeDI_Place?) {
+			                self.slot = slot
+			                self.isNearestOfType = isNearestOfType
+			                self.configured = configured
+			                self.above = above
+			                let depthAbove = above?.depth ?? 0
+			                let near = above?.jump
+			                let nearDepth = near?.depth ?? 0
+			                depth = depthAbove + 1
+			                jump = depthAbove - nearDepth == nearDepth - (near?.jump?.depth ?? 0) ? near?.jump : above
+			                let nearestAbove = above.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+			                nearestOfTypeAbove = nearestAbove
+			                configuredType = ObjectIdentifier(type(of: configured))
+			                if isNearestOfType, let nearestAbove {
+			                    var nearestOfEachType = nearestAbove.nearestOfEachTypeAbove
+			                    nearestOfEachType[nearestAbove.configuredType] = nearestAbove
+			                    nearestOfEachTypeAbove = nearestOfEachType
+			                } else {
+			                    nearestOfEachTypeAbove = [:]
+			                }
+			                let word = slot.map { $0 >> 6 } ?? -1
+			                let bit: UInt64 = slot.map { 1 << UInt64($0 & 63) } ?? 0
+			                entered0 = (above?.entered0 ?? 0) | (word == 0 ? bit : 0)
+			            }
+			            func has(_ slot: Int) -> Bool {
+			                let bit: UInt64 = 1 << UInt64(slot & 63)
+			                switch slot >> 6 {
+			                case 0: return entered0 & bit != 0
+			                default: return false
+			                }
+			            }
+			        }
+			        struct __safeDI_Entered<Configuration> {
+			            init(configuration: @autoclosure @escaping () -> Configuration, top: __safeDI_Place? = nil) {
+			                self.init(made: __safeDI_Made(configuration), top: top)
+			            }
+			            init(made: __safeDI_Made<Configuration>, top: __safeDI_Place?) {
+			                self.made = made
+			                self.top = top
+			            }
+			            let made: __safeDI_Made<Configuration>
+			            var configuration: Configuration { made.configuration }
+			            let top: __safeDI_Place?
+			            func nearest<Handed>(_: Handed.Type) -> __safeDI_Made<Handed>? {
+			                let type = ObjectIdentifier(__safeDI_Configured<Handed>.self)
+			                var place = top.flatMap { $0.isNearestOfType ? $0 : $0.nearestOfTypeAbove }
+			                if let candidate = place, candidate.configuredType != type {
+			                    place = candidate.nearestOfEachTypeAbove[type]
+			                }
+			                guard let place, let found = place.configured as? __safeDI_Configured<Handed> else { return nil }
+			                return found.made
+			            }
+			            func entering<Handed>(_ slot: Int, _ handed: @autoclosure @escaping () -> Handed, nearestOfType: Bool = false) -> __safeDI_Entered<Handed> {
+			                if var place = top, place.has(slot) {
+			                    while place.slot != slot, let next = place.jump.flatMap({ $0.has(slot) ? $0 : nil }) ?? place.above {
+			                        place = next
+			                    }
+			                    if let found = place.configured as? __safeDI_Configured<Handed> {
+			                        return .init(made: found.made, top: place)
+			                    }
+			                }
+			                if nearestOfType, let nearest = nearest(Handed.self) {
+			                    return .init(made: nearest, top: __safeDI_Place(slot: slot, isNearestOfType: true, configured: __safeDI_Configured(made: nearest), above: top))
+			                }
+			                let made = __safeDI_Made(handed)
+			                return .init(made: made, top: __safeDI_Place(slot: slot, isNearestOfType: nearestOfType, configured: __safeDI_Configured(made: made), above: top))
+			            }
+			        }
+			        let __safeDI_entered = __safeDI_Entered(configuration: ())
+			        let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
+			        let __safeDI_apiBuilder_part = __safeDI_apiBuilder.part(SafeDIMockScope_Api.part_Values(token: token))
+			        func __safeDI_part(__safeDI_apiBuilder_part: SafeDIMockScope_Api.Part_Scope.__safeDI_Builder<any Api>, safeDIOverrides: ((any Api) -> Part)?) -> Part {
+			            let service: any Api = __safeDI_apiBuilder_part.service(SafeDIMockScope_Api.Part_Scope.service_Values())
+			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(service) } else { Part(service: service) }
+			        }
+			        let part: Part = __safeDI_part(__safeDI_apiBuilder_part: __safeDI_apiBuilder_part, safeDIOverrides: safeDIOverrides.part)
+			        let __safeDI_apiBuilder_step = __safeDI_apiBuilder.step(SafeDIMockScope_Api.step_Values(token: token, part: part))
+			        func __safeDI_step(__safeDI_entered: __safeDI_Entered<__safeDI_Feature_Step_MockConfiguration>) -> Step {
+			            let __safeDI_apiBuilder_featureBuilder = __safeDI_apiBuilder_step.featureBuilder(SafeDIMockScope_Api.Step_Scope.featureBuilder_Values())
+			            let featureBuilder = Instantiator<Feature> { __safeDI_featureBuilder(__safeDI_apiBuilder_featureBuilder: __safeDI_apiBuilder_featureBuilder, __safeDI_entered: __safeDI_entered.entering(1, __safeDI_Feature_Feature_MockConfiguration())) }
+			            return Step.__safeDI_init(featureBuilder: featureBuilder, safeDIBuilder: __safeDI_entered.configuration.safeDIBuilder)
+			        }
+			        func __safeDI_featureBuilder(__safeDI_apiBuilder_featureBuilder: SafeDIMockScope_Api.__safeDI_Builder<any Api>, __safeDI_entered: __safeDI_Entered<__safeDI_Feature_Feature_MockConfiguration>) -> Feature {
+			            let token = Token()
+			            let __safeDI_apiBuilder_part = __safeDI_apiBuilder_featureBuilder.part(SafeDIMockScope_Api.part_Values(token: token))
+			            let part: Part = __safeDI_part(__safeDI_apiBuilder_part: __safeDI_apiBuilder_part, safeDIOverrides: nil)
+			            let step: Step = __safeDI_step(__safeDI_entered: __safeDI_entered.entering(0, __safeDI_Feature_Step_MockConfiguration()))
+			            return Feature.__safeDI_init(token: token, part: part, step: step, safeDIBuilder: nil)
+			        }
+			        let step: Step = __safeDI_step(__safeDI_entered: __safeDI_entered.entering(0, safeDIOverrides.step))
+			        return Feature(token: token, part: part, step: step)
+			    }
+			}
+
+			extension Feature {
+			    public enum __safeDI_Feature_mock_CEE476DB6A85B313 {}
+			}
+			#endif
+
+			#if DEBUG
+			/// Configuration for how `Feature` is constructed within the public mock trees of module `Feature`.
+			nonisolated public struct __safeDI_Feature_Feature_MockConfiguration {
+			    public init(
+			        token: (() -> Token)? = nil,
+			        part: ((any Api) -> Part)? = nil,
+			        step: __safeDI_Feature_Step_MockConfiguration = .init(),
+			        _ safeDIBuilder: ((Token, Part, Step) -> Feature)? = nil
+			    ) {
+			        __safeDI_storage = __safeDI_Storage(
+			            token: token,
+			            part: part,
+			            step: step,
+			            safeDIBuilder: safeDIBuilder
+			        )
+			    }
+
+			    public var token: (() -> Token)? { __safeDI_storage.token }
+			    public var part: ((any Api) -> Part)? { __safeDI_storage.part }
+			    public var step: __safeDI_Feature_Step_MockConfiguration { __safeDI_storage.step }
+			    /// Overrides how `Feature` is constructed. Parameters match the type’s initializer or custom mock method.
+			    public var safeDIBuilder: ((Token, Part, Step) -> Feature)? { __safeDI_storage.safeDIBuilder }
+
+			    private let __safeDI_storage: __safeDI_Storage
+
+			    private final class __safeDI_Storage {
+			        init(
+			            token: (() -> Token)?,
+			            part: ((any Api) -> Part)?,
+			            step: __safeDI_Feature_Step_MockConfiguration,
+			            safeDIBuilder: ((Token, Part, Step) -> Feature)?
+			        ) {
+			            self.token = token
+			            self.part = part
+			            self.step = step
+			            self.safeDIBuilder = safeDIBuilder
+			        }
+
+			        let token: (() -> Token)?
+			        let part: ((any Api) -> Part)?
+			        let step: __safeDI_Feature_Step_MockConfiguration
+			        let safeDIBuilder: ((Token, Part, Step) -> Feature)?
+			    }
+			}
+
+			extension Feature {
+			    static func __safeDI_init(token: Token, part: Part, step: Step, safeDIBuilder: ((Token, Part, Step) -> Feature)?) -> Feature {
+			        if let safeDIBuilder { safeDIBuilder(token, part, step) } else { Feature(token: token, part: part, step: step) }
+			    }
+			}
+
+			/// Configuration for how `Step` is constructed within the public mock trees of module `Feature`.
+			nonisolated public struct __safeDI_Feature_Step_MockConfiguration {
+			    public init(
+			        _ safeDIBuilder: ((Instantiator<Feature>) -> Step)? = nil
+			    ) {
+			        __safeDI_storage = __safeDI_Storage(
+			            safeDIBuilder: safeDIBuilder
+			        )
+			    }
+
+			    /// Overrides how `Step` is constructed. Parameters match the type’s initializer or custom mock method.
+			    public var safeDIBuilder: ((Instantiator<Feature>) -> Step)? { __safeDI_storage.safeDIBuilder }
+
+			    private let __safeDI_storage: __safeDI_Storage
+
+			    private final class __safeDI_Storage {
+			        init(
+			            safeDIBuilder: ((Instantiator<Feature>) -> Step)?
+			        ) {
+			            self.safeDIBuilder = safeDIBuilder
+			        }
+
+			        let safeDIBuilder: ((Instantiator<Feature>) -> Step)?
+			    }
+			}
+
+			extension Step {
+			    static func __safeDI_init(featureBuilder: Instantiator<Feature>, safeDIBuilder: ((Instantiator<Feature>) -> Step)?) -> Step {
+			        if let safeDIBuilder { safeDIBuilder(featureBuilder) } else { Step(featureBuilder: featureBuilder) }
+			    }
+			}
+			#endif
+
+			""",
+			expectedApp: """
+			#if canImport(Core)
+			import Core
+			#endif
+			#if canImport(Feature)
+			import Feature
+			#endif
+			#if canImport(SafeDI)
+			import SafeDI
+			#endif
+
+			#if DEBUG
+			extension FeatureScreen {
+			    /// Overrides for the mock dependency tree.
+			    struct SafeDIOverrides {
+			        init(
+			            feature: Feature.SafeDIOverrides = .init()
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                feature: feature
+			            )
+			        }
+
+			        var feature: Feature.SafeDIOverrides { __safeDI_storage.feature }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                feature: Feature.SafeDIOverrides
+			            ) {
+			                self.feature = feature
+			            }
+
+			            let feature: Feature.SafeDIOverrides
+			        }
+			    }
+
+			    static func mock(
+			        apiBuilder: (() -> any Api)? = nil,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> FeatureScreen {
+			        func __safeDI_feature() -> Feature {
+			            func __safeDI_apiBuilder_Feature() -> Feature.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+			                .init(part: { values in __safeDI_apiBuilder_Feature_Part_Scope(token: values.token) }, step: { _ in __safeDI_apiBuilder_Feature_Step_Scope() })
+			            }
+			            func __safeDI_apiBuilder_Feature_Part_Scope(token: Token) -> Feature.SafeDIMockScope_Api.Part_Scope.__safeDI_Builder<any Api> {
+			                .init(service: { _ in
+			                    let service: any Api = LiveApi(token: token)
+			                    return service
+			                })
+			            }
+			            func __safeDI_apiBuilder_Feature_Step_Scope() -> Feature.SafeDIMockScope_Api.Step_Scope.__safeDI_Builder<any Api> {
+			                .init(featureBuilder: { _ in __safeDI_apiBuilder_Feature() })
+			            }
+			            _ = Feature.__safeDI_Feature_mock_CEE476DB6A85B313.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Feature.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Feature(), safeDIOverrides: safeDIOverrides.feature)
+			        }
+			        let feature: Feature = __safeDI_feature()
+			        return FeatureScreen(feature: feature)
+			    }
+			}
+			#endif
+			""",
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_fillsThePlaceBeneathEachBuildOfTheMockedTypeWithThatBuildsValues_whenPublicMockBuildsItselfInSendableFunctionItsPartReceives() async throws {
+		try await expectOutput(
+			of: Self.modules(feature: Self.featureBindingATokenAndAPartReceivingASendableBuilderOfIt, api: Self.sendableApiAndToken, liveApi: Self.liveApiReceivingAToken),
+			probes: [DifferentialValueProbe("FeatureScreen.mock().feature.part.featureBuilder.instantiate().part.featureBuilder.instantiate()")],
+			expectedFeature: """
+			#if canImport(Core)
+			import Core
+			#endif
+			#if canImport(SafeDI)
+			import SafeDI
+			#endif
+
+			#if DEBUG
+			extension Feature {
+			    nonisolated public enum SafeDIMockScope_Api {
+			        nonisolated public struct part_Values {
+			            public let token: Token
+			            public let featureBuilder: SendableInstantiator<Feature>
+			        }
+
+			        nonisolated public enum Part_Scope {
+			            nonisolated public struct service_Values {}
+
+			            /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			            nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+			                public let service: (service_Values) -> __safeDI_Built
+
+			                public init(service: @escaping (service_Values) -> __safeDI_Built) {
+			                    self.service = service
+			                }
+
+			                public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+			                    self.init(service: { _ in __safeDI_builder() })
+			                }
+			            }
+			        }
+
+			        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			        nonisolated public struct __safeDI_Builder<__safeDI_Built> {
+			            public let part: (part_Values) -> SafeDIMockScope_Api.Part_Scope.__safeDI_Builder<__safeDI_Built>
+
+			            public init(part: @escaping (part_Values) -> SafeDIMockScope_Api.Part_Scope.__safeDI_Builder<__safeDI_Built>) {
+			                self.part = part
+			            }
+
+			            public init(__safeDI_noScope __safeDI_builder: @escaping () -> __safeDI_Built) {
+			                self.init(part: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+			            }
+			        }
+			    }
+
+			    nonisolated public enum SafeDISendableMockScope_Api {
+			        nonisolated public struct featureBuilder_Values: Sendable {}
+
+			        /// Only code SafeDI generates reads this type, and its shape can change in any release of SafeDI.
+			        nonisolated public struct __safeDI_Builder<__safeDI_Built>: Sendable {
+			            public let featureBuilder: @Sendable (featureBuilder_Values) -> SafeDIMockScope_Api.__safeDI_Builder<__safeDI_Built>
+
+			            public init(featureBuilder: @escaping @Sendable (featureBuilder_Values) -> SafeDIMockScope_Api.__safeDI_Builder<__safeDI_Built>) {
+			                self.featureBuilder = featureBuilder
+			            }
+
+			            public init(__safeDI_noScope __safeDI_builder: @escaping @Sendable () -> __safeDI_Built) {
+			                self.init(featureBuilder: { _ in .init(__safeDI_noScope: __safeDI_builder) })
+			            }
+			        }
+			    }
+
+			    /// Overrides for the mock dependency tree.
+			    nonisolated public struct SafeDIOverrides {
+			        public init(
+			            token: (() -> Token)? = nil,
+			            featureBuilder: __safeDI_Feature_Feature_MockConfiguration = .init(),
+			            part: ((any Api, SendableInstantiator<Feature>) -> Part)? = nil
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                token: token,
+			                featureBuilder: featureBuilder,
+			                part: part
+			            )
+			        }
+
+			        public var token: (() -> Token)? { __safeDI_storage.token }
+			        public var featureBuilder: __safeDI_Feature_Feature_MockConfiguration { __safeDI_storage.featureBuilder }
+			        public var part: ((any Api, SendableInstantiator<Feature>) -> Part)? { __safeDI_storage.part }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                token: (() -> Token)?,
+			                featureBuilder: __safeDI_Feature_Feature_MockConfiguration,
+			                part: ((any Api, SendableInstantiator<Feature>) -> Part)?
+			            ) {
+			                self.token = token
+			                self.featureBuilder = featureBuilder
+			                self.part = part
+			            }
+
+			            let token: (() -> Token)?
+			            let featureBuilder: __safeDI_Feature_Feature_MockConfiguration
+			            let part: ((any Api, SendableInstantiator<Feature>) -> Part)?
+			        }
+			    }
+
+			    // SafeDI counts `Api` as `public`: no module it reads declares it narrower. If `Api` is `package` in a first-party module, run SafeDI on that module and list it among this module’s SafeDI dependencies.
+			    public static func mock(
+			        apiBuilder: @escaping () -> any Api,
+			        apiSendableBuilder: @escaping @Sendable () -> any Api,
+			        featureBuilder: SendableInstantiator<Feature>? = nil,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Feature {
+			        Feature.__safeDI_mock(apiBuilder: .init(__safeDI_noScope: apiBuilder), apiSendableBuilder: .init(__safeDI_noScope: apiSendableBuilder), featureBuilder: featureBuilder, safeDIOverrides: safeDIOverrides)
+			    }
+
+			    /// Only code SafeDI generates calls this function, and its shape can change in any release of SafeDI.
+			    public static func __safeDI_mock(
+			        apiBuilder __safeDI_apiBuilder: Feature.SafeDIMockScope_Api.__safeDI_Builder<any Api>,
+			        apiSendableBuilder __safeDI_apiSendableBuilder: Feature.SafeDISendableMockScope_Api.__safeDI_Builder<any Api>,
+			        featureBuilder: SendableInstantiator<Feature>? = nil,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> Feature {
+			        let token = if let safeDIBuilder = safeDIOverrides.token { safeDIBuilder() } else { Token() }
+			        let __safeDI_featureBuilder__featureBuilder_token_safeDIBuilder = safeDIOverrides.featureBuilder.token
+			        let __safeDI_featureBuilder__featureBuilder_part_safeDIBuilder = safeDIOverrides.featureBuilder.part
+			        let __safeDI_featureBuilder__safeDIBuilder = safeDIOverrides.featureBuilder.safeDIBuilder
+			        @Sendable nonisolated func __safeDI_featureBuilder() -> Feature {
+			            let __safeDI_apiSendableBuilder_featureBuilder = __safeDI_apiSendableBuilder.featureBuilder(SafeDISendableMockScope_Api.featureBuilder_Values())
+			            let featureBuilder = if let featureBuilder { featureBuilder } else { SendableInstantiator<Feature>(__safeDI_featureBuilder) }
+			            let token = if let safeDIBuilder = __safeDI_featureBuilder__featureBuilder_token_safeDIBuilder { safeDIBuilder() } else { Token() }
+			            let __safeDI_apiSendableBuilder_part = __safeDI_apiSendableBuilder_featureBuilder.part(SafeDIMockScope_Api.part_Values(token: token, featureBuilder: featureBuilder))
+			            let part: Part = __safeDI_part(featureBuilder: featureBuilder, __safeDI_apiSendableBuilder_part: __safeDI_apiSendableBuilder_part, safeDIOverrides: __safeDI_featureBuilder__featureBuilder_part_safeDIBuilder)
+			            return Feature.__safeDI_init(token: token, part: part, safeDIBuilder: __safeDI_featureBuilder__safeDIBuilder)
+			        }
+			        @Sendable nonisolated func __safeDI_part(featureBuilder: SendableInstantiator<Feature>, __safeDI_apiSendableBuilder_part: SafeDIMockScope_Api.Part_Scope.__safeDI_Builder<any Api>, safeDIOverrides: ((any Api, SendableInstantiator<Feature>) -> Part)?) -> Part {
+			            let service: any Api = __safeDI_apiSendableBuilder_part.service(SafeDIMockScope_Api.Part_Scope.service_Values())
+			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(service, featureBuilder) } else { Part(service: service, featureBuilder: featureBuilder) }
+			        }
+			        let featureBuilder = if let featureBuilder { featureBuilder } else { SendableInstantiator<Feature>(__safeDI_featureBuilder) }
+			        let __safeDI_apiBuilder_part = __safeDI_apiBuilder.part(SafeDIMockScope_Api.part_Values(token: token, featureBuilder: featureBuilder))
+			        func __safeDI_part_(safeDIOverrides: ((any Api, SendableInstantiator<Feature>) -> Part)?) -> Part {
+			            let service: any Api = __safeDI_apiBuilder_part.service(SafeDIMockScope_Api.Part_Scope.service_Values())
+			            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(service, featureBuilder) } else { Part(service: service, featureBuilder: featureBuilder) }
+			        }
+			        let part: Part = __safeDI_part_(safeDIOverrides: safeDIOverrides.part)
+			        return Feature(token: token, part: part)
+			    }
+			}
+
+			extension Feature {
+			    public enum __safeDI_Feature_mock_5F54FDD9DA8EBFAB {}
+			}
+			#endif
+
+			#if DEBUG
+			/// Configuration for how `Feature` is constructed within the public mock trees of module `Feature`.
+			nonisolated public struct __safeDI_Feature_Feature_MockConfiguration {
+			    public init(
+			        token: (@Sendable () -> Token)? = nil,
+			        part: (@Sendable (any Api, SendableInstantiator<Feature>) -> Part)? = nil,
+			        _ safeDIBuilder: (@Sendable (Token, Part) -> Feature)? = nil
+			    ) {
+			        __safeDI_storage = __safeDI_Storage(
+			            token: token,
+			            part: part,
+			            safeDIBuilder: safeDIBuilder
+			        )
+			    }
+
+			    public var token: (@Sendable () -> Token)? { __safeDI_storage.token }
+			    public var part: (@Sendable (any Api, SendableInstantiator<Feature>) -> Part)? { __safeDI_storage.part }
+			    /// Overrides how `Feature` is constructed. Parameters match the type’s initializer or custom mock method.
+			    public var safeDIBuilder: (@Sendable (Token, Part) -> Feature)? { __safeDI_storage.safeDIBuilder }
+
+			    private let __safeDI_storage: __safeDI_Storage
+
+			    private final class __safeDI_Storage {
+			        init(
+			            token: (@Sendable () -> Token)?,
+			            part: (@Sendable (any Api, SendableInstantiator<Feature>) -> Part)?,
+			            safeDIBuilder: (@Sendable (Token, Part) -> Feature)?
+			        ) {
+			            self.token = token
+			            self.part = part
+			            self.safeDIBuilder = safeDIBuilder
+			        }
+
+			        let token: (@Sendable () -> Token)?
+			        let part: (@Sendable (any Api, SendableInstantiator<Feature>) -> Part)?
+			        let safeDIBuilder: (@Sendable (Token, Part) -> Feature)?
+			    }
+			}
+
+			extension Feature {
+			    static func __safeDI_init(token: Token, part: Part, safeDIBuilder: (@Sendable (Token, Part) -> Feature)?) -> Feature {
+			        if let safeDIBuilder { safeDIBuilder(token, part) } else { Feature(token: token, part: part) }
+			    }
+			}
+			#endif
+
+			""",
+			expectedApp: """
+			#if canImport(Core)
+			import Core
+			#endif
+			#if canImport(Feature)
+			import Feature
+			#endif
+			#if canImport(SafeDI)
+			import SafeDI
+			#endif
+
+			#if DEBUG
+			extension FeatureScreen {
+			    /// Overrides for the mock dependency tree.
+			    struct SafeDIOverrides {
+			        init(
+			            featureBuilder: (@Sendable () -> Feature.SafeDIOverrides)? = nil,
+			            feature: Feature.SafeDIOverrides = .init()
+			        ) {
+			            __safeDI_storage = __safeDI_Storage(
+			                featureBuilder: featureBuilder,
+			                feature: feature
+			            )
+			        }
+
+			        var featureBuilder: (@Sendable () -> Feature.SafeDIOverrides)? { __safeDI_storage.featureBuilder }
+			        var feature: Feature.SafeDIOverrides { __safeDI_storage.feature }
+
+			        private let __safeDI_storage: __safeDI_Storage
+
+			        private final class __safeDI_Storage {
+			            init(
+			                featureBuilder: (@Sendable () -> Feature.SafeDIOverrides)?,
+			                feature: Feature.SafeDIOverrides
+			            ) {
+			                self.featureBuilder = featureBuilder
+			                self.feature = feature
+			            }
+
+			            let featureBuilder: (@Sendable () -> Feature.SafeDIOverrides)?
+			            let feature: Feature.SafeDIOverrides
+			        }
+			    }
+
+			    static func mock(
+			        apiBuilder: (() -> any Api)? = nil,
+			        apiSendableBuilder: (@Sendable () -> any Api)? = nil,
+			        safeDIOverrides: SafeDIOverrides = .init()
+			    ) -> FeatureScreen {
+			        let __safeDI_featureBuilder__safeDIBuilder = safeDIOverrides.featureBuilder
+			        @Sendable nonisolated func __safeDI_featureBuilder() -> Feature {
+			            let featureBuilder = SendableInstantiator<Feature>(__safeDI_featureBuilder)
+			            @Sendable nonisolated func __safeDI_apiBuilder_Feature() -> Feature.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+			                .init(part: { values in __safeDI_apiBuilder_Feature_Part_Scope(token: values.token) })
+			            }
+			            @Sendable nonisolated func __safeDI_apiBuilder_Feature_Part_Scope(token: Token) -> Feature.SafeDIMockScope_Api.Part_Scope.__safeDI_Builder<any Api> {
+			                .init(service: { _ in
+			                    let service: any Api = LiveApi(token: token)
+			                    return service
+			                })
+			            }
+			            @Sendable nonisolated func __safeDI_apiSendableBuilder_Feature() -> Feature.SafeDISendableMockScope_Api.__safeDI_Builder<any Api> {
+			                .init(featureBuilder: { _ in __safeDI_apiBuilder_Feature() })
+			            }
+			            _ = Feature.__safeDI_Feature_mock_5F54FDD9DA8EBFAB.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Feature.__safeDI_mock(apiBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Feature(), apiSendableBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiSendableBuilder_Feature(), featureBuilder: featureBuilder, safeDIOverrides: __safeDI_featureBuilder__safeDIBuilder?() ?? .init())
+			        }
+			        let featureBuilder = SendableInstantiator<Feature>(__safeDI_featureBuilder)
+			        func __safeDI_feature() -> Feature {
+			            @Sendable nonisolated func __safeDI_apiBuilder_Feature() -> Feature.SafeDIMockScope_Api.__safeDI_Builder<any Api> {
+			                .init(part: { values in __safeDI_apiBuilder_Feature_Part_Scope(token: values.token) })
+			            }
+			            @Sendable nonisolated func __safeDI_apiBuilder_Feature_Part_Scope(token: Token) -> Feature.SafeDIMockScope_Api.Part_Scope.__safeDI_Builder<any Api> {
+			                .init(service: { _ in
+			                    let service: any Api = LiveApi(token: token)
+			                    return service
+			                })
+			            }
+			            @Sendable nonisolated func __safeDI_apiSendableBuilder_Feature() -> Feature.SafeDISendableMockScope_Api.__safeDI_Builder<any Api> {
+			                .init(featureBuilder: { _ in __safeDI_apiBuilder_Feature() })
+			            }
+			            _ = Feature.__safeDI_Feature_mock_5F54FDD9DA8EBFAB.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+			            return Feature.__safeDI_mock(apiBuilder: apiBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiBuilder_Feature(), apiSendableBuilder: apiSendableBuilder.map { .init(__safeDI_noScope: $0) } ?? __safeDI_apiSendableBuilder_Feature(), featureBuilder: featureBuilder, safeDIOverrides: safeDIOverrides.feature)
+			        }
+			        let feature: Feature = __safeDI_feature()
+			        return FeatureScreen(feature: feature)
+			    }
+			}
+			#endif
+			""",
+		)
+	}
+
 	/// Expects `Feature`'s and `App`'s generated files to be exactly `expectedFeature` and `expectedApp`, each after the file
 	/// header, every module to compile, and `App`'s mock to build, for each of `probes`, the values the same graph's mock
 	/// builds inline: every declaration in one module, every public mock internal.
@@ -1679,6 +3248,114 @@ struct SafeDIToolPublicMockSelfRecursiveTests: ~Copyable {
 	    @Instantiated let token: Token
 	    @Instantiated let service: any Api
 	    @Instantiated let next: Instantiator<Feature>
+	}
+	"""
+
+	/// A public mock that binds a `Token` and builds a `Part`, whose place reads the token, and builds itself again through
+	/// `next`: each build of `Feature` fills its own `Part`'s place with its own token.
+	private static let featureBindingATokenAndAPartAndOpeningItself = """
+	import Core
+	import SafeDI
+
+	@Instantiable
+	public final class Part: Instantiable {
+	    init(service: any Api) {
+	        self.service = service
+	    }
+
+	    @Instantiated let service: any Api
+	}
+
+	@Instantiable(generateMock: .public)
+	public final class Feature: Instantiable {
+	    init(token: Token, part: Part, next: Instantiator<Feature>) {
+	        self.token = token
+	        self.part = part
+	        self.next = next
+	    }
+
+	    @Instantiated let token: Token
+	    @Instantiated let part: Part
+	    @Instantiated let next: Instantiator<Feature>
+	}
+	"""
+
+	/// `featureBindingATokenAndAPartAndOpeningItself`, building itself again through a `Step`'s `featureBuilder` instead.
+	private static let featureBindingATokenAndAPartAndOpeningAStepThatOpensIt = """
+	import Core
+	import SafeDI
+
+	@Instantiable
+	public final class Part: Instantiable {
+	    init(service: any Api) {
+	        self.service = service
+	    }
+
+	    @Instantiated let service: any Api
+	}
+
+	@Instantiable
+	public final class Step: Instantiable {
+	    init(featureBuilder: Instantiator<Feature>) {
+	        self.featureBuilder = featureBuilder
+	    }
+
+	    @Instantiated let featureBuilder: Instantiator<Feature>
+	}
+
+	@Instantiable(generateMock: .public)
+	public final class Feature: Instantiable {
+	    init(token: Token, part: Part, step: Step) {
+	        self.token = token
+	        self.part = part
+	        self.step = step
+	    }
+
+	    @Instantiated let token: Token
+	    @Instantiated let part: Part
+	    @Instantiated let step: Step
+	}
+	"""
+
+	/// A public mock that binds a `Token` and builds a `Part`, whose place reads the token, and whose `featureBuilder`, a
+	/// `SendableInstantiator` nothing in `Feature` builds, the mock builds: it builds `Feature` again inside its `@Sendable`
+	/// function.
+	private static let featureBindingATokenAndAPartReceivingASendableBuilderOfIt = """
+	import Core
+	import SafeDI
+
+	@Instantiable
+	public final class Part: Instantiable, Sendable {
+	    init(service: any Api, featureBuilder: SendableInstantiator<Feature>) {
+	        self.service = service
+	        self.featureBuilder = featureBuilder
+	    }
+
+	    @Instantiated let service: any Api
+	    @Received let featureBuilder: SendableInstantiator<Feature>
+	}
+
+	@Instantiable(generateMock: .public)
+	public final class Feature: Instantiable, Sendable {
+	    init(token: Token, part: Part) {
+	        self.token = token
+	        self.part = part
+	    }
+
+	    @Instantiated let token: Token
+	    @Instantiated let part: Part
+	}
+	"""
+
+	/// `apiAndToken`, both `Sendable`.
+	private static let sendableApiAndToken = """
+	import SafeDI
+
+	public protocol Api: Sendable {}
+
+	@Instantiable
+	public final class Token: Instantiable, Sendable {
+	    public init() {}
 	}
 	"""
 

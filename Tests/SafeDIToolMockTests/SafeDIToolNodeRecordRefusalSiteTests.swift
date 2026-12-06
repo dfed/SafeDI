@@ -204,9 +204,9 @@ struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_namesInlinePlaceBuilderSite_whenRootBuildsAnotherModulesPublicMockInline() async throws {
+	mutating func mock_namesNoSite_whenRootBuildsAnotherModulesPublicMockInlineWhosePlaceIsByValue() async throws {
 		// `Root`'s mock calls `F`'s public mock and builds `G`'s inline, whose place `api` reads the builder `mock()` takes for
-		// its hole type, which no record reads.
+		// its hole type: the records bind that place to the builder (`MockLowering.inlinePlaceBuilders`), so nothing refuses.
 		let (_, sites) = try await NodeRecordRefusalSiteChecks.layingOutMockRoots(recordsFilledCalls: true, filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolMultiModuleTest(
 				modules: Self.feedAndApp(
@@ -231,6 +231,63 @@ struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 					    }
 
 					    @Instantiated public let api: any Api
+					}
+					""",
+					app: """
+					@Instantiable(fulfillingAdditionalTypes: [Api.self])
+					public struct Live: Api, Instantiable {
+					    public init() {}
+					}
+
+					@Instantiable(generateMock: true)
+					public struct Root: Instantiable {
+					    public init(f: F, g: G) {
+					        self.f = f
+					        self.g = g
+					    }
+
+					    @Instantiated let f: F
+					    @Instantiated let g: G
+					}
+					""",
+				),
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+
+		#expect(sites == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_namesInlinePlaceBuilderSite_whenInlineBuiltPublicMocksPlaceIsLazilyInstantiated() async throws {
+		// `Root`'s mock calls `F`'s public mock and builds `G`'s inline, whose place `api`, a `LazilyInstantiated`, reads the
+		// builder `mock()` takes for its hole type, which no record reads of a wrapper's place yet.
+		let (_, sites) = try await NodeRecordRefusalSiteChecks.layingOutMockRoots(recordsFilledCalls: true, filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolMultiModuleTest(
+				modules: Self.feedAndApp(
+					feed: """
+					import SafeDI
+
+					public protocol Api {}
+
+					@Instantiable(generateMock: .public)
+					public struct F: Instantiable {
+					    init(api: any Api) {
+					        self.api = api
+					    }
+
+					    @Instantiated public let api: any Api
+					}
+
+					@Instantiable(generateMock: .public)
+					public struct G: Instantiable {
+					    public init(api: LazilyInstantiated<any Api>) {
+					        self.api = api
+					    }
+
+					    @Instantiated public let api: LazilyInstantiated<any Api>
 					}
 					""",
 					app: """
@@ -383,70 +440,6 @@ struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 		}
 
 		#expect(sites == ["Root B5 mockRootBindsOtherThanNodes MockLowering+LevelNames.swift"])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_namesCallPassedWrapperNamedApartSite_whenPublicMockPromotesALazilyInstantiatedOtherType() async throws {
-		// `D`'s child `Leaf` receives `other` lazily, which `D`'s public mock promotes, and `Screen`'s mock passes the call
-		// the wrapper it makes under a name apart.
-		let (_, sites) = try await NodeRecordRefusalSiteChecks.layingOutMockRoots(recordsFilledCalls: true, filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolMultiModuleTest(
-				modules: Self.feedAndApp(
-					feed: """
-					import SafeDI
-
-					public protocol Api {}
-
-					@Instantiable(generateMock: .public)
-					public final class D: Instantiable {
-					    init(leaf: Leaf) {
-					        self.leaf = leaf
-					    }
-
-					    @Instantiated let leaf: Leaf
-					}
-
-					@Instantiable
-					public final class Leaf: Instantiable {
-					    public init(other: LazilyInstantiated<Other>) {
-					        self.other = other
-					    }
-
-					    @Received let other: LazilyInstantiated<Other>
-					}
-
-					@Instantiable
-					public final class Other: Instantiable {
-					    init(api: any Api) {
-					        self.api = api
-					    }
-
-					    @Instantiated let api: any Api
-					}
-					""",
-					app: """
-					@Instantiable(fulfillingAdditionalTypes: [Api.self])
-					public final class LiveApi: Api, Instantiable {
-					    public init() {}
-					}
-
-					@Instantiable(generateMock: true)
-					public struct Screen: Instantiable {
-					    public init(screenD: D) {
-					        self.screenD = screenD
-					    }
-
-					    @Instantiated let screenD: D
-					}
-					""",
-				),
-				integration: .moduleInfo,
-				filesToDelete: &filesToDelete,
-			)
-		}
-
-		#expect(sites == ["Screen B7 mockRootBindsOtherThanNodes NodeRecords/NodeRecords.swift"])
 	}
 
 	// MARK: Tests – mockDefaultValuedParameter
