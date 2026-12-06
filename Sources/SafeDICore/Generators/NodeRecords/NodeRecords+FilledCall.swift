@@ -92,29 +92,26 @@ struct FilledCallRecords: Sendable {
 	}
 
 	/// Whether two fills of `call` are one declaration of the world, which holds a place of a seam's hole beneath it, and
-	/// fill holes whose places sit at different paths of the called seam (`SeamSignature.Hole.pathBeforePropertyInItsFill`),
-	/// as a hole's plain and `@Sendable` builders do: the tree builds each fill with its own place, read through its own
-	/// hole's inner scope, and records make one place for a declaration beneath a parent, so the call keeps its tree.
+	/// fill holes of the called seam's plain and `@Sendable` root enums, as a hole's plain and `@Sendable` builders do: the
+	/// tree builds each fill with its own place, read through its own root enum's inner scope, and records make one place
+	/// for a declaration beneath a parent, so the call keeps its tree.
 	private static func sharesFillHoldingPlaceAtTwoSites(call: DeclarationID, in world: TypeFactsGraph) -> Bool {
 		let scope = world.scope(of: call)
 		let fillEdges = world.edges(from: call).dropFirst(scope.propertiesToGenerate.count)
-		let filledHoles = scope.holeArguments.compactMap { argument -> SeamSignature.Hole? in
-			switch argument {
-			case let .fill(hole, _, _):
-				hole
-			case .passUp:
-				nil
-			}
+		var filledHoles = [SeamSignature.Hole]()
+		for case let .fill(hole, _, _) in scope.holeArguments {
+			filledHoles.append(hole)
 		}
-		var pathBeforePropertyByFill = [DeclarationID: [Property]]()
+		var rootIsSendableByFill = [DeclarationID: Bool]()
 		var sharedFills = [DeclarationID]()
 		for (fill, hole) in zip(fillEdges, filledHoles) {
-			if let path = pathBeforePropertyByFill[fill] {
-				if path != hole.pathBeforePropertyInItsFill {
+			let rootIsSendable = SeamSignature.ScopeEnum.rootKey(of: hole).isSendable
+			if let firstRootIsSendable = rootIsSendableByFill[fill] {
+				if firstRootIsSendable != rootIsSendable {
 					sharedFills.append(fill)
 				}
 			} else {
-				pathBeforePropertyByFill[fill] = hole.pathBeforePropertyInItsFill
+				rootIsSendableByFill[fill] = rootIsSendable
 			}
 		}
 		for fill in sharedFills {

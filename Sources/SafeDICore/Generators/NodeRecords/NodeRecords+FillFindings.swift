@@ -108,16 +108,39 @@ enum FillFindingFacts {
 		return !findings.isEmpty
 	}
 
-	/// Whether `call` fills a case nested by type whose places the inner seam's two root enums both reach, which the tree's
-	/// check reports where the case's fill builds a place or passes one up (`placeInsideFillOfCaseOfBothRootEnums`): the
-	/// world finds no place inside a fill, so `FillFindingsFromFacts.answeredKindNames` leaves the kind out, and the tree
-	/// judges the call.
+	/// Whether `call` fills a case nested by type whose places the inner seam's two root enums both reach, with a fill
+	/// whose tree builds a place or holds a call that passes one up, which the tree's check reports
+	/// (`placeInsideFillOfCaseOfBothRootEnums`): the world finds no place inside a fill, so
+	/// `FillFindingsFromFacts.answeredKindNames` leaves the kind out, and the tree judges the call.
 	private static func fillsCaseOfBothRootEnums(call: DeclarationID, in world: TypeFactsGraph) -> Bool {
-		var rootsAreSendableByCaseKey = [String: Set<Bool>]()
-		for case let .fill(hole, _, _) in world.scope(of: call).holeArguments where hole.enumPlace != nil {
-			rootsAreSendableByCaseKey[ScopeGenerator.fillCaseKey(of: hole), default: []].insert(SeamSignature.ScopeEnum.rootKey(of: hole).isSendable)
+		let scope = world.scope(of: call)
+		let fillEdges = world.edges(from: call).dropFirst(scope.propertiesToGenerate.count)
+		var filledHoles = [SeamSignature.Hole]()
+		for case let .fill(hole, _, _) in scope.holeArguments {
+			filledHoles.append(hole)
 		}
-		return rootsAreSendableByCaseKey.values.contains { $0.count > 1 }
+		var rootsAreSendableByCaseKey = [String: Set<Bool>]()
+		var fillsByCaseKey = [String: [DeclarationID]]()
+		for (fill, hole) in zip(fillEdges, filledHoles) where hole.enumPlace != nil {
+			let caseKey = ScopeGenerator.fillCaseKey(of: hole)
+			rootsAreSendableByCaseKey[caseKey, default: []].insert(SeamSignature.ScopeEnum.rootKey(of: hole).isSendable)
+			fillsByCaseKey[caseKey, default: []].append(fill)
+		}
+		for (caseKey, rootsAreSendable) in rootsAreSendableByCaseKey where rootsAreSendable.count > 1 {
+			var pending = fillsByCaseKey[caseKey] ?? []
+			var visited = Set(pending)
+			while let declaration = pending.popLast() {
+				var passesPlaceUp = false
+				for case .passUp in world.scope(of: declaration).holeArguments {
+					passesPlaceUp = true
+				}
+				guard world.kind(of: declaration) != .hole, !passesPlaceUp else { return true }
+				for child in world.edges(from: declaration) where visited.insert(child).inserted {
+					pending.append(child)
+				}
+			}
+		}
+		return false
 	}
 
 	/// Whether a fill of `facts` may close a cycle on its seam's path (`closesCycleInSeamTree`) or receive an instantiator
