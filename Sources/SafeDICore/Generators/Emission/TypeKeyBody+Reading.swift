@@ -93,7 +93,7 @@ extension TypeKeyLayout {
 					}
 					outerDeclarationsByEdge[[body, position]] = resolvedOuterView
 					let key = ViewKey(
-						node: built.node,
+						node: shapeNumber(of: built),
 						isInSendableFamily: isInSendableFamily,
 						outerView: outerView,
 						cycleArguments: built.callCycleArguments.map { keyed(pathValue(of: $0, inBody: body, before: position), label: $0.label, byKind: keysByKind) },
@@ -502,13 +502,14 @@ extension TypeKeyLayout {
 				resolutions.append(-2)
 			}
 		}
-		let keys = statements.map { statement in
+		let shapeNumbers = statements.map { shapeNumber(of: $0.record) }
+		let keys = zip(statements, shapeNumbers).map { statement, shapeNumber in
 			var outerView = [String: KeyedDeclaration]()
 			for label in labels {
 				outerView[label] = keyed(lookUp(label, inBody: statement.body, before: statement.index), label: label, byKind: keysByKind)
 			}
 			return ClosedOnStatementKey(
-				node: statement.record.node,
+				node: shapeNumber,
 				isInSendableFamily: statement.record.isSendable || bodies[statement.body].isInSendableFamily,
 				outerView: outerView,
 				cycleArguments: statement.record.callCycleArguments.map { keyed(pathValue(of: $0, inBody: statement.body, before: statement.index), label: $0.label, byKind: keysByKind) },
