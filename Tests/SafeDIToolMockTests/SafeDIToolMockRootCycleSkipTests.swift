@@ -280,6 +280,33 @@ struct SafeDIToolMockRootCycleSkipTests: ~Copyable {
 	private var filesToDelete: [URL]
 
 	/// The order `Screen` declares its hubs in: a permutation of twenty, whose first is not the first by name.
+	@Test
+	mutating func mock_entersEachPlaceOfAMockWorldOncePerState_whenLevelsOfCyclesNestThroughSendableBuilders() async throws {
+		// Each `Outer` of a level builds its `Inner`, the next level's `Outer` and the level above's, and each `Inner` builds
+		// its `Outer` and, in a `@Sendable` function, the next level's `Inner`: each level nests a cycle in the one above,
+		// and every type generates a mock. The places of a mock world share their children, so a walk of the configurations
+		// that entered each place once per path entered a number of places that grew 2.6 times with each level: 413, 1,121
+		// and 2,954 places at four, five and six levels.
+		var work = [Int: Int]()
+		for levelCount in [4, 5, 6] {
+			work[levelCount] = try await self.work(of: Self.nestedCycles(levelCount: levelCount), steps: [.walkingMockConfigurations])[.walkingMockConfigurations]
+		}
+		#expect(work == [4: 227, 5: 379, 6: 568])
+	}
+
+	@Test
+	mutating func mock_foldsPlacesBeneathSendableBuilderByKey_whenLevelsOfCyclesNestThroughSendableBuilders() async throws {
+		// The shape above: every type is one key of one component, whose declarations build alike, and each `Inner` beneath
+		// another is built for a `Sendable` wrapper, so every place beneath it is inside a `Sendable` scope. Laid out per
+		// path, the places beneath it grew 2.6 times with each level, 707, 2,000 and 5,344 at four, five and six levels;
+		// folded by key, each such place reaches each key once.
+		var work = [Int: Int]()
+		for levelCount in [4, 5, 6] {
+			work[levelCount] = try await self.work(of: Self.nestedCycles(levelCount: levelCount), steps: [.layingOutMockWorldsSendableNamesPerPath])[.layingOutMockWorldsSendableNamesPerPath]
+		}
+		#expect(work == [4: 296, 5: 532, 6: 861])
+	}
+
 	private static let hubOrder = (0..<20).map { ($0 * 7 + 13) % 20 }
 	private static let ringSize = 5
 	/// The screens of a layer.
@@ -356,6 +383,27 @@ struct SafeDIToolMockRootCycleSkipTests: ~Copyable {
 			for index in 0..<2 {
 				fixtures.append(declaration(layer == 0 && index == 0 ? topAttribute : "@Instantiable", named: "Layer\(layer)x\(index)", properties: properties))
 			}
+		}
+		return fixtures
+	}
+
+	/// `levelCount` levels of an `Outer` and an `Inner` that each generate a mock: `Outer` builds its level's `Inner` and,
+	/// through instantiators, the next level's `Outer` and the level above's; `Inner` builds its level's `Outer` through an
+	/// instantiator and the next level's `Inner` through a `SendableInstantiator`. A root builds the first `Outer`.
+	private static func nestedCycles(levelCount: Int) -> [String] {
+		var fixtures = [declaration("@Instantiable(isRoot: true, generateMock: true)", named: "Root", properties: ["@Instantiated let outer0Builder: Instantiator<Outer0>"])]
+		for level in 0..<levelCount {
+			var outerProperties = ["@Instantiated let inner\(level)Builder: Instantiator<Inner\(level)>"]
+			var innerProperties = ["@Instantiated let outer\(level)Builder: Instantiator<Outer\(level)>"]
+			if level + 1 < levelCount {
+				outerProperties.append("@Instantiated let outer\(level + 1)Builder: Instantiator<Outer\(level + 1)>")
+				innerProperties.append("@Instantiated let inner\(level + 1)Builder: SendableInstantiator<Inner\(level + 1)>")
+			}
+			if level > 0 {
+				outerProperties.append("@Instantiated let outer\(level - 1)Builder: Instantiator<Outer\(level - 1)>")
+			}
+			fixtures.append(declaration("@Instantiable(generateMock: true)", named: "Outer\(level)", properties: outerProperties))
+			fixtures.append(declaration("@Instantiable(generateMock: true)", named: "Inner\(level)", properties: innerProperties))
 		}
 		return fixtures
 	}

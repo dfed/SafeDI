@@ -381,6 +381,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingSharedGraphOutcomes: Unit(of: .record, asserting: .flatInRoots),
 		.writingMockWorldsRowColumns: Unit(of: .record, asserting: .noInteraction),
 		.walkingCycleFunctionBodies: Unit(of: .world, asserting: .noInteraction),
+		.walkingMockConfigurations: Unit(of: .world, asserting: .noInteraction),
+		.layingOutMockWorldsSendableNamesPerPath: Unit(of: .module, asserting: .flatInRoots),
 		.holdingWorldFacts: Unit(of: .world, asserting: .noInteraction),
 		// Provisional, until the growth fuzzer confirms it: a fold's columns and its space are the IDs one world touches.
 		.sizingWorldFoldColumns: Unit(of: .world, asserting: .noInteraction),
