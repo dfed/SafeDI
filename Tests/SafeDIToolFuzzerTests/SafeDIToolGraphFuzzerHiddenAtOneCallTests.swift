@@ -69,6 +69,28 @@ struct SafeDIToolGraphFuzzerHiddenAtOneCallTests {
 		#expect(laidOut.mockFiles[mockFile] == walk.mockFiles[mockFile])
 	}
 
+	/// Seed 2902's `T3` mock reaches a variant on a cycle whose callee's tree reads no label one call sees hidden from
+	/// above, which a place of that tree declares before any read: the callee is passed none, so where its one function is
+	/// written changes nothing, and the records lay the mock out as the walk writes it.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func mock_laysOutCycleCalleeReadingNoHiddenLabel_whenOneCallerSeesLabelOnlyHidden() async throws {
+		let fixture = GraphFuzzerGenerator.fixture(forSeed: 2_902)
+		var filesToDelete = [URL]()
+		defer { for file in filesToDelete {
+			try? FileManager.default.removeItem(at: file)
+		} }
+		let files = Self.files(of: fixture)
+		let walk = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		let (laidOut, refusals) = try await Self.withShipSet {
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: files, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(refusals["S2902_T3"] == [], "\(refusals)")
+		let mockFile = "S2902_T3+SafeDIMock.swift"
+		#expect(laidOut.mockFiles[mockFile] != nil)
+		#expect(laidOut.mockFiles[mockFile] == walk.mockFiles[mockFile])
+	}
+
 	/// The value the refusal keeps: an override of `t3`, which the root's own `T0` reads, never reaches the `T0` that
 	/// `T1`'s `t3` builds, which sees `t3` still being built, so production passes it `nil`; on every lap of `T1`'s cycle.
 	@Test
