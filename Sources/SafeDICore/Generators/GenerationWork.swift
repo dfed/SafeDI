@@ -143,11 +143,10 @@ public struct GenerationWork: Sendable {
 		/// chain of n classes above one read n² calls.
 		case joiningCapturesOfCalledFunctions
 		/// Collecting the types a tree builds: for the imports of a root's file, each declaration its world reaches
-		/// (`TypeFactsImports`); for the imports of a mock's file (`ScopeGenerator.fulfillersOfTree(buildingMock:)`) and the
-		/// public mocks a mock tree reaches (`concreteTypesOfTree()`), each generator the walk visits. A declaration stands
-		/// for every place of it, and a walk visits a generator once, so neither counts the places that share them; entered
-		/// at every place, a tree of n layers of screens that each build every screen of the next layer was visited once per
-		/// path.
+		/// (`TypeFactsImports`); for the public mocks a mock tree reaches (`concreteTypesOfTree()`), each generator the walk
+		/// visits. A declaration stands for every place of it, and a walk visits a generator once, so neither counts the
+		/// places that share them; entered at every place, a tree of n layers of screens that each build every screen of the
+		/// next layer was visited once per path.
 		case collectingTypesOfATree
 		/// Asking whether a declaration's file is one of the module's own files (`ProjectFileSet.answeringOnceEach(of:)`):
 		/// one ask for each distinct file the run's declarations record, made once for the run. Asked for each
@@ -174,10 +173,6 @@ public struct GenerationWork: Sendable {
 		/// each build a way down from a place a cycle closes on reads, once per place, so the places count, not the sites
 		/// or the paths through them.
 		case collectingCycleReentriesFromFacts
-		/// Counting, for each cycle of a world, the members a parent outside the cycle builds
-		/// (`FilledCallRecordsMemo.isOnCycleEnteredAtSeveralDeclarations(_:in:)`): one element per declaration and edge of the
-		/// world, once per world that holds a hole beside a call, never once per hole.
-		case findingCycleEntries
 		/// Placing each hole of a seam's world the tree reaches along several paths once for each path
 		/// (`NodeRecords.placesOfHolesOnSeveralPaths`): one place for each of the tree's sites of such a hole.
 		case placingHolesOnSeveralPaths
@@ -546,6 +541,10 @@ public struct GenerationWork: Sendable {
 		/// asked, each read of its declaration the fold passes over. Each variant is folded once, however many places and
 		/// calls ask for it.
 		case foldingTwoWaysParameters
+		/// Finding, for each variant a two-ways cycle function builds, the builder-struct or carrier members each call's edge
+		/// binds (`NodeRecords.edgeBindings(of:inBodyOf:)`): one element per body entry of each variant, plus, per call, its
+		/// edge's bindings times the callee's edge parameters found so far, once per world that binds holes' payloads.
+		case foldingEdgeBindingParameters
 		/// Joining to the facts' parameters of each variant's function a cycle closes on the labels today's tree takes that no
 		/// call answers (`NodeRecords`' `joiningLabelsNoCallAnswers(to:of:in:)`): once per variant, through the per-variant
 		/// cache of `cycleParameters(of:)`, each label received only if available that the variant's tree reads from above it.
