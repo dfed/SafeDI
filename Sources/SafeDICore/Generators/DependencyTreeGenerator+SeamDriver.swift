@@ -238,9 +238,7 @@ extension DependencyTreeGenerator {
 	/// no pass-through – which is built with that initializer wherever a tree reaches it, as any other type is, and
 	/// whose file holds no code. Computed once per run, from the signatures of the foreign seams, `foreignSeamRoots`, and
 	/// over the proof of every type's access the public mock context reads too, `ownAccessProof`.
-	/// Beside them, the tree the first signature pass built of each seam this module generates that the pass settled
-	/// without the pass that confirms it, which emission makes again rather than building anew
-	/// (`ScopeGenerator.reseating(treeRootedAt:of:seamRoot:)`).
+	/// Beside them, the layout of each seam's own root its settled pass made (`OwnSeamRootLayoutInPass`).
 	private func computeSeamRoots(validatedWorld: ValidatedWorld, foreignSeamRoots: [TypeDescription: ScopeGenerator.SeamRoot?], ownAccessProof: OwnAccessProof, ownRootLayout: OwnSeamRootLayoutInPass?) async throws -> (seamRoots: [TypeDescription: ScopeGenerator.SeamRoot?], passLayouts: [TypeDescription: SeamOwnRootPassLayout], baseFrozenScopeMap: FrozenScopeMap?) {
 		var seamRoots = foreignSeamRoots
 		GenerationLayerObservation.record(.seamSignatures(ofModule: seams.currentModule.moduleName, inCallersView: false), inRunOf: seams.currentModule.moduleName)
@@ -2660,24 +2658,6 @@ public struct SeamSignatureLevel: Equatable, Sendable {
 		self.componentCount = componentCount
 		self.taskCount = taskCount
 	}
-}
-
-/// Observes the trees of the seams this module generates that emission makes again from their first signature pass's
-/// tree (`ScopeGenerator.reseating(treeRootedAt:of:seamRoot:)`), for tests.
-public enum SeamTreeReuseObservation {
-	/// Called, when set, for each seam whose tree emission made again, with the code of that tree and of the tree built
-	/// anew as emission builds every other seam's: the two must be the same text.
-	@TaskLocal public static var comparesBuiltTrees: TaskLocalFunction<@Sendable (ReusedSeamTree) -> Void>?
-}
-
-/// A seam whose tree emission made again from its first signature pass's, with the code of both trees.
-public struct ReusedSeamTree: Sendable {
-	/// The seam's final signature, from which both trees are made.
-	public let signature: StoredSeamSignature
-	/// The code of the tree made again, which the tool generates.
-	public let reusedTreeCode: @Sendable () async throws -> String
-	/// The code of the tree built anew from the final signature.
-	public let builtTreeCode: @Sendable () async throws -> String
 }
 
 /// A seam's signature from the first pass that settled it, and the one the confirming pass the tool skipped finds.

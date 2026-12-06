@@ -2,7 +2,6 @@
 paths:
   - "Sources/SafeDICore/Generators/DependencyTreeGenerator+SeamDriver.swift"
   - "Tests/**/*SkippedConfirmingPass*.swift"
-  - "Tests/**/*SeamTreeReuse*.swift"
 ---
 
 # Seams: skipping the confirming signature pass
