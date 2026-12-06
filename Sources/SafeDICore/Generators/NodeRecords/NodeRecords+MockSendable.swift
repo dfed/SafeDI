@@ -48,7 +48,7 @@ extension NodeRecords {
 	/// with more than one parent in a world that takes rows, or where a parent is a wrapper an actor is sent (elsewhere
 	/// each parent's body binds the node's configuration and hands it to the node's one function, a parent on a cycle of
 	/// the configuration it is handed with the places entered); a node
-	/// beneath a child of it that has another parent or is on a cycle, or a child or node beneath one that reads its
+	/// beneath a child of it that has another parent, or a child or node beneath one that reads its
 	/// override into a local of its own (a wrapper an actor is sent), whose function would be handed the local's field
 	/// across the `@Sendable` function; and a local whose name a node's label or function takes, which the walk names
 	/// apart. A child wrapper that builds nothing
@@ -104,14 +104,14 @@ extension NodeRecords {
 				// A child that builds children reads its own field of the local, and hands each node it builds that node's field
 				// of its own, at every depth (`mockOverridesOfChildren(of:in:slots:)`), and none reads a local of its own. A node
 				// beneath the child with another parent is handed each parent's configuration
-				// (`isSharedChildOfSendableFunction(_:in:)`), so its children read that one.
+				// (`isSharedChildOfSendableFunction(_:in:)`), so its children read that one. A node beneath it on a cycle is
+				// handed its configuration with the places entered, which the first call into the cycle enters of its parent's
+				// field of the local (`NodeRecords+MockCycle.swift`).
 				var beneathChild = Array(world.edges(from: child))
 				var visited = Set<DeclarationID>()
 				while let descendant = beneathChild.popLast() {
 					guard visited.insert(descendant).inserted else { continue }
-					guard !world.isOnCycle(descendant),
-					      !isWrapperSentToActor(descendant, in: world)
-					else { return [.sendable] }
+					guard !isWrapperSentToActor(descendant, in: world) else { return [.sendable] }
 					beneathChild.append(contentsOf: world.edges(from: descendant))
 				}
 			}
