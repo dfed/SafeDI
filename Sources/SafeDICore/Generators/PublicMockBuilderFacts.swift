@@ -291,8 +291,9 @@ extension DependencyTreeGenerator {
 		let builderFunctionNames = world.builderFunctionNamesOfRoot
 		// Where a test observes the place graph, the builders carry the graph the facts assemble, as the tree's carry its
 		// walk's, which a calling module's observed places read.
-		// The tree holds no call or fill (`callsSeam: false`), so every reason the facts give is a site they do not read.
-		let readHoles = Result { () throws(PlacesNotReadFromFacts) in try Self.ownHolesFromFacts(of: instantiable, assembledPlaces: assembledPlaces, factsView: factsView, siteWalk: siteWalk, parameters: rootLevel.parameters, builderFunctionNames: builderFunctionNames.includingHoleSites, callsSeam: false, proof: publicMockContext.proof, instantiables: typeDescriptionToFulfillingInstantiableMap, presentsPlaces: SeamPlaceLevels.observer != nil) }
+		// The facts read the places its calls pass up where a call passes one (`holdsCallPassingUpPlaces(_:)`), so every
+		// reason they give is a site or a passed-up place they do not read.
+		let readHoles = Result { () throws(PlacesNotReadFromFacts) in try Self.ownHolesFromFacts(of: instantiable, assembledPlaces: assembledPlaces, factsView: factsView, siteWalk: siteWalk, parameters: rootLevel.parameters, builderFunctionNames: builderFunctionNames.includingHoleSites, callsSeam: Self.holdsCallPassingUpPlaces(world), proof: publicMockContext.proof, instantiables: typeDescriptionToFulfillingInstantiableMap, presentsPlaces: SeamPlaceLevels.observer != nil) }
 		guard case let .success(holes) = readHoles else { return .declined(.siteNotInFacts) }
 		let rootLevelLabels = Set(rootFields.map(\.label))
 		func shapedBuilders(namedApartFrom otherParameters: [(label: String, access: AccessLevel)]) -> ShapedBuilders {
@@ -323,6 +324,12 @@ extension DependencyTreeGenerator {
 		let buildersNamedApart = shapedBuilders(namedApartFrom: otherParameters)
 		try throwIfPublicMockBuildersPlacesForwardOtherValues(of: instantiable, places: holes.holes, builders: buildersNamedApart)
 		return buildersNamedApart.builders.map(SeamSignature.CallShape.Builder.init) == builders.builders.map(SeamSignature.CallShape.Builder.init) ? .read(builders) : .read(buildersNamedApart)
+	}
+
+	/// Whether a call of another module's public mock in `world` passes a place up, whose builder the public mock takes
+	/// among its own places' (`SeamSiteWalk.callsPassingUpPlaces`).
+	private static func holdsCallPassingUpPlaces(_ world: TypeFactsGraph) -> Bool {
+		(0..<Int32(world.declarationCount)).contains { world.construction(of: $0) == .publicMockCall && world.scope(of: $0).holeArguments.contains(where: \.passesUp) }
 	}
 
 	/// The calls piece: each call in the public mock's tree, in the world's order, with what it presents up.
