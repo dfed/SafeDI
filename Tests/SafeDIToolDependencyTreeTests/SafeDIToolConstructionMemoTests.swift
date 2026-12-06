@@ -124,6 +124,23 @@ struct SafeDIToolConstructionMemoTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_generatesSameTreeWithMemoAsWithout_whenPlacesBuiltAgainAreAlikeToPlacesThatShare() async throws {
+		// `Outer` and `Inner` open each other, and `Redeclarer`, beneath `Inner`, declares `label` again above another
+		// `Inner`. A place a schedule builds again rather than shares holds a plan node of its own, alike in every way to
+		// the shared one: keyed by its node, it was laid out as a view of its own, and its function was declared once more
+		// under another name.
+		try await expectSameFilesWithMemoAsWithout(of: [
+			seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let label: LazilyInstantiated<Label>", "@Instantiated let outerBuilder: Instantiator<Outer>", "@Instantiated let outer: Outer"]),
+			seamFixtureType(named: "Outer", isFinalClass: true, declarations: ["@Instantiated let innerBuilder: Instantiator<Inner>", "@Instantiated let readerBuilder: Instantiator<Reader>"]),
+			seamFixtureType(named: "Inner", isFinalClass: true, declarations: ["@Instantiated let outerBuilder: Instantiator<Outer>", "@Instantiated let redeclarerBuilder: Instantiator<Redeclarer>"]),
+			seamFixtureType(named: "Redeclarer", isFinalClass: true, declarations: ["@Instantiated let label: LazilyInstantiated<Label>", "@Instantiated let innerBuilder: Instantiator<Inner>"]),
+			seamFixtureType(named: "Reader", isFinalClass: true, declarations: ["@Received let label: Label"]),
+			seamFixtureType(named: "Label", isFinalClass: true, declarations: []),
+		])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_reportsSameErrorWithMemoAsWithout_whenSiblingSubtreesSharingKeyThrow() async {
 		// `P` and `Q` each build `G`, whose `childBuilder` spells a first generic that is not `Child`'s forwarded
 		// properties, which construction throws; no partial build of `G` is kept.

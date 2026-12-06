@@ -19,24 +19,14 @@
 // SOFTWARE.
 extension NodeRecords {
 	/// The refusals of `declaration` as a member of a loop of builders, whatever kind claims it: a mock world's member of a
-	/// shape whose configurations these records do not hand yet (`mockLoopRefusesNothing(ofMember:in:)`); and a `@Sendable` member
-	/// that captures a member's wrapper that is not `Sendable`, which the tree reports, in any of its variants. A member two
+	/// shape whose configurations these records do not hand yet (`mockLoopRefusesNothing(ofMember:in:)`). A member two
 	/// parents' loops make different members of again has a variant per parent, each with a record of its own, which rebinds
 	/// that variant's set (`loopRebindings(of:functionName:cycleParameters:in:mockLoopLevels:ownFunctionArguments:enteredSlots:)`);
 	/// in a mock, only the variants a level builds beside another member of their loop take the loop's level
 	/// (`mockLoopLevelArgument(of:variant:in:levels:)`).
 	static func loopRefusals(of declaration: DeclarationID, in world: some NodeRecordSources) -> [NodeRecordRefusal] {
 		let isMockMember = world.wholeWorld.map { whole in isMockLoopMember(declaration, in: whole) && !mockLoopRefusesNothing(ofMember: declaration, in: whole) } == true
-		// A rebinding names the member's function, so it captures that member's wrapper: a `@Sendable` member that makes a
-		// member again that is not `Sendable` captures it, the error the tree reports (`nonSendableWrapperCaptures`). Only a
-		// whole world holds a rebinding: a row of the mock worlds' shared graph holds no part of a loop of builders
-		// (`MockWorldsRows`), so it answers none.
-		let capturesWrapper = world.hasLoopOfBuilders && world.property(of: declaration)?.propertyType.isSendable == true && world.wholeWorld.map { whole in
-			(0..<Int32(whole.variantCount)).contains { variant in
-				whole.declaration(of: variant) == declaration && whole.madeAgainProperties(of: variant).contains { !$0.propertyType.isSendable }
-			}
-		} == true
-		return (isMockMember ? [.builderLoop] : []) + (capturesWrapper ? [.sendableFunctionCapturesWrapper] : [])
+		return isMockMember ? [.builderLoop] : []
 	}
 
 	/// Whether `member`, a member of a loop of builders in a mock root's world, reads its override where the root's body

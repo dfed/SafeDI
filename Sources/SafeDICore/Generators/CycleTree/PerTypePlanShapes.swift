@@ -193,11 +193,9 @@ extension DependencyTreeGenerator {
 		     .lazilyInstantiated,
 		     .sendableErasedInstantiator,
 		     .sendableInstantiator:
-			// A `Sendable` instantiator is laid out: its builder function is `@Sendable`, which the plan's code can make
-			// capture a wrapper that is not `Sendable` where today's tree reports the capture. So a planned root's captures
-			// are folded from the plan's bodies (`WrittenVariantPlan.Unplanned.nonSendableWrapperCaptures()`), and reported as
-			// today's walk reports a tree's. A lift that admits a `SendableLazilyInstantiated`, or a `@Sendable` function
-			// below, keeps that fold reading what it builds in the same change.
+			// A `Sendable` instantiator is laid out: its builder function is `@Sendable`, which can capture a wrapper that
+			// is not `Sendable`. Every root's captures are folded from its world (`WorldCaptureFold`) and reported before any
+			// code is written, so the plan never writes such a capture.
 			break
 		}
 		if property.typeDescription.isOptional {
