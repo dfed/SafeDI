@@ -665,24 +665,28 @@ extension NodeRecords {
 		named name: String,
 		callingFunctionNamed functionName: String,
 		arguments: [PlaceRead],
+		passedArguments: [PassedArgument] = [],
 		rebindings: [ClosingPlaceRecord],
 		isSendable: Bool,
 		typesDeclaredEscaping: Set<TypeDescription>,
 		in world: some NodeRecordSources,
 	) -> GeneratedCode {
 		let instantiable = world.scope(of: declaration).instantiable
+		var call = ClosingPlaceRecord(
+			property: property,
+			isErased: false,
+			isExtension: instantiable.declarationType.isExtension,
+			closedOnFunctionName: functionName,
+			forwardedProperties: instantiable.dependencies.filter { $0.source == .forwarded }.map(\.property).sorted(),
+			cycleArguments: arguments,
+		)
+		// A mock's member function takes what its place hands it (a level's configuration), which the call hands it too.
+		call.passedArguments = passedArguments
 		return receivedFunctionPlace(
 			of: declaration,
 			property: property,
 			named: name,
-			returning: ClosingPlaceRecord(
-				property: property,
-				isErased: false,
-				isExtension: instantiable.declarationType.isExtension,
-				closedOnFunctionName: functionName,
-				forwardedProperties: instantiable.dependencies.filter { $0.source == .forwarded }.map(\.property).sorted(),
-				cycleArguments: arguments,
-			),
+			returning: call,
 			rebindings: rebindings,
 			isSendable: isSendable,
 			typesDeclaredEscaping: typesDeclaredEscaping,
@@ -718,5 +722,12 @@ extension NodeRecords {
 			bindingIsErased: world.isErased(declaration),
 		)
 		return .place(PlacePlan(code: .text(""), record: .alias(record)))
+	}
+
+	/// Whether `entry` places a mate whose function makes `declaration` again by its `_received` function's name
+	/// (`rebindingCalls(of:)`).
+	static func isPlace(_ entry: BodyEntry, ofMateMakingAgain declaration: DeclarationID, makesMatesAgain: (VariantID) -> Bool, in world: some NodeRecordSources) -> Bool {
+		guard case let .place(mate) = entry else { return false }
+		return makesMatesAgain(mate) && world.madeAgain(of: mate).contains(declaration)
 	}
 }
