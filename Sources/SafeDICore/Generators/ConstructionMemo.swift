@@ -900,33 +900,6 @@ extension [String] {
 	}
 }
 
-/// The memo oracle's hook: test only.
-public enum ConstructionMemoOracle {
-	/// Called each time `Scope.createScopeGenerator` creates a tree, with two more builds of it, neither of which starts
-	/// its code: one with the construction memo, shared across the trees created with one memo, and one without it. The
-	/// two must hold the same data on every path. The build without the memo walks every place, which `typeFacts` holds
-	/// beside the tree's graph of per-type facts, for the test to compare.
-	@TaskLocal public static var observer: TaskLocalFunction<@Sendable (_ treeBuiltWithMemo: any Sendable, _ treeBuiltWithoutMemo: any Sendable, _ typeFacts: TypeFactsReport) -> Void>?
-
-	/// `observer`, read only where a test binds observers (`TestObservation`).
-	static var boundObserver: TaskLocalFunction<@Sendable (_ treeBuiltWithMemo: any Sendable, _ treeBuiltWithoutMemo: any Sendable, _ typeFacts: TypeFactsReport) -> Void>? {
-		TestObservation.bindsObservers ? observer : nil
-	}
-
-	/// Whether `DependencyTreeGenerator` creates its mock roots in reverse type order, so that a memo shared between them
-	/// carries other trees' generators to each; what it generates must not change.
-	@TaskLocal public static var buildsMockRootsInReverseOrder = false
-
-	/// Called with the concrete type of each place `Scope.createScopeGenerator` keys and looks up in a construction memo,
-	/// when set: by the tests, never by the tool. The oracle's own builds are not reported.
-	@TaskLocal public static var keyedPlaceObserver: TaskLocalFunction<@Sendable (_ concreteType: String) -> Void>?
-
-	/// Called with the concrete type of each place `Scope.createScopeGenerator` reuses from a construction memo within a
-	/// pass, and whether the pass is a tree's first, when set: by the tests, never by the tool. The oracle's own builds are
-	/// not reported.
-	@TaskLocal public static var reusedPlaceObserver: TaskLocalFunction<@Sendable (_ concreteType: String, _ isFirstPass: Bool) -> Void>?
-}
-
 /// What a place's log keeps of the reads its subtree made: the elements each place adds to what the logs and the memo
 /// hold when it keeps the reads answered above it (`ConstructionLog.reads(answeredAbove:)`). Copying those reads made a
 /// chain of places hold reads that grew with the square of its depth; the tests count the elements to check that they

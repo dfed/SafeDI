@@ -183,11 +183,7 @@ extension DependencyTreeGenerator {
 		let workObserver = producer == .facts ? GenerationWork.observer : nil
 		let factsReads = GenerationWork.$observer.withValue(nil) {
 			let world = TypeFactsGraph(root: rootScope, forMockGeneration: false)
-			let factsReads = SeamTreeReads(facts: world, instantiables: instantiables, workObserver: workObserver)
-			if let observer {
-				observer(comparison(of: seam, treeReads: treeReads, factsReads: factsReads, drawnFills: drawnFillKeys(of: generator, world: world)))
-			}
-			return factsReads
+			return SeamTreeReads(facts: world, instantiables: instantiables, answeringOtherFieldsFrom: treeReads, workObserver: workObserver)
 		}
 		switch producer {
 		case .tree:
@@ -599,33 +595,6 @@ extension DependencyTreeGenerator {
 			facts.insert(drawnFills.fillByKey[Int(key)] < 0 ? "unkeyed " + world.fillKeyTexts[Int(key)] : world.fillKeyTexts[Int(key)])
 		}
 		return (tree, facts.sorted())
-	}
-
-	/// Each field of `factsReads` that spells otherwise than `treeReads`'s, in `FactsField` order.
-	static func fieldDifferences(treeReads: SeamTreeReads, factsReads: SeamTreeReads) -> [SeamTreeReadsComparison.Difference] {
-		var differences = [SeamTreeReadsComparison.Difference]()
-		let parameterLabels = Set(treeReads.receivers.map(\.property.label))
-		for field in SeamTreeReadsObservation.FactsField.allCases {
-			let tree = treeReads.spelling(of: field, parameterLabels: parameterLabels)
-			let facts = factsReads.spelling(of: field, parameterLabels: parameterLabels)
-			if tree != facts {
-				differences.append(SeamTreeReadsComparison.Difference(field: field.rawValue, tree: tree, facts: facts))
-			}
-		}
-		return differences
-	}
-
-	/// The facts' `SeamTreeReads` of `seam`'s tree, `factsReads`, compared with the tree's, `treeReads`, and the keys of the
-	/// fills the facts draw beside the tree's (`drawnFillKeys(of:world:)`); and, where the pass reads the facts' alone, the
-	/// signatures `seamRoot` reads from each (`seamRootFromFacts`).
-	static func comparison(of seam: Instantiable, treeReads: SeamTreeReads, factsReads: SeamTreeReads, drawnFills: (tree: [String], facts: [String]), signatures: SeamTreeReadsComparison.Signatures? = nil) -> SeamTreeReadsComparison {
-		var factsReads = factsReads
-		if let perturbedField = SeamTreeReadsObservation.perturbsFactsField {
-			factsReads = factsReads.emptying(perturbedField)
-		}
-		var differences = fieldDifferences(treeReads: treeReads, factsReads: factsReads)
-		differences += drawnFills.tree == drawnFills.facts ? [] : [SeamTreeReadsComparison.Difference(field: "drawnFills", tree: drawnFills.tree, facts: drawnFills.facts)]
-		return SeamTreeReadsComparison(seam: seam.concreteInstantiable.asSource, differences: differences, drawnFillKeys: drawnFills.facts, signatures: signatures)
 	}
 }
 
