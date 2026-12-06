@@ -72,22 +72,21 @@ struct PromotionRecordFacts: Sendable {
 		/// public mock passes up are its own builder's, which its module checked so, while places two pass up are checked
 		/// only by the tree.
 		var placeOrFillBesidePublicMockCalls: Bool {
-			placeOrFillBesidePublicMockCallsBesidePassUps || passesUpHoleTypeOfTwoCalledMocks
+			placeOrFillBesidePublicMockCallsBesidePassUps || passesUpHoleTypeOfTwoCalledTypes
 		}
 
 		/// Whether a call of another module's public mock in the tree passes a builder up: a place of a public mock, whose
 		/// builder its facts shape beside its own sites' (`SeamSiteWalk.callsPassingUpPlaces`).
 		var passesBuilderUp: Bool {
-			!calledMockByPassedUpHoleType.isEmpty
+			!calledTypeByPassedUpHoleType.isEmpty
 		}
 
 		/// A seam's call, or a hole argument of a scope that is no call of another module's public mock.
 		private var placeOrFillBesidePublicMockCallsBesidePassUps = false
-		/// The public mock whose call passes up each hole type the tree's calls pass up places of, the first one read.
-		private var calledMockByPassedUpHoleType = [SeamSignature.HoleType: TypeDescription]()
-		/// Whether the tree's calls of two public mocks pass up places of one hole type, or a call that is no call of a public
-		/// mock passes one up.
-		private var passesUpHoleTypeOfTwoCalledMocks = false
+		/// The called type whose call passes up each hole type the tree's calls pass up places of, the first one read.
+		private var calledTypeByPassedUpHoleType = [SeamSignature.HoleType: TypeDescription]()
+		/// Whether the tree's calls of two types pass up places of one hole type.
+		private var passesUpHoleTypeOfTwoCalledTypes = false
 		/// A call of another module's public mock whose tier omits a parameter, in the tree or inside a fill a record of it
 		/// passes, at any depth (`foldTreeOrders(of:table:into:)`): the module's check of tier omissions walks the tree for it
 		/// (`PublicMockTierOmissionsFromPlaces`). A `T? = nil` parameter the tier takes is
@@ -120,7 +119,7 @@ struct PromotionRecordFacts: Sendable {
 				case .fill:
 					break
 				case let .passUp(hole):
-					addPassedUp(hole.holeType, calledMock: record.publicMockCall?.type)
+					addPassedUp(hole.holeType, calledType: record.instantiable.concreteInstantiable)
 				}
 			}
 			holeSite = Self.holdsHole(record.propertiesToGenerate)
@@ -147,9 +146,9 @@ struct PromotionRecordFacts: Sendable {
 			fillOrPlace = fillOrPlace || other.fillOrPlace
 			holeSite = holeSite || other.holeSite
 			placeOrFillBesidePublicMockCallsBesidePassUps = placeOrFillBesidePublicMockCallsBesidePassUps || other.placeOrFillBesidePublicMockCallsBesidePassUps
-			passesUpHoleTypeOfTwoCalledMocks = passesUpHoleTypeOfTwoCalledMocks || other.passesUpHoleTypeOfTwoCalledMocks
-			for (holeType, calledMock) in other.calledMockByPassedUpHoleType {
-				addPassedUp(holeType, calledMock: calledMock)
+			passesUpHoleTypeOfTwoCalledTypes = passesUpHoleTypeOfTwoCalledTypes || other.passesUpHoleTypeOfTwoCalledTypes
+			for (holeType, calledType) in other.calledTypeByPassedUpHoleType {
+				addPassedUp(holeType, calledType: calledType)
 			}
 			callThatNeedsTree = callThatNeedsTree || other.callThatNeedsTree
 			callUnderOtherMockCondition = callUnderOtherMockCondition || other.callUnderOtherMockCondition
@@ -157,17 +156,12 @@ struct PromotionRecordFacts: Sendable {
 			callReadsCallersOwnValue = callReadsCallersOwnValue || other.callReadsCallersOwnValue
 		}
 
-		/// Records that a call of `calledMock`, `nil` for a call that is no call of a public mock, passes up a place of
-		/// `holeType`.
-		private mutating func addPassedUp(_ holeType: SeamSignature.HoleType, calledMock: TypeDescription?) {
-			guard let calledMock else {
-				passesUpHoleTypeOfTwoCalledMocks = true
-				return
-			}
-			if let firstCalledMock = calledMockByPassedUpHoleType[holeType] {
-				passesUpHoleTypeOfTwoCalledMocks = passesUpHoleTypeOfTwoCalledMocks || firstCalledMock != calledMock
+		/// Records that a call of `calledType` passes up a place of `holeType`.
+		private mutating func addPassedUp(_ holeType: SeamSignature.HoleType, calledType: TypeDescription) {
+			if let firstCalledType = calledTypeByPassedUpHoleType[holeType] {
+				passesUpHoleTypeOfTwoCalledTypes = passesUpHoleTypeOfTwoCalledTypes || firstCalledType != calledType
 			} else {
-				calledMockByPassedUpHoleType[holeType] = calledMock
+				calledTypeByPassedUpHoleType[holeType] = calledType
 			}
 		}
 
