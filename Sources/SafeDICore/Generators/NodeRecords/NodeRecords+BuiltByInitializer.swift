@@ -124,7 +124,7 @@ extension NodeRecords {
 	) throws(NodeRecordRefusal) -> BuiltPlaceRecord {
 		let instantiable = world.scope(of: declaration).instantiable
 		// Every node but the root is built as a property.
-		guard let property = boundProperty ?? world.property(of: declaration) else { throw NodeRecordRefusal.noInitializer }
+		guard let property = boundProperty ?? world.property(of: declaration) else { throw refusalSite(.noInitializer) }
 		// A type with no initializer, which the macro rejects, is called with the comment that says so in place of its
 		// arguments, as the tree calls it, and reads nothing.
 		let initializer = construction?.function ?? instantiable.initializer

@@ -422,7 +422,7 @@ extension NodeRecords {
 		while let declaration = pendingInside.popLast() {
 			guard !isBuiltInsideSendableFunction[Int(declaration)] else { continue }
 			isBuiltInsideSendableFunction[Int(declaration)] = true
-			guard !readsMockUnavailableDependencyOverride(declaration, in: world) else { throw .sendable }
+			guard !readsMockUnavailableDependencyOverride(declaration, in: world) else { throw refusalSite(.sendable) }
 			pendingInside.append(contentsOf: world.edges(from: declaration))
 		}
 	}

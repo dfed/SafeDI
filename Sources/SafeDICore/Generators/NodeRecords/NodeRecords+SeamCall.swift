@@ -100,7 +100,7 @@ extension NodeRecords {
 			guard let passedUp = routes.read(passedUpBy: declaration, at: sitePath, to: builder) else {
 				// A builder of places only if available that no route passes up, as in a root, which has no builder to pass, is
 				// handed the levels built from a builder that returns `nil`, as the tree hands it (`LevelsWithoutScope`).
-				guard let calledBuilders = scope.seamCall?.calledBuilders, builder.enumKey.holeType.builtType.isOptional else { throw NodeRecordRefusal.fill }
+				guard let calledBuilders = scope.seamCall?.calledBuilders, builder.enumKey.holeType.builtType.isOptional else { throw refusalSite(.fill) }
 				argumentValues[arguments.count] = .spliced([.text(ScopeGenerator.LevelsWithoutScope.passingNil(toLevelOf: builder.enumKey, scopeEnums: calledBuilders.scopeEnums).value)])
 				arguments.append(PlaceRead(argumentLabel: label, label: label, property: Property(label: label, typeDescription: .void(.tuple)), source: .spelledArgument(label), staysOutsideSendableFunctions: true))
 				closureArguments.append(ClosureArgumentEntry(label: label, value: .passingNil(builder.enumKey)))

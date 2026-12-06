@@ -268,7 +268,7 @@ extension NodeRecords {
 		guard let position = reads.indices.first(where: {
 			let asked = world.read(reads[$0])
 			return asked.channel == .optional && world.text(ofLabel: asked.label) == dependency.property.label
-		}) else { throw .onlyIfAvailable }
+		}) else { throw refusalSite(.onlyIfAvailable) }
 		let isPassedNil = !passesBuilder && world.rootLevelNames.labelsPassedNilByPublicMockCalls.contains(dependency.property.label)
 		// Each variant whose callers' answers are still to read, with the position of the read in its run of keys. Variants
 		// that pass the answer through one another, around a loop or along two paths to one caller, are each read once:
@@ -291,9 +291,9 @@ extension NodeRecords {
 							pending.append(passingCaller)
 						}
 					case .bound:
-						guard world.answer(source.answer).form == .declared else { throw .onlyIfAvailable }
+						guard world.answer(source.answer).form == .declared else { throw refusalSite(.onlyIfAvailable) }
 					case .none:
-						guard isPassedNil else { throw .onlyIfAvailable }
+						guard isPassedNil else { throw refusalSite(.onlyIfAvailable) }
 					}
 					isCalled = true
 				}
@@ -313,7 +313,7 @@ extension NodeRecords {
 					|| (!passesBuilder && world.isMockWorld && next.isInsideSendableFunction)
 					|| world.rootLevelNames.onlyIfAvailableOverrideNames[dependency.property.label] == dependency.property.label
 					|| world.rootLevelNames.flatReceivedParameterNames[dependency.property.asUnwrappedProperty] == dependency.property.label
-			)) else { throw .onlyIfAvailable }
+			)) else { throw refusalSite(.onlyIfAvailable) }
 		}
 		return .binding(label: dependency.property.label)
 	}
@@ -375,7 +375,7 @@ extension NodeRecords {
 		guard let property = world.property(of: declaration),
 		      let call = scope.publicMockCall,
 		      let initializer = calledMockFunction(of: instantiable, builtAs: property)
-		else { throw NodeRecordRefusal.construction }
+		else { throw refusalSite(.construction) }
 		var passedUpBuilderLabels = Set<String>()
 		var wrapperNameByArgument = [String: String]()
 		var passedUpMembers = [String: PassedUpMember]()
@@ -385,7 +385,7 @@ extension NodeRecords {
 			// passes up the member of the root's own struct for its case, as the walk does (`Scope`'s `builderCallArguments`).
 			if world.mockRootNames.publicMock != nil, let builder = call.passedParameters.first(where: { $0.name == calledArgument.label })?.builder {
 				guard let passedUp = ownStructRoute?.routes.read(passedUpBy: declaration, at: ownStructRoute?.sitePath, to: builder)
-				else { throw NodeRecordRefusal.publicMockCallPassesUp }
+				else { throw refusalSite(.publicMockCallPassesUp) }
 				let structRead = PlaceRead(
 					argumentLabel: calledArgument.label,
 					label: passedUp.structName,

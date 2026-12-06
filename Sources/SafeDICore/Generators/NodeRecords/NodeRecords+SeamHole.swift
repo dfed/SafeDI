@@ -379,7 +379,7 @@ extension NodeRecords {
 					// every parent builds it in a loop. A member another parent builds outside a loop is shared apart, which
 					// `checkMakesNoLoopMemberAgain` refuses first, so no test reaches this refusal.
 					let declaration = world.declaration(of: member)
-					guard world.parents(of: declaration).allSatisfy({ parent in world.edgeFacts(from: parent.parent).contains { $0.child == declaration && $0.loop >= 0 } }) else { throw .builderLoopBoxed }
+					guard world.parents(of: declaration).allSatisfy({ parent in world.edgeFacts(from: parent.parent).contains { $0.child == declaration && $0.loop >= 0 } }) else { throw refusalSite(.builderLoopBoxed) }
 					payloads.hoistedMembers.insert(member)
 				}
 				// The box's class holds the bindings in the order the parent declares its members, as the tree's does
@@ -392,7 +392,7 @@ extension NodeRecords {
 					payloads.placesBeforeEntry[parent, default: [:]][first.entryIndex] = bindings.flatMap { HoleSitePlaces.valuesBindingPlaces(of: $0.bindings, readingInstancesOf: $0.instances, bindsLoopPayloads: true) ?? [] }
 					continue
 				}
-				guard let firstMember = first.member, let name = claimingName(parent, ReservedName.loopLevelsName(of: functionName(firstMember))) else { throw .builderLoopBoxed }
+				guard let firstMember = first.member, let name = claimingName(parent, ReservedName.loopLevelsName(of: functionName(firstMember))) else { throw refusalSite(.builderLoopBoxed) }
 				let type = LoopLevelsType(holding: boxedBindings)
 				if payloads.loopLevelsTypes[type.name] == nil {
 					payloads.loopLevelsTypes[type.name] = type.declaration
@@ -412,7 +412,7 @@ extension NodeRecords {
 					// A member whose place the bodies of two builds of its parent share reads a box each build binds of its own, under
 					// one name and the same bindings, so one place serves both.
 					let unboxingKey = [name] + boxed.flatMap { [$0.bindingName, $0.boundType.asSource] }
-					guard unboxingKeyByMember[member, default: unboxingKey] == unboxingKey else { throw .builderLoopBoxed }
+					guard unboxingKeyByMember[member, default: unboxingKey] == unboxingKey else { throw refusalSite(.builderLoopBoxed) }
 					unboxingKeyByMember[member] = unboxingKey
 					payloads.unboxingPlacesByMember[member] = boxed.map { LoopLevelsType.unboxingPlace(of: $0.bindingName, boundType: $0.boundType, from: name) }
 				}

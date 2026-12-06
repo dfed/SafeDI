@@ -735,7 +735,7 @@ struct MockWorldsRowWorld: NodeRecordSources {
 	///   and beneath the shared declaration the row is made for, which may see one (corpus seed 29887: `M0`'s home built
 	///   `R0(x0: nil)` while it handed its own `x0` to `R1` and `R2`).
 	private func binding(readBy property: Property, among answers: [MockWorldAnswerAbove]) throws(NodeRecordRefusal) -> Property? {
-		guard !answers.contains(.answeredApart), parents == nil || !answers.isEmpty else { throw .onlyIfAvailableAnsweredApart }
+		guard !answers.contains(.answeredApart), parents == nil || !answers.isEmpty else { throw refusalSite(.onlyIfAvailableAnsweredApart) }
 		for answer in answers {
 			if case let .value(declared) = answer {
 				return declared

@@ -123,7 +123,7 @@ struct NodeRecordsLayout: Sendable {
 	/// engine cannot lay them out.
 	init(of instantiable: Instantiable, nodeRecords: NodeRecords) throws {
 		guard let code = try DependencyTreeGenerator.laidOutRootCode(of: instantiable, body: nodeRecords.rootBody, cycleVariants: nodeRecords.cycleVariants) else {
-			throw NodeRecordRefusal.notLaidOut
+			throw refusalSite(.notLaidOut)
 		}
 		self.init(code: code, nodeRecords: nodeRecords)
 	}

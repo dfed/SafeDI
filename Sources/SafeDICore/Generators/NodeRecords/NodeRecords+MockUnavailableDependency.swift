@@ -42,7 +42,7 @@ extension NodeRecords {
 		// The walk binds the property to `nil` where a `@Sendable` function builds the type that declares it, and the
 		// override only outside one; the record is one binding for every body that builds the type, so a node some
 		// `@Sendable` function's tree reaches keeps the walk.
-		guard !isReachedInsideSendableFunction(declaration, in: world) else { throw .sendable }
+		guard !isReachedInsideSendableFunction(declaration, in: world) else { throw refusalSite(.sendable) }
 		guard name != record.property.label else {
 			return AliasPlaceRecord(property: record.property, fulfillingProperty: nil, text: "", reads: [])
 		}

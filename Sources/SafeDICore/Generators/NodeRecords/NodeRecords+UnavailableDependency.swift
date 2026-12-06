@@ -32,7 +32,7 @@ extension NodeRecords {
 	/// nothing, so the engine copies it as written.
 	static func unavailableDependencyRecord(of declaration: DeclarationID, in world: some NodeRecordVariantFacts) throws(NodeRecordRefusal) -> AliasPlaceRecord {
 		// Never thrown: every node but the root is built as a property, and the root is no unavailable dependency.
-		guard let property = world.property(of: declaration) else { throw .noInitializer }
+		guard let property = world.property(of: declaration) else { throw refusalSite(.noInitializer) }
 		return AliasPlaceRecord(property: property, fulfillingProperty: nil, text: "let \(property.asSource) = nil", reads: [])
 	}
 }

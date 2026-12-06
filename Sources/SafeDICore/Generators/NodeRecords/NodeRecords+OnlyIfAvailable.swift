@@ -441,7 +441,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 						// (corpus seed 21). There, unless the function, or the caller's function it is called in, takes each such
 						// label from its calls as a parameter, the world is refused.
 						guard !holdsCycle || labelsSeenHiddenAtOneCall.allSatisfy({ Self.takesAsParameter($0, callee, in: world) || Self.takesAsParameter($0, variant, in: world) }) else {
-							throw .onlyIfAvailableAnsweredApart
+							throw refusalSite(.onlyIfAvailableAnsweredApart)
 						}
 					}
 					// A rename only if available is bound where its scope is built, by one statement for every call of the
@@ -470,7 +470,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 						renamedLabelsAnsweredApart.allSatisfy { !Self.readsFromAbove($0, callee, in: world) || Self.takesAsParameter($0, callee, in: world) }
 					}
 					guard labelsOneCallAnswers.isEmpty || (!holdsHoleOrFill && cycleMemberTakesLabels && (renamesTakeLabelsPerCall || renamedLabelsAnsweredApart.isEmpty)) else {
-						throw .onlyIfAvailableAnsweredApart
+						throw refusalSite(.onlyIfAvailableAnsweredApart)
 					}
 					if !world.isMockWorld {
 						renamedLabelsAnsweredApartByVariant[Int(callee)].formUnion(renamedLabelsAnsweredApart.filter { Self.readsFromAbove($0, callee, in: world) })
@@ -539,7 +539,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 						// binds to `nil` for everything it builds, as for a receive only if available
 						// (`NodeRecords.MockNamesReadApart.bindNamesToNil(beneathPinsFoundBy:in:)`). A pin the mock root's own
 						// type makes after it binds the label has no function of its own to bind `nil` in, so it is refused.
-						guard pinning.pins.isEmpty || (world.isMockWorld && !pinning.pins.contains(where: \.isMadeAfterMockRootsBinding)) else { throw .onlyIfAvailableAnsweredApart }
+						guard pinning.pins.isEmpty || (world.isMockWorld && !pinning.pins.contains(where: \.isMadeAfterMockRootsBinding)) else { throw refusalSite(.onlyIfAvailableAnsweredApart) }
 						pinsOfRenameByVariant[Int(callee)] = pinning.pins
 						// A rename that keeps its label is no declaration of it where its own value is read.
 						let childBindings = edges.indices.compactMap { siblingEdgeIndex -> Binding? in
@@ -551,7 +551,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 						// out here yet.
 						guard !childBindings.isEmpty || !(onlyIfAvailableReceivesAboveByVariant[Int(variant)][fulfillingProperty.label] ?? []).contains(where: {
 							CycleParameter.forms(providedBy: $0).isDisjoint(with: fulfillingProperty.formsReadByOnlyIfAvailableReceive)
-						}) else { throw .onlyIfAvailableAnsweredApart }
+						}) else { throw refusalSite(.onlyIfAvailableAnsweredApart) }
 						var renameContext = context
 						if !childBindings.isEmpty {
 							renameContext[fulfillingProperty.label] = childBindings
@@ -645,7 +645,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 			for (property, callers) in callersByProperty where siblingDeclaresReceivePassedNilByVariant[variant][property] == true {
 				// One function serves every call of the variant, and the mock root binds nothing to `nil`: a call it makes beside
 				// no such sibling, where another call sees one, is refused.
-				guard !callers.contains(world.rootVariant) else { throw .onlyIfAvailableAnsweredApart }
+				guard !callers.contains(world.rootVariant) else { throw refusalSite(.onlyIfAvailableAnsweredApart) }
 				variantsPinningReceiveByVariant[variant][property, default: []].formUnion(callers)
 			}
 		}
@@ -929,7 +929,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 		      	let type = binding.property.typeDescription.unwrapped
 		      	return binding.property.propertyType.isInstantiator || (type.lazilyInstantiatedInstanceType == nil && !lazilyInstantiatedInstanceTypes.contains(type))
 		      })
-		else { throw .onlyIfAvailableAnsweredApart }
+		else { throw refusalSite(.onlyIfAvailableAnsweredApart) }
 		return zip(existingShared, otherSharedInExistingOrder).map { existingBinding, otherBinding in
 			var binding = existingBinding.property.typeDescription.isOptional ? existingBinding : otherBinding
 			binding.isHiddenByScopeBeingBuilt = existingBinding.isHiddenByScopeBeingBuilt || otherBinding.isHiddenByScopeBeingBuilt
@@ -975,7 +975,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 			isPinnedAtEveryCall = isPinnedAtEveryCall && !pinning.isEmpty
 			pinsOnlyOncePerCall = pinsOnlyOncePerCall && pinning.count <= 1
 		}
-		guard isPinnedAtEveryCall || pinsOnlyOncePerCall else { throw .onlyIfAvailableAnsweredApart }
+		guard isPinnedAtEveryCall || pinsOnlyOncePerCall else { throw refusalSite(.onlyIfAvailableAnsweredApart) }
 		return (pins, isPinnedAtEveryCall)
 	}
 
@@ -1098,7 +1098,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 		/// - Throws: `lazy` where only some of the calls that see this declaration see that wrapper.
 		func readsRootWrappersInstance(_ property: Property) throws(NodeRecordRefusal) -> Bool {
 			let readsInstance = rootWrappersInstance == property.asUnwrappedProperty
-			guard !(readsInstance && readsRootWrappersInstanceAtSomeCalls) else { throw .lazy }
+			guard !(readsInstance && readsRootWrappersInstanceAtSomeCalls) else { throw refusalSite(.lazy) }
 			return readsInstance
 		}
 

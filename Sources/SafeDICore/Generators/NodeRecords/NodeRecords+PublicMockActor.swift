@@ -169,17 +169,17 @@ extension NodeRecords {
 			var beneath = world.edges(from: start)
 			while let node = beneath.popLast() {
 				GenerationWork.record(1, by: .findingSendableAutoclosureExtractionNodes)
-				guard world.kind(of: node) == .constant, world.construction(of: node) != .publicMockCall, world.hasExactlyOneParent(node), !isBuiltInSendableFunction(node, in: world) else { throw .mockDefaultValuedParameter }
+				guard world.kind(of: node) == .constant, world.construction(of: node) != .publicMockCall, world.hasExactlyOneParent(node), !isBuiltInSendableFunction(node, in: world) else { throw refusalSite(.mockDefaultValuedParameter) }
 				if startByDeclaration[Int(node)] == nil {
 					startByDeclaration[Int(node)] = start
 					beneath.append(contentsOf: world.edges(from: node))
 				}
 			}
 			if let slots {
-				guard !takesMockEnteredPlaces(start, in: slots), !world.parents(of: start).contains(where: { takesMockEnteredPlaces($0.parent, in: slots) }) else { throw .mockDefaultValuedParameter }
+				guard !takesMockEnteredPlaces(start, in: slots), !world.parents(of: start).contains(where: { takesMockEnteredPlaces($0.parent, in: slots) }) else { throw refusalSite(.mockDefaultValuedParameter) }
 			}
 			for local in publicMockActorExtractionLocals(startedBy: start, in: world) {
-				guard namesTaken.insert(local.local.label).inserted else { throw .mockDefaultValuedParameter }
+				guard namesTaken.insert(local.local.label).inserted else { throw refusalSite(.mockDefaultValuedParameter) }
 			}
 		}
 		return startByDeclaration
@@ -291,7 +291,7 @@ extension NodeRecords {
 			while let node = beneath.popLast() {
 				guard node != start else { continue }
 				if let memberOf = startByMember[node] {
-					guard memberOf == start || world.isOnCycle(node) || isBuiltInExtractionOfEachParent(node, in: world) else { throw .sendable }
+					guard memberOf == start || world.isOnCycle(node) || isBuiltInExtractionOfEachParent(node, in: world) else { throw refusalSite(.sendable) }
 					continue
 				}
 				GenerationWork.record(1, by: .findingPublicMockActorExtractionLocals)
@@ -302,7 +302,7 @@ extension NodeRecords {
 			for node in members where !world.isOnCycle(node) {
 				var hasParentInside = false
 				for parent in world.parents(of: node) where parent.parent == start || startByMember[parent.parent] == start {
-					guard !hasParentInside else { throw .sendable }
+					guard !hasParentInside else { throw refusalSite(.sendable) }
 					hasParentInside = true
 				}
 			}

@@ -75,7 +75,7 @@ struct FillInnerScopes: Sendable {
 		guard let mockRootHoles else {
 			return levelsTakingNoStruct(of: world.scope(of: call))
 		}
-		guard let callPath = Self.onlyPath(to: call, in: world) else { throw .fill }
+		guard let callPath = Self.onlyPath(to: call, in: world) else { throw refusalSite(.fill) }
 		return Self.levels(of: world.scope(of: call), callPath: callPath, seamHoles: mockRootHoles)
 	}
 
@@ -94,7 +94,7 @@ struct FillInnerScopes: Sendable {
 		// `enclosing` holds, unless it is on a cycle: some route then reaches it beneath no call that takes the fill it passes,
 		// where it builds that fill itself. A call of a public mock, whose caller declares level functions, is
 		// `ofPublicMockCall(_:in:mockRootHoles:)`'s.
-		guard scope.publicMockCall == nil, !Self.reentersEnclosingCall(call, in: world) || !enclosing.names.isEmpty && !world.isOnCycle(call) else { throw .fill }
+		guard scope.publicMockCall == nil, !Self.reentersEnclosingCall(call, in: world) || !enclosing.names.isEmpty && !world.isOnCycle(call) else { throw refusalSite(.fill) }
 		guard let seamTree, !seamTree.signature.holes.isEmpty else {
 			return Self.levelsTakingNoStruct(of: scope, enclosing: enclosing)
 		}
@@ -102,7 +102,7 @@ struct FillInnerScopes: Sendable {
 		// the own seam roots' step.
 		guard !Self.isInsideFill(call, in: world),
 		      let callPath = Self.onlyPath(to: call, in: world)
-		else { throw .fill }
+		else { throw refusalSite(.fill) }
 		return Self.levels(of: scope, callPath: callPath, seamHoles: SeamHoles(of: seamTree.seamRoot, seamType: seamTree.seamType))
 	}
 

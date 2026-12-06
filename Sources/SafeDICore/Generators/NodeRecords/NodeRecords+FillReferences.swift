@@ -110,8 +110,8 @@ struct FillReferences: Sendable {
 		// value of the fill's case a seam's call reads, which the fill then takes by itself, its facts do not hold yet; a public
 		// mock's call's reads they hold (`FillFacts.labelsReadByPublicMockCalls(beneath:in:)`).
 		let readsPayloadValue = world.reads(of: call).contains { payloadLabels.contains(world.text(ofLabel: world.read($0).label)) }
-		guard isPublicMockCall || !callingTreeHoldsHoles else { throw .fillSeamCallReadsCallingTreesLevels }
-		guard !readsPayloadValue || isPublicMockCall else { throw .fillCallReadsCasePayload }
+		guard isPublicMockCall || !callingTreeHoldsHoles else { throw refusalSite(.fillSeamCallReadsCallingTreesLevels) }
+		guard !readsPayloadValue || isPublicMockCall else { throw refusalSite(.fillCallReadsCasePayload) }
 		var referenced = Set<String>()
 		var referencedFromSendableFunctions = Set<String>()
 		var named = Set<String>()

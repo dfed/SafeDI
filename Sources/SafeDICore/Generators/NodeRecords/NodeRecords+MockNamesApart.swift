@@ -109,7 +109,7 @@ extension NodeRecords {
 					      let nameApart = receivesBoundAgain[variant][index].nameApart,
 					      nameApart.typeDescription.unwrapped == property.asUnwrappedProperty.typeDescription,
 					      world.scope(of: world.declaration(of: VariantID(variant))).publicMockCall == nil
-					else { throw .onlyIfAvailableAnsweredApart }
+					else { throw refusalSite(.onlyIfAvailableAnsweredApart) }
 					receivesBoundAgain[variant].remove(at: index)
 					wrapperArgumentNames[variant][property] = nameApart.label
 					for pinningVariant in pinningVariants where pinningVariant != world.rootVariant {
@@ -123,7 +123,7 @@ extension NodeRecords {
 					      let nameApart = receivesBoundAgain[variant][index].nameApart,
 					      nameApart.typeDescription.unwrapped == property.asUnwrappedProperty.typeDescription,
 					      world.scope(of: world.declaration(of: VariantID(variant))).publicMockCall == nil
-					else { throw .onlyIfAvailableAnsweredApart }
+					else { throw refusalSite(.onlyIfAvailableAnsweredApart) }
 					receivesBoundAgain[variant].remove(at: index)
 					wrapperArgumentNames[variant][property] = nameApart.label
 					for calledVariant in calledVariants {
@@ -138,7 +138,7 @@ extension NodeRecords {
 				// pinning variant binds to `nil` (`OnlyIfAvailableAnswers.variantsPinningRename(of:)`).
 				guard let name = namesReadByRenames[VariantID(variant)],
 				      let fulfillingProperty = renamedProperty(of: world.declaration(of: VariantID(variant)), in: world)
-				else { throw .onlyIfAvailableAnsweredApart }
+				else { throw refusalSite(.onlyIfAvailableAnsweredApart) }
 				for pinningVariant in pinningVariants {
 					namesBoundToNil[Int(pinningVariant), default: []].insert(Property(label: name, typeDescription: .optional(fulfillingProperty.typeDescription.unwrapped)))
 				}
@@ -303,7 +303,7 @@ extension NodeRecords {
 							// walk passes it (`MockLowering.receiveReadsLabelByName`); a receive passed `nil` reads nothing, so it
 							// is passed no name. A public mock's hole values read the label's bare name beneath it, where the walk
 							// passes them the name apart, so a public mock with a hole keeps the walk's body.
-							guard world.mockRootNames.publicMock == nil || !(0..<DeclarationID(world.declarationCount)).contains(where: { world.kind(of: $0) == .hole }) else { throw .publicMockForm }
+							guard world.mockRootNames.publicMock == nil || !(0..<DeclarationID(world.declarationCount)).contains(where: { world.kind(of: $0) == .hole }) else { throw refusalSite(.publicMockForm) }
 							namesRead.wrapperArgumentNames[Int(variant)][dependency.property] = nameApart.label
 						} else {
 							namesRead.receivesBoundAgain[Int(variant)].append(MockReceiveBoundAgain(property: dependency.property, nameApart: nameApart))
@@ -504,7 +504,7 @@ extension NodeRecords {
 					}
 				}
 			}
-			guard labels.isDisjoint(with: labelsRead) else { throw .onlyIfAvailableAnsweredApart }
+			guard labels.isDisjoint(with: labelsRead) else { throw refusalSite(.onlyIfAvailableAnsweredApart) }
 		}
 	}
 

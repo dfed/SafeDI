@@ -92,7 +92,7 @@ extension NodeRecords {
 			      // function closing on its alike twin).
 			      !holders[Int(sharedVariant)].contains(where: { [.lazy, .sendableLazy].contains(world.kind(of: world.declaration(of: $0))) }),
 			      let sendableHolder
-			else { throw .cycleSharedAcrossFamilies }
+			else { throw refusalSite(.cycleSharedAcrossFamilies) }
 			self.sharedVariant = sharedVariant
 			sendablePlace = sendableHolder
 			var firstHolder: VariantID?
