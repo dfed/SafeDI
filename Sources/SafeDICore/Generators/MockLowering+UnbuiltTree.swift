@@ -665,7 +665,9 @@ extension ScopeGenerator {
 			}
 			var outerDeclarations = MockLowering.outerDeclarations(of: instantiable, signature: signature)
 			// A builder a call passes up is in scope under its label and, bound apart, under its internal name, as the walk
-			// declares it (`lowerMockRootWithTree(of:context:worldRoot:)`).
+			// declares it (`lowerMockRootWithTree(of:context:worldRoot:)`). A call that fills other builders too binds it again
+			// under the label its leaf receives it as where that differs, before the call (`MockLowering.Walk.publicMockCallNode`),
+			// which its places read.
 			for builder in signature.passedUpBuilders {
 				for property in builder.properties.prefix(1) {
 					let builderType = property.typeDescription.strippingEscaping
@@ -673,6 +675,9 @@ extension ScopeGenerator {
 					if builder.internalName != builder.label {
 						outerDeclarations.beforeReceivesBoundAgain.append(Property(label: builder.internalName, typeDescription: builderType))
 					}
+				}
+				for property in builder.properties where property.label != builder.label && property.label != builder.internalName {
+					outerDeclarations.beforeReceivesBoundAgain.append(Property(label: property.label, typeDescription: property.typeDescription.strippingEscaping))
 				}
 			}
 			if let publicMockRoot {
