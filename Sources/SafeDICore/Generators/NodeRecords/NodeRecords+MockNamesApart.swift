@@ -238,7 +238,8 @@ extension NodeRecords {
 					declarations += instantiable.dependencies.filter { $0.source == .forwarded }.map(\.property)
 				}
 				// A dependency the node's type instantiates that the mock cannot build is declared by the node too, and the
-				// receives beneath read the parameter `mock()` takes for it, under its name apart, as the walk routes them
+				// receives beneath read the parameter `mock()` takes for it, or the local the node binds of a `@Sendable`
+				// autoclosure parameter (`mockBindingsAtTopOfFunction(of:in:)`), under its name apart, as the walk routes them
 				// (`MockLowering.routeReceives(of:toParametersNamed:in:)`).
 				let uncoveredProperties = world.scope(of: declaration).instantiatedDependenciesNotGenerated.map(\.property)
 				declarations += uncoveredProperties
@@ -246,7 +247,7 @@ extension NodeRecords {
 				let visible = visibleNames[Int(variant)] ?? ([:], [:])
 				var namesApart = MockLowering.removingRenames(hiddenBy: declarations, from: visible.namesApart)
 				for property in uncoveredProperties {
-					guard let name = world.mockRootNames.uncoveredParameterName(of: property), name != property.label else { continue }
+					guard let name = world.mockRootNames.uncoveredParameterName(of: property) ?? world.mockRootNames.uncoveredAutoclosureBinding(of: property)?.property.label, name != property.label else { continue }
 					namesApart[property.label, default: [:]][property.typeDescription] = name
 				}
 				let wrapperNames = MockLowering.removingRenames(hiddenBy: declarations, from: visible.wrapperNames)
