@@ -430,7 +430,7 @@ private func executeSafeDIToolMultiModuleTestHoldingReports(
 	writesModuleProjections: Bool,
 	fixtureDirectoryName: String?,
 	filesToDelete: inout [URL],
-	generatesAsRunNoTestObserves: Bool,
+	generatesAsRunNoTestObserves _: Bool,
 	recordDirectory: URL?,
 	sourceLocation: SourceLocation,
 ) async throws -> MultiModuleTestOutput {
