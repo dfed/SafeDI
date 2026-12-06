@@ -171,7 +171,7 @@ extension NodeRecords {
 		var givenParent = parent
 		while node != world.rootDeclaration, let property = world.property(of: node), let parent = givenParent ?? world.parents(of: node).first?.parent {
 			givenParent = nil
-			path.append(contentsOf: sitePathSegment(to: node, building: property, from: parent, in: world).reversed())
+			path.append(contentsOf: sitePathSegment(to: node, building: property, from: parent, in: world, isEdge: { _ in true }).reversed())
 			node = parent
 			scopesAbove.append(node)
 		}
@@ -191,10 +191,14 @@ extension NodeRecords {
 	/// of the seam `parent` calls, what the path of a site inside that fill holds before the hole's property
 	/// (`SeamSignature.Hole.pathBeforePropertyInItsFill`): the seam that holds the hole, where the called seam passes it up,
 	/// and the properties from that seam's root to the hole's owner. A call's fills are its edges after its properties'.
-	static func sitePathSegment(to declaration: DeclarationID, building property: Property, from parent: DeclarationID, in world: some NodeRecordSources) -> [Property] {
+	/// - Parameter isEdge: Whether the edge to `declaration` at the offset given is the one the path takes. A path that
+	///   reaches the fill along its one parent takes its first edge to it; a fill shared by two holes of the call, one built
+	///   in a `@Sendable` function and one not, is two variants, each its own edge's (`NodeRecords+SeamHolePaths`).
+	static func sitePathSegment(to declaration: DeclarationID, building property: Property, from parent: DeclarationID, in world: some NodeRecordSources, isEdge: (_ edgeOffset: Int) -> Bool) -> [Property] {
 		let scope = world.scope(of: parent)
 		let edges = world.edges(from: parent)
-		let fillOrdinal = (edges.firstIndex(of: declaration) ?? edges.startIndex) - edges.startIndex - scope.propertiesToGenerate.count
+		let edgeIndex = edges.indices.first { edges[$0] == declaration && isEdge($0 - edges.startIndex) } ?? edges.startIndex
+		let fillOrdinal = edgeIndex - edges.startIndex - scope.propertiesToGenerate.count
 		let filledHoles = scope.holeArguments.compactMap { argument -> SeamSignature.Hole? in
 			switch argument {
 			case let .fill(hole, _, _):

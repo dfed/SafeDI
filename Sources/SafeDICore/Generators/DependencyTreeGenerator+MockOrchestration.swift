@@ -395,9 +395,9 @@ extension DependencyTreeGenerator {
 						if let holesDecline {
 							TreeFallbackObservation.record(.mockPublicMockHolesDeclined(holesDecline), root: instantiable.concreteInstantiable.asSource)
 							MockRootTreeSkipObservation.observer?(MockRootTreeSkipReport(root: instantiable.concreteInstantiable.asSource, outcome: UnbuiltMockRoot.Refusal.publicMockHoles.rawValue))
-							if recordsTreeRootRefusals {
-								treeRootRefusals[instantiable.concreteInstantiable] = .publicMockHoles
-							}
+							// The names report records no reason for such a root: a site bound apart is the tree's error
+							// (`ScopeGenerator.publicMockFindings(of:context:mockDefaults:)`), thrown below before the pre-pass hands
+							// the report, and a root whose facts give no site (`siteNotInFacts`) is listed with no reason.
 							break
 						}
 						// A public mock left unbuilt reads its findings and the plan its module stores from its world, as a root that

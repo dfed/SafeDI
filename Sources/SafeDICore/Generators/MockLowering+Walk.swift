@@ -131,10 +131,8 @@ extension ScopeGenerator {
 		var bindingLines = builderBindingLines.enumerated().sorted { ($0.element.label, $0.offset) < ($1.element.label, $1.offset) }.map { "\(bodyIndent)\($0.element.line)" }
 		// The mocked type's own receive of a builder its tree's calls pass up is bound again under its
 		// label, as a receive of a flat parameter named apart is at the mock root.
-		for dependency in instantiable.dependencies where dependency.source.isReceived {
-			guard let name = signature.passedUpBuilderNames[dependency.property], name != dependency.property.label else { continue }
-			bindingLines.append("\(bodyIndent)let \(dependency.property.label): \(dependency.property.typeDescription.strippingEscaping.asSource) = \(name)")
-		}
+		let passedUpBuilderReceivesBoundAgain = MockLowering.passedUpBuilderReceivesBoundAgain(of: instantiable, signature: signature, bodyIndent: bodyIndent)
+		bindingLines += passedUpBuilderReceivesBoundAgain.map(\.line)
 		// Each `@Sendable` autoclosure parameter is read into a local, and the value of one the mocked
 		// type instantiates is bound under the parameter's name.
 		bindingLines.append(contentsOf: signature.sendableAutoclosureLocalBindingLines(indent: bodyIndent))
@@ -213,7 +211,7 @@ extension ScopeGenerator {
 			let uncoveredAutoclosureBindings = signature.uncoveredAutoclosureBindings
 			let rootPlaces = mockedTypeUncoveredProperties.filter { property in signature.passedUpBuilders.contains { $0.places.contains { $0.property == property } } || uncoveredAutoclosureBindings[property] != nil }
 			// A public mock binds none of those overrides: each is a `T? = nil` parameter of `mock()` under its name.
-			let bindingsBeforeNodes = builderBindingCount + signature.autoclosureLocals.count + rootPlaces.count + (instantiable.generateMock == .public ? 0 : overridesBoundBeforeNodes.count)
+			let bindingsBeforeNodes = builderBindingCount + passedUpBuilderReceivesBoundAgain.count + signature.autoclosureLocals.count + rootPlaces.count + (instantiable.generateMock == .public ? 0 : overridesBoundBeforeNodes.count)
 			// Whether `mock()` binds nothing before its nodes but what node records bind there too, by the one rule a root left
 			// unbuilt reads from its world's signature (`MockLowering.bindsOnlyNodesBesideNames(of:signature:callsBindNothing:)`):
 			// a place of another module's public mock the tree builds inline reads a builder `mock()` takes, which no record
@@ -223,6 +221,7 @@ extension ScopeGenerator {
 			var outerDeclarations = signature.parameters.map(\.declaration)
 			let builderDeclarations = signature.builderDeclarationsAndPlaceBindings
 			outerDeclarations += builderDeclarations.declarations
+			outerDeclarations += passedUpBuilderReceivesBoundAgain.map(\.declaration)
 			let placeBuilderBindings = builderDeclarations.placeBuilderBindings
 			outerDeclarations += signature.autoclosureLocals.map(\.declaration)
 			// A builder `mock()` takes for its calls' places is bound apart from its label before the nodes, under the name

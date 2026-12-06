@@ -511,6 +511,7 @@ extension MockLowering {
 		let unavailableDependencyOverrides = signature.onlyIfAvailableOverrides.filter { signature.unavailableDependencyOverrideNames[$0.receivedProperty] != nil }
 		var before = signature.parameters.map(\.declaration)
 		before += signature.builderDeclarationsAndPlaceBindings.declarations
+		before += passedUpBuilderReceivesBoundAgain(of: instantiable, signature: signature).map(\.declaration)
 		before += rootAutoclosureBindings(of: instantiable, signature: signature).map(\.declaration)
 		before += overridesBoundBeforeNodes.map { Property(label: $0.name, typeDescription: $0.typeDescription) }
 		before += unavailableDependencyOverrides.map { Property(label: $0.name, typeDescription: $0.typeDescription) }
@@ -657,12 +658,14 @@ extension ScopeGenerator {
 			// A type with a public mock that the world builds inline, not as a call, may build a place of it from a builder a
 			// call passes up, which `mock()` binds and no record reads (`FilledCallBuilders.holeBuildersByInlinePlace`), so a
 			// root with both binds other than nodes.
-			let callsBindNothing = signature.passedUpBuilders.isEmpty || root.foreignPublicMockTypesBuiltInline.isEmpty || !(0..<Int32(world.declarationCount)).contains { declaration in
+			var callsBindNothing = signature.passedUpBuilders.isEmpty || root.foreignPublicMockTypesBuiltInline.isEmpty || !(0..<Int32(world.declarationCount)).contains { declaration in
 				world.construction(of: declaration) != .publicMockCall && root.foreignPublicMockTypesBuiltInline.contains(world.scope(of: declaration).instantiable.concreteInstantiable)
 			}
 			var outerDeclarations = MockLowering.outerDeclarations(of: instantiable, signature: signature)
 			// A builder a call passes up is in scope under its label and, bound apart, under its internal name, as the walk
-			// declares it (`lowerMockRootWithTree(of:context:worldRoot:)`).
+			// declares it (`lowerMockRootWithTree(of:context:worldRoot:)`). A call that fills other builders too binds it again
+			// under the label its leaf receives it as where that differs, before the call (`MockLowering.Walk.publicMockCallNode`),
+			// which its places read.
 			for builder in signature.passedUpBuilders {
 				for property in builder.properties.prefix(1) {
 					let builderType = property.typeDescription.strippingEscaping
@@ -670,6 +673,9 @@ extension ScopeGenerator {
 					if builder.internalName != builder.label {
 						outerDeclarations.beforeReceivesBoundAgain.append(Property(label: builder.internalName, typeDescription: builderType))
 					}
+				}
+				for property in builder.properties where property.label != builder.label && property.label != builder.internalName {
+					outerDeclarations.beforeReceivesBoundAgain.append(Property(label: property.label, typeDescription: property.typeDescription.strippingEscaping))
 				}
 			}
 			if let publicMockRoot {
@@ -687,13 +693,15 @@ extension ScopeGenerator {
 				outerDeclarations.beforeReceivesBoundAgain += (root.inputs.mockBuilders?.builders ?? []).map { Property(label: $0.internalName, typeDescription: $0.parameterType) }
 			}
 			// An internal mock's places of other modules' public mocks its world builds inline read the builders its calls
-			// fill (`MockLowering.inlinePlaceBuilders(in:filledCallBuilders:foreignPublicMocks:)`), whatever their labels. A
-			// clean world's top graph ends at frontiers whose rows every world shares, in which no place may read one world's
-			// builder, so such a root is lowered from its world built whole; and a world that does not say which builder a place
-			// reads keeps its tree.
-			if publicMockRoot == nil, !world.mockRootNames.filledCallBuilders.isEmpty, !root.foreignPublicMockTypesBuiltInline.isSubset(of: context.foreignPublicMockTypesCalled) {
-				guard cleanWorld == nil, let inlinePlaceBuilders = try MockLowering.inlinePlaceBuilders(in: world, filledCallBuilders: world.mockRootNames.filledCallBuilders, foreignPublicMocks: context.foreignPublicMocks) else { return nil }
+			// fill or pass up (`MockLowering.inlinePlaceBuilders(in:builders:foreignPublicMocks:)`), whatever their labels, so
+			// its records bind what the walk binds and no call binds other than nodes. A clean world's top graph ends at
+			// frontiers whose rows every world shares, in which no place may read one world's builder, so such a root is
+			// lowered from its world built whole; and a world that does not say which builder a place reads keeps its tree.
+			let inlinePlaceBuildersByFamily = signature.inlinePlaceBuildersByFamily
+			if publicMockRoot == nil, !inlinePlaceBuildersByFamily.isEmpty, !root.foreignPublicMockTypesBuiltInline.isSubset(of: context.foreignPublicMockTypesCalled) {
+				guard cleanWorld == nil, let inlinePlaceBuilders = try MockLowering.inlinePlaceBuilders(in: world, builders: inlinePlaceBuildersByFamily, foreignPublicMocks: context.foreignPublicMocks) else { return nil }
 				world.mockRootNames.inlinePlaceBuilders = inlinePlaceBuilders
+				callsBindNothing = true
 			}
 			laidOut = try nodeRecordsMockStatements(
 				of: instantiable,
@@ -732,10 +740,7 @@ extension ScopeGenerator {
 			.enumerated()
 			.sorted { ($0.element.label, $0.offset) < ($1.element.label, $1.offset) }
 			.map { "\(bodyIndent)let \($0.element.internalName) = \($0.element.label)" }
-		for dependency in instantiable.dependencies where dependency.source.isReceived {
-			guard let name = signature.passedUpBuilderNames[dependency.property], name != dependency.property.label else { continue }
-			bindingLines.append("\(bodyIndent)let \(dependency.property.label): \(dependency.property.typeDescription.strippingEscaping.asSource) = \(name)")
-		}
+		bindingLines += MockLowering.passedUpBuilderReceivesBoundAgain(of: instantiable, signature: signature, bodyIndent: bodyIndent).map(\.line)
 		bindingLines += MockLowering.rootAutoclosureBindings(of: instantiable, signature: signature).map { "\(bodyIndent)\($0.line)" }
 		bindingLines += (publicMockRoot == nil ? overridesBoundBeforeNodes : []).map { override in
 			"\(bodyIndent)let \(override.name): \(override.typeDescription.asSource) = \(ReservedName.mockOverridesParameterName).\(override.name)"

@@ -380,9 +380,10 @@ struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_namesBindingsBeforeNodesSite_whenRootReceivesBuilderItsSendableFunctionPassesUp() async throws {
+	mutating func mock_namesNoSite_whenRootReceivesBuilderItsSendableFunctionPassesUp() async throws {
 		// `Root` receives `holeBuilder`, the builder `Panel`'s call inside `Screen`'s `SendableInstantiator` passes up, which
-		// the mock binds again under its label from the `@Sendable` builder it takes.
+		// the mock binds again under its label from the `@Sendable` builder it takes, before the nodes its records lay out,
+		// which read that binding as a declaration of the root's level.
 		let (_, sites) = try await NodeRecordRefusalSiteChecks.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolMultiModuleTest(
 				modules: [
@@ -440,15 +441,16 @@ struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 			)
 		}
 
-		#expect(sites == ["Root B5 mockRootBindsOtherThanNodes MockLowering+LevelNames.swift"])
+		#expect(sites == [])
 	}
 
 	// MARK: Tests – mockDefaultValuedParameter
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_namesSendableAutoclosureArgumentSite_whenChildTakingSendableAutoclosureDefaultHasTwoParents() async throws {
-		// `Root` and `Panel` both build `Leaf`, so the walk names `Leaf`'s locals by each path, which no record reads yet.
+	mutating func mock_namesSendableAutoclosureArgumentSite_whenChildTakingSendableAutoclosureDefaultHasTwoParentsAndIsOnCycle() async throws {
+		// `Root` and `Panel` both build `Leaf`, which builds itself again: `Leaf`'s function looks its configuration up among
+		// the places the cycle enters, whose `@Sendable` `@autoclosure` field no call hands apart yet.
 		let (_, sites) = try await NodeRecordRefusalSiteChecks.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(
 				swiftFileContent: [
@@ -476,11 +478,13 @@ struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 					""",
 					"""
 					@Instantiable
-					public final class Leaf: Instantiable, Sendable {
-					    public init(tag: @autoclosure @escaping @Sendable () -> String = "tag") {
+					public final class Leaf: Instantiable {
+					    public init(leafBuilder: Instantiator<Leaf>, tag: @autoclosure @escaping @Sendable () -> String = "tag") {
+					        self.leafBuilder = leafBuilder
 					        self.tag = tag
 					    }
 
+					    @Instantiated let leafBuilder: Instantiator<Leaf>
 					    let tag: @Sendable () -> String
 					}
 					""",
