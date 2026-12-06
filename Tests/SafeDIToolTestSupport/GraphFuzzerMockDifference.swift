@@ -531,7 +531,8 @@ private struct Rendering {
 			// The other outcome has no field to hand, so its call enters the place left out with a new configuration of the
 			// field's type.
 			let enteredPlaces = otherFileLeavesPlacesOut ? "\(Self.enteredPlacesParameterName).\(Self.leavingOutMemberName)" : Self.enteredPlacesParameterName
-			return "\(call.leadingTrivia)\(enteredPlaces).\(Self.enteringFunctionName)(\(entry.slot), \(entry.field.type)()\(entry.entersNearestOfType ? ", \(Self.nearestOfTypeArgumentLabel): true" : ""))\(call.trailingTrivia)"
+			let trailingArgument = entry.entersFieldFirst ? ", \(Self.ownFieldLeftOutArgumentLabel): true" : entry.entersNearestOfType ? ", \(Self.nearestOfTypeArgumentLabel): true" : ""
+			return "\(call.leadingTrivia)\(enteredPlaces).\(entry.entersFieldFirst ? Self.enteringFieldFirstFunctionName : Self.enteringFunctionName)(\(entry.slot), \(entry.field.type)()\(trailingArgument))\(call.trailingTrivia)"
 		} else if let list = node.as(LabeledExprListSyntax.self), scope.isInFunctionBody {
 			return argumentsText(of: list, in: scope)
 		} else if let expression = node.as(IfExprSyntax.self), !droppedFields.isEmpty, let rest = Self.restOfLeftOutAlternative(expression) {
@@ -817,7 +818,7 @@ private struct Rendering {
 	/// mock laid out from node records: `__safeDI_entered.entering(…)`.
 	private func handsConfigurationToEnteredPlaces(_ list: LabeledExprListSyntax) -> Bool {
 		guard let callee = list.parent?.as(FunctionCallExprSyntax.self)?.calledExpression.as(MemberAccessExprSyntax.self) else { return false }
-		return callee.base?.as(DeclReferenceExprSyntax.self)?.baseName.text == Self.enteredPlacesParameterName && callee.declName.baseName.text == Self.enteringFunctionName
+		return callee.base?.as(DeclReferenceExprSyntax.self)?.baseName.text == Self.enteredPlacesParameterName && Self.isEnteringFunctionName(callee.declName.baseName.text)
 	}
 
 	/// The dropped field `expression` reads, when it is `__safeDI_entered.configuration.<label>` in a function that is
@@ -842,21 +843,24 @@ private struct Rendering {
 	/// configuration a function that takes no places entered is handed as its overrides (`safeDIOverrides.<label>`). The
 	/// other outcome, whose configuration has no such field, hands a new configuration of the field's type, and where its
 	/// mock may leave a place out enters the place left out (`__safeDI_entered.leavingOut.entering(<slot>, C())`), as its
-	/// edge is one the configurations leave out.
-	func leftOutEntryOfDroppedField(_ call: FunctionCallExprSyntax) -> (slot: String, field: GraphFuzzerMockDifference.ConfigurationField, entersNearestOfType: Bool)? {
+	/// edge is one the configurations leave out. A place entered by a function that reads its field first
+	/// (`__safeDI_entered.enteringFieldFirst(<slot>, <read>)`) is entered alike in the other outcome, which says its own
+	/// field is left out (`__safeDI_entered[.leavingOut].enteringFieldFirst(<slot>, C(), ownFieldLeftOut: true)`).
+	func leftOutEntryOfDroppedField(_ call: FunctionCallExprSyntax) -> (slot: String, field: GraphFuzzerMockDifference.ConfigurationField, entersNearestOfType: Bool, entersFieldFirst: Bool)? {
 		let arguments = Array(call.arguments)
+		guard let callee = call.calledExpression.as(MemberAccessExprSyntax.self) else { return nil }
+		let entersFieldFirst = callee.declName.baseName.text == Self.enteringFieldFirstFunctionName
 		// A call may also enter the nearest place of its type, `nearestOfType: true`, which both outcomes pass.
-		let entersNearestOfType = arguments.count == 3 && arguments[2].label?.text == Self.nearestOfTypeArgumentLabel && arguments[2].expression.trimmedDescription == "true"
-		guard let callee = call.calledExpression.as(MemberAccessExprSyntax.self),
-		      callee.base?.as(DeclReferenceExprSyntax.self)?.baseName.text == Self.enteredPlacesParameterName,
-		      callee.declName.baseName.text == Self.enteringFunctionName,
+		let entersNearestOfType = !entersFieldFirst && arguments.count == 3 && arguments[2].label?.text == Self.nearestOfTypeArgumentLabel && arguments[2].expression.trimmedDescription == "true"
+		guard callee.base?.as(DeclReferenceExprSyntax.self)?.baseName.text == Self.enteredPlacesParameterName,
+		      Self.isEnteringFunctionName(callee.declName.baseName.text),
 		      call.trailingClosure == nil,
 		      arguments.count == 2 || entersNearestOfType,
 		      arguments[0].label == nil,
 		      arguments[1].label == nil,
 		      let field = droppedFieldHandedWhereNotLeftOut(by: arguments[1].expression)
 		else { return nil }
-		return (arguments[0].expression.trimmedDescription, field, entersNearestOfType)
+		return (arguments[0].expression.trimmedDescription, field, entersNearestOfType, entersFieldFirst)
 	}
 
 	/// Whether a mock method of `file` may leave a place out (`mayLeavePlacesOut(around:)`). Which edge of a lazy cycle the
@@ -1088,6 +1092,24 @@ private struct Rendering {
 		return elements[2]
 	}
 
+	/// The read of the handed configuration's field `expression` makes only where the places entered are not left out
+	/// (`__safeDI_entered.isLeftOut ? C() : __safeDI_entered.configuration.<label>`, with `C` the field's type), as a
+	/// function that reads its configuration's field before the nearest place of its type enters a place with it.
+	private static func handedFieldReadWhereNotLeftOut(_ expression: ExprSyntax, newConfiguration: String) -> ExprSyntax? {
+		// The parser leaves a ternary unfolded: its condition, the `? then :`, and its else expression in sequence.
+		guard let sequence = expression.as(SequenceExprSyntax.self) else { return nil }
+		let elements = Array(sequence.elements)
+		guard elements.count == 3,
+		      let condition = elements[0].as(MemberAccessExprSyntax.self),
+		      condition.base?.as(DeclReferenceExprSyntax.self)?.baseName.text == enteredPlacesParameterName,
+		      condition.declName.baseName.text == isLeftOutMemberName,
+		      let choice = elements[1].as(UnresolvedTernaryExprSyntax.self),
+		      let new = choice.thenExpression.as(FunctionCallExprSyntax.self), new.arguments.isEmpty, new.trailingClosure == nil,
+		      new.calledExpression.trimmedDescription == newConfiguration
+		else { return nil }
+		return elements[2]
+	}
+
 	/// `nil`, or `nil` typed as the parameter it is handed, `(nil as T?)`, which a choice beside an override of the
 	/// `Sendable` form spells (Swift 6.2 finds a bare `nil` there ambiguous).
 	private static func isNil(_ expression: ExprSyntax) -> Bool {
@@ -1275,14 +1297,14 @@ private struct Rendering {
 			guard let handed = call.arguments.first(where: { $0.label?.text == Self.enteredPlacesParameterName })?.expression.as(FunctionCallExprSyntax.self),
 			      let callee = handed.calledExpression.as(MemberAccessExprSyntax.self),
 			      Self.isEnteredPlaces(callee.base),
-			      callee.declName.baseName.text == Self.enteringFunctionName,
+			      Self.isEnteringFunctionName(callee.declName.baseName.text),
 			      let handedConfiguration = handed.arguments.dropFirst().first, handedConfiguration.label == nil,
-			      handed.arguments.count == 2 || Self.entersNearestPlaceOfType(handed)
+			      handed.arguments.count == 2 || Self.entersNearestPlaceOfType(handed) || Self.entersWithOwnFieldLeftOut(handed)
 			else {
 				candidates.remove(name)
 				continue
 			}
-			if handed.arguments.count == 3 {
+			if Self.entersNearestPlaceOfType(handed) {
 				// A call that enters the nearest place of its type takes that place's configuration where there is one,
 				// which a call of a function taking a configuration of that type handed: one of these only when every
 				// such function is one.
@@ -1292,7 +1314,8 @@ private struct Rendering {
 				handsDroppedField.insert(name)
 			} else if let new = handedConfiguration.expression.as(FunctionCallExprSyntax.self), new.arguments.isEmpty, new.trailingClosure == nil, new.calledExpression.trimmedDescription == configuration {
 				// A new configuration, as the other outcome hands.
-			} else if let read = handedConfiguration.expression.as(MemberAccessExprSyntax.self), Self.isHandedConfiguration(read.base), let caller = Self.functionTakingEnteredPlaces(around: Syntax(call)) {
+			} else if let read = (Self.handedFieldReadWhereNotLeftOut(handedConfiguration.expression, newConfiguration: configuration) ?? handedConfiguration.expression).as(MemberAccessExprSyntax.self), Self.isHandedConfiguration(read.base), let caller = Self.functionTakingEnteredPlaces(around: Syntax(call)) {
+				// A field of the handed configuration, read only where the places entered are not left out or always.
 				handedFieldsOfFunctions[name, default: []].insert(caller)
 			} else {
 				candidates.remove(name)
@@ -1321,13 +1344,41 @@ private struct Rendering {
 				reached.insert(name)
 				changed = true
 			}
+			// A call that enters the nearest place of its type with a new configuration takes the configuration of the
+			// nearest place of that type, which a dropped field reaches where every other function taking a configuration
+			// of that type is reached.
+			for (name, configuration) in configurationsEnteredAtNearestPlace where candidates.contains(name) && !reached.contains(name) && (handedFieldsOfFunctions[name] ?? []).isEmpty {
+				let othersTakingConfiguration = collector.configurationsByFunction.filter { $0.key != name && $0.value.contains(configuration) }.keys
+				guard !othersTakingConfiguration.isEmpty, othersTakingConfiguration.allSatisfy(reached.contains) else { continue }
+				reached.insert(name)
+				changed = true
+			}
 		}
 		return (reached, candidates)
 	}
 
+	/// Whether `entering` is `__safeDI_entered.enteringFieldFirst(slot, C(), ownFieldLeftOut: true)`, which enters a place
+	/// with a new configuration, as the other outcome hands where its configuration holds no field.
+	private static func entersWithOwnFieldLeftOut(_ entering: FunctionCallExprSyntax) -> Bool {
+		guard entering.calledExpression.as(MemberAccessExprSyntax.self)?.declName.baseName.text == enteringFieldFirstFunctionName,
+		      entering.arguments.count == 3,
+		      let last = entering.arguments.last
+		else { return false }
+		return last.label?.text == ownFieldLeftOutArgumentLabel && last.expression.as(BooleanLiteralExprSyntax.self)?.literal.tokenKind == .keyword(.true)
+	}
+
+	/// Whether `name` is a function that enters a place by name: `entering`, or `enteringFieldFirst`, which a function
+	/// that reads its configuration's field before the nearest place of its type calls.
+	private static func isEnteringFunctionName(_ name: String) -> Bool {
+		name == enteringFunctionName || name == enteringFieldFirstFunctionName
+	}
+
 	/// Whether `entering` is `__safeDI_entered.entering(slot, configuration, nearestOfType: true)`.
 	private static func entersNearestPlaceOfType(_ entering: FunctionCallExprSyntax) -> Bool {
-		guard entering.arguments.count == 3, let last = entering.arguments.last else { return false }
+		guard entering.calledExpression.as(MemberAccessExprSyntax.self)?.declName.baseName.text == enteringFunctionName,
+		      entering.arguments.count == 3,
+		      let last = entering.arguments.last
+		else { return false }
 		return last.label?.text == nearestOfTypeArgumentLabel && last.expression.as(BooleanLiteralExprSyntax.self)?.literal.tokenKind == .keyword(.true)
 	}
 
@@ -1547,6 +1598,8 @@ private struct Rendering {
 	private static let enteredTypeName = "__safeDI_Entered"
 	private static let enteredConfigurationMemberName = "configuration"
 	private static let enteringFunctionName = "entering"
+	private static let enteringFieldFirstFunctionName = "enteringFieldFirst"
+	private static let ownFieldLeftOutArgumentLabel = "ownFieldLeftOut"
 	private static let leavingOutMemberName = "leavingOut"
 	private static let nearestOfTypeArgumentLabel = "nearestOfType"
 	private static let isLeftOutMemberName = "isLeftOut"
