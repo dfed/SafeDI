@@ -1353,7 +1353,12 @@ struct SeamHoles: Sendable {
 		namesBoundBySeam = GenerationWork.Shared([])
 		carrierValues = SeamCarrierValues()
 		carrierSitesByPath = [:]
+		callRoutes = []
 	}
+
+	/// How the tree hands each inner seam's or called public mock's enum up from a call, which the node records of a public
+	/// mock root read as a seam's records read its signature's (`SeamCallRoutes`).
+	let callRoutes: [SeamSignature.CallRoute]
 
 	/// How each carrier level's members take its values, and the runs the tree forms.
 	let carrierValues: SeamCarrierValues
@@ -1374,6 +1379,7 @@ struct SeamHoles: Sendable {
 
 	init(seamType: TypeDescription, holes: [SeamSignature.Hole], builders: [SeamSignature.Builder], parameters: [SeamSignature.Parameter] = [], callRoutes: [SeamSignature.CallRoute] = [], routeMembersBySite: [SeamSignature.Hole.Site: [SeamSignature.Hole.RouteStep.Member?]] = [:], scopeEnums: [SeamSignature.ScopeEnum] = [], holdsLoopPayloadsInBoxes: Bool = false) {
 		self.holdsLoopPayloadsInBoxes = holdsLoopPayloadsInBoxes
+		self.callRoutes = callRoutes
 		var routeCases = [RouteCase]()
 		var routeCaseIndexByCall = [RouteCall: Int]()
 		var routeCaseIndexByCallCase = [CallCase: Int]()

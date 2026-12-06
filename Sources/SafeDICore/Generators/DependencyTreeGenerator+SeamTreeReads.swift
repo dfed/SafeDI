@@ -37,8 +37,15 @@ extension DependencyTreeGenerator {
 		/// Every receive that leaves the seam (`receivers(in:of:instantiables:)`).
 		var receivers: [SeamReceiver]
 		/// The reads of the seam's parameters its tree makes, which decide a by-value pass-through's deferral and whether
-		/// it is `@Sendable` (`receivers(in:of:instantiables:)`, or `ParameterReads(facts:)`).
-		var parameterReads: ParameterReads
+		/// it is `@Sendable` (`receivers(in:of:instantiables:)`, or `ParameterReads(facts:)`). The facts' are folded each
+		/// time they are asked, and `seamRoot` asks once, only for a seam with a by-value pass-through of a constant type,
+		/// so a seam with none folds no label of its tree for them.
+		var parameterReads: ParameterReads {
+			makeParameterReads()
+		}
+
+		/// What `parameterReads` reads: the tree's, made with its receivers, or a fold of the facts.
+		private var makeParameterReads: () -> ParameterReads
 		/// The names the tree's declarations declare `@escaping` (`ScopeGenerator.typesDeclaredEscaping`).
 		var typesDeclaredEscaping: Set<TypeDescription>
 		/// Where the builder function names come from: the tree, walked when `seamRoot` asks for them (a seam that throws,
@@ -58,7 +65,9 @@ extension DependencyTreeGenerator {
 		init(tree generator: ScopeGenerator, of seam: Instantiable, instantiables: [TypeDescription: Instantiable]) {
 			requiredReceivedProperties = generator.requiredReceivedProperties
 			requiredAliasFulfillingProperties = generator.requiredAliasFulfillingProperties
-			(receivers, parameterReads) = DependencyTreeGenerator.receivers(in: generator, of: seam, instantiables: instantiables)
+			let (receivers, parameterReads) = DependencyTreeGenerator.receivers(in: generator, of: seam, instantiables: instantiables)
+			self.receivers = receivers
+			makeParameterReads = { parameterReads }
 			typesDeclaredEscaping = generator.typesDeclaredEscaping
 			builderFunctionNameSource = .tree(generator)
 		}
@@ -72,8 +81,10 @@ extension DependencyTreeGenerator {
 			requiredAliasFulfillingProperties = facts.requiredAliasFulfillingPropertiesOfRoot
 			typesDeclaredEscaping = facts.typesDeclaredEscapingOfRoot
 			receivers = facts.receiversOfRoot(instantiables: instantiables)
-			parameterReads = GenerationWork.$observer.withValue(workObserver) {
-				facts.parameterReadsOfRoot
+			makeParameterReads = {
+				GenerationWork.$observer.withValue(workObserver) {
+					facts.parameterReadsOfRoot
+				}
 			}
 			let names = facts.builderFunctionNamesOfRoot
 			builderFunctionNameSource = .facts(includingHoleSites: names.includingHoleSites, excludingHoleSites: names.excludingHoleSites)
@@ -113,9 +124,16 @@ extension DependencyTreeGenerator {
 				// on every run.
 				receivers.map(\.spelledForComparison)
 			case .parameterReads:
-				parameterLabels.sorted().map { label in
-					"\(label): read \(parameterReads.reads(label)), inside a @Sendable function \(parameterReads.readsInsideSendableFunction(label))"
-				}
+				parameterReadsSpelled(parameterLabels: parameterLabels)
+			}
+		}
+
+		/// The two questions `seamRoot` asks of the parameter reads, answered for each of `parameterLabels`, in label order.
+		/// The reads are made once for every label: the facts' are folded each time they are asked.
+		private func parameterReadsSpelled(parameterLabels: Set<String>) -> [String] {
+			let parameterReads = parameterReads
+			return parameterLabels.sorted().map { label in
+				"\(label): read \(parameterReads.reads(label)), inside a @Sendable function \(parameterReads.readsInsideSendableFunction(label))"
 			}
 		}
 
@@ -141,7 +159,7 @@ extension DependencyTreeGenerator {
 			case .receivers:
 				reads.receivers = []
 			case .parameterReads:
-				reads.parameterReads = ParameterReads()
+				reads.makeParameterReads = { ParameterReads() }
 			}
 			return reads
 		}

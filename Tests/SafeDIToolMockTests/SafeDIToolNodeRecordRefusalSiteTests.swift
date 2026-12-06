@@ -148,47 +148,10 @@ struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_namesPublicMockOverrideSite_whenPublicMocksTreeReceivesValueOnlyIfAvailable() async throws {
-		// `TokenCache`, in `Cache`'s public mock's tree, receives `filter` only if available, which the records bind before
-		// the nodes and the walk does not.
-		let (_, sites) = try await NodeRecordRefusalSiteChecks.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolTest(
-				swiftFileContent: [
-					"""
-					public protocol FilterProtocol {}
-
-					@Instantiable(generateMock: .public)
-					public struct Cache: Instantiable {
-					    public init(tokenCache: TokenCache) {
-					        self.tokenCache = tokenCache
-					    }
-
-					    @Instantiated let tokenCache: TokenCache
-					}
-
-					@Instantiable
-					public struct TokenCache: Instantiable {
-					    public init(filter: (any FilterProtocol)?) {
-					        self.filter = filter
-					    }
-
-					    @Received(onlyIfAvailable: true) let filter: (any FilterProtocol)?
-					}
-					""",
-				],
-				buildSwiftOutputDirectory: true,
-				filesToDelete: &filesToDelete,
-			)
-		}
-
-		#expect(sites == ["Cache B1 mockRootBindsOtherThanNodes MockLowering+LevelNames.swift"])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_namesCallBindingBuilderSite_whenFillsTreeBindsBuildersLabel() async throws {
+	mutating func mock_namesNoSite_whenFillsTreeBindsBuildersLabel() async throws {
 		// `Root`'s mock fills the place of `F`'s public mock with `Live`, and takes an optional builder for it, `apiBuilder`,
-		// which `Live` instantiates a property of, so the walk binds the builder apart before the nodes.
+		// which `Live` instantiates a property of, so `mock()` binds the builder apart before the nodes, under the name the
+		// call's record reads: the records lay the root out.
 		let (_, sites) = try await NodeRecordRefusalSiteChecks.layingOutMockRoots(recordsFilledCalls: true, filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolMultiModuleTest(
 				modules: Self.feedAndApp(
@@ -228,6 +191,63 @@ struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 					    }
 
 					    @Instantiated let f: F
+					}
+					""",
+				),
+				integration: .moduleInfo,
+				filesToDelete: &filesToDelete,
+			)
+		}
+
+		#expect(sites == [])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_namesInlinePlaceBuilderSite_whenRootBuildsAnotherModulesPublicMockInline() async throws {
+		// `Root`'s mock calls `F`'s public mock and builds `G`'s inline, whose place `api` reads the builder `mock()` takes for
+		// its hole type, which no record reads.
+		let (_, sites) = try await NodeRecordRefusalSiteChecks.layingOutMockRoots(recordsFilledCalls: true, filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolMultiModuleTest(
+				modules: Self.feedAndApp(
+					feed: """
+					import SafeDI
+
+					public protocol Api {}
+
+					@Instantiable(generateMock: .public)
+					public struct F: Instantiable {
+					    init(api: any Api) {
+					        self.api = api
+					    }
+
+					    @Instantiated public let api: any Api
+					}
+
+					@Instantiable(generateMock: .public)
+					public struct G: Instantiable {
+					    public init(api: any Api) {
+					        self.api = api
+					    }
+
+					    @Instantiated public let api: any Api
+					}
+					""",
+					app: """
+					@Instantiable(fulfillingAdditionalTypes: [Api.self])
+					public struct Live: Api, Instantiable {
+					    public init() {}
+					}
+
+					@Instantiable(generateMock: true)
+					public struct Root: Instantiable {
+					    public init(f: F, g: G) {
+					        self.f = f
+					        self.g = g
+					    }
+
+					    @Instantiated let f: F
+					    @Instantiated let g: G
 					}
 					""",
 				),
@@ -363,70 +383,6 @@ struct SafeDIToolNodeRecordRefusalSiteTests: ~Copyable {
 		}
 
 		#expect(sites == ["Root B5 mockRootBindsOtherThanNodes MockLowering+LevelNames.swift"])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_namesCallPassedWrapperNamedApartSite_whenPublicMockPromotesALazilyInstantiatedOtherType() async throws {
-		// `D`'s child `Leaf` receives `other` lazily, which `D`'s public mock promotes, and `Screen`'s mock passes the call
-		// the wrapper it makes under a name apart.
-		let (_, sites) = try await NodeRecordRefusalSiteChecks.layingOutMockRoots(recordsFilledCalls: true, filesToDelete: &filesToDelete) { filesToDelete in
-			try await executeSafeDIToolMultiModuleTest(
-				modules: Self.feedAndApp(
-					feed: """
-					import SafeDI
-
-					public protocol Api {}
-
-					@Instantiable(generateMock: .public)
-					public final class D: Instantiable {
-					    init(leaf: Leaf) {
-					        self.leaf = leaf
-					    }
-
-					    @Instantiated let leaf: Leaf
-					}
-
-					@Instantiable
-					public final class Leaf: Instantiable {
-					    public init(other: LazilyInstantiated<Other>) {
-					        self.other = other
-					    }
-
-					    @Received let other: LazilyInstantiated<Other>
-					}
-
-					@Instantiable
-					public final class Other: Instantiable {
-					    init(api: any Api) {
-					        self.api = api
-					    }
-
-					    @Instantiated let api: any Api
-					}
-					""",
-					app: """
-					@Instantiable(fulfillingAdditionalTypes: [Api.self])
-					public final class LiveApi: Api, Instantiable {
-					    public init() {}
-					}
-
-					@Instantiable(generateMock: true)
-					public struct Screen: Instantiable {
-					    public init(screenD: D) {
-					        self.screenD = screenD
-					    }
-
-					    @Instantiated let screenD: D
-					}
-					""",
-				),
-				integration: .moduleInfo,
-				filesToDelete: &filesToDelete,
-			)
-		}
-
-		#expect(sites == ["Screen B7 mockRootBindsOtherThanNodes NodeRecords/NodeRecords.swift"])
 	}
 
 	// MARK: Tests – mockDefaultValuedParameter

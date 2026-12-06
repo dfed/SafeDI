@@ -129,6 +129,11 @@ struct MockRootNames: Sendable {
 	/// by label (`init`'s `onlyIfAvailableOverrideNames`).
 	let onlyIfAvailableOverrideNames: [String: String]
 
+	/// The labels an internal mock takes no override or parameter of, though only calls of other modules' public mocks
+	/// receive them, since a call reads each inside a `@Sendable` function, so every call passes `nil`
+	/// (`MockLowering.RootSignature.labelsPassedNilByPublicMockCalls`).
+	var labelsPassedNilByPublicMockCalls = Set<String>()
+
 	/// The name of each flat parameter an internal mock takes, by its property unwrapped (`init`'s
 	/// `flatReceivedParameterNames`).
 	let flatReceivedParameterNames: [Property: String]
@@ -141,7 +146,7 @@ struct MockRootNames: Sendable {
 	var publicMock: PublicMockRootNames?
 
 	/// The builder `mock()` takes for the places of a hole type and family its calls fill (`init`'s `filledCallBuilders`).
-	let filledCallBuilders: [MockFilledCallBuilder.Family: MockFilledCallBuilder]
+	var filledCallBuilders: [MockFilledCallBuilder.Family: MockFilledCallBuilder]
 
 	/// The builder `mock()` takes for the places of `family` its calls fill, `nil` where it takes none.
 	func filledCallBuilder(of family: MockFilledCallBuilder.Family) -> MockFilledCallBuilder? {
@@ -278,7 +283,7 @@ extension NodeRecords {
 	/// (`MockNamesReadApart.bindNamesToNil(beneathPinsFoundBy:in:)`). The root's children are built in the walk's order, a
 	/// child named apart under a pinned label included, since the world orders the root's level with the mock root's pins
 	/// applied (`TypeFactsGraph.rootLevelReceives(of:…)`), so a receive the mock passes `nil` orders no sibling.
-	static func refusalOfNamingApart(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> NodeRecordRefusal? {
+	static func refusalOfNamingApart(_ declaration: DeclarationID, in world: some NodeRecordSources) -> NodeRecordRefusal? {
 		let rootLevelNames = world.rootLevelNames
 		var labels = Set<String>()
 		for child in world.edges(from: declaration) {
@@ -286,9 +291,10 @@ extension NodeRecords {
 			// A record binds and overrides a child the root names apart under that name wherever the child is built. Another
 			// parent that builds the same declaration in line, as a cycle's function does, reads its override from that
 			// parent's configuration, which holds the bare label: the walk names the child apart only in the root's own body.
-			// A cycle that closes on the child calls the root's function, which reads the root's name.
+			// A cycle that closes on the child calls the root's function, which reads the root's name. Only a whole world
+			// holds the root, so only its edges are read: a row of the mock worlds' shared graph holds none (`MockWorldsTable`).
 			guard declaration != world.rootDeclaration || rootLevelNames.nameApart(of: property) == nil || world.parents(of: child).allSatisfy({ parent in
-				parent.parent == world.rootDeclaration || world.edgeFacts(from: parent.parent).contains { $0.child == child && $0.isCallEdge }
+				parent.parent == world.rootDeclaration || world.wholeWorld?.edgeFacts(from: parent.parent).contains { $0.child == child && $0.isCallEdge } == true
 			}) else { return refusal(at: .childNamedApartBuiltByAnotherParent, in: world) }
 			guard !labels.insert(property.label).inserted else { continue }
 			// Both children of the label are named apart, or neither is.

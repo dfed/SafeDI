@@ -63,7 +63,7 @@ enum FillFindingsFromFacts {
 	/// Why a world answers none of a root's findings.
 	enum Decline: String {
 		case fillClosesCycleAndBuildsSeamAgain = "a fill that builds its seam again closes a cycle"
-		case fillOfRouteBuiltScopeHoldsCycleOrFill = "a fill that builds a scope of its place’s path holds a cycle or a call’s fill"
+		case fillOfRouteBuiltScopeHoldsCycleOrFill = "a fill that builds a scope of its place’s path holds a cycle entered at two scopes, or a fill holds a cycle beside a call’s fill"
 		case fillWithoutNode = "the world holds no one node for a fill"
 	}
 
@@ -784,7 +784,9 @@ enum FillFindingsFromFacts {
 		// The fill's own scope is the first ancestor of every scope beneath it; a set holds the others.
 		let fillAncestorIndex = ancestorIndexByScope[fill]
 		let tracksRouteBuiltScopes = ancestorIndexByScope.keys.contains { $0 != fill }
-		guard declaredByFillNode.isEmpty || (!tracksRouteBuiltScopes && closers.isEmpty) else { return .declined(.fillOfRouteBuiltScopeHoldsCycleOrFill) }
+		// A call's fill beneath this one is entered only beneath what it declares, which every walk below applies; a cycle
+		// closed beside it is not modeled yet.
+		guard declaredByFillNode.isEmpty || closers.isEmpty else { return .declined(.fillOfRouteBuiltScopeHoldsCycleOrFill) }
 		// The scopes that re-enter a cycle of the world beneath the fill, by the scope they re-enter, and the scopes in an
 		// order where each comes after every scope that declares it but those.
 		var closingSourcesByScope = [DeclarationID: Set<DeclarationID>]()
@@ -852,7 +854,8 @@ enum FillFindingsFromFacts {
 		for receive in receives where reachedByProperty[receive.property] == nil {
 			let property = receive.property
 			guard !tracksRouteBuiltScopes else {
-				let above = routeBuiltScopesAbove(passingOnFrom: { !provides($0, property) }, into: { _ in true })
+				// A fill's node is entered only beneath what the fill declares, on every set of route-built scopes alike.
+				let above = routeBuiltScopesAbove(passingOnFrom: { !provides($0, property) }, into: { !holds(declaredByFillNode[$0], property) })
 				reachedByProperty[property] = (above, Set(above.keys.filter { provides($0, property) }))
 				continue
 			}
@@ -1035,10 +1038,11 @@ public enum FillFindingsObservation {
 extension TypeFactsGraph {
 	/// Whether no check of the tree of this world's root needs it for the calls of other modules' public mocks that fill
 	/// builders (`MockRootTreeChecks.asksWorldForFills`): the world answers its fills' findings and finds none
-	/// (`FillFindingsFromFacts.answer(in:beneath:callerModule:compilesGeneratedMocks:)`); no declaration of it is on a cycle, so
-	/// no cycle's function takes a label a fill's receives could make unpassable; and no declaration of it, a fill's tree's
-	/// included, is held in or receives a `Sendable` wrapper, and no call takes a `@Sendable` builder, so no function of
-	/// the tree is `@Sendable` and none captures. A world that declines its findings, or holds any of these, keeps its tree.
+	/// (`FillFindingsFromFacts.answer(in:beneath:callerModule:compilesGeneratedMocks:)`); and no function a lazy cycle of it
+	/// closes on can be handed a label in forms no one parameter passes, a fill's receives included
+	/// (`mayHoldUnpassableCycleLabel`, which reads every declaration's receives, a fill's tree's too). Whether a `@Sendable`
+	/// function of the tree captures a wrapper the root's world answers beside (`MockRootTreeChecks.answering(fromWorld:)`).
+	/// A world that declines its findings, or may hold such a label, keeps its tree.
 	///
 	/// `answeredByCall` holds what the module answered once of a call's fills, by the call's key
 	/// (`filledCallFindsNothing(_:callerModule:compilesGeneratedMocks:)`, `MockWorldsGraph.filledCallsFindingNothing`).
@@ -1046,9 +1050,11 @@ extension TypeFactsGraph {
 	/// reached on one route, those answers stand for the world's, which then judges no fill again: the work is the world's
 	/// declarations, never its fills' trees. Any other world answers for itself.
 	func filledCallsNeedNoTree(answeredByCall: [PublicMockCallKey: Bool], callParts: MockWorldsCallParts, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool) -> Bool {
+		// A cycle keeps the tree only where a function it closes on may be handed a label it cannot pass: linear in the world.
+		let holdsCycle = (0..<declarationCount).contains { graph.isOnCycle($0) }
+		guard !holdsCycle || !mayHoldUnpassableCycleLabel else { return false }
 		var callsPassingFills = [DeclarationID]()
 		for declaration in 0..<Int32(declarationCount) {
-			guard !graph.isOnCycle(Int(declaration)), !MockWorldsSharedColumns.holdsSendableWrapper(declaration, in: self) else { return false }
 			if edges(from: declaration).contains(where: { construction(of: $0) == .fill }) {
 				callsPassingFills.append(declaration)
 			}

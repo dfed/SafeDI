@@ -647,8 +647,8 @@ struct ApprovedDifferencesTests: ~Copyable {
 		// Files are read in path order, so the two orders of the root's file and its types' file show that the function is
 		// named by the root's declaration order alone.
 		let fixtureFiles = Self.twentyPropertiesFixtureFiles(labels: labels, rootFileIsReadFirst: rootFileIsReadFirst)
-		// The DOT graph reads every root's tree, which then writes the code.
-		let treeOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, buildDOTFileOutput: true, filesToDelete: &filesToDelete)
+		// The test keeps every root's tree, which then writes the code.
+		let treeOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, keepsEveryTree: true)
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
@@ -760,8 +760,8 @@ struct ApprovedDifferencesTests: ~Copyable {
 		// The type key names each function by the body that declares it, as the tree does, so the function another body
 		// nests one of its name beside keeps the tree's name, and the root needs no approved difference.
 		let fixtureFiles = ["Fixture.swift": Self.nameKeptApartFixture(nestingBodyIsDeclaredFirst: nestingBodyIsDeclaredFirst)]
-		// The DOT graph reads every root's tree, which then writes the code.
-		let treeOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, buildDOTFileOutput: true, filesToDelete: &filesToDelete)
+		// The test keeps every root's tree, which then writes the code.
+		let treeOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, keepsEveryTree: true)
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
@@ -1058,8 +1058,8 @@ struct ApprovedDifferencesTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func layOutWrapperPair(first: String, second: String) async throws -> (output: TestOutput, treeOutput: TestOutput) {
 		let fixtureFiles = ["Fixture.swift": Self.wrapperPairFixture(first: first, second: second)]
-		// The DOT graph reads every root's tree, which then writes the code.
-		let treeOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, buildDOTFileOutput: true, filesToDelete: &filesToDelete)
+		// The test keeps every root's tree, which then writes the code.
+		let treeOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, keepsEveryTree: true)
 		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}
@@ -1208,10 +1208,10 @@ struct ApprovedDifferencesTests: ~Copyable {
 
 	/// The code generated for `Root` of `twentyPropertiesFixtureFiles(labels:rootFileIsReadFirst:)` from its tree and laid
 	/// out from its node records: no tree is built beside a root laid out from its records, so the tree's text is that of
-	/// a run whose DOT graph reads every root's tree.
+	/// a run that keeps every root's tree.
 	private static func sharedFunctionTexts(labels: [String], filesToDelete: inout [URL]) async throws -> (tree: String, nodeRecords: String) {
 		let fixtureFiles = twentyPropertiesFixtureFiles(labels: labels, rootFileIsReadFirst: true)
-		let treeOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, buildDOTFileOutput: true, filesToDelete: &filesToDelete)
+		let treeOutput = try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete, keepsEveryTree: true)
 		let (output, _) = try await layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixtureFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		}

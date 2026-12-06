@@ -1078,11 +1078,11 @@ struct SafeDIToolTransitiveModuleInfoTests: ~Copyable {
 		        safeDIOverrides: SafeDIOverrides = .init()
 		    ) -> FeedScreen {
 		        let __safeDI_clockBuilder_innerScreen = __safeDI_clockBuilder.innerScreen(SafeDIMockScope_Clock.innerScreen_Values())
-		        func __safeDI_innerScreen() -> InnerScreen {
+		        func __safeDI_innerScreen(safeDIOverrides: ((Clock) -> InnerScreen)?) -> InnerScreen {
 		            let clock: Clock = __safeDI_clockBuilder_innerScreen.clock(SafeDIMockScope_Clock.InnerScreen_Scope.clock_Values())
-		            return if let safeDIBuilder = safeDIOverrides.innerScreen { safeDIBuilder(clock) } else { InnerScreen(clock: clock) }
+		            return if let safeDIBuilder = safeDIOverrides { safeDIBuilder(clock) } else { InnerScreen(clock: clock) }
 		        }
-		        let innerScreen: InnerScreen = __safeDI_innerScreen()
+		        let innerScreen: InnerScreen = __safeDI_innerScreen(safeDIOverrides: safeDIOverrides.innerScreen)
 		        return FeedScreen(innerScreen: innerScreen)
 		    }
 		}
@@ -1812,7 +1812,7 @@ struct SafeDIToolTransitiveModuleInfoTests: ~Copyable {
 
 	@Test(arguments: GraphReadingModulesBeneath.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_generatesTheSameCodeAndModuleInfo_whetherTheModulesBeneathAreChosenFromTheirIndicesOrTheirFiles(graph: GraphReadingModulesBeneath) async throws {
+	mutating func generate_generatesTheSameCodeAndModuleInfo_whetherTheModulesBeneathAreChosenFromTheirIndicesOrTheirFilesOrReadFromTheirProjections(graph: GraphReadingModulesBeneath) async throws {
 		let fromFiles = try await executeSafeDIToolMultiModuleTest(
 			modules: graph.modules,
 			integration: .moduleInfo,
@@ -1830,9 +1830,22 @@ struct SafeDIToolTransitiveModuleInfoTests: ~Copyable {
 			writesModuleTypes: true,
 			filesToDelete: &filesToDelete,
 		)
+		// A module a view refers to is read from its projection, and whole where the projection cannot answer the run.
+		let fromProjections = try await executeSafeDIToolMultiModuleTest(
+			modules: graph.modules,
+			integration: .moduleInfo,
+			compileVerification: .skipped,
+			modulesBeneath: { $0 },
+			viewsReferToModules: true,
+			writesModuleTypes: true,
+			writesModuleProjections: true,
+			filesToDelete: &filesToDelete,
+		)
 		for module in graph.modules {
 			#expect(fromIndices.modules[module.name]?.generatedFiles == fromFiles.modules[module.name]?.generatedFiles, "\(module.name)")
+			#expect(fromProjections.modules[module.name]?.generatedFiles == fromFiles.modules[module.name]?.generatedFiles, "\(module.name)")
 			#expect(Self.withoutFixtureRootOrChecksums(fromIndices, module: module.name) == Self.withoutFixtureRootOrChecksums(fromFiles, module: module.name), "\(module.name)")
+			#expect(Self.withoutFixtureRootOrChecksums(fromProjections, module: module.name) == Self.withoutFixtureRootOrChecksums(fromFiles, module: module.name), "\(module.name)")
 		}
 	}
 

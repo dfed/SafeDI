@@ -20,7 +20,7 @@
 
 // A public mock's builder parameters read from its mock root's world and records, never from its tree: the world fact whose
 // absence keeps a public mock's tree wherever it holds a hole, a call of another module's public mock, or a fill
-// (`MockRootTreeChecks.callsThatNeedTree`, through `TreeHoldings.publicMockTreeOnly`, `fillOrPlace` and
+// (`MockRootTreeChecks.callsThatNeedTree`, through `TreeHoldings.fillOrPlace` and
 // `callThatNeedsTree`). Where the tree is built, `shapedBuilders(of:generator:holesAndPlaces:…)` shapes them from the holes the
 // tree's walk gives (`holes(of:generator:…)`), in `buildMockRootTree`.
 //
@@ -271,7 +271,9 @@ extension DependencyTreeGenerator {
 			context: publicMockContext,
 		)
 		let factsView = SeamFactsView(ofSeamWorld: world)
-		let factsRoot = SeamFactsNode.root(of: factsView)
+		// Made once, for the root's node and its own sites' holes: a copy shares its tables.
+		let siteWalk = SeamSiteWalk(view: factsView)
+		let factsRoot = SeamFactsNode.root(of: factsView, walk: siteWalk)
 		let rootFields = rootLevel.parameters.map(\.property)
 		let assembledPlaces = SeamPlacesDrafts(world: factsView.world).assembledPlaces(
 			parameters: rootLevel.parameters,
@@ -289,7 +291,9 @@ extension DependencyTreeGenerator {
 		let builderFunctionNames = world.builderFunctionNamesOfRoot
 		// Where a test observes the place graph, the builders carry the graph the facts assemble, as the tree's carry its
 		// walk's, which a calling module's observed places read.
-		guard let holes = Self.ownHolesFromFacts(of: instantiable, assembledPlaces: assembledPlaces, factsView: factsView, parameters: rootLevel.parameters, builderFunctionNames: builderFunctionNames.includingHoleSites, proof: publicMockContext.proof, instantiables: typeDescriptionToFulfillingInstantiableMap, presentsPlaces: SeamPlaceLevels.observer != nil) else { return .declined(.siteNotInFacts) }
+		// The tree holds no call or fill (`callsSeam: false`), so every reason the facts give is a site they do not read.
+		let readHoles = Result { () throws(PlacesNotReadFromFacts) in try Self.ownHolesFromFacts(of: instantiable, assembledPlaces: assembledPlaces, factsView: factsView, siteWalk: siteWalk, parameters: rootLevel.parameters, builderFunctionNames: builderFunctionNames.includingHoleSites, callsSeam: false, proof: publicMockContext.proof, instantiables: typeDescriptionToFulfillingInstantiableMap, presentsPlaces: SeamPlaceLevels.observer != nil) }
+		guard case let .success(holes) = readHoles else { return .declined(.siteNotInFacts) }
 		let rootLevelLabels = Set(rootFields.map(\.label))
 		func shapedBuilders(namedApartFrom otherParameters: [(label: String, access: AccessLevel)]) -> ShapedBuilders {
 			var builders = Self.shapedBuilders(

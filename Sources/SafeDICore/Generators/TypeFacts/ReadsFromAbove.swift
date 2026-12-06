@@ -46,6 +46,7 @@ struct BitRows: Sendable {
 	private init(rowCount: Int, columnCount: Int, space: BitColumnSpace?, columnsOfRow: (_ row: Int, _ insert: (Int32) -> Void) -> Void) {
 		var accumulator = RowAccumulator(columnCount: columnCount)
 		self.init(columnCount: columnCount, space: space)
+		rowBounds.reserveCapacity(2 * rowCount)
 		for row in 0..<rowCount {
 			columnsOfRow(row) { id in
 				let column: Int32
@@ -106,6 +107,9 @@ struct BitRows: Sendable {
 		self.space = space
 	}
 
+	/// No rows, over no columns: what seed inputs no world made hold.
+	static let empty = BitRows(columnCount: 0)
+
 	/// Empty rows over the columns of `rows`, in its space.
 	fileprivate init(sharingColumnsOf rows: BitRows) {
 		self.init(columnCount: rows.columnCount, space: rows.space)
@@ -120,7 +124,7 @@ struct BitRows: Sendable {
 	func contains(_ id: Int32, inRow row: Int) -> Bool {
 		guard let column = column(of: id) else { return false }
 		let (word, bit) = Int(column).quotientAndRemainder(dividingBy: 64)
-		for index in Int(rowStarts[row])..<Int(rowEnds[row]) where wordIndices[index] == Int32(word) {
+		for index in wordRange(ofRow: row) where wordIndices[index] == Int32(word) {
 			return wordBits[index] & 1 << UInt64(bit) != 0
 		}
 		return false
@@ -129,7 +133,7 @@ struct BitRows: Sendable {
 	/// The IDs set in a row, in increasing order: a space's slots are in the order of its IDs.
 	func columns(inRow row: Int) -> [Int32] {
 		var columns = [Int32]()
-		for index in Int(rowStarts[row])..<Int(rowEnds[row]) {
+		for index in wordRange(ofRow: row) {
 			var word = wordBits[index]
 			while word != 0 {
 				columns.append(id(ofColumn: wordIndices[index] * 64 + Int32(word.trailingZeroBitCount)))
@@ -142,7 +146,7 @@ struct BitRows: Sendable {
 	/// Hands each ID set in a row to `body`, in increasing order, with its rank: how many IDs of the row precede it.
 	func forEachColumn(inRow row: Int, _ body: (_ column: Int32, _ rank: Int) -> Void) {
 		var rank = 0
-		for index in Int(rowStarts[row])..<Int(rowEnds[row]) {
+		for index in wordRange(ofRow: row) {
 			var word = wordBits[index]
 			while word != 0 {
 				body(id(ofColumn: wordIndices[index] * 64 + Int32(word.trailingZeroBitCount)), rank)
@@ -157,7 +161,7 @@ struct BitRows: Sendable {
 		guard let column = column(of: id) else { return nil }
 		let (word, bit) = Int(column).quotientAndRemainder(dividingBy: 64)
 		var rank = 0
-		for index in Int(rowStarts[row])..<Int(rowEnds[row]) {
+		for index in wordRange(ofRow: row) {
 			let bits = wordBits[index]
 			if wordIndices[index] == Int32(word) {
 				guard bits & 1 << UInt64(bit) != 0 else {
@@ -190,12 +194,12 @@ struct BitRows: Sendable {
 
 	/// The words `row` holds.
 	func wordCount(ofRow row: Int) -> Int {
-		Int(rowEnds[row] - rowStarts[row])
+		Int(rowBounds[2 * row + 1] - rowBounds[2 * row])
 	}
 
 	/// Adds each word of `row` to `accumulator`.
 	fileprivate func add(row: Int, to accumulator: inout RowAccumulator) {
-		for index in Int(rowStarts[row])..<Int(rowEnds[row]) {
+		for index in wordRange(ofRow: row) {
 			_ = accumulator.add(wordBits[index], toWord: wordIndices[index])
 		}
 	}
@@ -204,7 +208,7 @@ struct BitRows: Sendable {
 	/// accumulator lacked.
 	fileprivate func add(row: Int, to accumulator: inout RowAccumulator, excluding mask: RowAccumulator) -> Bool {
 		var changed = false
-		for index in Int(rowStarts[row])..<Int(rowEnds[row]) {
+		for index in wordRange(ofRow: row) {
 			let word = wordIndices[index]
 			if accumulator.add(wordBits[index] & ~mask.bits(ofWord: word), toWord: word) {
 				changed = true
@@ -217,37 +221,39 @@ struct BitRows: Sendable {
 	/// Gives each array its own count as its capacity, once every row is appended: a world keeps its rows until its root is
 	/// lowered, and arrays grown by appending kept up to twice their bytes, in the allocator's small blocks.
 	private mutating func trimStorage() {
-		rowStarts = rowStarts.trimmedToCount()
-		rowEnds = rowEnds.trimmedToCount()
+		rowBounds = rowBounds.trimmedToCount()
 		wordIndices = wordIndices.trimmedToCount()
 		wordBits = wordBits.trimmedToCount()
 	}
 
+	/// The positions of `row`'s words in `wordIndices` and `wordBits`.
+	private func wordRange(ofRow row: Int) -> Range<Int> {
+		Int(rowBounds[2 * row])..<Int(rowBounds[2 * row + 1])
+	}
+
 	fileprivate mutating func appendRow(from accumulator: inout RowAccumulator) {
-		rowStarts.append(Int32(wordIndices.count))
+		rowBounds.append(Int32(wordIndices.count))
 		accumulator.drain { word, bits in
 			wordIndices.append(word)
 			wordBits.append(bits)
 		}
-		rowEnds.append(Int32(wordIndices.count))
+		rowBounds.append(Int32(wordIndices.count))
 	}
 
 	/// Points row `row`, of rows appended out of order, at the words appended last.
 	fileprivate mutating func appendWords(ofRow row: Int, from accumulator: inout RowAccumulator) {
-		rowStarts[row] = Int32(wordIndices.count)
+		rowBounds[2 * row] = Int32(wordIndices.count)
 		accumulator.drain { word, bits in
 			wordIndices.append(word)
 			wordBits.append(bits)
 		}
-		rowEnds[row] = Int32(wordIndices.count)
+		rowBounds[2 * row + 1] = Int32(wordIndices.count)
 	}
 
 	/// Makes room for `count` rows appended out of order, keeping the storage this set already has.
 	fileprivate mutating func reserveRows(_ count: Int) {
-		rowStarts.removeAll(keepingCapacity: true)
-		rowStarts.append(contentsOf: repeatElement(0, count: count))
-		rowEnds.removeAll(keepingCapacity: true)
-		rowEnds.append(contentsOf: repeatElement(0, count: count))
+		rowBounds.removeAll(keepingCapacity: true)
+		rowBounds.append(contentsOf: repeatElement(0, count: 2 * count))
 	}
 
 	fileprivate mutating func removeAllWords() {
@@ -255,8 +261,9 @@ struct BitRows: Sendable {
 		wordBits.removeAll(keepingCapacity: true)
 	}
 
-	private var rowStarts = [Int32]()
-	private var rowEnds = [Int32]()
+	/// Each row's first word and the word after its last, in `wordIndices` and `wordBits`, two entries per row: one array
+	/// rather than one of starts and one of ends, since a world builds a few dozen row sets and each array is an allocation.
+	private var rowBounds = [Int32]()
 	private var wordIndices = [Int32]()
 	private var wordBits = [UInt64]()
 }
@@ -267,7 +274,11 @@ struct BitRows: Sendable {
 /// module gave them in, build order; a reader of a row gets its IDs in that order, as it did before rows were numbered so.
 struct BitColumnSpace: Sendable {
 	init(ids: some Sequence<Int32>) {
-		let ids = Array(Set(ids)).sorted()
+		var ids = Array(ids)
+		// IDs a world gives in increasing order, as it gives most, are already the slots' order, with no set or sort.
+		if zip(ids, ids.dropFirst()).contains(where: { $0 >= $1 }) {
+			ids = Array(Set(ids)).sorted()
+		}
 		var slotByID = [Int32: Int32](minimumCapacity: ids.count)
 		for (slot, id) in ids.enumerated() {
 			slotByID[id] = Int32(slot)
@@ -309,37 +320,50 @@ public enum BitColumnSpaceObservation {
 }
 
 /// One row being gathered: a word per 64 columns, allocated once for every row a fold gathers, and the words a bit was set
-/// in, so emptying it costs what it held, never its width.
+/// in, so emptying it costs what it held, never its width. A row of 64 columns or fewer, as every row of a small world is,
+/// is held in one word of its own, which allocates nothing: a world builds a few dozen row sets, each with its accumulators.
 private struct RowAccumulator {
 	init(columnCount: Int) {
-		words = [UInt64](repeating: 0, count: (columnCount + 63) / 64)
+		let wordCount = (columnCount + 63) / 64
+		words = wordCount > 1 ? [UInt64](repeating: 0, count: wordCount) : []
 	}
 
 	func bits(ofWord word: Int32) -> UInt64 {
-		words[Int(word)]
+		words.isEmpty ? onlyWord : words[Int(word)]
 	}
 
 	/// Sets `bits` in `word`, and returns whether any was not set.
 	mutating func add(_ bits: UInt64, toWord word: Int32) -> Bool {
-		let current = words[Int(word)]
+		let current = self.bits(ofWord: word)
 		guard bits & ~current != 0 else {
 			return false
 		}
-		if current == 0 {
-			touchedWords.append(word)
+		if words.isEmpty {
+			onlyWord = current | bits
+		} else {
+			if current == 0 {
+				touchedWords.append(word)
+			}
+			words[Int(word)] = current | bits
 		}
-		words[Int(word)] = current | bits
 		return true
 	}
 
 	/// Hands each word that has a bit set to `body` in increasing order, then empties the accumulator.
 	mutating func drain(_ body: (_ word: Int32, _ bits: UInt64) -> Void) {
-		touchedWords.sort()
-		for word in touchedWords {
-			body(word, words[Int(word)])
-			words[Int(word)] = 0
+		if words.isEmpty {
+			if onlyWord != 0 {
+				body(0, onlyWord)
+				onlyWord = 0
+			}
+		} else {
+			touchedWords.sort()
+			for word in touchedWords {
+				body(word, words[Int(word)])
+				words[Int(word)] = 0
+			}
+			touchedWords.removeAll(keepingCapacity: true)
 		}
-		touchedWords.removeAll(keepingCapacity: true)
 	}
 
 	/// Sets the words of `row` of `rows`, for a mask.
@@ -347,7 +371,10 @@ private struct RowAccumulator {
 		rows.add(row: row, to: &self)
 	}
 
+	/// The words of a row wider than one word; empty for a row of one word, which `onlyWord` holds.
 	private var words: [UInt64]
+	/// The row's one word, where it has no more.
+	private var onlyWord: UInt64 = 0
 	private var touchedWords = [Int32]()
 }
 
@@ -366,23 +393,29 @@ private struct RowAccumulator {
 struct ReadsFromAbove: Sendable {
 	/// - Parameters:
 	///   - own: The reads each node makes itself, a row per node in position order.
-	///   - hidden: The reads each node hides from the nodes above it, of the same shape.
+	///   - hidden: The reads each node hides from the nodes above it, of the same shape: made only where some node reads
+	///     something or a row is served, since a fold of no reads hides nothing, so a world's fold of what nothing in it
+	///     reads makes no mask.
 	///   - followsEdge: Whether a node takes what the target of an edge, by its position among the graph's edges, reads:
-	///     every edge, unless a fold says otherwise.
+	///     every edge, unless a fold says otherwise. A re-entered fill (`OrderedGraph.isReenteredFill`) is never followed:
+	///     the call passes the enclosing call's fill by name and reads nothing of it there, and the graph's components,
+	///     whose order the fold takes a finished row by, leave the edge out, so following it would read a row not yet folded.
 	///   - hiddenAtEdge: The reads each edge, a row per edge by its position, hides from its source beside what the source
 	///     hides: what a fill's scope struct hands the fill along the call's fill edge. `nil` where no edge hides any.
 	///   - madeAgain: The world's made-again calls, or `nil` for a world with no loop of builders.
 	///   - served: The rows the fold takes rather than folds, of nodes off every cycle, or `nil` where it folds every
 	///     node: a served node holds no row here, and a node with an edge to it takes the served row as its target's.
-	init(graph: OrderedGraph<some Hashable & Sendable>, own: BitRows, hidden: BitRows, followsEdge: (_ edgeIndex: Int) -> Bool = { _ in true }, hiddenAtEdge: BitRows? = nil, madeAgain: MadeAgainEdges? = nil, served: ServedReadRows? = nil) {
-		if let observer = BitColumnSpaceObservation.observer, !([hidden] + (hiddenAtEdge.map { [$0] } ?? []) + (madeAgain.map { [$0.answered] } ?? [])).allSatisfy({ $0.sharesColumns(with: own) }) {
+	init(graph: OrderedGraph<some Hashable & Sendable>, own: BitRows, hidden makeHidden: @autoclosure () -> BitRows, followsEdge: (_ edgeIndex: Int) -> Bool = { _ in true }, hiddenAtEdge: BitRows? = nil, madeAgain: MadeAgainEdges? = nil, served: ServedReadRows? = nil) {
+		// Every row is a union of nodes' own reads and served rows, so where no node reads anything and none is served every
+		// row is empty, and the fold reads no word, nor makes its mask: the rows the walk below would leave, with none of its
+		// setup.
+		let hidden = own.wordCount > 0 || served != nil ? makeHidden() : nil
+		if let observer = BitColumnSpaceObservation.observer, !((hidden.map { [$0] } ?? []) + (hiddenAtEdge.map { [$0] } ?? []) + (madeAgain.map { [$0.answered] } ?? [])).allSatisfy({ $0.sharesColumns(with: own) }) {
 			observer(.foldOverRowsOfOtherSpaces)
 		}
 		var rows = BitRows(sharingColumnsOf: own)
 		rows.reserveRows(graph.nodes.count)
-		// Every row is a union of nodes' own reads and served rows, so where no node reads anything and none is served every
-		// row is empty, and the fold reads no word: the rows the walk below would leave, with none of its setup.
-		guard own.wordCount > 0 || served != nil else {
+		guard let hidden else {
 			self.rows = rows
 			work = 0
 			return
@@ -409,7 +442,8 @@ struct ReadsFromAbove: Sendable {
 		}
 		// A cycle's rows while it is folded, a row per member, each pointed at its words again whenever it gains a read.
 		var memberRows = BitRows(sharingColumnsOf: own)
-		var memberSlotByNode = [Int32](repeating: -1, count: graph.nodes.count)
+		// Made where the first component on a cycle is folded: a world with none, as most are, allocates none.
+		var memberSlotByNode = [Int32]()
 		var work = 0
 		/// Adds the row of `target`, a node outside the component being folded, without what `exclusion` holds, and
 		/// returns whether that set a bit the accumulator lacked: the row served of it, or the one folded.
@@ -443,7 +477,7 @@ struct ReadsFromAbove: Sendable {
 				guard served?.row(ofNode: index) == nil else { continue }
 				mask.load(row: index, of: hidden)
 				own.add(row: index, to: &accumulator)
-				for edgeIndex in graph.edgeIndices(from: index) where followsEdge(edgeIndex) {
+				for edgeIndex in graph.edgeIndices(from: index) where followsEdge(edgeIndex) && !graph.isReentered(edgeIndex) {
 					let target = Int(graph.edgeTargets[edgeIndex])
 					if let hiddenAtEdge, hiddenAtEdge.wordCount(ofRow: edgeIndex) > 0 {
 						edgeMask.load(row: index, of: hidden)
@@ -459,6 +493,9 @@ struct ReadsFromAbove: Sendable {
 				// only a member of its own loop, whose way back to the maker is an edge of the reads closure.
 				rows.appendWords(ofRow: index, from: &accumulator)
 			} else {
+				if memberSlotByNode.isEmpty {
+					memberSlotByNode = [Int32](repeating: -1, count: graph.nodes.count)
+				}
 				memberRows.reserveRows(members.count)
 				memberRows.removeAllWords()
 				for (slot, index) in members.enumerated() {
@@ -471,7 +508,7 @@ struct ReadsFromAbove: Sendable {
 				// two rounds, not one per screen.
 				var predecessorSlotsBySlot = [[Int32]](repeating: [], count: members.count)
 				for (slot, index) in members.enumerated() {
-					for edgeIndex in graph.edgeIndices(from: Int(index)) where followsEdge(edgeIndex) {
+					for edgeIndex in graph.edgeIndices(from: Int(index)) where followsEdge(edgeIndex) && !graph.isReentered(edgeIndex) {
 						let targetSlot = memberSlotByNode[Int(graph.edgeTargets[edgeIndex])]
 						if targetSlot >= 0 {
 							predecessorSlotsBySlot[Int(targetSlot)].append(Int32(slot))
@@ -510,7 +547,7 @@ struct ReadsFromAbove: Sendable {
 					}
 					mask.load(row: index, of: hidden)
 					memberRows.add(row: slot, to: &accumulator)
-					for edgeIndex in graph.edgeIndices(from: index) where followsEdge(edgeIndex) {
+					for edgeIndex in graph.edgeIndices(from: index) where followsEdge(edgeIndex) && !graph.isReentered(edgeIndex) {
 						if let hiddenAtEdge, hiddenAtEdge.wordCount(ofRow: edgeIndex) > 0 {
 							edgeMask.load(row: index, of: hidden)
 							edgeMask.load(row: edgeIndex, of: hiddenAtEdge)

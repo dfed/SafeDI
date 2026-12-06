@@ -41,6 +41,12 @@ extension NodeRecords {
 		return [.uncoveredDependency]
 	}
 
+	/// Whether `declaration`'s type instantiates a dependency `mock()` takes as a `@Sendable` autoclosure, which the node
+	/// binds from the local `mock()` reads it into.
+	static func bindsUncoveredAutoclosureDependency(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
+		world.scope(of: declaration).instantiatedDependenciesNotGenerated.contains { world.mockRootNames.uncoveredAutoclosureBinding(of: $0.property) != nil }
+	}
+
 	/// The bindings `declaration`'s function makes at its top, after the receives it binds again, of the dependencies its
 	/// type instantiates that the mock cannot build, in the order the type declares them, as the walk writes them
 	/// (`MockLowering.ConstantNode.receiverBindingLines(indent:)`): each place of a seam's own mock from its builder

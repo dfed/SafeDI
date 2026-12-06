@@ -33,13 +33,10 @@ enum TreeFallback: Hashable, Sendable {
 	/// A mock root that keeps its tree before its records are asked, and why.
 	case mockKeepsTree(UnbuiltMockRoot.Refusal)
 	/// One check of a mock root's tree that its world does not answer (`MockRootTreeChecks.needingTree`); a root that fails
-	/// several checks counts once under each. A public mock that keeps its tree for what its world does not hold yet
-	/// counts under `mockPublicMockNeedsTree` and under the checks its records alone fail, not under every check.
+	/// several checks counts once under each.
 	case mockTreeCheck(MockRootTreeCheck)
 	/// A mock root whose calls need its tree (`MockRootTreeChecks.callsThatNeedTree`).
 	case mockCallsNeedTree
-	/// A public mock that keeps its tree for what its world does not hold yet: its calls or received wrappers.
-	case mockPublicMockNeedsTree
 	/// A public mock left unbuilt whose facts do not read the builders of its own hole sites, and why
 	/// (`DependencyTreeGenerator.publicMockBuilders(of:unbuilt:mockDefaults:publicMockContext:recordFacts:)`).
 	case mockPublicMockHolesDeclined(PublicMockHolesDecline)
@@ -68,8 +65,6 @@ enum TreeFallback: Hashable, Sendable {
 			"mock tree check"
 		case .mockCallsNeedTree:
 			"mock calls need tree"
-		case .mockPublicMockNeedsTree:
-			"public mock needs tree"
 		case .mockPublicMockHolesDeclined:
 			"public mock holes declined"
 		case .mockBuiltAfterRecordsRefused:
@@ -93,7 +88,7 @@ enum TreeFallback: Hashable, Sendable {
 			forcer.description
 		case let .seamOwnRootTree(reason):
 			reason.description
-		case .cycleVariantTreeView, .mockCallsNeedTree, .mockPublicMockNeedsTree, .drawnGraphTree:
+		case .cycleVariantTreeView, .mockCallsNeedTree, .drawnGraphTree:
 			""
 		case let .mockKeepsTree(refusal):
 			refusal.rawValue
@@ -111,9 +106,10 @@ enum TreeFallback: Hashable, Sendable {
 
 /// Why the plan of a public mock is computed from its mock root's tree (`TreeFallback.publicMockPlanTree`).
 enum PublicMockPlanTreeReason: Hashable, Sendable, CustomStringConvertible {
-	/// A call of another module's public mock in the tree whose module's mock condition is another, or whose leaf receives a
-	/// value only if available (`MockRootTreeChecks.callThatNeedsTree`), which keeps every mock root's tree for the call's
-	/// emission, whatever its builders read; or the mock root's scopes were not read.
+	/// A call of another module's public mock in the tree whose module's mock condition is another, whose tier omits a
+	/// parameter, or that passes a value its leaf receives only if available beside a `Sendable` wrapper
+	/// (`MockRootTreeChecks.callThatNeedsTree`), which keeps every mock root's tree for the call's emission, whatever its
+	/// builders read; or the mock root's scopes were not read.
 	case callThatNeedsTree
 	/// The tree holds a hole, a call or a fill whose piece of the builder parameters the facts do not read
 	/// (`DependencyTreeGenerator.publicMockBuilderDeclines(of:)`, `publicMockBuilders(of:unbuilt:…)`): one reason
@@ -145,16 +141,14 @@ enum SeamOwnRootTreeReason: Error, Hashable, Sendable, CustomStringConvertible {
 	/// Its signature's pass built it after the facts of its tree gave no hole of one of its own sites
 	/// (`DependencyTreeGenerator.ownHolesFromFacts`).
 	case ownSitesNotReadFromFacts
-	/// Built for its code with its node records not asked: its tree holds a place, so the signature's pass kept a tree, and
-	/// the run names no refusal.
-	case recordsNotAsked
+	/// Its signature's pass built it after the facts of its tree gave no route to a call that passes places up
+	/// (`SeamSiteWalk.callsPassingUpPlaces`).
+	case passedUpPlacesNotReadFromFacts
 	/// Built for its code where a test switched the seam world's layout from node records off
 	/// (`NodeRecordsObservation.laysOutSeamWorldRoots`).
 	case seamWorldLayoutSwitchedOff
 	/// Built for its code where something reads every tree.
 	case readersOfEveryTree([TreeForcer])
-	/// Built for its code where its world holds a cycle and a declaration reads a value only if available.
-	case cycleReadsValueOnlyIfAvailable
 	/// Built for its code where its node records refuse its world.
 	case recordsRefused(NodeRecordRefusal)
 	/// Built for its code where its world holds a cycle its node records made no variant of.
@@ -168,14 +162,12 @@ enum SeamOwnRootTreeReason: Error, Hashable, Sendable, CustomStringConvertible {
 			"signature reads tree"
 		case .ownSitesNotReadFromFacts:
 			"own sites not read from facts"
-		case .recordsNotAsked:
-			"records not asked"
+		case .passedUpPlacesNotReadFromFacts:
+			"passed-up places not read from facts"
 		case .seamWorldLayoutSwitchedOff:
 			"seam world layout switched off"
 		case let .readersOfEveryTree(forcers):
 			forcers.map(\.description).joined(separator: ", ")
-		case .cycleReadsValueOnlyIfAvailable:
-			"cycle reads value only if available"
 		case let .recordsRefused(refusal):
 			refusal.rawValue
 		case .cycleWithoutVariants:

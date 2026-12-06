@@ -82,7 +82,7 @@ extension MockWorldsGraph {
 			let callerSources = FillCallerSources(world: world)
 			var readsCallersScope = false
 			let part = Result { () throws(NodeRecordRefusal) -> PublicMockCallFillRecords in
-				try PublicMockCallFillRecords.of(call: call, in: world, mockRootHoles: nil) { facts in
+				try PublicMockCallFillRecords.of(call: call, in: world, mockRootHoles: nil, enclosing: PublicMockEnclosingCalls.of(call: call, in: world, mockRootHoles: nil)) { facts in
 					// A fill that reads a declaration of the caller's, through the root dispatcher or captured where the call declares
 					// the fill, spells the read as that world's caller declares it, a value or a lazy wrapper's instance.
 					readsCallersScope = readsCallersScope || !facts.callerReads.isEmpty || callerSources.readsCallersDeclaration(facts: facts, call: call)
@@ -113,11 +113,10 @@ extension MockWorldsGraph {
 					if let findsNothing = whole.world.filledCallFindsNothing(call, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks) {
 						filledCallsFindingNothing[key] = findsNothing
 					}
-					var isVisitedInFill = [Bool](repeating: false, count: whole.world.declarationCount)
-					var labels = Set<String>()
+					var fillTreeVisits = MockTreeNamesFromWorld.FillTreeVisits(declarationCount: whole.world.declarationCount)
 					var visits = 0
-					if MockTreeNamesFromWorld.readsLabelsDeclaredInFills(of: call, in: whole.world, isVisitedInFill: &isVisitedInFill, namesDeclaredInFills: &labels, declarationVisits: &visits) {
-						labelsDeclaredInFillsByCall[key] = labels
+					if let names = MockTreeNamesFromWorld.fillTreeNames(of: call, in: whole.world, visits: &fillTreeVisits, declarationVisits: &visits) {
+						fillTreeNamesByCall[key] = names
 					}
 					GenerationWork.record(visits, by: .answeringFilledCalls)
 				}

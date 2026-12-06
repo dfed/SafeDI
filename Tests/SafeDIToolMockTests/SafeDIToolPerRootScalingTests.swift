@@ -90,6 +90,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 			"holdingWorldFacts": 747, // variants, outcomes and answers held per world, until they are made once per module
 			"makingModulePropertyFacts": 18, // a mock world built off the module's set makes its properties' facts again, until mock worlds number on the module set
 			"sizingWorldFoldColumns": 45, // fold columns per mock world, until mock worlds number on the module set
+			"climbingToSendableNodeHandedItsConfiguration": 18, // parent chains climbed to a `@Sendable` node per mock world, beside the overrides-local chains, until the content split
 			"readingOverridesLocalParentChain": 18, // parent chains folded per mock world (its walk, the prelay's top graph), until the content split
 			"scanningMockWorldForErased": 9, // the erased scan per mock world
 		])
@@ -176,6 +177,42 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		#expect(counts[2] - counts[1] == 2 * (counts[1] - counts[0]))
 	}
 
+	@Test
+	mutating func generate_judgesPublicMockNoTierParametersInWorkThatAtMostDoubles_whenOmittingCallsOfOnePublicMockDouble() async throws {
+		// The public mock's parameters on no tier are read in the pass that judges its calls' omissions, over the levels
+		// drafted for this mock once, so the calls doubling at most doubles that pass.
+		var counts = [Int]()
+		for callCount in [4, 8] {
+			let (work, _) = try await work(of: Self.publicMockCallingOmittingMocks(callCount: callCount, rotation: 0))
+			counts.append(work[.judgingPublicMockTierOmissionsFromPlaces, default: 0])
+		}
+		#expect(counts[0] > 0)
+		#expect(counts[1] <= 2 * counts[0])
+	}
+
+	@Test
+	mutating func generate_leavesPublicMockTreeUnbuilt_whenItsOnlyCallsOmitParametersOfTheirTiers() async throws {
+		let (_, treeSkips) = try await generatedFilesAndTreeSkips(of: Self.publicMockCallingOmittingMocks(callCount: 4, rotation: 0), leavesTreesUnbuilt: true)
+		#expect(treeSkips["Outer"] == [MockRootTreeSkipReport.leftUnbuilt])
+	}
+
+	@Test
+	mutating func generate_generatesWhatTheTreeGeneratesInEveryFileOrder_whenPublicMockLeftUnbuiltMakesTwentyOmittingCalls() async throws {
+		// Twenty calls, each of whose tiers omits a parameter of its own label, so the public mock takes twenty
+		// parameters on no tier, in its tree's order, whatever order the files declaring the callees are read in.
+		var outputs = [[String: [String: String]]]()
+		for rotation in 0..<6 {
+			let modules = Self.publicMockCallingOmittingMocks(callCount: 20, rotation: rotation)
+			let (world, worldSkips) = try await generatedFilesAndTreeSkips(of: modules, leavesTreesUnbuilt: true)
+			let (tree, _) = try await generatedFilesAndTreeSkips(of: modules, leavesTreesUnbuilt: false)
+			#expect(worldSkips["Outer"] == [MockRootTreeSkipReport.leftUnbuilt])
+			#expect(world == tree, "rotation \(rotation)")
+			// `Core`'s own file lists its files' mocks in the order the files are read; what `Mid` and `App` generate is the same.
+			outputs.append(world.filter { $0.key != "Core" })
+		}
+		#expect(outputs.allSatisfy { $0 == outputs[0] })
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]
@@ -254,6 +291,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.findingReceivedValueSupplies: Unit(of: .productionRoot, asserting: .flatInRoots),
 		.collectingDeclarationsOfACycle: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.collectingCycleReentriesFromFacts: Unit(of: .seam, asserting: .zeroWithoutSeams),
+		.findingCycleEntries: Unit(of: .world, asserting: .noInteraction),
 		.placingHolesOnSeveralPaths: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.placingRoutesToHolesOnSeveralPaths: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.findingCarrierASiblingRequires: Unit(of: .seam, asserting: .zeroWithoutSeams),
@@ -273,6 +311,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.foldingMockSendableConfigurations: Unit(of: .worldBuiltWhole, asserting: .listedDebt),
 		.findingMockSendableCapture: Unit(of: .world, asserting: .noInteraction),
 		.findingSendableAutoclosureExtractionNodes: Unit(of: .world, asserting: .noInteraction),
+		.findingPublicMockActorExtractionLocals: Unit(of: .world, asserting: .noInteraction),
 		// Each a tree's own work, no debt: ordering a scope's children once per scope, each child's received properties looked
 		// up once in its scope's declarations, and each node of a mock tree's dependencies indexed once and its children
 		// checked once. None interacts in any shape here.
@@ -327,6 +366,7 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		.rebuildingTopGraphInputs: Unit(of: .world, asserting: .noInteraction),
 		.readingParameterLabelsOfFacts: Unit(of: .seam, asserting: .zeroWithoutSeams),
 		.readingOverridesLocalParentChain: Unit(of: .world, asserting: .noInteraction),
+		.climbingToSendableNodeHandedItsConfiguration: Unit(of: .world, asserting: .noInteraction),
 		.askingConfigurationFieldArgument: Unit(of: .world, asserting: .noInteraction),
 		.collectingImportsOfLaidOutRoots: Unit(of: .world, asserting: .noInteraction),
 		.collectingImportsOfHostedRows: Unit(of: .record, asserting: .flatInRoots),
@@ -377,6 +417,8 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 		// Each property's facts are made once per module, however many worlds give the property an ID.
 		.makingModulePropertyFacts: Unit(of: .record, asserting: .flatInRoots),
 		.makingRecordFactsMissingFromModule: Unit(of: .world, asserting: .noInteraction),
+		// One store per run that no module store serves: per other module whose plans a module computes, per query view.
+		.makingRecordFactsStoreOfARun: Unit(of: .module, asserting: .flatInRoots),
 		.makingFillSendabilityDispatchers: Unit(of: .record, asserting: .flatInRoots),
 		.buildingMockWorldTopGraphInTask: Unit(of: .world, asserting: .noInteraction),
 		// A world holds read columns only for what is not served from the module: listed as growing until its property facts
@@ -460,6 +502,45 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 	}
 
 	/// The work each step did generating `modules` with the switches set as they ship, and the lines `App` wrote.
+	/// Every module's generated files, and the outcome of each mock root of each module that the mock worlds' pre-pass
+	/// reported (`MockRootTreeSkipReport`), with every root that may be left unbuilt left so where `leavesTreesUnbuilt`,
+	/// else built as a tree, under the switches `work(of:)` sets.
+	private mutating func generatedFilesAndTreeSkips(of modules: [ModuleFixture], leavesTreesUnbuilt: Bool) async throws -> ([String: [String: String]], [String: [String]]) {
+		let (stream, continuation) = AsyncStream.makeStream(of: MockRootTreeSkipReport.self)
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		var generatedFiles = [String: [String: String]]()
+		try await NodeRecordsObservation.$laysOutRoots.withValue(false) {
+			try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+				try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
+					try await NodeRecordsObservation.$sharesMockWorlds.withValue(true) {
+						try await MockBuilderHomesObservation.$writesHomes.withValue(true) {
+							try await MockRootTreeSkipObservation.$leavesTreesUnbuilt.withValue(leavesTreesUnbuilt) {
+								try await MockRootTreeSkipObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+									let output = try await executeSafeDIToolMultiModuleTest(
+										modules: modules,
+										integration: .moduleInfo,
+										compileVerification: .skipped,
+										filesToDelete: &filesMade,
+									)
+									for (name, module) in output.modules {
+										generatedFiles[name] = module.generatedFiles
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+		}
+		continuation.finish()
+		var treeSkips = [String: [String]]()
+		for await report in stream {
+			treeSkips[report.root, default: []].append(report.outcome)
+		}
+		return (generatedFiles, treeSkips)
+	}
+
 	private mutating func work(of modules: [ModuleFixture]) async throws -> ([GenerationWork.Step: Int], Int) {
 		let (workStream, workContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
 		var filesMade = [URL]()
@@ -626,6 +707,71 @@ struct SafeDIToolPerRootScalingTests: ~Copyable {
 	/// Module `Core` declares `Service`, whose `public` mock omits the `filter` its tree's `TokenCache` receives only if
 	/// available; module `App` declares R mocked roots, each building its own chain of L types whose last builds `Service`,
 	/// so that each root's mock calls `Service`'s public mock, whose tier omits a parameter nothing provides.
+	/// Module `Core` declares `callCount` public mocks, each of whose tiers omits a value of its own label that a type it
+	/// builds receives only if available, each in a file of its own, whose names put the files in an order turned by
+	/// `rotation`; module `Mid` declares `Outer`, with a public mock, instantiating each; module `App` declares a mocked root
+	/// instantiating `Outer`, whose mock calls `Outer`'s public mock.
+	static func publicMockCallingOmittingMocks(callCount: Int, rotation: Int) -> [ModuleFixture] {
+		var core = [String: String]()
+		for call in 0..<callCount {
+			let position = (call + rotation) % callCount
+			let fileName = "F" + String(repeating: "0", count: 2 - String(position).count) + "\(position)_Service\(call).swift"
+			core[fileName] = """
+			import SafeDI
+
+			@Instantiable
+			package struct TokenCache\(call): Instantiable {
+			    package init(filter\(call): [\(call + 1) of Int]?) {
+			        self.filter\(call) = filter\(call)
+			    }
+
+			    @Received(onlyIfAvailable: true) let filter\(call): [\(call + 1) of Int]?
+			}
+
+			@Instantiable(generateMock: .public)
+			public struct Service\(call): Instantiable {
+			    package init(tokenCache\(call): TokenCache\(call)) {
+			        self.tokenCache\(call) = tokenCache\(call)
+			    }
+
+			    @Instantiated let tokenCache\(call): TokenCache\(call)
+			}
+			"""
+		}
+		let services = (0..<callCount).map { (label: "service\($0)", type: "Service\($0)") }
+		let outer = """
+		import Core
+		import SafeDI
+
+		@Instantiable(generateMock: .public)
+		public struct Outer: Instantiable {
+		    package init(\(services.map { "\($0.label): \($0.type)" }.joined(separator: ", "))) {
+		\(services.map { "        self.\($0.label) = \($0.label)" }.joined(separator: "\n"))
+		    }
+
+		\(services.map { "    @Instantiated let \($0.label): \($0.type)" }.joined(separator: "\n"))
+		}
+		"""
+		let app = """
+		import Mid
+		import SafeDI
+
+		@Instantiable(generateMock: true)
+		public struct AppRoot: Instantiable {
+		    public init(outer: Outer) {
+		        self.outer = outer
+		    }
+
+		    @Instantiated let outer: Outer
+		}
+		"""
+		return [
+			ModuleFixture(name: "Core", packageName: "pkg", swiftFileContentByFilePath: core),
+			ModuleFixture(name: "Mid", packageName: "mid", swiftFileContentByFilePath: ["Outer.swift": outer], dependencies: ["Core"]),
+			ModuleFixture(name: "App", packageName: "app", swiftFileContentByFilePath: ["AppRoot.swift": app], dependencies: ["Core", "Mid"]),
+		]
+	}
+
 	static func rootsCallingOmittingMock(rootCount: Int, chainLength: Int) -> [ModuleFixture] {
 		let core = """
 		import SafeDI

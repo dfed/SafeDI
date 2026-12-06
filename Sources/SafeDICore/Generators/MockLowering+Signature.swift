@@ -86,6 +86,10 @@ extension MockLowering {
 		// The labels the builder functions of the root's tree declare, which a root alias named apart
 		// is named apart from too (`renamingAliases`' reserved names).
 		let namesDeclaredInBuilderFunctions: Set<String>
+		/// The labels of what only calls of other modules' public mocks receive that the mock takes no override or parameter
+		/// of, since a call reads it inside a `@Sendable` function, so every call passes `nil`
+		/// (`ScopeGenerator.MockRootParameters.receivedOnlyByPublicMockCallsLeftOut`).
+		var labelsPassedNilByPublicMockCalls = Set<String>()
 
 		// The builders the calls of other modules' public mocks pass up, in label order, each one
 		// parameter of `mock()` among the flat received parameters.
@@ -177,6 +181,15 @@ extension MockLowering {
 		// The properties of the places the builders build, which `mock()` takes no parameter of.
 		var placeProperties: [Property] {
 			passedUpBuilders.flatMap { $0.places.map(\.property) }
+		}
+
+		/// Whether `mock()` binds apart from its label a builder it takes for the places its calls fill, or for places of its
+		/// own, which the walk writes before the root's nodes and a root left unbuilt does not. A builder only calls pass up
+		/// is bound apart by both (`UnbuiltMockRoot`'s lowering binds it before its records' statements).
+		var bindsBuilderOfPlacesApart: Bool {
+			!seamMockBuilders.allSatisfy { builder in
+				builder.internalName == builder.label || builder.places.isEmpty && builder.fillPlaces.isEmpty && builder.filledCallBuilders.isEmpty
+			}
 		}
 
 		/// The name each property a call's leaf receives a passed-up builder as reads it under.
@@ -508,6 +521,7 @@ extension ScopeGenerator {
 		signature.seamMockBuilders = parameters.seamMockBuilders
 		signature.filledCallBuildersByFamilyOfSharedCall = parameters.filledCallBuildersByFamilyOfSharedCall
 		signature.instancesReadThroughWrapperParameters = Set(parameters.publicMockWrapperParameterByInstance.keys)
+		signature.labelsPassedNilByPublicMockCalls = Set(parameters.receivedOnlyByPublicMockCallsLeftOut.map(\.label))
 		for override in onlyIfAvailableOverrides where parameters.unavailableDependencyOverrideProperties.contains(override.receivedProperty) {
 			signature.unavailableDependencyOverrideNames[override.receivedProperty] = override.name
 		}

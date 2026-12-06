@@ -35,13 +35,18 @@ public enum MockLowering {
 		/// every root (`MockEnteredSlot.mockEnteredPlacesDeclaration(form:entersNearest:passes:leavesOut:slotCount:)`)
 		/// and the code binds only the value with none entered.
 		let moduleEnteredPlacesUse: MockEnteredPlacesUse?
+		/// What the file of a public mock laid out from its world built whole needs imported for the types its world builds,
+		/// read from the declarations of that world (`MockWorldsOwnImports.fulfillers(of:)`), so that no walk of its root's
+		/// scopes reads them again; `nil` for every other root.
+		let fulfillersOfWorldBuiltWhole: Set<FulfillerImports.Fulfiller>?
 
-		init(code: String, configurations: [ConfigurationRecord] = [], calledHomeRows: [Int32] = [], homeClaims: MockHomeClaims? = nil, moduleEnteredPlacesUse: MockEnteredPlacesUse? = nil) {
+		init(code: String, configurations: [ConfigurationRecord] = [], calledHomeRows: [Int32] = [], homeClaims: MockHomeClaims? = nil, moduleEnteredPlacesUse: MockEnteredPlacesUse? = nil, fulfillersOfWorldBuiltWhole: Set<FulfillerImports.Fulfiller>? = nil) {
 			self.code = code
 			self.configurations = configurations
 			self.calledHomeRows = calledHomeRows
 			self.homeClaims = homeClaims
 			self.moduleEnteredPlacesUse = moduleEnteredPlacesUse
+			self.fulfillersOfWorldBuiltWhole = fulfillersOfWorldBuiltWhole
 		}
 	}
 
@@ -141,6 +146,9 @@ public enum MockLowering {
 			/// The field in a configuration `@Sendable`-typed (`ScopeGenerator.configurationField`'s `parentRequiresSendable`),
 			/// or `nil` for a node that has none there.
 			var sendableForm: SendableForm?
+			/// Whether the field is a `@Sendable` closure in every configuration, `Sendable` whatever its configuration's form:
+			/// the override of a node a `@Sendable` function of its own builds, which captures it.
+			var isSendable = false
 
 			/// A child's field in a configuration `@Sendable`-typed: a `@Sendable` closure, which is `Sendable`, or the
 			/// child's configuration, `Sendable` where it is `@Sendable`-typed too.
@@ -215,8 +223,10 @@ public enum MockLowering {
 
 			/// What the member holds.
 			enum Source: Sendable, Equatable {
-				/// The `SafeDIOverrides` of the public mock another module generated, which the child calls.
-				case calledMockOverrides(typeSource: String, defaultValue: String)
+				/// The `SafeDIOverrides` of the public mock another module generated, which the child calls, or the closure
+				/// that builds the called type; held as `sendableForm` where the configuration holding it is `@Sendable`-typed,
+				/// and as written where `sendableForm` is `nil`.
+				case calledMockOverrides(typeSource: String, defaultValue: String, sendableForm: ConfigurationRecord.ChildField.SendableForm?)
 				/// The child's own module-level configuration where `isConfigured` and the module names one, or else an
 				/// optional closure of `builderClosureType`, `@Sendable` where `requiresSendable` or the configuration
 				/// holding it is, as visible as `accessTypes`.
