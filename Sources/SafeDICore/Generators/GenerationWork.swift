@@ -550,6 +550,10 @@ public struct GenerationWork: Sendable {
 		/// call answers (`NodeRecords`' `joiningLabelsNoCallAnswers(to:of:in:)`): once per variant, through the per-variant
 		/// cache of `cycleParameters(of:)`, each label received only if available that the variant's tree reads from above it.
 		case joiningCycleLabelsNoCallAnswers
+		/// Gathering what the calls inside a filled call's fills refer to by name of its fills and dispatchers
+		/// (`FillReferences.of(fills:dispatchers:in:callingTreeHoldsHoles:)`): one element per declaration of a fill's tree
+		/// visited, inside a `@Sendable` function or outside one, for each filled call whose records are made.
+		case gatheringFillReferences
 		/// Each fold of a declaration's summary by the fold of what mock roots' worlds cannot answer yes to
 		/// (`TypeFactsWorldAnswersFold`): each declaration is folded once for the module, however many roots reach it, and a
 		/// member of a cycle again only once a member it builds grew.

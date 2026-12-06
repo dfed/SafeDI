@@ -78,8 +78,11 @@ struct FillReferences: Sendable {
 		var pending = [(node: fillNode, insideSendableFunction: NodeRecords.buildsInSendableFunction(fillNode, in: world))]
 		var visitedInsideSendableFunction = Set<DeclarationID>()
 		var visitedOutsideSendableFunction = Set<DeclarationID>()
+		var visits = 0
+		defer { GenerationWork.record(visits, by: .gatheringFillReferences) }
 		while let (node, insideSendableFunction) = pending.popLast() {
 			let isFirstVisit = insideSendableFunction ? visitedInsideSendableFunction.insert(node).inserted : visitedOutsideSendableFunction.insert(node).inserted
+			visits += 1
 			let scope = world.scope(of: node)
 			if isFirstVisit, scope.seamCall != nil || scope.publicMockCall != nil {
 				let call = try referencesOfCall(node, insideFillWithPayloadLabels: payloadLabels, enclosingKeys: enclosingKeys, in: world, callingTreeHoldsHoles: callingTreeHoldsHoles)

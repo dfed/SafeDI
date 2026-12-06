@@ -4601,6 +4601,40 @@ struct SafeDIToolSeamSendableFillTests: ~Copyable {
 		try await expectValuesEqualVisibleBuild(output, fixture)
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_gathersFillReferencesInWorkGrowingWithTheChain_whenEachFillCallsTheNextSeam() async throws {
+		// Each seam's hole is filled by a type that calls the next seam, so every call is made inside the fill of the call
+		// before it, and the switch to node records is on so each call's records are made. Each call's records gather what
+		// the calls inside its fills refer to of its functions, walking again the fills of every call nested in them: listed
+		// debt ("Listed growth debt" in `.claude/rules/generator-design.md`), so doubling the chain at most quadruples the
+		// work, and the change that folds each route's enclosing calls once lowers the limit to its own multiple.
+		var work = [Int: Int]()
+		for chainLength in [4, 8] {
+			var feature = [String]()
+			var fulfillers = [String]()
+			for link in 0..<chainLength {
+				feature.append("public protocol Api\(link): Sendable {}")
+				feature.append(seamFixtureType(named: "Link\(link)", isSeam: true, declarations: ["@Instantiated let api\(link): any Api\(link)"], conformances: ", Sendable"))
+				fulfillers.append(SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultApi\(link)", fulfilling: "Api\(link)", declarations: link < chainLength - 1 ? ["@Instantiated let link\(link + 1): Link\(link + 1)"] : []))
+			}
+			let root = seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let link0: Link0"])
+			let modules = SafeDIToolSeamBuilderParameterTests.modules(feature: feature, app: fulfillers + [root])
+			let (workStream, workContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
+				try await NodeRecordsObservation.$recordsFilledCallsInSeamTrees.withValue(true) {
+					try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesToDelete)
+				}
+			}
+			workContinuation.finish()
+			for await recorded in workStream where recorded.step == .gatheringFillReferences {
+				work[chainLength, default: 0] += recorded.elementCount
+			}
+		}
+		#expect(work[4, default: 0] > 0)
+		#expect(Double(work[8, default: 0]) <= 4.5 * Double(work[4, default: 0]), "\(work)")
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

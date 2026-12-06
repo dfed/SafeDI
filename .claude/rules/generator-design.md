@@ -67,3 +67,4 @@ The production code path (`generatePropertyCode` with `.dependencyTree`) and moc
 - A seam's signature is still computed from its tree, and the holes a seam passes up and its re-entries are not yet shown linear.
 - The walk that reports a rejected graph visits paths.
 - Debug builds compare the tree with the records at every place while the tree exists.
+- Node records of a filled call nested inside another call’s fills find their enclosing calls by climbing the route (`FilledCallRecordsMemo.enclosingCalls(of:in:)`), copy each enclosing call’s names (`EnclosingFilledCalls`), and gather what the calls inside their fills refer to by walking every nested call’s fills again (`FillReferences`, `GenerationWork.Step.gatheringFillReferences`), so that work grows with the square of how deep calls nest inside fills; folding each route’s enclosing calls once removes it.
