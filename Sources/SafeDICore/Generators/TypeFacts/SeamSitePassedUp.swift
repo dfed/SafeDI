@@ -293,7 +293,6 @@ extension SeamSiteWalk {
 			let node = world.graph.nodes[Int(met.call)]
 			var typesToCall = [SeamSignature.Hole.PathType]()
 			var route = [SeamSignature.Hole.DeclaredProperty]()
-			var placesRoute = [SeamPlacesRouteStep]()
 			for step in met.route {
 				switch step.kind {
 				case .property:
@@ -306,14 +305,12 @@ extension SeamSiteWalk {
 						declaringType: declaring.concreteInstantiable,
 						declarationLocation: declaring.dependencies.first { $0.property == property }?.declarationLocation,
 					))
-					placesRoute.append(.property(property))
 				case .fill:
 					guard let filledHole = walk.filledHole(ofEdge: step.level),
-					      let fillKey = places.fillKeyByEdge[Int32(world.graph.edgeOffset(of: Int(world.declaration(of: step.level.variant)))) + step.level.edge]
+					      places.fillKeyByEdge[Int32(world.graph.edgeOffset(of: Int(world.declaration(of: step.level.variant)))) + step.level.edge] != nil
 					else { return nil }
 					typesToCall += filledHole.typesToOwner
 					route += filledHole.declaredPathBeforePropertyInItsFill
-					placesRoute.append(.fill(key: fillKey))
 				case .filled:
 					guard let filledHole = walk.filledHole(ofEdge: step.level) else { return nil }
 					let built = instantiable(of: step.callee)
@@ -375,7 +372,6 @@ extension SeamSiteWalk {
 				calledBuilders: node.scope.calledBuilders,
 				typesToCall: typesToCall,
 				route: route,
-				placesRoute: placesRoute,
 				pathDeclarations: pathDeclarations,
 				isInSendableFunction: met.route.last?.isInSendableFunction ?? false,
 				fillContexts: fillContexts,

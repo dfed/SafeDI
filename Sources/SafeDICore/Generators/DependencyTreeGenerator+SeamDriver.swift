@@ -2397,16 +2397,8 @@ extension DependencyTreeGenerator {
 			}
 			return SeamSignature.Parameter(property: parameter.property, isPassThrough: parameter.isPassThrough, access: parameter.access, tierAccess: min(parameter.access, seamTypeAccess), isOnlyIfAvailable: parameter.isOnlyIfAvailable, requiredThroughAlias: parameter.requiredThroughAlias, deferral: parameter.deferral, internalName: internalName, receivers: parameter.receivers, accessCause: parameter.accessCause, otherInitializerArgumentsAccess: parameter.otherInitializerArgumentsAccess)
 		}
-		// The seam's facts, and the place graph its drafts assemble, built only where a test observes the place graph
-		// (`SeamPlaceLevels.observer`), and there only for a seam whose tree holds a place or passes a builder up, as
-		// `holes(of:)` builds holes only there. Where they are built, the holes of the seam's own sites and the places its
-		// calls pass up take their contents from the facts' walk of its tree (`SeamSiteWalk`), which the tests compare with
-		// the tree's walk. A plain run builds no world of the seam's root for it, and walks the tree alone: building the facts
-		// beside the tree's walk costs a seam with a place on every screen a third of its generation, which the facts' walk
-		// saves only once it replaces the tree's. The facts world is the root's own until the seam world reads the module's
-		// set. It is handed to `holes(of:)`, never stored: the readers of a signature's places read the walk's graph, whose
-		// cases carry the additions the facts do not give yet.
-		// A seam whose own sites' holes are read from its facts (`ownHolesFromFacts`) is read from these alone.
+		// The seam's facts, and the place graph its drafts assemble: the holes of the seam's own sites and the places its
+		// calls pass up take their contents from the facts' walk of its tree (`SeamSiteWalk`, `ownHolesFromFacts`).
 		let factsView = ownSitesFacts
 		let assembledPlaces = factsView.map { factsView in
 			GenerationWork.$observer.withValue(nil) {
@@ -2433,15 +2425,8 @@ extension DependencyTreeGenerator {
 				instantiables: instantiables,
 			)
 		}
-		// Where a test turns the switch on, the place graph is the one the facts drafts assemble, presented as outside the
-		// observation: the laps of a place are one case, which reads what differs between them through the cycle parameter.
-		if let (places, caseIndexBySite) = holesAndPlaces.assembledBesideWalk {
-			holesAndPlaces.places = places
-			holesAndPlaces.caseIndexBySite = caseIndexBySite
-		}
 		let shapedBuilders = if let factsView, !holesAndPlaces.holes.isEmpty {
-			// The builders of a seam whose own sites' holes are read from its facts are shaped from the facts too, as the tests
-			// shape every seam's beside its tree's (`SeamComposedBuildersComparison`).
+			// The builders of a seam whose own sites' holes are read from its facts are shaped from the facts too.
 			Self.shapedBuilders(
 				of: seam,
 				generator: SeamFactsNode.root(of: factsView, walk: siteWalk),
@@ -2455,7 +2440,6 @@ extension DependencyTreeGenerator {
 		} else {
 			ShapedBuilders(holes: [], builders: [], scopeEnums: [], builderBySite: [:])
 		}
-		holesAndPlaces.handOnObservedPlaceLevels(with: shapedBuilders, isPublicMock: false)
 		let holes = shapedBuilders.holes
 		let tiers = Self.tiers(of: seam, parameters: parameters)
 		for omitted in parameters where omitted.tierAccess < seamTypeAccess && !omitted.isOnlyIfAvailable {

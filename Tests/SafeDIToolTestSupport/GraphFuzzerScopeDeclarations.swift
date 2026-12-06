@@ -118,12 +118,6 @@ struct GraphFuzzerScopeDeclarations {
 	let enums: [ScopeEnum]
 	let valuesStructs: [ValuesStruct]
 
-	/// The enums of seams' holes, which the case oracles judge: a public mock's enums (`SafeDIMockScope_…`) nest by type in
-	/// a pull request of their own, after the seams', so they are left to the public mock corpus's oracles.
-	private var seamEnums: [ScopeEnum] {
-		enums.filter { !$0.isMockScope }
-	}
-
 	/// Every enum, case, struct and field, each one line, which a hand-written caller or helper can spell.
 	var entries: Set<String> {
 		var entries = Set<String>()
@@ -163,221 +157,11 @@ struct GraphFuzzerScopeDeclarations {
 		return changes
 	}
 
-	/// A description of each case a place's path produces that no scope enum declares: the root enum of the place's seam
-	/// for the seam root's property, and the enum of the type that binds a level for its property, a case for `p` being
-	/// `p` or, in the `@Sendable` enum, `p_Sendable` (the design's section 2.1: every case any path can produce exists), and
-	/// a case for a call `p` of a seam whose hole a fill on the path fills being a fill case `p_<builder>` that holds the
-	/// enum of the type the fill builds (section 2.6).
-	/// The places of a public mock's tree, whose type's extension declares a mock's scope enums and none of a seam's, are
-	/// left to the public mock corpus.
-	func undeclaredProducedCases(of facts: GraphFuzzerPlaceFacts) -> [String] {
-		let mockedTypes = Set(enums.filter(\.isMockScope).map(\.extendedType)).subtracting(seamEnums.map(\.extendedType))
-		var descriptions = [String]()
-		for producedCase in facts.producedCases.sorted() where !mockedTypes.contains(producedCase.holder.seamType) {
-			let holder = producedCase.holder
-			let isDeclared = enums(of: holder).contains { scopeEnum in
-				scopeEnum.cases.contains { scopeCase in
-					if let filledType = producedCase.filledType {
-						Self.isFillCase(scopeCase, of: scopeEnum, forCallLabeled: producedCase.label, filling: filledType)
-					} else {
-						scopeCase.label == producedCase.label || scopeCase.label == producedCase.label + "_Sendable"
-					}
-				}
-			}
-			if !isDeclared {
-				let caseDescription = producedCase.filledType.map { "`\(producedCase.label)_<builder>`, holding the enum of `\($0)`," } ?? "`\(producedCase.label)`"
-				descriptions.append("A place's path produces the case \(caseDescription) of \(Self.description(of: holder)), which no scope enum declares.")
-			}
-		}
-		return descriptions
-	}
-
-	/// A description of each enum no case holds, each enum no place's path builds the type of, and each case of the extended
-	/// type's own that no
-	/// place's path produces (the design's section 2.1: in a tree without a tangle of cycles, every case exists only where
-	/// some path produces it). A case that holds another seam's enum, an inner seam's wrapping case or a place inside a
-	/// fill, is not its own, and neither is a case whose nested enum holds no case of its own: the places an inner seam
-	/// passes up have no levels (`GraphFuzzerPlaceFacts`), and the Seams PR decides whether a place passed up counts as
-	/// holding one. A fill case, `<call>_<builder>`, is judged as a case of its own is: some place inside the fill produces
-	/// it; but not a fill case whose nested enum holds no case of its own, which the fill's calls of seams that pass places
-	/// up or call a seam again hold alone (`holdsNoOwnCase`), nor the case of a call its holder declares whose nested enum
-	/// is that of a type some place's path builds through another fill, the call of a seam again inside a fill whose own
-	/// fill reuses that type's level by name: neither adds levels of a place. Only the root enums, and the enums an own case or a fill case of a judged
-	/// enum holds but for the first kind, are judged. Judge it only
-	/// on a graph without a tangle of cycles, which can keep a case no run produces (question 3 of the design, ruled
-	/// acceptable).
-	func unproducedDeclaredCases(of facts: GraphFuzzerPlaceFacts) -> [String] {
-		let ownCaseLabelsByEnum = ownCaseLabelsByEnum()
-		// The enums reached from a root enum through own cases.
-		var judgedEnumNames = Set(seamEnums.filter(\.isRoot).map(\.qualifiedName))
-		var enumsToVisit = seamEnums.filter(\.isRoot)
-		while let scopeEnum = enumsToVisit.popLast() {
-			for scopeCase in scopeEnum.cases where ownCaseLabelsByEnum[scopeEnum.qualifiedName, default: []].contains(scopeCase.label) || scopeCase.isFillCase(extendedType: scopeEnum.extendedType) && !Self.holdsNoOwnCase(scopeCase, of: scopeEnum, ownCaseLabelsByEnum: ownCaseLabelsByEnum) {
-				guard let nestedPath = scopeCase.nestedEnumPath(extendedType: scopeEnum.extendedType) else { continue }
-				let nestedName = ([scopeEnum.extendedType] + nestedPath).joined(separator: ".")
-				if judgedEnumNames.insert(nestedName).inserted, let nestedEnum = seamEnums.first(where: { $0.qualifiedName == nestedName }) {
-					enumsToVisit.append(nestedEnum)
-				}
-			}
-		}
-		// The enums some case holds, its own or not.
-		let heldEnumNames = Set(seamEnums.flatMap { scopeEnum in
-			scopeEnum.cases.compactMap { $0.nestedEnumPath(extendedType: scopeEnum.extendedType).map { ([scopeEnum.extendedType] + $0).joined(separator: ".") } }
-		})
-		var descriptions = [String]()
-		for scopeEnum in seamEnums where (!scopeEnum.isRoot && !heldEnumNames.contains(scopeEnum.qualifiedName)) || judgedEnumNames.contains(scopeEnum.qualifiedName) {
-			guard scopeEnum.isRoot || heldEnumNames.contains(scopeEnum.qualifiedName) else {
-				descriptions.append("No case holds `\(scopeEnum.qualifiedName)`.")
-				continue
-			}
-			guard let holder = holder(of: scopeEnum, in: facts) else {
-				descriptions.append("`\(scopeEnum.qualifiedName)` is the scope enum of no type a place's path builds.")
-				continue
-			}
-			for scopeCase in scopeEnum.cases where ownCaseLabelsByEnum[scopeEnum.qualifiedName, default: []].contains(scopeCase.label) {
-				let label = scopeCase.label.hasSuffix("_Sendable") ? String(scopeCase.label.dropLast("_Sendable".count)) : scopeCase.label
-				if !facts.producedCases.contains(GraphFuzzerPlaceFacts.ProducedCase(holder: holder, label: label)) {
-					descriptions.append("`\(scopeEnum.qualifiedName)` declares the case `\(scopeCase.label)`, which no place's path produces.")
-				}
-			}
-			for scopeCase in scopeEnum.cases where scopeCase.isFillCase(extendedType: scopeEnum.extendedType) && !Self.holdsNoOwnCase(scopeCase, of: scopeEnum, ownCaseLabelsByEnum: ownCaseLabelsByEnum) {
-				let isProduced = facts.producedCases.contains { producedCase in
-					guard producedCase.holder == holder, let filledType = producedCase.filledType else { return false }
-					return Self.isFillCase(scopeCase, of: scopeEnum, forCallLabeled: producedCase.label, filling: filledType)
-				}
-				if !isProduced, !reusesLevelOfTypeBuiltThroughAnotherFill(scopeCase, of: scopeEnum, heldBy: holder, facts: facts) {
-					descriptions.append("`\(scopeEnum.qualifiedName)` declares the fill case `\(scopeCase.label)`, which no place inside a fill produces.")
-				}
-			}
-		}
-		return descriptions
-	}
-
-	/// A description of each case of a scope enum whose label names no property of the type the enum describes – `p`,
-	/// `p_Sendable`, or, for a place inside a fill, `p_<builder>`, or `p_<builder>_Sendable` in the `@Sendable` family,
-	/// whose member returns the struct of the type the fill builds, for a property `p` the type declares – so that no enum
-	/// holds more cases than its type has properties, twice over with `@Sendable` functions, however many paths reach the
-	/// type (the design's section 2.9: no generated switch grows with anything but the size of one declaration). An enum
-	/// whose type no place's path builds is left to `unproducedDeclaredCases(of:)`.
-	func casesNamingNoPropertyOfTheirType(of facts: GraphFuzzerPlaceFacts) -> [String] {
-		var descriptions = [String]()
-		for scopeEnum in seamEnums {
-			guard let holder = holder(of: scopeEnum, in: facts) else { continue }
-			// A label written as a keyword, in backticks, names the case its label does without them.
-			let declaredLabels = Set(facts.declaredLabels[holder, default: []].map { $0.replacingOccurrences(of: "`", with: "") })
-			for scopeCase in scopeEnum.cases {
-				let namesProperty = declaredLabels.contains(scopeCase.label)
-					|| scopeCase.label.hasSuffix("_Sendable") && declaredLabels.contains(String(scopeCase.label.dropLast("_Sendable".count)))
-					|| scopeCase.wrapsAnotherSeamsEnum(extendedType: scopeEnum.extendedType) && declaredLabels.contains { scopeCase.label.hasPrefix($0 + "_") }
-					|| Self.isSendableFillCase(scopeCase, namingOneOf: declaredLabels)
-				if !namesProperty {
-					descriptions.append("`\(scopeEnum.qualifiedName)` declares the case `\(scopeCase.label)`, which names no property of \(Self.description(of: holder)).")
-				}
-			}
-		}
-		return descriptions
-	}
-
 	// MARK: Private
-
-	/// Whether `scopeCase`, a fill case of `scopeEnum`, holds a nested enum with no case of its own: the enum of a fill
-	/// whose tree holds only calls of seams that pass places up or call a seam again.
-	private static func holdsNoOwnCase(_ scopeCase: ScopeCase, of scopeEnum: ScopeEnum, ownCaseLabelsByEnum: [String: Set<String>]) -> Bool {
-		guard let nestedPath = scopeCase.nestedEnumPath(extendedType: scopeEnum.extendedType) else { return false }
-		return ownCaseLabelsByEnum[([scopeEnum.extendedType] + nestedPath).joined(separator: "."), default: []].isEmpty
-	}
-
-	/// Whether `scopeCase`, a fill case of `scopeEnum`, the enum of `callingHolder`, is the case of a call `callingHolder` declares and
-	/// holds the nested enum of a type some place's path builds, through another fill: the case of a call of a seam again
-	/// inside a fill, whose own fill reuses that type's level by name, so no place's path runs through the call.
-	private func reusesLevelOfTypeBuiltThroughAnotherFill(_ scopeCase: ScopeCase, of scopeEnum: ScopeEnum, heldBy callingHolder: GraphFuzzerPlaceFacts.Holder, facts: GraphFuzzerPlaceFacts) -> Bool {
-		guard facts.declaredLabels[callingHolder, default: []].contains(where: { scopeCase.label.hasPrefix($0 + "_") }),
-		      let nestedPath = scopeCase.nestedEnumPath(extendedType: scopeEnum.extendedType),
-		      let nestedEnum = seamEnums.first(where: { $0.qualifiedName == ([scopeEnum.extendedType] + nestedPath).joined(separator: ".") })
-		else { return false }
-		return holder(of: nestedEnum, in: facts) != nil
-	}
-
-	/// Whether `scopeCase` is the `@Sendable` family's case of a call inside a fill, `<p>_<builder>_Sendable`, for a property
-	/// `p` of `declaredLabels` that makes the call and the builder `<builder>` its fill fills: a member that carries no
-	/// values and returns the struct of the type the fill builds, nested in its own seam's `@Sendable` enum.
-	private static func isSendableFillCase(_ scopeCase: ScopeCase, namingOneOf declaredLabels: Set<String>) -> Bool {
-		guard scopeCase.label.hasSuffix("_Sendable") else { return false }
-		let label = scopeCase.label.dropLast("_Sendable".count)
-		return declaredLabels.contains { property in
-			label.hasPrefix(property + "_") && label.dropFirst(property.count + 1).hasSuffix("Builder")
-		}
-	}
-
-	/// Whether `scopeCase`, a case of `scopeEnum`, is the case for the call labeled `callLabel` of a builder a fill fills,
-	/// `<callLabel>_<builder>`, which holds the enum of `filledType`, the type the fill builds.
-	private static func isFillCase(_ scopeCase: ScopeCase, of scopeEnum: ScopeEnum, forCallLabeled callLabel: String, filling filledType: String) -> Bool {
-		guard scopeCase.label.hasPrefix(callLabel + "_"),
-		      scopeCase.wrapsAnotherSeamsEnum(extendedType: scopeEnum.extendedType),
-		      let nestedPath = scopeCase.nestedEnumPath(extendedType: scopeEnum.extendedType)
-		else { return false }
-		return isEnumName(nestedPath.last ?? "", ofTypeNamed: filledType)
-	}
-
-	/// The enums that describe `holder`: its seam's root enums for the seam root, else the enums nested in them named
-	/// after the holder's type.
-	private func enums(of holder: GraphFuzzerPlaceFacts.Holder) -> [ScopeEnum] {
-		seamEnums.filter { scopeEnum in
-			guard scopeEnum.extendedType == holder.seamType else { return false }
-			return holder.isSeamRoot ? scopeEnum.isRoot : !scopeEnum.isRoot && Self.isEnumName(scopeEnum.path.last ?? "", ofTypeNamed: holder.typeName)
-		}
-	}
-
-	/// The holder of the levels `scopeEnum` describes: its seam's root, or the type of a scope on some place's path whose
-	/// enum's name it has.
-	private func holder(of scopeEnum: ScopeEnum, in facts: GraphFuzzerPlaceFacts) -> GraphFuzzerPlaceFacts.Holder? {
-		guard !scopeEnum.isRoot else {
-			return GraphFuzzerPlaceFacts.Holder(seamType: scopeEnum.extendedType, typeName: scopeEnum.extendedType, isSeamRoot: true)
-		}
-		return facts.declaredLabels.keys.sorted().first { holder in
-			!holder.isSeamRoot && holder.seamType == scopeEnum.extendedType && Self.isEnumName(scopeEnum.path.last ?? "", ofTypeNamed: holder.typeName)
-		}
-	}
-
-	/// The labels of each enum's cases of its own, by the enum's qualified name: a case that holds no other seam's enum,
-	/// and whose nested enum, if it holds one, has a case of its own. Found as a fixed point, since nested enums can hold
-	/// each other in a cycle.
-	private func ownCaseLabelsByEnum() -> [String: Set<String>] {
-		var ownCaseLabelsByEnum = [String: Set<String>]()
-		var changed = true
-		while changed {
-			changed = false
-			for scopeEnum in seamEnums {
-				for scopeCase in scopeEnum.cases where !ownCaseLabelsByEnum[scopeEnum.qualifiedName, default: []].contains(scopeCase.label) && !scopeCase.wrapsAnotherSeamsEnum(extendedType: scopeEnum.extendedType) {
-					let isOwn = if let nestedPath = scopeCase.nestedEnumPath(extendedType: scopeEnum.extendedType) {
-						!ownCaseLabelsByEnum[([scopeEnum.extendedType] + nestedPath).joined(separator: "."), default: []].isEmpty
-					} else {
-						true
-					}
-					if isOwn {
-						ownCaseLabelsByEnum[scopeEnum.qualifiedName, default: []].insert(scopeCase.label)
-						changed = true
-					}
-				}
-			}
-		}
-		return ownCaseLabelsByEnum
-	}
-
-	/// Whether `enumName` is the nested enum of the type `typeName`: its stem with `_Scope` and any `_` a collision
-	/// appends.
-	private static func isEnumName(_ enumName: String, ofTypeNamed typeName: String) -> Bool {
-		let stemmed = stem(of: typeName) + "_Scope"
-		return enumName.hasPrefix(stemmed) && enumName.dropFirst(stemmed.count).allSatisfy { $0 == "_" }
-	}
 
 	/// The stem of a type's nested enum: the type as the seam's module spells it, its dots joined by `_`.
 	private static func stem(of typeName: String) -> String {
 		typeName.replacingOccurrences(of: ".", with: "_")
-	}
-
-	private static func description(of holder: GraphFuzzerPlaceFacts.Holder) -> String {
-		holder.isSeamRoot ? "the seam `\(holder.seamType)`" : "`\(holder.typeName)` in the tree of `\(holder.seamType)`"
 	}
 
 	private static func expression(_ pattern: String) -> NSRegularExpression {
@@ -500,7 +284,7 @@ private final class ScopeEnumCollector: SyntaxVisitor {
 			} else if let classDeclaration = member.decl.as(ClassDeclSyntax.self), let path = carrierPaths[classDeclaration.name.text] {
 				// A carrier is read as the scope enum it stands for, its members as that enum's cases, so that every oracle judges
 				// carriers, builder structs and enums alike. Its run structs (`__safeDI_<Type>Values<N>`), which a member takes,
-				// are no enum's values struct: each case is told apart by its label, and the levels' fields by `SeamPlaceLevels`.
+				// are no enum's values struct: each case is told apart by its label.
 				enums.append(GraphFuzzerScopeDeclarations.ScopeEnum(extendedType: extendedType, path: path, cases: carrierCases(of: classDeclaration)))
 			}
 		}

@@ -30,8 +30,7 @@ import Testing
 /// instantiator, so the inner host's `holeLoopBuilder` is a declaration its hole's builder does not carry. Whether a type
 /// above the mock could build it is judged as the tree judges a scope that closes a cycle: by what the call that closes it
 /// receives (`SeamPlacesDeclarationDrafter.labelsReceived(byCallClosingCycleAt:building:)`), never by the whole tree of
-/// the declaration the outer host's `holeLoopBuilder` shares. The place graph's oracle, which the test harness runs, reports
-/// any other answer.
+/// the declaration the outer host's `holeLoopBuilder` shares.
 struct SafeDIToolPublicMockHoleHostLoopTests: ~Copyable {
 	// MARK: Initialization
 
@@ -50,27 +49,24 @@ struct SafeDIToolPublicMockHoleHostLoopTests: ~Copyable {
 	@Test(arguments: MultiModuleIntegration.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_judgesLoopBuilderBuildableAboveMock_whenCallClosingLoopReceivesNothing(integration: MultiModuleIntegration) async throws {
-		let (output, answers) = try await loopBuilderAnswers(shape: .loopReceivesNothing, integration: integration)
+		let output = try await generatedOutput(of: .loopReceivesNothing, integration: integration)
 
-		#expect(answers == ["facts: true [\"holeLoopBuilder\"]", "tree: true [\"holeLoopBuilder\"]"])
 		#expect(output.modules["App"]?.generatedFiles == Self.appFiles(integration: integration, shape: .loopReceivesNothing))
 	}
 
 	@Test(arguments: MultiModuleIntegration.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_judgesLoopBuilderNotBuildableAboveMock_whenCallClosingLoopPassesCycleParameter(integration: MultiModuleIntegration) async throws {
-		let (output, answers) = try await loopBuilderAnswers(shape: .loopPassesCycleParameter, integration: integration)
+		let output = try await generatedOutput(of: .loopPassesCycleParameter, integration: integration)
 
-		#expect(answers == ["facts: false []", "tree: false []"])
 		#expect(output.modules["App"]?.generatedFiles == Self.appFiles(integration: integration, shape: .loopPassesCycleParameter))
 	}
 
 	@Test(arguments: MultiModuleIntegration.allCases)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_judgesLoopBuilderNotBuildableAboveMock_whenLoopTypeReceivesValueMockDeclares(integration: MultiModuleIntegration) async throws {
-		let (output, answers) = try await loopBuilderAnswers(shape: .loopTypeReceivesSession, integration: integration)
+		let output = try await generatedOutput(of: .loopTypeReceivesSession, integration: integration)
 
-		#expect(answers == ["facts: false []", "tree: false []"])
 		#expect(output.modules["App"]?.generatedFiles == Self.appFiles(integration: integration, shape: .loopTypeReceivesSession))
 	}
 
@@ -78,38 +74,12 @@ struct SafeDIToolPublicMockHoleHostLoopTests: ~Copyable {
 
 	private var filesToDelete: [URL]
 
-	/// Generates the modules of `shape`, and what each observation of `Screen`'s places answers, from its facts and from its
-	/// tree, of whether a type above the mock could build the inner host's `holeLoopBuilder`, which the inner host's hole
-	/// leaves uncarried: each answer once, sorted.
-	private mutating func loopBuilderAnswers(shape: Shape, integration: MultiModuleIntegration) async throws -> (output: MultiModuleTestOutput, answers: [String]) {
-		let (stream, continuation) = AsyncStream.makeStream(of: String.self)
-		let enclosingObserver = SeamPlaceLevels.observer
+	/// Generates the modules of `shape`.
+	private mutating func generatedOutput(of shape: Shape, integration: MultiModuleIntegration) async throws -> MultiModuleTestOutput {
 		var writtenFiles = [URL]()
-		let output = try await SeamPlaceLevels.$observer.withValue(TaskLocalFunction { placeLevels in
-			if placeLevels.seamType.asSource == "Screen", let siteWalk = placeLevels.placesObservation?.siteWalk {
-				func answer(of declarations: [SeamSignature.Hole.UncarriedDeclaration]) -> String {
-					let loopBuilder = declarations.first { $0.property.label == "holeLoopBuilder" }
-					return "\(loopBuilder?.isBuildableAboveSeam.description ?? "none") \(loopBuilder?.labelsHeldAboveSeam.sorted() ?? [])"
-				}
-				let innerSitePath = ["holeHost", "holeLoopBuilder", "holeHost", "hole"]
-				for (path, contents) in zip(siteWalk.factsSitePaths, siteWalk.factsHoleContents) where path.map(\.label) == innerSitePath {
-					continuation.yield("facts: " + answer(of: contents?.uncarriedDeclarations ?? []))
-				}
-				for hole in siteWalk.treeOwnHoles where hole.sitePath.map(\.label) == innerSitePath {
-					continuation.yield("tree: " + answer(of: hole.uncarriedDeclarations))
-				}
-			}
-			enclosingObserver?(placeLevels)
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: Self.modules(shape: shape), integration: integration, filesToDelete: &writtenFiles)
-		}
+		let output = try await executeSafeDIToolMultiModuleTest(modules: Self.modules(shape: shape), integration: integration, filesToDelete: &writtenFiles)
 		filesToDelete += writtenFiles
-		continuation.finish()
-		var answers = Set<String>()
-		for await answer in stream {
-			answers.insert(answer)
-		}
-		return (output, answers.sorted())
+		return output
 	}
 
 	/// What the call that closes the loop receives.

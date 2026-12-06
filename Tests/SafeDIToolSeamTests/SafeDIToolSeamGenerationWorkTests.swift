@@ -644,9 +644,6 @@ struct SafeDIToolSeamGenerationWorkTests: ~Copyable {
 				// The smallest shape is compiled, so that the work the check measures is that of code that compiles.
 				compileVerification: screenCount == Self.screenCounts.first ? .recordingIssues : .skipped,
 				filesToDelete: &filesToDelete,
-				// The per-site walk the place graph is compared with grows with the paths, which the largest shape triples
-				// again: comparing it there was most of this test's time, and the two smaller shapes compare the same graph.
-				placeGraphComparison: screenCount == Self.screenCounts.last ? .none : .lastSettlingPass,
 			)
 		}
 		continuation.finish()

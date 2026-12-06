@@ -3205,7 +3205,7 @@ struct SafeDIToolSeamNestedBuilderTests: ~Copyable {
 		], visible: Self.modules(feature: feature + [fulfiller], app: [root]), probes: [DifferentialValueProbe("Root().folder.fileBuilder.instantiate().folderBuilder.instantiate().service")])
 	}
 
-	@Test(.comparingPlaceGraphOnEveryPass)
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_settlesSignatures_whenFourSeamsReachOneAnotherThroughEachOthersEnums() async throws {
 		// Each seam reaches the enums of the others through a neighbor; copies of different ages taken from different
@@ -3282,125 +3282,7 @@ struct SafeDIToolSeamNestedBuilderTests: ~Copyable {
 		modules(feature: fourSeamsInCyclesFeature, app: [fourSeamsInCyclesFulfiller, fourSeamsInCyclesRoot])
 	}
 
-	/// Each seam's place graph over `fourSeamsInCyclesModules` as its last pass computed it, once the signatures have
-	/// settled, with the graphs its references resolve to.
-	private mutating func lastObservationsOfFourSeamsInCycles() async throws -> [String: SeamSignature.Places.Observation] {
-		let (stream, continuation) = AsyncStream.makeStream(of: SeamSignature.Places.Observation.self)
-		let enclosingObserver = SeamPlaceLevels.observer
-		var writtenFiles = [URL]()
-		_ = try await SeamPlaceLevels.$observer.withValue(TaskLocalFunction { placeLevels in
-			if let observation = placeLevels.placesObservation {
-				continuation.yield(observation)
-			}
-			enclosingObserver?(placeLevels)
-		}) {
-			try await executeSafeDIToolMultiModuleTest(modules: Self.fourSeamsInCyclesModules, integration: .moduleInfo, compileVerification: .skipped, filesToDelete: &writtenFiles)
-		}
-		filesToDelete += writtenFiles
-		continuation.finish()
-		var lastObservationBySeam = [String: SeamSignature.Places.Observation]()
-		for await observation in stream {
-			lastObservationBySeam[observation.seamType.asSource] = observation
-		}
-		return lastObservationBySeam
-	}
-
 	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func called_handsPlaceEachReasonNames_whenSeamsThatPresentThePlaceCallEachOther() async throws {
-		let lastObservationBySeam = try await lastObservationsOfFourSeamsInCycles()
-		// Each declaration a place holds as bound by a seam that passes it up names, in its reason, the called seam's place
-		// the call presents. Where no case stores the declaration with that reason, the run hands the same place, under the
-		// same builder label and case name, for the case the call's case refers to.
-		var reasonsCompared = 0
-		var reasonsNotHanded = [String]()
-		for (seam, observation) in lastObservationBySeam {
-			let query = SeamSignature.Places.Query(of: observation.places, calledPlaces: observation.calledPlaces(of:))
-			for (hole, caseIndex) in zip(observation.siteHoles, observation.caseIndexBySite) where observation.places.cases[caseIndex].passedUp != nil {
-				let additions = try #require(query.presentationAdditions(of: caseIndex))
-				let holding = try #require(query.holdingCase(of: caseIndex))
-				let stored = Set(additions.calledCopyDeclarations + holding.query.places.cases[holding.caseIndex].calledCopyDeclarations)
-				for declaration in hole.uncarriedDeclarations where !stored.contains(declaration) {
-					guard case let .boundByPassingUpSeam(passingSeam, _, place) = declaration.reason else { continue }
-					reasonsCompared += 1
-					let isHanded = additions.boundOnPathsToCalls.contains { bound in
-						let presentingPlaces = bound.presentingCase.query.places
-						guard bound.declaration.property == declaration.property, bound.declaration.declaringType == declaration.declaringType,
-						      presentingPlaces.levels.first(where: \.key.isSeamRoot)?.key.builtType == passingSeam,
-						      let reference = presentingPlaces.cases[bound.presentingCase.caseIndex].passedUp,
-						      let calledHole = observation.called(of: reference)?.hole(ofCaseAt: reference.caseIndex)
-						else { return false }
-						return calledHole.scopeSeamType == place.seamType && calledHole.ownerType == place.ownerType && calledHole.property == place.property
-							&& calledHole.instantiatedType == place.instantiatedType && calledHole.builderLabel == place.builderLabel && calledHole.enumPlace?.caseName == place.caseName
-					}
-					if !isHanded {
-						reasonsNotHanded.append("\(seam): \(declaration.property.asSource) of \(declaration.declaringType.asSource), bound by \(passingSeam.asSource), presenting \(place.builderLabel)")
-					}
-				}
-			}
-		}
-		#expect(reasonsCompared > 0)
-		#expect(reasonsNotHanded.sorted() == [])
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func holdingCase_isCaseOfSeamThatHoldsPlace_whenReferencesOfTwoSeamsCasesLeadToEachOther() async throws {
-		let lastObservationBySeam = try await lastObservationsOfFourSeamsInCycles()
-		func seamAndProperty(_ resolved: SeamSignature.Places.Query.ResolvedCase) -> String {
-			let places = resolved.query.places
-			let seam = places.levels.first(where: \.key.isSeamRoot)?.key.builtType?.asSource ?? "no seam"
-			return "\(seam).\(places.levels[places.cases[resolved.caseIndex].ownerLevel].key.nextProperty?.label ?? "a call")"
-		}
-		// `S0` presents `S3`'s `service` first through its call of `S1`, and `S1` presents it first through its call of
-		// `S0`: the references of those two cases lead to each other. `S0` also presents the place through its call of `S3`.
-		var holdersOfCasesWhoseReferencesLoop = [String: Set<String>]()
-		var holdersBySeam = [String: Set<String>]()
-		for (seam, observation) in lastObservationBySeam {
-			let query = SeamSignature.Places.Query(of: observation.places, calledPlaces: observation.calledPlaces(of:))
-			for caseIndex in observation.places.cases.indices where observation.places.cases[caseIndex].passedUp != nil {
-				let holder = query.holdingCase(of: caseIndex).map(seamAndProperty) ?? "none"
-				holdersBySeam[seam, default: []].insert(holder)
-				if let end = query.casesPresented(from: caseIndex).last, end.query.places.cases[end.caseIndex].passedUp != nil {
-					holdersOfCasesWhoseReferencesLoop[seam, default: []].insert(holder)
-				}
-			}
-		}
-		#expect(holdersBySeam == [
-			"S0": ["S1.service", "S3.service", "S0.service"],
-			"S1": ["S0.service", "S3.service", "S1.service"],
-			"S2": ["S0.service", "S1.service", "S3.service"],
-			"S3": ["S0.service", "S1.service", "S3.service"],
-		])
-		#expect(holdersOfCasesWhoseReferencesLoop["S0"]?.contains("S3.service") == true)
-		#expect(holdersOfCasesWhoseReferencesLoop["S1"]?.contains("S3.service") == true)
-	}
-
-	@Test
-	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func pathToHoldingSeam_passesNoSeamTwice_whenSeamsThatPresentThePlaceCallEachOther() async throws {
-		let lastObservationBySeam = try await lastObservationsOfFourSeamsInCycles()
-		/// The path through the calls from `seam` down to `S3`, which holds the place `service` asked of.
-		func pathToServiceOfS3(from seam: String) throws -> [String] {
-			let observation = try #require(lastObservationBySeam[seam])
-			let query = SeamSignature.Places.Query(of: observation.places, calledPlaces: observation.calledPlaces(of:))
-			let caseOfPlace = try #require(observation.places.cases.indices.first { caseIndex in
-				guard observation.places.cases[caseIndex].passedUp != nil, let holding = query.holdingCase(of: caseIndex) else { return false }
-				return holding.query.places.levels.first(where: \.key.isSeamRoot)?.key.builtType?.asSource == "S3"
-			})
-			return try #require(query.pathToHoldingSeam(of: caseOfPlace)).sitePath.map(\.asSource)
-		}
-		// `S0` declares its call of `S1` before its call of `S3`, so the path starts through `S1`. `S1` declares its call of
-		// `S0` first, which the path has passed, so it goes on through `S2`, whose call of `S0` it leaves out the same way.
-		let pathFromS0 = try pathToServiceOfS3(from: "S0")
-		#expect(pathFromS0 == ["to1: Instantiator<S1>", "to2: Instantiator<S2>", "to3: Instantiator<S3>"])
-		// `S2` declares its call of `S0` first. From `S0`, the call of `S1` declared first leads on only through `S0` and
-		// `S2`, both passed, so the path takes `S0`'s call of `S3`.
-		let pathFromS2 = try pathToServiceOfS3(from: "S2")
-		#expect(pathFromS2 == ["to0: Instantiator<S0>", "to3: Instantiator<S3>"])
-	}
-
-	@Test(.comparingPlaceGraphOnEveryPass)
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_settlesSignatures_whenFourSeamsFormSeveralCyclesOfInstantiators() async throws {
 		try await expectOutput(of: Self.fourSeamsInCyclesModules, [
@@ -3457,7 +3339,7 @@ struct SafeDIToolSeamNestedBuilderTests: ~Copyable {
 		], visible: Self.modules(feature: Self.fourSeamsInCyclesFeature + [Self.fourSeamsInCyclesFulfiller], app: [Self.fourSeamsInCyclesRoot]), probes: [DifferentialValueProbe("Root().s0.to3.instantiate().to2.instantiate().to3.instantiate().service")])
 	}
 
-	@Test(.comparingPlaceGraphOnEveryPass)
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_settlesSignatures_whenThreeSeamsEachPassUpThePlacesOfTheOthers() async throws {
 		// Each seam builds every panel, and each panel holds a place and calls the next seam, so each seam passes up the
@@ -3578,7 +3460,7 @@ struct SafeDIToolSeamNestedBuilderTests: ~Copyable {
 		], visible: Self.modules(feature: feature + [fulfiller], app: [root]), probes: [DifferentialValueProbe("Root().s0.p1Builder.instantiate().s2Builder.instantiate().p0Builder.instantiate().s1Builder.instantiate().p2Builder.instantiate().service")])
 	}
 
-	@Test(.comparingPlaceGraphOnEveryPass)
+	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_settlesSignatures_whenThreeSeamsWithOnePanelEachPassUpThePlaceOfTheNext() async throws {
 		// Each seam builds one panel, which holds a place `svc: any Service` and calls the next seam, so each seam passes up

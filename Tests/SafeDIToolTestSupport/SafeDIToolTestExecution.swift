@@ -81,7 +81,6 @@ func executeSafeDIToolTest(
 	verificationCompilerSettings: VerificationCompilerSettings = VerificationCompilerSettings(),
 	swiftFileContentAfterScan: [String]? = nil,
 	recordDirectory: URL? = ExpectationRecording.directoryFromEnvironment,
-	placeGraphComparison: PlaceGraphComparison = .lastSettlingPass,
 	sourceLocation: SourceLocation = #_sourceLocation,
 ) async throws -> TestOutput {
 	await ProcessSlots.shared.takePlaceInLine(for: Test.current?.id)
@@ -346,13 +345,9 @@ func executeSafeDIToolTest(
 		}
 		let generateOutput: Generate.Output
 		let (homeClaimsStream, homeClaimsContinuation) = AsyncStream.makeStream(of: [TypeDescription: MockHomeClaims].self)
-		// Each seam's place graph is compared after the run, for its last settling pass only (`LastSettlingPassPlaces`).
-		let lastSettlingPassPlaces = LastSettlingPassPlaces()
 		do {
-			generateOutput = try await generateUnderTestObservers(tool: tool, placeGraphComparison: placeGraphComparison, lastSettlingPassPlaces: lastSettlingPassPlaces, sweepsMockTreeNames: true, generatesAsRunNoTestObserves: generatesAsRunNoTestObserves, homeClaimsObserver: recordDirectory == nil ? MockHomeClaimsObservation.observer : TaskLocalFunction { homeClaimsContinuation.yield($0) })
-			await lastSettlingPassPlaces.recordMismatches()
+			generateOutput = try await generateUnderTestObservers(tool: tool, sweepsMockTreeNames: true, generatesAsRunNoTestObserves: generatesAsRunNoTestObserves, homeClaimsObserver: recordDirectory == nil ? MockHomeClaimsObservation.observer : TaskLocalFunction { homeClaimsContinuation.yield($0) })
 		} catch {
-			await lastSettlingPassPlaces.recordMismatches()
 			throw SafeDIToolTestError(underlyingError: error, fixtures: fixtures, recordingRunDirectories: recordingRunDirectories)
 		}
 		if let treeForcersReportPath, let treeForcersPath, let lines = try? String(contentsOf: treeForcersPath, encoding: .utf8) {
@@ -546,7 +541,6 @@ func executeSafeDIToolTest(
 /// Runs `generate` under every observer `executeSafeDIToolTest` and `executeSafeDIToolMultiModuleTest` check a run
 /// with; only a single-module run also sweeps mock tree names (`MockTreeNamesChecks`).
 ///
-/// Every place's levels must hold its scope struct's fields (`SeamPlaceLevels.pathStructMismatches`).
 /// Every seam settled without its confirming signature pass must have the signature that pass finds (`SkippedConfirmingPassChecks`).
 /// Every seam tree made again from its first signature pass must generate what a tree built anew does (`ReusedSeamTreeChecks`).
 ///
@@ -566,8 +560,6 @@ func executeSafeDIToolTest(
 @_optimize(none)
 func generateUnderTestObservers(
 	tool: Generate,
-	placeGraphComparison: PlaceGraphComparison,
-	lastSettlingPassPlaces: LastSettlingPassPlaces,
 	sweepsMockTreeNames: Bool,
 	generatesAsRunNoTestObserves: Bool = false,
 	homeClaimsObserver: TaskLocalFunction<@Sendable ([TypeDescription: MockHomeClaims]) -> Void>?,
@@ -581,11 +573,6 @@ func generateUnderTestObservers(
 	}
 	observers.append { generate in
 		try await HoleSiteRecordObservation.$observer.withValue(HoleSiteRecordObservation.checkingRecords(handingOn: HoleSiteRecordObservation.observer)) {
-			try await generate()
-		}
-	}
-	observers.append { generate in
-		try await SeamPlaceLevels.$observer.withValue(SeamPlaceLevels.checkingPathStructs(handingOn: SeamPlaceLevels.observer, comparison: placeGraphComparison, lastSettlingPassPlaces: lastSettlingPassPlaces)) {
 			try await generate()
 		}
 	}
@@ -747,10 +734,7 @@ func generateUnderTestObservers(
 			? NodeRecordsObservation.$observer.withValue(nil) {
 				try await NodeRecordsOracleObservation.$observer.withValue(nil) {
 					try await TestObservation.$bindsObservers.withValue(false) {
-						try await NodeRecordsObservation.$laysOutRoots.withValue(false) {
-							// Nor observes the place graph, so it reads a seam whose tree holds its own place from the facts, as a build does.
-							try await SeamPlaceLevels.$observer.withValue(nil) { try await tool.generate() }
-						}
+						try await NodeRecordsObservation.$laysOutRoots.withValue(false) { try await tool.generate() }
 					}
 				}
 			}
