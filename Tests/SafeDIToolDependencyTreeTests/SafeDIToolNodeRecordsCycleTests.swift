@@ -2056,7 +2056,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 
 	@Test
 	func outcome_failsNoDifference_whenTextsAreEqualAndAnotherBodyNamesVariantsFunctionApart() {
-		var report = NodeRecordsReport(root: "Root", refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: ["root.other.aBuilder: \(NodeRecordsReport.functionNamedApartByAnotherBodyDifferenceName) is __safeDI_aBuilder in the tree, __safeDI_aBuilder_Leaf by node records"], recordCount: 5, treePlaceCount: 6, treeForcers: [])
+		var report = NodeRecordsReport(root: "Root", refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: ["root.other.aBuilder: \(NodeRecordsReport.functionNamedApartByAnotherBodyDifferenceName) is __safeDI_aBuilder in the tree, __safeDI_aBuilder_Leaf by node records"], recordCount: 5, treeForcers: [])
 		report.comparedTexts = NodeRecordsComparedTexts(tree: "text", nodeRecords: "text")
 		let outcome = NodeRecordsChecks.outcome(of: report)
 		#expect(outcome.differences == [])
@@ -2069,7 +2069,7 @@ struct SafeDIToolNodeRecordsCycleTests: ~Copyable {
 	])
 	func outcome_failsRootsDifferences_whenTextsDifferOrTreesPlaceNamesFunctionApart(difference: String, nodeRecordsText: String) {
 		// A name apart is approved only where the two texts are equal, and only where the tree's place keeps the label.
-		var report = NodeRecordsReport(root: "Root", refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: [difference], recordCount: 5, treePlaceCount: 6, treeForcers: [])
+		var report = NodeRecordsReport(root: "Root", refusal: nil, everyRefusal: [], isLaidOutFromNodeRecords: true, differences: [difference], recordCount: 5, treeForcers: [])
 		report.comparedTexts = NodeRecordsComparedTexts(tree: "text", nodeRecords: nodeRecordsText)
 		let outcome = NodeRecordsChecks.outcome(of: report)
 		#expect(outcome.differences == report.differences)
