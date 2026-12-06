@@ -269,7 +269,9 @@ extension NodeRecords {
 	/// where every call into the variant binds the read of whether it is handed a value (`ReadChannel.optional`) to a
 	/// declaration. A variant's keys leave that answer out (rule 1), so it is read from what each call hands its callee
 	/// (`TypeFactsWorld.sources(ofCall:of:)`), followed up through each call that passes its caller's answer through. A
-	/// declaration still being built, a lazy or optional form, or no declaration at all (where a mock binds its own
+	/// member of a loop of builders the node answering makes again is a declaration too: a call that is that member makes
+	/// it again at the top of its own function (`loopRebindings`), before the call passes it. A declaration still being
+	/// built, a lazy or optional form, or no declaration at all (where a mock binds its own
 	/// override of the value, which the root's body answers) is a shape this stage does not make, but for a label the mock
 	/// takes no override of because a call reads it inside a `@Sendable` function (`MockRootNames.labelsPassedNilByPublicMockCalls`),
 	/// which every call that no declaration above answers passes `nil`. A call that passes a builder is answered only by a
@@ -311,7 +313,7 @@ extension NodeRecords {
 							pending.append(passingCaller)
 						}
 					case .bound:
-						guard world.answer(source.answer).form == .declared else { throw .onlyIfAvailable }
+						guard world.answer(source.answer).form == .declared || world.answer(source.answer).form == .madeAgain else { throw .onlyIfAvailable }
 					case .none:
 						guard isPassedNil else { throw .onlyIfAvailable }
 					}
@@ -346,7 +348,9 @@ extension NodeRecords {
 		let isInsideSendableFunction: Bool
 	}
 
-	/// The record of `declaration`'s place, a node of kind `publicMockCall`.
+	/// The record of `declaration`'s place, a node of kind `publicMockCall`, whose function makes again each member of a loop
+	/// of builders the call is a member of (`loopRebindings`) and then binds again each receive it names apart
+	/// (`receivesBoundAgain`), as the walk's function does, so that the call passes the member it makes again.
 	static func publicMockCallRecord(
 		of declaration: DeclarationID,
 		variant: VariantID,
@@ -356,9 +360,9 @@ extension NodeRecords {
 		enteredSlots: MockEnteredSlots?,
 		typesDeclaredEscaping: Set<TypeDescription>,
 		ownStructRoute: PublicMockCallRoute?,
-		children _: [GeneratedCode],
+		loopRebindings: [GeneratedCode],
 	) throws(NodeRecordRefusal) -> BuiltPlaceRecord {
-		let inputs = try publicMockCallInputs(of: declaration, variant: variant, in: world, receivesBoundAgain: receivesBoundAgain, wrapperArgumentNames: wrapperArgumentNames, enteredSlots: enteredSlots, typesDeclaredEscaping: typesDeclaredEscaping, filledLabels: [], takesOverrideFills: false, isSpelledInPlace: false, ownStructRoute: ownStructRoute)
+		let inputs = try publicMockCallInputs(of: declaration, variant: variant, in: world, receivesBoundAgain: receivesBoundAgain, wrapperArgumentNames: wrapperArgumentNames, loopRebindings: loopRebindings, enteredSlots: enteredSlots, typesDeclaredEscaping: typesDeclaredEscaping, filledLabels: [], takesOverrideFills: false, isSpelledInPlace: false, ownStructRoute: ownStructRoute)
 		return publicMockCallRecord(from: inputs, filledBuilderValues: [:], overrideFills: [:])
 	}
 
@@ -381,6 +385,7 @@ extension NodeRecords {
 		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount & NodeRecordCallSources & NodeRecordParentFacts,
 		receivesBoundAgain: [MockReceiveBoundAgain],
 		wrapperArgumentNames: [Property: String],
+		loopRebindings: [GeneratedCode],
 		enteredSlots: MockEnteredSlots?,
 		typesDeclaredEscaping: Set<TypeDescription>,
 		filledLabels: Set<String>,
@@ -468,7 +473,7 @@ extension NodeRecords {
 			isErased: world.isErased(declaration),
 			isMockErased: isMockErased(declaration, in: world),
 			typesDeclaredEscaping: typesDeclaredEscaping,
-			children: receivesBoundAgain.map(\.place),
+			children: loopRebindings + receivesBoundAgain.map(\.place),
 			isSpelledInPlace: isSpelledInPlace,
 			fillsAPlace: fillsAPlace,
 			promotedParameterName: world.mockRootNames.publicMock.flatMap { publicMock in
@@ -670,7 +675,7 @@ extension NodeRecords {
 extension BuiltPlaceRecord {
 	/// This record of a call of another module's public mock, built in place, calling the mock with no override: without
 	/// the overrides argument a mock that takes overrides is handed, or the override closure a call of any other mock
-	/// tries first (`NodeRecords.publicMockCallRecord(of:variant:in:receivesBoundAgain:wrapperArgumentNames:enteredSlots:typesDeclaredEscaping:children:)`).
+	/// tries first (`NodeRecords.publicMockCallRecord(of:variant:in:receivesBoundAgain:wrapperArgumentNames:enteredSlots:typesDeclaredEscaping:ownStructRoute:loopRebindings:)`).
 	var callingPublicMockWithNoOverride: BuiltPlaceRecord {
 		let overridesPosition = arguments.firstIndex { $0.argumentLabel == ReservedName.mockOverridesParameterName }
 		var record = BuiltPlaceRecord(
