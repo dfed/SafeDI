@@ -194,7 +194,7 @@ extension NodeRecords {
 	/// - Parameter isEdge: Whether the edge to `declaration` at the offset given is the one the path takes. A path that
 	///   reaches the fill along its one parent takes its first edge to it; a fill shared by two holes of the call, one built
 	///   in a `@Sendable` function and one not, is two variants, each its own edge's (`NodeRecords+SeamHolePaths`).
-	static func sitePathSegment(to declaration: DeclarationID, building property: Property, from parent: DeclarationID, in world: some NodeRecordSources, isEdge: (_ edgeOffset: Int) -> Bool) -> [Property] {
+	static func sitePathSegment(to declaration: DeclarationID, building property: Property, from parent: DeclarationID, in world: some NodeRecordVariantFacts, isEdge: (_ edgeOffset: Int) -> Bool) -> [Property] {
 		let scope = world.scope(of: parent)
 		let edges = world.edges(from: parent)
 		let edgeIndex = edges.indices.first { edges[$0] == declaration && isEdge($0 - edges.startIndex) } ?? edges.startIndex

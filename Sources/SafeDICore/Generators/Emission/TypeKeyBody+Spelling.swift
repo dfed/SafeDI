@@ -85,7 +85,20 @@ extension TypeKeyLayout {
 			var bodyAllocator = GeneratedNameAllocator(reserving: namesEveryBodyAvoids.union(namesHiddenInBody[body] ?? []))
 			for owner in body == 0 ? Array(membersByClass.indices) : classesByDeclaringBody[body] ?? [] {
 				if owner != 0, placementOwner[owner] == body, let representative = representative(of: owner) {
-					let name = bodyAllocator.claim(ScopeGenerator.functionName(toBuildPropertyNamed: representative.property.label))
+					let baseName = ScopeGenerator.functionName(toBuildPropertyNamed: representative.property.label)
+					let name: String
+					if functionNamesCallsReferTo.contains(baseName) {
+						// A function of the same name a call beneath may refer to keeps it: this function is named apart by the type
+						// it builds, then with underscores, as `ScopeGenerator.identifierSafeNames` names siblings apart.
+						let typeDescription = representative.property.typeDescription
+						let namedApart = ScopeGenerator.identifierSafeNames(
+							for: [(label: baseName, suffixTypes: [typeDescription.asInstantiatedType.simplified, typeDescription.asInstantiatedType, typeDescription])],
+							reservedNames: namesEveryBodyAvoids.union(namesHiddenInBody[body] ?? []),
+						)
+						name = bodyAllocator.claim(namedApart.first ?? baseName)
+					} else {
+						name = bodyAllocator.claim(baseName)
+					}
 					claimedFunctionNames[owner] = name
 					for site in callSitesByClass[owner] {
 						var current = site.owner
