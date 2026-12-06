@@ -97,10 +97,6 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	/// The function a call closes a cycle on takes a parameter of a label some declaration holds lazily, which a call can
 	/// find as the wrapper at its site where the records read the callee's view.
 	case cycleTakesParameters
-	/// A type on a cycle is opened in both families, plainly and in a `@Sendable` function, in a shape whose one
-	/// `@Sendable` function the records do not lay out (`VariantSharedAcrossFamilies`): only places the root builds
-	/// itself, one of them `@Sendable`, whose function takes no cycle parameter, outside a seam's tree.
-	case cycleSharedAcrossFamilies
 	/// Two bodies of a world with a cycle name one variant's function apart, or hand the functions its body refers to
 	/// different names (`CycleFunctionNames`), where its one place cannot stand for both.
 	case cycleBuilderNameShared
@@ -1223,12 +1219,24 @@ struct NodeRecords: Sendable {
 		}
 		// The names each body gives the functions it declares and refers to, as today's tree names them.
 		// The per-type plan names its variants' functions itself, and calls them by index rather than by name.
-		let functionNames = try holdsCycle && !isBuiltTwoWays ? CycleFunctionNames(entries: entries, variantsClosedOn: variantsClosedOn, in: world) : nil
 		// Where a type on a cycle is opened in both families, the variant built in a `@Sendable` function is laid out as one
-		// function, which every call of the type's places makes (`VariantSharedAcrossFamilies`). A mock's world keeps its
-		// tree for such a type (it writes today's two functions); a world whose cycle members are built two ways calls its
-		// own variants by index, and refuses a world whose families today's tree writes apart below (`cycleMemberBuiltTwoWays`).
-		let sharedAcrossFamilies = try holdsCycle && !isBuiltTwoWays && !world.isMockWorld ? VariantSharedAcrossFamilies(entries: entries, isInSeamTree: seamTree != nil, arrivals: arrivals(), in: world) : nil
+		// function, which every call of the type's places makes (`VariantSharedAcrossFamilies`); in any other shape, every
+		// variant on a cycle is one function called by index, as in a world whose cycle members are built two ways. A mock's
+		// world keeps its tree for such a type (it writes today's two functions).
+		var sharedAcrossFamilies: VariantSharedAcrossFamilies?
+		var laysOutFamiliesByIndex = false
+		if holdsCycle, !isBuiltTwoWays, !world.isMockWorld {
+			switch VariantSharedAcrossFamilies.layout(entries: entries, isInSeamTree: seamTree != nil, arrivals: arrivals(), in: world) {
+			case .unshared:
+				break
+			case let .shared(shared):
+				sharedAcrossFamilies = shared
+			case .variantsByIndex:
+				isBuiltTwoWays = true
+				laysOutFamiliesByIndex = true
+			}
+		}
+		let functionNames = try holdsCycle && !isBuiltTwoWays ? CycleFunctionNames(entries: entries, variantsClosedOn: variantsClosedOn, in: world) : nil
 		// The per-type plan writes one function per variant whichever property builds it, so a call that closes a cycle on a
 		// type re-entered as another property closes on the enclosing function of the type, where the tree can keep the path
 		// key's body and write a function for the inner property: the same values, in one function fewer.
@@ -2161,7 +2169,9 @@ struct NodeRecords: Sendable {
 			guard let mark = world.wholeWorld?.sendableMarkOfOwnCalls(variant) else { throw NodeRecordRefusal.cycleMemberBuiltTwoWays }
 			return mark
 		}
-		if sharedAcrossFamilies == nil, !cycleVariants.isEmpty, !world.isMockWorld {
+		// A world laid out by index because a cycle is opened in both families (`VariantSharedAcrossFamilies.Layout`) is one
+		// function per member by design, whichever families today's tree writes apart.
+		if sharedAcrossFamilies == nil, !laysOutFamiliesByIndex, !cycleVariants.isEmpty, !world.isMockWorld {
 			// A `@Sendable` member whose plain callers are built as properties its `@Sendable` callers are too is laid out
 			// as one function, today's two bodies of it calling alike (approved difference 24). Otherwise the world keeps
 			// its tree only where today's tree writes its families apart.
