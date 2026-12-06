@@ -4606,8 +4606,8 @@ struct SafeDIToolSeamSendableFillTests: ~Copyable {
 	mutating func generate_gathersFillReferencesInWorkGrowingWithTheChain_whenEachFillCallsTheNextSeam() async throws {
 		// Each seam's hole is filled by a type that calls the next seam, so every call is made inside the fill of the call
 		// before it, and the switch to node records is on so each call's records are made. Each call's records gather what
-		// the calls inside its fills refer to of its functions. Until the shared fold of each call's enclosing calls lands,
-		// each walks again the fills of every call nested in them, so the bound is 4.5 per doubling; the fold makes it 2.2.
+		// the calls inside its fills refer to of its functions, which the walk of the outermost call's fills finds for every
+		// call inside them at once (`FillReferencesMemo`), so the chain's fills are walked once, not once from each call.
 		var work = [Int: Int]()
 		for chainLength in [4, 8] {
 			var feature = [String]()
@@ -4631,7 +4631,7 @@ struct SafeDIToolSeamSendableFillTests: ~Copyable {
 			}
 		}
 		#expect(work[4, default: 0] > 0)
-		#expect(Double(work[8, default: 0]) <= 4.5 * Double(work[4, default: 0]), "\(work)")
+		#expect(Double(work[8, default: 0]) <= 2.2 * Double(work[4, default: 0]), "\(work)")
 	}
 
 	// MARK: Private
