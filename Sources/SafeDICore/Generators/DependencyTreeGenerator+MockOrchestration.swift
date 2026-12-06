@@ -1789,42 +1789,6 @@ extension DependencyTreeGenerator {
 		}
 	}
 
-	/// Hands `observer` each of `mockRoots` with the checks its scopes said need its tree, and those of the others that find
-	/// something in its tree, which must be none (`MockRootTreeChecksObservation`). Only a test sets the observer.
-	private static func compareTreeChecks(
-		of mockRoots: [(instantiable: Instantiable, scopeGenerator: ScopeGenerator)],
-		treeChecksByMockedType: [TypeDescription: MockRootTreeChecks],
-		worldAnswersByMockedType: [TypeDescription: MockRootWorldAnswers],
-		callerModule: ModuleIdentity,
-		compilesGeneratedMocks: Bool,
-		handingTo observer: @Sendable (MockRootTreeChecksComparison) -> Void,
-	) async {
-		for (instantiable, mockRoot) in mockRoots {
-			let needingTree = treeChecksByMockedType[instantiable.concreteInstantiable]?.needingTree ?? Set(MockRootTreeCheck.allCases)
-			// The capture walk runs for every root, which the world's capture check is compared with.
-			let capturesWrapper = await !mockRoot.nonSendableWrapperCaptures(ofTreeRootedAt: instantiable).isEmpty
-			let worldAnswers = worldAnswersByMockedType[instantiable.concreteInstantiable]
-			// Where the world judged the root's fills (`MockRootTreeChecks.asksWorldForFillFindings`), the check of fills finds
-			// something only where the tree's fills have a finding; elsewhere wherever the tree holds a fill or a place.
-			let fillCheckFindsSomething = if worldAnswers?.findsFillFinding != nil {
-				!fillFindings(inTreesRootedAt: [mockRoot], callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks).isEmpty
-			} else {
-				mockRoot.treeHoldsFillOrPlace
-			}
-			let findings: [(check: MockRootTreeCheck, findsSomething: Bool)] = [
-				(.fills, fillCheckFindsSomething),
-				(.sendableCaptures, capturesWrapper),
-			]
-			let findingInTreeWithoutNeed = Set(findings.filter { $0.findsSomething && !needingTree.contains($0.check) }.map(\.check))
-			observer(MockRootTreeChecksComparison(
-				root: instantiable.concreteInstantiable.asSource,
-				needingTree: needingTree,
-				findingInTreeWithoutNeed: findingInTreeWithoutNeed,
-				sendableCaptureFinding: (world: worldAnswers?.findsSendableCapture, tree: capturesWrapper),
-			))
-		}
-	}
-
 	/// Where each type with a hand-written mock declares it, by the type's concrete type.
 	private func mockDeclarationLocationsOfTypesWithHandWrittenMocks() -> [TypeDescription: Set<Dependency.DeclarationLocation?>] {
 		var mockDeclarationLocations = [TypeDescription: Set<Dependency.DeclarationLocation?>]()
