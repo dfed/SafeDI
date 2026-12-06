@@ -3934,6 +3934,122 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_treeHandsPlaceOnlyIfAvailableNilLevels_whenNodeRecordsRefuseRootWhoseCallFillsNoPlace() async throws {
+		// `generate_laysOutRootFromNodeRecords_whenRootsCallFillsNoPlaceAndHandsPlaceOnlyIfAvailableNilLevels` with `Mid` beside
+		// `screen`, whose cycle the records refuse: the tree writes the root, and its call of `Screen` hands the levels built
+		// from a builder that returns `nil` as the records do.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolMultiModuleTest(modules: [
+				ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+					"public protocol Tracker {}",
+					seamFixtureType(named: "Screen", isSeam: true, isFinalClass: true, declarations: ["@Instantiated(onlyIfAvailable: true) public let tracker: (any Tracker)?"]),
+				], dependencies: []),
+				ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [
+					"import Feature\n\n" + seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let screen: Screen", "@Instantiated let mid: Mid"]),
+				] + Self.typesOpeningOneCycleInBothFamilies, dependencies: ["Feature"]),
+			], integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
+		}
+		#expect(output.modules["App"]?.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_screen() -> Screen {
+		            _ = Screen.__safeDI_Screen_991040AB0ACD0127.self // If this line does not compile, add the SafeDI plugin to the target that declares Screen.
+		            return Screen(__safeDI_trackerOptionalBuilder: {
+		                @Sendable nonisolated func __safeDI_noScope_Screen_SafeDICarrierScope_TrackerOptional<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Screen.__safeDI_TrackerOptionalCarrier<__safeDI_Built> {
+		                    .init(tracker: { __safeDI_builder() })
+		                }
+		                return __safeDI_noScope_Screen_SafeDICarrierScope_TrackerOptional({ nil })
+		            }())
+		        }
+		        let screen: Screen = __safeDI_screen()
+		        func __safeDI_plainBuilder() -> T3 {
+		            let againBuilder = Instantiator<T3>(__safeDI_plainBuilder)
+		            return T3(againBuilder: againBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_sendableBuilder() -> T3 {
+		            let againBuilder = Instantiator<T3>(__safeDI_sendableBuilder)
+		            return T3(againBuilder: againBuilder)
+		        }
+		        func __safeDI_mid() -> Mid {
+		            let plainBuilder = Instantiator<T3>(__safeDI_plainBuilder)
+		            let sendableBuilder = SendableInstantiator<T3>(__safeDI_sendableBuilder)
+		            return Mid(plainBuilder: plainBuilder, sendableBuilder: sendableBuilder)
+		        }
+		        let mid: Mid = __safeDI_mid()
+		        self.init(screen: screen, mid: mid)
+		    }
+		}
+		"""])
+		#expect(reports.filter { $0.root == "Root" }.map(\.refusal) == ["cycleSharedAcrossFamilies"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_treePassesBuilderOfPlaceOnlyIfAvailableNilLevels_whenNodeRecordsRefuseRootWhoseCallFillsAPlace() async throws {
+		// `generate_laysOutRootFromNodeRecords_whenAFilledCallPassesABuilderOfAPlaceOnlyIfAvailableNoFillReaches` with `Mid`
+		// beside `screen`, whose cycle the records refuse: the tree writes the root, and hands the builder of `tracker` the
+		// levels built from a builder that returns `nil` as the records do.
+		let (output, reports) = try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolMultiModuleTest(modules: Self.modulesFillingWithJobBuilder(roots: ["@Instantiated let screen: Screen", "@Instantiated let mid: Mid"], seams: ["Screen"], seamDeclarations: ["@Instantiated(onlyIfAvailable: true) public let tracker: (any Tracker)?"], appTypes: Self.typesOpeningOneCycleInBothFamilies), integration: .swiftPackagePlugin, filesToDelete: &filesToDelete)
+		}
+		#expect(output.modules["App"]?.generatedFiles == ["Root+SafeDI.swift": generatedFileHeader + """
+		#if canImport(Feature)
+		import Feature
+		#endif
+
+		extension Root {
+		    public convenience init() {
+		        func __safeDI_apiBuilder_Screen_api() -> any Api {
+		            func __safeDI_api() -> LiveApi {
+		                func __safeDI_jobBuilder() -> Job {
+		                    Job()
+		                }
+		                let jobBuilder = Instantiator<Job>(__safeDI_jobBuilder)
+		                return LiveApi(jobBuilder: jobBuilder)
+		            }
+		            let api: any Api = __safeDI_api()
+		            return api
+		        }
+		        func __safeDI_apiBuilder_Screen() -> Screen.__safeDI_ApiCarrier<any Api> {
+		            .init(api: { __safeDI_apiBuilder_Screen_api() })
+		        }
+		        func __safeDI_screen() -> Screen {
+		            _ = Screen.__safeDI_Screen_0EB18AC92DCC6400.self // If this line does not compile, add the SafeDI plugin to the target that declares Screen.
+		            return Screen(__safeDI_apiBuilder: __safeDI_apiBuilder_Screen(), __safeDI_trackerOptionalBuilder: {
+		                @Sendable nonisolated func __safeDI_noScope_Screen_SafeDICarrierScope_TrackerOptional<__safeDI_Built>(_ __safeDI_builder: @escaping () -> __safeDI_Built) -> Screen.__safeDI_TrackerOptionalCarrier<__safeDI_Built> {
+		                    .init(tracker: { _ in __safeDI_builder() })
+		                }
+		                return __safeDI_noScope_Screen_SafeDICarrierScope_TrackerOptional({ nil })
+		            }())
+		        }
+		        let screen: Screen = __safeDI_screen()
+		        func __safeDI_plainBuilder() -> T3 {
+		            let againBuilder = Instantiator<T3>(__safeDI_plainBuilder)
+		            return T3(againBuilder: againBuilder)
+		        }
+		        @Sendable nonisolated func __safeDI_sendableBuilder() -> T3 {
+		            let againBuilder = Instantiator<T3>(__safeDI_sendableBuilder)
+		            return T3(againBuilder: againBuilder)
+		        }
+		        func __safeDI_mid() -> Mid {
+		            let plainBuilder = Instantiator<T3>(__safeDI_plainBuilder)
+		            let sendableBuilder = SendableInstantiator<T3>(__safeDI_sendableBuilder)
+		            return Mid(plainBuilder: plainBuilder, sendableBuilder: sendableBuilder)
+		        }
+		        let mid: Mid = __safeDI_mid()
+		        self.init(screen: screen, mid: mid)
+		    }
+		}
+		"""])
+		#expect(reports.filter { $0.root == "Root" }.map(\.refusal) == ["cycleSharedAcrossFamilies"])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_laysOutRootFromNodeRecords_whenAFilledCallPassesABuilderOfAPlaceOnlyIfAvailableNoFillReaches() async throws {
 		// `Screen`'s hole `tracker` is optional and nothing fills it, so the call hands its builder the levels built from a
 		// builder that returns `nil`, which the records spell as the tree does (`LevelsWithoutScope.passingNil`).
@@ -4590,7 +4706,7 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 
 	/// `Feature`'s seams `seams` each hold the hole `api`, beside `seamDeclarations`, and `App`'s `Root` declares `roots`,
 	/// which builds them; `App`'s `LiveApi` fills each hole, building `Job` through an `Instantiator`.
-	private static func modulesFillingWithJobBuilder(roots: [String], seams: [String], seamDeclarations: [String] = []) -> [ModuleFixture] {
+	private static func modulesFillingWithJobBuilder(roots: [String], seams: [String], seamDeclarations: [String] = [], appTypes: [String] = []) -> [ModuleFixture] {
 		[
 			ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
 				"public protocol Api {}",
@@ -4613,9 +4729,32 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 				    @Instantiated let jobBuilder: Instantiator<Job>
 				}
 				""",
-			], dependencies: ["Feature"]),
+			] + appTypes, dependencies: ["Feature"]),
 		]
 	}
+
+	/// `Mid` and `T3`, whose cycle opens in both families beneath a root, so node records refuse the root
+	/// (`cycleSharedAcrossFamilies`) and its tree writes it.
+	private static let typesOpeningOneCycleInBothFamilies = [
+		"""
+		@Instantiable
+		public final class Mid: Instantiable {
+		    @Instantiated let plainBuilder: Instantiator<T3>
+		    @Instantiated let sendableBuilder: SendableInstantiator<T3>
+		    public init(plainBuilder: Instantiator<T3>, sendableBuilder: SendableInstantiator<T3>) {
+		        self.plainBuilder = plainBuilder
+		        self.sendableBuilder = sendableBuilder
+		    }
+		}
+		""",
+		"""
+		@Instantiable
+		public final class T3: Instantiable {
+		    @Instantiated let againBuilder: Instantiator<T3>
+		    public init(againBuilder: Instantiator<T3>) { self.againBuilder = againBuilder }
+		}
+		""",
+	]
 
 	@Test
 	func rowAndHomeFiles_readNoFactJoinedOverEveryWorld_whenReadAsSource() throws {
