@@ -374,6 +374,11 @@ struct OnlyIfAvailableAnswers: Sendable {
 						}
 						calleeContext[property.label] = [Binding(property: property, state: .available, optionalWrappersInstance: optionalWrappersInstance)]
 					}
+					// A memo's instance is the field it holds, which gives what the field's own property gives: a receive only
+					// if available of an optional field reads `memo.instance`, which no form of `LazilyInstantiated<X?>` provides.
+					for field in fill.fieldsDeclaredAsMemos where labels.contains(field.label) {
+						calleeContext[field.label, default: []].append(Binding(property: field, state: .available))
+					}
 				}
 				// A call hands its callee only the labels its subtree reads, so two calls that differ in a label nothing the callee
 				// builds reads answer it alike. A label something inside declares again is still handed: what the call sees of it
@@ -679,7 +684,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// before any read, is nothing its calls pass.
 	private static func takesAsParameters(_ labels: Set<String>, _ variant: VariantID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordLoopFacts) -> Bool {
 		zip(world.reads(of: world.declaration(of: variant)), world.outcomes(of: variant)).allSatisfy { read, outcome in
-			!labels.contains(world.text(ofLabel: world.read(read).label)) || world.read(read).channel == .mock || outcome == .parameter
+			!labels.contains(world.text(ofLabel: world.read(read).label)) || outcome == .parameter
 		}
 	}
 
@@ -691,7 +696,7 @@ struct OnlyIfAvailableAnswers: Sendable {
 	/// Whether the function of `variant` reads `label` and takes it from its calls as a parameter
 	/// (`TypeFactsOutcome.parameter`) at each read of it.
 	private static func takesAsParameter(_ label: String, _ variant: VariantID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordCallSources & NodeRecordLoopFacts) -> Bool {
-		let outcomes = zip(world.reads(of: world.declaration(of: variant)), world.outcomes(of: variant)).filter { read, _ in world.read(read).channel != .mock && world.text(ofLabel: world.read(read).label) == label }.map(\.1)
+		let outcomes = zip(world.reads(of: world.declaration(of: variant)), world.outcomes(of: variant)).filter { read, _ in world.text(ofLabel: world.read(read).label) == label }.map(\.1)
 		return !outcomes.isEmpty && outcomes.allSatisfy { $0 == .parameter }
 	}
 

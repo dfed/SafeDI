@@ -60,26 +60,62 @@ struct SafeDIToolMockSendableCaptureCheckTests: ~Copyable {
 	mutating func mock_findsNoCaptureAsTreeDoes_whenRootPromotesTwoLazyWrapperKindsOfOneLabelAndSendableFunctionReadsTheInstance() async {
 		// The root promotes the `LazilyInstantiated` its panel receives before the `SendableLazilyInstantiated` its gauge
 		// receives, and the worker built in a `@Sendable` function reads the instance through the second, which captures
-		// nothing that is not `Sendable`. The panel instantiates an `Engine` nothing fulfills, whose name reads which path
-		// reached it, so the world refuses the root's names (`MockTreeNamesFromWorld.Refusal.twin`) and the root keeps the tree
-		// whose captures the check compares.
+		// nothing that is not `Sendable`. The screen also builds `B`, which instantiates an `Engine` nothing fulfills, beneath
+		// its `a` and beneath `c`, and `B`'s lazy `a` closes on the screen's `a` on one path only: the world refuses the root's
+		// names (`MockTreeNamesFromWorld.Refusal.twin`), and the root keeps the tree whose captures the check compares.
 		let findings = await sendableCaptureFindingByRoot(of: [
 			"""
 			@Instantiable(generateMock: true)
 			public final class Screen: Instantiable {
-			    public init(panel: Panel, gauge: Gauge, workerBuilder: SendableInstantiator<Worker>) {
+			    public init(panel: Panel, gauge: Gauge, workerBuilder: SendableInstantiator<Worker>, a: A, c: C) {
 			        self.panel = panel
 			        self.gauge = gauge
 			        self.workerBuilder = workerBuilder
+			        self.a = a
+			        self.c = c
 			    }
 
 			    @Instantiated let panel: Panel
 			    @Instantiated let gauge: Gauge
 			    @Instantiated let workerBuilder: SendableInstantiator<Worker>
+			    @Instantiated let a: A
+			    @Instantiated let c: C
 			}
 			""",
 			"""
 			public final class Engine {}
+			""",
+			"""
+			@Instantiable
+			public final class A: Instantiable {
+			    public init(bBuilder: Instantiator<B>) {
+			        self.bBuilder = bBuilder
+			    }
+
+			    @Instantiated let bBuilder: Instantiator<B>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class B: Instantiable {
+			    public init(a: LazilyInstantiated<A>, engine: Engine) {
+			        self.a = a
+			        self.engine = engine
+			    }
+
+			    @Instantiated let a: LazilyInstantiated<A>
+			    @Instantiated let engine: Engine
+			}
+			""",
+			"""
+			@Instantiable
+			public final class C: Instantiable {
+			    public init(bBuilder: Instantiator<B>) {
+			        self.bBuilder = bBuilder
+			    }
+
+			    @Instantiated let bBuilder: Instantiator<B>
+			}
 			""",
 			"""
 			@Instantiable
