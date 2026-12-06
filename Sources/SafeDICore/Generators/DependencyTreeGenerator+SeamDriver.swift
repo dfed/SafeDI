@@ -467,7 +467,7 @@ extension DependencyTreeGenerator {
 		plansCyclesPerType _: Bool,
 		drawsTrees: Bool,
 		typeFacts: inout TypeFactsModuleSet.Builder,
-	) async throws -> (roots: [RootScopeInfo], rootsOfOtherModules: [Instantiable], storedSeamSignatures: [StoredSeamSignature], fillFindingsFromFacts: [FillFindingsFromFactsRoot], suppliesOfRootsNotLaidOut: [(position: Int, supplies: ReceivedValueSupplies?)]) {
+	) async throws -> (roots: [RootScopeInfo], rootsOfOtherModules: [Instantiable], storedSeamSignatures: [StoredSeamSignature], fillFindingsFromFacts: [FillFindingsFromFactsRoot], suppliesOfRootsNotLaidOut: [(position: Int, supplies: ReceivedValueSupplies?)], rootsNotLaidOut: RootsNotLaidOut) {
 		// A seam laid out from its records in its last signature pass is laid out there, from the world that pass built
 		// (`OwnSeamRootLayoutInPass`), where nothing reads every tree and no graph is drawn: a test that observes node records,
 		// or a run that keeps root scopes, reads the layout a build makes, and never one laid out again for it.
@@ -555,6 +555,7 @@ extension DependencyTreeGenerator {
 		var roots = [RootScopeInfo?]()
 		var fillFindingsFromFacts = [FillFindingsFromFactsRoot]()
 		var suppliesOfRootsNotLaidOut = [(position: Int, supplies: ReceivedValueSupplies?)]()
+		var rootsNotLaidOut = RootsNotLaidOut()
 		// The fields of the places of the calls the roots' worlds hold, which each root's capture fold reads: found once for
 		// the module's roots, which are made one after another here.
 		var callPlaces = WorldCaptureFold.CallPlaces()
@@ -588,8 +589,29 @@ extension DependencyTreeGenerator {
 				continue
 			}
 			guard let layout else {
-				// A root whose node records do not lay it out, which the place tree laid out before it was deleted.
-				throw DependencyTreeGeneratorError.notLaidOut(.seamWorldRootTree(treeForcers.first ?? .nodeRecordKind("notLaidOut")), root: scope.instantiable)
+				// A root whose node records do not lay it out, which the place tree laid out before it was deleted, reports
+				// what its tree reported before their refusal: an erased instantiator that does not forward the properties of
+				// the type it builds, where the tree built the place, and its fills' findings, where its world answers them,
+				// among the other roots' (`validateBeforeGeneratingCode`). Otherwise it is reported once the module's checks of
+				// every root find nothing (`RootsNotLaidOut`).
+				let world = layoutWorld ?? TypeFactsGraph(walk: TypeFactsWalk(root: constructionScope), forMockGeneration: false)
+				if let error = Self.erasedInstantiatorForwardedPropertiesMismatch(in: world, declaredTypeNames: declaredTypeNames) {
+					throw error
+				}
+				if let recorded = FillFindingsFromFacts.reportedInPlaceOfTree(in: world, callerModule: seams.currentModule, declaredTypeNames: declaredTypeNames) {
+					fillFindingsFromFacts.append(FillFindingsFromFactsRoot(
+						position: roots.count,
+						typeDescription: typeDescription,
+						recorded: recorded,
+					))
+					continue
+				}
+				rootsNotLaidOut.record(
+					DependencyTreeGeneratorError.notLaidOut(.seamWorldRootTree(treeForcers.first ?? .nodeRecordKind("notLaidOut")), root: scope.instantiable),
+					unpassableCycleLabels: unpassableCycleLabels,
+					sendableCaptures: foldsCaptures ? WorldCaptureFold.captures(in: world, rootDeclarations: [:], mockBoundProperties: nil, callPlaces: &callPlaces) : nil,
+				)
+				continue
 			}
 			var rootInfo = RootScopeInfo(
 				typeDescription: typeDescription,
@@ -652,8 +674,13 @@ extension DependencyTreeGenerator {
 			let (ownRootOutcome, ownRootUnpassableCycleLabels) = try recordsLayout()
 			switch ownRootOutcome {
 			case let .failure(reason):
-				// A seam whose own root's node records do not lay it out, which the place tree laid out before it was deleted.
-				throw DependencyTreeGeneratorError.notLaidOut(.seamOwnRootTree(reason), root: seam)
+				// A seam whose own root's node records do not lay it out, which the place tree laid out before it was deleted,
+				// reported once the module's checks of every root find nothing (`RootsNotLaidOut`).
+				rootsNotLaidOut.record(
+					DependencyTreeGeneratorError.notLaidOut(.seamOwnRootTree(reason), root: seam),
+					unpassableCycleLabels: ownRootUnpassableCycleLabels,
+					sendableCaptures: sendableCaptures(rootScope: nil),
+				)
 			case let .success(laidOut):
 				rootScopeGenerators.append(RootScopeInfo(
 					typeDescription: seam.concreteInstantiable,
@@ -678,7 +705,7 @@ extension DependencyTreeGenerator {
 		let storedSeamSignatures = generatedSeamTypes.sorted().compactMap { seamType in
 			seamRoots[seamType].map { StoredSeamSignature(seamType: seamType, signature: $0?.signature) }
 		}
-		return (rootScopeGenerators, rootScopesToGenerate.rootsOfOtherModules, storedSeamSignatures, fillFindingsFromFacts, suppliesOfRootsNotLaidOut)
+		return (rootScopeGenerators, rootScopesToGenerate.rootsOfOtherModules, storedSeamSignatures, fillFindingsFromFacts, suppliesOfRootsNotLaidOut, rootsNotLaidOut)
 	}
 
 	/// The seam world's scopes, frozen, in which every reach of a seam with a signature calls its generated initializer.
