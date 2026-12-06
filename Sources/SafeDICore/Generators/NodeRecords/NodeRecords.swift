@@ -79,9 +79,9 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	/// A fill of the node's call is handed a seam's deferred parameter's memo where a `@Sendable` function is involved: the
 	/// fill's place is built by a `@Sendable` builder and the fill is handed a memo, its tree reads a `Sendable` wrapper of a
 	/// label handed as a memo other than the `@Sendable` memo it takes, or that memo's wrapper without the label's value, or
-	/// its place is built by a plain builder and its tree opens a `@Sendable` function while some memo of the call is a
-	/// `LazilyInstantiated`, which the tree binds by value there (`ScopeGenerator.fillDeferredLabelsReadInsideSendableFunction`)
-	/// and the world does not hold.
+	/// it binds a `LazilyInstantiated` memo and its tree holds a seam call that fills a place, beneath which the walk of what
+	/// it reads inside a `@Sendable` function cannot tell which fills are `@Sendable`, or reads that memo's label inside one
+	/// in another form than its value under its own label, where the tree binds the value and the world the memo.
 	case fillHandedSendableMemo
 	/// The node is on a cycle, and no kind that makes a node on a cycle claims it (`cycleClaim(of:in:)`).
 	case cycle
@@ -262,10 +262,6 @@ protocol NodeRecordParentFacts {
 
 extension NodeRecordParentFacts {
 	var parentChainAnswers: [NodeRecordParentChainAnswers] {
-		[]
-	}
-
-	var reachedInsideSendableFunctionAnswers: [Bool] {
 		[]
 	}
 }
@@ -806,7 +802,7 @@ struct NodeRecords: Sendable {
 			instanceProperties: Set<Property>,
 			receivedFunction: (name: String, arguments: [PlaceRead], rebindings: [ClosingPlaceRecord])?,
 			path: (sitePath: [Property], instancePropertiesAbove: Set<Property>)? = nil,
-		) throws -> (place: GeneratedCode, record: PlaceRecord?, escaping: Set<TypeDescription>, loopOverridesBinding: (record: BuiltPlaceRecord, firstParentsPlace: GeneratedCode)?) {
+		) throws -> (place: GeneratedCode, record: PlaceRecord?, escaping: Set<TypeDescription>, loopOverridesBinding: BuiltPlaceRecord?) {
 			// A hole's place is its site's code, written as text, and the payloads bound before it: places, not one record.
 			guard kinds[Int(declaration)] != .seamHole else {
 				let holePlace = if let path, let seamHoles {
@@ -930,9 +926,8 @@ struct NodeRecords: Sendable {
 				place = receivedFunctionPlace.map { GeneratedCode.sequence([recordPlace, $0]) } ?? recordPlace
 			}
 			let binding = bindingRecord.map(bindingPlace)
-			// A loop member's binding reads the overrides of the body that places the loop, which each body resolves, or its
-			// first parent's in a body that takes the places entered.
-			let loopOverridesBinding = isMockLoopMember ? bindingRecord.map { (record: $0, firstParentsPlace: bindingPlace($0)) } : nil
+			// A loop member's binding reads the overrides of the body that places the loop, which each body resolves.
+			let loopOverridesBinding = isMockLoopMember ? bindingRecord : nil
 			let boundPlace: GeneratedCode = if publicMockBindings != nil {
 				.sequence(leadingBindings.map(bindingPlace) + [place])
 			} else if let binding, loopOverridesBinding == nil {
@@ -1302,7 +1297,7 @@ struct NodeRecords: Sendable {
 		var closedOnFromSendableFunction = [Set<VariantID>](repeating: [], count: world.variantCount)
 		// The parameters each variant's function takes, as its record declares them (`functionParametersByVariant`).
 		var functionParametersByVariant = [[Property]](repeating: [], count: world.variantCount)
-		var loopOverridesBindings = [(record: BuiltPlaceRecord, firstParentsPlace: GeneratedCode)?](repeating: nil, count: world.variantCount)
+		var loopOverridesBindings = [BuiltPlaceRecord?](repeating: nil, count: world.variantCount)
 		// The parameters of the function of each variant a call beneath it closes a cycle on, and what each call of it passes
 		// them, made once per variant (`NodeRecords+CycleParameters.swift`).
 		var cycleParametersByVariant = [[TypeFactsParameter]?](repeating: nil, count: world.variantCount)
@@ -2063,20 +2058,13 @@ struct NodeRecords: Sendable {
 					var bindsLoopOverridesLocalAhead = false
 					if let binding = loopOverridesBindings[Int(callee)] {
 						// The member's local is a field of the overrides this body hands its children: a loop placed by two
-						// parents of one type, one inside a `@Sendable` function and one outside it, binds each its own. A
-						// deliberate gap: a body that takes the places entered binds its first parent's, as before each body bound
-						// its own, where its member's place binds the local again of the configuration it is handed
-						// (`mockPlace(_:record:of:builtBy:in:slots:bindsEnteredConfigurationAhead:bindsLoopOverridesLocalAhead:differsFromFirstParentsPlace:)`), and a
-						// loop on a cycle hands its struct a member placed ahead of it: such a root keeps the walk's statements.
+						// parents of one type, one inside a `@Sendable` function and one outside it, binds each its own, and a
+						// body that takes the places entered binds it of the configuration it is handed, which its function can
+						// read where the first parent's overrides are out of its reach.
 						loopBindingsIndex = loopBindingsIndex ?? children.count
-						let level = world.declaration(of: variant)
-						if let enteredSlots, Self.takesMockEnteredPlaces(level, in: enteredSlots) {
-							loopBindings.append(.indented(binding.firstParentsPlace, by: indentation))
-						} else {
-							bindsLoopOverridesLocalAhead = true
-							let overrides = Self.mockOverridesOfChildren(of: level, in: world, slots: enteredSlots)
-							loopBindings.append(.indented(.place(PlacePlan(code: .empty, record: .built(binding.record.resolvingHandedToChildrenByPlacingBody(to: overrides)))), by: indentation))
-						}
+						bindsLoopOverridesLocalAhead = true
+						let overrides = Self.mockOverridesOfChildren(of: world.declaration(of: variant), in: world, slots: enteredSlots)
+						loopBindings.append(.indented(.place(PlacePlan(code: .empty, record: .built(binding.resolvingHandedToChildrenByPlacingBody(to: overrides)))), by: indentation))
 					}
 					// A `@Sendable` member of a loop whose level's body binds the configuration it hands the member's function to a
 					// local, as on a cycle of the mock (`mockEnteredConfigurationLocal(of:labeled:handedBy:in:slots:)`), is a field of
@@ -2186,7 +2174,7 @@ struct NodeRecords: Sendable {
 			return calls
 		}
 		// The place of `variant` from its body, in its function where it has one, or on the path given, where it is placed per path.
-		func place(of variant: VariantID, body: (children: [GeneratedCode], childPlaces: [(declaration: DeclarationID, variant: VariantID, place: GeneratedCode)], escaping: Set<TypeDescription>, closedOnFromSendableFunction: Set<VariantID>, closedOn: Set<VariantID>), path: (sitePath: [Property], instancePropertiesAbove: Set<Property>)? = nil) throws -> (place: GeneratedCode, record: PlaceRecord?, escaping: Set<TypeDescription>, loopOverridesBinding: (record: BuiltPlaceRecord, firstParentsPlace: GeneratedCode)?) {
+		func place(of variant: VariantID, body: (children: [GeneratedCode], childPlaces: [(declaration: DeclarationID, variant: VariantID, place: GeneratedCode)], escaping: Set<TypeDescription>, closedOnFromSendableFunction: Set<VariantID>, closedOn: Set<VariantID>), path: (sitePath: [Property], instancePropertiesAbove: Set<Property>)? = nil) throws -> (place: GeneratedCode, record: PlaceRecord?, escaping: Set<TypeDescription>, loopOverridesBinding: BuiltPlaceRecord?) {
 			let declaration = world.declaration(of: variant)
 			let entryParameters = entryParameters(of: variant)
 			// A place's function is `@Sendable` where its wrapper is, or where a call beneath it that closes a cycle on it
@@ -2616,7 +2604,7 @@ struct NodeRecords: Sendable {
 	/// built again by a cycle): the one call whose fills the records make reads nothing of the caller's scope in them
 	/// (`filledCallRefusal(of:in:filledCalls:)`), and every other refuses its world, a call on a cycle among them.
 	private static func owesFacts(_ declaration: DeclarationID, in world: some NodeRecordWholeWorld) -> Bool {
-		var owedOnlyOutsideTests: TypeFactsOwedFacts = NodeRecordsObservation.laysOutMockRoots ? [.mockRootRecord, .mockRootBinding] : []
+		var owedOnlyOutsideTests: TypeFactsOwedFacts = [.mockRootRecord, .mockRootBinding]
 		if NodeRecordsObservation.recordsFilledCalls(inMockWorld: world.isMockWorld) {
 			owedOnlyOutsideTests.insert(.fillBeingBuilt)
 		}
@@ -2849,6 +2837,13 @@ extension NodeRecords {
 			// from its local, before the node's children, which read it, and the member
 			// calls a `@Sendable` builder function makes on a route to a hole's place (`memberCallPlaces`) come first of all.
 			let builtChildren = children
+			// A member of a loop of builders that takes no level's overrides makes another member again with nothing handed
+			// (`loopRebindings(of:functionName:cycleParameters:in:mockLoopLevels:ownFunctionArguments:enteredSlots:)`), but a
+			// member whose function takes the places a mock's cycles entered must be handed them by every call, which such a
+			// rebinding has none of to hand: the world keeps the walk.
+			if let enteredSlots, NodeRecords.mockLoopLevelArgument(of: declaration, variant: variant, in: world, levels: mockLoopLevels) == nil, world.madeAgain(of: variant).contains(where: { $0 != declaration && NodeRecords.takesMockEnteredPlaces($0, in: enteredSlots) }) {
+				throw NodeRecordRefusal.builderLoop
+			}
 			func childrenRebindingItself(with ownFunctionArguments: [PassedArgument]) -> [GeneratedCode] {
 				memberCallPlaces + NodeRecords.mockBindingsAtTopOfFunction(of: declaration, in: world).map(\.place) + NodeRecords.loopRebindings(
 					of: variant,

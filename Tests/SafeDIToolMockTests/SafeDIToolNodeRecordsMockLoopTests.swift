@@ -1648,10 +1648,12 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 	/// cycle builds, whose loop the records rebind. In `selfAtLevelOnCycle`, a member that makes only itself again is
 	/// built by a level on a cycle of the mock, and each lap enters the cycle again. In `leftOutAtLevelOnCycle`, a level on
 	/// a cycle of the mock builds the loop, and its configuration leaves one member out. In `sendableLevel`, the members are `@Sendable`, and are handed the
-	/// `Sendable` struct their level makes of its overrides. In `rootTypeIsMemberBuiltAfterItsMate`, the mock root's type is
-	/// a member that the loop's last type builds after the mate that receives it only if available: the mate's `_received`
-	/// function makes the root's type again first and hands it on, where the body holds no such builder yet.
-	@Test(arguments: ["level", "sendableLevel", "root", "twoLevels", "twoTypes", "cycle", "selfAtLevelOnCycle", "leftOutAtLevelOnCycle", "rootTypeIsMember", "rootTypeIsMemberBuiltAfterItsMate"])
+	/// `Sendable` struct their level makes of its overrides. In `sendableLevelOnCycle`, a level on a cycle of the mock, whose
+	/// function takes the places entered, builds a `@Sendable` member, whose override local it binds once, of the
+	/// configuration it is handed. In `rootTypeIsMemberBuiltAfterItsMate`, the mock root's type is a member that the loop's
+	/// last type builds after the mate that receives it only if available: the mate's `_received` function makes the root's
+	/// type again first and hands it on, where the body holds no such builder yet.
+	@Test(arguments: ["level", "sendableLevel", "root", "twoLevels", "twoTypes", "cycle", "selfAtLevelOnCycle", "leftOutAtLevelOnCycle", "sendableLevelOnCycle", "rootTypeIsMember", "rootTypeIsMemberBuiltAfterItsMate"])
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_buildsTheWalksValues_whenEveryMemberOfLoopIsOverriddenOnEveryLap(name: String) async throws {
 		let fixture = try #require(Self.valueFixtures[name])
@@ -2718,6 +2720,44 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			}
 			""",
 		],
+		"sendableLevelOnCycle": [
+			"A.swift": """
+			@Instantiable(generateMock: true)
+			public struct A: Instantiable, Marked, Sendable {
+			    public init(aBuilder: SendableInstantiator<A>, bBuilder: SendableInstantiator<B>) {
+			        self.aBuilder = aBuilder
+			        self.bBuilder = bBuilder
+			    }
+
+			    @Instantiated public let aBuilder: SendableInstantiator<A>
+			    @Instantiated public let bBuilder: SendableInstantiator<B>
+
+			    public var marker = "built"
+			}
+			""",
+			"Types.swift": """
+			public protocol Marked {
+			    var marker: String { get set }
+			}
+
+			func marked<Value: Marked>(_ value: Value, _ marker: String) -> Value {
+			    var value = value
+			    value.marker = marker
+			    return value
+			}
+
+			@Instantiable
+			public struct B: Instantiable, Marked, Sendable {
+			    public init(bBuilder: SendableInstantiator<B>?) {
+			        self.bBuilder = bBuilder
+			    }
+
+			    @Received(onlyIfAvailable: true) public let bBuilder: SendableInstantiator<B>?
+
+			    public var marker = "built"
+			}
+			""",
+		],
 		"selfAtLevelOnCycle": [
 			"A.swift": """
 			@Instantiable(generateMock: true)
@@ -3241,6 +3281,20 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 			],
 			["holder", "holderB"],
 		),
+		"sendableLevelOnCycle": (
+			[
+				DifferentialValueProbe("A.mock().aBuilder.instantiate().bBuilder.instantiate().bBuilder?.instantiate()"),
+				DifferentialValueProbe(name: "b overridden at the root, its received builder", expression: "A.mock(safeDIOverrides: .init(bBuilder: { marked(B(bBuilder: $0), \"b\") })).bBuilder.instantiate().bBuilder?.instantiate()"),
+				DifferentialValueProbe(name: "b overridden at the root, lap 1", expression: "A.mock(safeDIOverrides: .init(bBuilder: { marked(B(bBuilder: $0), \"b\") })).aBuilder.instantiate().bBuilder.instantiate()"),
+				DifferentialValueProbe(name: "b overridden at the level, lap 1", expression: "A.mock(safeDIOverrides: .init(aBuilder: .init(bBuilder: { marked(B(bBuilder: $0), \"levelB\") }))).aBuilder.instantiate().bBuilder.instantiate()"),
+				DifferentialValueProbe(name: "b overridden at the level, its received builder", expression: "A.mock(safeDIOverrides: .init(aBuilder: .init(bBuilder: { marked(B(bBuilder: $0), \"levelB\") }))).aBuilder.instantiate().bBuilder.instantiate().bBuilder?.instantiate()"),
+				DifferentialValueProbe(name: "b overridden at the level, lap 2", expression: "A.mock(safeDIOverrides: .init(aBuilder: .init(bBuilder: { marked(B(bBuilder: $0), \"levelB\") }))).aBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()"),
+				DifferentialValueProbe(name: "the level overridden, lap 2", expression: "A.mock(safeDIOverrides: .init(aBuilder: .init({ marked(A(aBuilder: $0, bBuilder: $1), \"a\") }))).aBuilder.instantiate().aBuilder.instantiate()"),
+				DifferentialValueProbe(name: "all overridden, lap 1", expression: "A.mock(safeDIOverrides: .init(aBuilder: .init(bBuilder: { marked(B(bBuilder: $0), \"levelB\") }, { marked(A(aBuilder: $0, bBuilder: $1), \"a\") }), bBuilder: { marked(B(bBuilder: $0), \"b\") })).aBuilder.instantiate().bBuilder.instantiate()"),
+				DifferentialValueProbe(name: "all overridden, lap 2", expression: "A.mock(safeDIOverrides: .init(aBuilder: .init(bBuilder: { marked(B(bBuilder: $0), \"levelB\") }, { marked(A(aBuilder: $0, bBuilder: $1), \"a\") }), bBuilder: { marked(B(bBuilder: $0), \"b\") })).aBuilder.instantiate().aBuilder.instantiate().bBuilder.instantiate()"),
+			],
+			["a", "b", "levelB"],
+		),
 		"selfAtLevelOnCycle": (
 			[
 				DifferentialValueProbe("A.mock().bBuilder.instantiate().cBuilder.instantiate().aBuilder.instantiate().cBuilder?.instantiate()"),
@@ -3401,10 +3455,8 @@ struct SafeDIToolNodeRecordsMockLoopTests: ~Copyable {
 		let (stream, continuation) = AsyncStream.makeStream(of: NodeRecordsReport.self)
 		var filesMade = [URL]()
 		defer { filesToDelete += filesMade }
-		let output = try await NodeRecordsObservation.$laysOutMockRoots.withValue(true) {
-			try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
-				try await body(&filesMade)
-			}
+		let output = try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await body(&filesMade)
 		}
 		continuation.finish()
 		var reports = [NodeRecordsReport]()

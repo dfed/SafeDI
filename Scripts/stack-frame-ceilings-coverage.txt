@@ -6,4 +6,4 @@
 # async-frame-ceilings.txt.
 #
 # The deepest path of direct calls beneath the lowering of a mock root, at half of a task thread's stack.
-262144 deepest SafeDICore.ScopeGenerator.lowerMockRoot
+262144 deepest static SafeDICore.DependencyTreeGenerator.lowering(of: SafeDICore.UnbuiltMockRoot

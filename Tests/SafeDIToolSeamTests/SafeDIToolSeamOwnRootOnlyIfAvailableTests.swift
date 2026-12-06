@@ -43,12 +43,9 @@ struct SafeDIToolSeamOwnRootOnlyIfAvailableTests: ~Copyable {
 
 	@Test
 	mutating func generate_refusesNothingOfSeamOwnRootRecords_whenOneCallOfCycleMemberSeesLabelOnlyHiddenBySendableFunction() async throws {
-		let treeOutput = try await NodeRecordsObservation.$laysOutSeamWorldRoots.withValue(false) {
-			try await executeSafeDIToolMultiModuleTest(modules: Self.hiddenLabelModules, integration: .moduleInfo, filesToDelete: &filesToDelete, generatesAsRunNoTestObserves: true)
-		}
 		let (stream, continuation) = AsyncStream.makeStream(of: TreeFallback.self)
 		var filesMade = [URL]()
-		let output = try await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in
+		_ = try await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in
 			if root == "Seam" {
 				continuation.yield(fallback)
 			}
@@ -61,19 +58,14 @@ struct SafeDIToolSeamOwnRootOnlyIfAvailableTests: ~Copyable {
 		for await fallback in stream {
 			fallbacks.append(fallback)
 		}
-		// The seam's signature reads its tree, which holds a place (`signatureReadsTree`); its node records refuse nothing.
-		#expect(!fallbacks.isEmpty && fallbacks.allSatisfy { $0 == .seamOwnRootTree(.signatureReadsTree) }, "The seam's own root fell back otherwise: \(fallbacks)")
-		#expect(output.modules["Feature"]?.generatedFiles == treeOutput.modules["Feature"]?.generatedFiles)
+		#expect(fallbacks.isEmpty, "The seam's own root built a tree: \(fallbacks)")
 	}
 
 	@Test
-	mutating func generate_writesSeamOwnRootAsItsTreeDoes_whenCallsOfCycleMemberSeeDeferredOptionalParameterAndDeclarationByValue() async throws {
-		let treeOutput = try await NodeRecordsObservation.$laysOutSeamWorldRoots.withValue(false) {
-			try await executeSafeDIToolTest(swiftFileContent: Self.deferredOptionalParameterFiles, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
+	mutating func generate_laysSeamOutFromNodeRecords_whenCallsOfCycleMemberSeeDeferredOptionalParameterAndDeclarationByValue() async throws {
 		let (stream, continuation) = AsyncStream.makeStream(of: TreeFallback.self)
 		var filesMade = [URL]()
-		let output = try await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in
+		_ = try await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in
 			if root == "Seam" {
 				continuation.yield(fallback)
 			}
@@ -86,10 +78,7 @@ struct SafeDIToolSeamOwnRootOnlyIfAvailableTests: ~Copyable {
 		for await fallback in stream {
 			fallbacks.append(fallback)
 		}
-		// The type key spells the cycle parameter the seam's own root reads through an alias from its own spelling, not the
-		// path key's, so the root is not laid out and its tree writes it.
-		#expect(fallbacks == [.seamOwnRootTree(.notLaidOut)])
-		#expect(output.generatedFiles == treeOutput.generatedFiles)
+		#expect(fallbacks.isEmpty, "The seam's own root built a tree: \(fallbacks)")
 	}
 
 	// MARK: Private

@@ -52,7 +52,6 @@ extension TypeFactsGraph {
 	/// places' structs do not carry, each label once, then the fields it binds from its struct.
 	func reentryFillDeclarations(ofFillsOf call: DeclarationID) -> [String: [SeamSignature.Hole.UncarriedDeclaration]] {
 		let scope = scope(of: call)
-		var log = ConstructionLog(recording: false)
 		let callFills = ScopeGeneratorUnderConstruction.callFills(
 			of: scope,
 			holeArguments: scope.holeArguments,
@@ -66,7 +65,6 @@ extension TypeFactsGraph {
 			fillSendableWrapperReads: [:],
 			// Made once for the call's record (`callDispatchers(ofCall:)`).
 			madeDispatchers: callDispatchers(ofCall: call),
-			log: &log,
 		)
 		var declarationsByKey = [String: [SeamSignature.Hole.UncarriedDeclaration]]()
 		for (fill, _, _) in callFills.fills {
@@ -548,23 +546,6 @@ extension TypeFactsGraph {
 }
 
 extension DependencyTreeGenerator {
-	/// The printed projection of what the calls in the tree rooted at `root` hide from their own fills, each call's once,
-	/// sorted: every call of a seam or of another module's public mock, as `validateFills` reads them.
-	static func projectedFillReentryHidings(inTreeRootedAt root: ScopeGenerator) -> [String] {
-		var blocks = Set<String>()
-		var generators = [root]
-		while let generator = generators.popLast() {
-			generators.append(contentsOf: generator.children)
-			guard generator.seamCall != nil || generator.publicMockCall != nil else { continue }
-			let ownKeys = generator.children.compactMap(\.fillKey) + generator.fillsStoodFor.map(\.key)
-			let header = "call \(generator.property?.asSource ?? "root") of \(generator.builtInstantiable?.concreteInstantiable.asSource ?? "nothing")"
-			if let block = projection(of: hiddenByReenteringCalls(ofFills: generator.children), ownKeys: ownKeys, header: header) {
-				blocks.insert(block)
-			}
-		}
-		return blocks.sorted()
-	}
-
 	/// One call's hidings of its own fills, `ownKeys`, as lines under `header`, or `nil` where they hide nothing.
 	static func projection(of hidings: [String: FillReentryHidings], ownKeys: [String], header: String) -> String? {
 		func describe(_ declaration: SeamSignature.Hole.UncarriedDeclaration) -> String {

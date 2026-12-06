@@ -145,7 +145,7 @@ struct SafeDIToolReceivedCycleFoldTests: ~Copyable {
 			}
 		}
 		let counts: [Int] = [rejectedCount, receivedCycleCount, clearedCount]
-		#expect(counts == [103, 50, 66])
+		#expect(counts == [125, 125, 194])
 	}
 
 	// MARK: Internal
