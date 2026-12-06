@@ -76,13 +76,11 @@ func executeSafeDIToolTest(
 	moduleMembershipArguments: [String] = [],
 	treeForcersOutput: URL? = nil,
 	generatesAsRunNoTestObserves: Bool = false,
-	keepsEveryTree: Bool = false,
 	pluginTargetGraph: ((_ inputSwiftFilePaths: [String]) -> PluginTargetGraph)? = nil,
 	verificationCompilationConditions: [String]? = nil,
 	verificationCompilerSettings: VerificationCompilerSettings = VerificationCompilerSettings(),
 	swiftFileContentAfterScan: [String]? = nil,
 	recordDirectory: URL? = ExpectationRecording.directoryFromEnvironment,
-	placeGraphComparison: PlaceGraphComparison = .lastSettlingPass,
 	sourceLocation: SourceLocation = #_sourceLocation,
 ) async throws -> TestOutput {
 	await ProcessSlots.shared.takePlaceInLine(for: Test.current?.id)
@@ -347,13 +345,9 @@ func executeSafeDIToolTest(
 		}
 		let generateOutput: Generate.Output
 		let (homeClaimsStream, homeClaimsContinuation) = AsyncStream.makeStream(of: [TypeDescription: MockHomeClaims].self)
-		// Each seam's place graph is compared after the run, for its last settling pass only (`LastSettlingPassPlaces`).
-		let lastSettlingPassPlaces = LastSettlingPassPlaces()
 		do {
-			generateOutput = try await generateUnderTestObservers(tool: tool, placeGraphComparison: placeGraphComparison, lastSettlingPassPlaces: lastSettlingPassPlaces, sweepsMockTreeNames: true, generatesAsRunNoTestObserves: generatesAsRunNoTestObserves, keepsEveryTree: keepsEveryTree, homeClaimsObserver: recordDirectory == nil ? MockHomeClaimsObservation.observer : TaskLocalFunction { homeClaimsContinuation.yield($0) })
-			await lastSettlingPassPlaces.recordMismatches()
+			generateOutput = try await generateUnderTestObservers(tool: tool, sweepsMockTreeNames: true, generatesAsRunNoTestObserves: generatesAsRunNoTestObserves, homeClaimsObserver: recordDirectory == nil ? MockHomeClaimsObservation.observer : TaskLocalFunction { homeClaimsContinuation.yield($0) })
 		} catch {
-			await lastSettlingPassPlaces.recordMismatches()
 			throw SafeDIToolTestError(underlyingError: error, fixtures: fixtures, recordingRunDirectories: recordingRunDirectories)
 		}
 		if let treeForcersReportPath, let treeForcersPath, let lines = try? String(contentsOf: treeForcersPath, encoding: .utf8) {
@@ -547,10 +541,7 @@ func executeSafeDIToolTest(
 /// Runs `generate` under every observer `executeSafeDIToolTest` and `executeSafeDIToolMultiModuleTest` check a run
 /// with; only a single-module run also sweeps mock tree names (`MockTreeNamesChecks`).
 ///
-/// Every place's levels must hold its scope struct's fields (`SeamPlaceLevels.pathStructMismatches`), and every tree
-/// the same data on every path with the construction memo and without it (`ConstructionMemoChecks`).
 /// Every seam settled without its confirming signature pass must have the signature that pass finds (`SkippedConfirmingPassChecks`).
-/// Every seam tree made again from its first signature pass must generate what a tree built anew does (`ReusedSeamTreeChecks`).
 ///
 /// The observers apply outermost first, each inside the ones before it, so each reads the task-local values the ones
 /// before it bound.
@@ -568,22 +559,11 @@ func executeSafeDIToolTest(
 @_optimize(none)
 func generateUnderTestObservers(
 	tool: Generate,
-	placeGraphComparison: PlaceGraphComparison,
-	lastSettlingPassPlaces: LastSettlingPassPlaces,
 	sweepsMockTreeNames: Bool,
 	generatesAsRunNoTestObserves: Bool = false,
-	keepsEveryTree: Bool = false,
 	homeClaimsObserver: TaskLocalFunction<@Sendable ([TypeDescription: MockHomeClaims]) -> Void>?,
 ) async throws -> Generate.Output {
 	var observers = [ObserverOfGenerate]()
-	// A test that counts what a tree builds keeps every root's tree, which no build reads (`NodeRecordsObservation.keepsEveryTree`).
-	if keepsEveryTree {
-		observers.append { generate in
-			try await NodeRecordsObservation.$keepsEveryTree.withValue(true) {
-				try await generate()
-			}
-		}
-	}
 	// The observers a run reads on its production path are read only where a test binds observers (`TestObservation`).
 	observers.append { generate in
 		try await TestObservation.$bindsObservers.withValue(true) {
@@ -592,11 +572,6 @@ func generateUnderTestObservers(
 	}
 	observers.append { generate in
 		try await HoleSiteRecordObservation.$observer.withValue(HoleSiteRecordObservation.checkingRecords(handingOn: HoleSiteRecordObservation.observer)) {
-			try await generate()
-		}
-	}
-	observers.append { generate in
-		try await SeamPlaceLevels.$observer.withValue(SeamPlaceLevels.checkingPathStructs(handingOn: SeamPlaceLevels.observer, comparison: placeGraphComparison, lastSettlingPassPlaces: lastSettlingPassPlaces)) {
 			try await generate()
 		}
 	}
@@ -611,8 +586,9 @@ func generateUnderTestObservers(
 			try await generate()
 		}
 	}
+	// Every world the tool lays out must be consistent with itself (`TypeFactsChecks`).
 	observers.append { generate in
-		try await ConstructionMemoOracle.$observer.withValue(ConstructionMemoChecks.recordingDifferences(handingOn: ConstructionMemoOracle.observer)) {
+		try await TypeFactsReportObservation.$observer.withValue(TypeFactsChecks.checking(handingOn: TypeFactsReportObservation.observer)) {
 			try await generate()
 		}
 	}
@@ -636,11 +612,6 @@ func generateUnderTestObservers(
 	}
 	observers.append { generate in
 		try await ConstructionInternerOrder.applying(.fromEnvironment) {
-			try await generate()
-		}
-	}
-	observers.append { generate in
-		try await ReusedSeamTreeChecks.comparing(handingOn: SeamTreeReuseObservation.comparesBuiltTrees) {
 			try await generate()
 		}
 	}
@@ -675,34 +646,7 @@ func generateUnderTestObservers(
 		}
 	}
 	observers.append { generate in
-		try await PlanComparisonRoots.comparingOnlyThoseThePlanAdmits {
-			try await generate()
-		}
-	}
-	observers.append { generate in
-		try await PlaceReadsChecks.comparing(handingOn: PlaceReadsObservation.observer) {
-			try await generate()
-		}
-	}
-	observers.append { generate in
-		try await MockVariantBodyChecks.comparing {
-			try await generate()
-		}
-	}
-	observers.append { generate in
 		try await UnpassableCycleLabelChecks.checking(handingOn: UnpassableCycleLabelObservation.detectorObserver) {
-			try await generate()
-		}
-	}
-	observers.append { generate in
-		// Every seam's reads its facts produce must equal its tree's (`SeamTreeReadsChecks`).
-		try await SeamTreeReadsChecks.comparing(handingOn: SeamTreeReadsObservation.comparesFacts) {
-			try await generate()
-		}
-	}
-	observers.append { generate in
-		// Every seam's overlay must read what its world reads (`SeamSignatureOverlayChecks`).
-		try await SeamSignatureOverlayChecks.comparing(handingOn: SeamSignatureOverlayObservation.comparesWorld) {
 			try await generate()
 		}
 	}
@@ -751,12 +695,6 @@ func generateUnderTestObservers(
 			try await generate()
 		}
 	}
-	// Every call of a plan the per-type facts key must take the body, and its function the parameter order, the plan’s own rules give (`PlanFactsKeyChecks`).
-	observers.append { generate in
-		try await PlanFactsKeyChecks.comparing(handingOn: PlanFactsKeyObservation.observer) {
-			try await generate()
-		}
-	}
 	// The homes each mock calls, recorded with its output (`ExpectationRecording.homeClaims(of:among:)`).
 	observers.append { generate in
 		try await MockHomeClaimsObservation.$observer.withValue(homeClaimsObserver) {
@@ -771,10 +709,7 @@ func generateUnderTestObservers(
 			? NodeRecordsObservation.$observer.withValue(nil) {
 				try await NodeRecordsOracleObservation.$observer.withValue(nil) {
 					try await TestObservation.$bindsObservers.withValue(false) {
-						try await NodeRecordsObservation.$laysOutRoots.withValue(false) {
-							// Nor observes the place graph, so it reads a seam whose tree holds its own place from the facts, as a build does.
-							try await SeamPlaceLevels.$observer.withValue(nil) { try await tool.generate() }
-						}
+						try await NodeRecordsObservation.$laysOutRoots.withValue(false) { try await tool.generate() }
 					}
 				}
 			}

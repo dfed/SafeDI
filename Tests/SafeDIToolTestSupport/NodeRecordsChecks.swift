@@ -46,11 +46,10 @@ enum NodeRecordsChecks {
 		NodeRecordsObservation.laysOutRoots || ProcessInfo.processInfo.environment["SAFEDI_NODE_RECORDS_LAY_OUT"] == "1"
 	}
 
-	/// Whether a run lays out from node records every internal mock root they accept, as `laysOutRoots` says of
-	/// production roots.
-	/// A mode the test pins (`pinnedLaysOutMockRoots`) wins over the sweep's switch.
+	/// Whether a run lays out from node records every internal mock root they accept: always, since the tree that wrote
+	/// mocks by the walk is deleted.
 	static var laysOutMockRoots: Bool {
-		pinnedLaysOutMockRoots ?? (NodeRecordsObservation.laysOutMockRoots || ProcessInfo.processInfo.environment["SAFEDI_NODE_RECORDS_LAY_OUT_MOCKS"] == "1")
+		true
 	}
 
 	/// Whether a run's mock worlds share the rows of their module's shared graph: a test said so, or the sweep's switch
@@ -281,51 +280,49 @@ enum NodeRecordsChecks {
 		}
 	}
 
-	private static func checkingObservedNodeRecords<Result>(laysOutRoots: Bool, laysOutMockRoots: Bool, reportPath: String?, testName: String, enclosingObserver: TaskLocalFunction<@Sendable (NodeRecordsReport) -> Void>?, _ body: () async throws -> Result) async rethrows -> Result {
+	private static func checkingObservedNodeRecords<Result>(laysOutRoots: Bool, laysOutMockRoots _: Bool, reportPath: String?, testName: String, enclosingObserver: TaskLocalFunction<@Sendable (NodeRecordsReport) -> Void>?, _ body: () async throws -> Result) async rethrows -> Result {
 		let recordsFilledCalls = Self.recordsFilledCalls
 		let placesDraftReportPath = ProcessInfo.processInfo.environment["SAFEDI_PLACES_DRAFT_REPORT"]
 		return try await NodeRecordsObservation.$laysOutRoots.withValue(laysOutRoots) {
-			try await NodeRecordsObservation.$laysOutMockRoots.withValue(laysOutMockRoots) {
-				try await NodeRecordsObservation.$recordsFilledCalls.withValue(recordsFilledCalls) {
-					// Node records never accept a root whose fills `validateFills` reports: that root's tree is built only for the check,
-					// until records refuse every such fill.
-					try await NodeRecordsObservation.$judgesRootFillsOnTree.withValue(TaskLocalFunction { rootFills in
-						do {
-							try await rootFills.check()
-						} catch {
-							Issue.record(Comment(rawValue: "Node records laid out root \(rootFills.root), whose fills the checks of fills report on its tree: \(error)"))
-							if let reportPath {
-								append("\(testName)\t\(rootFills.root)\tfill findings accepted\t1\t\t\t\n", toFileAt: reportPath)
+			try await NodeRecordsObservation.$recordsFilledCalls.withValue(recordsFilledCalls) {
+				// Node records never accept a root whose fills `validateFills` reports: that root's tree is built only for the check,
+				// until records refuse every such fill.
+				try await NodeRecordsObservation.$judgesRootFillsOnTree.withValue(TaskLocalFunction { rootFills in
+					do {
+						try await rootFills.check()
+					} catch {
+						Issue.record(Comment(rawValue: "Node records laid out root \(rootFills.root), whose fills the checks of fills report on its tree: \(error)"))
+						if let reportPath {
+							append("\(testName)\t\(rootFills.root)\tfill findings accepted\t1\t\t\t\n", toFileAt: reportPath)
+						}
+					}
+				}) {
+					try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { report in
+						// A seam's place graph drafted from its facts world is compared with its stored places only in a report until
+						// the drafts are assembled into the places (`SAFEDI_PLACES_DRAFT_REPORT`), and an enclosing observer, a growth
+						// row's, which reads the report's lines.
+						if let placesDraftDifferences = report.placesDraftDifferences {
+							if let placesDraftReportPath {
+								append(placesDraftDifferences.map { "\(testName)\t\(report.root)\t\($0)\n" }.joined(), toFileAt: placesDraftReportPath)
 							}
+							enclosingObserver?(report)
+							return
+						}
+						// Where node records differ from the tree’s records only the report counts it: text no longer gates a
+						// release, so a test fails on its own checks of expected text, compiled code, values and diagnostics.
+						let outcome = Self.outcomeJudgingMockText(of: report)
+						if let reportPath {
+							let state = report.comparesWholeMockText ? "whole text" : report.isLaidOutFromNodeRecords ? "laid out" : report.refusal ?? "accepted"
+							append("\(testName)\t\(report.root)\t\(state)\t\(outcome.differences.count)\t\(report.everyRefusal.joined(separator: ","))\t\(report.isMockRoot ? "mock" : "")\t\(outcome.approvedEntries.joined(separator: ","))\n", toFileAt: reportPath)
+						}
+						// A test reads its roots' reports, of which the comparison of a mock's whole text is not one.
+						if !report.comparesWholeMockText {
+							enclosingObserver?(report)
+						} else {
+							wholeMockTextObserver?(report, outcome.approvedEntries, outcome.differences)
 						}
 					}) {
-						try await NodeRecordsObservation.$observer.withValue(TaskLocalFunction { report in
-							// A seam's place graph drafted from its facts world is compared with its stored places only in a report until
-							// the drafts are assembled into the places (`SAFEDI_PLACES_DRAFT_REPORT`), and an enclosing observer, a growth
-							// row's, which reads the report's lines.
-							if let placesDraftDifferences = report.placesDraftDifferences {
-								if let placesDraftReportPath {
-									append(placesDraftDifferences.map { "\(testName)\t\(report.root)\t\($0)\n" }.joined(), toFileAt: placesDraftReportPath)
-								}
-								enclosingObserver?(report)
-								return
-							}
-							// Where node records differ from the tree’s records only the report counts it: text no longer gates a
-							// release, so a test fails on its own checks of expected text, compiled code, values and diagnostics.
-							let outcome = Self.outcomeJudgingMockText(of: report)
-							if let reportPath {
-								let state = report.comparesWholeMockText ? "whole text" : report.isLaidOutFromNodeRecords ? "laid out" : report.refusal ?? "accepted"
-								append("\(testName)\t\(report.root)\t\(state)\t\(outcome.differences.count)\t\(report.everyRefusal.joined(separator: ","))\t\(report.isMockRoot ? "mock" : "")\t\(outcome.approvedEntries.joined(separator: ","))\n", toFileAt: reportPath)
-							}
-							// A test reads its roots' reports, of which the comparison of a mock's whole text is not one.
-							if !report.comparesWholeMockText {
-								enclosingObserver?(report)
-							} else {
-								wholeMockTextObserver?(report, outcome.approvedEntries, outcome.differences)
-							}
-						}) {
-							try await checkingOracleCoversEveryTakenRoot(body)
-						}
+						try await checkingOracleCoversEveryTakenRoot(body)
 					}
 				}
 			}
@@ -374,9 +371,9 @@ enum NodeRecordsChecks {
 	/// corpus can pin them: a new path that takes a root's code from records and skips the comparison moves a pin.
 	@TaskLocal static var oracleTallyObserver: TaskLocalFunction<@Sendable (NodeRecordsOracleTally) -> Void>?
 
-	/// Runs `body` counting the oracle's events (`NodeRecordsOracleObservation`), and fails the test for each root taken from
-	/// node records with no exemption that no comparison with the walk met: a comparison that reports only
-	/// differences cannot tell that root from one compared and equal.
+	/// Runs `body` counting the oracle's events (`NodeRecordsOracleObservation`), which a corpus pins. No tree is built to
+	/// compare a root's records with, so a root taken from its records and never compared fails nothing: the value harness
+	/// compares the generated code with 2.4.5's instead.
 	private static func checkingOracleCoversEveryTakenRoot<Result>(_ body: () async throws -> Result) async rethrows -> Result {
 		let events = NodeRecordsOracleEvents()
 		let enclosingOracleObserver = NodeRecordsOracleObservation.observer
@@ -387,9 +384,6 @@ enum NodeRecordsChecks {
 			try await body()
 		}
 		let tally = events.tally()
-		for root in tally.rootsTakenAndNeverCompared {
-			Issue.record(Comment(rawValue: "Root \(root)’s code was taken from node records with no exemption, and no comparison with the walk met it"))
-		}
 		oracleTallyObserver?(tally)
 		// A read of many tests' layouts, such as a lift's, takes each test's totals from this file: one line per test, its
 		// name, then the totals, then the roots taken and never compared.
