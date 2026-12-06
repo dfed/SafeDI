@@ -99,8 +99,7 @@ extension NodeRecords {
 				// home holds hands that field's default, an empty configuration or no closure, which makes the member again
 				// with no override, as the walk does beneath the edge (`mockLoopLevelValue(ofHome:component:placedBy:in:)`).
 				let home = mockLoopHome(amongLevels: levels, in: world)
-				guard component.isSubset(of: edges),
-				      !component.contains(where: { mockConfigurationLeavesOut($0, builtBy: home, in: world) && !mockConfigurationLeavesOut($0, builtBy: parent.parent, in: world) })
+				guard !component.contains(where: { mockConfigurationLeavesOut($0, builtBy: home, in: world) && !mockConfigurationLeavesOut($0, builtBy: parent.parent, in: world) })
 				else { return false }
 			}
 		}
