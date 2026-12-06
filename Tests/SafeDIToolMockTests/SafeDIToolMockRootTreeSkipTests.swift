@@ -2310,6 +2310,23 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 		""")
 	}
 
+	@Test(arguments: [false, true])
+	mutating func mock_leavesRootUnbuilt_whenItsCallOfAnotherModulesPublicMockPassesBuilderUp(isCallShared: Bool) async throws {
+		// Nothing `App` declares fulfills `Service`, so `Root`'s call passes `Screen`'s builder of it up, and `Root`'s mock
+		// takes that builder. A builder passed up is no fill the check of fills judges: the root asks its world for its
+		// fills, which hold none, and is left unbuilt.
+		try await expectFilledCallReport(ofRoot: MockRootTreeSkipReport.leftUnbuilt, isCallShared: isCallShared, whenAppDeclares: """
+		@Instantiable(generateMock: true)
+		public final class Root: Instantiable {
+		    public init(screen: Screen) {
+		        self.screen = screen
+		    }
+
+		    @Instantiated let screen: Screen
+		}
+		""")
+	}
+
 	/// Expects `Root`'s outcome where the module `App` declares `appDeclarations` and calls the public mock of `Feed`'s
 	/// `Screen`, whose builder of `Service` its `DefaultService` fills, and that the module's mocks are the ones it
 	/// generates with every tree built.
@@ -2769,10 +2786,11 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 	}
 
 	@Test
-	mutating func mock_keepsTree_whenWorldRefusesTreeNames() async throws {
+	mutating func mock_leavesTreeUnbuilt_whenTwinBesideUncoveredDependencyIsBeneathTheOtherTwinOnEveryPath() async throws {
 		// `B`'s lazy `a` is a twin of `Root`'s `a`, and `B` instantiates an `Engine` nothing fulfills, whose name reads which
-		// path reached it: the world refuses its names (`MockTreeNamesFromWorld.Refusal.twin`), so the root keeps its tree.
-		try await expectTreeKept(of: "Root", outcome: "treeNames", in: [
+		// path reached it. `Root`'s `a` is above `B`'s on every path, so the tree closes `B`'s on it wherever it builds `B`:
+		// the world closes it there too, answers the names, and the root builds no tree.
+		try await expectTreeLeftUnbuilt(of: "Root", in: [
 			"""
 			public final class Engine {}
 			""",
@@ -2805,6 +2823,61 @@ struct SafeDIToolMockRootTreeSkipTests: ~Copyable {
 
 			    @Instantiated let a: LazilyInstantiated<A>
 			    @Instantiated let engine: Engine
+			}
+			""",
+		])
+	}
+
+	@Test
+	mutating func mock_keepsTree_whenWorldRefusesTreeNames() async throws {
+		// `B`'s lazy `a` is a twin of `Root`'s `a`, and `B` instantiates an `Engine` nothing fulfills, whose name reads which
+		// path reached it. The tree builds `B` beneath `Root`'s `a`, where `B`'s closes on it, and beneath `c`, where it opens:
+		// which one depends on the path, so the world refuses the names (`MockTreeNamesFromWorld.Refusal.twin`) and the root
+		// keeps its tree.
+		try await expectTreeKept(of: "Root", outcome: "treeNames", in: [
+			"""
+			public final class Engine {}
+			""",
+			"""
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(a: A, c: C) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let a: A
+			    @Instantiated let c: C
+			}
+			""",
+			"""
+			@Instantiable
+			public final class A: Instantiable {
+			    public init(bBuilder: Instantiator<B>) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let bBuilder: Instantiator<B>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class B: Instantiable {
+			    public init(a: LazilyInstantiated<A>, engine: Engine) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let a: LazilyInstantiated<A>
+			    @Instantiated let engine: Engine
+			}
+			""",
+			"""
+			@Instantiable
+			public final class C: Instantiable {
+			    public init(bBuilder: Instantiator<B>) {
+			        fatalError("SafeDI doesn't inspect the initializer body")
+			    }
+
+			    @Instantiated let bBuilder: Instantiator<B>
 			}
 			""",
 		])

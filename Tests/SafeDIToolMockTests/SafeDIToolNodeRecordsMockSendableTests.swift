@@ -1227,6 +1227,61 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		}
 	}
 
+	/// A node built in a `@Sendable` function has two parents, the root and the root's type built again on a cycle by a
+	/// builder of its own: each parent hands the node its own configuration, the cycle's from the places entered.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTheWalksValues_whenSendableNodesParentIsOnCycle() async throws {
+		let fixture = [
+			"Root.swift": """
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable, @unchecked Sendable {
+			    public init(rootBuilder: Instantiator<Root>, childBuilder: SendableInstantiator<Child>) {
+			        self.rootBuilder = rootBuilder
+			        self.childBuilder = childBuilder
+			    }
+
+			    @Instantiated let rootBuilder: Instantiator<Root>
+			    @Instantiated let childBuilder: SendableInstantiator<Child>
+			}
+
+			@Instantiable
+			public final class Child: Instantiable, @unchecked Sendable {
+			    public init() {}
+			    public var marker = ""
+			}
+			""",
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let overridden = """
+		Root.mock(safeDIOverrides: .init(\
+		rootBuilder: .init(childBuilder: { let child = Child(); child.marker = "cycleChild"; return child }), \
+		childBuilder: { let child = Child(); child.marker = "rootChild"; return child }\
+		))
+		"""
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe("Root.mock().rootBuilder.instantiate().childBuilder.instantiate()"),
+				DifferentialValueProbe(name: "overridden at the root", expression: "\(overridden).childBuilder.instantiate()"),
+				DifferentialValueProbe(name: "overridden on the cycle", expression: "\(overridden).rootBuilder.instantiate().childBuilder.instantiate()"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		// Every override was read, each by its own parent's body: each marks the value its closure built.
+		for marker in ["cycleChild", "rootChild"] {
+			#expect(comparison.featureDescription.contains("\"\(marker)\""), "No value is marked \(marker):\n\(comparison.featureDescription)")
+		}
+	}
+
 	/// A node beneath a child of a `@Sendable` node has another parent outside the `@Sendable` function: each parent hands
 	/// the node its own configuration, the one inside of the local the `@Sendable` function captures.
 	@Test
