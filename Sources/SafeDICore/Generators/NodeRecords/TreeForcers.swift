@@ -85,6 +85,14 @@ public struct TreeForcerReport: Sendable {
 	/// mocks.
 	var mockRoots: MockRootReport?
 
+	/// This report of the production roots, with the mock roots of `mocksReport`, the report of the run that generated
+	/// the module's mocks beside them.
+	public func listingMockRoots(of mocksReport: TreeForcerReport) -> TreeForcerReport {
+		var report = self
+		report.mockRoots = mocksReport.mockRoots
+		return report
+	}
+
 	/// How many roots built a tree. The gate of row 7 is 0.
 	public var forcedRootCount: Int {
 		forcersByRoot.count { !$0.forcers.isEmpty }

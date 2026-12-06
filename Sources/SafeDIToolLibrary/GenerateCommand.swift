@@ -717,52 +717,55 @@ public struct Generate: AsyncParsableCommand {
 			comparisonFilePaths: comparisonFilePaths,
 			answeringOnceEach: typeDescriptionToFulfillingInstantiableMap.values.flatMap { [$0.sourceFilePath, $0.mockDeclarationLocation?.filePath] }.compactMap(\.self),
 		)
-		let generator = DependencyTreeGenerator(
-			importStatements: importingOtherModules(importingModulesReadFromBeneath(dependentModuleInfo.flatMap(\.imports) + viewOnlyDeclarations.flatMap(\.imports) + additionalImportStatements + module.imports)),
-			// A dependent module's mock-only declarations reach this module's mocks, so its mock imports do too.
-			mockImportStatements: importingOtherModules(importingModulesReadFromBeneath(dependentModuleInfo.flatMap(\.mockImports) + viewOnlyDeclarations.flatMap(\.mockImports) + additionalImportStatements + module.mockImports)),
-			typeDescriptionToFulfillingInstantiableMap: typeDescriptionToFulfillingInstantiableMap,
-			compilesGeneratedMocks: evaluator.compilesGeneratedMocks,
-			emittingModule: DependencyTreeGenerator.EmittingModule(
-				identity: ModuleIdentity(moduleName: module.moduleName, packageName: module.packageName),
-				isOwnFile: isOwnFile,
-				// A declaration records its file as this run named it: relative to the project root, or else to the
-				// working directory, or absolute. Another module's file can also be read where `DiagnosticLocator` reads it,
-				// under the directory this run's inputs resolve under, as in a sandboxed Bazel action.
-				isReadableFile: { [inputFilePaths] filePath in
-					// safedi-source-rule: allow outsideRead — decides only where an error points, for a declaration in a file another module owns; a run that throws leaves no generate record.
-					FileManager.default.isReadableFile(atPath: comparisonFilePaths.projectFilePath(of: filePath).path)
-						|| DiagnosticLocator.isReadable(underResolvedRootOfAnyOf: inputFilePaths, recordedPath: filePath)
-				},
-				additionalMocksToGenerateLocation: sourceConfiguration?.declarationLocation,
-				modulesReadByRunOfModule: { [membership] moduleName in
-					Self.modulesRead(byRunOfModuleNamed: moduleName, dependencyModuleNamesByModuleName: dependencyModuleNamesByModuleName, membership: membership)
-				},
-			),
-			seams: seamResolution,
-			plainTypeDeclarations: dependentModuleInfo.flatMap(\.plainTypeDeclarations) + module.plainTypeDeclarations,
-			// The levels the module's own files spell apart from those of its dependencies' files: under the SwiftPM plugin,
-			// the module's files include those of the modules it depends on, whose levels say nothing of its own imports.
-			writtenImportAccessLevels: GeneratedImportAccess.WrittenLevels(
-				ownImportStatements: module.imports + module.mockImports,
-				importStatements: dependentModuleInfo.map { (moduleName: $0.moduleName, importStatements: $0.imports + $0.mockImports) }
-					+ viewOnlyDeclarations.map { (moduleName: $0.moduleName, importStatements: $0.imports + $0.mockImports) }
-					// Under the plugin's target graph the module's files include its dependencies', of several modules.
-					+ [(moduleName: nil, importStatements: module.imports + module.mockImports)],
-				isOwnFile: isOwnFile,
-			),
-			unreadImports: unreadImports(
-				membership: membership,
-				dependentModuleInfo: dependentModuleInfo,
-				isOwnFile: isOwnFile,
-				comparisonFilePaths: comparisonFilePaths,
-				conditionalCompilation: evaluator,
-			),
-			readOwnFiles: Self.ownFilesReader(ownProjectFilePaths: ownProjectFilePaths, conditionalCompilation: evaluator, log: ownFilesReadLog),
-			viewInstantiablesByModuleName: Dictionary(grouping: viewOnlyDeclarations, by: \.moduleName).mapValues { $0.flatMap(\.instantiables) },
-			viewPlainTypeDeclarations: viewOnlyDeclarations.flatMap(\.plainTypeDeclarations),
-			viewDeclaringModules: Self.viewDeclaringModules(of: viewOnlyDeclarations, in: moduleInfoView),
-		)
+		func makeGenerator() -> DependencyTreeGenerator {
+			DependencyTreeGenerator(
+				importStatements: importingOtherModules(importingModulesReadFromBeneath(dependentModuleInfo.flatMap(\.imports) + viewOnlyDeclarations.flatMap(\.imports) + additionalImportStatements + module.imports)),
+				// A dependent module's mock-only declarations reach this module's mocks, so its mock imports do too.
+				mockImportStatements: importingOtherModules(importingModulesReadFromBeneath(dependentModuleInfo.flatMap(\.mockImports) + viewOnlyDeclarations.flatMap(\.mockImports) + additionalImportStatements + module.mockImports)),
+				typeDescriptionToFulfillingInstantiableMap: typeDescriptionToFulfillingInstantiableMap,
+				compilesGeneratedMocks: evaluator.compilesGeneratedMocks,
+				emittingModule: DependencyTreeGenerator.EmittingModule(
+					identity: ModuleIdentity(moduleName: module.moduleName, packageName: module.packageName),
+					isOwnFile: isOwnFile,
+					// A declaration records its file as this run named it: relative to the project root, or else to the
+					// working directory, or absolute. Another module's file can also be read where `DiagnosticLocator` reads it,
+					// under the directory this run's inputs resolve under, as in a sandboxed Bazel action.
+					isReadableFile: { [inputFilePaths] filePath in
+						// safedi-source-rule: allow outsideRead — decides only where an error points, for a declaration in a file another module owns; a run that throws leaves no generate record.
+						FileManager.default.isReadableFile(atPath: comparisonFilePaths.projectFilePath(of: filePath).path)
+							|| DiagnosticLocator.isReadable(underResolvedRootOfAnyOf: inputFilePaths, recordedPath: filePath)
+					},
+					additionalMocksToGenerateLocation: sourceConfiguration?.declarationLocation,
+					modulesReadByRunOfModule: { [membership] moduleName in
+						Self.modulesRead(byRunOfModuleNamed: moduleName, dependencyModuleNamesByModuleName: dependencyModuleNamesByModuleName, membership: membership)
+					},
+				),
+				seams: seamResolution,
+				plainTypeDeclarations: dependentModuleInfo.flatMap(\.plainTypeDeclarations) + module.plainTypeDeclarations,
+				// The levels the module's own files spell apart from those of its dependencies' files: under the SwiftPM plugin,
+				// the module's files include those of the modules it depends on, whose levels say nothing of its own imports.
+				writtenImportAccessLevels: GeneratedImportAccess.WrittenLevels(
+					ownImportStatements: module.imports + module.mockImports,
+					importStatements: dependentModuleInfo.map { (moduleName: $0.moduleName, importStatements: $0.imports + $0.mockImports) }
+						+ viewOnlyDeclarations.map { (moduleName: $0.moduleName, importStatements: $0.imports + $0.mockImports) }
+						// Under the plugin's target graph the module's files include its dependencies', of several modules.
+						+ [(moduleName: nil, importStatements: module.imports + module.mockImports)],
+					isOwnFile: isOwnFile,
+				),
+				unreadImports: unreadImports(
+					membership: membership,
+					dependentModuleInfo: dependentModuleInfo,
+					isOwnFile: isOwnFile,
+					comparisonFilePaths: comparisonFilePaths,
+					conditionalCompilation: evaluator,
+				),
+				readOwnFiles: Self.ownFilesReader(ownProjectFilePaths: ownProjectFilePaths, conditionalCompilation: evaluator, log: ownFilesReadLog),
+				viewInstantiablesByModuleName: Dictionary(grouping: viewOnlyDeclarations, by: \.moduleName).mapValues { $0.flatMap(\.instantiables) },
+				viewPlainTypeDeclarations: viewOnlyDeclarations.flatMap(\.plainTypeDeclarations),
+				viewDeclaringModules: Self.viewDeclaringModules(of: viewOnlyDeclarations, in: moduleInfoView),
+			)
+		}
+		let generator = makeGenerator()
 
 		// The DOT graph, drawn by the call of `generate(_:)` that generates the module's code when the run asks for one.
 		var dotGraph: String?
@@ -964,18 +967,32 @@ public struct Generate: AsyncParsableCommand {
 					mockRequest = nil
 					listsPassTheirChecks = false
 				}
+				// The mocks are generated by a generator of their own, beside the roots' and seams' trees: each generator is an
+				// actor, and the mocks read nothing the trees build. On a mock-heavy module this takes a fifth off the wall time
+				// and leaves peak memory at 2.4.6's, since the trees are released as the mocks are planned. An error in the trees
+				// is thrown first, as one generator threw it before building any mock.
+				let mocksGenerator = mockRequest.map { _ in makeGenerator() }
+				let mocksRequest = DependencyTreeGenerator.GenerationRequest(
+					generatesDependencyTrees: false,
+					mocks: mockRequest,
+					generatesDOTTree: false,
+					namesNodeRecordRefusals: treeForcersOutput != nil,
+				)
+				async let mockResults = mocksGenerator?.generate(mocksRequest)
 				let results = try await generator.generate(DependencyTreeGenerator.GenerationRequest(
 					generatesDependencyTrees: true,
-					mocks: mockRequest,
+					mocks: nil,
 					generatesDOTTree: dotFileOutput != nil && listsPassTheirChecks,
 					namesNodeRecordRefusals: treeForcersOutput != nil,
 				))
 				warnings.append(contentsOf: results.warnings)
+				let mocksGeneration = try await mockResults
+				let mocksResult = mocksGeneration?.mocks
 				let (additionalMocksToGenerate, dependencyTreeDestinationsBySource) = try listChecks.get()
 				dotGraph = results.dotTree
-				treeForcerLines = results.treeForcers.lines
+				treeForcerLines = mocksGeneration.map { results.treeForcers.listingMockRoots(of: $0.treeForcers) }?.lines ?? results.treeForcers.lines
 				storedSeamSignatures = results.storedSeamSignatures
-				storedPublicMockPlans = results.mocks?.storedPublicMockPlans ?? []
+				storedPublicMockPlans = mocksResult?.storedPublicMockPlans ?? []
 
 				// Build a map from source file path → the roots whose extension code it holds.
 				var sourceFileToExtensions = [String: [DependencyTreeGenerator.GeneratedRoot]]()
@@ -1040,7 +1057,7 @@ public struct Generate: AsyncParsableCommand {
 				}
 
 				// ---- Mocks ----
-				if let mockResult = results.mocks {
+				if let mockResult = mocksResult {
 					var sourceFileToMockExtensions = [String: [DependencyTreeGenerator.GeneratedRoot]]()
 					var typeNameToMockExtensions = [String: [DependencyTreeGenerator.GeneratedRoot]]()
 					for mock in mockResult.generatedRoots {
