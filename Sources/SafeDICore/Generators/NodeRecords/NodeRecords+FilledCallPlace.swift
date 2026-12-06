@@ -86,8 +86,6 @@ extension NodeRecords {
 	/// (`RootFunctionHoisting`), and whose construction passes each builder it fills the call of its root dispatcher. A fill's
 	/// body is its place laid out by the engine with what the fill binds and takes declared around it.
 	/// - Parameters:
-	///   - routes: How the seam's tree passes its builders' structs up, which the call passes each builder it fills no place
-	///     of (`SeamCallRoutes`), as `seamCallRecord` reads them, at `sitePath`.
 	///   - answers: Which of the parameters the call's leaf receives only if available the call is passed `nil` for, as
 	///     `seamCallRecord` reads them.
 	///   - childPlaces: The declaration and place of each of the node's children, in the order its body builds them.
@@ -103,8 +101,6 @@ extension NodeRecords {
 		variant: VariantID,
 		in world: some NodeRecordVariantFacts,
 		records filledCallRecords: Result<FilledCallRecords, NodeRecordRefusal>,
-		routes: SeamCallRoutes,
-		sitePath: [Property]?,
 		answers: OnlyIfAvailableAnswers,
 		lazilyInstantiatedInstanceProperties: Set<Property>,
 		typesDeclaredEscaping: Set<TypeDescription>,
@@ -169,30 +165,20 @@ extension NodeRecords {
 		// A dispatcher the root declares once is left out where the call is spelled, and found there by the root
 		// (`RootFunctionHoisting`); one the root cannot declare once is written where the call is, as the tree writes it.
 		statements.append(.lines(records.dispatcherDeclarations(inlinedFills: inlinedFills, indent: indent, typesDeclaredEscaping: typesDeclaredEscaping)))
-		// The construction hands each builder it fills the call of its root dispatcher, which reads nothing but what the
-		// dispatcher's declaration reads, and each builder it passes up the member of the struct it passes, as a call that
-		// fills nothing passes it (`seamCallRecord`), in the order of the called seam's builders.
+		// The construction hands each builder the argument the call's records make of it, in the order of the called seam's
+		// builders: a builder it fills the call of its root dispatcher, which reads nothing but what the dispatcher's
+		// declaration reads, and a builder it passes up the member of the struct it passes, as a call that fills nothing
+		// passes it (`FilledCallRecords`, `seamCallRecord`).
 		var arguments = construction.arguments
 		var argumentValues = [Int: ValuePath]()
 		var closureArguments = [ClosureArgumentEntry]()
-		var structReads = [PlaceRead]()
 		let filledByLabel = Dictionary(zip(records.closureArguments, records.spelledClosureArguments).map { ($0.label, (entry: $0, spelled: $1)) }, uniquingKeysWith: { first, _ in first })
 		for builder in scope.seamCall?.calledBuilders.builders ?? [] {
 			let label = builder.generatedOnlyArgumentLabel
-			if let filled = filledByLabel[label] {
-				argumentValues[arguments.count] = .spliced([.text(filled.spelled)])
-				arguments.append(PlaceRead(argumentLabel: label, label: label, property: Property(label: label, typeDescription: .void(.tuple)), source: .spelledArgument(label), staysOutsideSendableFunctions: true))
-				closureArguments.append(filled.entry)
-			} else {
-				guard let passedUp = routes.read(passedUpBy: declaration, at: sitePath, to: builder) else { throw NodeRecordRefusal.fill }
-				let structRead = passedUp.structRead(argumentLabel: label)
-				argumentValues[arguments.count] = passedUp.read.member.value(reading: structRead, caseName: passedUp.read.caseName)
-				arguments.append(structRead)
-				closureArguments.append(ClosureArgumentEntry(label: label, value: .passedOn(passedUp.read)))
-				if !structReads.contains(where: { $0.label == passedUp.structName }) {
-					structReads.append(passedUp.structRead(argumentLabel: passedUp.structName))
-				}
-			}
+			guard let filled = filledByLabel[label] else { throw NodeRecordRefusal.fill }
+			argumentValues[arguments.count] = .spliced([.text(filled.spelled)])
+			arguments.append(PlaceRead(argumentLabel: label, label: label, property: Property(label: label, typeDescription: .void(.tuple)), source: .spelledArgument(label), staysOutsideSendableFunctions: true))
+			closureArguments.append(filled.entry)
 		}
 		var record = BuiltPlaceRecord(
 			property: construction.property,
@@ -214,11 +200,9 @@ extension NodeRecords {
 		)
 		record.argumentValues = argumentValues
 		record.callFields = CallFields(leadingStatement: scope.seamCall?.callGuard(for: construction.concreteType), closureArguments: closureArguments, builtClosures: records.builtClosures)
-		// What the root dispatcher hands of the caller's scope, which the call's function captures, and the structs the call
-		// passes members of up. A value the call is forwarded is its function's parameter, which no declaration outside it
-		// answers.
+		// What the root dispatcher hands of the caller's scope, which the call's function captures. A value the call is
+		// forwarded is its function's parameter, which no declaration outside it answers.
 		let reads = construction.arguments.filter { read in !construction.forwardedProperties.contains { $0.label == read.label } } + records.callerReads
-			+ structReads.filter { structRead in !records.callerReads.contains { $0.label == structRead.label } }
 		var alias = AliasPlaceRecord(property: construction.property, fulfillingProperty: nil, text: "", reads: reads)
 		alias.declaredFunctionNames = [construction.functionName]
 		// The root functions the call's statements hold, as the tree's record of a seam call lists them: a fill around the
