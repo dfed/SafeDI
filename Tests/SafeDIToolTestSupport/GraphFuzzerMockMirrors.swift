@@ -314,9 +314,9 @@ struct GraphFuzzerMockMirrorModel {
 		case forwarded
 	}
 
-	/// The instance types of the `LazilyInstantiated` properties that a type in a cycle of builders receives, as the wrapper
-	/// or as its instance: a cycle is a type that builds itself again through the types its instantiated dependencies
-	/// build, an erased instantiator's built type read as the type that fulfills it.
+	/// The instance types of the `LazilyInstantiated` properties that a type in a cycle of builders, or a type built
+	/// beneath one, receives, as the wrapper or as its instance: a cycle is a type that builds itself again through the
+	/// types its instantiated dependencies build, an erased instantiator's built type read as the type that fulfills it.
 	var lazyInstanceTypeNamesReadInBuilderCycles: Set<String> {
 		func typeName(fulfilling builtType: String) -> String? {
 			types[builtType] != nil ? builtType : typeOrder.first { types[$0]?.additionalTypes.contains(builtType) == true }
@@ -339,8 +339,17 @@ struct GraphFuzzerMockMirrorModel {
 			return false
 		}
 		let lazyInstanceTypeNames = Set(types.values.flatMap(\.dependencies).compactMap(\.property.lazilyInstantiatedInstance?.type))
+		// A cycle member's builder function is called again with the label's instance, created at the call
+		// (cycle-generation.md, "Eager instances at a lazy cycle's calls"), so every type built beneath a member, which
+		// the function builds, reads the instance the call created, not only the members themselves.
+		var typeNamesInCycleFunctions = Set<String>()
+		var pendingTypeNames = typeOrder.filter(buildsItselfAgain)
+		while let next = pendingTypeNames.popLast() {
+			guard typeNamesInCycleFunctions.insert(next).inserted else { continue }
+			pendingTypeNames.append(contentsOf: builtTypeNames[next] ?? [])
+		}
 		var typeNamesReadInCycles = Set<String>()
-		for name in typeOrder where buildsItselfAgain(name) {
+		for name in typeOrder where typeNamesInCycleFunctions.contains(name) {
 			for dependency in types[name]?.dependencies ?? [] {
 				let instanceType = dependency.property.lazilyInstantiatedInstance?.type ?? dependency.property.unwrapped.type
 				if case .received = dependency.source, lazyInstanceTypeNames.contains(instanceType) {
