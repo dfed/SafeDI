@@ -226,3 +226,13 @@ private struct FillPathEntries {
 	/// The edge of the last fill whose walk reached each node, so that one column serves every fill's walk.
 	private var visitedByFill: [Int]
 }
+
+extension TypeFactsGraph {
+	/// Whether a fill of this world is built in a `@Sendable` function its edge does not open: one made `@Sendable` only where
+	/// a `@Sendable` function that does not enclose it refers to it (`TypeFactsFillSendability`), which a world's capture
+	/// check does not read as a `@Sendable` function. It reads this world's own column, fixed when its fields are made,
+	/// never a fact joined over the mock worlds.
+	var holdsFillSendableBeyondItsEdge: Bool {
+		fills.contains { $0.buildsInSendableFunction && !edgeFacts[Int($0.edge)].opens.isSendable }
+	}
+}
