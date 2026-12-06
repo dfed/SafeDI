@@ -180,13 +180,20 @@ struct SeamCallRoutes: Sendable {
 			      let calledBuilder = world.scope(of: declaration).calledBuilders?.builders.first(where: { $0.enumKey == callRoute.innerKey })
 			else { continue }
 			// A call whose case is nested in another's reads the struct the member of the last case on its route returns, whose
-			// payloads the records of the scopes on the route bind before them (`SeamHoles.bindsPayloads`). One inside a fill
-			// hands the fill's struct, which has no read here.
-			let read = callRoute.handsFillLevelStruct ? nil : seamHoles.routeCase(at: callRoute.sitePath, innerKey: callRoute.innerKey).flatMap { $0.passedUpStruct ?? $0.fillLevelStruct }.map { passedUpStruct in
-				PassedUp(
-					read: PassedOnRead(calledType: world.scope(of: declaration).instantiable.concreteInstantiable, builderLabel: calledBuilder.label, structType: passedUpStruct.type, caseName: passedUpStruct.caseName, member: passedUpStruct.member),
-					structName: passedUpStruct.name,
-				)
+			// payloads the records of the scopes on the route bind before them (`SeamHoles.bindsPayloads`). One that fulfills a
+			// fill is handed the struct of the fill's own level itself (`fillLevelStruct(of:)`).
+			let calledType = world.scope(of: declaration).instantiable.concreteInstantiable
+			let read: PassedUp? = if callRoute.handsFillLevelStruct {
+				Self.fillLevelStruct(of: callRoute).map { level in
+					PassedUp(read: PassedOnRead(calledType: calledType, builderLabel: calledBuilder.label, structType: level.typeDescription, caseName: callRoute.caseName, member: .wholeStruct), structName: level.label)
+				}
+			} else {
+				seamHoles.routeCase(at: callRoute.sitePath, innerKey: callRoute.innerKey).flatMap { $0.passedUpStruct ?? $0.fillLevelStruct }.map { passedUpStruct in
+					PassedUp(
+						read: PassedOnRead(calledType: calledType, builderLabel: calledBuilder.label, structType: passedUpStruct.type, caseName: passedUpStruct.caseName, member: passedUpStruct.member),
+						structName: passedUpStruct.name,
+					)
+				}
 			}
 			let call = Call(declaration: declaration, innerKey: callRoute.innerKey)
 			if !callRoute.route.isEmpty {
@@ -221,6 +228,19 @@ struct SeamCallRoutes: Sendable {
 		self.readsByCall = readsByCall
 		self.readsByCallPath = readsByCallPath
 		self.callsPlacedPerPath = callsPlacedPerPath
+	}
+
+	/// The struct of the fill's own level that `callRoute`, the route of a call that fulfills a fill
+	/// (`SeamSignature.CallRoute.handsFillLevelStruct`), hands the call, as the seam's tree spells it
+	/// (`ScopeGenerator.SeamHoles`' route case's `memberCall`): the inner scope the fill is handed, or, where the fill's case
+	/// carries none, the struct the last member on the route returns, bound under its name. `nil` where the route makes
+	/// neither.
+	private static func fillLevelStruct(of callRoute: SeamSignature.CallRoute) -> Property? {
+		if let innerScope = callRoute.route.last?.innerScope {
+			Property(label: innerScope.name, typeDescription: innerScope.enumType)
+		} else {
+			(callRoute.routeMembers.last ?? nil).map { Property(label: $0.bindingName, typeDescription: $0.levelType) }
+		}
 	}
 
 	/// The node of `world` that `sitePath`, a call route's path from the seam's root, ends on, or `nil` where it names no
@@ -275,7 +295,7 @@ struct SeamCallRoutes: Sendable {
 	/// walk per route, made once for the world.
 	static func callRoutesThroughFills(in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & TypeFactsWorld, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree) -> [DeclarationID: [RouteThroughFill]] {
 		var routesByFill = [DeclarationID: [RouteThroughFill]]()
-		for (routeIndex, callRoute) in seamTree.callRoutes.enumerated() where !callRoute.reentersEnclosingFill && !callRoute.handsFillLevelStruct {
+		for (routeIndex, callRoute) in seamTree.callRoutes.enumerated() where !callRoute.reentersEnclosingFill {
 			for (fill, callPathLength) in walk(callRoute.sitePath, in: world)?.fillsEntered ?? [] {
 				routesByFill[fill, default: []].append(RouteThroughFill(routeIndex: routeIndex, callPathLength: callPathLength))
 			}
@@ -293,10 +313,15 @@ struct SeamCallRoutes: Sendable {
 		var structs = Set<Property>()
 		for route in routes {
 			let callRoute = seamTree.callRoutes[route.routeIndex]
-			guard let passedUpStruct = seamHoles.routeCase(at: callRoute.sitePath, innerKey: callRoute.innerKey)?.passedUpStruct,
-			      (callRoute.routeMembers.last ?? nil).map({ $0.bindingPathLength <= route.callPathLength }) ?? true
-			else { continue }
-			structs.insert(Property(label: passedUpStruct.name, typeDescription: passedUpStruct.type))
+			guard (callRoute.routeMembers.last ?? nil).map({ $0.bindingPathLength <= route.callPathLength }) ?? true else { continue }
+			// A call that fulfills a fill is handed the struct of the fill's own level, which is bound outside the fill only where
+			// the fill's case carries no inner scope, which the fill would be handed (`fillLevelStruct(of:)`).
+			if callRoute.handsFillLevelStruct {
+				guard callRoute.route.last?.innerScope == nil, let level = fillLevelStruct(of: callRoute) else { continue }
+				structs.insert(level)
+			} else if let passedUpStruct = seamHoles.routeCase(at: callRoute.sitePath, innerKey: callRoute.innerKey)?.passedUpStruct {
+				structs.insert(Property(label: passedUpStruct.name, typeDescription: passedUpStruct.type))
+			}
 		}
 		return structs.sorted { ($0.label, $0.typeDescription.asSource) < ($1.label, $1.typeDescription.asSource) }
 	}
