@@ -978,15 +978,28 @@ public struct Generate: AsyncParsableCommand {
 					generatesDOTTree: false,
 					namesNodeRecordRefusals: treeForcersOutput != nil,
 				)
-				async let mockResults = mocksGenerator?.generate(mocksRequest)
-				let results = try await generator.generate(DependencyTreeGenerator.GenerationRequest(
+				let treesRequest = DependencyTreeGenerator.GenerationRequest(
 					generatesDependencyTrees: true,
 					mocks: nil,
 					generatesDOTTree: dotFileOutput != nil && listsPassTheirChecks,
 					namesNodeRecordRefusals: treeForcersOutput != nil,
-				))
+				)
+				// A child of a task group rather than an `async let`: an `async let` whose scope the trees' error left while its
+				// task ran aborted in the concurrency runtime (`swift_task_dealloc`) under load. The group cancels and awaits the
+				// mocks' task when the trees throw.
+				let (results, mocksGeneration) = try await withThrowingTaskGroup(
+					of: DependencyTreeGenerator.GenerationResults.self,
+					returning: (DependencyTreeGenerator.GenerationResults, DependencyTreeGenerator.GenerationResults?).self,
+				) { taskGroup in
+					if let mocksGenerator {
+						taskGroup.addTask {
+							try await mocksGenerator.generate(mocksRequest)
+						}
+					}
+					let results = try await generator.generate(treesRequest)
+					return try await (results, taskGroup.next())
+				}
 				warnings.append(contentsOf: results.warnings)
-				let mocksGeneration = try await mockResults
 				let mocksResult = mocksGeneration?.mocks
 				let (additionalMocksToGenerate, dependencyTreeDestinationsBySource) = try listChecks.get()
 				dotGraph = results.dotTree
