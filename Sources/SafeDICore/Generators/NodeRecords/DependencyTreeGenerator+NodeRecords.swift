@@ -575,6 +575,16 @@ extension DependencyTreeGenerator {
 		TypeFactsGraph(root: rootScope, forMockGeneration: false, rootDeclarations: rootDeclarations)
 	}
 
+	/// The findings of the fills of `seam`'s own root, `rootScope`, whose tree's root is `seamRoot`, that its world answers in
+	/// place of the root's tree (`FillFindingsFromFacts.reportedInPlaceOfTree(in:callerModule:declaredTypeNames:)`), or
+	/// `nil` where the world holds a cycle, whose tree reports them, or does not answer them.
+	static func ownSeamRootFillFindingsFromFacts(of seam: Instantiable, seamRoot: ScopeGenerator.SeamRoot, rootScope: ConstructionScope, callerModule: ModuleIdentity, declaredTypeNames: DeclaredTypeNames) -> FillFindingsFromFacts.Recorded? {
+		let seamTree = RootScopeInfo.SeamTree(seam: seam, seamRoot: seamRoot, namesBoundForBuilders: [])
+		let world = ownSeamRootWorld(rootScope: rootScope, rootDeclarations: seamTree.rootDeclarations)
+		guard world.cycleFacts == nil else { return nil }
+		return FillFindingsFromFacts.reportedInPlaceOfTree(in: world, callerModule: callerModule, declaredTypeNames: declaredTypeNames)
+	}
+
 	/// The `@Sendable` captures of `seam`'s own root, `rootScope`, whose tree's root is `seamRoot`, folded from its world
 	/// (`WorldCaptureFold`): what its generated initializer hands its body is declared above the root. Where its code is laid
 	/// out from its records, its functions take `functionParameters` (`NodeRecords.functionParametersByVariant`), whose
