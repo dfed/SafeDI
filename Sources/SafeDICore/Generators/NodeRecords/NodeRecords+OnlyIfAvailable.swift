@@ -474,9 +474,11 @@ struct OnlyIfAvailableAnswers: Sendable {
 					} else {
 						// A label nothing the callee builds reads from above it, as where the rename's own scope declares the label it
 						// renames, the calls hand nothing. A seam's parameter is captured wherever the tree reads it, never taken from the
-						// calls of a function, so a label one call answers with it cannot be passed `nil` by another call.
+						// calls of a function, so a label one call answers with it cannot be passed `nil` by another call. A call that sees
+						// the parameter only hidden by a scope still being built answers the label `nil`, as the tree passes it, so the
+						// function takes the label from its calls.
 						renamedLabelsAnsweredApart.allSatisfy { label in
-							!Self.readsFromAbove(label, callee, in: world) || (Self.takesAsParameter(label, callee, in: world) && !(existingContext[label] ?? []).contains { rootParameterSet.contains($0.property) } && !(calleeContext[label] ?? []).contains { rootParameterSet.contains($0.property) })
+							!Self.readsFromAbove(label, callee, in: world) || (Self.takesAsParameter(label, callee, in: world) && !(existingContext[label] ?? []).contains { !Self.isHidden([$0]) && rootParameterSet.contains($0.property) } && !(calleeContext[label] ?? []).contains { !Self.isHidden([$0]) && rootParameterSet.contains($0.property) })
 						}
 					}
 					guard labelsOneCallAnswers.isEmpty || (!holdsHoleOrFill && cycleMemberTakesLabels && (renamesTakeLabelsPerCall || renamedLabelsAnsweredApart.isEmpty)) else {
