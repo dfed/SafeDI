@@ -163,11 +163,28 @@ struct MockEnteredSlots: Sendable {
 		// Only a declaration with a configuration reads a field of it.
 		var mayBeEnteredLeftOut = [Bool](repeating: false, count: world.declarationCount)
 		var pendingFieldReaders = declarations.filter { isBuiltBeneathEdgeLeftOut[Int($0)] && hasConfiguration[Int($0)] && !NodeRecords.mockConfigurationFieldArguments(of: $0, in: world).isEmpty }
+		// The declarations of one slot share the function a call that closes a cycle on the slot calls: a call that builds
+		// one declaration along an edge the configurations leave out calls the function another declaration of the slot
+		// places, which must then build its construction as the walk does there, with its own defaults, rather than read
+		// a configuration made afresh, which would evaluate every default it and the configurations it holds hold. So where
+		// one declaration of a slot may be entered left out, every declaration of the slot may.
+		var declarationsBySlot = [[DeclarationID]](repeating: [], count: slots.count)
+		if !pendingFieldReaders.isEmpty {
+			for declaration in declarations where slotIndexByDeclaration[Int(declaration)] >= 0 {
+				declarationsBySlot[Int(slotIndexByDeclaration[Int(declaration)])].append(declaration)
+			}
+		}
 		while let declaration = pendingFieldReaders.popLast() {
 			walkStepCount += 1
 			guard !mayBeEnteredLeftOut[Int(declaration)] else { continue }
 			mayBeEnteredLeftOut[Int(declaration)] = true
 			pendingFieldReaders.append(contentsOf: world.parents(of: declaration).map(\.parent).filter { isBuiltBeneathEdgeLeftOut[Int($0)] })
+			// Each slot's declarations are handed on once, so the walk stays linear in the declarations.
+			let slot = Int(slotIndexByDeclaration[Int(declaration)])
+			if slot >= 0, !declarationsBySlot[slot].isEmpty {
+				pendingFieldReaders.append(contentsOf: declarationsBySlot[slot].filter { hasConfiguration[Int($0)] })
+				declarationsBySlot[slot] = []
+			}
 		}
 		mayBeEnteredLeftOutByDeclaration = mayBeEnteredLeftOut
 		let nearestEntered = nearestEnteredByDeclaration
