@@ -97,6 +97,10 @@ enum NodeRecordRefusal: String, Error, CaseIterable {
 	/// The function a call closes a cycle on takes a parameter of a label some declaration holds lazily, which a call can
 	/// find as the wrapper at its site where the records read the callee's view.
 	case cycleTakesParameters
+	/// A type on a cycle is opened in both families, plainly and in a `@Sendable` function, in a shape whose one
+	/// `@Sendable` function `VariantSharedAcrossFamilies` does not lay out, in a world that makes a loop's members again,
+	/// whose cycles the per-type plan, called by index, does not lay out either.
+	case cycleSharedAcrossFamilies
 	/// Two bodies of a world with a cycle name one variant's function apart, or hand the functions its body refers to
 	/// different names (`CycleFunctionNames`), where its one place cannot stand for both.
 	case cycleBuilderNameShared
@@ -1232,6 +1236,10 @@ struct NodeRecords: Sendable {
 			case let .shared(shared):
 				sharedAcrossFamilies = shared
 			case .variantsByIndex:
+				// A world that makes a loop's members again keeps its tree: the plan's function of a member would read the
+				// mates of the place the walk meets first, where today's tree hands each place its own (base corpus seeds 281
+				// and 3880, whose query oracle found a supplier the code does not hand).
+				guard !(0..<Int32(world.variantCount)).contains(where: { !world.madeAgainProperties(of: $0).isEmpty }) else { throw NodeRecordRefusal.cycleSharedAcrossFamilies }
 				isBuiltTwoWays = true
 				laysOutFamiliesByIndex = true
 			}
