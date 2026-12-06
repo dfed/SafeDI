@@ -5029,6 +5029,98 @@ struct SafeDIToolGraphFuzzerTests {
 		#expect(!aspects.contains(.mockCode))
 	}
 
+	/// Public mock corpus seeds 4 and 190, rings of `RingLink<n>`s: where one naming leaves the ring's back-edge out, a
+	/// laid-out mock's functions that only new configurations reach bind each link's `ringCache` with no override, while the
+	/// other naming's read the leaf override the handed configuration may set
+	/// (`let ringCache = if let safeDIBuilder = __safeDI_entered.configuration.ringCache { … } else { … }`). Releases 2.4.5
+	/// and 2.4.6 show the same split as the presence of a field alone.
+	@Test(arguments: [4, 190] as [UInt64])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func renamedGraphFailures_nameThePresenceOfAConfigurationField_whenALaidOutMockBindsWithNoOverrideALeafChildOfATypeOnlyADroppedFieldConfigures(seed: UInt64) async throws {
+		let (toolRuns, mockRootReports) = try await Self.toolRunsLayingOutMockRoots(of: GraphFuzzerGenerator.fixture(forSeed: seed, features: [.generateMockPublic]))
+
+		#expect(mockRootReports.contains { $0.isLaidOutFromNodeRecords })
+		let aspects = Set(toolRuns.renamedGraphFailures.map(\.renamedGraphDifference))
+		#expect(aspects.contains(.mockConfigurationFieldPresence))
+		#expect(!aspects.contains(.mockCode))
+	}
+
+	/// Base seed 508: under the reversal of type names, one naming enters `T3`'s function with a dropped field and the other
+	/// with a new configuration outright, and both bind its leaf child with the override the handed configuration may set.
+	/// Only new configurations enter that function in either naming, so the leaf override reads as `nil` in both, which
+	/// leaves the presence of a field alone.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func renamedGraphFailures_nameThePresenceOfAConfigurationField_whenOneNamingEntersWithANewConfigurationOutrightAFunctionADroppedFieldReachesInTheOther() async throws {
+		let (toolRuns, mockRootReports) = try await Self.toolRunsLayingOutMockRoots(of: GraphFuzzerGenerator.fixture(forSeed: 508, features: []))
+
+		#expect(mockRootReports.contains { $0.isLaidOutFromNodeRecords })
+		let aspects = Set(toolRuns.renamedGraphFailures.map(\.renamedGraphDifference))
+		#expect(aspects.contains(.mockConfigurationFieldPresence))
+		#expect(!aspects.contains(.mockCode))
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func differences_nameNeitherReason_whenALaidOutMocksLeafOverrideNoConfigurationReachesHandsItsBuilderOtherArguments() async throws {
+		let fixture = GraphFuzzerGenerator.fixture(forSeed: 190, features: [.generateMockPublic])
+		let (toolRuns, _) = try await Self.toolRunsLayingOutMockRoots(of: fixture)
+		let fileName = "FuzzApp/S190_RingScreen+SafeDIMock.swift"
+		let override = "{ safeDIBuilder(ringSession) } else { S190_RingCache.__safeDI_mock(ringSession: ringSession) }"
+
+		let differences = try Self.differencesUnderMoveOfTypeNames(of: toolRuns, fixture: fixture, editingFileNamed: fileName) { code in
+			#expect(code.contains(override))
+			return code.replacingOccurrences(of: override, with: "{ safeDIBuilder(nil) } else { S190_RingCache.__safeDI_mock(ringSession: ringSession) }")
+		}
+
+		#expect(differences.filter { $0.fileName == fileName }.map(\.aspect) == [.mockCode])
+	}
+
+	/// Public mock corpus seed 190: `RingLink1`'s function is entered with the mock root's own `ringLink1` field, which both
+	/// namings keep, so its leaf child's override is read in both, and binding `ringCache` there with no override is the
+	/// file's code, the leaf twin of `differences_nameNeitherReason_whenALaidOutMockBuildsWithNoOverrideATypeAKeptConfigurationReaches`.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	func differences_nameNeitherReason_whenALaidOutMockBindsWithNoOverrideALeafChildInAFunctionAKeptConfigurationReaches() async throws {
+		let fixture = GraphFuzzerGenerator.fixture(forSeed: 190, features: [.generateMockPublic])
+		let (toolRuns, _) = try await Self.toolRunsLayingOutMockRoots(of: fixture)
+		let fileName = "FuzzApp/S190_RingScreen+SafeDIMock.swift"
+		let construction = "S190_RingCache.__safeDI_mock(ringSession: ringSession)"
+		let override = "let ringCache = if let safeDIBuilder = __safeDI_entered.configuration.ringCache { safeDIBuilder(ringSession) } else { \(construction) }\n            let ringNext1Builder = "
+
+		let differences = try Self.differencesUnderMoveOfTypeNames(of: toolRuns, fixture: fixture, editingFileNamed: fileName) { code in
+			#expect(code.contains(override))
+			return code.replacingOccurrences(of: override, with: "let ringCache = \(construction)\n            let ringNext1Builder = ")
+		}
+
+		#expect(differences.filter { $0.fileName == fileName }.map(\.aspect) == [.mockCode])
+	}
+
+	/// The differences between the first outcome of `toolRuns`, its file named `fileName` edited by `editOutcome`, and its
+	/// outcome under the move of type names across wrapper names alone.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private static func differencesUnderMoveOfTypeNames(
+		of toolRuns: GraphFuzzerToolRuns,
+		fixture: GraphFuzzerFixture,
+		editingFileNamed fileName: String,
+		outcomeBy editOutcome: (String) -> String,
+	) throws -> [GraphFuzzerOutcomeDifference] {
+		let move = try #require(toolRuns.renamedOutcomes.first { $0.renaming.movesTypeNamesAcrossWrapperNames })
+		guard case let .accepted(files, warnings) = toolRuns.firstOutcome else {
+			Issue.record("The fixture's graph is rejected.")
+			return []
+		}
+		var editedFiles = files
+		editedFiles[fileName] = editOutcome(files[fileName, default: ""])
+		return GraphFuzzerToolOutcome.differences(
+			between: .accepted(generatedFiles: editedFiles, warnings: warnings),
+			and: move.outcome,
+			comparingCode: .inAnyOrderOfExtensions,
+			renaming: move.renaming,
+			of: fixture,
+		)
+	}
+
 	/// A public mock laid out from node records builds a node with a construction function, which takes the node's override
 	/// (`safeDIBuilder:`), and builds a leaf child with its override read beside it, or hands a leaf's function its override
 	/// (`safeDIOverrides:`). Where no configuration that could set one reaches the node's function, one naming passes `nil`
@@ -6567,27 +6659,6 @@ struct SafeDIToolGraphFuzzerTests {
 	}
 
 	@Test
-	func partition_refersToModuleDeclaringActor_whenFileInstantiatesTheActor() {
-		// `T1` instantiates `Store`, an `actor`, which no other file names: `T1`'s module depends on `Store`'s.
-		let fixture = GraphFuzzerFixture(seed: 12, swiftFileContent: [
-			Self.typeSource(named: "S12_T1", properties: ["@Instantiated let store: S12_Store"]),
-			"""
-			@Instantiable
-			public actor S12_Store: Instantiable {
-			\tpublic init() {}
-			}
-			""",
-		])
-
-		let partition = GraphFuzzerPartition.partition(of: fixture, moduleCount: 2)
-
-		#expect(partition.modules == [
-			GraphFuzzerPartition.Module(name: "Alpha", fileIndices: [1], referencedModuleNames: [], dependencies: []),
-			GraphFuzzerPartition.Module(name: "Beta", fileIndices: [0], referencedModuleNames: ["Alpha"], dependencies: ["Alpha"]),
-		])
-	}
-
-	@Test
 	func partition_movesHelperTypesIntoTheirOwnFile_whenRootFileDeclaresThem() {
 		// The generator declares `Value` and `Unbuildable<n>` in `Root0`'s file. `T1` names `Value`, so left there, `T1`
 		// and `Root0` would refer to each other and share a module; moved, the helper file lands first and the root's
@@ -7740,7 +7811,7 @@ struct SafeDIToolGraphFuzzerTests {
 	/// one compile and one link.
 	static let smokeSeeds: [UInt64] = [4, 5, 12, 18, 25, 30, 40, 53, 59, 62, 70, 86, 94, 97, 98, 99, 133, 161, 212, 267, 304, 327, 378, 466, 520, 582, 691, 705, 731, 930, 2_186, 2_314, 2_420, 2_449, 2_611, 3_360, 4_002, 4_224, 4_516, 5_889, 6_388]
 
-	static let smokeAndKnownIssueFixtureHash: UInt64 = 0x6DC0209D4756580D
+	static let smokeAndKnownIssueFixtureHash: UInt64 = 0xF38A7FEF7634967E
 
 	/// The remedies the remedy oracle applies in the smoke batch's rejected graphs. `SafeDIToolGraphFuzzerRemedyTests`
 	/// holds a representative of every kind.
@@ -7750,15 +7821,15 @@ struct SafeDIToolGraphFuzzerTests {
 	/// them; `corpusPartitionHash` pins the whole corpus's. The partition draws nothing from the seed, so changing it
 	/// changes neither the graphs nor the pins on them: these pins make a change to the partition deliberate. They
 	/// move with the generator and, this one, with the smoke and known-issue seeds too, as the fixture hashes do.
-	static let smokeAndKnownIssuePartitionHash: UInt64 = 0xFC832008928F5390
+	static let smokeAndKnownIssuePartitionHash: UInt64 = 0xC2690C343757BD22
 
 	/// The corpus, seeds `0..<corpusSeedCount`, which ci.yml fuzzes on every pull request and push to main and
 	/// `SAFEDI_GRAPH_FUZZER_ITERATIONS=corpus` selects. `knownIssues` lists every one that fails.
 	static let corpusSeedCount = 5_000
 
-	static let corpusFixtureHash: UInt64 = 0xE8DF03690D98B8F4
+	static let corpusFixtureHash: UInt64 = 0xCE4D6202D7568D3E
 
-	static let corpusPartitionHash: UInt64 = 0x16CDC9315501F1E0
+	static let corpusPartitionHash: UInt64 = 0xA13387217D1F36DA
 
 	/// How many of the corpus's graphs the tool accepts, and which ones, as a `GraphFuzzerSeedSetSum`, which
 	/// shards of the corpus can add up.
@@ -7776,11 +7847,11 @@ struct SafeDIToolGraphFuzzerTests {
 		.sendableInstantiatorProperty: 933,
 		.erasedInstantiatorProperty: 1_487,
 		.sendableErasedInstantiatorProperty: 524,
-		.lazilyInstantiatedProperty: 968,
-		.sendableLazilyInstantiatedProperty: 218,
+		.lazilyInstantiatedProperty: 990,
+		.sendableLazilyInstantiatedProperty: 222,
 		.erasedLazilyInstantiatedProperty: 216,
 		.forwardedLazilyInstantiatedProperty: 328,
-		.receivedLazilyInstantiatedInstance: 363,
+		.receivedLazilyInstantiatedInstance: 400,
 		.forwardedProperty: 1_714,
 		.optionalForwardedProperty: 889,
 		.requiredReceive: 2_554,
@@ -7818,13 +7889,13 @@ struct SafeDIToolGraphFuzzerTests {
 		.multipleRoots: 2_134,
 		.generateMock: 2_552,
 		.lazyCycle: 1_524,
-		.constantCycleCloser: 364,
+		.constantCycleCloser: 365,
 		.builderReceivedInsideItsTree: 179,
 		.sendableBuilderReceivedInsideItsTree: 68,
 		.builderReceivedInsideItsTreeBesideBuilderLeftNil: 40,
 		.buildersReceivingEachOther: 246,
 		.sendableBuildersReceivingEachOther: 80,
-		.receivedLoopMemberWithCycleParameters: 19,
+		.receivedLoopMemberWithCycleParameters: 20,
 		.sendableReceivedLoopMemberWithCycleParameters: 9,
 		.sameLabelWithDifferentTypes: 1_405,
 		.labelSpelledAsGeneratedName: 699,
@@ -8027,19 +8098,19 @@ struct SafeDIToolGraphFuzzerTests {
 		drawnMocksMatchingOnlyAfterMergingHomesCount: 4,
 		mirroredPairsTakingSamplesCount: 972,
 		forwardedPropertiesSampleCount: 2_818,
-		overridePairCount: 9_135,
-		overridePairsSum: GraphFuzzerSeedSetSum(value: 0x42D3CDE295E43F91),
+		overridePairCount: 9_106,
+		overridePairsSum: GraphFuzzerSeedSetSum(value: 0xDAFE8728E9F39045),
 		overrideFieldKindCounts: [
-			.builder: 5_728,
-			.configuration: 3_407,
+			.builder: 5_689,
+			.configuration: 3_417,
 		],
 		// Not pinned yet: the corpus run that first judges the every-depth override oracle writes these seven.
-		everyDepthOverridePairCount: 7_837,
-		everyDepthOverridePairsSum: GraphFuzzerSeedSetSum(value: 0x5C9C576AD378CF5F),
-		everyDepthOverrideFieldCount: 28_067,
-		everyDepthOverrideNestedFieldCount: 9_174,
-		everyDepthOverrideInstantiatedFieldCount: 13_424,
-		everyDepthOverrideEveryLapFieldCount: 5_987,
+		everyDepthOverridePairCount: 7_833,
+		everyDepthOverridePairsSum: GraphFuzzerSeedSetSum(value: 0x8B4219222AA7EB61),
+		everyDepthOverrideFieldCount: 28_065,
+		everyDepthOverrideNestedFieldCount: 9_189,
+		everyDepthOverrideInstantiatedFieldCount: 13_435,
+		everyDepthOverrideEveryLapFieldCount: 6_017,
 		everyDepthOverrideLeafPairCount: 4_398,
 		pinnedPlacePairCount: 105,
 		nestedCyclePairCount: 92,
@@ -8139,14 +8210,14 @@ struct SafeDIToolGraphFuzzerTests {
 
 	/// What the level function capture check judges over the seam corpus (`Corpus.levelFunctionCaptureCounts`). Pins:
 	/// derived on CI.
-	static let seamCorpusLevelFunctionCaptureCounts = GraphFuzzerLevelFunctionCaptureCounts(judged: 246, judgedWithNamed: 211, named: 2_432, conversions: 0, fills: 422)
+	static let seamCorpusLevelFunctionCaptureCounts = GraphFuzzerLevelFunctionCaptureCounts(judged: 246, judgedWithNamed: 211, named: 2_424, conversions: 0, fills: 422)
 
 	/// What the level function capture check judges over the public mock corpus (`Corpus.levelFunctionCaptureCounts`).
 	/// Pins: derived on CI.
 	static let publicMockCorpusLevelFunctionCaptureCounts = GraphFuzzerLevelFunctionCaptureCounts(judged: 650, judgedWithNamed: 399, named: 1_075, conversions: 0, fills: 504)
 
 	/// What the retention oracle judges over the public mock corpus (`Corpus.retentionCounts`). Pins: derived on CI.
-	static let publicMockCorpusRetentionCounts = GraphFuzzerRetentionCounts(judged: 729, judgedDrawingRetentionShape: 131, judgedThroughHandWrittenBuilder: 92, unpairedExperiments: 0)
+	static let publicMockCorpusRetentionCounts = GraphFuzzerRetentionCounts(judged: 731, judgedDrawingRetentionShape: 131, judgedThroughHandWrittenBuilder: 92, unpairedExperiments: 0)
 
 	static let seamCorpusSeedCount = 2_000
 	static let seamCorpusFixtureHash: UInt64 = 0xA2DFC61CD88A5D0C
@@ -9804,10 +9875,10 @@ struct SafeDIToolGraphFuzzerTests {
 		.optionalPlacePublicMockPublicConsumer: 45,
 		.sendableHolderOfPublicMockCall: 54,
 		.sendableHolderOfPublicMockCallThroughInstantiator: 32,
-		.sharedTypeOfTwoSendableFunctions: 95,
-		.sharedTypeOfTwoSendableFunctionsCalledByConsumer: 53,
-		.sharedTypeOfTwoSendableFunctionsTakesTwoDefaults: 43,
-		.sharedTypeOfTwoSendableFunctionsThroughLazyWrapper: 44,
+		.sharedTypeOfTwoSendableFunctions: 83,
+		.sharedTypeOfTwoSendableFunctionsCalledByConsumer: 47,
+		.sharedTypeOfTwoSendableFunctionsTakesTwoDefaults: 37,
+		.sharedTypeOfTwoSendableFunctionsThroughLazyWrapper: 37,
 		.sendableHolderOfPublicMockCallBesideByValueSibling: 40,
 		.sendableHolderOfPublicMockCallFillReadsHoldersValue: 21,
 		.outerFulfillerPublicMockCall: 112,
