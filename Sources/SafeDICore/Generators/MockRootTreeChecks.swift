@@ -107,9 +107,10 @@ struct MockRootTreeChecks: Sendable {
 		let checksFills = holdsFillOrPlace && !holdings.callUnderOtherMockCondition
 		let callsThatNeedTree = checksFills
 		// A root whose world is asked for its fills holds no call under another mock condition either. Places of one hole type
-		// that the calls of two types pass up are compared by an internal mock's records (`passedUpPlacesToCompare`), and keep
-		// a public mock's tree, whose build compares them.
-		let asksWorldForFills = holdsFillOrPlace && !holdings.placeOrFillBesidePublicMockCalls && !(isPublicMock && holdings.passesUpHoleTypeOfTwoCalledTypes) && !holdings.callUnderOtherMockCondition
+		// that the calls of two types pass up are compared by an internal mock's records (`passedUpPlacesToCompare`), and by a
+		// public mock's facts, which shape its builders from those places and compare what each builder's places forward
+		// (`DependencyTreeGenerator.throwIfPublicMockBuildersPlacesForwardOtherValues(of:places:builders:)`).
+		let asksWorldForFills = holdsFillOrPlace && !holdings.placeOrFillBesidePublicMockCalls && !holdings.callUnderOtherMockCondition
 		// A label is unpassable only where a scope of the tree declares a label its scopes receive in two forms
 		// (`DependencyTreeGenerator.canHoldUnpassableCycleLabel(inTreeRootedAt:)`), or inside a fill, whose receives the
 		// function's body makes too but which no scope reaches by an instantiated child, and which the world holds along
