@@ -88,7 +88,7 @@ struct SafeDIToolNodeRecordsMockDrawnRenameValueTests: ~Copyable {
 		// being built, and enters it again beneath a place that declares it: the place's one function takes `anyT0Builder`,
 		// which the first call passes `nil` and the later call its own declaration, as the walk passes each.
 		var files = [String: String]()
-		for (index, content) in GraphFuzzerGenerator.fixture(forSeed: 3502).swiftFileContent.enumerated() {
+		for (index, content) in GraphFuzzerGenerator.fixture(forSeed: 3_502).swiftFileContent.enumerated() {
 			files["F\(index).swift"] = content
 		}
 		let walkOutput = try await NodeRecordsObservation.$laysOutMockRoots.withValue(false) {
