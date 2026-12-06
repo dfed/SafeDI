@@ -314,9 +314,11 @@ struct GraphFuzzerMockMirrorModel {
 		case forwarded
 	}
 
-	/// The instance types of the `LazilyInstantiated` properties that a type in a cycle of builders receives, as the wrapper
-	/// or as its instance: a cycle is a type that builds itself again through the types its instantiated dependencies
-	/// build, an erased instantiator's built type read as the type that fulfills it.
+	/// The instance types of the `LazilyInstantiated` properties that a type in a cycle of builders receives by value under a
+	/// label a type of a cycle declares again: such a label is a parameter of the function the cycle closes on, whose call
+	/// passes the wrapper's instance, created at the call (`cycle-generation.md`, "Eager instances at a lazy cycle's
+	/// calls"). A cycle is a type that builds itself again through the types its instantiated dependencies build, an erased
+	/// instantiator's built type read as the type that fulfills it.
 	var lazyInstanceTypeNamesReadInBuilderCycles: Set<String> {
 		func typeName(fulfilling builtType: String) -> String? {
 			types[builtType] != nil ? builtType : typeOrder.first { types[$0]?.additionalTypes.contains(builtType) == true }
@@ -338,13 +340,25 @@ struct GraphFuzzerMockMirrorModel {
 			}
 			return false
 		}
-		let lazyInstanceTypeNames = Set(types.values.flatMap(\.dependencies).compactMap(\.property.lazilyInstantiatedInstance?.type))
+		let lazyInstances = Set(types.values.flatMap(\.dependencies).compactMap(\.property.lazilyInstantiatedInstance))
+		let typeNamesInCycles = typeOrder.filter(buildsItselfAgain)
+		// A label a type of a cycle declares is a parameter of the function the cycle closes on wherever the cycle's
+		// types receive it, so a call of that function hands it on.
+		let labelsDeclaredInCycles = Set(typeNamesInCycles.flatMap { name in
+			(types[name]?.dependencies ?? []).compactMap { dependency -> String? in
+				if case .received = dependency.source { return nil }
+				return dependency.property.label
+			}
+		})
 		var typeNamesReadInCycles = Set<String>()
-		for name in typeOrder where buildsItselfAgain(name) {
+		for name in typeNamesInCycles {
 			for dependency in types[name]?.dependencies ?? [] {
-				let instanceType = dependency.property.lazilyInstantiatedInstance?.type ?? dependency.property.unwrapped.type
-				if case .received = dependency.source, lazyInstanceTypeNames.contains(instanceType) {
-					typeNamesReadInCycles.insert(instanceType)
+				let readProperty = dependency.property.unwrapped
+				if case .received = dependency.source,
+				   labelsDeclaredInCycles.contains(readProperty.label),
+				   lazyInstances.contains(readProperty)
+				{
+					typeNamesReadInCycles.insert(readProperty.type)
 				}
 			}
 		}
