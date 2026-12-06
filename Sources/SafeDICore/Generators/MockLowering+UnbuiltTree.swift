@@ -683,6 +683,10 @@ extension ScopeGenerator {
 				outerDeclarations.beforeReceivesBoundAgain += publicMockRoot.names.promotedProperties.sorted().map { property in
 					Property(label: publicMockRoot.names.promotedParameterNames[property] ?? property.label, typeDescription: .optional(property.typeDescription))
 				}
+				// It takes each builder its facts shape under the builder's internal name, whose member for their case its calls that
+				// pass a place up read (`NodeRecords.publicMockCallInputs`), as a seam's root declares them
+				// (`ScopeGenerator.seamRootBodyDeclarations(of:seamRoot:)`).
+				outerDeclarations.beforeReceivesBoundAgain += (root.inputs.mockBuilders?.builders ?? []).map { Property(label: $0.internalName, typeDescription: $0.parameterType) }
 			}
 			// An internal mock's places of other modules' public mocks its world builds inline read the builders its calls
 			// fill (`MockLowering.inlinePlaceBuilders(in:filledCallBuilders:foreignPublicMocks:)`), whatever their labels. A
@@ -698,7 +702,6 @@ extension ScopeGenerator {
 				world: world,
 				levelNames: levelNames,
 				bindsOnlyNodesBesideNames: callsBindNothing ? bindsOnlyNodesBesideNames : MockLowering.bindsOnlyNodesBesideNames(of: instantiable, signature: signature, callsBindNothing: false),
-				takesOnlyIfAvailableOverrides: MockLowering.takesOnlyIfAvailableOverrides(signature: signature),
 				sitesOfBindingsBeforeNodes: { MockLowering.sitesOfBindingsBeforeNodes(of: instantiable, signature: signature, callsBindNothing: callsBindNothing) },
 				rootBindings: rootBindings,
 				sendableConfigurationTypeNames: context.sendableConfigurationTypeNames,

@@ -4422,10 +4422,10 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keepsTheTree_whenTwoRootFunctionsOfOneNameStayWithTheirCalls() async throws {
+	mutating func generate_laysOutRootFromNodeRecords_whenTwoRootFunctionsOfOneNameStayWithTheirCalls() async throws {
 		// `Home`'s dispatcher of its `Detail` level and the fill builder of the seam `Home_Detail_Scope`, which `Holder` calls,
-		// share a name and differ, so the root declares neither once and each stays with its call, in the path key's code,
-		// whose text no record holds: the root keeps its tree.
+		// share a name and differ, so the root declares neither once and each stays with its call: the records write each
+		// where its call is, as the tree does, and the root is laid out from them.
 		let (output, reports) = try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
 			try await Self.layingOutRoots(filesToDelete: &filesToDelete) { filesToDelete in
 				try await executeSafeDIToolMultiModuleTest(modules: Self.modulesWithDispatchersOfTwoSeamsSharingAName, integration: .moduleInfo, filesToDelete: &filesToDelete)
@@ -4497,8 +4497,8 @@ struct SafeDIToolNodeRecordsTests: ~Copyable {
 		}
 		""")
 		let rootReports = reports.filter { $0.root == "Root" }
-		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [false])
-		#expect(rootReports.map(\.refusal) == ["notLaidOut"])
+		#expect(rootReports.map(\.isLaidOutFromNodeRecords) == [true])
+		#expect(rootReports.map(\.refusal) == [nil])
 	}
 
 	/// `Seam`'s seam `Home` fills `Api` beneath the levels of its `Screen` and its `Sendable` `Work`, each of which builds
