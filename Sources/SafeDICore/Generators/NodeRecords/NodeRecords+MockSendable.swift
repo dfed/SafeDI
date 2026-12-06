@@ -231,8 +231,8 @@ extension NodeRecords {
 	/// the local too, and reads its field of its parent's field (`mockOverridesOfChildren(of:in:slots:)`). A world that
 	/// takes rows refuses such a node (`mockSendableRefusals(of:in:filledCalls:)`).
 	private static func readsOverridesOfChildCapturingLocal(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> Bool {
-		let answers = world.overridesLocalParentChainAnswers
-		guard answers.isEmpty else { return answers[Int(declaration)] }
+		let answers = world.parentChainAnswers
+		guard answers.isEmpty else { return answers[Int(declaration)].readsOverridesOfChildCapturingLocal }
 		GenerationWork.record(1, by: .readingOverridesLocalParentChain)
 		guard let parent = overridesLocalChainParent(of: declaration, in: world) else { return false }
 		return world.firstParentCapturesOverridesLocal(parent) || readsOverridesOfChildCapturingLocal(parent, in: world)
@@ -283,20 +283,9 @@ extension NodeRecords {
 	/// builder beneath it built inside the `@Sendable` function is a `@Sendable` copy of the one built outside it.
 	static func isBeneathSendableNodeHandedItsConfiguration(_ declaration: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts) -> Bool {
 		guard !world.takesRows else { return false }
-		let answers = world.sendableNodeHandedConfigurationAnswers
-		guard answers.isEmpty else { return answers[Int(declaration)] }
-		var current = declaration
-		while let parent = sendableClimbParent(of: current, in: world) {
-			GenerationWork.record(1, by: .climbingToSendableNodeHandedItsConfiguration)
-			if isBuiltInSendableFunction(parent, in: world) {
-				return handsItsConfigurationToNodesBeneath(parent, in: world)
-			} else if isSharedChildOfSendableFunction(parent, in: world) {
-				return true
-			} else {
-				current = parent
-			}
-		}
-		return false
+		// A whole mock world is folded ahead of its walk, which alone asks this (`NodeRecordParentChainAnswers`).
+		let answers = world.parentChainAnswers
+		return answers.indices.contains(Int(declaration)) && answers[Int(declaration)].isBeneathSendableNodeHandedItsConfiguration
 	}
 
 	/// The answers of `isBeneathSendableNodeHandedItsConfiguration(_:in:)` for every declaration of `world`, climbing each
