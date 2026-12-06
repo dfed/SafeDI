@@ -91,6 +91,42 @@ struct FilledCallRecords: Sendable {
 		return false
 	}
 
+	/// Whether two fills of `call` are one declaration of the world, which holds a place of a seam's hole beneath it, and
+	/// fill holes of the called seam's plain and `@Sendable` root enums, as a hole's plain and `@Sendable` builders do: the
+	/// tree builds each fill with its own place, read through its own root enum's inner scope, and records make one place
+	/// for a declaration beneath a parent, so the call keeps its tree.
+	private static func sharesFillHoldingPlaceAtTwoSites(call: DeclarationID, in world: TypeFactsGraph) -> Bool {
+		let scope = world.scope(of: call)
+		let fillEdges = world.edges(from: call).dropFirst(scope.propertiesToGenerate.count)
+		var filledHoles = [SeamSignature.Hole]()
+		for case let .fill(hole, _, _) in scope.holeArguments {
+			filledHoles.append(hole)
+		}
+		var rootIsSendableByFill = [DeclarationID: Bool]()
+		var sharedFills = [DeclarationID]()
+		for (fill, hole) in zip(fillEdges, filledHoles) {
+			let rootIsSendable = SeamSignature.ScopeEnum.rootKey(of: hole).isSendable
+			if let firstRootIsSendable = rootIsSendableByFill[fill] {
+				if firstRootIsSendable != rootIsSendable {
+					sharedFills.append(fill)
+				}
+			} else {
+				rootIsSendableByFill[fill] = rootIsSendable
+			}
+		}
+		for fill in sharedFills {
+			var pending = [fill]
+			var visited: Set = [fill]
+			while let declaration = pending.popLast() {
+				guard world.kind(of: declaration) != .hole else { return true }
+				for child in world.edges(from: declaration) where visited.insert(child).inserted {
+					pending.append(child)
+				}
+			}
+		}
+		return false
+	}
+
 	/// The records of `call`, a node of `world` that calls a seam and fills a place of it, whose variant is `variant`.
 	/// - Parameters:
 	///   - seamTree: What `world`'s root, where it is a seam, is handed, whose holes the places of the call's fills are: the
@@ -107,8 +143,11 @@ struct FilledCallRecords: Sendable {
 	///     call passes one up and read by each after it.
 	///   - findingRoutes: What the world's answers of fill findings read of its routes, made by the first filled call that
 	///     asks and read by every one after it (`FillFindingsFromFacts.Routes`).
-	static func of(call: DeclarationID, variant: VariantID, in world: TypeFactsGraph, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, reservedNames: [String], enclosing: EnclosingFilledCalls, callerSources: FillCallerSources, seamCallRoutes: inout SeamCallRoutes?, findingRoutes: inout FillFindingsFromFacts.Routes?) throws(NodeRecordRefusal) -> FilledCallRecords {
+	///   - fillReferences: What the walks of the fills of calls made before found for the calls inside them
+	///     (`FillReferencesMemo`), which the call reads of its own, and adds what the walk of its own fills finds to.
+	static func of(call: DeclarationID, variant: VariantID, in world: TypeFactsGraph, seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?, reservedNames: [String], enclosing: EnclosingFilledCalls, callerSources: FillCallerSources, seamCallRoutes: inout SeamCallRoutes?, findingRoutes: inout FillFindingsFromFacts.Routes?, fillReferences: inout FillReferencesMemo) throws(NodeRecordRefusal) -> FilledCallRecords {
 		GenerationWork.record(1, by: .makingRecordsOfAFilledCall)
+		guard !sharesFillHoldingPlaceAtTwoSites(call: call, in: world) else { throw .fill }
 		let innerScopes = try FillInnerScopes.of(call: call, in: world, seamTree: seamTree, enclosing: enclosing)
 		// Found once, with placeholder names, for both the fills' facts and the dispatchers' records: those the world's store
 		// made once for the call's record where the call hands no enum a level's scope or struct and no enclosing call declares
@@ -165,12 +204,26 @@ struct FilledCallRecords: Sendable {
 		// (`FillEmissionDecisions.of(fills:dispatchers:callerArguments:callerMemoArguments:references:enclosingKeysDeclaredInPlace:)`),
 		// and so is the enclosing call's fill that holds the call (`holdsCallNamingInPlaceFunctions`).
 		let keysNamed = allFacts.map(\.key) + unnamedLevels.dispatchers.flatMap { [$0.key] + $0.dispatcher.cases.compactMap(\.target?.key) }
+		// The call's names are claimed apart from those of the calls enclosing it and, in a seam's own tree, from those the
+		// seam binds for its builders, as the tree's construction claims them (`Scope`'s `NamesConsultedInTurn`).
 		let names = FillNames(
 			reserving: reservedNames + enclosing.names,
 			fills: allFacts.map { FillNames.Fill(caseKey: ScopeGenerator.fillCaseKey(of: $0.hole), functionNameStem: $0.functionNameStem, labelsReadOrDeclared: $0.labelsReadOrDeclared) },
 			dispatchers: unnamedLevels.dispatchers.map { FillNames.Dispatcher(key: $0.key, functionNameStem: $0.dispatcher.functionNameStem) },
 		)
 		let levels = unnamedLevels.named(by: names, enclosing: enclosing) ?? FillDispatchers.of(call: call, in: world, fillParameters: fillParameters, innerScopes: innerScopes, enclosing: enclosing, names: names)
+		// What the calls inside the call's fills refer to by name of its fills and dispatchers, as the tree gathers it beneath
+		// the call (`ScopeGenerator`'s `fillReferences`): what a `@Sendable` function refers to is `@Sendable`, along a chain of
+		// fills and dispatchers, and a fill one of them names is never held in a case. Where records cannot tell what a call
+		// inside a fill reuses, the call keeps the tree, as a public mock's does.
+		let references = try FillReferences.of(
+			call: call,
+			fills: allFacts.map { (key: $0.key, node: $0.declaration, payloadLabels: Set($0.hole.enumPlace?.values.map(\.property.label) ?? [])) },
+			dispatchers: levels.dispatchers.map(\.dispatcher),
+			in: world,
+			callingTreeHoldsHoles: innerScopes.levelsOfCallingTree != nil,
+			memo: &fillReferences,
+		)
 		func madeDecisions(keepingInPlace keptInPlace: Set<DeclarationID>) -> FillEmissionDecisions {
 			FillEmissionDecisions.of(
 				fills: allFacts.map { facts in
@@ -192,6 +245,7 @@ struct FilledCallRecords: Sendable {
 				dispatchers: levels.dispatchers,
 				callerArguments: callerArguments,
 				callerMemoArguments: [:],
+				references: references,
 				enclosingKeysDeclaredInPlace: enclosing.keysDeclaredInPlace,
 			)
 		}
@@ -271,11 +325,12 @@ struct FilledCallRecords: Sendable {
 			))
 		}
 		let dispatchers = levels.dispatchers.map { DispatcherRecord(dispatcher: $0.dispatcher, parameters: $0.parameters, isSendable: decisions.sendableKeys.contains($0.key) || keysInsideSendableFunction.contains($0.key)) }
-		// A call that names a function an enclosing call declares keeps the tree where a function of either call is
-		// `@Sendable`, whose attributes the tree decides across the calls (a plain function a `@Sendable` one captures is made
-		// `@Sendable` for it, along a chain of fills), where a level of either takes a struct of the calling tree's levels,
-		// whose fields the tree reads where the call re-enters it, or where the call passes a place up: node records decide
-		// each call's attributes, structs and places alone.
+		// A call that names a function an enclosing call declares keeps the tree where a level of either call takes a struct
+		// of the calling tree's levels, whose fields the tree reads where the call re-enters it, or where the call passes a
+		// place up: node records decide each call's structs and places alone. Where a function of either call is `@Sendable`,
+		// records lay the call out: a `@Sendable` function captures only what is declared before it, and the functions an
+		// inner call names are its enclosing calls', each already `@Sendable` where a `@Sendable` function captures it
+		// (`TypeFactsGraph.isBuiltInsideSendableFunction`, `FillEmissionDecisions.sendableKeys`).
 		// A call that passes a fill an enclosing call declares re-enters that call's levels, and may name any of its functions.
 		let reentersEnclosingCall = world.scope(of: call).holeArguments.contains { argument in
 			switch argument {
@@ -286,7 +341,6 @@ struct FilledCallRecords: Sendable {
 			}
 		}
 		let keysNamedOfEnclosing = reentersEnclosingCall ? Set(enclosing.functionNameByKey.keys) : Set(keysNamed).filter(enclosing.declares)
-		let callIsSendable = world.isBuiltInsideSendableFunction(call) || dispatchers.contains(where: \.isSendable) || fills.contains(where: \.signature.isSendable)
 		let passesUpAPlace = world.scope(of: call).holeArguments.contains { argument in
 			switch argument {
 			case .passUp:
@@ -295,7 +349,7 @@ struct FilledCallRecords: Sendable {
 				false
 			}
 		}
-		guard keysNamedOfEnclosing.isEmpty || !callIsSendable && !passesUpAPlace && !enclosing.declaresSendableOrPassesStructs && innerScopes.fills.allSatisfy(\.innerScopeParameters.isEmpty) else { throw .fillHoldsCall }
+		guard keysNamedOfEnclosing.isEmpty || !passesUpAPlace && !enclosing.passesStructs && innerScopes.fills.allSatisfy(\.innerScopeParameters.isEmpty) else { throw .fillHoldsCall }
 		let dispatcherByKey = Dictionary(dispatchers.map { ($0.key, $0) }, uniquingKeysWith: { first, _ in first })
 		var closureArguments = [ClosureArgumentEntry]()
 		var builtClosures = [BuiltClosure]()
@@ -516,8 +570,10 @@ public struct FilledCallRecordsObservation: Sendable {
 			      let variant = (0..<Int32(world.variantCount)).first(where: { world.declaration(of: $0) == declaration })
 			else { continue }
 			let records: FilledCallRecords
+			// Each call is observed as no fill enclosed it, so it reads nothing another call's walk found.
+			var fillReferences = FillReferencesMemo()
 			do {
-				records = try FilledCallRecords.of(call: declaration, variant: variant, in: world, seamTree: nil, reservedNames: [], enclosing: EnclosingFilledCalls(), callerSources: callerSources, seamCallRoutes: &seamCallRoutes, findingRoutes: &findingRoutes)
+				records = try FilledCallRecords.of(call: declaration, variant: variant, in: world, seamTree: nil, reservedNames: [], enclosing: EnclosingFilledCalls(), callerSources: callerSources, seamCallRoutes: &seamCallRoutes, findingRoutes: &findingRoutes, fillReferences: &fillReferences)
 			} catch {
 				continue
 			}
@@ -551,18 +607,15 @@ struct EnclosingFilledCalls: Sendable {
 	/// The keys of the fills and dispatchers the nearest enclosing call that declares each declares in its body, rather than
 	/// as a root function the root declares at its top (`FillEmissionDecisions.rootFunctionFillKeys`, `rootFunctionDispatcherKeys`).
 	private(set) var keysDeclaredInPlace = Set<String>()
-	/// The keys of the fills and dispatchers the nearest enclosing call that declares each declares `@Sendable`.
-	private(set) var sendableKeys = Set<String>()
 
 	/// The names of the enclosing calls' functions, which no function of the call takes, in name order.
 	var names: [String] {
 		Set(functionNameByKey.values).sorted()
 	}
 
-	/// Whether an enclosing call declares a function `@Sendable`, or a dispatcher whose level functions take structs of the
-	/// calling tree's levels.
-	var declaresSendableOrPassesStructs: Bool {
-		!sendableKeys.isEmpty || !carriedInnerScopesByKey.isEmpty
+	/// Whether an enclosing call declares a dispatcher whose level functions take structs of the calling tree's levels.
+	var passesStructs: Bool {
+		!carriedInnerScopesByKey.isEmpty
 	}
 
 	/// Whether an enclosing call declares the fill or dispatcher of `key`.
@@ -574,19 +627,13 @@ struct EnclosingFilledCalls: Sendable {
 	/// the same key, as the tree's `enclosingFillsOfThisCall` does.
 	/// - Parameters:
 	///   - rootFunctionKeys: The keys of the fills and dispatchers the call declares as root functions.
-	///   - sendableKeys: The keys of the fills and dispatchers the call declares `@Sendable`.
-	func enclosing(fillNameByKey: [String: String], dispatchers: [ScopeGenerator.FillDispatcher], rootFunctionKeys: Set<String>, sendableKeys: Set<String>) -> EnclosingFilledCalls {
+	func enclosing(fillNameByKey: [String: String], dispatchers: [ScopeGenerator.FillDispatcher], rootFunctionKeys: Set<String>) -> EnclosingFilledCalls {
 		var enclosing = self
 		for key in Array(fillNameByKey.keys) + dispatchers.map(\.key) {
 			if rootFunctionKeys.contains(key) {
 				enclosing.keysDeclaredInPlace.remove(key)
 			} else {
 				enclosing.keysDeclaredInPlace.insert(key)
-			}
-			if sendableKeys.contains(key) {
-				enclosing.sendableKeys.insert(key)
-			} else {
-				enclosing.sendableKeys.remove(key)
 			}
 		}
 		enclosing.functionNameByKey.merge(fillNameByKey, uniquingKeysWith: { _, nearest in nearest })
@@ -638,7 +685,7 @@ struct FilledCallRecordsMemo {
 			return records
 		} else {
 			let records = enclosing(of: variant, in: world).flatMap { enclosing in
-				world.filledCallRecords(of: call, variant: variant, seamTree: seamTree, enclosing: enclosing, callerSources: &callerSources, seamCallRoutes: &seamCallRoutes, findingRoutes: &findingRoutes)
+				world.filledCallRecords(of: call, variant: variant, seamTree: seamTree, enclosing: enclosing, callerSources: &callerSources, seamCallRoutes: &seamCallRoutes, findingRoutes: &findingRoutes, fillReferences: &fillReferences)
 			}
 			recordsByVariant[variant] = records
 			return records
@@ -647,50 +694,52 @@ struct FilledCallRecordsMemo {
 
 	/// What the calls whose fills hold `variant`'s call on its route declare (`EnclosingFilledCalls`), from their records as
 	/// that route reaches them, or the refusal of the first whose records do not assemble: a call inside a fill of a call
-	/// node records leave to the tree is the tree's too.
+	/// node records leave to the tree is the tree's too. Made once per variant, from what its nearest enclosing call holds
+	/// beneath it, so each call adds its own fills and dispatchers to its enclosing call's once, rather than every call
+	/// folding every call above it again.
 	mutating func enclosing(of variant: VariantID, in world: some NodeRecordWholeWorldFacts & NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount & NodeRecordRouteFacts) -> Result<EnclosingFilledCalls, NodeRecordRefusal> {
-		var enclosing = EnclosingFilledCalls()
-		for enclosingCall in enclosingCalls(of: variant, in: world) {
-			switch records(of: world.declaration(of: enclosingCall), variant: enclosingCall, in: world) {
-			case let .success(enclosingRecords):
-				enclosing = enclosing.enclosing(
-					fillNameByKey: enclosingRecords.fillNameByKey,
-					dispatchers: enclosingRecords.dispatchers.map(\.dispatcher),
-					rootFunctionKeys: enclosingRecords.decisions.rootFunctionFillKeys.union(enclosingRecords.decisions.rootFunctionDispatcherKeys),
-					sendableKeys: Set(enclosingRecords.dispatchers.filter(\.isSendable).map(\.key) + enclosingRecords.fills.filter(\.signature.isSendable).map(\.facts.key)),
-				)
-			case let .failure(refusal):
-				return .failure(refusal)
+		if let enclosing = enclosingByVariant[variant] {
+			return enclosing
+		} else {
+			let enclosing: Result<EnclosingFilledCalls, NodeRecordRefusal> = if let enclosingCall = nearestEnclosingCall(of: variant, in: world) {
+				// The enclosing call's records are made beneath its own enclosing calls, whose refusal they hold first.
+				switch records(of: world.declaration(of: enclosingCall), variant: enclosingCall, in: world) {
+				case let .success(enclosingRecords):
+					self.enclosing(of: enclosingCall, in: world).map { aroundEnclosingCall in
+						aroundEnclosingCall.enclosing(
+							fillNameByKey: enclosingRecords.fillNameByKey,
+							dispatchers: enclosingRecords.dispatchers.map(\.dispatcher),
+							rootFunctionKeys: enclosingRecords.decisions.rootFunctionFillKeys.union(enclosingRecords.decisions.rootFunctionDispatcherKeys),
+						)
+					}
+				case let .failure(refusal):
+					.failure(refusal)
+				}
+			} else {
+				.success(EnclosingFilledCalls())
 			}
+			enclosingByVariant[variant] = enclosing
+			return enclosing
 		}
-		return .success(enclosing)
 	}
 
-	/// The variants of the seam calls whose fills enclose `variant` on its route, outermost first: each variant of the route,
-	/// up its first callers (`callerByVariant(in:)`), that is a seam call, a fill's node that calls a seam among them
-	/// (`NodeRecords.callsSeam(_:in:)`), and calls the next variant as one of its fills.
-	private mutating func enclosingCalls(of variant: VariantID, in world: some NodeRecordWholeWorldFacts & NodeRecordVariantFacts & NodeRecordVariantCount) -> [VariantID] {
-		let callerByVariant = callerByVariant(in: world)
-		var calls = [VariantID]()
-		var child = variant
-		while let caller = callerByVariant[Int(child)] {
-			if NodeRecords.callsSeam(world.declaration(of: caller), in: world), world.construction(of: world.declaration(of: child)) == .fill {
-				calls.append(caller)
-			}
-			child = caller
-		}
-		return calls.reversed()
+	/// The variant of the nearest seam call whose fills enclose `variant` on its route, or `nil` where none does: the
+	/// nearest variant up its first callers (`nearestEnclosingCallByVariant(in:)`) that is a seam call, a fill's node that
+	/// calls a seam among them (`NodeRecords.callsSeam(_:in:)`), and calls the next variant as one of its fills.
+	private mutating func nearestEnclosingCall(of variant: VariantID, in world: some NodeRecordWholeWorldFacts & NodeRecordVariantFacts & NodeRecordVariantCount) -> VariantID? {
+		nearestEnclosingCallByVariant(in: world)[Int(variant)]
 	}
 
-	/// Each variant's first caller, the variant a walk from the root, breadth first in call order, first calls it from, and
-	/// `nil` for the root and a variant no walk reaches: so the callers lead up from every variant to the root, on a cycle
-	/// too. Found for every variant in one pass, the first time it is asked.
-	private mutating func callerByVariant(in world: some NodeRecordWholeWorldFacts & NodeRecordVariantCount) -> [VariantID?] {
-		if let callerByVariant {
-			return callerByVariant
+	/// Each variant's nearest enclosing seam call (`nearestEnclosingCall(of:in:)`), along its first callers: the variant a
+	/// walk from the root, breadth first in call order, first calls it from, so the callers lead up from every variant to
+	/// the root, on a cycle too. Found for every variant in that one walk, the first time it is asked: a variant's caller
+	/// is reached before it, so the caller's nearest enclosing call is known when the variant is reached.
+	private mutating func nearestEnclosingCallByVariant(in world: some NodeRecordWholeWorldFacts & NodeRecordVariantFacts & NodeRecordVariantCount) -> [VariantID?] {
+		if let nearestEnclosingCallByVariant {
+			return nearestEnclosingCallByVariant
 		} else {
 			GenerationWork.record(world.variantCount, by: .findingCallersOfVariants)
-			var callers = [VariantID?](repeating: nil, count: world.variantCount)
+			var nearest = [VariantID?](repeating: nil, count: world.variantCount)
 			var isReached = [Bool](repeating: false, count: world.variantCount)
 			isReached[Int(world.rootVariant)] = true
 			var pending = [world.rootVariant]
@@ -698,14 +747,15 @@ struct FilledCallRecordsMemo {
 			while cursor < pending.count {
 				let caller = pending[cursor]
 				cursor += 1
+				let callerCallsSeam = NodeRecords.callsSeam(world.declaration(of: caller), in: world)
 				for callee in world.calls(of: caller) where !isReached[Int(callee)] {
 					isReached[Int(callee)] = true
-					callers[Int(callee)] = caller
+					nearest[Int(callee)] = callerCallsSeam && world.construction(of: world.declaration(of: callee)) == .fill ? caller : nearest[Int(caller)]
 					pending.append(callee)
 				}
 			}
-			callerByVariant = callers
-			return callers
+			nearestEnclosingCallByVariant = nearest
+			return nearest
 		}
 	}
 
@@ -750,7 +800,7 @@ struct FilledCallRecordsMemo {
 		// A call inside another's fill names what its enclosing calls' records declare, so the walk makes its records after
 		// theirs; only calls no fill encloses are made here.
 		var deferredCalls = [DeferredFilledCall]()
-		for deferredCall in memo.deferredCalls where memo.enclosingCalls(of: deferredCall.variant, in: world).isEmpty {
+		for deferredCall in memo.deferredCalls where memo.nearestEnclosingCall(of: deferredCall.variant, in: world) == nil {
 			deferredCalls.append(deferredCall)
 		}
 		memo.deferredCalls = []
@@ -773,24 +823,28 @@ struct FilledCallRecordsMemo {
 			failurePolicy: .stopAdmittingAtFirstFailure,
 		) { run, _ in
 			var (taskCallerSources, taskSeamCallRoutes, taskFindingRoutes): (FillCallerSources?, SeamCallRoutes?, FillFindingsFromFacts.Routes?) = (callerSources, seamCallRoutes, findingRoutes)
+			// What the walks of the run's calls find for the calls inside their fills, whose records the walk makes after.
+			var taskFillReferences = FillReferencesMemo()
 			var recordsOfRun = [Result<FilledCallRecords, NodeRecordRefusal>]()
 			for deferredCall in run {
-				let records = world.filledCallRecords(of: deferredCall.call, variant: deferredCall.variant, seamTree: seamTree, enclosing: EnclosingFilledCalls(), callerSources: &taskCallerSources, seamCallRoutes: &taskSeamCallRoutes, findingRoutes: &taskFindingRoutes)
+				let records = world.filledCallRecords(of: deferredCall.call, variant: deferredCall.variant, seamTree: seamTree, enclosing: EnclosingFilledCalls(), callerSources: &taskCallerSources, seamCallRoutes: &taskSeamCallRoutes, findingRoutes: &taskFindingRoutes, fillReferences: &taskFillReferences)
 				recordsOfRun.append(records)
 				// The walk throws at a call whose records refuse it, so it reaches no call after it.
-				guard NodeRecords.refusals(of: records).isEmpty else { throw RefusingFilledCallRecords(records: recordsOfRun) }
+				guard NodeRecords.refusals(of: records).isEmpty else { throw RefusingFilledCallRecords(records: recordsOfRun, fillReferences: taskFillReferences) }
 			}
-			return recordsOfRun
+			return (records: recordsOfRun, fillReferences: taskFillReferences)
 		}
 		for (run, outcome) in zip(runs, outcomes) {
-			let recordsOfRun: [Result<FilledCallRecords, NodeRecordRefusal>] = switch outcome {
-			case let .finished(records):
-				records
+			let (recordsOfRun, fillReferencesOfRun): ([Result<FilledCallRecords, NodeRecordRefusal>], FillReferencesMemo) = switch outcome {
+			case let .finished(made):
+				made
 			case let .failed(error):
-				(error as? RefusingFilledCallRecords)?.records ?? []
+				((error as? RefusingFilledCallRecords)?.records ?? [], (error as? RefusingFilledCallRecords)?.fillReferences ?? FillReferencesMemo())
 			case .notAdmitted:
-				[]
+				([], FillReferencesMemo())
 			}
+			// Added in the order of the runs, so the answer kept for a call is the same whichever run finished first.
+			memo.fillReferences.add(fillReferencesOfRun)
 			for (deferredCall, records) in zip(run, recordsOfRun) {
 				memo.recordsByVariant[deferredCall.variant] = records
 			}
@@ -805,7 +859,7 @@ struct FilledCallRecordsMemo {
 		if let records = publicMockRecordsByVariant[variant] {
 			return records
 		} else {
-			let records = world.publicMockFilledCallRecords(of: call, variant: variant, seamTree: seamTree, callerSources: &callerSources)
+			let records = world.publicMockFilledCallRecords(of: call, variant: variant, seamTree: seamTree, callerSources: &callerSources, publicMockCalls: &publicMockCalls)
 			publicMockRecordsByVariant[variant] = records
 			return records
 		}
@@ -882,14 +936,20 @@ struct FilledCallRecordsMemo {
 	private var seamCallRoutes: SeamCallRoutes?
 	/// What the world's answers of fill findings read of its routes, made the first time a filled call's records ask.
 	private var findingRoutes: FillFindingsFromFacts.Routes?
+	/// What the walks of filled calls' fills found for the calls inside them, which those calls' records read.
+	private var fillReferences = FillReferencesMemo()
 	private var fillCountByType: [TypeDescription: Int]?
 	private var takenNames: Set<String>?
 	private var isBeneathFillByDeclaration: [Bool]?
 	private let seamTree: DependencyTreeGenerator.RootScopeInfo.SeamTree?
 	private var recordsByVariant = [VariantID: Result<FilledCallRecords, NodeRecordRefusal>]()
-	/// Each variant's first caller, the first call into it in variant order, `nil` for the root (`callerByVariant(in:)`).
-	private var callerByVariant: [VariantID?]?
+	/// Each variant's nearest enclosing seam call, `nil` for a variant no fill encloses (`nearestEnclosingCallByVariant(in:)`).
+	private var nearestEnclosingCallByVariant: [VariantID?]?
+	/// What each variant's enclosing calls declare, made once per variant (`enclosing(of:in:)`).
+	private var enclosingByVariant = [VariantID: Result<EnclosingFilledCalls, NodeRecordRefusal>]()
 	private var publicMockRecordsByVariant = [VariantID: Result<PublicMockFilledCallRecords, NodeRecordRefusal>]()
+	/// What the records of the world's calls of public mocks share (`PublicMockFilledCallsMemo`).
+	private var publicMockCalls = PublicMockFilledCallsMemo()
 }
 
 /// A route of a filled call whose records a walk deferred (`FilledCallRecordsMemo.deferRecords(of:variant:)`).
@@ -903,4 +963,6 @@ private struct DeferredFilledCall: Sendable {
 private struct RefusingFilledCallRecords: Error {
 	/// The records of the run's calls up to and including the one that refuses.
 	let records: [Result<FilledCallRecords, NodeRecordRefusal>]
+	/// What the walks of those calls' fills found for the calls inside them.
+	let fillReferences: FillReferencesMemo
 }
