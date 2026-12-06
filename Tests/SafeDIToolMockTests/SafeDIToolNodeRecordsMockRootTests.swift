@@ -2048,6 +2048,208 @@ struct SafeDIToolNodeRecordsMockRootTests: ~Copyable {
 		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsSendableAutoclosureFieldToNodesFunction_whenChildTakingSendableAutoclosureDefaultHasTwoParents() async throws {
+		// `Root` and `Panel` both build `Leaf`, whose one function is handed `tag` by each call, read of the overrides that
+		// call hands it, so the `@Sendable` autoclosure captures the parameter, never the overrides.
+		let fixture = [
+			"""
+			@Instantiable(generateMock: true)
+			public struct Root: Instantiable {
+			    public init(leaf: Leaf, panel: Panel) {
+			        self.leaf = leaf
+			        self.panel = panel
+			    }
+
+			    @Instantiated let leaf: Leaf
+			    @Instantiated let panel: Panel
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Panel: Instantiable {
+			    public init(leaf: Leaf) {
+			        self.leaf = leaf
+			    }
+
+			    @Instantiated let leaf: Leaf
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Leaf: Instantiable, Sendable {
+			    public init(tag: @autoclosure @escaping @Sendable () -> String = "tag") {
+			        self.tag = tag
+			    }
+
+			    let tag: @Sendable () -> String
+			}
+			""",
+		]
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            leaf: Leaf.SafeDIMockConfiguration = .init(),
+		            panel: Panel.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                leaf: leaf,
+		                panel: panel
+		            )
+		        }
+
+		        var leaf: Leaf.SafeDIMockConfiguration { __safeDI_storage.leaf }
+		        var panel: Panel.SafeDIMockConfiguration { __safeDI_storage.panel }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                leaf: Leaf.SafeDIMockConfiguration,
+		                panel: Panel.SafeDIMockConfiguration
+		            ) {
+		                self.leaf = leaf
+		                self.panel = panel
+		            }
+
+		            let leaf: Leaf.SafeDIMockConfiguration
+		            let panel: Panel.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        func __safeDI_leaf(safeDIOverrides: Leaf.SafeDIMockConfiguration, __safeDI_leaf__tag: @escaping @Sendable () -> String) -> Leaf {
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(__safeDI_leaf__tag()) } else { Leaf(tag: __safeDI_leaf__tag()) }
+		        }
+		        let leaf: Leaf = __safeDI_leaf(safeDIOverrides: safeDIOverrides.leaf, __safeDI_leaf__tag: safeDIOverrides.leaf.tag)
+		        func __safeDI_panel(safeDIOverrides: Panel.SafeDIMockConfiguration) -> Panel {
+		            let leaf: Leaf = __safeDI_leaf(safeDIOverrides: safeDIOverrides.leaf, __safeDI_leaf__tag: safeDIOverrides.leaf.tag)
+		            return if let safeDIBuilder = safeDIOverrides.safeDIBuilder { safeDIBuilder(leaf) } else { Panel(leaf: leaf) }
+		        }
+		        let panel: Panel = __safeDI_panel(safeDIOverrides: safeDIOverrides.panel)
+		        return Root(leaf: leaf, panel: panel)
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_handsSendableAutoclosureFieldToNodesFunctionWithPlacesEntered_whenParentOfChildTakingSendableAutoclosureDefaultIsOnCycle() async throws {
+		// `Root` and `Panel` both build `Leaf`, and `Panel` builds itself again, so `Leaf`'s function takes the places the
+		// cycle enters: each call hands it `tag` beside them, read of the configuration it hands, chosen afresh where the
+		// place is entered left out, so the `@Sendable` autoclosure captures the parameter, never the places.
+		let fixture = [
+			"""
+			@Instantiable(generateMock: true)
+			public struct Root: Instantiable {
+			    public init(leaf: Leaf, panel: Panel) {
+			        self.leaf = leaf
+			        self.panel = panel
+			    }
+
+			    @Instantiated let leaf: Leaf
+			    @Instantiated let panel: Panel
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Panel: Instantiable {
+			    public init(leaf: Leaf, panelBuilder: Instantiator<Panel>) {
+			        self.leaf = leaf
+			        self.panelBuilder = panelBuilder
+			    }
+
+			    @Instantiated let leaf: Leaf
+			    @Instantiated let panelBuilder: Instantiator<Panel>
+			}
+			""",
+			"""
+			@Instantiable
+			public final class Leaf: Instantiable, Sendable {
+			    public init(tag: @autoclosure @escaping @Sendable () -> String = "tag") {
+			        self.tag = tag
+			    }
+
+			    let tag: @Sendable () -> String
+			}
+			""",
+		]
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(output.mockFiles["Root+SafeDIMock.swift"] == generatedFileHeader + """
+		#if DEBUG
+		extension Root {
+		    /// Overrides for the mock dependency tree.
+		    struct SafeDIOverrides {
+		        init(
+		            leaf: Leaf.SafeDIMockConfiguration = .init(),
+		            panel: Panel.SafeDIMockConfiguration = .init()
+		        ) {
+		            __safeDI_storage = __safeDI_Storage(
+		                leaf: leaf,
+		                panel: panel
+		            )
+		        }
+
+		        var leaf: Leaf.SafeDIMockConfiguration { __safeDI_storage.leaf }
+		        var panel: Panel.SafeDIMockConfiguration { __safeDI_storage.panel }
+
+		        private let __safeDI_storage: __safeDI_Storage
+
+		        private final class __safeDI_Storage {
+		            init(
+		                leaf: Leaf.SafeDIMockConfiguration,
+		                panel: Panel.SafeDIMockConfiguration
+		            ) {
+		                self.leaf = leaf
+		                self.panel = panel
+		            }
+
+		            let leaf: Leaf.SafeDIMockConfiguration
+		            let panel: Panel.SafeDIMockConfiguration
+		        }
+		    }
+
+		    static func mock(
+		        safeDIOverrides: SafeDIOverrides = .init()
+		    ) -> Root {
+		        let __safeDI_entered = __safeDI_Entered(configuration: ())
+		        func __safeDI_leaf(__safeDI_entered: __safeDI_Entered<Leaf.SafeDIMockConfiguration>, __safeDI_leaf__tag: @escaping @Sendable () -> String) -> Leaf {
+		            return if __safeDI_entered.isLeftOut { Leaf() } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(__safeDI_leaf__tag()) } else { Leaf(tag: __safeDI_leaf__tag()) }
+		        }
+		        let leaf: Leaf = __safeDI_leaf(__safeDI_entered: __safeDI_entered.passing(safeDIOverrides.leaf), __safeDI_leaf__tag: safeDIOverrides.leaf.tag)
+		        func __safeDI_panelBuilder(__safeDI_entered: __safeDI_Entered<Panel.SafeDIMockConfiguration>) -> Panel {
+		            let leaf: Leaf = __safeDI_leaf(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.isLeftOut ? Leaf.SafeDIMockConfiguration() : __safeDI_entered.configuration.leaf), __safeDI_leaf__tag: (__safeDI_entered.isLeftOut ? Leaf.SafeDIMockConfiguration() : __safeDI_entered.configuration.leaf).tag)
+		            let panelBuilder = Instantiator<Panel> { __safeDI_panelBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, Panel.SafeDIMockConfiguration(), nearestOfType: true)) }
+		            return if __safeDI_entered.isLeftOut { Panel(leaf: leaf, panelBuilder: panelBuilder) } else if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(leaf, panelBuilder) } else { Panel(leaf: leaf, panelBuilder: panelBuilder) }
+		        }
+		        func __safeDI_panel(__safeDI_entered: __safeDI_Entered<Panel.SafeDIMockConfiguration>) -> Panel {
+		            let leaf: Leaf = __safeDI_leaf(__safeDI_entered: __safeDI_entered.passing(__safeDI_entered.configuration.leaf), __safeDI_leaf__tag: __safeDI_entered.configuration.leaf.tag)
+		            let panelBuilder = Instantiator<Panel> { __safeDI_panelBuilder(__safeDI_entered: __safeDI_entered.leavingOut.entering(0, Panel.SafeDIMockConfiguration(), nearestOfType: true)) }
+		            return if let safeDIBuilder = __safeDI_entered.configuration.safeDIBuilder { safeDIBuilder(leaf, panelBuilder) } else { Panel(leaf: leaf, panelBuilder: panelBuilder) }
+		        }
+		        let panel: Panel = __safeDI_panel(__safeDI_entered: __safeDI_entered.enteringNearest(safeDIOverrides.panel))
+		        return Root(leaf: leaf, panel: panel)
+		    }
+		}
+		#endif
+		""", "Unexpected output \(output.mockFiles["Root+SafeDIMock.swift"] ?? "")")
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+	}
+
 	@Test(arguments: [
 		(attribute: "@Instantiated", wrapper: "Instantiator<Leaf>"),
 		(attribute: #"@Instantiated(fulfilledByType: "Leaf")"#, wrapper: "ErasedInstantiator<(), Leaf>"),

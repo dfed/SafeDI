@@ -586,13 +586,16 @@ extension DependencyTreeGenerator {
 	}
 
 	/// The `@Sendable` captures of `seam`'s own root, `rootScope`, whose tree's root is `seamRoot`, folded from its world
-	/// (`WorldCaptureFold`): what its generated initializer hands its body is declared above the root.
-	static func ownSeamRootCaptures(of seam: Instantiable, seamRoot: ScopeGenerator.SeamRoot, rootScope: ConstructionScope, callPlaces: inout WorldCaptureFold.CallPlaces) -> [ScopeGenerator.NonSendableWrapperCapture] {
+	/// (`WorldCaptureFold`): what its generated initializer hands its body is declared above the root. Where its code is laid
+	/// out from its records, its functions take `functionParameters` (`NodeRecords.functionParametersByVariant`), whose
+	/// world is built from the same scope and so numbers its variants alike.
+	static func ownSeamRootCaptures(of seam: Instantiable, seamRoot: ScopeGenerator.SeamRoot, rootScope: ConstructionScope, functionParameters: [[Property]]?, callPlaces: inout WorldCaptureFold.CallPlaces) -> [ScopeGenerator.NonSendableWrapperCapture] {
 		let seamTree = RootScopeInfo.SeamTree(seam: seam, seamRoot: seamRoot, namesBoundForBuilders: [])
 		return WorldCaptureFold.captures(
 			in: ownSeamRootWorld(rootScope: rootScope, rootDeclarations: seamTree.rootDeclarations),
 			rootDeclarations: seamRoot.captureDeclarations(of: seam),
 			mockBoundProperties: nil,
+			functionParameters: functionParameters,
 			callPlaces: &callPlaces,
 		)
 	}
