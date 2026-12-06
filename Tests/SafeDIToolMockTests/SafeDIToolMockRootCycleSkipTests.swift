@@ -307,6 +307,18 @@ struct SafeDIToolMockRootCycleSkipTests: ~Copyable {
 		#expect(work == [4: 296, 5: 532, 6: 861])
 	}
 
+	@Test
+	mutating func mock_foldsPlacesBeneathSendableBuilderByKey_whenOnlyRootOfNestedCyclesGeneratesMock() async throws {
+		// The shape above with only `Root` generating a mock: the mock root's own fold of its tree's `Sendable` names lays out
+		// the same component. Laid out per path beneath each `Inner` built for a `Sendable` wrapper, its places grew 2.8
+		// times with each level, 120, 337 and 913 at four, five and six levels; folded by key, each such place reaches each key once.
+		var work = [Int: Int]()
+		for levelCount in [4, 5, 6] {
+			work[levelCount] = try await self.work(of: Self.nestedCycles(levelCount: levelCount, everyTypeGeneratesMock: false), steps: [.layingOutMockRootSendableNamesPerPath])[.layingOutMockRootSendableNamesPerPath]
+		}
+		#expect(work == [4: 36, 5: 53, 6: 73])
+	}
+
 	private static let hubOrder = (0..<20).map { ($0 * 7 + 13) % 20 }
 	private static let ringSize = 5
 	/// The screens of a layer.
@@ -387,10 +399,11 @@ struct SafeDIToolMockRootCycleSkipTests: ~Copyable {
 		return fixtures
 	}
 
-	/// `levelCount` levels of an `Outer` and an `Inner` that each generate a mock: `Outer` builds its level's `Inner` and,
+	/// `levelCount` levels of an `Outer` and an `Inner`, which each generate a mock where `everyTypeGeneratesMock`: `Outer` builds its level's `Inner` and,
 	/// through instantiators, the next level's `Outer` and the level above's; `Inner` builds its level's `Outer` through an
-	/// instantiator and the next level's `Inner` through a `SendableInstantiator`. A root builds the first `Outer`.
-	private static func nestedCycles(levelCount: Int) -> [String] {
+	/// instantiator and the next level's `Inner` through a `SendableInstantiator`. A root, which generates a mock, builds the first `Outer`.
+	private static func nestedCycles(levelCount: Int, everyTypeGeneratesMock: Bool = true) -> [String] {
+		let attribute = everyTypeGeneratesMock ? "@Instantiable(generateMock: true)" : "@Instantiable"
 		var fixtures = [declaration("@Instantiable(isRoot: true, generateMock: true)", named: "Root", properties: ["@Instantiated let outer0Builder: Instantiator<Outer0>"])]
 		for level in 0..<levelCount {
 			var outerProperties = ["@Instantiated let inner\(level)Builder: Instantiator<Inner\(level)>"]
@@ -402,8 +415,8 @@ struct SafeDIToolMockRootCycleSkipTests: ~Copyable {
 			if level > 0 {
 				outerProperties.append("@Instantiated let outer\(level - 1)Builder: Instantiator<Outer\(level - 1)>")
 			}
-			fixtures.append(declaration("@Instantiable(generateMock: true)", named: "Outer\(level)", properties: outerProperties))
-			fixtures.append(declaration("@Instantiable(generateMock: true)", named: "Inner\(level)", properties: innerProperties))
+			fixtures.append(declaration(attribute, named: "Outer\(level)", properties: outerProperties))
+			fixtures.append(declaration(attribute, named: "Inner\(level)", properties: innerProperties))
 		}
 		return fixtures
 	}

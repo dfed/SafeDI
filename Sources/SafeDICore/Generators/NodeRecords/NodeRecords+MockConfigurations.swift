@@ -104,13 +104,6 @@ extension NodeRecords {
 				let ownConcreteType = top.variant == world.rootVariant ? nil : world.scope(of: declarationByVariant[Int(top.variant)]).instantiable.concreteInstantiable.asSource
 				let requiresSendable = top.requiresSendable || record.isSendable || top.childrenAreBuiltForActorArgument
 				let childrenAreBuiltForActorArgument = Self.childrenAreBuiltForActorArgument(of: childDeclaration, isBuiltForActorArgument: top.childrenAreBuiltForActorArgument, in: world)
-				if let frontier, let row = frontier.rowByVariant[Int(child)] {
-					let pair = MockWorldsConfigurationRecords.Pair(requiresSendable: requiresSendable, childrenAreBuiltForActorArgument: childrenAreBuiltForActorArgument)
-					items.append(.frontier(row: row, pair: pair, parentConcreteType: ownConcreteType, walkOrder: walkOrder))
-					pairsByFrontierVariant[child, default: []].append(pair)
-					walkOrder += frontier.enteredCountByRow[Int(row)]
-					continue
-				}
 				let repeatsAncestor = configuredAncestorTypes.contains(concreteType)
 				let isReachable = top.isReachable && !isLeftOut(childDeclaration, beneath: ownConcreteType)
 				// What the subtree's records read of the walk above it: the frame's own inputs, and which of the types it
@@ -124,6 +117,18 @@ extension NodeRecords {
 					isBeneathRepeatedAncestor: isBeneathRepeatedAncestor,
 					ancestorTypesEntered: configuredAncestorTypes.intersection(mockConfiguredTypes(beneath: child, frontier: frontier, in: world, memo: &typesBeneathByVariant).union([concreteType])),
 				)
+				if let frontier, let row = frontier.rowByVariant[Int(child)] {
+					let pair = MockWorldsConfigurationRecords.Pair(requiresSendable: requiresSendable, childrenAreBuiltForActorArgument: childrenAreBuiltForActorArgument)
+					pairsByFrontierVariant[child, default: []].append(pair)
+					// A row entered again in a state it was entered in before is recorded once, as the walk of the world built
+					// whole enters the subtree it stands for once.
+					if walkedSubtrees[key] == nil {
+						items.append(.frontier(row: row, pair: pair, parentConcreteType: ownConcreteType, walkOrder: walkOrder))
+						walkedSubtrees[key] = WalkedMockConfigurationSubtree(enteredCount: frontier.enteredCountByRow[Int(row)], finishedChild: nil)
+					}
+					walkOrder += frontier.enteredCountByRow[Int(row)]
+					continue
+				}
 				if let walked = walkedSubtrees[key] {
 					walkOrder += walked.enteredCount
 					if let finishedChild = walked.finishedChild {
@@ -241,17 +246,31 @@ extension NodeRecords {
 		in world: some NodeRecordVariantFacts,
 		memo: inout [Set<String>?],
 	) -> Set<String> {
-		if let types = memo[Int(variant)] {
-			return types
+		// Children first, on a stack of its own: the places beneath a variant may run deeper than a task's stack.
+		var variantsToFinish = [variant]
+		while let top = variantsToFinish.last {
+			guard memo[Int(top)] == nil else {
+				variantsToFinish.removeLast()
+				continue
+			}
+			let children = bodyEntries[Int(top)].compactMap { entry -> VariantID? in
+				guard case let .place(child) = entry, let record = mockBuiltRecord(of: child), !record.target.isPublicMockCall, frontier?.rowByVariant[Int(child)] == nil else { return nil }
+				return child
+			}
+			let unfinished = children.filter { memo[Int($0)] == nil }
+			guard unfinished.isEmpty else {
+				variantsToFinish += unfinished.reversed()
+				continue
+			}
+			var types = Set<String>()
+			for child in children {
+				types.insert(world.scope(of: declarationByVariant[Int(child)]).instantiable.concreteInstantiable.asSource)
+				types.formUnion(memo[Int(child)] ?? [])
+			}
+			memo[Int(top)] = types
+			variantsToFinish.removeLast()
 		}
-		var types = Set<String>()
-		for case let .place(child) in bodyEntries[Int(variant)] {
-			guard let record = mockBuiltRecord(of: child), !record.target.isPublicMockCall, frontier?.rowByVariant[Int(child)] == nil else { continue }
-			types.insert(world.scope(of: declarationByVariant[Int(child)]).instantiable.concreteInstantiable.asSource)
-			types.formUnion(mockConfiguredTypes(beneath: child, frontier: frontier, in: world, memo: &memo))
-		}
-		memo[Int(variant)] = types
-		return types
+		return memo[Int(variant)] ?? []
 	}
 
 	/// A child of a configured node of a mock root's world as its configuration reads it: a place, with its record where

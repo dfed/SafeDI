@@ -665,6 +665,12 @@ public struct GenerationWork: Sendable {
 		/// folded by key. Laid out per path beneath such a place too, a world of nested cycles laid out a number of places
 		/// that grew 2.6 times with each level of cycles.
 		case layingOutMockWorldsSendableNamesPerPath
+		/// Laying out per path the components of keys a mock root's fold of its tree's `Sendable` configuration names reaches
+		/// (`TypeFactsSendableConfigurations.fold(root:mockedTypeIsActor:)`), counted as
+		/// `layingOutMockWorldsSendableNamesPerPath` counts the module's fold. Laid out per path beneath a place built for a
+		/// `Sendable` wrapper too, a world of nested cycles whose root alone generates a mock laid out a number of places that
+		/// grew 2.8 times with each level of cycles.
+		case layingOutMockRootSendableNamesPerPath
 	}
 
 	/// The step that did the work.
