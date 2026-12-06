@@ -144,7 +144,6 @@ extension DependencyTreeGenerator {
 		var childrenRequiringEachOtherValidation = ChildrenRequiringEachOtherValidation()
 		var promotedTreesValidation = PromotedTreesValidation()
 		var recordsWithValidatedDeclarations = Set<ObjectIdentifier>()
-		var mockRoots = [(instantiable: Instantiable, scopeGenerator: ScopeGenerator)]()
 		// Where node records lay mock roots out, the internal mock roots that need no generator tree, each with its
 		// promotion, from which its tree is built after all where its records refuse it (`UnbuiltMockRoot`). A root whose
 		// scopes hold a call the module's checks of calls could report keeps its tree (`MockRootTreeChecks.callsThatNeedTree`).
@@ -214,10 +213,6 @@ extension DependencyTreeGenerator {
 				(instantiable.generatesMock || additionalMocksToGenerate.contains(instantiable.concreteInstantiable.asSource))
 					&& seen.insert(instantiable.concreteInstantiable).inserted
 			}
-		// The memo oracle builds the mock roots in reverse order too; `mockRoots` is put back in type order below.
-		if ConstructionMemoOracle.buildsMockRootsInReverseOrder {
-			mockRootCandidates.reverse()
-		}
 		// The types whose `mock()` this run writes, where a test observes the homes their mocks would call (`MockHome`).
 		let typesMockedByThisRun: Set<TypeDescription>? = MockHomeObservation.observer.map { _ in
 			Set(mockRootCandidates.compactMap { instantiable in
@@ -442,9 +437,6 @@ extension DependencyTreeGenerator {
 		// Held in one place, so that it dies where the mock roots’ text is written (below).
 		var mockWorldsGraphs = graphsNamingRoots
 		graphsNamingRoots = nil
-		if ConstructionMemoOracle.buildsMockRootsInReverseOrder {
-			mockRoots.reverse()
-		}
 		// The roots are named, so the serial phase builds no more mock graphs: the store takes no more facts.
 		let frozenModuleRecordFacts = moduleRecordFacts.frozen()
 		// The memo and the cache are read again only to build the trees of roots left unbuilt whose records refuse them.
@@ -463,11 +455,7 @@ extension DependencyTreeGenerator {
 		// (`MockRootTreeChecks.callsUnderOtherMockCondition`), and the types with such a mock that it calls or builds inline are
 		// read from its world (`UnbuiltMockRoot.foreignPublicMockTypesBuiltInline`).
 		if !seams.foreignPublicMocks.isEmpty {
-			var reachedTypes = Set<TypeDescription>()
-			for (_, mockRoot) in mockRoots {
-				await reachedTypes.formUnion(mockRoot.concreteTypesOfTree())
-			}
-			for type in reachedTypes.intersection(seams.foreignPublicMocks.keys).union(foreignPublicMockTypesUnbuiltRootsBuildInline).sorted() {
+			for type in foreignPublicMockTypesUnbuiltRootsBuildInline.sorted() {
 				let handWrittenMockLocations = mockScopes.handWrittenMockLocationsByConcreteType[type, default: []]
 				if !handWrittenMockLocations.isEmpty {
 					mockRootErrors.append(.handWrittenMockSharesPublicMockName(type, declaringModuleName: seams.foreignPublicMocks[type]?.declaringModule.moduleName, declaredAt: Array(handWrittenMockLocations)))
@@ -475,10 +463,6 @@ extension DependencyTreeGenerator {
 			}
 			var callsUnderOtherMockCondition = [ScopeGenerator.PublicMockCallUnderOtherMockCondition]()
 			var omissions = [ScopeGenerator.PublicMockTierOmission]()
-			for (instantiable, mockRoot) in mockRoots {
-				await callsUnderOtherMockCondition += mockRoot.publicMockCallsUnderOtherMockCondition(ofTreeRootedAt: instantiable)
-				omissions += publicMockTierOmissionsByMockedType[instantiable.concreteInstantiable] ?? []
-			}
 			// A root left unbuilt lists its own from its records (`MockRootTreeChecks.callsUnderOtherMockCondition`), and its
 			// omissions from its world.
 			for (instantiable, _, promoted) in unbuiltMockRoots {
@@ -500,31 +484,6 @@ extension DependencyTreeGenerator {
 		// `requirements(of:)` deliberately does not run them. A check that
 		// decides whether one root can be generated belongs in `promoteMockRoot`, which that method and the loop above
 		// share.
-
-		// A mock fills another module's public mock's holes as a tree fills a seam's, and the public mock hands each hole's
-		// builder the same scope values at every level of a cycle, as a seam does, so its fills are judged as
-		// `generatedCode(of:)` judges a seam's. The check judges each fill against the access the calling module
-		// has, which `query needs` has no module to read, so the query does not run it.
-		// Each check walks only the trees of the roots whose scopes say it can find something there (`MockRootTreeChecks`).
-		func mockRootsNeedingTree(for check: MockRootTreeCheck) -> [(instantiable: Instantiable, scopeGenerator: ScopeGenerator)] {
-			mockRoots.filter { treeChecksByMockedType[$0.instantiable.concreteInstantiable]?.needsTree(check) ?? true }
-		}
-		if let observer = MockRootTreeChecksObservation.comparesTree {
-			await Self.compareTreeChecks(of: mockRoots, treeChecksByMockedType: treeChecksByMockedType, worldAnswersByMockedType: worldAnswersByMockedType, callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks, handingTo: observer.function)
-		}
-		// Each mock root's fill findings, from its tree and from its world, before the check below throws any.
-		if let observer = FillFindingsObservation.boundObserver {
-			for (instantiable, mockRoot) in mockRoots {
-				guard let world = worldAnswersByMockedType[instantiable.concreteInstantiable]?.worldComparedForFillFindings else { continue }
-				FillFindingsObservation.observe(root: "mock of \(instantiable.concreteInstantiable.asSource)", tree: mockRoot, world: world, callerModule: seams.currentModule, compilesGeneratedMocks: compilesGeneratedMocks, comparesFindings: true, handingTo: observer.function)
-			}
-		}
-		try Self.validateFills(
-			inTreesRootedAt: mockRootsNeedingTree(for: .fills).map(\.scopeGenerator),
-			callerModule: seams.currentModule,
-			compilesGeneratedMocks: compilesGeneratedMocks,
-		)
-		try await validateSendableBuildersCaptureNoNonSendableWrapper(inTreesRootedAt: mockRootsNeedingTree(for: .sendableCaptures))
 
 		// Compute the global cycle edges across all mock-reachable types. Per-tree
 		// cycle detection (`isPropertyCycle`) breaks at a different edge depending
@@ -581,9 +540,6 @@ extension DependencyTreeGenerator {
 			}
 		}
 		let sendableConfigurationTypeNamesOfUnbuiltRoots = sendableConfigurationTypeNames
-		for (instantiable, mockRoot) in mockRoots {
-			sendableConfigurationTypeNames.formUnion(treeFactsByMockedType[instantiable.concreteInstantiable]?.sendableConfigurationTypeNames(of: instantiable, tree: mockRoot) ?? [])
-		}
 		sendableConfigurationTypeNames = Self.sendableConfigurationTypeNames(sendableConfigurationTypeNames, closedOverConfigurationsNestedIn: typeDescriptionToScopeMap, cycleEdges: cycleEdges)
 		// Where a test compares the roots' names with those read from facts, the oracle of the module's names from facts: the
 		// union of the folds of each root left unbuilt's world whole, as the module read them before; and, for each root left
@@ -874,7 +830,7 @@ extension DependencyTreeGenerator {
 			.compactMap { root, lowering in lowering.result.map { (instantiable: root.instantiable, calledHomeRows: $0.calledHomeRows) } }
 			.sorted { Dependency.DeclarationLocation.precedesInSourceOrder($0.instantiable.declarationLocation, $1.instantiable.declarationLocation) }
 			.map { (host: $0.instantiable.concreteInstantiable, calledRows: $0.calledHomeRows) }
-		let selfHostedTypes = (mockRoots.map(\.instantiable.concreteInstantiable) + unbuiltMockRoots.map(\.instantiable.concreteInstantiable)).sorted { first, second in
+		let selfHostedTypes = unbuiltMockRoots.map(\.instantiable.concreteInstantiable).sorted { first, second in
 			Dependency.DeclarationLocation.precedesInSourceOrder(typeDescriptionToFulfillingInstantiableMap[first]?.declarationLocation, typeDescriptionToFulfillingInstantiableMap[second]?.declarationLocation)
 		}
 		let homeTextsByHost = homes.map { $0.declarationsByHost(callers: homeCallers, selfHostedTypes: selfHostedTypes) } ?? [:]
@@ -931,7 +887,6 @@ extension DependencyTreeGenerator {
 			constructionMemo = ConstructionMemo()
 			receivedPropertiesCache = ReceivedPropertiesCache()
 		}
-		mockRoots.sort { $0.instantiable.concreteInstantiable < $1.instantiable.concreteInstantiable }
 		let fulfillingInstantiables = typeDescriptionToFulfillingInstantiableMap
 		var recordedWorldRoots = [TypeDescription: MockWorldRoot]()
 		if let worldRootRecording {
@@ -943,7 +898,7 @@ extension DependencyTreeGenerator {
 			}
 		}
 		// The mock roots in the order their lowerings are joined, type order, those laid out with no tree among the others.
-		let mockedTypesInLoweringOrder = (mockRoots.map(\.instantiable.concreteInstantiable) + laidOutUnbuiltMockRoots.map(\.instantiable.concreteInstantiable)).sorted()
+		let mockedTypesInLoweringOrder = laidOutUnbuiltMockRoots.map(\.instantiable.concreteInstantiable).sorted()
 		// Where a test observes the mock worlds' sharing, it is decided once here, from the worlds in the order their roots
 		// are lowered, before any lowering starts.
 		if let observer = MockWorldsTableObservation.observer {
@@ -975,53 +930,6 @@ extension DependencyTreeGenerator {
 			}
 		}
 		let promotions = recordedPromotions
-		let treeFacts = treeFactsByMockedType
-		let lowerTreeRoots = { (roots: [(instantiable: Instantiable, scopeGenerator: ScopeGenerator)], context: ScopeGenerator.MockContext) in
-			try await BoundedConcurrency.map(roots, width: BoundedConcurrency.mockRootWidth) { instantiableAndMockRoot, _ in
-				let (instantiable, mockRoot) = instantiableAndMockRoot
-				let facts = treeFacts[instantiable.concreteInstantiable]
-				await facts?.compareFulfillersWithWalk(of: instantiable, tree: mockRoot)
-				let treeFulfillers = facts?.fulfillers ?? []
-				async let fulfillersOutsideTree = mockRoot.fulfillersOfMockOutsideTree(mockDefaults: flatParameterMockDefaults)
-				let lowered = try await mockRoot.lowerMockRoot(context: context, worldRoot: worldRoots[instantiable.concreteInstantiable], promotion: promotions[instantiable.concreteInstantiable])
-				return await (
-					root: GeneratedRoot(
-						typeDescription: instantiable.concreteInstantiable,
-						sourceFilePath: instantiable.sourceFilePath,
-						code: "",
-						fulfillers: treeFulfillers.union(fulfillersOutsideTree),
-					),
-					lowered: MockLowering.LoweredRoot(
-						mockedType: instantiable.concreteInstantiable,
-						lowered: lowered,
-						emittedMergedCode: "",
-						mockedTypeFulfiller: fulfillingInstantiables[instantiable.concreteInstantiable].flatMap(FulfillerImports.Fulfiller.init(instantiable:)),
-					),
-				)
-			}
-		}
-		// A tree root of a shared call's first world spells its fills' functions for the others, as a root left unbuilt does.
-		let loweredTreeRoots = try await MockWorldsRowsObservation.$recordsWorldBuiltWhole.withValue(recordsWorldBuiltWhole) {
-			let (treeSpelledFills, treeSpelledFillsContinuation) = AsyncStream.makeStream(of: SpelledFillRecording.Spelling.self)
-			let spellingTreeLowerings = try await SpelledFillRecording.$continuation.withValue(treeSpelledFillsContinuation) {
-				try await lowerTreeRoots(mockRoots.filter { spellingMockedTypes.contains($0.instantiable.concreteInstantiable) }, lowerContext)
-			}
-			treeSpelledFillsContinuation.finish()
-			for await spelling in treeSpelledFills {
-				lowerContext.publicMockCallParts.store(spelling)
-			}
-			let otherTreeLowerings = try await lowerTreeRoots(mockRoots.filter { !spellingMockedTypes.contains($0.instantiable.concreteInstantiable) }, lowerContext)
-			var spellingTreeLoweringsLeft = spellingTreeLowerings[...]
-			var otherTreeLoweringsLeft = otherTreeLowerings[...]
-			return mockRoots.compactMap { root in
-				spellingMockedTypes.contains(root.instantiable.concreteInstantiable) ? spellingTreeLoweringsLeft.popFirst() : otherTreeLoweringsLeft.popFirst()
-			}
-		}
-		// Every tree is lowered: only a public mock of this module reads its tree again, for the plan its module stores. The
-		// others are released now, before the configurations and the files are written, where the module's mocks peak.
-		let treesReadAgain = mockRoots.filter { storesPublicMockPlans && ownPublicMockTypes.contains($0.instantiable.concreteInstantiable) }
-		Self.releaseInBackground(mockRoots.filter { !(storesPublicMockPlans && ownPublicMockTypes.contains($0.instantiable.concreteInstantiable)) }.map(\.scopeGenerator))
-		mockRoots = treesReadAgain
 		// Where a test observes the rows, they are made once the roots are lowered, with each world's names, in the order
 		// the roots are lowered, and compared with each world built whole.
 		worldsBuiltWhole.continuation.finish()
@@ -1075,7 +983,7 @@ extension DependencyTreeGenerator {
 		}
 
 		// The roots laid out with no tree, their imports read before the pre-pass was released, join the others in type order.
-		var loweredRoots = (consume loweredTreeRoots + consume laidOutLoweredRoots).sorted { $0.root.typeDescription < $1.root.typeDescription }
+		var loweredRoots = (consume laidOutLoweredRoots).sorted { $0.root.typeDescription < $1.root.typeDescription }
 		// Where the pre-pass ran, the configuration records of every root in mocked type order, once for the module: each
 		// root laid out from its clean world expands the entries its walk took, each entry at most once in the module, and
 		// every other root keeps its own records (`MockWorldsConfigurationRecords.configurationRecordsInRootOrder(of:)`).
@@ -1201,33 +1109,11 @@ extension DependencyTreeGenerator {
 		if storesPublicMockPlans, let publicMockContext {
 			// In mocked type order, the roots left unbuilt among the others.
 			var ownPlans = ownPublicMockPlansOfWorlds
-			for (instantiable, mockRoot) in mockRoots where ownPublicMockTypes.contains(instantiable.concreteInstantiable) && ownPlans[instantiable.concreteInstantiable] == nil {
-				ownPlans[instantiable.concreteInstantiable] = await Self.ownPublicMockPlan(of: instantiable, mockRoot: mockRoot, mockDefaults: flatParameterMockDefaults, publicMockContext: publicMockContext)
-			}
 			for (_, ownPlan) in ownPlans.sorted(by: { $0.key < $1.key }) {
 				storedPublicMockPlans.append(StoredPublicMockPlan(ownPlan))
 			}
 		}
 
-		// Built after every other report and with no observer, so that the comparison changes nothing a test observes. The work
-		// of building and lowering the trees a test compares is no run's, so the tests that count a run's work count none of
-		// it: each is a whole world per root, which the root laid out with no tree never builds.
-		let homeDeclarations = comparedLaidOutRoots.contains { !$0.laidOut.calledHomeRows.isEmpty } ? homeTextsByHost.sorted { $0.key < $1.key }.flatMap { homeExtensions($0.value) } : []
-		try await GenerationWork.$observer.withValue(nil) {
-			for (instantiable, promoted, laidOut) in comparedLaidOutRoots {
-				let scopeGenerator = try await buildMockRootTree(of: promoted, receivedPropertiesCache: &receivedPropertiesCache, constructionMemo: &constructionMemo, worldAnswersFold: &worldAnswersFold).generator
-				let walked = try await NodeRecordsObservation.$laysOutMockRoots.withValue(false) {
-					try await NodeRecordsObservation.$observer.withValue(nil) {
-						try await scopeGenerator.lowerMockRoot(context: mockContext, promotion: promotions[instantiable.concreteInstantiable])
-					}
-				}
-				Self.reportMockTextDifferences(of: instantiable.concreteInstantiable.asSource, walked: walked.code, laidOut: ScopeGenerator.codeDeclaringEnteredPlacesInMock(laidOut.code, use: laidOut.moduleEnteredPlacesUse), homesToRestore: laidOut.calledHomeRows.isEmpty ? nil : NodeRecordsHomesToRestore(claims: laidOut.homeClaims, homeDeclarations: homeDeclarations))
-			}
-		}
-
-		// Freeing the mock roots' trees keeps a core busy for a while on a large module, and nothing generated waits for it.
-		Self.releaseInBackground(mockRoots.map(\.scopeGenerator))
-		mockRoots = []
 		return MockGenerationResult(
 			generatedRoots: generatedRoots,
 			mockConfigurationCode: mockConfigurationCode,
