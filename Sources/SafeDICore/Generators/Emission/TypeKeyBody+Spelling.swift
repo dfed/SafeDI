@@ -391,6 +391,10 @@ extension TypeKeyLayout {
 		case let .closer(record, target):
 			return spelledCall(of: classByBody[target], binding: record.property, rebindingRenameAs: record.rebindsRenameAs, triedFirst: record.wrapperValueTriedFirst, isErased: callErases(record.isErased, theFunctionOf: target), isExtension: record.isExtension, inClass: owner, at: index)
 		case let .alias(record):
+			// A rename only if available whose fulfilling label the class's look-up finds no declaration of is bound to `nil`.
+			if let textBoundToNil = record.textBoundToNil, let fulfillingProperty = record.fulfillingProperty, typeLookUp(fulfillingProperty.label, inClass: owner, before: index) == .none {
+				return textBoundToNil
+			}
 			guard let call = record.call else { return record.text }
 			return spelledInPlace(call, inClass: owner, at: index)
 		case let .function(record, _):
@@ -461,10 +465,11 @@ extension TypeKeyLayout {
 				statements.append(declaredHere.isEmpty ? code : GeneratedCode.omittingRootFunctions(code, named: declaredHere))
 			}
 		}
-		guard let argumentValues = spelledArgumentValues(record.arguments, replacedAt: record.argumentValues, inClass: owner, before: index, forwardedProperties: record.forwardedProperties, reboundTypes: reboundTypes, sourceAtMember: { member, position in
-			guard case let .alias(memberRecord) = bodies[member].statements[index], let memberCall = memberRecord.call else { return nil }
+		let sourceAtMember: (Int, Int) -> ArgumentSource? = { member, position in
+			guard case let .alias(memberRecord) = self.bodies[member].statements[index], let memberCall = memberRecord.call else { return nil }
 			return memberCall.record.arguments[position].source
-		}) else { return nil }
+		}
+		guard let argumentValues = spelledArgumentValues(record.arguments, replacedAt: record.argumentValues, inClass: owner, before: index, forwardedProperties: record.forwardedProperties, reboundTypes: reboundTypes, sourceAtMember: sourceAtMember) else { return nil }
 		if let leadingStatement = record.leadingStatement {
 			statements.append(.text("\(ScopeGenerator.standardIndent)\(leadingStatement.spelled)"))
 		}
@@ -484,8 +489,12 @@ extension TypeKeyLayout {
 		}
 		if !record.alternatives.isEmpty {
 			// A closure the call tries first is called with the call's arguments, but those the alternative makes of the
-			// others. No call written where its place is holds a closure called with an argument as read.
-			guard let construction = spelledConstruction(of: record, call: value.spelled, argumentValues: argumentValues, argumentValuesAsRead: { _ in nil }, erasingKeptCallTo: record.returnsPropertyType ? returnType : nil, inClass: owner, before: index) else { return nil }
+			// others, and those it reads as the call's place reads them, such as a builder a call of another module's mock
+			// fills where the mock's caller may pass its own (`ConstructionAlternative.positionsCalledWithArgumentAsRead`).
+			let argumentValuesAsRead: (Set<Int>) -> [String]? = { positions in
+				self.spelledArgumentValues(record.arguments, replacedAt: record.argumentValues.filter { !positions.contains($0.key) }, inClass: owner, before: index, forwardedProperties: record.forwardedProperties, reboundTypes: reboundTypes, sourceAtMember: sourceAtMember)
+			}
+			guard let construction = spelledConstruction(of: record, call: value.spelled, argumentValues: argumentValues, argumentValuesAsRead: argumentValuesAsRead, erasingKeptCallTo: record.returnsPropertyType ? returnType : nil, inClass: owner, before: index) else { return nil }
 			value = .spelledConstruction(construction)
 		}
 		let function = SafeDICore.Statement.function(BuilderNode(
@@ -724,8 +733,12 @@ extension TypeKeyLayout {
 		} else {
 			// The call is one of the function's call sites, whose declarations' types `computeParameterTypes` combined into
 			// `parameterType` (`parameterType(combining:)`), so a declaration that is not the parameter's type, or its
-			// unwrapped type, is the instance of the lazy wrapper the parameter takes.
-			guard parameterType.unwrapped.lazilyInstantiatedInstanceType == declaredType, !declaredType.isOptional else { return nil }
+			// unwrapped type, is the instance of the lazy wrapper the parameter takes, or, for a cycle parameter a text place
+			// reads (typed as the path key types it), a wrapper whose instance the parameter takes.
+			guard parameterType.unwrapped.lazilyInstantiatedInstanceType == declaredType, !declaredType.isOptional else {
+				guard !declaredType.isOptional, declaredType.lazilyInstantiatedInstanceType == parameterType.unwrapped else { return nil }
+				return "\(label).\(Dependency.lazilyInstantiatedInstancePropertyName)"
+			}
 			return "\(parameterType.unwrapped.asSource) { \(label) }"
 		}
 	}

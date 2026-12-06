@@ -30,7 +30,6 @@
 enum FillFindingsFromFacts {
 	/// The kinds of finding the world answers: those the judge finds at one receive of a fill's tree, and the fields of a
 	/// case nested by type whose places differ in form (`findingsOfCasesNestedByType(filledBy:entries:labelsReceivedBySite:callerModule:)`).
-	/// `placeInsideFillOfCaseOfBothRootEnums` is not answered yet: it is reported only on a seam's own root.
 	static let answeredKindNames: Set<String> = [
 		"closesCycleInSeamTree",
 		"declarationBoundAfterSite",
@@ -42,6 +41,7 @@ enum FillFindingsFromFacts {
 		"fieldNotReadable",
 		"fieldOfReenteringPlace",
 		"parameterReceivedInAnotherForm",
+		"placeInsideFillOfCaseOfBothRootEnums",
 		"publicMockHandsOptionalWrapperOfRequiredValue",
 		"receivesInstantiatorBuildingSite",
 		"sendableWrapperReadBesidePlainMemo",
@@ -130,8 +130,7 @@ enum FillFindingsFromFacts {
 		}
 		var routes: Routes?
 		guard case let .judged(judged) = judged(in: world, beneath: nil, callerModule: callerModule, compilesGeneratedMocks: true, routes: &routes),
-		      !judged.findings.isEmpty,
-		      !judged.readsWhatAnUnansweredKindReads
+		      !judged.findings.isEmpty
 		else { return nil }
 		return Recorded(findings: judged.findings, seamTreeReceives: judged.seamTreeReceives)
 	}
@@ -143,9 +142,6 @@ enum FillFindingsFromFacts {
 			let findings: [DependencyTreeGenerator.DependencyTreeGeneratorError.FillFinding]
 			let seamTreeReceives: DependencyTreeGenerator.SeamTreeReceives
 			let work: Int
-			/// Whether the world does not make a fill's tree's reads, or the judge finds a finding of a kind the world does
-			/// not answer.
-			let readsWhatAnUnansweredKindReads: Bool
 		}
 
 		case judged(Judged)
@@ -154,7 +150,6 @@ enum FillFindingsFromFacts {
 
 	private static func judged(in world: TypeFactsGraph, beneath startingCall: DeclarationID?, callerModule: ModuleIdentity, compilesGeneratedMocks: Bool, routes: inout Routes?) -> Judgement {
 		var merge = DependencyTreeGenerator.FillFindingsMerge()
-		var readsWhatAnUnansweredKindReads = false
 		var seamTreeReceives = DependencyTreeGenerator.SeamTreeReceives()
 		var work = 0
 		/// A declaration with the keys of the fills of the calls enclosing it, and what the fills of public mock calls
@@ -230,31 +225,28 @@ enum FillFindingsFromFacts {
 				var labelsReceivedBySite = [SeamSignature.Hole.Site: Set<String>]()
 				for entry in entries where labelsReceivedBySite[entry.hole.site] == nil {
 					var labels = Set<String>()
-					let reads = entry.fill.reads()
-					if reads == nil {
-						readsWhatAnUnansweredKindReads = true
-					}
-					for case let .receive(receive) in reads?.reads ?? [] {
+					// The world's fills always make their trees' reads (`judgedFills(of:enclosingKeys:…)`), so a fill without them receives nothing.
+					for case let .receive(receive) in entry.fill.reads()?.reads ?? [] {
 						labels.insert(receive.property.label)
 					}
 					labelsReceivedBySite[entry.hole.site] = labels
 				}
-				for finding in findingsOfCasesNestedByType(filledBy: scope, entries: entries, labelsReceivedBySite: labelsReceivedBySite, callerModule: callerModule) {
+				let placeBuilt = { (fillKey: String) in
+					fillEdges.first { $0.key == fillKey }.flatMap { firstPlaceBuilt(inFillAt: $0.target, enclosingKeys: keysInsideCall, in: world) }
+				}
+				for finding in findingsOfCasesNestedByType(filledBy: scope, entries: entries, labelsReceivedBySite: labelsReceivedBySite, firstPlaceBuilt: placeBuilt, callerModule: callerModule) {
 					merge.record(finding)
 				}
 				let receivedLabels = labelsReceivedBySite
 				let judgedCall = DependencyTreeGenerator.JudgedCall(calledBuilders: scope.calledBuilders, labelsReceivedByFillJudgingPlace: { receivedLabels[$0] })
 				for finding in DependencyTreeGenerator.caseJudgement(of: entries, call: judgedCall, callerModule: callerModule, compilesGeneratedMocks: compilesGeneratedMocks, seamTreeReceives: &seamTreeReceives) {
-					if answeredKindNames.contains(finding.kindName) {
-						merge.record(finding)
-					} else {
-						readsWhatAnUnansweredKindReads = true
-					}
+					// The judge finds no `placeInsideFillOfCaseOfBothRootEnums`, which only the findings of cases nested by type find.
+					merge.record(finding)
 				}
 			}
 		}
 		// Completed by no receives, which leaves each finding as it was recorded.
-		return .judged(.init(findings: merge.findings(completedBy: DependencyTreeGenerator.SeamTreeReceives()), seamTreeReceives: seamTreeReceives, work: work, readsWhatAnUnansweredKindReads: readsWhatAnUnansweredKindReads))
+		return .judged(.init(findings: merge.findings(completedBy: DependencyTreeGenerator.SeamTreeReceives()), seamTreeReceives: seamTreeReceives, work: work))
 	}
 
 	/// What the judgement of a world's filled calls reads of its routes, made once per world.

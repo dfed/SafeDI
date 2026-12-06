@@ -2634,6 +2634,11 @@ enum GraphFuzzerGenerator {
 	/// oracle's traversals; on in the draw's own rolls, which lay `DenseRoot`'s mock out and compare its values.
 	@TaskLocal static var drawsMockRootEnteringDenseCycleTwice = false
 
+	/// Whether a graph may gain `FoldRoot`'s tree (`addingRootDeclaringWhatCycleMockBinds`). Off in the corpora, whose
+	/// graphs drew no `FoldRoot` until a fold that walks a cycle entered at two identities keeps to 2.4.5's
+	/// acceptance; on in the draw's own rolls, which generate and compile `FoldRoot`'s code.
+	@TaskLocal static var drawsRootDeclaringWhatCycleMockBinds = false
+
 	/// - Parameter storingEveryParameter: Whether each type stores every parameter it takes, so that the differential
 	///   value comparator sees the values the generated code passes and the defaults it leaves in place: the
 	///   default-valued parameters of a type's initializer, and the parameters of an extension's `instantiate(…)`,
@@ -3080,6 +3085,7 @@ enum GraphFuzzerGenerator {
 			hiddenAtOneCallRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.hiddenAtOneCallRandomSeedMask)
 			instantiatedOnlyIfAvailableRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.instantiatedOnlyIfAvailableRandomSeedMask)
 			instantiatedOnlyIfAvailableErasureRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.instantiatedOnlyIfAvailableErasureRandomSeedMask)
+			homeBesidePassedLabelRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.homeBesidePassedLabelRandomSeedMask)
 			optionalPlaceRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.optionalPlaceRandomSeedMask)
 			nestedCycleRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.nestedCycleRandomSeedMask)
 			nestedCycleFormRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.nestedCycleFormRandomSeedMask)
@@ -3091,6 +3097,7 @@ enum GraphFuzzerGenerator {
 			renameSplitRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.renameSplitRandomSeedMask)
 			lazyInstanceNamedApartRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.lazyInstanceNamedApartRandomSeedMask)
 			mainActorBuilderRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.mainActorBuilderRandomSeedMask)
+			cycleMockBindingsRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ Self.cycleMockBindingsRandomSeedMask)
 			seamDependencyRandom = GraphFuzzerRandomNumberGenerator(seed: seed ^ GraphFuzzerSeamDependencyDraw.seamRandomSeedMask)
 			prefix = GraphFuzzerFixture.typeNamePrefix(forSeed: seed)
 			// One draw decides, so graphs that are not mixed draw exactly what they drew before mixed graphs existed.
@@ -3175,6 +3182,8 @@ enum GraphFuzzerGenerator {
 			finalDeclarations = addingActorArgumentShapes(to: finalDeclarations)
 			finalDeclarations = addingDependencyInstantiatedOnlyIfAvailable(to: finalDeclarations)
 			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
+			finalDeclarations = addingHomeBesidePassedLabel(to: finalDeclarations)
+			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
 			finalDeclarations = addingTypeBuiltAgainThroughSecondLazyCycle(to: finalDeclarations)
 			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
 			finalDeclarations = addingScreensLaidOutFromPerTypePlan(to: finalDeclarations)
@@ -3196,6 +3205,8 @@ enum GraphFuzzerGenerator {
 			finalDeclarations = addingLazyInstanceReadBesideLabelNamedApart(to: finalDeclarations)
 			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
 			finalDeclarations = addingMainActorBuilderPassedFromPreview(to: finalDeclarations)
+			// Drawn after it, from a stream of its own, so that every other draw of a graph it draws in is drawn as before.
+			finalDeclarations = addingRootDeclaringWhatCycleMockBinds(to: finalDeclarations)
 			// In a graph split across modules, every file names its module and imports the seam's, so that a type of the
 			// caller can name what the seam's module declares, such as the creation stamps' counter.
 			let isSplit = finalDeclarations.contains { $0.module == .seamModule }
@@ -3713,6 +3724,9 @@ enum GraphFuzzerGenerator {
 		/// Draws only whether `addingDependencyInstantiatedOnlyIfAvailable`'s fulfilled token is erased, so that every other
 		/// choice of the draw is drawn as before.
 		private var instantiatedOnlyIfAvailableErasureRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingHomeBesidePassedLabel`'s choices: whether a graph gains `HomeScreen`'s tree, and every shape of
+		/// that tree.
+		private var homeBesidePassedLabelRandom: GraphFuzzerRandomNumberGenerator
 		/// Draws only `addingOptionalPlaceShapes`' choices: whether a split graph gains `OptionalPlaceRoot`'s tree, and every
 		/// shape of that tree.
 		private var optionalPlaceRandom: GraphFuzzerRandomNumberGenerator
@@ -3745,6 +3759,9 @@ enum GraphFuzzerGenerator {
 		/// Draws only `addingMainActorBuilderPassedFromPreview`'s choices: whether a graph gains `MainLoader`'s mocks, and
 		/// every shape of them.
 		private var mainActorBuilderRandom: GraphFuzzerRandomNumberGenerator
+		/// Draws only `addingRootDeclaringWhatCycleMockBinds`'s choices: whether a graph gains `FoldRoot`'s tree, and the
+		/// order of each of its types' properties.
+		private var cycleMockBindingsRandom: GraphFuzzerRandomNumberGenerator
 		/// The files `markerFreeFileRandom` moved a declaration into: each named, holding the declaration alone, and in the
 		/// module of the type, `ownerName`, whose file it was drawn in.
 		private var markerFreeFiles = [(ownerName: String, fileName: String, declaration: String)]()
@@ -8956,6 +8973,70 @@ enum GraphFuzzerGenerator {
 		private static let instantiatedOnlyIfAvailableRandomSeedMask: UInt64 = 0x4966417661696C21
 		private static let instantiatedOnlyIfAvailableErasureRandomSeedMask: UInt64 = 0x4966417661696C45
 
+		// MARK: A mock home beside a label its module's pass hands as a parameter
+
+		/// The base corpus's draw, in one graph of twenty-five, of a type a mock builds in a home of its own
+		/// (`__safeDI_mockBuilder…`, a type with no mock of its own in its first caller's module, whose initializer takes a
+		/// default-valued parameter), whose function the module's pass places beside the function of the type that builds
+		/// it, which hands it a label the type's own row captures. `HomeScreen`, mocked, instantiates `HomeWidget`, which
+		/// instantiates `homeToken: HomeToken`, and `HomeSection`, in either order; `HomeSection` instantiates `HomePanel`,
+		/// which instantiates `homeApi: any HomeApi`, or `homeImpl: HomeImpl` itself, and receives `homeToken: HomeToken?`
+		/// only if available; `HomeImpl`, which fulfills `HomeApi`, receives it too. `HomeToken`, and mostly `HomeImpl`, take
+		/// a default-valued `homeName`, so the mock builds them in homes. Now and then `HomeHub`, mocked too, instantiates
+		/// `HomeScreen`, so that a second mock calls the homes. The home of `HomeImpl` once declared `homeToken` twice, as a
+		/// label its row captures and as a parameter of the pass's function, and the mock did not compile (gen3 seed 1774);
+		/// with that fix reverted, seeds 8, 170, 624 and 652 fail to compile ("invalid redeclaration of 'homeToken'").
+		/// `homeBesidePassedLabelRandom` draws only for this pass, after every other, and only in the base corpus.
+		private mutating func addingHomeBesidePassedLabel(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			guard features.isEmpty, homeBesidePassedLabelRandom.percentChance(4) else { return declarations }
+			var declarations = declarations
+			let widgetComesFirst = homeBesidePassedLabelRandom.percentChance(60)
+			let panelInstantiatesProtocol = homeBesidePassedLabelRandom.percentChance(70)
+			let implTakesDefault = homeBesidePassedLabelRandom.percentChance(80)
+			let hubCallsScreen = homeBesidePassedLabelRandom.percentChance(50)
+			let conformances = sendability == .mixed ? ["@unchecked Sendable"] : []
+			func append(_ name: String, arguments: [String] = [], _ properties: [PropertyDeclaration], defaultValued: Bool = false) {
+				var declaration = TypeDeclaration(
+					name: "\(prefix)\(name)",
+					instantiableArguments: arguments,
+					properties: properties,
+					declaresHelperTypes: false,
+					additionalConformances: conformances,
+				)
+				if defaultValued {
+					declaration.defaultValuedParameters = [ParameterDeclaration(name: "homeName", type: "String", defaultValue: "\"\"")]
+				}
+				declarations.append(declaration)
+			}
+			let tokenName = "\(prefix)HomeToken"
+			let apiName = "\(prefix)HomeApi"
+			let implName = "\(prefix)HomeImpl"
+			let tokenReceive = PropertyDeclaration(attribute: "@Received(onlyIfAvailable: true)", label: "homeToken", type: tokenName + "?")
+			append("HomeToken", [], defaultValued: true)
+			append("HomeImpl", arguments: panelInstantiatesProtocol ? ["fulfillingAdditionalTypes: [\(apiName).self]"] : [], [tokenReceive], defaultValued: implTakesDefault)
+			if panelInstantiatesProtocol {
+				declarations[declarations.count - 1].additionalConformances.append(apiName)
+				declarations[declarations.count - 1].precedingDeclarations.append("public protocol \(apiName)\(helperTypesAreSendable ? ": Sendable" : "") {}")
+			}
+			append("HomePanel", [
+				panelInstantiatesProtocol
+					? PropertyDeclaration(attribute: "@Instantiated", label: "homeApi", type: "any \(apiName)")
+					: PropertyDeclaration(attribute: "@Instantiated", label: "homeImpl", type: implName),
+				tokenReceive,
+			])
+			append("HomeSection", [PropertyDeclaration(attribute: "@Instantiated", label: "homePanel", type: "\(prefix)HomePanel")])
+			append("HomeWidget", [PropertyDeclaration(attribute: "@Instantiated", label: "homeToken", type: tokenName)])
+			let widget = PropertyDeclaration(attribute: "@Instantiated", label: "homeWidget", type: "\(prefix)HomeWidget")
+			let section = PropertyDeclaration(attribute: "@Instantiated", label: "homeSection", type: "\(prefix)HomeSection")
+			append("HomeScreen", arguments: ["generateMock: true"], widgetComesFirst ? [widget, section] : [section, widget])
+			if hubCallsScreen {
+				append("HomeHub", arguments: ["generateMock: true"], [PropertyDeclaration(attribute: "@Instantiated", label: "homeScreen", type: "\(prefix)HomeScreen")])
+			}
+			return declarations
+		}
+
+		private static let homeBesidePassedLabelRandomSeedMask: UInt64 = 0x486F6D6550617373
+
 		// MARK: A type built again through a second lazy cycle
 
 		/// The base corpus's draw, in one graph of twenty-five, of two lazy cycles that share a type, with a label declared
@@ -9473,6 +9554,73 @@ enum GraphFuzzerGenerator {
 		}
 
 		private static let mainActorBuilderRandomSeedMask: UInt64 = 0x4D61696E4163
+
+		// MARK: A root declaring what a cycle's mock binds
+
+		/// Adds, to one mixed base corpus graph in ten, `FoldRoot`'s tree: a cycle entered at two identities, beneath a
+		/// production root that declares every value the mock of one member binds, so that no module fold stands between a
+		/// world's per-path fold and the user. `FoldHead` opens `FoldOpener` through a `SendableInstantiator`, whose
+		/// `@Sendable` builder function the cycle's code declares; `FoldOpener` declares `lazyAnyFoldValue`, a
+		/// `LazilyInstantiated` (not `Sendable`) of `FoldValue` erased to `AnyFoldValue`, receives `foldValue` erased by
+		/// alias, and opens `FoldBack` through an `Instantiator`; `FoldBack` builds `FoldHead` both by value and through a
+		/// `SendableErasedInstantiator` erased to `AnyFoldHead`, the cycle's two entries, declares `foldLeaf`, and receives
+		/// `lazyAnyFoldValue` only if available. `FoldRoot` declares `foldValue`, `foldLeaf`, and both entries, as
+		/// `FoldBack` does. 2.4.5 hands `lazyAnyFoldValue` to `FoldBack`'s builder function as a parameter, so no
+		/// `@Sendable` function captures it; a fold that walks the cycle one round past the entry it closed on reports a
+		/// capture that is not there, and refuses the root. Each type's properties are in an order of their own. Every type
+		/// but `FoldRoot` and `FoldLeaf` is `@unchecked Sendable`, as in every mixed graph, so a builder function's
+		/// capture of a value is never what fails to compile. `cycleMockBindingsRandom` draws only for this pass, after
+		/// every other, and only in the base corpus.
+		private mutating func addingRootDeclaringWhatCycleMockBinds(to declarations: [TypeDeclaration]) -> [TypeDeclaration] {
+			guard features.isEmpty, sendability == .mixed, cycleMockBindingsRandom.percentChance(10), GraphFuzzerGenerator.drawsRootDeclaringWhatCycleMockBinds else { return declarations }
+			var declarations = declarations
+			func name(_ suffix: String) -> String {
+				"\(prefix)\(suffix)"
+			}
+			func append(_ suffix: String, isRoot: Bool = false, isSendable: Bool = true, _ properties: [PropertyDeclaration], additionalDeclarations: [String] = []) {
+				var properties = properties
+				// Each type's properties in an order of their own, so that no order the walk relies on is always drawn.
+				for index in properties.indices.reversed() {
+					properties.swapAt(index, cycleMockBindingsRandom.integer(in: 0...index))
+				}
+				declarations.append(TypeDeclaration(
+					name: name(suffix),
+					instantiableArguments: isRoot ? ["isRoot: true"] : [],
+					properties: properties,
+					declaresHelperTypes: false,
+					additionalConformances: isSendable ? ["@unchecked Sendable"] : [],
+					additionalDeclarations: additionalDeclarations,
+				))
+			}
+			func erasedWrapper(of suffix: String) -> String {
+				"public final class \(name("Any" + suffix)): Sendable {\n\tpublic init(_ value: \(name(suffix))) {\n\t\tself.value = value\n\t}\n\n\tpublic let value: \(name(suffix))\n}"
+			}
+			let value = PropertyDeclaration(attribute: "@Instantiated", label: "foldValue", type: name("FoldValue"))
+			let leaf = PropertyDeclaration(attribute: "@Instantiated", label: "foldLeaf", type: name("FoldLeaf"))
+			let headByValue = PropertyDeclaration(attribute: "@Instantiated", label: "foldHead", type: name("FoldHead"))
+			let headBuilder = PropertyDeclaration(attribute: "@Instantiated(fulfilledByType: \"\(name("FoldHead"))\", erasedToConcreteExistential: true)", label: "anyFoldHeadBuilder", type: "SendableErasedInstantiator<(), \(name("AnyFoldHead"))>")
+			append("FoldRoot", isRoot: true, isSendable: false, [value, leaf, headBuilder, headByValue])
+			append("FoldHead", [
+				PropertyDeclaration(attribute: "@Instantiated", label: "foldOpenerBuilder", type: "SendableInstantiator<\(name("FoldOpener"))>"),
+				PropertyDeclaration(attribute: "@Received(onlyIfAvailable: true)", label: "foldValue", type: name("FoldValue") + "?"),
+			], additionalDeclarations: [erasedWrapper(of: "FoldHead")])
+			append("FoldOpener", [
+				PropertyDeclaration(attribute: "@Instantiated(fulfilledByType: \"\(name("FoldValue"))\", erasedToConcreteExistential: true)", label: "lazyAnyFoldValue", type: "LazilyInstantiated<\(name("AnyFoldValue"))>"),
+				PropertyDeclaration(attribute: "@Instantiated", label: "foldBackBuilder", type: "Instantiator<\(name("FoldBack"))>"),
+				PropertyDeclaration(attribute: "@Received(fulfilledByDependencyNamed: \"foldValue\", ofType: \(name("FoldValue")).self, erasedToConcreteExistential: true)", label: "anyFoldValueAlias", type: name("AnyFoldValue")),
+			])
+			append("FoldBack", [
+				leaf,
+				headBuilder,
+				headByValue,
+				PropertyDeclaration(attribute: "@Received(onlyIfAvailable: true)", label: "lazyAnyFoldValue", type: "LazilyInstantiated<\(name("AnyFoldValue"))>?"),
+			])
+			append("FoldValue", [], additionalDeclarations: [erasedWrapper(of: "FoldValue")])
+			append("FoldLeaf", isSendable: false, [])
+			return declarations
+		}
+
+		private static let cycleMockBindingsRandomSeedMask: UInt64 = 0x466F6C6452746F
 
 		// MARK: A rename fulfilled by a value and by a wrapper
 
@@ -18865,8 +19013,8 @@ enum GraphFuzzerOracle {
 		return (value, claimsByType)
 	}
 
-	static func toolOutcome(of fixture: GraphFuzzerFixture, fileNames: [String]? = nil, integration: MultiModuleIntegration = .moduleInfo, listsTransitiveDependencies: Bool = false, discardingStoredSeamSignatures: Bool = false) async throws -> GraphFuzzerToolOutcome {
-		try await toolRun(of: fixture, fileNames: fileNames, integration: integration, listsTransitiveDependencies: listsTransitiveDependencies, discardingStoredSeamSignatures: discardingStoredSeamSignatures).outcome
+	static func toolOutcome(of fixture: GraphFuzzerFixture, fileNames: [String]? = nil, integration: MultiModuleIntegration = .moduleInfo, listsTransitiveDependencies: Bool = false, discardingStoredSeamSignatures: Bool = false, writesDOTTrees: Bool = false) async throws -> GraphFuzzerToolOutcome {
+		try await toolRun(of: fixture, fileNames: fileNames, integration: integration, listsTransitiveDependencies: listsTransitiveDependencies, discardingStoredSeamSignatures: discardingStoredSeamSignatures, writesDOTTrees: writesDOTTrees).outcome
 	}
 
 	/// The tool's outcome for `fixture`, as `toolOutcome(of:fileNames:integration:listsTransitiveDependencies:)` gives it,
@@ -18876,18 +19024,18 @@ enum GraphFuzzerOracle {
 	/// - Parameter shiftingLines: Whether the files the tool reads hold the fixture's content with every line shifted
 	///   (`GraphFuzzerLineShift.shifted(_:)`), while the files' names, modules, and the callers the oracle adds stay the
 	///   fixture's.
-	static func toolRun(of fixture: GraphFuzzerFixture, fileNames: [String]? = nil, integration: MultiModuleIntegration = .moduleInfo, listsTransitiveDependencies: Bool = false, discardingStoredSeamSignatures: Bool = false, shiftingLines: Bool = false) async throws -> GraphFuzzerToolRun {
+	static func toolRun(of fixture: GraphFuzzerFixture, fileNames: [String]? = nil, integration: MultiModuleIntegration = .moduleInfo, listsTransitiveDependencies: Bool = false, discardingStoredSeamSignatures: Bool = false, shiftingLines: Bool = false, writesDOTTrees: Bool = false) async throws -> GraphFuzzerToolRun {
 		// A stored block that does not read back is reported by the run's harness, which knows no seed (`StoredBlockDecodeChecks`).
 		try await StoredBlockDecodeChecks.$runDescription.withValue("graph fuzzer seed \(fixture.seed)") {
-			try await toolRunOfGraph(of: fixture, fileNames: fileNames, integration: integration, listsTransitiveDependencies: listsTransitiveDependencies, discardingStoredSeamSignatures: discardingStoredSeamSignatures, shiftingLines: shiftingLines)
+			try await toolRunOfGraph(of: fixture, fileNames: fileNames, integration: integration, listsTransitiveDependencies: listsTransitiveDependencies, discardingStoredSeamSignatures: discardingStoredSeamSignatures, shiftingLines: shiftingLines, writesDOTTrees: writesDOTTrees)
 		}
 	}
 
-	/// See `toolRun(of:fileNames:integration:listsTransitiveDependencies:discardingStoredSeamSignatures:shiftingLines:)`.
-	private static func toolRunOfGraph(of fixture: GraphFuzzerFixture, fileNames: [String]?, integration: MultiModuleIntegration, listsTransitiveDependencies: Bool, discardingStoredSeamSignatures: Bool, shiftingLines: Bool) async throws -> GraphFuzzerToolRun {
+	/// See `toolRun(of:fileNames:integration:listsTransitiveDependencies:discardingStoredSeamSignatures:shiftingLines:writesDOTTrees:)`.
+	private static func toolRunOfGraph(of fixture: GraphFuzzerFixture, fileNames: [String]?, integration: MultiModuleIntegration, listsTransitiveDependencies: Bool, discardingStoredSeamSignatures: Bool, shiftingLines: Bool, writesDOTTrees: Bool) async throws -> GraphFuzzerToolRun {
 		let swiftFileContent = shiftingLines ? fixture.swiftFileContent.map(GraphFuzzerLineShift.shifted(_:)) : fixture.swiftFileContent
 		if let modules = fixture.modules {
-			return try await splitToolRun(of: fixture, swiftFileContent: swiftFileContent, modules: modules, fileNames: fileNames ?? fixture.fileNames, integration: integration, listsTransitiveDependencies: listsTransitiveDependencies, discardingStoredSeamSignatures: discardingStoredSeamSignatures)
+			return try await splitToolRun(of: fixture, swiftFileContent: swiftFileContent, modules: modules, fileNames: fileNames ?? fixture.fileNames, integration: integration, listsTransitiveDependencies: listsTransitiveDependencies, discardingStoredSeamSignatures: discardingStoredSeamSignatures, writesDOTTrees: writesDOTTrees)
 		}
 		var filesToDelete = [URL]()
 		defer {
@@ -18900,6 +19048,7 @@ enum GraphFuzzerOracle {
 				swiftFileContent: fileNames == nil ? swiftFileContent : [],
 				swiftFileContentByFilePath: fileNames.map { Dictionary(uniqueKeysWithValues: zip($0, swiftFileContent)) } ?? [:],
 				buildSwiftOutputDirectory: true,
+				buildDOTFileOutput: writesDOTTrees,
 				filesToDelete: &filesToDelete,
 				skipCompileVerification: true,
 				activeCompilationConditions: fixture.activeCompilationConditions,
@@ -18945,7 +19094,7 @@ enum GraphFuzzerOracle {
 	/// Each generated file is keyed by its module's name and its own (`FuzzFeature/Type+SafeDI.swift`), and the outcome is
 	/// the first module's error, if any, with that module's name.
 	/// The files hold `swiftFileContent`, the fixture's content or its shifted content, in the fixture's order.
-	private static func splitToolRun(of fixture: GraphFuzzerFixture, swiftFileContent: [String], modules: [GraphFuzzerModule], fileNames: [String], integration: MultiModuleIntegration, listsTransitiveDependencies: Bool, discardingStoredSeamSignatures: Bool) async throws -> GraphFuzzerToolRun {
+	private static func splitToolRun(of fixture: GraphFuzzerFixture, swiftFileContent: [String], modules: [GraphFuzzerModule], fileNames: [String], integration: MultiModuleIntegration, listsTransitiveDependencies: Bool, discardingStoredSeamSignatures: Bool, writesDOTTrees: Bool) async throws -> GraphFuzzerToolRun {
 		var filesToDelete = [URL]()
 		defer {
 			for fileToDelete in filesToDelete {
@@ -18965,7 +19114,7 @@ enum GraphFuzzerOracle {
 		}
 		do {
 			// The fuzzer's graphs are no test's expectations, so a record run never writes them.
-			let output = try await executeSafeDIToolMultiModuleTest(modules: moduleFixtures, integration: integration, compileVerification: .skipped, discardsStoredSeamSignatures: discardingStoredSeamSignatures, filesToDelete: &filesToDelete, recordDirectory: nil, placeGraphComparison: .none)
+			let output = try await executeSafeDIToolMultiModuleTest(modules: moduleFixtures, integration: integration, compileVerification: .skipped, discardsStoredSeamSignatures: discardingStoredSeamSignatures, writesDOTTrees: writesDOTTrees, filesToDelete: &filesToDelete, recordDirectory: nil, placeGraphComparison: .none)
 			try GraphFuzzerAcceptedFixtures.write(seed: fixture.seed, moduleFixtures: moduleFixtures)
 			let normalize = normalizer(fixtureDirectory: output.fixtureRoot.path)
 			var generatedFiles = [String: String]()

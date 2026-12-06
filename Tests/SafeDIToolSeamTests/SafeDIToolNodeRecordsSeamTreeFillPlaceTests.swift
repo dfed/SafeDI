@@ -76,6 +76,39 @@ struct SafeDIToolNodeRecordsSeamTreeFillPlaceTests: ~Copyable {
 		)
 	}
 
+	@Test(arguments: [false, true])
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutFillHoldingPlaceFromNodeRecords_whenSeamsOwnTreeReachesCallOnTwoPaths(rightBindsToken: Bool) async throws {
+		// `Screen`'s tree builds `Panel`, which calls `Feature`'s `Panel` seam, beneath both `Left` and `Right`, so the call is
+		// one node reached on two paths. Its fill's place is named by the call's node, never by the path
+		// (`SeamBuilderFamilies.innerScopeNames`), so one record serves both paths; where only `Right` binds `token`, the
+		// two paths' levels differ beneath the call.
+		try await FilledCallRecordsValueChecks.expectRecordsBuildTreesValues(
+			modules: [
+				ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+					"public protocol Service {}",
+					seamFixtureType(named: "Panel", isSeam: true, declarations: ["@Instantiated let service: any Service"]),
+				]),
+				ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [
+					"public protocol Gizmo {}",
+					seamFixtureType(named: "Token", declarations: []),
+					SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated let gizmo: any Gizmo"]),
+					seamFixtureType(named: "Left", declarations: ["@Instantiated let panel: Panel"]),
+					seamFixtureType(named: "Right", declarations: (rightBindsToken ? ["@Instantiated let token: Token"] : []) + ["@Instantiated let panel: Panel"]),
+					seamFixtureType(named: "Screen", isSeam: true, declarations: ["@Instantiated let left: Left", "@Instantiated let right: Right"]),
+				].map { "import Feature\n\n" + $0 }, dependencies: ["Feature"]),
+				ModuleFixture(name: "Main", packageName: "Other", swiftFileContent: [
+					SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultGizmo", fulfilling: "Gizmo", declarations: ["@Received(onlyIfAvailable: true) let token: Token?"]),
+					seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let screen: Screen"]),
+				].map { "import App\nimport Feature\n\n" + $0 }, dependencies: ["App", "Feature"]),
+			],
+			root: "Screen",
+			approvedEntries: [],
+			probes: [DifferentialValueProbe("Root()")],
+			filesToDelete: &filesToDelete,
+		)
+	}
+
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_handsFillCallingSeamsParameter_whenSeamsOwnTreeCallsSeamWhoseFillReadsIt() async throws {
@@ -126,6 +159,75 @@ struct SafeDIToolNodeRecordsSeamTreeFillPlaceTests: ~Copyable {
 			root: "Screen",
 			approvedEntries: [],
 			probes: [DifferentialValueProbe("Root()")],
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_buildsPlaceInsideFillFromItsBuilder_whenFillIsOfHoleCalledSeamPassesUp() async throws {
+		// `Mid` calls `Outer`, which passes up the hole `service` of `Panel`, the seam it calls, and fills it with
+		// `DefaultService`, whose place `thing` `Mid` passes up: the place's site path holds `Panel` before the hole's property,
+		// as the tree's path of a site inside the fill does, so its records build it from its builder, not from `nil`.
+		try await FilledCallRecordsValueChecks.expectRecordsBuildTreesValues(
+			modules: [
+				ModuleFixture(name: "Session", packageName: "Shop", swiftFileContent: [
+					"public protocol Service {}",
+					"public protocol Thing {}",
+					seamFixtureType(named: "Panel", isSeam: true, declarations: ["@Instantiated let service: any Service"]),
+					seamFixtureType(named: "Outer", isSeam: true, declarations: ["@Instantiated let panel: Panel"]),
+				]),
+				ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+					SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultService", fulfilling: "Service", declarations: ["@Instantiated let thing: any Thing"]),
+					seamFixtureType(named: "Mid", isSeam: true, declarations: ["@Instantiated let outer: Outer"]),
+				].map { "import Session\n\n" + $0 }, dependencies: ["Session"]),
+				ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [
+					SafeDIToolSeamBuilderParameterTests.fulfillingType(named: "DefaultThing", fulfilling: "Thing", declarations: []),
+					seamFixtureType(named: "Root", isRoot: true, declarations: ["@Instantiated let mid: Mid"]),
+				].map { "import Feature\nimport Session\n\n" + $0 }, dependencies: ["Feature", "Session"]),
+			],
+			root: "Mid",
+			approvedEntries: [],
+			probes: [DifferentialValueProbe("Root()"), DifferentialValueProbe("Root().mid.outer.panel.service")],
+			filesToDelete: &filesToDelete,
+		)
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_passesUpBuilderCallFillsNoPlaceOf_whenCallFillsAnotherBuildersPlace() async throws {
+		// `Outer`'s call of `Inner` fills the place `kept` and passes `passed` up: the call hands the builder of `passed` the
+		// member of the struct `Outer` is handed, as a call that fills nothing passes it.
+		try await FilledCallRecordsValueChecks.expectRecordsBuildTreesValues(
+			modules: [
+				ModuleFixture(name: "Session", packageName: "Shop", swiftFileContent: [
+					"public protocol Kept {}",
+					"public protocol Passed {}",
+					seamFixtureType(named: "Inner", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let kept: any Kept", "@Instantiated let passed: any Passed"]),
+				]),
+				ModuleFixture(name: "Feature", packageName: "Shop", swiftFileContent: [
+					seamFixtureType(named: "Badge", isFinalClass: true, declarations: []),
+					seamFixtureType(named: "Outer", isSeam: true, isFinalClass: true, declarations: ["@Instantiated let badge: Badge", "@Instantiated let innerBuilder: Instantiator<Inner>"]),
+					"""
+					@Instantiable(fulfillingAdditionalTypes: [Kept.self])
+					public final class KeptImpl: Instantiable, Kept {
+					    public init(badge: Badge) {
+					        self.badge = badge
+					    }
+
+					    @Received let badge: Badge
+					}
+					""",
+				].map { "import Session\n\n" + $0 }, dependencies: ["Session"]),
+				ModuleFixture(name: "App", packageName: "Other", swiftFileContent: [
+					seamFixtureType(named: "PassedImpl", isFinalClass: true, declarations: [], conformances: ", Passed")
+						.replacingOccurrences(of: "@Instantiable\n", with: "@Instantiable(fulfillingAdditionalTypes: [Passed.self])\n"),
+					seamFixtureType(named: "Root", isRoot: true, isFinalClass: true, declarations: ["@Instantiated let outer: Outer"]),
+				].map { "import Feature\nimport Session\n\n" + $0 }, dependencies: ["Feature", "Session"]),
+			],
+			root: "Outer",
+			approvedEntries: [],
+			probes: [DifferentialValueProbe("Root()"), DifferentialValueProbe("Root().outer.innerBuilder.instantiate()")],
 			filesToDelete: &filesToDelete,
 		)
 	}

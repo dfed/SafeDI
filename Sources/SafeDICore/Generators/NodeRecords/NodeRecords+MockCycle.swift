@@ -98,7 +98,16 @@ extension NodeRecords {
 			.member(label, of: mockOverridesOfChildren(of: parent, in: world, slots: slots))
 		}
 		let entered: ValuePath = leavesOut && mayBeEnteredLeftOut ? .member(ReservedName.mockEnteredLeavingOutMemberName, of: held) : held
-		return [mockEnteredPlacesArgument(to: declaration, handing: configuration, from: entered, in: world, slots: slots)]
+		let enteredArgument = mockEnteredPlacesArgument(to: declaration, handing: configuration, from: entered, in: world, slots: slots)
+		// The node is handed, after the places, each field its construction passes to a `@Sendable` `@autoclosure`
+		// (`handsSendableAutoclosureFieldsToItsFunction(_:in:)`), read of the configuration it reads: the one this call
+		// hands, or, for a node that holds a slot of its own among the places, the one the places it is handed hold, which
+		// may be the configuration of the place of its type entered above.
+		let configurationRead: ValuePath = mockEnteredSlot(of: declaration, in: slots) == nil
+			? configuration
+			: .member(ReservedName.mockEnteredConfigurationMemberName, of: enteredArgument.value)
+		let fieldArguments = sendableAutoclosureFieldArguments(of: declaration, readOf: configurationRead, staysOutsideSendableFunctions: false, in: world).map(\.argument)
+		return [enteredArgument] + fieldArguments
 	}
 
 	/// The argument a call of the function of `declaration`, which takes the places entered, hands it: `configuration`
@@ -191,10 +200,12 @@ extension NodeRecords {
 	/// resolves the record to its own, in the value it hands the node's function, or, for a node built in place, in the
 	/// closure the construction tries first. Every other place is the same in each body. A place whose body binds the
 	/// configuration it hands the node's function to a local ahead of it (`bindsEnteredConfigurationAhead`) leaves that
-	/// local's binding out (`mockEnteredConfigurationBinding(of:labeled:handedBy:in:slots:)`). A place whose record differs from
+	/// local's binding out (`mockEnteredConfigurationBinding(of:labeled:handedBy:in:slots:)`), and a place of a loop member
+	/// whose level binds its override local of its own overrides with the loop's other locals (`bindsLoopOverridesLocalAhead`)
+	/// leaves out its own binding of that local. A place whose record differs from
 	/// the one its first parent's body places (`differsFromFirstParentsPlace`), as where it hands a loop member's function
 	/// another level argument (`mockLoopLevelValue(of:placedBy:in:levels:)`), is made of its record in every body.
-	static func mockPlace(_ place: GeneratedCode, record: PlaceRecord?, of declaration: DeclarationID, builtBy parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?, bindsEnteredConfigurationAhead: Bool, differsFromFirstParentsPlace: Bool) -> GeneratedCode {
+	static func mockPlace(_ place: GeneratedCode, record: PlaceRecord?, of declaration: DeclarationID, builtBy parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts, slots: MockEnteredSlots?, bindsEnteredConfigurationAhead: Bool, bindsLoopOverridesLocalAhead: Bool, differsFromFirstParentsPlace: Bool) -> GeneratedCode {
 		let overrides = mockOverridesOfChildren(of: parent, in: world, slots: slots)
 		guard let unresolvedRecord = record, case let .built(unresolved) = unresolvedRecord else {
 			// A call written where its place is reads its member of the configuration `parent`'s body hands its children.
@@ -220,7 +231,8 @@ extension NodeRecords {
 			let built = unresolved.resolvingHandedToChildrenByPlacingBody(readingMember: { $0 == label ? .read(local) : nil }, otherwise: overrides)
 			return .place(PlacePlan(code: .empty, record: .built(built)))
 		}
-		var built = unresolved.resolvingHandedToChildrenByPlacingBody(to: overrides)
+		// A call of another module's public mock reads its overrides in the form `parent`'s configuration holds them.
+		var built = callReadingOverrides(of: unresolved.resolvingHandedToChildrenByPlacingBody(to: overrides), declaration: declaration, placedBy: parent, in: world)
 		let firstParent = world.parents(of: declaration).first?.parent ?? world.rootDeclaration
 		// In a world with no cycle, only a child of a `@Sendable` function with another parent
 		// (`isSharedChildOfSendableFunction(_:in:)`) reads other overrides in another body than its first parent's: the
@@ -326,7 +338,7 @@ extension NodeRecords {
 			// A node built in a `@Sendable` function reads its override from a local each body that builds it binds just
 			// before it, of that body's overrides: a parent on a cycle binds it of the configuration it is handed with the
 			// places entered.
-			if readsOtherOverrides, isBuiltInSendableFunction(declaration, in: world), let binding = mockOverridesBindingPlace(of: declaration, record: unresolvedRecord, in: world, slots: slots, hasConfigurationByDeclaration: slots.hasConfigurationByDeclaration) {
+			if readsOtherOverrides, !bindsLoopOverridesLocalAhead, isBuiltInSendableFunction(declaration, in: world), let binding = mockOverridesBindingPlace(of: declaration, record: unresolvedRecord, in: world, slots: slots, hasConfigurationByDeclaration: slots.hasConfigurationByDeclaration) {
 				return .sequence([.place(PlacePlan(code: .empty, record: .built(binding.resolvingHandedToChildrenByPlacingBody(to: overrides)))), .place(PlacePlan(code: .empty, record: .built(built)))])
 			}
 		}
@@ -351,7 +363,7 @@ extension NodeRecords {
 	/// function built beneath one that takes the places is then handed a field of a configuration handed with them
 	/// (`mockOverridesStayOutsideSendableFunctions(of:in:)`). That field is of the `Sendable` form too: a type whose
 	/// configuration takes that form is built inside a `@Sendable` function somewhere in a mock's tree, and so is every
-	/// type it configures beneath it there (`ScopeGenerator.sendableConfigurationTypeNames(ofMockRootOf:)`), so only the
+	/// type it configures beneath it there (`TypeFactsSendableConfigurations`), so only the
 	/// types handed the places are listed.
 	///
 	/// Where only some groups of the functions that take the places build a value an actor is sent, or hold a function

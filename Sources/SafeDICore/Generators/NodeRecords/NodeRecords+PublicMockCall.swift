@@ -114,10 +114,13 @@ extension NodeRecords {
 				refusals.append(.publicMockCallPassesUp)
 			}
 		}
-		// One record makes the call under every parent, and reads its overrides one way: a call whose overrides one
+		// One record makes the call under every parent, reading its overrides as they are where its parents hold them in
+		// both forms, and each parent's body whose configuration holds them as a `@Sendable` closure reads them made by it
+		// (`callReadingOverrides(of:declaration:placedBy:in:)`). A
+		// public mock reads a call's overrides into the locals of an extraction, in one form, so a call whose overrides one
 		// parent's configuration holds as they are and another's as a `@Sendable` closure
-		// (`callReadsOverridesOfSendableForm(_:in:)`) is left to the walk.
-		if call.takesOverrides, callReadsOverridesOfSendableForm(declaration, in: world) == nil {
+		// (`callReadsOverridesOfSendableForm(_:in:)`) is left to the walk there.
+		if call.takesOverrides, world.mockRootNames.publicMock != nil, callReadsOverridesOfSendableForm(declaration, in: world) == nil {
 			NodeRecordRefusalSiteObservation.observe(in: world, sites: [.callReadsOverridesOfBothForms])
 			refusals.append(NodeRecordRefusalSite.callReadsOverridesOfBothForms.refusal)
 		}
@@ -269,13 +272,21 @@ extension NodeRecords {
 	/// where every call into the variant binds the read of whether it is handed a value (`ReadChannel.optional`) to a
 	/// declaration. A variant's keys leave that answer out (rule 1), so it is read from what each call hands its callee
 	/// (`TypeFactsWorld.sources(ofCall:of:)`), followed up through each call that passes its caller's answer through. A
-	/// declaration still being built, a lazy or optional form, or no declaration at all (where a mock binds its own
+	/// member of a loop of builders the node answering makes again is a declaration too: a call that is that member makes
+	/// it again at the top of its own function (`loopRebindings`), before the call passes it. A declaration still being
+	/// built, a lazy or optional form, or no declaration at all (where a mock binds its own
 	/// override of the value, which the root's body answers) is a shape this stage does not make, but for a label the mock
 	/// takes no override of because a call reads it inside a `@Sendable` function (`MockRootNames.labelsPassedNilByPublicMockCalls`),
-	/// which every call that no declaration above answers passes `nil`. A call that passes a builder is answered only by a
-	/// declaration (`passesBuilder`): a place built inside the builder can read the label only if available where a value of
-	/// the called scope hides it, which the records do not tell apart. Calls that disagree are among these, since every call
-	/// that does not hand a declaration refuses.
+	/// which every call that no declaration above answers passes `nil`, and for a call into the variant that the answers say
+	/// sees no declaration (`AnswerSource.Kind.none`, such as a sibling the caller builds after the call), which the body
+	/// passes `nil`, as the walk does. A call is passed `nil` this way only where no call into the variant hands it a
+	/// declaration, since the variant's one body serves every call
+	/// (mock_laysOutCallPassingNil_whenSiblingTheCallReceivesOnlyIfAvailableIsBuiltAfterIt). A public mock root that takes
+	/// a value's `LazilyInstantiated` as a parameter (`PublicMockRootNames.instancesReadThroughWrapperParameters`) hands the
+	/// call its instance, as the walk does
+	/// (mock_laysOutCallReadingInstance_whenPublicMockTakesWrapperOfValueCallReceivesOnlyIfAvailable). A call that passes a
+	/// builder is answered only by a declaration (`passesBuilder`): a place built inside the builder can read the label only
+	/// if available where a value of the called scope hides it, which the records do not tell apart.
 	private static func passedOnlyIfAvailable(
 		_ dependency: Dependency,
 		by declaration: DeclarationID,
@@ -295,6 +306,10 @@ extension NodeRecords {
 		// a pair is followed the first time it is met, and reading it again would check the same calls.
 		var pending = [VariantPosition(variant: variant, position: position - reads.startIndex, isInsideSendableFunction: isBuiltInSendableFunction)]
 		var followed = Set(pending)
+		// Whether some call into the variants followed passes `nil`, and whether some call hands a declaration: a variant's
+		// one body cannot serve both.
+		var passesNil = false
+		var handsDeclaration = false
 		while let next = pending.popLast() {
 			let callee = next.variant
 			var isCalled = false
@@ -311,9 +326,11 @@ extension NodeRecords {
 							pending.append(passingCaller)
 						}
 					case .bound:
-						guard world.answer(source.answer).form == .declared else { throw .onlyIfAvailable }
+						guard world.answer(source.answer).form == .declared || world.answer(source.answer).form == .madeAgain else { throw .onlyIfAvailable }
+						handsDeclaration = true
 					case .none:
-						guard isPassedNil else { throw .onlyIfAvailable }
+						guard !passesBuilder else { throw .onlyIfAvailable }
+						passesNil = true
 					}
 					isCalled = true
 				}
@@ -333,8 +350,15 @@ extension NodeRecords {
 					|| (!passesBuilder && world.isMockWorld && next.isInsideSendableFunction)
 					|| world.rootLevelNames.onlyIfAvailableOverrideNames[dependency.property.label] == dependency.property.label
 					|| world.rootLevelNames.flatReceivedParameterNames[dependency.property.asUnwrappedProperty] == dependency.property.label
+					|| world.rootLevelNames.publicMock?.instancesReadThroughWrapperParameters.contains(dependency.property.asUnwrappedProperty) == true
 			)) else { throw .onlyIfAvailable }
+			// The root's body hands the call a value, its override or parameter, unless it passes the label `nil` (a label no
+			// call reads but inside a `@Sendable` function, or a call built in one).
+			if !isCalled, !isPassedNil, !(!passesBuilder && world.isMockWorld && next.isInsideSendableFunction) {
+				handsDeclaration = true
+			}
 		}
+		guard isPassedNil || !(passesNil && handsDeclaration) else { throw .onlyIfAvailable }
 		return .binding(label: dependency.property.label)
 	}
 
@@ -346,7 +370,9 @@ extension NodeRecords {
 		let isInsideSendableFunction: Bool
 	}
 
-	/// The record of `declaration`'s place, a node of kind `publicMockCall`.
+	/// The record of `declaration`'s place, a node of kind `publicMockCall`, whose function makes again each member of a loop
+	/// of builders the call is a member of (`loopRebindings`) and then binds again each receive it names apart
+	/// (`receivesBoundAgain`), as the walk's function does, so that the call passes the member it makes again.
 	static func publicMockCallRecord(
 		of declaration: DeclarationID,
 		variant: VariantID,
@@ -356,9 +382,9 @@ extension NodeRecords {
 		enteredSlots: MockEnteredSlots?,
 		typesDeclaredEscaping: Set<TypeDescription>,
 		ownStructRoute: PublicMockCallRoute?,
-		children _: [GeneratedCode],
+		loopRebindings: [GeneratedCode],
 	) throws(NodeRecordRefusal) -> BuiltPlaceRecord {
-		let inputs = try publicMockCallInputs(of: declaration, variant: variant, in: world, receivesBoundAgain: receivesBoundAgain, wrapperArgumentNames: wrapperArgumentNames, enteredSlots: enteredSlots, typesDeclaredEscaping: typesDeclaredEscaping, filledLabels: [], takesOverrideFills: false, isSpelledInPlace: false, ownStructRoute: ownStructRoute)
+		let inputs = try publicMockCallInputs(of: declaration, variant: variant, in: world, receivesBoundAgain: receivesBoundAgain, wrapperArgumentNames: wrapperArgumentNames, loopRebindings: loopRebindings, enteredSlots: enteredSlots, typesDeclaredEscaping: typesDeclaredEscaping, filledLabels: [], takesOverrideFills: false, isSpelledInPlace: false, ownStructRoute: ownStructRoute)
 		return publicMockCallRecord(from: inputs, filledBuilderValues: [:], overrideFills: [:])
 	}
 
@@ -381,6 +407,7 @@ extension NodeRecords {
 		in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordVariantCount & NodeRecordCallSources & NodeRecordParentFacts,
 		receivesBoundAgain: [MockReceiveBoundAgain],
 		wrapperArgumentNames: [Property: String],
+		loopRebindings: [GeneratedCode],
 		enteredSlots: MockEnteredSlots?,
 		typesDeclaredEscaping: Set<TypeDescription>,
 		filledLabels: Set<String>,
@@ -468,7 +495,7 @@ extension NodeRecords {
 			isErased: world.isErased(declaration),
 			isMockErased: isMockErased(declaration, in: world),
 			typesDeclaredEscaping: typesDeclaredEscaping,
-			children: receivesBoundAgain.map(\.place),
+			children: loopRebindings + receivesBoundAgain.map(\.place),
 			isSpelledInPlace: isSpelledInPlace,
 			fillsAPlace: fillsAPlace,
 			promotedParameterName: world.mockRootNames.publicMock.flatMap { publicMock in
@@ -565,7 +592,7 @@ extension NodeRecords {
 			// overrides, where each call of the function hands them.
 			let callsField = inputs.callsField
 			func made(by field: ValuePath) -> ValuePath {
-				.spliced([.value(field), .text("?() ?? .init()")])
+				madeByOverridesField(field)
 			}
 			values[arguments.count] = callsField && slot.passedArguments.isEmpty ? made(by: slot.value) : slot.value
 			argumentValues = values
@@ -665,12 +692,48 @@ extension NodeRecords {
 		})
 		return forms.count > 1 ? nil : forms.contains(true)
 	}
+
+	/// Whether the configuration `parent`'s body hands its children holds the overrides of `declaration`, a call of another
+	/// module's public mock that takes overrides, as a `@Sendable` closure: `parent`'s configuration is `@Sendable`-typed
+	/// (`MockRootNames.sendableConfigurationTypeNames`). `mock()`'s own overrides, which a call the root builds reads, hold
+	/// them as they are.
+	static func callReadsOverridesOfSendableForm(_: DeclarationID, placedBy parent: DeclarationID, in world: some NodeRecordVariantFacts) -> Bool {
+		parent != world.rootDeclaration
+			&& world.mockRootNames.sendableConfigurationTypeNames.contains(world.scope(of: parent).instantiable.concreteInstantiable.asSource)
+	}
+
+	/// `built`, the record of `declaration`, a call of another module's public mock that takes overrides, as `parent`'s body
+	/// places it. Where the call's parents hold its overrides in both forms (`callReadsOverridesOfSendableForm(_:in:)`),
+	/// its one record reads them as they are, and a body whose configuration is of the `Sendable` form, which holds them as
+	/// a `@Sendable` closure, reads them made by it, as the walk writes the call in each body: where the call reads the
+	/// field, and where it hands its function the overrides.
+	static func callReadingOverrides(of built: BuiltPlaceRecord, declaration: DeclarationID, placedBy parent: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordParentFacts) -> BuiltPlaceRecord {
+		guard built.target.isPublicMockCall, world.scope(of: declaration).publicMockCall?.takesOverrides == true, callReadsOverridesOfSendableForm(declaration, in: world) == nil, callReadsOverridesOfSendableForm(declaration, placedBy: parent, in: world) else { return built }
+		var record = built
+		// A call that has a function is handed its overrides, which the function reads as its parameter.
+		if record.passedArguments.contains(where: { $0.parameterName == ReservedName.mockOverridesParameterName }) {
+			record.passedArguments = record.passedArguments.map { argument in
+				argument.parameterName == ReservedName.mockOverridesParameterName
+					? PassedArgument(parameterName: argument.parameterName, type: argument.type, value: madeByOverridesField(argument.value), staysOutsideSendableFunctions: argument.staysOutsideSendableFunctions)
+					: argument
+			}
+		} else if let position = record.arguments.firstIndex(where: { $0.argumentLabel == ReservedName.mockOverridesParameterName }), let value = record.argumentValues[position] {
+			record.argumentValues[position] = madeByOverridesField(value)
+		}
+		return record
+	}
+
+	/// The called mock's overrides made by `field`, a `@Sendable` closure a configuration of the `Sendable` form holds,
+	/// `nil` by default.
+	static func madeByOverridesField(_ field: ValuePath) -> ValuePath {
+		.spliced([.value(field), .text("?() ?? .init()")])
+	}
 }
 
 extension BuiltPlaceRecord {
 	/// This record of a call of another module's public mock, built in place, calling the mock with no override: without
 	/// the overrides argument a mock that takes overrides is handed, or the override closure a call of any other mock
-	/// tries first (`NodeRecords.publicMockCallRecord(of:variant:in:receivesBoundAgain:wrapperArgumentNames:enteredSlots:typesDeclaredEscaping:children:)`).
+	/// tries first (`NodeRecords.publicMockCallRecord(of:variant:in:receivesBoundAgain:wrapperArgumentNames:enteredSlots:typesDeclaredEscaping:ownStructRoute:loopRebindings:)`).
 	var callingPublicMockWithNoOverride: BuiltPlaceRecord {
 		let overridesPosition = arguments.firstIndex { $0.argumentLabel == ReservedName.mockOverridesParameterName }
 		var record = BuiltPlaceRecord(
