@@ -954,14 +954,12 @@ public actor DependencyTreeGenerator {
 					},
 				)
 				rootsOfOtherModules = rootScopesToGenerate.rootsOfOtherModules
-				var constructionMemo = ConstructionMemo()
 				rootScopeGenerators = try await rootTrees(
 					of: rootScopesToGenerate.rootScopes,
 					frozenScopeMap: validatedWorld.frozenScopeMap,
 					plansCyclesPerType: plansCyclesPerType,
 					drawsTrees: drawsTrees,
 					readersOfEveryTree: readersOfEveryTree,
-					constructionMemo: &constructionMemo,
 					cache: &receivedPropertiesCache,
 					typeFacts: &typeFacts,
 				)
@@ -1003,7 +1001,6 @@ public actor DependencyTreeGenerator {
 		plansCyclesPerType: Bool,
 		drawsTrees: Bool,
 		readersOfEveryTree: [TreeForcer]?,
-		constructionMemo: inout ConstructionMemo,
 		cache: inout ReceivedPropertiesCache,
 		typeFacts: inout TypeFactsModuleSet.Builder,
 	) async throws -> [RootScopeInfo] {

@@ -23,7 +23,7 @@ import SwiftParser
 import SwiftSyntax
 
 /// A model capable of generating code for a scope’s dependency tree.
-actor ScopeGenerator: CustomStringConvertible, Sendable {
+actor ScopeGenerator: Sendable {
 	// MARK: Initialization helpers
 
 	// Each part of what the initializer works out from a scope's children is a function of its own, kept out of the
@@ -1805,43 +1805,6 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 
 	// MARK: Mock Root Parameters
 
-	/// A call of another module's public mock in an internal mock's tree, at the mock root's level or inside a fill, with
-	/// whether it is made inside a `@Sendable` function (`fillPlaces(insideSendableFunction:)`). Each builder whose places it
-	/// fills is of the family of its hole type that a builder the call passed up would be of: the
-	/// `@Sendable` one where the called builder is or the call is made inside a `@Sendable` function, which captures it.
-	struct FilledCall {
-		let generator: ScopeGenerator
-		let isInsideSendableFunction: Bool
-		/// The calls whose fills hold this call, nearest first, one of which a call that re-enters an enclosing call's level
-		/// function re-enters (`reenteredBuilders`).
-		let enclosingCalls: [ScopeGenerator]
-
-		/// Each builder the call fills a place of, with its family, in the order the call passes them.
-		var filledBuilders: [(builder: SeamSignature.Builder, family: MockRootParameters.SeamMockBuilder.Family)] {
-			guard let publicMockCall = generator.publicMockCall else { return [] }
-			return generator.builderCallArguments.compactMap { argument in
-				guard argument.builderStruct?.rootDispatcherKey != nil,
-				      let builder = publicMockCall.builders.first(where: { $0.label == argument.label })
-				else { return nil }
-				return (builder, MockRootParameters.SeamMockBuilder.Family(holeType: builder.enumKey.holeType, isSendable: builder.enumKey.isSendable || isInsideSendableFunction))
-			}
-		}
-
-		/// Each builder the call passes the level function of an enclosing call's builder, re-entering it, with the nearest
-		/// enclosing call that passes that function and its label there: the call passes what the enclosing call passes.
-		var reenteredBuilders: [(label: String, enclosingCall: ScopeGenerator, enclosingLabel: String)] {
-			generator.builderCallArguments.compactMap { argument in
-				guard argument.builderStruct == nil, let enclosingFill = argument.enclosingFill else { return nil }
-				for enclosingCall in enclosingCalls {
-					if let enclosingArgument = enclosingCall.builderCallArguments.first(where: { $0.builderStruct?.rootDispatcherKey == enclosingFill.key }) {
-						return (argument.label, enclosingCall, enclosingArgument.label)
-					}
-				}
-				return nil
-			}
-		}
-	}
-
 	/// Those of `onlyIfAvailableReceivedProperties` that are among `receivedOnlyByPublicMockCalls`, each matched by the value
 	/// it stands for, since a mock spells each as the most explicit of its receivers' spellings and takes a lazily received
 	/// one as its instance.
@@ -2081,8 +2044,6 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		var fillPlaces = [FillPlace]()
 		/// The labels the types of those fills' trees declare.
 		var namesDeclaredInFills = Set<String>()
-		/// The calls of other modules' public mocks that fill builders, at the root's level or inside fills (`FilledCall`).
-		var filledCalls = [FilledCall]()
 		/// The families those calls fill places of, where the names are read from the root's world, which holds no
 		/// generator for `filledCalls` to name (`MockTreeNamesFromWorld`); `nil` where they are read from the tree.
 		var filledFamiliesOfWorld: [FilledFamily]?

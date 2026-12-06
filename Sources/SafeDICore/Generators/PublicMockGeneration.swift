@@ -400,27 +400,6 @@ struct PublicMockPlan: Sendable {
 }
 
 extension ScopeGenerator {
-	/// The plan of the public mock of `instantiable`, a mock root with `parameters`, named by `parameterNames`.
-	static func publicMockPlan(
-		of instantiable: Instantiable,
-		parameters: MockRootParameters,
-		parameterNames: MockRootParameterNames,
-		context: PublicMockContext,
-	) -> PublicMockPlan {
-		let treePropertyNodes = parameters.treeNames.propertyNodes
-		return publicMockPlan(
-			of: instantiable,
-			parameters: parameters,
-			parameterNames: parameterNames,
-			rootLevelProperties: treePropertyNodes.filter { $0.parentIndex == nil }.map(\.property),
-			builtInstantiables: treePropertyNodes.map(\.instantiable),
-			treePropertyNodes: treePropertyNodes,
-			calls: PublicMockPlanCalls(treePropertyNodes: treePropertyNodes),
-			// The tree's nodes give the families its calls fill.
-			filledFamilies: nil,
-			context: context,
-		)
-	}
 
 	/// The same, from the properties of the nodes the root's level builds, `rootLevelProperties`, the declarations the
 	/// tree's nodes build their types from in the order the nodes first meet them, `builtInstantiables`, and the tree's
@@ -802,7 +781,6 @@ extension ScopeGenerator {
 		// The names the narrowest tier's function takes the builders under, apart from every name its body declares.
 		var namesInBody = Set<String>(otherParameters.map(\.label))
 		namesInBody.formUnion(requiredBuilders.map(\.internalName))
-		namesInBody.formUnion(fillPlaces.declaredLabels)
 		namesInBody.formUnion(givenFilledFamilies?.namesInBody ?? [])
 		for node in treePropertyNodes {
 			namesInBody.insert(functionName(toBuildPropertyNamed: node.property.label))
