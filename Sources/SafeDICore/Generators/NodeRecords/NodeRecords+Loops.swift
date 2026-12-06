@@ -410,6 +410,31 @@ extension NodeRecords {
 			: mockLoopLevelValue(ofHome: home, component: Set(component), placedBy: level, in: world)
 	}
 
+	/// The struct a call that closes a cycle on `member`, a `@Sendable` member of a loop of builders in a mock root's world,
+	/// hands its function from the body of `level`, where `level` builds another member of the loop as a member of it and
+	/// is of another type than the home: `<Struct>(<label>: overrides.<label>, …)` of the overrides `level`'s body hands
+	/// its children, every field `level` leaves out taking its override's default, as the home level's `.init()` does for
+	/// a plain loop (`mockLoopLevelValue(ofHome:component:placedBy:in:)`), whose struct has no defaults. `nil` where the
+	/// call hands what the plain loop's does: the struct the level binds, or the one its function took.
+	private static func mockLoopSendableCloserLevelValue(of member: DeclarationID, closedFrom level: DeclarationID, sendableStruct: SendableLoopStruct, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, levels: MockLoopLevels) -> ValuePath? {
+		guard let home = levels.homeLevelByMember[member],
+		      let component = levels.componentByMember[member],
+		      component.contains(where: { levels.loopLevelsByMember[$0]?.contains(level) == true }),
+		      mockLoopLevelType(of: level, in: world) != mockLoopLevelType(of: home, in: world)
+		else { return nil }
+		var segments: [ValueSegment] = [.text("\(sendableStruct.typeName)(")]
+		for (index, field) in sendableStruct.fields.enumerated() {
+			segments.append(.text("\(index == 0 ? "" : ", ")\(field.label.spelledAsArgumentLabel): "))
+			if mockConfigurationLeavesOut(field.member, builtBy: home, in: world) || mockConfigurationLeavesOut(field.member, builtBy: level, in: world) {
+				segments.append(.text(isConfigured(field.member, in: world) ? ".init()" : "nil"))
+			} else {
+				segments.append(.value(.member(field.label.spelledAsMemberDeclarationName, of: .handedToChildrenByPlacingBody)))
+			}
+		}
+		segments.append(.text(")"))
+		return .spliced(segments)
+	}
+
 	/// `record`, the record of `member`, a member of a loop of builders in a mock root's world, handing `value` as its level
 	/// argument (`mockLoopLevelValue(of:placedBy:in:levels:)`). A `@Sendable` member is handed the struct its level binds
 	/// instead, whose fields that level reads.
@@ -757,6 +782,12 @@ extension NodeRecords {
 	/// no level of the member (`mockLoopLevelsByMember(ofComponent:in:)`).
 	static func mockCloserLevelArgument(closingOn member: DeclarationID, from caller: DeclarationID, in world: some NodeRecordVariantFacts & NodeRecordWorldCounts & NodeRecordParentFacts & NodeRecordLoopFacts, levels: MockLoopLevels, slots: MockEnteredSlots?) -> PassedArgument? {
 		guard let level = mockLoopLevelArgument(of: member, variant: nil, in: world, levels: levels) else { return nil }
+		// A `@Sendable` member is handed the struct its level binds, which a level of another type than the home makes
+		// of the fields it holds (`mockLoopSendableCloserLevelValue(of:closedFrom:in:levels:)`).
+		if let home = levels.homeLevelByMember[member], let sendableStruct = levels.sendableStructByLevel[home], world.property(of: member)?.propertyType.isSendable == true {
+			let value = mockLoopSendableCloserLevelValue(of: member, closedFrom: caller, sendableStruct: sendableStruct, in: world, levels: levels)
+			return PassedArgument(parameterName: level.parameterName, type: level.type, value: value.map { $0.resolvingHandedToChildrenByPlacingBody(to: mockOverridesOfChildren(of: caller, in: world, slots: slots)) } ?? level.value, staysOutsideSendableFunctions: level.staysOutsideSendableFunctions)
+		}
 		let value = mockLoopCloserLevelValue(of: member, closedFrom: caller, in: world, levels: levels)
 			.map { $0.resolvingHandedToChildrenByPlacingBody(to: mockOverridesOfChildren(of: caller, in: world, slots: slots)) }
 		return PassedArgument(parameterName: level.parameterName, type: level.type, value: value ?? .passedArgument(level.parameterName), staysOutsideSendableFunctions: level.staysOutsideSendableFunctions)
