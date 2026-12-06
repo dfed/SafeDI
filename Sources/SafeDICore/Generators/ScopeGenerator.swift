@@ -1838,8 +1838,12 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 			boundLabels.insert(field.property.label)
 		}
 		// Most fills read no bound label of the caller's scope, so what hides the fill's reads is what it binds.
-		let hiddenLabels = boundLabels.subtracting(labelsSomeInnerRouteLacks).subtracting(callerReadLabels)
-		return FillStructBindingLabels(fields: fields, boundLabels: boundLabels, hiddenLabels: hiddenLabels.count == boundLabels.count ? nil : hiddenLabels, beingBuilt: propertiesBeingBuilt(byFillOf: hole))
+		let hiddenLabels: Set<String>? = if labelsSomeInnerRouteLacks.isEmpty, callerReadLabels.isEmpty {
+			nil
+		} else {
+			boundLabels.filter { !labelsSomeInnerRouteLacks.contains($0) && !callerReadLabels.contains($0) }
+		}
+		return FillStructBindingLabels(fields: fields, boundLabels: boundLabels, hiddenLabels: hiddenLabels?.count == boundLabels.count ? nil : hiddenLabels, beingBuilt: propertiesBeingBuilt(byFillOf: hole))
 	}
 
 	/// The fields a fill binds from the site's scope struct by label, of which `structBindings(ofFillOf:…)` makes the forms
@@ -1855,16 +1859,21 @@ actor ScopeGenerator: CustomStringConvertible, Sendable {
 		/// The property the fill builds (`propertiesBeingBuilt(byFillOf:)`).
 		let beingBuilt: Set<Property>
 
-		/// Each form of the fields labeled in `labels` the fill binds (`fieldForms(of:boundLabels:)`), and those it builds,
-		/// in field order, a form twice where two fields hold it.
-		func forEachForm(labeledIn labels: Set<String>, _ body: (Property) -> Void) {
-			for field in fields where labels.contains(field.property.label) {
-				body(field.property)
+		/// Each form the fill binds (`fieldForms(of:boundLabels:)` of `boundLabels`), and those it builds, in field order, a
+		/// form twice where two fields hold it, with whether the form hides the fill's reads from the caller (its label is
+		/// one of `hiddenLabels`, or each bound label hides). One pass over the fields, which reads each field's label once
+		/// for both sets: a world reads every fill of every call it reaches.
+		func forEachBoundForm(_ body: (_ form: Property, _ hidesFromCaller: Bool) -> Void) {
+			for field in fields where boundLabels.contains(field.property.label) {
+				let hidesFromCaller = hiddenLabels?.contains(field.property.label) ?? true
+				body(field.property, hidesFromCaller)
 				if let instanceProperty = field.property.asLazilyInstantiatedInstancePropertyOfDeclaredBinding {
-					body(instanceProperty)
+					body(instanceProperty, hidesFromCaller)
 				}
 			}
-			beingBuilt.forEach(body)
+			for property in beingBuilt {
+				body(property, true)
+			}
 		}
 
 		var bindings: FillStructBindings {

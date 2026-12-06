@@ -481,7 +481,10 @@ extension TypeFactsGraph {
 				// (`Scope.callerReads(of:child:labelsHandedToReenteredFunctions:log:)`'s `callerReadLabels`).
 				let bindsDeferredFields = hole.innerSeamType != nil && nodes[source].scope.publicMockCall == nil
 				let callerReadLabels = fillCallerReadLabelsByEdge[edge] ?? []
-				let boundLabels = Set(hole.fields.filter { (!$0.isDeferredParameter || bindsDeferredFields) && !callerReadLabels.contains($0.property.label) }.map { ids.id(ofLabel: $0.property.label) })
+				var boundLabels = Set<Int32>(minimumCapacity: hole.fields.count)
+				for field in hole.fields where (!field.isDeferredParameter || bindsDeferredFields) && !callerReadLabels.contains(field.property.label) {
+					boundLabels.insert(ids.id(ofLabel: field.property.label))
+				}
 				for property in requiredRows.columns(inRow: Int(graph.edgeTargets[Int(edge)])) where !boundLabels.contains(propertyFactsOfNodes.labels[Int(property)]) {
 					fillCallerRequired[source].append(property)
 				}
@@ -551,23 +554,18 @@ extension TypeFactsGraph {
 		// once however often it is listed, so a form two fields hold is only looked up twice.
 		for (edge, labels) in labelsByEdge.sorted(by: { $0.key < $1.key }) {
 			var boundIDs = [Int32]()
-			labels.forEachForm(labeledIn: labels.boundLabels) { property in
+			var hiddenFromCallerIDs = [Int32]()
+			// Each form is looked up once, for both lists.
+			labels.forEachBoundForm { property, hidesFromCaller in
 				if let id = ids.existingID(of: property) {
 					boundIDs.append(id)
-				}
-			}
-			boundIDsByEdge[edge] = boundIDs
-			if let hiddenLabels = labels.hiddenLabels {
-				var hiddenFromCallerIDs = [Int32]()
-				labels.forEachForm(labeledIn: hiddenLabels) { property in
-					if let id = ids.existingID(of: property) {
+					if hidesFromCaller {
 						hiddenFromCallerIDs.append(id)
 					}
 				}
-				hiddenFromCallerIDsByEdge[edge] = hiddenFromCallerIDs
-			} else {
-				hiddenFromCallerIDsByEdge[edge] = boundIDs
 			}
+			boundIDsByEdge[edge] = boundIDs
+			hiddenFromCallerIDsByEdge[edge] = hiddenFromCallerIDs
 		}
 		// A public mock's call's edges, no seam call's: each edge is one call's.
 		for (edge, bindingIDs) in bindingIDsByEdge.sorted(by: { $0.key < $1.key }) {
