@@ -10131,10 +10131,7 @@ struct SafeDIToolGraphFuzzerTests {
 	]
 
 	/// `publicMockKnownIssuesBesideBuilderSurface` with each part of the builder surface added for its seeds.
-	static let publicMockKnownIssues = addingLaidOutMockShapes(
-		seeds: publicMockCycleEdgeChosenByNameSeeds,
-		to: addingBuilderSurfaceShapes(seeds: publicMockBuilderSurfaceSeeds, to: publicMockKnownIssuesBesideBuilderSurface),
-	)
+	static let publicMockKnownIssues = addingBuilderSurfaceShapes(seeds: publicMockBuilderSurfaceSeeds, to: publicMockKnownIssuesBesideBuilderSurface)
 
 	/// The public mock corpus's graphs that fail each part of the builder surface today, observed from a run of the tool over
 	/// the corpus (`GraphFuzzerBuilderSurface`), each part's seeds apart: the base check (every graph with a hole the tool
@@ -10501,14 +10498,6 @@ struct SafeDIToolGraphFuzzerTests {
 			to: GraphFuzzerKnownIssue.adding([.holeBuildsOtherValuesThanVisibleBuild(containing: "at creation order"), .seamBuildsOtherValuesThanInline(containing: "at creation order")], reason: seamHoleFillCreationOrderReason, seeds: seamHoleFillCreationOrderSeeds, to: issues),
 		)
 	}
-
-	/// The public mock corpus's seeds whose laid-out mocks show `cycleEdgeChosenByNameReason`, each in the pass-through
-	/// ring's `RingScreen` (`drawPassThroughRingPublicMock`), observed with every mock root laid out. Each is listed under
-	/// `lazyCycleConfigurationFieldReason` too, which the run without layout shows alone. Each follows the name in 2.4.5
-	/// too, under the same renamings, and builds the values 2.4.5's mocks build in every naming (lead, 2026-12-03). The
-	/// other ring seeds and the twin draw's `TwinHome` (`drawTwinsPublicMock`) no longer show it once records lay out a
-	/// public mock's cycles alike under both namings.
-	static let publicMockCycleEdgeChosenByNameSeeds: [UInt64] = [93, 272, 371, 402, 620, 757, 808, 975, 995]
 
 	/// `issues` with `cycleEdgeChosenByNameReason`'s shape, combined with its seeds' other shapes, where the run lays out
 	/// every mock root (`NodeRecordsChecks.laysOutMockRoots`: the tool edited to, as the mock on/off gate builds it, or
