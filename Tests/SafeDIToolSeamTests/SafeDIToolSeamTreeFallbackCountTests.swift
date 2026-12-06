@@ -106,6 +106,104 @@ struct SafeDIToolSeamTreeFallbackCountTests: ~Copyable {
 		#expect(fallbacks.contains("Host: seam own root tree (signature reads tree)"), "\(fallbacks)")
 	}
 
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_reportsFillFindingWithoutBuildingRootsTree_whenRootsWorldAnswersItsFillFindings() async {
+		// `HoleImpl` fills `FeaturePanel`'s `holeApi` and receives `token`, which `FeatureSeam` declares outside the
+		// `@Sendable` function that builds `featurePanel`: node records refuse `AppRoot`'s call for the finding, which its
+		// world answers, so the run reports it as the tree would, and builds no tree for `AppRoot`.
+		let (stream, continuation) = AsyncStream.makeStream(of: (root: String, fallback: TreeFallback).self)
+		await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in continuation.yield((root, fallback)) }) {
+			await assertThrowsMultiModuleError(inModule: "App", diagnostics: { fixtures in
+				"""
+				\(fixtures["App"]!["HoleImpl.swift"]):10:5: error: `HoleImpl` receives `token: Token?`, which `FeatureSeam` declares outside the `@Sendable` function that builds `featurePanel: SendableLazilyInstantiated<FeaturePanel>`, and SafeDI hands the builder for `FeaturePanel`’s `holeApi: any HoleApi` (`holeApi` of `holeApiSendableBuilder`) only what that function binds. Instantiate `token` outside `FeatureSeam` and declare `@Received let token: Token` on `FeatureSeam`, so the builder’s caller reads its own, or declare an @Instantiable type that fulfills `HoleApi` in module `Lib` or a module it lists among its SafeDI dependencies.
+				\(fixtures["Lib"]!["FeatureSeam.swift"]):11:5: note: `FeatureSeam` declares `token: Token` here.
+				"""
+			}) {
+				try await executeSafeDIToolMultiModuleTest(
+					modules: [
+						ModuleFixture(name: "Lib", packageName: "Shop", swiftFileContent: [
+							"""
+							import SafeDI
+
+							public protocol HoleApi: Sendable {}
+
+							@Instantiable
+							public final class Token: Instantiable, Sendable {
+							    public init() {}
+							}
+							""",
+							"""
+							import SafeDI
+
+							@Instantiable
+							public final class FeaturePanel: Instantiable, Sendable {
+							    public init(holeApi: any HoleApi, token: Token?) {
+							        self.holeApi = holeApi
+							        self.token = token
+							    }
+
+							    @Instantiated let holeApi: any HoleApi
+							    @Received(onlyIfAvailable: true) let token: Token?
+							}
+							""",
+							"""
+							import SafeDI
+
+							@Instantiable(generateDependencyTree: true)
+							public final class FeatureSeam: Instantiable, Sendable {
+							    public init(featurePanel: SendableLazilyInstantiated<FeaturePanel>, token: Token) {
+							        self.featurePanel = featurePanel
+							        self.token = token
+							    }
+
+							    @Instantiated let featurePanel: SendableLazilyInstantiated<FeaturePanel>
+							    @Instantiated let token: Token
+							}
+							""",
+						]),
+						ModuleFixture(name: "App", packageName: "Shop", swiftFileContent: [
+							"""
+							import Lib
+							import SafeDI
+
+							@Instantiable(fulfillingAdditionalTypes: [HoleApi.self])
+							public final class HoleImpl: Instantiable, HoleApi, Sendable {
+							    public init(token: Token?) {
+							        self.token = token
+							    }
+
+							    @Received(onlyIfAvailable: true) let token: Token?
+							}
+							""",
+							"""
+							import Lib
+							import SafeDI
+
+							@Instantiable(isRoot: true)
+							public final class AppRoot: Instantiable {
+							    public init(featureSeam: FeatureSeam) {
+							        self.featureSeam = featureSeam
+							    }
+
+							    @Instantiated let featureSeam: FeatureSeam
+							}
+							""",
+						], dependencies: ["Lib"]),
+					],
+					integration: .moduleInfo,
+					filesToDelete: &filesToDelete,
+				)
+			}
+		}
+		continuation.finish()
+		var appRootFallbacks = [String]()
+		for await (root, fallback) in stream where root == "AppRoot" {
+			appRootFallbacks.append(fallback.kind + (fallback.reason.isEmpty ? "" : " (\(fallback.reason))"))
+		}
+		#expect(appRootFallbacks == [])
+	}
+
 	// MARK: Private
 
 	private var filesToDelete: [URL]

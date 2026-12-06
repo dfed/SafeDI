@@ -298,6 +298,9 @@ extension TypeFactsGraph {
 		let fillRows: (bound: BitRows, hiddenFromCaller: BitRows, onlyIfAvailableIncludingFills: BitRows)?
 		// The memo each fill takes of each label some route hands it one of (`TypeFactsFill.handedMemoStart`).
 		var handedMemoByLabelByEdge = [Int32: [String: ScopeGenerator.FillDispatcher.HandedMemo]]()
+		// The labels each seam call's fill binds from the site's struct but reads of the caller's scope on some route, which
+		// hide nothing from the caller (`ScopeGenerator.FillStructBindingLabels.hiddenLabels`), by the fill's edge.
+		var fillCallerReadLabelsByEdge = [Int32: Set<String>]()
 		if fillHoles.isEmpty {
 			requiredIncludingFillsRows = requiredRows
 			fillRows = nil
@@ -315,6 +318,11 @@ extension TypeFactsGraph {
 						Set(received.columns(inRow: Int(graph.edgeTargets[Int(edge)])).map { propertyValues[Int($0)] })
 					})
 					fillStructBindingLabelsByEdge.merge(labelsByEdge) { labels, _ in labels }
+					for (edge, labels) in labelsByEdge {
+						if let hiddenLabels = labels.hiddenLabels {
+							fillCallerReadLabelsByEdge[edge] = labels.boundLabels.subtracting(hiddenLabels)
+						}
+					}
 					handedMemoByLabelByEdge.merge(memoByLabelByEdge) { memoByLabel, _ in memoByLabel }
 				}
 			}
@@ -444,6 +452,9 @@ extension TypeFactsGraph {
 		var firstPositionByLabelByRun = [TypeFactsGraph.FillFieldRunKey: [Int32: Int]]()
 		for (edge, hole) in fillHoles {
 			let source = TypeFactsGraph.source(ofEdge: Int(edge), in: graph)
+			// A public mock call's fill counts every label of its run's prefix as bound. Unlike a seam call's
+			// (`fillCallerReadLabelsByEdge`), it leaves out no label it reads of the caller on another route to its place: no
+			// graph yet has a public mock call whose order that changes.
 			if let run = TypeFactsGraph.fillFieldRun(of: hole, madeBy: nodes[source], calledType: builtTypes[source]) {
 				let (key, placement, runs) = (run.key, run.placement, run.runs)
 				let firstPositions = firstPositionByLabelByRun[key] ?? {
@@ -465,9 +476,12 @@ extension TypeFactsGraph {
 				}
 			} else {
 				// A fill binds each field of its place but one bound from a parameter the seam defers, which it reads from the
-				// caller's scope, as the fill channel's fields say (`fillFields`, below).
+				// caller's scope, as the fill channel's fields say (`fillFields`, below), and but one it reads of the caller's
+				// scope on some route to its place, where a level of the place's case takes the caller's value
+				// (`Scope.callerReads(of:child:labelsHandedToReenteredFunctions:log:)`'s `callerReadLabels`).
 				let bindsDeferredFields = hole.innerSeamType != nil && nodes[source].scope.publicMockCall == nil
-				let boundLabels = Set(hole.fields.filter { !$0.isDeferredParameter || bindsDeferredFields }.map { ids.id(ofLabel: $0.property.label) })
+				let callerReadLabels = fillCallerReadLabelsByEdge[edge] ?? []
+				let boundLabels = Set(hole.fields.filter { (!$0.isDeferredParameter || bindsDeferredFields) && !callerReadLabels.contains($0.property.label) }.map { ids.id(ofLabel: $0.property.label) })
 				for property in requiredRows.columns(inRow: Int(graph.edgeTargets[Int(edge)])) where !boundLabels.contains(propertyFactsOfNodes.labels[Int(property)]) {
 					fillCallerRequired[source].append(property)
 				}
