@@ -257,26 +257,27 @@ protocol NodeRecordParentFacts {
 	/// from the shared graph, which no world logs, so such a world keeps refusing the `@Sendable` shapes whose records read
 	/// a node's parents (`NodeRecords.mockSendableRefusals(of:in:filledCalls:)`).
 	var takesRows: Bool { get }
-	/// Whether each declaration reads its overrides beneath a child of a `@Sendable` function that captures the local
-	/// (`NodeRecords.readsOverridesOfChildCapturingLocal(_:in:)`), folded once for every declaration of a whole world
-	/// ahead of its walk (`NodeRecordWholeWorldFacts.answerOverridesLocalParentChains()`); empty for any world that was
-	/// not, which walks each question's chain itself.
-	var overridesLocalParentChainAnswers: [Bool] { get }
-	/// Whether each declaration lies beneath a node built in a `@Sendable` function that is handed its configuration
-	/// (`NodeRecords.isBeneathSendableNodeHandedItsConfiguration(_:in:)`), folded once for every declaration of a whole
-	/// world ahead of its walk (`NodeRecordWholeWorldFacts.answerOverridesLocalParentChains()`); empty for any world that
-	/// was not, which climbs each question's chain itself.
-	var sendableNodeHandedConfigurationAnswers: [Bool] { get }
+	/// What each declaration's chain of parents answers (`NodeRecordParentChainAnswers`), folded once for every declaration
+	/// of a whole world ahead of its walk (`NodeRecordWholeWorldFacts.answerOverridesLocalParentChains()`); empty for any
+	/// world that was not.
+	var parentChainAnswers: [NodeRecordParentChainAnswers] { get }
 }
 
 extension NodeRecordParentFacts {
-	var overridesLocalParentChainAnswers: [Bool] {
+	var parentChainAnswers: [NodeRecordParentChainAnswers] {
 		[]
 	}
+}
 
-	var sendableNodeHandedConfigurationAnswers: [Bool] {
-		[]
-	}
+/// What a declaration's chain of one-parent parents answers, folded once per whole world.
+struct NodeRecordParentChainAnswers: Sendable {
+	/// Whether the declaration reads its overrides beneath a child of a `@Sendable` function that captures the local
+	/// (`NodeRecords.readsOverridesOfChildCapturingLocal(_:in:)`); a world not folded walks each question's chain itself.
+	let readsOverridesOfChildCapturingLocal: Bool
+	/// Whether the declaration lies beneath a node built in a `@Sendable` function that is handed its configuration
+	/// (`NodeRecords.isBeneathSendableNodeHandedItsConfiguration(_:in:)`). Only a whole mock world's walk asks it, and that
+	/// world is folded ahead of its walk; a world that takes rows answers `false` before it reads this.
+	let isBeneathSendableNodeHandedItsConfiguration: Bool
 }
 
 /// What the members of a mock's loops of builders are found by (`NodeRecords.isMockLoopMember(_:in:)`): only a whole world
@@ -555,8 +556,9 @@ extension TypeFactsGraph: NodeRecordSources, NodeRecordEdgeFacts, NodeRecordWhol
 	}
 
 	mutating func answerOverridesLocalParentChains() {
-		overridesLocalParentChainAnswers = NodeRecords.overridesLocalParentChainAnswers(in: self)
-		sendableNodeHandedConfigurationAnswers = NodeRecords.sendableNodeHandedConfigurationAnswers(in: self)
+		parentChainAnswers = zip(NodeRecords.overridesLocalParentChainAnswers(in: self), NodeRecords.sendableNodeHandedConfigurationAnswers(in: self)).map {
+			NodeRecordParentChainAnswers(readsOverridesOfChildCapturingLocal: $0, isBeneathSendableNodeHandedItsConfiguration: $1)
+		}
 		if NodeRecords.readsOverridesIntoLocal(in: self) {
 			takenNodeNames = NodeRecords.takenNames(in: self)
 			builtInsideSendableFunctionAnswers = NodeRecords.builtInsideSendableFunctionAnswers(in: self)
