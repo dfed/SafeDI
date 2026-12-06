@@ -292,8 +292,9 @@ extension TypeKeyLayout {
 		// The labels a rename or a text place in each class reads, which the class takes as their declarations type them:
 		// a rename reads the type the path key binds it from, and a text place's code, copied as written, reads each value
 		// in the type it reads in the path key's code (`checkEveryRead`). A cycle parameter is typed as the path key types
-		// it, optional where nothing requires it, whatever reads it; one a text place reads takes the type the path key's
-		// function takes it in, as a lazy cycle's function takes the instance its calls read of their wrapper.
+		// it, optional where nothing requires it, whatever reads it; one a text place or a rename reads takes the type the
+		// path key's function takes it in, as a lazy cycle's function takes the instance its calls read of their wrapper, and
+		// so does one whose calls pass only `nil` or what the function was itself passed for it.
 		// The closures below read these copies, not `self`: a closure in a mutating function copies the whole layout each
 		// time it is made.
 		let bodies = bodies
@@ -305,8 +306,13 @@ extension TypeKeyLayout {
 		for owner in membersByClass.indices.dropFirst() {
 			for member in membersByClass[owner] {
 				for case let (index, .alias(record)) in bodies[member].statements.enumerated() {
-					if let label = record.fulfillingProperty?.label, !bodies[member].cycleParameterLabels.contains(label) {
-						labelsTypedAsDeclared[owner].insert(label)
+					if let label = record.fulfillingProperty?.label {
+						if let cycleParameter = bodies[membersByClass[owner][0]].cycleParameters.first(where: { $0.label == label }) {
+							// A rename binds its fulfilling cycle parameter as the path key's function takes it.
+							cycleParameterTypesReadAsText[owner][label] = cycleParameter.typeDescription
+						} else if !bodies[member].cycleParameterLabels.contains(label) {
+							labelsTypedAsDeclared[owner].insert(label)
+						}
 					}
 					for read in record.listedReads where read.source != .nil {
 						if case let .read(declaringClass, _) = typeLookUp(read.label, inClass: owner, before: index) {
@@ -369,7 +375,19 @@ extension TypeKeyLayout {
 					}
 				}
 			}
-			guard changed else { break }
+			guard !changed else { continue }
+			// A cycle parameter that its calls pass only `nil` or what the function was itself passed for it has no type its
+			// calls give: it takes the type the path key's function takes it in, and the types that waited on it follow.
+			var typesCycleParameter = false
+			for owner in membersByClass.indices.dropFirst() {
+				for label in reads[membersByClass[owner][0]] where outcomes[owner][label] == .passed && parameterTypes[owner][label] == nil {
+					if let cycleParameter = bodies[membersByClass[owner][0]].cycleParameters.first(where: { $0.label == label }) {
+						parameterTypes[owner][label] = cycleParameter.typeDescription
+						typesCycleParameter = true
+					}
+				}
+			}
+			guard typesCycleParameter else { break }
 		}
 		for owner in membersByClass.indices.dropFirst() {
 			for label in reads[membersByClass[owner][0]] where outcomes[owner][label] == .passed {

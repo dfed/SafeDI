@@ -85,6 +85,30 @@ struct SafeDIToolTypeFactsParameterTests: ~Copyable {
 		#expect(try parameters(ofVariantsOf: "T3 ", in: report) == [["session: Session?"]], "\(report.world)")
 	}
 
+	@Test
+	@available(macOS 15.0, iOS 18.0, tvOS 18.0, watchOS 11.0, *)
+	mutating func generate_laysOutRootFromNodeRecords_whenEveryCallPassesNilForReceiveOnlyIfAvailable() async throws {
+		// As above: no call of `T3`'s function has a logger to pass but `T5`'s, which passes on what its function was passed,
+		// so no call gives the parameter a type. The function takes it as the path key's does, `Logger?`, and `Root` is laid
+		// out from node records rather than from its tree.
+		let (stream, continuation) = AsyncStream.makeStream(of: TreeFallback.self)
+		var filesMade = [URL]()
+		_ = try await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { root, fallback in
+			if root == "Root" {
+				continuation.yield(fallback)
+			}
+		}) {
+			try await executeSafeDIToolTest(swiftFileContent: Self.loggerFixture(t4Declares: []), buildSwiftOutputDirectory: true, filesToDelete: &filesMade)
+		}
+		filesToDelete += filesMade
+		continuation.finish()
+		var fallbacks = [TreeFallback]()
+		for await fallback in stream {
+			fallbacks.append(fallback)
+		}
+		#expect(fallbacks.isEmpty, "Root built a tree: \(fallbacks)")
+	}
+
 	@Test(arguments: [
 		["@Instantiated let logger: Logger", "@Instantiated let t5: T5"],
 		["@Instantiated let t5: T5", "@Instantiated let logger: Logger"],
