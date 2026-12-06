@@ -591,7 +591,9 @@ struct FillDispatcher: Sendable {
 			}
 		}
 		let instancesToDeclare = reachedKeys.map(dispatcherInstance(of:))
-		var dispatcherNames = enclosingDispatchers
+		// The call's own dispatchers' names, read before the enclosing calls', which they hide: the enclosing calls' are read
+		// where they are, never copied, since a call deep in a chain of fills has every call above it enclosing it.
+		var dispatcherNames = [String: String]()
 		var dispatcherNameStems = [String: String]()
 		for instance in instancesToDeclare {
 			guard let scopeEnum = enumsByKey[instance.enumKey] else { continue }
@@ -642,7 +644,7 @@ struct FillDispatcher: Sendable {
 					return Case(
 						name: dispatcherCase.name,
 						hasForwardedValue: false,
-						target: Case.Target(name: dispatcherNames[targetKey] ?? "", key: targetKey, takesPassUp: takesPassUp(innerKey, onRoutesOf: target.family), reusedCarriedInnerScopes: enclosingCarriedInnerScopes[targetKey] ?? []),
+						target: Case.Target(name: dispatcherNames[targetKey] ?? enclosingDispatchers[targetKey] ?? "", key: targetKey, takesPassUp: takesPassUp(innerKey, onRoutesOf: target.family), reusedCarriedInnerScopes: enclosingCarriedInnerScopes[targetKey] ?? []),
 						values: dispatcherCase.values,
 						isFillCase: dispatcherCase.isFillCase,
 						carriedInnerKey: dispatcherCase.carriedInnerKey,

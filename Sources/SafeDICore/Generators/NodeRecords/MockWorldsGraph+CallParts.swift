@@ -82,7 +82,8 @@ extension MockWorldsGraph {
 			let callerSources = FillCallerSources(world: world)
 			var readsCallersScope = false
 			let part = Result { () throws(NodeRecordRefusal) -> PublicMockCallFillRecords in
-				try PublicMockCallFillRecords.of(call: call, in: world, mockRootHoles: nil, enclosing: PublicMockEnclosingCalls.of(call: call, in: world, mockRootHoles: nil)) { facts in
+				var publicMockCalls = PublicMockFilledCallsMemo()
+				return try PublicMockCallFillRecords.of(call: call, in: world, mockRootHoles: nil, enclosing: PublicMockEnclosingCalls.of(call: call, in: world, mockRootHoles: nil, memo: &publicMockCalls), fillReferences: &publicMockCalls.fillReferences) { facts in
 					// A fill that reads a declaration of the caller's, through the root dispatcher or captured where the call declares
 					// the fill, spells the read as that world's caller declares it, a value or a lazy wrapper's instance.
 					readsCallersScope = readsCallersScope || !facts.callerReads.isEmpty || callerSources.readsCallersDeclaration(facts: facts, call: call)

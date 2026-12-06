@@ -3164,6 +3164,67 @@ struct SafeDIToolNodeRecordsPublicMockCallTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_gathersFillReferencesInWorkGrowingWithTheChain_whenEachFillCallsTheNextPublicMock() async throws {
+		// Each public mock's hole is filled by a type that instantiates the next public mock, whose `internal` initializer
+		// makes `App` call its mock, so every call of a public mock is made inside the fill of the call before it. Each call's records gather what the calls inside its fills refer
+		// to, which the walk of the outermost call's fills finds for every call inside them at once
+		// (`FillReferencesMemo`), so the chain's fills are walked once, not once from each call.
+		var work = [Int: Int]()
+		for chainLength in [4, 8] {
+			var feed = [String]()
+			var app = [String]()
+			for link in 0..<chainLength {
+				feed.append("""
+				public protocol Api\(link) {}
+
+				@Instantiable(generateMock: .public)
+				public final class Link\(link): Instantiable {
+				    init(api\(link): any Api\(link)) {
+				        self.api\(link) = api\(link)
+				    }
+
+				    @Instantiated let api\(link): any Api\(link)
+				}
+				""")
+				let next = link < chainLength - 1 ? (parameter: "link\(link + 1): Link\(link + 1)", assignment: "self.link\(link + 1) = link\(link + 1)", property: "@Instantiated let link\(link + 1): Link\(link + 1)") : nil
+				app.append("""
+				@Instantiable(fulfillingAdditionalTypes: [(any Api\(link)).self])
+				public final class DefaultApi\(link): Api\(link), Instantiable {
+				    public init(\(next?.parameter ?? "")) {
+				        \(next?.assignment ?? "")
+				    }
+
+				    \(next?.property ?? "")
+				}
+				""")
+			}
+			app.append("""
+			@Instantiable(generateMock: true)
+			public final class Root: Instantiable {
+			    public init(link0: Link0) {
+			        self.link0 = link0
+			    }
+
+			    @Instantiated let link0: Link0
+			}
+			""")
+			let (workStream, workContinuation) = AsyncStream.makeStream(of: GenerationWork.self)
+			_ = try await GenerationWork.$observer.withValue(TaskLocalFunction { workContinuation.yield($0) }) {
+				try await NodeRecordsObservation.$recordsFilledCalls.withValue(true) {
+					try await mockOfRoot(feed: "import SafeDI\n\n" + feed.joined(separator: "\n\n"), app: app.joined(separator: "\n\n"))
+				}
+			}
+			workContinuation.finish()
+			for await recorded in workStream where recorded.step == .gatheringFillReferences {
+				work[chainLength, default: 0] += recorded.elementCount
+			}
+		}
+		#expect(work[4, default: 0] > 0)
+		#expect(Double(work[8, default: 0]) <= 2.2 * Double(work[4, default: 0]), "\(work)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func mock_bindsPlaceBeneathFillFromBuilder_whenTypeInsideCallsFillInstantiatesTypeNothingFulfills() async throws {
 		// `DefaultService`, the fill of `Screen`'s `service`, instantiates `Holder`, which instantiates `gizmo: any Gizmo`,
 		// which nothing fulfills, so `mock()` takes `gizmoBuilder`, which `Holder`'s function calls at its top.
