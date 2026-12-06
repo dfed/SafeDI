@@ -886,13 +886,13 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		#expect(report.printed == """
 		rows:
 		0: v0 gauge: Gauge, record, calls []
-		  placeBuilderBinding(service: ServiceA): nil
 		  uncoveredParameterName(service: ServiceA): service
+		  placeBuilderBinding(service: ServiceA): nil
 		  uncoveredAutoclosureBinding(service: ServiceA): nil
 		  sendableConfigurationTypeNames(): []
 		1: v0 gauge: Gauge, record, calls []
-		  placeBuilderBinding(service: ServiceA): nil
 		  uncoveredParameterName(service: ServiceA): service_ServiceA
+		  placeBuilderBinding(service: ServiceA): nil
 		  uncoveredAutoclosureBinding(service: ServiceA): nil
 		  sendableConfigurationTypeNames(): []
 		rows per variant: [2]
@@ -2460,13 +2460,13 @@ struct SafeDIToolMockWorldsRowsTests: ~Copyable {
 		  sendableConfigurationTypeNames(): []
 		  edgesConfigurationsLeaveOut(): []
 		1: v1 gauge: Gauge, record, calls []
-		  placeBuilderBinding(service: ServiceA): nil
 		  uncoveredParameterName(service: ServiceA): service
+		  placeBuilderBinding(service: ServiceA): nil
 		  uncoveredAutoclosureBinding(service: ServiceA): nil
 		  sendableConfigurationTypeNames(): []
 		2: v1 gauge: Gauge, record, calls []
-		  placeBuilderBinding(service: ServiceA): nil
 		  uncoveredParameterName(service: ServiceA): service_ServiceA
+		  placeBuilderBinding(service: ServiceA): nil
 		  uncoveredAutoclosureBinding(service: ServiceA): nil
 		  sendableConfigurationTypeNames(): []
 		3: v0 deck: Deck, record, calls [2]

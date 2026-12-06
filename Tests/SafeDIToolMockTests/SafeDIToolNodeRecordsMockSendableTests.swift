@@ -1293,6 +1293,79 @@ struct SafeDIToolNodeRecordsMockSendableTests: ~Copyable {
 		#expect(comparison.featureDescription.contains("\"passed\""), "No value is marked passed:\n\(comparison.featureDescription)")
 	}
 
+	/// A `@Sendable` node of a loop of builders, beneath two parents of one type, one built in a `@Sendable` function and
+	/// one outside any: each parent's body binds the loop member's override local of the configuration it hands its
+	/// children, so an override set beneath the one inside reaches no node beneath the one outside.
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func mock_buildsTheWalksValues_whenLoopMemberBeneathTwoParentsOfOneTypeIsBuiltInSendableFunction() async throws {
+		let fixture = [
+			"Root.swift": """
+			@Instantiable(isRoot: true, generateMock: true)
+			public final class Root: Instantiable {
+			    public init(innerBuilder: SendableInstantiator<Middle>, outer: Middle) {
+			        self.innerBuilder = innerBuilder
+			        self.outer = outer
+			    }
+
+			    @Instantiated let innerBuilder: SendableInstantiator<Middle>
+			    @Instantiated let outer: Middle
+			}
+
+			@Instantiable
+			public struct Middle: Instantiable {
+			    public init(holder: Holder, leafBuilder: SendableInstantiator<Leaf>) {
+			        self.holder = holder
+			        self.leafBuilder = leafBuilder
+			    }
+
+			    @Instantiated let holder: Holder
+			    @Instantiated let leafBuilder: SendableInstantiator<Leaf>
+			}
+
+			@Instantiable
+			public struct Holder: Instantiable {
+			    public init(leafBuilder: SendableInstantiator<Leaf>?) {
+			        self.leafBuilder = leafBuilder
+			    }
+
+			    @Received(onlyIfAvailable: true) let leafBuilder: SendableInstantiator<Leaf>?
+			    public var marker = ""
+			}
+
+			@Instantiable
+			public struct Leaf: Instantiable {
+			    public init(holder: Holder) {
+			        self.holder = holder
+			    }
+
+			    @Instantiated let holder: Holder
+			}
+			""",
+		]
+		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
+		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { filesToDelete in
+			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
+		}
+		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [true])
+		let overridden = """
+		Root.mock(safeDIOverrides: .init(innerBuilder: .init(leafBuilder: .init(holder: { leafBuilder in var holder = Holder(leafBuilder: leafBuilder); holder.marker = "inner"; return holder }))))
+		"""
+		let comparison = try await DifferentialValueOracle.compare(
+			feature: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(output.generatedFiles)),
+			knownRight: DifferentialValuePath(fixtureFiles: fixture, generatedFiles: #require(walkOutput.generatedFiles)),
+			probes: [
+				DifferentialValueProbe(name: "inside", expression: "\(overridden).innerBuilder.instantiate().leafBuilder.instantiate().holder.marker"),
+				DifferentialValueProbe(name: "outside", expression: "\(overridden).outer.leafBuilder.instantiate().holder.marker"),
+			],
+			filesToDelete: &filesToDelete,
+		)
+		// Nothing is compared where compile verification is off.
+		guard let comparison else { return }
+		#expect(comparison.differences.isEmpty, "\(comparison.report)")
+		#expect(comparison.featureDescription.contains("\"inner\""), "No value is marked inner:\n\(comparison.featureDescription)")
+	}
+
 	/// A `@Sendable` node whose type another node builds outside any `@Sendable` function, with builders beneath both: the
 	/// builder inside is a `@Sendable` copy of the one outside, and each reads its own node's overrides, the configuration
 	/// the `@Sendable` function's child is handed inside it and `mock()`'s own outside it.
