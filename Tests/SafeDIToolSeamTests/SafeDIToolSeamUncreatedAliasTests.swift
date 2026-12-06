@@ -3494,51 +3494,51 @@ struct SafeDIToolSeamUncreatedAliasTests: ~Copyable {
 		let fixture = Self.fixture(rootHolds: ["@Instantiated let token: Secret"], screen: ["@Instantiated let authToken: Instantiator<Secret>", "@Instantiated let left: Left", "@Received(onlyIfAvailable: true) let token: Secret?"], left: ["@Instantiated let authToken: Secret", "@Instantiated let token: Secret"], detail: [Self.alias], reader: nil, secret: ["@Instantiated let detailBuilder: Instantiator<Detail>"])
 		let output = try await executeSafeDIToolTest(swiftFileContent: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
 		#expect(output.dependencyTreeFiles["Screen+SafeDI.swift"] == generatedFileHeader + """
-			extension Screen {
-			    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
-			    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
-			    public convenience init(__safeDI_token token: Secret?) {
-			        @inline(never) func __safeDI_detailBuilder() -> Detail {
-			            let authToken: Secret? = token // Declared as Detail.authToken
-			            return Detail(authToken: authToken)
-			        }
-			        @inline(never) func __safeDI_authToken() -> Secret {
-			            let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
-			            return Secret(detailBuilder: detailBuilder)
-			        }
-			        let authToken = Instantiator<Secret>(__safeDI_authToken)
-			        @inline(never) func __safeDI_token() -> Secret {
-			            let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder_)
-			            return Secret(detailBuilder: detailBuilder)
-			        }
-			        @inline(never) func __safeDI_detailBuilder_() -> Detail {
-			            let authToken: Secret? = nil // Declared as Detail.authToken
-			            return Detail(authToken: authToken)
-			        }
-			        @inline(never) func __safeDI_authToken_(token: Secret) -> Secret {
-			            let detailBuilder = Instantiator<Detail> {
-			                __safeDI_detailBuilder__(token: token)
-			            }
-			            return Secret(detailBuilder: detailBuilder)
-			        }
-			        @inline(never) func __safeDI_detailBuilder__(token: Secret) -> Detail {
-			            let authToken: Secret? = token // Declared as Detail.authToken
-			            return Detail(authToken: authToken)
-			        }
-			        @inline(never) func __safeDI_left() -> Left {
-			            let token: Secret = __safeDI_token()
-			            let authToken: Secret = __safeDI_authToken_(token: token)
-			            return Left(authToken: authToken, token: token)
-			        }
-			        let left: Left = __safeDI_left()
-			        self.init(authToken: authToken, left: left, token: token)
-			    }
-			}
+		extension Screen {
+		    /// Only code SafeDI generates calls this initializer, and its shape can change in any release of SafeDI.
+		    /// To call this type from code you write, set `generatePlainDependencyTreeInitializers: true` in this module’s `#SafeDIConfiguration`.
+		    public convenience init(__safeDI_token token: Secret?) {
+		        @inline(never) func __safeDI_detailBuilder() -> Detail {
+		            let authToken: Secret? = token // Declared as Detail.authToken
+		            return Detail(authToken: authToken)
+		        }
+		        @inline(never) func __safeDI_authToken() -> Secret {
+		            let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder)
+		            return Secret(detailBuilder: detailBuilder)
+		        }
+		        let authToken = Instantiator<Secret>(__safeDI_authToken)
+		        @inline(never) func __safeDI_token() -> Secret {
+		            let detailBuilder = Instantiator<Detail>(__safeDI_detailBuilder_)
+		            return Secret(detailBuilder: detailBuilder)
+		        }
+		        @inline(never) func __safeDI_detailBuilder_() -> Detail {
+		            let authToken: Secret? = nil // Declared as Detail.authToken
+		            return Detail(authToken: authToken)
+		        }
+		        @inline(never) func __safeDI_authToken_(token: Secret) -> Secret {
+		            let detailBuilder = Instantiator<Detail> {
+		                __safeDI_detailBuilder__(token: token)
+		            }
+		            return Secret(detailBuilder: detailBuilder)
+		        }
+		        @inline(never) func __safeDI_detailBuilder__(token: Secret) -> Detail {
+		            let authToken: Secret? = token // Declared as Detail.authToken
+		            return Detail(authToken: authToken)
+		        }
+		        @inline(never) func __safeDI_left() -> Left {
+		            let token: Secret = __safeDI_token()
+		            let authToken: Secret = __safeDI_authToken_(token: token)
+		            return Left(authToken: authToken, token: token)
+		        }
+		        let left: Left = __safeDI_left()
+		        self.init(authToken: authToken, left: left, token: token)
+		    }
+		}
 
-			extension Screen {
-			    public enum __safeDI_Screen_D306FBD537400E08 {}
-			}
-			""")
+		extension Screen {
+		    public enum __safeDI_Screen_D306FBD537400E08 {}
+		}
+		""")
 	}
 
 	@Test(arguments: MultiModuleIntegration.allCases, Holder.allCases)
