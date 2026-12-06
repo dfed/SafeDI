@@ -27,6 +27,8 @@ import Testing
 /// Node records of filled calls (`NodeRecordsObservation.recordsFilledCalls`) lay out a fill that is handed a seam's
 /// deferred parameter's memo, which it binds or takes as the memo and whose instance its tree reads, as the tree writes it.
 /// A fill handed a memo where a `@Sendable` function is involved keeps its tree (`NodeRecordRefusal.fillHandedSendableMemo`).
+/// One whose world answers a finding is refused for it (`NodeRecordRefusal.fillFinding`), so the world reports it in the
+/// tree's place.
 struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 	// MARK: Initialization
 
@@ -301,15 +303,67 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keepsTheTree_whenAFillHandedASendableMemoReadsOnlyThatWrapper() async throws {
+	mutating func generate_laysOutAFillReadingTheCallersWrapper_whenAFillHandedASendableMemoReadsOnlyThatWrapper() async throws {
 		// `ThingImpl` builds `WrapperReader`, which receives `TopRoot`'s `SendableLazilyInstantiated`, and reads no value of
-		// `chainToken`: `SeamB` defers `chainToken` `@Sendable`, and the tree's fill takes no memo and reads `TopRoot`'s
-		// declaration, where the records would hand it the memo.
-		let (_, reports) = try await Self.layingOutRoots(
+		// `chainToken`: `SeamB` defers `chainToken` `@Sendable`, and the fill reads `TopRoot`'s declaration rather than the memo,
+		// so it takes no memo and is declared where the call is, as the tree declares it.
+		let (output, reports) = try await Self.layingOutRoots(
 			SafeDIToolSeamPassedUpDeferredFieldTests.chainTokenModules(thingImpl: SafeDIToolSeamPassedUpDeferredFieldTests.thingImplReadingOnlySendableWrapper, topChainToken: SafeDIToolSeamPassedUpDeferredFieldTests.rootSendableChainToken, outerHoldsOnlySeamB: true),
 			filesToDelete: &filesToDelete,
 		)
-		Self.expectKeepsTheTree(reports, root: "TopRoot")
+		#expect(output.modules["Top"]?.generatedFiles == ["Top.swift": generatedFileHeader + """
+		#if canImport(Core)
+		import Core
+		#endif
+		#if canImport(Feature)
+		import Feature
+		#endif
+		#if canImport(Other)
+		import Other
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		extension TopRoot {
+		    public convenience init() {
+		        @Sendable nonisolated func __safeDI_chainToken() -> ChainToken {
+		            ChainToken()
+		        }
+		        let chainToken = SendableLazilyInstantiated<ChainToken>(__safeDI_chainToken)
+		        func __safeDI_mid() -> Mid {
+		            _ = Mid.__safeDI_Mid_BE7FCB427F408D90.self // If this line does not compile, compile the code SafeDI generates for module Other into Other: under Bazel, add Other’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            func __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(_ scope: Mid.SafeDIScope_ThingService.Worker_Scope.thing_Values) -> any ThingService {
+		                func __safeDI_thing() -> ThingImpl {
+		                    let reader = WrapperReader(chainToken: chainToken)
+		                    return ThingImpl(reader: reader)
+		                }
+		                let thing: any ThingService = __safeDI_thing()
+		                return thing
+		            }
+		            func __safeDI_thingServiceBuilder_Mid() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
+		                .init(outer_holeServiceBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Outer() })
+		            }
+		            func __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope() -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
+		                .init(workerBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Worker_Scope() })
+		            }
+		            func __safeDI_thingServiceBuilder_Mid_Worker_Scope() -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
+		                .init(thing: { scope in __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(scope) })
+		            }
+		            func __safeDI_thingServiceBuilder_Mid_Outer() -> Outer.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
+		                .init(seamB: __safeDI_thingServiceBuilder_Mid_SeamB())
+		            }
+		            func __safeDI_thingServiceBuilder_Mid_SeamB() -> SeamB.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
+		                .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope() })
+		            }
+		            return Mid(__safeDI_chainToken: chainToken.instance, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder_Mid())
+		        }
+		        let mid: Mid = __safeDI_mid()
+		        self.init(chainToken: chainToken, mid: mid)
+		    }
+		}
+		"""])
+		Self.expectLaidOut(reports, root: "TopRoot")
 	}
 
 	@Test
@@ -395,10 +449,24 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func generate_keepsTheTree_whenAFillHandedAMemoBuildsItsReaderInsideASendableFunction() async throws {
+	mutating func generate_answersTheFindingFromTheWorld_whenAFillHandedAMemoReadsASendableWrapperItsSeamDoesNotCarry() async {
+		// `WrapperReader` reads `Outer`'s `SendableLazilyInstantiated`, which `Seam` does not carry. The records refuse the
+		// fill for that finding rather than for the memo, so the root's world answers it in place of the tree
+		// (`SafeDIToolSeamPassedUpDeferredFieldTests`' cell of these modules holds the error).
+		let fallbacks = await Self.treeFallbacks(
+			ofRoot: "TopRoot",
+			SafeDIToolSeamPassedUpDeferredFieldTests.chainTokenModules(thingImpl: SafeDIToolSeamPassedUpDeferredFieldTests.thingImplReadingOnlySendableWrapper, outerDeclaresChainToken: true, outerChainToken: "SendableLazilyInstantiated<ChainToken>"),
+			filesToDelete: &filesToDelete,
+		)
+		#expect(fallbacks == [], "The root built a tree: \(fallbacks)")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutAFillBindingTheValue_whenAFillHandedAMemoBuildsItsReaderInsideASendableFunction() async throws {
 		// `HoleImpl` builds `ChainLeaf`, which receives `chainToken`, inside a `SendableInstantiator`'s `@Sendable` function,
-		// where the tree binds the value instead of the memo.
-		let (_, reports) = try await Self.layingOutRoots(
+		// which cannot capture the `LazilyInstantiated` memo: the fill binds the value instead, as the tree does.
+		let (output, reports) = try await Self.layingOutRoots(
 			SafeDIToolSeamPassedUpDeferredFieldTests.chainModules(holeImpl: """
 			@Instantiable(fulfillingAdditionalTypes: [HoleService.self])
 			public final class HoleImpl: Instantiable, HoleService, @unchecked Sendable {
@@ -408,7 +476,204 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 			"""),
 			filesToDelete: &filesToDelete,
 		)
-		Self.expectKeepsTheTree(reports, root: "OtherRoot")
+		#expect(output.modules["Other"]?.generatedFiles == ["Other.swift": generatedFileHeader + """
+		#if canImport(Core)
+		import Core
+		#endif
+		#if canImport(Feature)
+		import Feature
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		extension OtherRoot {
+		    public convenience init() {
+		        func __safeDI_holeServiceBuilder_Seam_holeService(_ scope_chainToken: LazilyInstantiated<ChainToken>, _ scope_chainLeaf: ChainLeaf) -> any HoleService {
+		            let chainToken = scope_chainToken.instance
+		            func __safeDI_holeService() -> HoleImpl {
+		                @Sendable nonisolated func __safeDI_leafBuilder() -> ChainLeaf {
+		                    ChainLeaf(chainToken: chainToken)
+		                }
+		                let leafBuilder = SendableInstantiator<ChainLeaf>(__safeDI_leafBuilder)
+		                return HoleImpl(leafBuilder: leafBuilder)
+		            }
+		            let holeService: any HoleService = __safeDI_holeService()
+		            return holeService
+		        }
+		        func __safeDI_holeServiceBuilder_Outer() -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(seam: __safeDI_holeServiceBuilder_Seam())
+		        }
+		        func __safeDI_holeServiceBuilder_Seam() -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(holeService: { scope_chainToken, scope_chainLeaf in __safeDI_holeServiceBuilder_Seam_holeService(scope_chainToken, scope_chainLeaf) })
+		        }
+		        let chainToken = ChainToken()
+		        func __safeDI_outer() -> Outer {
+		            _ = Outer.__safeDI_Outer_F749E2F13816EE85.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Outer(__safeDI_chainToken: chainToken, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_Outer())
+		        }
+		        let outer: Outer = __safeDI_outer()
+		        self.init(chainToken: chainToken, outer: outer)
+		    }
+		}
+		"""])
+		Self.expectLaidOut(reports, root: "OtherRoot")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutAFillBindingTheValue_whenAFillHandedAMemoAlsoCallsASeamWhoseFillReadsNoneOfIt() async throws {
+		// `HoleImpl` builds `ChainLeaf`, which receives `chainToken`, inside a `SendableInstantiator`'s `@Sendable` function, and
+		// calls the seam `Pin`, filling its place with `PinFill`, whose tree reads no memo: the fill binds the value, as the
+		// tree does, whether or not the nested fill's function is `@Sendable`.
+		let modules = SafeDIToolSeamPassedUpDeferredFieldTests.chainModules(holeImpl: """
+		@Instantiable(fulfillingAdditionalTypes: [PinService.self])
+		public final class PinFill: Instantiable, PinService {
+			public init() {}
+		}
+
+		@Instantiable(fulfillingAdditionalTypes: [HoleService.self])
+		public final class HoleImpl: Instantiable, HoleService, @unchecked Sendable {
+			public init(leafBuilder: SendableInstantiator<ChainLeaf>, pin: Pin) {
+				self.leafBuilder = leafBuilder
+				self.pin = pin
+			}
+			@Instantiated let leafBuilder: SendableInstantiator<ChainLeaf>
+			@Instantiated let pin: Pin
+		}
+		""")
+		let pinModule = """
+		import SafeDI
+
+		public protocol PinService: Sendable {}
+
+		@Instantiable(generateDependencyTree: true)
+		public final class Pin: Instantiable, Sendable {
+			public init(pinService: any PinService) { self.pinService = pinService }
+			@Instantiated let pinService: any PinService
+		}
+		"""
+		let (output, reports) = try await Self.layingOutRoots(
+			[ModuleFixture(name: "Core", packageName: "Min", swiftFileContent: modules[0].swiftFileContent + [pinModule])] + modules.dropFirst(),
+			filesToDelete: &filesToDelete,
+		)
+		#expect(output.modules["Other"]?.generatedFiles == ["Other.swift": generatedFileHeader + """
+		#if canImport(Core)
+		import Core
+		#endif
+		#if canImport(Feature)
+		import Feature
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		extension OtherRoot {
+		    public convenience init() {
+		        func __safeDI_holeServiceBuilder_Seam_holeService(_ scope_chainToken: LazilyInstantiated<ChainToken>, _ scope_chainLeaf: ChainLeaf) -> any HoleService {
+		            let chainToken = scope_chainToken.instance
+		            func __safeDI_holeService() -> HoleImpl {
+		                @Sendable nonisolated func __safeDI_leafBuilder() -> ChainLeaf {
+		                    ChainLeaf(chainToken: chainToken)
+		                }
+		                let leafBuilder = SendableInstantiator<ChainLeaf>(__safeDI_leafBuilder)
+		                func __safeDI_pin() -> Pin {
+		                    _ = Pin.__safeDI_Pin_CF8BC59DA056F8D6.self // If this line does not compile, compile the code SafeDI generates for module Core into Core: under Bazel, add Core’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		                    return Pin(__safeDI_pinServiceBuilder: __safeDI_pinServiceBuilder_Pin())
+		                }
+		                let pin: Pin = __safeDI_pin()
+		                return HoleImpl(leafBuilder: leafBuilder, pin: pin)
+		            }
+		            let holeService: any HoleService = __safeDI_holeService()
+		            return holeService
+		        }
+		        func __safeDI_pinServiceBuilder_Pin() -> Pin.__safeDI_PinServiceCarrier<any PinService> {
+		            .init(pinService: {
+		                let pinService: any PinService = PinFill()
+		                return pinService
+		            })
+		        }
+		        func __safeDI_holeServiceBuilder_Outer() -> Outer.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(seam: __safeDI_holeServiceBuilder_Seam())
+		        }
+		        func __safeDI_holeServiceBuilder_Seam() -> Seam.__safeDI_HoleServiceCarrier<any HoleService> {
+		            .init(holeService: { scope_chainToken, scope_chainLeaf in __safeDI_holeServiceBuilder_Seam_holeService(scope_chainToken, scope_chainLeaf) })
+		        }
+		        let chainToken = ChainToken()
+		        func __safeDI_outer() -> Outer {
+		            _ = Outer.__safeDI_Outer_F749E2F13816EE85.self // If this line does not compile, compile the code SafeDI generates for module Feature into Feature: under Bazel, add Feature’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            return Outer(__safeDI_chainToken: chainToken, __safeDI_holeServiceBuilder: __safeDI_holeServiceBuilder_Outer())
+		        }
+		        let outer: Outer = __safeDI_outer()
+		        self.init(chainToken: chainToken, outer: outer)
+		    }
+		}
+		"""])
+		Self.expectLaidOut(reports, root: "OtherRoot")
+	}
+
+	@Test
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	mutating func generate_laysOutAFillReadingTheCallersWrapper_whenAFillHandedNoMemoReadsTheWrapperOfALabelAnotherFillIsHanded() async throws {
+		// `Mid` builds `Worker` itself, whose fill of `thing` is handed nothing, while `SeamB`'s route hands its fill a
+		// `@Sendable` memo of `chainToken`: the fill `Mid` builds reads `TopRoot`'s `SendableLazilyInstantiated`, as the tree's does.
+		let (output, reports) = try await Self.layingOutRoots(
+			SafeDIToolSeamPassedUpDeferredFieldTests.chainTokenModules(thingImpl: SafeDIToolSeamPassedUpDeferredFieldTests.thingImplReadingOnlySendableWrapper, topChainToken: SafeDIToolSeamPassedUpDeferredFieldTests.rootSendableChainToken, midWorkerBuilder: true, outerHoldsOnlySeamB: true),
+			filesToDelete: &filesToDelete,
+		)
+		#expect(output.modules["Top"]?.generatedFiles == ["Top.swift": generatedFileHeader + """
+		#if canImport(Core)
+		import Core
+		#endif
+		#if canImport(Feature)
+		import Feature
+		#endif
+		#if canImport(Other)
+		import Other
+		#endif
+		#if canImport(SafeDI)
+		import SafeDI
+		#endif
+
+		extension TopRoot {
+		    public convenience init() {
+		        @Sendable nonisolated func __safeDI_chainToken() -> ChainToken {
+		            ChainToken()
+		        }
+		        let chainToken = SendableLazilyInstantiated<ChainToken>(__safeDI_chainToken)
+		        func __safeDI_mid() -> Mid {
+		            _ = Mid.__safeDI_Mid_7E09C03CD73608BB.self // If this line does not compile, compile the code SafeDI generates for module Other into Other: under Bazel, add Other’s safedi_compile rule to the srcs of its swift_library; under Tuist, add SafeDI.generatedSource to the sources of its target; in a custom build, compile the file its SafeDITool generate run writes.
+		            func __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(_ scope: Mid.SafeDIScope_ThingService.Worker_Scope.thing_Values) -> any ThingService {
+		                func __safeDI_thing() -> ThingImpl {
+		                    let reader = WrapperReader(chainToken: chainToken)
+		                    return ThingImpl(reader: reader)
+		                }
+		                let thing: any ThingService = __safeDI_thing()
+		                return thing
+		            }
+		            func __safeDI_thingServiceBuilder_Mid() -> Mid.SafeDIScope_ThingService.__safeDI_Builder<any ThingService> {
+		                .init(outer_holeServiceBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Outer() }, midWorkerBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Worker_Scope() })
+		            }
+		            func __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope() -> Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService> {
+		                .init(workerBuilder: { _ in __safeDI_thingServiceBuilder_Mid_Worker_Scope() })
+		            }
+		            func __safeDI_thingServiceBuilder_Mid_Worker_Scope() -> Mid.SafeDIScope_ThingService.Worker_Scope.__safeDI_Builder<any ThingService> {
+		                .init(thing: { scope in __safeDI_thingServiceBuilder_Mid_Worker_Scope_thing(scope) })
+		            }
+		            func __safeDI_thingServiceBuilder_Mid_Outer() -> Outer.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
+		                .init(seamB: __safeDI_thingServiceBuilder_Mid_SeamB())
+		            }
+		            func __safeDI_thingServiceBuilder_Mid_SeamB() -> SeamB.__safeDI_HoleServiceCarrier<Mid.SafeDIScope_ThingService.HoleImpl_Scope.__safeDI_Builder<any ThingService>> {
+		                .init(holeService: { values_chainToken, values_leafBuilder in __safeDI_thingServiceBuilder_Mid_HoleImpl_Scope() })
+		            }
+		            return Mid(__safeDI_chainToken: chainToken.instance, __safeDI_thingServiceBuilder: __safeDI_thingServiceBuilder_Mid())
+		        }
+		        let mid: Mid = __safeDI_mid()
+		        self.init(chainToken: chainToken, mid: mid)
+		    }
+		}
+		"""])
+		Self.expectLaidOut(reports, root: "TopRoot")
 	}
 
 	@Test
@@ -565,6 +830,30 @@ struct SafeDIToolNodeRecordsHandedMemoTests: ~Copyable {
 				"import Feature\n\n@Instantiable(isRoot: true)\npublic final class Root: Instantiable {\n    public init(\(parameters)) { \(assignments) }\(properties)\n}",
 			], dependencies: ["Feature"]),
 		]
+	}
+
+	/// What forced `root` to build a tree, for `modules`, whose generation reports an error.
+	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
+	private static func treeFallbacks(ofRoot root: String, _ modules: [ModuleFixture], filesToDelete: inout [URL]) async -> [TreeFallback] {
+		let (stream, continuation) = AsyncStream.makeStream(of: TreeFallback.self)
+		var filesMade = [URL]()
+		defer { filesToDelete += filesMade }
+		do {
+			try await TreeFallbackObservation.$observer.withValue(TaskLocalFunction { fallbackRoot, fallback in
+				if fallbackRoot == root {
+					continuation.yield(fallback)
+				}
+			}) {
+				try await executeSafeDIToolMultiModuleTest(modules: modules, integration: .moduleInfo, filesToDelete: &filesMade)
+			}
+			Issue.record("Expected generation to report an error")
+		} catch {}
+		continuation.finish()
+		var fallbacks = [TreeFallback]()
+		for await fallback in stream {
+			fallbacks.append(fallback)
+		}
+		return fallbacks
 	}
 
 	/// What `generate` writes for `modules` with records of filled calls on, and every root's report.
