@@ -284,10 +284,12 @@ struct FilledCallFields: Sendable {
 	}
 
 	/// What each function a dispatcher's case can call takes beside its case's values, by key: `fillParametersByKey`, what
-	/// each fill takes, then each of the call's `dispatchers` of a key no fill has. Made once for the call: made for each
-	/// dispatcher, it grew with the square of the call's dispatchers.
+	/// each fill takes, then what each level function an enclosing call declares takes of this call
+	/// (`FillDispatcher.reusedTargetReads(of:)`), then each of the call's `dispatchers` of a key neither has. Made once for
+	/// the call: made for each dispatcher, it grew with the square of the call's dispatchers.
 	static func parametersByKey(fillParametersByKey: [String: [SeamSignature.Hole.Field]], among dispatchers: [DispatcherRecord]) -> [String: [SeamSignature.Hole.Field]] {
 		var parametersByKey = fillParametersByKey
+		parametersByKey.merge(ScopeGenerator.FillDispatcher.reusedTargetReads(of: dispatchers.map(\.dispatcher)), uniquingKeysWith: { fill, _ in fill })
 		for dispatcher in dispatchers where parametersByKey[dispatcher.key] == nil {
 			parametersByKey[dispatcher.key] = dispatcher.parameters
 		}

@@ -2785,8 +2785,28 @@ extension NodeRecords {
 			if let enteredSlots, NodeRecords.mockLoopLevelArgument(of: declaration, variant: variant, in: world, levels: mockLoopLevels) == nil, world.madeAgain(of: variant).contains(where: { $0 != declaration && NodeRecords.takesMockEnteredPlaces($0, in: enteredSlots) }) {
 				throw NodeRecordRefusal.builderLoop
 			}
+			// A fill that returns an instantiator's builder first calls each inner seam's function it is handed with the value the
+			// instantiator forwards, `()` where it forwards nothing, one value as itself, several as the labeled tuple it forwards,
+			// as the tree does.
+			let forwardedInnerScopePlaces: [GeneratedCode] = world.wholeWorld.map { wholeWorld -> [GeneratedCode] in
+				let labels = filledCalls.innerScopesCalledWithForwardedValue(byFill: variant, in: wholeWorld)
+				guard !labels.isEmpty else { return [] }
+				let forwardedLabels = world.scope(of: declaration).instantiable.dependencies.filter { $0.source == .forwarded }.map(\.property).sorted().map(\.label)
+				let forwardedValue = forwardedLabels.count == 1 ? forwardedLabels.joined() : "(\(forwardedLabels.map { "\($0.spelledAsArgumentLabel): \($0)" }.joined(separator: ", ")))"
+				// Each binding is a place of its own, which declares the struct under the label of the function it calls, so the
+				// places of the fill's tree read the struct, declared in the builder function, not the function the fill takes.
+				return labels.map { label in
+					let line = "let \(label) = \(label)(\(forwardedValue))"
+					let reads = ([label] + forwardedLabels).map { name in
+						PlaceRead(argumentLabel: name, label: name, property: Property(label: name, typeDescription: .simple(name: name)), source: .binding(label: name))
+					}
+					let record = AliasPlaceRecord(property: Property(label: label, typeDescription: .simple(name: label)), fulfillingProperty: nil, text: line, reads: reads)
+					return .indented(.place(PlacePlan(code: .text("\(line)\n"), record: .alias(record))), by: ScopeGenerator.standardIndent)
+				}
+			} ?? []
+			let leadingPlaces = forwardedInnerScopePlaces + memberCallPlaces
 			func childrenRebindingItself(with ownFunctionArguments: [PassedArgument]) -> [GeneratedCode] {
-				memberCallPlaces + NodeRecords.mockBindingsAtTopOfFunction(of: declaration, in: world).map(\.place) + NodeRecords.loopRebindings(
+				leadingPlaces + NodeRecords.mockBindingsAtTopOfFunction(of: declaration, in: world).map(\.place) + NodeRecords.loopRebindings(
 					of: variant,
 					functionName: functionName,
 					cycleParameters: cycleParameters,
