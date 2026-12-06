@@ -22,9 +22,9 @@
 /// that goes path by path needs to carry, since a call closes a cycle only on such a head.
 enum CycleHeads {
 	/// The cycle identities of `world` a path enters a cycle at, each with its place in a fixed order: in each strongly
-	/// connected group of the identities' graph, every identity a path from outside the group, or the root, enters it at;
-	/// then the same in what is left of each group once its heads are removed, until no group is left
-	/// (a loop-nesting forest). A call closes a cycle only on such a head.
+	/// connected group of the identities' graph, every identity a path from outside the group, or the root, enters it at,
+	/// or every identity of a group entered at more than one; then the same in what is left of each group once its heads
+	/// are removed, until no group is left (a loop-nesting forest). A call closes a cycle only on such a head.
 	static func order(in world: some NodeRecordWholeWorld) -> [CycleID: Int] {
 		var nodeByIdentity = [CycleID: Int]()
 		var identities = [CycleID]()
@@ -59,7 +59,11 @@ enum CycleHeads {
 			for component in stronglyConnectedComponents(of: group, isIn: isInGroup, successors: successors) {
 				let isInComponent = Set(component)
 				guard component.count > 1 || successors[component[0]].contains(component[0]) else { continue }
-				let heads = component.filter { node in node == root || predecessors[node].contains { !isInComponent.contains($0) } }
+				let entries = component.filter { node in node == root || predecessors[node].contains { !isInComponent.contains($0) } }
+				// A group a path may enter at more than one identity is closed on wherever a path entering at one meets another
+				// member again before the head it entered at: entering at `b`, a path may reach `a` for the first time and then a
+				// member it met between them, so every member of such a group is a head.
+				let heads = entries.count > 1 ? component : entries
 				for head in heads where headOrder[identities[head]] == nil {
 					headOrder[identities[head]] = headOrder.count
 				}
