@@ -1786,64 +1786,65 @@ struct SafeDIToolNodeRecordsMockCycleWalkTests: ~Copyable {
 	}
 
 	/// `X` and `Y` are on a cycle of their own that no `@Sendable` function builds, so their configurations are not of the
-	/// `Sendable` form, which the places `A` and `B`'s cycle makes `Sendable` could not hold: the walk writes the mock.
+	/// `Sendable` form: their functions are handed plain places, declared beside the `Sendable` places `A` and `B`'s cycle
+	/// is handed, and each cycle reads its own overrides.
 	@Test
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
-	mutating func mock_isWrittenByTheWalk_whenAnotherCycleOfTheMockIsBuiltOutsideEverySendableFunction() async throws {
-		let fixture = [
-			"Marked.swift": Self.markedFile,
-			"Root.swift": """
-			@Instantiable(generateMock: true)
-			public final class Root: Instantiable, Marked {
-			    public init(aBuilder: Instantiator<A>, xBuilder: Instantiator<X>) {
-			        self.aBuilder = aBuilder
-			        self.xBuilder = xBuilder
-			    }
-			    @Instantiated let aBuilder: Instantiator<A>
-			    @Instantiated let xBuilder: Instantiator<X>
-			    public var marker = ""
-			}
-			""",
-			"A.swift": """
-			@Instantiable
-			public final class A: Instantiable, Marked {
-			    public init(bBuilder: SendableInstantiator<B>) { self.bBuilder = bBuilder }
-			    @Instantiated let bBuilder: SendableInstantiator<B>
-			    public var marker = ""
-			}
-			""",
-			"B.swift": """
-			@Instantiable
-			public final class B: Instantiable, Marked {
-			    public init(aBuilder: Instantiator<A>) { self.aBuilder = aBuilder }
-			    @Instantiated let aBuilder: Instantiator<A>
-			    public var marker = ""
-			}
-			""",
-			"X.swift": """
-			@Instantiable
-			public final class X: Instantiable, Marked {
-			    public init(yBuilder: Instantiator<Y>) { self.yBuilder = yBuilder }
-			    @Instantiated let yBuilder: Instantiator<Y>
-			    public var marker = ""
-			}
-			""",
-			"Y.swift": """
-			@Instantiable
-			public final class Y: Instantiable, Marked {
-			    public init(xBuilder: Instantiator<X>) { self.xBuilder = xBuilder }
-			    @Instantiated let xBuilder: Instantiator<X>
-			    public var marker = ""
-			}
-			""",
-		]
-		let walkOutput = try await generatingMocksByTheWalk { try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete) }
-		let (output, reports) = try await Self.layingOutMockRoots(filesToDelete: &filesToDelete) { [fixture] filesToDelete in
-			try await executeSafeDIToolTest(swiftFileContent: [], swiftFileContentByFilePath: fixture, buildSwiftOutputDirectory: true, filesToDelete: &filesToDelete)
-		}
-		#expect(reports.filter(\.isMockRoot).map(\.everyRefusal) == [["sendable"]])
-		#expect(reports.filter(\.isMockRoot).map(\.isLaidOutFromNodeRecords) == [false])
-		#expect(output.generatedFiles == walkOutput.generatedFiles)
+	mutating func mock_buildsTheWalksValues_whenAnotherCycleOfTheMockIsBuiltOutsideEverySendableFunction() async throws {
+		try await expectWalksValues(
+			fixture: [
+				"Root.swift": """
+				@Instantiable(generateMock: true)
+				public final class Root: Instantiable, Marked {
+				    public init(aBuilder: Instantiator<A>, xBuilder: Instantiator<X>) {
+				        self.aBuilder = aBuilder
+				        self.xBuilder = xBuilder
+				    }
+				    @Instantiated let aBuilder: Instantiator<A>
+				    @Instantiated let xBuilder: Instantiator<X>
+				    public var marker = ""
+				}
+				""",
+				"A.swift": """
+				@Instantiable
+				public final class A: Instantiable, Marked {
+				    public init(bBuilder: SendableInstantiator<B>) { self.bBuilder = bBuilder }
+				    @Instantiated let bBuilder: SendableInstantiator<B>
+				    public var marker = ""
+				}
+				""",
+				"B.swift": """
+				@Instantiable
+				public final class B: Instantiable, Marked {
+				    public init(aBuilder: Instantiator<A>) { self.aBuilder = aBuilder }
+				    @Instantiated let aBuilder: Instantiator<A>
+				    public var marker = ""
+				}
+				""",
+				"X.swift": """
+				@Instantiable
+				public final class X: Instantiable, Marked {
+				    public init(yBuilder: Instantiator<Y>) { self.yBuilder = yBuilder }
+				    @Instantiated let yBuilder: Instantiator<Y>
+				    public var marker = ""
+				}
+				""",
+				"Y.swift": """
+				@Instantiable
+				public final class Y: Instantiable, Marked {
+				    public init(xBuilder: Instantiator<X>) { self.xBuilder = xBuilder }
+				    @Instantiated let xBuilder: Instantiator<X>
+				    public var marker = ""
+				}
+				""",
+			],
+			probes: [
+				DifferentialValueProbe("Root.mock().xBuilder.instantiate().yBuilder.instantiate().xBuilder.instantiate().yBuilder.instantiate()"),
+				DifferentialValueProbe(name: "overridden x.y.x", expression: "Root.mock(safeDIOverrides: .init(aBuilder: .init(bBuilder: .init({ marked(B(aBuilder: $0), \"a.b\") }), { marked(A(bBuilder: $0), \"a\") }), xBuilder: .init(yBuilder: .init({ marked(Y(xBuilder: $0), \"x.y\") }), { marked(X(yBuilder: $0), \"x\") }))).xBuilder.instantiate().yBuilder.instantiate().xBuilder.instantiate()"),
+				DifferentialValueProbe(name: "overridden a.b.a", expression: "Root.mock(safeDIOverrides: .init(aBuilder: .init(bBuilder: .init({ marked(B(aBuilder: $0), \"a.b\") }), { marked(A(bBuilder: $0), \"a\") }), xBuilder: .init(yBuilder: .init({ marked(Y(xBuilder: $0), \"x.y\") }), { marked(X(yBuilder: $0), \"x\") }))).aBuilder.instantiate().bBuilder.instantiate().aBuilder.instantiate()"),
+			],
+			markers: ["a", "a.b", "x", "x.y"],
+		)
 	}
 
 	/// `A` instantiates `token` only if available, which nothing fulfills, so `mock()` takes an override of it, and `B`
