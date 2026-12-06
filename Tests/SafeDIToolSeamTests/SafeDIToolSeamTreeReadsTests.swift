@@ -24,13 +24,14 @@ import Testing
 @testable import SafeDIToolLibrary
 @testable import SafeDIToolTestSupport
 
-/// The oracle that compares what a seam's signature reads of its tree with what the per-type facts of that tree hold at
-/// its root (`SeamTreeReadsObservation`, `SeamTreeReadsChecks`), which every test and fuzzer graph runs under. `Screen`'s
-/// tree requires `config` and `onTap` of its caller, receives `theme` only if available, requires `token` only through
-/// `Detail`'s `onlyIfAvailable` alias of it, and declares `OnTap` `@escaping`, so each field the facts produce is
-/// non-empty: the oracle reports nothing, and reports each field emptied. Of its by-value pass-throughs, `config` is read
-/// in plain code, `session` inside a `SendableInstantiator`'s builder, and `clock` by `Panel`, a nested seam that takes it
-/// `@Sendable`; a pass-through no read reaches, whose label a fill binds from its struct, is
+/// What a seam's signature reads of the per-type facts of its tree (`SeamTreeReads`), as the oracle that compares the
+/// overlay a pass reads with the world of the seam's root sees it (`SeamSignatureOverlayObservation`,
+/// `SeamSignatureOverlayChecks`), which every test and fuzzer graph runs under. `Screen`'s tree requires `config` and
+/// `onTap` of its caller, receives `theme` only if available, requires `token` only through `Detail`'s `onlyIfAvailable`
+/// alias of it, and declares `OnTap` `@escaping`, so each field the facts produce is non-empty: the oracle reports nothing,
+/// and reports each field emptied. Of its by-value pass-throughs, `config` is read in plain code, `session` inside a
+/// `SendableInstantiator`'s builder, and `clock` by `Panel`, a nested seam that takes it `@Sendable`; a pass-through no
+/// read reaches, whose label a fill binds from its struct, is
 /// `generate_reportsNoDifference_whenFillOfSeamCallBindsLabelOfReceiveThatLeavesSeam`'s.
 struct SafeDIToolSeamTreeReadsTests: ~Copyable {
 	// MARK: Initialization
@@ -63,7 +64,7 @@ struct SafeDIToolSeamTreeReadsTests: ~Copyable {
 		// The harness records an issue for each comparison that differs, which is what this test makes happen.
 		var comparisons = [SeamTreeReadsComparison]()
 		try await withKnownIssue {
-			comparisons = try await SeamTreeReadsObservation.$perturbsFactsField.withValue(field) {
+			comparisons = try await SeamSignatureOverlayObservation.$perturbsOverlayField.withValue(field) {
 				try await observedComparisons(under: integration)
 			}
 		}
@@ -130,8 +131,8 @@ struct SafeDIToolSeamTreeReadsTests: ~Copyable {
 		let comparisons = try await observedComparisons(under: integration)
 		#expect(Set(comparisons.map(\.seam)) == ["Panel", "Screen"])
 		for comparison in comparisons {
-			let signatures = try #require(comparison.signatures)
-			#expect(SeamTreeReadsChecks.spelling(of: signatures.tree) == SeamTreeReadsChecks.spelling(of: signatures.facts))
+			let signatures = comparison.signatures
+			#expect(SeamSignatureOverlayChecks.spelling(of: signatures.tree) == SeamSignatureOverlayChecks.spelling(of: signatures.facts))
 		}
 	}
 
@@ -143,11 +144,11 @@ struct SafeDIToolSeamTreeReadsTests: ~Copyable {
 		let comparisons = try await observedComparisons(of: Self.holeAndFillModules, under: integration)
 		#expect(Set(comparisons.map(\.seam)) == ["Inner", "Top"])
 		// A pass that builds `Inner`'s tree compares its fields too, with no signature.
-		let innerSignatures = comparisons.filter { $0.seam == "Inner" }.compactMap(\.signatures)
+		let innerSignatures = comparisons.filter { $0.seam == "Inner" }.map(\.signatures)
 		#expect(!innerSignatures.isEmpty)
 		for signatures in innerSignatures {
-			#expect(SeamTreeReadsChecks.spelling(of: signatures.tree) == SeamTreeReadsChecks.spelling(of: signatures.facts))
-			#expect(SeamTreeReadsChecks.spelling(of: signatures.facts).contains("\nsite: [\"service\"]"))
+			#expect(SeamSignatureOverlayChecks.spelling(of: signatures.tree) == SeamSignatureOverlayChecks.spelling(of: signatures.facts))
+			#expect(SeamSignatureOverlayChecks.spelling(of: signatures.facts).contains("\nsite: [\"service\"]"))
 		}
 	}
 
@@ -160,8 +161,7 @@ struct SafeDIToolSeamTreeReadsTests: ~Copyable {
 		let topSignatures = comparisons.filter { $0.seam == "Top" }.map(\.signatures)
 		#expect(!topSignatures.isEmpty)
 		for signatures in topSignatures {
-			let signatures = try #require(signatures)
-			#expect(SeamTreeReadsChecks.spelling(of: signatures.tree) == SeamTreeReadsChecks.spelling(of: signatures.facts))
+			#expect(SeamSignatureOverlayChecks.spelling(of: signatures.tree) == SeamSignatureOverlayChecks.spelling(of: signatures.facts))
 		}
 	}
 
@@ -174,9 +174,8 @@ struct SafeDIToolSeamTreeReadsTests: ~Copyable {
 		let topSignatures = comparisons.filter { $0.seam == "Top" }.map(\.signatures)
 		#expect(!topSignatures.isEmpty)
 		for signatures in topSignatures {
-			let signatures = try #require(signatures)
-			let factsSpelling = SeamTreeReadsChecks.spelling(of: signatures.facts)
-			#expect(SeamTreeReadsChecks.spelling(of: signatures.tree) == factsSpelling)
+			let factsSpelling = SeamSignatureOverlayChecks.spelling(of: signatures.facts)
+			#expect(SeamSignatureOverlayChecks.spelling(of: signatures.tree) == factsSpelling)
 			#expect(factsSpelling.contains(#""internalName":"__safeDI_config""#))
 		}
 	}
@@ -185,8 +184,8 @@ struct SafeDIToolSeamTreeReadsTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	mutating func generate_writesSameCode_whenRunNoTestObservesReadsHoleSitesFromFacts() async throws {
 		// `Inner` holds its own places, `service` and `child`'s `service`, and calls no seam: a run no test observes reads its
-		// signature, holes included, from the facts alone and builds no signature tree, so every comparison it hands on
-		// carries a signature, and writes the code the run a test observes, which reads the tree, writes.
+		// signature, holes included, from the facts alone and builds no signature tree, so its overlay is compared with its
+		// world, and writes the code the run a test observes, which reads the tree and compares no overlay, writes.
 		let files = [
 			"""
 			public protocol Service {}
@@ -216,9 +215,9 @@ struct SafeDIToolSeamTreeReadsTests: ~Copyable {
 		]
 		let (observedComparisons, observedFiles) = try await comparisonsAndGeneratedFiles(of: files, generatesAsRunNoTestObserves: false)
 		let (unobservedComparisons, unobservedFiles) = try await comparisonsAndGeneratedFiles(of: files, generatesAsRunNoTestObserves: true)
-		#expect(observedComparisons.contains { $0.seam == "Inner" && $0.signatures == nil })
+		#expect(observedComparisons.isEmpty)
 		#expect(!unobservedComparisons.isEmpty)
-		#expect(unobservedComparisons.allSatisfy { $0.seam == "Inner" && $0.signatures != nil })
+		#expect(unobservedComparisons.allSatisfy { $0.seam == "Inner" })
 		#expect(unobservedFiles != nil)
 		#expect(unobservedFiles == observedFiles)
 	}
@@ -231,15 +230,15 @@ struct SafeDIToolSeamTreeReadsTests: ~Copyable {
 		// `serviceBuilder`, which the facts, emptied, no longer name.
 		var comparisons = [SeamTreeReadsComparison]()
 		try await withKnownIssue {
-			comparisons = try await SeamTreeReadsObservation.$perturbsFactsField.withValue(.builderFunctionNames) {
+			comparisons = try await SeamSignatureOverlayObservation.$perturbsOverlayField.withValue(.builderFunctionNames) {
 				try await observedComparisons(of: Self.holeNamedLikeBuilderFunctionModules, under: integration)
 			}
 		}
-		let innerSignatures = comparisons.filter { $0.seam == "Inner" }.compactMap(\.signatures)
+		let innerSignatures = comparisons.filter { $0.seam == "Inner" }.map(\.signatures)
 		#expect(!innerSignatures.isEmpty)
 		for signatures in innerSignatures {
-			#expect(SeamTreeReadsChecks.spelling(of: signatures.tree).contains("\"__safeDI_serviceBuilder_\""))
-			#expect(!SeamTreeReadsChecks.spelling(of: signatures.facts).contains("\"__safeDI_serviceBuilder_\""))
+			#expect(SeamSignatureOverlayChecks.spelling(of: signatures.tree).contains("\"__safeDI_serviceBuilder_\""))
+			#expect(!SeamSignatureOverlayChecks.spelling(of: signatures.facts).contains("\"__safeDI_serviceBuilder_\""))
 		}
 	}
 
@@ -250,16 +249,16 @@ struct SafeDIToolSeamTreeReadsTests: ~Copyable {
 		// facts' receivers give `Screen` no pass-through.
 		var comparisons = [SeamTreeReadsComparison]()
 		try await withKnownIssue {
-			comparisons = try await SeamTreeReadsObservation.$perturbsFactsField.withValue(.receivers) {
+			comparisons = try await SeamSignatureOverlayObservation.$perturbsOverlayField.withValue(.receivers) {
 				try await observedComparisons(under: integration)
 			}
 		}
 		let screenComparisons = comparisons.filter { $0.seam == "Screen" }
 		#expect(!screenComparisons.isEmpty)
 		for comparison in screenComparisons {
-			let signatures = try #require(comparison.signatures)
-			#expect(SeamTreeReadsChecks.spelling(of: signatures.tree).contains("\"config\""))
-			#expect(!SeamTreeReadsChecks.spelling(of: signatures.facts).contains("\"config\""))
+			let signatures = comparison.signatures
+			#expect(SeamSignatureOverlayChecks.spelling(of: signatures.tree).contains("\"config\""))
+			#expect(!SeamSignatureOverlayChecks.spelling(of: signatures.facts).contains("\"config\""))
 		}
 	}
 
@@ -303,7 +302,7 @@ struct SafeDIToolSeamTreeReadsTests: ~Copyable {
 		// as `service` by `ServiceImpl`, which instantiates `helper`, names both in `Top`'s tree, with hole sites or without.
 		var comparisons = [SeamTreeReadsComparison]()
 		try await withKnownIssue {
-			comparisons = try await SeamTreeReadsObservation.$perturbsFactsField.withValue(.builderFunctionNames) {
+			comparisons = try await SeamSignatureOverlayObservation.$perturbsOverlayField.withValue(.builderFunctionNames) {
 				try await observedComparisons(of: Self.holeAndFillModules, under: integration)
 			}
 		}
@@ -338,7 +337,7 @@ struct SafeDIToolSeamTreeReadsTests: ~Copyable {
 		// signature pass before the error compares `Top`.
 		let (stream, continuation) = AsyncStream.makeStream(of: SeamTreeReadsComparison.self)
 		await #expect(throws: (any Error).self) {
-			try await SeamTreeReadsObservation.$comparesFacts.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await SeamSignatureOverlayObservation.$comparesWorld.withValue(TaskLocalFunction { continuation.yield($0) }) {
 				_ = try await executeSafeDIToolMultiModuleTest(
 					modules: Self.fillBindingLabelModules,
 					integration: .moduleInfo,
@@ -364,7 +363,7 @@ struct SafeDIToolSeamTreeReadsTests: ~Copyable {
 		// path. The graph is rejected (`Inbox`'s two forms of `credential`), after the signature pass compares `Desk`.
 		let (stream, continuation) = AsyncStream.makeStream(of: SeamTreeReadsComparison.self)
 		await #expect(throws: (any Error).self) {
-			try await SeamTreeReadsObservation.$comparesFacts.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await SeamSignatureOverlayObservation.$comparesWorld.withValue(TaskLocalFunction { continuation.yield($0) }) {
 				_ = try await executeSafeDIToolMultiModuleTest(
 					modules: Self.plainMemoBesideOptionalSendableWrapperModules,
 					integration: .moduleInfo,
@@ -432,7 +431,7 @@ struct SafeDIToolSeamTreeReadsTests: ~Copyable {
 		// `Desk`'s fill of `Drawer`'s place builds `PenImpl`, which requires `clock` of `Desk`'s caller: the tree's
 		// required receives count it, as the facts' must.
 		let (stream, continuation) = AsyncStream.makeStream(of: SeamTreeReadsComparison.self)
-		try await SeamTreeReadsObservation.$comparesFacts.withValue(TaskLocalFunction { continuation.yield($0) }) {
+		try await SeamSignatureOverlayObservation.$comparesWorld.withValue(TaskLocalFunction { continuation.yield($0) }) {
 			_ = try await executeSafeDIToolMultiModuleTest(
 				modules: Self.fillRequiringCallersValueModules,
 				integration: .moduleInfo,
@@ -468,7 +467,7 @@ struct SafeDIToolSeamTreeReadsTests: ~Copyable {
 		}
 		#expect(!comparisons.isEmpty)
 		#expect(comparisons.flatMap(\.differences).isEmpty)
-		#expect(comparisons.allSatisfy { $0.signatures.flatMap(SeamTreeReadsChecks.firstDifference(of:)) == nil })
+		#expect(comparisons.allSatisfy { SeamSignatureOverlayChecks.firstDifference(of: $0.signatures) == nil })
 	}
 
 	@Test(arguments: MultiModuleIntegration.allCases)
@@ -492,7 +491,7 @@ struct SafeDIToolSeamTreeReadsTests: ~Copyable {
 		}
 		#expect(!comparisons.isEmpty)
 		#expect(comparisons.flatMap(\.differences).isEmpty)
-		#expect(comparisons.allSatisfy { $0.signatures.flatMap(SeamTreeReadsChecks.firstDifference(of:)) == nil })
+		#expect(comparisons.allSatisfy { SeamSignatureOverlayChecks.firstDifference(of: $0.signatures) == nil })
 	}
 
 	@Test(arguments: MultiModuleIntegration.allCases)
@@ -678,7 +677,7 @@ struct SafeDIToolSeamTreeReadsTests: ~Copyable {
 	private mutating func comparisonsAllowingRejection(ofSeam seam: String, in modules: [ModuleFixture]) async throws -> [SeamTreeReadsComparison] {
 		let (stream, continuation) = AsyncStream.makeStream(of: SeamTreeReadsComparison.self)
 		do {
-			try await SeamTreeReadsObservation.$comparesFacts.withValue(TaskLocalFunction { continuation.yield($0) }) {
+			try await SeamSignatureOverlayObservation.$comparesWorld.withValue(TaskLocalFunction { continuation.yield($0) }) {
 				_ = try await executeSafeDIToolMultiModuleTest(
 					modules: modules,
 					integration: .moduleInfo,
@@ -727,7 +726,7 @@ struct SafeDIToolSeamTreeReadsTests: ~Copyable {
 	private mutating func treeReceivers(ofSeam seam: String, in modules: [ModuleFixture], under integration: MultiModuleIntegration) async throws -> [String] {
 		var comparisons = [SeamTreeReadsComparison]()
 		try await withKnownIssue(isIntermittent: true) {
-			comparisons = try await SeamTreeReadsObservation.$perturbsFactsField.withValue(.receivers) {
+			comparisons = try await SeamSignatureOverlayObservation.$perturbsOverlayField.withValue(.receivers) {
 				try await observedComparisons(of: modules, under: integration)
 			}
 		}
@@ -752,7 +751,7 @@ struct SafeDIToolSeamTreeReadsTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func comparisonsAndGeneratedFiles(of files: [String], generatesAsRunNoTestObserves: Bool) async throws -> (comparisons: [SeamTreeReadsComparison], generatedFiles: [String: String]?) {
 		let (stream, continuation) = AsyncStream.makeStream(of: SeamTreeReadsComparison.self)
-		let testOutput = try await SeamTreeReadsObservation.$comparesFacts.withValue(TaskLocalFunction { continuation.yield($0) }) {
+		let testOutput = try await SeamSignatureOverlayObservation.$comparesWorld.withValue(TaskLocalFunction { continuation.yield($0) }) {
 			try await executeSafeDIToolTest(
 				swiftFileContent: files,
 				buildSwiftOutputDirectory: true,
@@ -773,7 +772,7 @@ struct SafeDIToolSeamTreeReadsTests: ~Copyable {
 	@available(macOS 13.0, iOS 16.0, tvOS 16.0, watchOS 9.0, *)
 	private mutating func observedComparisons(of modules: [ModuleFixture] = Self.modules, under integration: MultiModuleIntegration) async throws -> [SeamTreeReadsComparison] {
 		let (stream, continuation) = AsyncStream.makeStream(of: SeamTreeReadsComparison.self)
-		try await SeamTreeReadsObservation.$comparesFacts.withValue(TaskLocalFunction { continuation.yield($0) }) {
+		try await SeamSignatureOverlayObservation.$comparesWorld.withValue(TaskLocalFunction { continuation.yield($0) }) {
 			_ = try await executeSafeDIToolMultiModuleTest(
 				modules: modules,
 				integration: integration,

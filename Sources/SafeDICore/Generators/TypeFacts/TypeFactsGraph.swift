@@ -2699,12 +2699,6 @@ struct TypeFactsGraph: Sendable {
 		storage.fields.fills
 	}
 
-	/// The fills whose code is generated and whose tree leads to a place, which a call inside a fill of the same call can
-	/// re-enter (`TypeFactsDrawnFills`).
-	var drawnFills: TypeFactsDrawnFills {
-		storage.fields.drawnFills
-	}
-
 	/// Every fill's path, each fill's in a run.
 	var fillPathEntries: [TypeFactsFillPathEntry] {
 		storage.fields.fillPathEntries

@@ -47,7 +47,7 @@ struct SafeDIToolSeamSignatureOverlayTests: ~Copyable {
 		let comparisons = try await observedComparisons(under: integration)
 		#expect(Set(comparisons.map(\.seam)) == ["Panel", "Screen"])
 		#expect(comparisons.flatMap(\.differences).isEmpty)
-		#expect(comparisons.allSatisfy { $0.signatures.flatMap(SeamTreeReadsChecks.firstDifference(of:)) == nil })
+		#expect(comparisons.allSatisfy { SeamSignatureOverlayChecks.firstDifference(of: $0.signatures) == nil })
 	}
 
 	@Test(arguments: SeamTreeReadsObservation.FactsField.allCases, MultiModuleIntegration.allCases)
@@ -85,7 +85,7 @@ struct SafeDIToolSeamSignatureOverlayTests: ~Copyable {
 		}
 		#expect(!comparisons.isEmpty)
 		#expect(comparisons.flatMap(\.differences).isEmpty)
-		#expect(comparisons.allSatisfy { $0.signatures.flatMap(SeamTreeReadsChecks.firstDifference(of:)) == nil })
+		#expect(comparisons.allSatisfy { SeamSignatureOverlayChecks.firstDifference(of: $0.signatures) == nil })
 	}
 
 	// MARK: Private

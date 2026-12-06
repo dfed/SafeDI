@@ -144,7 +144,8 @@ extension DependencyTreeGenerator {
 			return spelling
 		}
 
-		/// `field` emptied, so a test can see the comparison report a difference (`SeamTreeReadsObservation.perturbsFactsField`).
+		/// `field` emptied, so a test can see the comparison report a difference
+		/// (`SeamSignatureOverlayObservation.perturbsOverlayField`).
 		func emptying(_ field: SeamTreeReadsObservation.FactsField) -> SeamTreeReads {
 			var reads = self
 			switch field {
@@ -167,30 +168,18 @@ extension DependencyTreeGenerator {
 
 	/// The reads a signature pass proceeds with for `seam`, whose tree it built rooted at `rootScope`, with `generator`
 	/// at its root: the tree's, or, where a test selects `SeamTreeReadsObservation.Producer.facts`, the facts'. The facts'
-	/// value is made only where a test selects it or observes the comparison, which is then made with it.
+	/// value is made only where a test selects it.
 	static func seamTreeReads(of seam: Instantiable, generator: ScopeGenerator, rootScope: ConstructionScope, instantiables: [TypeDescription: Instantiable]) -> SeamTreeReads {
-		let treeReads = SeamTreeReads(tree: generator, of: seam, instantiables: instantiables)
-		let observer = SeamTreeReadsObservation.comparesFacts
-		let producer = SeamTreeReadsObservation.producer
-		guard observer != nil || producer == .facts else {
-			return treeReads
-		}
-		// The facts, and the comparison, which reads the tree again, are made only for a test, so they count no work of the
-		// run's, but for the reads of the parameters' labels where the pass proceeds with the facts' reads.
-		let workObserver = producer == .facts ? GenerationWork.observer : nil
-		let factsReads = GenerationWork.$observer.withValue(nil) {
-			let world = TypeFactsGraph(root: rootScope, forMockGeneration: false)
-			let factsReads = SeamTreeReads(facts: world, instantiables: instantiables, workObserver: workObserver)
-			if let observer {
-				observer(comparison(of: seam, treeReads: treeReads, factsReads: factsReads, drawnFills: drawnFillKeys(of: generator, world: world)))
-			}
-			return factsReads
-		}
-		switch producer {
+		switch SeamTreeReadsObservation.producer {
 		case .tree:
-			return treeReads
+			return SeamTreeReads(tree: generator, of: seam, instantiables: instantiables)
 		case .facts:
-			return factsReads
+			// The facts are made only for a test, so they count no work of the run's, but for the reads of the parameters'
+			// labels the pass proceeds with.
+			let workObserver = GenerationWork.observer
+			return GenerationWork.$observer.withValue(nil) {
+				SeamTreeReads(facts: TypeFactsGraph(root: rootScope, forMockGeneration: false), instantiables: instantiables, workObserver: workObserver)
+			}
 		}
 	}
 
@@ -555,26 +544,6 @@ extension DependencyTreeGenerator {
 		}
 	}
 
-	/// The keys of the fills of the tree `generator` roots whose code is generated and whose tree leads to a place, as the
-	/// tree finds them (`emittingFillsByKey(inTreeRootedAt:)`, each kept where `leadsToPlace(_:reenteringFills:)` holds) and
-	/// as the world's facts hold them (`TypeFactsGraph.drawnFills`), each sorted: the facts' are each key of
-	/// `TypeFactsDrawnFills.fillByKey` whose fill the set contains, beside the keys of its `fills`.
-	static func drawnFillKeys(of generator: ScopeGenerator, world: TypeFactsGraph) -> (tree: [String], facts: [String]) {
-		let treeFillsByKey = emittingFillsByKey(inTreeRootedAt: generator)
-		let tree = treeFillsByKey.filter { leadsToPlace($0.value, reenteringFills: treeFillsByKey) }.keys.sorted()
-		let drawnFills = world.drawnFills
-		var facts = Set<String>()
-		for (key, fill) in drawnFills.fillByKey.enumerated() where fill >= 0 && drawnFills.contains(fill: fill) {
-			facts.insert(world.fillKeyTexts[key])
-		}
-		for fill in drawnFills.fills {
-			// A fill of the set whose key `fillByKey` lacks is a difference of its own.
-			let key = world.fills[Int(fill)].key
-			facts.insert(drawnFills.fillByKey[Int(key)] < 0 ? "unkeyed " + world.fillKeyTexts[Int(key)] : world.fillKeyTexts[Int(key)])
-		}
-		return (tree, facts.sorted())
-	}
-
 	/// Each field of `factsReads` that spells otherwise than `treeReads`'s, in `FactsField` order.
 	static func fieldDifferences(treeReads: SeamTreeReads, factsReads: SeamTreeReads) -> [SeamTreeReadsComparison.Difference] {
 		var differences = [SeamTreeReadsComparison.Difference]()
@@ -588,25 +557,13 @@ extension DependencyTreeGenerator {
 		}
 		return differences
 	}
-
-	/// The facts' `SeamTreeReads` of `seam`'s tree, `factsReads`, compared with the tree's, `treeReads`, and the keys of the
-	/// fills the facts draw beside the tree's (`drawnFillKeys(of:world:)`); and, where the pass reads the facts' alone, the
-	/// signatures `seamRoot` reads from each (`seamRootFromFacts`).
-	static func comparison(of seam: Instantiable, treeReads: SeamTreeReads, factsReads: SeamTreeReads, drawnFills: (tree: [String], facts: [String]), signatures: SeamTreeReadsComparison.Signatures? = nil) -> SeamTreeReadsComparison {
-		var factsReads = factsReads
-		if let perturbedField = SeamTreeReadsObservation.perturbsFactsField {
-			factsReads = factsReads.emptying(perturbedField)
-		}
-		var differences = fieldDifferences(treeReads: treeReads, factsReads: factsReads)
-		differences += drawnFills.tree == drawnFills.facts ? [] : [SeamTreeReadsComparison.Difference(field: "drawnFills", tree: drawnFills.tree, facts: drawnFills.facts)]
-		return SeamTreeReadsComparison(seam: seam.concreteInstantiable.asSource, differences: differences, drawnFillKeys: drawnFills.facts, signatures: signatures)
-	}
 }
 
-/// What a test observes of a seam's `SeamTreeReads`: on every signature pass of every seam, the fields the facts produce,
-/// compared with the tree's.
+/// What a test selects of a seam's `SeamTreeReads`: which value every signature pass proceeds with, and the fields the
+/// facts produce.
 public enum SeamTreeReadsObservation {
-	/// The fields the facts of a seam's tree produce at its root, which the comparison compares.
+	/// The fields the facts of a seam's tree produce at its root, which the overlay's comparison with the world compares
+	/// (`SeamSignatureOverlayObservation`).
 	public enum FactsField: String, CaseIterable, Sendable {
 		/// What the tree requires of the caller, the receives inside the fills of the seam calls it makes among them
 		/// (`TypeFactsReceives.requiredIncludingFills`).
@@ -636,15 +593,10 @@ public enum SeamTreeReadsObservation {
 
 	/// The value every signature pass proceeds with. Only a test sets it to anything but `.tree`.
 	@TaskLocal public static var producer: Producer = .tree
-
-	/// Handed each comparison, where set. Only a test sets it.
-	@TaskLocal public static var comparesFacts: TaskLocalFunction<@Sendable (SeamTreeReadsComparison) -> Void>?
-
-	/// A field the facts' value is handed emptied, so a test sees the comparison fail. Only a test sets it.
-	@TaskLocal public static var perturbsFactsField: FactsField?
 }
 
-/// One signature pass's `SeamTreeReads` of one seam, from its tree and from its facts.
+/// One signature pass's `SeamTreeReads` of one seam, from the world of its root and from its overlay
+/// (`SeamSignatureOverlayObservation`).
 public struct SeamTreeReadsComparison: Sendable {
 	/// A field whose two values differ, each spelled as `SeamTreeReads.spelling(of:)` spells it.
 	public struct Difference: Sendable, Equatable {
@@ -655,16 +607,13 @@ public struct SeamTreeReadsComparison: Sendable {
 
 	/// The seam's concrete type.
 	public let seam: String
-	/// The fields that differ, in `FactsField` order, then the drawn fills (`TypeFactsGraph.drawnFills`) where they differ.
+	/// The fields that differ, in `FactsField` order.
 	public let differences: [Difference]
-	/// The keys of the fills the facts draw, sorted.
-	public let drawnFillKeys: [String]
-	/// Where the pass read its signature from the facts alone, building no tree, the signature `seamRoot` reads from the tree
-	/// built beside them and the one it read from the facts, which must encode alike (`SeamTreeReadsChecks`); `nil` where
-	/// the pass read the tree's.
-	public let signatures: Signatures?
+	/// The signature `seamRoot` reads from the world's reads and the one the pass read from the overlay's, which must encode
+	/// alike (`SeamSignatureOverlayChecks`).
+	public let signatures: Signatures
 
-	/// The signatures `seamRoot` reads from a seam's tree and from its facts.
+	/// The signatures `seamRoot` reads from a seam's world and from its overlay.
 	public struct Signatures: Sendable {
 		/// What `seamRoot` read: a signature, `nil` for a seam equal to its own initializer, with what emission reads of the
 		/// root beside it (its own sites' paths in walk order and each site's route members, spelled), or the diagnostics it
@@ -674,9 +623,10 @@ public struct SeamTreeReadsComparison: Sendable {
 			case threw([SourceDiagnostic])
 		}
 
+		/// Read from the world's reads.
 		public let tree: Outcome
-		/// Read from the facts with `SeamTreeReadsObservation.perturbsFactsField` emptied, where a test sets it, so a test sees
-		/// the comparison fail.
+		/// Read from the overlay's reads, with `SeamSignatureOverlayObservation.perturbsOverlayField` emptied where a test
+		/// sets it, so a test sees the comparison fail.
 		public let facts: Outcome
 	}
 }

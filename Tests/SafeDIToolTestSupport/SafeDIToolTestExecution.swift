@@ -713,12 +713,6 @@ func generateUnderTestObservers(
 		}
 	}
 	observers.append { generate in
-		// Every seam's reads its facts produce must equal its tree's (`SeamTreeReadsChecks`).
-		try await SeamTreeReadsChecks.comparing(handingOn: SeamTreeReadsObservation.comparesFacts) {
-			try await generate()
-		}
-	}
-	observers.append { generate in
 		// Every seam's overlay must read what its world reads (`SeamSignatureOverlayChecks`).
 		try await SeamSignatureOverlayChecks.comparing(handingOn: SeamSignatureOverlayObservation.comparesWorld) {
 			try await generate()
