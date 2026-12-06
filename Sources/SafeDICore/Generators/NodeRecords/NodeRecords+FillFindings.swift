@@ -106,11 +106,12 @@ enum FillFindingFacts {
 		return !findings.isEmpty
 	}
 
-	/// Whether a fill of `facts` reads, of a label the fill binds a memo of, a lazy wrapper its tree receives: the
-	/// `sendableWrapperReadBesidePlainMemo` finding's fact, which `FillFindingsFromFacts.answeredKindNames` leaves out.
+	/// Whether a fill of `facts` reads, of a label the fill binds a plain memo of, a lazy wrapper its tree receives: the
+	/// `sendableWrapperReadBesidePlainMemo` finding's fact, which `FillFindingsFromFacts.answeredKindNames` leaves out. The
+	/// finding is of a `LazilyInstantiated` memo alone, never of a `@Sendable` one the fill binds.
 	private static func mayReadWrapperBesideMemo(_ facts: [FillFacts], in world: TypeFactsGraph) -> Bool {
 		facts.contains { fill in
-			let memoReadLabels = Set(fill.readLabels).intersection(fill.memoBoundLabels)
+			let memoReadLabels = Set(fill.readLabels).intersection(fill.memoBoundLabels).subtracting(fill.sendableMemoBoundLabels)
 			guard !memoReadLabels.isEmpty else { return false }
 			return receivedForms(beneath: fill.declaration, ofLabels: memoReadLabels, in: world).values.contains { forms in
 				forms.contains { $0.property.typeDescription.unwrapped.lazilyInstantiatedInstanceType != nil }
